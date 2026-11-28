@@ -45,8 +45,13 @@ create table if not exists public.studioflow_payment_attempts (
   provider_created_at timestamptz,
   recorded_at timestamptz not null default now()
 );
+-- Existing ledgers may predate recorded_at. Leave their unknown times null;
+-- set the default separately so only future inserts get a recording time.
+alter table public.studioflow_payment_attempts
+  add column if not exists recorded_at timestamptz,
+  alter column recorded_at set default now();
 create index if not exists studioflow_payment_attempts_order_idx
-  on public.studioflow_payment_attempts(order_id, recorded_at desc);
+  on public.studioflow_payment_attempts(order_id, recorded_at desc nulls last);
 alter table public.studioflow_payment_attempts enable row level security;
 revoke all on public.studioflow_payment_attempts from public, anon, authenticated;
 grant all on public.studioflow_payment_attempts to service_role;
