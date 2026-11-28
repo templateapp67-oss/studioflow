@@ -219,6 +219,7 @@ declare
   processed_total bigint;
   pending_total bigint;
   required_refund boolean;
+  event_status text;
   next_order_status text;
   next_refund_status text;
 begin
@@ -264,6 +265,10 @@ begin
     raise exception 'Provider refund ID conflicts with a different refund' using errcode='23505';
   end if;
 
+  select status into event_status
+    from public.studioflow_refund_events
+   where provider_refund_id=p_refund;
+
   select
     coalesce(sum(amount_paise) filter (where status='processed'),0),
     coalesce(sum(amount_paise) filter (where status='pending'),0)
@@ -279,12 +284,12 @@ begin
     when processed_total>=o.amount_paise then 'processed'
     when pending_total>0 then 'pending'
     when processed_total>0 then 'partial'
-    when p_status='failed' then 'failed'
+    when event_status='failed' then 'failed'
     else 'required'
   end;
   next_order_status:=case
     when processed_total>=o.amount_paise then 'refunded'
-    when p_status='failed' and required_refund and pending_total=0 then 'refund_failed'
+    when event_status='failed' and required_refund and pending_total=0 then 'refund_failed'
     when required_refund and pending_total>0 then 'refunding'
     when required_refund then 'refund_required'
     else o.status
@@ -295,7 +300,7 @@ begin
          status=next_order_status,
          refund_status=next_refund_status,
          refund_id=p_refund,
-         refund_error=case when p_status='failed' then left(coalesce(p_error,'Refund failed'),300) else null end,
+         refund_error=case when event_status='failed' then left(coalesce(p_error,'Refund failed'),300) else null end,
          refunded_at=case when processed_total>=o.amount_paise then coalesce(refunded_at,clock_timestamp()) else null end,
          refund_claimed_at=case when pending_total>0 then clock_timestamp() else null end,
          refund_amount_paise=case when pending_total>0 then refund_amount_paise else null end,
@@ -307,7 +312,7 @@ begin
        'paymentStatus',case when processed_total>=o.amount_paise then 'refunded'
                             when processed_total>0 then 'partially_refunded'
                             when pending_total>0 then 'refund_pending'
-                            else 'paid' end,
+                            else coalesce(payload->>'paymentStatus','paid') end,
        'refundStatus',next_refund_status,
        'refundId',p_refund,
        'refundedAmountPaise',processed_total,
