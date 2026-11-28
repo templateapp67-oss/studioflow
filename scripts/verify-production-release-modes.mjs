@@ -523,7 +523,11 @@ if(argv[0] === 'migration' && argv[1] === 'list'){
     .map(name => name.slice(0,14))
     .sort();
   const history = JSON.parse(fs.readFileSync('docs/integrations/restored-supabase-history.json', 'utf8'));
-  const pending = new Set((history.release_pending_migrations || []).map(record => record.file.split('_', 1)[0]));
+  const supplementalPending = JSON.parse(fs.readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
+  const pending = new Set([
+    ...(history.release_pending_migrations || []),
+    ...(supplementalPending.migrations || []),
+  ].map(record => record.file.split('_', 1)[0]));
   const rows = [
     'LOCAL | REMOTE | TIME (UTC)',
     '------|--------|----------',
@@ -640,7 +644,11 @@ const localVersions=readdirSync('supabase/migrations')
   .filter(name=>/^\d{14}_.+\.sql$/.test(name))
   .map(name=>name.slice(0,14)).sort();
 const history=JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json','utf8'));
-const pendingVersions=new Set((history.release_pending_migrations||[]).map(record=>record.file.split('_',1)[0]));
+const supplementalPending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
+const pendingVersions=new Set([
+  ...(history.release_pending_migrations||[]),
+  ...(supplementalPending.migrations||[]),
+].map(record=>record.file.split('_',1)[0]));
 const baseMigrationList=[
   'LOCAL | REMOTE | TIME (UTC)',
   '------|--------|----------',
