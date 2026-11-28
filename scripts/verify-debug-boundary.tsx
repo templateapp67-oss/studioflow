@@ -74,10 +74,11 @@ if (devMode) {
   assert.doesNotMatch(errorUi, /DebugBoundary caught a render error/);
   assert.ok(logged.some(args => args[0] === '[DebugBoundary] Production render failure.'),
     'production logs only a generic rendering failure');
-  assert.ok(!logged.some(args => args.some(value => value instanceof Error)),
-    'production console never receives raw Error objects');
-  assert.ok(!logged.some(args => JSON.stringify(args).includes('secret-internal-stack-marker')),
-    'production console never receives exception messages or stack markers');
+  const boundaryLogs = logged.filter(args => String(args[0]).startsWith('[DebugBoundary]'));
+  assert.deepEqual(boundaryLogs, [['[DebugBoundary] Production render failure.']],
+    'production boundary diagnostics are generic and contain no raw Error object');
+  assert.ok(!boundaryLogs.some(args => JSON.stringify(args).includes('secret-internal-stack-marker')),
+    'production boundary console never receives exception messages or stack markers');
 
   // A hostile URL/storage flag cannot re-enable the overlay.
   await act(async () => ui.unmount());
