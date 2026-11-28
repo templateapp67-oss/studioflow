@@ -370,7 +370,7 @@ begin
        and o.amount_paise>=100
        and o.refunded_amount_paise<o.amount_paise
        and (
-         o.status='refund_required'
+         o.status in ('refund_required','refund_failed')
          or (o.status='refunding' and
              (o.refund_claimed_at is null or o.refund_claimed_at<=clock_timestamp()-interval '10 minutes'))
        )
@@ -383,7 +383,7 @@ begin
        set status='refunding',refund_claimed_at=clock_timestamp()
       from candidates c
      where o.booking_id=c.booking_id
-       and o.status in ('refund_required','refunding')
+       and o.status in ('refund_required','refunding','refund_failed')
     returning o.order_id,o.payment_id,o.amount_paise
   )
   select c.order_id,c.payment_id,c.amount_paise from claimed c;
