@@ -11,7 +11,7 @@ export class AppErrorBoundary extends React.Component<Props, { error: Error | nu
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    if (import.meta.env.DEV) {
+    if (import.meta.env?.DEV) {
       console.error('[AppErrorBoundary] Detailed rendering failure caught:', {
         message: error.message,
         name: error.name,
@@ -57,7 +57,7 @@ export class AppErrorBoundary extends React.Component<Props, { error: Error | nu
             >
               Reload Latest Version
             </button>
-            {import.meta.env.DEV && (
+            {import.meta.env?.DEV && (
               <details className="mt-4 text-xs bg-slate-100 p-3 rounded-lg overflow-hidden">
                 <summary className="font-bold text-slate-700 cursor-pointer">Technical Error Details</summary>
                 <pre className="mt-2 whitespace-pre-wrap break-words text-rose-600 font-mono text-[11px]">
