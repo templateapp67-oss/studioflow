@@ -21,7 +21,7 @@ try {
     create schema auth;
     create schema studioflow_private;
     create publication supabase_realtime;
-    create function auth.role() returns text language sql stable as $ select current_setting('request.jwt.claim.role', true) $;
+    create function auth.role() returns text language sql stable as 'select current_setting(''request.jwt.claim.role'', true)';
     create table public.studioflow_accounts (id uuid primary key);
     create table public.studioflow_websites (id uuid primary key);
     create table public.studioflow_bookings (
@@ -49,7 +49,7 @@ try {
     values
       ($1,'order_failed',null,10000,'INR','created',now(),null),
       ($2,'order_refund','pay_refund',10000,'INR','refund_required',now(),'required'),
-      ($3,'order_worker','pay_worker',5000,'INR','refund_required',now(),'required)
+      ($3,'order_worker','pay_worker',5000,'INR','refund_required',now(),'required')
   `, [failedBooking,refundBooking,workerBooking]);
 
   await db.exec("set role service_role; select set_config('request.jwt.claim.role','service_role',false)");
