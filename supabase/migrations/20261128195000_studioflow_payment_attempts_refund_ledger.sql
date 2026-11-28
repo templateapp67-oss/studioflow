@@ -149,6 +149,7 @@ as $function$
 declare
   o public.studioflow_payment_orders;
   remaining_amount bigint;
+  pending_amount bigint;
   request_key text;
 begin
   if auth.role() is distinct from 'service_role' then
@@ -159,11 +160,28 @@ begin
   if o.booking_id is null or o.payment_id is distinct from p_payment then
     raise exception 'Refund does not match the captured payment' using errcode='22023';
   end if;
+  if o.status not in ('refund_required','refunding','refund_failed') then
+    raise exception 'Payment order has not entered the approved refund state' using errcode='55000';
+  end if;
   if p_target_amount is null or p_target_amount<100 or p_target_amount>o.amount_paise then
     raise exception 'Invalid refund target amount' using errcode='22023';
   end if;
 
-  remaining_amount:=greatest(0,p_target_amount-o.refunded_amount_paise);
+  select coalesce(sum(amount_paise),0) into pending_amount
+    from public.studioflow_refund_events
+   where order_id=p_order and status='pending';
+
+  remaining_amount:=greatest(0,p_target_amount-o.refunded_amount_paise-pending_amount);
+  if remaining_amount=0 and pending_amount>0 then
+    return jsonb_build_object(
+      'complete',false,
+      'pending',true,
+      'amount_paise',0,
+      'pending_amount_paise',pending_amount,
+      'refunded_amount_paise',o.refunded_amount_paise,
+      'idempotency_key',null
+    );
+  end if;
   if remaining_amount=0 then
     return jsonb_build_object(
       'complete',true,
