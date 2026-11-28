@@ -177,6 +177,17 @@ try {
   assert.match(handler,/X-Refund-Idempotency/);
   assert.match(handler,/return respond\(\{error:'Payment service could not complete the request\. Check payment status before retrying\.'\},\s*503\)/);
   console.log('PASS: ledger tables are RLS-protected, browser roles have no read access, and Edge webhook wiring uses the new RPCs.');
+
+  // Reproduce the existing payment-attempt table seen by Supabase Preview.
+  await db.exec('alter table public.studioflow_payment_attempts drop column recorded_at');
+  await db.exec(await sql('supabase/migrations/20261128195000_studioflow_payment_attempts_refund_ledger.sql'));
+  await db.exec("set role service_role; select set_config('request.jwt.claim.role','service_role',false)");
+  const [legacyAttempt] = await q(`select recorded_at from public.studioflow_payment_attempts where payment_id='pay_failed'`);
+  assert.equal(legacyAttempt.recorded_at,null,'the legacy row retains an unknown recording time');
+  await failure('pay_after_upgrade');
+  const [newAttempt] = await q(`select recorded_at from public.studioflow_payment_attempts where payment_id='pay_after_upgrade'`);
+  assert.ok(newAttempt.recorded_at,'attempts inserted after the migration get a recording time');
+  console.log('PASS: the migration upgrades an existing payment-attempt ledger without losing historical rows.');
 } finally {
   await db.close();
 }
