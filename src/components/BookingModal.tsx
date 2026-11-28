@@ -9,7 +9,7 @@ import type { ConsultationDetails } from "./dermacure/consultation";
 import {BookingCoupon,useBookingCoupon} from './BookingCoupon';
 import {useWebsiteLanguage} from './WebsiteLanguage';
 import type {DirectBookingSlot} from './SpecialistWeek';
-import { bookingEmailValid, payBookingDeposit, prepareWebCheckout, reconcileBookingPayment, webCheckoutStatus, type WebPaymentMethod } from '../lib/platformPayments';
+import { bookingAdvanceAmount, bookingEmailValid, bookingRemainingAmount, payBookingDeposit, prepareWebCheckout, reconcileBookingPayment, webCheckoutStatus, type WebPaymentMethod } from '../lib/platformPayments';
 import { BookingPaymentOptions, BookingReceiptActions } from './customer/BookingReceiptActions';
 import { supabase } from '../lib/supabase';
 import { sendBookingConfirmationEmail, sendBookingReminderEmail } from '../lib/emailService';
@@ -158,7 +158,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       branchName: apt.branchName,
       date: apt.date,
       time: apt.time,
-      paymentMethod: apt.paymentStatus === 'paid_full' ? 'online' : 'pay_salon'
+      paymentMethod: apt.paymentStatus === 'paid_deposit' || apt.paymentStatus === 'paid_full' ? 'online' : 'pay_salon'
     });
   } : () => {});
 
@@ -309,7 +309,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const isAuraCheckout=profile.businessType==='unisex_salon';
   const coupon=useBookingCoupon(profile.subdomain,bookingServiceIds,profile.businessType==='mens_hair_studio'?'studioflow_mens_coupon_quote':isAuraCheckout?'studioflow_aura_coupon_quote':'studioflow_coupon_quote');
   const totalPrice=serverTotal??coupon.quote?.finalPrice??subtotal;
-  const validCheckoutAmount=Number.isFinite(Number(totalPrice))&&Number(totalPrice)>0;
+  const advanceAmount=serverTotal!=null?bookingAdvanceAmount(serverTotal):coupon.quote?.advanceAmount!=null&&Number.isFinite(Number(coupon.quote.advanceAmount))&&Number(coupon.quote.advanceAmount)>0?Number(coupon.quote.advanceAmount):bookingAdvanceAmount(totalPrice);
+  const balanceDueAtSalon=bookingRemainingAmount(totalPrice,advanceAmount);
+  const validCheckoutAmount=Number.isFinite(Number(totalPrice))&&Number(totalPrice)>0&&advanceAmount>=1;
+  const zeroCouponFree=Boolean(coupon.quote)&&Number(totalPrice)===0;
   // Step 2: Date & Time Slot
   const todayStr=indiaDate();
   const tomorrowStr=indiaDate(1);
@@ -495,13 +498,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const handleFinalSubmitBooking = async () => {
     if (isTemplatePreview) { setSubmitError('Template preview only. No appointment or payment can be created.'); return; }
     if (isDraft) { setSubmitError('Publish this salon website before accepting real bookings or payments.'); return; }
-    if (paymentMethod === 'online' && !validCheckoutAmount) { setSubmitError('Razorpay checkout requires a payable amount above ₹0. Check the selected service prices and try again.'); return; }
+    if (paymentMethod === 'online' && !validCheckoutAmount && !zeroCouponFree) { setSubmitError('Razorpay checkout requires a payable amount above ₹0. Check the selected service prices and try again.'); return; }
     if (customerSignedIn === false) {
       setSubmitError('Sign in to securely create this booking and continue to Razorpay. Your selections are still saved in this form.');
       onCustomerAccount?.('signin');
       return;
     }
-    if (paymentMethod === 'online' ? !gatewayReady : !venueEnabled) {
+    if (!zeroCouponFree && (paymentMethod === 'online' ? !gatewayReady : !venueEnabled)) {
       setSubmitError(gatewayError || 'Selected payment method is currently unavailable.');
       return;
     }
@@ -549,7 +552,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
     if (!bookingEmailValid(guestEmail.trim()) || !validatePhone(guestPhone) || guestName.trim().length < 2)
       throw new Error('Enter your full name, WhatsApp number and valid email address.');
-    if (paymentMethod === 'online' ? !gatewayReady : !venueEnabled)
+    if (!zeroCouponFree && (paymentMethod === 'online' ? !gatewayReady : !venueEnabled))
       throw new Error(gatewayError || 'This payment option is unavailable.');
     const requestKey=JSON.stringify([bundleKey,selectedBranchId,selectedStylist.id,bookingDate,bookingTime,guestName.trim(),cleanPhone,guestEmail.trim(),paymentMethod,coupon.quote?.code]);
     if(reservedBooking.current&&reservedRequest.current!==requestKey)throw new Error('A booking is already reserved. Finish its payment or close this form and choose a new slot.');
@@ -560,8 +563,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       const {error}=await supabase.rpc('studioflow_save_booking_message',{p_booking:reservedBooking.current.id,p_message:consultationMessage.trim()});
       if(error)throw new Error('Your booking is held, but your consultation message could not be saved. Retry before payment, or contact the clinic.');
     }
-    const prepared = await prepareWebCheckout(reservedBooking.current.id, guestEmail, paymentMethod, whatsappConsent);
-    const saved = prepared.status === 'confirmed' ? prepared : await payBookingDeposit(prepared, true);
+    const prepared = await prepareWebCheckout(reservedBooking.current.id, guestEmail, zeroCouponFree ? 'online' : paymentMethod, whatsappConsent);
+    const saved = zeroCouponFree || prepared.status === 'confirmed' ? prepared : await payBookingDeposit(prepared);
     if (saved.status !== 'confirmed') throw new Error('Booking confirmation is pending. Recheck payment status.');
     setBookingRef(saved.id);
     setServerStatus(saved.status);
@@ -861,9 +864,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
               <section className="sf-booking-bundle-summary" aria-label="Selected services total" aria-live="polite">
                 <strong>{bookingServiceIds.length} services selected</strong>
-                <span>Total Price <b>₹{totalPrice.toLocaleString('en-IN')}</b></span>
+                <span>Total Price <b>₹{totalPrice.toLocaleString('en-IN',{maximumFractionDigits:2})}</b></span>
                 <span>Total Duration <b>{totalMinutes} mins</b></span>
-                <span>Payable <b>₹{totalPrice.toLocaleString('en-IN')}</b></span>
+                <span>25% Advance <b>₹{advanceAmount.toLocaleString('en-IN',{maximumFractionDigits:2})}</b></span>
                 {!bookingServiceIds.length&&<p>Select at least one service to continue.</p>}
               </section>
 
@@ -1205,12 +1208,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           {currentStep === 'payment' && !isTemplatePreview && <BookingCoupon coupon={coupon} disabled={!!reservedBooking.current||isSubmitting}/>}
           {currentStep === 'payment' && isAuraCheckout && coupon.quote && (
             <p className="sf-aura-final-payable" role="status" data-aura-final-payable={coupon.quote.finalPrice}>
-              Final payable amount before booking confirmation: ₹{Number(coupon.quote.finalPrice).toLocaleString('en-IN',{maximumFractionDigits:2})}
-              {' '}(₹{Number(coupon.quote.originalPrice).toLocaleString('en-IN',{maximumFractionDigits:2})} − ₹{Number(coupon.quote.discountAmount).toLocaleString('en-IN',{maximumFractionDigits:2})} discount).
+              Discounted total: ₹{Number(coupon.quote.finalPrice).toLocaleString('en-IN',{maximumFractionDigits:2})}
+              {' '}(₹{Number(coupon.quote.originalPrice).toLocaleString('en-IN',{maximumFractionDigits:2})} − ₹{Number(coupon.quote.discountAmount).toLocaleString('en-IN',{maximumFractionDigits:2})} discount) · 25% advance payable now: ₹{Number(advanceAmount).toLocaleString('en-IN',{maximumFractionDigits:2})}.
             </p>
           )}
           {currentStep === 'payment' && selectedServices.map(service=><ServiceTerms key={service.id} service={service} className="sf-merch-inline sf-booking-terms" />)}
-          {currentStep === 'payment' && extras.length>0&&<section className="sf-booking-addons"><h3>{t('Add-on services')}</h3><p>Optional extras add price and time. Changing services returns you to specialist selection.</p>{extras.map(extra=><label key={extra.id}><input type="checkbox" checked={bookingServiceIds.includes(extra.id)} disabled={!!reservedBooking.current||isSubmitting||(!bookingServiceIds.includes(extra.id)&&bookingServiceIds.length>=10)} onChange={()=>{chooseService(extra);setCurrentStep('service');}}/>{extra.name} · ₹{extra.price} · {extra.durationMinutes} min</label>)}<strong>Payable total: ₹{totalPrice.toLocaleString('en-IN')} · {totalMinutes} min</strong></section>}
+          {currentStep === 'payment' && extras.length>0&&<section className="sf-booking-addons"><h3>{t('Add-on services')}</h3><p>Optional extras add price and time. Changing services returns you to specialist selection.</p>{extras.map(extra=><label key={extra.id}><input type="checkbox" checked={bookingServiceIds.includes(extra.id)} disabled={!!reservedBooking.current||isSubmitting||(!bookingServiceIds.includes(extra.id)&&bookingServiceIds.length>=10)} onChange={()=>{chooseService(extra);setCurrentStep('service');}}/>{extra.name} · ₹{extra.price} · {extra.durationMinutes} min</label>)}<strong>Total service amount: ₹{totalPrice.toLocaleString('en-IN',{maximumFractionDigits:2})} · 25% advance: ₹{advanceAmount.toLocaleString('en-IN',{maximumFractionDigits:2})} · {totalMinutes} min</strong></section>}
           {currentStep === 'payment' && (
             <motion.div
               initial={reducedMotion ? false : { opacity: 0, x: 10 }}
@@ -1241,7 +1244,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   <div className="text-right">
                     <span className="text-slate-400 font-mono text-[10px] uppercase">{taxExcluded ? 'Fee before GST' : 'Total Fee'}</span>
                     <div className="font-bold text-base text-slate-900 font-mono">
-                      ₹{totalPrice.toLocaleString('en-IN')}
+                      ₹{totalPrice.toLocaleString('en-IN',{maximumFractionDigits:2})}
                     </div>
                   </div>
                 </div>
@@ -1257,6 +1260,40 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     <strong className="text-slate-800">{guestName}</strong>
                   </div>
                 </div>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5 text-xs" aria-label="Payment breakdown">
+                  {coupon.quote && (
+                    <>
+                      <div className="flex justify-between text-slate-600">
+                        <span>Original Service Price</span>
+                        <span>₹{Number(coupon.quote.originalPrice).toLocaleString('en-IN',{maximumFractionDigits:2})}</span>
+                      </div>
+                      <div className="flex justify-between text-emerald-700">
+                        <span>Coupon Discount ({coupon.quote.code})</span>
+                        <span>−₹{Number(coupon.quote.discountAmount).toLocaleString('en-IN',{maximumFractionDigits:2})}</span>
+                      </div>
+                    </>
+                  )}
+                  <div className="flex justify-between text-slate-800">
+                    <span>Total Service Amount</span>
+                    <strong className="font-mono">₹{Number(totalPrice).toLocaleString('en-IN',{maximumFractionDigits:2})}</strong>
+                  </div>
+                  <div className="flex justify-between text-slate-900">
+                    <span>Advance Payable Now (25%)</span>
+                    <strong className="font-mono text-violet-700">{paymentMethod === 'venue' ? '₹0' : `₹${Number(advanceAmount).toLocaleString('en-IN',{maximumFractionDigits:2})}`}</strong>
+                  </div>
+                  <div className="flex justify-between text-slate-700">
+                    <span>Remaining Balance (Pay at Salon)</span>
+                    <strong className="font-mono">₹{Number(paymentMethod === 'venue' ? totalPrice : balanceDueAtSalon).toLocaleString('en-IN',{maximumFractionDigits:2})}</strong>
+                  </div>
+                  <div className="flex justify-between pt-1.5 border-t border-slate-200 text-slate-900 font-semibold">
+                    <span>Final payable amount</span>
+                    <strong className="font-mono text-violet-700">₹{Number(paymentMethod === 'venue' ? totalPrice : advanceAmount).toLocaleString('en-IN',{maximumFractionDigits:2})}</strong>
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-600 leading-relaxed">
+                  Pay 25% now to confirm your slot. Remaining 75% is payable directly at the salon.
+                </p>
               </div>
 
               {!isTemplatePreview && <>
@@ -1283,7 +1320,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     </button>
                   </div>
                 )}
-                {!validCheckoutAmount && <p role="alert" className="text-sm text-amber-800">A valid amount above ₹0 is required for online checkout.</p>}
+                {!validCheckoutAmount && !zeroCouponFree && <p role="alert" className="text-sm text-amber-800">A valid amount above ₹0 is required for online checkout.</p>}
+                {zeroCouponFree && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900">100% coupon applied — ₹0 payable now. Razorpay checkout will be skipped and your appointment will confirm directly.</p>}
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={whatsappConsent} onChange={event => setWhatsappConsent(event.target.checked)} disabled={isSubmitting || !!reservedBooking.current} /> Send my booking receipt to this WhatsApp number</label>
               </>}
               {taxExcluded && <p role="note" className="p-3 rounded-xl bg-amber-50 text-amber-900 text-sm">GST is not included in the amount shown or calculated by this checkout. Please confirm the final tax and balance with the studio.</p>}
@@ -1302,7 +1340,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               transition={reducedMotion ? {duration:0} : { duration: 0.3 }}
               className="flex flex-col items-center text-center gap-4 py-3"
             >
-              <p className="p-3 bg-amber-50 text-amber-900 rounded-xl text-sm">{serverStatus === 'confirmed' ? `Booking confirmed. Paid: ₹${paidAmount.toLocaleString('en-IN')}. Balance ${taxExcluded ? 'before GST ' : ''}due at salon: ₹${(totalPrice-paidAmount).toLocaleString('en-IN')}.` : 'Payment verification is pending. Check payment status before retrying.'}</p>
+              <p className="p-3 bg-amber-50 text-amber-900 rounded-xl text-sm">{serverStatus === 'confirmed' ? (Number(totalPrice) === 0 ? 'Booking confirmed. Paid: ₹0 (100% coupon applied) · Total: ₹0 · Balance due at salon: ₹0.' : `Booking confirmed. Paid: ₹${Number(paidAmount).toLocaleString('en-IN',{maximumFractionDigits:2})} (25% advance) · Total: ₹${Number(totalPrice).toLocaleString('en-IN',{maximumFractionDigits:2})} · Balance ${taxExcluded ? 'before GST ' : ''}due at salon: ₹${bookingRemainingAmount(totalPrice, paidAmount).toLocaleString('en-IN',{maximumFractionDigits:2})}.`) : 'Payment verification is pending. Check payment status before retrying.'}</p>
               {taxExcluded && <p role="note" className="text-sm text-amber-900">GST is not included in the checkout amount. Please confirm the final tax and balance with the studio.</p>}
               {/* Animated Celebratory Checkmark */}
               <div className="relative flex items-center justify-center">
@@ -1367,10 +1405,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </div>
 
                 <div className="flex justify-between items-center text-slate-700 font-sans">
-                  <span>Payment Mode:</span>
-                  <strong className="text-emerald-700">
-                    {`Paid ₹${paidAmount.toLocaleString('en-IN')} · Balance ₹${(totalPrice-paidAmount).toLocaleString('en-IN')}`}
-                  </strong>
+                  <span>Total Amount:</span>
+                  <strong>₹{Number(totalPrice).toLocaleString('en-IN',{maximumFractionDigits:2})}</strong>
+                </div>
+
+                <div className="flex justify-between items-center text-slate-700 font-sans">
+                  <span>25% Advance Paid:</span>
+                  <strong className="text-emerald-700">₹{Number(paidAmount).toLocaleString('en-IN',{maximumFractionDigits:2})}</strong>
+                </div>
+
+                <div className="flex justify-between items-center text-slate-700 font-sans">
+                  <span>Balance Due at Salon:</span>
+                  <strong>₹{bookingRemainingAmount(totalPrice, paidAmount).toLocaleString('en-IN',{maximumFractionDigits:2})}</strong>
                 </div>
 
                 <div className="pt-2 border-t border-slate-200 text-[11px] text-emerald-700 flex items-center gap-1.5 font-sans font-medium">
@@ -1532,12 +1578,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   type="button"
                   data-testid="booking-pay-submit"
                   onClick={handleFinalSubmitBooking}
-                  disabled={!bookingServiceIds.length || !bookingTime || !specialistsReady || !specialistCheck?.published || !eligibleStylists.length || (paymentMethod === 'online' && !validCheckoutAmount) || (customerSignedIn !== false && (paymentMethod === 'online' ? !gatewayReady : !venueEnabled)) || isSubmitting || isTemplatePreview || isDraft || gatewayChecking || coupon.busy || (!reservedBooking.current && !!coupon.code.trim() && !coupon.quote)}
+                  disabled={!bookingServiceIds.length || !bookingTime || !specialistsReady || !specialistCheck?.published || !eligibleStylists.length || (paymentMethod === 'online' && !validCheckoutAmount && !zeroCouponFree) || (customerSignedIn !== false && !zeroCouponFree && (paymentMethod === 'online' ? !gatewayReady : !venueEnabled)) || isSubmitting || isTemplatePreview || isDraft || gatewayChecking || coupon.busy || (!reservedBooking.current && !!coupon.code.trim() && !coupon.quote)}
                   className="flex-1 py-3.5 rounded-xl font-bold text-xs text-white shadow-md flex items-center justify-center gap-2 cursor-pointer transition-opacity hover:opacity-95"
                   style={actionStyle}
                 >
                   <CalendarCheck className="w-4 h-4" />
-                  <span>{isTemplatePreview ? 'Demo preview — no payment' : isDraft ? 'Preview only — publish to activate payments' : isSubmitting ? 'Processing booking…' : customerSignedIn === false ? 'Sign in to continue' : paymentMethod === 'venue' ? 'Confirm & Pay at Venue' : `${reservedBooking.current ? 'Retry payment' : 'Pay'} ₹${Number(totalPrice).toLocaleString('en-IN')}`}</span>
+                  <span>{isTemplatePreview ? 'Demo preview — no payment' : isDraft ? 'Preview only — publish to activate payments' : isSubmitting ? 'Processing booking…' : customerSignedIn === false ? 'Sign in to continue' : zeroCouponFree ? 'Confirm Free Booking — ₹0' : paymentMethod === 'venue' ? 'Confirm & Pay at Venue' : reservedBooking.current ? 'Retry payment' : `Pay ₹${Number(advanceAmount).toLocaleString('en-IN',{maximumFractionDigits:2})} with Razorpay`}</span>
                 </button>
               </div>
             </>)}</footer>}

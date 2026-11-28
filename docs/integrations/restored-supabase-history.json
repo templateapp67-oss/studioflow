@@ -2066,7 +2066,13 @@
     "relations": 273,
     "assessment": "Read-only owner-supplied live catalog; not a live migration dry-run or deployment."
   },
-  "release_pending_migrations": [],
+  "release_pending_migrations": [
+    {
+      "file": "20261128120000_studioflow_web_checkout_advance_deposit.sql",
+      "sha256": "4477c3d8dd30862bbbc757deb0a4d315e3f8dc96c0c54d2b659615e6a25da36e",
+      "purpose": "Restore mandatory 25% advance deposit web checkout order/settlement guards, add structured total_amount, advance_paid, paid_amount, remaining_amount, and payment_status columns on public.studioflow_bookings, support 100%-coupon zero-amount confirmation, and expose owner/staff salon balance collection RPCs."
+    }
+  ],
   "reviewed_feature_migrations": [
     {
       "file": "20261117130000_reconcile_template15_multiservice_booking.sql",

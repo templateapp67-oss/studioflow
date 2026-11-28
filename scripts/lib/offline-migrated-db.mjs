@@ -684,5 +684,10 @@ export async function createOfflineMigratedDb({extraExtensions = {}} = {}) {
   } finally {
     await db.exec('alter table public.bookings drop column salon_id');
   }
+  const webCheckoutBaselineFile='supabase/migrations/20261127143000_studioflow_web_checkout_receipts.sql';
+  await applySqlText(readFileSync(webCheckoutBaselineFile,'utf8'),webCheckoutBaselineFile);
+  const webAdvanceDepositFile='supabase/migrations/20261128120000_studioflow_web_checkout_advance_deposit.sql';
+  await applySqlText(readFileSync(webAdvanceDepositFile,'utf8'),webAdvanceDepositFile);
+  await applySqlText(readFileSync(webAdvanceDepositFile,'utf8'),webAdvanceDepositFile+' (second application)');
   return {db, applied, applySqlText, applyFile, clientRpc, src};
 }

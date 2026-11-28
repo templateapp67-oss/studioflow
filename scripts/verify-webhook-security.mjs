@@ -248,6 +248,9 @@ function loadPaymentsHandler(envOverrides = {}, claimNext = null, options = {}) 
           if (columns === 'booking_id') return { data: { booking_id: 'booking-a' }, error: null };
           return { data: { order_id: 'order_fixture', payment_link_id: null, amount_paise: 2500, booking_id: 'booking-a', status: 'created' }, error: null };
         }
+        if (table === 'studioflow_bookings') {
+          return { data: { id: 'booking-a', owner_id: 'owner-a', customer_id: null, status: 'pending', payload: { servicePrice: 100 } }, error: null };
+        }
         throw new Error('Unexpected table ' + table);
       }
       return q;

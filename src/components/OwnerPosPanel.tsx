@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {supabase} from '../lib/supabase';
-import {paymentRequest} from '../lib/platformPayments';
+import {bookingAdvanceAmount,bookingRemainingDue,collectBookingBalance,isPartialAdvancePaid,partialAdvanceBadgeText,paymentRequest} from '../lib/platformPayments';
 import type {Appointment,SalonBranch,SalonService,Stylist} from '../types';
 
 function istDate(offset=0){
@@ -8,7 +8,7 @@ function istDate(offset=0){
   return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 }
 function message(error:unknown){return error instanceof Error?error.message:typeof (error as any)?.message==='string'?(error as any).message:'Please try again.';}
-export function remainingDue(apt:Appointment){return Math.max(0,Math.round((Number(apt.servicePrice||0)-Number(apt.amountPaid||0))*100)/100);}
+export function remainingDue(apt:Appointment){return bookingRemainingDue(apt);}
 
 type Props={
   slug?:string;
@@ -38,7 +38,7 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
   const [completeId,setCompleteId]=useState('');
   const [completeMethod,setCompleteMethod]=useState<'cash'|'upi'|'card'>('cash');
   const service=useMemo(()=>services.find(s=>s.id===serviceId),[services,serviceId]);
-  const deposit=service?Math.ceil(Math.round(service.price*100)/4)/100:0;
+  const deposit=service?bookingAdvanceAmount(service.price):0;
 
   useEffect(()=>{if(!services.some(s=>s.id===serviceId))setServiceId(services[0]?.id||'');},[services,serviceId]);
   useEffect(()=>{if(activeBranches.length===1)setBranchId(activeBranches[0].id);else if(!activeBranches.some(branch=>branch.id===branchId))setBranchId('');},[branches,branchId]);
@@ -59,6 +59,17 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
       const {data,error}=await supabase.rpc('studioflow_owner_walk_in',{p_request:{serviceId,stylistId,date,time,branchId:branchId||undefined,clientName:name.trim(),clientPhone:phone.trim(),collectMode,posMethod:collectMode==='none'?'none':posMethod}});
       if(error)throw error;
       setName('');setPhone('');setTime('');setNotice(`Walk-in booked${data?.clientName?` for ${data.clientName}`:''}.`);
+      await onChanged();
+    }catch(e){setError(message(e));}
+    finally{setBusy('');}
+  }
+
+  async function markBalancePaid(apt:Appointment){
+    setBusy(apt.id);setError('');setNotice('');
+    try{
+      const due=remainingDue(apt);
+      await collectBookingBalance(apt.id,completeMethod,due);
+      setNotice(`Remaining salon balance of ₹${due.toLocaleString('en-IN',{maximumFractionDigits:2})} marked paid.`);
       await onChanged();
     }catch(e){setError(message(e));}
     finally{setBusy('');}
@@ -118,17 +129,20 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
       {!appointments.length&&<p className="muted text-sm">No appointments yet. Walk-in bookings appear here immediately.</p>}
       <div className="space-y-3">{appointments.map(apt=>{
         const due=remainingDue(apt);
+        const partialPaid=isPartialAdvancePaid(apt);
         return <article key={apt.id} className="rounded-xl border border-gray-200 p-3 flex flex-col gap-2 text-sm">
           <div className="flex justify-between gap-3"><strong>{apt.clientName}</strong><span className={`status ${apt.status}`}>{apt.status}</span></div>
+          {partialPaid&&<span className="inline-flex items-center self-start rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{partialAdvanceBadgeText(due)}</span>}
           <p>{apt.serviceName} · {apt.stylistName} · {apt.date} {apt.time}</p>
           <p>Ticket ₹{Number(apt.servicePrice||0).toLocaleString('en-IN')} · Collected ₹{Number(apt.amountPaid||0).toLocaleString('en-IN')}{due>0?` · Due ₹${due.toLocaleString('en-IN')}`:' · Paid in full'}{apt.walkIn?' · Walk-in':''}</p>
-          {apt.status==='confirmed'&&<div className="flex flex-wrap gap-2 items-center">
-            {completeId===apt.id?<>
+          {(apt.status==='confirmed'||(apt.status==='completed'&&due>0))&&<div className="flex flex-wrap gap-2 items-center">
+            {due>0&&<button className="primary-action" type="button" disabled={!!busy} onClick={()=>void markBalancePaid(apt)}>{busy===apt.id?'Saving…':`Mark Balance Paid (₹${due.toLocaleString('en-IN',{maximumFractionDigits:2})})`}</button>}
+            {apt.status==='confirmed'&&(completeId===apt.id?<>
               {due>0&&<select className="workspace-input" value={completeMethod} onChange={e=>setCompleteMethod(e.target.value as 'cash'|'upi'|'card')}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select>}
               <button className="primary-action" disabled={!!busy} onClick={()=>void collectAndComplete(apt)}>{busy===apt.id?'Saving…':due>0?`Collect ₹${due.toLocaleString('en-IN')} & complete`:'Mark visit complete'}</button>
               <button className="secondary-action" type="button" onClick={()=>setCompleteId('')}>Back</button>
-            </>:<button className="primary-action" type="button" onClick={()=>setCompleteId(apt.id)}>Complete visit</button>}
-            <button className="secondary-action" type="button" disabled={!!busy} onClick={()=>void cancelBooking(apt)}>Cancel</button>
+            </>:<button className="secondary-action" type="button" onClick={()=>setCompleteId(apt.id)}>Complete visit</button>)}
+            {apt.status==='confirmed'&&<button className="secondary-action" type="button" disabled={!!busy} onClick={()=>void cancelBooking(apt)}>Cancel</button>}
           </div>}
         </article>;
       })}</div>

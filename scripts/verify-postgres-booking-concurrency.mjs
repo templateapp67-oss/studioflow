@@ -59,6 +59,7 @@ try {
   const bookingRepair=sqlFile('supabase/migrations/20261127143001_booking_slot_availability_repair.sql');
   const inkRepair=sqlFile('supabase/migrations/20261127143100_iron_ink_availability_ist.sql');
   const crossLedgerRepair=sqlFile('supabase/migrations/20261127143200_cross_ledger_booking_conflicts.sql');
+  const advanceDepositRepair=sqlFile('supabase/migrations/20261128120000_studioflow_web_checkout_advance_deposit.sql');
   // Exercise and replay the actual transactional files in release order. An
   // active pre-migration normalized row has no trustworthy instant snapshot:
   // the third migration must roll back, not silently guess or discard it.
@@ -86,6 +87,7 @@ try {
   await setup.query(crossLedgerRepair);
   // The third migration must restore its guards after the first is replayed.
   await setup.query(bookingRepair); await setup.query(inkRepair); await setup.query(crossLedgerRepair);
+  await setup.query(advanceDepositRepair); await setup.query(advanceDepositRepair);
   console.log('PASS: installation refuses unreviewed active rows, snapshot collisions and function drift; failures roll back atomically.');
   const branch=sqlFile('supabase/migrations/20261114115141_studioflow_branch_android_slots.sql');
   for(const name of ['studioflow_branch_book','studioflow_branch_android_book','studioflow_android_reschedule','studioflow_branch_available_slots']){
@@ -537,10 +539,12 @@ try {
   const onlineBooking=(await web(a,'09:00')).rows[0].value;
   await a.query('reset role');
   await a.query('select public.studioflow_prepare_web_checkout($1,$2,$3,$4,$5)',[onlineBooking.id,alice,'alice@example.test','online',true]);
-  const pricePaise=Math.round(Number(onlineBooking.servicePrice)*100);
-  await a.query('select public.studioflow_register_full_web_payment($1,$2,$3)',[onlineBooking.id,'order_checkoutfixture',pricePaise]);
+  const pricePaise=Math.ceil(Math.round(Number(onlineBooking.servicePrice)*100)/4);
+  await a.query('select public.studioflow_register_web_advance_payment($1,$2,$3)',[onlineBooking.id,'order_checkoutfixture',pricePaise]);
   const settled=(await a.query('select public.studioflow_settle_payment($1,$2,$3) value',['order_checkoutfixture','pay_checkoutfixture',pricePaise])).rows[0].value;
-  assert.equal(settled.status,'confirmed');assert.equal(settled.paymentStatus,'paid_full');assert.equal(Number(settled.amountPaid),pricePaise/100);
+  assert.equal(settled.status,'confirmed');assert.equal(settled.paymentStatus,'paid_deposit');assert.equal(Number(settled.amountPaid),pricePaise/100);
+  const settledRow=(await a.query('select payment_status,advance_paid::numeric::float8 as advance_paid,remaining_amount::numeric::float8 as remaining_amount,total_amount::numeric::float8 as total_amount from public.studioflow_bookings where id=$1',[onlineBooking.id])).rows[0];
+  assert.equal(settledRow.payment_status,'partial_paid');assert.equal(settledRow.advance_paid,pricePaise/100);assert.equal(settledRow.remaining_amount,Number(onlineBooking.servicePrice)-(pricePaise/100));
   pending=queryResult(web(b,'09:30'));
   await assertBlocked(observer,b,a,pending,'captured payment versus new reservation');await a.query('commit');await auth(a,alice);
   await rejectsResult(pending,/unavailable|booked|already has/i,'captured payment versus new reservation');
@@ -551,7 +555,7 @@ try {
   await clean();
   const lateBooking=(await web(a,'09:00')).rows[0].value;
   await setup.query('select public.studioflow_prepare_web_checkout($1,$2,$3,$4,$5)',[lateBooking.id,alice,'alice@example.test','online',true]);
-  await setup.query('select public.studioflow_register_full_web_payment($1,$2,$3)',[lateBooking.id,'order_latefixture',pricePaise]);
+  await setup.query('select public.studioflow_register_web_advance_payment($1,$2,$3)',[lateBooking.id,'order_latefixture',pricePaise]);
   await setup.query("update public.studioflow_bookings set hold_expires_at=now()-interval '1 minute' where id=$1",[lateBooking.id]);
   await b.query('begin');await web(b,'09:00');
   pending=queryResult(direct.query('select public.studioflow_settle_payment($1,$2,$3) value',['order_latefixture','pay_latefixture',pricePaise]));
@@ -560,7 +564,7 @@ try {
   assert.ok(late.value,late.error?.message);assert.equal(late.value.rows[0].value.refund_required,true);
   assert.equal(Number((await setup.query('select count(*) n from public.studioflow_booking_receipts where booking_id=$1',[lateBooking.id])).rows[0].n),0);
   assert.equal(await count(),1);
-  console.log('PASS: deployed checkout receipt triggers, venue confirmation and full-payment settlement coexist with the new concurrency guard; a late capture requires refund.');
+  console.log('PASS: deployed checkout receipt triggers, venue confirmation and 25% advance settlement coexist with the new concurrency guard; a late capture requires refund.');
 
   // Negative control for the previously deployed settlement definition: a
   // transaction that started before hold expiry can wait on the specialist

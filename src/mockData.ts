@@ -28,7 +28,7 @@ export const INITIAL_SALON_PROFILE: SalonProfile = {
   postalCode: defaultTemplate.defaultPostalCode,
   instagramHandle: defaultTemplate.instagramHandle,
   requireDeposit: true,
-  depositPercentage: 20
+  depositPercentage: 25
 };
 
 export const INITIAL_SERVICES: SalonService[] = defaultTemplate.services;
