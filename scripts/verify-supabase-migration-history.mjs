@@ -14,7 +14,13 @@ const appliedVersions=new Set([
   ...history.applied_versions,
   ...(history.post_export_applied_versions||[]).map(record=>record.version)
 ]);
-const pendingInReleaseOrder=(history.release_pending_migrations||[]).map(record=>record.file);
+const supplementalReleasePending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
+assert.equal(supplementalReleasePending.status,'pending_owner_review',
+  'Supplemental executable migrations must remain explicitly owner-review pending.');
+const pendingInReleaseOrder=[
+  ...(history.release_pending_migrations||[]).map(record=>record.file),
+  ...(supplementalReleasePending.migrations||[]).map(record=>record.file),
+];
 const bookingOrder=[
   '20261127143001_booking_slot_availability_repair.sql',
   '20261127143100_iron_ink_availability_ist.sql',
