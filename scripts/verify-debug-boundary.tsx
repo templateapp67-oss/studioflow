@@ -49,7 +49,8 @@ const button = (ui: any, label: string) =>
 
 let ui = await render(<p>hello</p>);
 assert.equal(textOf(ui), JSON.stringify({ type: 'p', props: {}, children: ['hello'] }));
-assert.equal(logged.length, 0, 'a healthy tree produces no error log');
+assert.equal(logged.filter(args => String(args[0]).startsWith('[DebugBoundary]')).length, 0,
+  'a healthy tree produces no DebugBoundary error log (framework deprecation warnings are unrelated)');
 await act(async () => ui.unmount());
 
 // Query parameters and localStorage are untrusted input: neither can enable
