@@ -22,7 +22,7 @@ No Production database migration was applied. No Edge Function was deployed. No 
 | # | Failure scenario | Status | Result |
 |---|---|---|---|
 | 1 | Payment fails after checkout | **Code fix committed; CI unverified** | Added `payment.failed` webhook handling and a service-role-only payment-attempt ledger. Failed attempts leave the registered order retryable. |
-| 2 | Refund/cancellation is partial, repeated or interrupted | **Code fix + migration committed; Production pending** | Added amount-aware refund event accounting, partial-refund states, provider reconciliation, Razorpay idempotency key reuse and stale worker-claim recovery. |
+| 2 | Refund/cancellation is partial, repeated or interrupted | **Code fix + migration committed; current CI pending; Production pending owner review** | Added amount-aware refund event accounting, partial-refund states, provider reconciliation, documented Razorpay idempotency-key reuse, provider-failed refund retry and stale worker-claim recovery. |
 | 3 | Two customers book the same stylist/time | **Existing protection verified in source/history** | Advisory locks, overlap checks and cross-ledger triggers are present. The cross-ledger migration is recorded in the repository's observed Production migration history. |
 | 4 | Runtime/rendering error exposes internals or leaves a broken screen | **Code fix committed; CI unverified** | Production UI and console diagnostics now suppress raw stack traces and component details; development retains diagnostics. |
 | 5 | Email/CRM/payment provider or external API hangs | **Code fix committed; CI unverified** | Added a 5-second timeout to the optional CRM delivery-state PATCH. Payment and other major provider calls already use bounded timeouts. |
@@ -55,7 +55,8 @@ No Production database migration was applied. No Edge Function was deployed. No 
   - `L54-L67`: refund event table and service-role-only access.
   - `L140-L221`: amount-aware refund preparation; records a stable idempotency key, tracks pending refunds and avoids issuing a duplicate while a prior refund is pending.
   - `L223-L350`: provider refund event ledger; computes processed/pending totals, rejects cumulative over-refunds, marks partial refunds as `partially_refunded`, and marks `refunded` only when the full captured amount has been processed.
-  - `L351-L420`: bounded queue claim and stale `refunding` lease recovery after 10 minutes.
+  - `L351-L420`: bounded queue claim, provider-failed (`refund_failed`) re-claiming, and stale `refunding` lease recovery after 10 minutes.
+- `scripts/verify-payment-reliability.mjs` now includes a regression case proving a provider-failed refund is claimable again, alongside abandoned-lease recovery.
 - `supabase/functions/studioflow-payments/index.ts`:
   - `L66-L81`: records provider refund events.
   - `L83-L129`: reconciles existing provider refunds, prepares only the remaining refundable balance, calls the singular Razorpay refund endpoint, and reuses the stored idempotency key after retries.
@@ -124,13 +125,13 @@ No Production database migration was applied. No Edge Function was deployed. No 
 | Dependency audit | PASS on earlier PR head `72f1f40d...` | Not a run on the final branch head. |
 | Supabase Preview | PASS on earlier PR head `72f1f40d...` | PR preview workflow only; does not apply Production schema. |
 | PostgreSQL booking concurrency | PASS on earlier PR head `72f1f40d...` | Existing booking concurrency suite passed on that earlier head. |
-| Supabase migration-ledger check | FAIL on earlier PR head | Reported new local migration `20261128195000` was not in the reviewed pending list. Added a supplemental pending-owner-review ledger and verifier wiring afterward; no fresh run verifies the fix. |
-| Windows release-mode contract | FAIL on earlier PR head | Not re-run after the migration-ledger correction. |
-| Required lint/typecheck/build/full npm test | In progress on earlier PR run when inspected | No confirmed result for the final branch head. |
+| Supabase migration-ledger check | **FAIL on earlier PR head `72f1f40d...`; fix committed afterward** | The earlier failure was the missing `20261128195000` pending entry. The current branch adds the `pending_owner_review` supplemental ledger and wires both migration-history and WhatsApp release-plan verifiers to read it. Fresh run still required. |
+| Windows release-mode contract | **FAIL on earlier PR head `72f1f40d...`; fix committed afterward** | The captured failure was the same missing pending-migration ledger assertion; the Windows job stopped before its Windows build. Fresh run still required. |
+| Required lint/typecheck/build/full npm test | **FAIL on earlier PR head `72f1f40d...`** | The earlier run completed 204/210 offline verification suites. Six failures were in test/release harnesses: payment-test SQL fixture quoting, DebugBoundary test Vite env injection, AppErrorBoundary `import.meta.env` access in the Node test runtime, and the migration-pending ledger being ignored by the WhatsApp release verifier. Fixes are committed on the current branch, but not yet re-run. |
 | Vercel Preview | In progress on earlier PR run when inspected | No confirmed result for the final branch head. |
-| Current branch-head checks | No status records | PR #203 is closed; no fresh CI workflow is attached to the current branch head. |
+| Current branch-head checks | **No status records** | PR #203 is closed and its recorded head SHA is stale (`72f1f40d...`); the working branch has advanced. No fresh CI workflow is attached to the current branch head. |
 
-The local environment used for this session could not resolve `github.com`, so a local clone and `npm ci` could not be run. The regression suites were authored/updated but must not be represented as passing until a current-head run proves them.
+The local environment used for this session could not resolve `github.com`, so a local clone and `npm ci` could not be run. The regression suites and release verifiers have been patched based on the prior CI logs, but must not be represented as passing until a current-head CI run proves them.
 
 ## Top five actions before production
 
