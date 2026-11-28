@@ -83,6 +83,11 @@ try {
   assert.equal(order.status,'refunding');
   assert.equal(order.refund_status,'pending');
   assert.equal(order.refunded_amount_paise,0);
+  const pendingRequest = (await q(
+    `select public.studioflow_prepare_refund_request('order_refund','pay_refund',10000) as result`
+  ))[0].result;
+  assert.equal(pendingRequest.pending,true,'an in-flight provider refund must block a second refund request');
+  assert.equal(pendingRequest.amount_paise,0);
 
   await record('rfnd_partial',3000,'processed');
   [order] = await q(`select status,refund_status,refunded_amount_paise
