@@ -4,7 +4,7 @@
 **Repository:** [templateapp67-oss/studioflow](https://github.com/templateapp67-oss/studioflow)  
 **Base:** `main` at `c61bffcbceaf38061efc2f044ef4a9655cf74c1d`  
 **Working branch:** [`fix/production-reliability-audit-7-scenarios`](https://github.com/templateapp67-oss/studioflow/tree/fix/production-reliability-audit-7-scenarios)  
-**Current branch head at report preparation:** `ca8af576a1eacedcb77a33c62d4f5ac77fd382a2`
+**Code changes:** isolated working branch; see the branch link above for the live revision.
 
 ## Executive result
 
