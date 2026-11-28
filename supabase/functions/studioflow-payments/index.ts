@@ -102,6 +102,14 @@ Deno.serve(async(req:Request)=>{
       if(request.complete===true){
         return {refunded:true,refundPending:false,refundedAmountPaise:Number(request.refunded_amount_paise||amount)};
       }
+      if(request.pending===true){
+        return {
+          refunded:false,refundPending:true,
+          pendingRefundAmountPaise:Number(request.pending_amount_paise||0),
+          refundedAmountPaise:Number(request.refunded_amount_paise||0),
+          remainingAmountPaise:Math.max(0,amount-Number(request.refunded_amount_paise||0)-Number(request.pending_amount_paise||0))
+        };
+      }
       const refundAmount=Number(request.amount_paise);
       const idempotencyKey=String(request.idempotency_key||'');
       if(!Number.isSafeInteger(refundAmount)||refundAmount<100||! /^[A-Za-z0-9_-]{10,80}$/.test(idempotencyKey)){
