@@ -160,9 +160,6 @@ begin
   if o.booking_id is null or o.payment_id is distinct from p_payment then
     raise exception 'Refund does not match the captured payment' using errcode='22023';
   end if;
-  if o.status not in ('refund_required','refunding','refund_failed') then
-    raise exception 'Payment order has not entered the approved refund state' using errcode='55000';
-  end if;
   if p_target_amount is null or p_target_amount<100 or p_target_amount>o.amount_paise then
     raise exception 'Invalid refund target amount' using errcode='22023';
   end if;
@@ -172,6 +169,14 @@ begin
    where order_id=p_order and status='pending';
 
   remaining_amount:=greatest(0,p_target_amount-o.refunded_amount_paise-pending_amount);
+  if remaining_amount=0 and pending_amount=0 then
+    return jsonb_build_object(
+      'complete',true,
+      'amount_paise',0,
+      'refunded_amount_paise',o.refunded_amount_paise,
+      'idempotency_key',null
+    );
+  end if;
   if remaining_amount=0 and pending_amount>0 then
     return jsonb_build_object(
       'complete',false,
@@ -182,13 +187,8 @@ begin
       'idempotency_key',null
     );
   end if;
-  if remaining_amount=0 then
-    return jsonb_build_object(
-      'complete',true,
-      'amount_paise',0,
-      'refunded_amount_paise',o.refunded_amount_paise,
-      'idempotency_key',null
-    );
+  if o.status not in ('refund_required','refunding','refund_failed') then
+    raise exception 'Payment order has not entered the approved refund state' using errcode='55000';
   end if;
 
   if o.refund_amount_paise is distinct from remaining_amount
