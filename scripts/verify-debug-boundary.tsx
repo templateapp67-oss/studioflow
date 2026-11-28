@@ -65,8 +65,8 @@ if (devMode) {
     'development diagnostics retain the original error and component stack');
 
   // The reset action clears the failing tree so it can render safely again.
-  await act(async () => button(ui, 'Try again').props.onClick());
   await act(async () => ui.update(<DebugBoundary><Thrower shouldThrow={false} /></DebugBoundary>));
+  await act(async () => button(ui, 'Try again').props.onClick());
   assert.match(textOf(ui), /safe content/);
 } else {
   assert.match(errorUi, /Something went wrong/);
