@@ -10,7 +10,7 @@ for (const mode of ['production','development']) {
     packages:'external',
     jsx:'automatic',
     write:false,
-    define:{'import.meta.env.DEV':mode==='development'?'true':'false'},
+    define:{'import.meta.env':JSON.stringify({DEV:mode==='development',PROD:mode==='production',MODE:mode,SSR:false})},
     plugins:[{name:'test-image-stubs',setup(build){
       build.onLoad({filter:/\.(png|jpe?g|webp)$/},()=>({contents:'export default "https://example.com/test-image.jpg";',loader:'js'}));
       build.onLoad({filter:/\.css$/},()=>({contents:'export default "";',loader:'js'}));
