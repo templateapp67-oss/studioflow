@@ -121,6 +121,9 @@ try {
     (payload->>'refundedAmountPaise')::bigint as refunded from public.studioflow_bookings where id=$1`,[refundBooking]);
   assert.equal(booking.payment_status,'refunded');
   assert.equal(Number(booking.refunded),10000);
+  const fullyReconciled = await prepare();
+  assert.equal(fullyReconciled.complete,true,'provider reconciliation may finish a refund before the next worker claim');
+  assert.equal(fullyReconciled.refunded_amount_paise,10000);
   await assert.rejects(record('rfnd_excess',1,'processed'),/Cumulative provider refunds exceed/);
   console.log('PASS: partial refund accounting is amount-aware, capped at captured amount and reaches refunded only at full balance.');
 
