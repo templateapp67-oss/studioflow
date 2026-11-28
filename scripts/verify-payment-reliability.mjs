@@ -131,6 +131,16 @@ try {
   assert.ok(claimed.some((item)=>item.order_id==='order_worker'));
   let [worker] = await q(`select status,refund_claimed_at from public.studioflow_payment_orders where order_id='order_worker'`);
   assert.equal(worker.status,'refunding');
+  await db.query(`select public.studioflow_record_refund_event(
+    'order_worker','pay_worker','rfnd_worker_failed',5000,'failed',null
+  )`);
+  [worker] = await q(`select status,refund_claimed_at from public.studioflow_payment_orders where order_id='order_worker'`);
+  assert.equal(worker.status,'refund_failed','a provider failure must remain retryable');
+  const retryClaimed = await q(`select * from public.studioflow_claim_refunds(10)`);
+  assert.ok(retryClaimed.some((item)=>item.order_id==='order_worker'),
+    'the refund worker must reclaim a provider-failed refund');
+  [worker] = await q(`select status,refund_claimed_at from public.studioflow_payment_orders where order_id='order_worker'`);
+  assert.equal(worker.status,'refunding');
   await db.query(`update public.studioflow_payment_orders
     set refund_claimed_at=clock_timestamp()-interval '11 minutes'
     where order_id='order_worker'`);
@@ -138,7 +148,7 @@ try {
   assert.ok(reclaimed.some((item)=>item.order_id==='order_worker'));
   [worker] = await q(`select status,refund_claimed_at from public.studioflow_payment_orders where order_id='order_worker'`);
   assert.equal(worker.status,'refunding');
-  console.log('PASS: an abandoned refund worker claim is recoverable after its lease expires.');
+  console.log('PASS: provider-failed refunds and abandoned worker claims are recoverable.');
 
   await db.exec("reset role; reset request.jwt.claim.role");
   const privileges = await q(`
