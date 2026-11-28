@@ -88,14 +88,10 @@ const buttonStyle: React.CSSProperties = {
 };
 
 function isDebugEnabled(): boolean {
-  try {
-    if ((import.meta as any).env?.DEV) return true;
-    if (typeof window === 'undefined') return false;
-    if (new URLSearchParams(window.location.search).has('debug')) return true;
-    return window.localStorage?.getItem('studioflow_debug') === '1';
-  } catch {
-    return false;
-  }
+  // Raw stack traces and component paths are strictly development-only.
+  // Query parameters and localStorage are user-controlled and must never
+  // re-enable the production diagnostic overlay on a public website.
+  return Boolean((import.meta as any).env?.DEV);
 }
 
 // Browser extensions already report their own errors in DevTools.
