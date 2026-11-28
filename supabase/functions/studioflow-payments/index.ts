@@ -192,6 +192,7 @@ Deno.serve(async(req:Request)=>{
         const amountPaidToDate=Number(settledBookingPayload?.amountPaid??payload.amountPaid??(Number(order.amount_paise)/100));
         const safeTotal=Number.isFinite(totalAmount)&&totalAmount>0?totalAmount:Number(order.amount_paise)/100;
         const safePaid=Number.isFinite(amountPaidToDate)&&amountPaidToDate>=0?amountPaidToDate:Number(order.amount_paise)/100;
+        if(!depositPercent&&safePaid>0&&safePaid<safeTotal)depositPercent=25;
         const createdAt=Number(payment.created_at||0);
         const paymentDate=createdAt>0
           ? new Date(createdAt*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})
@@ -235,6 +236,11 @@ Deno.serve(async(req:Request)=>{
     const settle=async(orderId:string,paymentId:string)=>{
       const {data:order,error}=await service.from('studioflow_payment_orders').select('*').eq('order_id',orderId).single();
       if(error)throw new Error('Payment order not found');
+      const {data:targetBooking}=await service.from('studioflow_bookings').select('id,payload').eq('id',order.booking_id).maybeSingle();
+      const expectedAdvance=depositPaise(targetBooking?.payload?.servicePrice);
+      if(!Number.isSafeInteger(expectedAdvance)||expectedAdvance<100||Number(order.amount_paise)!==expectedAdvance){
+        throw new Error('Payment order amount does not match the 25% advance deposit.');
+      }
       const payment=await provider(`payments/${encodeURIComponent(paymentId)}`);
       // Payment Links must pass membership checks on every settlement path,
       // including generic payment.captured events and authenticated polling.
@@ -243,7 +249,7 @@ Deno.serve(async(req:Request)=>{
         verifiedLinkPaymentId(liveLink,order,paymentId);
         verifyLinkPayment(payment,liveLink,order,paymentId);
       }
-      if((!order.payment_link_id&&payment.order_id!==orderId)||payment.currency!=='INR'||payment.amount!==order.amount_paise||payment.status!=='captured'){
+      if((!order.payment_link_id&&payment.order_id!==orderId)||payment.currency!=='INR'||payment.amount!==order.amount_paise||payment.amount!==expectedAdvance||payment.status!=='captured'){
         throw new Error('Payment capture is pending or does not match the booking. Recheck payment status shortly.');
       }
       const result=await service.rpc('studioflow_settle_payment',{p_order:orderId,p_payment:paymentId,p_amount:Number(payment.amount)});
@@ -514,7 +520,14 @@ Deno.serve(async(req:Request)=>{
       if(typeof body.bookingId!=='string'||!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(body.bookingId)||
         typeof body.email!=='string'||body.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)||
         !['online','venue'].includes(body.method))return respond({error:'Enter a valid email and payment method.'},400);
-      if(body.method==='online'&&!webOnline)return respond({error:'Online checkout is unavailable in the configured payment mode.'},503);
+      let isZeroCouponFree=false;
+      if(body.method==='online'&&!webOnline){
+        const {data:held}=await service.from('studioflow_bookings')
+          .select('payload').eq('id',body.bookingId).eq('customer_id',auth.data.user.id).maybeSingle();
+        const heldTotal=Number(held?.payload?.servicePrice);
+        isZeroCouponFree=Number.isFinite(heldTotal)&&heldTotal===0&&(Number(held?.payload?.discountAmount)>0||Boolean(held?.payload?.coupon));
+        if(!isZeroCouponFree)return respond({error:'Online checkout is unavailable in the configured payment mode.'},503);
+      }
       if(body.method==='venue'&&!webVenue)return respond({error:'Pay at Venue is unavailable.'},409);
       const {data,error}=await service.rpc('studioflow_prepare_web_checkout',{
         p_booking:body.bookingId,p_customer:auth.data.user.id,p_email:body.email,p_method:body.method,
@@ -546,11 +559,16 @@ Deno.serve(async(req:Request)=>{
     const {data:booking,error}=await service.from('studioflow_bookings').select('*').eq('id',body.bookingId).eq('customer_id',auth.data.user.id).single();
     if(error||!booking)return respond({error:'Booking not found for this account'},404);
     if(body.action==='create'){
+      if(booking.status==='confirmed'&&Number(booking.payload?.servicePrice)===0){
+        return respond({error:'This ₹0 discounted booking is already confirmed without Razorpay payment.'},409);
+      }
       if(booking.status!=='pending'||!booking.hold_expires_at||new Date(booking.hold_expires_at).getTime()<=Date.now())return respond({error:'Reservation expired. Choose another slot.'},409);
-      const full=booking.web_checkout_method==='online';
-      if(full&&!webOnline)return respond({error:'Online checkout is unavailable in the configured payment mode.'},503);
-      const amount=full?Math.round(Number(booking.payload.servicePrice)*100):depositPaise(booking.payload.servicePrice);
+      const webOnlineCheckout=booking.web_checkout_method==='online';
+      if(webOnlineCheckout&&!webOnline)return respond({error:'Online checkout is unavailable in the configured payment mode.'},503);
+      const totalAmountPaise=Math.max(0,Math.round((Number(booking.payload?.servicePrice)||0)*100));
+      const amount=depositPaise(booking.payload?.servicePrice);
       if(!Number.isSafeInteger(amount)||amount<100)return respond({error:'Service price is too low for online payment'},400);
+      const remainingAmountPaise=Math.max(0,totalAmountPaise-amount);
       let {data:order}=await service.from('studioflow_payment_orders').select('*').eq('booking_id',booking.id).maybeSingle();
       if(order&&['refund_required','refunding','refunded','refund_failed'].includes(order.status)){
         return respond({error:'This reservation can no longer accept a new payment. Choose another slot.'},409);
@@ -558,15 +576,31 @@ Deno.serve(async(req:Request)=>{
       if(!order){
         const created=await provider('orders',{method:'POST',body:JSON.stringify({
           amount,currency:'INR',receipt:String(booking.id).replace(/-/g,'').slice(0,40),payment_capture:1,
-          notes:{studioflow_booking:String(booking.id)}
+          notes:{
+            studioflow_booking:String(booking.id),
+            deposit_percent:'25',
+            total_amount_paise:String(totalAmountPaise),
+            advance_amount_paise:String(amount),
+            remaining_amount_paise:String(remainingAmountPaise),
+          }
         })});
-        const result=await service.rpc(full?'studioflow_register_full_web_payment':'studioflow_register_payment',{p_booking:booking.id,p_order:created.id,p_amount:amount});
+        const result=await service.rpc(webOnlineCheckout?'studioflow_register_web_advance_payment':'studioflow_register_payment',{p_booking:booking.id,p_order:created.id,p_amount:amount});
         if(result.error)throw new Error('Reservation changed. Choose another slot before paying.');
         order=result.data;
       }
       if(!order||!/^order_[a-zA-Z0-9]+$/.test(order.order_id)||order.amount_paise!==amount)
         return respond({error:'A different payment already exists for this booking. Recheck its payment status.'},409);
-      return respond({keyId:creds.key,orderId:order.order_id,amount:order.amount_paise,currency:'INR',bookingId:booking.id,mode:creds.mode});
+      return respond({
+        keyId:creds.key,
+        orderId:order.order_id,
+        amount:order.amount_paise,
+        totalAmountPaise,
+        remainingAmountPaise,
+        depositPercent:25,
+        currency:'INR',
+        bookingId:booking.id,
+        mode:creds.mode,
+      });
     }
     const {data:order}=await service.from('studioflow_payment_orders').select('*').eq('booking_id',booking.id).single();if(!order)return respond({error:'Payment order not found'},404);
     if(body.action==='verify'){

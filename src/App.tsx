@@ -519,15 +519,21 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  useEffect(()=>{if(!sameWorkspace(latest.current,JSON.parse(lastSaved.current))){setSync('Unsaved changes');try{localStorage.setItem(cacheKey,JSON.stringify({revision:revision.current,draft:latest.current}));}catch{}}const timer=setTimeout(()=>{void flush().catch(()=>{});},800);return()=>clearTimeout(timer);},[profile,services,stylists,clients,loyaltyConfig,extras,onboardingComplete,flush]);
   const refreshBookings=useCallback(async()=>{
     try {
-      const {data,error}=await supabase.from('studioflow_bookings').select('payload,status').eq('owner_id',session.user.id).order('created_at',{ascending:false});
+      const {data,error}=await supabase.from('studioflow_bookings').select('*').eq('owner_id',session.user.id).order('created_at',{ascending:false});
       if(error){
         setSyncError(error.message);
         return;
       }
       setAppointments((data||[]).map((r:any)=>({
         ...r.payload,
+        id:r.id||r.payload?.id,
         branchId:r.payload?.branchId||r.payload?.branch_id,
-        status:r.status
+        status:r.status,
+        total_amount:r.total_amount,
+        advance_paid:r.advance_paid,
+        paid_amount:r.paid_amount,
+        remaining_amount:r.remaining_amount,
+        payment_status:r.payment_status,
       })));
     } catch(err) {
       setSyncError(err instanceof Error ? err.message : 'Could not refresh bookings.');

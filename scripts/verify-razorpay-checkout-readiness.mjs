@@ -17,6 +17,9 @@ assert.ok(edge.includes("env('BOOKING_RAZORPAY_MODE')||creds.mode"), 'preserve k
 for (const reason of ['credentials_missing', 'mode_mismatch', 'invalid_mode']) assert.ok(edge.includes(reason), 'safe server-side readiness reason exists');
 assert.ok(edge.includes('onlineMessage'), 'server exposes a human-readable readiness message');
 assert.ok(edge.includes('webCheckout:{online:webOnline,venue:webVenue,mode:expectedWebMode,onlineReason,onlineMessage}'), 'status GET reports the online capability');
+assert.ok(edge.includes('const amount=depositPaise(booking.payload?.servicePrice);'), 'create action computes the 25% advance deposit in paise');
+assert.ok(edge.includes("studioflow_register_web_advance_payment"), 'web online orders register against the 25% advance ledger RPC');
+assert.ok(payments.includes('export function bookingAdvancePaise'), 'frontend shares the exact 25% advance paise helper');
 
 assert.ok(payments.includes('export type WebCheckoutStatus'), 'frontend status response is typed');
 assert.ok(payments.includes("functions.invoke('studioflow-payments', { method: 'GET' })"), 'checkout reads the server-side capability endpoint');

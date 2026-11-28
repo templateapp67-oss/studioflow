@@ -713,7 +713,7 @@ async function notifyPayment(db: any, bookingId: string, paymentId: string) {
   if (ledger.error || booking.status !== 'confirmed' || booking.payload?.paymentStatus !== 'paid_deposit' ||
       ledger.data?.status !== 'captured' || ledger.data?.payment_id !== paymentId ||
       ledger.data?.currency !== 'INR' || !Number.isSafeInteger(Number(ledger.data?.amount_paise)) ||
-      Number(ledger.data?.amount_paise) !== Math.ceil(Number(booking.payload?.servicePrice) * 25)) {
+      Number(ledger.data?.amount_paise) !== Math.ceil(Math.round(Number(booking.payload?.servicePrice) * 100) / 4)) {
     return { sent: false, reason: 'payment_not_verified' };
   }
 
@@ -755,12 +755,16 @@ async function notifyPayment(db: any, bookingId: string, paymentId: string) {
   }
 
   const amount = Number(ledger.data.amount_paise) / 100;
+  const totalAmount = Math.max(0, Number(booking.payload?.servicePrice || 0));
+  const balanceDue = Math.max(0, Math.round((totalAmount - amount) * 100) / 100);
   const website = await getWebsite(db, booking.owner_id);
   const salonName = safeText(website?.content?.profile?.businessName, 100) || 'our salon';
   const text = 'Payment received successfully. ✅\n\nYour appointment is confirmed:\n' +
     safeText(booking.payload?.serviceName, 120) + '\n' +
     safeText(booking.payload?.date, 20) + ' at ' + safeText(booking.payload?.time, 10) +
-    '\nAdvance received: ₹' + amount.toLocaleString('en-IN') +
+    '\nTotal service amount: ₹' + totalAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 }) +
+    '\n25% Advance received: ₹' + amount.toLocaleString('en-IN', { maximumFractionDigits: 2 }) +
+    '\nBalance due at salon: ₹' + balanceDue.toLocaleString('en-IN', { maximumFractionDigits: 2 }) +
     '\nPayment reference: ' + safeText(paymentId, 40) + '\n\nThank you for booking with ' + salonName + '!';
 
   if (conversation.data?.flow_state?.bookingId === booking.id) {

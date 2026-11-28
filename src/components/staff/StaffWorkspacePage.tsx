@@ -20,6 +20,12 @@ import {
   type StaffPermission,
 } from '../../lib/staffPermissions';
 import { applyNoIndexMetadata } from '../../lib/publicSeo';
+import {
+  bookingRemainingDue,
+  collectBookingBalance,
+  isPartialAdvancePaid,
+  partialAdvanceBadgeText,
+} from '../../lib/platformPayments';
 
 type Booking = {
   id: string;
@@ -32,8 +38,12 @@ type Booking = {
   time: string;
   status: string;
   paymentStatus: string;
+  payment_status?: string;
   amountPaid: number;
   servicePrice: number;
+  remaining_amount?: number;
+  paid_amount?: number;
+  total_amount?: number;
   branchId: string;
 };
 
@@ -84,6 +94,8 @@ export function StaffWorkspacePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activePanel, setActivePanel] = useState<string>('');
+  const [settlingId, setSettlingId] = useState('');
+  const [settleNotice, setSettleNotice] = useState('');
   // Set when the owner changed this login's role/branch while the tab was open.
   const [accessChanged, setAccessChanged] = useState(false);
 
@@ -98,7 +110,7 @@ export function StaffWorkspacePage() {
       setWorkspace(projection);
       const { data, error: bookingError } = await supabase
         .from('studioflow_bookings')
-        .select('id,stylist_id,status,payload')
+        .select('*')
         .eq('owner_id', ctx.ownerId)
         .order('starts_at', { ascending: false })
         .limit(200);
@@ -116,8 +128,12 @@ export function StaffWorkspacePage() {
           time: payload.time || '',
           status: row.status || payload.status || 'pending',
           paymentStatus: payload.paymentStatus || '',
-          amountPaid: Number(payload.amountPaid || 0),
-          servicePrice: Number(payload.servicePrice || 0),
+          payment_status: row.payment_status || payload.paymentRecordStatus || '',
+          amountPaid: Number(row.paid_amount ?? payload.amountPaid ?? 0),
+          servicePrice: Number(row.total_amount ?? payload.servicePrice ?? 0),
+          remaining_amount: row.remaining_amount !== undefined ? Number(row.remaining_amount) : undefined,
+          paid_amount: row.paid_amount !== undefined ? Number(row.paid_amount) : undefined,
+          total_amount: row.total_amount !== undefined ? Number(row.total_amount) : undefined,
           branchId: payload.branchId || '',
         } as Booking;
       });
@@ -222,6 +238,26 @@ export function StaffWorkspacePage() {
   const landing = defaultModuleFor(role);
 
   const renderPanel = () => {
+    const canSettleBooking = (booking: Booking) =>
+      can(role, 'process_pos_payments') ||
+      (can(role, 'complete_own_bookings') && booking.stylistId === context.staffId);
+
+    const handleMarkBalancePaid = async (booking: Booking) => {
+      const due = bookingRemainingDue(booking);
+      if (due <= 0 || settlingId) return;
+      setSettlingId(booking.id);
+      setSettleNotice('');
+      try {
+        await collectBookingBalance(booking.id, 'cash', due);
+        setSettleNotice(`Remaining salon balance of ₹${due.toLocaleString('en-IN', { maximumFractionDigits: 2 })} marked paid.`);
+        await load();
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : 'Could not settle remaining balance.');
+      } finally {
+        setSettlingId('');
+      }
+    };
+
     if (activePanel === 'Bookings & calendar' || activePanel === 'Front desk queue') {
       return (
         <div className="space-y-3">
@@ -230,13 +266,17 @@ export function StaffWorkspacePage() {
             <Metric label={isOwnOnly ? 'My total' : 'Salon total'} value={String(myBookings.length)} />
             <Metric label="Completed" value={String(myBookings.filter((b) => b.status === 'completed').length)} />
           </div>
+          {settleNotice ? <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-semibold text-emerald-900">{settleNotice}</p> : null}
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
-                <tr><th className="p-2.5">Client</th><th className="p-2.5">Service</th><th className="p-2.5">When</th><th className="p-2.5">Specialist</th><th className="p-2.5">Status</th></tr>
+                <tr><th className="p-2.5">Client</th><th className="p-2.5">Service</th><th className="p-2.5">When</th><th className="p-2.5">Specialist</th><th className="p-2.5">Status</th><th className="p-2.5">Payment</th></tr>
               </thead>
               <tbody>
-                {myBookings.slice(0, 50).map((booking) => (
+                {myBookings.slice(0, 50).map((booking) => {
+                  const due = bookingRemainingDue(booking);
+                  const partialPaid = isPartialAdvancePaid(booking);
+                  return (
                   <tr key={booking.id} className="border-t border-slate-100">
                     <td className="p-2.5 font-semibold text-slate-900">
                       {booking.clientName}
@@ -246,9 +286,31 @@ export function StaffWorkspacePage() {
                     <td className="p-2.5 text-slate-700">{booking.date}{booking.time ? <span className="block text-xs text-slate-500">{booking.time}</span> : null}</td>
                     <td className="p-2.5 text-slate-700">{booking.stylistName || '—'}</td>
                     <td className="p-2.5"><span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusTone(booking.status)}`}>{booking.status}</span></td>
+                    <td className="p-2.5">
+                      {partialPaid ? (
+                        <span className="inline-block rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                          {partialAdvanceBadgeText(due)}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-slate-600">₹{booking.amountPaid.toLocaleString('en-IN')} / ₹{booking.servicePrice.toLocaleString('en-IN')}</span>
+                      )}
+                      {(booking.status === 'confirmed' || booking.status === 'completed') && due > 0 && canSettleBooking(booking) ? (
+                        <div className="mt-1.5">
+                          <button
+                            type="button"
+                            disabled={!!settlingId}
+                            onClick={() => void handleMarkBalancePaid(booking)}
+                            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            {settlingId === booking.id ? 'Saving…' : `Mark Balance Paid (₹${due.toLocaleString('en-IN', { maximumFractionDigits: 2 })})`}
+                          </button>
+                        </div>
+                      ) : null}
+                    </td>
                   </tr>
-                ))}
-                {!myBookings.length ? <tr><td colSpan={5} className="p-6 text-center text-sm text-slate-500">No bookings yet. New appointments appear here automatically.</td></tr> : null}
+                  );
+                })}
+                {!myBookings.length ? <tr><td colSpan={6} className="p-6 text-center text-sm text-slate-500">No bookings yet. New appointments appear here automatically.</td></tr> : null}
               </tbody>
             </table>
           </div>
@@ -258,13 +320,47 @@ export function StaffWorkspacePage() {
     }
 
     if (activePanel === 'Payments & POS') {
+      const pendingBalanceBookings = myBookings.filter((b) => (b.status === 'confirmed' || b.status === 'completed') && bookingRemainingDue(b) > 0);
       return (
         <div className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-3">
             <Metric label="Collected" value={`₹${collected.toLocaleString('en-IN')}`} />
-            <Metric label="Pending" value={`₹${myBookings.filter((b) => b.paymentStatus !== 'paid_full').reduce((sum, b) => sum + Math.max(0, b.servicePrice - b.amountPaid), 0).toLocaleString('en-IN')}`} />
+            <Metric label="Pending" value={`₹${myBookings.filter((b) => b.paymentStatus !== 'paid_full' && b.payment_status !== 'paid_full').reduce((sum, b) => sum + bookingRemainingDue(b), 0).toLocaleString('en-IN')}`} />
             <Metric label="Paid bookings" value={String(myBookings.filter((b) => b.amountPaid > 0).length)} />
           </div>
+          {settleNotice ? <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-semibold text-emerald-900">{settleNotice}</p> : null}
+          {pendingBalanceBookings.length > 0 ? (
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Remaining salon balances</p>
+              {pendingBalanceBookings.map((booking) => {
+                const due = bookingRemainingDue(booking);
+                return (
+                  <div key={booking.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 p-2.5 text-xs">
+                    <div>
+                      <p className="font-bold text-slate-900">{booking.clientName} · {booking.serviceName}</p>
+                      {isPartialAdvancePaid(booking) ? (
+                        <span className="mt-1 inline-block rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                          {partialAdvanceBadgeText(due)}
+                        </span>
+                      ) : (
+                        <p className="text-slate-600">₹{due.toLocaleString('en-IN', { maximumFractionDigits: 2 })} due at salon</p>
+                      )}
+                    </div>
+                    {canSettleBooking(booking) ? (
+                      <button
+                        type="button"
+                        disabled={!!settlingId}
+                        onClick={() => void handleMarkBalancePaid(booking)}
+                        className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        {settlingId === booking.id ? 'Saving…' : `Mark Balance Paid (₹${due.toLocaleString('en-IN', { maximumFractionDigits: 2 })})`}
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
           <p className="rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-600">
             Payment settlement stays with the salon's Razorpay account. Use the owner's Payments screen for refunds and settlement reports.
           </p>

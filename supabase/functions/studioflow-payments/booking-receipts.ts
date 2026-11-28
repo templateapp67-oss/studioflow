@@ -5,8 +5,18 @@ type Receipt = {
   channel: 'customer_email' | 'admin_email' | 'whatsapp';
   attempts: number;
   details: {
-    method: 'online' | 'venue'; email: string; phone: string; service: string;
-    date: string; time: string; paid: number; total: number; transaction: string | null;
+    method: 'online' | 'venue';
+    email: string;
+    phone: string;
+    service: string;
+    date: string;
+    time: string;
+    paid: number;
+    advancePaid?: number;
+    total: number;
+    remainingBalance?: number;
+    paymentStatus?: string;
+    transaction: string | null;
   };
 };
 type Env = (key: string) => string;
@@ -28,11 +38,23 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
     };
     const retry = () => update(job.attempts < 8 ? 'pending' : 'review');
     const details = job.details;
-    const values = [
-      job.booking_id, details.service.replace(/\s+/g, ' ').slice(0, 350),
-      `${details.date} ${details.time.slice(0, 5)} IST`,
-      `INR ${Number(details.paid).toFixed(2)}`,
-      details.method === 'venue' ? `Pay INR ${Number(details.total).toFixed(2)} at venue` : details.transaction ?? '',
+    const total = Math.max(0, Number(details.total ?? 0));
+    const paid = Math.max(0, Number(details.advancePaid ?? details.paid ?? 0));
+    const remaining = details.remainingBalance !== undefined && Number.isFinite(Number(details.remainingBalance))
+      ? Math.max(0, Number(details.remainingBalance))
+      : Math.max(0, Math.round((total - paid) * 100) / 100);
+    const cleanService = details.service.replace(/\s+/g, ' ').slice(0, 350);
+    const appointmentText = `${details.date} ${details.time.slice(0, 5)} IST`;
+    const whatsappValues = [
+      job.booking_id,
+      cleanService,
+      appointmentText,
+      details.method === 'venue'
+        ? `INR 0.00 (Total INR ${total.toFixed(2)})`
+        : `INR ${paid.toFixed(2)} (25% advance of INR ${total.toFixed(2)})`,
+      details.method === 'venue'
+        ? `Balance due at salon: INR ${total.toFixed(2)}`
+        : `${details.transaction ? `${details.transaction} · ` : ''}Balance due at salon: INR ${remaining.toFixed(2)}`,
     ];
     const whatsapp = job.channel === 'whatsapp';
     const recipient = whatsapp ? details.phone.replace(/\D/g, '') :
@@ -47,8 +69,17 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
       if (!allowlist.includes(recipient.toLowerCase())) return retry();
     }
     const request = whatsapp
-      ? whatsappRequest(env, recipient, values)
-      : emailRequest(env, recipient, values, job);
+      ? whatsappRequest(env, recipient, whatsappValues)
+      : emailRequest(env, recipient, {
+          bookingId: job.booking_id,
+          service: cleanService,
+          appointment: appointmentText,
+          total,
+          paid,
+          remaining,
+          method: details.method,
+          transaction: details.transaction,
+        }, job);
     if (!request) return retry();
 
     let response: Response;
@@ -70,21 +101,54 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
   return jobs.length;
 }
 
-function emailRequest(env: Env, to: string, values: string[], job: Receipt) {
+function emailRequest(
+  env: Env,
+  to: string,
+  summary: {
+    bookingId: string;
+    service: string;
+    appointment: string;
+    total: number;
+    paid: number;
+    remaining: number;
+    method: 'online' | 'venue';
+    transaction: string | null;
+  },
+  job: Receipt,
+) {
   const token = env('EMAIL_API_KEY') || env('RESEND_API_KEY');
   const from = env('RESEND_FROM_EMAIL');
   if (!token || !from || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return null;
-  const labels = ['Booking ID', 'Service', 'Appointment', 'Paid amount', 'Transaction / payment method'];
-  const rows = values.map((value, i) =>
-    `<tr><th scope="row" align="left" style="padding:8px">${labels[i]}</th><td style="padding:8px">${escapeHtml(value)}</td></tr>`).join('');
+  const entries: Array<[string, string]> = [
+    ['Booking ID', summary.bookingId],
+    ['Service', summary.service],
+    ['Appointment', summary.appointment],
+    ['Total service amount', `INR ${summary.total.toFixed(2)}`],
+    ['25% advance paid', `INR ${summary.paid.toFixed(2)}`],
+    ['Balance due at salon', `INR ${summary.remaining.toFixed(2)}`],
+    [
+      'Transaction / payment method',
+      summary.method === 'venue'
+        ? `Pay INR ${summary.total.toFixed(2)} at salon`
+        : summary.transaction ?? 'Online Razorpay 25% advance',
+    ],
+  ];
+  const rows = entries.map(([label, value]) =>
+    `<tr><th scope="row" align="left" style="padding:8px">${escapeHtml(label)}</th><td style="padding:8px">${escapeHtml(value)}</td></tr>`).join('');
+  const text = ['Nexora booking confirmed', ...entries.map(([label, value]) => `${label}: ${value}`)].join('\n');
   return {
     url: 'https://api.resend.com/emails',
     headers: {
       Authorization: `Bearer ${token}`, 'Content-Type': 'application/json',
       'Idempotency-Key': `studioflow-receipt/${job.booking_id}/${job.channel}`,
     },
-    body: { from, to, subject: 'Nexora booking confirmed',
-      html: `<div style="font:16px Arial,sans-serif;color:#20182e"><h1>Booking confirmed</h1><table>${rows}</table></div>` },
+    body: {
+      from,
+      to,
+      subject: 'Nexora booking confirmed',
+      text,
+      html: `<div style="font:16px Arial,sans-serif;color:#20182e"><h1>Booking confirmed</h1><table>${rows}</table></div>`,
+    },
   };
 }
 

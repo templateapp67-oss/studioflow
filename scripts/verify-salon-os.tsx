@@ -37,8 +37,8 @@ let reservationCount=0;let capturedOrder:any;let hold:any;
 functionsPrototype.invoke=async(_name:string,{body}:any)=>({data:!body
  ?{webCheckout:{online:true,venue:true,mode:'test'}}
  :body.action==='prepareWebCheckout'?{booking:hold}
- :body.action==='create'?{keyId:'rzp_test_fixture',orderId:'order_fixture',amount:99900,currency:'INR'}
- :{booking:{...hold,status:'confirmed',amountPaid:999,paymentStatus:'paid_full',paymentId:'pay_fixture'}},error:null});
+ :body.action==='create'?{keyId:'rzp_test_fixture',orderId:'order_fixture',amount:24975,currency:'INR'}
+ :{booking:{...hold,status:'confirmed',amountPaid:249.75,advancePaid:249.75,totalAmount:999,remainingAmount:749.25,paymentStatus:'paid_deposit',paymentId:'pay_fixture'}},error:null});
 (globalThis as any).Razorpay=class{constructor(options:any){capturedOrder=options;}on(){}open(){void capturedOrder.handler({razorpay_order_id:'order_fixture',razorpay_payment_id:'pay_fixture',razorpay_signature:'signature'});}};
 const services=[{...CATEGORY_TEMPLATES.hair_salon.services[0],id:'one',name:'First Service',price:500},{...CATEGORY_TEMPLATES.hair_salon.services[0],id:'two',name:'Second Service',price:999}];
 const text=(node:any):string=>typeof node==='string'?node:(node.children||[]).map(text).join(' ');
@@ -62,6 +62,6 @@ try{
  await act(async()=>modal.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}}));
  await act(async()=>modal.root.findAll((node:any)=>node.props.onSubmit)[0].props.onSubmit(event));
  await act(async()=>button(modal.root,'Pay ₹').props.onClick());
- assert.equal(reservationCount,1);assert.equal(capturedOrder.amount,99900);assert.equal(capturedOrder.order_id,'order_fixture');assert.ok(text(modal.toJSON()).includes('Booking confirmed. Paid'));
+ assert.equal(reservationCount,1);assert.equal(capturedOrder.amount,24975);assert.equal(capturedOrder.order_id,'order_fixture');assert.ok(text(modal.toJSON()).includes('Booking confirmed. Paid'));
 }finally{if(modal)await act(async()=>modal.unmount());supabase.rpc=oldRpc;functionsPrototype.invoke=oldInvoke;delete (globalThis as any).Razorpay;}
 console.log('PASS: 14 design selections preserve owner content; inline zero/invalid/cancel; legacy deposit rounding and HMAC, full Razorpay checkout; service → slot → client details → checkout → verified confirmation using isolated API fixtures.');
