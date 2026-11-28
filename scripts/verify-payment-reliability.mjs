@@ -21,7 +21,7 @@ try {
     create schema auth;
     create schema studioflow_private;
     create publication supabase_realtime;
-    create function auth.role() returns text language sql stable as $$ select current_user::text $$;
+    create function auth.role() returns text language sql stable as $ select current_setting('request.jwt.claim.role', true) $;
     create table public.studioflow_accounts (id uuid primary key);
     create table public.studioflow_websites (id uuid primary key);
     create table public.studioflow_bookings (
@@ -52,7 +52,7 @@ try {
       ($3,'order_worker','pay_worker',5000,'INR','refund_required',now(),'required)
   `, [failedBooking,refundBooking,workerBooking]);
 
-  await db.exec('set role service_role');
+  await db.exec("set role service_role; select set_config('request.jwt.claim.role','service_role',false)");
   const failure = (payment, amount = 10000) => db.query(
     `select public.studioflow_record_payment_failure(
       'order_failed',$1,$2,'INR','BAD_REQUEST_ERROR','Issuer declined',now()
@@ -132,7 +132,7 @@ try {
   assert.equal(worker.status,'refunding');
   console.log('PASS: an abandoned refund worker claim is recoverable after its lease expires.');
 
-  await db.exec('reset role');
+  await db.exec("reset role; reset request.jwt.claim.role");
   const privileges = await q(`
     select
       has_table_privilege('anon','public.studioflow_payment_attempts','select') as anon_attempt_read,
