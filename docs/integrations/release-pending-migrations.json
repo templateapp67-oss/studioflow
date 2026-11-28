@@ -1,0 +1,10 @@
+{
+  "status": "pending_owner_review",
+  "purpose": "Executable local migrations that have been authored and are included in the protected migration dry-run ledger but have not been approved or applied to Production.",
+  "migrations": [
+    {
+      "file": "20261128195000_studioflow_payment_attempts_refund_ledger.sql",
+      "purpose": "Adds service-role-only failed payment attempt and amount-aware refund event ledgers, partial-refund balances, persisted Razorpay refund idempotency keys and reclaimable refund worker leases. This is a new migration authored on a non-main branch. It has NOT been applied to Production. Production apply requires the owner to review the SQL and explicitly select the protected apply_and_deploy workflow."
+    }
+  ]
+}
