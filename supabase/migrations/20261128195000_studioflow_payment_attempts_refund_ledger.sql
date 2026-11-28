@@ -168,21 +168,22 @@ begin
     from public.studioflow_refund_events
    where order_id=p_order and status='pending';
 
-  remaining_amount:=greatest(0,p_target_amount-o.refunded_amount_paise-pending_amount);
-  if remaining_amount=0 and pending_amount=0 then
-    return jsonb_build_object(
-      'complete',true,
-      'amount_paise',0,
-      'refunded_amount_paise',o.refunded_amount_paise,
-      'idempotency_key',null
-    );
-  end if;
-  if remaining_amount=0 and pending_amount>0 then
+  -- Wait for the provider to settle the existing refund before issuing another.
+  if pending_amount>0 then
     return jsonb_build_object(
       'complete',false,
       'pending',true,
       'amount_paise',0,
       'pending_amount_paise',pending_amount,
+      'refunded_amount_paise',o.refunded_amount_paise,
+      'idempotency_key',null
+    );
+  end if;
+  remaining_amount:=greatest(0,p_target_amount-o.refunded_amount_paise);
+  if remaining_amount=0 then
+    return jsonb_build_object(
+      'complete',true,
+      'amount_paise',0,
       'refunded_amount_paise',o.refunded_amount_paise,
       'idempotency_key',null
     );

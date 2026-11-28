@@ -17,7 +17,7 @@ try {
   await db.exec(`
     create role anon nologin;
     create role authenticated nologin;
-    create role service_role nologin;
+    create role service_role nologin bypassrls;
     create schema auth;
     create schema studioflow_private;
     create publication supabase_realtime;
@@ -175,7 +175,7 @@ try {
   assert.match(handler,/studioflow_record_payment_failure/);
   assert.match(handler,/studioflow_record_refund_event/);
   assert.match(handler,/X-Refund-Idempotency/);
-  assert.match(handler,/status=503/);
+  assert.match(handler,/return respond\(\{error:'Payment service could not complete the request\. Check payment status before retrying\.'\},\s*503\)/);
   console.log('PASS: ledger tables are RLS-protected, browser roles have no read access, and Edge webhook wiring uses the new RPCs.');
 } finally {
   await db.close();
