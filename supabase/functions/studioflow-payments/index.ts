@@ -63,20 +63,69 @@ Deno.serve(async(req:Request)=>{
       }
       return data;
     };
-    const refundPayment=async(orderId:string,paymentId:string,amount:number)=>{
-      try{
-        const refund=await provider(`payments/${encodeURIComponent(paymentId)}/refunds`,{method:'POST',body:JSON.stringify({amount,speed:'optimum',notes:{studioflow_order:orderId}})});
-        await service.rpc('studioflow_complete_refund',{p_order:orderId,p_refund:refund.id||refund.entity?.id||paymentId,p_ok:true,p_error:null});
-        return {refunded:true,refundId:refund.id};
-      }catch(error){
-        const message=error instanceof Error?error.message:'Refund failed';
-        if(/already refunded|fully refunded/i.test(message)){
-          await service.rpc('studioflow_complete_refund',{p_order:orderId,p_refund:paymentId,p_ok:true,p_error:null});
-          return {refunded:true,refundId:paymentId};
-        }
-        await service.rpc('studioflow_complete_refund',{p_order:orderId,p_refund:null,p_ok:false,p_error:message});
-        return {refunded:false,error:message};
+    const recordRefundEvent=async(orderId:string,paymentId:string,refund:any,statusOverride?:string)=>{
+      const status=['pending','processed','failed'].includes(statusOverride||refund?.status)
+        ? (statusOverride||refund.status) : 'pending';
+      const amount=Number(refund?.amount);
+      if(typeof refund?.id!=='string'||!Number.isSafeInteger(amount)||amount<1){
+        throw new Error('Razorpay returned an incomplete refund record.');
       }
+      if(refund?.payment_id&&refund.payment_id!==paymentId){
+        throw new Error('Razorpay refund belongs to a different payment.');
+      }
+      const {data,error}=await service.rpc('studioflow_record_refund_event',{
+        p_order:orderId,p_payment:paymentId,p_refund:refund.id,p_amount:amount,
+        p_status:status,p_error:status==='failed'?'Razorpay marked the refund as failed.':null
+      });
+      if(error)throw new Error('Refund status could not be saved to the ledger.');
+      return data;
+    };
+    const refundPayment=async(orderId:string,paymentId:string,amount:number)=>{
+      // Reconcile provider-side partial or previously accepted refunds before
+      // calculating the remaining balance. A missed webhook cannot create a
+      // second refund because the amount ledger and provider idempotency key
+      // are both checked before the next POST.
+      const existing=await provider('payments/'+encodeURIComponent(paymentId)+'/refunds?count=100');
+      const items=Array.isArray(existing?.items)?existing.items:[];
+      for(const item of items){
+        if(item?.payment_id&&item.payment_id!==paymentId)continue;
+        if(typeof item?.id==='string'&&Number.isSafeInteger(Number(item.amount))&&Number(item.amount)>0){
+          await recordRefundEvent(orderId,paymentId,item);
+        }
+      }
+
+      const prepared=await service.rpc('studioflow_prepare_refund_request',{
+        p_order:orderId,p_payment:paymentId,p_target_amount:amount
+      });
+      if(prepared.error)throw new Error('Refund request could not be prepared safely.');
+      const request=prepared.data??{};
+      if(request.complete===true){
+        return {refunded:true,refundPending:false,refundedAmountPaise:Number(request.refunded_amount_paise||amount)};
+      }
+      const refundAmount=Number(request.amount_paise);
+      const idempotencyKey=String(request.idempotency_key||'');
+      if(!Number.isSafeInteger(refundAmount)||refundAmount<100||! /^[A-Za-z0-9_-]{10,80}$/.test(idempotencyKey)){
+        throw new Error('Refund request ledger returned invalid amount or idempotency key.');
+      }
+
+      // Razorpay creates refunds on the singular /refund endpoint. Reuse the
+      // same persisted key and exact body after timeouts or worker crashes.
+      const refund=await provider('payments/'+encodeURIComponent(paymentId)+'/refund',{
+        method:'POST',
+        headers:{'X-Refund-Idempotency':idempotencyKey},
+        body:JSON.stringify({
+          amount:refundAmount,speed:'optimum',
+          notes:{studioflow_order:orderId}
+        })
+      });
+      const recorded=await recordRefundEvent(orderId,paymentId,refund);
+      return {
+        refunded:recorded?.status==='refunded',
+        refundPending:recorded?.refundStatus==='pending',
+        refundId:refund.id,
+        refundedAmountPaise:Number(recorded?.refundedAmountPaise||0),
+        remainingAmountPaise:Number(recorded?.remainingAmountPaise||0)
+      };
     };
     const processRefundQueue=async()=>{
       try{await service.rpc('studioflow_expire_unpaid_holds');}catch{/* hold expiry is best-effort before refunds */}
@@ -275,12 +324,40 @@ Deno.serve(async(req:Request)=>{
         const {data:known}=await service.from('studioflow_payment_orders').select('booking_id').eq('order_id',p?.order_id||'').maybeSingle();
         if(known&&p?.id&&p?.order_id)await settle(p.order_id,p.id);
       }
+
+      if(body.event==='payment.failed'){
+        const p=body.payload?.payment?.entity;
+        if(p?.id&&p?.order_id){
+          const {data:known,error:lookupError}=await service.from('studioflow_payment_orders')
+            .select('order_id,amount_paise,currency,status,payment_id')
+            .eq('order_id',p.order_id).maybeSingle();
+          if(lookupError)throw new Error('Failed payment order lookup failed.');
+          if(known){
+            const createdAt=Number(p.created_at||body.created_at||0);
+            const failure=await service.rpc('studioflow_record_payment_failure',{
+              p_order:known.order_id,
+              p_payment:String(p.id),
+              p_amount:Number(p.amount),
+              p_currency:String(p.currency||''),
+              p_error_code:String(p.error_code||''),
+              p_error_description:String(p.error_description||''),
+              p_created_at:Number.isSafeInteger(createdAt)&&createdAt>0?new Date(createdAt*1000).toISOString():null
+            });
+            if(failure.error)throw new Error('Failed payment attempt could not be recorded.');
+          }
+        }
+      }
       if(body.event==='refund.processed'||body.event==='refund.failed'){
         const refund=body.payload?.refund?.entity;
         const paymentId=refund?.payment_id;
-        if(paymentId){
-          const {data:order}=await service.from('studioflow_payment_orders').select('order_id').eq('payment_id',paymentId).maybeSingle();
-          if(order)await service.rpc('studioflow_complete_refund',{p_order:order.order_id,p_refund:refund.id||null,p_ok:body.event==='refund.processed',p_error:body.event==='refund.failed'?'refund.failed':null});
+        if(paymentId&&refund?.id){
+          const {data:order,error:lookupError}=await service.from('studioflow_payment_orders')
+            .select('order_id').eq('payment_id',paymentId).maybeSingle();
+          if(lookupError)throw new Error('Refund order lookup failed.');
+          if(order)await recordRefundEvent(
+            order.order_id,paymentId,refund,
+            body.event==='refund.processed'?'processed':'failed'
+          );
         }
       }
       await finishWebhookEvent(service,'razorpay',eventId,'processed').catch(()=>{});
@@ -497,5 +574,9 @@ Deno.serve(async(req:Request)=>{
       return respond({booking:await settle(order.order_id,payment.id)});
     }
     return respond({error:'Unknown payment action'},400);
-  }catch(error){return respond({error:error instanceof Error?error.message:'Payment service could not complete the request'},400);}
+  }catch(error){
+    if(error instanceof SyntaxError)return respond({error:'Invalid JSON request body.'},400);
+    safeLogger.error('studioflow_payment_request_failed',{reason:'processing_error'});
+    return respond({error:'Payment service could not complete the request. Check payment status before retrying.'},503);
+  }
 });
