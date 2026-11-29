@@ -1,0 +1,146 @@
+/* One quiet, accessible support entry point shared by public NEXORA pages. */
+.nexora-support {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right, 0px));
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 70;
+  width: min(320px, calc(100vw - 32px));
+  color: #302033;
+  font-family: inherit;
+}
+
+.nexora-support__trigger {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid #302033;
+  border-radius: 12px;
+  background: #302033;
+  box-shadow: 0 8px 24px rgba(36, 23, 45, 0.18);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  list-style: none;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.nexora-support__trigger::-webkit-details-marker {
+  display: none;
+}
+
+.nexora-support__trigger::marker {
+  content: '';
+}
+
+.nexora-support__trigger:hover {
+  border-color: #48304A;
+  background: #48304A;
+}
+
+.nexora-support__chevron {
+  margin-left: auto;
+  font-size: 20px;
+  line-height: 0.8;
+  transform: rotate(180deg);
+  transition: transform 160ms ease;
+}
+
+.nexora-support[open] .nexora-support__chevron {
+  transform: rotate(0deg);
+}
+
+.nexora-support__panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: 100%;
+  padding: 14px;
+  border: 1px solid #E4DCCB;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(36, 23, 45, 0.14);
+}
+
+.nexora-support__heading {
+  margin: 0 0 10px;
+  color: #302033;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.nexora-support__actions {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nexora-support__action {
+  display: grid;
+  width: 100%;
+  min-height: 44px;
+  grid-template-columns: 20px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #fff;
+  color: #302033;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.nexora-support__action:hover {
+  border-color: #E4DCCB;
+  background: #FBF7F3;
+}
+
+.nexora-support__action:disabled {
+  cursor: wait;
+  opacity: 0.72;
+}
+
+.nexora-support__status {
+  margin: 10px 2px 0;
+  color: #6B3448;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.nexora-support__trigger:focus-visible,
+.nexora-support__action:focus-visible {
+  outline: 3px solid #8C4D67;
+  outline-offset: 3px;
+}
+
+@media (max-width: 480px) {
+  .nexora-support {
+    right: max(0.75rem, env(safe-area-inset-right, 0px));
+    bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    width: min(320px, calc(100vw - 24px));
+  }
+
+  .nexora-support__trigger {
+    padding-inline: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexora-support__trigger,
+  .nexora-support__chevron,
+  .nexora-support__action {
+    transition: none;
+  }
+}
