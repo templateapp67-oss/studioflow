@@ -153,21 +153,60 @@ Deno.serve(async(req:Request)=>{
     // unpaid holds are released by the expire RPC inside the worker tick.
     const reconcileStaleOrders=async()=>{
       const cutoff=new Date(Date.now()-15*60_000).toISOString();
+      const baseQuery=()=>service.from('studioflow_payment_orders')
+        .select('order_id',{count:'exact',head:true}).eq('status','created')
+        .is('payment_link_id',null).lt('created_at',cutoff);
+      const {count:staleCount,error:countError}=await baseQuery();
+      if(countError)throw new Error('Stale order count unavailable');
+      const batchSize=10;
+      // Rotate the page every minute so a permanently old first page cannot
+      // starve later records when unpaid orders remain in the created state.
+      const offset=staleCount
+        ? (Math.floor(Date.now()/60_000)*batchSize)%staleCount : 0;
       const {data:stale,error}=await service.from('studioflow_payment_orders')
-        .select('order_id,booking_id,created_at').eq('status','created')
-        .is('payment_link_id',null) // link orders have synthetic order ids; their captures reconcile via payment_link.paid, not orders/{id}/payments
-        .lt('created_at',cutoff).order('created_at').limit(10);
+        .select('order_id,booking_id,created_at,amount_paise').eq('status','created')
+        .is('payment_link_id',null).lt('created_at',cutoff)
+        .order('created_at').order('order_id').range(offset,offset+batchSize-1);
       if(error)throw new Error('Stale order scan unavailable');
-      let settled=0,unpaid=0;
+      let settled=0,unpaid=0,lookupFailed=0;
       for(const order of stale||[]){
         try{
-          const payments=await provider(`orders/${encodeURIComponent(order.order_id)}/payments`);
-          const captured=(payments.items||[]).find((p:any)=>p.status==='captured');
+          if(order.order_id.startsWith('qr_')){
+            // UPI QR ids are Razorpay QR-code ids, not Orders API order ids.
+            // The customer-facing QR flow uses this exact endpoint and the
+            // same row-locked settlement RPC; never call orders/{qr_id}/payments.
+            const qrPayments=await provider(
+              'payments/qr_codes/'+encodeURIComponent(order.order_id)+'/payments?count=100'
+            );
+            const captured=(qrPayments.items||[]).find((payment:any)=>
+              payment.status==='captured'&&payment.currency==='INR'&&
+              Number(payment.amount)===Number(order.amount_paise)
+            );
+            if(!captured){unpaid++;continue;}
+            const result=await service.rpc('studioflow_settle_payment',{
+              p_order:order.order_id,p_payment:captured.id,p_amount:Number(captured.amount)
+            });
+            if(result.error)throw new Error('QR payment settlement failed');
+            if(result.data?.refund_required){
+              // The booking is no longer eligible for confirmation. Use the
+              // existing amount-aware, idempotent refund ledger for its capture.
+              await refundPayment(order.order_id,captured.id,Number(order.amount_paise));
+            }
+            settled++;
+            continue;
+          }
+          const payments=await provider('orders/'+encodeURIComponent(order.order_id)+'/payments');
+          const captured=(payments.items||[]).find((p:any)=>
+            p.status==='captured'&&p.currency==='INR'&&Number(p.amount)===Number(order.amount_paise)
+          );
           if(captured){await settle(order.order_id,captured.id);settled++;}
           else unpaid++;
-        }catch{/* one bad order must not block the rest; retried next tick */}
+        }catch{
+          // One bad provider lookup must not block the rest; the rotating page retries it.
+          lookupFailed++;
+        }
       }
-      return {scanned:(stale||[]).length,settled,unpaid};
+      return {scanned:(stale||[]).length,settled,unpaid,lookupFailed,totalStale:staleCount||0};
     };
     const paymentHealth=async()=>{
       const aged=(status:string,minutes:number)=>service.from('studioflow_payment_orders')
