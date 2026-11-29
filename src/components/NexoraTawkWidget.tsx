@@ -28,7 +28,7 @@ export function NexoraTawkWidget() {
   const tawkApiRef = useRef<TawkWidgetApi | null>(null);
   const loadWidgetRef = useRef<() => void>(() => undefined);
   const supportDetailsRef = useRef<HTMLDetailsElement>(null);
-  const supportSummaryRef = useRef<HTMLSummaryElement>(null);
+  const supportSummaryRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const tawkWindow = window as TawkWidgetWindow;
