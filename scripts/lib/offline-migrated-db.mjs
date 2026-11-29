@@ -499,6 +499,8 @@ export async function createOfflineMigratedDb({extraExtensions = {}} = {}) {
   // Webhook replay protection ledger + claim/finish RPCs (service-role only).
   const webhookLedgerFile='supabase/migrations/20261127090000_processed_webhook_events.sql';
   await applySqlText(readFileSync(webhookLedgerFile,'utf8'),webhookLedgerFile);
+  const razorpayRetryFile='supabase/migrations/20261129071352_studioflow_razorpay_webhook_retry.sql';
+  await applySqlText(readFileSync(razorpayRetryFile,'utf8'),razorpayRetryFile);
 
   // NEXORA WhatsApp test mode: apply its private QA ledger and the follow-up
   // rename migration before the live-catalog scan. The limiter is intentionally
