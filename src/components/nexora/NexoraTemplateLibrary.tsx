@@ -217,6 +217,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
             isActive={template.id === activeTemplateId}
             onPreview={onPreview}
             onCustomize={onCustomize}
+            useHomepageActions={useHomepageActions}
           />
         ))}
       </div>
@@ -258,7 +259,8 @@ export const NexoraTemplateCard: React.FC<{
   onPreview: (id: BusinessTypeId) => void;
   onCustomize: (id: BusinessTypeId) => void;
   compact?: boolean;
-}> = ({ template, meta, isActive = false, onPreview, onCustomize, compact = false }) => {
+  useHomepageActions?: boolean;
+}> = ({ template, meta, isActive = false, onPreview, onCustomize, compact = false, useHomepageActions = false }) => {
   const category = NEXORA_CATEGORIES.find((entry) => entry.categoryId === meta.categoryId);
   const color = category?.color || '#7A4E8F';
   const tint = category?.tint || '#F3EEE4';
