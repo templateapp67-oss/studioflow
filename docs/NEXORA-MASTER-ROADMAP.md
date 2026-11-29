@@ -1,5 +1,5 @@
 # NEXORA — Master Implementation Roadmap
-PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHASE 02 STARTED / PHASE 03 REGISTER READY / PHASE 04 REPOSITORY COMPLETE / PHASE 05 STARTED
+PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHASE 02 STARTED / PHASE 03 REGISTER READY / PHASE 04 REPOSITORY COMPLETE / PHASE 05 STARTED / PHASE 06 STARTED
 
 ## Execution rules
 - Batch related work on the active release branch. Keep phase dependencies and approval gates explicit. Mark PASS only with actual evidence.
@@ -16,7 +16,7 @@ PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHAS
 
 ## Stage 2 — Legal, security & verification
 - [ ] **05 — Legal & privacy (STARTED):** [Policy drafts and consent implementation checklist](NEXORA-PHASE-05-LEGAL-PRIVACY.md) prepared. Gate: verified entity and grievance details, applicable legal/CA and provider approvals, and consent-flow verification before publication.
-- [ ] **06 — Registration:** Verified mobile/email, owner/business details, location, appropriate photos, public/private profile separation; support solo artists.
+- [ ] **06 — Registration (STARTED):** Stop sign-in email autofill into the business draft and clarify public contact fields. [Registration rollout](NEXORA-PHASE-06-REGISTRATION.md) records verification, location, photos and solo-artist acceptance criteria.
 - [ ] **07 — KYC & bank:** Provider-managed identity/PAN as required, voluntary lawful Aadhaar alternative, bank/IFSC verification, owner UPI/QR, Route linked accounts, bank-change protection. Gate: no raw Aadhaar/PIN/OTP storage; verified merchant before partner payments.
 - [ ] **08 — Security & compliance:** RLS, private storage, MFA for admins, audit logs, privacy requests, retention/deletion controls, cookie script gating, incident/grievance handling. Gate: tenant isolation and sensitive-data tests.
 
