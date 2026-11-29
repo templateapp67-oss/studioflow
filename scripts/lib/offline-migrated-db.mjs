@@ -499,6 +499,8 @@ export async function createOfflineMigratedDb({extraExtensions = {}} = {}) {
   // Webhook replay protection ledger + claim/finish RPCs (service-role only).
   const webhookLedgerFile='supabase/migrations/20261127090000_processed_webhook_events.sql';
   await applySqlText(readFileSync(webhookLedgerFile,'utf8'),webhookLedgerFile);
+  const razorpayRetryFile='supabase/migrations/20261129120001_studioflow_razorpay_webhook_retry.sql';
+  await applySqlText(readFileSync(razorpayRetryFile,'utf8'),razorpayRetryFile);
 
   // NEXORA WhatsApp test mode: apply its private QA ledger and the follow-up
   // rename migration before the live-catalog scan. The limiter is intentionally
@@ -689,5 +691,41 @@ export async function createOfflineMigratedDb({extraExtensions = {}} = {}) {
   const webAdvanceDepositFile='supabase/migrations/20261128120000_studioflow_web_checkout_advance_deposit.sql';
   await applySqlText(readFileSync(webAdvanceDepositFile,'utf8'),webAdvanceDepositFile);
   await applySqlText(readFileSync(webAdvanceDepositFile,'utf8'),webAdvanceDepositFile+' (second application)');
+  // Payment worker wiring recorded as applied by production under two connector
+  // versions (20261129055123 and 20261129120000). Both sources are restored to
+  // the active directory and replayed here so the offline chain exercises what
+  // production actually shipped — including the idempotent re-run, which must
+  // leave exactly one row, one Vault secret and one cron job.
+  const paymentWorkerFiles=[
+    'supabase/migrations/20261129055123_studioflow_payment_worker_schedule.sql',
+    'supabase/migrations/20261129120000_studioflow_payment_worker_schedule.sql',
+  ];
+  // Recorded production history revoked browser-role USAGE on studioflow_private;
+  // the reviewed repair restores exactly that grant for the invoker-security
+  // public wrappers the app calls. Replay it after the worker files, exactly as
+  // the protected apply would, and prove it is safe to re-run.
+  const privateUsageRepair='supabase/migrations/20261129120003_restore_studioflow_private_authenticated_usage.sql';
+  await applySqlText(readFileSync(privateUsageRepair,'utf8'),privateUsageRepair);
+  await applySqlText(readFileSync(privateUsageRepair,'utf8'),privateUsageRepair+' (second application)');
+  for (const file of paymentWorkerFiles) {
+    const sql=readFileSync(file,'utf8');
+    await applySqlText(sql,file);
+    await applySqlText(sql,file+' (second application)');
+  }
+  const paymentWorker=(await db.query(`select
+    (select count(*)::int from studioflow_private.payment_worker) worker_rows,
+    (select count(*)::int from vault.secrets where name='studioflow_payment_refund_worker') vault_secrets,
+    public.studioflow_payments_verify_worker('invalid') verify_invalid,
+    jsonb_typeof(public.studioflow_payment_health()) health_type`)).rows[0];
+  assert.deepEqual(paymentWorker,{worker_rows:1,vault_secrets:1,verify_invalid:false,health_type:'object'},
+    'payment worker replay is idempotent and keeps worker auth closed');
+  // The worker dispatch reads the Vault secret the replay provisioned and only
+  // posts with that token; deleting the secret again must make it a no-op so a
+  // partially provisioned project can never call the Edge function unauthenticated.
+  assert.notEqual((await db.query('select studioflow_private.dispatch_payment_worker() as id')).rows[0].id,null,
+    'payment worker dispatch posts with the provisioned Vault token');
+  await db.exec('delete from vault.secrets where name = $$studioflow_payment_refund_worker$$');
+  assert.equal((await db.query('select studioflow_private.dispatch_payment_worker() as id')).rows[0].id,null,
+    'payment worker dispatch never posts without the provisioned Vault token');
   return {db, applied, applySqlText, applyFile, clientRpc, src};
 }

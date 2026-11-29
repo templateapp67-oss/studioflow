@@ -38,6 +38,7 @@ await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin;
 `);
 await db.exec(readFileSync('supabase/migrations/20261127090000_processed_webhook_events.sql', 'utf8'));
+await db.exec(readFileSync('supabase/migrations/20261129120001_studioflow_razorpay_webhook_retry.sql', 'utf8'));
 
 const nowSeconds = Math.floor(Date.now() / 1000);
 async function claim(provider, eventId, createdAt, tolerance = 300) {
@@ -51,7 +52,7 @@ async function claim(provider, eventId, createdAt, tolerance = 300) {
 const fresh = await claim('razorpay', 'evt-fresh-1', nowSeconds);
 assert.deepEqual(fresh, { claimed: true, reason: null });
 const dupe = await claim('razorpay', 'evt-fresh-1', nowSeconds);
-assert.deepEqual(dupe, { claimed: false, reason: 'duplicate' }, 'a replayed delivery must not be re-claimed while processed/claimed');
+assert.deepEqual(dupe, { claimed: false, reason: 'in_progress' }, 'a parallel Razorpay delivery must wait for the current claim');
 await db.query("select public.studioflow_finish_webhook_event('razorpay','evt-fresh-1','processed')");
 const afterProcessed = await claim('razorpay', 'evt-fresh-1', nowSeconds);
 assert.deepEqual(afterProcessed, { claimed: false, reason: 'duplicate' }, 'rows that reached processed are never re-claimed');
@@ -66,6 +67,15 @@ assert.deepEqual(future, { claimed: false, reason: 'future' });
 const futureRow = await db.query("select status from public.processed_webhook_events where event_id = 'evt-future-1'");
 assert.equal(futureRow.rows[0].status, 'stale');
 ok('stale and future signed timestamps are recorded as refused without processing');
+
+const delayed = await claim('razorpay', 'evt-delayed', nowSeconds - 3600, 86400);
+assert.equal(delayed.claimed, true, 'Razorpay can deliver within its documented retry window');
+assert.deepEqual(await claim('razorpay', 'evt-clock-skew', nowSeconds + 900, 86400),
+  { claimed: false, reason: 'future' }, 'delivery window must not widen allowed future skew');
+await db.query("select public.studioflow_finish_webhook_event('razorpay','evt-delayed','failed')");
+assert.deepEqual(await claim('razorpay', 'evt-delayed', nowSeconds - 3600, 86400),
+  { claimed: true, reason: 'reclaimed' }, 'Razorpay can retry a failed delivery after five minutes');
+ok('Razorpay retry window and future clock skew are independent');
 
 // Failed deliveries may be retried; the retry is observable and idempotent.
 const retryClaim = await claim('meta_whatsapp', 'msg-retry-1', nowSeconds);
@@ -244,6 +254,9 @@ function loadPaymentsHandler(envOverrides = {}, claimNext = null, options = {}) 
       async function run() {
         state.from.push({ table, op, columns, filters, values });
         if (table === 'studioflow_payment_orders') {
+          if (options.lookupError && op === 'select' && columns === 'booking_id') {
+            return { data: null, error: { message: 'temporary lookup failure' } };
+          }
           if (op === 'update') return { data: null, error: null };
           if (columns === 'booking_id') return { data: { booking_id: 'booking-a' }, error: null };
           return { data: { order_id: 'order_fixture', payment_link_id: null, amount_paise: 2500, booking_id: 'booking-a', status: 'created' }, error: null };
@@ -345,7 +358,7 @@ async function post(handler, raw, headers = {}) {
   assert.ok(claimCall, 'the ledger must be claimed');
   assert.equal(claimCall[1].p_provider, 'razorpay');
   assert.equal(claimCall[1].p_event_id, 'evt_fixture_001');
-  assert.equal(claimCall[1].p_max_age_seconds, 300);
+  assert.equal(claimCall[1].p_max_age_seconds, 86400);
   assert.ok(new Date(claimCall[1].p_created_at).getTime() > 0, 'signed created_at must be forwarded to the ledger');
   assert.ok(state.rpc.some(([name]) => name === 'studioflow_settle_payment'), 'the fresh event must settle');
   const finish = state.rpc.find(([name]) => name === 'studioflow_finish_webhook_event');
@@ -399,6 +412,27 @@ async function post(handler, raw, headers = {}) {
   }));
   assert.equal(response.status, 401, 'an invalid signature must be rejected before the ledger');
   assert.equal(state.rpc.length, 0, 'an invalid signature must never touch the ledger');
+}
+
+{
+  const { handler, state } = loadPaymentsHandler({}, { claimed: false, reason: 'in_progress' });
+  const response = await post(handler, JSON.stringify(capturedEvent()));
+  assert.equal(response.status, 503, 'an in-progress delivery must stay eligible for a provider retry');
+  assert.equal(state.fetch.length, 0);
+}
+
+{
+  const { handler, state } = loadPaymentsHandler({}, null, { lookupError: true });
+  const response = await post(handler, JSON.stringify(capturedEvent()));
+  assert.equal(response.status, 500, 'a failed database lookup must not acknowledge provider delivery');
+  assert.equal(state.rpc.at(-1)[1].p_status, 'failed');
+}
+
+{
+  const { handler, state } = loadPaymentsHandler();
+  const response = await post(handler, 'invalid JSON', { 'x-razorpay-signature': 'bad-signature' });
+  assert.equal(response.status, 401, 'signature rejection precedes JSON parsing');
+  assert.equal(state.rpc.length, 0);
 }
 
 {

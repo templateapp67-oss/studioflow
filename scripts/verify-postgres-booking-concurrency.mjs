@@ -663,6 +663,85 @@ try {
   await cleanInk(); await auth(a,null); await a.query('begin isolation level repeatable read');
   await assert.rejects(ink(a,'09:00'),/READ COMMITTED/i);await a.query('rollback');
   console.log('PASS: owner tattoo moves serialize with guest requests; unsafe snapshot isolation fails closed.');
+  // Verify aggregate refund caps against a stale intermediate view in a real
+  // concurrent transaction. The main offline suite exercises the full catalogue.
+  await setup.query('create table public.pricing_plans(id uuid primary key)');
+  for (const migration of [
+    '20261116021507_nexora_whatsapp_refund_ledger.sql',
+    '20261122045445_studioflow_refund_queue_rpc.sql',
+    '20261128195000_studioflow_payment_attempts_refund_ledger.sql',
+    '20261129120002_studioflow_commercial_foundation.sql',
+  ]) {
+    await setup.query(sqlFile('supabase/migrations/' + migration));
+  }
+  const { rows: [commercialPlan] } = await setup.query(
+    `insert into studioflow_commercial.plan_versions(plan_key,version,billing_period,price_paise,entitlements)
+     values ('concurrency-fixture',1,'days_30',79900,'{}') returning id`,
+  );
+  const { rows: [commercialPolicy] } = await setup.query(
+    `insert into studioflow_commercial.policy_versions(policy_key,version,approval_ref,rules)
+     values ('concurrency-fixture',1,'fixture','{}') returning id`,
+  );
+  const { rows: [commercialTerm] } = await setup.query(
+    `insert into studioflow_commercial.workspace_terms(owner_id,plan_version_id,policy_version_id,starts_at,ends_at,request_key)
+     values ($1,$2,$3,now(),now()+interval '30 days','fixture') returning id`,
+    [owner, commercialPlan.id, commercialPolicy.id],
+  );
+  const { rows: [commercialCapture] } = await setup.query(
+    `insert into studioflow_commercial.subscription_payment_events
+      (owner_id,workspace_term_id,provider,provider_reference,entry_kind,amount_paise,verified_at)
+     values ($1,$2,'razorpay','race-capture','capture',10000,now()) returning id`,
+    [owner, commercialTerm.id],
+  );
+  const refundSubscription = (client, reference) => client.query(
+    `insert into studioflow_commercial.subscription_payment_events
+      (owner_id,workspace_term_id,provider,provider_reference,entry_kind,amount_paise,capture_id,verified_at)
+     values ($1,$2,'razorpay',$3,'refund',6000,$4,now())`,
+    [owner, commercialTerm.id, reference, commercialCapture.id],
+  );
+  await direct.query('begin');
+  await refundSubscription(direct, 'race-refund-a');
+  pending = queryResult(refundSubscription(service, 'race-refund-b'));
+  await assertBlocked(observer, service, direct, pending, 'two refunds against one subscription capture');
+  await direct.query('commit');
+  await rejectsResult(pending, /refunds exceed captured amount/i, 'cumulative refund amount');
+  await direct.query('begin isolation level repeatable read');
+  await assert.rejects(refundSubscription(direct, 'race-refund-snapshot'), { code: '25001' });
+  await direct.query('rollback');
+  console.log('PASS: concurrent subscription refunds serialize and cannot exceed the captured amount.');
+
+  await clearBoth();
+  const { rows: [commercialBooking] } = await insertDirect(setup,'10:00','confirmed',null,alice);
+  await setup.query(`insert into studioflow_commercial.booking_snapshots
+    (booking_id,owner_id,workspace_term_id,policy_version_id,collection_method,total_paise,
+      advance_paise,owner_advance_paise,platform_advance_paise)
+    values ($1,$2,$3,$4,'provider',100000,25000,15000,10000)`,
+    [commercialBooking.id, owner, commercialTerm.id, commercialPolicy.id]);
+  await setup.query(`insert into public.studioflow_payment_orders
+    (booking_id,order_id,payment_id,amount_paise,status,verified_at)
+    values ($1,'race-booking-order','race-booking-payment',25000,'captured',now())`,
+    [commercialBooking.id]);
+  const { rows: [ownerAllocation, platformAllocation] } = await setup.query(
+    `insert into studioflow_commercial.earnings_entries(booking_id,beneficiary,entry_kind,amount_paise)
+     values ($1,'owner','allocation',15000),($1,'platform','allocation',10000) returning id`,
+    [commercialBooking.id],
+  );
+  await setup.query(`insert into public.studioflow_refund_events
+    (provider_refund_id,order_id,payment_id,amount_paise,status)
+    values ('race-booking-refund','race-booking-order','race-booking-payment',5000,'processed')`);
+  const reverseEarnings = (client, beneficiary, allocation) => client.query(
+    `insert into studioflow_commercial.earnings_entries
+      (booking_id,beneficiary,entry_kind,amount_paise,allocation_id,provider_refund_id)
+     values ($1,$2,'reversal',3000,$3,'race-booking-refund')`,
+    [commercialBooking.id, beneficiary, allocation.id],
+  );
+  await direct.query('begin');
+  await reverseEarnings(direct, 'owner', ownerAllocation);
+  pending = queryResult(reverseEarnings(service, 'platform', platformAllocation));
+  await assertBlocked(observer, service, direct, pending, 'two earnings reversals against one provider refund');
+  await direct.query('commit');
+  await rejectsResult(pending, /reversal exceeds a verified refund/i, 'cumulative earnings reversal');
+  console.log('PASS: concurrent earnings reversals cannot allocate more than one verified provider refund.');
   console.log(`PASS: real PostgreSQL ${Math.floor(meta.version/10000)} multi-session integration; all three actual booking migrations applied and replayed in a disposable database.`);
 } finally {
   await Promise.allSettled(clients.reverse().map(c=>c.end()));

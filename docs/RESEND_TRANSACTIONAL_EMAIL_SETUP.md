@@ -1,6 +1,8 @@
 # Nexora transactional email rollout
 
-This feature is implemented on `feat/nexora-resend-transactional-email`. It is deliberately not merged or deployed to production.
+The Resend integration and Supabase Auth Send Email Hook are checked into the StudioFlow repository. Verify the sender domain and target project settings before enabling the hook. Repo wiring alone does not confirm hosted email delivery.
+
+For Phase 06, the hook sends account email through Resend. The signup form submits and resends its code through Supabase Auth. Test first on the isolated staging project with its own verified sender and secrets. Mobile SMS verification uses a separately configured SMS provider.
 
 ## target Supabase project
 
@@ -77,18 +79,20 @@ Two more secrets are added only after their respective hooks are created:
 
 The code keeps Supabase Auth as the identity authority. It does not create a parallel OTP table or mint login sessions itself.
 
-In NEW FINAL TEMLETE APP → Authentication → Providers → Email:
+In the approved target Supabase project → Authentication → Providers → Email:
 
 - Keep email provider enabled.
 - Set Email OTP Expiration to **600 seconds (10 minutes)**.
 - Keep email confirmation enabled for signup.
 - Review the provider's OTP/email request rate limits.
 
-After the Auth Hook function is deployed, go to Authentication → Hooks → Send Email Hook. Configure the HTTPS hook URL:
+After the Auth Hook function is deployed, go to Authentication → Hooks → Send Email Hook. Configure the HTTPS hook URL on the same target project:
 
-`https://zilwgiuiygqqardzutxi.supabase.co/functions/v1/studioflow-auth-email-hook`
+`https://<project-ref>.supabase.co/functions/v1/studioflow-auth-email-hook`
 
-Generate the hook secret in Supabase, then save that exact value as `SEND_EMAIL_HOOK_SECRET` in Edge Function secrets. Enable the hook only after the function is deployed and the secret is present. The function handles the documented Supabase Auth signup OTP, magic-link, recovery, invite, email-change and security-notification actions.
+Generate the hook secret in Supabase, then save that exact value as `SEND_EMAIL_HOOK_SECRET` in Edge Function secrets. Enable the hook only after the function is deployed and the secret is present. The function handles signup OTP, magic-link, recovery, invite, email-change and security-notification actions. The handler uses a shared four-second send deadline. Supabase owns the OTP expiration setting.
+
+Run `node scripts/verify-resend-auth-email-hook.mjs` for the repository check. In hosted staging, verify signup, wrong-code rejection, resend, valid confirmation and representative existing recovery flows before enabling the production hook.
 
 ## 5. Resend webhook on the target project
 

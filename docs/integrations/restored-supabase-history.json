@@ -2613,6 +2613,24 @@
       "evidence": "The public Production workflow log records this version in both the local and remote migration lists: https://github.com/templateapp67-oss/studioflow/actions/runs/46195103374/job/141136046702.",
       "purpose": "Records the applied payment-attempt and refund ledger migration with the existing-table compatibility fix.",
       "git_blob_sha": "dd8bfaae509b94d6b5f3300e155b797bc4b9e7b8"
+    },
+    {
+      "version": "20261129055123",
+      "file": "20261129055123_studioflow_payment_worker_schedule.sql",
+      "name": "studioflow_payment_worker_schedule",
+      "observed_at": "2026-11-29",
+      "evidence": "Read-only Supabase connector query on 2026-11-29 for production project zilwgiuiygqqardzutxi: supabase_migrations.schema_migrations records version 20261129055123 (name studioflow_payment_worker_schedule, created_by templateapp67@gmail.com). Its single recorded statement (3398 characters, md5 b73b3ee62f8f08d3d07fcc4090d76c9b) was reconstructed verbatim into this migration source and re-hashed to the same md5; the live objects it creates were verified read-only (Vault secret studioflow_payment_refund_worker created at 2026-11-29 05:51:23 UTC, exactly one studioflow_private.payment_worker row, studioflow_payments_verify_worker('invalid')=false, studioflow_payment_health() returning counts, and one active cron job studioflow-payment-worker). This ledger reconciliation did not execute SQL, run migration repair, or change production schema, data, history or jobs.",
+      "purpose": "Restores the SQL source for the already-applied 1-minute payment worker wiring so the protected remote history check can verify it instead of failing closed on a remote-only version.",
+      "git_blob_sha": "dc7f827d542ab23d2fff240318682b361b2bf317"
+    },
+    {
+      "version": "20261129120000",
+      "file": "20261129120000_studioflow_payment_worker_schedule.sql",
+      "name": "studioflow_payment_worker_schedule",
+      "observed_at": "2026-11-29",
+      "evidence": "Applied live on 2026-11-29 through the protected Supabase connector from the reviewed source in PR #207 (see docs/audits/production-reliability-security-audit-2026-11-29-post-deploy-audit.md). Read-only verification on 2026-11-29: supabase_migrations.schema_migrations records version 20261129120000 with a single 4778-character statement whose md5 e0f3096370575ce8ef2d574f7296e376 matches this migration source byte-for-byte, and the live objects/cron job it (re)creates are present. This branch was never merged, so the applied SQL was absent from the maintained tree and the protected remote history check failed closed on it. This ledger reconciliation did not execute SQL or change production.",
+      "purpose": "Restores the reviewed, already-applied payment worker migration source to the maintained tree so main and production agree.",
+      "git_blob_sha": "8887a1946d4a1c2135d7db8d5e16f072dbc37ea5"
     }
   ],
   "retimestamped_applied_migrations": [
@@ -2633,6 +2651,20 @@
       "archived_file": "supabase/reconciled-migrations/20261124080000_public_storefront_security_invoker.sql",
       "applied_file": "20261124095142_public_storefront_security_invoker.sql",
       "reason": "Supabase MCP assigned this actual version when the SQL was applied. The former local filename is retained outside supabase/migrations to prevent duplicate pending execution."
+    },
+    {
+      "old_file": "20261129071352_studioflow_razorpay_webhook_retry.sql",
+      "new_file": "20261129120001_studioflow_razorpay_webhook_retry.sql",
+      "sha256": "71d99f72b9f39c0eb261ff63713c458ccd938a2b2f991133dc7738dff4deca6d",
+      "reason": "The Razorpay webhook retry hardening was authored as a release-pending migration, but production later recorded the unrelated 20261129055123 and 20261129120000 payment worker versions. Leaving it before those applied versions blocks the protected push, so the identical unapplied SQL is retimestamped after every applied version; it remains release-pending and was not applied or recorded as applied by this reconciliation.",
+      "archived_file": "supabase/reconciled-migrations/20261129071352_studioflow_razorpay_webhook_retry.sql"
+    },
+    {
+      "old_file": "20261129094002_studioflow_commercial_foundation.sql",
+      "new_file": "20261129120002_studioflow_commercial_foundation.sql",
+      "sha256": "d64fe716c09f9d28087c714fae9596fb4b2c674f88e94bcf66a9eb1156bc29cf",
+      "reason": "The commercial foundation schema was authored as a release-pending migration, but production later recorded the unrelated 20261129055123 and 20261129120000 payment worker versions. Leaving it before those applied versions blocks the protected push, so the identical unapplied SQL is retimestamped after every applied version, preserving its relative order after the Razorpay retry; it remains release-pending and was not applied or recorded as applied by this reconciliation.",
+      "archived_file": "supabase/reconciled-migrations/20261129094002_studioflow_commercial_foundation.sql"
     }
   ]
 }

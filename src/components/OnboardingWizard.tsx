@@ -237,7 +237,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </span>
                 <h2 className="font-display text-3xl font-bold mt-1">Tell us about your business</h2>
                 <p className="text-gray-600 text-sm mt-1">
-                  Add your contact details and founder story to build immediate trust with clients.
+                  Set up your website as a salon or an independent professional. Add only contact details and photos you want customers to see.
                 </p>
               </div>
 
@@ -256,7 +256,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <div className="text-xs text-gray-500">{profile.ownerRole || 'Founder'}</div>
                   </div>
                   <label className="text-xs font-bold text-[#b0004a] cursor-pointer">
-                    Upload owner photo
+                    Upload public profile photo
                     <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={async(e)=>{const file=e.target.files?.[0];if(!file)return;try{const url=await uploadSalonImage(file);setProfile(p=>({...p,ownerPhotoUrl:url}));setPhotoError('');}catch(error){setPhotoError(error instanceof Error?error.message:'Photo upload failed');}}} />
                   </label>
                   {photoError&&<p role="alert" className="text-xs text-red-700">{photoError}</p>}
@@ -281,8 +281,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </div>
 
                   <div>
-                    <label className="font-bold text-gray-700">Owner / Lead Stylist Name</label>
+                    <label htmlFor="wizard-public-owner" className="font-bold text-gray-700">Public owner or artist name</label>
                     <input
+                      id="wizard-public-owner"
                       type="text"
                       maxLength={80}
                       value={profile.ownerName}
@@ -296,9 +297,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </div>
 
                   <div>
-                    <label className="font-bold text-gray-700">Phone Number</label>
+                    <label htmlFor="wizard-public-phone" className="font-bold text-gray-700">Public business phone</label>
                     <input
-                      type="text"
+                      id="wizard-public-phone"
+                      type="tel"
                       value={profile.phone}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -309,9 +311,10 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </div>
 
                   <div>
-                    <label className="font-bold text-gray-700">Your Salon WhatsApp Number (customers will book here)</label>
+                    <label htmlFor="wizard-public-whatsapp" className="font-bold text-gray-700">Business WhatsApp for customers</label>
                     <input
-                      type="text"
+                      id="wizard-public-whatsapp"
+                      type="tel"
                       value={profile.whatsapp}
                       onChange={(e) => {
                         const val = e.target.value;
@@ -320,6 +323,22 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       className="w-full mt-1 p-2.5 rounded-lg border border-gray-300 bg-gray-50 text-gray-900"
                     />
                     <p className="mt-1 text-xs text-gray-500">Customers will contact your salon directly on this number. NEXORA will not receive these chats.</p>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label htmlFor="wizard-business-email" className="font-bold text-gray-700">Business email (optional)</label>
+                    <input
+                      id="wizard-business-email"
+                      type="email"
+                      maxLength={254}
+                      aria-describedby="wizard-business-email-hint"
+                      value={profile.email}
+                      onChange={e => setProfile(prev => ({ ...prev, email: e.target.value }))}
+                      className="w-full mt-1 p-2.5 rounded-lg border border-gray-300 bg-gray-50 text-gray-900"
+                    />
+                    <p id="wizard-business-email-hint" className="mt-1 text-gray-500">
+                      Some templates display this address. Use a business email you are comfortable sharing.
+                    </p>
                   </div>
 
                   <div>

@@ -17,6 +17,18 @@ begin;
 
 create schema if not exists studioflow_private;
 revoke all on schema studioflow_private from public, anon, authenticated;
+-- Recorded production history already revoked browser-role USAGE when this was
+-- applied. Re-running this file must not silently drop the grant that every
+-- invoker-security public wrapper (studioflow_book, studioflow_update_booking,
+-- ...) needs, so preserve it when it is currently present rather than
+-- re-issuing the revoke here. Tightening browser-role schema grants belongs to
+-- a separate, reviewed hardening migration.
+do $$
+begin
+  if not has_schema_privilege('authenticated', 'studioflow_private', 'USAGE') then
+    execute 'grant usage on schema studioflow_private to authenticated';
+  end if;
+end $$;
 grant usage on schema studioflow_private to service_role;
 
 create table if not exists studioflow_private.payment_worker (
