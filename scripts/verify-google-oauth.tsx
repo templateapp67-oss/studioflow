@@ -385,3 +385,74 @@ clearPendingBookingFlow();
 assert.equal(consumePendingBookingFlow(false), null);
 
 console.log('PASS: Google OAuth button visibility, owner /login redirect, template/pricing preservation, customer/invite/site flows, referral validation, error surfacing, session error preservation, and booking draft persistence.');
+
+// Email signup and unconfirmed sign-in share the verification screen.
+go('https://owner.test/login?auth=signup&template=hair_salon');
+const emailRedirects: string[] = [];
+let signupEmail: string | undefined;
+let verification: any;
+let resendRequest: any;
+let expired = true;
+(supabase.auth as any).signUp = async (args: any) => {
+  signupEmail = args.email;
+  return { data: { session: null }, error: null };
+};
+(supabase.auth as any).verifyOtp = async (args: any) => {
+  verification = args;
+  return expired ? { data: { session: null }, error: { code: 'otp_expired' } }
+    : { data: { session: { user: { id: 'fixture-owner' } } }, error: null };
+};
+(supabase.auth as any).resend = async (args: any) => {
+  resendRequest = args;
+  return { data: {}, error: null };
+};
+await act(async () => { view = create(<AuthPage />); });
+await fillOwnerSignup(view.root);
+const fill = (testId: string, value: string) => act(async () => {
+  view.root.findByProps({ 'data-testid': testId }).props.onChange({ target: { value } });
+});
+const submit = () => act(async () => {
+  await view.root.findByType('form').props.onSubmit({ preventDefault() {} });
+});
+await fill('auth-email', 'owner@example.test');
+await fill('auth-password', 'fixture-only-password');
+await submit();
+assert.equal(signupEmail, 'owner@example.test');
+(location as any).assign = (path: string) => emailRedirects.push(path);
+assert.equal(findButton(view.root, 'Continue with Google'), undefined);
+assert.equal(view.root.findByProps({ 'data-testid': 'auth-submit' }).props.disabled, true);
+const otpInput = () => view.root.findByProps({ 'data-testid': 'auth-email-otp' });
+assert.equal(otpInput().props.autoComplete, 'one-time-code');
+await act(async () => {
+  otpInput().props.onPaste({ clipboardData: { getData: () => '012 345' }, preventDefault() {} });
+});
+assert.equal(otpInput().props.value, '012345');
+await submit();
+assert.deepEqual(verification, { email: 'owner@example.test', token: '012345', type: 'signup' });
+assert.equal(otpInput().props['aria-invalid'], true);
+assert.match(view.root.findByProps({ role: 'alert' }).children.join(''), /incorrect or expired/);
+await act(async () => { await findButton(view.root, 'Resend verification code').props.onClick(); });
+assert.equal(resendRequest.email, 'owner@example.test');
+assert.equal(resendRequest.type, 'signup');
+assert.equal(otpInput().props.value, '');
+expired = false;
+await fill('auth-email-otp', '567891');
+await submit();
+assert.deepEqual(emailRedirects, ['/?template=hair_salon&create=1']);
+await act(async () => view.unmount());
+
+go('https://owner.test/login?auth=signin');
+(supabase.auth as any).signInWithPassword = async () => ({
+  data: { session: null }, error: { code: 'email_not_confirmed' },
+});
+await act(async () => { view = create(<AuthPage />); });
+await fill('auth-email', 'another@example.test');
+await fill('auth-password', 'fixture-only-password');
+await submit();
+assert.ok(otpInput());
+assert.match(JSON.stringify(view.toJSON()), /another@example.test/);
+await act(async () => { findButton(view.root, 'Change email address').props.onClick(); });
+assert.equal(view.root.findByProps({ 'data-testid': 'auth-email' }).props.value, 'another@example.test');
+assert.equal(view.root.findByProps({ 'data-testid': 'auth-password' }).props.value, '');
+await act(async () => view.unmount());
+console.log('PASS: signup verification screen, formatted code paste, expired-code recovery, resend, template continuation, and unconfirmed account re-entry.');

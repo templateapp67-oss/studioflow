@@ -8,11 +8,12 @@ import { requestedTemplate } from '../lib/templateEntry';
 import { saveGoogleOAuthIntent, clearGoogleOAuthIntent } from '../lib/googleOAuth';
 import { isBillingInterval, isPricingPlanId, pricingResumePath } from '../lib/nexoraPricing';
 import { authCallbackPath, authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from '../lib/authRoutes';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, MailCheck } from 'lucide-react';
 import { supabase, captureReferral } from '../lib/supabase';
 
 export function AuthPage({ compact = false, recovery = false, onRecovered, customerMode, initialMode, returnSlug, invitationMode=false, redirectPathOverride }: { key?:React.Key; compact?: boolean; recovery?: boolean; onRecovered?: () => void; customerMode?:boolean; initialMode?:'signin'|'signup'; returnSlug?:string; invitationMode?:boolean; redirectPathOverride?:string }) {
   const passwordId = useId(); const confirmId = useId();
+  const otpId = useId();
   const [confirmVisible, setConfirmVisible] = useState(false);
   const search = typeof location === 'undefined' ? '' : (location.search || '');
   const hash = typeof location === 'undefined' ? '' : (location.hash || '');
@@ -44,9 +45,37 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const [confirm, setConfirm] = useState(''); const [visible, setVisible] = useState(false);
   const [ref, setRef] = useState(()=>customer?captureCustomerReferral():captureReferral()); const [busy, setBusy] = useState(false);
   const [resetSent, setResetSent] = useState(false);
-  const [message, setMessage] = useState(() => readAuthUrlError(search, hash) || (loginParams.has('recovery') && !recovery ? 'Reset link expired or could not be verified. Request a new link using Forgot password.' : '')); const [confirmationPending, setConfirmationPending] = useState(false); const [otpPending,setOtpPending]=useState(false); const [otpToken,setOtpToken]=useState('');
+  const [message, setMessage] = useState(() => readAuthUrlError(search, hash) || (loginParams.has('recovery') && !recovery ? 'Reset link expired or could not be verified. Request a new link using Forgot password.' : ''));
+  const [verificationEmail, setVerificationEmail] = useState('');
+  const [otpToken, setOtpToken] = useState('');
+  const [verificationError, setVerificationError] = useState(false);
+  const otpPending = Boolean(verificationEmail);
+  const updateOtp = (value: string) => {
+    setOtpToken(value.replace(/\D/g, '').slice(0, 6));
+    if (verificationError) {
+      setVerificationError(false);
+      setMessage('');
+    }
+  };
+  const openVerification = (address: string) => {
+    setVerificationEmail(address);
+    setPassword('');
+    setOtpToken('');
+    setVerificationError(false);
+  };
+  const closeVerification = () => {
+    setVerificationEmail('');
+    setOtpToken('');
+    setVerificationError(false);
+    setMessage('');
+  };
 
   const normalizedRef = ref.trim().toUpperCase();
+  const signupRedirect = invitationMode ? '/?app=1&tab=rewards' : customer
+    ? baseRedirectPath + (normalizedRef
+      ? (baseRedirectPath.includes('?') ? '&' : '?') + 'customer_ref=' + encodeURIComponent(normalizedRef)
+      : '')
+    : redirectPath;
   const cleanOwnerAuthSearch = (() => {
     const q = new URLSearchParams(search);
     for (const k of ['ref', 'auth', 'code', 'state', 'error', 'error_code', 'error_description', 'type']) q.delete(k);
@@ -58,23 +87,23 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const authReturnPath = pricingReturnPath || (selectedTemplate ? redirectPath : preserveOwnerAuthEntry ? authCallbackPath(safePathname, cleanOwnerAuthSearch) : oauthFallbackPath);
 
   const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true); setMessage('');
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true); setMessage(''); setVerificationError(false);
     try {
       if (otpPending) {
         if (!/^\d{6}$/.test(otpToken)) throw new Error('Enter the six-digit verification code.');
         const { data, error } = await supabase.auth.verifyOtp({
-          email: email.trim(),
+          email: verificationEmail,
           token: otpToken,
           type: 'signup',
         });
+        if (error?.code === 'otp_expired') throw new Error('This code is incorrect or expired. Check the latest email or request a new code.');
         if (error) throw error;
         if (!data.session) throw new Error('Email verification did not create a session. Request a new code and try again.');
-        setOtpPending(false); setConfirmationPending(false); setOtpToken('');
+        closeVerification();
         if (invitationMode) { clearCustomerReferral(); location.assign('/?app=1&tab=rewards'); return; }
         if (pricingReturnPath) { location.assign(pricingReturnPath); return; }
-        if (!compact && !customer && selectedTemplate && loginParams.get('create') !== '1') {
-          location.assign(redirectPath); return;
-        }
         location.assign(redirectPath);
         return;
       }
@@ -108,7 +137,12 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       if(invitationMode&&signup){const current=await supabase.auth.getSession();if(current.error)throw new Error(current.error.message);if(current.data.session){const out=await supabase.auth.signOut({scope:'local'});if(out.error)throw new Error(out.error.message);}}
       clearGoogleOAuthIntent();
       clearOAuthIntent();
-      const result = signup ? await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: `${origin}${invitationMode?'/?app=1&tab=rewards':customer?baseRedirectPath+(normalizedRef?(baseRedirectPath.includes('?')?'&':'?')+'customer_ref='+encodeURIComponent(normalizedRef):''):redirectPath}`, data: { full_name: name.trim(), salon_name: salon.trim(), ...(customer?{customer_referral_code:normalizedRef,date_of_birth:birthDate||null,whatsapp_number:customerWhatsApp(whatsapp),whatsapp_welcome_opt_in:welcomeWhatsApp}:{referral_code:normalizedRef}), source: 'studioflow' } } }) : await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      const result = signup ? await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: `${origin}${signupRedirect}`, data: { full_name: name.trim(), salon_name: salon.trim(), ...(customer?{customer_referral_code:normalizedRef,date_of_birth:birthDate||null,whatsapp_number:customerWhatsApp(whatsapp),whatsapp_welcome_opt_in:welcomeWhatsApp}:{referral_code:normalizedRef}), source: 'studioflow' } } }) : await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (!signup && result.error?.code === 'email_not_confirmed') {
+        openVerification(email.trim());
+        setMessage('Check your email for the latest code, or request a new one.');
+        return;
+      }
       if (result.error) throw new Error(result.error.message);
       const replaceLocation = (target: string) => {
         if (typeof location.replace === 'function') location.replace(target);
@@ -134,8 +168,11 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         }
         return;
       }
-      if (signup && !result.data.session) { setConfirmationPending(true); setOtpPending(true); setOtpToken(''); setMessage('A six-digit verification code has been sent. Check your email and enter it below to verify and finish creating your account.'); }
-    } catch (error) { setMessage(error instanceof Error ? error.message : (typeof (error as { message?: unknown })?.message === 'string' && (error as { message: string }).message) || 'Could not complete this request. Please try again.'); }
+      if (signup && !result.data.session) openVerification(email.trim());
+    } catch (error) {
+      if (otpPending) setVerificationError(true);
+      setMessage(error instanceof Error ? error.message : (typeof (error as { message?: unknown })?.message === 'string' && (error as { message: string }).message) || 'Could not complete this request. Please try again.');
+    }
     finally { setBusy(false); }
   };
   const signInWithGoogle = async () => {
@@ -206,20 +243,34 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
     }
   };
   const resend = async () => {
-    setBusy(true); setMessage('');
-    const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: `${origin}${invitationMode?'/?app=1&tab=rewards':redirectPath}` } });
-    setMessage(error ? error.message : 'Confirmation email requested. Check your inbox and spam folder.'); setBusy(false);
+    if (busy || !verificationEmail) return;
+    setBusy(true); setMessage(''); setVerificationError(false);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: verificationEmail,
+        options: { emailRedirectTo: `${origin}${signupRedirect}` },
+      });
+      if (!error) setOtpToken('');
+      setMessage(error ? error.message : 'New code requested. Check your inbox and spam folder.');
+    } catch {
+      setMessage('Could not request a new code. Check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
   };
   const standardSignIn = !compact && !recovery && mode === 'signin' && !customer;
   const pageHeading = otpPending ? 'Verify your email address' : recovery ? 'Choose a new password' : mode === 'forgot' ? 'Reset your password' : signup ? customer ? 'Create your customer account' : 'Create your salon account' : standardSignIn ? 'Sign in to NEXORA Salon OS.' : 'Welcome back';
-  const pageDescription = recovery ? 'Enter and confirm your new password to securely update your account.' : mode === 'forgot' ? 'Enter your registered email. We will send you a link to choose a new password. Check your inbox and spam folder.' : customer ? 'Sign in to book appointments and manage your bookings.' : standardSignIn ? 'Sign in to access your existing salon website, team and business information, with your account data available across devices.' : 'Your website, team and business data stay with your account across devices.';
+  const pageDescription = otpPending ? '' : recovery ? 'Enter and confirm your new password to securely update your account.' : mode === 'forgot' ? 'Enter your registered email. We will send you a link to choose a new password. Check your inbox and spam folder.' : customer ? 'Sign in to book appointments and manage your bookings.' : standardSignIn ? 'Sign in to access your existing salon website, team and business information, with your account data available across devices.' : 'Your website, team and business data stay with your account across devices.';
   return <main className={compact ? '' : 'min-h-screen bg-[#f9f9ff] px-4 py-12 flex items-center justify-center'}>
     <section className="workspace-card w-full max-w-lg">
-      <p className="eyebrow">NEXORA · Salon OS</p><h1 className="text-3xl font-bold mb-2">{pageHeading}</h1>
-      <p className="muted mb-5">{pageDescription}</p>
-      {!recovery && mode !== 'forgot' && <div className="flex gap-3 mb-5"><button data-testid="auth-mode-signin" disabled={busy} type="button" className={signup ? 'secondary-action' : 'primary-action'} onClick={() => { setMode('signin'); setOtpPending(false); setOtpToken(''); setConfirmationPending(false); setMessage(''); }}>Sign in</button><button data-testid="auth-mode-signup" disabled={busy} type="button" className={signup ? 'primary-action' : 'secondary-action'} onClick={() => { setMode('signup'); setOtpPending(false); setOtpToken(''); setConfirmationPending(false); setMessage(''); }}>Sign up</button></div>}
-      {!recovery && loginParams.has('passwordUpdated') && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-green-900">Password updated successfully. Sign in with your new password.</p>}
-      {!recovery && mode !== 'forgot' && !signup && <>
+      <p className="eyebrow">NEXORA · Salon OS</p>
+      {otpPending && <div className="my-4 inline-flex size-12 items-center justify-center rounded-xl bg-violet-50 text-violet-700"><MailCheck aria-hidden="true" size={24} /></div>}
+      <h1 className="text-3xl font-bold mb-2">{pageHeading}</h1>
+      {pageDescription && <p className="muted mb-5">{pageDescription}</p>}
+      {!otpPending && !recovery && mode !== 'forgot' && <div className="flex gap-3 mb-5"><button data-testid="auth-mode-signin" disabled={busy} type="button" className={signup ? 'secondary-action' : 'primary-action'} onClick={() => { setMode('signin'); closeVerification(); }}>Sign in</button><button data-testid="auth-mode-signup" disabled={busy} type="button" className={signup ? 'primary-action' : 'secondary-action'} onClick={() => { setMode('signup'); closeVerification(); }}>Sign up</button></div>}
+      {!otpPending && !recovery && loginParams.has('passwordUpdated') && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-green-900">Password updated successfully. Sign in with your new password.</p>}
+      {!otpPending && !recovery && mode !== 'forgot' && !signup && <>
         <button type="button" disabled={busy} onClick={() => void signInWithGoogle()} className="secondary-action w-full justify-center mb-3">
           <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.46 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.9c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.38 38.05 46.98 31.95 46.98 24.55Z"/><path fill="#FBBC05" d="M10.54 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.75-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.98-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6c-2.14 1.44-4.88 2.3-8.17 2.3-6.26 0-11.54-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
           Continue with Google
@@ -228,26 +279,40 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       </>}
       <form onSubmit={submit} className="space-y-4">
         {otpPending ? <>
-          <p className="text-sm text-slate-700">Enter the six-digit code sent to <strong>{email}</strong>. It expires in 10 minutes.</p>
-          <label className="block">Email verification code
+          <p className="break-words text-sm text-slate-700">Enter the six-digit code from the email sent to <strong>{verificationEmail}</strong>.</p>
+          <div>
+            <label htmlFor={otpId} className="block font-semibold">Verification code</label>
             <input
+              id={otpId}
               data-testid="auth-email-otp"
-              className="workspace-input text-center tracking-[0.45em] text-xl font-semibold"
+              className="workspace-input mt-2 text-center font-mono text-2xl font-semibold tracking-[0.4em]"
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"
+              autoFocus
               pattern="[0-9]{6}"
               maxLength={6}
               required
+              readOnly={busy}
               value={otpToken}
-              onChange={e=>setOtpToken(e.target.value.replace(/\D/g,'').slice(0,6))}
-              aria-label="Six-digit email verification code"
+              onChange={e => updateOtp(e.target.value)}
+              onPaste={e => {
+                e.preventDefault();
+                updateOtp(e.clipboardData.getData('text'));
+              }}
+              aria-invalid={verificationError}
+              aria-describedby={message ? `${otpId}-help ${otpId}-message` : `${otpId}-help`}
             />
-          </label>
-          {message && <p data-testid="auth-message" role="status" className="text-sm p-3 rounded-lg bg-amber-50 text-amber-900">{message}</p>}
-          <button data-testid="auth-submit" type="submit" disabled={busy || !/^\d{6}$/.test(otpToken)} className="primary-action w-full justify-center disabled:opacity-60">{busy ? 'Verifying…' : 'Verify email'}</button>
-          <button type="button" disabled={busy} className="secondary-action w-full justify-center" onClick={() => void resend()}>Resend verification code</button>
-          <button type="button" disabled={busy} className="text-sm text-violet-700 underline" onClick={() => { setOtpPending(false); setOtpToken(''); setConfirmationPending(false); setMessage(''); }}>Change email address</button>
+          </div>
+          {message && <p id={`${otpId}-message`} data-testid="auth-message" role={verificationError ? 'alert' : 'status'} className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{message}</p>}
+          <button data-testid="auth-submit" type="submit" disabled={busy || !/^\d{6}$/.test(otpToken)} className="primary-action min-h-11 w-full justify-center disabled:opacity-60">{busy ? 'Please wait…' : 'Verify email'}</button>
+          <div className="space-y-1 border-t border-slate-200 pt-3">
+            <p id={`${otpId}-help`} className="text-sm text-slate-600">No email yet? Check Spam or request a new code.</p>
+            <div className="flex flex-wrap gap-x-5">
+              <button type="button" disabled={busy} className="min-h-11 text-sm font-semibold text-violet-700 underline underline-offset-4 disabled:opacity-60" onClick={() => void resend()}>Resend verification code</button>
+              <button type="button" disabled={busy} className="min-h-11 text-sm font-semibold text-slate-700 underline underline-offset-4 disabled:opacity-60" onClick={closeVerification}>Change email address</button>
+            </div>
+          </div>
         </> : <>
         {signup && !recovery && <><label className="block">Full name<input data-testid="auth-full-name" className="workspace-input" autoComplete="name" maxLength={150} value={name} onChange={e => setName(e.target.value)} required /></label>{!customer && <label className="block">Salon name<input data-testid="auth-salon-name" className="workspace-input" maxLength={150} value={salon} onChange={e => setSalon(e.target.value)} required /></label>}</>}
         {signup&&customer&&!recovery&&<label className="block">Date of Birth<input data-testid="auth-dob" className="workspace-input" type="date" required autoComplete="bday" min="1900-01-01" max={customerToday()} value={birthDate} onChange={e=>setBirthDate(e.target.value)}/><small>Your date of birth stays private and is not shared with your inviter.</small></label>}
@@ -270,7 +335,6 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         {message && <p data-testid="auth-message" role="status" className="text-sm p-3 rounded-lg bg-amber-50 text-amber-900">{message}</p>}
         <button data-testid="auth-submit" disabled={busy || (mode === 'forgot' && resetSent)} className="primary-action w-full justify-center disabled:opacity-60">{busy ? 'Please wait…' : recovery ? 'Save new password' : mode === 'forgot' ? resetSent ? 'Reset link requested — check email' : 'Send reset link' : signup ? 'Create account' : 'Sign in'}</button>
         {!recovery && mode === 'forgot' && <button type="button" disabled={busy} className="secondary-action w-full justify-center" onClick={() => { setMode('signin'); setMessage(''); setResetSent(false); }}>Back to sign in</button>}
-        {confirmationPending && signup && <button type="button" disabled={busy} className="secondary-action" onClick={() => void resend()}>Resend confirmation email</button>}
         </>}
       </form>
     </section>

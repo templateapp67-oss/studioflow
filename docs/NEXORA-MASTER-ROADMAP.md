@@ -1,8 +1,8 @@
 # NEXORA — Master Implementation Roadmap
-PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 REPOSITORY CHECKS COMPLETE
+PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHASE 02 STARTED / PHASE 03 REGISTER READY / PHASE 04 REPOSITORY COMPLETE / PHASE 05 STARTED / PHASE 06 STARTED
 
 ## Execution rules
-- Execute one phase at a time. Mark PASS only with actual evidence.
+- Batch related work on the active release branch. Keep phase dependencies and approval gates explicit. Mark PASS only with actual evidence.
 - Reuse existing GitHub, Supabase, Vercel, authentication and payment integration. Preserve approved Home order and all 16 templates.
 - No production migrations, live charges, plan changes or deployment without explicit approval. Never share secrets in chat.
 - Use isolated fixtures and test-mode payments for development.
@@ -10,13 +10,13 @@ PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 REPOSITORY CHEC
 
 ## Stage 1 — Foundation
 - [x] **01 — Repository audit and fixes (COMPLETE):** Verified migration history, schema and RLS checks, payment and checkout paths, Edge Functions, environment configuration, templates and repository CI tests. Live verification is deferred to the deployment track.
-- [ ] **02 — Backup & staging:** Verify backup/restore, create feature branch, isolated staging and test credentials. Gate: rollback tested.
-- [ ] **03 — Freeze PRD:** Consolidate conflicting requirements; approve tax basis, cancellation/credit rules, exact 30-day billing, upgrade credits, AI limits, retention and reward economics. Gate: signed decision register.
-- [ ] **04 — Database architecture:** Versioned plan registry, tenant mapping, entitlements, immutable booking snapshots, payment/earnings ledgers, consent and audit records. Reuse tables; test migrations and RLS in staging.
+- [ ] **02 — Backup & staging (STARTED):** Repository staging branch and isolated backup/restore drill are ready. Hosted staging and its restore gate remain pending.
+- [ ] **03 — Freeze PRD (REGISTER READY):** [Decision register](NEXORA-PHASE-03-DECISION-REGISTER.md) reconciles the repository and roadmap. Gate: owner sign-off and any required CA/legal or provider evidence.
+- [x] **04 — Database architecture (REPOSITORY COMPLETE):** [Commercial migration and architecture](NEXORA-PHASE-04-DATABASE-ARCHITECTURE.md) with versioned plans and entitlements, workspace references, immutable booking snapshots, payment and earnings records, consent and audit. Offline SQL/RLS and PostgreSQL 17 concurrency pass. Hosted staging rehearsal remains pending.
 
 ## Stage 2 — Legal, security & verification
-- [ ] **05 — Legal & privacy:** Terms, privacy, cookies, refund, subscription, partner, settlement, KYC, AI and grievance policies; consent controls and provider disclosures. Gate: legal/CA review before publishing claims.
-- [ ] **06 — Registration:** Verified mobile/email, owner/business details, location, appropriate photos, public/private profile separation; support solo artists.
+- [ ] **05 — Legal & privacy (STARTED):** [Policy drafts and consent implementation checklist](NEXORA-PHASE-05-LEGAL-PRIVACY.md) prepared. Gate: verified entity and grievance details, applicable legal/CA and provider approvals, and consent-flow verification before publication.
+- [ ] **06 — Registration (STARTED):** Stop sign-in email autofill into the business draft and clarify public contact fields. [Registration rollout](NEXORA-PHASE-06-REGISTRATION.md) records verification, location, photos and solo-artist acceptance criteria.
 - [ ] **07 — KYC & bank:** Provider-managed identity/PAN as required, voluntary lawful Aadhaar alternative, bank/IFSC verification, owner UPI/QR, Route linked accounts, bank-change protection. Gate: no raw Aadhaar/PIN/OTP storage; verified merchant before partner payments.
 - [ ] **08 — Security & compliance:** RLS, private storage, MFA for admins, audit logs, privacy requests, retention/deletion controls, cookie script gating, incident/grievance handling. Gate: tenant isolation and sensitive-data tests.
 
@@ -66,3 +66,11 @@ Next phase authorized: Yes / No
 - Node 22 `npm test` passed TypeScript, Edge TypeScript, production build, 210 verification suites and 12 Node tests. Five Python CI tests passed. The PostgreSQL 17 booking concurrency suite passed separately against a disposable loopback database. All 17 main Edge entrypoints passed Deno checks using isolated pinned packages.
 - Migration `20261129071352` separates Razorpay retry age from future timestamp skew and preserves role grants. The handler verifies raw HTTP bytes before parsing, returns retryable responses for database failures and in-flight deliveries, and rejects incompatible QR checkout configuration. The Phase 01 changes are on `fix/nexora-phase-01`.
 - Supabase migration deployment, hosted preview checks, real payments, provider event delivery and secret changes are deferred. The next authorized phase uses local backup and rollback fixtures.
+
+
+## Phase 02 backup and staging
+
+- Branch `chore/nexora-phase-02` starts from the completed Phase 01 tree. Run `node scripts/verify-staging-backup-restore.mjs` from the repository root after installing locked dependencies.
+- The drill seeds a synthetic StudioFlow owner in the offline migrated PostgreSQL fixture, snapshots the database, simulates data loss and restores it into a separate database instance. It verifies the exact draft and revision and checks restored RLS under both the owner and an unrelated authenticated user.
+- In hosted staging, use a separate Supabase project, preview-only environment values and a Razorpay test key pair. The project backup, hosted restore, actual test payments and callback delivery remain to be verified in that environment.
+- Before relying on the scheduled account export, check its retention and uniqueness. The repository's legacy snapshot-table template copies the accounts primary key with `LIKE … INCLUDING ALL`, which can prevent repeated snapshots for one account.
