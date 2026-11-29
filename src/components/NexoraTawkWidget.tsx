@@ -45,11 +45,13 @@ export function NexoraTawkWidget() {
     tawkApi.onLoad = () => {
       hideDefaultLauncher();
 
-      if (!isMounted || !openChatRequestedRef.current) return;
+      if (!isMounted || !openChatRequestedRef.current || typeof tawkApi.maximize !== 'function') return;
 
       openChatRequestedRef.current = false;
       setOpenChatRequested(false);
-      tawkApi.maximize?.();
+      tawkApi.maximize();
+      supportDetailsRef.current?.removeAttribute('open');
+      supportSummaryRef.current?.focus();
     };
 
     function loadWidget() {
@@ -64,6 +66,8 @@ export function NexoraTawkWidget() {
           openChatRequestedRef.current = false;
           if (isMounted) setOpenChatRequested(false);
           tawkApi.maximize();
+          supportDetailsRef.current?.removeAttribute('open');
+          supportSummaryRef.current?.focus();
         }
         return;
       }
@@ -112,9 +116,6 @@ export function NexoraTawkWidget() {
       // as the external API becomes available.
       loadWidgetRef.current();
     }
-
-    supportDetailsRef.current?.removeAttribute('open');
-    supportSummaryRef.current?.focus();
   }, []);
 
   return (
