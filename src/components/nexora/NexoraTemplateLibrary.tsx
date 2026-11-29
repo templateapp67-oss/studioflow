@@ -134,7 +134,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
               type="button"
               onClick={() => setQuery('')}
               aria-label="Clear template search"
-              className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#6B5E7A] hover:bg-[#F3EEE4]"
+              className="nx-home-icon-btn absolute right-2 top-1/2 -translate-y-1/2"
             >
               <X size={14} aria-hidden="true" />
             </button>
@@ -156,12 +156,9 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
               aria-pressed={selected}
               data-category-filter={filter.id}
               onClick={() => selectCategory(filter.id)}
-              className={`inline-flex min-h-[38px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
-                selected
-                  ? 'border-transparent text-white shadow-md'
-                  : 'border-[#E4DCCB] bg-white text-[#3F3550] hover:border-[#C9A66B] hover:bg-[#FBF8F2]'
+              className={`nx-home-filter nx-home-filter--pill ${
+                selected ? 'is-selected' : ''
               }`}
-              style={selected ? { backgroundColor: filter.color } : undefined}
             >
               <CategoryIconTile icon={filter.icon} color={selected ? '#FFFFFF' : filter.color} tint={selected ? 'rgba(255,255,255,0.18)' : filter.tint} size="sm" />
               <span>{filter.label}</span>
@@ -190,7 +187,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
               setActiveCategory('all');
               setQuery('');
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] px-2.5 py-1.5 text-xs font-bold text-[#6B5E7A] hover:bg-[#FBF8F2]"
+            className="nx-home-btn nx-home-btn--quiet"
           >
             <X size={13} aria-hidden="true" /> Reset filters
           </button>
@@ -224,7 +221,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
               setActiveCategory('all');
               setQuery('');
             }}
-            className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#2A1E4A] px-4 text-xs font-bold text-white hover:bg-[#3E2A63]"
+            className="nx-home-btn nx-home-btn--primary mt-4"
           >
             Show all 16 templates
           </button>
@@ -367,7 +364,7 @@ export const NexoraTemplateCard: React.FC<{
               type="button"
               onClick={() => onPreview(template.id)}
               aria-label={`Open full preview of ${meta.displayName}`}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#D9CFBC] bg-white px-3 text-[11px] font-bold text-[#2A1E4A] transition hover:border-[#7A4E8F] hover:bg-[#FBF8F2]"
+              className="nx-home-btn nx-home-btn--secondary"
             >
               <Eye size={13} aria-hidden="true" /> View Full Preview
             </button>
@@ -375,7 +372,7 @@ export const NexoraTemplateCard: React.FC<{
               type="button"
               onClick={() => onCustomize(template.id)}
               aria-label={`Customize ${meta.displayName}`}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#2A1E4A] px-3 text-[11px] font-bold text-white transition hover:bg-[#3E2A63]"
+              className="nx-home-btn nx-home-btn--primary"
             >
               <Wand2 size={13} aria-hidden="true" /> Customize This Template
             </button>
