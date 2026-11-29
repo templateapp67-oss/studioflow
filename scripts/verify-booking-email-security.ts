@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import emailHandler from '../api/email/[action]';
 import { bookingEmailHandler, emailStatusHandler } from '../server/bookingEmail';
 import { bookingEmailFeedback } from '../src/lib/emailFeedback';
 
@@ -145,7 +146,22 @@ try {
   const server = readFileSync('server.ts', 'utf8');
   assert.ok(server.includes('app.get("/api/email-service-status", emailStatusHandler)'));
   assert.ok(server.includes('app.post("/api/send-booking-email", strictBody(BOOKING_EMAIL_SCHEMA'), 'send-booking-email must register the strict booking-email validator');
-  assert.ok(existsSync('api/send-booking-email.ts') && existsSync('api/email-service-status.ts'), 'Vercel adapters must preserve legacy API paths');
+  const { rewrites } = JSON.parse(readFileSync('vercel.json', 'utf8'));
+  assert.deepEqual(rewrites.find((route: { source: string }) => route.source === '/api/send-booking-email'),
+    { source: '/api/send-booking-email', destination: '/api/email/send' });
+  assert.deepEqual(rewrites.find((route: { source: string }) => route.source === '/api/email-service-status'),
+    { source: '/api/email-service-status', destination: '/api/email/status' });
+  for (const url of ['/api/send-booking-email', '/api/email/send?source=preview']) {
+    const response = await call(emailHandler, baseReq({ url, headers: {} }));
+    assert.equal(response.status, 401, 'both send paths require authentication');
+  }
+  for (const url of ['/api/email-service-status', '/api/email/status']) {
+    const response = await call(emailHandler, { method: 'GET', url });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.mode, 'unconfigured');
+    assert.equal(response.headers['Cache-Control'], 'no-store');
+  }
+  assert.equal((await call(emailHandler, { method: 'GET', url: '/api/email/unknown' })).status, 404);
   const edge = readFileSync('supabase/functions/studioflow-booking-emails/index.ts', 'utf8');
   assert.ok(edge.includes('/auth/v1/user') && edge.includes('/rest/v1/studioflow_bookings'));
   assert.ok(edge.includes('Booking email recipient must match the email saved on the booking.'));

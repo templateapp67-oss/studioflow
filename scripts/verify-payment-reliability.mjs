@@ -175,6 +175,14 @@ try {
   assert.match(handler,/studioflow_record_payment_failure/);
   assert.match(handler,/studioflow_record_refund_event/);
   assert.match(handler,/X-Refund-Idempotency/);
+  assert.match(handler,/payments\/qr_codes\//,
+    'the scheduled worker must reconcile QR-code payments through the QR payments endpoint');
+  assert.match(handler,/studioflow_settle_payment/,
+    'QR reconciliations must use the same row-locked settlement RPC');
+  assert.match(handler,/range\(offset,offset\+batchSize-1\)/,
+    'stale-order reconciliation must rotate pages rather than starving records after the first batch');
+  assert.match(handler,/lookupFailed/,
+    'provider lookup failures must be visible in the worker response');
   assert.match(handler,/return respond\(\{error:'Payment service could not complete the request\. Check payment status before retrying\.'\},\s*503\)/);
   console.log('PASS: ledger tables are RLS-protected, browser roles have no read access, and Edge webhook wiring uses the new RPCs.');
 

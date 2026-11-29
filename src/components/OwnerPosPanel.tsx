@@ -92,8 +92,13 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
     try{
       const {error}=await supabase.rpc('studioflow_update_booking',{p_id:apt.id,p_status:'cancelled'});
       if(error)throw error;
-      await paymentRequest('refundBooking',{bookingId:apt.id}).catch(()=>{});
-      setNotice('Appointment cancelled. Online advances are refunded automatically when captured.');
+      // Never tell the front desk a refund is coming when the refund request
+      // itself failed: booking is cancelled (refund_required stays queued for
+      // the worker), but staff must see that a manual follow-up is needed.
+      const refundError=await paymentRequest('refundBooking',{bookingId:apt.id}).then(()=>null,(e:unknown)=>e);
+      setNotice(refundError
+        ? 'Appointment cancelled. The online-advance refund could not be started — it remains queued; recheck Payments or contact support before telling the customer it is refunded.'
+        : 'Appointment cancelled. Online advances are refunded automatically when captured.');
       await onChanged();
     }catch(e){setError(message(e));}
     finally{setBusy('');}

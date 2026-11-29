@@ -4,6 +4,7 @@ import { AppRouter, requiresFullApplication } from './AppRouter';
 import { DebugBoundary } from './components/DebugBoundary';
 import { installScreenRecovery } from './lib/loadScreen';
 import { registerCustomerPwa } from './lib/customerPwa';
+import { installClientErrorReporting } from './lib/reportError';
 import './index.css';
 
 const AppUpdateManager = lazy(() =>
@@ -23,6 +24,7 @@ function AppUpdateManagerAfterHydration() {
 }
 
 installScreenRecovery();
+installClientErrorReporting();
 registerCustomerPwa();
 
 const rootElement = document.getElementById('root');

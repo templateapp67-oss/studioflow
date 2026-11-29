@@ -1,18 +1,5 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Executable local migrations that have been authored and are included in the protected migration dry-run ledger but have not been approved or applied to Production. The Razorpay retry and commercial foundation files were retimestamped after the newly recorded applied versions 20261129055123/20261129120000 without changing their SQL; the originals are archived under supabase/reconciled-migrations/ and the mapping and checksums are recorded in docs/integrations/restored-supabase-history.json (retimestamped_applied_migrations).",
-  "migrations": [
-    {
-      "file": "20261129120001_studioflow_razorpay_webhook_retry.sql",
-      "purpose": "Allow Razorpay delivery retries within the configured age while preserving future timestamp and service-role boundaries."
-    },
-    {
-      "file": "20261129120002_studioflow_commercial_foundation.sql",
-      "purpose": "Add a private versioned commercial schema referencing the existing pricing, workspace, booking and payment records."
-    },
-    {
-      "file": "20261129120003_restore_studioflow_private_authenticated_usage.sql",
-      "purpose": "Restore browser-role USAGE on studioflow_private so the SECURITY INVOKER public wrappers (booking, slots, workspace save/publish, booking cancel/complete) work again after the applied payment worker schedule revoked it. Adds no table or function privilege."
-    }
-  ]
+  "purpose": "Executable migrations awaiting production approval. This list is currently empty. The reviewed Production workflow recorded the previous entries as applied in restored-supabase-history.json.",
+  "migrations": []
 }
