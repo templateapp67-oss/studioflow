@@ -255,3 +255,12 @@
     transition: none;
   }
 }
+
+
+/* Compact sizing for the two actions in each template card. */
+.public-homepage .nx-home-btn--compact {
+  min-height: 40px;
+  gap: 6px;
+  padding: 8px 10px;
+  font-size: 11px;
+}
