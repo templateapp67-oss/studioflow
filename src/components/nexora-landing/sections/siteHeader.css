@@ -64,9 +64,9 @@
   --nsh-text: #2a1e4a;
   --nsh-muted: #4a4058;
   --nsh-accent: #7a4e8f;
-  --nsh-action-bg: #b0004a;
+  --nsh-action-bg: #302033;
   --nsh-action-text: #ffffff;
-  --nsh-action-hover: #93003e;
+  --nsh-action-hover: #48304A;
   --nsh-focus: #7a4e8f;
   --nsh-nav-gap: var(--nx-space-1);
   --nsh-menu-gap: var(--nx-space-3);
@@ -100,7 +100,7 @@
 
 .nexora-site-header--homepage .nexora-site-header__secondary--whatsapp {
   padding-inline: var(--nx-space-3);
-  border-color: #d7c8a8;
+  border-color: #A96A7E;
   font-size: 12px;
   font-weight: var(--nx-weight-bold);
 }
@@ -112,15 +112,15 @@
 .nexora-site-header--homepage.is-menu-open .nexora-site-header__secondary--whatsapp {
   justify-content: space-between;
   padding-inline: var(--nx-space-3);
-  border-color: transparent;
-  background: #eaf7ef;
-  color: #14532d;
+  border-color: #A96A7E;
+  background: #ffffff;
+  color: #39263A;
   font-size: 14px;
 }
 
 .nexora-site-header--homepage.is-menu-open .nexora-site-header__secondary--whatsapp:hover {
-  border-color: transparent;
-  background: #ddf2e5;
+  border-color: #8C4D67;
+  background: #FFF9F8;
 }
 
 .nexora-site-header--ecosystem {
