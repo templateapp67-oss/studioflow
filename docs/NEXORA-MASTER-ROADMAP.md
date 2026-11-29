@@ -1,8 +1,8 @@
 # NEXORA — Master Implementation Roadmap
-PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHASE 02 STARTED
+PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHASE 02 STARTED / PHASE 03 REGISTER READY
 
 ## Execution rules
-- Execute one phase at a time. Mark PASS only with actual evidence.
+- Batch related work on the active release branch. Keep phase dependencies and approval gates explicit. Mark PASS only with actual evidence.
 - Reuse existing GitHub, Supabase, Vercel, authentication and payment integration. Preserve approved Home order and all 16 templates.
 - No production migrations, live charges, plan changes or deployment without explicit approval. Never share secrets in chat.
 - Use isolated fixtures and test-mode payments for development.
@@ -11,7 +11,7 @@ PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHAS
 ## Stage 1 — Foundation
 - [x] **01 — Repository audit and fixes (COMPLETE):** Verified migration history, schema and RLS checks, payment and checkout paths, Edge Functions, environment configuration, templates and repository CI tests. Live verification is deferred to the deployment track.
 - [ ] **02 — Backup & staging (STARTED):** Repository staging branch and isolated backup/restore drill are ready. Hosted staging and its restore gate remain pending.
-- [ ] **03 — Freeze PRD:** Consolidate conflicting requirements; approve tax basis, cancellation/credit rules, exact 30-day billing, upgrade credits, AI limits, retention and reward economics. Gate: signed decision register.
+- [ ] **03 — Freeze PRD (REGISTER READY):** [Decision register](NEXORA-PHASE-03-DECISION-REGISTER.md) reconciles the repository and roadmap. Gate: owner sign-off and any required CA/legal or provider evidence.
 - [ ] **04 — Database architecture:** Versioned plan registry, tenant mapping, entitlements, immutable booking snapshots, payment/earnings ledgers, consent and audit records. Reuse tables; test migrations and RLS in staging.
 
 ## Stage 2 — Legal, security & verification
