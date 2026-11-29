@@ -27,9 +27,9 @@ Project **`zilwgiuiygqqardzutxi`** ("NEW FINAL TEMLETE APP", ACTIVE_HEALTHY):
 
 | Check | Live result |
 |---|---|
-| Migration history | Ends at **`20261128195000`** → payment-attempts/refund ledger **IS applied**. `20261129120000` **NOT applied** |
-| `cron.job` payment/refund jobs | **None** — no scheduled worker live today |
-| `studioflow_payment_health()` / `verify_worker` / `dispatch_payment_worker()` | **All null (do not exist)** — confirms `20261129120000` pending |
+| Migration history | `20261128195000` applied; **`20261129120000` applied live 29 Nov 2026 via connector** (see next row) |
+| `cron.job` payment/refund jobs | ✅ `studioflow-payment-worker` `* * * * *`, **active** (created by the applied migration) |
+| `studioflow_payment_health()` / `verify_worker` / `dispatch_payment_worker()` | ✅ **APPLIED LIVE 29 Nov 2026 via Supabase connector** (`create_migration`, name `studioflow_payment_worker_schedule`, outer `begin/commit` stripped for the connector): `cron.job` has `studioflow-payment-worker` `* * * * *` **active**, Vault secret `studioflow_payment_refund_worker` created, 1 worker row, migration recorded, `studioflow_payment_health()` returns `{agedCreatedOrders: 15, agedRefundRequired: 0, agedRefunding: 0}`, `verify_worker('invalid')=false`. ⚠️ Cron now POSTs `workerTick` every minute to the still-v97 function, which 401s unknown actions — deploy the updated `studioflow-payments` (CLI, §2) to activate processing; the 15 aged `created` orders will be scanned/alerted on the first tick |
 | Edge secrets present | `RAZORPAY_KEY_ID/SECRET/WEBHOOK_SECRET` ✅ — **`TURNSTILE_SECRET_KEY` ✅ VERIFIED LIVE** via connector re-check 29 Nov 2026 (`updated_at 2026-11-29T05:04:19Z`, project `zilwgiuiygqqardzutxi`). `VITE_TURNSTILE_SITE_KEY` was also set as an Edge secret (05:05:22Z) — harmless there, but it only takes effect as a **Vercel build env** var followed by a frontend rebuild/redeploy |
 | `studioflow-payments` function | ACTIVE **v97** — predates `workerTick`/`paymentHealth` in this branch |
 | GitHub | Branch protection query: **403 (integration lacks permission)** — owner must verify manually. No PR/runs exist for this branch (`gh pr/run list` empty); branch is unpushed |
@@ -71,10 +71,9 @@ GitHub → Repo → Settings → General → **Visibility: Private**; Settings �
 ### 2. Migration + function deploy (Supabase CLI, project `zilwgiuiygqqardzutxi`)
 ```bash
 supabase link --project-ref zilwgiuiygqqardzutxi
-supabase migration list            # confirm 20261128195000 applied, 20261129120000 pending
-supabase db push --dry-run         # review: only 20261129120000
-supabase db push
-supabase functions deploy studioflow-payments
+supabase migration list            # DONE: 20261129120000 applied via connector 29 Nov 2026
+# (db push no longer needed for this migration; keep the CLI linked for the deploy below)
+supabase functions deploy studioflow-payments   # <-- the only remaining step here (v97 -> workerTick-aware)
 # Verify (SQL editor):
 select jobname, schedule, active from cron.job where jobname='studioflow-payment-worker';
 select public.studioflow_payment_health();
@@ -110,7 +109,7 @@ Log-drain (Supabase Logs / Vercel) rules: event `studioflow_payment_health_alert
 
 ## Remaining owner-only checklist (priority)
 
-1. 🔴 Apply `20261129120000` + deploy `studioflow-payments` (no worker is running live today).
+1. 🔴 ~~Apply `20261129120000`~~ ✅ applied live 29 Nov 2026 (cron active; health shows 15 aged `created` orders awaiting first tick). **Remaining: deploy `studioflow-payments`** (`supabase functions deploy studioflow-payments`; the connector cannot bundle this multi-file function, and sandbox has no Supabase CLI) — until then the every-minute tick 401s on v97 harmlessly.
 2. ✅ ~~Set `TURNSTILE_SECRET_KEY`~~ — **verified live in Supabase secrets 29 Nov 2026**. Still required: `VITE_TURNSTILE_SITE_KEY` in the **Vercel build env** + frontend rebuild/redeploy (Edge-secret copy is ineffective), then the 403 + real-lead verification (§3 steps 1–3).
 3. 🔴 Repo Private + protect `main` (couldn't verify — connector 403).
 4. 🟠 Razorpay test-mode QA (§4 above) before any live-mode reliance on the reconciler.
