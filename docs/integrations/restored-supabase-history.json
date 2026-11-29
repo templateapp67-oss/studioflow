@@ -2066,13 +2066,7 @@
     "relations": 273,
     "assessment": "Read-only owner-supplied live catalog; not a live migration dry-run or deployment."
   },
-  "release_pending_migrations": [
-    {
-      "file": "20261128120000_studioflow_web_checkout_advance_deposit.sql",
-      "sha256": "4477c3d8dd30862bbbc757deb0a4d315e3f8dc96c0c54d2b659615e6a25da36e",
-      "purpose": "Restore mandatory 25% advance deposit web checkout order/settlement guards, add structured total_amount, advance_paid, paid_amount, remaining_amount, and payment_status columns on public.studioflow_bookings, support 100%-coupon zero-amount confirmation, and expose owner/staff salon balance collection RPCs."
-    }
-  ],
+  "release_pending_migrations": [],
   "reviewed_feature_migrations": [
     {
       "file": "20261117130000_reconcile_template15_multiservice_booking.sql",
@@ -2601,6 +2595,24 @@
       "evidence": "Read-only verification on 2026-11-28 for production project zilwgiuiygqqardzutxi: supabase migration list --remote reported 20261128000000 in both Local and Remote columns; the corresponding row exists in supabase_migrations.schema_migrations, and its stored SQL statements match the tracked migration source statement-for-statement after normalizing comments, whitespace and statement terminators. The authenticated/anon schema and function privileges were independently verified read-only. This ledger reconciliation did not execute SQL, run migration repair, or change production schema or data.",
       "purpose": "Records the already-applied Android profile RPC permission grants in the reviewed applied-history ledger. This is metadata reconciliation only; it does not re-run the migration.",
       "git_blob_sha": "d720a14a7d885f28261d406fd1963942ab545da2"
+    },
+    {
+      "version": "20261128120000",
+      "file": "20261128120000_studioflow_web_checkout_advance_deposit.sql",
+      "name": "studioflow_web_checkout_advance_deposit",
+      "observed_at": "2026-11-29",
+      "evidence": "The public Production workflow log records this version in both the local and remote migration lists: https://github.com/templateapp67-oss/studioflow/actions/runs/46195103374/job/141136046702.",
+      "purpose": "Records the applied advance-deposit checkout and salon balance collection migration.",
+      "git_blob_sha": "7a050cfff67756759d03a21651048a61b4f9b057"
+    },
+    {
+      "version": "20261128195000",
+      "file": "20261128195000_studioflow_payment_attempts_refund_ledger.sql",
+      "name": "studioflow_payment_attempts_refund_ledger",
+      "observed_at": "2026-11-29",
+      "evidence": "The public Production workflow log records this version in both the local and remote migration lists: https://github.com/templateapp67-oss/studioflow/actions/runs/46195103374/job/141136046702.",
+      "purpose": "Records the applied payment-attempt and refund ledger migration with the existing-table compatibility fix.",
+      "git_blob_sha": "dd8bfaae509b94d6b5f3300e155b797bc4b9e7b8"
     }
   ],
   "retimestamped_applied_migrations": [
