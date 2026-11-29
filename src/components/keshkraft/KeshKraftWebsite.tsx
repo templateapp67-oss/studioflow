@@ -1,3 +1,4 @@
+import {TemplateBookingPreview} from '../../lib/templateBookingPreview';
 import {
   MensLiveChat,
   MensPortfolio,
@@ -6,6 +7,7 @@ import {
   MensWaitlistMonitor,
 } from "./KeshKraftInteractions";
 import type { DirectBookingSlot } from "../SpecialistWeek";
+import { ServiceMerchTags, ServiceTerms } from '../ServiceMerchandising';
 import React, { useEffect, useState } from "react";
 import {
   ArrowUpRight,
@@ -46,6 +48,7 @@ export function MensImage({
   eager = false,
   width,
   height,
+  className,
 }: {
   src?: string;
   alt: string;
@@ -53,6 +56,7 @@ export function MensImage({
   eager?: boolean;
   width?: number;
   height?: number;
+  className?: string;
 }) {
   return (
     <img
@@ -60,6 +64,7 @@ export function MensImage({
       alt={alt}
       width={width}
       height={height}
+      className={className}
       loading={eager ? "eager" : "lazy"}
       decoding="async"
       onError={(e) => {
@@ -103,6 +108,7 @@ export function KeshKraftWebsite(props: SalonWebsitePreviewProps) {
     { id: string; name: string; serviceName: string; comment: string }[]
   >([]);
   const live = Boolean(props.live && profile.subdomain);
+  const templateBookingPreview = React.useContext(TemplateBookingPreview);
   const account = () => {
     if (props.onCustomerAccount) props.onCustomerAccount("signin");
     else
@@ -181,7 +187,7 @@ export function KeshKraftWebsite(props: SalonWebsitePreviewProps) {
       );
       return;
     }
-    if (!live) {
+    if (!live && !templateBookingPreview) {
       setNotice(
         "This is a demo preview. Live dates, available times and booking confirmation are enabled after the owner approves and publishes the studio. No appointment has been saved.",
       );
@@ -448,6 +454,8 @@ export function KeshKraftWebsite(props: SalonWebsitePreviewProps) {
                   <div className="kk-service-body">
                     <h3>{s.name}</h3>
                     <p>{s.description}</p>
+                    <ServiceMerchTags service={s} className="sf-merch-inline" />
+                    <ServiceTerms service={s} className="sf-merch-inline" />
                     <div className="kk-service-meta">
                       <b>{inr(s.price)}</b>
                       <span>
@@ -519,12 +527,13 @@ export function KeshKraftWebsite(props: SalonWebsitePreviewProps) {
             </div>
             <div className="kk-team-grid">
               {team.map((person) => (
-                <article className="kk-team-card" key={person.id}>
+                <article className="kk-team-card h-80 w-full aspect-[3/4] overflow-hidden" key={person.id}>
                   <MensImage
                     src={person.avatarUrl}
                     alt={`${person.name}, male barber portrait`}
                     width={896}
                     height={1200}
+                    className="w-full h-full object-cover"
                     config={c}
                   />
                   <div>
@@ -952,14 +961,14 @@ export function KeshKraftWebsite(props: SalonWebsitePreviewProps) {
         <BookingModal
           isOpen
           onClose={() => setBooking(false)}
-          profile={{ ...profile, bookingAddOnServiceIds: [], branches: [] }}
+          profile={{ ...profile, bookingAddOnServiceIds: [] }}
           services={services}
           stylists={team}
           initialSlot={initialSlot}
           initialService={service}
           initialStylist={barber}
           initialCouponCode={coupon}
-          onAddAppointment={props.onAddAppointment}
+          onAddAppointment={props.onAddAppointment} customerSignedIn={props.customerSignedIn} onCustomerAccount={props.onCustomerAccount}
           themeAccentHex="#b08a61"
         />
       )}

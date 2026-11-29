@@ -1,0 +1,5 @@
+{
+  "status": "pending_owner_review",
+  "purpose": "Executable migrations awaiting production approval. This list is currently empty. The reviewed Production workflow recorded the previous entries as applied in restored-supabase-history.json.",
+  "migrations": []
+}

@@ -20,6 +20,8 @@ import {
   ARCH_FLUTTER_DEFAULT_OFFERS,
   ARCH_FLUTTER_IMAGES,
   ARCH_FLUTTER_TAGLINE,
+  ARCH_FLUTTER_HERO_KICKER,
+  ARCH_FLUTTER_HERO_HEADING,
   ARCH_FLUTTER_TEMPLATE_SERVICES,
   buildArchFlutterSeo,
   archFlutterFormatInr,
@@ -86,7 +88,7 @@ assert.equal(template.themePreset, 'blush_champagne');
 assert.equal(template.subCategories.length, 15, 'Template 13 ships fifteen lash & brow categories');
 assert.equal(ARCH_FLUTTER_TEMPLATE_SERVICES.length, 64, 'Template 13 ships the full 64-service menu');
 assert.equal(ARCH_FLUTTER_TEMPLATE_SERVICES.filter((service) => isPackage(service)).length, 5, 'exactly five combo/membership packages');
-assert.equal(Object.keys(CATEGORY_TEMPLATES).length, 15, 'fifteen registered templates');
+assert.equal(Object.keys(CATEGORY_TEMPLATES).length, 16, 'sixteen registered templates');
 const option = ALL_CATEGORY_OPTIONS.find((entry) => entry.id === 'lash_brow');
 assert.ok(option, 'Template 13 appears in the category picker');
 assert.equal(option!.title, 'NEXORA Arch & Flutter Lash & Brow Bar');
@@ -103,7 +105,7 @@ const draft = templateDraft(template);
 assert.equal(draft.profile.businessType, 'lash_brow');
 assert.equal(draft.profile.businessName, ARCH_FLUTTER_BRAND_NAME);
 assert.ok(draft.services.length >= 60, 'onboarding pre-fills the whole menu');
-assert.ok(draft.profile.tagline.includes('Flutter your confidence'), 'onboarding pre-fills the tagline');
+assert.equal(draft.profile.tagline, ARCH_FLUTTER_TAGLINE, 'onboarding pre-fills the current plain-language tagline');
 assert.equal(applyTemplateDesign({ ...INITIAL_SALON_PROFILE, businessType: 'hair_salon' }, template).businessType, 'lash_brow');
 
 /* ---------- 2. Bundled assets all exist ---------- */
@@ -131,8 +133,8 @@ assert.equal(archFlutterFormatInr(1250.5), '₹1,250.5');
 assert.equal(archFlutterFormatInr(0), '₹0');
 assert.equal(archFlutterFormatInr(null), 'On consult');
 const resolved = resolveArchFlutterConfig({ ...INITIAL_SALON_PROFILE, businessType: 'lash_brow' } as SalonProfile);
-assert.ok(resolved.heroKicker.includes('Atelier'), 'the hero eyebrow ships with the template');
-assert.ok(resolved.heroHeading.includes('Confidence'), 'hero headline ships with the template');
+assert.equal(resolved.heroKicker, ARCH_FLUTTER_HERO_KICKER, 'the current hero eyebrow ships with the template');
+assert.equal(resolved.heroHeading, ARCH_FLUTTER_HERO_HEADING, 'the current hero headline ships with the template');
 assert.ok(resolved.categoriesHeading.length > 3, 'the categories block has its own heading');
 const owned = resolveArchFlutterConfig({
   ...INITIAL_SALON_PROFILE,
@@ -190,7 +192,7 @@ for (const offer of demoOffers) {
   assert.ok(offer.terms.length > 20, `${offer.id} carries terms`);
   assert.match(offer.validFrom, /^\d{4}-\d{2}-\d{2}$/, 'validFrom is an ISO date');
   assert.match(offer.validTo!, /^\d{4}-\d{2}-\d{2}$/);
-  assert.ok(new Date(offer.validTo!).getTime() > now, `${offer.id} is not already expired`);
+  assert.ok(new Date(`${offer.validTo}T23:59:59.999`).getTime() > now, `${offer.id} is not already expired`);
   assert.deepEqual(offer.applicableServices.filter((id) => !ARCH_FLUTTER_TEMPLATE_SERVICES.some((service) => service.id === id)), [], `${offer.id} only references real menu services`);
 }
 assert.equal(offerSavingINR(demoOffers[0], ARCH_FLUTTER_TEMPLATE_SERVICES[0]), 500, 'welcome offer saves ₹500');
@@ -216,7 +218,7 @@ assert.equal(offerCountdownLabel({ ...demoOffers[0], validTo: '' }, now), 'No en
 assert.ok(DEEPAVALI_DATES.length >= 5, 'the festive window is derived from real Diwali dates');
 const festiveEnd = nextFestiveWeekEnd(now);
 assert.equal(demoOffers[5].validTo, festiveEnd, 'the festive offer runs till Diwali week');
-assert.ok(new Date(festiveEnd).getTime() > now, 'the festive offer never seeds expired');
+assert.ok(new Date(`${festiveEnd}T23:59:59.999`).getTime() > now, 'the festive offer never seeds expired');
 
 /* ---------- 5. Offers are ordinary editable records ---------- */
 const seeded = normalizeWorkspace({
@@ -315,11 +317,12 @@ const render = (profile: SalonProfile, hash: string, services = ARCH_FLUTTER_TEM
 
 const home = render(publishedProfile, '#home');
 assert.ok(home.includes('data-layout="hero"'), 'Template 13 renders its hero');
-assert.ok(home.includes('Confidence.'), 'the hero headline ships with the template');
+const renderedHeroHeading = home.match(/<h1[^>]*id="af-hero-title"[^>]*>([\s\S]*?)<\/h1>/)?.[1] || '';
+assert.ok(renderedHeroHeading.includes('Lash') && renderedHeroHeading.includes('brow') && renderedHeroHeading.includes('you'), 'the current animated hero headline renders in the template');
 const homeCards = home.split('class="af-glass af-hover af-offer-card').length - 1;
 assert.ok(homeCards >= 1 && homeCards <= 3, `the home page teases up to three offers (${homeCards} rendered)`);
 assert.ok(home.includes('All offers'), 'the home teaser links to the offers page');
-assert.ok(home.includes('Book this offer'), 'offer cards carry the booking call to action');
+assert.ok(home.includes('Choose service · confirm offer'), 'offer cards select a service without promising an unverified discount');
 assert.ok(home.includes('FLUTTER20'), 'the home teaser shows the coupon code');
 
 const offersPage = render(publishedProfile, '#offers');
@@ -499,7 +502,7 @@ assert.equal(publicSalonOffers(demoSalon!.content.profile, now).length, 6, 'the 
 const salonSource = readFileSync('src/components/customer/Salon.tsx', 'utf8');
 assert.ok(salonSource.includes('offersPanel'), 'the customer salon screen renders an offers panel');
 assert.ok(salonSource.includes("tab==='Packages'&&offersPanel"), 'offers live in the Packages tab');
-assert.ok(salonSource.includes('Book this offer'), 'customer offer cards prefill a booking');
+assert.ok(salonSource.includes('Choose an eligible service'), 'customer offer cards choose an eligible service without silently selecting a bundle');
 const partsSource = readFileSync('src/components/customer/Parts.tsx', 'utf8');
 assert.ok(partsSource.includes('runningOffer'), 'salon cards advertise a running offer');
 const customerCss = readFileSync('src/components/customer-app.css', 'utf8');
@@ -554,4 +557,4 @@ for (const code of ['FLUTTER20', 'HAPPY15', 'BESTIE500']) {
 assert.ok(seedSql.includes('where not exists'), 'the seed is idempotent');
 assert.ok(seedSql.includes("= 'null'::jsonb"), 'the seed never overwrites an owner offer list');
 
-console.log('PASS: Template 13 (Arch & Flutter) — registered in the picker/onboarding/routing, all bundled artwork present, ₹ formatting + resolver + SEO, six editable sample offers with demo flags, expiry/hide rules, home + offers page + empty state, booking prefill at the discounted price, Owner Workspace offers manager, GlowSlot offers panel and demo card badge, scoped glass styles, reduced-motion guards and an idempotent SQL seed.');
+console.log('PASS: Template 13 (Arch & Flutter) — registered in the picker/onboarding/routing, all bundled artwork present, ₹ formatting + resolver + SEO, six editable sample offers with demo flags, expiry/hide rules, home + offers page + empty state, catalogue-priced booking handoff, Owner Workspace offers manager, GlowSlot offers panel and demo card badge, scoped glass styles, reduced-motion guards and an idempotent SQL seed.');
