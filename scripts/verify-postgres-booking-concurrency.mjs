@@ -59,6 +59,7 @@ try {
   const bookingRepair=sqlFile('supabase/migrations/20261127143001_booking_slot_availability_repair.sql');
   const inkRepair=sqlFile('supabase/migrations/20261127143100_iron_ink_availability_ist.sql');
   const crossLedgerRepair=sqlFile('supabase/migrations/20261127143200_cross_ledger_booking_conflicts.sql');
+  const advanceDepositRepair=sqlFile('supabase/migrations/20261128120000_studioflow_web_checkout_advance_deposit.sql');
   // Exercise and replay the actual transactional files in release order. An
   // active pre-migration normalized row has no trustworthy instant snapshot:
   // the third migration must roll back, not silently guess or discard it.
@@ -86,6 +87,7 @@ try {
   await setup.query(crossLedgerRepair);
   // The third migration must restore its guards after the first is replayed.
   await setup.query(bookingRepair); await setup.query(inkRepair); await setup.query(crossLedgerRepair);
+  await setup.query(advanceDepositRepair); await setup.query(advanceDepositRepair);
   console.log('PASS: installation refuses unreviewed active rows, snapshot collisions and function drift; failures roll back atomically.');
   const branch=sqlFile('supabase/migrations/20261114115141_studioflow_branch_android_slots.sql');
   for(const name of ['studioflow_branch_book','studioflow_branch_android_book','studioflow_android_reschedule','studioflow_branch_available_slots']){
@@ -537,10 +539,12 @@ try {
   const onlineBooking=(await web(a,'09:00')).rows[0].value;
   await a.query('reset role');
   await a.query('select public.studioflow_prepare_web_checkout($1,$2,$3,$4,$5)',[onlineBooking.id,alice,'alice@example.test','online',true]);
-  const pricePaise=Math.round(Number(onlineBooking.servicePrice)*100);
-  await a.query('select public.studioflow_register_full_web_payment($1,$2,$3)',[onlineBooking.id,'order_checkoutfixture',pricePaise]);
+  const pricePaise=Math.ceil(Math.round(Number(onlineBooking.servicePrice)*100)/4);
+  await a.query('select public.studioflow_register_web_advance_payment($1,$2,$3)',[onlineBooking.id,'order_checkoutfixture',pricePaise]);
   const settled=(await a.query('select public.studioflow_settle_payment($1,$2,$3) value',['order_checkoutfixture','pay_checkoutfixture',pricePaise])).rows[0].value;
-  assert.equal(settled.status,'confirmed');assert.equal(settled.paymentStatus,'paid_full');assert.equal(Number(settled.amountPaid),pricePaise/100);
+  assert.equal(settled.status,'confirmed');assert.equal(settled.paymentStatus,'paid_deposit');assert.equal(Number(settled.amountPaid),pricePaise/100);
+  const settledRow=(await a.query('select payment_status,advance_paid::numeric::float8 as advance_paid,remaining_amount::numeric::float8 as remaining_amount,total_amount::numeric::float8 as total_amount from public.studioflow_bookings where id=$1',[onlineBooking.id])).rows[0];
+  assert.equal(settledRow.payment_status,'partial_paid');assert.equal(settledRow.advance_paid,pricePaise/100);assert.equal(settledRow.remaining_amount,Number(onlineBooking.servicePrice)-(pricePaise/100));
   pending=queryResult(web(b,'09:30'));
   await assertBlocked(observer,b,a,pending,'captured payment versus new reservation');await a.query('commit');await auth(a,alice);
   await rejectsResult(pending,/unavailable|booked|already has/i,'captured payment versus new reservation');
@@ -551,7 +555,7 @@ try {
   await clean();
   const lateBooking=(await web(a,'09:00')).rows[0].value;
   await setup.query('select public.studioflow_prepare_web_checkout($1,$2,$3,$4,$5)',[lateBooking.id,alice,'alice@example.test','online',true]);
-  await setup.query('select public.studioflow_register_full_web_payment($1,$2,$3)',[lateBooking.id,'order_latefixture',pricePaise]);
+  await setup.query('select public.studioflow_register_web_advance_payment($1,$2,$3)',[lateBooking.id,'order_latefixture',pricePaise]);
   await setup.query("update public.studioflow_bookings set hold_expires_at=now()-interval '1 minute' where id=$1",[lateBooking.id]);
   await b.query('begin');await web(b,'09:00');
   pending=queryResult(direct.query('select public.studioflow_settle_payment($1,$2,$3) value',['order_latefixture','pay_latefixture',pricePaise]));
@@ -560,7 +564,7 @@ try {
   assert.ok(late.value,late.error?.message);assert.equal(late.value.rows[0].value.refund_required,true);
   assert.equal(Number((await setup.query('select count(*) n from public.studioflow_booking_receipts where booking_id=$1',[lateBooking.id])).rows[0].n),0);
   assert.equal(await count(),1);
-  console.log('PASS: deployed checkout receipt triggers, venue confirmation and full-payment settlement coexist with the new concurrency guard; a late capture requires refund.');
+  console.log('PASS: deployed checkout receipt triggers, venue confirmation and 25% advance settlement coexist with the new concurrency guard; a late capture requires refund.');
 
   // Negative control for the previously deployed settlement definition: a
   // transaction that started before hold expiry can wait on the specialist
@@ -659,6 +663,85 @@ try {
   await cleanInk(); await auth(a,null); await a.query('begin isolation level repeatable read');
   await assert.rejects(ink(a,'09:00'),/READ COMMITTED/i);await a.query('rollback');
   console.log('PASS: owner tattoo moves serialize with guest requests; unsafe snapshot isolation fails closed.');
+  // Verify aggregate refund caps against a stale intermediate view in a real
+  // concurrent transaction. The main offline suite exercises the full catalogue.
+  await setup.query('create table public.pricing_plans(id uuid primary key)');
+  for (const migration of [
+    '20261116021507_nexora_whatsapp_refund_ledger.sql',
+    '20261122045445_studioflow_refund_queue_rpc.sql',
+    '20261128195000_studioflow_payment_attempts_refund_ledger.sql',
+    '20261129120002_studioflow_commercial_foundation.sql',
+  ]) {
+    await setup.query(sqlFile('supabase/migrations/' + migration));
+  }
+  const { rows: [commercialPlan] } = await setup.query(
+    `insert into studioflow_commercial.plan_versions(plan_key,version,billing_period,price_paise,entitlements)
+     values ('concurrency-fixture',1,'days_30',79900,'{}') returning id`,
+  );
+  const { rows: [commercialPolicy] } = await setup.query(
+    `insert into studioflow_commercial.policy_versions(policy_key,version,approval_ref,rules)
+     values ('concurrency-fixture',1,'fixture','{}') returning id`,
+  );
+  const { rows: [commercialTerm] } = await setup.query(
+    `insert into studioflow_commercial.workspace_terms(owner_id,plan_version_id,policy_version_id,starts_at,ends_at,request_key)
+     values ($1,$2,$3,now(),now()+interval '30 days','fixture') returning id`,
+    [owner, commercialPlan.id, commercialPolicy.id],
+  );
+  const { rows: [commercialCapture] } = await setup.query(
+    `insert into studioflow_commercial.subscription_payment_events
+      (owner_id,workspace_term_id,provider,provider_reference,entry_kind,amount_paise,verified_at)
+     values ($1,$2,'razorpay','race-capture','capture',10000,now()) returning id`,
+    [owner, commercialTerm.id],
+  );
+  const refundSubscription = (client, reference) => client.query(
+    `insert into studioflow_commercial.subscription_payment_events
+      (owner_id,workspace_term_id,provider,provider_reference,entry_kind,amount_paise,capture_id,verified_at)
+     values ($1,$2,'razorpay',$3,'refund',6000,$4,now())`,
+    [owner, commercialTerm.id, reference, commercialCapture.id],
+  );
+  await direct.query('begin');
+  await refundSubscription(direct, 'race-refund-a');
+  pending = queryResult(refundSubscription(service, 'race-refund-b'));
+  await assertBlocked(observer, service, direct, pending, 'two refunds against one subscription capture');
+  await direct.query('commit');
+  await rejectsResult(pending, /refunds exceed captured amount/i, 'cumulative refund amount');
+  await direct.query('begin isolation level repeatable read');
+  await assert.rejects(refundSubscription(direct, 'race-refund-snapshot'), { code: '25001' });
+  await direct.query('rollback');
+  console.log('PASS: concurrent subscription refunds serialize and cannot exceed the captured amount.');
+
+  await clearBoth();
+  const { rows: [commercialBooking] } = await insertDirect(setup,'10:00','confirmed',null,alice);
+  await setup.query(`insert into studioflow_commercial.booking_snapshots
+    (booking_id,owner_id,workspace_term_id,policy_version_id,collection_method,total_paise,
+      advance_paise,owner_advance_paise,platform_advance_paise)
+    values ($1,$2,$3,$4,'provider',100000,25000,15000,10000)`,
+    [commercialBooking.id, owner, commercialTerm.id, commercialPolicy.id]);
+  await setup.query(`insert into public.studioflow_payment_orders
+    (booking_id,order_id,payment_id,amount_paise,status,verified_at)
+    values ($1,'race-booking-order','race-booking-payment',25000,'captured',now())`,
+    [commercialBooking.id]);
+  const { rows: [ownerAllocation, platformAllocation] } = await setup.query(
+    `insert into studioflow_commercial.earnings_entries(booking_id,beneficiary,entry_kind,amount_paise)
+     values ($1,'owner','allocation',15000),($1,'platform','allocation',10000) returning id`,
+    [commercialBooking.id],
+  );
+  await setup.query(`insert into public.studioflow_refund_events
+    (provider_refund_id,order_id,payment_id,amount_paise,status)
+    values ('race-booking-refund','race-booking-order','race-booking-payment',5000,'processed')`);
+  const reverseEarnings = (client, beneficiary, allocation) => client.query(
+    `insert into studioflow_commercial.earnings_entries
+      (booking_id,beneficiary,entry_kind,amount_paise,allocation_id,provider_refund_id)
+     values ($1,$2,'reversal',3000,$3,'race-booking-refund')`,
+    [commercialBooking.id, beneficiary, allocation.id],
+  );
+  await direct.query('begin');
+  await reverseEarnings(direct, 'owner', ownerAllocation);
+  pending = queryResult(reverseEarnings(service, 'platform', platformAllocation));
+  await assertBlocked(observer, service, direct, pending, 'two earnings reversals against one provider refund');
+  await direct.query('commit');
+  await rejectsResult(pending, /reversal exceeds a verified refund/i, 'cumulative earnings reversal');
+  console.log('PASS: concurrent earnings reversals cannot allocate more than one verified provider refund.');
   console.log(`PASS: real PostgreSQL ${Math.floor(meta.version/10000)} multi-session integration; all three actual booking migrations applied and replayed in a disposable database.`);
 } finally {
   await Promise.allSettled(clients.reverse().map(c=>c.end()));

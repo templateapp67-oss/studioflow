@@ -29,7 +29,7 @@ Deno.serve(async (req: Request) => {
   const origin = req.headers.get('origin');
   if (origin && !isAllowedBrowserOrigin(origin)) return json({ error: 'Origin not allowed' }, 403, origin);
   const cors = browserCorsHeaders(origin, 'authorization, apikey, content-type, x-client-info');
-  if (req.method === 'OPTIONS') return new Response('ok', { status: 204, headers: cors });
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (req.method !== 'POST') return json({ error: 'POST required' }, 405, origin);
 
   const url = Deno.env.get('SUPABASE_URL') || '';

@@ -31,8 +31,14 @@ for(const record of postExportApplied){
   assert.equal(gitBlobSha,record.git_blob_sha,
     `Post-export migration source checksum changed: ${record.file}`);
 }
+const supplementalPending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
+assert.equal(supplementalPending.status,'pending_owner_review',
+  'Supplemental executable migrations must remain explicitly owner-review pending.');
 const pending=active.filter(name=>!applied.has(name.split('_',1)[0])).sort();
-const pendingInReleaseOrder=history.release_pending_migrations.map(r=>r.file);
+const pendingInReleaseOrder=[
+  ...history.release_pending_migrations.map(r=>r.file),
+  ...(supplementalPending.migrations||[]).map(r=>r.file),
+];
 const reviewedPending=[...pendingInReleaseOrder].sort();
 assert.deepEqual(pending,reviewedPending,
   'Only explicitly listed release-pending migrations may be absent from the remote applied history');

@@ -204,6 +204,9 @@ async function recordCrmDeliveryState(
         crm_last_attempt_at: new Date().toISOString(),
         crm_attempts: 1,
       }),
+      // CRM delivery metadata is optional. It must not hold the public lead
+      // response open when the database is slow or unavailable.
+      signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) {
       safeLogger.warn(`[nexora-demo-lead] CRM delivery state could not be recorded status=${response.status}`);

@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight, CalendarHeart, MessageCircle } from 'lucide-react';
 import type { SalonService, Stylist } from '../../types';
+import { bookingAdvanceAmount } from '../../lib/platformPayments';
 import { vedaFormatDuration, vedaFormatInr, vedaShowsWhatsapp, vedaWhatsappLink } from '../../lib/vedaSanjeevani';
 import { VedaBtn, VedaGlassCard, VedaPageHead, VedaSectionHead } from './VedaParts';
 import type { VedaSectionProps } from './VedaSections';
@@ -66,9 +67,9 @@ export function VedaBookingPage({
           <VedaGlassCard className="vd-summary" as="aside" ariaLabel="Your booking summary" delay={0.08}>
             <p className="vd-eyebrow">Your ritual</p>
             <h3>{selected?.name || 'Choose a ritual'}</h3>
-            {selected && <p className="vd-small vd-muted">{vedaFormatInr(selected.price)} · {vedaFormatDuration(selected.durationMinutes)}</p>}
+            {selected && <p className="vd-small vd-muted">{vedaFormatInr(selected.price)} · {vedaFormatDuration(selected.durationMinutes)} · 25% advance ({vedaFormatInr(bookingAdvanceAmount(selected.price))})</p>}
             {selected && <VedaBtn disabled={!bookingAvailable} onClick={() => open(selected, selectedStylist)}>Check available times <CalendarHeart size={15} aria-hidden="true" /></VedaBtn>}
-            <p className="vd-summary__note">No appointment or payment is created until you complete the booking sheet.</p>
+            <p className="vd-summary__note">No appointment or payment is created until you complete the booking sheet. Pay 25% now to confirm your slot. Remaining 75% is payable directly at the salon.</p>
             {vedaShowsWhatsapp(config) && whatsappHref && <VedaBtn size="sm" variant="ghost" href={whatsappHref} target="_blank"><MessageCircle size={15} aria-hidden="true" /> Ask the studio a question</VedaBtn>}
           </VedaGlassCard>
         </div>

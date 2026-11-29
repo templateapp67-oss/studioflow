@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import {appendFileSync,readFileSync,readdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+
+const recordedSha256=(path)=>createHash('sha256')
+  .update(readFileSync(path,'utf8').replace(/\r\n?/g,'\n'))
+  .digest('hex');
 
 const raw=process.env.SUPABASE_MIGRATION_LIST_OUTPUT||'';
 const localFiles=readdirSync('supabase/migrations')
@@ -14,7 +19,13 @@ const appliedVersions=new Set([
   ...history.applied_versions,
   ...(history.post_export_applied_versions||[]).map(record=>record.version)
 ]);
-const pendingInReleaseOrder=(history.release_pending_migrations||[]).map(record=>record.file);
+const supplementalReleasePending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
+assert.equal(supplementalReleasePending.status,'pending_owner_review',
+  'Supplemental executable migrations must remain explicitly owner-review pending.');
+const pendingInReleaseOrder=[
+  ...(history.release_pending_migrations||[]).map(record=>record.file),
+  ...(supplementalReleasePending.migrations||[]).map(record=>record.file),
+];
 const bookingOrder=[
   '20261127143001_booking_slot_availability_repair.sql',
   '20261127143100_iron_ink_availability_ist.sql',
@@ -30,6 +41,28 @@ assert.deepEqual(localNotApplied,listedPending,
   'Local migration files differ from the reviewed applied/pending migration ledger.');
 assert.deepEqual(appliedWithoutSource,[],
   'Migration ledger contains applied versions without local SQL source.');
+
+// Every pending migration must sort after the newest recorded applied version,
+// so the protected push never proposes an older migration than production has
+// already run. The only exceptions are pending sources explicitly recorded in
+// the reviewed ledger as a retimestamp of an earlier-authored, still-unapplied
+// file (supabase/reconciled-migrations/ holds the archived original). A new
+// out-of-order draft still fails here.
+const retimestampedPending=new Map(
+  (history.retimestamped_applied_migrations||[]).map(record=>[record.new_file,record]));
+const newestApplied=[...appliedVersions].sort().at(-1)||'';
+for(const file of pendingInReleaseOrder){
+  const retimestamp=retimestampedPending.get(file);
+  if(retimestamp){
+    assert(retimestamp.archived_file,
+      'A retimestamped pending migration must record its archived original: '+file);
+    assert.equal(recordedSha256(retimestamp.archived_file),retimestamp.sha256,
+      'Archived retimestamped source changed: '+retimestamp.archived_file);
+    continue;
+  }
+  assert(file.split('_',1)[0]>newestApplied,
+    'Pending migration predates recorded live history: '+file);
+}
 
 if(!raw.trim()){
   console.log('PASS: '+localSet.size+' local migration sources match the reviewed history ledger; remote history check runs in the protected production workflow.');

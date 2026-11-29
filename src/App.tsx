@@ -422,7 +422,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const [cached]=useState(()=>{try{const draft=JSON.parse(localStorage.getItem(cacheKey)||'null');if(draft?.revision!==account.revision&&draft?.draft?.profile)localStorage.setItem(`${cacheKey}_conflict`,JSON.stringify(draft));return draft||JSON.parse(localStorage.getItem(`${cacheKey}_conflict`)||'null');}catch{return null;}});
  const [recoveryNotice,setRecoveryNotice]=useState(!!cached);
  const cloudDraft=account.draft||{};
- const baseInitial=normalizeWorkspace(cached?.revision===account.revision&&cached?.draft?.profile ? cached.draft : cloudDraft,{...account.identity,email:session.user.email,full_name:account.identity?.full_name||session.user.user_metadata?.full_name,salon_name:account.identity?.salon_name||session.user.user_metadata?.salon_name});
+ const baseInitial=normalizeWorkspace(cached?.revision===account.revision&&cached?.draft?.profile ? cached.draft : cloudDraft,{...account.identity,full_name:account.identity?.full_name||session.user.user_metadata?.full_name,salon_name:account.identity?.salon_name||session.user.user_metadata?.salon_name});
  const [entry]=useState(()=>{const query=new URLSearchParams(location.search);return query.get('create')==='1'?requestedTemplate(location.search):null;});
  const [mensEntryDraft]=useState<MensWorkspace|null>(()=>{if(entry?.id!=='mens_hair_studio')return null;try{const saved=JSON.parse(sessionStorage.getItem('studioflow_template15_draft')||'null');return saved?.profile?.businessType==='mens_hair_studio'?saved:null;}catch{return null;}});
  const seededInitial=entry?{...baseInitial,profile:{...applyTemplateDesign(baseInitial.profile,entry),serviceCatalogueInitialized:true},services:servicesForTemplate(baseInitial.services,baseInitial.profile,entry),stylists:entry.id==='mens_hair_studio'?[...baseInitial.stylists,...MENS_STAFF.filter(s=>!baseInitial.stylists.some(x=>x.id===s.id)).map(s=>({...s,isTemplateSeed:true}))]:baseInitial.stylists.length?baseInitial.stylists:entry.stylists.map(s=>({...s,isTemplateSeed:true})),...(entry.id==='mens_hair_studio'?{loyaltyConfig:structuredClone(MENS_LOYALTY)}:{})}:baseInitial;
@@ -519,15 +519,21 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  useEffect(()=>{if(!sameWorkspace(latest.current,JSON.parse(lastSaved.current))){setSync('Unsaved changes');try{localStorage.setItem(cacheKey,JSON.stringify({revision:revision.current,draft:latest.current}));}catch{}}const timer=setTimeout(()=>{void flush().catch(()=>{});},800);return()=>clearTimeout(timer);},[profile,services,stylists,clients,loyaltyConfig,extras,onboardingComplete,flush]);
   const refreshBookings=useCallback(async()=>{
     try {
-      const {data,error}=await supabase.from('studioflow_bookings').select('payload,status').eq('owner_id',session.user.id).order('created_at',{ascending:false});
+      const {data,error}=await supabase.from('studioflow_bookings').select('*').eq('owner_id',session.user.id).order('created_at',{ascending:false});
       if(error){
         setSyncError(error.message);
         return;
       }
       setAppointments((data||[]).map((r:any)=>({
         ...r.payload,
+        id:r.id||r.payload?.id,
         branchId:r.payload?.branchId||r.payload?.branch_id,
-        status:r.status
+        status:r.status,
+        total_amount:r.total_amount,
+        advance_paid:r.advance_paid,
+        paid_amount:r.paid_amount,
+        remaining_amount:r.remaining_amount,
+        payment_status:r.payment_status,
       })));
     } catch(err) {
       setSyncError(err instanceof Error ? err.message : 'Could not refresh bookings.');

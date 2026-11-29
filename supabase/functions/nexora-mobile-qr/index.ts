@@ -6,7 +6,7 @@ Deno.serve(async(req:Request)=>{
  const origin=req.headers.get('origin');
  if(origin&&!isAllowedBrowserOrigin(origin))return json({error:'Origin not allowed'},403,origin);
  const cors=browserCorsHeaders(origin,'authorization,apikey,content-type,x-client-info','POST,OPTIONS');
- if(req.method==='OPTIONS')return new Response('ok',{status:204,headers:cors});
+ if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
  if(req.method!=='POST')return json({error:'POST required'},405,origin);
  try {
   const service=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}});
@@ -20,10 +20,16 @@ Deno.serve(async(req:Request)=>{
   const body=JSON.parse(text);if(!['create','reconcile','mode'].includes(body.action)||typeof body.bookingId!=='string')return json({error:'Invalid payment request'},400,origin);
   const {data:booking,error}=await service.from('studioflow_bookings').select('*').eq('id',body.bookingId).eq('customer_id',auth.user.id).single();
   if(error||!booking)return json({error:'Booking not found'},404,origin);
-  let {data:order}=await service.from('studioflow_payment_orders').select('*').eq('booking_id',booking.id).maybeSingle();
+  const {data:existingOrder,error:lookupError}=await service.from('studioflow_payment_orders')
+   .select('*').eq('booking_id',booking.id).maybeSingle();
+  if(lookupError)return json({error:'Payment status is temporarily unavailable. Recheck before retrying.'},503,origin);
+  let order=existingOrder;
   if(body.action==='mode')return json({mode:order?.order_id?.startsWith('qr_')?'qr':'checkout'},200,origin);
-  const key=Deno.env.get('RAZORPAY_KEY_ID'),secret=Deno.env.get('RAZORPAY_KEY_SECRET');
+  const key=(Deno.env.get('RAZORPAY_KEY_ID')||Deno.env.get('RZP_KEY_ID')||Deno.env.get('RAZORPAY_KEY')||'').trim();
+  const secret=(Deno.env.get('RAZORPAY_KEY_SECRET')||Deno.env.get('RZP_KEY_SECRET')||Deno.env.get('RAZORPAY_SECRET')||'').trim();
   if(!key||!secret)return json({error:'Payment provider is not configured. Ask the platform owner to enable payments.'},503,origin);
+  const mode=(Deno.env.get('BOOKING_RAZORPAY_MODE')?.trim()||(key.startsWith('rzp_live_')?'live':'test')).toLowerCase();
+  if(!['test','live'].includes(mode)||!key.startsWith(`rzp_${mode}_`))return json({error:'QR payment is unavailable in the configured payment mode.'},503,origin);
   const provider=async(path:string,method='GET',payload?:unknown)=>{
    const response=await fetch(`https://api.razorpay.com/v1/${path}`,{method,headers:{Authorization:`Basic ${btoa(`${key}:${secret}`)}`,'Content-Type':'application/json'},body:payload?JSON.stringify(payload):undefined,signal:AbortSignal.timeout(15000)});
    const result=await response.json();if(!response.ok)throw new Error('QR payment is unavailable. The merchant must enable Razorpay QR payments.');return result;
@@ -44,18 +50,19 @@ Deno.serve(async(req:Request)=>{
      if(result.error)throw new Error('Reservation changed. Choose a slot again.');
     }
     order=result.data;
+    if(!order?.order_id?.startsWith('qr_'))return json({error:'A different payment was started. Recheck that payment before retrying.'},409,origin);
    }
    const qr=await provider(`payments/qr_codes/${encodeURIComponent(order.order_id)}`);
    if(!qr.image_url?.startsWith('https://')||qr.payment_amount!==order.amount_paise)throw new Error('QR does not match the reserved amount');
    return json({imageUrl:qr.image_url,amount:order.amount_paise,expires},200,origin);
   }
   if(!order)return json({error:'Start a QR payment first'},404,origin);
-  if(order.status==='captured')return json(booking.payload);
+  if(order.status==='captured')return json(booking.payload,200,origin);
   const payments=await provider(`payments/qr_codes/${encodeURIComponent(order.order_id)}/payments?count=100`);
   const paid=payments.items?.find((p:{status:string;currency:string;amount:number})=>p.status==='captured'&&p.currency==='INR'&&p.amount===order.amount_paise);
   if(!paid)return json({error:'No captured payment yet. Check your UPI app and retry shortly.'},409,origin);
   const settled=await service.rpc('studioflow_settle_payment',{p_order:order.order_id,p_payment:paid.id,p_amount:paid.amount});
   if(settled.error)throw new Error('Could not verify payment. Retry verification before paying again.');
-  return json(settled.data);
+  return json(settled.data,200,origin);
  }catch(_error){return json({error:_error instanceof Error?_error.message:'Payment could not be verified'},400,origin);}
 });

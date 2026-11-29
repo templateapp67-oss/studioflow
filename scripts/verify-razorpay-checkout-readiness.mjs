@@ -17,6 +17,9 @@ assert.ok(edge.includes("env('BOOKING_RAZORPAY_MODE')||creds.mode"), 'preserve k
 for (const reason of ['credentials_missing', 'mode_mismatch', 'invalid_mode']) assert.ok(edge.includes(reason), 'safe server-side readiness reason exists');
 assert.ok(edge.includes('onlineMessage'), 'server exposes a human-readable readiness message');
 assert.ok(edge.includes('webCheckout:{online:webOnline,venue:webVenue,mode:expectedWebMode,onlineReason,onlineMessage}'), 'status GET reports the online capability');
+assert.ok(edge.includes('const amount=depositPaise(booking.payload?.servicePrice);'), 'create action computes the 25% advance deposit in paise');
+assert.ok(edge.includes("studioflow_register_web_advance_payment"), 'web online orders register against the 25% advance ledger RPC');
+assert.ok(payments.includes('export function bookingAdvancePaise'), 'frontend shares the exact 25% advance paise helper');
 
 assert.ok(payments.includes('export type WebCheckoutStatus'), 'frontend status response is typed');
 assert.ok(payments.includes("functions.invoke('studioflow-payments', { method: 'GET' })"), 'checkout reads the server-side capability endpoint');
@@ -39,6 +42,9 @@ assert.ok(customerFlow.includes('validCheckoutAmount=Number.isFinite(total)&&tot
 assert.ok(customerFlow.includes('onlineMessage={!validCheckoutAmount ?'), 'customer app explains unavailable Razorpay and invalid checkout amounts');
 assert.ok(customerFlow.includes('const activeCheckout=await refreshCheckout()'), 'customer checkout rechecks server readiness immediately before reserving the booking');
 assert.ok(customerFlow.includes('Retry Razorpay availability'), 'customer checkout exposes an explicit retry when readiness is unavailable');
+assert.ok(customerFlow.includes('onlineAvailable={Boolean(checkout?.online)&&validCheckoutAmount}'), 'customer app uses the same Razorpay readiness and amount gate');
+assert.ok(customerFlow.includes('validCheckoutAmount=Number.isFinite(total)&&total>0'), 'customer app validates the payable amount');
+assert.ok(customerFlow.includes("onlineMessage={!validCheckoutAmount ? 'Razorpay requires a payable amount above ₹0.' : checkout?.online ? undefined"), 'customer app explains unavailable Razorpay');
 assert.ok(customerFlow.includes('if(!session){setAuth(true);return;}'), 'customer app keeps authentication ahead of reservation');
 
 const sharedCalls = (templates.match(/<BookingModal\b/g) || []).length;

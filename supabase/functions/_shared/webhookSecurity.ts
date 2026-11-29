@@ -21,8 +21,8 @@ export function safeWebhookEventType(value: unknown): string | null {
   return typeof value === 'string' && /^[a-z0-9_.:-]{1,80}$/i.test(value) ? value : null;
 }
 
-export async function sha256Hex(input: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', textEncoder.encode(input));
+export async function sha256Hex(input: string | Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', typeof input === 'string' ? textEncoder.encode(input) : input);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
@@ -35,7 +35,7 @@ const SAFE_EVENT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
  * an attacker could forge (the header is only honored after the signature
  * over the raw body has already been verified).
  */
-export async function resolveWebhookEventId(headerValue: string | null | undefined, rawBody: string): Promise<string> {
+export async function resolveWebhookEventId(headerValue: string | null | undefined, rawBody: string | Uint8Array<ArrayBuffer>): Promise<string> {
   const header = (headerValue ?? '').trim();
   if (SAFE_EVENT_ID.test(header)) return header;
   return 'body-' + await sha256Hex(rawBody);
@@ -48,7 +48,7 @@ type RpcCapable = { rpc: (fn: string, args: Record<string, unknown>) => PromiseL
 
 export interface WebhookClaim {
   claimed: boolean;
-  reason: 'duplicate' | 'stale' | 'future' | 'reclaimed' | null;
+  reason: 'duplicate' | 'in_progress' | 'stale' | 'future' | 'reclaimed' | null;
 }
 
 /**

@@ -457,9 +457,19 @@ export interface Appointment {
   time: string; // HH:MM
   status: 'confirmed' | 'completed' | 'cancelled' | 'pending';
   paymentStatus: 'paid_deposit' | 'paid_full' | 'pay_at_salon';
+  payment_status?: 'pending' | 'partial_paid' | 'paid_full' | 'pay_at_salon' | 'cancelled';
+  paymentRecordStatus?: string;
   paymentId?: string;
   orderId?: string;
   amountPaid: number;
+  totalAmount?: number;
+  advancePaid?: number;
+  paidAmount?: number;
+  remainingAmount?: number;
+  total_amount?: number;
+  advance_paid?: number;
+  paid_amount?: number;
+  remaining_amount?: number;
   createdAt: string;
   walkIn?: boolean;
   posMethod?: string;

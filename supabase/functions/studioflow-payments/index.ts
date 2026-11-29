@@ -25,7 +25,7 @@ Deno.serve(async(req:Request)=>{
   const origin=req.headers.get('origin');
   if(origin&&!isAllowedBrowserOrigin(origin))return new Response(JSON.stringify({error:'Origin not allowed'}),{status:403,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
   const cors=browserCorsHeaders(origin,PAYMENT_CORS_HEADERS,'GET,POST,OPTIONS');
-  const respond=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,'Content-Type':'application/json'}});
+  const respond=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store'}});
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
   const creds=razorpayCredentials();
   const expectedWebMode=(env('BOOKING_RAZORPAY_MODE')||creds.mode).toLowerCase();
@@ -46,9 +46,15 @@ Deno.serve(async(req:Request)=>{
     const serviceKey=env('SUPABASE_SERVICE_ROLE_KEY')||Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'';
     if(!url||!serviceKey)return respond({error:'Payment service is missing server credentials.'},500);
     const service=createClient(url,serviceKey,{auth:{persistSession:false}});
-    const raw=await req.text();if(raw.length>20000)return respond({error:'Request too large'},413);
+    const raw=new Uint8Array(await req.arrayBuffer());
+    if(raw.byteLength>20000)return respond({error:'Request too large'},413);
     const webhookSignature=req.headers.get('x-razorpay-signature');
-    const body=raw?JSON.parse(raw):{};
+    if(webhookSignature!==null){
+      if(!creds.configured||!creds.webhookSecret)return respond({error:'Webhook configuration missing'},503);
+      if(!await signatureMatches(creds.webhookSecret,raw,webhookSignature))return respond({error:'Invalid webhook signature'},401);
+    }
+    const body=raw.byteLength?JSON.parse(new TextDecoder().decode(raw)):{};
+    if(!body||typeof body!=='object'||Array.isArray(body))return respond({error:'Invalid JSON request body.'},400);
     const provider=async(path:string,options:RequestInit={})=>{
       if(!creds.configured)throw new Error('Platform payment gateway is not configured. The platform owner must add Razorpay credentials.');
       const response=await fetch(`https://api.razorpay.com/v1/${path}`,{
@@ -63,20 +69,77 @@ Deno.serve(async(req:Request)=>{
       }
       return data;
     };
-    const refundPayment=async(orderId:string,paymentId:string,amount:number)=>{
-      try{
-        const refund=await provider(`payments/${encodeURIComponent(paymentId)}/refunds`,{method:'POST',body:JSON.stringify({amount,speed:'optimum',notes:{studioflow_order:orderId}})});
-        await service.rpc('studioflow_complete_refund',{p_order:orderId,p_refund:refund.id||refund.entity?.id||paymentId,p_ok:true,p_error:null});
-        return {refunded:true,refundId:refund.id};
-      }catch(error){
-        const message=error instanceof Error?error.message:'Refund failed';
-        if(/already refunded|fully refunded/i.test(message)){
-          await service.rpc('studioflow_complete_refund',{p_order:orderId,p_refund:paymentId,p_ok:true,p_error:null});
-          return {refunded:true,refundId:paymentId};
-        }
-        await service.rpc('studioflow_complete_refund',{p_order:orderId,p_refund:null,p_ok:false,p_error:message});
-        return {refunded:false,error:message};
+    const recordRefundEvent=async(orderId:string,paymentId:string,refund:any,statusOverride?:string)=>{
+      const status=['pending','processed','failed'].includes(statusOverride||refund?.status)
+        ? (statusOverride||refund.status) : 'pending';
+      const amount=Number(refund?.amount);
+      if(typeof refund?.id!=='string'||!Number.isSafeInteger(amount)||amount<1){
+        throw new Error('Razorpay returned an incomplete refund record.');
       }
+      if(refund?.payment_id&&refund.payment_id!==paymentId){
+        throw new Error('Razorpay refund belongs to a different payment.');
+      }
+      const {data,error}=await service.rpc('studioflow_record_refund_event',{
+        p_order:orderId,p_payment:paymentId,p_refund:refund.id,p_amount:amount,
+        p_status:status,p_error:status==='failed'?'Razorpay marked the refund as failed.':null
+      });
+      if(error)throw new Error('Refund status could not be saved to the ledger.');
+      return data;
+    };
+    const refundPayment=async(orderId:string,paymentId:string,amount:number)=>{
+      // Reconcile provider-side partial or previously accepted refunds before
+      // calculating the remaining balance. A missed webhook cannot create a
+      // second refund because the amount ledger and provider idempotency key
+      // are both checked before the next POST.
+      const existing=await provider('payments/'+encodeURIComponent(paymentId)+'/refunds?count=100');
+      const items=Array.isArray(existing?.items)?existing.items:[];
+      for(const item of items){
+        if(item?.payment_id&&item.payment_id!==paymentId)continue;
+        if(typeof item?.id==='string'&&Number.isSafeInteger(Number(item.amount))&&Number(item.amount)>0){
+          await recordRefundEvent(orderId,paymentId,item);
+        }
+      }
+
+      const prepared=await service.rpc('studioflow_prepare_refund_request',{
+        p_order:orderId,p_payment:paymentId,p_target_amount:amount
+      });
+      if(prepared.error)throw new Error('Refund request could not be prepared safely.');
+      const request=prepared.data??{};
+      if(request.complete===true){
+        return {refunded:true,refundPending:false,refundedAmountPaise:Number(request.refunded_amount_paise||amount)};
+      }
+      if(request.pending===true){
+        return {
+          refunded:false,refundPending:true,
+          pendingRefundAmountPaise:Number(request.pending_amount_paise||0),
+          refundedAmountPaise:Number(request.refunded_amount_paise||0),
+          remainingAmountPaise:Math.max(0,amount-Number(request.refunded_amount_paise||0)-Number(request.pending_amount_paise||0))
+        };
+      }
+      const refundAmount=Number(request.amount_paise);
+      const idempotencyKey=String(request.idempotency_key||'');
+      if(!Number.isSafeInteger(refundAmount)||refundAmount<100||! /^[A-Za-z0-9_-]{10,80}$/.test(idempotencyKey)){
+        throw new Error('Refund request ledger returned invalid amount or idempotency key.');
+      }
+
+      // Razorpay creates refunds on the singular /refund endpoint. Reuse the
+      // same persisted key and exact body after timeouts or worker crashes.
+      const refund=await provider('payments/'+encodeURIComponent(paymentId)+'/refund',{
+        method:'POST',
+        headers:{'X-Refund-Idempotency':idempotencyKey},
+        body:JSON.stringify({
+          amount:refundAmount,speed:'optimum',
+          notes:{studioflow_order:orderId}
+        })
+      });
+      const recorded=await recordRefundEvent(orderId,paymentId,refund);
+      return {
+        refunded:recorded?.status==='refunded',
+        refundPending:recorded?.refundStatus==='pending',
+        refundId:refund.id,
+        refundedAmountPaise:Number(recorded?.refundedAmountPaise||0),
+        remainingAmountPaise:Number(recorded?.remainingAmountPaise||0)
+      };
     };
     const processRefundQueue=async()=>{
       try{await service.rpc('studioflow_expire_unpaid_holds');}catch{/* hold expiry is best-effort before refunds */}
@@ -135,6 +198,7 @@ Deno.serve(async(req:Request)=>{
         const amountPaidToDate=Number(settledBookingPayload?.amountPaid??payload.amountPaid??(Number(order.amount_paise)/100));
         const safeTotal=Number.isFinite(totalAmount)&&totalAmount>0?totalAmount:Number(order.amount_paise)/100;
         const safePaid=Number.isFinite(amountPaidToDate)&&amountPaidToDate>=0?amountPaidToDate:Number(order.amount_paise)/100;
+        if(!depositPercent&&safePaid>0&&safePaid<safeTotal)depositPercent=25;
         const createdAt=Number(payment.created_at||0);
         const paymentDate=createdAt>0
           ? new Date(createdAt*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})
@@ -178,6 +242,11 @@ Deno.serve(async(req:Request)=>{
     const settle=async(orderId:string,paymentId:string)=>{
       const {data:order,error}=await service.from('studioflow_payment_orders').select('*').eq('order_id',orderId).single();
       if(error)throw new Error('Payment order not found');
+      const {data:targetBooking}=await service.from('studioflow_bookings').select('id,payload').eq('id',order.booking_id).maybeSingle();
+      const expectedAdvance=depositPaise(targetBooking?.payload?.servicePrice);
+      if(!Number.isSafeInteger(expectedAdvance)||expectedAdvance<100||Number(order.amount_paise)!==expectedAdvance){
+        throw new Error('Payment order amount does not match the 25% advance deposit.');
+      }
       const payment=await provider(`payments/${encodeURIComponent(paymentId)}`);
       // Payment Links must pass membership checks on every settlement path,
       // including generic payment.captured events and authenticated polling.
@@ -186,7 +255,7 @@ Deno.serve(async(req:Request)=>{
         verifiedLinkPaymentId(liveLink,order,paymentId);
         verifyLinkPayment(payment,liveLink,order,paymentId);
       }
-      if((!order.payment_link_id&&payment.order_id!==orderId)||payment.currency!=='INR'||payment.amount!==order.amount_paise||payment.status!=='captured'){
+      if((!order.payment_link_id&&payment.order_id!==orderId)||payment.currency!=='INR'||payment.amount!==order.amount_paise||payment.amount!==expectedAdvance||payment.status!=='captured'){
         throw new Error('Payment capture is pending or does not match the booking. Recheck payment status shortly.');
       }
       const result=await service.rpc('studioflow_settle_payment',{p_order:orderId,p_payment:paymentId,p_amount:Number(payment.amount)});
@@ -202,15 +271,10 @@ Deno.serve(async(req:Request)=>{
       return result.data;
     };
 
-    if(webhookSignature){
-      if(!creds.configured||!creds.webhookSecret)return respond({error:'Webhook configuration missing'},503);
-      if(!await signatureMatches(creds.webhookSecret,raw,webhookSignature))return respond({error:'Invalid webhook signature'},401);
-      // Replay protection: the signature proves Razorpay sent the bytes, not that
-      // they are fresh. `created_at` is signed inside the body, so it cannot be
-      // refreshed by a replayer. Deliveries older than the tolerance are recorded
-      // as 'stale' and refused; identical redeliveries resolve to the same event id
-      // (x-razorpay-event-id, else sha256 of the raw body) and are never processed twice.
-      const tolerance = webhookReplayToleranceSeconds(env('WEBHOOK_REPLAY_TOLERANCE_SECONDS'));
+    if(webhookSignature!==null){
+      // Razorpay retries over 24 hours. The ledger still rejects future
+      // timestamps with a short clock-skew allowance and deduplicates deliveries.
+      const tolerance = webhookReplayToleranceSeconds(env('RAZORPAY_WEBHOOK_MAX_AGE_SECONDS'), 86400);
       const createdAtSeconds = Number(body?.created_at);
       if(!Number.isSafeInteger(createdAtSeconds) || createdAtSeconds <= 0){
         return respond({error:'Missing or invalid webhook timestamp (created_at).'},400);
@@ -224,15 +288,17 @@ Deno.serve(async(req:Request)=>{
       }
       if(!claim.claimed){
         if(claim.reason==='duplicate')return respond({received:true,duplicate:true});
+        if(claim.reason==='in_progress')return respond({error:'Webhook is still processing.'},503);
         return respond({error:'Stale webhook event.',reason:claim.reason??'stale'},400);
       }
       try {
       if(body.event==='payment_link.paid'){
         const eventLink=body.payload?.payment_link?.entity;
         if(eventLink?.id&&eventLink.status==='paid'){
-          const {data:known}=await service.from('studioflow_payment_orders')
+          const {data:known,error:lookupError}=await service.from('studioflow_payment_orders')
             .select('booking_id,order_id,payment_link_id,amount_paise')
             .eq('payment_link_id',eventLink.id).maybeSingle();
+          if(lookupError)throw new Error('Payment link lookup failed.');
           if(known&&Number(known.amount_paise)>0){
             // Fetch the authoritative Payment Link, then prove the event payment
             // is a captured member of that exact link and matches the INR advance.
@@ -246,8 +312,9 @@ Deno.serve(async(req:Request)=>{
             if(settled?.refund_required){
               // settle() already requested/recorded the required refund.
             }else{
-              await service.from('studioflow_payment_orders')
+              const {error:updateError}=await service.from('studioflow_payment_orders')
                 .update({payment_link_status:'paid'}).eq('booking_id',known.booking_id);
+              if(updateError)throw new Error('Paid payment link status could not be saved.');
               // Receipt endpoint rechecks the captured ledger, confirmed booking,
               // sender ownership and customer opt-out before sending anything.
               const receipt=await fetch(url+'/functions/v1/nexora-whatsapp-webhook',{
@@ -264,26 +331,59 @@ Deno.serve(async(req:Request)=>{
       if(body.event==='payment_link.expired'||body.event==='payment_link.cancelled'){
         const link=body.payload?.payment_link?.entity;
         if(link?.id){
-          await service.from('studioflow_payment_orders')
+          const {error:updateError}=await service.from('studioflow_payment_orders')
             .update({payment_link_status:body.event==='payment_link.expired'?'expired':'cancelled'})
             .eq('payment_link_id',link.id).eq('status','created');
+          if(updateError)throw new Error('Closed payment link status could not be saved.');
         }
       }
 
       if(body.event==='payment.captured'){
         const p=body.payload?.payment?.entity;
-        const {data:known}=await service.from('studioflow_payment_orders').select('booking_id').eq('order_id',p?.order_id||'').maybeSingle();
-        if(known&&p?.id&&p?.order_id)await settle(p.order_id,p.id);
+        if(p?.id&&p?.order_id){
+          const {data:known,error:lookupError}=await service.from('studioflow_payment_orders')
+            .select('booking_id').eq('order_id',p.order_id).maybeSingle();
+          if(lookupError)throw new Error('Captured payment order lookup failed.');
+          if(known)await settle(p.order_id,p.id);
+        }
+      }
+
+      if(body.event==='payment.failed'){
+        const p=body.payload?.payment?.entity;
+        if(p?.id&&p?.order_id){
+          const {data:known,error:lookupError}=await service.from('studioflow_payment_orders')
+            .select('order_id,amount_paise,currency,status,payment_id')
+            .eq('order_id',p.order_id).maybeSingle();
+          if(lookupError)throw new Error('Failed payment order lookup failed.');
+          if(known){
+            const createdAt=Number(p.created_at||body.created_at||0);
+            const failure=await service.rpc('studioflow_record_payment_failure',{
+              p_order:known.order_id,
+              p_payment:String(p.id),
+              p_amount:Number(p.amount),
+              p_currency:String(p.currency||''),
+              p_error_code:String(p.error_code||''),
+              p_error_description:String(p.error_description||''),
+              p_created_at:Number.isSafeInteger(createdAt)&&createdAt>0?new Date(createdAt*1000).toISOString():null
+            });
+            if(failure.error)throw new Error('Failed payment attempt could not be recorded.');
+          }
+        }
       }
       if(body.event==='refund.processed'||body.event==='refund.failed'){
         const refund=body.payload?.refund?.entity;
         const paymentId=refund?.payment_id;
-        if(paymentId){
-          const {data:order}=await service.from('studioflow_payment_orders').select('order_id').eq('payment_id',paymentId).maybeSingle();
-          if(order)await service.rpc('studioflow_complete_refund',{p_order:order.order_id,p_refund:refund.id||null,p_ok:body.event==='refund.processed',p_error:body.event==='refund.failed'?'refund.failed':null});
+        if(paymentId&&refund?.id){
+          const {data:order,error:lookupError}=await service.from('studioflow_payment_orders')
+            .select('order_id').eq('payment_id',paymentId).maybeSingle();
+          if(lookupError)throw new Error('Refund order lookup failed.');
+          if(order)await recordRefundEvent(
+            order.order_id,paymentId,refund,
+            body.event==='refund.processed'?'processed':'failed'
+          );
         }
       }
-      await finishWebhookEvent(service,'razorpay',eventId,'processed').catch(()=>{});
+      await finishWebhookEvent(service,'razorpay',eventId,'processed');
       return respond({received:true});
       } catch (processingError) {
         await finishWebhookEvent(service,'razorpay',eventId,'failed').catch(()=>{});
@@ -429,7 +529,14 @@ Deno.serve(async(req:Request)=>{
       if(typeof body.bookingId!=='string'||!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(body.bookingId)||
         typeof body.email!=='string'||body.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)||
         !['online','venue'].includes(body.method))return respond({error:'Enter a valid email and payment method.'},400);
-      if(body.method==='online'&&!webOnline)return respond({error:'Online checkout is unavailable in the configured payment mode.'},503);
+      let isZeroCouponFree=false;
+      if(body.method==='online'&&!webOnline){
+        const {data:held}=await service.from('studioflow_bookings')
+          .select('payload').eq('id',body.bookingId).eq('customer_id',auth.data.user.id).maybeSingle();
+        const heldTotal=Number(held?.payload?.servicePrice);
+        isZeroCouponFree=Number.isFinite(heldTotal)&&heldTotal===0&&(Number(held?.payload?.discountAmount)>0||Boolean(held?.payload?.coupon));
+        if(!isZeroCouponFree)return respond({error:'Online checkout is unavailable in the configured payment mode.'},503);
+      }
       if(body.method==='venue'&&!webVenue)return respond({error:'Pay at Venue is unavailable.'},409);
       const {data,error}=await service.rpc('studioflow_prepare_web_checkout',{
         p_booking:body.bookingId,p_customer:auth.data.user.id,p_email:body.email,p_method:body.method,
@@ -461,27 +568,51 @@ Deno.serve(async(req:Request)=>{
     const {data:booking,error}=await service.from('studioflow_bookings').select('*').eq('id',body.bookingId).eq('customer_id',auth.data.user.id).single();
     if(error||!booking)return respond({error:'Booking not found for this account'},404);
     if(body.action==='create'){
+      if(booking.status==='confirmed'&&Number(booking.payload?.servicePrice)===0){
+        return respond({error:'This ₹0 discounted booking is already confirmed without Razorpay payment.'},409);
+      }
       if(booking.status!=='pending'||!booking.hold_expires_at||new Date(booking.hold_expires_at).getTime()<=Date.now())return respond({error:'Reservation expired. Choose another slot.'},409);
-      const full=booking.web_checkout_method==='online';
-      if(full&&!webOnline)return respond({error:'Online checkout is unavailable in the configured payment mode.'},503);
-      const amount=full?Math.round(Number(booking.payload.servicePrice)*100):depositPaise(booking.payload.servicePrice);
+      const webOnlineCheckout=booking.web_checkout_method==='online';
+      if(webOnlineCheckout&&!webOnline)return respond({error:'Online checkout is unavailable in the configured payment mode.'},503);
+      const totalAmountPaise=Math.max(0,Math.round((Number(booking.payload?.servicePrice)||0)*100));
+      const amount=depositPaise(booking.payload?.servicePrice);
       if(!Number.isSafeInteger(amount)||amount<100)return respond({error:'Service price is too low for online payment'},400);
-      let {data:order}=await service.from('studioflow_payment_orders').select('*').eq('booking_id',booking.id).maybeSingle();
+      const remainingAmountPaise=Math.max(0,totalAmountPaise-amount);
+      const {data:existingOrder,error:lookupError}=await service.from('studioflow_payment_orders')
+        .select('*').eq('booking_id',booking.id).maybeSingle();
+      if(lookupError)return respond({error:'Payment status is temporarily unavailable. Recheck before retrying.'},503);
+      let order=existingOrder;
       if(order&&['refund_required','refunding','refunded','refund_failed'].includes(order.status)){
         return respond({error:'This reservation can no longer accept a new payment. Choose another slot.'},409);
       }
       if(!order){
         const created=await provider('orders',{method:'POST',body:JSON.stringify({
           amount,currency:'INR',receipt:String(booking.id).replace(/-/g,'').slice(0,40),payment_capture:1,
-          notes:{studioflow_booking:String(booking.id)}
+          notes:{
+            studioflow_booking:String(booking.id),
+            deposit_percent:'25',
+            total_amount_paise:String(totalAmountPaise),
+            advance_amount_paise:String(amount),
+            remaining_amount_paise:String(remainingAmountPaise),
+          }
         })});
-        const result=await service.rpc(full?'studioflow_register_full_web_payment':'studioflow_register_payment',{p_booking:booking.id,p_order:created.id,p_amount:amount});
+        const result=await service.rpc(webOnlineCheckout?'studioflow_register_web_advance_payment':'studioflow_register_payment',{p_booking:booking.id,p_order:created.id,p_amount:amount});
         if(result.error)throw new Error('Reservation changed. Choose another slot before paying.');
         order=result.data;
       }
       if(!order||!/^order_[a-zA-Z0-9]+$/.test(order.order_id)||order.amount_paise!==amount)
         return respond({error:'A different payment already exists for this booking. Recheck its payment status.'},409);
-      return respond({keyId:creds.key,orderId:order.order_id,amount:order.amount_paise,currency:'INR',bookingId:booking.id,mode:creds.mode});
+      return respond({
+        keyId:creds.key,
+        orderId:order.order_id,
+        amount:order.amount_paise,
+        totalAmountPaise,
+        remainingAmountPaise,
+        depositPercent:25,
+        currency:'INR',
+        bookingId:booking.id,
+        mode:creds.mode,
+      });
     }
     const {data:order}=await service.from('studioflow_payment_orders').select('*').eq('booking_id',booking.id).single();if(!order)return respond({error:'Payment order not found'},404);
     if(body.action==='verify'){
@@ -497,5 +628,9 @@ Deno.serve(async(req:Request)=>{
       return respond({booking:await settle(order.order_id,payment.id)});
     }
     return respond({error:'Unknown payment action'},400);
-  }catch(error){return respond({error:error instanceof Error?error.message:'Payment service could not complete the request'},400);}
+  }catch(error){
+    if(error instanceof SyntaxError)return respond({error:'Invalid JSON request body.'},400);
+    safeLogger.error('studioflow_payment_request_failed',{reason:'processing_error'});
+    return respond({error:'Payment service could not complete the request. Check payment status before retrying.'},503);
+  }
 });

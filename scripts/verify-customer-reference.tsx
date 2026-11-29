@@ -35,14 +35,17 @@ assert.deepEqual(calls.find(x=>x.name==='studioflow_android_slots').args.p_servi
 await act(async()=>booking.root.findAllByType('button').find((b:any)=>b.props.children==='Continue to Specialist & Slot').props.onClick());
 const slot=booking.root.findAllByType('button').find((b:any)=>b.props.children?.[0]?.props?.children==='11:00 AM');assert.ok(slot);await act(async()=>slot.props.onClick());
 const confirm=booking.root.findAllByType('button').find((b:any)=>b.props.children==='Confirm Booking');assert.equal(confirm.props.disabled,false);await act(async()=>confirm.props.onClick());
-const rendered=JSON.stringify(booking.toJSON());for(const text of ['BOOKING SUMMARY','SALON & VENUE','SELECTED SERVICES','ASSIGNED PROFESSIONAL','DATE & APPOINTMENT WINDOW','CONTACT FOR THIS APPOINTMENT','SPECIAL INSTRUCTIONS','PAYMENT','Online payment · UPI, cards or netbanking via Razorpay','Final payable amount'])assert.ok(rendered.includes(text),text);
+const rendered=JSON.stringify(booking.toJSON());for(const text of ['BOOKING SUMMARY','SALON & VENUE','SELECTED SERVICES','ASSIGNED PROFESSIONAL','DATE & APPOINTMENT WINDOW','CONTACT FOR THIS APPOINTMENT','SPECIAL INSTRUCTIONS','PAYMENT','Online payment · UPI, cards or netbanking via Razorpay','Total Service Amount','Advance Payable Now (25%)','Remaining Balance (Pay at Salon)','Final payable amount'])assert.ok(rendered.includes(text),text);
 assert.ok(rendered.includes('₹448'),'The full service total is displayed');
+assert.ok(rendered.includes('₹112'),'The 25% advance payable now is displayed');
+assert.ok(rendered.includes('₹336'),'The 75% remaining salon balance is displayed');
+assert.ok(rendered.includes('Pay 25% now to confirm your slot. Remaining 75% is payable directly at the salon.'),'Checkout 25%/75% micro-copy is displayed');
 const signIn=booking.root.findAllByType('button').find((b:any)=>b.props.children==='Sign in to continue');await act(async()=>signIn.props.onClick());assert.equal(calls.some(x=>x.name==='studioflow_android_book'),false,'No anonymous booking reservation');assert.ok(JSON.stringify(booking.toJSON()).includes('Welcome back'));await act(async()=>booking.unmount());
 let salonTree:any;await act(async()=>{salonTree=create(<CustomerSalon salon={salon} salons={[salon]} saved={false} savedSlugs={[]} back={()=>{}} save={()=>{}} open={()=>{}} book={()=>{}} signedIn={false} onSignIn={()=>{}}/>)});
 for(const tab of ['Services','Stylists','Packages','Reviews','About'])assert.ok(salonTree.root.findAllByProps({role:'tab'}).some((n:any)=>n.props.children===tab));
 const reviews=salonTree.root.findAllByProps({role:'tab'}).find((b:any)=>b.props.children==='Reviews');await act(async()=>reviews.props.onClick());assert.ok(JSON.stringify(salonTree.toJSON()).includes('No customer reviews yet'));await act(async()=>salonTree.unmount());
-const bookings=renderToStaticMarkup(<CustomerAppointments bookings={[{id:'booking1',owner_id:'owner',status:'confirmed',payload:{serviceName:'Published Haircut',servicePrice:249,date:istDate(),time:'11:00',amountPaid:62.25,salonSlug:'real-published-salon'}}]} salons={[salon]} loading={false} error="" refresh={()=>{}} rebook={()=>{}} pay={()=>{}} signIn={()=>{}} signedIn/>);
-for(const value of ['My Salon Appointments','Upcoming','Completed','Cancelled','All Log','Published Salon','62.25'])assert.ok(bookings.includes(value),value);
+const bookings=renderToStaticMarkup(<CustomerAppointments bookings={[{id:'booking1',owner_id:'owner',status:'confirmed',payment_status:'partial_paid',remaining_amount:186.75,payload:{serviceName:'Published Haircut',servicePrice:249,date:istDate(),time:'11:00',amountPaid:62.25,salonSlug:'real-published-salon'}}]} salons={[salon]} loading={false} error="" refresh={()=>{}} rebook={()=>{}} pay={()=>{}} signIn={()=>{}} signedIn/>);
+for(const value of ['My Salon Appointments','Upcoming','Completed','Cancelled','All Log','Published Salon','62.25','25% Advance Paid • ₹186.75 Due at Salon'])assert.ok(bookings.includes(value),value);
 assert.equal(advance(259),64.75);assert.equal(advance(249.01),62.26);
 console.log('PASS: reference home sections and service CTA; five salon tabs and honest reviews; multi-service live-slot request; checkout summary and full payable total; guest auth preserves selection without reserving; real booking filters and payment amounts.');
 let enabled=false,verified=false,confirmed=0,created=0;
@@ -53,9 +56,9 @@ functionPrototype.invoke=async(name:string,{body}:any)=>{
  assert.equal(name,'studioflow-payments');
  if(!body)return{data:{webCheckout:{online:enabled,venue:false,mode:'test'}},error:null};
  if(body.action==='prepareWebCheckout')return{data:{booking:{...reservation.payload,id:reservation.id,status:'pending'}},error:null};
- if(body.action==='create')return{data:{keyId:'rzp_test_fixture',orderId:'order_fixture',amount:44800,currency:'INR'},error:null};
+ if(body.action==='create')return{data:{keyId:'rzp_test_fixture',orderId:'order_fixture',amount:11200,currency:'INR'},error:null};
  if(body.action==='reconcile')return{data:{booking:{...reservation.payload,id:reservation.id,
-   status:verified?'confirmed':'pending',amountPaid:verified?448:0,paymentId:verified?'pay_fixture':undefined}},error:null};
+   status:verified?'confirmed':'pending',amountPaid:verified?112:0,advancePaid:verified?112:0,totalAmount:448,remainingAmount:verified?336:448,paymentStatus:verified?'paid_deposit':'pay_at_salon',paymentId:verified?'pay_fixture':undefined}},error:null};
  throw new Error('Unexpected function call');
 };
 (supabase as any).rpc=async(name:string,args:any)=>{
@@ -91,7 +94,7 @@ let sdkOrder:any;
 await act(async()=>payButton().props.onClick());
 delete (globalThis as any).Razorpay;
 assert.equal(created,1);
-assert.equal(sdkOrder.amount,44800);
+assert.equal(sdkOrder.amount,11200);
 const reserve=calls.find(x=>x.name==='studioflow_android_book');
 assert.deepEqual(reserve.args.p_services,['cut','spa']);
 assert.equal(reserve.args.p_stylist,'stylist');

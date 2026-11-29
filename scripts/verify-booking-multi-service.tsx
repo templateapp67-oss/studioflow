@@ -12,10 +12,10 @@ const paymentCalls:string[]=[];
 globalThis.fetch=async(_url,request)=>{
  const body=request?.body?JSON.parse(String(request.body)):null;
  if(body)paymentCalls.push(body.action);
- const order={keyId:'rzp_test_local',orderId:'order_qa',amount:108000,currency:'INR'};
+ const order={keyId:'rzp_test_local',orderId:'order_qa',amount:27000,currency:'INR'};
  const base={...reservation,id:'fixture-booking'};
  const data=body?.action==='prepareWebCheckout'?{booking:base}:body?.action==='create'?order:body?.action==='verify'
-  ?{booking:{...base,status:'confirmed',paymentStatus:'paid_full',amountPaid:1080,paymentId:body.paymentId,orderId:body.orderId}}
+  ?{booking:{...base,status:'confirmed',paymentStatus:'paid_deposit',amountPaid:270,advancePaid:270,totalAmount:1080,remainingAmount:810,paymentId:body.paymentId,orderId:body.orderId}}
   :{webCheckout:{online:true,venue:true,mode:'test'}};
  return new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}});
 };
@@ -44,7 +44,7 @@ const label=(value:string)=>ui.root.findByProps({'aria-label':value});
 const button=(value:string)=>ui.root.findAllByType('button').find((n:any)=>text(n).includes(value));
 const click=async(node:any)=>act(async()=>node.props.onClick());
 const total=()=>text(label('Selected services total'));
-assert.match(total(),/1 services selected.*₹800.*30 mins.*₹800/);
+assert.match(total(),/1 services selected.*₹800.*30 mins.*₹200/);
 assert.equal(label('Select Any Specialist').props['aria-pressed'],true,'Any is default');
 assert.ok(label('Select specialist Complete Specialist'),'RPC published profiles render even when parent staff list is empty');
 assert.equal(ui.root.findAllByProps({'aria-label':'Complete Specialist profile'}).length,0,'No automatic profile opening');
@@ -56,7 +56,7 @@ assert.equal(label('Select specialist Complete Specialist').props['aria-pressed'
 await click(button('Back to booking'));
 assert.equal(ui.root.findAllByProps({'aria-label':'Complete Specialist profile'}).length,0);
 await click(label('Select service Beard Sculpting'));
-assert.match(total(),/2 services selected.*₹1,200.*75 mins.*₹1,200/);
+assert.match(total(),/2 services selected.*₹1,200.*75 mins.*₹300/);
 assert.equal(label('Select service Haircut').props['aria-checked'],true);
 assert.equal(label('Select service Beard Sculpting').props['aria-checked'],true);
 assert.equal(label('Select Any Specialist').props['aria-pressed'],true,'Bundle changes reset specialist');
@@ -68,8 +68,8 @@ await click(button('Back to booking'));
 await click(button('Continue to Date & Slot'));await click(button('12:00 PM'));await click(button('Continue to Guest Details'));
 await act(async()=>{ui.root.findByProps({placeholder:'e.g. Aarti Sharma'}).props.onChange({target:{value:'QA Guest'}});ui.root.findByProps({placeholder:'98765 43210'}).props.onChange({target:{value:'9876543210'}});ui.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}})});
 await act(async()=>ui.root.findAll(n=>typeof n.props.onSubmit==='function')[0].props.onSubmit({preventDefault(){}}));
-assert.match(text(ui.toJSON()),/Haircut \+ Beard Sculpting/);assert.match(text(ui.toJSON()),/75 mins/);assert.match(text(button('Pay ₹')),/1,200/);
-await act(async()=>label('Coupon code').props.onChange({target:{value:'TEN'}}));await click(button('Apply coupon'));assert.match(text(button('Pay ₹')),/1,080/);
+assert.match(text(ui.toJSON()),/Haircut \+ Beard Sculpting/);assert.match(text(ui.toJSON()),/75 mins/);assert.equal(text(button('Pay ₹')),'Pay ₹300 with Razorpay');
+await act(async()=>label('Coupon code').props.onChange({target:{value:'TEN'}}));await click(button('Apply coupon'));assert.equal(text(button('Pay ₹')),'Pay ₹270 with Razorpay');
 await click(button('Pay ₹'));assert.deepEqual(reservation.serviceIds,['cut','beard']);assert.deepEqual(reservation.addOnIds,['beard']);assert.equal(reservation.servicePrice,1080);assert.equal(reservation.durationMinutes,75);
 // Drive the same UI through SDK dismissal and a successful mocked callback.
 acceptReservation=true;
@@ -82,7 +82,7 @@ let sdkOptions:any,opens=0;
 let pendingPayment:Promise<unknown>;
 await act(async()=>{pendingPayment=button('Pay ₹').props.onClick();});
 assert.equal(opens,1);
-assert.equal(sdkOptions.amount,108000);
+assert.equal(sdkOptions.amount,27000);
 assert.equal(sdkOptions.order_id,'order_qa');
 assert.equal(sdkOptions.prefill.email,'qa@example.invalid');
 await act(async()=>{sdkOptions.modal.ondismiss();await pendingPayment;});
@@ -94,10 +94,17 @@ await act(async()=>{
  await pendingPayment;
 });
 assert.match(text(ui.toJSON()),/pay_qa/);
+assert.match(text(ui.toJSON()),/₹1,080/);
+assert.match(text(ui.toJSON()),/₹270/);
+assert.match(text(ui.toJSON()),/₹810/);
 assert.ok(ui.root.findAllByType('button').some((node:any)=>text(node)==='Download receipt'));
 const share=ui.root.findAllByType('a').find((node:any)=>String(node.props.href).startsWith('https://wa.me/'));
 assert.equal(new URL(share.props.href).pathname,'/919876543210');
-assert.match(new URL(share.props.href).searchParams.get('text')||'',/pay_qa/);
+const sharedReceiptText=new URL(share.props.href).searchParams.get('text')||'';
+assert.match(sharedReceiptText,/Total Amount: ₹1,080/);
+assert.match(sharedReceiptText,/25% Advance Paid: ₹270/);
+assert.match(sharedReceiptText,/Balance Due at Salon: ₹810/);
+assert.match(sharedReceiptText,/pay_qa/);
 assert.deepEqual(paymentCalls,['prepareWebCheckout','create','prepareWebCheckout','create','verify']);
 delete (globalThis as any).Razorpay;
 
@@ -115,4 +122,4 @@ delay=false;empty=true;await click(label('Select service Haircut'));assert.equal
 await act(async()=>pending.forEach(resolve=>resolve(null)));assert.equal(button('Continue to Date & Slot').props.disabled,true);assert.match(text(ui.toJSON()),/No professional with verified working hours/);
 await act(async()=>ui.unmount());
 assert.deepEqual(toggleBookingService(['cut'],'cut'),[]);assert.equal(toggleBookingService(Array.from({length:10},(_,i)=>String(i)),'11').length,10);assert.equal(summarizeBookingServices(services).subtotal,1200);
-console.log('PASS: multi-select/deselect/limit, totals & full coupon-adjusted amount, full bundle payload, all-service staff eligibility, stale-parent profile loading, click-only preview, return preservation, empty/error/retry/stale-response guards. Mocked Razorpay open, dismiss, retry and confirmation receipt passed.');
+console.log('PASS: multi-select/deselect/limit, totals & coupon-adjusted 25% advance, full bundle payload, all-service staff eligibility, stale-parent profile loading, click-only preview, return preservation, empty/error/retry/stale-response guards. Mocked Razorpay open, dismiss, retry and confirmation receipt passed.');
