@@ -1,5 +1,10 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable local migrations that have been authored and are included in the protected migration dry-run ledger but have not been approved or applied to Production.",
-  "migrations": []
+  "migrations": [
+    {
+      "file": "20261129071352_studioflow_razorpay_webhook_retry.sql",
+      "purpose": "Allow Razorpay delivery retries within the configured age while preserving future timestamp and service-role boundaries."
+    }
+  ]
 }

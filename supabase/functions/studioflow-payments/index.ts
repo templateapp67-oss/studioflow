@@ -25,7 +25,7 @@ Deno.serve(async(req:Request)=>{
   const origin=req.headers.get('origin');
   if(origin&&!isAllowedBrowserOrigin(origin))return new Response(JSON.stringify({error:'Origin not allowed'}),{status:403,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
   const cors=browserCorsHeaders(origin,PAYMENT_CORS_HEADERS,'GET,POST,OPTIONS');
-  const respond=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,'Content-Type':'application/json'}});
+  const respond=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store'}});
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
   const creds=razorpayCredentials();
   const expectedWebMode=(env('BOOKING_RAZORPAY_MODE')||creds.mode).toLowerCase();
@@ -46,9 +46,15 @@ Deno.serve(async(req:Request)=>{
     const serviceKey=env('SUPABASE_SERVICE_ROLE_KEY')||Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'';
     if(!url||!serviceKey)return respond({error:'Payment service is missing server credentials.'},500);
     const service=createClient(url,serviceKey,{auth:{persistSession:false}});
-    const raw=await req.text();if(raw.length>20000)return respond({error:'Request too large'},413);
+    const raw=new Uint8Array(await req.arrayBuffer());
+    if(raw.byteLength>20000)return respond({error:'Request too large'},413);
     const webhookSignature=req.headers.get('x-razorpay-signature');
-    const body=raw?JSON.parse(raw):{};
+    if(webhookSignature!==null){
+      if(!creds.configured||!creds.webhookSecret)return respond({error:'Webhook configuration missing'},503);
+      if(!await signatureMatches(creds.webhookSecret,raw,webhookSignature))return respond({error:'Invalid webhook signature'},401);
+    }
+    const body=raw.byteLength?JSON.parse(new TextDecoder().decode(raw)):{};
+    if(!body||typeof body!=='object'||Array.isArray(body))return respond({error:'Invalid JSON request body.'},400);
     const provider=async(path:string,options:RequestInit={})=>{
       if(!creds.configured)throw new Error('Platform payment gateway is not configured. The platform owner must add Razorpay credentials.');
       const response=await fetch(`https://api.razorpay.com/v1/${path}`,{
@@ -265,15 +271,10 @@ Deno.serve(async(req:Request)=>{
       return result.data;
     };
 
-    if(webhookSignature){
-      if(!creds.configured||!creds.webhookSecret)return respond({error:'Webhook configuration missing'},503);
-      if(!await signatureMatches(creds.webhookSecret,raw,webhookSignature))return respond({error:'Invalid webhook signature'},401);
-      // Replay protection: the signature proves Razorpay sent the bytes, not that
-      // they are fresh. `created_at` is signed inside the body, so it cannot be
-      // refreshed by a replayer. Deliveries older than the tolerance are recorded
-      // as 'stale' and refused; identical redeliveries resolve to the same event id
-      // (x-razorpay-event-id, else sha256 of the raw body) and are never processed twice.
-      const tolerance = webhookReplayToleranceSeconds(env('WEBHOOK_REPLAY_TOLERANCE_SECONDS'));
+    if(webhookSignature!==null){
+      // Razorpay retries over 24 hours. The ledger still rejects future
+      // timestamps with a short clock-skew allowance and deduplicates deliveries.
+      const tolerance = webhookReplayToleranceSeconds(env('RAZORPAY_WEBHOOK_MAX_AGE_SECONDS'), 86400);
       const createdAtSeconds = Number(body?.created_at);
       if(!Number.isSafeInteger(createdAtSeconds) || createdAtSeconds <= 0){
         return respond({error:'Missing or invalid webhook timestamp (created_at).'},400);
@@ -287,15 +288,17 @@ Deno.serve(async(req:Request)=>{
       }
       if(!claim.claimed){
         if(claim.reason==='duplicate')return respond({received:true,duplicate:true});
+        if(claim.reason==='in_progress')return respond({error:'Webhook is still processing.'},503);
         return respond({error:'Stale webhook event.',reason:claim.reason??'stale'},400);
       }
       try {
       if(body.event==='payment_link.paid'){
         const eventLink=body.payload?.payment_link?.entity;
         if(eventLink?.id&&eventLink.status==='paid'){
-          const {data:known}=await service.from('studioflow_payment_orders')
+          const {data:known,error:lookupError}=await service.from('studioflow_payment_orders')
             .select('booking_id,order_id,payment_link_id,amount_paise')
             .eq('payment_link_id',eventLink.id).maybeSingle();
+          if(lookupError)throw new Error('Payment link lookup failed.');
           if(known&&Number(known.amount_paise)>0){
             // Fetch the authoritative Payment Link, then prove the event payment
             // is a captured member of that exact link and matches the INR advance.
@@ -309,8 +312,9 @@ Deno.serve(async(req:Request)=>{
             if(settled?.refund_required){
               // settle() already requested/recorded the required refund.
             }else{
-              await service.from('studioflow_payment_orders')
+              const {error:updateError}=await service.from('studioflow_payment_orders')
                 .update({payment_link_status:'paid'}).eq('booking_id',known.booking_id);
+              if(updateError)throw new Error('Paid payment link status could not be saved.');
               // Receipt endpoint rechecks the captured ledger, confirmed booking,
               // sender ownership and customer opt-out before sending anything.
               const receipt=await fetch(url+'/functions/v1/nexora-whatsapp-webhook',{
@@ -327,16 +331,21 @@ Deno.serve(async(req:Request)=>{
       if(body.event==='payment_link.expired'||body.event==='payment_link.cancelled'){
         const link=body.payload?.payment_link?.entity;
         if(link?.id){
-          await service.from('studioflow_payment_orders')
+          const {error:updateError}=await service.from('studioflow_payment_orders')
             .update({payment_link_status:body.event==='payment_link.expired'?'expired':'cancelled'})
             .eq('payment_link_id',link.id).eq('status','created');
+          if(updateError)throw new Error('Closed payment link status could not be saved.');
         }
       }
 
       if(body.event==='payment.captured'){
         const p=body.payload?.payment?.entity;
-        const {data:known}=await service.from('studioflow_payment_orders').select('booking_id').eq('order_id',p?.order_id||'').maybeSingle();
-        if(known&&p?.id&&p?.order_id)await settle(p.order_id,p.id);
+        if(p?.id&&p?.order_id){
+          const {data:known,error:lookupError}=await service.from('studioflow_payment_orders')
+            .select('booking_id').eq('order_id',p.order_id).maybeSingle();
+          if(lookupError)throw new Error('Captured payment order lookup failed.');
+          if(known)await settle(p.order_id,p.id);
+        }
       }
 
       if(body.event==='payment.failed'){
@@ -374,7 +383,7 @@ Deno.serve(async(req:Request)=>{
           );
         }
       }
-      await finishWebhookEvent(service,'razorpay',eventId,'processed').catch(()=>{});
+      await finishWebhookEvent(service,'razorpay',eventId,'processed');
       return respond({received:true});
       } catch (processingError) {
         await finishWebhookEvent(service,'razorpay',eventId,'failed').catch(()=>{});
@@ -569,7 +578,10 @@ Deno.serve(async(req:Request)=>{
       const amount=depositPaise(booking.payload?.servicePrice);
       if(!Number.isSafeInteger(amount)||amount<100)return respond({error:'Service price is too low for online payment'},400);
       const remainingAmountPaise=Math.max(0,totalAmountPaise-amount);
-      let {data:order}=await service.from('studioflow_payment_orders').select('*').eq('booking_id',booking.id).maybeSingle();
+      const {data:existingOrder,error:lookupError}=await service.from('studioflow_payment_orders')
+        .select('*').eq('booking_id',booking.id).maybeSingle();
+      if(lookupError)return respond({error:'Payment status is temporarily unavailable. Recheck before retrying.'},503);
+      let order=existingOrder;
       if(order&&['refund_required','refunding','refunded','refund_failed'].includes(order.status)){
         return respond({error:'This reservation can no longer accept a new payment. Choose another slot.'},409);
       }
