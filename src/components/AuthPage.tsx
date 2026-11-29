@@ -1,4 +1,4 @@
-import React, { useState, useId } from 'react';
+import React, { useEffect, useRef, useState, useId } from 'react';
 import {captureCustomerReferral,rememberCustomerReferral,clearCustomerReferral} from '../lib/customerReferral';
 import { cleanCustomerAppReturnPath, clearOAuthIntent, isSafeRelativePath, readAuthUrlError, saveOAuthIntent } from '../lib/authEntry';
 import { isPlatformRootHost, isStorefrontRootHost } from '../lib/resolveSite';
@@ -10,6 +10,17 @@ import { isBillingInterval, isPricingPlanId, pricingResumePath } from '../lib/ne
 import { authCallbackPath, authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from '../lib/authRoutes';
 import { Eye, EyeOff, MailCheck } from 'lucide-react';
 import { supabase, captureReferral } from '../lib/supabase';
+
+const RESEND_DELAY_SECONDS = 60;
+
+function authErrorMessage(error: unknown, fallback: string) {
+  const message = (error as { message?: unknown } | null)?.message;
+  if (typeof message !== 'string' || !message) return fallback;
+  if (/Unexpected status code returned from hook: (?:401|5\d{2})|Error running hook URI|Failed to reach hook/i.test(message)) {
+    return 'We couldn’t send your email right now. Please try again shortly.';
+  }
+  return message;
+}
 
 export function AuthPage({ compact = false, recovery = false, onRecovered, customerMode, initialMode, returnSlug, invitationMode=false, redirectPathOverride }: { key?:React.Key; compact?: boolean; recovery?: boolean; onRecovered?: () => void; customerMode?:boolean; initialMode?:'signin'|'signup'; returnSlug?:string; invitationMode?:boolean; redirectPathOverride?:string }) {
   const passwordId = useId(); const confirmId = useId();
@@ -36,7 +47,12 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const customerAppReturn=loginParams.has('app')?cleanCustomerAppReturnPath(search,''):'';
   const baseRedirectPath=loginParams.has('app')?customerAppReturn:safeRedirectPathOverride?safeRedirectPathOverride:customer?`/?customer=1${cleanCustomerReturn?'&return='+encodeURIComponent(cleanCustomerReturn):''}`:selectedTemplate?`/?template=${encodeURIComponent(selectedTemplate.id)}&create=1`:pricingReturnPath||'/';
   const redirectPath=baseRedirectPath+(pendingCustomerRef?(baseRedirectPath.includes('?')?'&':'?')+'customer_ref='+encodeURIComponent(pendingCustomerRef):'');
-  const [mode, setMode] = useState<'signin'|'signup'|'forgot'>((loginParams.get('auth') === 'forgot' ? 'forgot' : loginParams.get('auth')==='signin'?'signin':pathAuthMode||initialMode) || (loginParams.get('auth')==='signup' || (customer?pendingCustomerRef:captureReferral()) ? 'signup' : 'signin'));
+  const authQueryMode = loginParams.get('auth');
+  const [mode, setMode] = useState<'signin'|'signup'|'forgot'>(
+    authQueryMode === 'signin' || authQueryMode === 'signup' || authQueryMode === 'forgot'
+      ? authQueryMode
+      : pathAuthMode || initialMode || ((customer ? pendingCustomerRef : captureReferral()) ? 'signup' : 'signin'),
+  );
   const signup = mode === 'signup';
   const [welcomeWhatsApp,setWelcomeWhatsApp]=useState(false);
   const [birthDate,setBirthDate]=useState('');const [whatsapp,setWhatsapp]=useState('');
@@ -49,7 +65,27 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const [verificationEmail, setVerificationEmail] = useState('');
   const [otpToken, setOtpToken] = useState('');
   const [verificationError, setVerificationError] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendError, setResendError] = useState(false);
+  const [resendAvailableAt, setResendAvailableAt] = useState(0);
+  const [resendSeconds, setResendSeconds] = useState(0);
+  const otpInput = useRef<HTMLInputElement>(null);
   const otpPending = Boolean(verificationEmail);
+
+  useEffect(() => {
+    if (!resendAvailableAt) return;
+    const timer = window.setInterval(() => {
+      const seconds = Math.max(0, Math.ceil((resendAvailableAt - Date.now()) / 1000));
+      setResendSeconds(seconds);
+      if (seconds === 0) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendAvailableAt]);
+
+  const startResendCountdown = () => {
+    setResendSeconds(RESEND_DELAY_SECONDS);
+    setResendAvailableAt(Date.now() + RESEND_DELAY_SECONDS * 1000);
+  };
   const updateOtp = (value: string) => {
     setOtpToken(value.replace(/\D/g, '').slice(0, 6));
     if (verificationError) {
@@ -62,11 +98,15 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
     setPassword('');
     setOtpToken('');
     setVerificationError(false);
+    setResendError(false);
   };
   const closeVerification = () => {
     setVerificationEmail('');
     setOtpToken('');
     setVerificationError(false);
+    setResendError(false);
+    setResendAvailableAt(0);
+    setResendSeconds(0);
     setMessage('');
   };
 
@@ -89,7 +129,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    setBusy(true); setMessage(''); setVerificationError(false);
+    setBusy(true); setMessage(''); setVerificationError(false); setResendError(false);
     try {
       if (otpPending) {
         if (!/^\d{6}$/.test(otpToken)) throw new Error('Enter the six-digit verification code.');
@@ -168,10 +208,13 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         }
         return;
       }
-      if (signup && !result.data.session) openVerification(email.trim());
+      if (signup && !result.data.session) {
+        openVerification(email.trim());
+        startResendCountdown();
+      }
     } catch (error) {
       if (otpPending) setVerificationError(true);
-      setMessage(error instanceof Error ? error.message : (typeof (error as { message?: unknown })?.message === 'string' && (error as { message: string }).message) || 'Could not complete this request. Please try again.');
+      setMessage(authErrorMessage(error, 'Could not complete this request. Please try again.'));
     }
     finally { setBusy(false); }
   };
@@ -243,19 +286,28 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
     }
   };
   const resend = async () => {
-    if (busy || !verificationEmail) return;
-    setBusy(true); setMessage(''); setVerificationError(false);
+    if (busy || !verificationEmail || Date.now() < resendAvailableAt) return;
+    setBusy(true); setResending(true); setMessage(''); setVerificationError(false); setResendError(false);
     try {
       const { error } = await supabase.auth.resend({
         type: 'signup',
         email: verificationEmail,
         options: { emailRedirectTo: `${origin}${signupRedirect}` },
       });
-      if (!error) setOtpToken('');
-      setMessage(error ? error.message : 'New code requested. Check your inbox and spam folder.');
-    } catch {
-      setMessage('Could not request a new code. Check your connection and try again.');
+      if (error?.code === 'over_email_send_rate_limit' || error?.status === 429) {
+        startResendCountdown();
+        throw new Error('A code was requested recently. Wait for the timer before trying again.');
+      }
+      if (error) throw error;
+      setOtpToken('');
+      startResendCountdown();
+      setMessage('New code requested. Check your inbox and spam folder.');
+      otpInput.current?.focus();
+    } catch (error) {
+      setResendError(true);
+      setMessage(authErrorMessage(error, 'Could not request a new code. Please try again.'));
     } finally {
+      setResending(false);
       setBusy(false);
     }
   };
@@ -277,13 +329,14 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         </button>
         <p className="text-center text-xs text-slate-500 mb-4">or use email</p>
       </>}
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit} className="space-y-4" aria-busy={busy}>
         {otpPending ? <>
-          <p className="break-words text-sm text-slate-700">Enter the six-digit code from the email sent to <strong>{verificationEmail}</strong>.</p>
+          <p className="break-words text-sm text-slate-700">Enter the six-digit code for <strong>{verificationEmail}</strong>.</p>
           <div>
             <label htmlFor={otpId} className="block font-semibold">Verification code</label>
             <input
               id={otpId}
+              ref={otpInput}
               data-testid="auth-email-otp"
               className="workspace-input mt-2 text-center font-mono text-2xl font-semibold tracking-[0.4em]"
               type="text"
@@ -304,12 +357,12 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
               aria-describedby={message ? `${otpId}-help ${otpId}-message` : `${otpId}-help`}
             />
           </div>
-          {message && <p id={`${otpId}-message`} data-testid="auth-message" role={verificationError ? 'alert' : 'status'} className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{message}</p>}
-          <button data-testid="auth-submit" type="submit" disabled={busy || !/^\d{6}$/.test(otpToken)} className="primary-action min-h-11 w-full justify-center disabled:opacity-60">{busy ? 'Please wait…' : 'Verify email'}</button>
+          {message && <p id={`${otpId}-message`} data-testid="auth-message" role={verificationError || resendError ? 'alert' : 'status'} className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{message}</p>}
+          <button data-testid="auth-submit" type="submit" disabled={busy || !/^\d{6}$/.test(otpToken)} className="primary-action min-h-11 w-full justify-center disabled:opacity-60">{busy && !resending ? 'Verifying…' : 'Verify email'}</button>
           <div className="space-y-1 border-t border-slate-200 pt-3">
             <p id={`${otpId}-help`} className="text-sm text-slate-600">No email yet? Check Spam or request a new code.</p>
             <div className="flex flex-wrap gap-x-5">
-              <button type="button" disabled={busy} className="min-h-11 text-sm font-semibold text-violet-700 underline underline-offset-4 disabled:opacity-60" onClick={() => void resend()}>Resend verification code</button>
+              <button type="button" disabled={busy || resendSeconds > 0} className="min-h-11 text-sm font-semibold text-violet-700 underline underline-offset-4 disabled:opacity-60" onClick={() => void resend()}>{resending ? 'Sending code…' : resendSeconds > 0 ? `Resend in ${resendSeconds}s` : 'Resend verification code'}</button>
               <button type="button" disabled={busy} className="min-h-11 text-sm font-semibold text-slate-700 underline underline-offset-4 disabled:opacity-60" onClick={closeVerification}>Change email address</button>
             </div>
           </div>
