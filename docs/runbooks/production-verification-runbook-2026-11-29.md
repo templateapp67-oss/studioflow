@@ -21,6 +21,8 @@ repaired by migration `20261129120003`.
 | F4 | 🔴 **Live regression: browser booking is broken** | The applied worker schedule ran `revoke all on schema studioflow_private from public, anon, authenticated`. Live ACL is now `{postgres=UC/postgres, service_role=U/postgres}` — `authenticated` has **no USAGE**. 13 public wrappers are `SECURITY INVOKER` and route into that schema (`studioflow_book`, `studioflow_branch_book`, `studioflow_coupon_book`, `studioflow_branch_coupon_book`, `studioflow_coupon_quote`, `studioflow_available_slots`, `studioflow_branch_available_slots`, `studioflow_branch_android_slots`, `studioflow_ensure_account`, `studioflow_save_workspace`, `studioflow_publish`, `studioflow_update_booking`, `studioflow_validate_ref`), so every signed-in customer booking and owner workspace call fails with `42501 permission denied for schema studioflow_private`. **Repair:** `20261129120003_restore_studioflow_private_authenticated_usage.sql` (release-pending; grants schema USAGE only, plus a guard that fails if a private relation is ever exposed). |
 | F5 | `20261129071352` / `20261129094002` ordering | Both were authored as release-pending but production later recorded `055123`/`120000`, so they sorted *before* applied versions and would block the protected push. Retimestamped **without SQL changes** to `20261129120001` / `20261129120002`; originals archived in `supabase/reconciled-migrations/` with checksums in `retimestamped_applied_migrations`. Both remain unapplied and owner-review pending. |
 | F6 | `20261129071352` (Razorpay retry) applied? | **No.** Live `public.studioflow_claim_webhook_event` still has the previous body; the retry-age separation is not live. |
+| F7 | 🔴 **Live regression: landing leads are rejected** | `TURNSTILE_SECRET_KEY` is set in Edge secrets (2026-11-29 05:04 UTC) and the deployed `submit-landing-lead` fails closed: a missing or unverifiable `turnstile_token` returns `403` and stores nothing (`supabase/functions/submit-landing-lead/index.ts`). But `main` has **no client-side Turnstile widget and never sends `turnstile_token`** — `src/lib/nexoraLandingData.ts` posts the lead without it. So every landing-page enquiry currently gets `403`. The widget (`TurnstileWidget.tsx`, `DemoProvider.tsx`, `turnstile_token` in the payload) exists **only on the unmerged `arena/27785be6-studioflow` branch (PR #207)**, which is now `CONFLICTING`. `VITE_TURNSTILE_SITE_KEY` is also set as an **Edge secret**, where it does nothing. |
+| F8 | PR #207 status | **Open, `CONFLICTING`, 20 checks with no failures recorded.** It is the only place that carries the Turnstile widget, `src/lib/reportError.ts`, `server/clientError.ts` and `api/client-error.ts`, plus `20261129120000` (already applied in production and restored here). It must be rebased and reviewed, or ported in pieces; its audit docs describe `studioflow-payments` as v97 and the worker as undeployed, both now stale (F2/F3). |
 
 ---
 
@@ -96,6 +98,13 @@ Watch the Edge log for `studioflow-payments` while the tick runs: expect
 verification — re-read the Vault secret and compare its SHA-256.
 
 ## 2. Turnstile: missing-token `403` and a real lead
+
+> **Prerequisite (F7):** `main` ships no Turnstile widget, so a real lead cannot
+> succeed until the widget from PR #207 lands. Until then, step 3 below is an
+> expected `403` rather than a bug, and step 4 cannot pass. Land the widget
+> first, then run this section end-to-end. Do **not** try to work around it by
+> unsetting `TURNSTILE_SECRET_KEY`: the function fails closed, so that still
+> returns `403`. Ship the widget.
 
 `TURNSTILE_SECRET_KEY` is verified live in Edge secrets; `VITE_TURNSTILE_SITE_KEY`
 must be a **Vercel build env** var (an Edge secret with that name does nothing).
