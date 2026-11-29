@@ -18,6 +18,14 @@
   ],
   "rewrites": [
     {
+      "source": "/api/send-booking-email",
+      "destination": "/api/email/send"
+    },
+    {
+      "source": "/api/email-service-status",
+      "destination": "/api/email/status"
+    },
+    {
       "source": "/api/security-center",
       "destination": "/api/account/recovery-codes/security-center"
     },
