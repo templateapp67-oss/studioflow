@@ -3,6 +3,14 @@
 **Date:** 29 Nov 2026 · **Branch:** `arena/27785be6-studioflow` · **Base:** `main@35bc75d`
 **Naming note:** "post-deploy" = after the code-deploy preparation stage. **Nothing in this branch is deployed.** Live state below was read via the Supabase connector (read-only) on 29 Nov 2026; no migration was applied, no function deployed, no secret changed by this audit.
 
+## PR #207 CI resolution (29 Nov 2026, head `9964673`)
+
+Initial PR state was **CONFLICTING** — `main` had advanced via PR #206 (`327d1e1`, reconciling `20261128195000` as applied, matching the live connector check), touching the same `release-pending-migrations.json`. Because GitHub could not build a merge commit, PR-triggered workflows (CI, security scans) never started and the push-event Vercel Preview failed in that stale state. Fixes pushed to this branch (same PR, no new branch/PR):
+- Merged `origin/main`; resolved the ledger to contain **only** `20261129120000` (223 applied / 1 pending — verifiers PASS).
+- `TurnstileWidget`: reset-event listener now removed on **all** unmount paths (two cleanups missed it).
+
+**CI on head `9964673`: ALL CHECKS PASS, PR MERGEABLE.** Lint/typecheck/test/build ✅, TypeScript+offline suite ✅, **Windows PowerShell release-mode ✅**, **PostgreSQL booking concurrency ✅** (previously sandbox-skipped — now proven in CI), Supabase Free Plan migration validation ✅, Playwright Preview E2E ✅, Deploy preview ✅, Semgrep ✅, Gitleaks ✅, dependency audit ✅, Supabase Preview ✅. (This report update is documentation-only on top of that head; CI re-runs on it.)
+
 ## Bugs/gaps fixed in THIS pass
 
 | # | Gap | Fix | Files |
