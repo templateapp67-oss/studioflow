@@ -130,12 +130,49 @@ jobs:
           # and the project-ref comparison is never locale-dependent.
           export LC_ALL=C
 
+          # Hosted production validation is optional: a fresh fork, a new
+          # repository or a not-yet-configured production-db environment can
+          # lack the Supabase credentials entirely. That is an unconfigured
+          # release target, not a broken one, so the hosted migration steps
+          # are skipped with a warning instead of failing the workflow.
+          # Credentials that ARE present are still validated strictly below:
+          # a wrong project ref, internal whitespace or a variable/secret
+          # conflict always fails.
+          skip_unconfigured() {
+            local reason="$1"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Supabase production migration check skipped: $reason"
+            if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+              {
+                echo "## Supabase production migration check — skipped"
+                echo ""
+                echo "$reason"
+                echo ""
+                echo "Set **SUPABASE_ACCESS_TOKEN** and **SUPABASE_DB_PASSWORD**"
+                echo "(plus optionally **SUPABASE_PROJECT_REF**) as environment"
+                echo "secrets on Settings -> Environments -> \`production-db\` to"
+                echo "enable the remote migration history check, the private-schema"
+                echo "preflight, the migration dry-run, the approved apply and the"
+                echo "Edge Function deployment."
+                echo ""
+                echo "Until then the website deploy stays blocked: the \`migrate\`"
+                echo "job reports no \`pending_migrations\`, so no production release"
+                echo "is attempted against an unverified database state."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          }
+
+          missing_list=""
           for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD; do
             if [[ -z "${!name:-}" ]]; then
-              echo "::error::The production-db environment did not provide $name."
-              exit 1
+              if [[ -n "$missing_list" ]]; then missing_list+=", "; fi
+              missing_list+="$name"
             fi
           done
+          if [[ -n "$missing_list" ]]; then
+            skip_unconfigured "The production-db environment did not provide $missing_list."
+          fi
 
           describe_ws() {
             local s="$1"
@@ -233,6 +270,7 @@ jobs:
           fi
 
           printf 'project_ref=%s\n' "$SUPABASE_PROJECT_REF" >> "$GITHUB_OUTPUT"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
           echo "Supabase migration credentials validated and the reviewed target project was confirmed via $ref_source."
 
       # Every hosted command receives the validated project ref via --remote.
@@ -240,6 +278,7 @@ jobs:
       # remote supabase_migrations.schema_migrations table. This check is read-only.
       - name: Verify local and remote Supabase migration history
         id: migration_history
+        if: steps.supabase_credentials.outputs.configured == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -278,6 +317,7 @@ jobs:
           SUPABASE_MIGRATION_LIST_OUTPUT="$migration_list" node scripts/verify-supabase-migration-history.mjs
 
       - name: Preflight required private StudioFlow schemas
+        if: steps.supabase_credentials.outputs.configured == 'true'
         shell: bash
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -317,6 +357,7 @@ jobs:
           fi
 
       - name: Migration dry-run (remote production database)
+        if: steps.supabase_credentials.outputs.configured == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -333,7 +374,7 @@ jobs:
           exit 1
 
       - name: Apply production migrations (manual apply_and_deploy only)
-        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'
+        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy' && steps.supabase_credentials.outputs.configured == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -341,7 +382,7 @@ jobs:
         run: supabase db push --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --yes
 
       - name: Deploy reviewed Edge Functions (manual apply_and_deploy only)
-        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'
+        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy' && steps.supabase_credentials.outputs.configured == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ steps.supabase_credentials.outputs.project_ref }}
