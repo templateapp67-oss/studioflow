@@ -125,3 +125,133 @@
     height: 3.25rem;
   }
 }
+
+
+/* Shared homepage action and filter styles. Scoped to the public surface so
+   salon templates and authenticated workspace controls remain unchanged. */
+.public-homepage .nx-home-btn {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.public-homepage .nx-home-btn--primary {
+  background: #302033;
+  color: #fff;
+}
+
+.public-homepage .nx-home-btn--primary:hover {
+  background: #48304A;
+  color: #fff;
+}
+
+.public-homepage .nx-home-btn--secondary {
+  border-color: #A96A7E;
+  background: #fff;
+  color: #39263A;
+}
+
+.public-homepage .nx-home-btn--secondary:hover {
+  border-color: #8C4D67;
+  background: #FFF9F8;
+  color: #39263A;
+}
+
+.public-homepage .nx-home-btn--quiet {
+  min-height: 40px;
+  padding-inline: 4px;
+  background: transparent;
+  color: #623D4D;
+}
+
+.public-homepage .nx-home-btn--quiet:hover {
+  color: #2A1E4A;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.public-homepage .nx-home-btn:focus-visible,
+.public-homepage .nx-home-filter:focus-visible,
+.public-homepage .nx-home-icon-btn:focus-visible {
+  outline: 3px solid #8C4D67;
+  outline-offset: 3px;
+}
+
+.public-homepage .nx-home-filter {
+  border: 1px solid #E4DCCB;
+  background: #fff;
+  color: #3F3550;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.public-homepage .nx-home-filter:hover {
+  border-color: #C9A66B;
+  background: #FBF8F2;
+}
+
+.public-homepage .nx-home-filter--card {
+  width: 100%;
+  min-height: 100%;
+  padding: 16px;
+  border-radius: 16px;
+}
+
+.public-homepage .nx-home-filter--card[aria-pressed='true'] {
+  border-color: #7A4E8F;
+  background: #FBF8F2;
+  box-shadow: 0 0 0 2px rgba(122, 78, 143, 0.15);
+}
+
+.public-homepage .nx-home-filter--pill {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.public-homepage .nx-home-filter--pill[aria-pressed='true'] {
+  border-color: #302033;
+  background: #302033;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(48, 32, 51, 0.16);
+}
+
+.public-homepage .nx-home-icon-btn {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: #6B5E7A;
+  cursor: pointer;
+}
+
+.public-homepage .nx-home-icon-btn:hover {
+  background: #F3EEE4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-homepage .nx-home-btn,
+  .public-homepage .nx-home-filter {
+    transition: none;
+  }
+}
