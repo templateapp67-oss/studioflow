@@ -23,6 +23,6 @@ The existing setup shows where the public owner or artist name, profile photo, b
 
 Run `npm run typecheck` and the existing `verify-profile-loading`, `verify-owner-signin-home-redirect` and `verify-google-oauth` scripts. The profile fixture covers new accounts, malformed or cleared contact fields, preservation of saved business email, and compatibility with existing phone and WhatsApp setup.
 
-Hosted email/SMS verification and location/photo acceptance remain pending. This change does not configure Auth providers, send OTPs, or change the publication gate.
+Resend is wired to the Supabase Auth Send Email Hook for signup email OTP and resend. See [Resend setup](RESEND_TRANSACTIONAL_EMAIL_SETUP.md). Hosted email activation and delivery verification require a verified sender and configured staging secrets. Mobile verification still requires an SMS provider. Hosted location and photo acceptance remain pending.
 
 [Supabase Auth users](https://supabase.com/docs/guides/auth/users) · [Email confirmation](https://supabase.com/docs/guides/auth/auth-email-templates)

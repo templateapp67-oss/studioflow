@@ -207,8 +207,18 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   };
   const resend = async () => {
     setBusy(true); setMessage('');
-    const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: `${origin}${invitationMode?'/?app=1&tab=rewards':redirectPath}` } });
-    setMessage(error ? error.message : 'Confirmation email requested. Check your inbox and spam folder.'); setBusy(false);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        options: { emailRedirectTo: `${origin}${invitationMode ? '/?app=1&tab=rewards' : redirectPath}` },
+      });
+      setMessage(error ? error.message : 'Confirmation email requested. Check your inbox and spam folder.');
+    } catch {
+      setMessage('Could not request a new code. Check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
   };
   const standardSignIn = !compact && !recovery && mode === 'signin' && !customer;
   const pageHeading = otpPending ? 'Verify your email address' : recovery ? 'Choose a new password' : mode === 'forgot' ? 'Reset your password' : signup ? customer ? 'Create your customer account' : 'Create your salon account' : standardSignIn ? 'Sign in to NEXORA Salon OS.' : 'Welcome back';

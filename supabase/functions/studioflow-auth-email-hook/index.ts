@@ -55,7 +55,7 @@ function buildMail(
       : "Your NEXORA verification code";
     intro = "Enter this one-time verification code in NEXORA SalonOS.";
     primary = `<div style="margin:24px 0;padding:22px;background:#f4f2ff;border-radius:12px;text-align:center;font-size:32px;font-weight:700;letter-spacing:8px;color:#5042ad;font-family:monospace;">${esc(token, 6)}</div>`;
-    text = `Your NEXORA verification code is ${token}. It expires in 10 minutes. Never share this code.`;
+    text = `Your NEXORA verification code is ${token}. Use the most recent code and never share it.`;
   } else if (action === "recovery" || action === "invite") {
     if (!tokenHash) throw new Error("Supabase Auth action is missing its verification token");
     const verifyUrl = new URL(`${SUPABASE_URL.replace(/\/+$/, "")}/auth/v1/verify`);
@@ -127,12 +127,15 @@ function buildMail(
     text = notice.body.replace(/<[^>]+>/g, "");
   }
 
-  const html = `<!DOCTYPE html><html lang="en-IN" dir="ltr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;background:#f4f5f9;color:#252535;font-family:Arial,Helvetica,sans-serif;"><div lang="en-IN" dir="ltr" style="padding:24px 12px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background:#fff;border:1px solid #e8e8ef;border-radius:14px;"><tr><td style="padding:26px;"><p style="color:#6154c8;font-weight:700;font-size:19px;">NEXORA SALONOS</p><h1 style="font-size:24px;">${esc(title)}</h1><p>Namaste ${esc(user?.user_metadata?.full_name || "there")},</p><p>${intro}</p>${primary}<p style="font-size:13px;color:#777;">${["signup","magiclink","reauthentication","email"].includes(action) ? "This code expires in 10 minutes. Never share it with anyone, including salon staff or NEXORA support." : "If you did not request this action, you can safely ignore this email and secure your account."}</p><p style="font-size:12px;color:#888;">Account email: ${esc(to,254)}</p></td></tr><tr><td style="padding:16px 26px;background:#fafaff;color:#777;font-size:12px;">NEXORA SalonOS · Account security notification</td></tr></table></td></tr></table></div></body></html>`;
+  const html = `<!DOCTYPE html><html lang="en-IN" dir="ltr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title></head><body style="margin:0;background:#f4f5f9;color:#252535;font-family:Arial,Helvetica,sans-serif;"><div lang="en-IN" dir="ltr" style="padding:24px 12px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background:#fff;border:1px solid #e8e8ef;border-radius:14px;"><tr><td style="padding:26px;"><p style="color:#6154c8;font-weight:700;font-size:19px;">NEXORA SALONOS</p><h1 style="font-size:24px;">${esc(title)}</h1><p>Namaste ${esc(user?.user_metadata?.full_name || "there")},</p><p>${intro}</p>${primary}<p style="font-size:13px;color:#777;">${["signup","magiclink","reauthentication","email"].includes(action) ? "Use the most recent code and never share it, including with salon staff or NEXORA support." : "If you did not request this action, you can safely ignore this email and secure your account."}</p><p style="font-size:12px;color:#888;">Account email: ${esc(to,254)}</p></td></tr><tr><td style="padding:16px 26px;background:#fafaff;color:#777;font-size:12px;">NEXORA SalonOS · Account security notification</td></tr></table></td></tr></table></div></body></html>`;
   return { to, subject, html, text, suffix: options.suffix || "primary" };
 }
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  // Supabase gives HTTP hooks five seconds. Use one deadline for the
+  // entire send, including both recipients for a secure email change.
+  const deliveryDeadline = AbortSignal.timeout(4000);
   const raw = await req.text();
   if (!raw || raw.length > 128 * 1024) return new Response("Invalid hook payload", { status: 400 });
 
@@ -155,24 +158,19 @@ Deno.serve(async (req: Request) => {
       // Supabase intentionally reverses the *_new token-hash suffixes for
       // backward compatibility. Keep each token paired with its documented
       // recipient when Secure Email Change is enabled.
-      if (emailData.token && emailData.token_hash_new && user.email) {
+      if (emailData.token_hash_new) {
+        if (!emailData.token || !emailData.token_new || !emailData.token_hash || !user.email || !user.new_email) {
+          throw new Error("Secure email change is missing a recipient or token");
+        }
         emails.push(buildMail(action, emailData, user, {
-          to: user.email, token: emailData.token,
-          tokenHash: emailData.token_hash_new, suffix: "current",
+          to: user.email, tokenHash: emailData.token_hash_new, suffix: "current",
         }));
-      }
-      if (emailData.token_new && emailData.token_hash && user.new_email) {
         emails.push(buildMail(action, emailData, user, {
-          to: user.new_email, token: emailData.token_new,
-          tokenHash: emailData.token_hash, suffix: "new",
+          to: user.new_email, tokenHash: emailData.token_hash, suffix: "new",
         }));
-      }
-      if (!emails.length && user.new_email) {
+      } else if (user.new_email && emailData.token_hash && (emailData.token || emailData.token_new)) {
         emails.push(buildMail(action, emailData, user, {
-          to: user.new_email,
-          token: emailData.token || emailData.token_new,
-          tokenHash: emailData.token_hash || emailData.token_hash_new,
-          suffix: "new",
+          to: user.new_email, tokenHash: emailData.token_hash, suffix: "new",
         }));
       }
     } else {
@@ -202,7 +200,7 @@ Deno.serve(async (req: Request) => {
           text: mail.text,
           tags: [{ name: "application", value: "nexora-salonos" }, { name: "email_kind", value: "auth" }],
         }),
-        signal: AbortSignal.timeout(12000),
+        signal: deliveryDeadline,
       });
       if (!response.ok) {
         // Do not echo provider details, auth tokens, email signatures or secrets.
