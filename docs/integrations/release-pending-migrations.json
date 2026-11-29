@@ -5,6 +5,10 @@
     {
       "file": "20261128195000_studioflow_payment_attempts_refund_ledger.sql",
       "purpose": "Adds service-role-only failed payment attempt and amount-aware refund event ledgers, partial-refund balances, persisted Razorpay refund idempotency keys and reclaimable refund worker leases. This is a new migration authored on a non-main branch. It has NOT been applied to Production. Production apply requires the owner to review the SQL and explicitly select the protected apply_and_deploy workflow."
+    },
+    {
+      "file": "20261129120000_studioflow_payment_worker_schedule.sql",
+      "purpose": "Declarative 1-minute pg_cron payment/refund worker: creates the hashed Vault-backed worker token (studioflow_private.payment_worker), studioflow_payments_verify_worker, studioflow_payment_health aged-record alerting, and studioflow_private.dispatch_payment_worker posting {action:workerTick} to studioflow-payments. Previously this wiring existed only in backend/studioflow-pos-refunds.sql (manual apply). NOT applied to Production; requires owner review + protected apply workflow."
     }
   ]
 }

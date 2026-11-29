@@ -36,6 +36,7 @@ export const AIBioModal: React.FC<AIBioModalProps> = ({
     try {
       const res = await fetch('/api/generate-bio', {
         method: 'POST',
+        signal: AbortSignal.timeout(30_000),
         headers: await aiRequestHeaders(),
         body: JSON.stringify({ businessName, businessType, ownerName, vibe, specialties }),
       });

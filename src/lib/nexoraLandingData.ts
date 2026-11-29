@@ -313,6 +313,8 @@ export interface LandingLeadInput {
   privacy_notice_version: string;
   /** Honeypot field. It must stay empty for a genuine enquiry. */
   website?: string;
+  /** Cloudflare Turnstile token (single-use), verified fail-closed by the Edge Function. */
+  turnstile_token?: string;
   /**
    * Per-submission key. The lead store uses it to collapse a retried request
    * onto the same row, so a double click or a network retry can never create

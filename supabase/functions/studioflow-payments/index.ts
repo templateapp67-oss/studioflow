@@ -146,6 +146,42 @@ Deno.serve(async(req:Request)=>{
       }
       return {processed:jobs.length,results};
     };
+    // Scheduled reconciliation for captures whose webhook never arrived and
+    // orders abandoned mid-checkout. Safe to run concurrently/every minute:
+    // settle() re-verifies the provider payment and the settle RPC row-locks
+    // the order, so a webhook racing this worker cannot double-settle; stale
+    // unpaid holds are released by the expire RPC inside the worker tick.
+    const reconcileStaleOrders=async()=>{
+      const cutoff=new Date(Date.now()-15*60_000).toISOString();
+      const {data:stale,error}=await service.from('studioflow_payment_orders')
+        .select('order_id,booking_id,created_at').eq('status','created')
+        .is('payment_link_id',null) // link orders have synthetic order ids; their captures reconcile via payment_link.paid, not orders/{id}/payments
+        .lt('created_at',cutoff).order('created_at').limit(10);
+      if(error)throw new Error('Stale order scan unavailable');
+      let settled=0,unpaid=0;
+      for(const order of stale||[]){
+        try{
+          const payments=await provider(`orders/${encodeURIComponent(order.order_id)}/payments`);
+          const captured=(payments.items||[]).find((p:any)=>p.status==='captured');
+          if(captured){await settle(order.order_id,captured.id);settled++;}
+          else unpaid++;
+        }catch{/* one bad order must not block the rest; retried next tick */}
+      }
+      return {scanned:(stale||[]).length,settled,unpaid};
+    };
+    const paymentHealth=async()=>{
+      const aged=(status:string,minutes:number)=>service.from('studioflow_payment_orders')
+        .select('order_id',{count:'exact',head:true}).eq('status',status)
+        .lt('created_at',new Date(Date.now()-minutes*60_000).toISOString());
+      const [created,refundRequired,refunding]=await Promise.all([
+        aged('created',60),aged('refund_required',15),aged('refunding',15)]);
+      const health={agedCreatedOrders:created.count||0,agedRefundRequired:refundRequired.count||0,agedRefunding:refunding.count||0};
+      // Structured alert hook: log drains/alert rules key on this event name.
+      if(health.agedRefundRequired>0||health.agedRefunding>0||health.agedCreatedOrders>=5){
+        safeLogger.error('studioflow_payment_health_alert',health);
+      }
+      return health;
+    };
     const dispatchReceipts=async(bookingId:string)=>{
       try{await sendBookingReceipts(service,env,bookingId);}
       catch{safeLogger.error('Booking receipt dispatch failed; queued receipts remain available to the worker.');}
@@ -499,17 +535,25 @@ Deno.serve(async(req:Request)=>{
         amountPaise:amount,orderId:registered.data?.order_id,reused:false},201);
     }
 
-    if(body.action==='refunds'||body.action==='bookingReceipts'){
+    if(body.action==='refunds'||body.action==='bookingReceipts'||body.action==='workerTick'||body.action==='paymentHealth'){
       if(worker){
         const verified=await service.rpc('studioflow_payments_verify_worker',{p_token:worker});
         if(verified.error||!verified.data)return respond({error:'Unauthorized'},401);
       }else if(!sameSecret(token,serviceKey)){
         return respond({error:'Unauthorized'},401);
       }
+      if(body.action==='paymentHealth')return respond(await paymentHealth());
       if(body.action==='bookingReceipts')return respond({processed:await sendBookingReceipts(service,env)});
       const receipts=await sendBookingReceipts(service,env).catch(()=>0);
-      if(!creds.configured)return respond({refundsConfigured:false,receipts});
-      return respond({...await processRefundQueue(),receipts});
+      // Health/alerting must run even when Razorpay is unconfigured — that is
+      // exactly when aged created/refund rows most need operator visibility.
+      if(!creds.configured)return respond({refundsConfigured:false,receipts,health:await paymentHealth()});
+      const refunds=await processRefundQueue();
+      // workerTick = the scheduled 1-minute entry point: refunds + receipts
+      // (above), stale-capture reconciliation, and aged-record alerting.
+      const stale=body.action==='workerTick'?await reconcileStaleOrders():undefined;
+      const health=await paymentHealth();
+      return respond({...refunds,receipts,...(stale?{stale}:{}),health});
     }
 
     if(!token)return respond({error:'Sign in before checkout'},401);

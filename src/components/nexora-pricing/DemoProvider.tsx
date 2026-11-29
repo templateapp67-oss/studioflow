@@ -8,6 +8,7 @@ import {
   shouldFallbackLead,
   postLeadToServerRoute,
 } from '../../lib/nexoraLeadSubmission';
+import { TurnstileWidget, turnstileConfigured } from '../TurnstileWidget';
 
 type DemoContextValue = { openDemo: () => void };
 const DemoContext = createContext<DemoContextValue | null>(null);
@@ -43,6 +44,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   // Stable per submission so a retry collapses onto the same stored lead.
   const idempotencyKeyRef = useRef<string>(createLeadIdempotencyKey());
   const formStartedAt = useRef(0);
+  const turnstileTokenRef = useRef('');
 
   const openDemo = useCallback(() => {
     returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -93,6 +95,10 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     event.preventDefault();
     if (submitting) return;
     if (isLeadTooFast(formStartedAt.current)) { setMessage('Please wait a moment, then try again.'); return; }
+    if (turnstileConfigured && !turnstileTokenRef.current) { setMessage('Please complete the human verification, then try again.'); return; }
+    const turnstileToken = turnstileTokenRef.current;
+    turnstileTokenRef.current = ''; // single-use: never replayed by a later manual retry
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') window.dispatchEvent(new Event('nexora-turnstile-reset'));
     setSubmitting(true);
     setMessage('');
     const pagePath = typeof window === 'undefined' ? '/salon-os' : window.location.pathname;
@@ -114,6 +120,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         website: lead.website,
         idempotency_key: idempotencyKey,
         form_elapsed_ms: Math.max(0, Date.now() - formStartedAt.current),
+        turnstile_token: turnstileToken || undefined,
       });
       setSubmitted(true);
       setMessage(successMessage);
@@ -131,6 +138,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         pagePath,
         idempotencyKey,
         formElapsedMs: Math.max(0, Date.now() - formStartedAt.current),
+        turnstileToken: turnstileToken || undefined,
       });
       if (!isLeadSubmissionSuccess(outcome)) {
         const reason =
@@ -164,6 +172,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
             <div className="np-demo-form-row"><label htmlFor={phoneId}>Phone <span>(optional)</span><input id={phoneId} type="tel" autoComplete="tel" inputMode="tel" maxLength={20} value={lead.phone} onChange={event => setLead({ ...lead, phone: event.target.value })}/></label><label htmlFor={cityId}>City <span>(optional)</span><input id={cityId} autoComplete="address-level2" maxLength={80} value={lead.city} onChange={event => setLead({ ...lead, city: event.target.value })}/></label></div>
             <label className="np-demo-honeypot" aria-hidden="true">Leave this field empty<input name="website" tabIndex={-1} autoComplete="off" value={lead.website} onChange={event => setLead({ ...lead, website: event.target.value })}/></label>
             <label className="np-demo-consent" htmlFor={consentId}><input id={consentId} type="checkbox" required checked={lead.consent} onChange={event => setLead({ ...lead, consent: event.target.checked })}/><span>I agree that Nexora may use these details to respond to my demo request.</span></label>
+            <TurnstileWidget onToken={token => { turnstileTokenRef.current = token; }} />
             {message && <p className="np-demo-message" role="status">{message}</p>}
             <button className="np-demo-submit" type="submit" disabled={submitting}>{submitting ? 'Sending request…' : 'Request a demo'}</button>
             <small className="np-demo-privacy">Your details are sent to Nexora through the secure submission endpoint and stored in the private Nexora lead register. No API keys or CRM credentials are exposed in the browser. <a href="/privacy">Read the privacy notice</a>.</small>

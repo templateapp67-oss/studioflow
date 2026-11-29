@@ -1,5 +1,6 @@
 import React from 'react';
 import { isChunkLoadError, recoverScreen } from '../lib/loadScreen';
+import { reportError } from '../lib/reportError';
 
 type Props = { children: React.ReactNode; resetKey?: string; onRecover?: () => void };
 
@@ -20,6 +21,7 @@ export class AppErrorBoundary extends React.Component<Props, { error: Error | nu
       });
     } else {
       console.error('[AppErrorBoundary] Production render failure.');
+      reportError('app_render');
     }
     if (isChunkLoadError(error)) {
       recoverScreen();

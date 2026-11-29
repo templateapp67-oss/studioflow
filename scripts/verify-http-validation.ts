@@ -543,7 +543,7 @@ section('wiring: no raw outbound fetch() outside the guard');
   for (const file of files) {
     const source = readFileSync(file, 'utf8');
     // Remove the guard's own definition line, then look for a bare fetch( call.
-    const stripped = source.replace('return fetch(url, { ...init, redirect: \'manual\' });', '');
+    const stripped = source.replace('return fetch(url, { signal: AbortSignal.timeout(10_000), ...init, redirect: \'manual\' });', '');
     const matches = stripped.match(/[^A-Za-z0-9_]fetch\s*\(/g) ?? [];
     for (const match of matches) {
       offenders.push(`${file}: ${match.trim()}`);
