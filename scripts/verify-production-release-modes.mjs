@@ -398,7 +398,22 @@ for(const stepName of hostedSteps){
     `${stepName} must not reuse raw secrets.SUPABASE_PROJECT_REF`);
   assert(!stepBlock.includes('vars.SUPABASE_PROJECT_REF'),
     `${stepName} must not bypass validation with raw vars.SUPABASE_PROJECT_REF`);
+  // Hosted steps must never run against an unconfigured production-db
+  // environment: the credential step skips (configured=false) instead of
+  // failing, so every hosted operation is gated on configured == 'true'.
+  assert(stepBlock.includes(`steps.supabase_credentials.outputs.configured == 'true'`),
+    `${stepName} must be gated on steps.supabase_credentials.outputs.configured == 'true'`);
 }
+// The unconfigured skip must be a clean skip: no error annotation, an explicit
+// configured=false output, a summary entry, and exit 0.
+assert(credShell.includes('::warning::'),'unconfigured credentials must warn instead of failing');
+assert(!credShell.includes('::error::The production-db environment did not provide'),
+  'missing production-db credentials must not be reported as an error');
+assert(credShell.includes(`echo "configured=false" >> "$GITHUB_OUTPUT"`),
+  'missing credentials must output configured=false');
+assert(credShell.includes(`echo "configured=true" >> "$GITHUB_OUTPUT"`),
+  'validated credentials must output configured=true');
+assert(credShell.includes('GITHUB_STEP_SUMMARY'),'unconfigured skip must write a job summary');
 
 // Diagnostics must never hardcode the literal project ref in an echo, otherwise
 // GitHub masks it inside a whitespace-padded secret and the log hides the cause.
@@ -466,7 +481,7 @@ if(bashRuntime.bin){
     ]){
       const res=runCredValidation(overrides);
       assert.equal(res.status,0,`${label} should succeed: ${res.detail}`);
-      assert.equal(res.outputContent,`project_ref=${EXPECTED_REF}\n`,`${label} must emit exact clean project_ref output`);
+      assert.equal(res.outputContent,`project_ref=${EXPECTED_REF}\nconfigured=true\n`,`${label} must emit exact clean project_ref + configured=true output`);
       if(expectWarning){
         assert(res.combined.includes('::warning::') && res.combined.includes(expectWarning),
           `${label} should warn about ${expectWarning}, got: ${res.combined}`);
@@ -475,10 +490,8 @@ if(bashRuntime.bin){
       }
     }
 
-    // 2. Wrong references, internal whitespace, whitespace-only values, conflicts, and missing secrets fail before hosted operations.
+    // 2. Wrong references, internal whitespace, whitespace-only values and conflicts fail before hosted operations.
     for(const [label,overrides,expectedSnippet] of [
-      ['missing SUPABASE_ACCESS_TOKEN',{SUPABASE_ACCESS_TOKEN:''},'did not provide SUPABASE_ACCESS_TOKEN'],
-      ['missing SUPABASE_DB_PASSWORD',{SUPABASE_DB_PASSWORD:''},'did not provide SUPABASE_DB_PASSWORD'],
       ['wrong secret ref without whitespace',{SUPABASE_PROJECT_REF_SECRET:WRONG_SECRET_SENTINEL},'no surrounding whitespace was found; the stored value is a different reference'],
       ['wrong secret ref WITH leading tab and CRLF',{SUPABASE_PROJECT_REF_SECRET:`\t${WRONG_SECRET_SENTINEL}\r\n`},'even after trimming leading tab and trailing CR,LF. Stored value is a different reference, not merely surrounding whitespace'],
       ['wrong vars ref without whitespace',{SUPABASE_PROJECT_REF_VAR:'otherprojectref12345'},'vars.SUPABASE_PROJECT_REF does not match'],
@@ -497,6 +510,27 @@ if(bashRuntime.bin){
       assert.notEqual(res.status,0,`${label} must fail`);
       assert.equal(res.outputContent,'',`${label} must not emit project_ref output on failure`);
       assert(res.combined.includes(expectedSnippet),`${label} expected "${expectedSnippet}", got: ${res.detail}`);
+    }
+
+    // 2b. A production-db environment without the Supabase credentials is an
+    // unconfigured release target, not a broken one: the step must skip with a
+    // warning (exit 0, configured=false, no project_ref output) so the hosted
+    // migration steps are gated off instead of failing the workflow. A
+    // misconfigured-but-present project ref still fails through case 2 above.
+    for(const [label,overrides,expectedSnippet] of [
+      ['missing SUPABASE_ACCESS_TOKEN',{SUPABASE_ACCESS_TOKEN:''},'did not provide SUPABASE_ACCESS_TOKEN'],
+      ['missing SUPABASE_DB_PASSWORD',{SUPABASE_DB_PASSWORD:''},'did not provide SUPABASE_DB_PASSWORD'],
+      ['missing both Supabase credentials',{SUPABASE_ACCESS_TOKEN:'',SUPABASE_DB_PASSWORD:''},'did not provide SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD'],
+    ]){
+      const res=runCredValidation(overrides);
+      assert.equal(res.status,0,`${label} must skip cleanly instead of failing: ${res.detail}`);
+      assert(res.outputContent.includes('configured=false\n'),
+        `${label} must output configured=false so the hosted steps stay skipped, got: ${res.outputContent}`);
+      assert(!res.outputContent.includes('project_ref='),
+        `${label} must not emit project_ref output, got: ${res.outputContent}`);
+      assert(res.combined.includes('::warning::'),`${label} must warn about the skipped check: ${res.combined}`);
+      assert(res.combined.includes(expectedSnippet),`${label} expected "${expectedSnippet}", got: ${res.detail}`);
+      assert(!res.combined.includes('::error::'),`${label} must not report an error annotation: ${res.combined}`);
     }
 
     // 3. End-to-end propagation: normalize "\tzilwgiuiygqqardzutxi\r\n" once and execute every hosted step's shell command against a mock supabase CLI.
@@ -558,7 +592,9 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
 
     const validated=runCredValidation({SUPABASE_PROJECT_REF_SECRET:`\t${EXPECTED_REF}\r\n`});
     assert.equal(validated.status,0,validated.detail);
-    const propagatedRef=validated.outputContent.trim().split('=')[1];
+    assert(validated.outputContent.includes('configured=true\n'),
+      'a validated production environment must enable the hosted steps');
+    const propagatedRef=validated.outputContent.trim().split('\n').find(line=>line.startsWith('project_ref=')).split('=')[1];
     assert.equal(propagatedRef,EXPECTED_REF);
 
     const extractStepCommand=(stepName)=>{
