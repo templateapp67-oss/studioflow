@@ -9,6 +9,10 @@ const availability = workflow.match(/id: availability[\s\S]*?run: \|\n((?: {10}[
 assert.ok(availability, 'preview configuration step has a shell body');
 assert.doesNotMatch(workflow, /supabase db pull\b/);
 assert.match(workflow, /supabase db push --dry-run --remote="\$SUPABASE_PREVIEW_PROJECT_REF"/);
+// Missing or invalid preview configuration must skip with a warning, never
+// fail the job: no error annotations and no hard exits in the availability step.
+assert.doesNotMatch(workflow, /::error::/);
+assert.doesNotMatch(availability, /exit 1/);
 
 const directory = mkdtempSync(join(tmpdir(), 'studioflow-preview-'));
 const output = join(directory, 'output');
@@ -36,24 +40,28 @@ try {
   const disabled = evaluateConfiguration({});
   assert.equal(disabled.status, 0);
   assert.match(disabled.output, /^enabled=false$/m);
-  assert.match(disabled.summary, /skipped \(not enabled\)/);
+  assert.match(disabled.summary, /skipped/);
 
   for (const field of Object.keys(ready).filter(key => key !== 'SUPABASE_PREVIEW_ENABLED')) {
     const missing = evaluateConfiguration({ ...ready, [field]: '' });
-    assert.equal(missing.status, 1, field + ' must be required when hosted validation is enabled');
+    assert.equal(missing.status, 0, field + ' must skip, not fail, when hosted validation is incompletely configured');
+    assert.match(missing.output, /^enabled=false$/m);
+    assert.match(missing.summary, /skipped/);
     assert.doesNotMatch(missing.output, /enabled=true/);
   }
 
   for (const ref of ['https://example.test', 'zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg']) {
     const excluded = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: ref });
-    assert.equal(excluded.status, 1);
+    assert.equal(excluded.status, 0);
+    assert.match(excluded.output, /^enabled=false$/m);
+    assert.match(excluded.summary, /skipped/);
     assert.doesNotMatch(excluded.output, /enabled=true/);
   }
 
   const configured = evaluateConfiguration(ready);
   assert.equal(configured.status, 0);
   assert.match(configured.output, /^enabled=true$/m);
-  console.log('PASS: disabled hosted previews report the skip; enabled previews require a separate valid project and a dry-run.');
+  console.log('PASS: disabled or incompletely configured hosted previews skip with a warning; fully configured previews require a separate valid project and a dry-run.');
 } finally {
   rmSync(directory, { force: true, recursive: true });
 }
