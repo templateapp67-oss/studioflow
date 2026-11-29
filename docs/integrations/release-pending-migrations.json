@@ -5,6 +5,10 @@
     {
       "file": "20261129071352_studioflow_razorpay_webhook_retry.sql",
       "purpose": "Allow Razorpay delivery retries within the configured age while preserving future timestamp and service-role boundaries."
+    },
+    {
+      "file": "20261129094002_studioflow_commercial_foundation.sql",
+      "purpose": "Add a private versioned commercial schema referencing the existing pricing, workspace, booking and payment records."
     }
   ]
 }

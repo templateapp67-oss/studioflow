@@ -1,5 +1,5 @@
 # NEXORA — Master Implementation Roadmap
-PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHASE 02 STARTED / PHASE 03 REGISTER READY
+PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHASE 02 STARTED / PHASE 03 REGISTER READY / PHASE 04 REPOSITORY COMPLETE
 
 ## Execution rules
 - Batch related work on the active release branch. Keep phase dependencies and approval gates explicit. Mark PASS only with actual evidence.
@@ -12,7 +12,7 @@ PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHAS
 - [x] **01 — Repository audit and fixes (COMPLETE):** Verified migration history, schema and RLS checks, payment and checkout paths, Edge Functions, environment configuration, templates and repository CI tests. Live verification is deferred to the deployment track.
 - [ ] **02 — Backup & staging (STARTED):** Repository staging branch and isolated backup/restore drill are ready. Hosted staging and its restore gate remain pending.
 - [ ] **03 — Freeze PRD (REGISTER READY):** [Decision register](NEXORA-PHASE-03-DECISION-REGISTER.md) reconciles the repository and roadmap. Gate: owner sign-off and any required CA/legal or provider evidence.
-- [ ] **04 — Database architecture:** Versioned plan registry, tenant mapping, entitlements, immutable booking snapshots, payment/earnings ledgers, consent and audit records. Reuse tables; test migrations and RLS in staging.
+- [x] **04 — Database architecture (REPOSITORY COMPLETE):** [Commercial migration and architecture](NEXORA-PHASE-04-DATABASE-ARCHITECTURE.md) with versioned plans and entitlements, workspace references, immutable booking snapshots, payment and earnings records, consent and audit. Offline SQL/RLS and PostgreSQL 17 concurrency pass. Hosted staging rehearsal remains pending.
 
 ## Stage 2 — Legal, security & verification
 - [ ] **05 — Legal & privacy:** Terms, privacy, cookies, refund, subscription, partner, settlement, KYC, AI and grievance policies; consent controls and provider disclosures. Gate: legal/CA review before publishing claims.
