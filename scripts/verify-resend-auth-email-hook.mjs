@@ -24,6 +24,7 @@ class Webhook {
 
 const requests = [];
 const deadlines = [];
+const errors = [];
 let handler;
 let providerStatus = 200;
 const settings = {
@@ -38,6 +39,7 @@ const { outputText } = ts.transpileModule(source.replace(/^import .*standardwebh
 });
 vm.runInNewContext(outputText, {
   Webhook, URL, Response,
+  console: { error: (...fields) => errors.push(fields) },
   AbortSignal: { timeout: (ms) => {
     deadlines.push(ms);
     return AbortSignal.timeout(ms);
@@ -86,6 +88,7 @@ assert.match(requests[4].body.text, /token=new-hash/);
 assert.equal(requests[3].signal, requests[4].signal, 'both sends share the hook deadline');
 assert.equal((await post('change-incomplete', change, owner)).status, 500);
 assert.equal(requests.length, 5, 'an incomplete two-recipient event cannot send a partial confirmation');
+assert.deepEqual(errors.shift(), ['Auth email hook: signed email payload could not be processed']);
 assert.equal((await post('change-single', { ...change, token_hash_new: '' }, changedOwner)).status, 200);
 assert.deepEqual(requests[5].body.to, [changedOwner.new_email]);
 assert.match(requests[5].body.text, /token=new-hash/);
@@ -104,5 +107,6 @@ providerStatus = 429;
 const failure = await post('signup-failure', signup, owner);
 assert.equal(failure.status, 500);
 assert.doesNotMatch(await failure.text(), /012345|test-api-key|owner@example/);
+assert.equal(JSON.stringify(errors), JSON.stringify([['Auth email hook: Resend rejected delivery', { status: 429 }]]));
 assert.ok(deadlines.every((ms) => ms === 4000));
 console.log('PASS: signed Supabase Auth email OTP and resend, retry identity, email-change recipient pairing, shared deadline, and provider failure handling.');

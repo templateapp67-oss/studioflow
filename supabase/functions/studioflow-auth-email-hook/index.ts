@@ -7,8 +7,15 @@ const REPLY_TO = Deno.env.get("RESEND_REPLY_TO")?.trim() || "";
 const SITE_URL = Deno.env.get("APP_BASE_URL")?.trim() || "https://nexorasalon.online";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")?.trim() || "";
 
-if (!HOOK_SECRET || !RESEND_KEY || !FROM || !SUPABASE_URL) {
-  throw new Error("Supabase Auth email hook configuration is incomplete");
+const missingSettings = Object.entries({
+  SEND_EMAIL_HOOK_SECRET: HOOK_SECRET,
+  RESEND_API_KEY: RESEND_KEY,
+  RESEND_FROM_EMAIL: FROM,
+  SUPABASE_URL,
+}).filter(([, value]) => !value).map(([name]) => name);
+
+if (missingSettings.length) {
+  throw new Error(`Supabase Auth email hook missing settings: ${missingSettings.join(", ")}`);
 }
 
 // This is the Supabase Auth Send Email Hook secret, not RESEND_WEBHOOK_SECRET.
@@ -148,6 +155,7 @@ Deno.serve(async (req: Request) => {
     return new Response("Invalid Auth Hook signature", { status: 401 });
   }
 
+  let sending = false;
   try {
     const emailData = hook?.email_data || {};
     const action = String(emailData.email_action_type || "");
@@ -180,6 +188,7 @@ Deno.serve(async (req: Request) => {
     if (!emails.length) throw new Error("Supabase email hook has no eligible recipient");
     const hookId = req.headers.get("webhook-id") || "";
 
+    sending = true;
     for (const mail of emails) {
       const headers: Record<string,string> = {
         Authorization: `Bearer ${RESEND_KEY}`,
@@ -203,12 +212,16 @@ Deno.serve(async (req: Request) => {
         signal: deliveryDeadline,
       });
       if (!response.ok) {
-        // Do not echo provider details, auth tokens, email signatures or secrets.
+        // Log the status only. The response body can contain account details.
+        console.error("Auth email hook: Resend rejected delivery", { status: response.status });
         return new Response("Transactional auth email delivery failed", { status: 500 });
       }
     }
     return Response.json({});
   } catch {
+    console.error(sending
+      ? (deliveryDeadline.aborted ? "Auth email hook: Resend request timed out" : "Auth email hook: Resend request failed")
+      : "Auth email hook: signed email payload could not be processed");
     return new Response("Auth email hook processing failed", { status: 500 });
   }
 });
