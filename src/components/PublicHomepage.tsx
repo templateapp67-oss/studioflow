@@ -165,22 +165,10 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
   const [activeCategory, setActiveCategory] = useState('all');
   const [previewId, setPreviewId] = useState<BusinessTypeId | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [footerVisible, setFooterVisible] = useState(false);
   const closePreview = useCallback(() => setPreviewId(null), []);
 
   useEffect(() => {
     applyPublicSeoMetadata(NEXORA_HOME_SEO);
-  }, []);
-
-  useEffect(() => {
-    const footer = document.querySelector('.public-homepage footer');
-    if (!footer) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setFooterVisible(Boolean(entry?.isIntersecting)),
-      { threshold: 0.08 },
-    );
-    observer.observe(footer);
-    return () => observer.disconnect();
   }, []);
 
   const scrollToLibrary = useCallback(() => {
@@ -557,21 +545,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           </div>
         </div>
       </footer>
-
-      {!menuOpen && !previewId && !footerVisible && (
-        <a
-          data-nexora-whatsapp-cta="floating"
-          className="nexora-whatsapp-fab"
-          href={NEXORA_OFFICIAL_WHATSAPP_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Chat with NEXORA on WhatsApp"
-          title="Chat with NEXORA on WhatsApp"
-        >
-          <MessageCircle size={25} strokeWidth={2.2} aria-hidden="true" />
-          <span className="sr-only">Chat with NEXORA on WhatsApp</span>
-        </a>
-      )}
 
       {previewId && (
         <Suspense fallback={<div role="status" aria-live="polite" className="sr-only">Loading interactive template preview…</div>}>
