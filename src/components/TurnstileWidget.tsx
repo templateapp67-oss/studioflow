@@ -38,13 +38,13 @@ export function TurnstileWidget({ onToken }: { onToken: (token: string) => void 
     window.addEventListener('nexora-turnstile-reset', onReset);
     if (window.turnstile) { render(); return () => { cancelled = true; window.removeEventListener('nexora-turnstile-reset', onReset); }; }
     const existing = document.querySelector<HTMLScriptElement>('script[data-turnstile]');
-    if (existing) { existing.addEventListener('load', render); return () => { cancelled = true; existing.removeEventListener('load', render); }; }
+    if (existing) { existing.addEventListener('load', render); return () => { cancelled = true; existing.removeEventListener('load', render); window.removeEventListener('nexora-turnstile-reset', onReset); }; }
     const script = document.createElement('script');
     script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
     script.async = true; script.defer = true; script.dataset.turnstile = '1';
     script.addEventListener('load', render);
     document.head.appendChild(script);
-    return () => { cancelled = true; script.removeEventListener('load', render); };
+    return () => { cancelled = true; script.removeEventListener('load', render); window.removeEventListener('nexora-turnstile-reset', onReset); };
   }, []);
 
   if (!turnstileConfigured) return null;
