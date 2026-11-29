@@ -65,7 +65,7 @@ async function tokenEncryptionKey(admin: any) {
   if (key.length !== 32) throw new Error('NEXORA WhatsApp Vault key is not a valid AES-256 key.');
   return key;
 }
-async function encryptToken(token: string, keyBytes: Uint8Array) {
+async function encryptToken(token: string, keyBytes: Uint8Array<ArrayBuffer>) {
   const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['encrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(token));

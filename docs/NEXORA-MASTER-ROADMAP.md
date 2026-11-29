@@ -1,0 +1,68 @@
+# NEXORA — Master Implementation Roadmap
+PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 REPOSITORY CHECKS COMPLETE
+
+## Execution rules
+- Execute one phase at a time. Mark PASS only with actual evidence.
+- Reuse existing GitHub, Supabase, Vercel, authentication and payment integration. Preserve approved Home order and all 16 templates.
+- No production migrations, live charges, plan changes or deployment without explicit approval. Never share secrets in chat.
+- Use isolated fixtures and test-mode payments for development.
+- For each phase record: files changed, migration IDs, tests, evidence, blockers, rollback and status (PASS / FAIL / BLOCKED / NOT VERIFIED).
+
+## Stage 1 — Foundation
+- [x] **01 — Repository audit and fixes (COMPLETE):** Verified migration history, schema and RLS checks, payment and checkout paths, Edge Functions, environment configuration, templates and repository CI tests. Live verification is deferred to the deployment track.
+- [ ] **02 — Backup & staging:** Verify backup/restore, create feature branch, isolated staging and test credentials. Gate: rollback tested.
+- [ ] **03 — Freeze PRD:** Consolidate conflicting requirements; approve tax basis, cancellation/credit rules, exact 30-day billing, upgrade credits, AI limits, retention and reward economics. Gate: signed decision register.
+- [ ] **04 — Database architecture:** Versioned plan registry, tenant mapping, entitlements, immutable booking snapshots, payment/earnings ledgers, consent and audit records. Reuse tables; test migrations and RLS in staging.
+
+## Stage 2 — Legal, security & verification
+- [ ] **05 — Legal & privacy:** Terms, privacy, cookies, refund, subscription, partner, settlement, KYC, AI and grievance policies; consent controls and provider disclosures. Gate: legal/CA review before publishing claims.
+- [ ] **06 — Registration:** Verified mobile/email, owner/business details, location, appropriate photos, public/private profile separation; support solo artists.
+- [ ] **07 — KYC & bank:** Provider-managed identity/PAN as required, voluntary lawful Aadhaar alternative, bank/IFSC verification, owner UPI/QR, Route linked accounts, bank-change protection. Gate: no raw Aadhaar/PIN/OTP storage; verified merchant before partner payments.
+- [ ] **08 — Security & compliance:** RLS, private storage, MFA for admins, audit logs, privacy requests, retention/deletion controls, cookie script gating, incident/grievance handling. Gate: tenant isolation and sensitive-data tests.
+
+## Stage 3 — Pricing & subscriptions
+- [ ] **09 — Replace pricing UI:** 7-day free trial; Starter ₹799, Professional ₹1,499, Business AI ₹2,499 per 30 days; yearly ₹7,990/₹14,990/₹24,990; Growth Partner ₹0 + 10%; Enterprise custom. Remove old plans from new sales, preserve existing contracts. Add comparison, calculator, FAQ and payment terms.
+- [ ] **10 — Razorpay plans:** Configure six paid plans in test mode; map provider IDs, checkout, authorized renewals, invoices, webhook verification. Confirm exact 30-day versus calendar-month compatibility before choosing recurring or manual renewal flow. No live plan creation until approved.
+- [ ] **11 — Lifecycle:** 7-day trial; 30-day paid expiry, annual validity, email/PDF receipts, reminder email and popup 3 days before expiry. On expiry preserve website/data and existing booking obligations, block new bookings and AI; read-only dashboard. Test server-side expiry and renewal restoration.
+- [ ] **12 — Plan & QR switching:** Upgrades after verified payment; consent-based auto-conversion to Growth Partner only with active KYC/Route and accepted agreement. Fixed/trial plans use owner QR; partner uses Nexora QR for advance; expired plans block new checkout. Preserve existing booking terms and direct 75% payment. Invalidate obsolete unpaid sessions safely.
+
+## Stage 4 — Verified booking & financial engine
+- [ ] **13 — Central booking:** All 16 templates and marketplace use common availability, server pricing, slot locks and booking state machine; support staff-less owner-operated salons.
+- [ ] **14 — Advance payment:** Partner booking-specific Razorpay QR or approved checkout; 25% advance, 75% direct balance. Confirm only after provider verification; prevent duplicate payments and late-payment conflicts.
+- [ ] **15 — Completion verification:** Separate customer check-in and completion OTP/authenticated confirmation; record balance payment and dispute status. Cash/direct QR is customer-confirmed, not gateway-verified. Test replay, expiry and fraud cases.
+- [ ] **16 — Commission & settlement:** 10% commission, 15% owner allocation from advance, 90% total owner share before statutory adjustments. Integer paise, reconciliation, eligible 22:00 IST batch (16:30 UTC), approved Route release. Actual bank credit is provider-dependent.
+- [ ] **17 — Withdrawal:** Eligible balance after 10 PM, manual request and automatic settlement where approved; verified beneficiary, reservation locks, retry/reconciliation, UTR and email/PDF statements. No independent stored-value wallet or indefinite hold.
+- [ ] **18 — Refund & cancellation:** Same-day cancellation proposed 15% held for next eligible booking on same customer ID and prior 10% next-booking credit; no duplicate owner allocation or commission. Finalize validity, repeated cancellation, same/different salon, unused balance and refund rights. Keep feature disabled until written Razorpay and legal approval; use approved refund flow meanwhile. Salon cancellation/full payment failure refunds as applicable.
+
+## Stage 5 — Growth & operations
+- [ ] **19 — Owner PWA:** Subscription, expiry, KYC, QR settings, verified bookings, earnings, withdrawal, invoices, privacy controls and AI usage. Gate: real data and correct permissions.
+- [ ] **20 — Admin:** Plans, merchants, refunds, disputes, settlements, reconciliation, fraud, consent, privacy/grievance and audit dashboards; dual approval for sensitive financial overrides.
+- [ ] **21 — Rewards & ranking:** Verified completed transactions only; exclude/reverse fraud, cancelled and refunded transactions. Milestones 50/100/250/500 subject to economics; Jaipur Top 3 most verified bookings; preserve existing approved review-based rankings. Verified reviews, deterministic tie-breaks and fraud review.
+- [ ] **22 — AI & marketing:** Plan-wise entitlements and configurable credits, fair usage, cost controls, permitted WhatsApp/email, pause on expiry, prevent sensitive KYC data entering AI prompts. No hidden charges or unimplemented feature claims.
+
+## Stage 6 — Launch
+- [ ] **23 — End-to-end QA:** Build/type-check/CI; database and security tests; all 16 templates; trial/renewal/upgrade/expiry; QR routing; payment/OTP/refund/settlement replay and failure tests; mobile/desktop; regression and rollback. Gate: no unresolved critical defects.
+- [ ] **24 — Controlled production launch:** Obtain approvals, deploy authorized migrations/configuration, run limited pilot, verify real payment, receipt, settlement and bank reference; monitor reconciliation and rollback readiness. Publish only verified features.
+
+## Parallel approval track (start during Phase 01)
+- [ ] Razorpay written approval: marketplace 25/75/15/10 model, Route, KYC, QR compatibility, 10 PM release, manual/partial withdrawal, maximum holds, refunds and future-booking credit.
+- [ ] Legal/CA approval: cancellation/credit and refund rights, GST/TDS/TCS, merchant agreement, privacy and retention, applicable regulatory obligations.
+- [ ] Business decisions: AI/WhatsApp allowance, staff/branch limits, reward eligibility/cost, upgrade adjustment and expired-data retention period.
+
+## Phase report template
+```text
+Phase:
+Status: PASS / FAIL / BLOCKED / NOT VERIFIED
+Files changed / migrations:
+Tests and evidence:
+Remaining blockers:
+Rollback:
+Next phase authorized: Yes / No
+```
+
+## Phase 01 verification
+
+- Audited the repository from GitHub main commit `327d1e1`. The PostgreSQL parser accepted all 353 tracked SQL sources, including the new migration. The ledger matched 224 versioned migrations. The offline database applied the backend migration chain and verified 108 client RPCs, 40 RLS-protected client tables, payment boundaries and tenant isolation. The historical Supabase chain depends on an existing hosted baseline, so parsing and fixture replay have different coverage.
+- Node 22 `npm test` passed TypeScript, Edge TypeScript, production build, 210 verification suites and 12 Node tests. Five Python CI tests passed. The PostgreSQL 17 booking concurrency suite passed separately against a disposable loopback database. All 17 main Edge entrypoints passed Deno checks using isolated pinned packages.
+- Migration `20261129071352` separates Razorpay retry age from future timestamp skew and preserves role grants. The handler verifies raw HTTP bytes before parsing, returns retryable responses for database failures and in-flight deliveries, and rejects incompatible QR checkout configuration. The Phase 01 changes are on `fix/nexora-phase-01`.
+- Supabase migration deployment, hosted preview checks, real payments, provider event delivery and secret changes are deferred. The next authorized phase uses local backup and rollback fixtures.
