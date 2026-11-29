@@ -1,4 +1,5 @@
 import { Webhook } from "https://esm.sh/standardwebhooks@1.0.0";
+import { safeLogger } from "../_shared/safeLogger.ts";
 
 const HOOK_SECRET = Deno.env.get("SEND_EMAIL_HOOK_SECRET")?.trim() || "";
 const RESEND_KEY = Deno.env.get("RESEND_API_KEY")?.trim() || "";
@@ -213,13 +214,13 @@ Deno.serve(async (req: Request) => {
       });
       if (!response.ok) {
         // Log the status only. The response body can contain account details.
-        console.error("Auth email hook: Resend rejected delivery", { status: response.status });
+        safeLogger.error("Auth email hook: Resend rejected delivery", { status: response.status });
         return new Response("Transactional auth email delivery failed", { status: 500 });
       }
     }
     return Response.json({});
   } catch {
-    console.error(sending
+    safeLogger.error(sending
       ? (deliveryDeadline.aborted ? "Auth email hook: Resend request timed out" : "Auth email hook: Resend request failed")
       : "Auth email hook: signed email payload could not be processed");
     return new Response("Auth email hook processing failed", { status: 500 });

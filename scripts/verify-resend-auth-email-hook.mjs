@@ -34,12 +34,12 @@ const settings = {
   APP_BASE_URL: 'https://app.example.test',
   SUPABASE_URL: 'https://auth.example.test',
 };
-const { outputText } = ts.transpileModule(source.replace(/^import .*standardwebhooks.*;$/m, ''), {
+const { outputText } = ts.transpileModule(source.replace(/^import .*;$/gm, ''), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
 });
 vm.runInNewContext(outputText, {
   Webhook, URL, Response,
-  console: { error: (...fields) => errors.push(fields) },
+  safeLogger: { error: (...fields) => errors.push(fields) },
   AbortSignal: { timeout: (ms) => {
     deadlines.push(ms);
     return AbortSignal.timeout(ms);
