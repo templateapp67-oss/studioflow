@@ -2631,6 +2631,33 @@
       "evidence": "Applied live on 2026-11-29 through the protected Supabase connector from the reviewed source in PR #207 (see docs/audits/production-reliability-security-audit-2026-11-29-post-deploy-audit.md). Read-only verification on 2026-11-29: supabase_migrations.schema_migrations records version 20261129120000 with a single 4778-character statement whose md5 e0f3096370575ce8ef2d574f7296e376 matches this migration source byte-for-byte, and the live objects/cron job it (re)creates are present. This branch was never merged, so the applied SQL was absent from the maintained tree and the protected remote history check failed closed on it. This ledger reconciliation did not execute SQL or change production.",
       "purpose": "Restores the reviewed, already-applied payment worker migration source to the maintained tree so main and production agree.",
       "git_blob_sha": "8887a1946d4a1c2135d7db8d5e16f072dbc37ea5"
+    },
+    {
+      "version": "20261129120001",
+      "file": "20261129120001_studioflow_razorpay_webhook_retry.sql",
+      "name": "studioflow_razorpay_webhook_retry",
+      "observed_at": "2026-11-29",
+      "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46282887417/job/141411465118 listed this version in both Local and Remote for the reviewed production project. The recorded Git blob identifies the source from that workflow checkout.",
+      "purpose": "Records the applied Razorpay webhook retry-window hardening.",
+      "git_blob_sha": "16c40f2be668995ef2d08638bb4a0a303e8b481a"
+    },
+    {
+      "version": "20261129120002",
+      "file": "20261129120002_studioflow_commercial_foundation.sql",
+      "name": "studioflow_commercial_foundation",
+      "observed_at": "2026-11-29",
+      "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46282887417/job/141411465118 listed this version in both Local and Remote for the reviewed production project. The recorded Git blob identifies the source from that workflow checkout.",
+      "purpose": "Records the applied private commercial foundation schema.",
+      "git_blob_sha": "5da2aae44b02f18cb903af404e8de12d678088d4"
+    },
+    {
+      "version": "20261129120003",
+      "file": "20261129120003_restore_studioflow_private_authenticated_usage.sql",
+      "name": "restore_studioflow_private_authenticated_usage",
+      "observed_at": "2026-11-29",
+      "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46282887417/job/141411465118 listed this version in both Local and Remote for the reviewed production project. The recorded Git blob identifies the source from that workflow checkout.",
+      "purpose": "Records the applied authenticated USAGE grant repair for StudioFlow invoker-security wrappers.",
+      "git_blob_sha": "47595147ce3078da7b6cc93f7fe25f566650de7f"
     }
   ],
   "retimestamped_applied_migrations": [

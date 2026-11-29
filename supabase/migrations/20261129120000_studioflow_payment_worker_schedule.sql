@@ -16,7 +16,6 @@
 begin;
 
 create schema if not exists studioflow_private;
-revoke all on schema studioflow_private from public, anon, authenticated;
 -- Recorded production history already revoked browser-role USAGE when this was
 -- applied. Re-running this file must not silently drop the grant that every
 -- invoker-security public wrapper (studioflow_book, studioflow_update_booking,
