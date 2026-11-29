@@ -19,6 +19,10 @@ The existing setup shows where the public owner or artist name, profile photo, b
 | Solo artist | Shared owner workspace | A single operator can complete registration with a public artist name and business contact. Confirm the setup does not require extra staff accounts. Booking availability is covered by the later central booking phase. |
 | Existing workspaces | Saved draft and public projection | Reopen an older draft with intentional contact values or cleared fields. Review and republish if a previously saved contact should be removed. Never infer verification from a legacy contact value. |
 
+## Email verification screen
+
+An email signup waiting for verification opens a dedicated code screen. Signing in again with a pending email/password account reopens the same screen when Supabase returns `email_not_confirmed`. The screen accepts a pasted code or OS autofill, keeps the code bound to the pending address, offers resend and change-email actions, and continues to the selected template, pricing or customer flow after verification.
+
 ## Verification
 
 Run `npm run typecheck` and the existing `verify-profile-loading`, `verify-owner-signin-home-redirect` and `verify-google-oauth` scripts. The profile fixture covers new accounts, malformed or cleared contact fields, preservation of saved business email, and compatibility with existing phone and WhatsApp setup.
