@@ -670,7 +670,7 @@ try {
     '20261116021507_nexora_whatsapp_refund_ledger.sql',
     '20261122045445_studioflow_refund_queue_rpc.sql',
     '20261128195000_studioflow_payment_attempts_refund_ledger.sql',
-    '20261129094002_studioflow_commercial_foundation.sql',
+    '20261129120002_studioflow_commercial_foundation.sql',
   ]) {
     await setup.query(sqlFile('supabase/migrations/' + migration));
   }

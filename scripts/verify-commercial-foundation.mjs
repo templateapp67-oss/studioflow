@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createOfflineMigratedDb } from './lib/offline-migrated-db.mjs';
 
 const { db } = await createOfflineMigratedDb();
-const migration = readFileSync('supabase/migrations/20261129094002_studioflow_commercial_foundation.sql', 'utf8');
+const migration = readFileSync('supabase/migrations/20261129120002_studioflow_commercial_foundation.sql', 'utf8');
 const rollback = readFileSync('supabase/rollback/20261129094002_studioflow_commercial_foundation_rollback.sql', 'utf8');
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const reject = (sql, params, code) => assert.rejects(() => q(sql, params), { code });

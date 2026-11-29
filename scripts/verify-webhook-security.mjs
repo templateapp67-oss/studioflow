@@ -38,7 +38,7 @@ await db.exec(`
   create role anon nologin; create role authenticated nologin; create role service_role nologin;
 `);
 await db.exec(readFileSync('supabase/migrations/20261127090000_processed_webhook_events.sql', 'utf8'));
-await db.exec(readFileSync('supabase/migrations/20261129071352_studioflow_razorpay_webhook_retry.sql', 'utf8'));
+await db.exec(readFileSync('supabase/migrations/20261129120001_studioflow_razorpay_webhook_retry.sql', 'utf8'));
 
 const nowSeconds = Math.floor(Date.now() / 1000);
 async function claim(provider, eventId, createdAt, tolerance = 300) {
