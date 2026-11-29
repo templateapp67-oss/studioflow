@@ -409,6 +409,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
         <div className="bg-surface py-16 sm:py-20">
           <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
             <NexoraTemplateLibrary
+              appearance="public-homepage"
               templates={templates}
               activeCategory={activeCategory}
               onCategoryChange={setActiveCategory}
