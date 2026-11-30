@@ -74,8 +74,8 @@ const collectWhatsappLinks = (node: any) => {
 collectWhatsappLinks(parseDocument(homeHtml, { decodeEntities: true }));
 assert.deepEqual(
   whatsappLinks.map((link) => link['data-nexora-whatsapp-cta']),
-  ['desktop-header', 'hero', 'footer', 'floating'],
-  'homepage renders one tracked WhatsApp link at each approved desktop and page placement',
+  ['desktop-header', 'hero', 'footer'],
+  'homepage renders only the approved tracked WhatsApp links',
 );
 for (const link of whatsappLinks) {
   assert.equal(link.href, NEXORA_OFFICIAL_WHATSAPP_URL, 'every tracked WhatsApp action uses the official click-to-chat destination');
@@ -119,12 +119,12 @@ assert.throws(
 const expectedWhatsappHref = `href="${NEXORA_OFFICIAL_WHATSAPP_URL}"`;
 assert.equal(
   homeHtml.split(expectedWhatsappHref).length - 1,
-  4,
-  'homepage renders one WhatsApp link each in desktop header, hero, footer and floating shortcut',
+  3,
+  'homepage renders one WhatsApp link each in desktop header, hero and footer',
 );
 assert.equal(
   (homeHtml.match(/data-nexora-whatsapp-cta="/g) || []).length,
-  4,
+  3,
   'server-rendered WhatsApp CTA placements are deliberate and non-duplicated',
 );
 assert.ok(homeHtml.includes('Questions? Chat with NEXORA on WhatsApp'), 'homepage hero provides a direct WhatsApp option');
@@ -137,22 +137,27 @@ const mainSource = readFileSync('src/main.tsx', 'utf8');
 assert.ok(mainSource.includes('<AppUpdateManagerAfterHydration />') && mainSource.includes('useEffect(() => setReady(true), [])'), 'app-update polling mounts after the hydration-safe first commit, including public pages');
 const supportWidgetSource = readFileSync('src/components/NexoraTawkWidget.tsx', 'utf8');
 assert.ok(supportWidgetSource.includes("script.src = NEXORA_TAWK_WIDGET_URL"), 'public marketing pages inject the hosted Live Chat script');
-assert.ok(supportWidgetSource.includes("position: 'bl'"), 'Live Chat is positioned bottom-left on desktop and mobile');
+const supportWidgetCss = readFileSync('src/components/nexoraTawkWidget.css', 'utf8');
+assert.ok(supportWidgetCss.includes('position: fixed') && supportWidgetCss.includes('left: max('), 'the unified support disclosure is fixed at the bottom-left on desktop and mobile');
+assert.ok(supportWidgetCss.includes('width: fit-content'), 'the support disclosure hitbox hugs its trigger instead of covering unrelated controls');
 assert.ok(supportWidgetSource.includes("tawkApi.hideWidget?.()"), 'Live Chat is hidden when leaving public marketing pages');
-assert.ok(supportWidgetSource.includes("script.onerror = () => script.remove()"), 'a failed widget request can be retried after route remount');
+assert.ok(supportWidgetSource.includes('script.onerror = () => {') && supportWidgetSource.includes('script.remove();'), 'a failed widget request removes its script so a later attempt can retry');
 assert.ok(supportWidgetSource.includes("document.getElementById(NEXORA_TAWK_WIDGET_SCRIPT_ID)"), 'widget script is not injected more than once');
+const prerenderSource = readFileSync('scripts/prerender-public.tsx', 'utf8');
+assert.ok(prerenderSource.includes("vite.ssrLoadModule('/src/components/NexoraTawkWidget.tsx')"), 'public prerender loads the shared support disclosure component');
+assert.ok(prerenderSource.includes('withPublicSupport('), 'all prerendered public marketing routes include the same disclosure as client hydration');
 const routerSource = readFileSync('src/AppRouter.tsx', 'utf8');
 assert.ok(routerSource.includes('withNexoraPublicSupport(<NexoraPricingLandingPage />)'), 'pricing page gets Tawk chat');
 assert.ok(routerSource.includes('withNexoraPublicSupport(<PublicHomepage authenticated={authenticated} />)'), 'homepage gets Tawk chat');
 assert.ok(!routerSource.includes('withNexoraPublicSupport(<FullApplication />)'), 'owner app is excluded from the public Tawk widget');
 assert.ok(homepageSource.includes("name: 'data-nexora-whatsapp-cta'") && homepageSource.includes("compactValue: 'mobile-menu'"), 'homepage configures a tracked WhatsApp action for the compact navigation');
 assert.ok(siteHeaderSource.includes('secondaryAction.dataAttribute.compactValue') && siteHeaderSource.includes('{...secondaryActionAttributes}'), 'shared header applies the compact tracking value to its action link');
-assert.ok(homepageSource.includes('!menuOpen && !previewId && !footerVisible'), 'floating shortcut steps aside for the mobile menu, template preview and footer');
-assert.ok(homepageSource.includes("document.querySelector('.public-homepage footer')"), 'floating shortcut visibility tracks the real homepage footer');
+assert.ok(!homepageSource.includes('footerVisible') && !homepageSource.includes('nexora-whatsapp-fab'), 'homepage no longer mounts a competing floating WhatsApp shortcut');
+assert.ok(!homeHtml.includes('nexora-whatsapp-fab'), 'server-rendered homepage excludes the removed floating WhatsApp shortcut');
 const homepageCss = readFileSync('src/components/publicHomepage.css', 'utf8');
-assert.match(homepageCss, /\.public-homepage \.nexora-whatsapp-fab\s*\{[^}]*position:\s*fixed/s, 'floating WhatsApp shortcut is fixed to the viewport');
-assert.ok(homepageCss.includes('env(safe-area-inset-bottom'), 'floating shortcut respects mobile safe-area inset');
-assert.ok(homepageCss.includes('z-index: 40'), 'floating shortcut stays below the sticky header and skip link');
+assert.ok(!homepageCss.includes('nexora-whatsapp-fab'), 'obsolete floating WhatsApp shortcut styles are removed');
+assert.ok(supportWidgetCss.includes('env(safe-area-inset-bottom'), 'the unified support disclosure respects mobile safe-area insets');
+assert.ok(supportWidgetCss.includes('.nexora-support__trigger:focus-visible'), 'support trigger retains visible keyboard focus styling');
 const renderRoutedRoot = (session: string | null) => {
   const previousWindow = (globalThis as any).window;
   try {

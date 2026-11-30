@@ -165,22 +165,10 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
   const [activeCategory, setActiveCategory] = useState('all');
   const [previewId, setPreviewId] = useState<BusinessTypeId | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [footerVisible, setFooterVisible] = useState(false);
   const closePreview = useCallback(() => setPreviewId(null), []);
 
   useEffect(() => {
     applyPublicSeoMetadata(NEXORA_HOME_SEO);
-  }, []);
-
-  useEffect(() => {
-    const footer = document.querySelector('.public-homepage footer');
-    if (!footer) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setFooterVisible(Boolean(entry?.isIntersecting)),
-      { threshold: 0.08 },
-    );
-    observer.observe(footer);
-    return () => observer.disconnect();
   }, []);
 
   const scrollToLibrary = useCallback(() => {
@@ -254,7 +242,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                   label="NEXORA Template Library link preview"
                   className="public-homepage__template-preview"
                   trigger={(
-                    <a href="#nexora-template-library" className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#302033] px-6 text-sm font-bold text-white shadow-lg shadow-[#302033]/15 transition hover:-translate-y-0.5 hover:bg-[#48304A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C4D67]">
+                    <a href="#nexora-template-library" className="nx-home-btn nx-home-btn--primary">
                       Explore 16 Templates <ArrowRight size={17} aria-hidden="true" />
                     </a>
                   )}
@@ -272,7 +260,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                     </a>
                   </div>
                 </HoverCard>
-                <a href={authenticated ? '/login' : PUBLIC_SIGNUP_PATH} className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl border border-[#A96A7E] bg-white px-6 text-sm font-bold text-[#39263A] shadow-sm transition hover:-translate-y-0.5 hover:bg-[#FFF9F8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C4D67]">
+                <a href={authenticated ? '/login' : PUBLIC_SIGNUP_PATH} className="nx-home-btn nx-home-btn--secondary">
                   {authenticated ? 'Open Workspace' : 'Get Started'} <Rocket size={16} aria-hidden="true" />
                 </a>
               </div>
@@ -281,7 +269,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 href={NEXORA_OFFICIAL_WHATSAPP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-4 inline-flex min-h-[40px] self-start items-center gap-2 rounded-lg px-1 text-sm font-semibold text-[#623D4D] transition hover:text-[#2A1E4A] hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C4D67] sm:mt-2"
+                className="nx-home-btn nx-home-btn--quiet mt-4 self-start sm:mt-2"
               >
                 <MessageCircle size={17} aria-hidden="true" />
                 Questions? Chat with NEXORA on WhatsApp
@@ -348,7 +336,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                   <p className="truncate text-sm font-extrabold text-[#251A24]">{nexoraDisplayName('hair_salon', heroTemplate.title)}</p>
                   <p className="mt-1 text-xs text-[#62515B]">Open the actual template preview before creating your website.</p>
                 </div>
-                <button type="button" onClick={() => previewTemplate('hair_salon')} className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#302033] px-4 text-xs font-bold text-white transition hover:bg-[#48304A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8C4D67]">
+                <button type="button" onClick={() => previewTemplate('hair_salon')} className="nx-home-btn nx-home-btn--primary shrink-0">
                   <Eye size={15} aria-hidden="true" /> Open interactive preview
                 </button>
               </div>
@@ -372,7 +360,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 <h2 id="salon-categories-title" className="mt-3 font-display text-3xl font-extrabold tracking-tight text-[#1B1630] sm:text-4xl">Popular salon categories</h2>
                 <p className="mt-3 text-sm leading-6 text-[#5B5470] sm:text-base">Choose your business type to see its matching NEXORA template. Every shortcut uses the same library filters below.</p>
               </div>
-              <a href="#nexora-template-library" onClick={() => setActiveCategory('all')} className="inline-flex min-h-[44px] shrink-0 items-center gap-2 self-start rounded-xl border border-[#D9CFBC] px-4 text-xs font-bold text-[#2A1E4A] hover:bg-[#FBF8F2] sm:self-auto">
+              <a href="#nexora-template-library" onClick={() => setActiveCategory('all')} className="nx-home-btn nx-home-btn--secondary shrink-0 self-start sm:self-auto">
                 View All Templates <ArrowRight size={15} aria-hidden="true" />
               </a>
             </div>
@@ -389,7 +377,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                     data-category-shortcut={category.categoryId}
                     aria-pressed={selected}
                     onClick={() => chooseCategory(category.categoryId)}
-                    className={`group flex min-w-0 flex-col items-start rounded-2xl border p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7A4E8F] ${selected ? 'border-[#7A4E8F] bg-[#FBF8F2] ring-2 ring-[#7A4E8F]/15' : 'border-[#E4DCCB] bg-[#FBF8F2]/65 hover:border-[#C9A66B]'}`}
+                    className={`nx-home-filter nx-home-filter--card group flex min-w-0 flex-col items-start text-left ${selected ? 'is-selected' : ''}`}
                   >
                     <span className="flex w-full items-start justify-between gap-2">
                       <CategoryIconTile icon={category.icon} color={category.color} tint={category.tint} size="md" />
@@ -409,6 +397,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
         <div className="bg-surface py-16 sm:py-20">
           <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
             <NexoraTemplateLibrary
+              appearance="public-homepage"
               templates={templates}
               activeCategory={activeCategory}
               onCategoryChange={setActiveCategory}
@@ -439,7 +428,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               ))}
             </ol>
             <div className="mt-9 text-center">
-              <a href={authenticated ? '/login' : PUBLIC_SIGNUP_PATH} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#F6F1E6] px-6 text-sm font-extrabold text-[#2A1E4A] shadow-lg transition hover:-translate-y-0.5 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A66B]">
+              <a href={authenticated ? '/login' : PUBLIC_SIGNUP_PATH} className="nx-home-btn nx-home-btn--secondary">
                 {authenticated ? 'Open Owner Workspace' : 'Start building your website'} <ArrowRight size={16} aria-hidden="true" />
               </a>
             </div>
@@ -468,7 +457,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-primary shadow-sm sm:inline-flex"><Star size={21} aria-hidden="true" /></span>
                 <div><p className="font-display text-lg font-extrabold text-[#1B1630]">Your next salon website starts here.</p><p className="mt-1 text-sm text-[#5B5470]">Explore every template freely, then customise when you are ready.</p></div>
               </div>
-              <a href="#nexora-template-library" className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-white shadow-lg shadow-primary/20 hover:bg-primary-container">Explore Templates <ArrowRight size={15} aria-hidden="true" /></a>
+              <a href="#nexora-template-library" className="nx-home-btn nx-home-btn--primary shrink-0">Explore Templates <ArrowRight size={15} aria-hidden="true" /></a>
             </div>
           </div>
         </section>
@@ -478,13 +467,13 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
             <p className="text-xs font-extrabold uppercase tracking-[.2em] text-[#8C4D67]">NEXORA SALONOS</p>
             <h2 id="ecosystem-heading" className="mt-3 max-w-3xl font-display text-3xl font-black text-[#1B1630] sm:text-4xl">Apne Business Ko Next Level Par Le Jaiye.</h2>
             <p className="mt-4 max-w-3xl leading-7 text-[#5B5470]">Nexora SalonOS helps Indian salons build their digital identity, manage customer relationships and organise their business through one connected platform.</p>
-            <div className="mt-7 flex flex-wrap gap-3"><a href="/salon-growth" className="rounded-xl bg-[#302033] px-5 py-3 text-sm font-bold text-white">Explore Salon Growth</a><a href="#nexora-template-library" className="rounded-xl border border-[#A96A7E] bg-white px-5 py-3 text-sm font-bold text-[#39263A]">Explore Salon Website Templates</a><a href={authenticated ? '/login' : PUBLIC_SIGNUP_PATH} className="rounded-xl border border-[#D9CFBC] px-5 py-3 text-sm font-bold text-[#39263A]">{authenticated ? 'Open Workspace' : 'Get Started'}</a></div>
+            <div className="mt-7 flex flex-wrap gap-3"><a href="/salon-growth" className="nx-home-btn nx-home-btn--primary">Explore Salon Growth</a><a href="#nexora-template-library" className="nx-home-btn nx-home-btn--secondary">Explore Salon Website Templates</a><a href={authenticated ? '/login' : PUBLIC_SIGNUP_PATH} className="nx-home-btn nx-home-btn--secondary">{authenticated ? 'Open Workspace' : 'Get Started'}</a></div>
             </div>
             <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[
               ['Digital salon branding', '/salon-onboarding'], ['Online booking & availability', '/salon-growth'], ['Customer management & recall', '/salon-growth'], ['Birthday and loyalty workflows', '/salon-growth'], ['Salon QR experience', '/salon-growth'], ['Customer discovery', '/salon-growth'], ['Salon business growth', '/salon-growth'], ['Growth Partner rewards', '/growth-partner-rewards'], ['NEXORA Partner Rewards & Jaipur Awards', '/partner-rewards'],
             ].map(([label, href]) => <a key={label} href={href} className="rounded-xl border border-[#E4DCCB] bg-white p-5 font-bold text-[#3F3550] shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">{label} <span aria-hidden="true">↗</span></a>)}</div>
-            <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm"><div className="flex flex-wrap items-center justify-between gap-4"><div><h3 className="text-xl font-extrabold text-[#1B1630]">Growth Partner Rewards</h3><p className="mt-1 text-sm text-[#5B5470]">Explore programme milestones and eligibility terms.</p></div><a href="/growth-partner-rewards" className="rounded-xl bg-[#F6F1E6] px-5 py-3 text-sm font-bold text-[#2A1E4A]">Explore Growth Partner Rewards →</a></div></div>
-            <div className="mt-5 grid grid-cols-1 min-w-0 gap-6 overflow-hidden rounded-3xl border border-[#E6D8E4] bg-[#24172D] p-5 text-white shadow-xl lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:p-8"><div className="rounded-2xl bg-[#24172D] p-2"><p className="text-xs font-black uppercase tracking-[.22em] text-[#F0C77E]">NEXORA TOP SALON JAIPUR AWARDS</p><h3 className="mt-3 max-w-2xl text-2xl font-black sm:text-3xl">Your Growth Deserves Recognition.</h3><p className="mt-3 max-w-2xl text-sm leading-6 text-[#F0E5EF]">Earn NEXORA-branded partner rewards, register for the fixed 90-day Jaipur salon competition and view verified competitor report cards.</p><a href="/partner-rewards" className="mt-5 inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#E9C17A] px-5 py-3 text-sm font-black text-[#24172D] shadow-lg hover:bg-[#F5D69B]">Explore Partner Rewards & Recognition <ArrowRight size={15} aria-hidden="true" /></a></div><img className="w-full rounded-2xl border border-white/20" style={{ width: '100%', maxWidth: '100%', height: 'auto' }} src="/nexora-jaipur-awards/top-salon-jaipur-awards.svg" alt="NEXORA Top Salon Jaipur Awards poster" width="1600" height="1000" loading="lazy" decoding="async" /></div>
+            <div className="mt-8 rounded-2xl bg-white p-6 shadow-sm"><div className="flex flex-wrap items-center justify-between gap-4"><div><h3 className="text-xl font-extrabold text-[#1B1630]">Growth Partner Rewards</h3><p className="mt-1 text-sm text-[#5B5470]">Explore programme milestones and eligibility terms.</p></div><a href="/growth-partner-rewards" className="nx-home-btn nx-home-btn--secondary">Explore Growth Partner Rewards →</a></div></div>
+            <div className="mt-5 grid grid-cols-1 min-w-0 gap-6 overflow-hidden rounded-3xl border border-[#E6D8E4] bg-[#24172D] p-5 text-white shadow-xl lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:p-8"><div className="rounded-2xl bg-[#24172D] p-2"><p className="text-xs font-black uppercase tracking-[.22em] text-[#F0C77E]">NEXORA TOP SALON JAIPUR AWARDS</p><h3 className="mt-3 max-w-2xl text-2xl font-black sm:text-3xl">Your Growth Deserves Recognition.</h3><p className="mt-3 max-w-2xl text-sm leading-6 text-[#F0E5EF]">Earn NEXORA-branded partner rewards, register for the fixed 90-day Jaipur salon competition and view verified competitor report cards.</p><a href="/partner-rewards" className="nx-home-btn nx-home-btn--secondary mt-5">Explore Partner Rewards & Recognition <ArrowRight size={15} aria-hidden="true" /></a></div><img className="w-full rounded-2xl border border-white/20" style={{ width: '100%', maxWidth: '100%', height: 'auto' }} src="/nexora-jaipur-awards/top-salon-jaipur-awards.svg" alt="NEXORA Top Salon Jaipur Awards poster" width="1600" height="1000" loading="lazy" decoding="async" /></div>
           </div>
         </section>
       </main>
@@ -519,8 +508,8 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-white">Your NEXORA account</p>
               <p className="mt-4 text-sm leading-6 text-[#C8C0D3]">Already have a salon workspace? {authenticated ? 'Open it to continue where you left off.' : 'Sign in to continue where you left off.'}</p>
               <div className="mt-5 flex flex-wrap gap-2.5">
-                <a href="/login" className="inline-flex min-h-[44px] items-center rounded-xl border border-white/25 px-4 text-xs font-bold text-white hover:bg-white/10">{authenticated ? 'Owner Workspace' : 'Sign In'}</a>
-                <a href={authenticated ? '/login' : PUBLIC_SIGNUP_PATH} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#F6F1E6] px-4 text-xs font-bold text-[#2A1E4A] hover:bg-white">{authenticated ? 'Open Workspace' : 'Get Started'} <ArrowRight size={13} aria-hidden="true" /></a>
+                <a href="/login" className="nx-home-btn nx-home-btn--secondary">{authenticated ? 'Owner Workspace' : 'Sign In'}</a>
+                <a href={authenticated ? '/login' : PUBLIC_SIGNUP_PATH} className="nx-home-btn nx-home-btn--primary">{authenticated ? 'Open Workspace' : 'Get Started'} <ArrowRight size={13} aria-hidden="true" /></a>
               </div>
             </nav>
           </div>
@@ -534,7 +523,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
             href={NEXORA_KNOWLEDGE_BASE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[46px] shrink-0 items-center justify-center rounded-xl border border-white/25 px-5 text-sm font-bold text-white transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E9C98E]"
+            className="nx-home-btn nx-home-btn--secondary shrink-0"
           >
             Help Centre
           </a>
@@ -543,7 +532,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
             href={NEXORA_OFFICIAL_WHATSAPP_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 self-start rounded-xl bg-[#25D366] px-5 text-sm font-extrabold text-[#103B20] shadow-sm transition hover:bg-[#58E68A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E9C98E] sm:self-auto"
+            className="nx-home-btn nx-home-btn--secondary shrink-0 self-start sm:self-auto"
           >
             <MessageCircle size={18} aria-hidden="true" />
             WhatsApp Support
@@ -556,21 +545,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           </div>
         </div>
       </footer>
-
-      {!menuOpen && !previewId && !footerVisible && (
-        <a
-          data-nexora-whatsapp-cta="floating"
-          className="nexora-whatsapp-fab"
-          href={NEXORA_OFFICIAL_WHATSAPP_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Chat with NEXORA on WhatsApp"
-          title="Chat with NEXORA on WhatsApp"
-        >
-          <MessageCircle size={25} strokeWidth={2.2} aria-hidden="true" />
-          <span className="sr-only">Chat with NEXORA on WhatsApp</span>
-        </a>
-      )}
 
       {previewId && (
         <Suspense fallback={<div role="status" aria-live="polite" className="sr-only">Loading interactive template preview…</div>}>

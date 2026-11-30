@@ -96,20 +96,30 @@ let renderedPricing: string;
 let renderedPrivacy: string;
 const renderedEcosystem: Record<string, string> = {};
 try {
+  // The browser hydrates AppRouter, which appends the shared support disclosure
+  // to every public marketing page. Emit that exact component in each prerendered
+  // document as well, otherwise React sees a server/client tree mismatch.
+  const supportWidget = await vite.ssrLoadModule('/src/components/NexoraTawkWidget.tsx');
+  const withPublicSupport = (content: React.ReactNode) => React.createElement(
+    React.Fragment,
+    null,
+    content,
+    React.createElement(supportWidget.NexoraTawkWidget),
+  );
   const homepage = await vite.ssrLoadModule('/src/components/PublicHomepage.tsx');
-  renderedHomepage = renderToString(React.createElement(homepage.PublicHomepage));
+  renderedHomepage = renderToString(withPublicSupport(React.createElement(homepage.PublicHomepage)));
   const landing = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraSalonLandingPage.tsx');
-  renderedLanding = renderToString(React.createElement(landing.NexoraSalonLandingPage));
+  renderedLanding = renderToString(withPublicSupport(React.createElement(landing.NexoraSalonLandingPage)));
   const pricing = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraPricingLandingPage.tsx');
-  renderedPricing = renderToString(React.createElement(pricing.NexoraPricingLandingPage));
+  renderedPricing = renderToString(withPublicSupport(React.createElement(pricing.NexoraPricingLandingPage)));
   const privacy = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraPrivacyNoticePage.tsx');
-  renderedPrivacy = renderToString(React.createElement(privacy.NexoraPrivacyNoticePage));
+  renderedPrivacy = renderToString(withPublicSupport(React.createElement(privacy.NexoraPrivacyNoticePage)));
   const ecosystem = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraEcosystemPage.tsx');
   const partnerRewards = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraPartnerRewardsPage.tsx');
   for (const path of NEXORA_ECOSYSTEM_ROUTES) {
     renderedEcosystem[path] = path === '/partner-rewards'
-      ? renderToString(React.createElement(partnerRewards.NexoraPartnerRewardsPage))
-      : renderToString(React.createElement(ecosystem.NexoraEcosystemPage, { path }));
+      ? renderToString(withPublicSupport(React.createElement(partnerRewards.NexoraPartnerRewardsPage)))
+      : renderToString(withPublicSupport(React.createElement(ecosystem.NexoraEcosystemPage, { path })));
   }
 } finally {
   await vite.close();

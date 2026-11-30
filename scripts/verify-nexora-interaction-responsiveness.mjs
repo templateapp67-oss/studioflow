@@ -264,7 +264,20 @@ await page.route('**/*', async (route) => {
 
 const webpResponses = new Map();
 
-page.on('pageerror', (error) => pageErrors.push(error.message));
+page.on('pageerror', (error) => pageErrors.push(String(error.message || error)));
+function safePageError(message) {
+  return String(message)
+    .replace(/https?:\/\/[^\s)]+/gi, (value) => {
+      try {
+        const url = new URL(value);
+        return url.origin + url.pathname;
+      } catch {
+        return '[URL]';
+      }
+    })
+    .replace(/(authorization|token|secret|api[_-]?key)\s*[:=]\s*[^,\s]+/gi, '$1=[REDACTED]')
+    .slice(0, 400);
+}
 page.on('requestfailed', (request) => {
   const failure = request.failure()?.errorText || 'request failed';
   try {
@@ -609,6 +622,7 @@ try {
     readOnlyPostRequestTypes: readOnlyPostRequests.map((entry) => entry.replace(/^POST [^ ]+/, 'POST <Supabase endpoint>')),
     failedRequests: failedRequests.length,
     pageErrors: pageErrors.length,
+    pageErrorDetails: pageErrors.map(safePageError),
   };
   // Emit safe diagnostics before assertions so a failed CI run still shows
   // the exact failed host/path and blocked mutation endpoints without tokens.

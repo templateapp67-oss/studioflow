@@ -77,12 +77,17 @@ function hasPersistedOwnerSession(): boolean {
 }
 
 /**
- * Keep the public homepage independent from auth/bootstrap for signed-in and
- * signed-out visitors. Query/path-based salon sites and every auth, invite,
- * customer, and owner entry continue through the existing application unchanged.
+ * Public marketing routes share one NEXORA support disclosure. Its Live Chat
+ * action lazy-loads Tawk only on request; the third-party launcher stays hidden.
+ * Storefront, auth, invite, customer and owner routes remain unchanged.
  */
 function withNexoraPublicSupport(content: React.ReactNode) {
-  return <>{content}<NexoraTawkWidget /></>;
+  return (
+    <>
+      {content}
+      <NexoraTawkWidget />
+    </>
+  );
 }
 
 function withApplicationLoading(content: React.ReactNode) {
