@@ -60,7 +60,19 @@ function buildMail(
   let text = `${subject}. If you did not request this action, contact NEXORA support.`;
 
   if (["signup", "magiclink", "reauthentication", "email"].includes(action)) {
-    if (!/^\d{6}$/.test(token)) throw new AuthEmailPayloadError("expected_six_digit_code");
+    if (!/^\d{6}$/.test(token)) {
+      // Only log shape metadata after signature verification. Never log a
+      // token, hash, recipient, raw body or arbitrary action string.
+      const rawCode = options.token ?? emailData?.token;
+      safeLogger.error("Auth email hook: invalid verification code shape", {
+        action,
+        codeKind: rawCode == null ? "missing" : typeof rawCode,
+        codeLength: typeof rawCode === "string" ? Math.min(rawCode.length, 128) : null,
+        digitsOnly: typeof rawCode === "string" && /^[0-9]+$/.test(rawCode),
+        hasVerificationHash: typeof tokenHash === "string" && tokenHash.length > 0,
+      });
+      throw new AuthEmailPayloadError("expected_six_digit_code");
+    }
     title = action === "signup" ? "Verify your email address"
       : action === "magiclink" ? "Your NEXORA sign-in code"
       : action === "reauthentication" ? "Confirm this sensitive action"

@@ -108,6 +108,30 @@ for (const action of ['recovery', 'invite']) {
   assert.equal(link.searchParams.get('redirect_to'), destination);
 }
 
+// Invalid signed codes must never reach the provider or leak credentials.
+for (const [bad, kind, length, digits] of [
+  [undefined, 'missing', null, false],
+  ['', 'string', 0, false],
+  ['12345678', 'string', 8, true],
+  ['12a456', 'string', 6, false],
+  [12345, 'number', null, false],
+]) {
+  const before = requests.length;
+  const failure = await post('bad-code-' + before + '-' + String(length), {
+    ...signup, token: bad, token_hash: 'fixture-secret-hash',
+  }, owner);
+  assert.equal((await failure.json()).error.http_code, 503);
+  assert.equal(requests.length, before);
+  assert.equal(JSON.stringify(errors.shift()), JSON.stringify([
+    'Auth email hook: invalid verification code shape',
+    { action: 'signup', codeKind: kind, codeLength: length, digitsOnly: digits, hasVerificationHash: true },
+  ]));
+  assert.equal(JSON.stringify(errors.shift()), JSON.stringify([
+    'Auth email hook: signed email payload could not be processed', { reason: 'expected_six_digit_code' },
+  ]));
+  assert.equal(errors.length, 0);
+}
+
 providerStatus = 429;
 const failure = await post('signup-failure', signup, owner);
 assert.equal(failure.status, 200, 'Supabase Auth reads the error envelope on HTTP 200');
