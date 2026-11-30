@@ -1,8 +1,10 @@
 # Nexora transactional email rollout
 
-The Resend integration and Supabase Auth Send Email Hook are checked into the StudioFlow repository. Verify the sender domain and target project settings before enabling the hook. Repo wiring alone does not confirm hosted email delivery.
+The Resend integration and Supabase Auth Send Email Hook are checked into the StudioFlow repository. The instructions below record the original rollout sequence; re-check the live project before changing any setting or repeating a setup step.
 
-For Phase 06, the hook sends account email through Resend. The signup form submits and resends its code through Supabase Auth. Test first on the isolated staging project with its own verified sender and secrets. Mobile SMS verification uses a separately configured SMS provider.
+**Live recheck — 30 November 2026:** Resend reports mail.nexorasalon.online as **verified** with sending enabled; Supabase reports studioflow-auth-email-hook **ACTIVE v17**; its auth logs show 21 run_hook events in the inspected rolling 24-hour window; and Resend lists four delivered NEXORA verification emails. Eight earlier Resend sends returned 403 because the domain was then unverified. Later requests returned 200 after verification. The four delivered events confirm provider-side delivery for those messages, not successful OTP entry or per-template browser testing. No live Auth configuration, SQL, Edge Function or production data was changed in this review.
+
+The signup form submits and resends its code through Supabase Auth; Supabase's Send Email Hook sends the message through Resend. All 16 templates share this central auth path. Mobile SMS verification uses a separately configured SMS provider.
 
 ## target Supabase project
 
@@ -18,7 +20,7 @@ A dedicated Resend sending subdomain has been created:
 
 - Domain: `mail.nexorasalon.online`
 - Resend region: `ap-northeast-1`
-- Current status: `not_started` (DNS records are not verified yet)
+- Current status (rechecked 30 Nov 2026): **verified**; Resend reports sending enabled.
 - Sending enabled; receiving disabled; open/click tracking disabled.
 
 Add these records at the DNS provider managing `nexorasalon.online`. Use DNS-only records (no Cloudflare proxy/CDN).
