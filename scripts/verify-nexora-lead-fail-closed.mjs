@@ -158,4 +158,106 @@ for (const file of [
 assert.ok(!history.release_pending_migrations.some((record) => record.file.startsWith('20261011080053')),
   'the applied bootstrap migration is not re-listed as pending');
 
-console.log('PASS: no public salt fallback anywhere in source, the Edge module fails fast without a bucket salt, Turnstile is fail-closed (403, unconfigured secret included), and both personal-account bootstrap revokes are scoped to the recorded grants.');
+/* --- 4. The client actually carries a Turnstile token to both routes ------ */
+// The Edge Function is fail-closed (section 2), so a client that never sends a
+// token turns every enquiry into a 403. These assertions keep the widget wired
+// to the payload without weakening the Edge-side rejection: the widget may
+// render nothing at all when the site key is unset, and the Edge Function must
+// keep rejecting in that case.
+const LANDING_DATA_PATH = 'src/lib/nexoraLandingData.ts';
+const WIDGET_PATH = 'src/components/TurnstileWidget.tsx';
+const DEMO_PATH = 'src/components/nexora-pricing/DemoProvider.tsx';
+const VALIDATION_PATH = 'server/httpValidation.ts';
+const landingSource = readFileSync(LANDING_DATA_PATH, 'utf8');
+const widgetSource = readFileSync(WIDGET_PATH, 'utf8');
+const demoSource = readFileSync(DEMO_PATH, 'utf8');
+const validationSource = readFileSync(VALIDATION_PATH, 'utf8');
+
+// 4a. The widget only renders with a configured site key, and reports tokens.
+assert.match(widgetSource, /VITE_TURNSTILE_SITE_KEY/, 'the widget reads the Vercel build-time site key');
+assert.match(widgetSource, /turnstileConfigured/, 'the widget exposes a configured flag so callers can gate submission');
+assert.match(widgetSource, /if \(!turnstileConfigured\) return null/, 'the widget renders nothing without a site key');
+assert.match(widgetSource, /callback: \(token: string\) => callback\.current\(token\)/, 'the widget reports the solved token to the caller');
+assert.match(widgetSource, /challenges\.cloudflare\.com\/turnstile/, 'the widget loads the Cloudflare Turnstile script');
+
+// 4b. The dialog mounts the widget and refuses to submit an unsolved form.
+assert.match(demoSource, /<TurnstileWidget onToken=/, 'the demo dialog mounts the Turnstile widget');
+assert.match(demoSource, /import \{ TurnstileWidget, turnstileConfigured \}/, 'the dialog imports the widget and its configured flag');
+assert.match(demoSource, /turnstileConfigured && !turnstileTokenRef\.current[\s\S]{0,120}Please complete the human verification/,
+  'an unsolved widget blocks submission with actionable text instead of posting an empty token');
+// The token is single-use: it is read once, cleared, and the widget is reset.
+assert.match(demoSource, /const turnstileToken = turnstileTokenRef\.current;[\s\S]{0,80}turnstileTokenRef\.current = ''/,
+  'the token is consumed once and never replayed by a later retry');
+assert.match(demoSource, /dispatchEvent\(new Event\('nexora-turnstile-reset'\)\)/, 'a submit resets the widget so the next attempt gets a fresh token');
+
+// 4c. Both submission paths carry the token to the service. The Edge payload
+//     uses the documented snake_case field; the same-origin route accepts
+//     camelCase and normalises it server-side (asserted in 4d).
+assert.equal((demoSource.match(/turnstile_token: turnstileToken \|\| undefined/g) ?? []).length, 1,
+  'the Edge submission carries turnstile_token');
+assert.equal((demoSource.match(/turnstileToken: turnstileToken \|\| undefined/g) ?? []).length, 1,
+  'the same-origin fallback carries the token too');
+assert.match(landingSource, /turnstile_token\?: string/, 'the landing payload types the token');
+assert.match(landingSource, /supabase\.functions\.invoke\('submit-landing-lead', \{ body: input \}\)/,
+  'the landing client posts the whole payload, token included, to the Edge Function');
+
+// 4d. The same-origin fallback accepts both spellings and forwards the token.
+assert.match(validationSource, /turnstileToken: s\(2048\)/, 'the server route validator accepts camelCase turnstileToken');
+assert.match(validationSource, /turnstile_token: s\(2048\)/, 'the server route validator accepts snake_case turnstile_token');
+assert.match(serverSource, /body\.turnstileToken \?\? body\.turnstile_token/, 'the server route forwards either spelling of the token');
+assert.match(serverSource, /turnstile_token: turnstileToken \|\| null/, 'the server route sends the token on to the Edge Function');
+
+// 4e. Wiring must not loosen the Edge gate: it reads only the snake_case body
+//     field, and a missing token still fails closed with 403.
+assert.match(edgeSource, /asString\(body\.turnstile_token, 2048\)/, 'the Edge Function reads only body.turnstile_token');
+assert.ok(!/body\.turnstileToken/.test(edgeSource), 'the Edge Function must not accept camelCase input it never documented');
+assert.match(edgeSource, /if \(!\(await verifyTurnstile\(turnstileToken, clientKey\(request\)\)\)\)[\s\S]{0,200}json\(VERIFICATION_FAILED, 403, origin\)/,
+  'a missing or unverifiable token is still rejected with 403');
+
+/* --- 5. A rejection is actionable, single-shot, and never a silent success - */
+// The 403 body carries no reason (by design), so the client owns the wording.
+// The message must be a plain instruction, not a crash, and a 403 must not be
+// retried through the fallback route the way a 5xx is.
+const retryMessage = (/export const LEAD_VERIFICATION_RETRY_MESSAGE = '([^']+)'/.exec(landingSource) ?? [])[1];
+assert.ok(retryMessage, 'LEAD_VERIFICATION_RETRY_MESSAGE is exported from the landing client');
+assert.ok(retryMessage.length > 20, 'the retry message is a real sentence, not a placeholder');
+assert.match(retryMessage, /verification/i, 'the retry message names the verification step');
+assert.ok(!/[<>{}]|undefined|null/.test(retryMessage), 'the retry message contains no markup or leaked identifiers');
+assert.ok(!/error|exception|failed to|stack/i.test(retryMessage), 'the retry message reads as guidance, not a crash report');
+
+// Distinct statuses keep distinct wording; the 403 one must be the actionable
+// instruction, never the generic failure or the rate-limit text.
+assert.match(landingSource, /status === 403\s*\?\s*LEAD_VERIFICATION_RETRY_MESSAGE/, 'a 403 maps to the dedicated retry message');
+assert.match(landingSource, /status === 429\s*\? 'Too many demo requests/, 'a 429 keeps its own rate-limit message');
+assert.ok(!/status === 403\s*\?\s*'We could not send your request/.test(landingSource), 'a 403 must not fall back to the generic failure text');
+assert.match(landingSource, /Number\.isInteger\(status\) \? status : 0/, 'the rejection keeps its HTTP status so 4xx handling stays exact');
+
+// The pure submission contract is bundled with esbuild (no browser, no network)
+// so these assertions run against the real compiled module.
+const submissionBundle = (await build({
+  entryPoints: ['src/lib/nexoraLeadSubmission.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  write: false,
+})).outputFiles[0].text;
+const { LeadSubmissionError, shouldFallbackLead } = await import(
+  new URL(`data:text/javascript;base64,${Buffer.from(submissionBundle).toString('base64')}`)
+);
+// Every 4xx — 403 included — is definitive and must never be re-posted.
+for (const status of [400, 403, 404, 422, 429]) {
+  assert.equal(shouldFallbackLead(new LeadSubmissionError('rejected', status)), false,
+    `a ${status} rejection must not be retried through the fallback route`);
+}
+for (const status of [0, 500, 503]) {
+  assert.equal(shouldFallbackLead(new LeadSubmissionError('outage', status)), true,
+    `a ${status} outage may be retried through the fallback route`);
+}
+assert.equal(shouldFallbackLead(new Error('network')), true, 'an unknown failure may still use the fallback route');
+// A 403 keeps the visitor's input visible: it is surfaced as a status message,
+// and the provider returns before the fallback can report a false success.
+assert.match(demoSource, /if \(!shouldFallbackLead\(primaryError\)\) \{[\s\S]{0,260}setMessage\(primaryError instanceof Error \? primaryError\.message/,
+  'a definitive rejection is shown to the visitor instead of being retried');
+assert.ok(!/catch[\s\S]{0,80}setSubmitted\(true\)/.test(demoSource), 'an error path must never report success');
+
+console.log('PASS: no public salt fallback anywhere in source, the Edge module fails fast without a bucket salt, Turnstile is fail-closed (403, unconfigured secret included), both personal-account bootstrap revokes are scoped to the recorded grants, the dialog carries a single-use token on both submission routes, and a 403 is explained once rather than retried.');

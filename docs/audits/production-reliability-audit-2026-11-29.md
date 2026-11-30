@@ -64,7 +64,8 @@ No Production database migration was applied. No Edge Function was deployed. No 
 - `scripts/verify-payment-reliability.mjs`:
   - Adds offline PostgreSQL contract tests for failed attempts, duplicate delivery, pending/partial/full refunds, refund amount overrun, stale worker recovery and RLS grants. This test file has **not been executed in a fresh current-head CI run**.
 
-**Release boundary:** migration `20261128195000` is listed in `docs/integrations/release-pending-migrations.json` as `pending_owner_review`. It has not been applied to Production.
+**Release boundary (superseded 2026-11-29):** at the time of this audit `20261128195000` was listed in `docs/integrations/release-pending-migrations.json` as `pending_owner_review` and had not been applied. It is now **applied and recorded in production history**
+(`docs/integrations/restored-supabase-history.json` → `post_export_applied_versions`), and that ledger's `migrations` list is empty. Current live status — 228 applied, newest `20261129120003` — lives in `docs/runbooks/production-verification-runbook-2026-11-29.md`.
 
 ### 3. Double-booking and slot collisions
 

@@ -6,8 +6,34 @@ already verified read-only against project `zilwgiuiygqqardzutxi`.
 
 Read the **Findings** section first: two items in the previous audit
 (`docs/audits/production-reliability-security-audit-2026-11-29-*.md`, PR #207)
-are already resolved, and one **live production regression** was found and is
-repaired by migration `20261129120003`.
+are already resolved, one **live production regression** was found and repaired
+by migration `20261129120003`, and **all three release-pending migrations have
+since been applied to production** (see *Post-apply state* below). Only the
+Turnstile site key remains a live blocker.
+
+---
+
+## Post-apply state (re-verified 29 Nov 2026, read-only Supabase connector)
+
+`apply_and_deploy` has run. Production now holds **228** applied migrations
+(`supabase_migrations.schema_migrations`), the newest is
+**`20261129120003`**, and the protected `deploy` job's gate
+`pending_migrations == 0` is satisfied. Re-check with:
+
+```sql
+select count(*) as applied from supabase_migrations.schema_migrations;
+select max(version) as newest from supabase_migrations.schema_migrations;
+```
+
+| Was | Now |
+| --- | --- |
+| F4: `authenticated` had no USAGE on `studioflow_private` | **Repaired by `20261129120003`.** `has_schema_privilege('authenticated','studioflow_private','USAGE') = true`, `anon` still `false`. |
+| F5: `20261129120001` / `20261129120002` unapplied | **Both applied**, recorded in history. |
+| F6: `studioflow_claim_webhook_event` had the pre-retry body | **`v_future_max` + the 5-minute bound are live** (`20261129120001`). |
+| F7: no client-side Turnstile widget on `main` | **Widget shipped** (`TurnstileWidget.tsx`, mounted in `DemoProvider.tsx`, `turnstile_token` sent on both routes). Blocked only on the Vercel build variable. |
+
+Nothing in this section required a schema change at read time; it is a record of
+what the applied migrations did. Do **not** re-run them.
 
 ---
 
@@ -18,24 +44,31 @@ repaired by migration `20261129120003`.
 | F1 | `supabase_migrations.schema_migrations` vs `supabase/migrations` | **Mismatch fixed in this branch.** Production held 225 rows; the repo held 224 sources. `20261129055123_studioflow_payment_worker_schedule` had no local source at all (applied via connector) and `20261129120000_studioflow_payment_worker_schedule` only existed on the unmerged `arena/27785be6-studioflow` branch (PR #207). Both are now restored, byte-verified against the SQL production recorded (md5 `b73b3ee62f8f08d3d07fcc4090d76c9b` and `e0f3096370575ce8ef2d574f7296e376`), and recorded in the reviewed ledger. The protected `migrate` job now gets past *Verify local and remote Supabase migration history*. |
 | F2 | `studioflow-payments` Edge Function version | **Already deployed.** Live version is **108**, updated 2026-11-29 (`workerTick`/`paymentHealth` code path). The audit's "still v97 — deploy required" note is stale. |
 | F3 | Payment worker cron | **Live and correct.** `cron.job` has exactly one `studioflow-payment-worker` (`* * * * *`, active), Vault secret `studioflow_payment_refund_worker` exists (created 05:51:23 UTC), one `studioflow_private.payment_worker` row, `studioflow_payments_verify_worker('invalid') = false`, `studioflow_payment_health()` = `{agedCreatedOrders: 15, agedRefundRequired: 0, agedRefunding: 0}`. |
-| F4 | 🔴 **Live regression: browser booking is broken** | The applied worker schedule ran `revoke all on schema studioflow_private from public, anon, authenticated`. Live ACL is now `{postgres=UC/postgres, service_role=U/postgres}` — `authenticated` has **no USAGE**. 13 public wrappers are `SECURITY INVOKER` and route into that schema (`studioflow_book`, `studioflow_branch_book`, `studioflow_coupon_book`, `studioflow_branch_coupon_book`, `studioflow_coupon_quote`, `studioflow_available_slots`, `studioflow_branch_available_slots`, `studioflow_branch_android_slots`, `studioflow_ensure_account`, `studioflow_save_workspace`, `studioflow_publish`, `studioflow_update_booking`, `studioflow_validate_ref`), so every signed-in customer booking and owner workspace call fails with `42501 permission denied for schema studioflow_private`. **Repair:** `20261129120003_restore_studioflow_private_authenticated_usage.sql` (release-pending; grants schema USAGE only, plus a guard that fails if a private relation is ever exposed). |
-| F5 | `20261129071352` / `20261129094002` ordering | Both were authored as release-pending but production later recorded `055123`/`120000`, so they sorted *before* applied versions and would block the protected push. Retimestamped **without SQL changes** to `20261129120001` / `20261129120002`; originals archived in `supabase/reconciled-migrations/` with checksums in `retimestamped_applied_migrations`. Both remain unapplied and owner-review pending. |
-| F6 | `20261129071352` (Razorpay retry) applied? | **No.** Live `public.studioflow_claim_webhook_event` still has the previous body; the retry-age separation is not live. |
-| F7 | 🔴 **Live regression: landing leads are rejected** | `TURNSTILE_SECRET_KEY` is set in Edge secrets (2026-11-29 05:04 UTC) and the deployed `submit-landing-lead` fails closed: a missing or unverifiable `turnstile_token` returns `403` and stores nothing (`supabase/functions/submit-landing-lead/index.ts`). But `main` has **no client-side Turnstile widget and never sends `turnstile_token`** — `src/lib/nexoraLandingData.ts` posts the lead without it. So every landing-page enquiry currently gets `403`. The widget (`TurnstileWidget.tsx`, `DemoProvider.tsx`, `turnstile_token` in the payload) exists **only on the unmerged `arena/27785be6-studioflow` branch (PR #207)**, which is now `CONFLICTING`. `VITE_TURNSTILE_SITE_KEY` is also set as an **Edge secret**, where it does nothing. |
-| F8 | PR #207 status | **Open, `CONFLICTING`, 20 checks with no failures recorded.** It is the only place that carries the Turnstile widget, `src/lib/reportError.ts`, `server/clientError.ts` and `api/client-error.ts`, plus `20261129120000` (already applied in production and restored here). It must be rebased and reviewed, or ported in pieces; its audit docs describe `studioflow-payments` as v97 and the worker as undeployed, both now stale (F2/F3). |
+| F4 | ✅ **Live regression, now repaired** | The applied worker schedule ran `revoke all on schema studioflow_private from public, anon, authenticated`. Live ACL was `{postgres=UC/postgres, service_role=U/postgres}` — `authenticated` had **no USAGE**, so 13 `SECURITY INVOKER` public wrappers (`studioflow_book`, `studioflow_branch_book`, `studioflow_coupon_book`, `studioflow_branch_coupon_book`, `studioflow_coupon_quote`, `studioflow_available_slots`, `studioflow_branch_available_slots`, `studioflow_branch_android_slots`, `studioflow_ensure_account`, `studioflow_save_workspace`, `studioflow_publish`, `studioflow_update_booking`, `studioflow_validate_ref`) failed with `42501 permission denied for schema studioflow_private` for every signed-in customer booking and owner workspace call. **`20261129120003_restore_studioflow_private_authenticated_usage.sql` is now applied** (grants schema USAGE only, plus a guard that fails if a private relation is ever exposed). Verified: `authenticated` USAGE `true`, `anon` `false`. |
+| F5 | ✅ **`20261129071352` / `20261129094002` ordering, resolved and applied** | Both were authored as release-pending but production later recorded `055123`/`120000`, so they sorted *before* applied versions and would block the protected push. Retimestamped **without SQL changes** to `20261129120001` / `20261129120002`; originals archived in `supabase/reconciled-migrations/` with checksums in `retimestamped_applied_migrations`. **Both are now applied** and present in `schema_migrations`. |
+| F6 | ✅ **`20261129071352` (Razorpay retry) applied** | **Yes, as `20261129120001`.** Live `public.studioflow_claim_webhook_event` now carries `v_future_max` and the **5-minute** retry bound; the retry-age separation is live. |
+| F7 | ⚠️ **Widget shipped; one deployment variable outstanding** | `TURNSTILE_SECRET_KEY` is set in Edge secrets (2026-11-29 05:04 UTC) and the deployed `submit-landing-lead` fails closed: a missing or unverifiable `turnstile_token` returns `403` and stores nothing (`supabase/functions/submit-landing-lead/index.ts`). The client side now exists on `main`: `TurnstileWidget.tsx` renders the widget when `VITE_TURNSTILE_SITE_KEY` is present, `DemoProvider.tsx` mounts it, blocks submit until it is solved, and sends a single-use `turnstile_token` on **both** the Edge call and the same-origin fallback. `src/lib/nexoraLandingData.ts` maps a `403` to `LEAD_VERIFICATION_RETRY_MESSAGE` ("Please complete the human verification, then send your request again.") and `shouldFallbackLead` refuses **all 4xx**, so a rejected verification is never silently re-posted. **What is left is deployment config, not code:** `VITE_TURNSTILE_SITE_KEY` must be a **Vercel build env** variable (an Edge secret with that name does nothing for Vite) followed by a redeploy. Until then the widget renders nothing and every enquiry still gets `403` — correctly, because the Edge gate never loosens. |
+| F8 | ✅ PR #207 status, resolved | **Merged into `main`.** It carried the Turnstile widget, `src/lib/reportError.ts`, `server/clientError.ts` and `api/client-error.ts`, plus `20261129120000` (already applied in production and restored here). The earlier `CONFLICTING` state and its stale audit notes about `studioflow-payments` v97 / an undeployed worker no longer apply (see F2/F3). The only follow-up is the Vercel build variable in F7. |
 
 ---
 
-## 0. Unblock production first (release order)
+## 0. Release order — already completed
 
-1. Merge the PR that carries this runbook and `20261129120003`.
-2. Run the protected **Production** workflow on `main` with `release_mode=apply_and_deploy`
-   (Actions → Production → Run workflow). It applies, in this order, the three
-   release-pending migrations, then deploys the reviewed Edge Functions, then Vercel:
-   - `20261129120001_studioflow_razorpay_webhook_retry.sql`
-   - `20261129120002_studioflow_commercial_foundation.sql`
-   - `20261129120003_restore_studioflow_private_authenticated_usage.sql` ← **restores booking**
-3. Verify the repair immediately (read-only, SQL editor):
+**Done.** The protected **Production** workflow ran with
+`release_mode=apply_and_deploy` on `main` and applied, in this order, the three
+release-pending migrations, then deployed the reviewed Edge Functions and
+Vercel:
+
+- `20261129120001_studioflow_razorpay_webhook_retry.sql`
+- `20261129120002_studioflow_commercial_foundation.sql`
+- `20261129120003_restore_studioflow_private_authenticated_usage.sql` ← **restored booking**
+
+Production now reports 228 applied migrations and newest version
+`20261129120003`. Keep steps 3–4 below as the **post-deploy acceptance check** —
+run them to confirm the release landed, not to perform it. Do not re-run the
+migrations.
+
+3. Verify the repair (read-only, SQL editor):
 
 ```sql
 select has_schema_privilege('authenticated', 'studioflow_private', 'USAGE') as booking_can_reach_private,
@@ -99,12 +132,14 @@ verification — re-read the Vault secret and compare its SHA-256.
 
 ## 2. Turnstile: missing-token `403` and a real lead
 
-> **Prerequisite (F7):** `main` ships no Turnstile widget, so a real lead cannot
-> succeed until the widget from PR #207 lands. Until then, step 3 below is an
-> expected `403` rather than a bug, and step 4 cannot pass. Land the widget
-> first, then run this section end-to-end. Do **not** try to work around it by
-> unsetting `TURNSTILE_SECRET_KEY`: the function fails closed, so that still
-> returns `403`. Ship the widget.
+> **Prerequisite (F7):** the widget code shipped, but `main`'s build only renders
+> it when `VITE_TURNSTILE_SITE_KEY` is present in the **Vercel build
+> environment**. Set it and redeploy *before* running step 4; until then the
+> widget renders nothing and step 3 is an expected `403` rather than a bug while
+> step 4 cannot pass. Do **not** try to work around it by unsetting
+> `TURNSTILE_SECRET_KEY`: the function fails closed, so that still returns `403`.
+> Do not widen the Edge gate either — the fix is the build variable plus a
+> redeploy.
 
 `TURNSTILE_SECRET_KEY` is verified live in Edge secrets; `VITE_TURNSTILE_SITE_KEY`
 must be a **Vercel build env** var (an Edge secret with that name does nothing).
@@ -234,14 +269,13 @@ worker, so the rule only needs to match the event name.
 - **Never run the archived copies** under `supabase/reconciled-migrations/`;
   they exist only for checksum review.
 - `20261129120001` (Razorpay retry) and `20261129120002` (commercial
-  foundation) are still **unapplied**. `apply_and_deploy` applies them in that
-  order ahead of `20261129120003`. Review them before releasing; if you only
-  need the booking repair, apply `20261129120003` alone and keep the other two
-  pending.
+  foundation) are **applied** — `apply_and_deploy` released them in version
+  order ahead of `20261129120003`. They are now part of production history; the
+  archived originals under `supabase/reconciled-migrations/` stay read-only.
 - `studioflow-payment-health` alerting reads `agedCreatedOrders >= 5`,
   `agedRefundRequired > 0` in >15 min, `agedRefunding > 0` in >15 min. There
   are currently 15 aged `created` orders, so the next tick will emit
   `studioflow_payment_health_alert` — expected, not a new incident.
 - The `deploy` job stays skipped (grey) until `migrate` succeeds **and**
-  reports `pending_migrations == 0`; with three pending migrations it will
-  stay skipped after this merge until `apply_and_deploy` runs.
+  reports `pending_migrations == 0`. That gate is now **satisfied** (228
+  applied, 0 pending), so the job deploys instead of staying grey.
