@@ -143,6 +143,9 @@ assert.ok(supportWidgetCss.includes('width: fit-content'), 'the support disclosu
 assert.ok(supportWidgetSource.includes("tawkApi.hideWidget?.()"), 'Live Chat is hidden when leaving public marketing pages');
 assert.ok(supportWidgetSource.includes('script.onerror = () => {') && supportWidgetSource.includes('script.remove();'), 'a failed widget request removes its script so a later attempt can retry');
 assert.ok(supportWidgetSource.includes("document.getElementById(NEXORA_TAWK_WIDGET_SCRIPT_ID)"), 'widget script is not injected more than once');
+const prerenderSource = readFileSync('scripts/prerender-public.tsx', 'utf8');
+assert.ok(prerenderSource.includes("vite.ssrLoadModule('/src/components/NexoraTawkWidget.tsx')"), 'public prerender loads the shared support disclosure component');
+assert.ok(prerenderSource.includes('withPublicSupport('), 'all prerendered public marketing routes include the same disclosure as client hydration');
 const routerSource = readFileSync('src/AppRouter.tsx', 'utf8');
 assert.ok(routerSource.includes('withNexoraPublicSupport(<NexoraPricingLandingPage />)'), 'pricing page gets Tawk chat');
 assert.ok(routerSource.includes('withNexoraPublicSupport(<PublicHomepage authenticated={authenticated} />)'), 'homepage gets Tawk chat');
