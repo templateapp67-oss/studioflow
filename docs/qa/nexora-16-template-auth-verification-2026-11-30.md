@@ -62,6 +62,25 @@ scripts/verify-nexora-16-template-auth.mjs verifies:
 
 The repository runner discovers verify-*.mjs suites automatically, so the new check is part of npm test without changing unrelated package scripts. Existing verify-resend-auth-email-hook.mjs, verify-auth-storage.mjs, verify-auth-access-hardening.mjs, verify-domain-rls.mjs, verify-owner-signin-home-redirect.mjs and verify-password-reset.mjs continue to provide additional offline coverage.
 
+## Vercel Preview browser evidence (separate from auth journey)
+
+The fresh preview for this PR was deployed at commit 6ce1f969ba4c703f945189b06ab0de494c0e4f3b and the required **Preview Browser E2E (Playwright)** job completed successfully.
+
+- **16/16 actual template previews:** Playwright opened each direct template preview iframe; all rendered the app banner and safe app-link targets. Template 06's custom account CTA was separately checked and did not navigate the iframe.
+- **16/16 booking-preview fixtures:** service and example-slot flows rendered with payment disabled; the clinic unverified-demo path failed closed; the tattoo path used its non-paying shared preview. These runs made **zero template booking remote requests** and performed no reservation or payment write.
+- **Customer directory:** the synthetic customer-directory path passed through a validated example slot and checkout summary to guest sign-in, without creating a reservation or payment.
+- **Preview interaction / responsive checks:** the marketing and owner-route Playwright audit passed; Lighthouse mobile preview audit passed; template image/responsiveness audit passed.
+- **Preview HTTP/SEO:** live preview route verification passed for 30 sitemap URLs, robots.txt, llms.txt, partner-rewards prerendering, X-Robots-Tag precedence and 12 redirect checks.
+- **Workflow evidence:** [Vercel Preview workflow run 46400146239](https://github.com/templateapp67-oss/studioflow/actions/runs/46400146239) — all jobs completed successfully.
+
+This preview evidence verifies template rendering and safe demo booking surfaces. It does not submit a real owner signup, receive/enter an OTP, request a resend, sign in as an owner, refresh an authenticated session, sign out or prove a per-template dashboard redirect.
+
+## CI evidence
+
+- `npm test` completed successfully: **214/214 verification suites passed**, including `verify-nexora-16-template-auth.mjs`; four node test files finished with zero failures.
+- Six optional suites were skipped because they require standalone environment inputs: booking preview browser, live SEO HTTP, interaction responsiveness, responsive browser, PostgreSQL concurrency (also covered by the dedicated required CI job), and preview browser E2E (also covered by the dedicated Vercel Preview job).
+- Dedicated required CI jobs passed: PostgreSQL booking concurrency; Supabase Free Plan migration validation; Windows PowerShell release/deploy contract; security scans (Semgrep and Gitleaks); high/critical dependency audit; Vercel Preview deployment and Playwright; Supabase Preview workflow.
+
 ## What remains before 16/16 can be called ALL GREEN
 
 1. Run the actual browser journey with a controlled test inbox for each of the 16 URLs: signup; receive the newest six-digit OTP; reject an incorrect/expired OTP; verify the current OTP; request resend and verify the newer OTP; sign in; refresh/restore the session; sign out; confirm the expected template/dashboard redirect and no cross-tenant records.
@@ -69,4 +88,4 @@ The repository runner discovers verify-*.mjs suites automatically, so the new ch
 3. Run the two-account live isolation check using distinct test owners, without reading or altering customer records.
 4. Wait for all required PR checks to complete. Merge only after owner approval; only then deploy and repeat smoke checks on production.
 
-**Current honest score:** 16/16 shared architecture mappings inspected; 4 delivered Auth emails observed at provider; **0/16 complete browser journeys recorded in this report**. The overall target remains open, not green.
+**Current honest score:** 16/16 shared auth architecture mappings inspected; 16/16 Vercel template preview browser checks passed; 4 delivered Auth emails observed at provider; **0/16 complete live authentication journeys recorded**. The overall authentication target remains open, not green.
