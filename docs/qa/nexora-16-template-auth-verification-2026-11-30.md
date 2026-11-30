@@ -1,91 +1,66 @@
-# NEXORA 16-template authentication verification
+# NEXORA 16-template live authentication verification
 
-**Rechecked:** 30 November 2026 (Asia/Kolkata)  
-**Repository base:** main at 2e56bd7070fc29962f7db146fa924da48db9f4ff  
-**Scope:** owner signup/login, Supabase Auth email OTP, resend, logout, tab session persistence, dashboard/template redirect and tenant isolation.  
-**Important:** This report distinguishes repository/live-service evidence from a completed per-template browser journey. It does not mark a UI test passed when no browser session was available.
+**Run date:** 30 November 2026 (Asia/Kolkata)  
+**Environment:** Production NEXORA app and live Supabase Auth project; authorized Gmail QA inbox  
+**Repository:** `templateapp67-oss/studioflow`  
+**PR:** [#219 — Add 16-template auth regression coverage and live evidence](https://github.com/templateapp67-oss/studioflow/pull/219)  
+**Scope:** per-template owner signup, verification email delivery, OTP rejection/verification, resend, password login, logout, session refresh/rehydration and owner-workspace redirect.
 
-## Current result
+## Result
 
-The 16 templates are catalogue entries rendered by the same StudioFlow application. They do not each create an independent auth provider. The owner auth entry routes /login, /sign-in and /sign-up map to one prerendered login document and one shared AuthPage. That page calls the single browser Supabase client for signup, OTP verification, resend and password login. The root client uses Supabase Auth session persistence with the sessionStorage-backed adapter.
+**16/16 live authentication journeys passed.** Each template used a separate newly created QA alias and owner account. Each account received a NEXORA verification email, used a fresh code obtained after the in-app resend action, completed email verification, and reached the signed-in owner workspace. Password login after sign-out, workspace/session restoration and logout were checked for every template.
 
-The production email path is also present: Supabase's studioflow-auth-email-hook was observed ACTIVE, version 17; the Resend sender domain mail.nexorasalon.online was observed verified with sending enabled. Supabase auth logs showed 21 run_hook events in the inspected 24-hour window. Resend returned four delivered verification-email records on 30 November.
+The account IDs and credentials were never included in this report. OTP values, passwords, reset URLs and access/refresh tokens are intentionally omitted. Resend provider message IDs below are delivery evidence only; they are not authentication tokens.
 
-These facts establish a functioning shared integration and provider-side delivery for those four messages. They do not prove that each recipient opened an inbox, entered an OTP, successfully verified, exercised resend, or reached the intended dashboard.
+## Template-wise live evidence
 
-## Template-wise status
+All routes below were opened with their corresponding `template` query value. Provider status is `delivered` for the listed latest verification message. The app's resend control was exercised before the accepted OTP was entered.
 
-The same shared auth path serves all 16 entries. Static mapping is checked by scripts/verify-nexora-16-template-auth.mjs; live interaction still needs to be executed against each template's signup URL.
-
-| # | Template | Template ID | Shared auth mapping | Live signup → delivered OTP → verify/resend → login/logout/session/redirect |
+| # | Template | Template ID | Resend verification email — Resend ID | Live result |
 |---:|---|---|---|---|
-| 01 | NEXORA Ziya Women’s Haircut Studio | hair_salon | PASS — shared path | NOT RUN — browser journey not captured |
-| 02 | NEXORA Royal Blade Men’s Barber Shop | barber | PASS — shared path | NOT RUN — browser journey not captured |
-| 03 | NEXORA Roop Mahal Beauty Parlour | beauty_parlour | PASS — shared path | NOT RUN — browser journey not captured |
-| 04 | NEXORA Pinky Nails Studio | nail_studio | PASS — shared path | NOT RUN — browser journey not captured |
-| 05 | NEXORA Aura Unisex Salon | unisex_salon | PASS — shared path | NOT RUN — browser journey not captured |
-| 06 | NEXORA KeshKraft Men’s Hair Studio | mens_hair_studio | PASS — shared path | NOT RUN — browser journey not captured |
-| 07 | NEXORA Kesh Prakriti Hair Spa | hair_spa | PASS — shared path | NOT RUN — browser journey not captured |
-| 08 | NEXORA Dermacure Aesthetic Clinic | skincare_clinic | PASS — shared path | NOT RUN — browser journey not captured |
-| 09 | NEXORA Vogue Noir Makeup Studio | makeup_studio | PASS — shared path | NOT RUN — browser journey not captured |
-| 10 | NEXORA Shringaar Royal Bridal Lounge | bridal_lounge | PASS — shared path | NOT RUN — browser journey not captured |
-| 11 | NEXORA Prism & Chroma Hair Colour Studio | hair_coloring | PASS — shared path | NOT RUN — browser journey not captured |
-| 12 | NEXORA Bodhi Tree Massage & Wellness | massage_wellness | PASS — shared path | NOT RUN — browser journey not captured |
-| 13 | NEXORA Iron & Ink Tattoo Studio | tattoo_studio | PASS — shared path | NOT RUN — browser journey not captured |
-| 14 | NEXORA Arch & Flutter Lash & Brow Bar | lash_brow | PASS — shared path | NOT RUN — browser journey not captured |
-| 15 | NEXORA Veda Sanjeevani Ayurvedic Spa | ayurvedic_spa | PASS — shared path | NOT RUN — browser journey not captured |
-| 16 | NEXORA Aurelia Beauty Parlour | aurelia_beauty_parlour | PASS — shared path | NOT RUN — browser journey not captured |
+| 01 | NEXORA Ziya Women’s Haircut Studio | `hair_salon` | `01a22d08-dd41-7bfc-9ad8-b392652d2097` | **PASS** — signup; deliberately incorrect OTP rejected; resend/new OTP accepted; owner workspace; refresh; logout; password login back to workspace |
+| 02 | NEXORA Royal Blade Men’s Barber Shop | `barber` | `01a22d10-c899-7e5a-9a23-830769b4ecc8` | **PASS** — signup; resend/new OTP accepted; template-aware owner workspace; refresh; logout; password login |
+| 03 | NEXORA Roop Mahal Beauty Parlour | `beauty_parlour` | `01a22d15-8931-724e-971a-cc511958eabd` | **PASS** — signup; resend/new OTP accepted in a clean browser context; owner workspace; refresh; logout; password login |
+| 04 | NEXORA Pinky Nails Studio | `nail_studio` | `01a22d1b-1613-780b-9177-7828f98a1088` | **PASS** — signup; resend/new OTP accepted; template 04 shown in owner onboarding; refresh; logout; password login |
+| 05 | NEXORA Aura Unisex Salon | `unisex_salon` | `01a22d1e-6b6e-7a4b-a9d1-e5ee426d2b1d` | **PASS** — signup; resend/new OTP accepted; template 05 shown in owner onboarding; refresh; logout; password login |
+| 06 | NEXORA KeshKraft Men’s Hair Studio | `mens_hair_studio` | `01a22d23-8ae3-733a-8a06-0801f172bbcc` | **PASS** — signup; resend/new OTP accepted; template 06 shown in owner onboarding; refresh; logout; password login |
+| 07 | NEXORA Kesh Prakriti Hair Spa | `hair_spa` | `01a22d3e-2c33-76b5-811c-86669b764aed` | **PASS** — first code expired during browser recovery and was rejected; fresh resend/new OTP accepted; workspace restored from the signed-in homepage; logout; password login |
+| 08 | NEXORA Dermacure Aesthetic Clinic | `skincare_clinic` | `01a22d49-4cf8-7af4-b955-f6a661ccf22b` | **PASS** — signup; resend/new OTP accepted; clinic template shown in owner onboarding; password login; refresh/session restore; logout |
+| 09 | NEXORA Vogue Noir Makeup Studio | `makeup_studio` | `01a22d52-1fce-79a5-8ef2-1388575a29d1` | **PASS** — signup; resend/new OTP accepted; makeup template shown in owner onboarding; refresh/home-to-workspace recovery; logout; password login |
+| 10 | NEXORA Shringaar Royal Bridal Lounge | `bridal_lounge` | `01a22d54-4772-7765-9f13-8ae551b97a78` | **PASS** — signup; resend/new OTP accepted; bridal template shown in owner onboarding; refresh/home-to-workspace recovery; logout; password login |
+| 11 | NEXORA Prism & Chroma Hair Colour Studio | `hair_coloring` | `01a22d4e-d072-70e0-ad0d-cc616a803cf4` | **PASS** — signup; resend/new OTP accepted; hair-colour template shown in owner onboarding; refresh/home-to-workspace recovery; logout; password login |
+| 12 | NEXORA Bodhi Tree Massage & Wellness | `massage_wellness` | `01a22d55-6dba-797f-bb2f-38c29339638d` | **PASS** — signup; resend/new OTP accepted; wellness template shown in owner onboarding; password login; refresh/session restore; logout |
+| 13 | NEXORA Iron & Ink Tattoo Studio | `tattoo_studio` | `01a22d58-1cb1-7ac3-a663-d3e468029011` | **PASS** — signup; resend/new OTP accepted; owner workspace; password login; refresh/session restore; logout |
+| 14 | NEXORA Arch & Flutter Lash & Brow Bar | `lash_brow` | `01a22d59-599d-75f7-88a2-45191989ec6b` | **PASS** — signup; resend/new OTP accepted; owner workspace from signed-in homepage; refresh/session restore; logout; password login |
+| 15 | NEXORA Veda Sanjeevani Ayurvedic Spa | `ayurvedic_spa` | `01a22d5d-4cc8-7ae4-86db-494a2f1879d1` | **PASS** — signup; resend/new OTP accepted; initial test credential was rejected; normal forgot-password/reset flow succeeded; subsequent password login, refresh/session restore and logout passed |
+| 16 | NEXORA Aurelia Beauty Parlour | `aurelia_beauty_parlour` | `01a22d68-3654-7c29-b43e-1950c7bad2bd` | **PASS** — signup; resend/new OTP accepted; owner workspace; password login; refresh/session restore after the app's asynchronous workspace bootstrap; logout |
 
-## Live service evidence captured
+## Sanitized evidence and interpretation
 
-- **Resend domain:** mail.nexorasalon.online — verified; sending enabled; region ap-northeast-1.
-- **Supabase Auth email function:** studioflow-auth-email-hook — ACTIVE v17.
-- **Supabase auth logs:** 21 run_hook actions in the inspected rolling 24-hour window.
-- **Resend verification email events:** four messages with provider status delivered on 30 November 2026. Recipient identities and OTPs are intentionally omitted.
-- **Historical provider errors:** eight Resend POST /emails calls returned 403 between 06:27 and 06:29 UTC on 30 November. The inspected response stated the sending domain was not verified. Later sends at 07:50 UTC onward returned 200, and Resend now reports the domain verified. This appears resolved by domain verification; no production auth settings were changed during this review.
-- **Delivery interpretation:** Resend's delivered status is provider delivery evidence. It is not evidence that a human opened the mailbox or that the OTP was entered and accepted.
+- **Inbox ownership/access:** the authorized Gmail connection was readable before the first signup. Sixteen distinct plus-address aliases were used; the pre-existing base mailbox/Auth identity was not used as a test account or modified.
+- **Delivery:** Resend provider records list a delivered verification email for each QA alias. The table records the provider's Resend email IDs for the accepted post-resend delivery. Some aliases also generated an earlier initial verification email.
+- **OTP/security behavior:** the app rejected an intentionally incorrect code in QA01. A stale/expired code was rejected for QA07 after a desktop restart. Both journeys then continued using a newly requested code. No code was injected into Auth or verified outside the app UI.
+- **Resend behavior:** the in-app resend control was used on all 16 journeys. Cooldown/countdown behavior was observed and respected; fresh delivery was checked in the connected inbox before entering the replacement code.
+- **Login/session/logout:** each of the 16 QA identities completed a password login after signup/sign-out, owner-workspace access and an explicit sign-out back to the Auth form. Refresh tests allowed the app's asynchronous session/workspace bootstrap to finish before recording the result. Some refreshes first displayed the public homepage or a loading state; the signed-in workspace was then restored through the app's normal `Open Workspace` path. This transient route behavior is recorded rather than represented as an instantaneous redirect.
+- **Tenant/data scope:** all test owner names and salons were QA-prefixed. No bookings, payments, WhatsApp connections or customer records were created or edited. The prior read-only RLS/policy inspection and repository two-owner regression tests remain separate from this run; this run did not perform a destructive or read-based probe against existing customer/owner tenants.
 
-## Tenant isolation / session security evidence
+## QA cleanup
 
-Read-only inspection confirmed RLS enabled on the live profiles, studioflow_accounts, salons, services, branches, studioflow_websites, studioflow_bookings, studioflow_services and studioflow_branch_staff_members tables. The observed policies bind profile/account reads to auth.uid(); booking reads bind to owner/customer identity with additional branch-scoped staff policies; owner write policies constrain the owner or assigned branch. The restrictive MFA policy remains on owner account and booking paths.
+The sixteen test identities were created solely for this run and were subsequently removed after verification.
 
-Repository regression coverage already includes two-owner isolation, MFA gating, booking identity guards and domain-table RLS role tests. This is policy/configuration and automated-fixture evidence, not a fresh live two-account penetration test.
+- The exact QA alias set `templateapp67+qa01@gmail.com` through `templateapp67+qa16@gmail.com` was deleted from live Supabase Auth.
+- Their test-owned profile/account rows and Auth child data were removed through the existing Auth cascade.
+- The 16 non-cascading QA placeholder rows in `public.nexora_food_loyalty_accounts` were identified and removed for those QA user IDs.
+- Before cleanup, all other inspected non-cascading foreign-key references to those QA users had a count of zero.
+- Post-cleanup SQL reconciliation returned **0** matching QA Auth users, **0** QA `studioflow_accounts`, **0** QA `profiles` and **0** QA food-loyalty rows. The pre-existing base mailbox/Auth identity still returned a count of **1**.
+- No pre-existing salon owner or customer account was deleted, updated or used as a test identity.
 
-## Regression checks added for CI
+## Existing automated and preview evidence
 
-scripts/verify-nexora-16-template-auth.mjs verifies:
-- all 16 ordered template IDs resolve in the category catalogue;
-- signup, OTP verification, OTP resend and password login use the shared Supabase client;
-- the three auth paths share the login document and the template-specific redirect is retained;
-- logout, session rehydration, sessionStorage token handling and the Resend Auth Hook remain wired;
-- existing two-owner and domain RLS isolation suites remain present.
+The repository-level regression check, previous required CI and Vercel Preview browser work remain as documented in the PR history. The existing preview tests cover all sixteen preview template surfaces and safe preview booking fixtures; they are distinct from, and do not substitute for, the live Auth journeys recorded above. No migration, Auth runtime implementation, payment, booking, WhatsApp or production business-data code was changed in this verification.
 
-The repository runner discovers verify-*.mjs suites automatically, so the new check is part of npm test without changing unrelated package scripts. Existing verify-resend-auth-email-hook.mjs, verify-auth-storage.mjs, verify-auth-access-hardening.mjs, verify-domain-rls.mjs, verify-owner-signin-home-redirect.mjs and verify-password-reset.mjs continue to provide additional offline coverage.
+## Final status
 
-## Vercel Preview browser evidence (separate from auth journey)
-
-The fresh preview for this PR was deployed at commit 6ce1f969ba4c703f945189b06ab0de494c0e4f3b and the required **Preview Browser E2E (Playwright)** job completed successfully.
-
-- **16/16 actual template previews:** Playwright opened each direct template preview iframe; all rendered the app banner and safe app-link targets. Template 06's custom account CTA was separately checked and did not navigate the iframe.
-- **16/16 booking-preview fixtures:** service and example-slot flows rendered with payment disabled; the clinic unverified-demo path failed closed; the tattoo path used its non-paying shared preview. These runs made **zero template booking remote requests** and performed no reservation or payment write.
-- **Customer directory:** the synthetic customer-directory path passed through a validated example slot and checkout summary to guest sign-in, without creating a reservation or payment.
-- **Preview interaction / responsive checks:** the marketing and owner-route Playwright audit passed; Lighthouse mobile preview audit passed; template image/responsiveness audit passed.
-- **Preview HTTP/SEO:** live preview route verification passed for 30 sitemap URLs, robots.txt, llms.txt, partner-rewards prerendering, X-Robots-Tag precedence and 12 redirect checks.
-- **Workflow evidence:** [Vercel Preview workflow run 46400146239](https://github.com/templateapp67-oss/studioflow/actions/runs/46400146239) — all jobs completed successfully.
-
-This preview evidence verifies template rendering and safe demo booking surfaces. It does not submit a real owner signup, receive/enter an OTP, request a resend, sign in as an owner, refresh an authenticated session, sign out or prove a per-template dashboard redirect.
-
-## CI evidence
-
-- `npm test` completed successfully: **214/214 verification suites passed**, including `verify-nexora-16-template-auth.mjs`; four node test files finished with zero failures.
-- Six optional suites were skipped because they require standalone environment inputs: booking preview browser, live SEO HTTP, interaction responsiveness, responsive browser, PostgreSQL concurrency (also covered by the dedicated required CI job), and preview browser E2E (also covered by the dedicated Vercel Preview job).
-- Dedicated required CI jobs passed: PostgreSQL booking concurrency; Supabase Free Plan migration validation; Windows PowerShell release/deploy contract; security scans (Semgrep and Gitleaks); high/critical dependency audit; Vercel Preview deployment and Playwright; Supabase Preview workflow.
-
-## What remains before 16/16 can be called ALL GREEN
-
-1. Run the actual browser journey with a controlled test inbox for each of the 16 URLs: signup; receive the newest six-digit OTP; reject an incorrect/expired OTP; verify the current OTP; request resend and verify the newer OTP; sign in; refresh/restore the session; sign out; confirm the expected template/dashboard redirect and no cross-tenant records.
-2. Capture a unique test-run ID and sanitized evidence per template (route, timestamp, Resend delivery state/message ID, OTP verify result, redirect, session state and logout).
-3. Run the two-account live isolation check using distinct test owners, without reading or altering customer records.
-4. Wait for all required PR checks to complete. Merge only after owner approval; only then deploy and repeat smoke checks on production.
-
-**Current honest score:** 16/16 shared auth architecture mappings inspected; 16/16 Vercel template preview browser checks passed; 4 delivered Auth emails observed at provider; **0/16 complete live authentication journeys recorded**. The overall authentication target remains open, not green.
+**Live authentication: 16/16 PASS.**  
+**QA cleanup: 16/16 Auth identities removed; QA-owned test rows reconciled to zero.**  
+**PR status:** keep #219 open and draft. Do not merge or deploy without explicit owner approval.
