@@ -32,7 +32,7 @@ All routes below were opened with their corresponding `template` query value. Pr
 | 12 | NEXORA Bodhi Tree Massage & Wellness | `massage_wellness` | `01a22d55-6dba-797f-bb2f-38c29339638d` | **PASS** — signup; resend/new OTP accepted; wellness template shown in owner onboarding; password login; refresh/session restore; logout |
 | 13 | NEXORA Iron & Ink Tattoo Studio | `tattoo_studio` | `01a22d58-1cb1-7ac3-a663-d3e468029011` | **PASS** — signup; resend/new OTP accepted; owner workspace; password login; refresh/session restore; logout |
 | 14 | NEXORA Arch & Flutter Lash & Brow Bar | `lash_brow` | `01a22d59-599d-75f7-88a2-45191989ec6b` | **PASS** — signup; resend/new OTP accepted; owner workspace from signed-in homepage; refresh/session restore; logout; password login |
-| 15 | NEXORA Veda Sanjeevani Ayurvedic Spa | `ayurvedic_spa` | `01a22d5d-4cc8-7ae4-86db-494a2f1879d1` | **PASS** — signup; resend/new OTP accepted; an initial test credential was rejected; a reset-email request was accidentally triggered during recovery, but its link was not opened or used and no password reset was completed; a later password login, refresh/session restore and logout passed |
+| 15 | NEXORA Veda Sanjeevani Ayurvedic Spa | `ayurvedic_spa` | `01a22d5d-4cc8-7ae4-86db-494a2f1879d1` | **PASS** — signup; resend/new OTP accepted; initial credential entry was rejected; the normal password-reset email link was opened and the app confirmed a successful password update; login with the replacement QA-only password, refresh/session restore and logout passed |
 | 16 | NEXORA Aurelia Beauty Parlour | `aurelia_beauty_parlour` | `01a22d68-3654-7c29-b43e-1950c7bad2bd` | **PASS** — signup; resend/new OTP accepted; owner workspace; password login; refresh/session restore after the app's asynchronous workspace bootstrap; logout |
 
 ## Sanitized evidence and interpretation
@@ -55,6 +55,13 @@ The sixteen test identities were created solely for this run and were subsequent
 - Before cleanup, all other inspected non-cascading foreign-key references to those QA users had a count of zero.
 - Post-cleanup SQL reconciliation returned **0** matching QA Auth users, **0** QA `studioflow_accounts`, **0** QA `profiles` and **0** QA food-loyalty rows. The pre-existing base mailbox/Auth identity still returned a count of **1**.
 - No pre-existing salon owner or customer account was deleted, updated or used as a test identity.
+
+## QA password-recovery notes
+
+- **QA08:** a reset-email request was triggered during recovery and the reset page was opened, but no password update completed. Later password login with the original QA-only credential succeeded.
+- **QA15:** the first stored QA credential was rejected; the normal in-app forgot-password flow was completed, the app confirmed the new QA-only password was saved, and subsequent login/session/logout checks passed.
+
+These recovery actions affected only the temporary QA identities. No real customer or salon-owner account was changed.
 
 ## Existing automated and preview evidence
 
