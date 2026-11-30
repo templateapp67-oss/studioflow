@@ -273,7 +273,7 @@ assert.match(runbookSource, /agedCreatedOrders: 15/,
   'the runbook keeps the non-zero aged-created-order queue visible');
 assert.match(runbookSource, /VITE_TURNSTILE_SITE_KEY[\s\S]{0,220}redeploy/,
   'the remaining Vercel build-variable and redeploy action stays explicit');
-assert.match(runbookSource, /six required scenarios|six required Razorpay Test-mode lifecycle scenarios/i,
+assert.match(runbookSource, /Razorpay test-mode lifecycle \(6 scenarios\)/i,
   'the six Razorpay Test-mode owner scenarios remain documented');
 
 console.log('PASS: no public salt fallback anywhere in source, the Edge module fails fast without a bucket salt, Turnstile is fail-closed (403, unconfigured secret included), both personal-account bootstrap revokes are scoped to the recorded grants, the dialog carries a single-use token on both submission routes, and a 403 is explained once rather than retried.');
