@@ -1,4 +1,6 @@
-# Production verification runbook — remaining live checks (29 Nov 2026)
+# Production verification runbook — remaining live checks (30 Nov 2026)
+
+**30 Nov production re-check:** Supabase reports 228 applied migrations (newest \`20261129120003\`), \`studioflow-payments\` ACTIVE v110, \`submit-landing-lead\` ACTIVE v51, and payment health \`agedCreatedOrders: 15\`, \`agedRefundRequired: 0\`, \`agedRefunding: 0\` (checked 08:16:59 UTC).
 
 Status of every check that cannot run inside an agent sandbox (no Supabase CLI,
 no outbound `*.supabase.co`, no Vercel or Razorpay credentials), plus what was
@@ -8,12 +10,13 @@ Read the **Findings** section first: two items in the previous audit
 (`docs/audits/production-reliability-security-audit-2026-11-29-*.md`, PR #207)
 are already resolved, one **live production regression** was found and repaired
 by migration `20261129120003`, and **all three release-pending migrations have
-since been applied to production** (see *Post-apply state* below). Only the
-Turnstile site key remains a live blocker.
+since been applied to production** (see *Post-apply state* below). The remaining
+owner actions are the Vercel Turnstile site key/redeploy and lead checks, six
+Razorpay Test-mode scenarios, alert routing, and triage of the 15 aged created orders.
 
 ---
 
-## Post-apply state (re-verified 29 Nov 2026, read-only Supabase connector)
+## Post-apply state (re-verified 30 Nov 2026, read-only Supabase connector)
 
 `apply_and_deploy` has run. Production now holds **228** applied migrations
 (`supabase_migrations.schema_migrations`), the newest is
@@ -42,7 +45,7 @@ what the applied migrations did. Do **not** re-run them.
 | # | Item | Result |
 | - | ---- | ------ |
 | F1 | `supabase_migrations.schema_migrations` vs `supabase/migrations` | **Mismatch fixed in this branch.** Production held 225 rows; the repo held 224 sources. `20261129055123_studioflow_payment_worker_schedule` had no local source at all (applied via connector) and `20261129120000_studioflow_payment_worker_schedule` only existed on the unmerged `arena/27785be6-studioflow` branch (PR #207). Both are now restored, byte-verified against the SQL production recorded (md5 `b73b3ee62f8f08d3d07fcc4090d76c9b` and `e0f3096370575ce8ef2d574f7296e376`), and recorded in the reviewed ledger. The protected `migrate` job now gets past *Verify local and remote Supabase migration history*. |
-| F2 | `studioflow-payments` Edge Function version | **Already deployed.** Live version is **108**, updated 2026-11-29 (`workerTick`/`paymentHealth` code path). The audit's "still v97 — deploy required" note is stale. |
+| F2 | `studioflow-payments` Edge Function version | **Already deployed.** Live version is **110**, updated 2026-11-30 (`workerTick`/`paymentHealth` and webhook retry code path). The audit's "still v97 — deploy required" note is stale. |
 | F3 | Payment worker cron | **Live and correct.** `cron.job` has exactly one `studioflow-payment-worker` (`* * * * *`, active), Vault secret `studioflow_payment_refund_worker` exists (created 05:51:23 UTC), one `studioflow_private.payment_worker` row, `studioflow_payments_verify_worker('invalid') = false`, `studioflow_payment_health()` = `{agedCreatedOrders: 15, agedRefundRequired: 0, agedRefunding: 0}`. |
 | F4 | ✅ **Live regression, now repaired** | The applied worker schedule ran `revoke all on schema studioflow_private from public, anon, authenticated`. Live ACL was `{postgres=UC/postgres, service_role=U/postgres}` — `authenticated` had **no USAGE**, so 13 `SECURITY INVOKER` public wrappers (`studioflow_book`, `studioflow_branch_book`, `studioflow_coupon_book`, `studioflow_branch_coupon_book`, `studioflow_coupon_quote`, `studioflow_available_slots`, `studioflow_branch_available_slots`, `studioflow_branch_android_slots`, `studioflow_ensure_account`, `studioflow_save_workspace`, `studioflow_publish`, `studioflow_update_booking`, `studioflow_validate_ref`) failed with `42501 permission denied for schema studioflow_private` for every signed-in customer booking and owner workspace call. **`20261129120003_restore_studioflow_private_authenticated_usage.sql` is now applied** (grants schema USAGE only, plus a guard that fails if a private relation is ever exposed). Verified: `authenticated` USAGE `true`, `anon` `false`. |
 | F5 | ✅ **`20261129071352` / `20261129094002` ordering, resolved and applied** | Both were authored as release-pending but production later recorded `055123`/`120000`, so they sorted *before* applied versions and would block the protected push. Retimestamped **without SQL changes** to `20261129120001` / `20261129120002`; originals archived in `supabase/reconciled-migrations/` with checksums in `retimestamped_applied_migrations`. **Both are now applied** and present in `schema_migrations`. |
@@ -64,7 +67,8 @@ Vercel:
 - `20261129120003_restore_studioflow_private_authenticated_usage.sql` ← **restored booking**
 
 Production now reports 228 applied migrations and newest version
-`20261129120003`. Keep steps 3–4 below as the **post-deploy acceptance check** —
+`20261129120003`. The 30 Nov re-check also confirmed `studioflow-payments` ACTIVE v110,
+`submit-landing-lead` ACTIVE v51, and 15 aged created orders. Keep steps 3–4 below as the **post-deploy acceptance check** —
 run them to confirm the release landed, not to perform it. Do not re-run the
 migrations.
 

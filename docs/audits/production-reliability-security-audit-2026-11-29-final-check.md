@@ -1,5 +1,12 @@
 # StudioFlow — Production Reliability & Security Audit (Final Check)
 
+## Production post-apply status — 30 Nov 2026
+
+This 29 Nov final-check audit is historical where it describes an unapplied worker migration. Live Supabase now reports 228 applied migrations through \`20261129120003\`, \`studioflow-payments\` ACTIVE v110, \`submit-landing-lead\` ACTIVE v51, one active worker cron/row/Vault secret, authenticated private-schema USAGE true and anon false. Health is \`agedCreatedOrders: 15\`, \`agedRefundRequired: 0\`, \`agedRefunding: 0\`.
+
+The migration apply and payment Edge deployment are complete. Remaining owner actions: Vercel Production \`VITE_TURNSTILE_SITE_KEY\` + redeploy + live 201/403 lead evidence, and all six Razorpay Test-mode scenarios.
+
+
 **Date:** 29 Nov 2026 · **Base:** `main@35bc75d` · **Branch:** `arena/27785be6-studioflow` (includes prior re-check fixes)
 **Verified by actually running:** `npm ci`, `npm run lint`, `npm run lint:edge`, `npm run build`, all offline verifiers, PGlite migration tests (see §Validation). No prod DB, no live Razorpay, no deploy.
 
@@ -20,7 +27,7 @@
 - **Refs:** webhook HMAC+replay `studioflow-payments/index.ts:276-300`; `payment.captured`→`settle()` re-verifies provider/amount/currency `:253`; `payment.failed` ledger `:342-365` + migration `20261128195000:70-138`; user `reconcile` `:646+`.
 - **New:** `reconcileStaleOrders()` — every worker tick scans `status='created'` orders >15 min (limit 10), fetches `orders/{id}/payments` from Razorpay, settles if captured. Concurrency-safe: `settle()` re-verifies and the settle RPC row-locks the order, so webhook-vs-worker races cannot double-settle. Unpaid stale holds are released by `studioflow_expire_unpaid_holds` inside `processRefundQueue`.
 - **Failure scenario closed:** webhook never delivered + customer never returns → previously unsettled forever; now settled within ~16 min of capture.
-- **Remaining:** migration `20261129120000` is `pending_owner_review` — until applied + Edge deployed, prod still has no tick. Owner step #2/#3 below.
+- **Superseded 30 Nov:** migration `20261129120000` is applied and the payment worker is live; `studioflow-payments` is ACTIVE v110. No migration apply or Edge deploy remains. The 15 aged `created` orders still need Test-mode reconciliation QA.
 
 ## 2. Refund & Cancellation — PARTIAL (code PASS, deployment pending)
 
@@ -74,7 +81,7 @@
 ## Owner checklist (priority order)
 
 1. **Merge this branch after CI green** (incl. Windows job) — then make the repo **private** and enable **`main` branch protection** (required: Lint/typecheck/build, migration-ledger, security scans; no direct pushes).
-2. **Apply migration `20261129120000`** (and confirm `20261128195000`) via the protected apply workflow; verify in Supabase: `select * from cron.job where jobname='studioflow-payment-worker'`, Vault secret `studioflow_payment_refund_worker` exists, then `select studioflow_private.dispatch_payment_worker();` and watch Edge logs for `workerTick`.
+2. **Already applied and deployed (verified 30 Nov):** `20261128195000` and `20261129120000`–`20261129120003` are in Production history; `studioflow-payments` is ACTIVE v110. Use the current runbook's read-only worker/health queries; do not reapply migrations.
 3. **Deploy `studioflow-payments` Edge Function** (new `workerTick`/`paymentHealth` actions) *before/with* step 2.
 4. **Set Turnstile keys together:** `TURNSTILE_SECRET_KEY` (Edge secrets) + `VITE_TURNSTILE_SITE_KEY` (build env), redeploy, submit one real demo lead and one bot-style (no token → expect 403, nothing stored).
 5. **Razorpay test-mode lifecycle QA:** failed payment → retry → captured; browser-close mid-payment (webhook settles); close + never return (stale reconciler settles ≤16 min); cancel captured booking → partial → full refund; duplicate webhook delivery (ledger dedupes); kill worker mid-refund (stale claim reclaimed in 10 min).

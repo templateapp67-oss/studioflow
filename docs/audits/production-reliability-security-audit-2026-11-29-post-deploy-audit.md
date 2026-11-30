@@ -1,7 +1,14 @@
 # StudioFlow — Post-Deploy Verification Audit
 
-**Date:** 29 Nov 2026 · **Branch:** `arena/27785be6-studioflow` · **Base:** `main@35bc75d`
-**Naming note:** "post-deploy" = after the code-deploy preparation stage. **Nothing in this branch is deployed.** Live state below was read via the Supabase connector (read-only) on 29 Nov 2026; no migration was applied, no function deployed, no secret changed by this audit.
+## Current production state — 30 Nov 2026 (supersedes 29 Nov live-state rows)
+
+Production now reports 228 applied migrations through \`20261129120003\`; \`studioflow-payments\` is ACTIVE **v110** and \`submit-landing-lead\` is ACTIVE **v51**. The payment worker has one active cron, one worker row and one Vault secret. Authenticated schema USAGE is true and anon is false. Health at 08:16:59 UTC: \`agedCreatedOrders: 15\`, \`agedRefundRequired: 0\`, \`agedRefunding: 0\`.
+
+Accordingly, the historical v97/401 and "deploy function" statements below are superseded. The remaining owner actions are the Vercel Production site key/redeploy and live lead checks, the six Razorpay Test-mode scenarios, alert routing, and review of the aged created orders.
+
+
+**Historical audit date:** 29 Nov 2026 · **Branch:** `arena/27785be6-studioflow` · **Base at audit time:** `main@35bc75d`
+**Historical naming note (29 Nov):** "post-deploy" referred to the code-deploy preparation stage. The remaining statements below are retained as a dated snapshot; use the 30 Nov status block above for current Production state.
 
 ## PR #207 CI resolution (29 Nov 2026, head `9964673`)
 
@@ -29,9 +36,9 @@ Project **`zilwgiuiygqqardzutxi`** ("NEW FINAL TEMLETE APP", ACTIVE_HEALTHY):
 |---|---|
 | Migration history | `20261128195000` applied; **`20261129120000` applied live 29 Nov 2026 via connector** (see next row) |
 | `cron.job` payment/refund jobs | ✅ `studioflow-payment-worker` `* * * * *`, **active** (created by the applied migration) |
-| `studioflow_payment_health()` / `verify_worker` / `dispatch_payment_worker()` | ✅ **APPLIED LIVE 29 Nov 2026 via Supabase connector** (`create_migration`, name `studioflow_payment_worker_schedule`, outer `begin/commit` stripped for the connector): `cron.job` has `studioflow-payment-worker` `* * * * *` **active**, Vault secret `studioflow_payment_refund_worker` created, 1 worker row, migration recorded, `studioflow_payment_health()` returns `{agedCreatedOrders: 15, agedRefundRequired: 0, agedRefunding: 0}`, `verify_worker('invalid')=false`. ⚠️ Cron now POSTs `workerTick` every minute to the still-v97 function, which 401s unknown actions — deploy the updated `studioflow-payments` (CLI, §2) to activate processing; the 15 aged `created` orders will be scanned/alerted on the first tick |
+| `studioflow_payment_health()` / `verify_worker` / `dispatch_payment_worker()` | ✅ **APPLIED LIVE 29 Nov 2026 via Supabase connector** (`create_migration`, name `studioflow_payment_worker_schedule`, outer `begin/commit` stripped for the connector): `cron.job` has `studioflow-payment-worker` `* * * * *` **active**, Vault secret `studioflow_payment_refund_worker` created, 1 worker row, migration recorded, `studioflow_payment_health()` returns `{agedCreatedOrders: 15, agedRefundRequired: 0, agedRefunding: 0}`, `verify_worker('invalid')=false`. The v97/401 observation was from the 29 Nov snapshot and is superseded: Production now runs `studioflow-payments` ACTIVE v110. Health still reports 15 aged `created` orders. |
 | Edge secrets present | `RAZORPAY_KEY_ID/SECRET/WEBHOOK_SECRET` ✅ — **`TURNSTILE_SECRET_KEY` ✅ VERIFIED LIVE** via connector re-check 29 Nov 2026 (`updated_at 2026-11-29T05:04:19Z`, project `zilwgiuiygqqardzutxi`). `VITE_TURNSTILE_SITE_KEY` was also set as an Edge secret (05:05:22Z) — harmless there, but it only takes effect as a **Vercel build env** var followed by a frontend rebuild/redeploy |
-| `studioflow-payments` function | ACTIVE **v97** — predates `workerTick`/`paymentHealth` in this branch |
+| `studioflow-payments` function | Historical 29 Nov: ACTIVE v97. Current 30 Nov verification: ACTIVE **v110** with worker actions deployed. |
 | GitHub | Branch protection query: **403 (integration lacks permission)** — owner must verify manually. No PR/runs exist for this branch (`gh pr/run list` empty); branch is unpushed |
 
 ## Verification actually executed
@@ -50,7 +57,7 @@ Project **`zilwgiuiygqqardzutxi`** ("NEW FINAL TEMLETE APP", ACTIVE_HEALTHY):
 
 | # | Area | Code/Test | Live |
 |---|---|---|---|
-| 1 | Payment failure | **PASS** — webhook HMAC/replay, `payment.failed`, settle, stale reconciler | **PARTIAL** — v97 function, no cron: reconciler not running |
+| 1 | Payment failure | **PASS** — webhook HMAC/replay, `payment.failed`, settle, stale reconciler | **PARTIAL** — payment worker is deployed and active; failed→retry→capture and webhook-loss reconciliation still require owner Test-mode QA |
 | 2 | Refund/cancellation | **PASS** — amount ledger, partial, idempotency, aged alerts | **PARTIAL** — queue drains only on manual/opportunistic calls |
 | 3 | Slot races | **PASS** — advisory locks (CI PG suite) | **PASS** — migrations live incl. cross-ledger |
 | 4 | Crash resilience | **PASS** — boundaries, dev-only stacks, `client_error_report` pipeline (Express+Vercel) | PARTIAL — alerts not yet routed |
@@ -73,7 +80,7 @@ GitHub → Repo → Settings → General → **Visibility: Private**; Settings �
 supabase link --project-ref zilwgiuiygqqardzutxi
 supabase migration list            # DONE: 20261129120000 applied via connector 29 Nov 2026
 # (db push no longer needed for this migration; keep the CLI linked for the deploy below)
-supabase functions deploy studioflow-payments   # <-- the only remaining step here (v97 -> workerTick-aware)
+# No payment Edge deploy is pending: Production is ACTIVE v110.
 # Verify (SQL editor):
 select jobname, schedule, active from cron.job where jobname='studioflow-payment-worker';
 select public.studioflow_payment_health();
@@ -109,7 +116,7 @@ Log-drain (Supabase Logs / Vercel) rules: event `studioflow_payment_health_alert
 
 ## Remaining owner-only checklist (priority)
 
-1. 🔴 ~~Apply `20261129120000`~~ ✅ applied live 29 Nov 2026 (cron active; health shows 15 aged `created` orders awaiting first tick). **Remaining: deploy `studioflow-payments`** (`supabase functions deploy studioflow-payments`; the connector cannot bundle this multi-file function, and sandbox has no Supabase CLI) — until then the every-minute tick 401s on v97 harmlessly.
+1. ✅ `20261128195000` and `20261129120000`–`20261129120003` are applied; `studioflow-payments` is ACTIVE v110. One worker cron, row and secret are present. No migration or payment Edge deploy remains; the 15 aged created orders and six Test-mode scenarios still need owner verification.
 2. ✅ ~~Set `TURNSTILE_SECRET_KEY`~~ — **verified live in Supabase secrets 29 Nov 2026**. Still required: `VITE_TURNSTILE_SITE_KEY` in the **Vercel build env** + frontend rebuild/redeploy (Edge-secret copy is ineffective), then the 403 + real-lead verification (§3 steps 1–3).
 3. 🔴 Repo Private + protect `main` (couldn't verify — connector 403).
 4. 🟠 Razorpay test-mode QA (§4 above) before any live-mode reliance on the reconciler.

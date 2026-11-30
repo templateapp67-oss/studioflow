@@ -1,5 +1,11 @@
 # StudioFlow Production Reliability & Security Audit
 
+## Production re-check — 30 Nov 2026
+
+Live Supabase reports 228 applied migrations (newest \`20261129120003\`), no pending migration gate, \`studioflow-payments\` ACTIVE v110, and \`submit-landing-lead\` ACTIVE v51. The worker has one active cron, one worker row and one Vault secret; authenticated schema USAGE is true and anon is false. Latest health snapshot: \`agedCreatedOrders: 15\`, \`agedRefundRequired: 0\`, \`agedRefunding: 0\`.
+
+The old release-boundary and CI statements below are dated 29 Nov history. Current owner actions are the Vercel site key + redeploy + 201/403 lead verification, six Razorpay Test-mode scenarios, alert routing and review of the 15 aged created orders.
+
 **Audit date:** 29 November 2026  
 **Repository:** [templateapp67-oss/studioflow](https://github.com/templateapp67-oss/studioflow)  
 **Base:** `main` at `c61bffcbceaf38061efc2f044ef4a9655cf74c1d`  
@@ -126,7 +132,7 @@ No Production database migration was applied. No Edge Function was deployed. No 
 | Dependency audit | PASS on earlier PR head `72f1f40d...` | Not a run on the final branch head. |
 | Supabase Preview | PASS on earlier PR head `72f1f40d...` | PR preview workflow only; does not apply Production schema. |
 | PostgreSQL booking concurrency | PASS on earlier PR head `72f1f40d...` | Existing booking concurrency suite passed on that earlier head. |
-| Supabase migration-ledger check | **FAIL on earlier PR head `72f1f40d...`; fix committed afterward** | The earlier failure was the missing `20261128195000` pending entry. The current branch adds the `pending_owner_review` supplemental ledger and wires both migration-history and WhatsApp release-plan verifiers to read it. Fresh run still required. |
+| Supabase migration-ledger check | **FAIL on earlier PR head `72f1f40d...`; fix committed afterward** | The earlier failure was the missing `20261128195000` pending entry. That earlier CI failure was fixed in the then-current revision. The current migration ledger is intentionally unchanged by this PR; its executable pending list is empty, and live Production confirms 228 applied versions through `20261129120003`. |
 | Windows release-mode contract | **FAIL on earlier PR head `72f1f40d...`; fix committed afterward** | The captured failure was the same missing pending-migration ledger assertion; the Windows job stopped before its Windows build. Fresh run still required. |
 | Required lint/typecheck/build/full npm test | **FAIL on earlier PR head `72f1f40d...`** | The earlier run completed 204/210 offline verification suites. Six failures were in test/release harnesses: payment-test SQL fixture quoting, DebugBoundary test Vite env injection, AppErrorBoundary `import.meta.env` access in the Node test runtime, and the migration-pending ledger being ignored by the WhatsApp release verifier. Fixes are committed on the current branch, but not yet re-run. |
 | Vercel Preview | In progress on earlier PR run when inspected | No confirmed result for the final branch head. |
@@ -140,7 +146,7 @@ The local environment used for this session could not resolve `github.com`, so a
 2. **Protect `main`:** require passing CI, security scans and dependency audit; disallow direct pushes.
 3. **Get current-head CI evidence:** execute lint, TypeScript, Edge TypeScript, build, all offline verifiers, the new payment/refund PGlite tests and Windows release checks on the latest branch SHA.
 4. **Run payment/refund QA only:** use test Razorpay credentials and a separate QA Supabase project to prove failed attempts, duplicate webhook delivery, pending/partial/full refund, provider timeout/retry and stale worker recovery. Never use a real customer payment for this validation.
-5. **Only after owner approval:** run the protected Production dry-run, review the migration output, then explicitly approve/apply the pending migration and deploy the Edge Function. No Production apply/deploy is included in this branch work.
+5. **Historical 29 Nov action, now completed:** the protected Production workflow has since applied the release-pending migrations and deployed the reviewed Edge Functions. Live history on 30 Nov reports 228 applied through `20261129120003`; no migration apply or payment Edge deploy remains. Continue only with the explicit owner QA listed in the current production runbook.
 
 ## Release decision
 
