@@ -58,10 +58,11 @@ The sixteen test identities were created solely for this run and were subsequent
 
 ## QA password-recovery notes
 
-- **QA08:** a reset-email request was triggered during recovery and the reset page was opened, but no password update completed. Later password login with the original QA-only credential succeeded.
-- **QA15:** the first stored QA credential was rejected; the normal in-app forgot-password flow was completed, the app confirmed the new QA-only password was saved, and subsequent login/session/logout checks passed.
+- **QA08:** recovery navigation opened the in-app password-reset form and accidentally requested a reset email. The email's reset link was never opened or used, no password update completed, and the subsequent password login succeeded with the original QA-only credential.
+- **QA15:** recovery navigation also accidentally submitted the in-app reset-email request. The reset email was received, but its link was never opened or used and no password update completed. The subsequent password login succeeded with the original QA-only credential in the isolated browser.
+- **Reconciliation:** the earlier sentence claiming QA15 completed a password reset was inaccurate and has been removed. For both QA08 and QA15, the only reset action completed was requesting the reset email; neither identity's password was changed. Both temporary QA identities were deleted during the exact-scope cleanup.
 
-These recovery actions affected only the temporary QA identities. No real customer or salon-owner account was changed.
+These were recovery-navigation detours during QA, not successful password resets. No real customer or salon-owner password was changed.
 
 ## Existing automated and preview evidence
 
