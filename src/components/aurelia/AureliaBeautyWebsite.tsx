@@ -1,7 +1,7 @@
 import { OwnerDraftBookingPreview } from '../../lib/ownerBookingPreview';
 import { TemplateBookingPreview } from '../../lib/templateBookingPreview';
 import React, {useMemo, useState} from 'react';
-import {ArrowDown, ArrowRight, ChevronRight, Clock, MapPin, Menu, MessageCircle, Sparkles, Star, X} from 'lucide-react';
+import {ArrowDown, ArrowRight, ChevronRight, Clock, MapPin, Menu, MessageCircle, Sparkles, Star, X, LogOut} from 'lucide-react';
 import {BookingModal} from '../BookingModal';
 import {SalonBookingsDialog} from '../SalonBookingsDialog';
 import {CustomerReviewPanel} from '../CustomerReviewPanel';
@@ -64,7 +64,7 @@ export function AureliaBeautyWebsite(props:SalonWebsitePreviewProps){
   {show('header')&&<header className="aurelia-header">
    <a className="aurelia-wordmark" href="#aurelia-home" aria-label="Aurelia home">{profile.logoUrl?<img src={profile.logoUrl} alt={profile.businessName}/>:<><span>{profile.businessName||'AURELIA'}</span><small>BEAUTY · HAIR · WELLNESS</small></>}</a>
    <nav id="aurelia-main-nav" className={mobileNav?'aurelia-nav is-open':'aurelia-nav'} aria-label="Main navigation">{nav.map(([id,label])=><a key={id} href={id==='packages'?'#salon-packages':'#aurelia-'+id} onClick={()=>setMobileNav(false)}>{label}</a>)}
-    {props.customerSignedIn?<><button type="button" className="aurelia-mobile-account" aria-label="Manage your customer account" onClick={()=>{setMobileNav(false);props.onCustomerAccount?.('signin');}}>{props.customerName||'My profile & settings'}</button><button type="button" className="aurelia-mobile-account" onClick={()=>{setMobileNav(false);setMyBookings(true);}}>My Bookings</button></>:<div className="aurelia-mobile-account-group"><button type="button" className="aurelia-mobile-account" onClick={()=>{setMobileNav(false);props.onCustomerAccount?.('signin');}}>Customer Login</button><button type="button" className="aurelia-mobile-account" onClick={()=>{setMobileNav(false);props.onCustomerAccount?.('signup');}}>Sign up</button></div>}
+    {props.customerSignedIn?<><button type="button" className="aurelia-mobile-account" aria-label="Manage your customer account" onClick={()=>{setMobileNav(false);props.onCustomerAccount?.('signin');}}>{props.customerName||'My profile & settings'}</button><button type="button" className="aurelia-mobile-account" onClick={()=>{setMobileNav(false);setMyBookings(true);}}>My Bookings</button>{props.onCustomerSignOut&&<button type="button" data-testid="site-customer-logout-mobile" className="aurelia-mobile-account" onClick={()=>{setMobileNav(false);void props.onCustomerSignOut?.();}}><LogOut size={14}/> Log out</button>}</>:<div className="aurelia-mobile-account-group"><button type="button" className="aurelia-mobile-account" onClick={()=>{setMobileNav(false);props.onCustomerAccount?.('signin');}}>Customer Login</button><button type="button" className="aurelia-mobile-account" onClick={()=>{setMobileNav(false);props.onCustomerAccount?.('signup');}}>Sign up</button></div>}
    </nav>
    <div className="aurelia-header-actions" role="group" aria-label="Customer account">
     {props.customerSignedIn?<>
@@ -73,6 +73,7 @@ export function AureliaBeautyWebsite(props:SalonWebsitePreviewProps){
       <span>{props.customerName||'My profile & settings'}</span><span className="sr-only">My profile &amp; settings</span>
      </button>
      <button type="button" className="aurelia-account aurelia-bookings-account" onClick={()=>setMyBookings(true)}>My Bookings</button>
+     {props.onCustomerSignOut&&<button type="button" data-testid="site-customer-logout" className="aurelia-account" onClick={()=>void props.onCustomerSignOut?.()}><LogOut size={14}/> Log out</button>}
     </>:<div className="aurelia-account-group"><button type="button" className="aurelia-account" onClick={()=>props.onCustomerAccount?.('signin')}>Customer Login</button><button type="button" className="aurelia-account" onClick={()=>props.onCustomerAccount?.('signup')}>Sign up</button></div>}
     <button className="aurelia-book-link" disabled={!bookingAvailable} onClick={()=>book()}>{bookingAvailable?'Book a visit':'Booking after publish'}</button>
    </div>

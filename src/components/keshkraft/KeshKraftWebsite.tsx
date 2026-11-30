@@ -20,6 +20,7 @@ import {
   Star,
   Play,
   ArrowRight,
+  LogOut,
 } from "lucide-react";
 import type { SalonWebsitePreviewProps } from "../SalonWebsitePreview";
 import type { SalonService, Stylist } from "../../types";
@@ -269,11 +270,14 @@ export function KeshKraftWebsite(props: SalonWebsitePreviewProps) {
               {label}
             </a>
           ))}
-          <button aria-label="Manage your customer account" onClick={account}>
-            {props.customerSignedIn
-              ? props.customerName || "My account"
-              : "My account"}
-          </button>
+          {props.customerSignedIn ? <>
+            <button type="button" aria-label="Manage your customer account" onClick={account}>{props.customerName || "My profile & settings"}</button>
+            <button type="button" onClick={()=>setHistory(true)}>My Bookings</button>
+            {props.onCustomerSignOut&&<button type="button" data-testid="site-customer-logout" onClick={()=>void props.onCustomerSignOut?.()}><LogOut size={14}/> Log out</button>}
+          </> : <>
+            <button type="button" data-testid="site-customer-login" onClick={()=>props.onCustomerAccount?.("signin")}>Customer Login</button>
+            <button type="button" data-testid="site-customer-signup" onClick={()=>props.onCustomerAccount?.("signup")}>Sign up</button>
+          </>}
           <button className="kk-btn" onClick={() => book()}>
             Book a chair <ArrowUpRight size={16} />
           </button>

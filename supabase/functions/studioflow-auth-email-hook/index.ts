@@ -24,8 +24,18 @@ const resendErrorNames = new Set([
 ]);
 
 function emailUnavailable() {
-  // Auth reads the hook error envelope on HTTP 200 and rejects the operation.
+  // Auth reads the hook error envelope on HTTP 200 and rejects permanent failures.
   return Response.json({ error: { http_code: 503, message: "We couldn’t send your email right now. Please try again shortly." } });
+}
+
+function emailRetryable() {
+  // Supabase Auth retries HTTP 429/503 responses with a non-empty Retry-After header.
+  // Keep this response generic; Auth owns the bounded retry schedule and the
+  // stable Resend idempotency key keeps an accepted email from being duplicated.
+  return Response.json(
+    { error: "Temporary email delivery failure. Please try again shortly." },
+    { status: 503, headers: { "retry-after": "true", "cache-control": "no-store" } },
+  );
 }
 
 class AuthEmailPayloadError extends Error {}
@@ -177,7 +187,7 @@ Deno.serve(async (req: Request) => {
 
   // Supabase gives HTTP hooks five seconds. Use one deadline for the
   // entire send, including both recipients for a secure email change.
-  const deliveryDeadline = AbortSignal.timeout(4000);
+  const deliveryDeadline = AbortSignal.timeout(1200);
   const raw = await req.text();
   if (!raw || raw.length > 128 * 1024) return new Response("Invalid hook payload", { status: 400 });
 
@@ -250,7 +260,9 @@ Deno.serve(async (req: Request) => {
         const error = await response.json().catch(() => null);
         const providerCode = typeof error?.name === "string" && resendErrorNames.has(error.name) ? error.name : "unknown";
         safeLogger.error("Auth email hook: Resend rejected delivery", { status: response.status, providerCode });
-        return emailUnavailable();
+        const retryable = response.status === 408 || response.status === 425
+          || response.status === 429 || response.status >= 500;
+        return retryable ? emailRetryable() : emailUnavailable();
       }
     }
     return Response.json({});
@@ -262,6 +274,8 @@ Deno.serve(async (req: Request) => {
         ? (deliveryDeadline.aborted ? "Auth email hook: Resend request timed out" : "Auth email hook: Resend request failed")
         : "Auth email hook: internal processing error");
     }
-    return emailUnavailable();
+    const transientFailure = sending
+      && (deliveryDeadline.aborted || error instanceof TypeError || (error && typeof error === "object" && error.name === "TypeError"));
+    return transientFailure ? emailRetryable() : emailUnavailable();
   }
 });
