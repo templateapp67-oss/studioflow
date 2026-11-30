@@ -10,8 +10,9 @@ import {validCustomerBirthDate} from '../src/lib/customerBirthDate';
 import {AuthPage} from '../src/components/AuthPage';
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 const saved=new Map<string,string>();const listeners=new Map<string,Set<any>>();
+let updateCountdown: (() => void) | undefined;
 (globalThis as any).localStorage={getItem:(k:string)=>saved.get(k)||null,setItem:(k:string,v:string)=>saved.set(k,v),removeItem:(k:string)=>saved.delete(k)};
-(globalThis as any).window={addEventListener:(k:string,fn:any)=>{if(!listeners.has(k))listeners.set(k,new Set());listeners.get(k)!.add(fn)},removeEventListener:(k:string,fn:any)=>listeners.get(k)?.delete(fn),dispatchEvent:(e:any)=>{listeners.get(e.type)?.forEach(fn=>fn(e))}};
+(globalThis as any).window={setInterval:(callback:()=>void)=>{updateCountdown=callback;return 1},clearInterval:()=>{updateCountdown=undefined},addEventListener:(k:string,fn:any)=>{if(!listeners.has(k))listeners.set(k,new Set());listeners.get(k)!.add(fn)},removeEventListener:(k:string,fn:any)=>listeners.get(k)?.delete(fn),dispatchEvent:(e:any)=>{listeners.get(e.type)?.forEach(fn=>fn(e))}};
 const go=(url:string)=>(globalThis as any).location=new URL(url);
 (globalThis as any).history={replaceState:(_a:any,_b:any,url:any)=>go(new URL(url,location.href).href)};
 go('https://salon.test/?app=1&auth=signup&customer_ref=FRIENDCODE');assert.equal(captureCustomerReferral(),'FRIENDCODE');assert.equal(captureReferral(),'','Customer invitation never enters partner referral flow');
@@ -42,6 +43,33 @@ await act(async()=>{await tree.root.findByType('form').props.onSubmit({preventDe
 assert.deepEqual(authOrder,[],'Empty mandatory fields do not sign out the current account');
 await act(async()=>tree.root.findByProps({'data-testid':'auth-email'}).props.onChange({target:{value:'invitee@example.test'}}));
 await act(async()=>tree.root.findAllByType('input').find((i:any)=>i.props.type==='password').props.onChange({target:{value:'Referral-test-123!'}}));
-await act(async()=>tree.root.findAllByType('input').find((i:any)=>i.props.type==='date').props.onChange({target:{value:'1995-04-20'}}));await act(async()=>tree.root.findAllByType('input').find((i:any)=>i.props.type==='tel').props.onChange({target:{value:'9876543210'}}));await act(async()=>{await tree.root.findByType('form').props.onSubmit({preventDefault(){}})});assert.deepEqual(authOrder,['signout','signup']);assert.equal(signedUp.options.data.customer_referral_code,'MYOWNCODE');assert.equal(signedUp.options.emailRedirectTo,'https://salon.test/?app=1&tab=rewards','Email confirmation returns to rewards, without reopening signup');assert.ok(tree.root.findByProps({'data-testid':'auth-email-otp'}));await act(async()=>tree.unmount());
+await act(async()=>tree.root.findAllByType('input').find((i:any)=>i.props.type==='date').props.onChange({target:{value:'1995-04-20'}}));await act(async()=>tree.root.findAllByType('input').find((i:any)=>i.props.type==='tel').props.onChange({target:{value:'9876543210'}}));await act(async()=>{await tree.root.findByType('form').props.onSubmit({preventDefault(){}})});assert.deepEqual(authOrder,['signout','signup']);assert.equal(signedUp.options.data.customer_referral_code,'MYOWNCODE');assert.equal(signedUp.options.emailRedirectTo,'https://salon.test/?app=1&tab=rewards','Email confirmation returns to rewards, without reopening signup');const otp = () => tree.root.findByProps({'data-testid':'auth-email-otp'});
+const authButton = (label: string) => tree.root.findAllByType('button').find((button: any) => button.props.children === label);
+assert.equal(otp().props.autoComplete, 'one-time-code');
+assert.equal(otp().props.autoFocus, true);
+assert.equal(authButton('Resend in 60s').props.disabled, true);
+const originalNow = Date.now;
+try {
+  Date.now = () => originalNow() + 61_000;
+  await act(async () => updateCountdown?.());
+  const resendButton = authButton('Resend verification code');
+  assert.equal(resendButton.props.disabled, false);
+  let resendRequest: unknown;
+  (supabase.auth as any).resend = async (args: unknown) => { resendRequest = args; return { error: null }; };
+  await act(async () => resendButton.props.onClick());
+  assert.deepEqual(resendRequest, { type: 'signup', email: 'invitee@example.test', options: { emailRedirectTo: 'https://salon.test/?app=1&tab=rewards' } });
+  assert.equal(authButton('Resend in 60s').props.disabled, true);
+  await act(async () => otp().props.onPaste({ preventDefault() {}, clipboardData: { getData: () => '012 345' } }));
+  assert.equal(otp().props.value, '012345', 'Pasting preserves a leading zero');
+  (supabase.auth as any).verifyOtp = async () => ({ data: { session: null }, error: { code: 'otp_expired' } });
+  await act(async () => tree.root.findByType('form').props.onSubmit({ preventDefault() {} }));
+  assert.match(tree.root.findByProps({'data-testid':'auth-message'}).props.children, /incorrect or expired/);
+  assert.equal(otp().props['aria-invalid'], true);
+  await act(async () => authButton('Change email address').props.onClick());
+  assert.ok(tree.root.findByProps({'data-testid':'auth-email'}));
+} finally {
+  Date.now = originalNow;
+  await act(async () => tree.unmount());
+}
 clearCustomerReferral();saved.set('nexora_customer_referral',JSON.stringify({code:'OLDCODE',expires:Date.now()-1}));assert.equal(captureCustomerReferral(),'','Expired invitations cannot be attached');
 console.log('PASS: navigable referral URL, website persistence, partner separation, authenticated claim, sign-out cleanup, customer signup validator, edited metadata/confirmation attribution, and expiry.');

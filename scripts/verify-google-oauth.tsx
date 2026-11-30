@@ -18,6 +18,7 @@ import {
 const localMap = new Map<string, string>();
 const sessionMap = new Map<string, string>();
 const listeners = new Map<string, Set<any>>();
+let updateOtpCountdown: (() => void) | undefined;
 (globalThis as any).localStorage = {
   getItem: (k: string) => localMap.get(k) ?? null,
   setItem: (k: string, v: string) => localMap.set(k, v),
@@ -29,6 +30,8 @@ const listeners = new Map<string, Set<any>>();
   removeItem: (k: string) => sessionMap.delete(k),
 };
 (globalThis as any).window = {
+  setInterval: (callback: () => void) => { updateOtpCountdown = callback; return 1; },
+  clearInterval: () => { updateOtpCountdown = undefined; },
   addEventListener: (k: string, fn: any) => {
     if (!listeners.has(k)) listeners.set(k, new Set());
     listeners.get(k)!.add(fn);
@@ -431,7 +434,15 @@ await submit();
 assert.deepEqual(verification, { email: 'owner@example.test', token: '012345', type: 'signup' });
 assert.equal(otpInput().props['aria-invalid'], true);
 assert.match(view.root.findByProps({ role: 'alert' }).children.join(''), /incorrect or expired/);
-await act(async () => { await findButton(view.root, 'Resend verification code').props.onClick(); });
+assert.equal(findButton(view.root, 'Resend in 60s').props.disabled, true);
+const originalNow = Date.now;
+try {
+  Date.now = () => originalNow() + 61_000;
+  await act(async () => updateOtpCountdown?.());
+  await act(async () => { await findButton(view.root, 'Resend verification code').props.onClick(); });
+} finally {
+  Date.now = originalNow;
+}
 assert.equal(resendRequest.email, 'owner@example.test');
 assert.equal(resendRequest.type, 'signup');
 assert.equal(otpInput().props.value, '');
