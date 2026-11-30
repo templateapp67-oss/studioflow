@@ -260,4 +260,20 @@ assert.match(demoSource, /if \(!shouldFallbackLead\(primaryError\)\) \{[\s\S]{0,
   'a definitive rejection is shown to the visitor instead of being retried');
 assert.ok(!/catch[\s\S]{0,80}setSubmitted\(true\)/.test(demoSource), 'an error path must never report success');
 
+/* --- 6. The release runbook cannot regress to pre-apply production status --- */
+const RUNBOOK_PATH = 'docs/runbooks/production-verification-runbook-2026-11-29.md';
+const runbookSource = readFileSync(RUNBOOK_PATH, 'utf8');
+assert.match(runbookSource, /Post-apply state \(re-verified 30 Nov 2026/,
+  'the runbook records the latest post-apply check date');
+assert.match(runbookSource, /Production now holds \*\*228\*\* applied migrations/,
+  'the runbook records the applied migration count and gate state');
+assert.match(runbookSource, /Live version is \*\*110\*\*/,
+  'the runbook records the current worker-aware payment Edge Function version');
+assert.match(runbookSource, /agedCreatedOrders: 15/,
+  'the runbook keeps the non-zero aged-created-order queue visible');
+assert.match(runbookSource, /VITE_TURNSTILE_SITE_KEY[\s\S]{0,220}redeploy/,
+  'the remaining Vercel build-variable and redeploy action stays explicit');
+assert.match(runbookSource, /six required scenarios|six required Razorpay Test-mode lifecycle scenarios/i,
+  'the six Razorpay Test-mode owner scenarios remain documented');
+
 console.log('PASS: no public salt fallback anywhere in source, the Edge module fails fast without a bucket salt, Turnstile is fail-closed (403, unconfigured secret included), both personal-account bootstrap revokes are scoped to the recorded grants, the dialog carries a single-use token on both submission routes, and a 403 is explained once rather than retried.');
