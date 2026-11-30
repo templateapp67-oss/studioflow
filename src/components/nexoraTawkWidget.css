@@ -1,10 +1,12 @@
 /* One quiet, accessible support entry point shared by public NEXORA pages. */
 .nexora-support {
   position: fixed;
-  right: max(1rem, env(safe-area-inset-right, 0px));
+  left: max(1rem, env(safe-area-inset-left, 0px));
+  right: auto;
   bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
   z-index: 70;
-  width: min(320px, calc(100vw - 32px));
+  width: fit-content;
+  max-width: min(320px, calc(100vw - 32px));
   color: #302033;
   font-family: inherit;
 }
@@ -55,9 +57,10 @@
 
 .nexora-support__panel {
   position: absolute;
-  right: 0;
+  left: 0;
+  right: auto;
   bottom: calc(100% + 10px);
-  width: 100%;
+  width: min(320px, calc(100vw - 32px));
   padding: 14px;
   border: 1px solid #E4DCCB;
   border-radius: 12px;
@@ -127,8 +130,13 @@
 
 @media (max-width: 480px) {
   .nexora-support {
-    right: max(0.75rem, env(safe-area-inset-right, 0px));
+    left: max(0.75rem, env(safe-area-inset-left, 0px));
+    right: auto;
     bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - 24px);
+  }
+
+  .nexora-support__panel {
     width: min(320px, calc(100vw - 24px));
   }
 
