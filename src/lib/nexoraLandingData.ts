@@ -331,6 +331,18 @@ export interface LandingLeadResponse {
 }
 
 /**
+ * Visitor-facing text for a fail-closed Turnstile rejection (HTTP 403).
+ *
+ * The Edge Function never says *why* it rejected a token — a missing token, an
+ * expired one, a replayed one and an unconfigured secret all answer `403` with
+ * the same body. The form therefore states the one action that can fix it
+ * (complete the verification and send again) instead of a generic failure, and
+ * it does not retry: `shouldFallbackLead` refuses every 4xx, so a rejected
+ * verification is never re-posted through the same-origin server route.
+ */
+export const LEAD_VERIFICATION_RETRY_MESSAGE = 'Please complete the human verification, then send your request again.';
+
+/**
  * Submits a landing-page enquiry through the `submit-landing-lead` Edge
  * Function. The browser never writes to `public.landing_leads` directly.
  */
@@ -338,7 +350,12 @@ export async function submitLandingLead(input: LandingLeadInput): Promise<Landin
   const { data, error } = await supabase.functions.invoke('submit-landing-lead', { body: input });
   if (error) {
     const status = Number((error as { context?: { status?: unknown } }).context?.status);
-    throw new LeadSubmissionError(status === 429 ? 'Too many demo requests. Please try again later.' : 'We could not send your request. Please try again later.', Number.isInteger(status) ? status : 0);
+    const message = status === 429
+      ? 'Too many demo requests. Please try again later.'
+      : status === 403
+        ? LEAD_VERIFICATION_RETRY_MESSAGE
+        : 'We could not send your request. Please try again later.';
+    throw new LeadSubmissionError(message, Number.isInteger(status) ? status : 0);
   }
   const result = (data ?? {}) as LandingLeadResponse;
   if (!result.ok) {

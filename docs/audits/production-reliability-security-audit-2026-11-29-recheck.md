@@ -1,5 +1,12 @@
 # StudioFlow — Production Reliability & Security Audit (Re-check)
 
+## Post-apply verification — 30 Nov 2026
+
+Production lists 228 applied migrations through `20261129120003`. `studioflow-payments` is ACTIVE v110; `submit-landing-lead` is ACTIVE v51. The payment worker is present once and active; authenticated private-schema USAGE is true and anon false. Health is `agedCreatedOrders: 15`, `agedRefundRequired: 0`, `agedRefunding: 0`.
+
+The Turnstile widget now ships in the main application and its 403 retry wording is guarded by `verify-nexora-lead-fail-closed.mjs`. Vercel Production `VITE_TURNSTILE_SITE_KEY`, redeploy, and live 201/403 checks remain pending; the six Razorpay Test-mode scenarios remain owner QA.
+
+
 **Date:** 29 Nov 2026 · **Base:** `main@35bc75d` (PR #205 merged) · **Branch:** `arena/27785be6-studioflow`
 **Scope:** `src/`, `server.ts`+`server/`, `api/`, `supabase/functions/`, `supabase/migrations/`, `vercel.json`, `middleware.js`
 **Method:** line-level grep/manual inspection. No live payment, no prod DB, no deploy performed.
@@ -130,7 +137,7 @@ All call sites already `catch` → local fallback (bio/promo/recommendations), s
 
 ## 7. Security & Abuse Protection — PARTIAL
 
-**Evidence (good):** Webhook HMAC + replay window (§1); Meta `x-hub-signature-256` raw-body verify (`nexora-whatsapp-webhook/index.ts:862-866`); payments function requires Supabase user token, re-scopes booking by `customer_id`/`owner_id` (`index.ts:517,565,580` — no IDOR: booking fetched `.eq('customer_id', auth.user.id)`), worker actions need verified worker token/service key (`:503-509,388-395`); `verify_jwt=false` functions do manual auth (`supabase/config.toml` annotated per-function); RLS on new tables with browser roles revoked (migration `20261128195000…sql:37-67`); `USING(true)` policies found are all `TO service_role` or public-catalogue reads (`20261118185200…sql:171-195`, `20261113053925…sql:11-12`) — not anonymous write holes; CORS allowlist (`_shared/browserCors.ts:16-46`, payments rejects unknown origins `index.ts:26`); rate limits on AI/staff-invite/deposit/demo-lead (`server.ts:153-157,602,626`), honeypot + optional Turnstile (`server/nexoraDemoLead.ts:240-290`); no tracked `.env`, no live keys in source (`git ls-files | grep ^.env` → only `.env.example`; browser uses publishable key, `src/lib/nexoraEnv.ts:157,315` actively rejects `service_role` keys in browser env); React escapes by default — only two `dangerouslySetInnerHTML`, both JSON-LD with `<` escaped (`BodhiTreeWebsite.tsx:542`, `VogueNoirWebsite.tsx:356`).
+**Evidence (good):** Webhook HMAC + replay window (§1); Meta `x-hub-signature-256` raw-body verify (`nexora-whatsapp-webhook/index.ts:862-866`); payments function requires Supabase user token, re-scopes booking by `customer_id`/`owner_id` (`index.ts:517,565,580` — no IDOR: booking fetched `.eq('customer_id', auth.user.id)`), worker actions need verified worker token/service key (`:503-509,388-395`); `verify_jwt=false` functions do manual auth (`supabase/config.toml` annotated per-function); RLS on new tables with browser roles revoked (migration `20261128195000…sql:37-67`); `USING(true)` policies found are all `TO service_role` or public-catalogue reads (`20261118185200…sql:171-195`, `20261113053925…sql:11-12`) — not anonymous write holes; CORS allowlist (`_shared/browserCors.ts:16-46`, payments rejects unknown origins `index.ts:26`); rate limits on AI/staff-invite/deposit/demo-lead (`server.ts:153-157,602,626`), honeypot + the shipped Turnstile widget (Vercel build key/redeploy still pending) (`server/nexoraDemoLead.ts:240-290`); no tracked `.env`, no live keys in source (`git ls-files | grep ^.env` → only `.env.example`; browser uses publishable key, `src/lib/nexoraEnv.ts:157,315` actively rejects `service_role` keys in browser env); React escapes by default — only two `dangerouslySetInnerHTML`, both JSON-LD with `<` escaped (`BodhiTreeWebsite.tsx:542`, `VogueNoirWebsite.tsx:356`).
 
 **Gaps:**
 1. **[FIXED] `supabase/functions/iron-ink-public/index.ts:45-47`** returned raw Postgres/RPC `error.message` to anonymous callers (schema/constraint disclosure) and had no body-size cap. Now: 413 over 32 KB; only known validation messages echo, unexpected errors return generic text. It is also `Access-Control-Allow-Origin: *` (`:6`) with **no rate limit** on `create_booking`/`enquiry` — public by design (anon key + validated RPCs), so add an Edge-level throttle:
@@ -139,7 +146,7 @@ All call sites already `catch` → local fallback (bio/promo/recommendations), s
 // pattern from studioflow-booking-emails/index.ts:54, keyed by IP+action (e.g. 10/min).
 ```
 2. **Repository settings (owner, unverifiable from code):** repo visibility / `main` branch protection flagged CRITICAL in the previous audit remain settings-side. Make repo private; require CI + security scans on `main`.
-3. **Turnstile is optional** on demo-lead (`nexoraDemoLead.ts:259-262` "when the widget is deployed") — if the widget is not deployed in prod, that endpoint relies on honeypot + rate limit only. Confirm widget is live or accept documented risk.
+3. **Turnstile deployment verification remains incomplete:** the widget ships in the main app and the Edge endpoint remains fail-closed. Confirm `VITE_TURNSTILE_SITE_KEY` in Vercel Production, redeploy, and record a real token-backed 201 plus missing/invalid-token 403 with no row stored.
 
 ---
 
