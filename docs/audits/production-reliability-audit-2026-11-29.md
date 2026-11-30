@@ -2,7 +2,7 @@
 
 ## Production re-check — 30 Nov 2026
 
-Live Supabase reports 228 applied migrations (newest \`20261129120003\`), no pending migration gate, \`studioflow-payments\` ACTIVE v110, and \`submit-landing-lead\` ACTIVE v51. The worker has one active cron, one worker row and one Vault secret; authenticated schema USAGE is true and anon is false. Latest health snapshot: \`agedCreatedOrders: 15\`, \`agedRefundRequired: 0\`, \`agedRefunding: 0\`.
+Live Supabase reports 228 applied migrations (newest `20261129120003`), no pending migration gate, `studioflow-payments` ACTIVE v110, and `submit-landing-lead` ACTIVE v51. The worker has one active cron, one worker row and one Vault secret; authenticated schema USAGE is true and anon is false. Latest health snapshot: `agedCreatedOrders: 15`, `agedRefundRequired: 0`, `agedRefunding: 0`.
 
 The old release-boundary and CI statements below are dated 29 Nov history. Current owner actions are the Vercel site key + redeploy + 201/403 lead verification, six Razorpay Test-mode scenarios, alert routing and review of the 15 aged created orders.
 

@@ -1,6 +1,6 @@
 # Production verification runbook — remaining live checks (30 Nov 2026)
 
-**30 Nov production re-check:** Supabase reports 228 applied migrations (newest \`20261129120003\`), \`studioflow-payments\` ACTIVE v110, \`submit-landing-lead\` ACTIVE v51, and payment health \`agedCreatedOrders: 15\`, \`agedRefundRequired: 0\`, \`agedRefunding: 0\` (checked 08:16:59 UTC).
+**30 Nov production re-check:** Supabase reports 228 applied migrations (newest `20261129120003`), `studioflow-payments` ACTIVE v110, `submit-landing-lead` ACTIVE v51, and payment health `agedCreatedOrders: 15`, `agedRefundRequired: 0`, `agedRefunding: 0` (checked 08:16:59 UTC).
 
 Status of every check that cannot run inside an agent sandbox (no Supabase CLI,
 no outbound `*.supabase.co`, no Vercel or Razorpay credentials), plus what was

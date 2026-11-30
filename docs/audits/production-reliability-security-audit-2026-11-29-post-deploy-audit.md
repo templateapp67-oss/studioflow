@@ -2,7 +2,7 @@
 
 ## Current production state — 30 Nov 2026 (supersedes 29 Nov live-state rows)
 
-Production now reports 228 applied migrations through \`20261129120003\`; \`studioflow-payments\` is ACTIVE **v110** and \`submit-landing-lead\` is ACTIVE **v51**. The payment worker has one active cron, one worker row and one Vault secret. Authenticated schema USAGE is true and anon is false. Health at 08:16:59 UTC: \`agedCreatedOrders: 15\`, \`agedRefundRequired: 0\`, \`agedRefunding: 0\`.
+Production now reports 228 applied migrations through `20261129120003`; `studioflow-payments` is ACTIVE **v110** and `submit-landing-lead` is ACTIVE **v51**. The payment worker has one active cron, one worker row and one Vault secret. Authenticated schema USAGE is true and anon is false. Health at 08:16:59 UTC: `agedCreatedOrders: 15`, `agedRefundRequired: 0`, `agedRefunding: 0`.
 
 Accordingly, the historical v97/401 and "deploy function" statements below are superseded. The remaining owner actions are the Vercel Production site key/redeploy and live lead checks, the six Razorpay Test-mode scenarios, alert routing, and review of the aged created orders.
 

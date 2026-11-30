@@ -2,9 +2,9 @@
 
 ## Post-apply verification — 30 Nov 2026
 
-Production lists 228 applied migrations through \`20261129120003\`. \`studioflow-payments\` is ACTIVE v110; \`submit-landing-lead\` is ACTIVE v51. The payment worker is present once and active; authenticated private-schema USAGE is true and anon false. Health is \`agedCreatedOrders: 15\`, \`agedRefundRequired: 0\`, \`agedRefunding: 0\`.
+Production lists 228 applied migrations through `20261129120003`. `studioflow-payments` is ACTIVE v110; `submit-landing-lead` is ACTIVE v51. The payment worker is present once and active; authenticated private-schema USAGE is true and anon false. Health is `agedCreatedOrders: 15`, `agedRefundRequired: 0`, `agedRefunding: 0`.
 
-The Turnstile widget now ships in the main application and its 403 retry wording is guarded by \`verify-nexora-lead-fail-closed.mjs\`. Vercel Production \`VITE_TURNSTILE_SITE_KEY\`, redeploy, and live 201/403 checks remain pending; the six Razorpay Test-mode scenarios remain owner QA.
+The Turnstile widget now ships in the main application and its 403 retry wording is guarded by `verify-nexora-lead-fail-closed.mjs`. Vercel Production `VITE_TURNSTILE_SITE_KEY`, redeploy, and live 201/403 checks remain pending; the six Razorpay Test-mode scenarios remain owner QA.
 
 
 **Date:** 29 Nov 2026 · **Base:** `main@35bc75d` (PR #205 merged) · **Branch:** `arena/27785be6-studioflow`

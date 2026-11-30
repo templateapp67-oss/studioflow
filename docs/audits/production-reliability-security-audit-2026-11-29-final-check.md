@@ -2,9 +2,9 @@
 
 ## Production post-apply status — 30 Nov 2026
 
-This 29 Nov final-check audit is historical where it describes an unapplied worker migration. Live Supabase now reports 228 applied migrations through \`20261129120003\`, \`studioflow-payments\` ACTIVE v110, \`submit-landing-lead\` ACTIVE v51, one active worker cron/row/Vault secret, authenticated private-schema USAGE true and anon false. Health is \`agedCreatedOrders: 15\`, \`agedRefundRequired: 0\`, \`agedRefunding: 0\`.
+This 29 Nov final-check audit is historical where it describes an unapplied worker migration. Live Supabase now reports 228 applied migrations through `20261129120003`, `studioflow-payments` ACTIVE v110, `submit-landing-lead` ACTIVE v51, one active worker cron/row/Vault secret, authenticated private-schema USAGE true and anon false. Health is `agedCreatedOrders: 15`, `agedRefundRequired: 0`, `agedRefunding: 0`.
 
-The migration apply and payment Edge deployment are complete. Remaining owner actions: Vercel Production \`VITE_TURNSTILE_SITE_KEY\` + redeploy + live 201/403 lead evidence, and all six Razorpay Test-mode scenarios.
+The migration apply and payment Edge deployment are complete. Remaining owner actions: Vercel Production `VITE_TURNSTILE_SITE_KEY` + redeploy + live 201/403 lead evidence, and all six Razorpay Test-mode scenarios.
 
 
 **Date:** 29 Nov 2026 · **Base:** `main@35bc75d` · **Branch:** `arena/27785be6-studioflow` (includes prior re-check fixes)
