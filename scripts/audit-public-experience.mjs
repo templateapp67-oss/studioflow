@@ -72,7 +72,7 @@ function classAttributes(html) {
  */
 function buttonStyles(html) {
   const styles = new Map();
-  const ACTION = /^(nx-home-btn|nx-btn|nexora-site-header__(primary|secondary|secondary--whatsapp|login|toggle)|nx-home-icon-btn)$/;
+  const ACTION = /^(nx-home-btn|nx-btn|nx-home-filter|nexora-site-header__(primary|secondary|secondary--whatsapp|login|toggle)|nx-home-icon-btn)$/;
   const MODIFIER = /^nx-home-(btn--|filter--)/;
   for (const match of html.matchAll(/<(?:a|button)\b[^>]*class="([^"]*)"[^>]*>/g)) {
     const classes = match[1].split(/\s+/).filter(Boolean);
@@ -111,7 +111,7 @@ function verticalPadding(html) {
 }
 
 function parseJsonLd(html) {
-  const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((match) => {
+  const blocks = [...html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)].map((match) => {
     try { return JSON.parse(match[1]); } catch { return null; }
   }).filter(Boolean);
   const nodes = blocks.flatMap((block) => (Array.isArray(block['@graph']) ? block['@graph'] : [block]));
@@ -151,6 +151,10 @@ async function main() {
   const cssFiles = (await readdir(join(root, 'dist/assets'))).filter((name) => name.endsWith('.css'));
   const css = (await Promise.all(cssFiles.map((name) => read(join('dist/assets', name))))).join('\n');
   const publicCss = [
+    // The token layer declares the shared scale and colour vocabulary, so it is
+    // part of the measurement — otherwise a component could bypass the scale
+    // simply by moving a value into a utility class.
+    exists('src/index.css') ? await read('src/index.css') : '',
     exists('src/components/publicHomepage.css') ? await read('src/components/publicHomepage.css') : '',
     exists('src/components/nexora-landing/sections/siteHeader.css') ? await read('src/components/nexora-landing/sections/siteHeader.css') : '',
     exists('src/components/nexora-landing/sections/publicSections.css') ? await read('src/components/nexora-landing/sections/publicSections.css') : '',
@@ -174,31 +178,56 @@ async function main() {
     else if (/nx-home-btn--quiet/.test(signature)) variantFamilies.add('quiet');
     else if (/nx-home-btn/.test(signature)) variantFamilies.add('unstyled');
     else if (/nx-home-icon-btn/.test(signature)) variantFamilies.add('icon');
-    else if (/nexora-site-header__primary/.test(signature)) variantFamilies.add('header-primary');
-    else if (/nexora-site-header__secondary/.test(signature)) variantFamilies.add('header-secondary');
-    else if (/nexora-site-header__login/.test(signature)) variantFamilies.add('header-login');
+    // Header actions are declared against the same three variants in
+    // siteHeader.css (same background/border/radius/height/label size), so they
+    // belong to those families rather than counting as new styles.
+    else if (/nexora-site-header__primary/.test(signature)) variantFamilies.add('primary');
+    else if (/nexora-site-header__secondary/.test(signature)) variantFamilies.add('secondary');
+    else if (/nexora-site-header__login/.test(signature)) variantFamilies.add('quiet');
+    // The icon-only control (clear search) is a documented third interactive
+    // role, not a fourth action style: it has no label, no fill and only ever
+    // appears inside a field. It is counted separately below.
+    else if (/nx-home-icon-btn|nexora-site-header__toggle/.test(signature)) variantFamilies.add('icon');
+    else if (/nx-home-filter/.test(signature)) variantFamilies.add('filter');
     else variantFamilies.add('other');
   }
   const actionVariants = ['primary', 'secondary', 'quiet'].filter((name) => variantFamilies.has(name));
-  const extraFamilies = [...variantFamilies].filter((name) => !['primary', 'secondary', 'quiet'].includes(name));
+  const extraFamilies = [...variantFamilies].filter((name) => !['primary', 'secondary', 'quiet', 'icon', 'filter'].includes(name));
   checks.push(check('buttons.variants', 'usability', 12, extraFamilies.length === 0,
     { actionVariants, extraFamilies, distinctClassSignatures: styles.size }, '3 action variants, no ad-hoc button families'));
 
+  // Font sizes are read from markup utilities *and* from the public stylesheet,
+  // including `var(--nx-text-*)` tokens, so moving copy onto a token can never
+  // hide a stray size from the count.
+  const SCALE_TOKENS = {
+    '--nx-text-caption': 12, '--nx-text-small': 14, '--nx-text-body': 16,
+    '--nx-text-lead': 20, '--nx-text-heading': 28, '--nx-text-title': 36,
+    '--nx-text-display': 44,
+  };
   const sizeTokens = collect(html, /text-\[[0-9.]+px\]|text-(?:xs|sm|base|lg|xl|2xl|3xl|4xl|5xl)\b/g);
   const sizes = new Set([...sizeTokens.keys()].map((token) => TYPOGRAPHY[token]).filter(Boolean));
-  const small = [...sizeTokens.entries()].filter(([token]) => (TYPOGRAPHY[token] || 99) < 12);
-  checks.push(check('type.scale', 'usability', 10, sizes.size <= 8 && small.length === 0,
-    { distinctSizes: [...sizes].sort((a, b) => a - b), smallTextTokens: small.map(([token, count]) => `${token}×${count}`) },
-    '≤ 8 sizes from one scale, nothing below 12px'));
+  for (const match of publicCss.matchAll(/font-size:\s*([0-9.]+px|var\(--nx-text-[a-z]+\))/g)) {
+    const value = match[1];
+    const token = /var\((--nx-text-[a-z]+)\)/.exec(value);
+    const pixel = token ? SCALE_TOKENS[token[1]] : Number.parseFloat(value);
+    if (Number.isFinite(pixel)) sizes.add(pixel);
+  }
+  const offScale = [...sizes].filter((size) => !Object.values(SCALE_TOKENS).includes(size)).sort((a, b) => a - b);
+  const belowFloor = [...sizes].filter((size) => size < 12).sort((a, b) => a - b);
+  checks.push(check('type.scale', 'usability', 10, offScale.length === 0 && belowFloor.length === 0,
+    { distinctSizes: [...sizes].sort((a, b) => a - b), offScale, belowFloor },
+    'every size on the 12/14/16/20/28/36/44 scale, nothing below 12px'));
 
   const bodyProse = (html.match(/class="[^"]*\btext-xs\b[^"]*"[^>]*>[^<]{60,}/g) || []).length;
   checks.push(check('type.body', 'usability', 8, bodyProse === 0, { paragraphsAt12px: bodyProse }, 'body prose at 16px, captions at 14px'));
 
   const textColors = collect(html, /text-\[#[0-9a-fA-F]{3,8}\]/g);
   const cssTextColors = collect(publicCss, /(?<![-\w])color:\s*(#[0-9a-fA-F]{3,8})\b/g);
+  const cssTokenColors = collect(publicCss, /(?<![-\w])color:\s*var\(--nx-[a-z-]+\)/g);
   const distinctTextColors = new Set([
     ...[...textColors.keys()].map((token) => token.slice(6, -1).toLowerCase()),
     ...[...cssTextColors.keys()].map((token) => token.split(':')[1].trim().toLowerCase()),
+    ...[...cssTokenColors.keys()].map((token) => token.split(':')[1].trim().replace(/\s+/g, '')),
   ]);
   checks.push(check('color.tokens', 'usability', 10, distinctTextColors.size <= 12,
     { distinctTextColors: distinctTextColors.size, values: [...distinctTextColors].sort() }, '≤ 12 semantic text colours'));

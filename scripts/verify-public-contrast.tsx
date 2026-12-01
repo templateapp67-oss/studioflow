@@ -91,6 +91,32 @@ const THEME: Record<string, string> = {
   'emerald-700': '#15803d',
 };
 
+/**
+ * NEXORA design tokens (`--nx-*`) declared in the public stylesheets.
+ *
+ * The public surface colours text through tokens (`text-[var(--nx-on-dark)]`),
+ * so the resolver follows a token to its value instead of treating an
+ * unresolvable colour as black.
+ */
+const CSS_TOKENS: Record<string, string> = (() => {
+  const tokens: Record<string, string> = {};
+  for (const file of ['src/index.css', 'src/components/publicHomepage.css']) {
+    let css = '';
+    try { css = readFileSync(file, 'utf8'); } catch { continue; }
+    for (const match of css.matchAll(/--(nx-[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
+      tokens[`--${match[1]}`] = match[2].trim();
+    }
+  }
+  return tokens;
+})();
+const resolveCssValue = (value: string, depth = 0): string => {
+  if (depth > 4) return value;
+  const variable = value.match(/^var\(\s*(--[a-z0-9-]+)\s*(?:,\s*([^)]+))?\)$/i);
+  if (!variable) return value;
+  const resolved = CSS_TOKENS[variable[1]] ?? variable[2]?.trim();
+  return resolved ? resolveCssValue(resolved, depth + 1) : value;
+};
+
 const IMAGE_TAGS = new Set(['img', 'picture', 'video', 'canvas', 'object', 'iframe']);
 const SKIP_TAGS = new Set(['script', 'style', 'head', 'title', 'svg', 'path']);
 const WHITE: RgbaColor = { r: 255, g: 255, b: 255, a: 1 };
@@ -119,7 +145,7 @@ const utilityColor = (token: string): RgbaColor | null => {
   let value = match[1];
   if (value.startsWith('[') && value.endsWith(']')) value = value.slice(1, -1);
   else if (value in THEME) value = THEME[value];
-  const color = parseColor(value);
+  const color = parseColor(resolveCssValue(value));
   if (!color) return null;
   if (match[2] !== undefined) color.a = Number(match[2]) / 100;
   return color;
@@ -312,35 +338,59 @@ assert.deepEqual(
 );
 
 /* ------------------------------------------------------------------ *
- * 3. Structural guards for the two overlap findings.
+ * 3. Structural guards: no text is painted on top of artwork any more.
  * ------------------------------------------------------------------ */
 
-const homepageMarkup = renders[0][1];
-const homepageDocument = parseDocument(homepageMarkup);
-const elements = findAll(() => true, homepageDocument.children as AnyNode[]) as Element[];
-const floatingBadge = elements.find((element) =>
-  'name' in element && (element.attribs?.['data-hero-badge'] !== undefined || classesOf(element).includes('public-hero-badge')),
-);
-assert.ok(floatingBadge, 'the hero floating badge is still rendered');
-assert.ok(
-  classesOf(floatingBadge!).includes('z-10'),
-  'the floating badge needs its own layer above the isolated hero photo, otherwise axe reports bgOverlap',
-);
-// Chips painted on top of artwork must be opaque: a translucent chip lets the
-// photo gradient show through and axe-core can only file it as "Needs review".
-const artworkChips = elements.filter((element) => {
-  if (!('name' in element)) return false;
-  const classes = classesOf(element);
-  return classes.includes('backdrop-blur') || (classes.includes('top-4') && classes.includes('left-4'));
-});
-assert.ok(artworkChips.length >= 17, `expected the 16 card brand strips plus the hero featured badge (saw ${artworkChips.length})`);
-for (const chip of artworkChips) {
-  const classes = classesOf(chip);
-  assert.ok(
-    classes.includes('bg-white') && !classes.some((name) => name.startsWith('bg-white/')),
-    `artwork chip ${describe(chip)} must paint an opaque background`,
+/**
+ * The two overlap findings were fixed by removing the overlap, not by tuning
+ * the overlay: the hero caption, the card brand strip and the template-number
+ * badge now sit beside the photograph instead of on it. These guards fail if a
+ * text overlay comes back, because a photo behind text can never be measured
+ * for contrast.
+ */
+for (const [state, markup] of renders) {
+  const document = parseDocument(markup);
+  const nodes = findAll(() => true, document.children as AnyNode[]) as Element[];
+  const overlays = nodes.filter((element) => {
+    if (!('name' in element)) return false;
+    const classes = classesOf(element);
+    if (element.attribs?.['data-hero-badge'] !== undefined || classes.includes('public-hero-badge')) return true;
+    // A chip pinned over artwork: absolutely positioned inside a media frame.
+    const pinned = classes.includes('absolute') && classes.some((name) => /^(top|bottom|left|inset)/.test(name));
+    if (!pinned) return false;
+    let ancestor: AnyNode | null = getParent(element);
+    while (ancestor) {
+      if ('name' in ancestor && IMAGE_TAGS.has(getName(ancestor as Element))) return true;
+      const parent: AnyNode | null = getParent(ancestor as Element);
+      ancestor = parent;
+    }
+    return false;
+  });
+  assert.deepEqual(
+    overlays.map(describe),
+    [],
+    `${state}: text must not be pinned over a photograph (found ${overlays.map(describe).join(', ')})`,
   );
 }
+
+const homepageDocument = parseDocument(renders[0][1]);
+const homepageNodes = findAll(() => true, homepageDocument.children as AnyNode[]) as Element[];
+// A container that paints a photo for a *descendant* must not also paint text:
+// the resolver (and axe-core) would have to guess what sits on top.
+const mixedContainers = homepageNodes.filter((element) => {
+  if (!('name' in element)) return false;
+  if (!paintsMedia(element)) return false;
+  const text = (element.children || [])
+    .map((child) => ('data' in child ? String((child as { data: string }).data) : ''))
+    .join('')
+    .trim();
+  return text.length > 0;
+});
+assert.deepEqual(
+  mixedContainers.map(describe),
+  [],
+  'a container must not paint a photograph and its own text in the same box',
+);
 
 console.log(
   `public contrast: ${NEXORA_CATEGORIES.length} category tokens + ${checked} rendered text elements across ${renders.length} states pass WCAG AA (>4.5:1) with measurable backgrounds`,
