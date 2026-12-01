@@ -396,9 +396,15 @@ let signupEmail: string | undefined;
 let verification: any;
 let resendRequest: any;
 let expired = true;
+let existingSignup = false;
+let signupError: { code: string; message: string } | null = null;
+let resendFailure: { code: string; status: number } | null = null;
 (supabase.auth as any).signUp = async (args: any) => {
   signupEmail = args.email;
-  return { data: { session: null }, error: null };
+  return {
+    data: { session: null, user: signupError ? null : { identities: existingSignup ? [] : [{ provider: 'email' }] } },
+    error: signupError,
+  };
 };
 (supabase.auth as any).verifyOtp = async (args: any) => {
   verification = args;
@@ -407,7 +413,7 @@ let expired = true;
 };
 (supabase.auth as any).resend = async (args: any) => {
   resendRequest = args;
-  return { data: {}, error: null };
+  return { data: {}, error: resendFailure };
 };
 await act(async () => { view = create(<AuthPage />); });
 await fillOwnerSignup(view.root);
@@ -417,7 +423,7 @@ const fill = (testId: string, value: string) => act(async () => {
 const submit = () => act(async () => {
   await view.root.findByType('form').props.onSubmit({ preventDefault() {} });
 });
-await fill('auth-email', 'owner@example.test');
+await fill('auth-email', '  Owner@Example.test  ');
 await fill('auth-password', 'fixture-only-password');
 await submit();
 assert.equal(signupEmail, 'owner@example.test');
@@ -439,6 +445,14 @@ const originalNow = Date.now;
 try {
   Date.now = () => originalNow() + 61_000;
   await act(async () => updateOtpCountdown?.());
+  resendFailure = { code: 'over_email_send_rate_limit', status: 429 };
+  await act(async () => { await findButton(view.root, 'Resend verification code').props.onClick(); });
+  assert.match(view.root.findByProps({ role: 'alert' }).children.join(''), /wait for the timer/i);
+  assert.equal(findButton(view.root, 'Resend in 60s').props.disabled, true);
+  assert.equal(otpInput().props.value, '012345', 'a failed resend must keep the previous code');
+  resendFailure = null;
+  Date.now = () => originalNow() + 122_000;
+  await act(async () => updateOtpCountdown?.());
   await act(async () => { await findButton(view.root, 'Resend verification code').props.onClick(); });
 } finally {
   Date.now = originalNow;
@@ -450,6 +464,37 @@ expired = false;
 await fill('auth-email-otp', '567891');
 await submit();
 assert.deepEqual(emailRedirects, ['/?template=hair_salon&create=1']);
+await act(async () => view.unmount());
+
+for (const error of [null, { code: 'user_already_exists', message: 'User already registered' }]) {
+  go('https://owner.test/login?auth=signup&template=hair_salon');
+  signupError = error;
+  existingSignup = true;
+  resendRequest = undefined;
+  await act(async () => { view = create(<AuthPage />); });
+  await fillOwnerSignup(view.root);
+  await fill('auth-email', '  Registered@Gmail.com  ');
+  await fill('auth-password', 'fixture-only-password');
+  await submit();
+  assert.equal(signupEmail, 'registered@gmail.com');
+  assert.match(view.root.findByProps({ 'data-testid': 'auth-message' }).children.join(''), /already registered/i);
+  assert.equal(view.root.findAllByProps({ 'data-testid': 'auth-email-otp' }).length, 0);
+  assert.equal(view.root.findByProps({ 'data-testid': 'auth-submit' }).children.join(''), 'Sign in');
+  assert.equal(view.root.findByProps({ 'data-testid': 'auth-email' }).props.value, 'registered@gmail.com');
+  assert.equal(view.root.findByProps({ 'data-testid': 'auth-password' }).props.value, '');
+  assert.equal(resendRequest, undefined);
+  await act(async () => view.unmount());
+}
+
+go('https://owner.test/login?auth=signup');
+signupError = { code: 'unexpected_failure', message: 'Unexpected status code returned from hook: 500' };
+await act(async () => { view = create(<AuthPage />); });
+await fillOwnerSignup(view.root);
+await fill('auth-email', 'new@example.test');
+await fill('auth-password', 'fixture-only-password');
+await submit();
+assert.match(view.root.findByProps({ 'data-testid': 'auth-message' }).children.join(''), /couldn’t send your email/i);
+assert.equal(view.root.findAllByProps({ 'data-testid': 'auth-email-otp' }).length, 0);
 await act(async () => view.unmount());
 
 go('https://owner.test/login?auth=signin');
@@ -466,4 +511,4 @@ await act(async () => { findButton(view.root, 'Change email address').props.onCl
 assert.equal(view.root.findByProps({ 'data-testid': 'auth-email' }).props.value, 'another@example.test');
 assert.equal(view.root.findByProps({ 'data-testid': 'auth-password' }).props.value, '');
 await act(async () => view.unmount());
-console.log('PASS: signup verification screen, formatted code paste, expired-code recovery, resend, template continuation, and unconfirmed account re-entry.');
+console.log('PASS: signup verification screen, formatted code paste, expired-code recovery, resend, template continuation, existing-account sign-in handoff, delivery errors, and unconfirmed account re-entry.');
