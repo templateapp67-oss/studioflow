@@ -209,10 +209,11 @@
   background: var(--nx-surface-tint);
 }
 
-.public-homepage .nx-home-filter-row {
+ .public-homepage .nx-home-filter-row {
   scrollbar-width: thin;
   scrollbar-color: var(--nx-border-strong) transparent;
   overscroll-behavior-x: contain;
+  overscroll-behavior-inline: contain;
 }
 
 .public-homepage .nx-home-filter-row::-webkit-scrollbar { height: 6px; }
