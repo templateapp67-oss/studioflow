@@ -17,6 +17,13 @@ function emailRateLimited(error: { code?: string; status?: number } | null) {
   return error?.code === 'over_email_send_rate_limit' || error?.status === 429;
 }
 
+function authEmailDeliveryFailure(error: unknown) {
+  const candidate = error as { code?: string; status?: number; message?: unknown } | null;
+  if (emailRateLimited(candidate)) return true;
+  const message = typeof candidate?.message === 'string' ? candidate.message : '';
+  return /Unexpected status code returned from hook: (?:401|5\\d{2})|Error running hook URI|Failed to reach hook|Error sending (?:confirmation|signup) email/i.test(message);
+}
+
 function authErrorMessage(error: unknown, fallback: string) {
   const message = (error as { message?: unknown } | null)?.message;
   if (typeof message !== 'string' || !message) return fallback;
@@ -224,8 +231,14 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         setMessage('This email address is already registered. Sign in below to continue.');
         return;
       }
-      if (signup && emailRateLimited(result.error)) {
-        throw new Error('Email requests are temporarily limited. Wait a minute before trying again.');
+      if (signup && authEmailDeliveryFailure(result.error)) {
+        // Auth may have created the unconfirmed user before the email provider
+        // failed. Keep the address on screen and offer the signup OTP resend
+        // path instead of sending the customer back to a blank registration.
+        openVerification(normalizedEmail);
+        startResendCountdown();
+        setMessage('Your registration may be saved, but we could not confirm that the verification email was sent. Check Inbox, Spam and Promotions. After the timer, request a new code. If no pending registration is found, return and submit the form again.');
+        return;
       }
       if (!signup && result.error?.code === 'email_not_confirmed') {
         openVerification(normalizedEmail);
@@ -350,7 +363,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       if (error) throw error;
       setOtpToken('');
       startResendCountdown();
-      setMessage('New code requested. Check your inbox and spam folder.');
+      setMessage('A new verification code has been requested. Check Inbox, Spam and Promotions, and use only the newest code.');
       otpInput.current?.focus();
     } catch (error) {
       setResendError(true);
