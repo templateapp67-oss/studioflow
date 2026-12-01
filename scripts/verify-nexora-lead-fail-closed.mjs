@@ -183,7 +183,9 @@ assert.match(widgetSource, /challenges\.cloudflare\.com\/turnstile/, 'the widget
 // 4b. The dialog mounts the widget and refuses to submit an unsolved form.
 assert.match(demoSource, /<TurnstileWidget onToken=/, 'the demo dialog mounts the Turnstile widget');
 assert.match(demoSource, /import \{ TurnstileWidget, turnstileConfigured \}/, 'the dialog imports the widget and its configured flag');
-assert.match(demoSource, /turnstileConfigured && !turnstileTokenRef\.current[\s\S]{0,240}Please complete the human verification/,
+assert.match(demoSource, /if \(!turnstileConfigured\)[\s\S]{0,360}human verification is not configured/i,
+  'an unconfigured Turnstile site key blocks submission with explicit user feedback');
+assert.match(demoSource, /if \(!turnstileTokenRef\.current\)[\s\S]{0,240}Please complete the human verification/,
   'an unsolved widget blocks submission with actionable text instead of posting an empty token');
 // The token is single-use: it is read once, cleared, and the widget is reset.
 assert.match(demoSource, /const turnstileToken = turnstileTokenRef\.current;[\s\S]{0,80}turnstileTokenRef\.current = ''/,
@@ -247,4 +249,4 @@ assert.match(runbookSource, /VITE_TURNSTILE_SITE_KEY[\s\S]{0,220}redeploy/,
 assert.match(runbookSource, /Razorpay test-mode lifecycle \(6 scenarios\)/i,
   'the six Razorpay Test-mode owner scenarios remain documented');
 
-console.log('PASS: no public salt fallback anywhere in source, the Edge module fails fast without a bucket salt, Turnstile is fail-closed (403, unconfigured secret included), both personal-account bootstrap revokes are scoped to the recorded grants, the dialog carries a single-use token on both submission routes, and a 403 is explained once rather than retried.');
+console.log('PASS: no public salt fallback anywhere in source, the Edge module fails fast without a bucket salt, Turnstile is fail-closed (403, unconfigured secret included), both personal-account bootstrap revokes are scoped to the recorded grants, the dialog carries a single-use token through one trusted server route, and configuration/verification/CRM failures cannot report success.');
