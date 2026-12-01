@@ -16,9 +16,10 @@ console.log('PASS: 1000 minus 100 gives discounted total 900, 25% advance 225, a
 import {BookingModal} from '../src/components/BookingModal';import {INITIAL_SALON_PROFILE} from '../src/mockData';import {CATEGORY_TEMPLATES} from '../src/categoryTemplates';
 globalThis.fetch=async()=>new Response(JSON.stringify({webCheckout:{online:true,venue:true,mode:'test'}}),{headers:{'Content-Type':'application/json'}});
 const profile={...INITIAL_SALON_PROFILE,subdomain:'qa'},staff={...CATEGORY_TEMPLATES.hair_salon.stylists[0],id:'staff'},service={...CATEGORY_TEMPLATES.hair_salon.services[0],id:'base',price:1000,durationMinutes:30},extra={...service,id:'extra',price:400};
-supabase.rpc=(async(name:string)=>name==='studioflow_public_branches'?{data:[],error:null}:name==='studioflow_coupon_quote'?{data:quote,error:null}:name==='studioflow_booking_specialists'?{data:{published:true,specialistIds:['staff']},error:null}:{data:[{time:'12:00',label:'12:00 PM',available:true,stylistId:'staff'}],error:null}) as any;
+supabase.rpc=(async(name:string)=>name==='studioflow_save_booking_birth_date'?{data:null,error:null}:name==='studioflow_public_branches'?{data:[],error:null}:name==='studioflow_coupon_quote'?{data:quote,error:null}:name==='studioflow_booking_specialists'?{data:{published:true,specialistIds:['staff']},error:null}:{data:[{time:'12:00',label:'12:00 PM',available:true,stylistId:'staff'}],error:null}) as any;
 let reservations=0;await act(async()=>{ui=create(<BookingModal isOpen onClose={()=>{}} profile={profile} services={[service,extra]} stylists={[staff]} onAddAppointment={async a=>{reservations++;return a}}/>)});
-const button=(label:string)=>ui.root.findAllByType('button').find((n:any)=>text(n).includes(label));await act(async()=>button('Continue to Date & Slot').props.onClick());await act(async()=>button('12:00 PM').props.onClick());await act(async()=>button('Continue to Guest Details').props.onClick());await act(async()=>{ui.root.findByProps({placeholder:'e.g. Aarti Sharma'}).props.onChange({target:{value:'QA Guest'}});ui.root.findByProps({placeholder:'98765 43210'}).props.onChange({target:{value:'9876543210'}});ui.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}})});const guest=()=>ui.root.findAll(n=>typeof n.props.onSubmit==='function')[0];await act(async()=>guest().props.onSubmit({preventDefault(){}}));
+const button=(label:string)=>ui.root.findAllByType('button').find((n:any)=>text(n).includes(label));await act(async()=>button('Continue to Date & Slot').props.onClick());await act(async()=>button('12:00 PM').props.onClick());await act(async()=>button('Continue to Guest Details').props.onClick());await act(async()=>{ui.root.findByProps({placeholder:'e.g. Aarti Sharma'}).props.onChange({target:{value:'QA Guest'}});ui.root.findByProps({placeholder:'98765 43210'}).props.onChange({target:{value:'9876543210'}});ui.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}});
+ ui.root.findByProps({'data-testid':'booking-guest-dob'}).props.onChange({target:{value:'1990-05-07'}});});const guest=()=>ui.root.findAll(n=>typeof n.props.onSubmit==='function')[0];await act(async()=>guest().props.onSubmit({preventDefault(){}}));
 
 assert.equal(text(button('Pay ₹')),'Pay ₹250 with Razorpay');
 await act(async()=>ui.root.findByProps({'aria-label':'Coupon code'}).props.onChange({target:{value:quote.code}}));assert.equal(button('Pay ₹').props.disabled,true);
@@ -51,7 +52,8 @@ await act(async()=>{ui=create(<BookingModal isOpen onClose={()=>{}} profile={pro
 await act(async()=>button('Continue to Date & Slot').props.onClick());
 await act(async()=>button('12:00 PM').props.onClick());
 await act(async()=>button('Continue to Guest Details').props.onClick());
-await act(async()=>{ui.root.findByProps({placeholder:'e.g. Aarti Sharma'}).props.onChange({target:{value:'QA Guest'}});ui.root.findByProps({placeholder:'98765 43210'}).props.onChange({target:{value:'9876543210'}});ui.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}})});
+await act(async()=>{ui.root.findByProps({placeholder:'e.g. Aarti Sharma'}).props.onChange({target:{value:'QA Guest'}});ui.root.findByProps({placeholder:'98765 43210'}).props.onChange({target:{value:'9876543210'}});ui.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}});
+ ui.root.findByProps({'data-testid':'booking-guest-dob'}).props.onChange({target:{value:'1990-05-07'}});});
 await act(async()=>guest().props.onSubmit({preventDefault(){}}));
 const breakdown600=text(ui.root.findByProps({'aria-label':'Payment breakdown'}));
 assert.match(breakdown600,/Total Service Amount₹600/);
@@ -71,7 +73,7 @@ await act(async()=>ui.unmount());
 
 // Verify 100%-discount coupon (₹0 payable) confirms directly without launching Razorpay.
 const freeQuote={claimId:'claim-free',code:'FREE100',title:'100% OFF',originalPrice:600,discountAmount:600,finalPrice:0,advanceAmount:0};
-supabase.rpc=(async(name:string)=>name==='studioflow_public_branches'?{data:[],error:null}:name==='studioflow_coupon_quote'?{data:freeQuote,error:null}:name==='studioflow_booking_specialists'?{data:{published:true,specialistIds:['staff']},error:null}:{data:[{time:'12:00',label:'12:00 PM',available:true,stylistId:'staff'}],error:null}) as any;
+supabase.rpc=(async(name:string)=>name==='studioflow_save_booking_birth_date'?{data:null,error:null}:name==='studioflow_public_branches'?{data:[],error:null}:name==='studioflow_coupon_quote'?{data:freeQuote,error:null}:name==='studioflow_booking_specialists'?{data:{published:true,specialistIds:['staff']},error:null}:{data:[{time:'12:00',label:'12:00 PM',available:true,stylistId:'staff'}],error:null}) as any;
 let razorpayCalled=false,prepareCalls=0;
 (globalThis as any).Razorpay=class{constructor(){razorpayCalled=true;}on(){}open(){}};
 globalThis.fetch=async(_url,request)=>{
@@ -83,7 +85,8 @@ await act(async()=>{ui=create(<BookingModal isOpen onClose={()=>{}} profile={pro
 await act(async()=>button('Continue to Date & Slot').props.onClick());
 await act(async()=>button('12:00 PM').props.onClick());
 await act(async()=>button('Continue to Guest Details').props.onClick());
-await act(async()=>{ui.root.findByProps({placeholder:'e.g. Aarti Sharma'}).props.onChange({target:{value:'QA Guest'}});ui.root.findByProps({placeholder:'98765 43210'}).props.onChange({target:{value:'9876543210'}});ui.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}})});
+await act(async()=>{ui.root.findByProps({placeholder:'e.g. Aarti Sharma'}).props.onChange({target:{value:'QA Guest'}});ui.root.findByProps({placeholder:'98765 43210'}).props.onChange({target:{value:'9876543210'}});ui.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}});
+ ui.root.findByProps({'data-testid':'booking-guest-dob'}).props.onChange({target:{value:'1990-05-07'}});});
 await act(async()=>guest().props.onSubmit({preventDefault(){}}));
 assert.match(text(ui.toJSON()),/Pay 25% now to confirm your slot\. Remaining 75% is payable directly at the salon\./);
 await act(async()=>ui.root.findByProps({'aria-label':'Coupon code'}).props.onChange({target:{value:'FREE100'}}));

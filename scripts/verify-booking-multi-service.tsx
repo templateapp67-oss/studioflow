@@ -24,6 +24,7 @@ const people:Stylist[]=[{id:'cut-only',name:'Hair Specialist',role:'Hair stylist
 const calls:any[]=[];let fail=false,delay=false,pending:((value:any)=>void)[]=[],empty=false;
 supabase.rpc=(async(name:string,args:any)=>{
  calls.push({name,args});
+ if(name==='studioflow_save_booking_birth_date')return {data:null,error:null};
  if(name==='studioflow_public_branches')return {data:[],error:null};
  if(name==='studioflow_booking_specialists'){
   if(fail)return {data:null,error:{message:'Staff connection failed'}};
@@ -66,11 +67,14 @@ await click(label('View Profile: Complete Specialist'));
 assert.equal(label('Select specialist Complete Specialist').props['aria-pressed'],false,'Preview must not select');
 await click(button('Back to booking'));
 await click(button('Continue to Date & Slot'));await click(button('12:00 PM'));await click(button('Continue to Guest Details'));
-await act(async()=>{ui.root.findByProps({placeholder:'e.g. Aarti Sharma'}).props.onChange({target:{value:'QA Guest'}});ui.root.findByProps({placeholder:'98765 43210'}).props.onChange({target:{value:'9876543210'}});ui.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}})});
+await act(async()=>{ui.root.findByProps({placeholder:'e.g. Aarti Sharma'}).props.onChange({target:{value:'QA Guest'}});ui.root.findByProps({placeholder:'98765 43210'}).props.onChange({target:{value:'9876543210'}});ui.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}});
+ ui.root.findByProps({'data-testid':'booking-guest-dob'}).props.onChange({target:{value:'1990-05-07'}});});
 await act(async()=>ui.root.findAll(n=>typeof n.props.onSubmit==='function')[0].props.onSubmit({preventDefault(){}}));
 assert.match(text(ui.toJSON()),/Haircut \+ Beard Sculpting/);assert.match(text(ui.toJSON()),/75 mins/);assert.equal(text(button('Pay ₹')),'Pay ₹300 with Razorpay');
 await act(async()=>label('Coupon code').props.onChange({target:{value:'TEN'}}));await click(button('Apply coupon'));assert.equal(text(button('Pay ₹')),'Pay ₹270 with Razorpay');
-await click(button('Pay ₹'));assert.deepEqual(reservation.serviceIds,['cut','beard']);assert.deepEqual(reservation.addOnIds,['beard']);assert.equal(reservation.servicePrice,1080);assert.equal(reservation.durationMinutes,75);
+await click(button('Pay ₹'));assert.deepEqual(calls.find(c=>c.name==='studioflow_save_booking_birth_date')?.args,{p_dob:'1990-05-07'});
+assert.ok(!Object.values(reservation).includes('1990-05-07'),'DOB stays out of the appointment payload');
+assert.deepEqual(reservation.serviceIds,['cut','beard']);assert.deepEqual(reservation.addOnIds,['beard']);assert.equal(reservation.servicePrice,1080);assert.equal(reservation.durationMinutes,75);
 // Drive the same UI through SDK dismissal and a successful mocked callback.
 acceptReservation=true;
 let sdkOptions:any,opens=0;
