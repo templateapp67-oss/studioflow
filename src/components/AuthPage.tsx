@@ -21,7 +21,7 @@ function authEmailDeliveryFailure(error: unknown) {
   const candidate = error as { code?: string; status?: number; message?: unknown } | null;
   if (emailRateLimited(candidate)) return true;
   const message = typeof candidate?.message === 'string' ? candidate.message : '';
-  return /Unexpected status code returned from hook: (?:401|5\\d{2})|Error running hook URI|Failed to reach hook|Error sending (?:confirmation|signup) email/i.test(message);
+  return /Unexpected status code returned from hook: (?:401|5\d{2})|Error running hook URI|Failed to reach hook|Error sending (?:confirmation|signup) email/i.test(message);
 }
 
 function authErrorMessage(error: unknown, fallback: string) {
