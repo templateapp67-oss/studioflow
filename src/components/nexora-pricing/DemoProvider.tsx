@@ -49,6 +49,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     setOpen(true);
   }, []);
   const closeDemo = useCallback(() => {
+    if (submitLockRef.current) return;
     turnstileTokenRef.current = '';
     setOpen(false);
     window.requestAnimationFrame(() => returnFocusRef.current?.focus());
