@@ -36,6 +36,13 @@ function authErrorMessage(error: unknown, fallback: string) {
   return message;
 }
 
+class AuthFormValidationError extends Error {
+  constructor(message: string, readonly field: string, readonly errorCode: string) {
+    super(message);
+    this.name = 'AuthFormValidationError';
+  }
+}
+
 export function AuthPage({ compact = false, recovery = false, onRecovered, customerMode, initialMode, returnSlug, invitationMode=false, redirectPathOverride }: { key?:React.Key; compact?: boolean; recovery?: boolean; onRecovered?: () => void; customerMode?:boolean; initialMode?:'signin'|'signup'; returnSlug?:string; invitationMode?:boolean; redirectPathOverride?:string }) {
   const passwordId = useId(); const confirmId = useId();
   const otpId = useId();
@@ -88,6 +95,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const [resendSeconds, setResendSeconds] = useState(0);
   const otpInput = useRef<HTMLInputElement>(null);
   const otpPending = Boolean(verificationEmail);
+  const authActionLock = useRef(false);
   const signupStartTracked = useRef(false);
   const verificationStartTracked = useRef(false);
 
@@ -141,7 +149,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   }, [ownerSignup, busy, fullName, salonName]);
 
   const validateOwnerNames = async () => {
-    if (!fullName || !salonName) throw new Error('Enter your full name and salon name.');
+    if (!fullName || !salonName) throw new AuthFormValidationError('Enter your full name and salon name.', 'salon_or_owner_name', 'account_name_conflict');
     const issues = await checkOwnerSignupNames(fullName, salonName);
     setCheckedNames({ fullName, salonName, issues });
     return !issues.fullName && !issues.salonName;
@@ -194,6 +202,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       throw new Error('A reset link was requested recently. Wait for the resend timer before trying again.');
     }
     if (error) throw error;
+    trackNexoraFunnel('form_completion', { form_type: 'password_reset', auth_method: 'email', outcome: 'reset_link_requested' });
     setResetSent(true);
     startResendCountdown();
     setMessage(isResend
@@ -232,7 +241,8 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || authActionLock.current) return;
+    authActionLock.current = true;
     trackNexoraFunnel('form_submission', {
       form_type: otpPending ? 'account_signup_verification' : signup ? 'account_signup' : mode === 'forgot' ? 'password_reset' : 'sign_in',
       auth_method: 'email',
@@ -241,7 +251,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
     setBusy(true); setMessage(''); setVerificationError(false); setResendError(false);
     try {
       if (otpPending) {
-        if (!/^\d{6}$/.test(otpToken)) throw new Error('Enter the six-digit verification code.');
+        if (!/^\d{6}$/.test(otpToken)) throw new AuthFormValidationError('Enter the six-digit verification code.', 'verification_code', 'invalid_verification_code');
         const { data, error } = await supabase.auth.verifyOtp({
           email: verificationEmail,
           token: otpToken,
@@ -262,11 +272,11 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         location.assign(redirectPath);
         return;
       }
-      if (ownerSignup && ownerPasswordError) throw new Error(ownerPasswordError);
-      if (!ownerSignup && (signup || recovery) && password.length < 12) throw new Error('Use at least 12 characters for your password.');
-      if (!ownerSignup && (signup || recovery) && new TextEncoder().encode(password).length > 72) throw new Error('Use a password of at most 72 bytes.');
+      if (ownerSignup && ownerPasswordError) throw new AuthFormValidationError(ownerPasswordError, 'password', 'invalid_password');
+      if (!ownerSignup && (signup || recovery) && password.length < 12) throw new AuthFormValidationError('Use at least 12 characters for your password.', 'password', 'invalid_password');
+      if (!ownerSignup && (signup || recovery) && new TextEncoder().encode(password).length > 72) throw new AuthFormValidationError('Use a password of at most 72 bytes.', 'password', 'invalid_password');
       if (recovery) {
-        if (password !== confirm) throw new Error('Passwords do not match.');
+        if (password !== confirm) throw new AuthFormValidationError('Passwords do not match.', 'password', 'password_mismatch');
         const { error } = await supabase.auth.updateUser({ password }); if (error) throw error;
         sessionStorage.removeItem('studioflow_recovery');
         await supabase.auth.signOut({ scope: 'local' });
@@ -276,13 +286,13 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         await requestPasswordReset(false);
         return;
       }
-      if(signup&&customer&&(!whatsapp||!validCustomerWhatsApp(whatsapp)))throw new Error('Enter a valid 10-digit WhatsApp number. +91 is already added.');
-      if(signup&&customer&&(!birthDate||!validCustomerBirthDate(birthDate)))throw new Error('Enter a valid date of birth from 1900 through today.');
+      if(signup&&customer&&(!whatsapp||!validCustomerWhatsApp(whatsapp)))throw new AuthFormValidationError('Enter a valid 10-digit WhatsApp number. +91 is already added.', 'phone', 'invalid_phone');
+      if(signup&&customer&&(!birthDate||!validCustomerBirthDate(birthDate)))throw new AuthFormValidationError('Enter a valid date of birth from 1900 through today.', 'date_of_birth', 'invalid_birth_date');
       if (signup && normalizedRef) {
         const { data, error } = await supabase.rpc(customer?'studioflow_customer_validate_ref':'studioflow_validate_ref', { p_code: normalizedRef });
         if (error) throw new Error(error.message); if (!data) throw new Error('Referral code is invalid or inactive. Check it or leave it empty.');
       }
-      if (ownerSignup && !await validateOwnerNames()) return;
+      if (ownerSignup && !await validateOwnerNames()) throw new AuthFormValidationError('Choose an available full name and salon name.', 'salon_or_owner_name', 'account_name_conflict');
       if(signup&&customer)rememberCustomerReferral(ref);
       if (signup && !customer) {
         localStorage.removeItem('studioflow_pending_ref');
@@ -332,10 +342,19 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
           }
           if (issues.fullName || issues.salonName) {
             setCheckedNames({ fullName, salonName, issues });
+            trackNexoraFunnel('form_validation_error', {
+              form_type: 'account_signup',
+              auth_method: 'email',
+              field: 'salon_or_owner_name',
+              error_code: 'account_name_conflict',
+            });
             return;
           }
         }
         throw result.error;
+      }
+      if (!signup && result.data.session && !recovery) {
+        trackNexoraFunnel('form_completion', { form_type: 'sign_in', auth_method: 'email', outcome: 'signed_in' });
       }
       if (signup && result.data.session) {
         trackNexoraFunnel('form_completion', {
@@ -375,37 +394,46 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       }
     } catch (error) {
       if (otpPending) setVerificationError(true);
-      trackNexoraFunnel('form_error', {
-        form_type: otpPending ? 'account_signup_verification' : signup ? 'account_signup' : mode === 'forgot' ? 'password_reset' : 'sign_in',
-        auth_method: 'email',
-        error_code: otpPending ? 'verification_failed' : signup ? 'signup_rejected' : 'auth_request_failed',
-      });
+      const formType = otpPending ? 'account_signup_verification' : signup ? 'account_signup' : mode === 'forgot' ? 'password_reset' : 'sign_in';
+      if (error instanceof AuthFormValidationError) {
+        trackNexoraFunnel('form_validation_error', {
+          form_type: formType,
+          auth_method: 'email',
+          field: error.field,
+          error_code: error.errorCode,
+        });
+      } else {
+        trackNexoraFunnel('form_error', {
+          form_type: formType,
+          auth_method: 'email',
+          error_code: otpPending ? 'verification_failed' : signup ? 'signup_rejected' : 'auth_request_failed',
+        });
+      }
       setMessage(authErrorMessage(error, 'Could not complete this request. Please try again.'));
     }
-    finally { setBusy(false); }
+    finally { authActionLock.current = false; setBusy(false); }
   };
   const signInWithGoogle = async () => {
-    if (busy) return;
-    if (signup) {
-      trackNexoraFunnel('form_submission', {
-        form_type: 'account_signup',
-        auth_method: 'google',
-        plan_id: isPricingPlanId(pricingPlanId) ? pricingPlanId : undefined,
-      });
-    }
+    if (busy || authActionLock.current) return;
+    authActionLock.current = true;
+    trackNexoraFunnel('form_submission', {
+      form_type: signup ? 'account_signup' : 'sign_in',
+      auth_method: 'google',
+      plan_id: signup && isPricingPlanId(pricingPlanId) ? pricingPlanId : undefined,
+    });
     setBusy(true); setMessage('');
     try {
       if (signup) {
-        if (!name.trim()) throw new Error('Enter your full name before continuing with Google.');
-        if (customer && (!whatsapp || !validCustomerWhatsApp(whatsapp))) throw new Error('Enter a valid 10-digit WhatsApp number. +91 is already added.');
-        if (customer && (!birthDate || !validCustomerBirthDate(birthDate))) throw new Error('Enter a valid date of birth from 1900 through today.');
-        if (customer && welcomeWhatsApp) throw new Error('To request the automatic WhatsApp welcome message, use email sign-up. Turn off that option to continue with Google.');
+        if (!name.trim()) throw new AuthFormValidationError('Enter your full name before continuing with Google.', 'full_name', 'required_profile_fields_missing');
+        if (customer && (!whatsapp || !validCustomerWhatsApp(whatsapp))) throw new AuthFormValidationError('Enter a valid 10-digit WhatsApp number. +91 is already added.', 'phone', 'invalid_phone');
+        if (customer && (!birthDate || !validCustomerBirthDate(birthDate))) throw new AuthFormValidationError('Enter a valid date of birth from 1900 through today.', 'date_of_birth', 'invalid_birth_date');
+        if (customer && welcomeWhatsApp) throw new AuthFormValidationError('To request the automatic WhatsApp welcome message, use email sign-up. Turn off that option to continue with Google.', 'phone', 'required_profile_fields_missing');
         if (normalizedRef) {
           const { data, error } = await supabase.rpc(customer ? 'studioflow_customer_validate_ref' : 'studioflow_validate_ref', { p_code: normalizedRef });
           if (error) throw new Error(error.message);
           if (!data) throw new Error('Referral code is invalid or inactive. Check it or leave it empty.');
         }
-        if (ownerSignup && !await validateOwnerNames()) return;
+        if (ownerSignup && !await validateOwnerNames()) throw new AuthFormValidationError('Choose an available full name and salon name.', 'salon_or_owner_name', 'account_name_conflict');
         if (customer) {
           // Keep Google signup referrals only in the short-lived OAuth intent.
           // CustomerReferralBridge must not claim it before we know this is a new user.
@@ -451,12 +479,27 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         options: { redirectTo, queryParams: { prompt: 'select_account' } },
       });
       if (error) throw new Error(error.message);
-      if (!data?.url) setBusy(false);
+      if (!data?.url) throw new Error('Google sign-in did not return a redirect URL. Please retry.');
     } catch (error) {
       clearGoogleOAuthIntent();
       clearOAuthIntent();
-      if (signup) trackNexoraFunnel('form_error', { form_type: 'account_signup', auth_method: 'google', error_code: 'oauth_start_failed' });
-      setMessage(error instanceof Error ? error.message : (typeof (error as { message?: unknown })?.message === 'string' && (error as { message: string }).message) || 'Google sign-in could not start. Please try again.');
+      if (error instanceof AuthFormValidationError) {
+        trackNexoraFunnel('form_validation_error', {
+          form_type: signup ? 'account_signup' : 'sign_in',
+          auth_method: 'google',
+          field: error.field,
+          error_code: error.errorCode,
+        });
+      } else {
+        trackNexoraFunnel('form_error', {
+          form_type: signup ? 'account_signup' : 'sign_in',
+          auth_method: 'google',
+          error_code: 'oauth_start_failed',
+        });
+      }
+      setMessage(error instanceof Error ? error.message : 'Google sign-in could not start. Please try again.');
+    } finally {
+      authActionLock.current = false;
       setBusy(false);
     }
   };
@@ -508,8 +551,12 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         onSubmit={submit}
         onInvalidCapture={(event) => {
           const target = event.target;
-          const field = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
-            ? target.name || target.id
+          const field = target instanceof HTMLInputElement
+            ? target.type === 'password' ? 'password'
+              : target.type === 'email' ? 'email'
+              : target.type === 'tel' ? 'phone'
+              : target.autocomplete === 'one-time-code' ? 'verification_code'
+              : target.autocomplete === 'organization' ? 'salon_name' : 'full_name'
             : 'unknown';
           trackNexoraFunnel('form_validation_error', {
             form_type: otpPending ? 'account_signup_verification' : signup ? 'account_signup' : mode === 'forgot' ? 'password_reset' : 'sign_in',
