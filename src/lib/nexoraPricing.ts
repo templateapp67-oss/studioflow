@@ -1,6 +1,6 @@
 import { addOnIncludedPlanIds, resolveApprovedEntitlements } from './nexoraPlanEntitlements.js';
 
-export type BillingInterval = 'monthly' | 'annual';
+export type BillingInterval = 'annual';
 export type PricingPlanId = 'lite' | 'grow' | 'standard' | 'premium';
 
 // The attached landing-page reference flags generic metrics/testimonials as sample.
@@ -126,7 +126,7 @@ export function isPricingPlanId(value: string | null | undefined): value is Pric
   return PRICING_PLANS.some(plan => plan.id === value);
 }
 export function isBillingInterval(value: string | null | undefined): value is BillingInterval {
-  return value === 'monthly' || value === 'annual';
+  return value === 'annual';
 }
 export function savePendingPricingSelection(selection: PendingPricingSelection): void {
   try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(PENDING_PRICING_SELECTION_KEY, JSON.stringify(selection)); } catch { /* URL redirect also carries the non-sensitive plan identifiers. */ }
