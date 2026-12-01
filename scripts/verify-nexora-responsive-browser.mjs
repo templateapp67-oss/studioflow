@@ -579,6 +579,30 @@ try {
         'the awards poster still declares its 1600px intrinsic width so the box stays reserved');
     }
 
+    // Exercise the 360px viewport separately; the 375px block above checks
+    // component targets and typography, while this pass is focused on page,
+    // header and breadcrumb geometry at the narrower requested breakpoint.
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.waitForFunction(headerMeasurementDetails, true, { timeout: 10000 });
+    const phone360 = await page.evaluate(() => {
+      const header = document.querySelector('.nexora-site-header');
+      const inner = header?.querySelector('.nexora-site-header__inner');
+      const crumb = document.querySelector('.nx-breadcrumbs');
+      return {
+        innerWidth: inner?.clientWidth ?? 0,
+        innerScrollWidth: inner?.scrollWidth ?? 0,
+        crumbRight: crumb?.getBoundingClientRect().right ?? 0,
+        viewportWidth: window.innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        bodyWidth: document.body.scrollWidth,
+      };
+    });
+    assert.equal(phone360.viewportWidth, 360, `${routePath} 360px viewport is applied`);
+    assert.ok(phone360.documentWidth <= 361, `${routePath} 360px document has no horizontal overflow: ${JSON.stringify(phone360)}`);
+    assert.ok(phone360.bodyWidth <= 361, `${routePath} 360px body has no horizontal overflow: ${JSON.stringify(phone360)}`);
+    assert.ok(phone360.innerScrollWidth <= phone360.innerWidth + 1, `${routePath} 360px header has no horizontal overflow`);
+    assert.ok(phone360.crumbRight <= 361, `${routePath} 360px breadcrumb stays in the viewport`);
+
     // A narrow phone width exercises the compact navigation on every route,
     // including pages whose intentionally shorter header still fits at 390px.
     await page.setViewportSize({ width: 320, height: 740 });
@@ -933,7 +957,7 @@ try {
   });
   await noScriptPage.route('**/*', routeToPreview);
   for (const routePath of marketingRoutes) {
-    for (const width of [390, 375, 320]) {
+    for (const width of [390, 375, 360, 320]) {
       await noScriptPage.setViewportSize({ width, height: 844 });
       const response = await noScriptPage.goto(new URL(routePath, origin).toString(), { waitUntil: 'domcontentloaded' });
       assert.equal(response?.status(), 200, `${routePath} no-script document returns HTTP 200`);
