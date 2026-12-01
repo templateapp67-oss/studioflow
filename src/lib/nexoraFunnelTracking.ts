@@ -12,6 +12,21 @@ export type NexoraFunnelEventName =
   | 'booking_error'
   | 'booking_validation_error';
 
+const NEXORA_FUNNEL_EVENT_NAMES = new Set<NexoraFunnelEventName>([
+  'cta_click',
+  'plan_selection',
+  'form_start',
+  'form_submission',
+  'form_completion',
+  'form_error',
+  'form_validation_error',
+  'booking_start',
+  'booking_submission',
+  'booking_completion',
+  'booking_error',
+  'booking_validation_error',
+]);
+
 export type NexoraFunnelEventDetails = Record<string, string | number | boolean | null | undefined>;
 
 type NexoraAnalyticsWindow = Window & {
@@ -32,7 +47,7 @@ export function trackNexoraFunnel(
   eventName: NexoraFunnelEventName,
   details: NexoraFunnelEventDetails = {},
 ): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || !NEXORA_FUNNEL_EVENT_NAMES.has(eventName)) return;
 
   // Treat event details as untrusted input. This allowlist is the privacy
   // boundary: arbitrary strings, URL paths, identifiers and PII are dropped.
