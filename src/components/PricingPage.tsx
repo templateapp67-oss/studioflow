@@ -13,13 +13,14 @@ import { FAQ } from './nexora-pricing/sections/FAQ';
 import { FinalCTA } from './nexora-pricing/sections/FinalCTA';
 import { PricingFooter } from './nexora-pricing/sections/PricingFooter';
 import { SelectionDialog } from './nexora-pricing/sections/SelectionDialog';
-import { clearPendingPricingSelection, PRICING_FAQS, PRICING_PLANS, pricingAuthPath, readPendingPricingSelection, savePendingPricingSelection, isPricingPlanId, type PricingPlan } from '../lib/nexoraPricing';
+import { clearPendingPricingSelection, PRICING_FAQS, PRICING_PLANS, pricingAuthPath, readPendingPricingSelection, savePendingPricingSelection, isPricingPlanId, isBillingInterval, type BillingInterval, type PricingPlan } from '../lib/nexoraPricing';
 import { NEXORA_PUBLIC_ORIGIN } from '../lib/publicSeo';
 import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 import './pricingPage.css';
 
 
 export function PricingPage() {
+  const [interval,setInterval]=useState<BillingInterval>('annual');
   const [selected,setSelected]=useState<PricingPlan|null>(null);
   const [isSelecting,setIsSelecting]=useState(false);
   const [selectionMessage,setSelectionMessage]=useState('');
@@ -30,7 +31,8 @@ export function PricingPage() {
     const planId=params.get('resume_plan');
     const resolvedPlanId=isPricingPlanId(planId)?planId:stored?.planId;
     if(!resolvedPlanId)return;
-    // The public offer is annual-only until monthly subscription checkout is configured.
+    const requestedInterval=params.get('billing_interval') ?? stored?.billingInterval;
+    if(isBillingInterval(requestedInterval))setInterval(requestedInterval);
     setSelected(PRICING_PLANS.find(plan=>plan.id===resolvedPlanId)||null);
     clearPendingPricingSelection();
     if(params.has('resume_plan')){
@@ -54,11 +56,11 @@ export function PricingPage() {
   },[faqSchema]);
   const selectPlan=async(plan:PricingPlan)=>{
     setSelectionMessage('');setIsSelecting(true);
-    const selection={planId:plan.id,billingInterval:'annual' as const,savedAt:Date.now()};
+    const selection={planId:plan.id,billingInterval:interval,savedAt:Date.now()};
     trackNexoraFunnel('plan_selection', {
       plan_id: plan.id,
       plan_name: plan.name,
-      billing_period: 'annual',
+      billing_period: interval,
       next_step: 'account_setup_or_plan_summary',
     });
     try{
@@ -73,5 +75,5 @@ export function PricingPage() {
     }catch(error){setSelectionMessage(error instanceof Error?error.message:'Could not check your sign-in status. Retry before continuing.');}
     finally{setIsSelecting(false);}
   };
-  return <DemoProvider><main className={`nexora-pricing ${shouldReduceMotion?'reduce-motion':''}`}><a className="np-skip" href="#plans">Skip to pricing plans</a><PriceHeader/><Hero onExplore={()=>document.getElementById('plans')?.scrollIntoView({behavior:shouldReduceMotion?'auto':'smooth'})}/><PricingGrid onSelect={selectPlan} isSelecting={isSelecting} selectionMessage={selectionMessage}/><FeatureMatrix/><AddOns/><Benefits/><DemoSection/><FAQ/><FinalCTA onSelect={()=>document.getElementById('plans')?.scrollIntoView({behavior:shouldReduceMotion?'auto':'smooth'})}/><PricingFooter/><SelectionDialog plan={selected} onClose={()=>setSelected(null)}/></main></DemoProvider>;
+  return <DemoProvider><main className={`nexora-pricing ${shouldReduceMotion?'reduce-motion':''}`}><a className="np-skip" href="#plans">Skip to pricing plans</a><PriceHeader/><Hero onExplore={()=>document.getElementById('plans')?.scrollIntoView({behavior:shouldReduceMotion?'auto':'smooth'})}/><PricingGrid interval={interval} onIntervalChange={setInterval} onSelect={selectPlan} isSelecting={isSelecting} selectionMessage={selectionMessage}/><FeatureMatrix/><AddOns/><Benefits/><DemoSection/><FAQ/><FinalCTA onSelect={()=>document.getElementById('plans')?.scrollIntoView({behavior:shouldReduceMotion?'auto':'smooth'})}/><PricingFooter/><SelectionDialog interval={interval} plan={selected} onClose={()=>setSelected(null)}/></main></DemoProvider>;
 }

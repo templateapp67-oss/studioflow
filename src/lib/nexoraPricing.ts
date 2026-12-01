@@ -12,7 +12,7 @@ export const PRICING_PAGE_COPY = {
     title: 'The Right Tools to Grow Your',
     emphasis: 'Salon Business.',
     description: 'Whether you run an independent beauty studio or manage a growing salon chain, Nexora SalonOS gives you tools to manage bookings, customers, staff, payments and business operations from one platform.',
-    note: 'Four annual plans. Prices include GST and are billed once for the full year.',
+    note: 'Compare monthly and yearly GST-inclusive prices. Online subscription checkout is not yet enabled.',
   },
   benefits: {
     eyebrow: 'MADE FOR EVERYDAY SALON WORK',
@@ -55,11 +55,15 @@ export interface PricingPlan {
   popular?: boolean;
 }
 
+export const PRICING_VERSION = '2026-12-01';
+export const TRIAL_POLICY = { days: 14, planId: 'standard', requiresCard: false, autoCharge: false, activationConfigured: false } as const;
+export const ENTRY_PLANS = [{ id: 'free', name: 'Free Forever', fixedPricePaise: 0 }, { id: 'marketplace_partner', name: 'Marketplace Partner', fixedPricePaise: 0, commissionBps: 1000 }] as const;
+export const PLAN_PRICE_PAISE = { lite: { monthly: 83229, annual: 799000, discount: 20 }, grow: { monthly: 166556, annual: 1499000, discount: 25 }, standard: { monthly: 297500, annual: 2499000, discount: 30 }, premium: { monthly: 694306, annual: 4999000, discount: 40 } } as const;
 export const PRICING_PLANS: PricingPlan[] = [
-  { id: 'lite', name: 'Lite', annualMonthlyEquivalent: 666, annualTotal: 7990, monthlyPrice: null, description: 'For independent professionals getting started.', positioning: 'For independent beauty professionals who need an organized way to manage their everyday salon business.', cta: 'Continue with Lite' },
-  { id: 'grow', name: 'Grow', annualMonthlyEquivalent: 1249, annualTotal: 14990, monthlyPrice: null, description: 'For small salons with steady bookings.', positioning: 'For salons that want better customer management, booking control and business visibility.', cta: 'Continue with Grow' },
-  { id: 'standard', name: 'Standard', annualMonthlyEquivalent: 2083, annualTotal: 24990, monthlyPrice: null, description: 'For growing teams and connected operations.', positioning: 'For growing teams looking for more connected day-to-day salon operations.', cta: 'Continue with Standard', popular: true },
-  { id: 'premium', name: 'Premium', annualMonthlyEquivalent: 4166, annualTotal: 49990, monthlyPrice: null, description: 'For established and multi-branch businesses.', positioning: 'For established salons and larger beauty businesses requiring comprehensive management and advanced operational controls.', cta: 'Continue with Premium' },
+  { id: 'lite', name: 'Lite', annualMonthlyEquivalent: 666, annualTotal: PLAN_PRICE_PAISE.lite.annual / 100, monthlyPrice: PLAN_PRICE_PAISE.lite.monthly / 100, description: 'For independent professionals getting started.', positioning: 'For independent beauty professionals who need an organized way to manage their everyday salon business.', cta: 'Continue with Lite' },
+  { id: 'grow', name: 'Grow', annualMonthlyEquivalent: 1249, annualTotal: PLAN_PRICE_PAISE.grow.annual / 100, monthlyPrice: PLAN_PRICE_PAISE.grow.monthly / 100, description: 'For small salons with steady bookings.', positioning: 'For salons that want better customer management, booking control and business visibility.', cta: 'Continue with Grow' },
+  { id: 'standard', name: 'Standard', annualMonthlyEquivalent: 2083, annualTotal: PLAN_PRICE_PAISE.standard.annual / 100, monthlyPrice: PLAN_PRICE_PAISE.standard.monthly / 100, description: 'For growing teams and connected operations.', positioning: 'For growing teams looking for more connected day-to-day salon operations.', cta: 'Continue with Standard', popular: true },
+  { id: 'premium', name: 'Premium', annualMonthlyEquivalent: 4166, annualTotal: PLAN_PRICE_PAISE.premium.annual / 100, monthlyPrice: PLAN_PRICE_PAISE.premium.monthly / 100, description: 'For established and multi-branch businesses.', positioning: 'For established salons and larger beauty businesses requiring comprehensive management and advanced operational controls.', cta: 'Continue with Premium' },
 ];
 
 export interface FeatureItem { id: string; label: string; description: string; }
@@ -170,7 +174,7 @@ export const PRICING_FAQS = [
   ['What is Nexora SalonOS?', 'Nexora SalonOS is a connected platform for creating a salon website and managing supported salon workflows such as services, staff and appointments. Available features can vary by workspace configuration.'],
   ['Which plan is right for my salon?', 'Lite is positioned for independent professionals, Grow for small salons with steady bookings, Standard for growing businesses and Premium for established or higher-traffic operations. The comparison table lists the approved feature entitlements for each plan.'],
   ['Can I switch plans later?', 'Plan changes are not currently handled by a configured subscription workflow. Please confirm plan-change terms with Nexora before purchasing.'],
-  ['Is there a monthly billing option?', 'NEXORA currently publishes annual plan prices only. Monthly subscription billing is not available through this website. The per-month figure on each plan is an annual-price equivalent, not a monthly instalment.'],
+  ['Is there a monthly billing option?', 'Monthly and yearly prices are published for comparison. Online subscription checkout is not yet configured. Annual monthly equivalents are not instalments.'],
   ['How does annual billing work?', 'The annual price is billed once for the full year and includes GST. Lite is ₹7,990/year (₹666/month equivalent), Grow is ₹14,990/year (₹1,249/month equivalent), Standard is ₹24,990/year (₹2,083/month equivalent) and Premium is ₹49,990/year (₹4,166/month equivalent). Selecting a plan does not charge you or activate a subscription.'],
   ['Can I cancel or request a refund?', 'Subscription checkout, renewal and expiry handling are not configured on this website. NEXORA has not published final cancellation or refund terms for a paid subscription here. No subscription payment is taken when you select a plan. Obtain written terms before making any separate payment.'],
   ['Is WhatsApp API included?', 'The approved plan entitlements include the official WhatsApp Business API from the Standard plan onward, at no separate add-on charge. Lite and Grow do not include it. API credentials, delivery setup and subscription checkout are separate platform configuration and are not activated by this pricing page.'],
