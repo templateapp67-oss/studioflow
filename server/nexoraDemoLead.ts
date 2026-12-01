@@ -352,7 +352,8 @@ export async function nexoraDemoLeadHandler(req: DemoLeadRequest, res: JsonRespo
     requestId: id,
     idempotencyKey: idempotencyKey || id,
   });
-  if (!delivered.ok) {
+  const crmRejected = delivered.body && typeof delivered.body === 'object' && delivered.body.ok === false;
+  if (!delivered.ok || crmRejected) {
     safeLogger.warn(`[nexora-demo-lead] id=${id} stored; CRM delivery failed status=${delivered.status}`);
     await recordCrmDeliveryState(stored.leadId, idempotencyKey, 'failed', `crm_${delivered.status || 'error'}`);
     return res.status(502).json({
