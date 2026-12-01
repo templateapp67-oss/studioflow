@@ -105,6 +105,23 @@ for (const document of DOCUMENTS) {
   }
 }
 
+/* The published privacy notice must be reachable from every public marketing page. */
+const PRIVACY_NOTICE_PATH = '/privacy';
+const MARKETING_DOCUMENTS = DOCUMENTS.filter((document) => !document.path.startsWith('/template-pages/'));
+for (const document of MARKETING_DOCUMENTS) {
+  const html = readFileSync(document.file, 'utf8');
+  if (document.path !== PRIVACY_NOTICE_PATH) {
+    assert.ok(
+      linksOf(html).some((href) => href === PRIVACY_NOTICE_PATH),
+      `${document.path} must link the published privacy notice (${PRIVACY_NOTICE_PATH})`,
+    );
+  }
+  assert.ok(
+    !/Privacy Policy[\s\S]{0,240}?Not published yet/.test(html),
+    `${document.path} must not claim the published privacy notice is unpublished`,
+  );
+}
+
 /* Every public marketing/template document must be reachable from the public homepage. */
 const routeGraph = new Map(DOCUMENTS.map((document) => [document.path, new Set()]));
 for (const document of DOCUMENTS) {
@@ -135,6 +152,47 @@ for (const document of DOCUMENTS) {
 const demoProvider = readFileSync('src/components/nexora-pricing/DemoProvider.tsx', 'utf8');
 assert.ok(demoProvider.includes("postLeadToServerRoute('/api/nexora-demo-lead'"), 'The demo form posts to the real lead route');
 assert.ok(demoProvider.includes('href="/privacy"'), 'The demo form links to the published privacy notice');
+
+/* The notice itself must describe every public form that stores details. */
+const privacyNoticePage = readFileSync('src/components/nexora-landing/NexoraPrivacyNoticePage.tsx', 'utf8');
+// JSX copy wraps across lines, so compare on collapsed whitespace.
+const privacyNoticeCopy = privacyNoticePage.replace(/\s+/g, ' ');
+for (const disclosure of ['demo request form', 'Partner Rewards competition entries', 'public NEXORA Jaipur salon directory']) {
+  assert.ok(privacyNoticeCopy.includes(disclosure), `The privacy notice must disclose "${disclosure}"`);
+}
+assert.ok(
+  privacyNoticePage.includes('NEXORA_PRIVACY_NOTICE_VERSION'),
+  'The privacy notice must stamp the version it was published with',
+);
+
+/* The notice version is stamped on every stored lead, so all four copies must agree. */
+const noticeVersion = /NEXORA_PRIVACY_NOTICE_VERSION = '([^']+)'/.exec(
+  readFileSync('src/lib/nexoraPrivacyNotice.ts', 'utf8'),
+);
+assert.ok(noticeVersion, 'The privacy notice version constant must exist');
+const versionCopies = [
+  ['server/nexoraDemoLead.ts', /const PRIVACY_NOTICE_VERSION = '([^']+)'/.exec(readFileSync('server/nexoraDemoLead.ts', 'utf8'))],
+  ['supabase/functions/submit-landing-lead/index.ts', /'PRIVACY_NOTICE_VERSION'\) \|\| '([^']+)'/.exec(readFileSync('supabase/functions/submit-landing-lead/index.ts', 'utf8'))],
+  ['.env.example', /PRIVACY_NOTICE_VERSION=([^\s]+)/.exec(readFileSync('.env.example', 'utf8'))],
+];
+for (const [file, match] of versionCopies) {
+  assert.ok(match, `${file} must declare the privacy notice version`);
+  assert.equal(
+    match[1],
+    noticeVersion[1],
+    `${file} stamps privacy notice ${match[1]} but the published notice is ${noticeVersion[1]}`,
+  );
+}
+
+const partnerRewardsPage = readFileSync('src/components/nexora-landing/NexoraPartnerRewardsPage.tsx', 'utf8');
+assert.ok(
+  partnerRewardsPage.includes('href="#npa-rules"'),
+  'The competition consent must point at the rules rendered on the same page',
+);
+assert.ok(
+  partnerRewardsPage.includes('href="/privacy"'),
+  'The competition registration form must link the published privacy notice',
+);
 
 const pricingPage = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
 for (const route of ['/login?auth=signup', '/login', '/salon-os', '/privacy']) {

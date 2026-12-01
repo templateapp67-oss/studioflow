@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { nexoraDemoLeadHandler, leadClientIp, isTooFast } from '../server/nexoraDemoLead';
+import { NEXORA_PRIVACY_NOTICE_VERSION } from '../src/lib/nexoraPrivacyNotice';
 
 /**
  * Offline behaviour tests for the shared demo-lead handler.
@@ -152,7 +153,11 @@ try {
   assert.equal(sent.payload.business_name, 'Studio Nine', 'The business name is mapped');
   assert.equal(sent.payload.email, 'aarav@salonexample.in', 'The email is normalised');
   assert.equal(sent.payload.consent_given, true, 'Consent is forwarded');
-  assert.equal(sent.payload.privacy_notice_version, '2026-11', 'The privacy notice version is forwarded');
+  assert.equal(
+    sent.payload.privacy_notice_version,
+    NEXORA_PRIVACY_NOTICE_VERSION,
+    'The stored lead is stamped with the version of the notice the visitor actually read',
+  );
   assert.equal(sent.payload.idempotency_key, null, 'No idempotency key is invented when the caller sends none');
   assert.equal(sent.headers.Authorization, 'Bearer service-role-test-key', 'The fallback uses the trusted server credential, never sent to the browser');
   assert.ok(!JSON.stringify(result.body).includes('service-role-test-key'), 'The server credential is not returned to the browser');
