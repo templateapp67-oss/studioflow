@@ -20,13 +20,22 @@ Measured against `https://nexorasalon.online` before this branch's code changes.
 
 These are single Lighthouse lab runs on the public homepage, not field Core Web Vitals. Lighthouse's lab interaction metric is not INP. Production TTFB curl samples from the BOM-region sandbox ranged about 128–380 ms on first/cold requests and 16–40 ms on warmed requests across `/`, `/salon-os`, `/pricing`, and `/privacy`. Those are origin-response samples, not field TTFB. Lighthouse lab's TTFB audit displayed "Root document took 0 ms" for these runs; it is not used as the origin TTFB figure.
 
-## Performance scope and limitations
+## Performance scope and verification
 
-A template-level dynamic-import experiment reduced the client preview chunk in an isolated build, but it caused published salon server rendering to return an incomplete Suspense fallback and broke existing static-render/template verification. That experiment has been reverted from this branch. No code-splitting or post-change performance improvement is claimed.
+A template-level dynamic-import experiment reduced the client preview chunk in an isolated build, but it caused published salon server rendering to return an incomplete Suspense fallback and broke existing static-render/template verification. That experiment has been reverted from this branch. No code-splitting or client-bundle reduction is claimed.
 
-Critical homepage hero loading behavior was not changed or converted to lazy loading. The image audit identified a small set of shared JPEG assets in the 700–850 kB range; WebP conversion was tested in the isolated sandbox but is intentionally not included in this PR because the generated binaries were not transferred into the branch. No asset-compression improvement is claimed here.
+Critical homepage hero loading behavior was not changed or converted to lazy loading. The image audit identified a small set of shared JPEG assets in the 700–850 kB range; WebP conversion was tested in the isolated sandbox but is intentionally not included in this PR because the generated binaries were not transferred into the branch. No asset-compression improvement is claimed.
 
-The public-production Lighthouse figures above are a pre-change baseline only. A comparable post-change run was not completed; the isolated manual Lighthouse trace attempt failed with Chromium `NO_NAVSTART`, and the PR's Lighthouse step was skipped after the booking-preview browser check failed. No production publish was made.
+The corrected PR preview was measured with the repository's dedicated Lighthouse mobile workflow on 1 December 2026:
+
+| Preview page | Performance | SEO | Accessibility | LCP | CLS | TBT |
+|---|---:|---:|---:|---:|---:|---:|
+| `/` | 100 | 100 | 100 | 1.055 s | 0.00000 | 49 ms |
+| `/about` | 100 | 100 | 100 | 1.066 s | 0.00012 | 38 ms |
+| `/pricing` | 98 | 100 | 96 | 1.079 s | 0.00006 | 160 ms |
+| `/template-pages/hair-salon.html` | 100 | 100 | 100 | 1.827 s | 0.02251 | 34 ms |
+
+These are single Lighthouse samples per route using simulated mobile throttling. Lighthouse TBT is a lab metric, not field INP. The scores document the corrected preview's current state; they do not establish a bundle-size or image-optimization gain from this PR. The public-production figures above remain a separate pre-change baseline and are not directly comparable to the preview's different run profile.
 
 ## OTP and email delivery evidence
 
