@@ -126,6 +126,7 @@ async function runVerification() {
     timestamp: new Date().toISOString(),
     redirects: [],
     publicHeaders: [],
+    homepageStylesheets: [],
     partnerRewards: [],
     authHeaders: [],
     accountSecurityRoutes: [],
@@ -207,6 +208,29 @@ async function runVerification() {
       report.publicHeaders.push({ path: publicPath, status: res.status, xRobotsTag: res.robots });
       assert.equal(res.status, 200, `${publicPath} returns HTTP 200`);
       assertPublicRobots(publicPath, res.robots);
+    }
+
+    // Verify the stylesheet linked by the served homepage, including on a fresh deployment.
+    const homepage = await get('/');
+    const stylesheetPaths = new Set();
+    for (const [tag] of homepage.body.matchAll(/<link\b[^<>]*>/gi)) {
+      const rel = tag.match(/\srel=["']([^"']+)["']/i)?.[1];
+      const href = tag.match(/\shref=["']([^"']+)["']/i)?.[1];
+      if (!href || !rel?.toLowerCase().split(/\s+/).includes('stylesheet')) continue;
+      const asset = new URL(href, baseUrl);
+      if (asset.origin === baseUrl.origin && asset.pathname.startsWith('/assets/') && asset.pathname.endsWith('.css')) {
+        stylesheetPaths.add(asset.pathname + asset.search);
+      }
+    }
+    assert.ok(stylesheetPaths.size > 0, '/ must link to a built stylesheet under /assets/');
+    for (const assetPath of stylesheetPaths) {
+      const stylesheet = await get(assetPath);
+      const { status, contentType } = stylesheet;
+      report.homepageStylesheets.push({ path: assetPath, status, contentType });
+      assert.equal(status, 200, `Homepage stylesheet ${assetPath} returned HTTP ${status} (${contentType || 'missing Content-Type'})`);
+      assert.equal(contentType.split(';', 1)[0].trim().toLowerCase(), 'text/css',
+        `Homepage stylesheet ${assetPath} must serve text/css (got ${contentType || 'no Content-Type'})`);
+      assert.ok(stylesheet.body.trim(), `Homepage stylesheet ${assetPath} must not be empty`);
     }
 
     // /partner-rewards prerendered HTML check (must not fall back to homepage SPA shell).
@@ -451,7 +475,7 @@ async function runVerification() {
     report.overallStatus = 'PASS';
     writeReport(report);
     console.log(
-      `PASS: live SEO HTTP verification on ${rawBase} — ${locs.length} sitemap URLs (${siteUrls.length} published ?site= storefronts), /robots.txt, /llms.txt, /partner-rewards prerender, X-Robots-Tag precedence${report.redirects.length > 0 ? `, and ${report.redirects.length} 308 redirect checks` : ''}.`,
+      `PASS: live SEO HTTP verification on ${rawBase} — ${report.homepageStylesheets.length} homepage CSS asset(s), ${locs.length} sitemap URLs (${siteUrls.length} published ?site= storefronts), /robots.txt, /llms.txt, /partner-rewards prerender, X-Robots-Tag precedence${report.redirects.length > 0 ? `, and ${report.redirects.length} 308 redirect checks` : ''}.`,
     );
     return;
   } catch (error) {
