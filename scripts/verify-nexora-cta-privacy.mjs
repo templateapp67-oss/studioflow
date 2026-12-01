@@ -31,12 +31,13 @@ assert.equal(emitted[0].payload.cta_id, 'explore_16_templates');
 assert.equal(emitted[0].payload.placement, 'homepage_hero');
 assert.equal(emitted[0].payload.destination, undefined, 'dynamic route strings never enter analytics');
 
+globalThis.window.gtag = undefined;
 trackNexoraFunnel('cta_click', {
   cta_id: 'preview_salon_template',
   placement: 'template_library',
 });
-assert.equal(dataLayer.length, 2);
-assert.equal(dataLayer[1].cta_id, 'preview_salon_template');
-assert.equal(dataLayer[1].placement, 'template_library');
+assert.equal(dataLayer.length, 1);
+assert.equal(dataLayer[0].cta_id, 'preview_salon_template');
+assert.equal(dataLayer[0].placement, 'template_library');
 
 console.log('PASS: approved homepage CTA identifiers and placements are retained; dynamic destinations are excluded.');
