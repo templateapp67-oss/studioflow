@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { ArrowRight, Check, CircleHelp, ShieldCheck } from 'lucide-react';
 import { SectionHeading } from '../ui';
 import { useDemoDialog } from '../../nexora-pricing/DemoProvider';
@@ -23,35 +22,15 @@ function confirmedFeatures(
   return catalogue.filter((feature) => entitlements[feature.id]?.[planId] === 'included');
 }
 
-/**
- * Billing selector. A monthly option is only enabled when a configured
- * monthly price exists, so the control can never show a rate the business
- * has not approved.
- */
-export function BillingToggle({ interval, onChange }: { interval: BillingInterval; onChange: (value: BillingInterval) => void }) {
-  const { plans } = useLandingModel();
-  const monthlyAvailable = plans.some((plan) => plan.monthlyPrice !== null);
+/** Annual-only billing disclosure until subscription checkout is enabled. */
+export function BillingToggle() {
   return (
-    <div className="sl-billing">
+    <div className="sl-billing sl-billing--annual-only">
       <div className="sl-billing__text">
-        <h3>Billing period</h3>
-        <p>Annual plans are billed once for the full year. Monthly billing is available at the rates shown on this page.</p>
+        <h3>Annual billing · billed once per year</h3>
+        <p>Displayed monthly amounts are equivalents only, not instalments. All four published annual prices include GST.</p>
       </div>
-      <div className="sl-billing__control" role="group" aria-label="Billing period">
-        <button
-          type="button"
-          aria-pressed={interval === 'monthly'}
-          disabled={!monthlyAvailable}
-          aria-describedby={!monthlyAvailable ? 'sl-billing-note' : undefined}
-          onClick={() => onChange('monthly')}
-        >
-          Monthly
-          {!monthlyAvailable ? <span className="sl-billing__pending">Not configured</span> : null}
-        </button>
-        <button type="button" aria-pressed={interval === 'annual'} onClick={() => onChange('annual')}>
-          Annually
-        </button>
-      </div>
+      <p className="sl-billing__annual-status">Monthly subscription billing and online subscription checkout are not available on this page.</p>
     </div>
   );
 }
@@ -79,33 +58,15 @@ export function PlanCard({
       <p className="sl-plan__positioning">{plan.positioning}</p>
 
       <div className="sl-plan__price">
-        {interval === 'annual' ? (
-          <>
-            <p className="sl-plan__amount">
-              <span>₹</span>
-              {formatINR(plan.annualMonthlyEquivalent)}
-              <small>/mo</small>
-            </p>
-            <p className="sl-plan__cycle">Monthly equivalent · billed annually</p>
-            <p className="sl-plan__total">
-              ₹{formatINR(plan.annualTotal)} <span>per year, GST inclusive</span>
-            </p>
-          </>
-        ) : plan.monthlyPrice !== null ? (
-          <>
-            <p className="sl-plan__amount">
-              <span>₹</span>
-              {formatINR(plan.monthlyPrice)}
-              <small>/mo</small>
-            </p>
-            <p className="sl-plan__cycle">Billed monthly</p>
-          </>
-        ) : (
-          <>
-            <p className="sl-plan__amount sl-plan__amount--pending">Not configured</p>
-            <p className="sl-plan__cycle">Monthly billing rates have not been set.</p>
-          </>
-        )}
+        <p className="sl-plan__amount">
+          <span>₹</span>
+          {formatINR(plan.annualMonthlyEquivalent)}
+          <small>/mo equivalent</small>
+        </p>
+        <p className="sl-plan__cycle">Annual price · billed once per year</p>
+        <p className="sl-plan__total">
+          ₹{formatINR(plan.annualTotal)} <span>per year · GST inclusive</span>
+        </p>
       </div>
 
       <div className="sl-plan__includes">
@@ -159,7 +120,6 @@ export function PricingSection({
   aliasId?: string;
 }) {
   const { copy, plans } = useLandingModel();
-  const [interval, setInterval] = useState<BillingInterval>('annual');
 
   return (
     <section className="sl-section" id={id} aria-labelledby="sl-pricing-title">
@@ -171,16 +131,17 @@ export function PricingSection({
           title={copy.pricingTitle}
           description={copy.pricingDescription}
         />
-        <BillingToggle interval={interval} onChange={setInterval} />
+        <BillingToggle />
         <div className="sl-plan-grid">
           {plans.map((plan) => (
-            <PlanCard key={plan.id} plan={plan} interval={interval} onSelect={onSelect} />
+            <PlanCard key={plan.id} plan={plan} interval="annual" onSelect={onSelect} />
           ))}
         </div>
         <p className="sl-plan-note" id="sl-billing-note">
           <ShieldCheck size={15} aria-hidden="true" />
-          Approved annual prices are GST-inclusive. Monthly rates, subscription checkout and any add-on charges are
-          not configured yet — confirm the full amount with Nexora before you purchase.
+          Annual prices are GST-inclusive and billed once per year. Monthly billing and NEXORA subscription checkout
+          are not available on this page. No plan is activated by selecting a card. Cancellation, renewal and refund
+          terms for a paid subscription are not published here; obtain written terms before any separate payment.
         </p>
       </div>
     </section>

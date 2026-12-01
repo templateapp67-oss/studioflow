@@ -472,28 +472,12 @@ export function buildModelFromDatabase(db: LandingDbContent): LandingModel {
     model.comparisonGroups = groups.filter((group) => group.featureIds.length > 0);
   }
 
-  /* ---- pricing plans ---- */
-  if (db.plans.length) {
-    const plans: PricingPlan[] = [];
-    db.plans.forEach((row) => {
-      const planKey = parsePlanKey(row.plan_key);
-      const annualTotal = row.price_yearly === null ? null : Number(row.price_yearly);
-      if (!planKey || annualTotal === null || !Number.isFinite(annualTotal) || annualTotal <= 0) return;
-      const monthly = row.price_monthly === null ? null : Number(row.price_monthly);
-      plans.push({
-        id: planKey,
-        name: row.name,
-        annualMonthlyEquivalent: Math.round(annualTotal / 12),
-        annualTotal,
-        monthlyPrice: monthly !== null && Number.isFinite(monthly) ? monthly : null,
-        description: row.description ?? '',
-        positioning: row.tagline ?? '',
-        cta: row.cta_label,
-        popular: row.is_recommended,
-      });
-    });
-    if (plans.length) model.plans = plans;
-  }
+  /* ---- public pricing: canonical annual-only commercial configuration ----
+   * Database content may edit marketing copy and FAQs, but it cannot replace
+   * published plan names, annual totals, monthly equivalents or billing cadence.
+   * This prevents stale plan rows from creating a price conflict across routes.
+   */
+  model.plans = PRICING_PLANS.map((plan) => ({ ...plan }));
 
   /* ---- plan entitlements (only verified rows) ---- */
   if (db.planFeatures.length) {

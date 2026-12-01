@@ -52,6 +52,7 @@ import { TestimonialSection } from './sections/TestimonialSection';
 import { FaqSection } from './sections/FaqSection';
 import { FinalCtaSection } from './sections/FinalCtaSection';
 import { PlanSummaryDialog } from './sections/PlanSummaryDialog';
+import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
 import './nexoraLanding.css';
 
 /** Navigation for this route. Every entry resolves to a rendered section. */
@@ -196,7 +197,7 @@ function PricingLandingDocument({
         <FaqSection id="faq" />
       </main>
       <footer className="sl-footer"><div className="sl-container sl-footer__bottom"><p>© {new Date().getFullYear()} NEXORA SALONOS</p><a href="/privacy">Privacy notice</a></div></footer>
-      <PlanSummaryDialog plan={selected} interval={interval} onClose={() => setSelected(null)} />
+      <PlanSummaryDialog plan={selected} onClose={() => setSelected(null)} />
     </div>
   );
 }
@@ -222,8 +223,7 @@ export function NexoraPricingLandingPage() {
     const planId = params.get('resume_plan');
     const resolvedPlanId = isPricingPlanId(planId) ? planId : stored?.planId;
     if (!resolvedPlanId) return;
-    const requestedInterval = params.get('billing_interval') || stored?.billingInterval;
-    const resolvedInterval = isBillingInterval(requestedInterval) ? requestedInterval : 'annual';
+    const resolvedInterval: BillingInterval = 'annual';
     setInterval(resolvedInterval);
     setSelected(PRICING_PLANS.find((plan) => plan.id === resolvedPlanId) || null);
     clearPendingPricingSelection();
@@ -248,7 +248,13 @@ export function NexoraPricingLandingPage() {
   const selectPlan = async (plan: PricingPlan) => {
     setSelectionMessage('');
     setIsSelecting(true);
-    const selection = { planId: plan.id, billingInterval: interval, savedAt: Date.now() };
+    const selection = { planId: plan.id, billingInterval: 'annual' as const, savedAt: Date.now() };
+    trackNexoraFunnel('plan_selection', {
+      plan_id: plan.id,
+      plan_name: plan.name,
+      billing_period: 'annual',
+      next_step: 'account_setup_or_plan_summary',
+    });
     try {
       const { data, error } = await supabase.auth.getSession();
       if (error) throw error;
