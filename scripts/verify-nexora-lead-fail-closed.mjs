@@ -179,6 +179,11 @@ assert.match(widgetSource, /turnstileConfigured/, 'the widget exposes a configur
 assert.match(widgetSource, /if \(!turnstileConfigured\) return null/, 'the widget renders nothing without a site key');
 assert.match(widgetSource, /callback: \(token: string\) => callback\.current\(token\)/, 'the widget reports the solved token to the caller');
 assert.match(widgetSource, /challenges\.cloudflare\.com\/turnstile/, 'the widget loads the Cloudflare Turnstile script');
+const vercelConfig = JSON.parse(readFileSync('vercel.json', 'utf8'));
+const csp = vercelConfig.headers.find((entry) => entry.source === '/:path(.+)')?.headers?.find((entry) => entry.key === 'Content-Security-Policy')?.value ?? '';
+assert.match(csp, /script-src[^;]*https:\\/\\/challenges\\.cloudflare\\.com/, 'CSP permits the Turnstile challenge script');
+assert.match(csp, /frame-src[^;]*https:\\/\\/challenges\\.cloudflare\\.com/, 'CSP permits the Turnstile challenge frame');
+assert.match(csp, /connect-src[^;]*https:\\/\\/challenges\\.cloudflare\\.com/, 'CSP permits Turnstile challenge requests');
 
 // 4b. The dialog mounts the widget and refuses to submit an unsolved form.
 assert.match(demoSource, /<TurnstileWidget onToken=/, 'the demo dialog mounts the Turnstile widget');
