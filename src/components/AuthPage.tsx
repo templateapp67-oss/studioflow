@@ -448,7 +448,8 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         <p className="text-center text-xs text-slate-500 mb-4">or use email</p>
       </>}
         {message && <p data-testid="auth-message" role="status" className="text-sm p-3 rounded-lg bg-amber-50 text-amber-900">{message}</p>}
-        <button data-testid="auth-submit" disabled={busy || (mode === 'forgot' && resetSent)} className="primary-action w-full justify-center disabled:opacity-60">{busy ? 'Please wait…' : recovery ? 'Save new password' : mode === 'forgot' ? resetSent ? 'Reset link requested' : 'Send reset link' : signup ? 'Create account' : 'Sign in'}</button>
+        <button data-testid="auth-submit" disabled={busy || (mode === 'forgot' && (resetSent || resendSeconds > 0))} className="primary-action w-full justify-center disabled:opacity-60">{busy ? 'Please wait…' : recovery ? 'Save new password' : mode === 'forgot' ? resetSent ? 'Reset link requested' : resendSeconds > 0 ? `Try again in ${resendSeconds}s` : 'Send reset link' : signup ? 'Create account' : 'Sign in'}</button>
+        {!recovery && mode === 'forgot' && !resetSent && resendSeconds > 0 && <p role="status" className="text-center text-sm text-slate-600">Email requests are temporarily limited. You can try again in {resendSeconds} seconds.</p>}
         {!recovery && mode === 'forgot' && resetSent && <div className="text-center text-sm text-slate-600">
           <p className="mb-2">Didn’t receive the email? Check Spam or Promotions, then resend after the timer. Use only the newest reset link.</p>
           <button type="button" data-testid="auth-reset-resend" disabled={busy || resendSeconds > 0} className="min-h-11 font-semibold text-violet-700 underline underline-offset-4 disabled:opacity-60" onClick={() => void resendPasswordReset()}>
