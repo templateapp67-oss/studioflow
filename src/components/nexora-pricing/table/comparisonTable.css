@@ -224,8 +224,10 @@
 .nx-info__trigger {
   display: inline-grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  /* WCAG 2.2 AA target size: the comparison-table info affordance is a real
+     touch target on a phone, so its box is 24px even though the icon stays 13px. */
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 1px solid var(--nx-table-info-border);
   border-radius: 50%;

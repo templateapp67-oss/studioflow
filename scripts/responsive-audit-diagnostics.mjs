@@ -52,8 +52,10 @@ export function responsiveDiagnostic(error, activeRoute = '') {
   // already public and the numbers carry no page text, so they are safe to
   // publish in the check summary.
   const message = String(error?.message || '');
+  // Width assertions start with the route and end with both measured widths, at
+  // any of the audited viewport widths (320 / 375 / 390 / 1440).
   const widthMatch = message.match(
-    /^(\/[^\s]*) narrow mobile document has no horizontal overflow \(document (\d+)px vs viewport (\d+)px\)$/,
+    /^(\/[^\s]*) .*?has no horizontal overflow \(document (\d+)px vs viewport (\d+)px\)$/,
   );
   if (widthMatch) {
     report.route = widthMatch[1];
@@ -61,12 +63,19 @@ export function responsiveDiagnostic(error, activeRoute = '') {
     report.viewportWidth = Number(widthMatch[3]);
   }
   const headerMatch = message.match(
-    /^(\/[^\s]*) compact header has no horizontal overflow at 320px \(inner (\d+)px vs (\d+)px\)$/,
+    /^(\/[^\s]*) .*?has no horizontal overflow \(inner (\d+)px vs (\d+)px\)$/,
   );
   if (headerMatch) {
     report.route = headerMatch[1];
     report.headerScrollWidth = Number(headerMatch[2]);
     report.headerWidth = Number(headerMatch[3]);
+  }
+  // Any other route-scoped assertion (tap targets, type floor, poster box) still
+  // names the route so the bounded check-run summary can locate it. Routes are
+  // public paths and the workflow re-validates this value before publishing.
+  if (!report.route) {
+    const routeMatch = message.match(/^(\/[A-Za-z0-9/_-]{0,60}) /);
+    if (routeMatch) report.route = routeMatch[1];
   }
   const overflow = parseOverflowSummary(error);
   if (overflow) report.overflow = overflow;
