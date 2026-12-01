@@ -173,7 +173,7 @@ async function storeLead(payload: Record<string, unknown>) {
 }
 
 /**
- * Records the outcome of the optional CRM forward on the stored lead.
+ * Records the outcome of the required CRM forward on the stored lead.
  *
  * The lead is already durable at this point: a CRM failure only updates the
  * delivery state and never removes the enquiry.
@@ -267,6 +267,20 @@ export async function nexoraDemoLeadHandler(req: DemoLeadRequest, res: JsonRespo
   if (phone && (!PHONE.test(phone) || phone.replace(/\D/g, '').length < 6 || phone.replace(/\D/g, '').length > 15)) return fail(res, 400, 'Enter a valid phone number or leave it blank.', id);
   if (body.consent !== true) return fail(res, 400, 'Please confirm that Nexora may contact you.', id);
 
+  // CRM routing is required for this public enquiry workflow. Do not accept
+  // or store a lead when the sink or its credential is missing or malformed.
+  const crmEndpoint = env('NEXORA_CRM_LEAD_ENDPOINT');
+  const crmToken = env('NEXORA_CRM_LEAD_TOKEN');
+  let crmTarget: URL | null = null;
+  if (!crmEndpoint || !crmToken) {
+    return fail(res, 503, 'Walkthrough requests are temporarily unavailable. No request was sent; please try again later.', id);
+  }
+  try {
+    crmTarget = assertSafeOutboundUrl(crmEndpoint);
+  } catch {
+    return fail(res, 503, 'Walkthrough requests are temporarily unavailable. No request was sent; please try again later.', id);
+  }
+
   const budget = await claimLeadBudget(req);
   if (budget && !budget.allowed) {
     res.setHeader?.('Retry-After', String(budget.retryAfterSeconds));
@@ -318,48 +332,36 @@ export async function nexoraDemoLeadHandler(req: DemoLeadRequest, res: JsonRespo
     return fail(res, 502, 'The demo request service did not accept your request. No request was confirmed; please try again later.', id);
   }
 
-  // The lead is stored. A CRM sink is optional and never affects the result.
-  const crmEndpoint = env('NEXORA_CRM_LEAD_ENDPOINT');
-  if (!crmEndpoint) {
-    await recordCrmDeliveryState(stored.leadId, idempotencyKey, 'skipped', null);
-  } else {
-    let target: URL | null = null;
-    try {
-      // Full SSRF guard: HTTPS only, no credentials, and never a
-      // private/loopback/link-local host (a CRM sink may live on a private
-      // network — it must not be reachable through our server).
-      target = assertSafeOutboundUrl(crmEndpoint);
-    } catch {
-      target = null;
-    }
-    if (target) {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
-      const token = env('NEXORA_CRM_LEAD_TOKEN');
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const delivered = await postJson(target.toString(), headers, {
-        name,
-        email,
-        salonName,
-        phone: phone || null,
-        city: city || null,
-        consent: true,
-        source: 'nexora-pricing-demo',
-        requestId: id,
-      });
-      if (!delivered.ok) {
-        // The lead is already stored in the Supabase lead register, so the
-        // enquiry is not lost. The CRM delivery failure is logged for retry.
-        safeLogger.warn(`[nexora-demo-lead] id=${id} stored; CRM delivery failed status=${delivered.status}`);
-        await recordCrmDeliveryState(stored.leadId, idempotencyKey, 'failed', `crm_${delivered.status || 'error'}`);
-      } else {
-        await recordCrmDeliveryState(stored.leadId, idempotencyKey, 'delivered', null);
-      }
-    } else {
-      // An insecure or malformed CRM endpoint is never contacted.
-      await recordCrmDeliveryState(stored.leadId, idempotencyKey, 'failed', 'crm_endpoint_invalid');
-    }
+  // Storage is durable, but the public request is not marked complete until
+  // the configured CRM accepts delivery. A retry carries the same idempotency
+  // key, so a stored lead can be safely re-forwarded without creating a second row.
+  const crmHeaders: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    Authorization: `Bearer ${crmToken}`,
+  };
+  const delivered = await postJson(crmTarget.toString(), crmHeaders, {
+    name,
+    email,
+    salonName,
+    phone: phone || null,
+    city: city || null,
+    consent: true,
+    source: 'nexora-pricing-demo',
+    requestId: id,
+  });
+  if (!delivered.ok) {
+    safeLogger.warn(`[nexora-demo-lead] id=${id} stored; CRM delivery failed status=${delivered.status}`);
+    await recordCrmDeliveryState(stored.leadId, idempotencyKey, 'failed', `crm_${delivered.status || 'error'}`);
+    return res.status(502).json({
+      ok: false,
+      stored: true,
+      error: 'Your request was saved securely, but delivery to the Nexora team could not be confirmed. Please retry; your request reference will be reused.',
+      requestId: id,
+    });
   }
+  await recordCrmDeliveryState(stored.leadId, idempotencyKey, 'delivered', null);
 
-  safeLogger.log(`[nexora-demo-lead] id=${id} stored`);
+  safeLogger.log(`[nexora-demo-lead] id=${id} stored and delivered`);
   return res.status(201).json({ ok: true, requestId: id });
 }
