@@ -33,7 +33,7 @@ jobs:
     outputs:
       source_sha: ${{ steps.scope.outputs.sha }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -84,7 +84,7 @@ jobs:
             echo "reason=No hero source, target, converter or workflow changes." >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@v5
         if: steps.scope.outputs.required == 'true'
         with:
           node-version: 22
@@ -150,7 +150,7 @@ jobs:
       deploy_outcome: ${{ steps.deploy.outcome }}
       vercel_available: ${{ steps.vercel-config.outputs.available }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.prepare-assets.outputs.source_sha }}
           persist-credentials: false
@@ -184,7 +184,7 @@ jobs:
             echo "All Vercel preview credential fields are present."
           fi
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@v5
         if: steps.vercel-config.outputs.available == 'true'
         with:
           node-version: 22
@@ -267,7 +267,7 @@ jobs:
       - name: Comment preview URL on PR
         if: steps.vercel-config.outputs.available == 'true' && steps.deploy.outcome == 'success' && github.event_name == 'pull_request'
         continue-on-error: true
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@v8
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.url }}
         with:
@@ -308,12 +308,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
         with:
           ref: ${{ needs.prepare-assets.outputs.source_sha }}
           persist-credentials: false
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -414,7 +414,7 @@ jobs:
         run: node scripts/verify-nexora-interaction-responsiveness.mjs
 
       - name: Publish interaction audit status
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@v8
         if: always() && steps.interaction-audit.outcome != 'skipped'
         continue-on-error: true
         env:
@@ -458,7 +458,7 @@ jobs:
         run: node scripts/audit-lighthouse-preview.mjs
 
       - name: Upload Lighthouse mobile report
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: preview-lighthouse-${{ github.run_id }}
@@ -479,7 +479,7 @@ jobs:
         run: node scripts/verify-live-seo-http.mjs
 
       - name: Publish Preview Live SEO Check Run summary
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@v8
         if: always()
         continue-on-error: true
         with:
@@ -639,7 +639,7 @@ jobs:
         run: node scripts/verify-nexora-responsive-browser.mjs
 
       - name: Publish responsive audit status
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@v8
         if: always()
         continue-on-error: true
         env:
@@ -700,7 +700,7 @@ jobs:
           node scripts/summarize-preview-runtime-logs.mjs "$runtime_log"
 
       - name: Upload Playwright report, screenshots and traces
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: preview-browser-e2e-${{ github.run_id }}
@@ -709,7 +709,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Publish Browser E2E Check Run summary
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@v8
         if: always()
         continue-on-error: true
         with:
