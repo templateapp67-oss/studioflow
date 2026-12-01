@@ -204,6 +204,7 @@ assert.match(serverSource, /if \(!crmEndpoint \|\| !crmToken\)/, 'missing CRM en
 assert.match(serverSource, /crmTarget = assertSafeOutboundUrl\(crmEndpoint\)/, 'the CRM endpoint is restricted to a safe HTTPS destination');
 assert.match(serverSource, /Authorization: `Bearer \$\{crmToken\}`/, 'the CRM token is required and remains server-side');
 assert.match(serverSource, /if \(!delivered\.ok\)[\s\S]{0,600}status\(502\)\.json\(\{\s*ok: false/, 'CRM delivery failure cannot be reported as form completion');
+assert.match(serverSource, /delivered\.body\.ok === false/, 'an explicit CRM ok:false response is rejected even when HTTP status is 2xx');
 assert.match(serverSource, /return res\.status\(201\)\.json\(\{ ok: true/, 'the server only returns success after CRM acceptance');
 assert.match(validationSource, /turnstileToken: s\(2048\)/, 'the server route validator accepts camelCase turnstileToken');
 assert.match(serverSource, /turnstile_token: turnstileToken \|\| null/, 'the server route forwards the Turnstile token to the Edge Function');
