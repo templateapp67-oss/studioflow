@@ -124,7 +124,7 @@ try {
 
   /* --- 1. Valid submission is stored ------------------------------------- */
   upstream = { status: 200, body: { ok: true } };
-  let result = await call(validLead);
+  let result = await call({ ...validLead, idempotencyKey: 'lead-valid-123456' });
   assert.equal(result.status, 201, 'A stored lead answers 201');
   assert.equal(result.body.ok, true, 'A stored lead answers ok:true');
   assert.ok(result.body.requestId, 'The response carries a request id');
