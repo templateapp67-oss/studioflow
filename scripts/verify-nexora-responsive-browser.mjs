@@ -312,7 +312,12 @@ try {
         documentWidth: document.documentElement.scrollWidth,
       };
     });
-    assert.ok(narrow.innerScrollWidth <= narrow.innerWidth + 1, `${routePath} compact header has no horizontal overflow at 320px`);
+    assert.ok(
+      narrow.innerScrollWidth <= narrow.innerWidth + 1,
+      // Numbers and the route only, so the bounded CI summary can locate it.
+      `${routePath} compact header has no horizontal overflow at 320px `
+        + `(inner ${narrow.innerScrollWidth}px vs ${narrow.innerWidth}px)`,
+    );
     assert.ok(
       narrow.documentWidth <= narrow.viewportWidth + 1,
       // Structural numbers only (no page text): the CI summary names the route

@@ -51,13 +51,22 @@ export function responsiveDiagnostic(error, activeRoute = '') {
   // A width assertion names the route and both measured widths. Routes are
   // already public and the numbers carry no page text, so they are safe to
   // publish in the check summary.
-  const widthMatch = String(error?.message || '').match(
+  const message = String(error?.message || '');
+  const widthMatch = message.match(
     /^(\/[^\s]*) narrow mobile document has no horizontal overflow \(document (\d+)px vs viewport (\d+)px\)$/,
   );
   if (widthMatch) {
     report.route = widthMatch[1];
     report.documentWidth = Number(widthMatch[2]);
     report.viewportWidth = Number(widthMatch[3]);
+  }
+  const headerMatch = message.match(
+    /^(\/[^\s]*) compact header has no horizontal overflow at 320px \(inner (\d+)px vs (\d+)px\)$/,
+  );
+  if (headerMatch) {
+    report.route = headerMatch[1];
+    report.headerScrollWidth = Number(headerMatch[2]);
+    report.headerWidth = Number(headerMatch[3]);
   }
   const overflow = parseOverflowSummary(error);
   if (overflow) report.overflow = overflow;
