@@ -60,6 +60,10 @@ verify_jwt = true
 [functions.studioflow-campaign-whatsapp]
 verify_jwt = true
 
+# The DB scheduler authenticates this worker with its dedicated Vault token.
+[functions.studioflow-customer-retention]
+verify_jwt = false
+
 [functions.studioflow-welcome-whatsapp]
 verify_jwt = true
 

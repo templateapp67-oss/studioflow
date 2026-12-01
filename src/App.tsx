@@ -60,6 +60,7 @@ import { isCustomerInviteEntry, clearCustomerReferral } from './lib/customerRefe
 import { CustomerReferralBridge } from './components/CustomerReferralBridge';
 import { readGoogleOAuthIntent, clearGoogleOAuthIntent, isNewGoogleAccount, type GoogleOAuthIntent } from './lib/googleOAuth';
 import { cleanGoogleSignupValues, googleSignupWhatsApp, missingGoogleSignupFields, type GoogleSignupValues } from './lib/googleProfileCompletion';
+import { checkOwnerSignupNames, normalizeOwnerSignupName, ownerSignupNameConflict, OwnerSignupNameConflict } from './lib/ownerSignupNames';
 import { ProfileCompletionGate } from './components/ProfileCompletionGate';
 import { authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from './lib/authRoutes';
 import { CustomerApp } from './components/CustomerApp';
@@ -100,7 +101,7 @@ function readRecoveryFlag(){try{return sessionStorage.getItem('studioflow_recove
 async function applyGoogleSignupProfile(intent:GoogleOAuthIntent,values:GoogleSignupValues,userId:string):Promise<void>{
  const missing=missingGoogleSignupFields(intent.role,values);
  if(missing.length)throw new Error(`Google sign-up is missing ${missing.join(', ')}.`);
- const fullName=values.fullName.trim();
+ const fullName=intent.role==='owner'?normalizeOwnerSignupName(values.fullName):values.fullName.trim();
  const whatsappNumber=googleSignupWhatsApp(values);
  if(intent.role==='customer'){
   const metadata={
@@ -126,12 +127,18 @@ async function applyGoogleSignupProfile(intent:GoogleOAuthIntent,values:GoogleSi
   }
   return;
  }
- const salonName=values.salonName.trim();
+ const salonName=normalizeOwnerSignupName(values.salonName);
+ const issues=await checkOwnerSignupNames(fullName,salonName);
+ if(issues.fullName||issues.salonName)throw new OwnerSignupNameConflict(issues);
+ const profile=await supabase.from('profiles').update({full_name:fullName,salon_name:salonName}).eq('id',userId).select('id').maybeSingle();
+ if(profile.error){
+  const conflict=ownerSignupNameConflict(profile.error);
+  if(conflict.fullName||conflict.salonName)throw new OwnerSignupNameConflict(conflict);
+  throw new Error(profile.error.message);
+ }
+ if(!profile.data)throw new Error('Your salon profile was not found. Please retry Google sign-up.');
  const updated=await supabase.auth.updateUser({data:{full_name:fullName,salon_name:salonName,source:'studioflow'}});
  if(updated.error)throw new Error(updated.error.message);
- const profile=await supabase.from('profiles').update({full_name:fullName,salon_name:salonName}).eq('id',userId).select('id').maybeSingle();
- if(profile.error)throw new Error(profile.error.message);
- if(!profile.data)throw new Error('Your salon profile was not found. Please retry Google sign-up.');
 }
 
 /** Remove referral/auth entry parameters after their values have been captured.
@@ -279,7 +286,19 @@ function Application() {
      if(active){setGoogleProfileGate({intent,values});setGoogleOAuthStatus('incomplete');setGoogleOAuthMessage('');}
      return;
     }
-    await applyGoogleSignupProfile(intent,values,session.user.id);
+    try{
+     await applyGoogleSignupProfile(intent,values,session.user.id);
+    }catch(error){
+     if(!(error instanceof OwnerSignupNameConflict))throw error;
+     clearOAuthIntent();
+     if(active){
+      setGoogleProfileGate({intent,values});
+      setGoogleGateError(error.message);
+      setGoogleOAuthStatus('incomplete');
+      setGoogleOAuthMessage('');
+     }
+     return;
+    }
    }
    clearGoogleOAuthIntent();
    if(active){setGoogleOAuthStatus('idle');setGoogleOAuthMessage('');}

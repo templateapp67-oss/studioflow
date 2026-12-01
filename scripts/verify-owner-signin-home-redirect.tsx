@@ -196,6 +196,9 @@ const profileUpdates: any[] = [];
 });
 (supabase as any).rpc = async (name: string, args: any) => {
   rpcCalls.push([name, args]);
+  if (name === 'studioflow_owner_signup_name_availability') {
+    return { data: { full_name_taken: false, salon_name_taken: false }, error: null };
+  }
   if (name === 'studioflow_ensure_account') {
     return { data: { draft: { profile: INITIAL_SALON_PROFILE, services: [], stylists: [] }, revision: 1 }, error: null };
   }
@@ -317,7 +320,7 @@ for (const entryUrl of [
     inputs.find((i: any) => i.props.autoComplete === 'name').props.onChange({ target: { value: 'Asha' } });
     inputs.find((i: any) => i.props.maxLength === 150 && i.props.autoComplete !== 'name').props.onChange({ target: { value: 'Glow Salon' } });
   });
-  await fillSignIn(view.root, 'newowner@nexora.test', 'Password123!');
+  await fillSignIn(view.root, 'newowner@nexora.test', 'Quartz!Pine7');
   await submitAuthForm(view.root);
   assert.deepEqual(assignedUrls, [], 'Owner sign-up must not redirect away from Workspace onboarding');
   assert.deepEqual(replacedUrls, [], 'Plain auto-confirmed owner sign-up transitions in-place without a forced home redirect');
@@ -334,7 +337,7 @@ for (const entryUrl of [
     appSignupInputs.find((i: any) => i.props.autoComplete === 'name').props.onChange({ target: { value: 'Asha' } });
     appSignupInputs.find((i: any) => i.props.maxLength === 150 && i.props.autoComplete !== 'name').props.onChange({ target: { value: 'Glow Salon' } });
   });
-  await fillSignIn(view.root, 'appsignup@nexora.test', 'Password123!');
+  await fillSignIn(view.root, 'appsignup@nexora.test', 'Quartz!Pine7');
   await submitAuthForm(view.root);
   await flushEffects();
   assert.equal(rpcCalls.some(([name]) => name === 'studioflow_ensure_account'), true, 'Auto-confirmed sign-up session boots Workspace in App');
@@ -353,7 +356,7 @@ for (const entryUrl of [
     templateInputs.find((i: any) => i.props.autoComplete === 'name').props.onChange({ target: { value: 'Asha' } });
     templateInputs.find((i: any) => i.props.maxLength === 150 && i.props.autoComplete !== 'name').props.onChange({ target: { value: 'Glow Salon' } });
   });
-  await fillSignIn(view.root, 'templateowner@nexora.test', 'Password123!');
+  await fillSignIn(view.root, 'templateowner@nexora.test', 'Quartz!Pine7');
   await submitAuthForm(view.root);
   assert.deepEqual(replacedUrls, ['/?template=hair_salon&create=1'], 'Auto-confirmed template sign-up must preserve template and enter onboarding');
   await act(async () => view.unmount());

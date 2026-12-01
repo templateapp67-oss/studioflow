@@ -13,7 +13,8 @@ for(const template of Object.values(CATEGORY_TEMPLATES)){
  await act(async()=>next.props.onClick());assert.equal(button('Continue to Guest Details').props.disabled,true,'Do not bypass real slot selection');
  await act(async()=>button('12:00 PM').props.onClick());assert.equal(button('Continue to Guest Details').props.disabled,false);
  await act(async()=>button('Continue to Guest Details').props.onClick());
- await act(async()=>{editor.root.findByProps({placeholder:'e.g. Aarti Sharma'}).props.onChange({target:{value:'QA Customer'}});editor.root.findByProps({placeholder:'98765 43210'}).props.onChange({target:{value:'9876543210'}});editor.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}});});
+ await act(async()=>{editor.root.findByProps({placeholder:'e.g. Aarti Sharma'}).props.onChange({target:{value:'QA Customer'}});editor.root.findByProps({placeholder:'98765 43210'}).props.onChange({target:{value:'9876543210'}});editor.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}});
+ editor.root.findByProps({'data-testid':'booking-guest-dob'}).props.onChange({target:{value:'1990-05-07'}});});
  const form=editor.root.findAll(n=>typeof n.props.onSubmit==='function')[0];await act(async()=>form.props.onSubmit({preventDefault(){}}));
  assert.ok(button('Pay ₹'),'Guest form can advance to payment review without making payment');assert.equal(button('Pay ₹').props.style.color,'#1e293b');
  await act(async()=>editor.unmount());

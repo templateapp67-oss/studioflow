@@ -10,6 +10,8 @@ Date.now = () => fakeNow;
 let nextTimerId = 0;
 const intervalCallbacks = new Map<number, () => void>();
 (globalThis as any).window = {
+  setTimeout,
+  clearTimeout,
   setInterval: (callback: () => void) => { const id = ++nextTimerId; intervalCallbacks.set(id, callback); return id; },
   clearInterval: (id: number) => { intervalCallbacks.delete(id); },
 };
@@ -71,6 +73,10 @@ await act(async()=>view.unmount());
 // recovery path for the pending signup, rather than trapping the customer in
 // the registration form with an unhelpful delivery error.
 let signUpArgs:any, signUpCalls=0, signUpResendArgs:any;
+(supabase as any).rpc = async (name: string) => {
+  assert.equal(name, 'studioflow_owner_signup_name_availability');
+  return { data: { full_name_taken: false, salon_name_taken: false }, error: null };
+};
 supabase.auth.signUp = async (args) => {
   signUpArgs=args;
   signUpCalls++;
