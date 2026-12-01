@@ -13,7 +13,7 @@ import {
   metadataRole,
   OWNER_DASHBOARD_PATH,
   ownerDestination,
-  readOwnerOnboardingCompleted,
+  readOwnerSiteState,
   resolveSelectedRole,
   roleEntrySearch,
   roleMetadata,
@@ -121,7 +121,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
     || explicitCustomerEntry || loginParams.has('app');
   const roleDestination = async (userId: string | undefined): Promise<string> => {
     if (customer) return targetedAuthEntry ? signupRedirect : CUSTOMER_APP_PATH;
-    return ownerDestination(await readOwnerOnboardingCompleted(userId));
+    return ownerDestination(await readOwnerSiteState(userId));
   };
   const [welcomeWhatsApp,setWelcomeWhatsApp]=useState(false);
   const [birthDate,setBirthDate]=useState('');const [whatsapp,setWhatsapp]=useState('');
@@ -345,7 +345,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       if(invitationMode&&signup){const current=await supabase.auth.getSession();if(current.error)throw new Error(current.error.message);if(current.data.session){const out=await supabase.auth.signOut({scope:'local'});if(out.error)throw new Error(out.error.message);}}
       clearGoogleOAuthIntent();
       clearOAuthIntent();
-      const result = signup ? await supabase.auth.signUp({ email: normalizedEmail, password, options: { emailRedirectTo: `${origin}${signupRedirect}`, data: { full_name: fullName, salon_name: ownerSignup ? salonName : salon.trim(), ...roleMetadata(role), ...(customer?{customer_referral_code:normalizedRef,date_of_birth:birthDate||null,whatsapp_number:customerWhatsApp(whatsapp),whatsapp_welcome_opt_in:welcomeWhatsApp}:{referral_code:normalizedRef}), source: 'studioflow' } } }) : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+      const result = signup ? await supabase.auth.signUp({ email: normalizedEmail, password, options: { emailRedirectTo: `${origin}${signupRedirect}`, data: { full_name: fullName, ...(ownerSignup ? { salon_name: salonName } : {}), ...roleMetadata(role), ...(customer?{customer_referral_code:normalizedRef,date_of_birth:birthDate||null,whatsapp_number:customerWhatsApp(whatsapp),whatsapp_welcome_opt_in:welcomeWhatsApp}:{referral_code:normalizedRef}), source: 'studioflow' } } }) : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
       if (signup && (
         result.error?.code === 'user_already_exists' ||
         result.error?.code === 'email_exists' ||
@@ -567,10 +567,13 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const pageHeading = otpPending ? 'Verify your email address' : recovery ? 'Choose a new password' : mode === 'forgot' ? 'Reset your password' : signup ? customer ? 'Create your customer account' : 'Create your salon account' : standardSignIn ? 'Sign in to NEXORA Salon OS.' : 'Welcome back';
   const pageDescription = otpPending ? '' : recovery ? 'Enter and confirm your new password to securely update your account.' : mode === 'forgot' ? 'Enter your registered email. We will send you a link to choose a new password. Check your inbox and spam folder.' : customer ? 'Sign in to book appointments and manage your bookings.' : standardSignIn ? 'Sign in to access your existing salon website, team and business information, with your account data available across devices.' : 'Your website, team and business data stay with your account across devices.';
   return <>
-    {showCustomerBanner && <div className="w-full border-b border-slate-200 bg-white px-4 py-3 text-center text-sm" data-testid="auth-customer-banner">
-      Looking for a salon appointment?{' '}
-      <button type="button" data-testid="auth-customer-banner-switch" onClick={() => chooseRole('customer')} className="min-h-11 font-semibold text-violet-600 underline underline-offset-4">Sign in as a customer</button>{' '}
-      or <a className="font-semibold text-violet-600 underline underline-offset-4" href={CUSTOMER_APP_PATH}>open the Nexora Customer App →</a>
+    {showCustomerBanner && <div className="w-full min-w-0 border-b border-slate-200 bg-white px-4 py-2 text-center text-sm" data-testid="auth-customer-banner">
+      <p className="text-slate-700">Looking for a salon appointment?</p>
+      <div className="flex min-w-0 flex-wrap items-center justify-center gap-x-2">
+        <button type="button" data-testid="auth-customer-banner-switch" onClick={() => chooseRole('customer')} className="inline-flex min-h-11 items-center justify-center px-1 font-semibold text-violet-600 underline underline-offset-4">Sign in as a customer</button>
+        <span aria-hidden="true" className="text-slate-400">or</span>
+        <a className="inline-flex min-h-11 items-center justify-center px-1 font-semibold text-violet-600 underline underline-offset-4" href={CUSTOMER_APP_PATH}>open the Nexora Customer App →</a>
+      </div>
     </div>}
   <main className={compact ? '' : 'min-h-screen bg-[#f9f9ff] px-4 py-12 flex items-center justify-center'}>
     <section className="workspace-card w-full max-w-lg">

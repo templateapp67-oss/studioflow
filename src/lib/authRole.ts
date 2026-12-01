@@ -97,30 +97,69 @@ export function roleMetadata(role: AuthRole): { role: AuthRole } {
 }
 
 /**
- * Where an owner goes after authentication: the website-creation wizard until
- * onboarding is finished, then the workspace. `null` means the state could not
- * be read (older profile, offline preview), and the workspace decides itself.
+ * What the owner already has: a finished onboarding wizard and, separately, a
+ * salon website row. The two are not the same thing — an owner can finish the
+ * wizard, or an older account can be marked complete, without ever publishing a
+ * site — so the redirect checks both.
  */
-export function ownerDestination(onboardingCompleted: boolean | null | undefined): string {
-  return onboardingCompleted === false ? OWNER_ONBOARDING_PATH : OWNER_DASHBOARD_PATH;
+export type OwnerSiteState = {
+  /** `profiles.onboarding_completed`; null when it could not be read. */
+  onboardingCompleted: boolean | null;
+  /** True only when a `studioflow_websites` row exists for this owner. */
+  hasWebsite: boolean | null;
+};
+
+/**
+ * Where an owner goes after authentication.
+ *
+ * The workspace is reached only on positive evidence: a salon website row
+ * exists and the wizard is not marked unfinished. Everything that says "no
+ * website yet" — a missing website row, an unfinished onboarding, or a completed
+ * profile with no site — goes to the website-creation wizard, so a new owner
+ * never lands on an empty dashboard.
+ */
+export function ownerDestination(state: OwnerSiteState | null | undefined): string {
+  if (!state) return OWNER_DASHBOARD_PATH;
+  // An unfinished wizard always means "keep going", whatever else is stored.
+  if (state.onboardingCompleted === false) return OWNER_ONBOARDING_PATH;
+  // A finished wizard without a salon website is still a missing website.
+  if (state.hasWebsite === false) return OWNER_ONBOARDING_PATH;
+  // Website state unreadable: trust a finished onboarding instead of bouncing
+  // an existing owner through the wizard on a transient network failure.
+  return OWNER_DASHBOARD_PATH;
 }
 
 /**
- * Reads `profiles.onboarding_completed` for the signed-in owner. The select is
- * covered by the `profiles_select_owner` RLS policy, so it can only ever return
- * the caller's own row. Errors resolve to `null` rather than throwing: routing
+ * Reads the signed-in owner's profile flag and website row.
+ *
+ * Both selects are covered by existing RLS (`profiles_select_owner` and
+ * `studioflow_websites_read`), so nothing beyond the caller's own row can be
+ * returned. Errors resolve to `null` per field rather than throwing: routing
  * must never trap a freshly authenticated user on the login page.
  */
-export async function readOwnerOnboardingCompleted(userId: string | undefined): Promise<boolean | null> {
-  if (!userId) return null;
-  try {
-    const { data, error } = await supabase.from('profiles').select('onboarding_completed').eq('id', userId).maybeSingle();
-    if (error || !data) return null;
-    const value = (data as { onboarding_completed?: unknown }).onboarding_completed;
-    if (value === true) return true;
-    if (value === false) return false;
-    return null;
-  } catch {
-    return null;
-  }
+export async function readOwnerSiteState(userId: string | undefined): Promise<OwnerSiteState> {
+  const unknown: OwnerSiteState = { onboardingCompleted: null, hasWebsite: null };
+  if (!userId) return unknown;
+  const [profile, website] = await Promise.all([
+    (async () => {
+      try {
+        const { data, error } = await supabase.from('profiles').select('onboarding_completed').eq('id', userId).maybeSingle();
+        if (error || !data) return null;
+        const value = (data as { onboarding_completed?: unknown }).onboarding_completed;
+        return value === true || value === false ? value : null;
+      } catch {
+        return null;
+      }
+    })(),
+    (async () => {
+      try {
+        const { data, error } = await supabase.from('studioflow_websites').select('slug').eq('owner_id', userId).maybeSingle();
+        if (error) return null;
+        return Boolean(data);
+      } catch {
+        return null;
+      }
+    })(),
+  ]);
+  return { onboardingCompleted: profile, hasWebsite: website };
 }

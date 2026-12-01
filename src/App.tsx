@@ -10,7 +10,7 @@ import { useAuthSession } from './lib/useAuthSession';
 import { appendAuthErrorParams, clearOAuthIntent, consumeOAuthCallbackForwarded, hasAuthCallbackFragment, hasAuthCallbackQuery, hasAuthErrorParams, hasOAuthExchangeParams, markOAuthCallbackForwarded, readAuthUrlError, readOAuthIntent } from './lib/authEntry';
 import { isBillingInterval, isPricingPlanId, pricingResumePath } from './lib/nexoraPricing';
 import { trackNexoraFunnel } from './lib/nexoraFunnelTracking';
-import { metadataRole, ownerDestination, readOwnerOnboardingCompleted, roleMetadata } from './lib/authRole';
+import { metadataRole, ownerDestination, readOwnerSiteState, roleMetadata } from './lib/authRole';
 import { workspaceSnapshot, sameWorkspace, mergeWorkspace, revisionConflict, conflictMessage, type ConflictChoice } from './lib/workspaceSync';
 import { parsePublishedWebsite, publishSalonWebsite, publishingErrorDiagnostics, runOptionalPublishTracking } from './lib/publishing';
 import { useCustomerProfile } from './components/customer/useCustomerProfile';
@@ -241,11 +241,11 @@ function Application() {
   let active=true;
   // Owners who have not finished a website continue into the creation wizard
   // instead of landing on an empty workspace.
-  void readOwnerOnboardingCompleted(session.user.id).then(done=>{
+  void readOwnerSiteState(session.user.id).then(state=>{
    if(!active)return;
    clearGoogleOAuthIntent();
    clearOAuthIntent();
-   location.replace(ownerDestination(done));
+   location.replace(ownerDestination(state));
   });
   return()=>{active=false;};
  },[authReady,oauthIntentPending,ownerSignInRedirectTarget,session?.user?.id]);

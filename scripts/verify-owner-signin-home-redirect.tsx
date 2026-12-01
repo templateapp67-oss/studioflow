@@ -204,13 +204,16 @@ const profileUpdates: any[] = [];
   }
   return { data: true, error: null };
 };
+// Owners in this suite already published a salon website; scenario 3c clears it
+// to prove the redirect asks for a website instead of trusting a flag alone.
+let websiteRowStub: Record<string, unknown> | null = { slug: 'my-salon' };
 (supabase as any).from = (table: string) => {
   const chain: any = {
     select: () => chain,
     eq: () => chain,
     order: () => Promise.resolve({ data: [], error: null }),
     maybeSingle: () => Promise.resolve({
-      data: table === 'studioflow_websites' ? { slug: 'my-salon' } : table === 'profiles' ? { full_name: 'Owner', salon_name: 'Glow Salon' } : { draft: { profile: INITIAL_SALON_PROFILE }, revision: 1 },
+      data: table === 'studioflow_websites' ? websiteRowStub : table === 'profiles' ? { full_name: 'Owner', salon_name: 'Glow Salon' } : { draft: { profile: INITIAL_SALON_PROFILE }, revision: 1 },
       error: null,
     }),
     single: () => Promise.resolve({ data: { draft: { profile: INITIAL_SALON_PROFILE }, revision: 1 }, error: null }),
@@ -500,6 +503,34 @@ for (const callbackUrl of [
   pendingGetSession = null;
   (supabase.auth as any).getSession = () => Promise.resolve({ data: { session: mockSession }, error: null });
   void resolveInitialSession;
+}
+
+{
+  // 3c. An owner with no studioflow_websites row goes to the creation wizard,
+  // even though the profile select itself succeeded.
+  replacedUrls.length = 0;
+  rpcCalls.length = 0;
+  websiteRowStub = null;
+  mockSession = { user: { id: 'google-owner-no-site', email: 'nosait@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } };
+  saveGoogleOAuthIntent({
+    role: 'owner',
+    mode: 'signin',
+    fullName: '',
+    salonName: '',
+    dateOfBirth: '',
+    whatsappNumber: '',
+    referralCode: '',
+    welcomeWhatsApp: false,
+  });
+  saveOAuthIntent({ path: '/login', flow: 'owner' });
+  go('https://nexorasalon.online/login?code=pkce-no-site');
+  let appView: any;
+  await act(async () => { appView = create(<App />); });
+  await flushEffects();
+  assert.deepEqual(replacedUrls, ['/?create=1'],
+    'a Google owner sign-in without a salon website opens the website creation wizard');
+  await act(async () => appView.unmount());
+  websiteRowStub = { slug: 'my-salon' };
 }
 
 // ---------------------------------------------------------------------------

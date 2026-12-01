@@ -3,7 +3,7 @@
  *
  * Covers:
  *  1. Pure helpers: URL/prop precedence, metadata normalisation, and the
- *     owner destination (website creation until onboarding is finished).
+ *     owner destination (website creation until the salon website exists).
  *  2. The two role cards render with their subtitles and a documented default.
  *  3. Field visibility: a customer sign-up never shows Salon name or Referral
  *     code; the owner sign-up keeps both.
@@ -130,6 +130,7 @@ const {
   OWNER_ONBOARDING_PATH,
   metadataRole,
   ownerDestination,
+  readOwnerSiteState,
   resolveSelectedRole,
   roleEntrySearch,
   roleMetadata,
@@ -147,9 +148,25 @@ assert.equal(resolveSelectedRole({ search: '?role=customer' }), 'customer', 'a s
 assert.equal(resolveSelectedRole({ search: '?role=owner&customer=1' }), 'owner', 'an explicit role beats the legacy flag');
 assert.equal(resolveSelectedRole({ search: '?role=admin' }), 'owner', 'an unknown role value falls back to the default');
 
-assert.equal(ownerDestination(false), OWNER_ONBOARDING_PATH, 'an owner without a finished website opens the creation wizard');
-assert.equal(ownerDestination(true), OWNER_DASHBOARD_PATH, 'an owner with a website opens the workspace');
-assert.equal(ownerDestination(null), OWNER_DASHBOARD_PATH, 'an unreadable profile keeps the previous workspace behaviour');
+const siteState = (onboardingCompleted: boolean | null, hasWebsite: boolean | null) => ({ onboardingCompleted, hasWebsite });
+assert.equal(ownerDestination(siteState(false, true)), OWNER_ONBOARDING_PATH,
+  'an owner whose wizard is unfinished opens the creation wizard even with a website row');
+assert.equal(ownerDestination(siteState(false, false)), OWNER_ONBOARDING_PATH,
+  'an owner with neither a finished wizard nor a website opens the creation wizard');
+assert.equal(ownerDestination(siteState(true, false)), OWNER_ONBOARDING_PATH,
+  'a finished wizard without a salon in studioflow_websites still opens the creation wizard');
+assert.equal(ownerDestination(siteState(true, true)), OWNER_DASHBOARD_PATH,
+  'an owner with a finished wizard and a salon website opens the workspace');
+assert.equal(ownerDestination(siteState(null, true)), OWNER_DASHBOARD_PATH,
+  'a missing onboarding flag is not treated as unfinished when the website exists');
+assert.equal(ownerDestination(siteState(null, false)), OWNER_ONBOARDING_PATH,
+  'an owner with no website row but no readable flag opens the creation wizard');
+assert.equal(ownerDestination(siteState(true, null)), OWNER_DASHBOARD_PATH,
+  'an unreadable studioflow_websites lookup keeps the workspace for a finished owner');
+assert.equal(ownerDestination(siteState(null, null)), OWNER_DASHBOARD_PATH,
+  'an unreadable profile keeps the previous workspace behaviour');
+assert.equal(ownerDestination(null), OWNER_DASHBOARD_PATH, 'no state at all keeps the workspace');
+assert.equal(ownerDestination(undefined), OWNER_DASHBOARD_PATH, 'an absent state keeps the workspace');
 assert.equal(OWNER_ONBOARDING_PATH, '/?create=1');
 assert.equal(CUSTOMER_APP_PATH, '/?app=1');
 
@@ -167,7 +184,10 @@ assert.equal(roleEntrySearch('?template=hair_salon', 'customer'), '?template=hai
 /* ------------------------------------------------------------------ */
 let mockSession: any = null;
 let profileRow: Record<string, unknown> | null = null;
+let websiteRow: Record<string, unknown> | null = null;
+let websiteFailure = false;
 let profileReads = 0;
+let websiteReads = 0;
 const updateUserCalls: any[] = [];
 const signUpPayloads: any[] = [];
 
@@ -205,6 +225,11 @@ const signUpPayloads: any[] = [];
     eq: () => chain,
     order: () => Promise.resolve({ data: [], error: null }),
     maybeSingle: () => {
+      if (table === 'studioflow_websites') {
+        websiteReads += 1;
+        if (websiteFailure) return Promise.resolve({ data: null, error: { message: 'offline' } });
+        return Promise.resolve({ data: websiteRow, error: null });
+      }
       if (table !== 'profiles') return Promise.resolve({ data: null, error: null });
       profileReads += 1;
       return Promise.resolve({ data: profileRow, error: null });
@@ -240,12 +265,23 @@ const submit = async (root: any) => {
   await act(async () => { await new Promise((resolve) => setImmediate(resolve)); });
 };
 
-const reset = (url: string, profile: Record<string, unknown> | null, metadata: Record<string, unknown> = {}) => {
+const reset = (
+  url: string,
+  profile: Record<string, unknown> | null,
+  metadata: Record<string, unknown> = {},
+  // Owners in these scenarios already published a salon website unless a test
+  // asks for the missing-website case explicitly.
+  website: Record<string, unknown> | null = { slug: 'mock-salon' },
+  websiteError = false,
+) => {
   assignedUrls.length = 0;
   replacedUrls.length = 0;
   updateUserCalls.length = 0;
   signUpPayloads.length = 0;
   profileReads = 0;
+  websiteReads = 0;
+  websiteFailure = websiteError;
+  websiteRow = website;
   profileRow = profile;
   mockSession = metadata && Object.keys(metadata).length ? { user: { id: 'role-user-1', email: 'person@nexora.test', user_metadata: metadata } } : null;
   go(url);
@@ -291,6 +327,62 @@ const render = async () => {
   assert.equal(byTestId(view.root, 'auth-role-customer')[0].props['data-selected'], 'true', 'the banner switches the selector to Customer');
   assert.equal(new URLSearchParams(currentLocation.search).get('role'), 'customer', 'the switch is reflected in the address bar');
   assert.equal(hasTestId(view.root, 'auth-customer-banner'), false, 'the banner steps aside once the customer role is active');
+  await act(async () => view.unmount());
+}
+
+{
+  // /login, /sign-in and /sign-up render the same banner and the same two cards,
+  // and the banner's switch always drives the same role state the cards show.
+  for (const path of ['/login', '/sign-in', '/sign-up']) {
+    reset(`https://nexorasalon.online${path}`, null);
+    const view = await render();
+    const cards = byTestId(view.root, 'auth-role-owner').concat(byTestId(view.root, 'auth-role-customer'));
+    assert.equal(cards.length, 2, `${path} renders both role cards`);
+    const banner = byTestId(view.root, 'auth-customer-banner')[0];
+    assert.ok(banner, `${path} renders the customer banner`);
+    assert.equal(banner.findAllByType('a').filter((a: any) => a.props.href === '/?app=1').length, 1,
+      `${path} points the banner at the same customer app the customer card opens`);
+    assert.equal(byTestId(view.root, 'auth-role-owner')[0].props['data-selected'], 'true', `${path} starts on the owner card`);
+    const pageText = textOf(view.root);
+    if (path === '/sign-up') {
+      assert.ok(pageText.includes('Create your salon account'), `${path} keeps its own sign-up mode`);
+    } else {
+      assert.ok(pageText.includes('Sign in to NEXORA Salon OS.'), `${path} keeps its own sign-in mode`);
+    }
+    await act(async () => { byTestId(view.root, 'auth-customer-banner-switch')[0].props.onClick(); });
+    assert.equal(byTestId(view.root, 'auth-role-customer')[0].props['data-selected'], 'true', `${path} banner switches the card`);
+    assert.equal(byTestId(view.root, 'auth-role-owner')[0].props['data-selected'], 'false', `${path} only one card stays selected`);
+    assert.equal(new URLSearchParams(currentLocation.search).get('role'), 'customer', `${path} records the choice in the URL`);
+    assert.equal(hasTestId(view.root, 'auth-customer-banner'), false, `${path} hides the banner once the customer card is active`);
+    await act(async () => { byTestId(view.root, 'auth-role-owner')[0].findByType('input').props.onChange(); });
+    assert.equal(byTestId(view.root, 'auth-role-owner')[0].props['data-selected'], 'true', `${path} card switches back to the owner`);
+    assert.ok(byTestId(view.root, 'auth-customer-banner')[0], `${path} brings the banner back for the owner card`);
+    assert.equal(new URLSearchParams(currentLocation.search).get('role'), 'owner', `${path} drops the stale customer flag`);
+    await act(async () => view.unmount());
+  }
+}
+
+{
+  // Phone-width tap targets: each card is a >=44px tall block, the banner actions
+  // are >=44px tall, and nothing asks for a fixed width that could overflow a
+  // 320px viewport.
+  reset('https://nexorasalon.online/login', null);
+  const view = await render();
+  const px = (token: string) => (token.match(/min-h-(\d+)/) || [])[1];
+  for (const id of ['auth-role-owner', 'auth-role-customer']) {
+    const card = byTestId(view.root, id)[0];
+    const tokens = String(card.props.className);
+    assert.ok(Number(px(tokens)) >= 11, `${id} is at least 44px tall (min-h-11 or larger): ${tokens}`);
+    assert.ok(card.findAllByType('span').some((node: any) => String(node.props.className || '').includes('min-w-0')),
+      `${id} lets its label shrink instead of overflowing a 320px screen`);
+    assert.ok(!/\bw-\[(\d+)px\]|min-w-(\d{2,})/.test(tokens), `${id} avoids fixed pixel widths`);
+  }
+  const banner = byTestId(view.root, 'auth-customer-banner')[0];
+  assert.match(String(banner.props.className), /min-w-0/, 'the banner can shrink inside a 320px viewport');
+  for (const control of banner.findAllByType('a').concat(banner.findAllByType('button'))) {
+    assert.ok(Number(px(String(control.props.className))) >= 11,
+      `banner control keeps a 44px tap target: ${control.props.className}`);
+  }
   await act(async () => view.unmount());
 }
 
@@ -344,6 +436,7 @@ const render = async () => {
   await fillSignIn(view.root, 'owner-signup@nexora.test', 'Quartz!Pine7');
   await submit(view.root);
   assert.equal(signUpPayloads.at(-1)?.data?.role, 'owner', 'owner sign-up stores role: owner in the account metadata');
+  assert.equal(signUpPayloads.at(-1)?.data?.salon_name, 'Glow Salon', 'owner sign-up sends the salon name it required');
   await act(async () => view.unmount());
 }
 
@@ -360,6 +453,10 @@ const render = async () => {
   await fillSignIn(view.root, 'customer-signup@nexora.test', 'Quartz!Pine7');
   await submit(view.root);
   assert.equal(signUpPayloads.at(-1)?.data?.role, 'customer', 'customer sign-up stores role: customer in the account metadata');
+  assert.equal(Object.prototype.hasOwnProperty.call(signUpPayloads.at(-1)?.data || {}, 'salon_name'), false,
+    'customer sign-up never sends a salon name, not even as an empty string');
+  assert.equal(Object.prototype.hasOwnProperty.call(signUpPayloads.at(-1)?.data || {}, 'full_name'), true,
+    'customer sign-up still sends the full name the booking model needs');
   assert.deepEqual(navigations(), [CUSTOMER_APP_PATH], 'a customer sign-up opens the customer app');
   await act(async () => view.unmount());
 }
@@ -378,6 +475,21 @@ const render = async () => {
   await fillSignIn(view.root);
   await submit(view.root);
   assert.deepEqual(updateUserCalls, [], 'sign-in never overwrites a role the account already has');
+  await act(async () => view.unmount());
+}
+
+{
+  // The salon name is strictly required for an owner and never sent otherwise.
+  reset('https://nexorasalon.online/login?auth=signup', null);
+  const view = await render();
+  const inputs = view.root.findAllByType('input');
+  await act(async () => {
+    inputs.find((i: any) => i.props.autoComplete === 'name').props.onChange({ target: { value: 'Asha Rao' } });
+  });
+  await fillSignIn(view.root, 'no-salon@nexora.test', 'Quartz!Pine7');
+  await submit(view.root);
+  assert.deepEqual(signUpPayloads, [], 'owner sign-up without a salon name never reaches the auth service');
+  assert.match(textOf(view.root), /Enter your full name and salon name\./, 'the missing salon name is explained on screen');
   await act(async () => view.unmount());
 }
 
@@ -409,6 +521,47 @@ const render = async () => {
   await submit(view.root);
   assert.deepEqual(replacedUrls, [OWNER_DASHBOARD_PATH], 'an unreadable profile still reaches the workspace');
   await act(async () => view.unmount());
+
+  // A finished wizard without a salon website is still an unfinished website.
+  reset('https://nexorasalon.online/login', { onboarding_completed: true }, {}, null);
+  view = await render();
+  await fillSignIn(view.root);
+  await submit(view.root);
+  assert.deepEqual(replacedUrls, [OWNER_ONBOARDING_PATH],
+    'an owner profile marked complete but with no studioflow_websites row opens the creation wizard');
+  assert.equal(websiteReads > 0, true, 'the destination queries the owner website row instead of trusting the flag alone');
+  await act(async () => view.unmount());
+
+  // A missing flag plus a missing website is decided by the website row alone.
+  reset('https://nexorasalon.online/login', {}, {}, null);
+  view = await render();
+  await fillSignIn(view.root);
+  await submit(view.root);
+  assert.deepEqual(replacedUrls, [OWNER_ONBOARDING_PATH], 'no flag and no website opens the creation wizard');
+  await act(async () => view.unmount());
+
+  // An unreadable website lookup must not strand an existing owner.
+  reset('https://nexorasalon.online/login', { onboarding_completed: true }, {}, null, true);
+  view = await render();
+  await fillSignIn(view.root);
+  await submit(view.root);
+  assert.deepEqual(replacedUrls, [OWNER_DASHBOARD_PATH], 'a failed website lookup falls back to the finished-wizard workspace');
+  await act(async () => view.unmount());
+
+  // The reader itself reports both halves of the state.
+  reset('https://nexorasalon.online/login', { onboarding_completed: true }, {}, { slug: 'glow-salon' });
+  assert.deepEqual(await readOwnerSiteState('role-user-1'), { onboardingCompleted: true, hasWebsite: true },
+    'the owner state reads the profile flag and the website row');
+  reset('https://nexorasalon.online/login', { onboarding_completed: false }, {}, null);
+  assert.deepEqual(await readOwnerSiteState('role-user-1'), { onboardingCompleted: false, hasWebsite: false },
+    'a missing website row is reported as no website');
+  reset('https://nexorasalon.online/login', { onboarding_completed: true }, {}, null, true);
+  assert.deepEqual(await readOwnerSiteState('role-user-1'), { onboardingCompleted: true, hasWebsite: null },
+    'a failed website lookup is reported as unknown rather than missing');
+  reset('https://nexorasalon.online/login', null);
+  assert.deepEqual(await readOwnerSiteState(undefined), { onboardingCompleted: null, hasWebsite: null },
+    'no user id reads nothing and never queries');
+  assert.equal(profileReads + websiteReads, 0, 'a missing user id performs no Supabase reads');
 
   // Customer role -> customer app.
   reset('https://nexorasalon.online/login?auth=signin', null);

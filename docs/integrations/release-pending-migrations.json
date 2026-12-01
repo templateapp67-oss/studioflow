@@ -1,5 +1,13 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval. Entries are listed here only after a reviewed source exists; the Production workflow records them as applied in restored-supabase-history.json once pushed.",
-  "migrations": []
+  "migrations": [
+    {
+      "file": "20261201140000_profiles_role_and_owner_site_state.sql",
+      "name": "profiles_role_and_owner_site_state",
+      "created_at": "2026-12-01",
+      "purpose": "Add public.profiles.role (customer/owner) with an idempotent check constraint, backfill it from auth metadata, copy it into the profile insert in handle_new_user, and keep it in sync from auth.updateUser metadata without overwriting an existing role.",
+      "owner_review": "pending"
+    }
+  ]
 }
