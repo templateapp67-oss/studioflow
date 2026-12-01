@@ -70,7 +70,11 @@ assert.equal(socialUrl('javascript:alert(1)','instagram'),'');
 assert.equal(socialUrl('@mysalon','instagram'),'https://instagram.com/mysalon');
 const header=renderToStaticMarkup(<Header currentView="dashboard" setCurrentView={()=>{}} salonName="Actual Salon"/>);
 assert.ok(!header.includes('SaaS Dashboard'));
-assert.equal((header.match(/\bDashboard\b/g)||[]).length,1,'The responsive navigation contains one dashboard action');assert.ok(header.includes('aria-label="Workspace navigation"'));
+const workspaceNavs=[...header.matchAll(/<nav\b([^>]*aria-label="Workspace navigation"[^>]*)>/g)].map(match=>match[1]);
+assert.equal(workspaceNavs.length,2,'the responsive header renders one desktop and one mobile navigation container');
+assert.ok(workspaceNavs.some(attrs=>/\bhidden\b/.test(attrs)&&/\bxl:flex\b/.test(attrs)),'desktop navigation is hidden below the xl breakpoint');
+assert.ok(workspaceNavs.some(attrs=>/\bxl:hidden\b/.test(attrs)),'mobile navigation is hidden at the xl breakpoint');
+assert.equal((header.match(/data-testid="header-nav-dashboard"/g)||[]).length,2,'each responsive navigation contains exactly one dashboard action');
 console.log('PASS: templates render saved promo, social links and policies; videos remain in other templates; toggles hide content; empty services are safe; duplicate dashboard action removed.');
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;

@@ -75,4 +75,11 @@ Supabase automatic PR preview creation remains skipped because the linked projec
 
 The earlier isolated checks for linting, edge lint/type checks, focused Auth-hook regression checks, site-header/owner-navigation checks, and the production build were run before the full CI failure surfaced. CI on the corrected commit is authoritative and must complete successfully before merge.
 
+## Corrected-run interim results (commit `b5e1628`)
+
+- The corrected preview browser workflow completed successfully: read-only storefront E2E, 16 template images/interactions, template preview and customer-directory booking flow, mobile Lighthouse, HTTP/SEO checks, and the responsive marketing/owner-route audit all passed.
+- The mobile Lighthouse metrics are recorded in the performance table above.
+- PostgreSQL booking concurrency, Windows release/deploy contract, Supabase Free Plan offline migration validation, Semgrep, Gitleaks, dependency audit, Vercel Preview deployment, and hero verification all passed.
+- The full offline `npm test` suite passed 213/214 checks. The remaining failure was the `verify-website-wiring` assertion that expected one Dashboard tab total; the responsive header intentionally emits separate desktop/mobile navigation variants. The test is being updated to verify one Dashboard action per mutually exclusive breakpoint variant. The full suite must pass again on the new head before merge.
+
 No production deployment, database migration, Auth hook configuration change, Resend webhook change, or merge was performed.
