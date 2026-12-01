@@ -15,19 +15,19 @@ export const NEXORA_HOME_ANSWERS: readonly { id: string; question: string; answe
     id: 'what',
     question: 'What is NEXORA SalonOS?',
     answer:
-      'NEXORA SalonOS is a salon website builder and salon management platform for salons, spas and beauty businesses in India. You start from one of 16 ready-made website templates, add your services, staff and prices, and publish a mobile-friendly salon website. The same account also manages appointments, customer records, staff schedules, billing and WhatsApp updates in one workspace.',
+      'NEXORA SalonOS is a salon website builder and salon management platform for salons, spas and beauty businesses in India. You start from one of 16 ready-made website templates, add your services, staff and prices, and publish a mobile-friendly salon website. The same account also manages appointments, customer records, staff schedules and billing. Supported WhatsApp workflows depend on your salon's own configured contact or provider integration.',
   },
   {
     id: 'cost',
     question: 'How much does NEXORA SalonOS cost?',
     answer:
-      'NEXORA SalonOS is sold in four yearly plans in Indian rupees: Lite at ₹7,990, Grow at ₹14,990, Standard at ₹24,990 and Premium at ₹49,990 per year, with GST-inclusive annual billing and a monthly option. Every plan includes salon website templates. The pricing page lists exactly what each plan covers before you choose anything.',
+      'NEXORA SalonOS currently publishes four GST-inclusive annual plans, billed once per year: Lite ₹7,990/year (₹666/month equivalent), Grow ₹14,990/year (₹1,249/month equivalent), Standard ₹24,990/year (₹2,083/month equivalent) and Premium ₹49,990/year (₹4,166/month equivalent). Monthly subscription billing and online subscription checkout are not available on this website. Selecting a plan does not charge or activate a subscription.',
   },
   {
     id: 'start',
     question: 'How long does it take to publish a salon website?',
     answer:
-      'Most salons publish in a single sitting. Choose a template, replace the sample services, prices, staff and contact details with your own, then preview the result on a phone and a desktop and publish. There is no coding step and no design tool to learn; every section is filled in from plain forms inside your owner workspace.',
+      'Choose a template, add your own services, prices, staff and contact details, preview the result on a phone and desktop, then publish when your details are ready. There is no coding step; website sections are configured through forms in your owner workspace.',
   },
   {
     id: 'choose',
@@ -91,7 +91,7 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
   },
   {
     title: 'WhatsApp updates',
-    description: 'Send booking and reminder updates through approved messaging workflows.',
+    description: 'Prepare individual WhatsApp messages for human review. Automated or bulk sending depends on your salon's configured provider integration, approved templates and customer consent.',
   },
 ];
 
@@ -120,12 +120,12 @@ export const NEXORA_HOME_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'What can I manage after my salon website is live?',
     answer:
-      'Your owner workspace covers appointments and availability, customer records and booking history, staff profiles and schedules, services and prices, billing and payments, product inventory, gallery and customer reviews, and WhatsApp updates. Website content and business records stay in one account.',
+      'Your owner workspace covers appointments and availability, customer records and booking history, staff profiles and schedules, services and prices, billing and payments, product inventory, gallery and customer reviews, and supported WhatsApp workflows. Website content and business records stay in one account.',
   },
   {
     question: 'How is NEXORA SalonOS priced?',
     answer:
-      'There are four yearly plans in Indian rupees: Lite ₹7,990, Grow ₹14,990, Standard ₹24,990 and Premium ₹49,990 per year. Annual prices include GST and a monthly option is available. The full comparison of plan features is on the NEXORA pricing page.',
+      'There are four yearly plans in Indian rupees: Lite ₹7,990, Grow ₹14,990, Standard ₹24,990 and Premium ₹49,990 per year. Annual prices include GST and are billed once per year. Monthly equivalents are not instalments, monthly subscription billing is not available on this website, and selecting a plan does not charge or activate a subscription. The full feature comparison is on the NEXORA pricing page.',
   },
   {
     question: 'Is there an Android app for salon customers?',

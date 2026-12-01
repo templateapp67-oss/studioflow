@@ -528,7 +528,14 @@ export function buildModelFromDatabase(db: LandingDbContent): LandingModel {
 
   /* ---- FAQs ---- */
   if (db.faqs.length) {
-    model.faqs = db.faqs.map((row) => ({ question: row.question, answer: row.answer }));
+    const isCommercialQuestion = (question: string) =>
+      /price|pricing|billing|subscription|monthly|annual|yearly|refund|cancel|trial|plan|gst|tax/i.test(question);
+    const databaseFaqs = db.faqs
+      .filter((row) => !isCommercialQuestion(row.question))
+      .map((row) => ({ question: row.question, answer: row.answer }));
+    const reviewedCommercialFaqs = STATIC_LANDING_MODEL.faqs
+      .filter((entry) => isCommercialQuestion(entry.question));
+    model.faqs = [...databaseFaqs, ...reviewedCommercialFaqs];
   }
 
   return model;
