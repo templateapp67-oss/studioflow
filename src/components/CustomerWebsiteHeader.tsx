@@ -1,4 +1,5 @@
 import {WebsiteLanguageSwitcher,useWebsiteLanguage} from './WebsiteLanguage';
+import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 import React,{useEffect,useRef,useState} from 'react';
 import {Menu,X,Scissors,Home,Images,CalendarCheck,ArrowRight,LogOut} from 'lucide-react';
 import {motion, AnimatePresence} from 'framer-motion';
@@ -221,9 +222,9 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
        {signedIn&&onSignOut&&<button type="button" data-testid="site-customer-logout" className="sf-pn-my-bookings text-rose-700 inline-flex items-center gap-1" onClick={()=>void onSignOut()}><LogOut size={13}/>Log out</button>}
       </nav>
       {canBook&&(
-       <button type="button" className="sf-button sf-pn-header-cta" onClick={()=>onBook()}>
+       <button type="button" className="sf-button sf-pn-header-cta" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'desktop_header',destination:'booking_modal'});onBook();}}>
         <CalendarCheck size={16}/>
-        <span>{t('Book Appointment')}</span>
+        <span>{t('Request Appointment')}</span>
        </button>
       )}
       <button ref={trigger} className="sf-pn-menu-toggle" aria-label="Open website menu" aria-expanded={open} aria-controls="salon-mobile-menu" onClick={()=>setOpen(true)}>
@@ -244,9 +245,9 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
        </nav>
        {canBook&&(
         <div className="sf-pn-mobile-cta">
-         <button type="button" className="sf-button sf-pn-btn-primary" onClick={()=>{close();onBook();}}>
+         <button type="button" className="sf-button sf-pn-btn-primary" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'mobile_menu',destination:'booking_modal'});close();onBook();}}>
           <CalendarCheck size={17}/>
-          {t('Book Appointment')}
+          {t('Request Appointment')}
          </button>
         </div>
        )}
@@ -316,7 +317,7 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
       {canBook&&(
        <button type="button" className="sf-button sf-rm-header-cta" onClick={()=>onBook()}>
         <CalendarCheck size={16}/>
-        <span>{t('Book Appointment')}</span>
+        <span>{t('Request Appointment')}</span>
        </button>
       )}
       <button ref={trigger} className="sf-menu-toggle sf-rm-menu-toggle" aria-label="Open website menu" aria-expanded={open} aria-controls="salon-mobile-menu" onClick={()=>setOpen(true)}>
@@ -339,7 +340,7 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
         <div className="sf-rm-mobile-cta">
          <button type="button" className="sf-button sf-rm-btn-primary" onClick={()=>{close();onBook();}}>
           <CalendarCheck size={17}/>
-          {t('Book Appointment')}
+          {t('Request Appointment')}
          </button>
         </div>
        )}
