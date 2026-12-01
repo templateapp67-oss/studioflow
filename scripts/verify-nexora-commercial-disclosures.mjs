@@ -44,5 +44,7 @@ for (const [label, source] of surfaces) {
 }
 assert.match(landingContent, /79\+.*demo service options.*81 examples/i, 'overview service-count label clearly identifies demo scope');
 assert.match(decisionProof, /not live merchant counts, customer counts, active salons, actual bookings or guaranteed results/i, 'demo metrics are not presented as merchant activity or guaranteed bookings');
+assert.match(decisionProof, /website templates in the product\/demo catalogue/, 'repeated metrics in the pricing section retain their demo-scope labels');
+assert.match(decisionProof, /Product\/demo catalogue scope only\. These figures do not represent live merchants, active salons, customers, actual bookings or guaranteed results/i, 'the repeated pricing metrics carry their own product/demo disclaimer');
 assert.match(decisionProof, /each salon.s own sender setup[\s\S]{0,180}approved templates and customer consent/i, 'WhatsApp API setup is per-salon and consent-based');
 console.log('PASS: canonical annual pricing, annual-only cadence, subscription-vs-deposit boundaries, unresolved commercial terms, demo-scope proof labels and WhatsApp setup requirements.');
