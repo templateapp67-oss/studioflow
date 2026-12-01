@@ -9,6 +9,8 @@ let navigated = '';
 (globalThis as any).location = { origin: 'https://salon.example', search: '', hash: '', assign: (url:string) => { navigated = url; } };
 const { AuthPage } = await import('../src/components/AuthPage');
 const { supabase } = await import('../src/lib/supabase');
+const browserWindow = ((globalThis as any).window ??= {});
+Object.assign(browserWindow, { setTimeout, clearTimeout });
 let resetRequest:any, updates=0, signouts=0;
 supabase.auth.resetPasswordForEmail = async (email,options) => { resetRequest={email,options}; return {data:{},error:null}; };
 supabase.auth.updateUser = (async () => { updates++; return {data:{user:{}},error:null}; }) as any;
