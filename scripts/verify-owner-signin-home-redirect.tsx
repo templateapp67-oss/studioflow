@@ -196,6 +196,9 @@ const profileUpdates: any[] = [];
 });
 (supabase as any).rpc = async (name: string, args: any) => {
   rpcCalls.push([name, args]);
+  if (name === 'studioflow_owner_signup_name_availability') {
+    return { data: { full_name_taken: false, salon_name_taken: false }, error: null };
+  }
   if (name === 'studioflow_ensure_account') {
     return { data: { draft: { profile: INITIAL_SALON_PROFILE, services: [], stylists: [] }, revision: 1 }, error: null };
   }
