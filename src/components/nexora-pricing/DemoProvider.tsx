@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { NEXORA_PRIVACY_NOTICE_VERSION } from '../../lib/nexoraPrivacyNotice';
 import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
 import {
   createLeadIdempotencyKey,
