@@ -1,3 +1,4 @@
+import { customerToday, validCustomerBirthDate } from '../lib/customerBirthDate';
 import {indiaDate} from '../lib/bookingDates';
 import {parseBookingSlots,type BookingSlot} from '../lib/bookingSlots';
 import {TemplateBookingPreview,templatePreviewSlots} from '../lib/templateBookingPreview';
@@ -350,6 +351,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [guestName, setGuestName] = useState<string>('');
   const [guestPhone, setGuestPhone] = useState<string>('');
   const [guestEmail, setGuestEmail] = useState<string>('');
+  const [guestDob, setGuestDob] = useState('');
+  const [guestDobError, setGuestDobError] = useState('');
   const [guestPhoneError, setGuestPhoneError] = useState<string>('');
   const [guestEmailError, setGuestEmailError] = useState('');
   const [guestNameError, setGuestNameError] = useState<string>('');
@@ -471,6 +474,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return;
     }
     setGuestEmailError('');
+    if (!isTemplatePreview && (!guestDob || !validCustomerBirthDate(guestDob))) {
+      setGuestDobError('Enter a valid date of birth to continue.');
+      return;
+    }
+    setGuestDobError('');
 
     // A template preview cannot create a booking and should not retain guest details.
     if (rememberGuest && !isTemplatePreview) {
@@ -554,9 +562,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       throw new Error('Enter your full name, WhatsApp number and valid email address.');
     if (!zeroCouponFree && (paymentMethod === 'online' ? !gatewayReady : !venueEnabled))
       throw new Error(gatewayError || 'This payment option is unavailable.');
-    const requestKey=JSON.stringify([bundleKey,selectedBranchId,selectedStylist.id,bookingDate,bookingTime,guestName.trim(),cleanPhone,guestEmail.trim(),paymentMethod,coupon.quote?.code]);
+    if (!guestDob || !validCustomerBirthDate(guestDob)) throw new Error('Enter a valid date of birth to continue.');
+    const requestKey=JSON.stringify([bundleKey,selectedBranchId,selectedStylist.id,bookingDate,bookingTime,guestName.trim(),cleanPhone,guestEmail.trim(),guestDob,paymentMethod,coupon.quote?.code]);
     if(reservedBooking.current&&reservedRequest.current!==requestKey)throw new Error('A booking is already reserved. Finish its payment or close this form and choose a new slot.');
-    if(!reservedBooking.current){const reservation=await onAddAppointment(newApt);if(!reservation)throw new Error('Booking was not saved. Please retry.');reservedBooking.current=reservation;reservedRequest.current=requestKey;setServerTotal(reservation.servicePrice);setBookingRef(reservation.id);
+    if(!reservedBooking.current){
+      const { error: birthDateError } = await supabase.rpc('studioflow_save_booking_birth_date', { p_dob: guestDob });
+      if (birthDateError) throw new Error('Could not save your date of birth. Please check it and try again.');
+      const reservation=await onAddAppointment(newApt);if(!reservation)throw new Error('Booking was not saved. Please retry.');reservedBooking.current=reservation;reservedRequest.current=requestKey;setServerTotal(reservation.servicePrice);setBookingRef(reservation.id);
       if(Number(reservation.servicePrice)!==totalPrice)throw new Error('The salon updated the payable amount. Review it before continuing.');
     }
     if((consultation || initialBookingNote) && consultationMessage.trim()){
@@ -693,6 +705,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   // Reset modal state to start fresh
   const handleReset = () => {
     coupon.remove();
+    setGuestDob('');setGuestDobError('');
     setPreviewStylistId(null);setServerTotal(null);reservedBooking.current=null;reservedRequest.current='';setPaidAmount(0);setSubmitError('');
     setCurrentStep('service');setSelectedServiceIds(initialService?[initialService.id]:!requestedService&&services[0]?[services[0].id]:[]);setSelectedStylist(ANY_SPECIALIST);setBookingTime('');bookingRequest.current=crypto.randomUUID();
 
@@ -1186,6 +1199,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   </div>
                 </div>
                 {guestEmailError && <p role="alert" className="text-xs text-rose-700">{guestEmailError}</p>}
+                <label className="block text-xs font-semibold text-slate-700">
+                  Date of Birth (DOB)
+                  <input type="date" data-testid="booking-guest-dob" required min="1900-01-01" max={customerToday()}
+                    className="workspace-input mt-1 w-full" value={guestDob} disabled={!!reservedBooking.current}
+                    aria-invalid={Boolean(guestDobError)}
+                    onChange={event => { setGuestDob(event.target.value); setGuestDobError(''); }}
+                    onInvalid={event => { event.preventDefault(); setGuestDobError('Enter a valid date of birth to continue.'); }} />
+                </label>
+                {guestDobError && <p role="alert" className="text-xs text-rose-700">{guestDobError}</p>}
+                <p className="text-xs text-slate-500">Your birth date is saved privately to your customer profile.</p>
               </>}
 
               {/* Persistent Guest Remember Checkbox */}

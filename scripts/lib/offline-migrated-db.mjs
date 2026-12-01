@@ -729,5 +729,7 @@ export async function createOfflineMigratedDb({extraExtensions = {}} = {}) {
     'payment worker dispatch never posts without the provisioned Vault token');
   const ownerSignupNamesFile='supabase/migrations/20261201120000_studioflow_owner_signup_name_uniqueness.sql';
   await applySqlText(readFileSync(ownerSignupNamesFile,'utf8'),ownerSignupNamesFile);
+  const retentionFile='supabase/migrations/20261201121000_studioflow_customer_retention_automation.sql';
+  await applySqlText(readFileSync(retentionFile,'utf8'),retentionFile);
   return {db, applied, applySqlText, applyFile, clientRpc, src};
 }
