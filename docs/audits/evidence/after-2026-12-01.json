@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T07:17:14.716Z",
+  "generatedAt": "2026-12-01T09:39:29.677Z",
   "source": "dist/index.html (prerendered homepage) + public crawler files",
   "method": "scripts/audit-public-experience.mjs",
   "scores": {
@@ -11,10 +11,10 @@
   },
   "measurements": {
     "dom": {
-      "elements": 753,
+      "elements": 760,
       "buttons": 51,
-      "links": 77,
-      "htmlBytes": 102806
+      "links": 79,
+      "htmlBytes": 103297
     },
     "perf": {
       "stylesheets": 1,
@@ -22,13 +22,13 @@
       "eagerImages": 1,
       "thirdPartyHosts": [],
       "dom": {
-        "elements": 753,
+        "elements": 760,
         "buttons": 51,
-        "links": 77,
-        "htmlBytes": 102806
+        "links": 79,
+        "htmlBytes": 103297
       }
     },
-    "pageWords": 1645,
+    "pageWords": 1648,
     "sizes": [
       12,
       14,
@@ -245,7 +245,7 @@
       "weight": 6,
       "passed": true,
       "measured": {
-        "words": 1645
+        "words": 1648
       },
       "target": "≥ 900 indexable words"
     },
@@ -400,7 +400,7 @@
       "weight": 8,
       "passed": true,
       "measured": {
-        "elements": 753,
+        "elements": 760,
         "buttons": 51
       },
       "target": "≤ 1200 elements"
