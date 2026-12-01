@@ -26,6 +26,15 @@ for (const item of expected) {
 }
 assert.match(pricing, /export type BillingInterval = 'annual'/, 'monthly is not a supported billing interval');
 assert.match(pricing, /return value === 'annual'/, 'stale monthly values cannot validate');
+
+assert.match(pricingPage, /PRICING_PLANS/, 'the standalone pricing page imports the canonical annual plan catalog');
+assert.match(pricingPage, /billingInterval: 'annual'/, 'the standalone pricing page always resumes annual billing');
+assert.match(salonLandingPage, /PRICING_PLANS/, 'the SalonOS landing page uses the canonical annual plan catalog');
+assert.match(salonLandingPage, /resolvedInterval: BillingInterval = 'annual'/, 'the SalonOS landing page hard-locks the displayed billing interval to annual');
+assert.match(columnHeader, /plan\.annualTotal/, 'comparison columns use the canonical annual total');
+assert.match(columnHeader, /plan\.annualMonthlyEquivalent/, 'comparison columns use the canonical monthly comparison equivalent');
+assert.match(columnHeader, /per year, GST inclusive/, 'comparison columns disclose the GST-inclusive annual total');
+
 assert.match(landingModel, /canonical annual-only commercial configuration[\s\S]{0,700}PRICING_PLANS/, 'published CMS data cannot replace canonical plan prices');
 for (const [label, source] of surfaces) {
   assert.match(source, /annualTotal/, `${label} displays canonical annual totals`);
