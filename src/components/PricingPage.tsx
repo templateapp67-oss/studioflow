@@ -23,6 +23,7 @@ export function PricingPage() {
   const [selected,setSelected]=useState<PricingPlan|null>(null);
   const [isSelecting,setIsSelecting]=useState(false);
   const [selectionMessage,setSelectionMessage]=useState('');
+  const selectionLockRef=useRef(false);
   const shouldReduceMotion=useReducedMotion();
   useEffect(()=>{
     const params=new URLSearchParams(window.location.search);
@@ -53,6 +54,8 @@ export function PricingPage() {
     let script=document.getElementById('nexora-pricing-faq-jsonld') as HTMLScriptElement|null;if(!script){script=document.createElement('script');script.id='nexora-pricing-faq-jsonld';script.type='application/ld+json';document.head.appendChild(script);}script.textContent=JSON.stringify(faqSchema);
   },[faqSchema]);
   const selectPlan=async(plan:PricingPlan)=>{
+    if(selectionLockRef.current)return;
+    selectionLockRef.current=true;
     setSelectionMessage('');setIsSelecting(true);
     const selection={planId:plan.id,billingInterval:'annual' as const,savedAt:Date.now()};
     trackNexoraFunnel('plan_selection', {
@@ -71,7 +74,7 @@ export function PricingPage() {
       }
       setSelected(plan);
     }catch(error){setSelectionMessage(error instanceof Error?error.message:'Could not check your sign-in status. Retry before continuing.');}
-    finally{setIsSelecting(false);}
+    finally{selectionLockRef.current=false;setIsSelecting(false);}
   };
   return <DemoProvider><main className={`nexora-pricing ${shouldReduceMotion?'reduce-motion':''}`}><a className="np-skip" href="#plans">Skip to pricing plans</a><PriceHeader/><Hero onExplore={()=>document.getElementById('plans')?.scrollIntoView({behavior:shouldReduceMotion?'auto':'smooth'})}/><PricingGrid onSelect={selectPlan} isSelecting={isSelecting} selectionMessage={selectionMessage}/><FeatureMatrix/><AddOns/><Benefits/><DemoSection/><FAQ/><FinalCTA onSelect={()=>document.getElementById('plans')?.scrollIntoView({behavior:shouldReduceMotion?'auto':'smooth'})}/><PricingFooter/><SelectionDialog plan={selected} onClose={()=>setSelected(null)}/></main></DemoProvider>;
 }
