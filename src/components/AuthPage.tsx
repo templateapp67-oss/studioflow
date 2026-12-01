@@ -115,6 +115,35 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
     setMessage('');
   };
 
+  const requestPasswordReset = async (isResend = false) => {
+    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+      redirectTo: `${origin}${redirectPath}${redirectPath.includes('?') ? '&' : '?'}recovery=1`,
+    });
+    if (emailRateLimited(error)) {
+      startResendCountdown();
+      throw new Error('A reset link was requested recently. Wait for the resend timer before trying again.');
+    }
+    if (error) throw error;
+    setResetSent(true);
+    startResendCountdown();
+    setMessage(isResend
+      ? 'A new reset link has been requested. Check Inbox, Spam or Promotions, and use only the newest email link.'
+      : 'If an account exists for this email, a password reset link has been requested. Check Inbox, Spam or Promotions. You can resend it after the 60-second timer.');
+  };
+
+  const resendPasswordReset = async () => {
+    if (busy || !resetSent || Date.now() < resendAvailableAt) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      await requestPasswordReset(true);
+    } catch (error) {
+      setMessage(authErrorMessage(error, 'Could not request a new password reset link. Please try again shortly.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const normalizedRef = ref.trim().toUpperCase();
   const signupRedirect = invitationMode ? '/?app=1&tab=rewards' : customer
     ? baseRedirectPath + (normalizedRef
@@ -162,10 +191,8 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         location.assign(`${redirectPath}${redirectPath.includes('?') ? '&' : '?'}passwordUpdated=1`); return;
       }
       if (mode === 'forgot') {
-        const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, { redirectTo: `${origin}${redirectPath}${redirectPath.includes('?') ? '&' : '?'}recovery=1` });
-        if (error) throw error;
-        setResetSent(true);
-        setMessage('If an account exists for this email, a password reset link will be sent. Open that link to choose a new password.'); return;
+        await requestPasswordReset(false);
+        return;
       }
       if(signup&&customer&&(!whatsapp||!validCustomerWhatsApp(whatsapp)))throw new Error('Enter a valid 10-digit WhatsApp number. +91 is already added.');
       if(signup&&customer&&(!birthDate||!validCustomerBirthDate(birthDate)))throw new Error('Enter a valid date of birth from 1900 through today.');
@@ -392,7 +419,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         {signup && !recovery && <><label className="block">Full name<input data-testid="auth-full-name" className="workspace-input" autoComplete="name" maxLength={150} value={name} onChange={e => setName(e.target.value)} required /></label>{!customer && <label className="block">Salon name<input data-testid="auth-salon-name" className="workspace-input" maxLength={150} value={salon} onChange={e => setSalon(e.target.value)} required /></label>}</>}
         {signup&&customer&&!recovery&&<label className="block">Date of Birth<input data-testid="auth-dob" className="workspace-input" type="date" required autoComplete="bday" min="1900-01-01" max={customerToday()} value={birthDate} onChange={e=>setBirthDate(e.target.value)}/><small>Your date of birth stays private and is not shared with your inviter.</small></label>}
         {signup&&customer&&!recovery&&<label className="block">WhatsApp number<div className="flex items-center gap-2"><span aria-label="India country code" className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 font-semibold">+91</span><input data-testid="auth-whatsapp" className="workspace-input flex-1 min-w-0" type="tel" required minLength={10} pattern="[1-9][0-9]{9}" inputMode="numeric" autoComplete="tel-national" placeholder="10-digit WhatsApp number" aria-label="WhatsApp number" maxLength={16} value={whatsapp} onChange={e=>setWhatsapp(whatsappNational(e.target.value))}/></div><small>Your number stays private and is not shared with your inviter.</small></label>}
-        {!recovery && <label className="block">Email<input data-testid="auth-email" className="workspace-input" type="email" autoComplete="email" required value={email} onChange={e => { setEmail(e.target.value); setResetSent(false); }} /></label>}
+        {!recovery && <label className="block">Email<input data-testid="auth-email" className="workspace-input" type="email" autoComplete="email" required value={email} onChange={e => { setEmail(e.target.value); setResetSent(false); setResendAvailableAt(0); setResendSeconds(0); setMessage(''); }} /></label>}
         {(recovery || mode !== 'forgot') && <div>
           <div className="flex items-center justify-between gap-3"><label htmlFor={passwordId}>{recovery ? 'New password' : 'Password'}</label>{!recovery && mode === 'signin' && <button type="button" disabled={busy} className="text-sm font-semibold text-violet-700 underline underline-offset-4 py-2" onClick={() => { setMode('forgot'); setMessage(''); setResetSent(false); }}>Forgot password?</button>}</div>
           <div className="relative"><input data-testid="auth-password" id={passwordId} className="workspace-input" style={{paddingRight:52}} type={visible ? 'text' : 'password'} minLength={signup || recovery ? 12 : undefined} autoComplete={signup || recovery ? 'new-password' : 'current-password'} required value={password} onChange={e => setPassword(e.target.value)} /><button type="button" aria-label={visible ? 'Hide password' : 'Show password'} aria-pressed={visible} aria-controls={passwordId} title={visible ? 'Hide password' : 'Show password'} className="absolute right-1 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:text-violet-700 focus-visible:outline-2 focus-visible:outline-violet-600" onClick={() => setVisible(v => !v)}>{visible ? <EyeOff size={20} aria-hidden="true"/> : <Eye size={20} aria-hidden="true"/>}</button></div>
@@ -408,8 +435,14 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         <p className="text-center text-xs text-slate-500 mb-4">or use email</p>
       </>}
         {message && <p data-testid="auth-message" role="status" className="text-sm p-3 rounded-lg bg-amber-50 text-amber-900">{message}</p>}
-        <button data-testid="auth-submit" disabled={busy || (mode === 'forgot' && resetSent)} className="primary-action w-full justify-center disabled:opacity-60">{busy ? 'Please wait…' : recovery ? 'Save new password' : mode === 'forgot' ? resetSent ? 'Reset link requested — check email' : 'Send reset link' : signup ? 'Create account' : 'Sign in'}</button>
-        {!recovery && mode === 'forgot' && <button type="button" disabled={busy} className="secondary-action w-full justify-center" onClick={() => { setMode('signin'); setMessage(''); setResetSent(false); }}>Back to sign in</button>}
+        <button data-testid="auth-submit" disabled={busy || (mode === 'forgot' && resetSent)} className="primary-action w-full justify-center disabled:opacity-60">{busy ? 'Please wait…' : recovery ? 'Save new password' : mode === 'forgot' ? resetSent ? 'Reset link requested' : 'Send reset link' : signup ? 'Create account' : 'Sign in'}</button>
+        {!recovery && mode === 'forgot' && resetSent && <div className="text-center text-sm text-slate-600">
+          <p className="mb-2">Didn’t receive the email? Check Spam or Promotions, then resend after the timer. Use only the newest reset link.</p>
+          <button type="button" data-testid="auth-reset-resend" disabled={busy || resendSeconds > 0} className="min-h-11 font-semibold text-violet-700 underline underline-offset-4 disabled:opacity-60" onClick={() => void resendPasswordReset()}>
+            {busy ? 'Sending new link…' : resendSeconds > 0 ? `Resend link in ${resendSeconds}s` : 'Resend reset link'}
+          </button>
+        </div>}
+        {!recovery && mode === 'forgot' && <button type="button" disabled={busy} className="secondary-action w-full justify-center" onClick={() => { setMode('signin'); setMessage(''); setResetSent(false); setResendAvailableAt(0); setResendSeconds(0); }}>Back to sign in</button>}
         </>}
       </form>
     </section>
