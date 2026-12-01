@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { DemoProvider } from '../nexora-pricing/DemoProvider';
 import {
@@ -218,6 +218,7 @@ export function NexoraPricingLandingPage() {
   const [selected, setSelected] = useState<PricingPlan | null>(null);
   const [isSelecting, setIsSelecting] = useState(false);
   const [selectionMessage, setSelectionMessage] = useState('');
+  const selectionLockRef = useRef(false);
 
   // Restore a plan selection that was started before sign-in.
   useEffect(() => {
@@ -249,6 +250,8 @@ export function NexoraPricingLandingPage() {
    * configured. Nothing here charges a card or activates a subscription.
    */
   const selectPlan = async (plan: PricingPlan) => {
+    if (selectionLockRef.current) return;
+    selectionLockRef.current = true;
     setSelectionMessage('');
     setIsSelecting(true);
     const selection = { planId: plan.id, billingInterval: 'annual' as const, savedAt: Date.now() };
@@ -274,6 +277,7 @@ export function NexoraPricingLandingPage() {
           : 'Could not check your sign-in status. Retry before continuing.',
       );
     } finally {
+      selectionLockRef.current = false;
       setIsSelecting(false);
     }
   };
