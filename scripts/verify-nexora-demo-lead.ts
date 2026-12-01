@@ -48,6 +48,9 @@ const originalEnv = { ...process.env };
 
 let upstream: { status: number; body: any; retryAfter?: number } = { status: 200, body: { ok: true } };
 let upstreamCalls: { url: string; headers: Record<string, string>; payload: any }[] = [];
+let crmCalls: { url: string; headers: Record<string, string>; payload: any }[] = [];
+let metadataCalls: { url: string; headers: Record<string, string>; payload: any }[] = [];
+let crmUpstream: { status: number; body: any } = { status: 200, body: { ok: true } };
 const allowed = { allowed: true, count: 1, limit: 5, remaining: 4, retry_after_seconds: 0 };
 let budgetCalls: any[] = []; let budgetValue: any = allowed; let budgetStatus = 200;
 
@@ -56,6 +59,14 @@ globalThis.fetch = (async (url: string, init: any) => {
   if (String(url).includes('/rest/v1/rpc/claim_landing_lead_rate_limit')) {
     budgetCalls.push(JSON.parse(init.body));
     return { ok: budgetStatus === 200, status: budgetStatus, json: async () => budgetValue } as any;
+  }
+  if (String(url).includes('/nexora-demo-leads')) {
+    crmCalls.push({ url: String(url), headers: init?.headers ?? {}, payload: JSON.parse(init?.body ?? '{}') });
+    return { ok: crmUpstream.status >= 200 && crmUpstream.status < 300, status: crmUpstream.status, json: async () => crmUpstream.body } as any;
+  }
+  if (String(url).includes('/rest/v1/landing_leads')) {
+    metadataCalls.push({ url: String(url), headers: init?.headers ?? {}, payload: JSON.parse(init?.body ?? '{}') });
+    return { ok: true, status: 204, json: async () => ({}) } as any;
   }
   upstreamCalls.push({ url: String(url), headers: init?.headers ?? {}, payload: JSON.parse(init?.body ?? '{}') });
   return {
@@ -82,7 +93,7 @@ const validLead = {
 
 async function call(body: unknown, method = 'POST') {
   captured.length = 0; for (const key of Object.keys(headers)) delete headers[key];
-  upstreamCalls = []; budgetCalls = [];
+  upstreamCalls = []; crmCalls = []; metadataCalls = []; budgetCalls = [];
   await nexoraDemoLeadHandler({ method, body, ip: '192.0.2.7' } as any, respond());
   return { status: captured[0]?.status, body: captured[0]?.body };
 }
@@ -91,6 +102,8 @@ try {
   process.env.SUPABASE_URL = 'https://zilwgiuiygqqardzutxi.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-test-key';
   process.env.LANDING_LEAD_RATE_LIMIT_SALT = 'demo-lead-test-salt';
+  process.env.NEXORA_CRM_LEAD_ENDPOINT = 'https://crm.example.com/nexora-demo-leads';
+  process.env.NEXORA_CRM_LEAD_TOKEN = 'crm-test-token';
 
   assert.equal(leadClientIp({ ip: '192.0.2.7', headers: { 'x-forwarded-for': '203.0.113.8' } }, false), '192.0.2.7');
   assert.equal(leadClientIp({ headers: { 'x-vercel-forwarded-for': '203.0.113.8' } }, true), '203.0.113.8');
@@ -115,7 +128,10 @@ try {
   assert.equal(result.status, 201, 'A stored lead answers 201');
   assert.equal(result.body.ok, true, 'A stored lead answers ok:true');
   assert.ok(result.body.requestId, 'The response carries a request id');
-  assert.equal(upstreamCalls.length, 1, 'Exactly one upstream call is made');
+  assert.equal(upstreamCalls.length, 1, 'Exactly one Edge Function storage call is made');
+  assert.equal(crmCalls.length, 1, 'A valid stored lead is also delivered to the configured CRM');
+  assert.equal(crmCalls[0].headers.Authorization, 'Bearer crm-test-token', 'The CRM token is sent server-side only');
+  assert.equal(metadataCalls[0]?.payload.crm_delivery_state, 'delivered', 'The confirmed CRM delivery is recorded');
   assert.equal(budgetCalls.length, 1);
   assert.match(budgetCalls[0].p_bucket_key, /^[a-f0-9]{64}$/);
   assert.equal(budgetCalls[0].p_bucket_key, createHash('sha256').update('demo-lead-test-salt:192.0.2.7').digest('hex'));
@@ -252,12 +268,12 @@ try {
 
   /* --- 11. CRM failure does not lose a stored lead -------------------------- */
   upstream = { status: 200, body: { ok: true } };
-  process.env.NEXORA_CRM_LEAD_ENDPOINT = 'https://crm.example.invalid/hook';
+  process.env.NEXORA_CRM_LEAD_ENDPOINT = 'https://crm.example.com/nexora-demo-leads';
   process.env.NEXORA_CRM_LEAD_TOKEN = 'crm-token';
   const crmCall = { url: '', headers: {} as Record<string, string>, payload: {} as any };
   const fetchStub = globalThis.fetch;
   globalThis.fetch = (async (url: string, init: any) => {
-    if (String(url).includes('crm.example.invalid')) {
+    if (String(url).includes('crm.example.com')) {
       crmCall.url = String(url);
       crmCall.headers = init?.headers ?? {};
       crmCall.payload = JSON.parse(init?.body ?? '{}');
@@ -266,8 +282,11 @@ try {
     return fetchStub(url, init);
   }) as any;
   result = await call({ ...validLead, idempotencyKey: 'lead-abc-123-def' });
-  assert.equal(result.status, 201, 'A failing CRM sink does not lose the stored lead');
-  assert.ok(crmCall.url.includes('crm.example.invalid'), 'The CRM sink is still attempted');
+  assert.equal(result.status, 502, 'A failing CRM sink cannot be reported as a completed enquiry');
+  assert.equal(result.body.ok, false, 'CRM delivery failure never reports ok:true');
+  assert.equal(result.body.stored, true, 'The already-stored lead is retained for safe retry');
+  assert.match(result.body.error, /delivery.*could not be confirmed/i, 'The visitor receives an explicit retry message');
+  assert.ok(crmCall.url.includes('crm.example.com'), 'The CRM sink is still attempted');
   assert.ok(crmCall.headers.Authorization === 'Bearer crm-token', 'The CRM token stays server-side');
   const stateCall = upstreamCalls.find((call) => call.url.includes('/rest/v1/landing_leads'));
   assert.ok(stateCall, 'The CRM delivery state is recorded on the stored lead');
@@ -277,13 +296,16 @@ try {
   delete process.env.NEXORA_CRM_LEAD_TOKEN;
   globalThis.fetch = fetchStub;
 
-  /* --- 11b. Without a CRM sink the state is recorded as skipped ------------- */
-  upstream = { status: 200, body: { ok: true } };
-  result = await call({ ...validLead, idempotencyKey: 'lead-skip-123-456' });
-  assert.equal(result.status, 201, 'A lead without a CRM sink is still stored');
-  const skipCall = upstreamCalls.find((call) => call.url.includes('/rest/v1/landing_leads'));
-  assert.ok(skipCall, 'The CRM delivery state is recorded even without a sink');
-  assert.equal(skipCall.payload.crm_delivery_state, 'skipped', 'No CRM sink is recorded as skipped');
+  /* --- 11b. Missing CRM configuration fails closed before storage ---------- */
+  delete process.env.NEXORA_CRM_LEAD_ENDPOINT;
+  delete process.env.NEXORA_CRM_LEAD_TOKEN;
+  result = await call({ ...validLead, idempotencyKey: 'lead-no-crm-123-456' });
+  assert.equal(result.status, 503, 'A missing CRM endpoint/token is a configuration failure');
+  assert.equal(result.body.ok, false, 'A missing CRM sink never reports success');
+  assert.equal(upstreamCalls.length, 0, 'A missing CRM sink does not store an unrouteable enquiry');
+  assert.equal(crmCalls.length, 0, 'A missing CRM sink is not contacted');
+  process.env.NEXORA_CRM_LEAD_ENDPOINT = 'https://crm.example.com/nexora-demo-leads';
+  process.env.NEXORA_CRM_LEAD_TOKEN = 'crm-test-token';
 
   /* --- 12. Logs never contain the submitted personal data ------------------- */
   const joined = logs.join('\n');
@@ -297,7 +319,7 @@ try {
   console.warn = originalWarn;
   console.error = originalError;
   console.log(
-    'PASS: demo lead handler stores valid submissions, rejects invalid input, honours the honeypot, maps rate limits and storage failures without faking success, fails fast when the bucket salt is missing, keeps a failing CRM sink from losing a stored lead, and never logs personal data or credentials.',
+    'PASS: demo lead handler requires authenticated CRM delivery before success, rejects missing configuration and CRM failures explicitly, rejects invalid input, honours the honeypot, maps rate limits and storage failures, fails fast when the bucket salt is missing, and never logs personal data or credentials.',
   );
 } finally {
   globalThis.fetch = originalFetch;
