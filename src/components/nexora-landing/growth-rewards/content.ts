@@ -209,4 +209,6 @@ export const REWARDS_FOOTER_LINKS: RewardsNavLink[] = [
   { label: 'Templates', href: '/salon-onboarding' },
   { label: 'Salon Growth', href: '/salon-growth' },
   { label: 'Plans', href: '/pricing' },
+  { label: 'Partner Rewards', href: '/partner-rewards' },
+  { label: 'Privacy notice', href: '/privacy' },
 ];

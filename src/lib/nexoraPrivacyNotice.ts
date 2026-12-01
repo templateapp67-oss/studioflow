@@ -6,4 +6,4 @@
  * received. The shared constant keeps the browser copy and the server copy
  * from drifting apart.
  */
-export const NEXORA_PRIVACY_NOTICE_VERSION = '2026-11';
+export const NEXORA_PRIVACY_NOTICE_VERSION = '2026-12';

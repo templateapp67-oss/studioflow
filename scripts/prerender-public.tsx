@@ -296,7 +296,7 @@ await writeFile(join(dist, 'pricing', 'index.html'), pricingHtml);
 const privacyCanonical = `${NEXORA_PUBLIC_ORIGIN}/privacy`;
 const privacyTitle = normalizeSeoTitle('Privacy notice | NEXORA SalonOS');
 const privacyDescription = normalizeSeoDescription(
-  'How NEXORA SalonOS collects, stores, uses and deletes the details you send with a demo request.',
+  'How NEXORA SalonOS collects, stores and deletes demo request details and Partner Rewards competition entries.',
 );
 const privacyHtml = `<!doctype html>
 <html lang="en">

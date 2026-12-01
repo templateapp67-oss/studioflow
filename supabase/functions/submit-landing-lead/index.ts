@@ -67,7 +67,7 @@ const resolveRateLimitSalt = (): string => {
 };
 const RATE_LIMIT_SALT = resolveRateLimitSalt();
 
-const privacyNoticeVersion = (Deno.env.get('PRIVACY_NOTICE_VERSION') || '2026-11').trim();
+const privacyNoticeVersion = (Deno.env.get('PRIVACY_NOTICE_VERSION') || '2026-12').trim();
 
 const corsHeaders = (origin: string | null) => {
   const headers: Record<string, string> = {

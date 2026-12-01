@@ -23,7 +23,7 @@ import { parseLeadBudget, type LeadBudget } from '../supabase/functions/submit-l
 import { assertSafeOutboundUrl, DEMO_LEAD_SCHEMA, safeOutboundFetch, validateBody } from './httpValidation.js';
 import { safeLogger } from './safeLogger.js';
 
-const PRIVACY_NOTICE_VERSION = '2026-11';
+const PRIVACY_NOTICE_VERSION = '2026-12';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE = /^[+()\d\s.-]{7,20}$/;
 /** Must match the Edge Function's honeypot field set so neither path can be bypassed. */
