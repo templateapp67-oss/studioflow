@@ -5,12 +5,20 @@ import assert from 'node:assert/strict';
 const storage = new Map();
 (globalThis as any).localStorage = { getItem: (k:string) => storage.get(k) ?? null, setItem: (k:string,v:string) => storage.set(k,v), removeItem: (k:string) => storage.delete(k) };
 (globalThis as any).sessionStorage = localStorage;
+let fakeNow = 1_000_000;
+Date.now = () => fakeNow;
+let nextTimerId = 0;
+const intervalCallbacks = new Map<number, () => void>();
+(globalThis as any).window = {
+  setInterval: (callback: () => void) => { const id = ++nextTimerId; intervalCallbacks.set(id, callback); return id; },
+  clearInterval: (id: number) => { intervalCallbacks.delete(id); },
+};
 let navigated = '';
 (globalThis as any).location = { origin: 'https://salon.example', search: '', hash: '', assign: (url:string) => { navigated = url; } };
 const { AuthPage } = await import('../src/components/AuthPage');
 const { supabase } = await import('../src/lib/supabase');
-let resetRequest:any, updates=0, signouts=0;
-supabase.auth.resetPasswordForEmail = async (email,options) => { resetRequest={email,options}; return {data:{},error:null}; };
+let resetRequest:any, resetCalls=0, updates=0, signouts=0;
+supabase.auth.resetPasswordForEmail = async (email,options) => { resetRequest={email,options}; resetCalls++; return {data:{},error:null}; };
 supabase.auth.updateUser = (async () => { updates++; return {data:{user:{}},error:null}; }) as any;
 supabase.auth.signOut = async () => { signouts++; return {error:null}; };
 let view:any;
@@ -21,8 +29,21 @@ assert.equal(view.root.findAllByType('input').length,1,'Forgot password asks onl
 await act(async()=>view.root.findByType('input').props.onChange({target:{value:' client@example.com '}}));
 await act(async()=>view.root.findByType('form').props.onSubmit({preventDefault(){}}));
 assert.deepEqual(resetRequest,{email:'client@example.com',options:{redirectTo:'https://salon.example/?customer=1&return=my-salon&recovery=1'}});
-assert.equal(button('Reset link requested — check email').props.disabled,true);
+assert.equal(button('Reset link requested').props.disabled,true);
 assert.match(view.root.findByProps({role:'status'}).children.join(''),/If an account exists/);
+const resendButton = view.root.findByProps({'data-testid':'auth-reset-resend'});
+assert.equal(resetCalls,1,'the initial request sends one reset email');
+assert.equal(resendButton.props.disabled,true,'resend stays disabled during the cooldown');
+assert.match(resendButton.children.join(''),/Resend link in 60s/);
+fakeNow += 61_000;
+await act(async()=>{ for (const tick of [...intervalCallbacks.values()]) tick(); });
+assert.equal(resendButton.props.disabled,false,'resend becomes available after the 60-second cooldown');
+await act(async()=>resendButton.props.onClick());
+assert.equal(resetCalls,2,'resend requests another password reset email');
+assert.deepEqual(resetRequest,{email:'client@example.com',options:{redirectTo:'https://salon.example/?customer=1&return=my-salon&recovery=1'}});
+assert.match(view.root.findByProps({role:'status'}).children.join(''),/new reset link has been requested/);
+assert.match(view.root.findByProps({role:'status'}).children.join(''),/newest email link/);
+assert.equal(resendButton.props.disabled,true,'a successful resend starts another cooldown');
 await act(async()=>button('Back to sign in').props.onClick());
 assert.ok(button('Forgot password?'));
 await act(async()=>view.unmount());
@@ -35,4 +56,4 @@ await act(async()=>inputs[1].props.onChange({target:{value:'NewPassword123!'}}))
 await act(async()=>view.root.findByType('form').props.onSubmit({preventDefault(){}}));
 assert.equal(updates,1);assert.equal(signouts,1);assert.equal(navigated,'/?customer=1&return=my-salon&passwordUpdated=1');
 await act(async()=>view.unmount());
-console.log('PASS: forgot-password entry, reset request and customer redirect, email notice, duplicate prevention, password confirmation and successful reset handoff. Supabase calls mocked; email delivery requires configured SMTP.');
+console.log('PASS: forgot-password request, customer redirect, generic privacy-safe notice, 60-second resend cooldown, second reset request, password confirmation and successful reset handoff. Supabase calls mocked; provider delivery is verified separately.');
