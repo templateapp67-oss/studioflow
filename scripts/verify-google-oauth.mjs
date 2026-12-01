@@ -19,7 +19,10 @@ assert.match(app, /if\(customerApp\)return <CustomerApp session=\{session\}\/?>/
 assert.match(auth, /const authReturnPath = pricingReturnPath \|\| \(selectedTemplate \? redirectPath : preserveOwnerAuthEntry/, 'Google signup must resume selected pricing/template journeys before preserving a generic auth entry');
 
 assert.match(auth, /studioflow_customer_validate_ref/, 'Customer and owner signup referral codes must be validated');
-const googleSignupHandler = auth.slice(auth.indexOf('const signInWithGoogle'), auth.indexOf('const resend'));
+const googleSignupStart = auth.indexOf('const signInWithGoogle');
+const googleSignupEnd = auth.indexOf('const resend = async', googleSignupStart);
+assert.ok(googleSignupStart >= 0 && googleSignupEnd > googleSignupStart, 'Google signup handler boundaries must be found');
+const googleSignupHandler = auth.slice(googleSignupStart, googleSignupEnd);
 assert.match(googleSignupHandler, /clearCustomerReferral\(\)/, 'Customer OAuth signup must clear stale referral attribution');
 assert.doesNotMatch(googleSignupHandler, /rememberCustomerReferral\(/, 'Customer OAuth signup must not expose referral code to the early referral bridge');
 assert.match(app, /studioflow_customer_update_details/, 'Google customer signup must save mandatory details through the existing customer RPC');
