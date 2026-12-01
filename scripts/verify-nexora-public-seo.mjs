@@ -139,7 +139,9 @@ for (const route of routes) {
   const canonical = decode(html.match(/<link rel="canonical" href="([^"]*)"/)?.[1]);
   assert.equal(canonical, route.canonical, `${route.path}: canonical is self-referencing`);
   assert.equal(canonical, `${origin}${route.path === '/' ? '/' : route.path}`);
-  const property = (name) => decode(html.match(new RegExp(`<meta property="${name}" content="([^"]*)"`))?.[1]);
+  const metaTags = [...html.matchAll(/<meta (name|property)="([^"]*)" content="([^"]*)"/g)];
+  const property = (name) =>
+    decode(metaTags.find(([, attribute, key]) => attribute === 'property' && key === name)?.[3]);
   assert.equal(property('og:type'), 'website', `${route.path}: og:type is website`);
   assert.equal(property('og:url'), canonical, `${route.path}: og:url matches canonical`);
   assert.equal(property('og:title'), title, `${route.path}: og:title matches the title`);
