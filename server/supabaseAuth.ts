@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { readServerEnvironment } from './nexoraEnv.js';
 import { resolveServiceRoleConfiguration } from './distributedRateLimit.js';
+import { PUBLIC_PUBLISHABLE_KEY } from './publicProjectIdentity.mjs';
 import { safeLogger } from './safeLogger.js';
 
 /**
@@ -24,7 +25,7 @@ import { safeLogger } from './safeLogger.js';
  */
 
 /** Public publishable key already shipped to browsers by `src/lib/supabase.ts`. */
-const DEFAULT_PUBLISHABLE_KEY = 'sb_publishable_Xck8H8PcTCCnEwkvBfiSLw_c973vJkH';
+const DEFAULT_PUBLISHABLE_KEY = PUBLIC_PUBLISHABLE_KEY;
 
 export interface AuthUser {
   id: string;

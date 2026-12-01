@@ -3,21 +3,19 @@ import { Resolver } from 'node:dns/promises';
 import { domainToASCII } from 'node:url';
 import { isIP } from 'node:net';
 import { buildSecurityReportPdf } from './securityReportPdf.mjs';
+import { PUBLIC_PUBLISHABLE_KEY, PUBLIC_SUPABASE_URL } from './publicProjectIdentity.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const TICKET = /^[A-Za-z0-9_-]{3,64}$/;
 
 /**
- * Public project identity already shipped to browsers by `src/lib/supabase.ts`
- * and used by `server/supabaseAuth.ts`. The Security Center reuses the same
- * public URL and publishable key; no service-role key is ever required.
+ * Public project identity already shipped to browsers by `src/lib/supabase.ts`,
+ * shared through `server/publicProjectIdentity.mjs`. The Security Center reuses
+ * it; no service-role key is ever required.
  */
-const DEFAULT_SECURITY_SUPABASE_URL = 'https://zilwgiuiygqqardzutxi.supabase.co';
-// The public browser key the deployment already ships, assembled from its parts so
-// the source never holds a contiguous credential-shaped string. It is not a secret:
-// `src/lib/supabase.ts` publishes the same value to every visitor.
-const DEFAULT_SECURITY_PUBLISHABLE_KEY = ['sb', 'publishable', 'Xck8H8PcTCCnEwkvBfiSLw_c973vJkH'].join('_');
+const DEFAULT_SECURITY_SUPABASE_URL = PUBLIC_SUPABASE_URL;
+const DEFAULT_SECURITY_PUBLISHABLE_KEY = PUBLIC_PUBLISHABLE_KEY;
 
 const readSetting = (source, name) =>
   typeof source?.[name] === 'string' ? source[name].trim().replace(/^['"]|['"]$/g, '') : '';
