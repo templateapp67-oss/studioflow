@@ -292,6 +292,12 @@ function Application() {
      await applyGoogleSignupProfile(intent,values,session.user.id);
     }catch(error){
      if(!(error instanceof OwnerSignupNameConflict))throw error;
+     trackNexoraFunnel('form_validation_error', {
+      form_type: 'account_signup',
+      auth_method: 'google',
+      field: 'salon_or_owner_name',
+      error_code: 'account_name_conflict',
+     });
      clearOAuthIntent();
      if(active){
       setGoogleProfileGate({intent,values});
