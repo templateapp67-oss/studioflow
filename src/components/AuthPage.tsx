@@ -211,14 +211,18 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   };
 
   const resendPasswordReset = async () => {
-    if (busy || !resetSent || Date.now() < resendAvailableAt) return;
+    if (busy || authActionLock.current || !resetSent || Date.now() < resendAvailableAt) return;
+    authActionLock.current = true;
     setBusy(true);
     setMessage('');
+    trackNexoraFunnel('form_submission', { form_type: 'password_reset', auth_method: 'email' });
     try {
       await requestPasswordReset(true);
     } catch (error) {
+      trackNexoraFunnel('form_error', { form_type: 'password_reset', auth_method: 'email', error_code: 'verification_email_delivery_unconfirmed' });
       setMessage(authErrorMessage(error, 'Could not request a new password reset link. Please try again shortly.'));
     } finally {
+      authActionLock.current = false;
       setBusy(false);
     }
   };
@@ -504,8 +508,10 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
     }
   };
   const resend = async () => {
-    if (busy || !verificationEmail || Date.now() < resendAvailableAt) return;
+    if (busy || authActionLock.current || !verificationEmail || Date.now() < resendAvailableAt) return;
+    authActionLock.current = true;
     setBusy(true); setResending(true); setMessage(''); setVerificationError(false); setResendError(false);
+    trackNexoraFunnel('form_submission', { form_type: 'account_signup_verification', auth_method: 'email' });
     try {
       const { error } = await supabase.auth.resend({
         type: 'signup',
@@ -518,13 +524,16 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       }
       if (error) throw error;
       setOtpToken('');
+      trackNexoraFunnel('form_completion', { form_type: 'account_signup_verification', auth_method: 'email', outcome: 'verification_code_resent' });
       startResendCountdown();
       setMessage('A new verification code has been requested. Check Inbox, Spam and Promotions, and use only the newest code.');
       otpInput.current?.focus();
     } catch (error) {
+      trackNexoraFunnel('form_error', { form_type: 'account_signup_verification', auth_method: 'email', error_code: 'verification_email_delivery_unconfirmed' });
       setResendError(true);
       setMessage(authErrorMessage(error, 'Could not request a new code. Please try again.'));
     } finally {
+      authActionLock.current = false;
       setResending(false);
       setBusy(false);
     }
