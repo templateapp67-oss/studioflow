@@ -31,7 +31,7 @@ await act(async()=>view.root.findByType('input').props.onChange({target:{value:'
 await act(async()=>view.root.findByType('form').props.onSubmit({preventDefault(){}}));
 assert.deepEqual(resetRequest,{email:'client@example.com',options:{redirectTo:'https://salon.example/?customer=1&return=my-salon&recovery=1'}});
 assert.equal(button('Try again in 60s').props.disabled,true,'an initial rate limit disables repeat sends during cooldown');
-assert.match(view.root.findByProps({role:'status'}).children.join(''),/requested recently/);
+assert.match(view.root.findByProps({'data-testid':'auth-message'}).children.join(''),/requested recently/);
 fakeNow+=61_000;
 await act(async()=>{ for (const tick of [...intervalCallbacks.values()]) tick(); });
 assert.equal(button('Send reset link').props.disabled,false,'an initial rate-limit cooldown eventually unlocks the request');
