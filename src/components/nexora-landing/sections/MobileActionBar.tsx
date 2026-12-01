@@ -52,7 +52,7 @@ export function MobileActionBar() {
     const modalObserver = typeof MutationObserver !== 'undefined'
       ? new MutationObserver(updateKeyboardState)
       : null;
-    modalObserver?.observe(document.body, { childList: true, subtree: true });
+    modalObserver?.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-modal', 'hidden', 'open'] });
     updateKeyboardState();
     window.addEventListener('resize', updateKeyboardState);
     window.addEventListener('orientationchange', onOrientationChange);
