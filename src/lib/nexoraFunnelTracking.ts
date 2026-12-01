@@ -43,7 +43,7 @@ export function trackNexoraFunnel(
     plan_name: new Set(['Lite', 'Grow', 'Standard', 'Premium']),
     billing_interval: new Set(['annual']),
     billing_period: new Set(['annual']),
-    outcome: new Set(['email_verified', 'session_created', 'google_profile_saved', 'profile_completed', 'signed_in', 'reset_link_requested']),
+    outcome: new Set(['email_verified', 'session_created', 'google_profile_saved', 'profile_completed', 'signed_in', 'reset_link_requested', 'verification_code_resent']),
     error_code: new Set([
       'email_already_registered', 'verification_email_delivery_unconfirmed', 'verification_failed',
       'signup_rejected', 'auth_request_failed', 'oauth_start_failed', 'required_profile_fields_missing',
