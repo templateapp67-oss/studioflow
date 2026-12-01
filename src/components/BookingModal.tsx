@@ -377,6 +377,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [submitError, setSubmitError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const bookingSubmitLock = useRef(false);
+  const paymentRecheckLock = useRef(false);
   const [paidAmount,setPaidAmount]=useState(0);
   const [gatewayError,setGatewayError]=useState('');
   const [gatewayReady,setGatewayReady]=useState(false);
@@ -1416,7 +1417,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </>}
               {taxExcluded && <p role="note" className="p-3 rounded-xl bg-amber-50 text-amber-900 text-sm">GST is not included in the amount shown or calculated by this checkout. Please confirm the final tax and balance with the studio.</p>}
               {submitError && <p data-testid="booking-submit-error" role="alert" className="rounded-xl bg-red-50 p-3 text-red-700 text-sm">{submitError}</p>}
-              {reservedBooking.current&&paymentMethod==='online'&&<button type="button" disabled={isSubmitting} className="text-sm underline" onClick={async()=>{setIsSubmitting(true);setSubmitError('');try{const saved=await reconcileBookingPayment(reservedBooking.current!.id);setServerStatus(saved.status);setPaidAmount(saved.amountPaid);setBookingRef(saved.id);setServerTotal(saved.servicePrice);setConfirmedBooking(saved);setCurrentStep('confirmed');}catch(error){setSubmitError(error instanceof Error?error.message:'Could not verify payment');}finally{setIsSubmitting(false);}}}>Recheck payment status</button>}
+              {reservedBooking.current&&paymentMethod==='online'&&<button type="button" disabled={isSubmitting} className="text-sm underline" onClick={async()=>{if(paymentRecheckLock.current||isSubmitting)return;paymentRecheckLock.current=true;setIsSubmitting(true);setSubmitError('');try{const saved=await reconcileBookingPayment(reservedBooking.current!.id);setServerStatus(saved.status);setPaidAmount(saved.amountPaid);setBookingRef(saved.id);setServerTotal(saved.servicePrice);setConfirmedBooking(saved);setCurrentStep('confirmed');}catch(error){setSubmitError(error instanceof Error?error.message:'Could not verify payment');}finally{paymentRecheckLock.current=false;setIsSubmitting(false);}}}>Recheck payment status</button>}
               </motion.div>
           )}
 
