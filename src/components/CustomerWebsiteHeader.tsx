@@ -315,7 +315,7 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
      )}
      <div className="sf-header-actions sf-rm-header-actions">
       {canBook&&(
-       <button type="button" className="sf-button sf-rm-header-cta" onClick={()=>onBook()}>
+       <button type="button" className="sf-button sf-rm-header-cta" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'desktop_header',destination:'booking_modal'});onBook();}}>
         <CalendarCheck size={16}/>
         <span>{t('Request Appointment')}</span>
        </button>
@@ -338,7 +338,7 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
        </nav>
        {canBook&&(
         <div className="sf-rm-mobile-cta">
-         <button type="button" className="sf-button sf-rm-btn-primary" onClick={()=>{close();onBook();}}>
+         <button type="button" className="sf-button sf-rm-btn-primary" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'mobile_menu',destination:'booking_modal'});close();onBook();}}>
           <CalendarCheck size={17}/>
           {t('Request Appointment')}
          </button>

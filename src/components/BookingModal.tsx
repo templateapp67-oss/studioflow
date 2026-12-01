@@ -526,13 +526,29 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const handleFinalSubmitBooking = async () => {
     if (isTemplatePreview) { setSubmitError('Template preview only. No appointment or payment can be created.'); return; }
     if (isDraft) { setSubmitError('Publish this salon website before accepting real bookings or payments.'); return; }
-    if (paymentMethod === 'online' && !validCheckoutAmount && !zeroCouponFree) { setSubmitError('Razorpay checkout requires a payable amount above ₹0. Check the selected service prices and try again.'); return; }
+    if (!selectedServices.length || !specialistsReady || !specialistCheck?.published || !eligibleStylists.length) {
+      trackNexoraFunnel('booking_validation_error', { field_id: 'service_or_specialist', booking_step: 'service_selection' });
+      setSubmitError('Choose services and an available specialist first.');
+      return;
+    }
+    if (branchChoices.length > 0 && !selectedBranchId) {
+      trackNexoraFunnel('booking_validation_error', { field_id: 'branch', booking_step: 'service_selection' });
+      setSubmitError('Choose a location before booking.');
+      return;
+    }
+    if (paymentMethod === 'online' && !validCheckoutAmount && !zeroCouponFree) {
+      trackNexoraFunnel('booking_validation_error', { field_id: 'payment_amount', booking_step: 'payment' });
+      setSubmitError('Razorpay checkout requires a payable amount above ₹0. Check the selected service prices and try again.');
+      return;
+    }
     if (customerSignedIn === false) {
+      trackNexoraFunnel('booking_validation_error', { field_id: 'customer_authentication', booking_step: 'guest_details' });
       setSubmitError('Sign in to securely create this booking and continue to Razorpay. Your selections are still saved in this form.');
       onCustomerAccount?.('signin');
       return;
     }
     if (!zeroCouponFree && (paymentMethod === 'online' ? !gatewayReady : !venueEnabled)) {
+      trackNexoraFunnel('booking_validation_error', { field_id: 'payment_method_availability', booking_step: 'payment' });
       setSubmitError(gatewayError || 'Selected payment method is currently unavailable.');
       return;
     }

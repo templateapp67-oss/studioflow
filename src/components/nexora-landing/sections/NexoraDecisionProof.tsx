@@ -1,4 +1,4 @@
-import { CalendarDays, CheckCircle2, MessageCircle, Scissors, Store, Users } from 'lucide-react';
+import { CalendarDays, CheckCircle2, MessageCircle, Scissors, Users } from 'lucide-react';
 
 /** Product facts and workflow explanations shown before a buyer reaches pricing. */
 export function ProductProofStrip() {

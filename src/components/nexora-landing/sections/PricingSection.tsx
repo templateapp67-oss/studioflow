@@ -10,6 +10,7 @@ import {
   type PricingPlanId,
 } from '../../../lib/nexoraPricing';
 import { useLandingModel } from '../LandingContentProvider';
+import { trackNexoraFunnel } from '../../../lib/nexoraFunnelTracking';
 
 const formatINR = (value: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(value);
 
@@ -89,18 +90,29 @@ export function PlanCard({
       </div>
 
       {onSelect ? (
-        <button type="button" className="sl-btn sl-btn--primary sl-plan__cta" onClick={() => onSelect(plan)}>
+        <button type="button" className="sl-btn sl-btn--primary sl-plan__cta" onClick={() => {
+          trackNexoraFunnel('cta_click', { cta_id: `continue_with_${plan.id}`, placement: 'salonos_pricing_card', destination: 'plan_selection' });
+          onSelect(plan);
+        }}>
           {plan.cta} <ArrowRight size={16} aria-hidden="true" />
         </button>
       ) : isContactPlan ? (
-        <button type="button" className="sl-btn sl-btn--primary sl-plan__cta" onClick={() => openDemo()}>
-          {plan.cta} <ArrowRight size={16} aria-hidden="true" />
+        <button type="button" className="sl-btn sl-btn--primary sl-plan__cta" onClick={() => {
+          trackNexoraFunnel('cta_click', { cta_id: 'discuss_premium_setup', placement: 'salonos_pricing_card', destination: 'walkthrough_enquiry' });
+          openDemo();
+        }}>
+          Discuss Premium Setup <ArrowRight size={16} aria-hidden="true" />
         </button>
       ) : (
-        <a className="sl-btn sl-btn--primary sl-plan__cta" href={signupPath}>
+        <a className="sl-btn sl-btn--primary sl-plan__cta" href={signupPath}
+          onClick={() => {
+            trackNexoraFunnel('cta_click', { cta_id: `continue_with_${plan.id}`, placement: 'salonos_pricing_card', destination: signupPath });
+            trackNexoraFunnel('plan_selection', { plan_id: plan.id, plan_name: plan.name, billing_period: 'annual', next_step: 'account_setup' });
+          }}>
           {plan.cta} <ArrowRight size={16} aria-hidden="true" />
         </a>
       )}
+      <p className="sl-plan__cta-note">Annual plan selection only. No subscription charge or activation happens on this page.</p>
       <a className="sl-plan__details" href="#comparison">
         Compare every feature
       </a>

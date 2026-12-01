@@ -116,7 +116,7 @@ function SectionHeading({
  *
  * Content contract:
  *  · one H1, one primary action ("Explore 16 Templates") and one secondary
- *    ("Get Started") per view;
+ *    ("Create My Salon Website") per view;
  *  · one category filter system, shared with the template library;
  *  · visible answers and FAQs that the JSON-LD graph mirrors exactly;
  *  · every band uses the shared spacing, type, colour and radius tokens.
@@ -133,10 +133,12 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
   }, []);
 
   const customizeTemplate = useCallback((templateId: BusinessTypeId) => {
+    trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'template_library', template_id: templateId, destination: 'signup' });
     window.location.assign(templateSignupPath(templateId));
   }, []);
 
   const previewTemplate = useCallback((templateId: BusinessTypeId) => {
+    trackNexoraFunnel('cta_click', { cta_id: 'preview_salon_template', placement: 'template_library', template_id: templateId });
     setMenuOpen(false);
     setPreviewId(templateId);
   }, []);
@@ -350,8 +352,8 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               ))}
             </ol>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-              <a href={PRIMARY_CTA_HREF} className="nx-home-btn nx-home-btn--primary">{PRIMARY_CTA_LABEL}</a>
-              <a href={signupHref} className="nx-home-btn nx-home-btn--secondary">{signupLabel}</a>
+              <a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_how_it_works', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--primary">{PRIMARY_CTA_LABEL}</a>
+              <a href={signupHref} onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'homepage_how_it_works', destination: signupHref })} className="nx-home-btn nx-home-btn--secondary">{signupLabel}</a>
             </div>
           </div>
         </section>
@@ -389,7 +391,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 title="Frequently asked questions"
                 description="Answers about templates, pricing, customisation and what you can manage after publishing."
               />
-              <a href={PRIMARY_CTA_HREF} className="nx-home-btn nx-home-btn--primary mt-5">{PRIMARY_CTA_LABEL}</a>
+              <a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_faq', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--primary mt-5">{PRIMARY_CTA_LABEL}</a>
             </div>
             <div className="divide-y rounded-2xl border nx-border nx-surface">
               {NEXORA_HOME_FAQS.map((faq, index) => (
@@ -416,7 +418,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 Earn NEXORA partner rewards, register for the fixed 90-day Jaipur salon competition and read verified
                 competitor report cards.
               </p>
-              <a href="/partner-rewards" className="nx-home-btn nx-home-btn--secondary mt-5">
+              <a href="/partner-rewards" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'explore_partner_rewards', placement: 'homepage_awards', destination: '/partner-rewards' })} className="nx-home-btn nx-home-btn--secondary mt-5">
                 Explore Partner Rewards &amp; Recognition <ArrowRight size={15} aria-hidden="true" />
               </a>
             </div>
@@ -448,8 +450,8 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               <p className="mt-2 nx-t-body nx-body-ink">Preview all 16 designs free, then create your salon website when one fits.</p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row">
-              <a href={PRIMARY_CTA_HREF} className="nx-home-btn nx-home-btn--primary">{PRIMARY_CTA_LABEL} <ArrowRight size={16} aria-hidden="true" /></a>
-              <a href={signupHref} className="nx-home-btn nx-home-btn--secondary">{signupLabel}</a>
+              <a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_closing', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--primary">{PRIMARY_CTA_LABEL} <ArrowRight size={16} aria-hidden="true" /></a>
+              <a href={signupHref} onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'homepage_closing', destination: signupHref })} className="nx-home-btn nx-home-btn--secondary">{signupLabel}</a>
             </div>
           </div>
         </section>
