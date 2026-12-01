@@ -81,7 +81,7 @@ const css = readFileSync('src/components/nexora-pricing/table/comparisonTable.cs
 assert.ok(css.includes('--nx-table-standard-bg: #ffe9ea'), 'Pale-pink Standard highlight remains');
 assert.ok(css.includes('overflow-x: auto'), 'Mobile table scroll remains contained');
 assert.deepEqual(PRICING_PLANS.map((plan) => [plan.id, plan.annualMonthlyEquivalent, plan.annualTotal, plan.monthlyPrice]), [
-  ['lite', 666, 7990, null], ['grow', 1249, 14990, null], ['standard', 2083, 24990, null], ['premium', 4166, 49990, null],
+  ['lite', 666, 7990, 832.29], ['grow', 1249, 14990, 1665.56], ['standard', 2083, 24990, 2975], ['premium', 4166, 49990, 6943.06],
 ], 'Annual totals and rounded monthly equivalents match the published offers');
 
 console.log(`PASS: nine categories and ${NEXORA_COMPARISON_ROW_COUNT} feature rows render from the single matrix; four plan order, numeric limits, boolean mappings, Standard highlight and price values verified.`);

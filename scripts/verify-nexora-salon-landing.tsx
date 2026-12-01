@@ -97,7 +97,7 @@ assert.equal(PRICING_PLANS.find(plan => plan.popular)?.id, 'standard', 'Standard
 assert.ok(priceText.includes('Recommended'), 'The recommended plan is labelled');
 assert.ok(priceText.includes('GST inclusive'), 'GST inclusion is explained');
 assert.ok(!priceText.includes('Not configured'), 'No unconfigured billing placeholder is published');
-assert.ok(PRICING_PLANS.every(plan => plan.monthlyPrice === null), 'No plan offers monthly billing');
+assert.deepEqual(PRICING_PLANS.map(plan => plan.monthlyPrice), [832.29, 1665.56, 2975, 6943.06], 'Approved monthly catalogue prices match');
 assert.ok(!priceText.includes('Free trial'), 'No free-trial promise is published');
 assert.ok(!priceText.includes('money back') && !priceText.includes('refund guarantee'), 'No refund promise is published');
 assert.ok(

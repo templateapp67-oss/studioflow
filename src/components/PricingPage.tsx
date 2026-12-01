@@ -13,7 +13,7 @@ import { FAQ } from './nexora-pricing/sections/FAQ';
 import { FinalCTA } from './nexora-pricing/sections/FinalCTA';
 import { PricingFooter } from './nexora-pricing/sections/PricingFooter';
 import { SelectionDialog } from './nexora-pricing/sections/SelectionDialog';
-import { clearPendingPricingSelection, PRICING_FAQS, PRICING_PLANS, pricingAuthPath, readPendingPricingSelection, savePendingPricingSelection, isPricingPlanId, isBillingInterval, type BillingInterval, type PricingPlan } from '../lib/nexoraPricing';
+import { clearPendingPricingSelection, PRICING_FAQS, PRICING_PLANS, pricingAuthPath, readPendingPricingSelection, savePendingPricingSelection, isPricingPlanId, type BillingInterval, type PricingPlan } from '../lib/nexoraPricing';
 import { NEXORA_PUBLIC_ORIGIN } from '../lib/publicSeo';
 import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 import './pricingPage.css';
@@ -32,7 +32,7 @@ export function PricingPage() {
     const resolvedPlanId=isPricingPlanId(planId)?planId:stored?.planId;
     if(!resolvedPlanId)return;
     const requestedInterval=params.get('billing_interval') ?? stored?.billingInterval;
-    if(isBillingInterval(requestedInterval))setInterval(requestedInterval);
+    setInterval(requestedInterval==='monthly'?'monthly':'annual');
     setSelected(PRICING_PLANS.find(plan=>plan.id===resolvedPlanId)||null);
     clearPendingPricingSelection();
     if(params.has('resume_plan')){
