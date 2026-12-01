@@ -406,10 +406,42 @@ jobs:
         run: node scripts/verify-preview-browser-e2e.mjs
 
       - name: Audit all template images and interaction responsiveness
+        id: interaction-audit
         env:
           PREVIEW_URL: ${{ steps.resolve-preview.outputs.url }}
           PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-runner
+          E2E_ARTIFACTS_DIR: test-results/preview-browser-e2e
         run: node scripts/verify-nexora-interaction-responsiveness.mjs
+
+      - name: Publish interaction audit status
+        uses: actions/github-script@v8
+        if: always() && steps.interaction-audit.outcome != 'skipped'
+        continue-on-error: true
+        env:
+          AUDIT_OUTCOME: ${{ steps.interaction-audit.outcome }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const outcome = process.env.AUDIT_OUTCOME || 'skipped';
+            let report = {};
+            try { report = JSON.parse(fs.readFileSync('test-results/preview-browser-e2e/interaction-report.json', 'utf8')); } catch {}
+            const kind = ['assertion', 'timeout', 'other'].includes(report.kind) ? report.kind : 'unknown';
+            const line = Number.isInteger(report.line) && report.line > 0 && report.line < 10000 ? report.line : 'unknown';
+            const text = typeof report.staticMessage === 'string' && /^[\x20-\x7e]{0,160}$/.test(report.staticMessage) ? report.staticMessage : '';
+            const passed = outcome === 'success';
+            const detail = `Outcome: ${outcome}; kind: ${kind}; script line: ${line}.`
+              + (text ? ` Assertion: ${text}` : '')
+              + ' Values are sanitised: quoted values, URLs, emails, host names and long numbers are replaced.';
+            const headSha = context.payload.pull_request?.head?.sha || context.sha;
+            await github.rest.checks.create({
+              owner: context.repo.owner, repo: context.repo.repo,
+              name: 'Interaction Responsiveness Audit Report', head_sha: headSha,
+              status: 'completed', conclusion: passed ? 'success' : 'failure',
+              output: {
+                title: `Interaction responsiveness audit: ${passed ? 'PASS' : 'FAIL'}`,
+                summary: passed ? 'Template image and interaction audit completed successfully.' : detail,
+              },
+            });
 
       - name: Verify template previews and customer directory bookings
         env:
