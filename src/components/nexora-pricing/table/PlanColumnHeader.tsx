@@ -13,7 +13,7 @@ export function PlanColumnHeader({ plan, idPrefix }: { plan: PricingPlan; idPref
     >
       <span className="nx-planhead__name">{plan.name}</span>
       <span className="nx-planhead__price">₹{money(plan.annualTotal)} / year</span>
-      <span className="nx-planhead__equivalent">₹{money(plan.annualMonthlyEquivalent)} / month equivalent · GST incl.</span>
+      <span className="nx-planhead__equivalent">₹{money(plan.annualMonthlyEquivalent)} / month comparison equivalent · not an instalment · GST incl.</span>
       {plan.popular ? <span className="nx-planhead__flag">Popular</span> : null}
     </th>
   );
