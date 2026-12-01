@@ -13,11 +13,15 @@ import { supabase, captureReferral } from '../lib/supabase';
 
 const RESEND_DELAY_SECONDS = 60;
 
+function emailRateLimited(error: { code?: string; status?: number } | null) {
+  return error?.code === 'over_email_send_rate_limit' || error?.status === 429;
+}
+
 function authErrorMessage(error: unknown, fallback: string) {
   const message = (error as { message?: unknown } | null)?.message;
   if (typeof message !== 'string' || !message) return fallback;
-  if (/Unexpected status code returned from hook: (?:401|5\d{2})|Error running hook URI|Failed to reach hook/i.test(message)) {
-    return 'We couldn’t send your email right now. Please try again shortly.';
+  if (/Unexpected status code returned from hook: (?:401|5\d{2})|Error running hook URI|Failed to reach hook|Error sending (?:confirmation|signup) email/i.test(message)) {
+    return 'We couldn’t send your email right now. If a previous code arrived, check Inbox, Spam or Promotions. Otherwise, try again shortly.';
   }
   return message;
 }
@@ -58,6 +62,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const [birthDate,setBirthDate]=useState('');const [whatsapp,setWhatsapp]=useState('');
   const [name, setName] = useState(''); const [salon, setSalon] = useState('');
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
+  const normalizedEmail = email.trim().toLowerCase();
   const [confirm, setConfirm] = useState(''); const [visible, setVisible] = useState(false);
   const [ref, setRef] = useState(()=>customer?captureCustomerReferral():captureReferral()); const [busy, setBusy] = useState(false);
   const [resetSent, setResetSent] = useState(false);
@@ -157,7 +162,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         location.assign(`${redirectPath}${redirectPath.includes('?') ? '&' : '?'}passwordUpdated=1`); return;
       }
       if (mode === 'forgot') {
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${origin}${redirectPath}${redirectPath.includes('?') ? '&' : '?'}recovery=1` });
+        const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, { redirectTo: `${origin}${redirectPath}${redirectPath.includes('?') ? '&' : '?'}recovery=1` });
         if (error) throw error;
         setResetSent(true);
         setMessage('If an account exists for this email, a password reset link will be sent. Open that link to choose a new password.'); return;
@@ -177,13 +182,30 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       if(invitationMode&&signup){const current=await supabase.auth.getSession();if(current.error)throw new Error(current.error.message);if(current.data.session){const out=await supabase.auth.signOut({scope:'local'});if(out.error)throw new Error(out.error.message);}}
       clearGoogleOAuthIntent();
       clearOAuthIntent();
-      const result = signup ? await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: `${origin}${signupRedirect}`, data: { full_name: name.trim(), salon_name: salon.trim(), ...(customer?{customer_referral_code:normalizedRef,date_of_birth:birthDate||null,whatsapp_number:customerWhatsApp(whatsapp),whatsapp_welcome_opt_in:welcomeWhatsApp}:{referral_code:normalizedRef}), source: 'studioflow' } } }) : await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      const result = signup ? await supabase.auth.signUp({ email: normalizedEmail, password, options: { emailRedirectTo: `${origin}${signupRedirect}`, data: { full_name: name.trim(), salon_name: salon.trim(), ...(customer?{customer_referral_code:normalizedRef,date_of_birth:birthDate||null,whatsapp_number:customerWhatsApp(whatsapp),whatsapp_welcome_opt_in:welcomeWhatsApp}:{referral_code:normalizedRef}), source: 'studioflow' } } }) : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+      if (signup && (
+        result.error?.code === 'user_already_exists' ||
+        result.error?.code === 'email_exists' ||
+        (!result.error && !result.data.session && result.data.user?.identities?.length === 0)
+      )) {
+        // Supabase may mask an existing confirmed account as a signup response with no identities.
+        closeVerification();
+        setEmail(normalizedEmail);
+        setPassword('');
+        setVisible(false);
+        setMode('signin');
+        setMessage('This email address is already registered. Sign in below to continue.');
+        return;
+      }
+      if (signup && emailRateLimited(result.error)) {
+        throw new Error('Email requests are temporarily limited. Wait a minute before trying again.');
+      }
       if (!signup && result.error?.code === 'email_not_confirmed') {
-        openVerification(email.trim());
+        openVerification(normalizedEmail);
         setMessage('Check your email for the latest code, or request a new one.');
         return;
       }
-      if (result.error) throw new Error(result.error.message);
+      if (result.error) throw result.error;
       const replaceLocation = (target: string) => {
         if (typeof location.replace === 'function') location.replace(target);
         else location.assign(target);
@@ -209,7 +231,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         return;
       }
       if (signup && !result.data.session) {
-        openVerification(email.trim());
+        openVerification(normalizedEmail);
         startResendCountdown();
       }
     } catch (error) {
@@ -294,7 +316,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         email: verificationEmail,
         options: { emailRedirectTo: `${origin}${signupRedirect}` },
       });
-      if (error?.code === 'over_email_send_rate_limit' || error?.status === 429) {
+      if (emailRateLimited(error)) {
         startResendCountdown();
         throw new Error('A code was requested recently. Wait for the timer before trying again.');
       }
@@ -360,7 +382,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
           {message && <p id={`${otpId}-message`} data-testid="auth-message" role={verificationError || resendError ? 'alert' : 'status'} className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{message}</p>}
           <button data-testid="auth-submit" type="submit" disabled={busy || !/^\d{6}$/.test(otpToken)} className="primary-action min-h-11 w-full justify-center disabled:opacity-60">{busy && !resending ? 'Verifying…' : 'Verify email'}</button>
           <div className="space-y-1 border-t border-slate-200 pt-3">
-            <p id={`${otpId}-help`} className="text-sm text-slate-600">No email yet? Check Spam or request a new code.</p>
+            <p id={`${otpId}-help`} className="text-sm text-slate-600">No email yet? Check Inbox, Spam and Promotions for NEXORA SalonOS. Use the newest code or request another after the timer.</p>
             <div className="flex flex-wrap gap-x-5">
               <button type="button" disabled={busy || resendSeconds > 0} className="min-h-11 text-sm font-semibold text-violet-700 underline underline-offset-4 disabled:opacity-60" onClick={() => void resend()}>{resending ? 'Sending code…' : resendSeconds > 0 ? `Resend in ${resendSeconds}s` : 'Resend verification code'}</button>
               <button type="button" disabled={busy} className="min-h-11 text-sm font-semibold text-slate-700 underline underline-offset-4 disabled:opacity-60" onClick={closeVerification}>Change email address</button>
