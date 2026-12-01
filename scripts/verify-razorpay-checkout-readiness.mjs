@@ -42,6 +42,12 @@ assert.ok(customerFlow.includes('validCheckoutAmount=Number.isFinite(total)&&tot
 assert.ok(customerFlow.includes("onlineMessage={!validCheckoutAmount ? 'Razorpay requires a payable amount above ₹0.' : checkout?.online ? undefined"), 'customer app explains unavailable Razorpay');
 assert.ok(customerFlow.includes('if(!session){setAuth(true);return;}'), 'customer app keeps authentication ahead of reservation');
 
+const websiteRecheck = modal.indexOf('await webCheckoutStatus()', submit);
+assert.ok(websiteRecheck > authGate && websiteRecheck < createBooking, 'website rechecks server readiness before reservation');
+const customerRecheck = customerFlow.indexOf('const activeCheckout=await webCheckoutStatus()');
+assert.ok(customerRecheck >= 0 && customerRecheck < customerFlow.indexOf("supabase.rpc('studioflow_android_book'"), 'customer rechecks server readiness before reservation');
+assert.ok(modal.includes('Retry Razorpay availability') && customerFlow.includes('Retry Razorpay availability'), 'both checkouts can refresh unavailable Razorpay');
+
 const sharedCalls = (templates.match(/<BookingModal\b/g) || []).length;
 const authCalls = (templates.match(/customerSignedIn=\{customerSignedIn\} onCustomerAccount=\{onCustomerAccount\}/g) || []).length;
 assert.equal(sharedCalls, 12, 'all shared template BookingModal call sites remain present');

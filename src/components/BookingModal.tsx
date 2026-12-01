@@ -375,6 +375,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [whatsappConsent, setWhatsappConsent] = useState(true);
   const [confirmedBooking, setConfirmedBooking] = useState<Appointment|null>(null);
 
+  const [gatewayCheckAttempt, setGatewayCheckAttempt] = useState(0);
+
   useEffect(() => {
     if (!isOpen || isTemplatePreview) {
       setGatewayChecking(false);
@@ -405,7 +407,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       if (active) setGatewayChecking(false);
     });
     return () => { active = false; };
-  }, [isOpen, isDraft, isTemplatePreview]);
+  }, [isOpen, isDraft, isTemplatePreview, gatewayCheckAttempt]);
 
   // Step 6: Confirmation State
   const [bookingRef, setBookingRef] = useState<string>('');
@@ -560,9 +562,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
     if (!bookingEmailValid(guestEmail.trim()) || !validatePhone(guestPhone) || guestName.trim().length < 2)
       throw new Error('Enter your full name, WhatsApp number and valid email address.');
-    if (!zeroCouponFree && (paymentMethod === 'online' ? !gatewayReady : !venueEnabled))
-      throw new Error(gatewayError || 'This payment option is unavailable.');
     if (!guestDob || !validCustomerBirthDate(guestDob)) throw new Error('Enter a valid date of birth to continue.');
+    if (!zeroCouponFree && !reservedBooking.current) {
+      const status = await webCheckoutStatus();
+      setGatewayReady(status.online);
+      setVenueEnabled(status.venue);
+      setWebPaymentMode(status.mode);
+      setGatewayError(status.online ? '' : status.onlineMessage || 'Razorpay is currently unavailable.');
+      if (paymentMethod === 'online' ? !status.online : !status.venue)
+        throw new Error(paymentMethod === 'online' ? status.onlineMessage || 'Razorpay checkout is unavailable.' : 'Pay at Venue is not enabled for this salon.');
+    }
     const requestKey=JSON.stringify([bundleKey,selectedBranchId,selectedStylist.id,bookingDate,bookingTime,guestName.trim(),cleanPhone,guestEmail.trim(),guestDob,paymentMethod,coupon.quote?.code]);
     if(reservedBooking.current&&reservedRequest.current!==requestKey)throw new Error('A booking is already reserved. Finish its payment or close this form and choose a new slot.');
     if(!reservedBooking.current){
@@ -1342,6 +1351,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       Sign in to continue
                     </button>
                   </div>
+                )}
+                {!isDraft && !isTemplatePreview && !gatewayReady && !gatewayChecking && !zeroCouponFree && !reservedBooking.current && (
+                  <button type="button" className="secondary-action" disabled={isSubmitting} onClick={() => setGatewayCheckAttempt(attempt => attempt + 1)}>
+                    Retry Razorpay availability
+                  </button>
                 )}
                 {!validCheckoutAmount && !zeroCouponFree && <p role="alert" className="text-sm text-amber-800">A valid amount above ₹0 is required for online checkout.</p>}
                 {zeroCouponFree && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900">100% coupon applied — ₹0 payable now. Razorpay checkout will be skipped and your appointment will confirm directly.</p>}

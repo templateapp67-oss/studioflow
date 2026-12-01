@@ -81,9 +81,15 @@ const payButton=()=>checkout.root.findAllByType('button').find((b:any)=>typeof b
 await openCheckout();
 assert.equal(payButton().props.disabled,true);
 assert.equal(created,0,'Disabled payment configuration must not reserve a slot');
-await act(async()=>checkout.unmount());
 enabled=true;
-await openCheckout();
+const retry=()=>checkout.root.findAllByType('button').find((b:any)=>b.props.children==='Retry Razorpay availability');
+await act(async()=>retry().props.onClick());
+assert.equal(payButton().props.disabled,false,'Retry refreshes checkout availability');
+enabled=false;
+await act(async()=>payButton().props.onClick());
+assert.equal(created,0,'A stale ready state cannot reserve after Razorpay becomes unavailable');
+enabled=true;
+await act(async()=>retry().props.onClick());
 let sdkOrder:any;
 (globalThis as any).Razorpay=class {
  constructor(options:any){sdkOrder=options;}
