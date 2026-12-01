@@ -70,6 +70,7 @@ supabase.auth.resend = async (args) => {
   signUpResendArgs=args;
   return {data:{},error:null};
 };
+(globalThis as any).location.pathname='/sign-up';
 await act(async()=> { view=create(<AuthPage initialMode="signup"/>); });
 await act(async()=>view.root.findByProps({'data-testid':'auth-full-name'}).props.onChange({target:{value:'Test Customer'}}));
 await act(async()=>view.root.findByProps({'data-testid':'auth-salon-name'}).props.onChange({target:{value:'Test Salon'}}));
