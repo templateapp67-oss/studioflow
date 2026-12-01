@@ -15,6 +15,7 @@ import { NexoraTemplateLibrary } from './nexora/NexoraTemplateLibrary';
 import { NexoraBrandMark } from './nexora/NexoraBrand';
 import { SiteHeader } from './nexora-landing/sections/SiteHeader';
 import { NexoraBreadcrumbs } from './nexora-landing/sections/NexoraBreadcrumbs';
+import { HoverCard } from './nexora-pricing/table/FeatureInfoTooltip';
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../lib/whatsappContact';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../lib/nexoraSupport';
 import { LUXURY_EDITORIAL_IMAGES } from '../lib/luxuryEditorial';
@@ -181,24 +182,44 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 writing code. The same account manages appointments, customers, staff, billing and WhatsApp updates.
               </p>
               <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-                {authenticated ? (
-                  <>
-                    <a href="/login" className="nx-home-btn nx-home-btn--primary">
-                      Open Workspace <ArrowRight size={17} aria-hidden="true" />
-                    </a>
-                    <a href={PRIMARY_CTA_HREF} className="nx-home-btn nx-home-btn--secondary">
-                      {PRIMARY_CTA_LABEL} <ArrowRight size={16} aria-hidden="true" />
-                    </a>
-                  </>
-                ) : (
-                  <>
-                    <a href={PRIMARY_CTA_HREF} className="nx-home-btn nx-home-btn--primary">
+                {/* The library action keeps its accessible link preview: the
+                    trigger stays an ordinary anchor, and the rich card opens on
+                    hover, on focus, and on ArrowDown. */}
+                <HoverCard
+                  label="NEXORA Template Library link preview"
+                  className="public-homepage__template-preview"
+                  trigger={(
+                    <a
+                      href={PRIMARY_CTA_HREF}
+                      className={`nx-home-btn ${authenticated ? 'nx-home-btn--secondary' : 'nx-home-btn--primary'}`}
+                    >
                       {PRIMARY_CTA_LABEL} <ArrowRight size={17} aria-hidden="true" />
                     </a>
-                    <a href={signupHref} className="nx-home-btn nx-home-btn--secondary">
-                      {signupLabel} <ArrowRight size={16} aria-hidden="true" />
+                  )}
+                >
+                  <div className="public-homepage__template-preview-card">
+                    <span className="nx-hover-card__eyebrow">This page · section preview</span>
+                    <h2 className="nx-hover-card__title">NEXORA Template Library</h2>
+                    <p className="nx-hover-card__summary">
+                      Browse salon, spa and beauty-business website designs before choosing a template.
+                    </p>
+                    <div className="nx-hover-card__meta" aria-label="Library contents">
+                      <span>16 templates</span>
+                      <span>15 categories</span>
+                    </div>
+                    <a className="nx-hover-card__action" href={PRIMARY_CTA_HREF}>
+                      Browse the library <ArrowRight size={14} aria-hidden="true" />
                     </a>
-                  </>
+                  </div>
+                </HoverCard>
+                {authenticated ? (
+                  <a href="/login" className="nx-home-btn nx-home-btn--primary">
+                    Open Workspace <ArrowRight size={17} aria-hidden="true" />
+                  </a>
+                ) : (
+                  <a href={signupHref} className="nx-home-btn nx-home-btn--secondary">
+                    {signupLabel} <ArrowRight size={16} aria-hidden="true" />
+                  </a>
                 )}
               </div>
               <a
