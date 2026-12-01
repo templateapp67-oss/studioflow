@@ -15,7 +15,7 @@ export const NEXORA_HOME_ANSWERS: readonly { id: string; question: string; answe
     id: 'what',
     question: 'What is NEXORA SalonOS?',
     answer:
-      'NEXORA SalonOS is a salon website builder and salon management platform for salons, spas and beauty businesses in India. You start from one of 16 ready-made website templates, add your services, staff and prices, and publish a mobile-friendly salon website. The same account also manages appointments, customer records, staff schedules and billing. Supported WhatsApp workflows depend on your salon's own configured contact or provider integration.',
+      "NEXORA SalonOS is a salon website builder and salon management platform for salons, spas and beauty businesses in India. You start from one of 16 ready-made website templates, add your services, staff and prices, and publish a mobile-friendly salon website. The same account also manages appointments, customer records, staff schedules and billing. Supported WhatsApp workflows depend on your salon's own configured contact or provider integration.",
   },
   {
     id: 'cost',
@@ -91,7 +91,7 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
   },
   {
     title: 'WhatsApp updates',
-    description: 'Prepare individual WhatsApp messages for human review. Automated or bulk sending depends on your salon's configured provider integration, approved templates and customer consent.',
+    description: "Prepare individual WhatsApp messages for human review. Automated or bulk sending depends on your salon's configured provider integration, approved templates and customer consent.",
   },
 ];
 

@@ -298,7 +298,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           <p className="mx-auto max-w-[1280px] px-4 pb-5 nx-t-caption nx-muted sm:px-6 lg:px-8">Product and catalogue facts only; no customer-count, review or performance claim is implied.</p>
         </section>
 
-        {/* 2 · Straight answers — direct, quotable paragraphs for answer engines. */
+        {/* 2 · Straight answers — direct, quotable paragraphs for answer engines. */}
         <section id="straight-answers" aria-labelledby="straight-answers-title" className="nx-section nx-surface">
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <SectionHeading
