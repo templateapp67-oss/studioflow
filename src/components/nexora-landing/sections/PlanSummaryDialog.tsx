@@ -91,9 +91,10 @@ export function PlanSummaryDialog({
           <p id="sl-dialog-checkout-note">
             <b>No subscription payment is taken here.</b><br />
             Your selection is saved for reference only. This page does not charge your payment method or activate a
-            paid plan. Monthly billing and online subscription checkout are not available. Cancellation, renewal and
-            refund terms for a paid subscription have not been published here; obtain written terms before making
-            any separate payment. Salon booking deposits are a separate customer-facing payment flow.
+            paid plan. Monthly billing and online subscription checkout are not available. Razorpay is currently used only
+            for salon customer booking deposits, not NEXORA subscription payments. Cancellation, renewal, expiry,
+            refund, trial availability and setup-fee terms remain unconfirmed; obtain complete written terms before
+            making any separate payment.
           </p>
         </div>
         <button type="button" className="sl-btn sl-btn--primary sl-dialog__done" onClick={onClose}>Got it</button>
