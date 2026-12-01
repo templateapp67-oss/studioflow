@@ -158,12 +158,12 @@ for (const file of [
 assert.ok(!history.release_pending_migrations.some((record) => record.file.startsWith('20261011080053')),
   'the applied bootstrap migration is not re-listed as pending');
 
-/* --- 4. The client actually carries a Turnstile token to both routes ------ */
+/* --- 4. The client carries a single-use Turnstile token to the trusted route. */
 // The Edge Function is fail-closed (section 2), so a client that never sends a
 // token turns every enquiry into a 403. These assertions keep the widget wired
-// to the payload without weakening the Edge-side rejection: the widget may
-// render nothing at all when the site key is unset, and the Edge Function must
-// keep rejecting in that case.
+// to the same-origin server payload without weakening the Edge-side rejection:
+// the widget may render nothing when the site key is unset, and the Edge Function
+// must continue rejecting the missing token.
 const LANDING_DATA_PATH = 'src/lib/nexoraLandingData.ts';
 const WIDGET_PATH = 'src/components/TurnstileWidget.tsx';
 const DEMO_PATH = 'src/components/nexora-pricing/DemoProvider.tsx';
@@ -203,7 +203,7 @@ assert.match(demoSource, /postLeadToServerRoute\('\/api\/nexora-demo-lead',[\s\S
 assert.match(serverSource, /if \(!crmEndpoint \|\| !crmToken\)/, 'missing CRM endpoint or auth token fails closed before persistence');
 assert.match(serverSource, /crmTarget = assertSafeOutboundUrl\(crmEndpoint\)/, 'the CRM endpoint is restricted to a safe HTTPS destination');
 assert.match(serverSource, /Authorization: `Bearer \$\{crmToken\}`/, 'the CRM token is required and remains server-side');
-assert.match(serverSource, /if \(!delivered\.ok\)[\s\S]{0,600}status\(502\)\.json\(\{\s*ok: false/, 'CRM delivery failure cannot be reported as form completion');
+assert.match(serverSource, /if \(!delivered\.ok \|\| crmRejected\)[\s\S]{0,700}status\(502\)\.json\(\{\s*ok: false/, 'CRM delivery failure cannot be reported as form completion');
 assert.match(serverSource, /delivered\.body\.ok === false/, 'an explicit CRM ok:false response is rejected even when HTTP status is 2xx');
 assert.match(serverSource, /return res\.status\(201\)\.json\(\{ ok: true/, 'the server only returns success after CRM acceptance');
 assert.match(validationSource, /turnstileToken: s\(2048\)/, 'the server route validator accepts camelCase turnstileToken');
