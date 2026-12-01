@@ -10,6 +10,7 @@ import { isBillingInterval, isPricingPlanId, pricingResumePath } from '../lib/ne
 import { authCallbackPath, authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from '../lib/authRoutes';
 import { Eye, EyeOff, MailCheck } from 'lucide-react';
 import { supabase, captureReferral } from '../lib/supabase';
+import { checkOwnerSignupNames, normalizeOwnerSignupName, ownerSignupNameConflict, type OwnerSignupNameIssues } from '../lib/ownerSignupNames';
 
 const RESEND_DELAY_SECONDS = 60;
 
@@ -29,6 +30,8 @@ function authErrorMessage(error: unknown, fallback: string) {
 export function AuthPage({ compact = false, recovery = false, onRecovered, customerMode, initialMode, returnSlug, invitationMode=false, redirectPathOverride }: { key?:React.Key; compact?: boolean; recovery?: boolean; onRecovered?: () => void; customerMode?:boolean; initialMode?:'signin'|'signup'; returnSlug?:string; invitationMode?:boolean; redirectPathOverride?:string }) {
   const passwordId = useId(); const confirmId = useId();
   const otpId = useId();
+  const fullNameId = useId();
+  const salonNameId = useId();
   const [confirmVisible, setConfirmVisible] = useState(false);
   const search = typeof location === 'undefined' ? '' : (location.search || '');
   const hash = typeof location === 'undefined' ? '' : (location.hash || '');
@@ -76,6 +79,35 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const [resendSeconds, setResendSeconds] = useState(0);
   const otpInput = useRef<HTMLInputElement>(null);
   const otpPending = Boolean(verificationEmail);
+  const ownerSignup = signup && !customer && !recovery && !otpPending;
+  const fullName = ownerSignup ? normalizeOwnerSignupName(name) : name.trim();
+  const salonName = normalizeOwnerSignupName(salon);
+  const [checkedNames, setCheckedNames] = useState<{ fullName: string; salonName: string; issues: OwnerSignupNameIssues }>();
+  const nameIssues = checkedNames?.fullName === fullName && checkedNames.salonName === salonName
+    ? checkedNames.issues : {};
+
+  useEffect(() => {
+    if (!ownerSignup || busy || (!fullName && !salonName)) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void checkOwnerSignupNames(fullName, salonName).then(issues => {
+        if (active) setCheckedNames({ fullName, salonName, issues });
+      }).catch(() => {
+        // The submit check reports lookup failures without allowing registration.
+      });
+    }, 350);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [ownerSignup, busy, fullName, salonName]);
+
+  const validateOwnerNames = async () => {
+    if (!fullName || !salonName) throw new Error('Enter your full name and salon name.');
+    const issues = await checkOwnerSignupNames(fullName, salonName);
+    setCheckedNames({ fullName, salonName, issues });
+    return !issues.fullName && !issues.salonName;
+  };
 
   useEffect(() => {
     if (!resendAvailableAt) return;
@@ -173,6 +205,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         const { data, error } = await supabase.rpc(customer?'studioflow_customer_validate_ref':'studioflow_validate_ref', { p_code: normalizedRef });
         if (error) throw new Error(error.message); if (!data) throw new Error('Referral code is invalid or inactive. Check it or leave it empty.');
       }
+      if (ownerSignup && !await validateOwnerNames()) return;
       if(signup&&customer)rememberCustomerReferral(ref);
       if (signup && !customer) {
         localStorage.removeItem('studioflow_pending_ref');
@@ -182,7 +215,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       if(invitationMode&&signup){const current=await supabase.auth.getSession();if(current.error)throw new Error(current.error.message);if(current.data.session){const out=await supabase.auth.signOut({scope:'local'});if(out.error)throw new Error(out.error.message);}}
       clearGoogleOAuthIntent();
       clearOAuthIntent();
-      const result = signup ? await supabase.auth.signUp({ email: normalizedEmail, password, options: { emailRedirectTo: `${origin}${signupRedirect}`, data: { full_name: name.trim(), salon_name: salon.trim(), ...(customer?{customer_referral_code:normalizedRef,date_of_birth:birthDate||null,whatsapp_number:customerWhatsApp(whatsapp),whatsapp_welcome_opt_in:welcomeWhatsApp}:{referral_code:normalizedRef}), source: 'studioflow' } } }) : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+      const result = signup ? await supabase.auth.signUp({ email: normalizedEmail, password, options: { emailRedirectTo: `${origin}${signupRedirect}`, data: { full_name: fullName, salon_name: ownerSignup ? salonName : salon.trim(), ...(customer?{customer_referral_code:normalizedRef,date_of_birth:birthDate||null,whatsapp_number:customerWhatsApp(whatsapp),whatsapp_welcome_opt_in:welcomeWhatsApp}:{referral_code:normalizedRef}), source: 'studioflow' } } }) : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
       if (signup && (
         result.error?.code === 'user_already_exists' ||
         result.error?.code === 'email_exists' ||
@@ -205,7 +238,20 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         setMessage('Check your email for the latest code, or request a new one.');
         return;
       }
-      if (result.error) throw result.error;
+      if (result.error) {
+        if (ownerSignup) {
+          let issues = ownerSignupNameConflict(result.error);
+          // GoTrue can mask a profile trigger constraint as a database error.
+          if (!issues.fullName && !issues.salonName && (result.error.status === 500 || result.error.code === 'unexpected_failure')) {
+            issues = await checkOwnerSignupNames(fullName, salonName).catch(() => ({}));
+          }
+          if (issues.fullName || issues.salonName) {
+            setCheckedNames({ fullName, salonName, issues });
+            return;
+          }
+        }
+        throw result.error;
+      }
       const replaceLocation = (target: string) => {
         if (typeof location.replace === 'function') location.replace(target);
         else location.assign(target);
@@ -241,11 +287,11 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
     finally { setBusy(false); }
   };
   const signInWithGoogle = async () => {
+    if (busy) return;
     setBusy(true); setMessage('');
     try {
       if (signup) {
         if (!name.trim()) throw new Error('Enter your full name before continuing with Google.');
-        if (!customer && !salon.trim()) throw new Error('Enter your salon name before continuing with Google.');
         if (customer && (!whatsapp || !validCustomerWhatsApp(whatsapp))) throw new Error('Enter a valid 10-digit WhatsApp number. +91 is already added.');
         if (customer && (!birthDate || !validCustomerBirthDate(birthDate))) throw new Error('Enter a valid date of birth from 1900 through today.');
         if (customer && welcomeWhatsApp) throw new Error('To request the automatic WhatsApp welcome message, use email sign-up. Turn off that option to continue with Google.');
@@ -254,6 +300,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
           if (error) throw new Error(error.message);
           if (!data) throw new Error('Referral code is invalid or inactive. Check it or leave it empty.');
         }
+        if (ownerSignup && !await validateOwnerNames()) return;
         if (customer) {
           // Keep Google signup referrals only in the short-lived OAuth intent.
           // CustomerReferralBridge must not claim it before we know this is a new user.
@@ -281,8 +328,8 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       saveGoogleOAuthIntent({
         role: customer ? 'customer' : 'owner',
         mode: signup ? 'signup' : 'signin',
-        fullName: signup ? name.trim() : '',
-        salonName: signup && !customer ? salon.trim() : '',
+        fullName: signup ? fullName : '',
+        salonName: signup && !customer ? salonName : '',
         dateOfBirth: signup && customer ? birthDate : '',
         whatsappNumber: signup && customer ? customerWhatsApp(whatsapp) || '' : '',
         referralCode: signup && customer ? normalizedRef : '',
@@ -389,7 +436,26 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
             </div>
           </div>
         </> : <>
-        {signup && !recovery && <><label className="block">Full name<input data-testid="auth-full-name" className="workspace-input" autoComplete="name" maxLength={150} value={name} onChange={e => setName(e.target.value)} required /></label>{!customer && <label className="block">Salon name<input data-testid="auth-salon-name" className="workspace-input" maxLength={150} value={salon} onChange={e => setSalon(e.target.value)} required /></label>}</>}
+        {signup && !recovery && <>
+          <label htmlFor={fullNameId} className="block">Full name
+            <input id={fullNameId} data-testid="auth-full-name" className="workspace-input"
+              autoComplete="name" maxLength={150} value={name} disabled={busy} required
+              aria-invalid={ownerSignup && Boolean(nameIssues.fullName)}
+              aria-describedby={ownerSignup && nameIssues.fullName ? fullNameId + '-error' : undefined}
+              onChange={e => setName(e.target.value)} />
+          </label>
+          {ownerSignup && nameIssues.fullName && <p id={fullNameId + '-error'} role="alert" className="text-sm text-red-700">{nameIssues.fullName}</p>}
+          {!customer && <>
+            <label htmlFor={salonNameId} className="block">Salon name
+              <input id={salonNameId} data-testid="auth-salon-name" className="workspace-input"
+                maxLength={150} value={salon} disabled={busy} required
+                aria-invalid={Boolean(nameIssues.salonName)}
+                aria-describedby={nameIssues.salonName ? salonNameId + '-error' : undefined}
+                onChange={e => setSalon(e.target.value)} />
+            </label>
+            {nameIssues.salonName && <p id={salonNameId + '-error'} role="alert" className="text-sm text-red-700">{nameIssues.salonName}</p>}
+          </>}
+        </>}
         {signup&&customer&&!recovery&&<label className="block">Date of Birth<input data-testid="auth-dob" className="workspace-input" type="date" required autoComplete="bday" min="1900-01-01" max={customerToday()} value={birthDate} onChange={e=>setBirthDate(e.target.value)}/><small>Your date of birth stays private and is not shared with your inviter.</small></label>}
         {signup&&customer&&!recovery&&<label className="block">WhatsApp number<div className="flex items-center gap-2"><span aria-label="India country code" className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 font-semibold">+91</span><input data-testid="auth-whatsapp" className="workspace-input flex-1 min-w-0" type="tel" required minLength={10} pattern="[1-9][0-9]{9}" inputMode="numeric" autoComplete="tel-national" placeholder="10-digit WhatsApp number" aria-label="WhatsApp number" maxLength={16} value={whatsapp} onChange={e=>setWhatsapp(whatsappNational(e.target.value))}/></div><small>Your number stays private and is not shared with your inviter.</small></label>}
         {!recovery && <label className="block">Email<input data-testid="auth-email" className="workspace-input" type="email" autoComplete="email" required value={email} onChange={e => { setEmail(e.target.value); setResetSent(false); }} /></label>}

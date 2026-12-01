@@ -19,6 +19,7 @@ const localMap = new Map<string, string>();
 const sessionMap = new Map<string, string>();
 const listeners = new Map<string, Set<any>>();
 let updateOtpCountdown: (() => void) | undefined;
+let checkNamesAfterDebounce: (() => void) | undefined;
 (globalThis as any).localStorage = {
   getItem: (k: string) => localMap.get(k) ?? null,
   setItem: (k: string, v: string) => localMap.set(k, v),
@@ -32,6 +33,8 @@ let updateOtpCountdown: (() => void) | undefined;
 (globalThis as any).window = {
   setInterval: (callback: () => void) => { updateOtpCountdown = callback; return 1; },
   clearInterval: () => { updateOtpCountdown = undefined; },
+  setTimeout: (callback: () => void) => { checkNamesAfterDebounce = callback; return 2; },
+  clearTimeout: () => { checkNamesAfterDebounce = undefined; },
   addEventListener: (k: string, fn: any) => {
     if (!listeners.has(k)) listeners.set(k, new Set());
     listeners.get(k)!.add(fn);
@@ -61,6 +64,8 @@ let mockSession: any = null;
 let mockOAuthError: any = null;
 let mockOAuthThrows = false;
 let validRefResult = true;
+let mockNameAvailability = { full_name_taken: false, salon_name_taken: false };
+let failNameLookup = false;
 
 (supabase.auth as any).getSession = async () => ({ data: { session: mockSession }, error: null });
 (supabase.auth as any).signOut = async (opts: any) => {
@@ -77,6 +82,9 @@ let validRefResult = true;
 };
 (supabase as any).rpc = async (name: string, args: any) => {
   rpcCalls.push([name, args]);
+  if (name === 'studioflow_owner_signup_name_availability') {
+    return { data: failNameLookup ? null : mockNameAvailability, error: failNameLookup ? { message: 'Database unavailable' } : null };
+  }
   return { data: validRefResult, error: null };
 };
 
@@ -496,6 +504,45 @@ await submit();
 assert.match(view.root.findByProps({ 'data-testid': 'auth-message' }).children.join(''), /couldn’t send your email/i);
 assert.equal(view.root.findAllByProps({ 'data-testid': 'auth-email-otp' }).length, 0);
 await act(async () => view.unmount());
+
+go('https://owner.test/login?auth=signup');
+signupError = null;
+existingSignup = false;
+signupEmail = undefined;
+mockNameAvailability = { full_name_taken: true, salon_name_taken: true };
+await act(async () => { view = create(<AuthPage />); });
+await fillOwnerSignup(view.root, '  PRIYA   SHARMA  ', '  ROYAL   SALON  ');
+await act(async () => { checkNamesAfterDebounce?.(); });
+assert.deepEqual(rpcCalls.at(-1), [
+  'studioflow_owner_signup_name_availability', { p_full_name: 'PRIYA SHARMA', p_salon_name: 'ROYAL SALON' },
+]);
+assert.equal(view.root.findByProps({ 'data-testid': 'auth-full-name' }).props['aria-invalid'], true);
+assert.equal(view.root.findByProps({ 'data-testid': 'auth-salon-name' }).props['aria-invalid'], true);
+await fill('auth-email', 'new@example.test');
+await fill('auth-password', 'fixture-only-password');
+const lookupCount = rpcCalls.length;
+await submit();
+assert.ok(rpcCalls.length > lookupCount, 'submit must recheck even after the debounce');
+assert.equal(signupEmail, undefined);
+assert.match(JSON.stringify(view.toJSON()), /This salon name is already registered/);
+assert.match(JSON.stringify(view.toJSON()), /This full name is already in use/);
+
+failNameLookup = true;
+await fill('auth-salon-name', 'Another Salon');
+await submit();
+assert.equal(signupEmail, undefined);
+assert.match(JSON.stringify(view.toJSON()), /Name availability could not be checked/);
+failNameLookup = false;
+mockNameAvailability = { full_name_taken: false, salon_name_taken: false };
+(supabase.auth as any).signUp = async () => {
+  mockNameAvailability = { full_name_taken: false, salon_name_taken: true };
+  return { data: { session: null }, error: { code: 'unexpected_failure', status: 500, message: 'Database error saving new user' } };
+};
+await submit();
+assert.match(JSON.stringify(view.toJSON()), /This salon name is already registered/);
+assert.equal(view.root.findAllByProps({ 'data-testid': 'auth-email-otp' }).length, 0);
+await act(async () => view.unmount());
+mockNameAvailability = { full_name_taken: false, salon_name_taken: false };
 
 go('https://owner.test/login?auth=signin');
 (supabase.auth as any).signInWithPassword = async () => ({
