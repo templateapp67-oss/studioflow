@@ -138,7 +138,15 @@ node scripts/run-all-verifications.mjs
 
 ## Production apply (owner action)
 
-The migration is registered as `pending_owner_review`, so the protected `deploy` gate intentionally
+**Status 2026-12-01: applied.** Project `zilwgiuiygqqardzutxi` lists version `20261130120000` in
+`supabase_migrations.schema_migrations`, and the `site_settings` singleton row holds
+`canonical_url = https://nexorasalon.online/salon-os`, the reviewed title and the reviewed
+145-character description. The source has been moved from `release-pending-migrations.json` into
+`post_export_applied_versions`, so the migration history verifier now reports **0 pending**.
+Only the app deployment remains: run `gh workflow run production.yml -f release_mode=deploy_only`
+(read-only history check, then Vercel deploy) or `apply_and_deploy` (the `db push` is a no-op).
+
+The migration was registered as `pending_owner_review`, so the protected `deploy` gate intentionally
 stays closed until it is applied. Prefer the reviewed workflow over ad-hoc SQL:
 
 ```bash

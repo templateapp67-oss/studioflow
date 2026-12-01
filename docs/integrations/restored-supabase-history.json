@@ -2111,6 +2111,15 @@
   ],
   "post_export_applied_versions": [
     {
+      "version": "20261130120000",
+      "file": "20261130120000_nexora_site_settings_seo_sync.sql",
+      "name": "nexora_site_settings_seo_sync",
+      "observed_at": "2026-12-01",
+      "evidence": "Production Supabase project zilwgiuiygqqardzutxi lists version 20261130120000 in supabase_migrations.schema_migrations; the public.site_settings singleton row now holds canonical_url https://nexorasalon.online/salon-os, the reviewed 49-character title and the reviewed 145-character description.",
+      "purpose": "Syncs the published /salon-os meta title and description with the reviewed SEO constants so runtime site_settings and the static route metadata agree.",
+      "git_blob_sha": "a5315989ed681fe7e97c94aa71ab328f510ce5e7"
+    },
+    {
       "version": "20261125100000",
       "file": "20261125100000_studioflow_auth_access_hardening.sql",
       "name": "studioflow_auth_access_hardening",
