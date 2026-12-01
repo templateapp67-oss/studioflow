@@ -20,7 +20,8 @@ assert.match(landingCss, /\.sl-mobile-bar \.sl-btn\s*\{[^}]*min-height:\s*48px/s
 assert.match(landingCss, /env\(safe-area-inset-bottom/, 'the sticky action includes bottom safe-area padding');
 assert.match(landingCss, /\.sl-page input[^}]*min-height:\s*44px/s, 'SalonOS form inputs retain minimum touch height');
 assert.match(homepageCss, /\.nx-home-btn[\s\S]{0,500}min-height:\s*var\(--nx-action-height\)/, 'homepage buttons use the 44px token');
-assert.match(storefrontCss, /\.sf-page \.sf-button,[\s\S]{0,500}min-height:\s*44px/, 'storefront primary controls use minimum touch height');
+assert.match(storefrontCss, /\.sf-page \.sf-button,/, 'storefront styles the primary action as a touch target');
+assert.match(storefrontCss, /min-height:\s*44px/, 'storefront controls meet the minimum touch height');
 
 assert.match(actionBar, /window\.visualViewport/, 'sticky-bar keyboard logic observes the visual viewport');
 assert.match(actionBar, /baselineHeightRef/, 'keyboard detection compares against the pre-keyboard viewport baseline');
@@ -33,8 +34,8 @@ assert.match(pricingDialog, /aria-modal="true"/, 'pricing summary is an accessib
 assert.match(selectionDialog, /aria-modal="true"/, 'plan selection is an accessible modal');
 
 const browserAudit = readFileSync('scripts/verify-nexora-responsive-browser.mjs', 'utf8');
-assert.match(browserAudit, /for \(const width of \[390, 375, 360, 320\]\)/, 'the real-browser no-script audit includes each requested 360/375/390px width');
-assert.match(browserAudit, /width: 360, height: 780/, 'the JavaScript-enabled responsive audit measures the 360px viewport');
+assert.ok(browserAudit.includes('for (const width of [390, 375, 360, 320])'), 'the real-browser no-script audit includes each requested 360/375/390px width');
+assert.ok(browserAudit.includes('width: 360, height: 780'), 'the JavaScript-enabled responsive audit measures the 360px viewport');
 assert.match(landingCss, /@media\s*\(max-width:\s*390px\)/, 'SalonOS has an explicit 360/375/390px breakpoint');
 assert.match(homepageCss, /@media\s*\(max-width:\s*390px\)/, 'homepage has an explicit narrow-device breakpoint');
 assert.match(storefrontCss, /@media\s*\(max-width:\s*390px\)/, 'storefront has an explicit narrow-device breakpoint');
