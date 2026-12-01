@@ -55,7 +55,7 @@ export const NexoraBrandMark: React.FC<{ size?: 'xs' | 'sm' | 'md'; className?: 
     <span
       aria-hidden="true"
       data-nexora-brand-mark
-      className={`inline-flex shrink-0 items-center justify-center rounded-[7px] bg-[#3E2A63] font-black tracking-tight text-[#F5E9D6] shadow-[0_1px_6px_rgba(42,30,74,0.35)] ring-1 ring-[#C9A66B]/50 ${box} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-md bg-[#3E2A63] font-black tracking-tight text-[#F5E9D6] shadow-[0_1px_6px_rgba(42,30,74,0.35)] ring-1 ring-[#C9A66B]/50 ${box} ${className}`}
       style={{ fontFamily: 'Manrope, Inter, sans-serif' }}
     >
       {NEXORA_BRAND_MARK}
@@ -93,7 +93,7 @@ export const NexoraLogo: React.FC<{ tone?: 'light' | 'dark'; size?: 'sm' | 'md' 
         >
           {NEXORA_BRAND}
         </span>
-        <span className={`mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] ${sub}`}>
+        <span className={`mt-1 text-xs font-semibold leading-5 tracking-[0.01em] ${sub}`}>
           {withTagline ? NEXORA_BRAND_TAGLINE : 'Template Library'}
         </span>
       </span>

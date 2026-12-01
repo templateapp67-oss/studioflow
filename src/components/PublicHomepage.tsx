@@ -4,6 +4,7 @@ import {
   BriefcaseBusiness,
   CalendarCheck2,
   Check,
+  ChevronDown,
   Clock3,
   Eye,
   Images,
@@ -146,6 +147,45 @@ const features = [
   },
 ];
 
+/**
+ * Broader buckets for the "Popular salon categories" shortcuts.
+ *
+ * Hick's Law asks for fewer initial options or broader groups. This does both:
+ * each bucket previews its two most popular categories, and "Show all" reveals
+ * every category in its bucket. Bucket membership is presentation only — the
+ * underlying category IDs, filters and counts never change.
+ */
+const CATEGORY_BUCKETS = [
+  {
+    id: 'hair',
+    label: 'Hair & Barbering',
+    description: 'Cuts, colour, beard care and grooming.',
+    categoryIds: [
+      'haircut-studio',
+      'barber-shop',
+      'mens-hair-studio',
+      'unisex-salon',
+      'hair-colour-studio',
+      'hair-spa',
+    ],
+  },
+  {
+    id: 'beauty',
+    label: 'Beauty, Nails & Makeup',
+    description: 'Parlours, nails, bridal and everyday makeovers.',
+    categoryIds: ['beauty-parlour', 'nail-studio', 'makeup-studio', 'bridal-makeup', 'lash-brow'],
+  },
+  {
+    id: 'skin-spa',
+    label: 'Skin, Spa & Body Art',
+    description: 'Clinics, massage, ayurveda and tattoo studios.',
+    categoryIds: ['skin-aesthetic-clinic', 'massage-wellness', 'ayurvedic-wellness', 'tattoo-body-art'],
+  },
+] as const;
+
+/** Categories shown per bucket before the visitor expands the section. */
+const CATEGORY_PREVIEW_PER_BUCKET = 2;
+
 function PublicBrand() {
   return (
     <span className="inline-flex items-center gap-2.5">
@@ -165,6 +205,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
   const [activeCategory, setActiveCategory] = useState('all');
   const [previewId, setPreviewId] = useState<BusinessTypeId | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [showAllCategories, setShowAllCategories] = useState(false);
   const closePreview = useCallback(() => setPreviewId(null), []);
 
   useEffect(() => {
@@ -194,6 +235,29 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
   }, []);
 
   const heroTemplate = NEXORA_PUBLIC_TEMPLATES_BY_ID.hair_salon;
+
+  // Hick's Law: the categories section groups all fifteen business types into
+  // three buckets, each previewing two popular categories. "Show all" reveals
+  // every category in its bucket, and the library filters below always carry
+  // the full set.
+  const categoryShortcuts = NEXORA_CATEGORIES.filter((category) =>
+    categoryFilters.some((entry) => entry.id === category.categoryId),
+  );
+  const categoryBuckets = CATEGORY_BUCKETS.map((bucket) => ({
+    ...bucket,
+    categories: bucket.categoryIds.flatMap((categoryId) => {
+      const category = categoryShortcuts.find((entry) => entry.categoryId === categoryId);
+      return category ? [category] : [];
+    }),
+  })).filter((bucket) => bucket.categories.length > 0);
+  // The disclosure must stay on screen after expanding, otherwise there is no
+  // way back to the collapsed state. Base it on the collapsed total, not the
+  // current visibility.
+  const collapsedCategoryCount = categoryBuckets.reduce(
+    (total, bucket) => total + Math.min(CATEGORY_PREVIEW_PER_BUCKET, bucket.categories.length),
+    0,
+  );
+  const hasMoreCategories = categoryShortcuts.length > collapsedCategoryCount;
 
   return (
     <div className="public-homepage min-h-screen bg-surface font-body-md text-on-surface antialiased">
@@ -225,8 +289,11 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           <div aria-hidden="true" className="pointer-events-none absolute -right-32 -top-36 h-[460px] w-[460px] rounded-full bg-[#EBCFC9]/35 blur-3xl" />
           <div aria-hidden="true" className="pointer-events-none absolute -bottom-52 -left-40 h-[420px] w-[420px] rounded-full bg-[#E9DCCB]/45 blur-3xl" />
           <div className="relative mx-auto grid max-w-[1440px] items-center gap-9 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[0.92fr_1.08fr] lg:gap-14 lg:px-10 lg:py-20 xl:gap-20">
-            <div className="relative z-10 min-w-0">
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#E5D5CD] bg-white/90 px-3.5 py-2 text-[11px] font-extrabold uppercase tracking-[0.13em] text-[#39263A] shadow-sm">
+            {/* The headline column owns its own stacking context (see
+                .public-hero-copy). Decorative labels live inside the media
+                column and can never be painted across this text. */}
+            <div className="public-hero-copy min-w-0">
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#E5D5CD] bg-white/90 px-3.5 py-2 text-xs font-extrabold tracking-[0.02em] text-[#39263A] shadow-sm">
                 <Sparkles size={14} aria-hidden="true" className="text-[#9C566F]" />
                 Your salon. Your website. Your brand.
               </div>
@@ -242,7 +309,10 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                   label="NEXORA Template Library link preview"
                   className="public-homepage__template-preview"
                   trigger={(
-                    <a href="#nexora-template-library" className="nx-home-btn nx-home-btn--primary">
+                    <a
+                      href="#nexora-template-library"
+                      className={`nx-home-btn ${authenticated ? 'nx-home-btn--secondary' : 'nx-home-btn--primary'}`}
+                    >
                       Explore 16 Templates <ArrowRight size={17} aria-hidden="true" />
                     </a>
                   )}
@@ -260,8 +330,14 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                     </a>
                   </div>
                 </HoverCard>
-                <a href={authenticated ? '/login' : PUBLIC_SIGNUP_PATH} className="nx-home-btn nx-home-btn--secondary">
-                  {authenticated ? 'Open Workspace' : 'Get Started'} <Rocket size={16} aria-hidden="true" />
+                {/* Same action, same treatment as the header: dark primary with
+                    the shared arrow. Signed-out visitors keep the supporting
+                    style so the hero has a single primary action either way. */}
+                <a
+                  href={authenticated ? '/login' : PUBLIC_SIGNUP_PATH}
+                  className={`nx-home-btn ${authenticated ? 'nx-home-btn--primary' : 'nx-home-btn--secondary'}`}
+                >
+                  {authenticated ? 'Open Workspace' : 'Get Started'} <ArrowRight size={16} aria-hidden="true" />
                 </a>
               </div>
               <a
@@ -293,8 +369,8 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               </p>
             </div>
 
-            <div className="relative mx-auto w-full min-w-0 max-w-[680px] lg:mx-0">
-              <div className="public-hero-photo relative isolate overflow-hidden rounded-[26px] border border-[#E5D5CD] bg-[#EADBD4] shadow-[0_24px_70px_rgba(59,36,49,0.18)]">
+            <div className="public-hero-media mx-auto w-full min-w-0 max-w-[680px] lg:mx-0">
+              <div className="public-hero-photo relative isolate overflow-hidden rounded-3xl border border-[#E5D5CD] bg-[#EADBD4] shadow-[0_24px_70px_rgba(59,36,49,0.18)]">
                 <picture className="block h-full w-full">
                   <source
                     type="image/webp"
@@ -313,7 +389,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                   />
                 </picture>
                 <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#241820]/75 via-[#241820]/5 to-transparent" />
-                <div className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border border-[#E5D5CD] bg-white px-3 py-2 text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#39263A] shadow-md sm:left-5 sm:top-5">
+                <div className="absolute left-4 top-4 inline-flex items-center gap-2 rounded-full border border-[#E5D5CD] bg-white px-3 py-2 text-[10px] font-extrabold tracking-[0.04em] text-[#39263A] shadow-md sm:left-5 sm:top-5">
                   <span className="h-2 w-2 rounded-full bg-[#9C566F]" aria-hidden="true" />
                   NEXORA · Featured design
                 </div>
@@ -321,8 +397,8 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                     by axe-core, and the scrim alone cannot guarantee 4.5:1 on every
                     image. A solid panel makes the contrast fixed and verifiable. */}
                 <div className="absolute inset-x-3 bottom-3 rounded-2xl bg-[#241820] px-4 py-3 text-white shadow-lg sm:inset-x-4 sm:bottom-4 sm:px-5 sm:py-4">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#F5DDE4]">Haircut Studio · Template 01</p>
-                  <h2 className="mt-1 max-w-[520px] font-display text-2xl font-bold leading-tight sm:text-3xl">
+                  <p className="text-xs font-bold leading-4 tracking-[0.06em] text-[#F5DDE4]">Haircut Studio · Template 01</p>
+                  <h2 className="mt-1 max-w-[520px] font-display text-xl font-semibold leading-snug sm:text-2xl">
                     {nexoraDisplayName('hair_salon', heroTemplate.title)}
                   </h2>
                   <p className="mt-2 max-w-md text-sm leading-6 text-[#F0E7EB]">
@@ -332,18 +408,25 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               </div>
 
               <div className="relative mt-4 flex flex-col gap-3 rounded-2xl border border-[#E5D5CD] bg-white p-4 shadow-[0_12px_34px_rgba(59,36,49,0.08)] sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                {/* The template name is already the H2 over the artwork. This bar
+                    carries only the next step, so the title is not repeated. */}
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-extrabold text-[#251A24]">{nexoraDisplayName('hair_salon', heroTemplate.title)}</p>
-                  <p className="mt-1 text-xs text-[#62515B]">Open the actual template preview before creating your website.</p>
+                  <p className="text-sm font-semibold text-[#3F3550]">Open the actual template preview before creating your website.</p>
                 </div>
-                <button type="button" onClick={() => previewTemplate('hair_salon')} className="nx-home-btn nx-home-btn--primary shrink-0">
+                <button
+                  type="button"
+                  onClick={() => previewTemplate('hair_salon')}
+                  aria-label={`Open interactive preview of ${nexoraDisplayName('hair_salon', heroTemplate.title)}`}
+                  className="nx-home-btn nx-home-btn--primary shrink-0"
+                >
                   <Eye size={15} aria-hidden="true" /> Open interactive preview
                 </button>
               </div>
-              {/* z-10 keeps this badge in its own layer above the isolated hero photo —
-                  without it axe-core treats the photo as painting over the badge text
-                  and reports the background as overlapped. */}
-              <div className="pointer-events-none absolute -right-2 -top-3 z-10 hidden items-center gap-2 rounded-2xl border border-[#E5D5CD] bg-white px-3.5 py-3 shadow-xl sm:flex lg:-right-4">
+              {/* Decorative badge: anchored inside the media card from lg up, where
+                  the media sits beside the headline. It never overlaps the H1 and
+                  is hidden in the single-column layout where negative offsets could
+                  drift into the copy above. */}
+              <div data-hero-badge className="public-hero-badge pointer-events-none absolute right-3 top-3 z-10 hidden items-center gap-2 rounded-2xl border border-[#E5D5CD] bg-white px-3.5 py-3 shadow-xl lg:flex">
                 <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F7E9EB] text-[#743D55]"><Clock3 size={17} aria-hidden="true" /></span>
                 <span><strong className="block text-xs text-[#251A24]">Simple guided setup</strong><span className="text-[10px] text-[#62515B]">No code needed</span></span>
               </div>
@@ -354,42 +437,87 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
         {/* 2 · Existing category system, connected to the library's own filter state */}
         <section id="salon-categories" aria-labelledby="salon-categories-title" className="scroll-mt-24 bg-white">
           <div className="mx-auto max-w-[1440px] px-4 py-16 sm:px-6 sm:py-20 lg:px-10">
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-              <div className="max-w-2xl">
-                <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-primary">Find your perfect starting point</p>
-                <h2 id="salon-categories-title" className="mt-3 font-display text-3xl font-extrabold tracking-tight text-[#1B1630] sm:text-4xl">Popular salon categories</h2>
-                <p className="mt-3 text-sm leading-6 text-[#5B5470] sm:text-base">Choose your business type to see its matching NEXORA template. Every shortcut uses the same library filters below.</p>
+            <div>
+              <p className="text-xs font-extrabold tracking-[0.02em] text-primary">Find your perfect starting point</p>
+              {/* The heading and its global action share one row so the button
+                  sits on the heading line, at the container edge, instead of
+                  floating mid-height between the title and the grid. */}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+                <h2 id="salon-categories-title" className="font-display text-3xl font-extrabold tracking-tight text-[#1B1630] sm:text-4xl">Popular salon categories</h2>
+                <a href="#nexora-template-library" onClick={() => setActiveCategory('all')} className="nx-home-btn nx-home-btn--secondary shrink-0">
+                  View All Templates <ArrowRight size={15} aria-hidden="true" />
+                </a>
               </div>
-              <a href="#nexora-template-library" onClick={() => setActiveCategory('all')} className="nx-home-btn nx-home-btn--secondary shrink-0 self-start sm:self-auto">
-                View All Templates <ArrowRight size={15} aria-hidden="true" />
-              </a>
+              <p className="mt-3 max-w-2xl text-sm leading-6 text-[#5B5470] sm:text-base">Choose your business type to see its matching NEXORA template. Categories are grouped by speciality, and every shortcut uses the same library filters below.</p>
             </div>
 
-            <div className="mt-9 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">
-              {NEXORA_CATEGORIES.map((category) => {
-                const filter = categoryFilters.find((entry) => entry.id === category.categoryId);
-                if (!filter) return null;
-                const selected = activeCategory === category.categoryId;
+            <div id="salon-category-grid" className="mt-9 grid gap-7 lg:grid-cols-3 lg:gap-6">
+              {categoryBuckets.map((bucket) => {
+                const preview = showAllCategories
+                  ? bucket.categories
+                  : bucket.categories.slice(0, CATEGORY_PREVIEW_PER_BUCKET);
                 return (
-                  <button
-                    key={category.categoryId}
-                    type="button"
-                    data-category-shortcut={category.categoryId}
-                    aria-pressed={selected}
-                    onClick={() => chooseCategory(category.categoryId)}
-                    className={`nx-home-filter nx-home-filter--card group flex min-w-0 flex-col items-start text-left ${selected ? 'is-selected' : ''}`}
+                  <div
+                    key={bucket.id}
+                    role="group"
+                    aria-labelledby={`salon-category-group-${bucket.id}`}
+                    className="min-w-0"
                   >
-                    <span className="flex w-full items-start justify-between gap-2">
-                      <CategoryIconTile icon={category.icon} color={category.color} tint={category.tint} size="md" />
-                      <span className="rounded-full bg-white px-2 py-1 text-[10px] font-extrabold text-[#6B5E7A] ring-1 ring-[#E4DCCB]">{filter.count} {filter.count === 1 ? 'design' : 'designs'}</span>
-                    </span>
-                    <span className="mt-4 text-sm font-extrabold leading-snug text-[#1B1630]">{category.categoryName}</span>
-                    <span className="mt-1.5 hidden text-[11px] leading-5 text-[#6B5E7A] sm:block">{category.categoryDescription}</span>
-                    <span className="mt-3 inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#7A4E8F]">View template{filter.count > 1 ? 's' : ''} <ArrowRight size={12} aria-hidden="true" className="transition group-hover:translate-x-0.5" /></span>
-                  </button>
+                    <h3 id={`salon-category-group-${bucket.id}`} className="font-display text-base font-extrabold text-[#1B1630]">
+                      {bucket.label}
+                    </h3>
+                    <p className="mt-1 text-xs leading-5 text-[#6B5E7A]">{bucket.description}</p>
+                    <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-1">
+                      {preview.map((category) => {
+                        const filter = categoryFilters.find((entry) => entry.id === category.categoryId);
+                        if (!filter) return null;
+                        const selected = activeCategory === category.categoryId;
+                        return (
+                          <button
+                            key={category.categoryId}
+                            type="button"
+                            data-category-shortcut={category.categoryId}
+                            aria-pressed={selected}
+                            onClick={() => chooseCategory(category.categoryId)}
+                            className={`nx-home-filter nx-home-filter--card group flex min-w-0 flex-col items-start text-left ${selected ? 'is-selected' : ''}`}
+                          >
+                            <span className="flex w-full items-start justify-between gap-2">
+                              <CategoryIconTile icon={category.icon} color={category.color} tint={category.tint} size="md" />
+                              <span className="rounded-full bg-white px-2 py-1 text-[10px] font-extrabold text-[#6B5E7A] ring-1 ring-[#E4DCCB]">{filter.count} {filter.count === 1 ? 'design' : 'designs'}</span>
+                            </span>
+                            <span className="mt-4 text-sm font-extrabold leading-snug text-[#1B1630]">{category.categoryName}</span>
+                            <span className="mt-1.5 hidden text-xs leading-5 text-[#6B5E7A] sm:block">{category.categoryDescription}</span>
+                            <span className="mt-auto inline-flex items-center gap-1 pt-3 text-xs font-extrabold uppercase tracking-wider text-[#7A4E8F]">View template{filter.count > 1 ? 's' : ''} <ArrowRight size={12} aria-hidden="true" className="transition group-hover:translate-x-0.5" /></span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 );
               })}
             </div>
+
+            {hasMoreCategories && (
+              <div className="mt-6 flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAllCategories((open) => !open)}
+                  aria-expanded={showAllCategories}
+                  aria-controls="salon-category-grid"
+                  className="nx-home-btn nx-home-btn--secondary"
+                >
+                  {showAllCategories ? 'Show fewer categories' : `Show all ${categoryShortcuts.length} categories`}
+                  <ChevronDown
+                    size={16}
+                    aria-hidden="true"
+                    className={`transition-transform ${showAllCategories ? 'rotate-180' : ''}`}
+                  />
+                </button>
+                <p className="text-xs text-[#6B5E7A]">
+                  Or filter the full template library below by any salon type.
+                </p>
+              </div>
+            )}
           </div>
         </section>
 
@@ -411,7 +539,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
         <section id="how-it-works" aria-labelledby="how-it-works-title" className="scroll-mt-24 bg-[#2A1E4A] text-white">
           <div className="mx-auto max-w-[1440px] px-4 py-16 sm:px-6 sm:py-20 lg:px-10">
             <div className="mx-auto max-w-2xl text-center">
-              <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#C9A66B]">From idea to online</p>
+              <p className="text-xs font-extrabold tracking-[0.02em] text-[#C9A66B]">From idea to online</p>
               <h2 id="how-it-works-title" className="mt-3 font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">How it works</h2>
               <p className="mt-3 text-sm leading-6 text-[#E4DCCB] sm:text-base">Three clear steps between your salon and a professional website.</p>
             </div>
@@ -439,7 +567,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
         <section id="features" aria-labelledby="features-title" className="scroll-mt-24 bg-white">
           <div className="mx-auto max-w-[1440px] px-4 py-16 sm:px-6 sm:py-20 lg:px-10">
             <div className="mx-auto max-w-2xl text-center">
-              <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-primary">One connected salon workspace</p>
+              <p className="text-xs font-extrabold tracking-[0.02em] text-primary">One connected salon workspace</p>
               <h2 id="features-title" className="mt-3 font-display text-3xl font-extrabold tracking-tight text-[#1B1630] sm:text-4xl">Everything your salon website needs</h2>
               <p className="mt-3 text-sm leading-6 text-[#5B5470] sm:text-base">Practical tools already built into NEXORA Salon OS, from your first design to daily appointments.</p>
             </div>
@@ -483,20 +611,20 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
         <div className="mx-auto max-w-[1440px] px-4 py-12 sm:px-6 lg:px-10 lg:py-14">
           <div className="grid gap-10 border-b border-white/10 pb-10 md:grid-cols-2 lg:grid-cols-[1.35fr_0.8fr_0.8fr_1fr]">
             <div>
-              <a href="/" aria-label="NEXORA Salon OS home" className="inline-flex rounded-lg focus-visible:outline-2 focus-visible:outline-[#C9A66B]">
+              <a href="/" aria-label="NEXORA Salon OS home" className="inline-flex rounded-md focus-visible:outline-2 focus-visible:outline-[#C9A66B]">
                 <span className="inline-flex items-center gap-2.5"><NexoraBrandMark size="md" /><span className="flex flex-col leading-none"><span className="font-display text-lg font-black uppercase tracking-[0.2em] text-white">NEXORA</span><span className="mt-1 text-[9px] font-bold uppercase tracking-[0.2em] text-[#C9A66B]">Salon OS</span></span></span>
               </a>
               <p className="mt-5 max-w-sm text-sm leading-6 text-[#C8C0D3]">Professional salon websites, easy customisation and connected business tools for Indian beauty and wellness businesses.</p>
               <p className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-[#C9A66B]"><Check size={14} aria-hidden="true" /> 16 templates · 15 salon categories</p>
             </div>
             <nav aria-label="Footer product navigation">
-              <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-white">Product</p>
+              <p className="text-xs font-extrabold tracking-[0.02em] text-white">Product</p>
               <ul className="mt-4 grid gap-3 text-sm">
                 {navigation.map((item) => <li key={item.href}><a href={item.href} className="inline-flex min-h-[28px] items-center text-[#C8C0D3] transition hover:text-white">{item.label}</a></li>)}
               </ul>
             </nav>
             <nav aria-label="Footer template navigation">
-              <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-white">Popular templates</p>
+              <p className="text-xs font-extrabold tracking-[0.02em] text-white">Popular templates</p>
               <ul className="mt-4 grid gap-3 text-sm">
                 {NEXORA_CATEGORIES.slice(0, 4).map((category) => (
                   <li key={category.categoryId}><a href="#nexora-template-library" onClick={() => setActiveCategory(category.categoryId)} className="inline-flex min-h-[28px] items-center text-[#C8C0D3] transition hover:text-white">{category.categoryName}</a></li>
@@ -505,7 +633,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               </ul>
             </nav>
             <nav aria-label="Footer account navigation">
-              <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-white">Your NEXORA account</p>
+              <p className="text-xs font-extrabold tracking-[0.02em] text-white">Your NEXORA account</p>
               <p className="mt-4 text-sm leading-6 text-[#C8C0D3]">Already have a salon workspace? {authenticated ? 'Open it to continue where you left off.' : 'Sign in to continue where you left off.'}</p>
               <div className="mt-5 flex flex-wrap gap-2.5">
                 <a href="/login" className="nx-home-btn nx-home-btn--secondary">{authenticated ? 'Owner Workspace' : 'Sign In'}</a>
@@ -515,7 +643,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           </div>
           <div className="mt-8 flex flex-col gap-3 rounded-2xl border border-white/15 bg-white/5 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-[#E9C98E]">Contact NEXORA</p>
+            <p className="text-xs font-extrabold tracking-[0.02em] text-[#E9C98E]">Contact NEXORA</p>
             <p className="mt-1 text-sm font-semibold text-white">Questions about NEXORA Salon OS? Chat with our team.</p>
             <p className="mt-1 text-xs text-[#C8C0D3]">+91 7852877721</p>
           </div>

@@ -319,7 +319,7 @@ const homepageMarkup = renders[0][1];
 const homepageDocument = parseDocument(homepageMarkup);
 const elements = findAll(() => true, homepageDocument.children as AnyNode[]) as Element[];
 const floatingBadge = elements.find((element) =>
-  'name' in element && classesOf(element).includes('-top-3') && classesOf(element).includes('bg-white'),
+  'name' in element && (element.attribs?.['data-hero-badge'] !== undefined || classesOf(element).includes('public-hero-badge')),
 );
 assert.ok(floatingBadge, 'the hero floating badge is still rendered');
 assert.ok(

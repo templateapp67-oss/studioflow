@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X, Eye, Wand2, MapPin, ArrowUpRight, Check, LayoutGrid } from 'lucide-react';
 import type { BusinessTypeId, CategoryTemplateConfig } from '../../types';
 import type { NexoraTemplateCardData } from '../../lib/nexoraPublicTemplates';
@@ -65,6 +65,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
   }, [onCategoryChange, onActiveCategoryChange]);
   const [query, setQuery] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
+  const filterRowRef = useRef<HTMLDivElement>(null);
 
   /** Priority order is applied once, here, for every render. */
   const ordered = useMemo(() => sortTemplatesByPriority(templates), [templates]);
@@ -91,10 +92,60 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
     listRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   };
 
+  // The homepage filter row is a single horizontal scroller. When the filter is
+  // changed from elsewhere (category shortcuts, footer links), centre the
+  // selected chip inside the row — scrolling only the row, never the page.
+  useEffect(() => {
+    const row = filterRowRef.current;
+    const chip = row?.querySelector<HTMLElement>('[data-category-filter][aria-pressed="true"]');
+    if (!row || !chip || typeof window === 'undefined') return;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const left = chip.offsetLeft - (row.clientWidth - chip.clientWidth) / 2;
+    row.scrollTo({ left: Math.max(0, left), behavior: reduceMotion ? 'auto' : 'smooth' });
+  }, [activeCategory]);
+
+  const categoryFilterChips = filters.map((filter) => {
+    const selected = filter.id === activeCategory;
+    return (
+      <button
+        key={filter.id}
+        type="button"
+        aria-pressed={selected}
+        data-category-filter={filter.id}
+        onClick={() => selectCategory(filter.id)}
+        className={useHomepageActions
+          ? `nx-home-filter nx-home-filter--pill shrink-0 ${selected ? 'is-selected' : ''}`
+          : `inline-flex min-h-[38px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+              selected
+                ? 'border-transparent text-white shadow-md'
+                : 'border-[#E4DCCB] bg-white text-[#3F3550] hover:border-[#C9A66B] hover:bg-[#FBF8F2]'
+            }`}
+        style={!useHomepageActions && selected ? { backgroundColor: filter.color } : undefined}
+      >
+        <CategoryIconTile
+          icon={filter.icon}
+          color={selected && !useHomepageActions ? '#FFFFFF' : filter.color}
+          tint={selected && !useHomepageActions ? 'rgba(255,255,255,0.18)' : filter.tint}
+          size="sm"
+        />
+        <span>{filter.label}</span>
+        <span
+          className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
+            selected && !useHomepageActions ? 'bg-white text-[#1B1630]' : 'bg-[#F1ECDF] text-[#6B5E7A]'
+          }`}
+        >
+          {filter.count}
+        </span>
+      </button>
+    );
+  });
+
   return (
     <section id="nexora-template-library" data-nexora-template-library aria-labelledby="nexora-library-title" className="flex flex-col gap-5 scroll-mt-24">
-      <div className="rounded-2xl border border-[#E4DCCB] bg-[#FBF8F2] p-5 sm:p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      {/* No padded panel here: the intro shares the section's left edge with
+          the search field, filter chips and card grid, so the whole library
+          reads as one column instead of an indented heading. */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-col gap-2">
             <NexoraLogo size="md" withTagline />
             <h2 id="nexora-library-title" className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#1B1630]" style={{ textWrap: 'balance' }}>
@@ -111,17 +162,18 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
               { label: 'Example services', value: `${new Set(ordered.flatMap((t) => nexoraTemplateMeta(t.id)?.services || [])).size}+` },
             ].map((stat) => (
               <div key={stat.label} className="rounded-xl border border-[#E4DCCB] bg-white px-3 py-2">
-                <dt className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B5E7A]">{stat.label}</dt>
+                <dt className="text-[10px] font-bold tracking-[0.04em] text-[#6B5E7A]">{stat.label}</dt>
                 <dd className="font-display text-lg font-extrabold text-[#1B1630]">{stat.value}</dd>
               </div>
             ))}
           </dl>
-        </div>
       </div>
 
-      {/* Search */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
+      {/* Search — the field spans the full content width and its guidance sits
+          directly beneath it as a caption, so the search edge lines up with the
+          category filters and the card grid instead of stopping short. */}
+      <div className="flex w-full flex-col gap-1.5">
+        <div className="relative w-full">
           <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B5E7A]" />
           <input
             id="nexora-template-search"
@@ -129,9 +181,10 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             aria-label="Search templates by name, category, salon type, service or keyword"
-            aria-describedby="nexora-template-search-hint"
-            placeholder="Search: haircut, barber, nails, beauty, men…"
-            className="h-11 w-full rounded-xl border border-[#E4DCCB] bg-white pl-10 pr-10 text-sm text-[#1B1630] outline-none transition focus:border-[#7A4E8F] focus:ring-4 focus:ring-[#7A4E8F]/12"
+            placeholder="Name, category or keyword"
+            enterKeyHint="search"
+            autoComplete="off"
+            className="h-11 w-full rounded-xl border border-[#E4DCCB] bg-white pl-10 pr-14 text-sm text-[#1B1630] outline-none transition focus:border-[#7A4E8F] focus:ring-4 focus:ring-[#7A4E8F]/12"
           />
           {query && (
             <button
@@ -146,47 +199,34 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
             </button>
           )}
         </div>
-        <p id="nexora-template-search-hint" className="text-xs text-[#6B5E7A] sm:max-w-56">
-          Search template name, category, salon type, services or keywords.
-        </p>
       </div>
 
-      {/* Category filters */}
-      {showCategoryFilters && <div role="group" aria-label="Filter templates by category" className="flex flex-wrap gap-2">
-        {filters.map((filter) => {
-          const selected = filter.id === activeCategory;
-          return (
-            <button
-              key={filter.id}
-              type="button"
-              aria-pressed={selected}
-              data-category-filter={filter.id}
-              onClick={() => selectCategory(filter.id)}
-              className={useHomepageActions
-                ? `nx-home-filter nx-home-filter--pill ${selected ? 'is-selected' : ''}`
-                : `inline-flex min-h-[38px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
-                    selected
-                      ? 'border-transparent text-white shadow-md'
-                      : 'border-[#E4DCCB] bg-white text-[#3F3550] hover:border-[#C9A66B] hover:bg-[#FBF8F2]'
-                  }`}
-              style={!useHomepageActions && selected ? { backgroundColor: filter.color } : undefined}
-            >
-              <CategoryIconTile icon={filter.icon} color={selected ? '#FFFFFF' : filter.color} tint={selected ? 'rgba(255,255,255,0.18)' : filter.tint} size="sm" />
-              <span>{filter.label}</span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${selected ? 'bg-white text-[#1B1630]' : 'bg-[#F1ECDF] text-[#6B5E7A]'}`}
-              >
-                {filter.count}
-              </span>
-            </button>
-          );
-        })}
-      </div>}
+      {/* Category filters — one aligned row on the homepage. The chips scroll
+          horizontally instead of wrapping into three ragged rows; the row is
+          keyboard-focusable and the selected chip is kept in view. */}
+      {showCategoryFilters && (useHomepageActions ? (
+        <div className="flex flex-col gap-1.5">
+          <div
+            ref={filterRowRef}
+            role="group"
+            aria-label="Filter templates by category"
+            tabIndex={0}
+            className="nx-home-filter-row flex gap-2 overflow-x-auto pb-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7A4E8F]"
+          >
+            {categoryFilterChips}
+          </div>
+          <p className="text-xs text-[#6B5E7A] sm:hidden">Scroll sideways to see all 16 categories.</p>
+        </div>
+      ) : (
+        <div role="group" aria-label="Filter templates by category" className="flex flex-wrap gap-2">
+          {categoryFilterChips}
+        </div>
+      ))}
 
       {/* Active filter summary */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4DCCB] bg-white px-4 py-3">
         <p className="text-xs font-semibold text-[#3F3550]" role="status" aria-live="polite">
-          <span className="font-black uppercase tracking-[0.12em] text-[#7A4E8F]">{activeFilter.label}</span>
+          <span className="font-black tracking-[0.04em] text-[#7A4E8F]">{activeFilter.label}</span>
           {' · '}
           showing {visible.length} of {ordered.length} templates
           {trimmedQuery ? ` · search “${trimmedQuery}”` : ''}
@@ -200,7 +240,7 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
             }}
             className={useHomepageActions
               ? 'nx-home-btn nx-home-btn--quiet'
-              : 'inline-flex items-center gap-1.5 rounded-lg border border-[#E4DCCB] px-2.5 py-1.5 text-xs font-bold text-[#6B5E7A] hover:bg-[#FBF8F2]'}
+              : 'inline-flex items-center gap-1.5 rounded-xl border border-[#E4DCCB] px-2.5 py-1.5 text-xs font-bold text-[#6B5E7A] hover:bg-[#FBF8F2]'}
           >
             <X size={13} aria-hidden="true" /> Reset filters
           </button>
@@ -317,7 +357,7 @@ export const NexoraTemplateCard: React.FC<{
               {meta.templateNumber}
             </span>
             <div className="absolute inset-x-3 bottom-3">
-              <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[10px] font-extrabold uppercase tracking-[0.1em] text-white" style={{ backgroundColor: color }}>
+              <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[10px] font-extrabold tracking-[0.02em] text-white" style={{ backgroundColor: color }}>
                 <CategoryIconTile icon={meta.icon} color="#FFFFFF" tint="transparent" size="sm" className="!h-4 !w-4 !rounded-md" />
                 {meta.categoryName}
               </span>
@@ -330,11 +370,11 @@ export const NexoraTemplateCard: React.FC<{
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 id={`${articleId}-title`} className="font-display text-[15px] font-extrabold leading-snug text-[#1B1630]">
-              <a href={nexoraTemplatePagePath(template.id)} className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7A4E8F] hover:underline">
+              <a href={nexoraTemplatePagePath(template.id)} className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7A4E8F] hover:underline">
                 {meta.displayName}
               </a>
             </h3>
-            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[#6B5E7A]">
+            <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[#6B5E7A]">
               <span className="uppercase tracking-[0.12em]">Category:</span>
               <span className="rounded-full px-1.5 py-0.5 font-bold" style={{ backgroundColor: tint, color }}>
                 {meta.categoryName}
@@ -352,25 +392,36 @@ export const NexoraTemplateCard: React.FC<{
 
         <p className="text-xs leading-relaxed text-[#5B5470]">{meta.shortDescription}</p>
 
-        <p className="rounded-lg bg-[#FBF8F2] px-2.5 py-2 text-[11px] leading-relaxed text-[#463B58]">
+        <p className="rounded-xl bg-[#FBF8F2] px-2.5 py-2 text-xs leading-relaxed text-[#463B58]">
           <span className="font-bold uppercase tracking-[0.1em] text-[#7A4E8F]">Best for:</span> {meta.bestFor}
         </p>
 
         {!compact && (
           <div>
             <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#6B5E7A]">Main services</p>
-            <ul className="flex flex-wrap gap-1.5">
-              {meta.services.map((service) => (
-                <li key={service} className="rounded-md border border-[#EDE6D8] bg-white px-1.5 py-1 text-[10px] font-semibold text-[#4A4058]">
+            {/* One row of tags plus an overflow count. The grid stretches every
+                card to the tallest in its row, so a variable second tag line
+                used to leave orphaned tags and uneven gaps. Two tags fit even
+                the longest salon service names; the rest stay available to
+                assistive tech and in the full preview. */}
+            <ul className="flex flex-nowrap gap-1.5 overflow-hidden">
+              {meta.services.slice(0, 2).map((service) => (
+                <li key={service} title={service} className="min-w-0 truncate rounded-md border border-[#EDE6D8] bg-white px-1.5 py-1 text-[10px] font-semibold text-[#4A4058]">
                   {service}
                 </li>
               ))}
+              {meta.services.length > 2 && (
+                <li className="shrink-0 rounded-md border border-[#EDE6D8] bg-[#FBF8F2] px-1.5 py-1 text-[10px] font-semibold text-[#6B5E7A]">
+                  +{meta.services.length - 2} more
+                </li>
+              )}
             </ul>
+            <p className="sr-only">All main services: {meta.services.join(', ')}.</p>
           </div>
         )}
 
         <div className="mt-auto flex flex-col gap-2 pt-1">
-          <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#6B5E7A]">
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#6B5E7A]">
             <span className="inline-flex min-w-0 items-center gap-1 truncate">
               {template.defaultCity ? <><MapPin size={11} aria-hidden="true" /> {template.defaultCity}</> : 'Sample website preview'}
             </span>
@@ -383,7 +434,7 @@ export const NexoraTemplateCard: React.FC<{
               aria-label={`Open full preview of ${meta.displayName}`}
               className={useHomepageActions
                 ? 'nx-home-btn nx-home-btn--secondary nx-home-btn--compact'
-                : 'inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#D9CFBC] bg-white px-3 text-[11px] font-bold text-[#2A1E4A] transition hover:border-[#7A4E8F] hover:bg-[#FBF8F2]'}
+                : 'inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#D9CFBC] bg-white px-3 text-xs font-bold text-[#2A1E4A] transition hover:border-[#7A4E8F] hover:bg-[#FBF8F2]'}
             >
               <Eye size={13} aria-hidden="true" /> View Full Preview
             </button>
@@ -393,7 +444,7 @@ export const NexoraTemplateCard: React.FC<{
               aria-label={`Customize ${meta.displayName}`}
               className={useHomepageActions
                 ? 'nx-home-btn nx-home-btn--primary nx-home-btn--compact'
-                : 'inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#2A1E4A] px-3 text-[11px] font-bold text-white transition hover:bg-[#3E2A63]'}
+                : 'inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#2A1E4A] px-3 text-xs font-bold text-white transition hover:bg-[#3E2A63]'}
             >
               <Wand2 size={13} aria-hidden="true" /> Customize This Template
             </button>

@@ -2,6 +2,15 @@
 
 **30 Nov production re-check:** Supabase reports 228 applied migrations (newest `20261129120003`), `studioflow-payments` ACTIVE v110, `submit-landing-lead` ACTIVE v51, and payment health `agedCreatedOrders: 15`, `agedRefundRequired: 0`, `agedRefunding: 0` (checked 08:16:59 UTC).
 
+> **Superseding note — 2026-11-30 SEO release:** the branch now adds
+> `20261130120000_nexora_site_settings_seo_sync.sql`, listed as
+> `pending_owner_review` in `docs/integrations/release-pending-migrations.json`.
+> Until it is applied, the protected `migrate` job reports **1 pending**
+> migration and the deploy gate stays closed. The 228 / 0-pending figures below
+> describe the previous release; see
+> `docs/seo/metadata-and-schema-2026-11-30.md` for the apply step and the
+> post-apply ledger update.
+
 Status of every check that cannot run inside an agent sandbox (no Supabase CLI,
 no outbound `*.supabase.co`, no Vercel or Razorpay credentials), plus what was
 already verified read-only against project `zilwgiuiygqqardzutxi`.

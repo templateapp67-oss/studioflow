@@ -1,11 +1,12 @@
 /** Canonical public production origin already used by NEXORA account and customer links. */
 import { nexoraOrganizationSchema } from './nexoraOrganization.js';
+import { nexoraSoftwareApplicationSchema } from './nexoraStructuredData.js';
 
 export const NEXORA_PUBLIC_ORIGIN = 'https://nexorasalon.online';
 export const NEXORA_HOME_OG_IMAGE = `${NEXORA_PUBLIC_ORIGIN}/nexora-homepage-og.jpg`;
 
 const NEXORA_HOME_TITLE = 'NEXORA SalonOS | Salon Website Builder & Management Software';
-const NEXORA_HOME_DESCRIPTION = 'Create a salon website with 16 NEXORA templates and manage appointments, customers, billing, staff, inventory and marketing.';
+const NEXORA_HOME_DESCRIPTION = 'Create a salon website with 16 NEXORA templates, then manage appointments, customers, billing, staff, inventory and WhatsApp reminders in one place.';
 
 export const NEXORA_HOME_SEO = {
   title: NEXORA_HOME_TITLE,
@@ -65,14 +66,10 @@ const NEXORA_HOME_JSONLD = {
   '@context': 'https://schema.org',
   '@graph': [
     nexoraOrganizationSchema(NEXORA_PUBLIC_ORIGIN),
-    {
-      '@type': 'SoftwareApplication',
-      name: 'NEXORA Salon OS',
-      applicationCategory: 'BusinessApplication',
-      operatingSystem: 'Web',
-      url: `${NEXORA_PUBLIC_ORIGIN}/`,
-      description: 'Create and manage a salon website with customisable salon, spa and beauty-business templates.',
-    },
+    nexoraSoftwareApplicationSchema(NEXORA_PUBLIC_ORIGIN, {
+      description:
+        'Salon website builder and management software with appointments, customers, billing, staff, inventory and marketing tools for Indian salons.',
+    }),
     {
       '@type': 'BreadcrumbList',
       '@id': `${NEXORA_PUBLIC_ORIGIN}/#breadcrumb`,
