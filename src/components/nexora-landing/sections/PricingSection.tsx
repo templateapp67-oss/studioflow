@@ -3,7 +3,6 @@ import { SectionHeading } from '../ui';
 import { useDemoDialog } from '../../nexora-pricing/DemoProvider';
 import {
   pricingAuthPath,
-  type BillingInterval,
   type EntitlementState,
   type FeatureItem,
   type PricingPlan,
@@ -38,18 +37,16 @@ export function BillingToggle() {
 
 export function PlanCard({
   plan,
-  interval,
   onSelect,
 }: {
   plan: PricingPlan;
-  interval: BillingInterval;
   onSelect?: (plan: PricingPlan) => void;
 }) {
   const { openDemo } = useDemoDialog();
   const { catalogue, entitlements } = useLandingModel();
   const inclusions = confirmedFeatures(plan.id, catalogue, entitlements);
   const isContactPlan = plan.id === 'premium';
-  const signupPath = pricingAuthPath({ planId: plan.id, billingInterval: interval });
+  const signupPath = pricingAuthPath({ planId: plan.id, billingInterval: 'annual' });
 
   return (
     <article className={`sl-plan${plan.popular ? ' is-recommended' : ''}`}>
@@ -146,7 +143,7 @@ export function PricingSection({
         <BillingToggle />
         <div className="sl-plan-grid">
           {plans.map((plan) => (
-            <PlanCard key={plan.id} plan={plan} interval="annual" onSelect={onSelect} />
+            <PlanCard key={plan.id} plan={plan} onSelect={onSelect} />
           ))}
         </div>
         <p className="sl-plan-note" id="sl-billing-note">
