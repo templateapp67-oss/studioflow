@@ -19,6 +19,8 @@ assert.deepEqual(
 );
 assert.equal(pricing.PRICING_PLANS.find(plan => plan.popular)?.id, 'standard');
 assert.ok(pricing.PRICING_PLANS.every(plan => plan.annualMonthlyEquivalent === Math.round(plan.annualTotal / 12)));
+assert.equal(pricing.isBillingInterval('annual'), true, 'annual cadence is the only accepted subscription interval');
+assert.equal(pricing.isBillingInterval('monthly'), false, 'stale monthly query/session values are rejected');
 assert.deepEqual(
   pricing.FEATURE_CATEGORIES.map(category => category.id),
   ['presence', 'customers', 'billing', 'staff', 'automation', 'inventory', 'analytics', 'business'],
