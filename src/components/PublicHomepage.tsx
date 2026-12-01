@@ -37,6 +37,7 @@ export function templateSignupPath(templateId?: BusinessTypeId) {
  * that exists on this page.
  */
 const navigation = [
+  { label: 'Categories', href: '#salon-categories' },
   { label: '16 Templates', href: '#nexora-template-library' },
   { label: 'How It Works', href: '#how-it-works' },
   { label: 'FAQ', href: '#home-faq' },
