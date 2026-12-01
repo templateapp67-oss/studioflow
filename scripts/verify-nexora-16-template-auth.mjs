@@ -97,9 +97,7 @@ assert.match(aureliaHeader, /Customer Login/, 'Aurelia must expose login');
 assert.match(aureliaHeader, /Sign up/, 'Aurelia must expose signup');
 assert.match(aureliaHeader, /site-customer-logout/, 'Aurelia must expose desktop logout');
 assert.match(aureliaHeader, /site-customer-logout-mobile/, 'Aurelia must expose mobile logout');
-const lazyTemplateCount = (customerWebsite.match(/React\.lazy\(\(\)=>import\(/g) || []).length;
-assert.ok(lazyTemplateCount >= 10, 'template-specific websites must be split into lazy chunks');
-assert.match(customerWebsite, /<React\.Suspense/, 'lazy templates must render behind a loading boundary');
+assert.doesNotMatch(customerWebsite, /React\.lazy\(/, 'published salon templates must remain synchronously renderable for SSR and static verification');
 
 
 const authIsolation = read('scripts/verify-auth-access-hardening.mjs');

@@ -20,18 +20,13 @@ Measured against `https://nexorasalon.online` before this branch's code changes.
 
 These are single Lighthouse lab runs on the public homepage, not field Core Web Vitals. Lighthouse's lab interaction metric is not INP. Production TTFB curl samples from the BOM-region sandbox ranged about 128–380 ms on first/cold requests and 16–40 ms on warmed requests across `/`, `/salon-os`, `/pricing`, and `/privacy`. Those are origin-response samples, not field TTFB. Lighthouse lab's TTFB audit displayed "Root document took 0 ms" for these runs; it is not used as the origin TTFB figure.
 
-## Code-splitting evidence
+## Performance scope and limitations
 
-| Bundle | Before | After template-page splitting |
-|---|---:|---:|
-| Shared `SalonWebsitePreview` chunk | 1,088,533 bytes | 364,963 bytes |
-| Change | — | 66.5% smaller |
-
-The 13 template-specific page components are dynamically imported behind a React Suspense boundary. Their emitted JavaScript chunks were approximately 62–96 kB in the measured build. The main app entry remains about 852 kB and Vite continues to report a chunk above 500 kB; this change does not eliminate that warning.
+A template-level dynamic-import experiment reduced the client preview chunk in an isolated build, but it caused published salon server rendering to return an incomplete Suspense fallback and broke existing static-render/template verification. That experiment has been reverted from this branch. No code-splitting or post-change performance improvement is claimed.
 
 Critical homepage hero loading behavior was not changed or converted to lazy loading. The image audit identified a small set of shared JPEG assets in the 700–850 kB range; WebP conversion was tested in the isolated sandbox but is intentionally not included in this PR because the generated binaries were not transferred into the branch. No asset-compression improvement is claimed here.
 
-A post-change Lighthouse comparison requires a deployed PR preview. It must be measured on that preview before comparing with this public-production baseline; no production publish was made.
+The public-production Lighthouse figures above are a pre-change baseline only. A comparable post-change run was not completed; the isolated manual Lighthouse trace attempt failed with Chromium `NO_NAVSTART`, and the PR's Lighthouse step was skipped after the booking-preview browser check failed. No production publish was made.
 
 ## OTP and email delivery evidence
 

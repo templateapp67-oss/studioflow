@@ -270,8 +270,10 @@ export function KeshKraftWebsite(props: SalonWebsitePreviewProps) {
               {label}
             </a>
           ))}
+          <button type="button" aria-label="Manage your customer account" onClick={account}>
+            {props.customerSignedIn ? props.customerName || "My profile & settings" : "My account"}
+          </button>
           {props.customerSignedIn ? <>
-            <button type="button" aria-label="Manage your customer account" onClick={account}>{props.customerName || "My profile & settings"}</button>
             <button type="button" onClick={()=>setHistory(true)}>My Bookings</button>
             {props.onCustomerSignOut&&<button type="button" data-testid="site-customer-logout" onClick={()=>void props.onCustomerSignOut?.()}><LogOut size={14}/> Log out</button>}
           </> : <>

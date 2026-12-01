@@ -1,11 +1,11 @@
 import {TemplateBookingPreview} from '../lib/templateBookingPreview';
 import {isBookingServiceActive} from '../lib/bookingSelection';
 import { OwnerDraftBookingPreview } from '../lib/ownerBookingPreview';
-const KeshKraftWebsite=React.lazy(()=>import('./keshkraft/KeshKraftWebsite').then(module=>({default:module.KeshKraftWebsite})));
-const AureliaBeautyWebsite=React.lazy(()=>import('./aurelia/AureliaBeautyWebsite').then(module=>({default:module.AureliaBeautyWebsite})));
+import {KeshKraftWebsite} from './keshkraft/KeshKraftWebsite';
+import {AureliaBeautyWebsite} from './aurelia/AureliaBeautyWebsite';
 import { clinicPriceIsVerified, clinicPublicServices, normalizeServices } from '../lib/dermacureContent';
 import type { ConsultationDetails } from "./dermacure/consultation";
-const VogueNoirWebsite=React.lazy(()=>import('./VogueNoirWebsite').then(module=>({default:module.VogueNoirWebsite})));
+import { VogueNoirWebsite } from './VogueNoirWebsite';
 import {SpecialistCard} from './SpecialistCard';
 import {WebsiteLanguageProvider,useWebsiteLanguage} from './WebsiteLanguage';
 import {SpecialistWeek,type DirectBookingSlot} from './SpecialistWeek';
@@ -74,18 +74,18 @@ import {ACCENT_PALETTES,DEFAULT_CATEGORY_ACCENTS,AccentPaletteKey,getContrastTex
 import {websiteSections} from '../lib/websiteContent';
 import {WebsiteSections} from './WebsiteSections';
 import {BookingModal} from './BookingModal';
-const HairSpaWebsite=React.lazy(()=>import('./HairSpaWebsite').then(module=>({default:module.HairSpaWebsite})));
-const DermacureWebsite=React.lazy(()=>import('./DermacureWebsite').then(module=>({default:module.DermacureWebsite})));
-const BodhiTreeWebsite=React.lazy(()=>import('./BodhiTreeWebsite').then(module=>({default:module.BodhiTreeWebsite})));
-const PrismChromaWebsite=React.lazy(()=>import('./PrismChromaWebsite').then(module=>({default:module.PrismChromaWebsite})));
-const ShringaarRoyalWebsite=React.lazy(()=>import('./ShringaarRoyalWebsite').then(module=>({default:module.ShringaarRoyalWebsite})));
+import {HairSpaWebsite} from './HairSpaWebsite';
+import {DermacureWebsite} from './DermacureWebsite';
+import {BodhiTreeWebsite} from './BodhiTreeWebsite';
+import {PrismChromaWebsite} from './PrismChromaWebsite';
+import {ShringaarRoyalWebsite} from './ShringaarRoyalWebsite';
 import {FloatingPromoBanner} from './FloatingPromoBanner';
 import { useSeoMetadata } from '../lib/useSeoMetadata';
-const IronInkWebsite=React.lazy(()=>import('./IronInkWebsite').then(module=>({default:module.IronInkWebsite})));
-const ArchFlutterWebsite=React.lazy(()=>import('./ArchFlutterWebsite').then(module=>({default:module.ArchFlutterWebsite})));
-const VedaSanjeevaniWebsite=React.lazy(()=>import('./veda-sanjeevani/VedaSanjeevaniWebsite').then(module=>({default:module.VedaSanjeevaniWebsite})));
-const LuxuryEditorialWebsite=React.lazy(()=>import('./LuxuryEditorialWebsite').then(module=>({default:module.LuxuryEditorialWebsite})));
-const AuraUnisexWebsite=React.lazy(()=>import('./AuraUnisexWebsite').then(module=>({default:module.AuraUnisexWebsite})));
+import {IronInkWebsite} from './IronInkWebsite';
+import {ArchFlutterWebsite} from './ArchFlutterWebsite';
+import {VedaSanjeevaniWebsite} from './veda-sanjeevani/VedaSanjeevaniWebsite';
+import {LuxuryEditorialWebsite} from './LuxuryEditorialWebsite';
+import {AuraUnisexWebsite} from './AuraUnisexWebsite';
 
 const money=(value:number)=>'₹'+Number(value||0).toLocaleString('en-IN');
 
@@ -878,5 +878,5 @@ export function CustomerSalonWebsite(props:SalonWebsitePreviewProps){
  const stylists=useMemo(()=>Array.isArray(props.stylists)?props.stylists:[],[props.stylists]);
  // The profile can be briefly unavailable while the account or site is still loading.
  if(!props.profile||typeof props.profile!=='object')return <main role="status" aria-live="polite" className="min-h-screen flex items-center justify-center"><p>Loading website… The salon profile is unavailable right now; this page retries automatically.</p></main>;
- return <WebsiteLanguageProvider key={props.profile.subdomain||props.profile.businessType} defaultLanguage={props.profile.defaultWebsiteLanguage}><React.Suspense fallback={<main role="status" aria-live="polite" className="min-h-[45vh] flex items-center justify-center p-6 text-sm text-slate-600">Loading salon template…</main>}><div className="contents" data-salon-whatsapp-site>{props.profile.businessType==='aurelia_beauty_parlour'?<AureliaBeautyWebsite {...props} services={services} stylists={stylists}/>:props.profile.businessType==='mens_hair_studio'?<KeshKraftWebsite {...props} services={services} stylists={stylists}/>:<CustomerSalonWebsiteContent {...props} services={services} stylists={stylists}/>}<SalonWhatsAppFloatingButton profile={props.profile}/></div></React.Suspense></WebsiteLanguageProvider>;
+ return <WebsiteLanguageProvider key={props.profile.subdomain||props.profile.businessType} defaultLanguage={props.profile.defaultWebsiteLanguage}><div className="contents" data-salon-whatsapp-site>{props.profile.businessType==='aurelia_beauty_parlour'?<AureliaBeautyWebsite {...props} services={services} stylists={stylists}/>:props.profile.businessType==='mens_hair_studio'?<KeshKraftWebsite {...props} services={services} stylists={stylists}/>:<CustomerSalonWebsiteContent {...props} services={services} stylists={stylists}/>}<SalonWhatsAppFloatingButton profile={props.profile}/></div></WebsiteLanguageProvider>;
 }
