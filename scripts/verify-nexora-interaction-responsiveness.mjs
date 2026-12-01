@@ -372,6 +372,24 @@ async function installInteractionObserver(target) {
   });
 }
 
+// Let requested fonts settle before closing a document. Chromium cancels
+// in-flight requests when a page navigates or its preview iframe is removed.
+async function waitForDocumentFonts(body) {
+  await body.evaluate(async (element) => {
+    let timeout;
+    try {
+      await Promise.race([
+        element.ownerDocument.fonts.ready,
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('Document fonts did not settle within 10 seconds')), 10000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timeout);
+    }
+  });
+}
+
 try {
   const response = await page.goto(origin.toString(), { waitUntil: 'domcontentloaded' });
   assert.equal(response?.status(), 200, 'NEXORA homepage loads with HTTP 200');
@@ -539,8 +557,10 @@ try {
     'all requested preview-frame images must decode before navigation: '
     + brokenPreviewImages.map((image) => image.src).join(', '));
 
+  await waitForDocumentFonts(frame.locator('body'));
   await previewDialog.getByRole('button', { name: /close template preview/i }).click();
   await previewDialog.waitFor({ state: 'hidden' });
+  await waitForDocumentFonts(page.locator('body'));
   const homepageEventEntries = await page.evaluate(() => window.__nexoraInteractionEntries || []);
 
   // Exercise both owner and customer registration forms without submitting.
@@ -567,6 +587,7 @@ try {
   }));
   assert.ok(ownerFormValues.fields >= 4, 'owner signup name, salon, email and password fields accept input');
   assert.ok(ownerFormValues.submitButtons >= 1, 'owner signup exposes a submit control but is not submitted');
+  await waitForDocumentFonts(page.locator('body'));
   const ownerEventEntries = await page.evaluate(() => window.__nexoraInteractionEntries || []);
 
   const customerSignupUrl = new URL('/login?customer=1&auth=signup', origin).toString();
@@ -591,6 +612,7 @@ try {
   assert.equal(customerFormValues.whatsapp, '9876543210', 'customer WhatsApp input responds');
   assert.equal(customerFormValues.email, 'customer-audit@example.invalid', 'customer email input responds');
   assert.ok(customerFormValues.submitButtons >= 1, 'customer signup exposes a submit control but is not submitted');
+  await waitForDocumentFonts(page.locator('body'));
   const customerEventEntries = await page.evaluate(() => window.__nexoraInteractionEntries || []);
 
   const eventEntries = [

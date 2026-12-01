@@ -38,7 +38,38 @@ assert.equal(overflowReport.overflow.viewportWidth, 390);
 assert.equal(overflowReport.overflow.elementCount, 2);
 assert.equal(overflowReport.overflow.top[0].tag, 'table');
 assert.equal(overflowReport.overflow.top[0].right, 581);
-assert.ok(!JSON.stringify(overflowReport).includes('/pricing/'), 'overflow summary does not leak the route path');
+// The failing route is a public path and is what makes the check summary
+// actionable; the report must still carry no exception text, URLs or page copy.
+assert.equal(overflowReport.route, '/pricing/', 'the failing route is named for the check summary');
+assert.ok(!JSON.stringify(overflowReport).includes(secret), 'overflow summary carries no exception data');
+assert.ok(!/https?:/.test(JSON.stringify(overflowReport)), 'overflow summary carries no URLs');
+
+// The 375px phone pass (document width, header width, tap targets, poster box)
+// reports the same bounded route + widths without any page text.
+const phoneWidth = responsiveDiagnostic({
+  code: 'ERR_ASSERTION',
+  message: '/pricing/ 375px document has no horizontal overflow (document 402px vs viewport 375px)',
+  stack: 'at verify-nexora-responsive-browser.mjs:352:7',
+}, '/pricing/');
+assert.equal(phoneWidth.route, '/pricing/');
+assert.equal(phoneWidth.documentWidth, 402);
+assert.equal(phoneWidth.viewportWidth, 375);
+const phoneHeader = responsiveDiagnostic({
+  code: 'ERR_ASSERTION',
+  message: '/partner-rewards/ 375px header has no horizontal overflow (inner 359px vs 343px)',
+  stack: 'at verify-nexora-responsive-browser.mjs:352:7',
+}, '/partner-rewards/');
+assert.equal(phoneHeader.route, '/partner-rewards/');
+assert.equal(phoneHeader.headerScrollWidth, 359);
+assert.equal(phoneHeader.headerWidth, 343);
+const phoneTargets = responsiveDiagnostic({
+  code: 'ERR_ASSERTION',
+  message: "/ 375px design-system actions keep a 44px target ([{\"element\":\"a.nx-home-btn\",\"width\":120,\"height\":38}])",
+  stack: 'at verify-nexora-responsive-browser.mjs:352:7',
+}, '/');
+assert.equal(phoneTargets.route, '/', 'a non-width assertion still names its route');
+assert.equal(phoneTargets.documentWidth, undefined, 'a non-width assertion invents no widths');
+assert.ok(!JSON.stringify(phoneTargets).includes('nx-home-btn'), 'target detail stays out of the published summary');
 
 // A malformed/absent overflow payload must not break the diagnostic.
 const noOverflow = responsiveDiagnostic({ code: 'ERR_ASSERTION', message: 'plain assertion', stack: 'at verify-nexora-responsive-browser.mjs:10:1' }, '/');
