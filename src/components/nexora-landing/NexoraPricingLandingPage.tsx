@@ -11,7 +11,6 @@ import {
   pricingAuthPath,
   readPendingPricingSelection,
   savePendingPricingSelection,
-  type BillingInterval,
   type PricingPlan,
 } from '../../lib/nexoraPricing';
 import {
@@ -109,16 +108,12 @@ const pricingOverrides = {
 };
 
 function PricingLandingDocument({
-  interval,
   selected,
-  setInterval,
   setSelected,
   selectPlan,
   selectionMessage,
 }: {
-  interval: BillingInterval;
   selected: PricingPlan | null;
-  setInterval: (interval: BillingInterval) => void;
   setSelected: (plan: PricingPlan | null) => void;
   selectPlan: (plan: PricingPlan) => void;
   selectionMessage: string;
@@ -214,7 +209,6 @@ function PricingLandingDocument({
  * for signed-in visitors.
  */
 export function NexoraPricingLandingPage() {
-  const [interval, setInterval] = useState<BillingInterval>('annual');
   const [selected, setSelected] = useState<PricingPlan | null>(null);
   const [isSelecting, setIsSelecting] = useState(false);
   const [selectionMessage, setSelectionMessage] = useState('');
@@ -227,8 +221,6 @@ export function NexoraPricingLandingPage() {
     const planId = params.get('resume_plan');
     const resolvedPlanId = isPricingPlanId(planId) ? planId : stored?.planId;
     if (!resolvedPlanId) return;
-    const resolvedInterval: BillingInterval = 'annual';
-    setInterval(resolvedInterval);
     setSelected(PRICING_PLANS.find((plan) => plan.id === resolvedPlanId) || null);
     clearPendingPricingSelection();
     if (params.has('resume_plan')) {
@@ -286,8 +278,6 @@ export function NexoraPricingLandingPage() {
     <LandingContentProvider overrides={overrides}>
       <DemoProvider>
         <PricingLandingDocument
-          interval={interval}
-          setInterval={setInterval}
           selected={selected}
           setSelected={setSelected}
           selectPlan={(plan) => {
