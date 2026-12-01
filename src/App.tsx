@@ -205,6 +205,8 @@ function Application() {
  const [googleProfileGate,setGoogleProfileGate]=useState<{intent:GoogleOAuthIntent;values:GoogleSignupValues}|null>(null);
  const [googleGateBusy,setGoogleGateBusy]=useState(false);
  const [googleGateError,setGoogleGateError]=useState('');
+ const googleProfileCompletionEvents=useRef<Set<string>>(new Set());
+ const googleGateSubmitLock=useRef(false);
  useEffect(()=>{
   if(!authReady)return;
   const intent=readOAuthIntent();
@@ -309,11 +311,15 @@ function Application() {
     }
    }
    if(intent.mode === 'signup') {
-    trackNexoraFunnel('form_completion', {
-     form_type: 'account_signup',
-     auth_method: 'google',
-     outcome: 'google_profile_saved',
-    });
+    const completionKey = `${session.user.id}:${session.user.created_at}`;
+    if(!googleProfileCompletionEvents.current.has(completionKey)) {
+     googleProfileCompletionEvents.current.add(completionKey);
+     trackNexoraFunnel('form_completion', {
+      form_type: 'account_signup',
+      auth_method: 'google',
+      outcome: 'google_profile_saved',
+     });
+    }
    }
    clearGoogleOAuthIntent();
    if(active){setGoogleOAuthStatus('idle');setGoogleOAuthMessage('');}
@@ -399,6 +405,8 @@ function Application() {
    busy={googleGateBusy}
    error={googleGateError}
    onSubmit={async values=>{
+    if(googleGateSubmitLock.current)return;
+    googleGateSubmitLock.current=true;
     setGoogleGateBusy(true);setGoogleGateError('');
     try{
      await applyGoogleSignupProfile(gate.intent,values,session?.user?.id||'');
@@ -410,7 +418,7 @@ function Application() {
      trackNexoraFunnel('form_error', { form_type: 'account_signup', auth_method: 'google', error_code: 'profile_completion_failed' });
      setGoogleGateError(messageOf(caught,'Your details could not be saved. Please retry.'));
     }
-    finally{setGoogleGateBusy(false);}
+    finally{googleGateSubmitLock.current=false;setGoogleGateBusy(false);}
    }}
    onSignOut={async()=>{
     clearGoogleOAuthIntent();
