@@ -181,9 +181,9 @@ assert.match(widgetSource, /callback: \(token: string\) => callback\.current\(to
 assert.match(widgetSource, /challenges\.cloudflare\.com\/turnstile/, 'the widget loads the Cloudflare Turnstile script');
 const vercelConfig = JSON.parse(readFileSync('vercel.json', 'utf8'));
 const csp = vercelConfig.headers.find((entry) => entry.source === '/:path(.+)')?.headers?.find((entry) => entry.key === 'Content-Security-Policy')?.value ?? '';
-assert.match(csp, /script-src[^;]*https:\\/\\/challenges\\.cloudflare\\.com/, 'CSP permits the Turnstile challenge script');
-assert.match(csp, /frame-src[^;]*https:\\/\\/challenges\\.cloudflare\\.com/, 'CSP permits the Turnstile challenge frame');
-assert.match(csp, /connect-src[^;]*https:\\/\\/challenges\\.cloudflare\\.com/, 'CSP permits Turnstile challenge requests');
+assert.ok(csp.split(';').some((directive) => directive.trim().startsWith('script-src ') && directive.includes('https://challenges.cloudflare.com')), 'CSP permits the Turnstile challenge script');
+assert.ok(csp.split(';').some((directive) => directive.trim().startsWith('frame-src ') && directive.includes('https://challenges.cloudflare.com')), 'CSP permits the Turnstile challenge frame');
+assert.ok(csp.split(';').some((directive) => directive.trim().startsWith('connect-src ') && directive.includes('https://challenges.cloudflare.com')), 'CSP permits Turnstile challenge requests');
 
 // 4b. The dialog mounts the widget and refuses to submit an unsolved form.
 assert.match(demoSource, /<TurnstileWidget onToken=/, 'the demo dialog mounts the Turnstile widget');
