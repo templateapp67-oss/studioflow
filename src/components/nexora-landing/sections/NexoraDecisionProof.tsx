@@ -68,8 +68,8 @@ export function PricingDecisionProof() {
           <p>NEXORA product facts, followed by the actual billing and plan-selection conditions.</p>
         </div>
         <div className="nx-decision-proof__metrics">
-          <article><strong>16</strong><span>salon website templates</span></article>
-          <article><strong>15</strong><span>salon and beauty categories</span></article>
+          <article><strong>16</strong><span>website templates in the product/demo catalogue</span></article>
+          <article><strong>15</strong><span>categories represented in the demo catalogue</span></article>
           <article><strong>79+</strong><span>demo service options (~81 examples)</span></article>
         </div>
         <ul className="nx-decision-proof__pricing-notes">
@@ -78,7 +78,7 @@ export function PricingDecisionProof() {
           <li>Razorpay is currently for salon customer booking deposits only, not NEXORA subscriptions. Cancellation, renewal, expiry, refund, trial and setup-fee terms remain to be confirmed in writing.</li>
           <li>Optional add-on, WhatsApp provider and third-party costs must be confirmed before purchase.</li>
         </ul>
-        <p className="nx-decision-proof__note">Product catalogue facts only. No customer-count, rating, revenue or booking-growth claim is implied.</p>
+        <p className="nx-decision-proof__note">Product/demo catalogue scope only. These figures do not represent live merchants, active salons, customers, actual bookings or guaranteed results.</p>
       </div>
     </section>
   );
