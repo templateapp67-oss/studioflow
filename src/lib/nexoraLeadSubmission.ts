@@ -25,7 +25,7 @@ export class LeadSubmissionError extends Error {
 export const shouldFallbackLead = (error: unknown) => !(error instanceof LeadSubmissionError && error.status >= 400 && error.status < 500);
 
 /** Hard limit for one submission attempt. */
-export const LEAD_SUBMISSION_TIMEOUT_MS = 30_000;
+export const LEAD_SUBMISSION_TIMEOUT_MS = 45_000;
 
 export interface LeadSubmissionSuccess {
   ok: true;
