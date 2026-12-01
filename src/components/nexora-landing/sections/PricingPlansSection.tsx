@@ -14,7 +14,7 @@ export function PricingPlansSection({ onSelect }: {
     <section className="sl-section sl-compact-pricing" id="pricing" aria-label="Annual pricing plans">
       <span id="plans" className="sl-anchor-target" aria-hidden="true" />
       <div className="sl-container">
-        <p className="sl-compact-pricing__intro">Annual subscriptions are billed once for the full year. The monthly figure is an equivalent only; all annual prices include GST.</p>
+        <p className="sl-compact-pricing__intro">Annual subscriptions are billed once for the full year. The monthly figure is a comparison equivalent, not an instalment; all annual prices include GST.</p>
         <div className="sl-compact-pricing__grid">
           {plans.map((plan) => {
             const Icon = icons[plan.id];
@@ -35,7 +35,7 @@ export function PricingPlansSection({ onSelect }: {
             );
           })}
         </div>
-        <p className="sl-compact-pricing__terms">No monthly subscription checkout is available on this page. Cancellation, renewal and refund terms for a paid subscription are not published here; obtain written terms before any separate payment. Selecting a plan does not charge or activate it.</p>
+        <p className="sl-compact-pricing__terms">No monthly subscription checkout is available. Selecting a plan does not charge or activate it. Razorpay currently handles salon customer booking deposits only, not NEXORA subscription payments. Cancellation, renewal, expiry, refund, trial availability and setup-fee terms remain unconfirmed; obtain complete written terms before any separate payment.</p>
       </div>
     </section>
   );
