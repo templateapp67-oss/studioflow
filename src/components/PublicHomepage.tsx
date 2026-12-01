@@ -187,7 +187,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               </h1>
               <p className="mt-4 max-w-xl nx-t-lead nx-body-ink">
                 Start from one of 16 salon website templates, add your services, staff and prices, and publish without
-                writing code. The same account manages appointments, customers, staff, billing and WhatsApp updates.
+                writing code. The same account manages appointments, customers, staff and billing, with WhatsApp contact or messaging workflows available when the salon's own contact or provider integration is configured.
               </p>
               <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                 {/* The library action keeps its accessible link preview: the

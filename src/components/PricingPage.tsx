@@ -15,6 +15,7 @@ import { PricingFooter } from './nexora-pricing/sections/PricingFooter';
 import { SelectionDialog } from './nexora-pricing/sections/SelectionDialog';
 import { clearPendingPricingSelection, PRICING_FAQS, PRICING_PLANS, pricingAuthPath, readPendingPricingSelection, savePendingPricingSelection, isPricingPlanId, type PricingPlan } from '../lib/nexoraPricing';
 import { NEXORA_PUBLIC_ORIGIN } from '../lib/publicSeo';
+import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 import './pricingPage.css';
 
 
@@ -54,6 +55,12 @@ export function PricingPage() {
   const selectPlan=async(plan:PricingPlan)=>{
     setSelectionMessage('');setIsSelecting(true);
     const selection={planId:plan.id,billingInterval:'annual' as const,savedAt:Date.now()};
+    trackNexoraFunnel('plan_selection', {
+      plan_id: plan.id,
+      plan_name: plan.name,
+      billing_period: 'annual',
+      next_step: 'account_setup_or_plan_summary',
+    });
     try{
       const {data,error}=await supabase.auth.getSession();
       if(error)throw error;

@@ -60,6 +60,8 @@ import {
 } from '../lib/roopMahalReference';
 import {ServicePhoto} from './ServicePhoto';
 import { salonWhatsAppUrl } from '../lib/customerWhatsApp';
+import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
+import './storefrontMobile.css';
 import {ServiceMerchTags, ServiceTerms} from './ServiceMerchandising';
 import {BARBER_REFERENCE_IMAGES} from '../lib/barberReference';
 import {SALON_IMAGES} from '../assets/images';
@@ -96,9 +98,9 @@ function SalonWhatsAppFloatingButton({profile}:{profile:SalonWebsitePreviewProps
   'Hello '+salonName+', I would like to book an appointment. Please share your available slots.',
  );
  if(!href)return null;
- return <a data-salon-whatsapp-booking href={href} target="_blank" rel="noopener noreferrer" aria-label={'Book an appointment with '+salonName+' on WhatsApp'} className="fixed bottom-5 right-5 z-[96] inline-flex min-h-14 items-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-sm font-bold text-white shadow-xl transition hover:scale-105 hover:bg-[#1fbd5b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700">
+ return <a data-salon-whatsapp-booking href={href} target="_blank" rel="noopener noreferrer" aria-label={'Send an appointment enquiry to '+salonName+' on WhatsApp'} onClick={()=>trackNexoraFunnel('cta_click',{cta_id:'salon_whatsapp_enquiry',placement:'floating_storefront',destination:'whatsapp_click_to_chat'})} className="sf-whatsapp-floating fixed bottom-5 right-5 z-[96] inline-flex min-h-14 items-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-sm font-bold text-white shadow-xl transition hover:scale-105 hover:bg-[#1fbd5b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700">
   <MessageCircle size={20} aria-hidden="true"/>
-  <span>WhatsApp Booking</span>
+  <span>Enquire on WhatsApp</span>
  </a>;
 }
 function storefrontCanonicalUrl(profile:SalonProfile):string|undefined{
@@ -644,7 +646,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
    {(
    <>
     <div data-layout="hero" id="salon-home">
-     {visible.hero&&(barber?<BarberReferenceHero profile={profile} services={services} team={team} showMetrics={visible.metrics} onBook={book} whatsapp={wa}/>:roopMahal?<RoopMahalHero profile={profile} onBook={roopBookingFlowAvailable?book:undefined} bookingAvailable={roopBookingFlowAvailable} hasServicesTarget={roopHasServicesDestination}/>:pinkyNails?<PinkyNailsHero profile={profile} onBook={pinkyBookingFlowAvailable?book:undefined} bookingAvailable={pinkyBookingFlowAvailable} hasServicesTarget={pinkyAvailableTargets.has('services-section')}/>:<section className="sf-hero"><img className="sf-hero-image" src={profile.coverImageUrl||template.coverImageUrl} alt="Salon studio interior" onError={event=>{if(event.currentTarget.dataset.fallback!=='1'){event.currentTarget.dataset.fallback='1';event.currentTarget.src=SALON_IMAGES.hero;}}}/><div className="sf-hero-overlay"/><div className="sf-container sf-hero-content"><div className="sf-badges"><span><ShieldCheck size={14}/>Verified checkout</span>{profile.city&&<span><MapPin size={14}/>{profile.city}</span>}<span className="sf-mood"><i/>Rich warm mood</span></div><p className="sf-eyebrow">{template.shortName}</p><h1>{profile.businessName||'Your next look starts here.'}</h1><p className="sf-hero-intro">{profile.tagline||'Thoughtful care. Expert technique. A little time for you.'}</p><div className="sf-hero-actions"><button className="sf-button" onClick={()=>book()}><CalendarCheck size={18}/>{t('Book Appointment')}<ArrowUpRight size={18}/></button>{wa?<a className="sf-button sf-button-whatsapp" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={18}/>WhatsApp Inquiry</a>:profile.phone&&<a className="sf-button sf-button-outline" href={`tel:${profile.phone}`}>Call the studio</a>}</div><p className="sf-hero-note">Book online · Confirmed appointment and receipt</p>{visible.metrics&&<div className="sf-hero-facts"><span><Clock size={16}/>{profile.workingHoursMonFri||'View studio hours below'}</span>{services.length>0&&<span>{services.length} services · From {money(Math.min(...services.map(s=>s.price)))}</span>}</div>}</div></section>)}
+     {visible.hero&&(barber?<BarberReferenceHero profile={profile} services={services} team={team} showMetrics={visible.metrics} onBook={book} whatsapp={wa}/>:roopMahal?<RoopMahalHero profile={profile} onBook={roopBookingFlowAvailable?book:undefined} bookingAvailable={roopBookingFlowAvailable} hasServicesTarget={roopHasServicesDestination}/>:pinkyNails?<PinkyNailsHero profile={profile} onBook={pinkyBookingFlowAvailable?book:undefined} bookingAvailable={pinkyBookingFlowAvailable} hasServicesTarget={pinkyAvailableTargets.has('services-section')}/>:<section className="sf-hero"><img className="sf-hero-image" src={profile.coverImageUrl||template.coverImageUrl} alt="Salon studio interior" onError={event=>{if(event.currentTarget.dataset.fallback!=='1'){event.currentTarget.dataset.fallback='1';event.currentTarget.src=SALON_IMAGES.hero;}}}/><div className="sf-hero-overlay"/><div className="sf-container sf-hero-content"><div className="sf-badges"><span><CalendarCheck size={14}/>Appointment requests</span>{profile.city&&<span><MapPin size={14}/>{profile.city}</span>}<span className="sf-mood"><i/>Rich warm mood</span></div><p className="sf-eyebrow">{template.shortName}</p><h1>{profile.businessName||'Your next look starts here.'}</h1><p className="sf-hero-intro">{profile.tagline||'Thoughtful care. Expert technique. A little time for you.'}</p><div className="sf-hero-actions"><button className="sf-button" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'storefront_hero',destination:'booking_modal'});book();}}><CalendarCheck size={18}/>{t('Request Appointment')}<ArrowUpRight size={18}/></button>{wa?<a className="sf-button sf-button-whatsapp" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={18}/>WhatsApp Inquiry</a>:profile.phone&&<a className="sf-button sf-button-outline" href={`tel:${profile.phone}`}>Call the studio</a>}</div><p className="sf-hero-note">Request online · Booking status and any receipt are shown after processing</p>{visible.metrics&&<div className="sf-hero-facts"><span><Clock size={16}/>{profile.workingHoursMonFri||'View studio hours below'}</span>{services.length>0&&<span>{services.length} services · From {money(Math.min(...services.map(s=>s.price)))}</span>}</div>}</div></section>)}
     </div>
     {dock.length>0&&<nav data-layout="dock" aria-label="Salon quick actions" className="sf-dock"><div className="sf-container sf-dock-scroll">{dock.map(([,label,id])=><a key={id} href={`#${id}`}>{t(label)}<ArrowUpRight size={13}/></a>)}</div></nav>}
     <AppAnnouncementStrip/>
@@ -722,7 +724,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
                {validDuration&&<span><Clock size={13}/>{s.durationMinutes} min</span>}
               </div>
              )}
-             {roopBookingFlowAvailable&&<button className="sf-button sf-button-small" onClick={()=>book(s)}>{t('Book Now')}</button>}
+             {roopBookingFlowAvailable&&<button className="sf-button sf-button-small" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'service_card',service_id:s.id,destination:'booking_modal'});book(s);}}>{t('Request Appointment')}</button>}
             </div>
            )}
           </article>
@@ -773,7 +775,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
                {validDuration&&<span>{item.durationMinutes} min</span>}
               </div>
              )}
-             {roopBookingFlowAvailable&&<button className="sf-button sf-button-small" onClick={()=>book(item)}>{t('Book Now')}</button>}
+             {roopBookingFlowAvailable&&<button className="sf-button sf-button-small" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'bridal_service_card',service_id:item.id,destination:'booking_modal'});book(item);}}>{t('Request Appointment')}</button>}
             </div>
            )}
           </article>

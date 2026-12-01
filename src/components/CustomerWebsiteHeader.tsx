@@ -144,7 +144,7 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
        {signedIn&&onSignOut&&<button type="button" data-testid="site-customer-logout" className="text-xs text-rose-700 font-semibold px-2 py-1 inline-flex items-center gap-1" onClick={()=>void onSignOut()}><LogOut size={13}/>Log out</button>}
       </nav>
       {canBook&&(
-       <button type="button" className="sf-kp-btn-primary hidden sm:inline-flex" onClick={()=>onBook?.()}>
+       <button type="button" className="sf-kp-btn-primary hidden sm:inline-flex" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'desktop_header',destination:'booking_modal'});onBook?.();}}>
         <CalendarCheck className="w-3.5 h-3.5 text-[#C5A46D]"/>
         <span>Book Your Ritual</span>
        </button>
@@ -172,7 +172,7 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
          <a {...appInstallLinkProps} href="/?app=1&install=1" onClick={close} className="text-xs text-[#565D53] hover:text-[#183D32] py-2 mt-2 font-mono">Install Nexora Customer App</a>
         </nav>
         <div className="p-5 border-t border-[#DEE4D8] bg-[#F1F5EC] flex flex-col gap-3">
-         {canBook&&<button type="button" className="sf-kp-btn-primary w-full justify-center" onClick={()=>{close();onBook?.();}}><CalendarCheck className="w-4 h-4 text-[#C5A46D]"/><span>Book Your Ritual</span></button>}
+         {canBook&&<button type="button" className="sf-kp-btn-primary w-full justify-center" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'mobile_menu',destination:'booking_modal'});close();onBook?.();}}><CalendarCheck className="w-4 h-4 text-[#C5A46D]"/><span>Book Your Ritual</span></button>}
          <div className="pt-2 flex flex-col gap-2">
           {signedIn?<><button className="sf-button sf-customer-account w-full" onClick={()=>{close();onAccount('signin');}}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>My profile &amp; settings</span></button>{onSignOut&&<button type="button" data-testid="site-customer-logout-mobile" className="sf-button w-full text-rose-700" onClick={()=>{close();void onSignOut();}}><LogOut size={16}/>Log out</button>}</>:<div className="flex gap-2"><button className="flex-1 py-2 text-xs rounded-full border border-[#183D32] text-[#183D32] font-semibold hover:bg-[#E4EBDD] cursor-pointer" onClick={()=>{close();onAccount('signin');}}>{t('Customer Login')}</button><button className="flex-1 py-2 text-xs rounded-full bg-[#183D32] text-white font-semibold hover:bg-[#102B24] cursor-pointer" onClick={()=>{close();onAccount('signup');}}>{t('Sign up')}</button></div>}
          </div>
