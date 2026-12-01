@@ -169,6 +169,24 @@ await page.route('**/rest/v1/rpc/studioflow_available_slots', async (route) => {
   return route.continue();
 });
 const failedRequests = [];
+const pendingVersionReads = new Set();
+function isVersionRead(request) {
+  const url = new URL(request.url());
+  return request.method() === 'GET' && url.origin === origin.origin && url.pathname === '/app-version.json';
+}
+// Do not tear down a document while its release-check GET is still in flight.
+// All request failures (including release checks) remain blocking assertions.
+page.on('request', request => { if (isVersionRead(request)) pendingVersionReads.add(request); });
+page.on('requestfinished', request => pendingVersionReads.delete(request));
+page.on('requestfailed', request => pendingVersionReads.delete(request));
+async function drainVersionReads() {
+  const deadline = Date.now() + 12000;
+  while (pendingVersionReads.size && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(pendingVersionReads.size, 0, 'release version requests finish before document teardown');
+}
+
 const writeRequests = [];
 const readOnlyPostRequests = [];
 const pageErrors = [];
@@ -558,6 +576,7 @@ try {
     + brokenPreviewImages.map((image) => image.src).join(', '));
 
   await waitForDocumentFonts(frame.locator('body'));
+  await drainVersionReads();
   await previewDialog.getByRole('button', { name: /close template preview/i }).click();
   await previewDialog.waitFor({ state: 'hidden' });
   await waitForDocumentFonts(page.locator('body'));
@@ -567,6 +586,7 @@ try {
   // Synthetic values remain in the browser only; no authentication or database
   // mutation is initiated by this audit.
   const ownerSignupUrl = new URL('/login?auth=signup', origin).toString();
+  await drainVersionReads();
   const ownerSignupResponse = await page.goto(ownerSignupUrl, { waitUntil: 'domcontentloaded' });
   assert.equal(ownerSignupResponse?.status(), 200, 'owner signup form route loads with HTTP 200');
   await page.locator('form').first().waitFor({ state: 'visible' });
@@ -591,6 +611,7 @@ try {
   const ownerEventEntries = await page.evaluate(() => window.__nexoraInteractionEntries || []);
 
   const customerSignupUrl = new URL('/login?customer=1&auth=signup', origin).toString();
+  await drainVersionReads();
   const customerSignupResponse = await page.goto(customerSignupUrl, { waitUntil: 'domcontentloaded' });
   assert.equal(customerSignupResponse?.status(), 200, 'customer signup form route loads with HTTP 200');
   await page.locator('form').first().waitFor({ state: 'visible' });
@@ -615,6 +636,7 @@ try {
   await waitForDocumentFonts(page.locator('body'));
   const customerEventEntries = await page.evaluate(() => window.__nexoraInteractionEntries || []);
 
+  await drainVersionReads();
   const eventEntries = [
     ...homepageEventEntries,
     ...ownerEventEntries,
