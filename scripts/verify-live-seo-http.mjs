@@ -365,7 +365,23 @@ async function runVerification() {
 
     // 7. Dynamic /sitemap.xml hygiene.
     const sitemap = await get('/sitemap.xml');
-    const locs = parseSitemapLocations(sitemap.body);
+    let locs;
+    try {
+      locs = parseSitemapLocations(sitemap.body);
+    } catch (error) {
+      // Record what the deployment actually served before failing: a 503 or an
+      // HTML error page is the difference between a broken handler and a
+      // misrouted request, and the step log is not always available.
+      report.sitemapXml = {
+        status: sitemap.status,
+        xRobotsTag: sitemap.robots,
+        contentType: sitemap.contentType,
+        bodyPrefix: sitemap.body.slice(0, 160).replace(/\s+/g, ' ').trim(),
+      };
+      throw new Error(
+        `${error.message} (status ${sitemap.status}, content-type ${sitemap.contentType || 'none'}, body starts: ${report.sitemapXml.bodyPrefix})`,
+      );
+    }
     const parsedLocs = locs.map((loc) => {
       try { return new URL(loc); }
       catch { throw new Error('/sitemap.xml contains an invalid URL'); }

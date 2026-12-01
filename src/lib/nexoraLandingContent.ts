@@ -2,6 +2,7 @@ import { FEATURE_CATEGORIES, PRICING_PLANS, type FeatureItem } from './nexoraPri
 import { NEXORA_TEMPLATE_META } from './nexoraTemplateCatalogue';
 import { nexoraBreadcrumbListSchema, nexoraBreadcrumbsForPath } from './nexoraBreadcrumbs';
 import { nexoraOrganizationSchema } from './nexoraOrganization';
+import { nexoraFaqPageSchema, nexoraSoftwareApplicationSchema } from './nexoraStructuredData';
 
 /**
  * Business content for the NEXORA SALONOS landing page.
@@ -525,9 +526,9 @@ export const NEXORA_LANDING_DISCLOSURES = [
 
 /** Route-owned public metadata. Shared by the client renderer and the prerenderer. */
 export const NEXORA_LANDING_SEO = {
-  title: 'NEXORA SalonOS | Salon Management Software',
+  title: 'Salon Management Software & POS for Salons | NEXORA',
   description:
-    'Manage salon appointments, customers, staff, billing, inventory and marketing with NEXORA SalonOS for salons, spas and beauty businesses in India.',
+    'Manage salon appointments, customers, staff, POS billing, inventory and WhatsApp updates with NEXORA SalonOS, built for salons and spas in India.',
   canonicalPath: '/salon-os',
   ogImagePath: '/nexora-homepage-og.jpg',
   themeColor: '#FF2323',
@@ -560,29 +561,12 @@ export function nexoraSalonLandingSchema(
     '@context': 'https://schema.org',
     '@graph': [
       nexoraOrganizationSchema(origin),
-      {
-        '@type': 'SoftwareApplication',
-        name: 'NEXORA SALONOS',
-        applicationCategory: 'BusinessApplication',
-        operatingSystem: 'Web',
+      nexoraSoftwareApplicationSchema(origin, {
         url: `${origin}${canonicalPath}`,
         description,
-        offers: {
-          '@type': 'AggregateOffer',
-          priceCurrency: 'INR',
-          lowPrice: String(Math.min(...totals)),
-          highPrice: String(Math.max(...totals)),
-          offerCount: totals.length,
-        },
-      },
-      {
-        '@type': 'FAQPage',
-        mainEntity: faqs.map((entry) => ({
-          '@type': 'Question',
-          name: entry.question,
-          acceptedAnswer: { '@type': 'Answer', text: entry.answer },
-        })),
-      },
+        plans: totals.map((annualTotal) => ({ annualTotal })),
+      }),
+      nexoraFaqPageSchema(origin, canonicalPath, faqs),
       ...(breadcrumbs ? [nexoraBreadcrumbListSchema(origin, canonicalPath, breadcrumbs)] : []),
     ],
   };

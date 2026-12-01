@@ -92,21 +92,58 @@
   background: #f6f1e6;
 }
 
+/* Homepage header actions join the public five-style button system: the same
+   12px radius, 14px/700 labels, dark primary and rose-outline secondary used
+   by .nx-home-btn on the page body. */
 .nexora-site-header--homepage .nexora-site-header__primary,
-.nexora-site-header--homepage .nexora-site-header__secondary,
+.nexora-site-header--homepage .nexora-site-header__secondary {
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.nexora-site-header--homepage .nexora-site-header__primary {
+  background: #302033;
+}
+
+.nexora-site-header--homepage .nexora-site-header__primary:hover {
+  background: #48304a;
+}
+
+.nexora-site-header--homepage .nexora-site-header__secondary {
+  border-color: #a96a7e;
+  background: #ffffff;
+  color: #39263a;
+}
+
+.nexora-site-header--homepage .nexora-site-header__secondary:hover {
+  border-color: #8c4d67;
+  background: #fff9f8;
+}
+
 .nexora-site-header--homepage .nexora-site-header__toggle {
-  border-radius: var(--nx-radius-card);
+  border-radius: 12px;
+}
+
+/* Open disclosures join the same 12px action radius as the buttons. */
+.nexora-site-header--homepage .nexora-site-header__overflow-list {
+  border-radius: 12px;
+}
+
+.nexora-site-header--homepage .nexora-site-header__menu {
+  border-radius: 0 0 12px 12px;
 }
 
 .nexora-site-header--homepage .nexora-site-header__secondary--whatsapp {
   padding-inline: var(--nx-space-3);
-  border-color: #A96A7E;
+  border-color: #a96a7e;
   font-size: 12px;
   font-weight: var(--nx-weight-bold);
 }
 
 .nexora-site-header--homepage .nexora-site-header__secondary--whatsapp:hover {
-  background: #f4f8f3;
+  border-color: #8c4d67;
+  background: #fff9f8;
 }
 
 .nexora-site-header--homepage.is-menu-open .nexora-site-header__secondary--whatsapp {
