@@ -66,7 +66,7 @@ function requestId(): string {
 
 function fail(res: JsonResponder, code: number, message: string, id: string) {
   safeLogger.warn(`[nexora-demo-lead] id=${id} rejected status=${code}`);
-  return res.status(code).json({ error: message, requestId: id });
+  return res.status(code).json({ ok: false, error: message, requestId: id });
 }
 
 async function postJson(
