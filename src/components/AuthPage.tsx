@@ -346,12 +346,6 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
           }
           if (issues.fullName || issues.salonName) {
             setCheckedNames({ fullName, salonName, issues });
-            trackNexoraFunnel('form_validation_error', {
-              form_type: 'account_signup',
-              auth_method: 'email',
-              field: 'salon_or_owner_name',
-              error_code: 'account_name_conflict',
-            });
             return;
           }
         }
