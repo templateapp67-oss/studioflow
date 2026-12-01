@@ -42,17 +42,28 @@ The public-production Lighthouse figures above are a pre-change baseline only. A
 
 A complete per-message request-to-inbox latency distribution, and therefore a measured under-10-second end-to-end OTP claim, cannot be derived from the current log joinability. Provider-event timing and Edge Function execution times are component signals, not an inbox delivery SLA.
 
-## Verification
+## Verification status from the first PR run
 
-Focused checks on the branch workspace passed:
+Passed on commit `6107fad`:
+- PostgreSQL booking concurrency
+- Windows production release/deploy contract
+- Supabase Free Plan offline migration/publish validation
+- Gitleaks secret detection
+- Semgrep SAST
+- High/critical dependency audit
+- Vercel Preview build/deploy
+- Preview HTTP/SEO verification
+- Read-only Playwright storefront E2E and template image/responsiveness audit
+- Responsive marketing/owner-route browser audit
 
-- `npm run lint`
-- `npm run lint:edge`
-- `node scripts/verify-resend-auth-email-hook.mjs`
-- `node scripts/verify-nexora-16-template-auth.mjs`
-- `node scripts/verify-nexora-site-header.mjs`
-- `node scripts/verify-owner-navigation.mjs`
-- `npm run build`
-- `git diff --check`
+The first full `npm test` run failed: 189 of 214 verification suites passed; 25 failed. The failures included published-site/static-render checks because the template lazy-import experiment returned incomplete Suspense fallbacks during SSR. Commit `8ce224d` reverts all 13 lazy template imports and the nested Suspense boundary; those suites must pass on the updated commit before merge.
 
-The production build still reports the >500 kB main-entry chunk noted above. Full `npm test` was started but the Vercel sandbox timed out before completion/output could be collected; it is not reported as passing. Pull-request CI remains authoritative for the full suite.
+The first preview browser run also failed at the KeshKraft guest preview's “Manage your customer account” CTA. Commit `8ce224d` restores that preview notice while retaining published Login/Sign Up and authenticated Bookings/Logout controls. The preview browser checks must pass again on the updated commit.
+
+The Lighthouse step was skipped by the workflow after the booking-preview step failed. A separate manual trace attempt ended with Chromium `NO_NAVSTART`; no post-change Lighthouse or Core Web Vitals result is claimed. The production figures above remain a pre-change baseline only.
+
+Supabase automatic PR preview creation remains skipped because the linked project is on the Free Plan. The separate offline Supabase migration/publish validation job passed; no live migration or production database operation was performed.
+
+The earlier isolated checks for linting, edge lint/type checks, focused Auth-hook regression checks, site-header/owner-navigation checks, and the production build were run before the full CI failure surfaced. CI on the corrected commit is authoritative and must complete successfully before merge.
+
+No production deployment, database migration, Auth hook configuration change, Resend webhook change, or merge was performed.
