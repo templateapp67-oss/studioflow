@@ -261,7 +261,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
           token: otpToken,
           type: 'signup',
         });
-        if (error?.code === 'otp_expired') throw new Error('This code is incorrect or expired. Check the latest email or request a new code.');
+        if (error?.code === 'otp_expired') throw new AuthFormValidationError('This code is incorrect or expired. Check the latest email or request a new code.', 'verification_code', 'invalid_verification_code');
         if (error) throw error;
         if (!data.session) throw new Error('Email verification did not create a session. Request a new code and try again.');
         trackNexoraFunnel('form_completion', {
@@ -294,7 +294,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       if(signup&&customer&&(!birthDate||!validCustomerBirthDate(birthDate)))throw new AuthFormValidationError('Enter a valid date of birth from 1900 through today.', 'date_of_birth', 'invalid_birth_date');
       if (signup && normalizedRef) {
         const { data, error } = await supabase.rpc(customer?'studioflow_customer_validate_ref':'studioflow_validate_ref', { p_code: normalizedRef });
-        if (error) throw new Error(error.message); if (!data) throw new Error('Referral code is invalid or inactive. Check it or leave it empty.');
+        if (error) throw new Error(error.message); if (!data) throw new AuthFormValidationError('Referral code is invalid or inactive. Check it or leave it empty.', 'referral_code', 'invalid_referral');
       }
       if (ownerSignup && !await validateOwnerNames()) throw new AuthFormValidationError('Choose an available full name and salon name.', 'salon_or_owner_name', 'account_name_conflict');
       if(signup&&customer)rememberCustomerReferral(ref);
