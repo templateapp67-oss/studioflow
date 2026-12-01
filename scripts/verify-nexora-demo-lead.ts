@@ -288,7 +288,7 @@ try {
   assert.match(result.body.error, /delivery.*could not be confirmed/i, 'The visitor receives an explicit retry message');
   assert.ok(crmCall.url.includes('crm.example.com'), 'The CRM sink is still attempted');
   assert.ok(crmCall.headers.Authorization === 'Bearer crm-token', 'The CRM token stays server-side');
-  const stateCall = upstreamCalls.find((call) => call.url.includes('/rest/v1/landing_leads'));
+  const stateCall = metadataCalls.find((call) => call.url.includes('/rest/v1/landing_leads'));
   assert.ok(stateCall, 'The CRM delivery state is recorded on the stored lead');
   assert.equal(stateCall.payload.crm_delivery_state, 'failed', 'A CRM outage is recorded as failed');
   assert.equal(stateCall.payload.crm_last_error_code, 'crm_500', 'The CRM error code is recorded without secrets');
