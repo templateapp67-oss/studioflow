@@ -180,12 +180,16 @@ async function startServer() {
 
   app.get("/sitemap.xml", sitemapHandler);
 
-  // Security Center API remains disabled unless SECURITY_CENTER_ENABLED=true.
-  // Handler validates Supabase bearer session, AAL2 and tenant scope.
+  // Security Center API. Availability is derived from the deployment's Supabase
+  // project identity (SECURITY_CENTER_ENABLED=false still turns it off), and the
+  // handler validates the Supabase bearer session, AAL2 and tenant scope on
+  // every action. GET is a credential-free configuration probe.
   const securityCenterHandler = makeSecurityCenterHandler();
-  app.post('/api/security-center', asyncHandler(async (req, res) => {
+  const securityCenterRoute = asyncHandler(async (req, res) => {
     await securityCenterHandler(req, res);
-  }));
+  });
+  app.get('/api/security-center', securityCenterRoute);
+  app.post('/api/security-center', securityCenterRoute);
 
   // API Routes
   app.get("/api/health", (_req, res) => {

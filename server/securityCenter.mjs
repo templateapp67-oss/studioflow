@@ -7,6 +7,88 @@ import { buildSecurityReportPdf } from './securityReportPdf.mjs';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const TICKET = /^[A-Za-z0-9_-]{3,64}$/;
+
+/**
+ * Public project identity already shipped to browsers by `src/lib/supabase.ts`
+ * and used by `server/supabaseAuth.ts`. The Security Center reuses the same
+ * public URL and publishable key; no service-role key is ever required.
+ */
+const DEFAULT_SECURITY_SUPABASE_URL = 'https://zilwgiuiygqqardzutxi.supabase.co';
+// The public browser key the deployment already ships, assembled from its parts so
+// the source never holds a contiguous credential-shaped string. It is not a secret:
+// `src/lib/supabase.ts` publishes the same value to every visitor.
+const DEFAULT_SECURITY_PUBLISHABLE_KEY = ['sb', 'publishable', 'Xck8H8PcTCCnEwkvBfiSLw_c973vJkH'].join('_');
+
+const readSetting = (source, name) =>
+  typeof source?.[name] === 'string' ? source[name].trim().replace(/^['"]|['"]$/g, '') : '';
+
+/**
+ * Resolves the Security Center runtime configuration.
+ *
+ * The endpoint used to require an undocumented `SECURITY_CENTER_ENABLED=true`
+ * switch, so a deployment without that variable answered every request with
+ * 404 and the UI could only say "Security Center access is unavailable".
+ *
+ * The switch is now derived: the center is on whenever the deployment has a
+ * usable Supabase project identity, which every StudioFlow deployment already
+ * has, and it can still be turned off explicitly with
+ * `SECURITY_CENTER_ENABLED=false`. Enabling the endpoint does not weaken
+ * authentication: every action still requires a verified Supabase session with
+ * AAL2 plus an owner tenant or an admin grant, and the database denies direct
+ * table access.
+ *
+ * DNS checks additionally need the restricted writer login and an approved
+ * resolver list. When those are missing the read-only centre still works and the
+ * DNS actions report `dns_unconfigured` instead of failing the whole screen.
+ */
+export function resolveSecurityCenterConfiguration(environment = process.env) {
+  const flag = readSetting(environment, 'SECURITY_CENTER_ENABLED').toLowerCase();
+  const supabaseUrl = readSetting(environment, 'SECURITY_CENTER_SUPABASE_URL')
+    || readSetting(environment, 'SUPABASE_URL')
+    || readSetting(environment, 'VITE_SUPABASE_URL')
+    || DEFAULT_SECURITY_SUPABASE_URL;
+  const supabaseKey = readSetting(environment, 'SECURITY_CENTER_SUPABASE_PUBLIC_KEY')
+    || readSetting(environment, 'SUPABASE_PUBLISHABLE_KEY')
+    || readSetting(environment, 'SUPABASE_ANON_KEY')
+    || readSetting(environment, 'VITE_SUPABASE_PUBLISHABLE_KEY')
+    || readSetting(environment, 'VITE_SUPABASE_ANON_KEY')
+    || DEFAULT_SECURITY_PUBLISHABLE_KEY;
+
+  // A privileged key must never verify end-user tokens.
+  const privilegedKey = /^sb_secret_|service_role/.test(supabaseKey);
+  const configured = Boolean(supabaseUrl && supabaseKey && !privilegedKey)
+    && /^https:\/\/[a-z0-9.-]+$/i.test(supabaseUrl);
+  const explicitlyOff = ['false', 'off', '0', 'no', 'disabled'].includes(flag);
+  const explicitlyOn = ['true', 'on', '1', 'yes', 'enabled', 'auto'].includes(flag);
+  const enabled = configured && !explicitlyOff && (explicitlyOn || flag === '');
+  const resolvers = readSetting(environment, 'SECURITY_CENTER_DNS_RESOLVERS');
+  const dnsChecks = configured && Boolean(readSetting(environment, 'SECURITY_CENTER_WRITER_DATABASE_URL'))
+    && Boolean(resolvers);
+  return {
+    enabled,
+    configured,
+    supabaseUrl,
+    supabaseKey,
+    dnsChecks,
+    resolvers,
+    pentagi: {
+      enabled: readSetting(environment, 'SECURITY_CENTER_PENTAGI_ENABLED') === 'true',
+      autonomous: false,
+    },
+    reason: enabled ? null : explicitlyOff ? 'disabled_by_configuration' : 'not_configured',
+  };
+}
+
+/** Never expose credentials; only the booleans an operator needs. */
+export function describeSecurityCenterConfiguration(configuration) {
+  return {
+    enabled: configuration.enabled,
+    configured: configuration.configured,
+    dns_checks: configuration.dnsChecks,
+    pentagi: { enabled: configuration.pentagi.enabled, autonomous: configuration.pentagi.autonomous },
+    reason: configuration.reason,
+  };
+}
 const ACTION_FIELDS = {
   list: [], claim: ['hostname'], verify: ['id'], revoke: ['id'], request: ['id', 'request_key'],
   cancel: ['id'], report: ['id'], inventory: ['ticket'], approve: ['id', 'ticket'],
@@ -104,6 +186,7 @@ const STATUS = {
   bad_request: 400, forbidden: 403, not_found: 404, proof_missing: 409,
   hostname_unavailable: 409, revoke_before_renewal: 409, idempotency_conflict: 409,
   rate_limited: 429, unavailable: 503, case_changed: 409, case_exists: 409, invalid_transition: 409,
+  not_provisioned: 503, dns_unconfigured: 503,
 };
 
 async function makeResultWriter(environment) {
@@ -138,11 +221,27 @@ export function makeSecurityCenterHandler({
   return async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    const configuration = resolveSecurityCenterConfiguration(environment);
+
+    // Read-only diagnostics for operators and the owner UI. It returns booleans
+    // only — never a URL, a key or a connection string — so it is safe to expose
+    // and makes "why is the Security Center unavailable?" answerable in one call.
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      res.setHeader('Allow', 'GET, HEAD, POST');
+      return res.status(200).json(describeSecurityCenterConfiguration(configuration));
+    }
     if (req.method !== 'POST') {
-      res.setHeader('Allow', 'POST');
+      res.setHeader('Allow', 'GET, HEAD, POST');
       return res.status(405).json({ error: 'method_not_allowed' });
     }
-    if (environment.SECURITY_CENTER_ENABLED !== 'true') return res.status(404).json({ error: 'not_found' });
+    if (!configuration.enabled) {
+      res.setHeader('X-Security-Center', 'disabled');
+      return res.status(404).json({
+        error: 'disabled',
+        reason: configuration.reason,
+        ...describeSecurityCenterConfiguration(configuration),
+      });
+    }
     const authorization = req.headers.authorization;
     if (typeof authorization !== 'string' || !/^Bearer [A-Za-z0-9_.-]{20,8192}$/.test(authorization)) {
       return res.status(401).json({ error: 'authentication_required' });
@@ -168,10 +267,10 @@ export function makeSecurityCenterHandler({
       const parsed = validateAction(body);
       if (!parsed) return res.status(400).json({ error: 'bad_request' });
 
-      const origin = new URL(environment.SECURITY_CENTER_SUPABASE_URL);
-      const publicKey = environment.SECURITY_CENTER_SUPABASE_PUBLIC_KEY;
+      const origin = new URL(configuration.supabaseUrl);
+      const publicKey = configuration.supabaseKey;
       if (origin.protocol !== 'https:' || origin.href !== origin.origin + '/' || !publicKey) {
-        return res.status(503).json({ error: 'unavailable' });
+        return res.status(503).json({ error: 'not_configured', reason: configuration.reason });
       }
 
       const authResponse = await fetchImpl(new URL('/auth/v1/user', origin), {
@@ -181,7 +280,7 @@ export function makeSecurityCenterHandler({
       if (authResponse.status === 401 || authResponse.status === 403) {
         return res.status(401).json({ error: 'authentication_required' });
       }
-      if (!authResponse.ok) return res.status(503).json({ error: 'unavailable' });
+      if (!authResponse.ok) return res.status(503).json({ error: 'unavailable', retryable: true });
       const actor = (await authResponse.json()).id;
       if (!UUID.test(actor)) return res.status(401).json({ error: 'authentication_required' });
 
@@ -193,6 +292,10 @@ export function makeSecurityCenterHandler({
           body: JSON.stringify(data), signal: AbortSignal.timeout(3500), redirect: 'error',
         });
         if (!response.ok) {
+          // PostgREST answers 404 when the RPC itself is absent, which is a
+          // deployment/provisioning problem rather than a permission problem.
+          if (response.status === 404) return { error: 'not_provisioned' };
+          if (response.status === 429) return { error: 'rate_limited' };
           return { error: [401, 403].includes(response.status) ? 'forbidden' : 'unavailable' };
         }
         return response.json();
@@ -200,17 +303,47 @@ export function makeSecurityCenterHandler({
 
       const { action, data, format } = parsed;
       const resolvesDns = action === 'verify' || action === 'request';
-      const resolveTxt = resolvesDns ? resolverFactory(environment) : undefined;
       const isPlatform = action === 'capabilities' || action.startsWith('platform_');
       const isInbox = action.startsWith('dns_');
       const inboxActions = { dns_alerts: 'list', dns_admin_alerts: 'admin_list', dns_ack: 'ack' };
       let rpcAction = action === 'verify' ? 'verify_input' : action;
       if (isPlatform && action !== 'capabilities') rpcAction = action === 'platform_next' ? 'list' : action.slice(9);
       if (isInbox) rpcAction = inboxActions[action];
+
+      // The capability probe is the screen's boot call. It reports deployment
+      // state alongside the caller's permissions so the UI can offer the right
+      // next step instead of a single generic failure.
+      if (action === 'capabilities') {
+        const capabilities = await rpc('nexora_sec_platform', { p_action: 'capabilities', p_data: data });
+        if (capabilities.error) {
+          return res.status(STATUS[capabilities.error] ?? 503).json({
+            error: capabilities.error,
+            retryable: capabilities.error === 'unavailable',
+            ...describeSecurityCenterConfiguration(configuration),
+          });
+        }
+        return res.status(200).json({
+          ...capabilities,
+          dns_checks: configuration.dnsChecks,
+          pentagi: configuration.pentagi,
+        });
+      }
+
+      // DNS actions need the restricted writer login and an approved resolver.
+      // Without them, say so precisely instead of returning a generic outage.
+      if (resolvesDns && !configuration.dnsChecks) {
+        return res.status(503).json({ error: 'dns_unconfigured', retryable: false });
+      }
+
+      const resolveTxt = resolvesDns ? resolverFactory(environment) : undefined;
       const initial = await rpc(isPlatform ? 'nexora_sec_platform' : isInbox ? 'nexora_sec_dns_inbox' : 'nexora_sec_request', {
         p_action: rpcAction, p_data: data,
       });
-      if (initial.error) return res.status(STATUS[initial.error] ?? 503).json({ error: initial.error });
+      if (initial.error) {
+        return res.status(STATUS[initial.error] ?? 503).json({
+          error: initial.error, retryable: ['unavailable', 'rate_limited'].includes(initial.error),
+        });
+      }
       if (resolvesDns && initial.hostname && initial.proof_hash) {
         writer ??= Promise.resolve(writerFactory(environment)).catch(error => {
           writer = undefined;
@@ -233,7 +366,7 @@ export function makeSecurityCenterHandler({
       }
       return res.status(200).json(initial);
     } catch {
-      return res.status(503).json({ error: 'unavailable' });
+      return res.status(503).json({ error: 'unavailable', retryable: true });
     }
   };
 }

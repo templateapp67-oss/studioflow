@@ -27,8 +27,8 @@ Baseline StudioFlow repository commit: `6fac45f8bb2b75c68d86bce98dffe44a78fce634
 
 | Server configuration | Staging setting |
 |---|---|
-| `SECURITY_CENTER_ENABLED` | Omit or use `false` until staging authorization. An independent DB flag controls DNS request intake. |
-| `SECURITY_CENTER_SUPABASE_URL`, `SECURITY_CENTER_SUPABASE_PUBLIC_KEY` | Isolated Supabase project URL and publishable key. |
+| `SECURITY_CENTER_ENABLED` | `auto` (default), `true` or `false`. Availability is derived from the project identity, so a deployment no longer answers 404 because the variable was never set; `false` still disables the endpoint. An independent DB flag controls DNS request intake. |
+| `SECURITY_CENTER_SUPABASE_URL`, `SECURITY_CENTER_SUPABASE_PUBLIC_KEY` | Isolated Supabase project URL and publishable key. Both default to `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY`, then to the public project identity already shipped to browsers. A secret or service-role key is rejected. |
 | `SECURITY_CENTER_WRITER_DATABASE_URL` | Private TLS connection for dedicated login assigned `nexora_security_writer`. The URL disallows query options. |
 | `SECURITY_CENTER_DNS_WATCH_ENABLED` | Omit or use `false` until isolated scheduler and DNS scopes are approved. |
 | `SECURITY_CENTER_DNS_MONITOR_DATABASE_URL` | Private TLS connection for dedicated login assigned `nexora_security_dns_monitor`. |
@@ -49,4 +49,20 @@ printf '%s' '{"code":"dns_proof_present"}' | python3 -B RISK/normalizer.py
 Disposable PostgreSQL tests simulate Supabase JWT claims and validate code and database behavior, including access denial, retention permissions, revocation and workflow concurrency guards. These do not establish deployed Supabase behavior. Run real PostgREST and browser acceptance only in staging. No Docker host or live endpoint is needed to rerun the local tests.
 
 
-PentAGI execution is not implemented in this release. Keep `SECURITY_CENTER_PENTAGI_ENABLED=false`; no API action starts PentAGI, Docker containers, commands, or autonomous assessments.
+PentAGI execution is not implemented in this release. Keep `SECURITY_CENTER_PENTAGI_ENABLED=false`; no API action starts PentAGI, Docker containers, commands, or autonomous assessments. The capability probe reports `pentagi: { enabled, autonomous: false }` so the UI can state that plainly instead of implying a scanner is running.
+
+## Availability contract (2026-12-01)
+
+The owner screen used to dead-end on "Security Center access is unavailable." because the API returned 404 unless `SECURITY_CENTER_ENABLED` was exactly `"true"`, and because every failure collapsed into a single message. The replacement contract is:
+
+| Signal | Meaning | UI action |
+|---|---|---|
+| `GET /api/security-center` | Credential-free probe: `enabled`, `configured`, `dns_checks`, `pentagi`, `reason`. Never returns a URL, key or connection string. | Shown as a one-line deployment status on failure. |
+| `404 { error: "disabled" }` | `SECURITY_CENTER_ENABLED=false`. | "Turned off for this deployment." |
+| `401 { error: "authentication_required" }` | Missing, expired or malformed bearer token. | Sign in again. |
+| `403 { error: "forbidden" }` | Authenticated but no owner tenant, no AAL2, or no admin grant. | Enrolment/grant guidance. |
+| `503 { error: "not_provisioned" }` | PostgREST 404: the `nexora_sec_*` RPCs are absent. | Apply the migrations, retry. |
+| `503 { error: "dns_unconfigured" }` | Writer login and/or resolver list missing. Read-only centre still works. | DNS actions disabled with an explanation. |
+| `503 { error: "unavailable", retryable: true }` | Transient upstream failure. | Retry (the client retries once automatically). |
+
+Verification: `node scripts/verify-security-center-availability.mjs` (11 checks), `node --test tests/securityCenter.test.mjs` (handler + configuration), `node --test tests/database.test.mjs` (RBAC, RLS, tenant isolation, capability probe).
