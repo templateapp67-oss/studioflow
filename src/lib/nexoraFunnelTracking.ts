@@ -33,7 +33,7 @@ export function trackNexoraFunnel(
   eventName: NexoraFunnelEventName,
   details: NexoraFunnelEventDetails = {},
 ): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || typeof window.location?.pathname !== 'string') return;
 
   const payload: Record<string, unknown> = {
     ...details,

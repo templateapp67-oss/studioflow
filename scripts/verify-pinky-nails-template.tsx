@@ -525,7 +525,7 @@ const labels = ['Home', 'Services', 'About', 'Nail Gallery', 'Our Team', 'Contac
 const positions = labels.map((label) => header.indexOf(`>${label}<`));
 positions.forEach((position, i) => assert.ok(position !== -1, `Header navigation is missing ${labels[i]}`));
 for (let i = 1; i < positions.length; i++) assert.ok(positions[i] > positions[i - 1], 'Header navigation order changed');
-assert.ok(header.includes('Book Appointment'));
+assert.ok(header.includes('Request Appointment'));
 await act(async () => tree.unmount());
 
 // ============================================================================

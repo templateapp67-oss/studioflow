@@ -189,7 +189,7 @@ assert.match(homeHtml, /<nav class="nx-breadcrumbs" aria-label="Breadcrumb">[\s\
 assert.ok(homeHtml.includes('Build your salon website and manage appointments, customers, billing and more.'), 'homepage renders the approved website-builder and salon-management headline');
 assert.ok(authenticatedHomeHtml.includes('Owner Workspace'), 'signed-in owners receive a workspace action');
 assert.ok(authenticatedHomeHtml.includes('Open Workspace'), 'signed-in owners can open the full workspace');
-assert.ok(!authenticatedHomeHtml.includes('Get Started'), 'signed-in owners do not see the signup CTA');
+assert.ok(!authenticatedHomeHtml.includes('Create My Salon Website'), 'signed-in owners do not see the signup CTA');
 
 /* ------------------------------------------------------------------ *
  * The single-screen contract after the Floto/SAGE remediation.
@@ -207,8 +207,8 @@ assert.ok(
   'the signed-out hero leads with Explore 16 Templates',
 );
 assert.ok(
-  /class="nx-home-btn nx-home-btn--secondary"[^>]*>\s*Get Started/.test(homeHtml),
-  'Get Started stays the supporting hero action',
+  /class="nx-home-btn nx-home-btn--secondary"[^>]*>\s*Create My Salon Website/.test(homeHtml),
+  'Create My Salon Website is the supporting hero action',
 );
 assert.ok(
   /class="nx-home-btn nx-home-btn--primary"[^>]*>\s*Open Workspace/.test(authenticatedHomeHtml),
@@ -363,7 +363,7 @@ for (const meta of NEXORA_TEMPLATE_META) {
   assert.ok(homeHtml.includes(esc(meta.categoryName)), `${meta.templateId} keeps its existing category`);
   assert.ok(homeHtml.includes(esc(nexoraPreviewImage(CATEGORY_TEMPLATES[meta.templateId]))), `${meta.templateId} has reliable preview artwork`);
 }
-for (const text of ['Categories', '16 Templates', 'How It Works', 'FAQ', 'Pricing', 'Sign In', 'Get Started', 'Explore 16 Templates', 'Choose a template', 'Add your salon details', 'Publish and manage']) {
+for (const text of ['Categories', '16 Templates', 'How It Works', 'FAQ', 'Pricing', 'Sign In', 'Create My Salon Website', 'Explore 16 Templates', 'Choose a template', 'Add your salon details', 'Publish and manage']) {
   assert.ok(homeHtml.includes(text), `homepage includes ${text}`);
 }
 for (const feature of ['16 salon website templates', 'No-code customisation', 'Services and INR pricing', 'Staff profiles', 'Online appointment booking', 'Customers and recall', 'Billing and inventory', 'WhatsApp updates']) {

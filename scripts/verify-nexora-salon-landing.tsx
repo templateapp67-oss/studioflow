@@ -97,12 +97,12 @@ assert.equal(PRICING_PLANS.find(plan => plan.popular)?.id, 'standard', 'Standard
 assert.ok(priceText.includes('Recommended'), 'The recommended plan is labelled');
 assert.ok(priceText.includes('GST inclusive'), 'GST inclusion is explained');
 assert.ok(!priceText.includes('Not configured'), 'No unconfigured billing placeholder is published');
-assert.ok(PRICING_PLANS.every(plan => Number.isFinite(plan.monthlyPrice) && plan.monthlyPrice > 0), 'Every plan has an approved monthly price');
+assert.ok(PRICING_PLANS.every(plan => plan.monthlyPrice === null), 'No plan offers monthly billing');
 assert.ok(!priceText.includes('Free trial'), 'No free-trial promise is published');
 assert.ok(!priceText.includes('money back') && !priceText.includes('refund guarantee'), 'No refund promise is published');
 assert.ok(
-  disclosureText.includes('refund guarantee') || disclosureText.includes('money-back'),
-  'The page explicitly discloses that no refund or money-back term is offered',
+  disclosureText.includes('refund terms for a paid subscription are not published here'),
+  'The page explicitly discloses that refund terms are unpublished',
 );
 assert.ok(!/\d+% off/i.test(priceText), 'No invented discount percentage is published');
 
@@ -140,17 +140,17 @@ for (const category of NEXORA_LANDING_FEATURE_CATEGORIES) {
 }
 
 // --- FAQ -------------------------------------------------------------------
-assert.equal(NEXORA_LANDING_FAQS.length, 15, 'The landing FAQ answers the fifteen documented questions');
-assert.equal((html.match(/aria-expanded="[^"]*" aria-controls="sl-faq-panel-/g) || []).length, 15, 'Every FAQ trigger exposes its state');
-assert.equal((html.match(/role="region" aria-labelledby="sl-faq-button-/g) || []).length, 15, 'Every FAQ answer panel is a labelled region');
-assert.ok((html.match(/aria-controls="sl-faq-panel-/g) || []).length === 15, 'Every FAQ trigger controls its panel');
+assert.equal(NEXORA_LANDING_FAQS.length, 17, 'The landing FAQ includes the annual billing and payment disclosures');
+assert.equal((html.match(/aria-expanded="[^"]*" aria-controls="sl-faq-panel-/g) || []).length, NEXORA_LANDING_FAQS.length, 'Every FAQ trigger exposes its state');
+assert.equal((html.match(/role="region" aria-labelledby="sl-faq-button-/g) || []).length, NEXORA_LANDING_FAQS.length, 'Every FAQ answer panel is a labelled region');
+assert.ok((html.match(/aria-controls="sl-faq-panel-/g) || []).length === NEXORA_LANDING_FAQS.length, 'Every FAQ trigger controls its panel');
 
 // --- Honest social proof ---------------------------------------------------
 assert.equal(NEXORA_LANDING_TESTIMONIALS.length, 0, 'No testimonial is published without approval');
 assert.ok(priceText.includes('Approved customer quotes are published here as they are collected.'), 'The empty testimonial state is disclosed');
 assert.ok(!html.includes('★') && !html.includes('aria-label="5 out of 5'), 'No fake rating is rendered');
 assert.ok(!/\b\d+\+?\s*(happy|customers|clients|salons|reviews)\b/i.test(strip(html)), 'No invented customer or review counts are published');
-assert.ok(!/guarantee/i.test(priceText), 'No guarantee claim is published');
+assert.ok(!/guarantee/i.test(priceText.replace('These are not customer counts, reviews or performance guarantees.', '')), 'No guarantee claim is published');
 
 // --- Product experience section is removed ---------------------------------
 assert.ok(!html.includes('product-preview'), 'The retired product preview anchor is not rendered');
