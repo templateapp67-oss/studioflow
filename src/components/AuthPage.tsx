@@ -12,6 +12,7 @@ import { Eye, EyeOff, MailCheck } from 'lucide-react';
 import { supabase, captureReferral } from '../lib/supabase';
 import { ownerPasswordExamples, ownerPasswordMinimum, ownerSignupPasswordError } from '../lib/ownerSignupPassword';
 import { checkOwnerSignupNames, normalizeOwnerSignupName, ownerSignupNameConflict, type OwnerSignupNameIssues } from '../lib/ownerSignupNames';
+import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 
 const RESEND_DELAY_SECONDS = 60;
 
@@ -87,6 +88,32 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const [resendSeconds, setResendSeconds] = useState(0);
   const otpInput = useRef<HTMLInputElement>(null);
   const otpPending = Boolean(verificationEmail);
+  const signupStartTracked = useRef(false);
+  const verificationStartTracked = useRef(false);
+
+  useEffect(() => {
+    if (otpPending) {
+      if (!verificationStartTracked.current) {
+        trackNexoraFunnel('form_start', { form_type: 'account_signup_verification' });
+        verificationStartTracked.current = true;
+      }
+      return;
+    }
+    verificationStartTracked.current = false;
+    if (!signup || recovery) {
+      signupStartTracked.current = false;
+      return;
+    }
+    if (!signupStartTracked.current) {
+      trackNexoraFunnel('form_start', {
+        form_type: 'account_signup',
+        plan_id: isPricingPlanId(pricingPlanId) ? pricingPlanId : undefined,
+        billing_interval: 'annual',
+      });
+      signupStartTracked.current = true;
+    }
+  }, [signup, otpPending, recovery, pricingPlanId]);
+
   const ownerSignup = signup && !customer && !recovery && !otpPending;
   const passwordLength = [...password].length;
   const ownerPasswordError = ownerSignup ? ownerSignupPasswordError(password, { email, name, salon }) : '';
@@ -206,6 +233,11 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
+    trackNexoraFunnel('form_submission', {
+      form_type: otpPending ? 'account_signup_verification' : signup ? 'account_signup' : mode === 'forgot' ? 'password_reset' : 'sign_in',
+      auth_method: 'email',
+      plan_id: isPricingPlanId(pricingPlanId) ? pricingPlanId : undefined,
+    });
     setBusy(true); setMessage(''); setVerificationError(false); setResendError(false);
     try {
       if (otpPending) {
@@ -218,6 +250,12 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         if (error?.code === 'otp_expired') throw new Error('This code is incorrect or expired. Check the latest email or request a new code.');
         if (error) throw error;
         if (!data.session) throw new Error('Email verification did not create a session. Request a new code and try again.');
+        trackNexoraFunnel('form_completion', {
+          form_type: 'account_signup',
+          auth_method: 'email',
+          plan_id: isPricingPlanId(pricingPlanId) ? pricingPlanId : undefined,
+          outcome: 'email_verified',
+        });
         closeVerification();
         if (invitationMode) { clearCustomerReferral(); location.assign('/?app=1&tab=rewards'); return; }
         if (pricingReturnPath) { location.assign(pricingReturnPath); return; }
@@ -267,6 +305,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         setVisible(false);
         setMode('signin');
         setMessage('This email address is already registered. Sign in below to continue.');
+        trackNexoraFunnel('form_error', { form_type: 'account_signup', auth_method: 'email', error_code: 'email_already_registered' });
         return;
       }
       if (signup && authEmailDeliveryFailure(result.error)) {
@@ -275,6 +314,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         // path instead of sending the customer back to a blank registration.
         openVerification(normalizedEmail);
         startResendCountdown();
+        trackNexoraFunnel('form_error', { form_type: 'account_signup', auth_method: 'email', error_code: 'verification_email_delivery_unconfirmed' });
         setMessage('Your registration may be saved, but we could not confirm that the verification email was sent. Check Inbox, Spam and Promotions. After the timer, request a new code. If no pending registration is found, return and submit the form again.');
         return;
       }
@@ -296,6 +336,14 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
           }
         }
         throw result.error;
+      }
+      if (signup && result.data.session) {
+        trackNexoraFunnel('form_completion', {
+          form_type: 'account_signup',
+          auth_method: 'email',
+          plan_id: isPricingPlanId(pricingPlanId) ? pricingPlanId : undefined,
+          outcome: 'session_created',
+        });
       }
       const replaceLocation = (target: string) => {
         if (typeof location.replace === 'function') location.replace(target);
@@ -327,12 +375,24 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       }
     } catch (error) {
       if (otpPending) setVerificationError(true);
+      trackNexoraFunnel('form_error', {
+        form_type: otpPending ? 'account_signup_verification' : signup ? 'account_signup' : mode === 'forgot' ? 'password_reset' : 'sign_in',
+        auth_method: 'email',
+        error_code: otpPending ? 'verification_failed' : signup ? 'signup_rejected' : 'auth_request_failed',
+      });
       setMessage(authErrorMessage(error, 'Could not complete this request. Please try again.'));
     }
     finally { setBusy(false); }
   };
   const signInWithGoogle = async () => {
     if (busy) return;
+    if (signup) {
+      trackNexoraFunnel('form_submission', {
+        form_type: 'account_signup',
+        auth_method: 'google',
+        plan_id: isPricingPlanId(pricingPlanId) ? pricingPlanId : undefined,
+      });
+    }
     setBusy(true); setMessage('');
     try {
       if (signup) {
@@ -395,6 +455,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
     } catch (error) {
       clearGoogleOAuthIntent();
       clearOAuthIntent();
+      if (signup) trackNexoraFunnel('form_error', { form_type: 'account_signup', auth_method: 'google', error_code: 'oauth_start_failed' });
       setMessage(error instanceof Error ? error.message : (typeof (error as { message?: unknown })?.message === 'string' && (error as { message: string }).message) || 'Google sign-in could not start. Please try again.');
       setBusy(false);
     }
@@ -443,7 +504,22 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         </button>
         <p className="text-center text-xs text-slate-500 mb-4">or use email</p>
       </>}
-      <form onSubmit={submit} className="space-y-4" aria-busy={busy}>
+      <form
+        onSubmit={submit}
+        onInvalidCapture={(event) => {
+          const target = event.target;
+          const field = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
+            ? target.name || target.id
+            : 'unknown';
+          trackNexoraFunnel('form_validation_error', {
+            form_type: otpPending ? 'account_signup_verification' : signup ? 'account_signup' : mode === 'forgot' ? 'password_reset' : 'sign_in',
+            field: field || 'unknown',
+            error_code: 'native_constraint',
+          });
+        }}
+        className="space-y-4"
+        aria-busy={busy}
+      >
         {otpPending ? <>
           <p className="break-words text-sm text-slate-700">Enter the six-digit code for <strong>{verificationEmail}</strong>.</p>
           <div>

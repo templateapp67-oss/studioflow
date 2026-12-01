@@ -9,6 +9,7 @@ import type { Session } from '@supabase/supabase-js';
 import { useAuthSession } from './lib/useAuthSession';
 import { appendAuthErrorParams, clearOAuthIntent, consumeOAuthCallbackForwarded, hasAuthCallbackFragment, hasAuthCallbackQuery, hasAuthErrorParams, hasOAuthExchangeParams, markOAuthCallbackForwarded, readAuthUrlError, readOAuthIntent } from './lib/authEntry';
 import { isBillingInterval, isPricingPlanId, pricingResumePath } from './lib/nexoraPricing';
+import { trackNexoraFunnel } from './lib/nexoraFunnelTracking';
 import { workspaceSnapshot, sameWorkspace, mergeWorkspace, revisionConflict, conflictMessage, type ConflictChoice } from './lib/workspaceSync';
 import { parsePublishedWebsite, publishSalonWebsite, publishingErrorDiagnostics, runOptionalPublishTracking } from './lib/publishing';
 import { useCustomerProfile } from './components/customer/useCustomerProfile';
@@ -278,6 +279,7 @@ function Application() {
      whatsappNumber:intent.whatsappNumber,
     });
     if(missingGoogleSignupFields(intent.role,values).length){
+      trackNexoraFunnel('form_validation_error', { form_type: 'account_signup', auth_method: 'google', error_code: 'required_profile_fields_missing' });
      // Google carried the identity but not the details this sign-up needs (for
      // example the account came from another device and the intent expired).
      // Collect the rest in place — the old behaviour threw an error and forced
@@ -290,6 +292,12 @@ function Application() {
      await applyGoogleSignupProfile(intent,values,session.user.id);
     }catch(error){
      if(!(error instanceof OwnerSignupNameConflict))throw error;
+     trackNexoraFunnel('form_validation_error', {
+      form_type: 'account_signup',
+      auth_method: 'google',
+      field: 'salon_or_owner_name',
+      error_code: 'account_name_conflict',
+     });
      clearOAuthIntent();
      if(active){
       setGoogleProfileGate({intent,values});
@@ -300,10 +308,22 @@ function Application() {
      return;
     }
    }
+   if(intent.mode === 'signup') {
+    trackNexoraFunnel('form_completion', {
+     form_type: 'account_signup',
+     auth_method: 'google',
+     outcome: 'google_profile_saved',
+    });
+   }
    clearGoogleOAuthIntent();
    if(active){setGoogleOAuthStatus('idle');setGoogleOAuthMessage('');}
   })().catch(error=>{
    const msg=error instanceof Error?error.message:(typeof (error as {message?:unknown})?.message==='string'&&(error as {message:string}).message)||'Google sign-in could not finish. Please retry.';
+   trackNexoraFunnel('form_error', {
+    form_type: pendingGoogleIntent?.mode === 'signup' ? 'account_signup' : 'sign_in',
+    auth_method: 'google',
+    error_code: 'oauth_callback_failed',
+   });
    if(active){setGoogleOAuthStatus('error');setGoogleOAuthMessage(msg);}
   });
   return()=>{active=false;};
@@ -382,10 +402,14 @@ function Application() {
     setGoogleGateBusy(true);setGoogleGateError('');
     try{
      await applyGoogleSignupProfile(gate.intent,values,session?.user?.id||'');
+     trackNexoraFunnel('form_completion', { form_type: 'account_signup', auth_method: 'google', outcome: 'profile_completed' });
      clearGoogleOAuthIntent();
      setGoogleProfileGate(null);setGoogleOAuthStatus('idle');setGoogleOAuthMessage('');
      setRetry(n=>n+1);
-    }catch(caught){setGoogleGateError(messageOf(caught,'Your details could not be saved. Please retry.'));}
+    }catch(caught){
+     trackNexoraFunnel('form_error', { form_type: 'account_signup', auth_method: 'google', error_code: 'profile_completion_failed' });
+     setGoogleGateError(messageOf(caught,'Your details could not be saved. Please retry.'));
+    }
     finally{setGoogleGateBusy(false);}
    }}
    onSignOut={async()=>{
