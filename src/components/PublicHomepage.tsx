@@ -408,9 +408,12 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 Explore Partner Rewards &amp; Recognition <ArrowRight size={15} aria-hidden="true" />
               </a>
             </div>
-            {/* min-w-0 + max-w-full keep the 1600px poster from widening the grid
-                track on a 320px screen. */}
-            <div className="min-w-0 w-full">
+            {/* The poster is a 1600px-wide SVG. Its box is capped three ways so it
+                can never widen a grid track: min-w-0 on the wrapper, the width and
+                max-width utilities, and an inline cap that also holds while the
+                stylesheet is still loading (the no-script render). The width and
+                height attributes keep the 8:5 aspect ratio reserved. */}
+            <div className="min-w-0 w-full" style={{ minWidth: 0, maxWidth: '100%' }}>
               <img
                 src="/nexora-jaipur-awards/top-salon-jaipur-awards.svg"
                 alt="NEXORA Top Salon Jaipur Awards poster"
@@ -418,6 +421,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 height={1000}
                 loading="lazy"
                 decoding="async"
+                style={{ width: '100%', maxWidth: '100%', height: 'auto' }}
                 className="w-full max-w-full rounded-2xl border border-white/20"
               />
             </div>
