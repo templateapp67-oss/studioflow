@@ -623,6 +623,11 @@ jobs:
             const line = Number.isInteger(report.line) && report.line > 0 && report.line < 10000 ? report.line : 'unknown';
             const passed = outcome === 'success' && report.status === 'PASS';
             let detail = `Outcome: ${outcome}; phase: ${phase}; kind: ${kind}; script line: ${line}.`;
+            if (typeof report.route === 'string' && /^\/[A-Za-z0-9\/_-]{0,60}$/.test(report.route)) {
+              detail += ` Route: ${report.route}.`;
+              if (Number.isInteger(report.headerScrollWidth)) detail += ` Compact header scrollWidth=${report.headerScrollWidth} > clientWidth=${report.headerWidth}.`;
+              if (Number.isInteger(report.documentWidth)) detail += ` Document scrollWidth=${report.documentWidth} > viewport=${report.viewportWidth}.`;
+            }
             if (report.overflow) {
               const ov = report.overflow;
               const nodes = (ov.top || []).map((el) => `${el.tag}${el.className ? '.' + el.className.split(' ').filter(Boolean).join('.') : ''}${el.id ? '#' + el.id : ''} (right=${el.right}, width=${el.width}, overflow-x=${el.overflowX})`).join('; ');
