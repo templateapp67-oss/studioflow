@@ -474,6 +474,9 @@
   "functions": {
     "api/storefront.ts": {
       "includeFiles": "dist/storefront-renderer.cjs"
+    },
+    "api/nexora-demo-lead.ts": {
+      "maxDuration": 40
     }
   }
 }
