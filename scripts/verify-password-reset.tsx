@@ -14,7 +14,8 @@ const intervalCallbacks = new Map<number, () => void>();
   clearInterval: (id: number) => { intervalCallbacks.delete(id); },
 };
 let navigated = '';
-(globalThis as any).location = { origin: 'https://salon.example', search: '', hash: '', assign: (url:string) => { navigated = url; } };
+(globalThis as any).location = { origin: 'https://salon.example', href: 'https://salon.example/login', pathname: '/login', search: '', hash: '', assign: (url:string) => { navigated = url; } };
+(globalThis as any).history = { replaceState: () => {} };
 const { AuthPage } = await import('../src/components/AuthPage');
 const { supabase } = await import('../src/lib/supabase');
 let resetRequest:any, resetCalls=0, updates=0, signouts=0;
@@ -80,6 +81,7 @@ supabase.auth.resend = async (args) => {
   return {data:{},error:null};
 };
 (globalThis as any).location.pathname='/sign-up';
+(globalThis as any).location.href='https://salon.example/sign-up';
 await act(async()=> { view=create(<AuthPage initialMode="signup"/>); });
 await act(async()=>view.root.findByProps({'data-testid':'auth-full-name'}).props.onChange({target:{value:'Test Customer'}}));
 await act(async()=>view.root.findByProps({'data-testid':'auth-salon-name'}).props.onChange({target:{value:'Test Salon'}}));
