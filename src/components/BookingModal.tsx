@@ -376,6 +376,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   // Step 5: Payment Method
   const [submitError, setSubmitError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const bookingSubmitLock = useRef(false);
   const [paidAmount,setPaidAmount]=useState(0);
   const [gatewayError,setGatewayError]=useState('');
   const [gatewayReady,setGatewayReady]=useState(false);
@@ -552,7 +553,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setSubmitError(gatewayError || 'Selected payment method is currently unavailable.');
       return;
     }
-    if (isSubmitting) return;
+    if (isSubmitting || bookingSubmitLock.current) return;
+    bookingSubmitLock.current = true;
     trackNexoraFunnel('booking_submission', {
       booking_surface: 'published_salon_website',
       service_count: selectedServices.length,
@@ -659,7 +661,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       });
       setSubmitError(error instanceof Error ? error.message : 'Booking could not be saved. Try another slot.');
     }
-    finally { setIsSubmitting(false); }
+    finally { bookingSubmitLock.current = false; setIsSubmitting(false); }
   };
 
   const handleSendManualConfirmationEmail = async (overrideEmail?: string) => {
