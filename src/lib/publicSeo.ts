@@ -1,6 +1,5 @@
 /** Canonical public production origin already used by NEXORA account and customer links. */
-import { nexoraOrganizationSchema } from './nexoraOrganization.js';
-import { nexoraSoftwareApplicationSchema } from './nexoraStructuredData.js';
+import { NEXORA_HOME_JSONLD_ID, nexoraHomeSchema } from './nexoraHomeSchema.js';
 
 export const NEXORA_PUBLIC_ORIGIN = 'https://nexorasalon.online';
 export const NEXORA_HOME_OG_IMAGE = `${NEXORA_PUBLIC_ORIGIN}/nexora-homepage-og.jpg`;
@@ -62,28 +61,11 @@ const ROUTE_MANAGED_JSONLD_IDS = [
 
 const ROUTE_MANAGED_JSONLD_SET = new Set<string>(ROUTE_MANAGED_JSONLD_IDS);
 
-const NEXORA_HOME_JSONLD = {
-  '@context': 'https://schema.org',
-  '@graph': [
-    nexoraOrganizationSchema(NEXORA_PUBLIC_ORIGIN),
-    nexoraSoftwareApplicationSchema(NEXORA_PUBLIC_ORIGIN, {
-      description:
-        'Salon website builder and management software with appointments, customers, billing, staff, inventory and marketing tools for Indian salons.',
-    }),
-    {
-      '@type': 'BreadcrumbList',
-      '@id': `${NEXORA_PUBLIC_ORIGIN}/#breadcrumb`,
-      itemListElement: [
-        {
-          '@type': 'ListItem',
-          position: 1,
-          name: 'Home',
-          item: `${NEXORA_PUBLIC_ORIGIN}/`,
-        },
-      ],
-    },
-  ],
-} as const;
+// The homepage graph is built once in `nexoraHomeSchema` so the prerendered
+// document, the client-side head writer and the verification suite all publish
+// the same Organization/WebSite/SoftwareApplication/ItemList/HowTo/FAQPage graph.
+const NEXORA_HOME_JSONLD = nexoraHomeSchema(NEXORA_PUBLIC_ORIGIN);
+
 
 /** Case- and slash-normalised check for private/admin/owner/staff/API paths. */
 export function hasNoIndexPathPrefix(pathname?: string | null): boolean {
@@ -260,13 +242,13 @@ export function applyPublicSeoMetadata(page: PublicSeoPage) {
 
   // Published salon & sub-route schemas must not leak back into root/login routes.
   if (page === NEXORA_HOME_SEO) {
-    clearRouteJsonLd('nexora-home-jsonld');
+    clearRouteJsonLd(NEXORA_HOME_JSONLD_ID);
     let homeSchema = typeof document.getElementById === 'function'
-      ? (document.getElementById('nexora-home-jsonld') as HTMLScriptElement | null)
+      ? (document.getElementById(NEXORA_HOME_JSONLD_ID) as HTMLScriptElement | null)
       : null;
     if (!homeSchema) {
       homeSchema = document.createElement('script');
-      homeSchema.id = 'nexora-home-jsonld';
+      homeSchema.id = NEXORA_HOME_JSONLD_ID;
       homeSchema.type = 'application/ld+json';
       document.head.appendChild(homeSchema);
     }

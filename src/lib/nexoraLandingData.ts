@@ -20,8 +20,7 @@ import { NEXORA_PRIVACY_NOTICE_VERSION } from './nexoraPrivacyNotice';
 
 export { NEXORA_PRIVACY_NOTICE_VERSION };
 
-/** Public marketing asset bucket. Only non-sensitive landing imagery belongs here. */
-export const NEXORA_PUBLIC_ASSET_BUCKET = 'nexora-public-assets';
+export { NEXORA_PUBLIC_ASSET_BUCKET, publicAssetUrl } from './nexoraPublicAssets';
 
 /* ---------------------------------------------------------------------------
  * Row shapes (mirrors SUPABASE_DATABASE.md)
@@ -279,13 +278,6 @@ export async function loadLandingDbContent(): Promise<LandingDbContent | null> {
  * Site-relative paths (for example the OG image served by the app itself) are
  * returned unchanged; bucket paths resolve against `nexora-public-assets`.
  */
-export function publicAssetUrl(path: string | null | undefined): string {
-  if (!path) return '';
-  if (path.startsWith('/')) return path;
-  const { data } = supabase.storage.from(NEXORA_PUBLIC_ASSET_BUCKET).getPublicUrl(path);
-  return data?.publicUrl ?? '';
-}
-
 /* ---------------------------------------------------------------------------
  * Lead submission
  * ------------------------------------------------------------------------ */

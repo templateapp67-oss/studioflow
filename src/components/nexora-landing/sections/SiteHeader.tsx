@@ -3,7 +3,7 @@ import { ArrowRight, ChevronDown, Menu, X } from 'lucide-react';
 import { NexoraMark } from '../ui';
 import { useOptionalLandingModel } from '../LandingContentProvider';
 import type { LandingNavLink } from '../../../lib/nexoraLandingContent';
-import { useOptionalDemoDialog } from '../../nexora-pricing/DemoProvider';
+import { useOptionalDemoDialog } from '../../nexora-pricing/demoDialogContext';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../../../lib/nexoraSupport';
 import './siteHeader.css';
 

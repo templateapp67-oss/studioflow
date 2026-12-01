@@ -63,7 +63,9 @@ const routes = [
     file: 'dist/index.html',
     meta: NEXORA_HOME_SEO,
     canonical: NEXORA_HOME_SEO.canonicalUrl,
-    faq: false,
+    // The homepage now renders its FAQ section (#home-faq) and publishes the
+    // matching FAQPage node; the check below proves both exist together.
+    faq: true,
   },
   {
     path: '/salon-os',
@@ -148,7 +150,9 @@ for (const route of routes) {
   assert.equal(property('og:description'), description, `${route.path}: og:description matches the description`);
 
   /* 4. One valid JSON-LD graph with the product entities. */
-  const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+  // The homepage graph carries the id the client SEO updater reuses, so the
+  // match allows attributes on the script tag.
+  const blocks = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)];
   assert.equal(blocks.length, 1, `${route.path}: ships exactly one JSON-LD block`);
   const graph = JSON.parse(blocks[0][1])['@graph'] ?? [];
   const organization = graph.find(
@@ -187,7 +191,7 @@ for (const route of routes) {
   }
 }
 
-assert.equal(faqRoutes, 3, 'FAQPage is published on /salon-os, /pricing and /about');
+assert.equal(faqRoutes, 4, 'FAQPage is published on /, /salon-os, /pricing and /about — every route with visible Q&A');
 
 /* 6. The published site_settings row must carry the same /salon-os head, because
    the page re-applies it from Supabase after hydration. */

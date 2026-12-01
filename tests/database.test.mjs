@@ -236,6 +236,51 @@ try {
     'select state from studioflow_security.domains where id in ($1,$2)', [expired.id, remaining.id],
   );
   assert.deepEqual(revoked.map(({ state }) => state), ['revoked', 'revoked']);
+  // The capability probe is what the Security Center screen boots with, so it
+  // must be truthful for owners, for non-owners and for admins, and it must
+  // never leak another tenant's existence.
+  await db.exec("insert into auth.users(id) values ('66666666-6666-4666-8666-666666666666')");
+  await role('66666666-6666-4666-8666-666666666666');
+  const outsider = await platform('capabilities');
+  assert.equal(outsider.salon_owner, false);
+  assert.equal(outsider.salon_admin, false);
+  assert.equal(outsider.platform_read, false);
+  await db.exec('reset role');
+  await db.query('update studioflow_security.tenants set active=true where website_owner_id=$1', [owner]);
+  await role(owner);
+  const ownerCaps = await platform('capabilities');
+  assert.equal(ownerCaps.salon_owner, true, 'a published-website owner is enrolled');
+  assert.equal(ownerCaps.salon_admin, false, 'ownership is not an admin grant');
+  await db.exec('reset role');
+  await db.query('update studioflow_security.tenants set active=false where website_owner_id=$1', [owner]);
+  await role(owner);
+  assert.equal((await platform('capabilities')).salon_owner, false, 'a deactivated tenant loses owner access');
+  await role(admin);
+  const adminCaps = await platform('capabilities');
+  assert.equal(adminCaps.salon_admin, true);
+  assert.equal(adminCaps.platform_read, true);
+
+  // Isolation is structural: neither role can read the security schema and
+  // anon cannot execute the public RPCs at all.
+  await db.exec('reset role');
+  const { rows: [privileges] } = await db.query(`
+    select has_table_privilege('authenticated','studioflow_security.domains','select') as authenticated_reads,
+           has_table_privilege('anon','studioflow_security.tenants','select') as anon_reads,
+           has_function_privilege('anon','public.nexora_sec_platform(text,jsonb)','execute') as anon_rpc,
+           has_function_privilege('anon','public.nexora_sec_request(text,jsonb)','execute') as anon_core_rpc,
+           has_function_privilege('authenticated','public.nexora_sec_result(text,uuid,text)','execute') as owner_writer_rpc
+  `);
+  assert.deepEqual(privileges, {
+    authenticated_reads: false, anon_reads: false, anon_rpc: false, anon_core_rpc: false, owner_writer_rpc: false,
+  });
+  const { rows: [rls] } = await db.query(`
+    select count(*)::int as tables,
+           count(*) filter (where relrowsecurity)::int as enabled
+    from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='studioflow_security' and c.relkind='r'
+  `);
+  assert.equal(rls.enabled, rls.tables, 'every security table has RLS enabled');
+
   console.log('Passed: platform authorization, two-person closure, audit separation, DNS leases, expiry alerts, outage preservation, confirmation and inbox tenancy.');
   console.log('Passed: SQL migrations, MFA, roles, challenge, claim conflict, scope, quota, idempotency, tenancy, cancel, reporting, revocation and maintenance.');
 } finally {

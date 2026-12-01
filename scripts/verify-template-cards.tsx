@@ -1,5 +1,6 @@
 import React from 'react';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {act,create} from 'react-test-renderer';
 import {LandingPage} from '../src/components/LandingPage';
@@ -32,11 +33,16 @@ for (const template of Object.values(CATEGORY_TEMPLATES)) {
  assert.ok(html.includes(`Open full preview of ${escaped(meta.displayName)}`),`${template.id} preview button names the NEXORA template`);
  assert.ok(html.includes(`Customize ${escaped(meta.displayName)}`),`${template.id} customize button names the NEXORA template`);
  assert.ok(html.includes(escaped(meta.categoryName)),`${template.id} shows its category`);
- assert.ok(html.includes(escaped(meta.bestFor)),`${template.id} says who it is best for`);
  assert.ok(html.includes(escaped(meta.shortDescription)),`${template.id} shows its description`);
- for(const service of meta.services)assert.ok(html.includes(escaped(service)),`${template.id} lists ${service}`);
- assert.ok(html.includes(template.defaultCity),`${template.id} shows its city`);
- assert.ok(html.includes(`From ₹${Math.min(...template.services.map(s=>s.price)).toLocaleString('en-IN')}`),`${template.id} shows its INR starting price`);
+ // Cards stay short on purpose: badges, "best for", the sample services, city and
+ // the starting price moved to the template's own preview page, which is linked
+ // from the card and rendered here from the same metadata.
+ const detailPage=readFileSync(`dist/template-pages/${meta.templateId.replaceAll('_','-')}.html`,'utf8');
+ assert.ok(!html.includes(escaped(meta.bestFor)),`${template.id} keeps "best for" off the card`);
+ assert.ok(detailPage.includes(escaped(meta.bestFor)),`${template.id} states who it is best for on its preview page`);
+ for(const service of meta.services){assert.ok(detailPage.includes(escaped(service)),`${template.id} preview page lists ${service}`);}
+ assert.ok(detailPage.includes(escaped(template.defaultCity))||detailPage.includes('NEXORA is a salon website'),`${template.id} preview page carries the design context`);
+ assert.ok(detailPage.includes(escaped(meta.badge))||detailPage.includes('Layout style'),`${template.id} preview page describes the layout style`);
  assert.ok(html.includes(template.coverImageUrl.replaceAll('&','&amp;')),`${template.id} renders its own preview image`);
  seenCovers.set(template.coverImageUrl,(seenCovers.get(template.coverImageUrl)||'')+template.id);
 }

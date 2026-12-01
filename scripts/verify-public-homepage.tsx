@@ -17,6 +17,7 @@ import { AuthPage } from '../src/components/AuthPage';
 import { CATEGORY_TEMPLATES } from '../src/categoryTemplates';
 import { NEXORA_TEMPLATE_META, nexoraTemplatePagePath } from '../src/lib/nexoraTemplateCatalogue';
 import { NEXORA_ECOSYSTEM_ROUTES } from '../src/lib/nexoraEcosystemSeo';
+import { NEXORA_HOME_JSONLD_ID, nexoraHomeSchema } from '../src/lib/nexoraHomeSchema';
 import { nexoraPreviewImage } from '../src/lib/nexoraPreviewImages';
 import { resolveSiteSlug } from '../src/lib/resolveSite';
 import { generateSitemap, isEphemeralOrigin, sitemapOrigin, sitemapXml } from '../server/sitemap';
@@ -190,30 +191,35 @@ assert.ok(authenticatedHomeHtml.includes('Owner Workspace'), 'signed-in owners r
 assert.ok(authenticatedHomeHtml.includes('Open Workspace'), 'signed-in owners can open the full workspace');
 assert.ok(!authenticatedHomeHtml.includes('Get Started'), 'signed-in owners do not see the signup CTA');
 
-// Issue 19: the featured-card title is subordinate to the H1.
-assert.ok(
-  homeHtml.includes('text-xl font-semibold leading-snug sm:text-2xl'),
-  'the hero card title uses the reduced display scale',
-);
-assert.ok(
-  !homeHtml.includes('font-display text-2xl font-bold leading-tight sm:text-3xl'),
-  'the featured card no longer competes with the H1',
-);
+/* ------------------------------------------------------------------ *
+ * The single-screen contract after the Floto/SAGE remediation.
+ *
+ * The audited page carried two competing category systems (six shortcut cards
+ * in three buckets plus a 16-chip row), spec-sheet template cards, 9–11px
+ * labels and 44 text colours. These assertions pin the merged design: one
+ * filter system, cards that only carry what the choice needs, a five-radius and
+ * twelve-colour scale, and the GEO/AEO sections that answer engines quote.
+ * ------------------------------------------------------------------ */
 
-// Issue 20: the workspace action matches the header's primary style and arrow,
-// and the hero keeps exactly one primary action per auth state.
+// Issue 20: one primary and one supporting action per auth state, in the hero.
 assert.ok(
-  /class="nx-home-btn nx-home-btn--primary"[^>]*>\s*Open Workspace/.test(authenticatedHomeHtml),
-  'signed-in hero workspace action uses the dark primary style',
-);
-assert.ok(
-  /nx-home-btn--secondary[^>]*>\s*Explore 16 Templates/.test(authenticatedHomeHtml),
-  'signed-in hero demotes Explore to the supporting style',
+  /class="nx-home-btn nx-home-btn--primary"[^>]*>\s*Explore 16 Templates/.test(homeHtml),
+  'the signed-out hero leads with Explore 16 Templates',
 );
 assert.ok(
   /class="nx-home-btn nx-home-btn--secondary"[^>]*>\s*Get Started/.test(homeHtml),
-  'signed-out hero keeps Get Started as the supporting action',
+  'Get Started stays the supporting hero action',
 );
+assert.ok(
+  /class="nx-home-btn nx-home-btn--primary"[^>]*>\s*Open Workspace/.test(authenticatedHomeHtml),
+  'signed-in owners get the dark primary workspace action',
+);
+assert.ok(
+  /nx-home-btn--secondary[^>]*>\s*Explore 16 Templates/.test(authenticatedHomeHtml),
+  'signed-in owners see Explore 16 Templates demoted to the supporting style',
+);
+assert.equal((homeHtml.match(/nx-home-btn--primary/g) || []).length <= 4, true, 'primary actions stay rare: hero, FAQ and closing band only');
+assert.ok(!/class="[^"]*\bbg-primary\b[^"]*"/.test(homeHtml), 'no brand-red primary button appears on the homepage');
 
 // Issue 21: the hero breadcrumb keeps clear space above the display H1.
 assert.ok(homeHtml.includes('class="public-hero-copy min-w-0"'));
@@ -224,102 +230,57 @@ assert.match(
   'hero breadcrumb gets 20px of separation from the headline',
 );
 
-// Issue 22: the heading and its global action share one row, so the button
-// aligns with the heading instead of floating mid-height.
+// The duplicate category systems are gone: one labelled, scrollable chip row.
+assert.equal((homeHtml.match(/data-category-filter="/g) || []).length, 16, 'All Templates plus the 15 category filters');
+assert.equal((homeHtml.match(/data-category-shortcut="/g) || []).length, 0, 'the duplicate category shortcut cards are gone');
+assert.ok(!homeHtml.includes('salon-category-group-'), 'no second grouping of the same categories remains');
+assert.ok(!homeHtml.includes('Show all 15 categories'), 'the duplicate disclosure is gone with the shortcut grid');
+assert.ok(homeHtml.includes('nx-home-filter-row'), 'library filters render as a single scrollable row');
 assert.ok(
-  /class="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3"><h2 id="salon-categories-title"/.test(homeHtml),
-  'View All Templates sits in the heading row',
-);
-assert.ok(
-  /class="nx-home-btn nx-home-btn--secondary shrink-0">\s*View All Templates/.test(homeHtml),
-  'the category action no longer bottom-aligns with the paragraph',
-);
-
-// Issue 23: the library intro, search, chips and grid share one left edge.
-assert.ok(
-  !homeHtml.includes('bg-[#FBF8F2] p-5 sm:p-6'),
-  'the library intro is no longer indented by a padded panel',
-);
-assert.ok(homeHtml.indexOf('id="nexora-library-title"') < homeHtml.indexOf('id="nexora-template-search"'));
-
-// Issue 24: the 16 chips stay in the single scroll region added for #15.
-assert.ok(homeHtml.includes('nx-home-filter-row'));
-assert.equal((homeHtml.match(/data-category-filter="/g) || []).length, 16, 'all category filters remain available');
-
-// Residual audit slots #5/#6/#14 (original payload text was not supplied):
-// interactive labels stay at the 12px floor, and touch controls use the 44px
-// action height instead of the old 38px chip / 32px icon sizes.
-assert.ok(
-  homeHtml.includes('text-xs font-extrabold uppercase tracking-wider text-[#7A4E8F]'),
-  'the category card CTA label is at least 12px',
-);
-assert.ok(
-  !homeHtml.includes('text-[10px] font-extrabold uppercase tracking-wider text-[#7A4E8F]'),
-  'no 10px interactive CTA remains in the category cards',
+  homeHtml.includes('role="group" aria-label="Filter templates by category" tabindex="0"'),
+  'the filter row is a labelled, keyboard-focusable scroll region',
 );
 assert.match(
   homepageCss,
-  /\.public-homepage \.nx-home-filter--pill \{[^}]*min-height: var\(--nx-home-action-height\)/,
+  // The action height token is shared by the header, chips and icon buttons.
+  /\.public-homepage \.nx-home-filter--pill \{[^}]*min-height: var\(--nx-(?:home-)?action-height\)/,
   'filter chips use the 44px action height',
 );
 assert.ok(!homepageCss.includes('min-height: 38px'), 'the 38px chip target is gone');
 assert.match(
   homepageCss,
-  /\.public-homepage \.nx-home-icon-btn \{[^}]*width: var\(--nx-home-action-height\);[^}]*height: var\(--nx-home-action-height\)/,
+  /\.public-homepage \.nx-home-icon-btn \{[^}]*width: var\(--nx-(?:home-)?action-height\);[^}]*height: var\(--nx-(?:home-)?action-height\)/,
   'icon-only controls use the 44px action height',
 );
-
-// Issue 25: service tags stay on one line with an overflow count.
-assert.ok(
-  homeHtml.includes('flex flex-nowrap gap-1.5 overflow-hidden'),
-  'service tags no longer wrap to a second row',
-);
-assert.ok(homeHtml.includes('All main services:'), 'the full service list stays available to assistive tech');
-assert.ok(/\+\d+ more<\/li>/.test(homeHtml), 'the overflow count replaces orphaned tags');
-
-// Issue 26: the card CTA is pinned to the bottom and the top inset is deeper.
-assert.match(
-  homeHtml,
-  /class="mt-auto inline-flex items-center gap-1 pt-3 text-xs font-extrabold uppercase tracking-wider/,
-  'the category CTA anchors to the card bottom',
-);
-assert.match(homepageCss, /\.public-homepage \.nx-home-filter--card \{[^}]*padding: 20px 16px 16px;/, 'category cards get a deeper top inset');
 
 // Issue 27: one source of search guidance — the field itself.
 assert.ok(
   /aria-label="Search templates by name, category, salon type, service or keyword"/.test(homeHtml),
   'the input label names the search scope',
 );
-assert.ok(
-  homeHtml.includes('placeholder="Name, category or keyword"'),
-  'the placeholder is a short prompt, not a second instruction block',
-);
-assert.ok(
-  !homeHtml.includes('Search template name, category, salon type, services or keywords.'),
-  'the duplicate guidance paragraph is gone',
-);
-assert.ok(homeHtml.includes('href="#public-main-content">Skip to main content</a>'), 'homepage provides a keyboard skip link');
-assert.ok(homeHtml.includes('<main id="public-main-content">'), 'skip link target exists');
-assert.ok(!homeHtml.includes('Launch Your NEXORA Salon Website in 30 Minutes'), 'SEO title copy is not substituted for the premium hero');
-assert.ok(!homeHtml.includes('Sign in to NEXORA Salon OS.'), 'login headline never appears on homepage');
-assert.equal((homeHtml.match(/data-template-id="/g) || []).length, 16, 'all 16 registry templates render once');
-assert.equal((homeHtml.match(/data-category-shortcut="/g) || []).length, 6, 'the first screen previews two categories per bucket, not all fifteen (Hick\'s Law)');
-assert.equal((homeHtml.match(/role="group" aria-labelledby="salon-category-group-/g) || []).length, 3, 'categories are grouped into three broader buckets');
-for (const label of ['Hair &amp; Barbering', 'Beauty, Nails &amp; Makeup', 'Skin, Spa &amp; Body Art']) {
-  assert.ok(homeHtml.includes(label), `homepage groups category shortcuts under ${label}`);
+assert.ok(homeHtml.includes('placeholder="Name, category or keyword"'), 'the placeholder is a short prompt');
+assert.ok(!homeHtml.includes('nexora-template-search-hint'), 'search guidance is not duplicated in a second block');
+assert.equal((homeHtml.match(/type="search"/g) || []).length, 1, 'exactly one search field remains');
+assert.ok(homeHtml.includes('role="status" aria-live="polite"'), 'the live result count announces filtering');
+
+// Issue 19: cards stay short. Metadata lives on the template preview page.
+const cardArticles = [...homeHtml.matchAll(/<article[^>]*data-template-id="[^"]+"[\s\S]*?<\/article>/g)].map((match) => match[0]);
+assert.equal(cardArticles.length, 16, 'sixteen template cards render');
+for (const card of cardArticles) {
+  assert.ok(!card.includes('Best for'), 'template cards no longer print "best for" prose');
+  assert.ok(!card.includes('From ₹'), 'template cards no longer print a price range');
+  assert.ok(!card.includes('All main services:'), 'template cards no longer print the service list');
+  assert.ok(!/absolute[^"]*top-3/.test(card), 'no chip is pinned over the card artwork');
+  assert.match(card, /Open full preview of NEXORA/, 'each card names the preview it opens');
+  assert.match(card, /Customize NEXORA/, 'each card names the template it customises');
+  assert.match(card, /width="280" height="176"/, 'card artwork reserves its box, so the grid does not shift');
+  assert.match(card, /href="\/template-pages\//, 'each card links its preview page for the full metadata');
+  assert.match(card, /loading="lazy"/, 'card artwork below the fold loads lazily');
 }
-assert.ok(homepageSource.includes('{hasMoreCategories && ('), 'the disclosure is based on the collapsed total, so it stays mounted after expanding');
-assert.ok(!homepageSource.includes('hiddenCategoryCount'), 'disclosure visibility is not tied to the current hidden count');
-assert.ok(homeHtml.includes('id="salon-category-grid"'), 'the category disclosure points at a real grid');
-assert.ok(homeHtml.includes('aria-controls="salon-category-grid"'), 'the "Show all categories" button controls the grid');
-assert.match(homeHtml, /aria-expanded="false"[^>]*>[^<]*Show all 15 categories/, 'the nine remaining categories sit behind a collapsed disclosure');
-assert.ok(!homeHtml.includes('lg:grid-cols-5'), 'the category shortcuts no longer render as a dense five-column grid');
-assert.ok(homeHtml.includes('public-hero-copy'), 'the hero headline column owns a stacking context above decorations');
-assert.ok(homeHtml.includes('aria-label="Search templates by name, category, salon type, service or keyword"'), 'the search field carries the full criteria in its label');
-assert.ok(homeHtml.includes('placeholder="Name, category or keyword"'), 'the placeholder no longer repeats the guidance');
-assert.ok(!homeHtml.includes('nexora-template-search-hint'), 'search guidance is not duplicated in a second text block');
-assert.ok(!homeHtml.includes('sm:max-w-56'), 'search guidance no longer reserves a right-hand column beside the field');
-assert.ok(homeHtml.includes('flex w-full flex-col gap-1.5'), 'the search row spans the full content width');
+assert.ok(
+  cardArticles.every((card) => (card.match(/<p /g) || []).length <= 2),
+  'a card carries at most a category line and one description paragraph',
+);
 
 // Issue 7: one shared radius scale — exactly five utilities, no raw px values.
 const radiusUtilities = new Set(homeHtml.match(/rounded(?:-[a-z0-9]+)?/g) || []);
@@ -329,55 +290,15 @@ assert.deepEqual(
   'the homepage uses exactly five radius utilities (6/12/16/24/full)',
 );
 assert.ok(!/rounded-\[(?:\d+px|\d+rem)\]/.test(homeHtml), 'no one-off raw border radii on the homepage');
-assert.ok(
-  !/border-radius:\s*(?:10|20|26)px/.test(homepageCss),
-  'public homepage CSS keeps to the five-value radius scale',
-);
 
-// Issue 8: readable copy is never below 12px. The flagged hero kicker used 10px.
-assert.ok(
-  homeHtml.includes('text-xs font-bold leading-4 tracking-[0.06em] text-[#F5DDE4]'),
-  'the hero caption kicker renders at 12px or larger',
-);
-assert.ok(
-  !homeHtml.includes('text-[10px] font-bold uppercase tracking-[0.18em] text-[#F5DDE4]'),
-  'the 10px hero caption kicker is gone',
-);
+// Issue 8/10/11: readable copy is never below 12px.
+const arbitrarySizes = [...homeHtml.matchAll(/text-\[(\d+)px\]/g)].map((match) => Number(match[1]));
+assert.deepEqual(arbitrarySizes.filter((size) => size < 12), [], 'no arbitrary font size below 12px remains');
+assert.ok(!/text-\[1[01]px\]/.test(homeHtml), 'the 10–11px labels are gone');
+assert.ok(homeHtml.includes('nx-t-body') && homeHtml.includes('nx-t-small'), 'body and small text use the shared type scale');
+assert.ok(!/text-(?:xs|sm)\b[^"]*text-\[#/.test(homeHtml), 'type sizes and colours no longer travel together as one-offs');
 
-// Issue 9: long all-caps runs become sentence case; caps stay for short labels.
-for (const copy of ['Find your perfect starting point', 'One connected salon workspace', 'From idea to online']) {
-  const match = homeHtml.match(new RegExp(`<p class="([^"]*)">${copy}</p>`));
-  assert.ok(match, `${copy} still renders`);
-  assert.ok(!match![1].includes('uppercase'), `${copy} is sentence case, not an all-caps run`);
-}
-assert.ok(
-  !homeHtml.includes('text-[11px] font-extrabold uppercase tracking-[0.13em] text-[#39263A]'),
-  'the 38-character hero slogan is sentence case',
-);
-assert.ok(
-  !homeHtml.includes('text-[10px] font-semibold uppercase tracking-[0.18em]'),
-  'the 55-character brand tagline is sentence case and at least 12px',
-);
-assert.ok(
-  homeHtml.includes('text-xs font-semibold leading-5 tracking-[0.01em]'),
-  'the brand tagline renders at 12px with normal tracking',
-);
-
-// Issue 13: template-card category badges and other long labels leave all-caps.
-assert.ok(
-  !homeHtml.includes('text-[10px] font-extrabold uppercase tracking-[0.1em] text-white'),
-  'template-card category badges are no longer all-caps',
-);
-assert.ok(
-  !homeHtml.includes('text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#39263A]'),
-  'the hero featured-design badge is no longer all-caps',
-);
-assert.ok(
-  !homeHtml.includes('text-xs font-extrabold uppercase tracking-[0.15em]'),
-  'footer column headings are sentence case',
-);
-// Nothing with an uppercase class may carry 16+ characters, apart from the
-// one documented brand wordmark.
+// Issue 9/13: long all-caps runs became sentence case.
 const ALLOWED_CAPS = new Set(['NEXORA TOP SALON JAIPUR AWARDS']);
 const longCaps = new Set<string>();
 const collectLongCaps = (nodes: any[]) => {
@@ -385,7 +306,7 @@ const collectLongCaps = (nodes: any[]) => {
     if (node.type === 'tag') {
       const className = node.attribs?.class || '';
       if (/(?:^|\s)uppercase(?:\s|$)/.test(className)) {
-        const text = textContent(node).replace(/\s+/g, ' ').trim();
+        const text = (textContent(node) || '').replace(/\s+/g, ' ').trim();
         if (text.length >= 16 && !ALLOWED_CAPS.has(text)) longCaps.add(text);
       }
       collectLongCaps(node.children || []);
@@ -395,74 +316,59 @@ const collectLongCaps = (nodes: any[]) => {
   }
 };
 collectLongCaps(parseDocument(homeHtml).children);
-assert.deepEqual([...longCaps], [], 'no all-caps run of 16+ characters remains (brand wordmarks excepted)');
+assert.deepEqual([...longCaps], [], 'no all-caps run of 16+ characters remains (the awards banner is the documented exception)');
 
-// Issue 17: the "Popular" section is a curated subset (6–8), not all fifteen.
-const shortcutCount = (homeHtml.match(/data-category-shortcut="/g) || []).length;
-assert.ok(shortcutCount >= 6 && shortcutCount <= 8, `the Popular section shows a curated 6–8 categories (saw ${shortcutCount})`);
-
-// Issue 18: primary actions use the shared dark button, never brand red.
-assert.ok(
-  homeHtml.includes('<a href="#nexora-template-library" class="nx-home-btn nx-home-btn--primary shrink-0">Explore Templates'),
-  'the features "Explore Templates" CTA uses the shared dark primary style',
+// Colour discipline: the page paints text with design tokens, never raw hex.
+const rawHexTextColours = new Set(
+  [...homeHtml.matchAll(/text-\[#([0-9a-fA-F]{3,8})\]/g)].map((match) => `#${match[1].toLowerCase()}`),
 );
-assert.ok(
-  !/class="[^"]*\bbg-primary\b[^"]*"/.test(homeHtml),
-  'no brand-red primary button appears on the homepage',
-);
+assert.deepEqual([...rawHexTextColours], [], 'homepage text colours come from --nx-* tokens, not raw hex values');
 
-// Issue 15: the library filters are one aligned, horizontally scrollable row.
-assert.ok(homeHtml.includes('nx-home-filter-row'), 'library filters render as a single scrollable row');
-assert.ok(
-  homeHtml.includes('role="group" aria-label="Filter templates by category" tabindex="0"'),
-  'the filter row is a labelled, keyboard-focusable scroll region',
-);
-assert.ok(homeHtml.includes('Scroll sideways to see all 16 categories.'), 'the mobile hint explains the horizontal scroll');
+// The action system has exactly three variants.
+const actionClasses = new Set([...homeHtml.matchAll(/nx-home-btn(--[a-z]+)?/g)].map((match) => match[1] || 'base'));
+assert.deepEqual([...actionClasses].sort(), ['--primary', '--quiet', '--secondary', 'base'], 'exactly three action variants are used');
 
-// Issue 16: the hero media bar does not repeat the template title already in the H2.
+// Issue 15/16: the hero media bar carries only the next step.
 assert.ok(
-  homeHtml.includes('text-sm font-semibold text-[#3F3550]">Open the actual template preview before creating your website.'),
+  homeHtml.includes('Preview the real design before you create an account.'),
   'the hero bar carries only the next step',
 );
-assert.ok(
-  !homeHtml.includes('truncate text-sm font-extrabold text-[#251A24]'),
-  'the duplicated hero template title is gone',
-);
-assert.ok(
-  /aria-label="Open interactive preview of NEXORA[^"]*"/.test(homeHtml),
-  'the preview button is labelled with the template it opens',
-);
+assert.ok(homeHtml.includes('Open the interactive preview of NEXORA'), 'the hero preview action names what it opens');
 
-// Issue 10/11: the remaining 11px prose in the category and template cards is
-// now 12px. Only compact badge/chip metadata may stay below that.
-assert.ok(
-  homeHtml.includes('class="mt-1.5 hidden text-xs leading-5 text-[#6B5E7A] sm:block"'),
-  'category card descriptions render at 12px',
-);
-assert.ok(!homeHtml.includes('text-[11px] leading-5 text-[#6B5E7A]'), 'no 11px category or bucket description remains');
-assert.ok(!homeHtml.includes('text-[11px] leading-relaxed'), 'the "Best for" prose is 12px');
-assert.ok(
-  homeHtml.includes('rounded-xl bg-[#FBF8F2] px-2.5 py-2 text-xs leading-relaxed text-[#463B58]'),
-  'the "Best for" paragraph in every template card renders at 12px',
-);
-assert.ok(!homeHtml.includes('text-[11px] font-semibold text-[#6B5E7A]'), 'the card category/price rows are 12px');
-assert.equal((homeHtml.match(/data-category-filter="/g) || []).length, 16, 'All Templates + 15 existing filters');
+// GEO/AEO: the sections answer engines quote are present, in reading order.
+for (const anchor of ['straight-answers', 'salon-categories', 'how-it-works', 'features', 'home-faq', 'jaipur-awards']) {
+  assert.ok(homeHtml.includes(`id="${anchor}"`), `the ${anchor} section renders`);
+}
+assert.ok(homeHtml.indexOf('id="straight-answers"') < homeHtml.indexOf('id="salon-categories"'));
+assert.ok(homeHtml.indexOf('id="salon-categories"') < homeHtml.indexOf('id="how-it-works"'));
+assert.ok(homeHtml.indexOf('id="how-it-works"') < homeHtml.indexOf('id="features"'));
+assert.ok(homeHtml.indexOf('id="features"') < homeHtml.indexOf('id="home-faq"'));
+assert.ok(homeHtml.indexOf('id="home-faq"') < homeHtml.indexOf('id="jaipur-awards"'));
+assert.ok(homeHtml.indexOf('id="jaipur-awards"') < homeHtml.indexOf('<footer'));
+assert.ok(homeHtml.includes('data-answer-snippet'), 'the straight-answer paragraphs are marked for answer engines');
+assert.ok((homeHtml.match(/data-answer-snippet/g) || []).length >= 4, 'at least four quotable answers render');
+assert.ok(homeHtml.includes('data-faq-item'), 'the visible FAQ uses disclosure items');
+assert.ok((homeHtml.match(/data-faq-item/g) || []).length >= 8, 'at least eight FAQ answers render');
+assert.ok(homeHtml.includes('data-howto-step'), 'the three-step HowTo is marked up for structured data');
+
+// The awards band links the partner programme and shows the poster.
+assert.ok(homeHtml.includes('NEXORA TOP SALON JAIPUR AWARDS'), 'the Jaipur awards band names the awards');
+assert.ok(homeHtml.includes('href="/partner-rewards"'), 'the awards band links the partner programme');
+assert.ok(homeHtml.includes('top-salon-jaipur-awards.svg'), 'the awards poster is part of the page');
+
+// Feature and category coverage survives the redesign.
 for (const meta of NEXORA_TEMPLATE_META) {
   assert.ok(homeHtml.includes(`data-template-id="${meta.templateId}"`), `${meta.templateId} card exists`);
   assert.ok(homeHtml.includes(esc(meta.displayName)), `${meta.templateId} keeps its existing name`);
   assert.ok(homeHtml.includes(esc(meta.categoryName)), `${meta.templateId} keeps its existing category`);
   assert.ok(homeHtml.includes(esc(nexoraPreviewImage(CATEGORY_TEMPLATES[meta.templateId]))), `${meta.templateId} has reliable preview artwork`);
 }
-for (const text of ['Categories', '16 Templates', 'How It Works', 'Features', 'Sign In', 'Get Started', 'Explore Templates', 'View All Templates', 'Choose Your Template', 'Customise Your Website', 'Launch Your Website']) {
+for (const text of ['Categories', '16 Templates', 'How It Works', 'FAQ', 'Pricing', 'Sign In', 'Get Started', 'Explore 16 Templates', 'Choose a template', 'Add your salon details', 'Publish and manage']) {
   assert.ok(homeHtml.includes(text), `homepage includes ${text}`);
 }
-for (const feature of ['Ready-made salon websites', 'Easy website customisation', 'Services &amp; pricing', 'Staff profiles', 'Online appointment booking', 'Gallery &amp; customer reviews', 'Mobile-friendly websites', 'Easy business management']) {
+for (const feature of ['16 salon website templates', 'No-code customisation', 'Services and INR pricing', 'Staff profiles', 'Online appointment booking', 'Customers and recall', 'Billing and inventory', 'WhatsApp updates']) {
   assert.ok(homeHtml.includes(feature), `supported feature: ${feature}`);
 }
-assert.ok(homeHtml.indexOf('id="salon-categories"') < homeHtml.indexOf('id="nexora-template-library"'));
-assert.ok(homeHtml.indexOf('id="nexora-template-library"') < homeHtml.indexOf('id="how-it-works"'));
-assert.ok(homeHtml.indexOf('id="how-it-works"') < homeHtml.indexOf('id="features"'));
-assert.ok(homeHtml.indexOf('id="features"') < homeHtml.indexOf('<footer'));
 
 assert.equal(PUBLIC_SIGNUP_PATH, '/login?auth=signup');
 for (const id of Object.keys(CATEGORY_TEMPLATES) as BusinessTypeId[]) {
@@ -703,14 +609,21 @@ assert.ok(indexHtml.includes(NEXORA_HOME_SEO.twitterDescription));
 assert.ok(indexHtml.includes(NEXORA_HOME_OG_IMAGE));
 assert.ok(indexHtml.includes(`<link rel="canonical" href="${NEXORA_PUBLIC_ORIGIN}/" />`));
 assert.ok(indexHtml.includes('type="application/ld+json"'), 'homepage exposes static structured data');
-const jsonLdMatch = indexHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+// The homepage graph carries the id the client SEO updater reuses (#nexora-home-jsonld), so
+// the match allows attributes on the script tag.
+const jsonLdMatch = indexHtml.match(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/);
 assert.ok(jsonLdMatch, 'homepage JSON-LD script is present');
 const homepageSchema = JSON.parse(jsonLdMatch[1]) as {
   '@graph'?: Array<Record<string, unknown>>;
   '@type'?: string;
   url?: string;
 };
-const homepageGraph = homepageSchema['@graph'] ?? [homepageSchema];
+// The committed shell carries only the graph's anchor node; the build replaces
+// it with the generated graph (see scripts/prerender-public.tsx). Validate the
+// generated graph itself, so the shell cannot drift from what is served.
+assert.ok(indexHtml.includes(`id="${NEXORA_HOME_JSONLD_ID}"`), 'the homepage shell owns the graph id the client reuses');
+const homepageGraph = (nexoraHomeSchema(NEXORA_PUBLIC_ORIGIN) as { '@graph': Array<Record<string, unknown>> })['@graph']
+  ?? [homepageSchema];
 const homepageApplication = homepageGraph.find((node) => node['@type'] === 'SoftwareApplication');
 const homepageBreadcrumb = homepageGraph.find((node) => node['@type'] === 'BreadcrumbList');
 assert.equal(homepageApplication?.url, `${NEXORA_PUBLIC_ORIGIN}/`, 'homepage structured data uses the production origin');

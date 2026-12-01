@@ -166,3 +166,100 @@
     letter-spacing: 0.05em;
   }
 }
+
+/* ------------------------------------------------------------------------- */
+/* NEXORA public design tokens (2026-12-01)                                   */
+/*                                                                            */
+/* One vocabulary for the marketing surface, used by PublicHomepage, the       */
+/* template library and the shared site header. It replaces the ad-hoc hex     */
+/* values, the twelve font sizes and the extra button families that the Floto  */
+/* usability review counted.                                                   */
+/*                                                                            */
+/*   Typography — 7 steps, minimum 12px, body copy 16px                       */
+/*   Colour    — 11 text tokens + 5 surface tokens                            */
+/*   Radius    — 5 steps                                                       */
+/*   Actions   — exactly 3 variants (primary / secondary / quiet), one size    */
+/* ------------------------------------------------------------------------- */
+:root {
+  --nx-font-display: 'Hanken Grotesk', 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  --nx-font-body: 'Manrope', 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
+
+  --nx-text-caption: 12px;
+  --nx-text-small: 14px;
+  --nx-text-body: 16px;
+  --nx-text-lead: 20px;
+  --nx-text-heading: 28px;
+  --nx-text-title: 36px;
+  --nx-text-display: 44px;
+
+  --nx-ink: #1b1630;
+  --nx-ink-body: #3d3345;
+  --nx-ink-muted: #5c5266;
+  --nx-accent: #7a4e8f;
+  --nx-accent-strong: #8c4d67;
+  --nx-gold: #7a5c2e;
+  --nx-on-dark: #ffffff;
+  --nx-on-dark-muted: #ded6e6;
+  --nx-gold-on-dark: #e9c98e;
+  --nx-success: #0f6b45;
+  --nx-danger: #a81717;
+
+  --nx-surface: #ffffff;
+  --nx-surface-alt: #fbf7f3;
+  --nx-surface-deep: #1b1630;
+  --nx-surface-tint: #f6f1e6;
+  --nx-border: #e4dccb;
+  --nx-border-strong: #c9a66b;
+
+  --nx-radius-xs: 6px;
+  --nx-radius-sm: 12px;
+  --nx-radius-md: 16px;
+  --nx-radius-lg: 24px;
+  --nx-radius-full: 9999px;
+
+  --nx-action-height: 44px;
+  --nx-action-radius: var(--nx-radius-sm);
+  --nx-action-primary-bg: #302033;
+  --nx-action-primary-bg-hover: #48304a;
+  --nx-action-border: #a96a7e;
+  --nx-focus-ring: var(--nx-accent);
+  --nx-space-section: 48px;
+}
+
+@media (min-width: 768px) {
+  :root { --nx-space-section: 56px; }
+}
+
+/* Typography utilities. Nothing below 12px exists on the public surface. */
+.nx-t-caption { font-size: var(--nx-text-caption); line-height: 1.45; }
+.nx-t-small { font-size: var(--nx-text-small); line-height: 1.55; }
+.nx-t-body { font-size: var(--nx-text-body); line-height: 1.65; }
+.nx-t-lead { font-size: var(--nx-text-lead); line-height: 1.5; }
+.nx-t-heading { font-size: var(--nx-text-heading); line-height: 1.2; }
+.nx-t-title { font-size: var(--nx-text-title); line-height: 1.12; }
+.nx-t-display { font-size: var(--nx-text-display); line-height: 1.05; }
+
+@media (max-width: 767px) {
+  .nx-t-display { font-size: var(--nx-text-title); }
+  .nx-t-title { font-size: var(--nx-text-heading); }
+}
+
+/* Colour utilities. These are the only text colours the public surface uses. */
+.nx-ink { color: var(--nx-ink); }
+.nx-body-ink { color: var(--nx-ink-body); }
+.nx-muted { color: var(--nx-ink-muted); }
+.nx-accent { color: var(--nx-accent); }
+.nx-accent-strong { color: var(--nx-accent-strong); }
+.nx-gold { color: var(--nx-gold); }
+.nx-on-dark { color: var(--nx-on-dark); }
+.nx-on-dark-muted { color: var(--nx-on-dark-muted); }
+.nx-gold-on-dark { color: var(--nx-gold-on-dark); }
+.nx-success { color: var(--nx-success); }
+.nx-danger { color: var(--nx-danger); }
+
+.nx-surface { background: var(--nx-surface); }
+.nx-surface-alt { background: var(--nx-surface-alt); }
+.nx-surface-deep { background: var(--nx-surface-deep); }
+.nx-surface-tint { background: var(--nx-surface-tint); }
+.nx-border { border-color: var(--nx-border); }
+.nx-border-strong { border-color: var(--nx-border-strong); }

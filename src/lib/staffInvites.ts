@@ -13,6 +13,7 @@
  *    can still deliver the invite on WhatsApp.
  *  - Nothing here mints a token or trusts a role from the browser.
  */
+import { STAFF_ACCEPT_PATH, STAFF_LOGIN_PATH, STAFF_WORKSPACE_PATH } from './staffPaths';
 import { supabase } from './supabase';
 import { normalizeAccessRole } from './staffPermissions';
 import type { StaffAccessRole } from '../types';
@@ -83,9 +84,7 @@ export interface StaffContext {
 }
 
 /** `/staff/accept?token=...` — the one place the link shape is defined. */
-export const STAFF_ACCEPT_PATH = '/staff/accept';
-export const STAFF_LOGIN_PATH = '/staff/login';
-export const STAFF_WORKSPACE_PATH = '/staff';
+export { STAFF_ACCEPT_PATH, STAFF_LOGIN_PATH, STAFF_WORKSPACE_PATH } from './staffPaths';
 
 /** 32 random bytes hex-encoded; the database stores only its SHA-256 hash. */
 export function isValidInviteToken(value: unknown): value is string {
