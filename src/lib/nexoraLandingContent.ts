@@ -81,9 +81,9 @@ export const NEXORA_FOOTER_NAV: { title: string; links: LandingNavLink[] }[] = [
 
 /** Factual, repository-backed overview numbers; deliberately no ROI or testimonial claims. */
 export const NEXORA_OVERVIEW_FACTS = [
-  { value: String(NEXORA_TEMPLATE_META.length), label: 'salon website templates' },
-  { value: '15', label: 'salon and beauty categories' },
-  { value: '79+', label: 'service options for salon catalogues' },
+  { value: String(NEXORA_TEMPLATE_META.length), label: 'website templates in the product/demo catalogue' },
+  { value: '15', label: 'salon and beauty categories in the demo catalogue' },
+  { value: '79+', label: 'demo service options (~81 examples)' },
   { value: '4', label: 'annual salon plans' },
 ] as const;
 
@@ -453,7 +453,7 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
   {
     question: 'Can I pay monthly, cancel or request a refund?',
     answer:
-      'Monthly subscription billing and online subscription checkout are not available on this website. NEXORA has not published final cancellation, renewal, expiry or refund terms for a paid subscription here. No subscription payment is taken when you select a plan. Obtain written terms before making any separate payment.',
+      'NEXORA publishes annual subscription prices only; monthly equivalents are comparison figures, not instalments. This website does not take or activate a NEXORA subscription payment. Razorpay is currently used only for salon customer booking deposits, not NEXORA subscriptions. Cancellation, renewal, expiry, refund, trial and setup-fee terms have not been confirmed or published; obtain the complete written terms before any subscription payment.',
   },
   {
     question: 'Can I change my subscription plan?',
@@ -498,7 +498,7 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
   {
     question: 'How does WhatsApp work with Nexora?',
     answer:
-      'Click-to-Chat prepares a message for the salon WhatsApp contact and opens WhatsApp so a person can review and send it. Campaign preparation includes marketing opt-in and Do Not Contact checks with opt-out instructions. Business Platform/API bulk sending depends on deployed sender infrastructure, live provider credentials, approved templates and consent; this page does not promise automatic message delivery.',
+      'Click-to-Chat prepares a message for the salon WhatsApp contact and opens WhatsApp so a person can review and send it. This is a manual hand-off, not automated delivery. Automated WhatsApp Business Platform/API sending requires each salon to set up its own sender identity, deployed sender infrastructure, live provider credentials, approved templates and customer consent; this page does not promise automatic message delivery.',
   },
   {
     question: 'Are third-party integrations included?',
@@ -530,10 +530,12 @@ export const NEXORA_LANDING_TESTIMONIALS: LandingTestimonial[] = [];
 
 export const NEXORA_LANDING_DISCLOSURES = [
   'No independently verified customer-count, revenue-uplift, ranking or review-rating claim is made on this page.',
-  'No free-trial, money-back or refund guarantee is offered on this page.',
+  'Trial availability and eligibility, setup-fee amounts or waivers, and any money-back or refund offer have not been confirmed; do not assume a free trial or waived setup fee.',
   'Plan entitlements are shown only where they have been confirmed; everything else is marked as pending.',
   'Annual plan prices include GST and are billed once per year. Monthly figures are equivalents only; monthly billing and online subscription checkout are not available.',
-  'Selecting a plan does not charge or activate a subscription. Cancellation, renewal, expiry and refund terms for a paid subscription are not published here; obtain written terms before any separate payment.',
+  'Selecting a plan is not a subscription purchase, payment or activation. Cancellation, renewal, expiry, refund, trial and setup-fee terms are not confirmed or published; obtain written terms before any separate payment.',
+  'Razorpay is currently used for salon customer booking deposits only. It is not configured as the NEXORA subscription checkout gateway.',
+  'The 16 website templates, 15 categories and 79+ service options (~81 demo examples) describe product/demo catalogue scope only—not live merchant counts, customer counts, actual bookings or guaranteed results.'
 ] as const;
 
 /** Route-owned public metadata. Shared by the client renderer and the prerenderer. */
