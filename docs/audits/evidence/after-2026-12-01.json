@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T07:03:12.624Z",
+  "generatedAt": "2026-12-01T07:17:14.716Z",
   "source": "dist/index.html (prerendered homepage) + public crawler files",
   "method": "scripts/audit-public-experience.mjs",
   "scores": {

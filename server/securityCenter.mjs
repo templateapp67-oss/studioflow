@@ -3,7 +3,7 @@ import { Resolver } from 'node:dns/promises';
 import { domainToASCII } from 'node:url';
 import { isIP } from 'node:net';
 import { buildSecurityReportPdf } from './securityReportPdf.mjs';
-import { PUBLIC_PUBLISHABLE_KEY, PUBLIC_SUPABASE_URL } from './publicProjectIdentity.mjs';
+import { PUBLIC_PUBLISHABLE_KEY, PUBLIC_SUPABASE_URL } from './publicProjectIdentity.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -11,7 +11,7 @@ const TICKET = /^[A-Za-z0-9_-]{3,64}$/;
 
 /**
  * Public project identity already shipped to browsers by `src/lib/supabase.ts`,
- * shared through `server/publicProjectIdentity.mjs`. The Security Center reuses
+ * shared through `server/publicProjectIdentity.js`. The Security Center reuses
  * it; no service-role key is ever required.
  */
 const DEFAULT_SECURITY_SUPABASE_URL = PUBLIC_SUPABASE_URL;

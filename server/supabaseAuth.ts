@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { readServerEnvironment } from './nexoraEnv.js';
 import { resolveServiceRoleConfiguration } from './distributedRateLimit.js';
-import { PUBLIC_PUBLISHABLE_KEY } from './publicProjectIdentity.mjs';
+import { PUBLIC_PUBLISHABLE_KEY } from './publicProjectIdentity.js';
 import { safeLogger } from './safeLogger.js';
 
 /**
