@@ -204,8 +204,8 @@ async function recordCrmDeliveryState(
         crm_last_attempt_at: new Date().toISOString(),
         crm_attempts: 1,
       }),
-      // CRM delivery metadata is optional. It must not hold the public lead
-      // response open when the database is slow or unavailable.
+      // CRM delivery metadata is best-effort diagnostics; actual CRM delivery
+      // itself is required before the public request can return success.
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) {
@@ -339,6 +339,7 @@ export async function nexoraDemoLeadHandler(req: DemoLeadRequest, res: JsonRespo
     'Content-Type': 'application/json',
     Accept: 'application/json',
     Authorization: `Bearer ${crmToken}`,
+    ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
   };
   const delivered = await postJson(crmTarget.toString(), crmHeaders, {
     name,
@@ -349,6 +350,7 @@ export async function nexoraDemoLeadHandler(req: DemoLeadRequest, res: JsonRespo
     consent: true,
     source: 'nexora-pricing-demo',
     requestId: id,
+    idempotencyKey: idempotencyKey || id,
   });
   if (!delivered.ok) {
     safeLogger.warn(`[nexora-demo-lead] id=${id} stored; CRM delivery failed status=${delivered.status}`);
