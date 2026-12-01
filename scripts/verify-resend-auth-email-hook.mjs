@@ -27,6 +27,7 @@ const deadlines = [];
 const errors = [];
 let handler;
 let providerStatus = 200;
+let networkFailure = false;
 const settings = {
   SEND_EMAIL_HOOK_SECRET: `v1,whsec_${secret}`,
   RESEND_API_KEY: 'test-api-key',
@@ -46,10 +47,11 @@ vm.runInNewContext(outputText, {
   } },
   Deno: { env: { get: (name) => settings[name] }, serve: (fn) => { handler = fn; } },
   fetch: async (url, options) => {
+    if (networkFailure) throw new TypeError('network unavailable');
     requests.push({ url, ...options, body: JSON.parse(options.body) });
     return Response.json(providerStatus === 200
       ? { id: 'fixture-email' }
-      : { name: 'rate_limit_exceeded', message: 'provider details for owner@example.test' }, { status: providerStatus });
+      : { name: providerStatus === 429 ? 'rate_limit_exceeded' : 'validation_error', message: 'provider details for owner@example.test' }, { status: providerStatus });
   },
 });
 
@@ -134,12 +136,30 @@ for (const [bad, kind, length, digits] of [
 
 providerStatus = 429;
 const failure = await post('signup-failure', signup, owner);
-assert.equal(failure.status, 200, 'Supabase Auth reads the error envelope on HTTP 200');
+assert.equal(failure.status, 503, 'transient provider rejections must use a retryable transport status');
+assert.equal(failure.headers.get('retry-after'), 'true');
 const failureBody = await failure.text();
-assert.equal(JSON.parse(failureBody).error.http_code, 503);
+assert.match(failureBody, /Temporary email delivery failure/);
 assert.doesNotMatch(failureBody, /012345|test-api-key|owner@example/);
-assert.equal(JSON.stringify(errors), JSON.stringify([
-  ['Auth email hook: Resend rejected delivery', { status: 429, providerCode: 'rate_limit_exceeded' }],
+assert.equal(JSON.stringify(errors.shift()), JSON.stringify([
+  'Auth email hook: Resend rejected delivery', { status: 429, providerCode: 'rate_limit_exceeded' },
 ]));
-assert.ok(deadlines.every((ms) => ms === 4000));
+
+providerStatus = 403;
+const permanentFailure = await post('signup-rejected', signup, owner);
+assert.equal(permanentFailure.status, 200, 'permanent provider rejections must not trigger Auth retries');
+assert.equal((await permanentFailure.json()).error.http_code, 503);
+assert.equal(permanentFailure.headers.get('retry-after'), null);
+assert.equal(JSON.stringify(errors.shift()), JSON.stringify([
+  'Auth email hook: Resend rejected delivery', { status: 403, providerCode: 'validation_error' },
+]));
+
+providerStatus = 200;
+networkFailure = true;
+const networkError = await post('signup-network-error', signup, owner);
+assert.equal(networkError.status, 503, 'network failures must use bounded Auth retries');
+assert.equal(networkError.headers.get('retry-after'), 'true');
+networkFailure = false;
+assert.equal(deadlines.at(-1), 1200);
+assert.ok(deadlines.every((ms) => ms === 1200));
 console.log('PASS: signed Supabase Auth email OTP and resend, retry identity, email-change recipient pairing, shared deadline, and provider failure handling.');

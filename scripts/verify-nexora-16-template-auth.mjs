@@ -69,6 +69,37 @@ assert.ok(emailHook.includes('https://api.resend.com/emails'), 'auth emails must
 assert.match(emailHook, /RESEND_API_KEY/, 'Resend credentials must remain server-side');
 assert.match(emailHook, /email_action_type/, 'the hook must route Supabase Auth email actions');
 
+const customerHeader = read('src/components/CustomerWebsiteHeader.tsx');
+const customerWebsite = read('src/components/CustomerSalonWebsite.tsx');
+const previewProps = read('src/components/SalonWebsitePreview.tsx');
+assert.match(customerHeader, /Customer Login/, 'shared customer headers must expose login before authentication');
+assert.match(customerHeader, /Sign up/, 'shared customer headers must expose signup before authentication');
+assert.match(customerHeader, /site-customer-logout/, 'shared customer headers must expose desktop logout');
+assert.match(customerHeader, /site-customer-logout-mobile/, 'shared customer headers must expose mobile logout');
+assert.match(customerWebsite, /<CustomerWebsiteHeader/, 'published templates must use the shared customer header');
+assert.match(customerWebsite, /onSignOut=\{onCustomerSignOut\}/, 'published templates must pass the authenticated sign-out callback');
+assert.match(previewProps, /onCustomerSignOut\?/, 'the preview contract must pass customer sign-out');
+const ownerHeader = read('src/components/Header.tsx');
+assert.match(ownerHeader, /id: 20, label: 'Bookings'/, 'owner header must expose direct bookings');
+assert.match(ownerHeader, /id: 21, label: 'Payments'/, 'owner header must expose direct payments');
+assert.match(ownerHeader, /id: 26, label: 'Customers'/, 'owner header must expose direct customers');
+assert.match(ownerHeader, /id: 1, label: 'Profile'/, 'owner header must expose direct profile');
+assert.match(ownerHeader, /header-logout/, 'owner header must expose desktop logout');
+assert.match(ownerHeader, /header-logout-mobile/, 'owner header must expose mobile logout');
+assert.match(app, /onNavigateModule=\{navigateOwnerModule\}/, 'quick actions must route through owner navigation');
+const keshHeader = read('src/components/keshkraft/KeshKraftWebsite.tsx');
+const aureliaHeader = read('src/components/aurelia/AureliaBeautyWebsite.tsx');
+assert.match(keshHeader, /site-customer-login/, 'KeshKraft must expose login');
+assert.match(keshHeader, /site-customer-signup/, 'KeshKraft must expose signup');
+assert.match(keshHeader, /site-customer-logout/, 'KeshKraft must expose logout');
+assert.match(keshHeader, /setHistory\(true\)/, 'KeshKraft bookings must open its existing bookings dialog');
+assert.match(aureliaHeader, /Customer Login/, 'Aurelia must expose login');
+assert.match(aureliaHeader, /Sign up/, 'Aurelia must expose signup');
+assert.match(aureliaHeader, /site-customer-logout/, 'Aurelia must expose desktop logout');
+assert.match(aureliaHeader, /site-customer-logout-mobile/, 'Aurelia must expose mobile logout');
+assert.doesNotMatch(customerWebsite, /React\.lazy\(/, 'published salon templates must remain synchronously renderable for SSR and static verification');
+
+
 const authIsolation = read('scripts/verify-auth-access-hardening.mjs');
 const domainIsolation = read('scripts/verify-domain-rls.mjs');
 assert.match(authIsolation, /secondOwner/, 'the existing auth hardening test must model a second tenant');

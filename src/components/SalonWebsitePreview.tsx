@@ -119,6 +119,7 @@ export interface SalonWebsitePreviewProps {
   customerSignedIn?:boolean;
   customerName?:string;
   customerPhotoUrl?:string;
+  onCustomerSignOut?:()=>void|Promise<void>;
   onSelectCategory?: (categoryId: BusinessTypeId) => void;
   /** Templates 13 & 14: opens the template's dedicated customizer drawer. */
   onOpenCustomizer?: () => void;
