@@ -130,6 +130,8 @@ try {
   assert.ok(result.body.requestId, 'The response carries a request id');
   assert.equal(upstreamCalls.length, 1, 'Exactly one Edge Function storage call is made');
   assert.equal(crmCalls.length, 1, 'A valid stored lead is also delivered to the configured CRM');
+  assert.ok(!crmCalls[0].headers.Authorization.includes('undefined'), 'the CRM bearer token is configured');
+
   assert.equal(crmCalls[0].headers.Authorization, 'Bearer crm-test-token', 'The CRM token is sent server-side only');
   assert.equal(crmCalls[0].headers['Idempotency-Key'], 'lead-valid-123456', 'The CRM receives the stable idempotency key for safe retries');
   assert.equal(metadataCalls[0]?.payload.crm_delivery_state, 'delivered', 'The confirmed CRM delivery is recorded');
