@@ -36,6 +36,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const submitLockRef = useRef(false);
 
   const openDemo = useCallback(() => {
+    if (submitLockRef.current) return;
     trackNexoraFunnel('cta_click', { cta_id: 'request_product_walkthrough', destination: 'walkthrough_enquiry' });
     trackNexoraFunnel('form_start', { form_id: 'product_walkthrough', form_type: 'enquiry' });
     returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
