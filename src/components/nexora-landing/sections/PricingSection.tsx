@@ -148,9 +148,11 @@ export function PricingSection({
         </div>
         <p className="sl-plan-note" id="sl-billing-note">
           <ShieldCheck size={15} aria-hidden="true" />
-          Annual prices are GST-inclusive and billed once per year. Monthly billing and NEXORA subscription checkout
-          are not available on this page. No plan is activated by selecting a card. Cancellation, renewal and refund
-          terms for a paid subscription are not published here; obtain written terms before any separate payment.
+          Annual prices include GST and are billed once per year. Monthly equivalents are comparison figures, not
+          instalments. Monthly NEXORA subscription checkout is not available. Selecting a card does not charge or
+          activate a plan. Razorpay is used only for salon customer booking deposits, not NEXORA subscriptions.
+          Cancellation, renewal, expiry, refund, trial and setup-fee terms remain unconfirmed; obtain complete written
+          terms before any separate subscription payment.
         </p>
       </div>
     </section>
