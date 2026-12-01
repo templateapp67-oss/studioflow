@@ -190,50 +190,23 @@ assert.match(demoSource, /const turnstileToken = turnstileTokenRef\.current;[\s\
   'the token is consumed once and never replayed by a later retry');
 assert.match(demoSource, /dispatchEvent\(new Event\('nexora-turnstile-reset'\)\)/, 'a submit resets the widget so the next attempt gets a fresh token');
 
-// 4c. Both submission paths carry the token to the service. The Edge payload
-//     uses the documented snake_case field; the same-origin route accepts
-//     camelCase and normalises it server-side (asserted in 4d).
-assert.equal((demoSource.match(/turnstile_token: turnstileToken \|\| undefined/g) ?? []).length, 1,
-  'the Edge submission carries turnstile_token');
-assert.equal((demoSource.match(/turnstileToken: turnstileToken \|\| undefined/g) ?? []).length, 1,
-  'the same-origin fallback carries the token too');
-assert.match(landingSource, /turnstile_token\?: string/, 'the landing payload types the token');
-assert.match(landingSource, /supabase\.functions\.invoke\('submit-landing-lead', \{ body: input \}\)/,
-  'the landing client posts the whole payload, token included, to the Edge Function');
-
-// 4d. The same-origin fallback accepts both spellings and forwards the token.
+/* --- 4c. The browser uses one trusted, fail-closed server route. --- */
+assert.match(demoSource, /postLeadToServerRoute\('\/api\/nexora-demo-lead'/, 'the dialog submits only to the same-origin server route');
+assert.ok(!demoSource.includes('submitLandingLead') && !demoSource.includes('supabase.functions.invoke'), 'the browser cannot bypass CRM delivery by calling the Edge Function directly');
+assert.ok(!demoSource.includes('shouldFallbackLead'), 'there is no second route that could mask a definitive server rejection');
+assert.match(demoSource, /if \(!turnstileConfigured\)[\s\S]{0,360}human verification is not configured/i, 'a missing Turnstile site key blocks submission with a visible configuration error');
+assert.match(demoSource, /submitLockRef\.current = true[\s\S]{0,1500}submitLockRef\.current = false/, 'a synchronous lock prevents duplicate submissions and is released in finally');
+assert.match(demoSource, /const turnstileToken = turnstileTokenRef\.current;[\s\S]{0,100}turnstileTokenRef\.current = ''/, 'the Turnstile token is single-use');
+assert.match(demoSource, /postLeadToServerRoute\('\/api\/nexora-demo-lead',[\s\S]{0,500}turnstileToken/, 'the server route receives the solved Turnstile token');
+assert.match(serverSource, /if \(!crmEndpoint \|\| !crmToken\)/, 'missing CRM endpoint or auth token fails closed before persistence');
+assert.match(serverSource, /crmTarget = assertSafeOutboundUrl\(crmEndpoint\)/, 'the CRM endpoint is restricted to a safe HTTPS destination');
+assert.match(serverSource, /Authorization: `Bearer \$\{crmToken\}`/, 'the CRM token is required and remains server-side');
+assert.match(serverSource, /if \(!delivered\.ok\)[\s\S]{0,600}status\(502\)\.json\(\{\s*ok: false/, 'CRM delivery failure cannot be reported as form completion');
+assert.match(serverSource, /return res\.status\(201\)\.json\(\{ ok: true/, 'the server only returns success after CRM acceptance');
 assert.match(validationSource, /turnstileToken: s\(2048\)/, 'the server route validator accepts camelCase turnstileToken');
-assert.match(validationSource, /turnstile_token: s\(2048\)/, 'the server route validator accepts snake_case turnstile_token');
-assert.match(serverSource, /body\.turnstileToken \?\? body\.turnstile_token/, 'the server route forwards either spelling of the token');
-assert.match(serverSource, /turnstile_token: turnstileToken \|\| null/, 'the server route sends the token on to the Edge Function');
+assert.match(serverSource, /turnstile_token: turnstileToken \|\| null/, 'the server route forwards the Turnstile token to the Edge Function');
+assert.match(edgeSource, /VERIFICATION_FAILED, 403, origin\)/, 'a missing or unverifiable token is rejected with 403');
 
-// 4e. Wiring must not loosen the Edge gate: it reads only the snake_case body
-//     field, and a missing token still fails closed with 403.
-assert.match(edgeSource, /asString\(body\.turnstile_token, 2048\)/, 'the Edge Function reads only body.turnstile_token');
-assert.ok(!/body\.turnstileToken/.test(edgeSource), 'the Edge Function must not accept camelCase input it never documented');
-assert.match(edgeSource, /if \(!\(await verifyTurnstile\(turnstileToken, clientKey\(request\)\)\)\)[\s\S]{0,200}json\(VERIFICATION_FAILED, 403, origin\)/,
-  'a missing or unverifiable token is still rejected with 403');
-
-/* --- 5. A rejection is actionable, single-shot, and never a silent success - */
-// The 403 body carries no reason (by design), so the client owns the wording.
-// The message must be a plain instruction, not a crash, and a 403 must not be
-// retried through the fallback route the way a 5xx is.
-const retryMessage = (/export const LEAD_VERIFICATION_RETRY_MESSAGE = '([^']+)'/.exec(landingSource) ?? [])[1];
-assert.ok(retryMessage, 'LEAD_VERIFICATION_RETRY_MESSAGE is exported from the landing client');
-assert.ok(retryMessage.length > 20, 'the retry message is a real sentence, not a placeholder');
-assert.match(retryMessage, /verification/i, 'the retry message names the verification step');
-assert.ok(!/[<>{}]|undefined|null/.test(retryMessage), 'the retry message contains no markup or leaked identifiers');
-assert.ok(!/error|exception|failed to|stack/i.test(retryMessage), 'the retry message reads as guidance, not a crash report');
-
-// Distinct statuses keep distinct wording; the 403 one must be the actionable
-// instruction, never the generic failure or the rate-limit text.
-assert.match(landingSource, /status === 403\s*\?\s*LEAD_VERIFICATION_RETRY_MESSAGE/, 'a 403 maps to the dedicated retry message');
-assert.match(landingSource, /status === 429\s*\? 'Too many demo requests/, 'a 429 keeps its own rate-limit message');
-assert.ok(!/status === 403\s*\?\s*'We could not send your request/.test(landingSource), 'a 403 must not fall back to the generic failure text');
-assert.match(landingSource, /Number\.isInteger\(status\) \? status : 0/, 'the rejection keeps its HTTP status so 4xx handling stays exact');
-
-// The pure submission contract is bundled with esbuild (no browser, no network)
-// so these assertions run against the real compiled module.
 const submissionBundle = (await build({
   entryPoints: ['src/lib/nexoraLeadSubmission.ts'],
   bundle: true,
@@ -241,24 +214,22 @@ const submissionBundle = (await build({
   format: 'esm',
   write: false,
 })).outputFiles[0].text;
-const { LeadSubmissionError, shouldFallbackLead } = await import(
+const { readLeadSubmissionResponse } = await import(
   new URL(`data:text/javascript;base64,${Buffer.from(submissionBundle).toString('base64')}`)
 );
-// Every 4xx — 403 included — is definitive and must never be re-posted.
-for (const status of [400, 403, 404, 422, 429]) {
-  assert.equal(shouldFallbackLead(new LeadSubmissionError('rejected', status)), false,
-    `a ${status} rejection must not be retried through the fallback route`);
-}
-for (const status of [0, 500, 503]) {
-  assert.equal(shouldFallbackLead(new LeadSubmissionError('outage', status)), true,
-    `a ${status} outage may be retried through the fallback route`);
-}
-assert.equal(shouldFallbackLead(new Error('network')), true, 'an unknown failure may still use the fallback route');
-// A 403 keeps the visitor's input visible: it is surfaced as a status message,
-// and the provider returns before the fallback can report a false success.
-assert.match(demoSource, /if \(!shouldFallbackLead\(primaryError\)\) \{[\s\S]{0,260}setMessage\(primaryError instanceof Error \? primaryError\.message/,
-  'a definitive rejection is shown to the visitor instead of being retried');
-assert.ok(!/catch[\s\S]{0,80}setSubmitted\(true\)/.test(demoSource), 'an error path must never report success');
+const badResponse = await readLeadSubmissionResponse({
+  ok: true,
+  status: 200,
+  headers: { get: () => 'application/json' },
+  json: async () => ({ ok: false, error: 'not delivered' }),
+});
+assert.equal(badResponse.ok, false, 'an HTTP 200 without an explicit accepted body is not success');
+const htmlResponse = await readLeadSubmissionResponse({
+  ok: true,
+  status: 200,
+  headers: { get: () => 'text/html' },
+});
+assert.equal(htmlResponse.ok, false, 'an HTML route response can never masquerade as acceptance');
 
 /* --- 6. The release runbook cannot regress to pre-apply production status --- */
 const RUNBOOK_PATH = 'docs/runbooks/production-verification-runbook-2026-11-29.md';
