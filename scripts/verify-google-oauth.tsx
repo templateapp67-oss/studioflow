@@ -55,6 +55,7 @@ const { supabase, captureReferral } = await import('../src/lib/supabase');
 const { captureCustomerReferral, clearCustomerReferral } = await import('../src/lib/customerReferral');
 const { readGoogleOAuthIntent, clearGoogleOAuthIntent } = await import('../src/lib/googleOAuth');
 const { AuthPage } = await import('../src/components/AuthPage');
+const { ownerPasswordExamples, ownerSignupPasswordError } = await import('../src/lib/ownerSignupPassword');
 const { useAuthSession } = await import('../src/lib/useAuthSession');
 
 const oauthCalls: any[] = [];
@@ -431,8 +432,29 @@ const fill = (testId: string, value: string) => act(async () => {
 const submit = () => act(async () => {
   await view.root.findByType('form').props.onSubmit({ preventDefault() {} });
 });
+const passwordIdentity = { email: 'RoyalSalon2026@example.test', name: 'Priya Sharma', salon: 'Royal Salon 2026' };
+assert.equal(ownerSignupPasswordError('Quartz!Pine7', passwordIdentity), '');
+assert.equal(ownerSignupPasswordError('Blue!CedarTrail2026', passwordIdentity), '');
+for (const short of ['Salon@81', 'Short!7']) {
+  assert.match(ownerSignupPasswordError(short, passwordIdentity), /at least 12/);
+}
+for (const weak of ['aaaaaaaaaaaa', 'Ab12Ab12Ab12', '123456789012', 'Password123!', 'qwertyuiopas']) {
+  assert.match(ownerSignupPasswordError(weak, passwordIdentity), /repeated characters, sequences and common passwords/);
+}
+for (const example of ownerPasswordExamples) {
+  assert.equal([...example].length, 12);
+  assert.match(ownerSignupPasswordError(example, passwordIdentity), /instead of using one of the examples/);
+}
+assert.match(ownerSignupPasswordError('ROYAL-SALON-2026', passwordIdentity), /differs from your email/);
+assert.match(ownerSignupPasswordError('é'.repeat(37), passwordIdentity), /72 bytes/);
+assert.match(view.root.findByProps({ 'data-testid': 'auth-password-count' }).children.join(''), /0\/12/);
 await fill('auth-email', '  Owner@Example.test  ');
-await fill('auth-password', 'fixture-only-password');
+await fill('auth-password', 'Ab12Ab12Ab12');
+assert.match(view.root.findByProps({ 'data-testid': 'auth-password-count' }).children.join(''), /12\/12/);
+assert.match(view.root.findByProps({ 'data-testid': 'auth-password-error' }).children.join(''), /Avoid repeated characters/);
+await submit();
+assert.equal(signupEmail, undefined, 'weak passwords must be rejected before calling Supabase');
+await fill('auth-password', 'Quartz!Pine7');
 await submit();
 assert.equal(signupEmail, 'owner@example.test');
 (location as any).assign = (path: string) => emailRedirects.push(path);
@@ -558,4 +580,5 @@ await act(async () => { findButton(view.root, 'Change email address').props.onCl
 assert.equal(view.root.findByProps({ 'data-testid': 'auth-email' }).props.value, 'another@example.test');
 assert.equal(view.root.findByProps({ 'data-testid': 'auth-password' }).props.value, '');
 await act(async () => view.unmount());
+console.log('PASS: owner password counter, 12-character minimum, predictable-password checks and personal-detail rejection.');
 console.log('PASS: signup verification screen, formatted code paste, expired-code recovery, resend, template continuation, existing-account sign-in handoff, delivery errors, and unconfirmed account re-entry.');
