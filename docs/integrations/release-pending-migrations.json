@@ -1,18 +1,5 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval. Entries are listed here only after a reviewed source exists; the Production workflow records them as applied in restored-supabase-history.json once pushed.",
-  "migrations": [
-    {
-      "file": "20261201120000_studioflow_owner_signup_name_uniqueness.sql",
-      "version": "20261201120000",
-      "sha256": "9e692ceae27d96cd09a4a67e7bee92ac5b8a65350cf945933ebc146c0e8190a8",
-      "summary": "Reserve normalized owner full names and salon names in a private unique registry and expose boolean signup availability."
-    },
-    {
-      "file": "20261201121000_studioflow_customer_retention_automation.sql",
-      "version": "20261201121000",
-      "sha256": "e6774cfb8b643543ea000c9b439ca4ca44ae2f3d04ba0c9bc100df8efc05b128",
-      "summary": "Validate booking and CRM dates of birth and add consent-gated birthday and revisit automation."
-    }
-  ]
+  "migrations": []
 }
