@@ -51,9 +51,11 @@
 }
 
 .nxh-nav__wordmark-suffix {
-  font-size: 9px;
+  /* 12px is the public type floor; 9px was below it. The lockup keeps its width
+     by trading the extra size for tighter tracking. */
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.26em;
+  letter-spacing: 0.12em;
   color: rgba(240, 233, 250, 0.5);
 }
 
