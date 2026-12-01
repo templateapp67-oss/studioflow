@@ -53,11 +53,8 @@ import {
   type PromotionChannel,
   type PromotionCreative,
 } from './nexoraLandingContent';
-import {
-  publicAssetUrl,
-  type LandingDbContent,
-  type PromotionalCreativeRow,
-} from './nexoraLandingData';
+import { publicAssetUrl } from './nexoraPublicAssets';
+import type { LandingDbContent, PromotionalCreativeRow } from './nexoraLandingData';
 
 /** Mutable copy bag so a database row can replace the bundled string. */
 export type LandingCopy = { -readonly [Key in keyof typeof NEXORA_LANDING_COPY]: string };
