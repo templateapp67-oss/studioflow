@@ -256,6 +256,43 @@ Guard: `scripts/verify-template03-ui.tsx` section 17 (owner-account fallback,
 signed-out message, missing table message, missing RPC on the public site,
 non-Template-03 short-circuit). All three new checks fail on the pre-fix file.
 
+### Round 12 · G-05 closed from the payload side as well
+
+Round 11 unified the template; the two handlers still mapped stored bookings to
+template input separately, so the same record could still render a different
+customer name, price or address depending on which runtime sent it. That mapping
+(field precedence, body fallbacks, limits, numeric clamping, snake_case aliases)
+now exists once as `bookingEmailInput()` in the shared module, and both handlers
+call it. One behaviour difference it exposed was fixed at the same time: the Edge
+function turned any unknown `type` into a *confirmation* email, while Node's
+schema refused it — both now answer `400 Request body failed validation.`, so a
+cancellation-style request can never be answered with "Booking confirmed".
+
+New executed parity suite: `scripts/verify-booking-email-parity.mjs` bundles and
+runs **both** real handlers (the Edge one under a fake `Deno`, a stubbed Supabase
+client and fake auth/PostgREST/provider transports), drives eight stored-booking
+fixtures through them and compares the captured Resend requests field by field:
+
+| Fixture | Also asserts |
+|---|---|
+| full payload, reminder | identical subject/HTML/text/from/to, escaping, `₹` totals, address+city, phone |
+| home-service | on-site address replaces the salon address, instructions rendered |
+| minimal payload | `Guest`, `Salon Service`, "To be confirmed by the salon" |
+| legacy body-only values | body fills only what the record never stored |
+| blank stylist | no invented "Professional" row |
+| non-IST time zone | no ` IST` suffix |
+| unknown type | both refuse with 400 and send nothing |
+
+Guard parity in the same suite: `@guest.in` (409), caller-chosen recipient (403),
+expired session (401), non-UUID reference (400, and no booking lookup happens),
+plus the documented runtime differences that are *not* drift (Node 405 on GET vs
+the Edge status contract, Edge `Idempotency-Key`/tags from the outbox, Node's
+lean provider payload, Edge-only payment receipts).
+
+Scores: **136/136** now, **132/136** immediately after the round-11 template
+split (legacy body fallbacks and unknown event types), **79/136** on the original
+pre-G-05 tree.
+
 ### Round 11 verification
 
 | Gate | Result |

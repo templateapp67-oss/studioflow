@@ -230,18 +230,28 @@ try {
   assert.ok(!edge.includes('simulated: true'), 'Edge fallback must not report simulated delivery as success');
   assert.ok(edge.includes('Email delivery is not configured.'));
   assert.ok(edge.includes("endsWith('@guest.in')"), 'Edge must keep refusing placeholder recipients');
-  assert.ok(edge.includes('DEFAULT_SALON_NAME'), 'Edge must share the salon-name fallback, not inline one');
+  assert.ok(edge.includes("'Request body failed validation.'"), 'Edge must refuse unknown event types like Node');
 
-  // G-05 parity: one template module, no runtime-local subject or markup.
+  // G-05 parity: one template module and one payload mapper, no runtime-local
+  // subject, markup, defaults, coercion or escaping. Cross-runtime behaviour is
+  // executed in scripts/verify-booking-email-parity.mjs.
   const nodeHandler = readFileSync('server/bookingEmail.ts', 'utf8');
   const template = readFileSync('supabase/functions/_shared/bookingEmailTemplate.ts', 'utf8');
   const transport = readFileSync('supabase/functions/_shared/resendEmail.ts', 'utf8');
   assert.ok(template.includes('export function bookingEmailTemplate'), 'shared template must own the email body');
-  assert.ok(/\.js'/.test(nodeHandler) && nodeHandler.includes('_shared/bookingEmailTemplate'), 'Node path must import the shared template');
+  assert.ok(template.includes('export function bookingEmailInput'), 'shared mapper must own field precedence and defaults');
+  assert.ok(nodeHandler.includes('_shared/bookingEmailTemplate'), 'Node path must import the shared module');
+  assert.ok(edge.includes('_shared/bookingEmailTemplate'), 'Edge path must import the shared module');
+  assert.ok(nodeHandler.includes('bookingEmailInput') && edge.includes('bookingEmailInput'), 'both runtimes must map payloads through the shared mapper');
   assert.ok(transport.includes('from "./bookingEmailTemplate.ts"'), 'Edge transport must re-export the shared template');
   assert.ok(!nodeHandler.includes('Reminder: Your appointment tomorrow'), 'Node must not keep its own subject copy');
   assert.ok(!nodeHandler.includes('Booking Confirmed:'), 'Node must not keep its own subject copy');
   assert.ok(!nodeHandler.includes('<div style="max-width:560px'), 'Node must not keep its own HTML body');
+  for (const [label, source] of [['Node', nodeHandler], ['Edge', edge]] as const) {
+    assert.ok(!/function money\(/.test(source), `${label} must not keep its own amount coercion`);
+    assert.ok(!/function escapeHtml\(/.test(source), `${label} must not keep its own escaping`);
+    assert.ok(!/DEFAULT_SALON_NAME|'Salon Service'/.test(source), `${label} must not keep its own fallbacks`);
+  }
   const subjects = template.match(/Booking confirmed —|Appointment reminder —/g) || [];
   assert.equal(subjects.length, 2, 'the shared template owns the only subject formats');
 

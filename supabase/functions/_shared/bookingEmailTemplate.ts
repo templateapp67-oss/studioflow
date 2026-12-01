@@ -87,6 +87,83 @@ export type BookingEmailData = {
   homeServiceInstructions?: string;
 };
 
+/**
+ * Where the descriptive fields of a booking email come from. The stored booking
+ * payload is authoritative; a request body is only a legacy fallback for values
+ * older records never persisted.
+ */
+export type BookingEmailSource = {
+  bookingReference: string;
+  recipientEmail: string;
+  bookingId?: string;
+  payload?: Record<string, any> | null;
+  body?: Record<string, any> | null;
+};
+
+const amount = (value: unknown): number => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+};
+
+/** First defined, non-blank value in precedence order. */
+function firstDefined(...values: unknown[]): any {
+  for (const value of values) {
+    if (value === undefined || value === null) continue;
+    if (typeof value === "string" && value.trim() === "") continue;
+    return value;
+  }
+  return undefined;
+}
+
+/**
+ * Maps a stored booking (+ optional legacy body) to template input.
+ *
+ * One function for both runtimes: Node and Edge previously each carried their
+ * own copy of these fallbacks, so the same booking could render the customer's
+ * name, service price or home-service address differently depending on which
+ * path sent the email. Field limits, precedence and defaults live here only.
+ */
+export function bookingEmailInput(source: BookingEmailSource): BookingEmailData {
+  const payload = source.payload && typeof source.payload === "object" ? source.payload : {};
+  const body = source.body && typeof source.body === "object" ? source.body : {};
+  const pick = (...values: unknown[]) => firstDefined(...values);
+
+  const salonAddress = [
+    pick(payload.salonAddress, payload.branchAddress, body.salonAddress),
+    pick(payload.salonCity, body.salonCity),
+  ].filter(Boolean).join(", ");
+
+  return {
+    bookingId: cleanEmailText(source.bookingId || source.bookingReference, 80),
+    bookingReference: cleanEmailText(source.bookingReference, 80),
+    recipientEmail: cleanEmailText(source.recipientEmail, 254),
+    customerName: cleanEmailText(pick(payload.clientName, body.clientName, "Guest"), 120) || "Guest",
+    salonName: cleanEmailText(pick(payload.salonName, body.salonName, DEFAULT_SALON_NAME), 120) || DEFAULT_SALON_NAME,
+    serviceName: cleanEmailText(pick(payload.serviceName, body.serviceName, "Salon Service"), 160) || "Salon Service",
+    // Never invent a professional: the template drops the row when this is empty.
+    stylistName: cleanEmailText(pick(payload.stylistName, body.stylistName), 120),
+    date: cleanEmailText(pick(payload.date, body.date), 80),
+    time: cleanEmailText(pick(payload.time, body.time), 40),
+    timeZone: cleanEmailText(pick(payload.timeZone, payload.time_zone, "Asia/Kolkata"), 60) || "Asia/Kolkata",
+    totalAmount: amount(pick(payload.servicePrice, body.servicePrice)),
+    amountPaid: amount(pick(payload.amountPaid, body.amountPaid)),
+    salonAddress: cleanEmailText(salonAddress, 350),
+    salonPhone: cleanEmailText(pick(payload.salonPhone, body.salonPhone), 40),
+    serviceType: cleanEmailText(
+      pick(payload.serviceType, payload.service_mode, payload.bookingType, payload.serviceMode),
+      40,
+    ),
+    homeServiceAddress: cleanEmailText(
+      pick(payload.homeServiceAddress, payload.home_service_address, payload.customerAddress, payload.serviceAddress),
+      350,
+    ),
+    homeServiceInstructions: cleanEmailText(
+      pick(payload.homeServiceInstructions, payload.home_service_instructions),
+      500,
+    ),
+  };
+}
+
 export function bookingEmailTemplate(b: BookingEmailData, reminder = false): EmailPayload {
   const salonName = clean(b.salonName, 200) || DEFAULT_SALON_NAME;
   const isHome = /home|at_home|home_service/i.test(b.serviceType || "");

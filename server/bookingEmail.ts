@@ -8,7 +8,7 @@
 import { BOOKING_EMAIL_SCHEMA, safeOutboundFetch, validateBody } from './httpValidation.js';
 // Shared with supabase/functions/studioflow-booking-emails: one template, one
 // subject, one escaping rule for both runtimes (gap G-05).
-import { DEFAULT_SALON_NAME, bookingEmailTemplate } from '../supabase/functions/_shared/bookingEmailTemplate.js';
+import { bookingEmailInput, bookingEmailTemplate } from '../supabase/functions/_shared/bookingEmailTemplate.js';
 import { claimDistributedRateLimit, hashBucketKey } from './distributedRateLimit.js';
 
 const DEFAULT_SUPABASE_URL = 'https://zilwgiuiygqqardzutxi.supabase.co';
@@ -52,11 +52,6 @@ function header(req: BookingEmailRequest, name: string): string {
 
 function cleanText(value: unknown, max = 200): string {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
-}
-
-function money(value: unknown): number {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
 }
 
 function fallbackQuota(key: string): boolean {
@@ -212,55 +207,18 @@ export async function bookingEmailHandler(req: BookingEmailRequest, res: JsonRes
       });
     }
 
-    // Descriptive fields come from the stored booking first; the body stays a
-    // legacy fallback for values older booking records never persisted.
-    const salonName = cleanText(payload.salonName || body.salonName || DEFAULT_SALON_NAME, 120);
-    const clientName = cleanText(payload.clientName || body.clientName || 'Guest', 120);
-    const serviceName = cleanText(payload.serviceName || body.serviceName || 'Salon Service', 160);
-    // Never invent a professional name: the template drops the row when unknown.
-    const stylistName = cleanText(payload.stylistName || body.stylistName || '', 120);
-    const date = cleanText(payload.date || body.date || '', 80);
-    const time = cleanText(payload.time || body.time || '', 40);
-    const totalAmount = money(payload.servicePrice ?? body.servicePrice);
-    const amountPaid = money(payload.amountPaid ?? body.amountPaid);
-    const serviceType = cleanText(
-      payload.serviceType || payload.service_mode || payload.bookingType || payload.serviceMode || '',
-      40,
+    // Field precedence, limits and defaults live in the shared mapper, so the
+    // Edge function renders the identical email for the same stored booking.
+    const email = bookingEmailTemplate(
+      bookingEmailInput({
+        bookingId: bookingRef,
+        bookingReference: cleanText(payload.bookingReference || bookingRef, 80),
+        recipientEmail: recipient,
+        payload,
+        body,
+      }),
+      type === 'reminder',
     );
-    const homeAddress = cleanText(
-      payload.homeServiceAddress || payload.home_service_address ||
-      payload.customerAddress || payload.serviceAddress || '',
-      350,
-    );
-    const homeInstructions = cleanText(
-      payload.homeServiceInstructions || payload.home_service_instructions || '',
-      500,
-    );
-    const salonAddress = cleanText([
-      body.salonAddress || payload.salonAddress || payload.branchAddress,
-      body.salonCity || payload.salonCity,
-    ].filter(Boolean).join(', '), 350);
-    const salonPhone = cleanText(body.salonPhone || payload.salonPhone || '', 40);
-
-    const email = bookingEmailTemplate({
-      bookingId: bookingRef,
-      bookingReference: cleanText(payload.bookingReference || bookingRef, 80),
-      recipientEmail: recipient,
-      customerName: clientName,
-      salonName,
-      serviceName,
-      stylistName,
-      date,
-      time,
-      timeZone: cleanText(payload.timeZone || payload.time_zone || 'Asia/Kolkata', 60),
-      totalAmount,
-      amountPaid,
-      salonAddress,
-      salonPhone,
-      serviceType,
-      homeServiceAddress: homeAddress,
-      homeServiceInstructions: homeInstructions,
-    }, type === 'reminder');
 
     const response = await safeOutboundFetch('https://api.resend.com/emails', {
       method: 'POST',
