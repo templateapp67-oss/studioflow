@@ -20,7 +20,7 @@ assert.match(landingCss, /\.sl-mobile-bar \.sl-btn\s*\{[^}]*min-height:\s*48px/s
 assert.match(landingCss, /env\(safe-area-inset-bottom/, 'the sticky action includes bottom safe-area padding');
 assert.match(landingCss, /\.sl-page input[^}]*min-height:\s*44px/s, 'SalonOS form inputs retain minimum touch height');
 assert.match(homepageCss, /\.nx-home-btn[\s\S]{0,500}min-height:\s*var\(--nx-action-height\)/, 'homepage buttons use the 44px token');
-assert.match(storefrontCss, /\.sf-page button,[\s\S]{0,400}min-height:\s*44px/, 'storefront controls use minimum touch height');
+assert.match(storefrontCss, /\.sf-page \.sf-button,[\s\S]{0,500}min-height:\s*44px/, 'storefront primary controls use minimum touch height');
 
 assert.match(actionBar, /window\.visualViewport/, 'sticky-bar keyboard logic observes the visual viewport');
 assert.match(actionBar, /baselineHeightRef/, 'keyboard detection compares against the pre-keyboard viewport baseline');
@@ -32,11 +32,11 @@ assert.match(bookingModal, /--booking-viewport-height/, 'booking dialog uses vis
 assert.match(pricingDialog, /aria-modal="true"/, 'pricing summary is an accessible modal');
 assert.match(selectionDialog, /aria-modal="true"/, 'plan selection is an accessible modal');
 
-for (const width of [360, 375, 390]) {
-  assert.ok(width <= 390, `${width}px falls within the narrow-device CSS audit range`);
-}
+const browserAudit = readFileSync('scripts/verify-nexora-responsive-browser.mjs', 'utf8');
+assert.match(browserAudit, /for \(const width of \[390, 375, 360, 320\]\)/, 'the real-browser no-script audit includes each requested 360/375/390px width');
+assert.match(browserAudit, /width: 360, height: 780/, 'the JavaScript-enabled responsive audit measures the 360px viewport');
 assert.match(landingCss, /@media\s*\(max-width:\s*390px\)/, 'SalonOS has an explicit 360/375/390px breakpoint');
 assert.match(homepageCss, /@media\s*\(max-width:\s*390px\)/, 'homepage has an explicit narrow-device breakpoint');
 assert.match(storefrontCss, /@media\s*\(max-width:\s*390px\)/, 'storefront has an explicit narrow-device breakpoint');
 
-console.log('PASS: mobile layout guard checks cover 360px, 375px and 390px CSS breakpoints, root overflow clipping, inline overscroll containment, 44px+ controls, safe-area spacing, visual-viewport keyboard detection and sticky-bar suppression under modals.');
+console.log('PASS: mobile static layout guards cover the 390px breakpoint and the browser suite measures 360px, 375px and 390px, root overflow clipping, inline overscroll containment, 44px+ controls, safe-area spacing, visual-viewport keyboard detection and sticky-bar suppression under modals.');
