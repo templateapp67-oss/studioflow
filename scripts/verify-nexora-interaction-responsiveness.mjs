@@ -431,7 +431,11 @@ try {
     'reset filters restores all 16 cards');
 
   const ziyaCard = page.locator('article[data-template-id="hair_salon"]');
-  await ziyaCard.getByRole('button', { name: /view full preview/i }).click();
+  // The card carries exactly one preview control. Its accessible name is
+  // "Open full preview of <template>", the name the static template-card and
+  // homepage gates assert, so the live gate targets the same contract instead
+  // of the retired duplicate "View full preview" trigger.
+  await ziyaCard.getByRole('button', { name: /open full preview of/i }).click();
   const previewDialog = page.locator('dialog[data-preview-mode]');
   await previewDialog.waitFor({ state: 'visible' });
   const selector = previewDialog.getByRole('combobox', { name: 'Preview template' });

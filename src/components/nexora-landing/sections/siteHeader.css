@@ -696,6 +696,45 @@
   margin-left: 0;
 }
 
+/* The compact top row is brand + optional primary action + menu toggle, and it
+   must fit a 320px phone on every public route. The row is a nowrap flex row, so
+   each item may shrink instead of pushing the row past the viewport: the brand
+   keeps its mark and drops the tracking/lead size on the narrowest phones, and
+   the primary action truncates rather than overflowing (its full label is always
+   in the menu). Nothing is hidden behind a horizontal scroll. */
+.nexora-site-header--compact .nexora-site-header__inner {
+  min-width: 0;
+}
+
+.nexora-site-header--compact .nexora-site-header__brand {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.nexora-site-header--compact .nexora-site-header__brand .sl-brand__text {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.nexora-site-header--compact .nexora-site-header__compact-primary {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 359px) {
+  .nexora-site-header .sl-brand__name {
+    font-size: var(--nx-text-small);
+    letter-spacing: 0.14em;
+  }
+
+  .nexora-site-header .sl-brand__suffix {
+    letter-spacing: 0.14em;
+  }
+}
+
 .nexora-site-header--compact .nexora-site-header__menu {
   position: absolute;
   top: 100%;
