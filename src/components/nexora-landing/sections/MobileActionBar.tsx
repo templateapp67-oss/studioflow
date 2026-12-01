@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useLandingModel } from '../LandingContentProvider';
 import { trackNexoraFunnel } from '../../../lib/nexoraFunnelTracking';
@@ -12,6 +12,7 @@ export function MobileActionBar() {
   const { cta } = useLandingModel();
   const [visible, setVisible] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const baselineHeightRef = useRef(0);
 
   useEffect(() => {
     const targets = [document.getElementById('get-started'), document.querySelector('.sl-footer')]
@@ -23,24 +24,50 @@ export function MobileActionBar() {
       : null;
     targets.forEach((target) => observer?.observe(target));
 
+    const viewport = window.visualViewport;
+    baselineHeightRef.current = Math.max(
+      window.innerHeight,
+      document.documentElement.clientHeight,
+      viewport?.height ?? 0,
+    );
     const updateKeyboardState = () => {
-      const viewport = window.visualViewport;
+      const visualHeight = viewport?.height ?? window.innerHeight;
+      const layoutHeight = Math.max(window.innerHeight, document.documentElement.clientHeight);
       const active = document.activeElement;
       const editing = active instanceof HTMLElement
         && active.matches('input, textarea, select, [contenteditable="true"]');
-      const heightDelta = window.innerHeight - (viewport?.height ?? window.innerHeight);
-      setKeyboardOpen(Boolean(editing && heightDelta > 100));
+      const modalOpen = Boolean(document.querySelector('[aria-modal="true"]'));
+      if (!editing && !modalOpen) {
+        // Refresh after blur/close so a rotated or resized device does not keep
+        // an obsolete baseline and falsely hide the action bar.
+        baselineHeightRef.current = Math.max(layoutHeight, visualHeight);
+      }
+      const keyboardOcclusion = Math.max(0, baselineHeightRef.current - visualHeight);
+      setKeyboardOpen(modalOpen || Boolean(editing && keyboardOcclusion > 120));
     };
+    const onOrientationChange = () => {
+      baselineHeightRef.current = Math.max(window.innerHeight, document.documentElement.clientHeight);
+      updateKeyboardState();
+    };
+    const modalObserver = typeof MutationObserver !== 'undefined'
+      ? new MutationObserver(updateKeyboardState)
+      : null;
+    modalObserver?.observe(document.body, { childList: true, subtree: true });
     updateKeyboardState();
     window.addEventListener('resize', updateKeyboardState);
-    window.visualViewport?.addEventListener('resize', updateKeyboardState);
+    window.addEventListener('orientationchange', onOrientationChange);
+    viewport?.addEventListener('resize', updateKeyboardState);
+    viewport?.addEventListener('scroll', updateKeyboardState);
     document.addEventListener('focusin', updateKeyboardState);
     document.addEventListener('focusout', updateKeyboardState);
 
     return () => {
       observer?.disconnect();
+      modalObserver?.disconnect();
       window.removeEventListener('resize', updateKeyboardState);
-      window.visualViewport?.removeEventListener('resize', updateKeyboardState);
+      window.removeEventListener('orientationchange', onOrientationChange);
+      viewport?.removeEventListener('resize', updateKeyboardState);
+      viewport?.removeEventListener('scroll', updateKeyboardState);
       document.removeEventListener('focusin', updateKeyboardState);
       document.removeEventListener('focusout', updateKeyboardState);
     };
