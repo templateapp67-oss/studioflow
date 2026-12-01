@@ -1,12 +1,5 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval. Entries are listed here only after a reviewed source exists; the Production workflow records them as applied in restored-supabase-history.json once pushed.",
-  "migrations": [
-    {
-      "file": "20261130120000_nexora_site_settings_seo_sync.sql",
-      "version": "20261130120000",
-      "sha256": "fbced979590b385420c6ee01ec90099b95f1679ba8c50bda3c211ed67f8d6488",
-      "summary": "Sync the published site_settings meta title/description for /salon-os with the reviewed SEO constants."
-    }
-  ]
+  "migrations": []
 }

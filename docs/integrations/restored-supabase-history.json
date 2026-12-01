@@ -2658,6 +2658,15 @@
       "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46282887417/job/141411465118 listed this version in both Local and Remote for the reviewed production project. The recorded Git blob identifies the source from that workflow checkout.",
       "purpose": "Records the applied authenticated USAGE grant repair for StudioFlow invoker-security wrappers.",
       "git_blob_sha": "47595147ce3078da7b6cc93f7fe25f566650de7f"
+    },
+    {
+      "version": "20261130120000",
+      "file": "20261130120000_nexora_site_settings_seo_sync.sql",
+      "name": "nexora_site_settings_seo_sync",
+      "observed_at": "2026-12-01",
+      "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46580749410/job/142415687906 listed this version in both Local and Remote for the reviewed production project. The Git blob identifies the source in that workflow checkout.",
+      "purpose": "Records the applied SEO metadata synchronization for the published salon landing page.",
+      "git_blob_sha": "a5315989ed681fe7e97c94aa71ab328f510ce5e7"
     }
   ],
   "retimestamped_applied_migrations": [
