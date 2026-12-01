@@ -56,4 +56,45 @@ await act(async()=>inputs[1].props.onChange({target:{value:'NewPassword123!'}}))
 await act(async()=>view.root.findByType('form').props.onSubmit({preventDefault(){}}));
 assert.equal(updates,1);assert.equal(signouts,1);assert.equal(navigated,'/?customer=1&return=my-salon&passwordUpdated=1');
 await act(async()=>view.unmount());
-console.log('PASS: forgot-password request, customer redirect, generic privacy-safe notice, 60-second resend cooldown, second reset request, password confirmation and successful reset handoff. Supabase calls mocked; provider delivery is verified separately.');
+
+// A registration whose Auth email hook fails transiently must still expose a
+// recovery path for the pending signup, rather than trapping the customer in
+// the registration form with an unhelpful delivery error.
+let signUpArgs:any, signUpCalls=0, signUpResendArgs:any;
+supabase.auth.signUp = async (args) => {
+  signUpArgs=args;
+  signUpCalls++;
+  return {data:{user:null,session:null},error:{message:'Unexpected status code returned from hook: 503',status:503}} as any;
+};
+supabase.auth.resend = async (args) => {
+  signUpResendArgs=args;
+  return {data:{},error:null};
+};
+await act(async()=> { view=create(<AuthPage initialMode="signup"/>); });
+await act(async()=>view.root.findByProps({'data-testid':'auth-full-name'}).props.onChange({target:{value:'Test Customer'}}));
+await act(async()=>view.root.findByProps({'data-testid':'auth-salon-name'}).props.onChange({target:{value:'Test Salon'}}));
+await act(async()=>view.root.findByProps({'data-testid':'auth-email'}).props.onChange({target:{value:'new-customer@example.com'}}));
+await act(async()=>view.root.findByProps({'data-testid':'auth-password'}).props.onChange({target:{value:'CustomerPass123!'}}));
+await act(async()=>view.root.findByType('form').props.onSubmit({preventDefault(){}}));
+assert.equal(signUpCalls,1,'registration is attempted once');
+assert.equal(signUpArgs.email,'new-customer@example.com');
+assert.ok(view.root.findByProps({'data-testid':'auth-email-otp'}),'a transient signup email failure opens the verification recovery screen');
+assert.match(view.root.findByProps({role:'status'}).children.join(''),/registration may be saved/);
+assert.match(view.root.findByProps({role:'status'}).children.join(''),/Inbox, Spam and Promotions/);
+const signupResendButton=view.root.findAllByType('button').find((b:any)=>b.children.join('').startsWith('Resend in '));
+assert.ok(signupResendButton);
+assert.equal(signupResendButton.props.disabled,true,'signup resend observes the 60-second cooldown after a failed send');
+fakeNow+=61_000;
+await act(async()=>{ for (const tick of [...intervalCallbacks.values()]) tick(); });
+const signupResendReady=view.root.findAllByType('button').find((b:any)=>b.children.join('')==='Resend verification code');
+assert.ok(signupResendReady);
+await act(async()=>signupResendReady.props.onClick());
+assert.deepEqual(signUpResendArgs,{
+  type:'signup',
+  email:'new-customer@example.com',
+  options:{emailRedirectTo:'https://salon.example/'},
+});
+assert.match(view.root.findByProps({role:'status'}).children.join(''),/new verification code has been requested/);
+assert.match(view.root.findByProps({role:'status'}).children.join(''),/newest code/);
+await act(async()=>view.unmount());
+console.log('PASS: password reset + resend, signup hook-failure recovery, signup OTP resend/cooldown, customer redirect and password update handoff. Supabase/Auth/Resend calls mocked; provider delivery is covered by the separate signed-hook test.');
