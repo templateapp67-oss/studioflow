@@ -156,7 +156,11 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
         overflowLabel="More"
         secondaryAction={homepageWhatsAppAction}
         currentPath="/"
-        primaryAction={{ label: PRIMARY_CTA_LABEL, href: PRIMARY_CTA_HREF }}
+        /* A signed-in owner gets the workspace action in the header; the hero
+           keeps the library action underneath it. */
+        primaryAction={authenticated
+          ? { label: 'Open Workspace', href: '/login' }
+          : { label: PRIMARY_CTA_LABEL, href: PRIMARY_CTA_HREF }}
         showLogin
         loginHref="/login"
         loginLabel={authenticated ? 'Owner Workspace' : 'Sign In'}
