@@ -20,7 +20,7 @@ import './pricingPage.css';
 
 
 export function PricingPage() {
-  const [interval,setInterval]=useState<BillingInterval>('annual');
+  const [interval,setBillingInterval]=useState<BillingInterval>('annual');
   const [selected,setSelected]=useState<PricingPlan|null>(null);
   const [isSelecting,setIsSelecting]=useState(false);
   const [selectionMessage,setSelectionMessage]=useState('');
@@ -32,7 +32,7 @@ export function PricingPage() {
     const resolvedPlanId=isPricingPlanId(planId)?planId:stored?.planId;
     if(!resolvedPlanId)return;
     const requestedInterval=params.get('billing_interval') ?? stored?.billingInterval;
-    setInterval(requestedInterval==='monthly'?'monthly':'annual');
+    setBillingInterval(requestedInterval==='monthly'?'monthly':'annual');
     setSelected(PRICING_PLANS.find(plan=>plan.id===resolvedPlanId)||null);
     clearPendingPricingSelection();
     if(params.has('resume_plan')){
@@ -75,5 +75,5 @@ export function PricingPage() {
     }catch(error){setSelectionMessage(error instanceof Error?error.message:'Could not check your sign-in status. Retry before continuing.');}
     finally{setIsSelecting(false);}
   };
-  return <DemoProvider><main className={`nexora-pricing ${shouldReduceMotion?'reduce-motion':''}`}><a className="np-skip" href="#plans">Skip to pricing plans</a><PriceHeader/><Hero onExplore={()=>document.getElementById('plans')?.scrollIntoView({behavior:shouldReduceMotion?'auto':'smooth'})}/><PricingGrid interval={interval} onIntervalChange={setInterval} onSelect={selectPlan} isSelecting={isSelecting} selectionMessage={selectionMessage}/><FeatureMatrix/><AddOns/><Benefits/><DemoSection/><FAQ/><FinalCTA onSelect={()=>document.getElementById('plans')?.scrollIntoView({behavior:shouldReduceMotion?'auto':'smooth'})}/><PricingFooter/><SelectionDialog interval={interval} plan={selected} onClose={()=>setSelected(null)}/></main></DemoProvider>;
+  return <DemoProvider><main className={`nexora-pricing ${shouldReduceMotion?'reduce-motion':''}`}><a className="np-skip" href="#plans">Skip to pricing plans</a><PriceHeader/><Hero onExplore={()=>document.getElementById('plans')?.scrollIntoView({behavior:shouldReduceMotion?'auto':'smooth'})}/><PricingGrid interval={interval} onIntervalChange={setBillingInterval} onSelect={selectPlan} isSelecting={isSelecting} selectionMessage={selectionMessage}/><FeatureMatrix/><AddOns/><Benefits/><DemoSection/><FAQ/><FinalCTA onSelect={()=>document.getElementById('plans')?.scrollIntoView({behavior:shouldReduceMotion?'auto':'smooth'})}/><PricingFooter/><SelectionDialog interval={interval} plan={selected} onClose={()=>setSelected(null)}/></main></DemoProvider>;
 }
