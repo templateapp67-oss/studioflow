@@ -10,6 +10,7 @@ import { useAuthSession } from './lib/useAuthSession';
 import { appendAuthErrorParams, clearOAuthIntent, consumeOAuthCallbackForwarded, hasAuthCallbackFragment, hasAuthCallbackQuery, hasAuthErrorParams, hasOAuthExchangeParams, markOAuthCallbackForwarded, readAuthUrlError, readOAuthIntent } from './lib/authEntry';
 import { isBillingInterval, isPricingPlanId, pricingResumePath } from './lib/nexoraPricing';
 import { trackNexoraFunnel } from './lib/nexoraFunnelTracking';
+import { metadataRole, ownerDestination, readOwnerOnboardingCompleted, roleMetadata } from './lib/authRole';
 import { workspaceSnapshot, sameWorkspace, mergeWorkspace, revisionConflict, conflictMessage, type ConflictChoice } from './lib/workspaceSync';
 import { parsePublishedWebsite, publishSalonWebsite, publishingErrorDiagnostics, runOptionalPublishTracking } from './lib/publishing';
 import { useCustomerProfile } from './components/customer/useCustomerProfile';
@@ -110,6 +111,7 @@ async function applyGoogleSignupProfile(intent:GoogleOAuthIntent,values:GoogleSi
    date_of_birth:values.dateOfBirth,
    whatsapp_number:whatsappNumber,
    customer_referral_code:intent.referralCode,
+   role:'customer',
    source:'studioflow',
   };
   const updated=await supabase.auth.updateUser({data:metadata});
@@ -138,7 +140,7 @@ async function applyGoogleSignupProfile(intent:GoogleOAuthIntent,values:GoogleSi
   throw new Error(profile.error.message);
  }
  if(!profile.data)throw new Error('Your salon profile was not found. Please retry Google sign-up.');
- const updated=await supabase.auth.updateUser({data:{full_name:fullName,salon_name:salonName,source:'studioflow'}});
+ const updated=await supabase.auth.updateUser({data:{full_name:fullName,salon_name:salonName,role:'owner',source:'studioflow'}});
  if(updated.error)throw new Error(updated.error.message);
 }
 
@@ -235,11 +237,18 @@ function Application() {
   location.replace(pricingRedirectTarget);
  },[authReady,oauthIntentPending,pricingRedirectTarget,oauthCallbackReturn,session?.user?.id,pendingGoogleIntent?.mode,pendingGoogleIntent?.role,googleOAuthStatus]);
  useEffect(()=>{
-  if(!authReady||oauthIntentPending||!ownerSignInRedirectTarget)return;
-  clearGoogleOAuthIntent();
-  clearOAuthIntent();
-  location.replace(ownerSignInRedirectTarget);
- },[authReady,oauthIntentPending,ownerSignInRedirectTarget]);
+  if(!authReady||oauthIntentPending||!ownerSignInRedirectTarget||!session)return;
+  let active=true;
+  // Owners who have not finished a website continue into the creation wizard
+  // instead of landing on an empty workspace.
+  void readOwnerOnboardingCompleted(session.user.id).then(done=>{
+   if(!active)return;
+   clearGoogleOAuthIntent();
+   clearOAuthIntent();
+   location.replace(ownerDestination(done));
+  });
+  return()=>{active=false;};
+ },[authReady,oauthIntentPending,ownerSignInRedirectTarget,session?.user?.id]);
  useEffect(()=>{
   if(!authReady||oauthIntentPending||ownerSignInRedirectTarget)return;
   if(!session){
@@ -314,6 +323,11 @@ function Application() {
      auth_method: 'google',
      outcome: 'google_profile_saved',
     });
+   }
+   // Google sign-in backfills the role card the visitor used; an account that
+   // already records a role keeps it, exactly like password sign-in.
+   if(intent.mode==='signin'&&!metadataRole(session.user.user_metadata)){
+    try{await supabase.auth.updateUser({data:roleMetadata(intent.role)});}catch{}
    }
    clearGoogleOAuthIntent();
    if(active){setGoogleOAuthStatus('idle');setGoogleOAuthMessage('');}
@@ -430,7 +444,7 @@ function Application() {
  if(publicHomeRoute)return <PublicHomepage authenticated={Boolean(session)} />;
  if(!authReady)return <Loading text="Checking your session…" />;
  const urlAuthError=readAuthUrlError(location.search,location.hash);
- if(!session)return authEntry?<>{authError&&authError!==urlAuthError&&<p role="alert" className="p-4">{authError}</p>}<div className="bg-white border-b px-4 py-3 text-center text-sm">Looking for a salon appointment? <a className="text-violet-600 font-semibold" href="/?app=1">Open Nexora Customer App →</a></div><AuthPage initialMode={authModeForPath(location.pathname)||undefined} /></>:<PublicHomepage />;
+ if(!session)return authEntry?<>{authError&&authError!==urlAuthError&&<p role="alert" className="p-4">{authError}</p>}<AuthPage initialMode={authModeForPath(location.pathname)||undefined} /></>:<PublicHomepage />;
  if(customer)return <CustomerBookings session={session} />;
  if(error)return <main className="p-8"><h1 className="text-2xl font-bold">Account could not load</h1><p role="alert" className="my-4">{error.includes('database') || error.includes('connection') ? 'There was a database connection issue. Please check your internet or try again later.' : error}</p><button className="primary-action" onClick={()=>setRetry(r=>r+1)}>Retry</button><button className="secondary-action ml-3" onClick={()=>void supabase.auth.signOut()}>Sign out</button><button className="secondary-action ml-3" onClick={()=>{localStorage.removeItem('studioflow_pending_ref');const url=new URL(location.href);url.searchParams.delete('ref');history.replaceState(null,'',url);setSkipReferral(true);setRetry(r=>r+1);}}>Continue without pending referral</button></main>;
  if(!account||account.user_id!==session.user.id)return <AccountLoading profileState={account?'user-mismatch':'loading'} userId={session.user.id} onRetry={()=>setRetry(r=>r+1)} onSignOut={()=>void supabase.auth.signOut()} />;

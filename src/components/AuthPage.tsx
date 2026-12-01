@@ -7,6 +7,18 @@ import {customerToday,validCustomerBirthDate} from '../lib/customerBirthDate';
 import { requestedTemplate } from '../lib/templateEntry';
 import { saveGoogleOAuthIntent, clearGoogleOAuthIntent } from '../lib/googleOAuth';
 import { isBillingInterval, isPricingPlanId, pricingResumePath } from '../lib/nexoraPricing';
+import {
+  AUTH_ROLE_OPTIONS,
+  CUSTOMER_APP_PATH,
+  metadataRole,
+  OWNER_DASHBOARD_PATH,
+  ownerDestination,
+  readOwnerOnboardingCompleted,
+  resolveSelectedRole,
+  roleEntrySearch,
+  roleMetadata,
+  type AuthRole,
+} from '../lib/authRole';
 import { authCallbackPath, authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from '../lib/authRoutes';
 import { Eye, EyeOff, MailCheck } from 'lucide-react';
 import { supabase, captureReferral } from '../lib/supabase';
@@ -46,7 +58,10 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const hash = typeof location === 'undefined' ? '' : (location.hash || '');
   const origin = typeof location === 'undefined' ? '' : (location.origin || '');
   const loginParams=new URLSearchParams(search);
-  const customer = customerMode ?? loginParams.has('customer');
+  // The selector owns the role; `customer` is its derived view so field
+  // visibility, copy and redirects can never disagree with the cards.
+  const [role, setRole] = useState<AuthRole>(() => resolveSelectedRole({ search, customerMode }));
+  const customer = role === 'customer';
   const customerReturn=returnSlug||loginParams.get('return');
   const selectedTemplate=requestedTemplate(search);
   const pricingPlanId=loginParams.get('pricing_plan');
@@ -61,7 +76,11 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const cleanCustomerReturn = customerReturn && (/^[a-z0-9-]+$/i.test(customerReturn) || isSafeRelativePath(customerReturn)) ? customerReturn : '';
   const pendingCustomerRef=customer?captureCustomerReferral():'';
   const customerAppReturn=loginParams.has('app')?cleanCustomerAppReturnPath(search,''):'';
-  const baseRedirectPath=loginParams.has('app')?customerAppReturn:safeRedirectPathOverride?safeRedirectPathOverride:customer?`/?customer=1${cleanCustomerReturn?'&return='+encodeURIComponent(cleanCustomerReturn):''}`:selectedTemplate?`/?template=${encodeURIComponent(selectedTemplate.id)}&create=1`:pricingReturnPath||'/';
+  // A link that already targets one customer (a salon site, the customer app or
+  // an invite) keeps its destination; the role card alone opens the customer app.
+  const explicitCustomerEntry = Boolean(customerMode) || loginParams.has('customer');
+  const customerHomePath = `/?customer=1${cleanCustomerReturn?'&return='+encodeURIComponent(cleanCustomerReturn):''}`;
+  const baseRedirectPath=loginParams.has('app')?customerAppReturn:safeRedirectPathOverride?safeRedirectPathOverride:customer?(explicitCustomerEntry?customerHomePath:CUSTOMER_APP_PATH):selectedTemplate?`/?template=${encodeURIComponent(selectedTemplate.id)}&create=1`:pricingReturnPath||'/';
   const redirectPath=baseRedirectPath+(pendingCustomerRef?(baseRedirectPath.includes('?')?'&':'?')+'customer_ref='+encodeURIComponent(pendingCustomerRef):'');
   const authQueryMode = loginParams.get('auth');
   const [mode, setMode] = useState<'signin'|'signup'|'forgot'>(
@@ -70,6 +89,40 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       : pathAuthMode || initialMode || ((customer ? pendingCustomerRef : captureReferral()) ? 'signup' : 'signin'),
   );
   const signup = mode === 'signup';
+  /**
+   * Switching role keeps the page mounted: the fields, the copy and the
+   * post-login destination all follow `role`, and the address bar is updated in
+   * place so a shared link reproduces the same choice.
+   */
+  const chooseRole = (next: AuthRole) => {
+    if (busy || next === role) return;
+    setRole(next);
+    setMessage('');
+    setCheckedNames(undefined);
+    if (typeof location !== 'undefined' && typeof history !== 'undefined' && typeof history.replaceState === 'function') {
+      try {
+        const url = new URL(location.href);
+        for (const key of ['role', 'customer']) url.searchParams.delete(key);
+        const patched = new URLSearchParams(roleEntrySearch(url.search, next));
+        patched.forEach((value, key) => url.searchParams.set(key, value));
+        history.replaceState(null, '', url);
+      } catch {
+        // A blocked history write must not stop the role change.
+      }
+    }
+  };
+  /**
+   * A visitor who followed a targeted link (a salon site, the customer app, a
+   * template, an invitation or a plan) keeps the destination that link asked
+   * for; everyone else gets the destination their role implies.
+   */
+  const targetedAuthEntry = compact || Boolean(customerMode) || Boolean(safeRedirectPathOverride) || Boolean(returnSlug)
+    || invitationMode || Boolean(selectedTemplate) || Boolean(pricingReturnPath)
+    || explicitCustomerEntry || loginParams.has('app');
+  const roleDestination = async (userId: string | undefined): Promise<string> => {
+    if (customer) return targetedAuthEntry ? signupRedirect : CUSTOMER_APP_PATH;
+    return ownerDestination(await readOwnerOnboardingCompleted(userId));
+  };
   const [welcomeWhatsApp,setWelcomeWhatsApp]=useState(false);
   const [birthDate,setBirthDate]=useState('');const [whatsapp,setWhatsapp]=useState('');
   const [name, setName] = useState(''); const [salon, setSalon] = useState('');
@@ -259,7 +312,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         closeVerification();
         if (invitationMode) { clearCustomerReferral(); location.assign('/?app=1&tab=rewards'); return; }
         if (pricingReturnPath) { location.assign(pricingReturnPath); return; }
-        location.assign(redirectPath);
+        location.assign(targetedAuthEntry ? redirectPath : await roleDestination(data.session.user.id));
         return;
       }
       if (ownerSignup && ownerPasswordError) throw new Error(ownerPasswordError);
@@ -292,7 +345,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       if(invitationMode&&signup){const current=await supabase.auth.getSession();if(current.error)throw new Error(current.error.message);if(current.data.session){const out=await supabase.auth.signOut({scope:'local'});if(out.error)throw new Error(out.error.message);}}
       clearGoogleOAuthIntent();
       clearOAuthIntent();
-      const result = signup ? await supabase.auth.signUp({ email: normalizedEmail, password, options: { emailRedirectTo: `${origin}${signupRedirect}`, data: { full_name: fullName, salon_name: ownerSignup ? salonName : salon.trim(), ...(customer?{customer_referral_code:normalizedRef,date_of_birth:birthDate||null,whatsapp_number:customerWhatsApp(whatsapp),whatsapp_welcome_opt_in:welcomeWhatsApp}:{referral_code:normalizedRef}), source: 'studioflow' } } }) : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+      const result = signup ? await supabase.auth.signUp({ email: normalizedEmail, password, options: { emailRedirectTo: `${origin}${signupRedirect}`, data: { full_name: fullName, salon_name: ownerSignup ? salonName : salon.trim(), ...roleMetadata(role), ...(customer?{customer_referral_code:normalizedRef,date_of_birth:birthDate||null,whatsapp_number:customerWhatsApp(whatsapp),whatsapp_welcome_opt_in:welcomeWhatsApp}:{referral_code:normalizedRef}), source: 'studioflow' } } }) : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
       if (signup && (
         result.error?.code === 'user_already_exists' ||
         result.error?.code === 'email_exists' ||
@@ -349,6 +402,26 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         if (typeof location.replace === 'function') location.replace(target);
         else location.assign(target);
       };
+      // Accounts created before the role selector have no stored role. Record the
+      // card they just used, but never rewrite a role the account already has:
+      // this session's card decides the destination, the profile keeps its history.
+      const sessionUser = result.data.session?.user;
+      if (sessionUser && !metadataRole(sessionUser.user_metadata)) {
+        try { await supabase.auth.updateUser({ data: roleMetadata(role) }); } catch { /* routing must not depend on this */ }
+      }
+      // A customer never needs the owner workspace, so the customer app opens
+      // instead of the workspace bootstrapping behind the login form.
+      if (result.data.session && customer && !targetedAuthEntry) {
+        replaceLocation(await roleDestination(sessionUser?.id));
+        return;
+      }
+      // A brand-new owner with no finished website continues into the website
+      // creation wizard; an owner who already has one keeps the in-place
+      // workspace boot so the dashboard never reloads needlessly.
+      if (result.data.session && signup && !customer && !targetedAuthEntry) {
+        const destination = await roleDestination(sessionUser?.id);
+        if (destination !== OWNER_DASHBOARD_PATH) { replaceLocation(destination); return; }
+      }
       if(invitationMode&&result.data.session){clearCustomerReferral();location.assign('/?app=1&tab=rewards');return;}
       if(result.data.session&&pricingReturnPath){location.assign(pricingReturnPath);return;}
       // Auto-confirmed owner sign-up with a chosen template but without ?create=1
@@ -365,7 +438,9 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         && isPlainOwnerAuthLocation(safePathname, search)) {
         const assurance = await supabase.auth.mfa.getAuthenticatorAssuranceLevel(result.data.session.access_token);
         if (!assurance.error && (assurance.data.nextLevel !== 'aal2' || assurance.data.currentLevel === 'aal2')) {
-          replaceLocation('/');
+          // Owners without a finished website land in the creation wizard, owners
+          // who already published go straight to the workspace.
+          replaceLocation(await roleDestination(result.data.session.user.id));
         }
         return;
       }
@@ -486,15 +561,59 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       setBusy(false);
     }
   };
+  const showRoleSelector = !compact && !invitationMode && !otpPending && !recovery && mode !== 'forgot' && !pricingReturnPath;
+  const showCustomerBanner = !compact && !customerMode && !customer && !invitationMode && !otpPending && !recovery && mode !== 'forgot';
   const standardSignIn = !compact && !recovery && mode === 'signin' && !customer;
   const pageHeading = otpPending ? 'Verify your email address' : recovery ? 'Choose a new password' : mode === 'forgot' ? 'Reset your password' : signup ? customer ? 'Create your customer account' : 'Create your salon account' : standardSignIn ? 'Sign in to NEXORA Salon OS.' : 'Welcome back';
   const pageDescription = otpPending ? '' : recovery ? 'Enter and confirm your new password to securely update your account.' : mode === 'forgot' ? 'Enter your registered email. We will send you a link to choose a new password. Check your inbox and spam folder.' : customer ? 'Sign in to book appointments and manage your bookings.' : standardSignIn ? 'Sign in to access your existing salon website, team and business information, with your account data available across devices.' : 'Your website, team and business data stay with your account across devices.';
-  return <main className={compact ? '' : 'min-h-screen bg-[#f9f9ff] px-4 py-12 flex items-center justify-center'}>
+  return <>
+    {showCustomerBanner && <div className="w-full border-b border-slate-200 bg-white px-4 py-3 text-center text-sm" data-testid="auth-customer-banner">
+      Looking for a salon appointment?{' '}
+      <button type="button" data-testid="auth-customer-banner-switch" onClick={() => chooseRole('customer')} className="min-h-11 font-semibold text-violet-600 underline underline-offset-4">Sign in as a customer</button>{' '}
+      or <a className="font-semibold text-violet-600 underline underline-offset-4" href={CUSTOMER_APP_PATH}>open the Nexora Customer App →</a>
+    </div>}
+  <main className={compact ? '' : 'min-h-screen bg-[#f9f9ff] px-4 py-12 flex items-center justify-center'}>
     <section className="workspace-card w-full max-w-lg">
       <p className="eyebrow">NEXORA · Salon OS</p>
       {otpPending && <div className="my-4 inline-flex size-12 items-center justify-center rounded-xl bg-violet-50 text-violet-700"><MailCheck aria-hidden="true" size={24} /></div>}
       <h1 className="text-3xl font-bold mb-2">{pageHeading}</h1>
       {pageDescription && <p className="muted mb-5">{pageDescription}</p>}
+      {showRoleSelector && <fieldset className="mb-5 min-w-0" data-testid="auth-role-selector">
+        <legend className="mb-2 block text-sm font-semibold">Select your role</legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {AUTH_ROLE_OPTIONS.map((option) => {
+            const active = role === option.role;
+            return (
+              <label
+                key={option.role}
+                data-testid={`auth-role-${option.role}`}
+                data-selected={active ? 'true' : 'false'}
+                className={`flex min-h-16 cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${active ? 'border-violet-600 bg-violet-50' : 'border-slate-200 bg-white hover:border-slate-300'} ${busy ? 'opacity-70' : ''}`}
+              >
+                <input
+                  type="radio"
+                  name="auth-role"
+                  value={option.role}
+                  className="mt-1 h-4 w-4 accent-violet-600"
+                  checked={active}
+                  disabled={busy}
+                  aria-describedby={`auth-role-${option.role}-hint`}
+                  onChange={() => chooseRole(option.role)}
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-slate-900">{option.title}</span>
+                  <span id={`auth-role-${option.role}-hint`} className="block text-xs text-slate-600">{option.subtitle}</span>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-xs text-slate-600" data-testid="auth-role-summary">
+          {customer
+            ? 'Customer accounts book appointments with salons and open the Nexora Customer App after sign-in.'
+            : 'Salon owner accounts create and publish a salon website, then land in the owner workspace.'}
+        </p>
+      </fieldset>}
       {!otpPending && !recovery && mode !== 'forgot' && <div className="flex gap-3 mb-5"><button data-testid="auth-mode-signin" disabled={busy} type="button" className={signup ? 'secondary-action' : 'primary-action'} onClick={() => { setMode('signin'); closeVerification(); }}>Sign in</button><button data-testid="auth-mode-signup" disabled={busy} type="button" className={signup ? 'primary-action' : 'secondary-action'} onClick={() => { setMode('signup'); closeVerification(); }}>Sign up</button></div>}
       {!otpPending && !recovery && loginParams.has('passwordUpdated') && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-green-900">Password updated successfully. Sign in with your new password.</p>}
       {!otpPending && !recovery && mode !== 'forgot' && !signup && <>
@@ -594,7 +713,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
           {showOwnerPasswordError && <p id={passwordId + '-error'} data-testid="auth-password-error" className="mt-2 text-sm text-red-700">{ownerPasswordError}</p>}
         </div>}
         {recovery && <div><label htmlFor={confirmId}>Confirm new password</label><div className="relative"><input id={confirmId} className="workspace-input" style={{paddingRight:52}} type={confirmVisible ? 'text' : 'password'} minLength={12} autoComplete="new-password" required value={confirm} onChange={e => setConfirm(e.target.value)} /><button type="button" aria-label={confirmVisible ? 'Hide confirm password' : 'Show confirm password'} aria-pressed={confirmVisible} aria-controls={confirmId} title={confirmVisible ? 'Hide confirm password' : 'Show confirm password'} className="absolute right-1 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:text-violet-700 focus-visible:outline-2 focus-visible:outline-violet-600" onClick={() => setConfirmVisible(v => !v)}>{confirmVisible ? <EyeOff size={20} aria-hidden="true"/> : <Eye size={20} aria-hidden="true"/>}</button></div></div>}
-        {signup && !recovery && <label className="block">Referral code <span className="text-gray-400">(optional)</span><input className="workspace-input" maxLength={32} value={ref} onChange={e => setRef(e.target.value.toUpperCase())} /><small>{customer?'Your name, join date and referral progress will be visible to your inviter. Email, phone and photos stay private.':'Referral attribution is saved after you sign in.'}</small></label>}
+        {signup && !recovery && (!customer || Boolean(ref.trim())) && <label className="block">Referral code <span className="text-gray-400">(optional)</span><input className="workspace-input" maxLength={32} value={ref} onChange={e => setRef(e.target.value.toUpperCase())} /><small>{customer?'This inviter code stays attached to your account after you sign in.':'Referral attribution is saved after you sign in.'}</small></label>}
         {signup&&customer&&!recovery&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={welcomeWhatsApp} onChange={e=>setWelcomeWhatsApp(e.target.checked)} className="mt-1"/><span>Request my Nexora welcome message on WhatsApp after email confirmation, with my User ID, login link and referral link. My password will not be sent.</span></label>}
       {!recovery && mode !== 'forgot' && signup && <>
         <button type="button" disabled={busy} onClick={() => void signInWithGoogle()} className="secondary-action w-full justify-center mb-3">
@@ -616,5 +735,6 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         </>}
       </form>
     </section>
-  </main>;
+  </main>
+  </>;
 }
