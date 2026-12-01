@@ -30,7 +30,8 @@ assert.match(pricing, /return value === 'annual'/, 'stale monthly values cannot 
 assert.match(pricingPage, /PRICING_PLANS/, 'the standalone pricing page imports the canonical annual plan catalog');
 assert.match(pricingPage, /billingInterval: 'annual'/, 'the standalone pricing page always resumes annual billing');
 assert.match(salonLandingPage, /PRICING_PLANS/, 'the SalonOS landing page uses the canonical annual plan catalog');
-assert.match(salonLandingPage, /resolvedInterval: BillingInterval = 'annual'/, 'the SalonOS landing page hard-locks the displayed billing interval to annual');
+assert.match(salonLandingPage, /billingInterval: 'annual' as const/, 'the SalonOS landing page hard-locks selected plans to annual');
+assert.doesNotMatch(salonLandingPage, /setInterval|interval=\{interval\}/, 'the SalonOS landing page has no stale monthly interval state or toggle');
 assert.match(columnHeader, /plan\.annualTotal/, 'comparison columns use the canonical annual total');
 assert.match(columnHeader, /plan\.annualMonthlyEquivalent/, 'comparison columns use the canonical monthly comparison equivalent');
 assert.match(columnHeader, /per year, GST inclusive/, 'comparison columns disclose the GST-inclusive annual total');
