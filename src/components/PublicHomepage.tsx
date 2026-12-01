@@ -218,7 +218,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               </ul>
             </div>
 
-            <div className="public-hero-media mx-auto w-full max-w-[560px] lg:mx-0">
+            <div className="public-hero-media mx-auto min-w-0 w-full max-w-[560px] lg:mx-0">
               <div className="public-hero-photo relative isolate overflow-hidden rounded-3xl border nx-border shadow-[0_18px_50px_rgba(59,36,49,0.16)]">
                 <picture className="block h-full w-full">
                   <source type="image/webp" srcSet={HERO_IMAGE.srcSet} sizes="(max-width: 639px) calc(100vw - 32px), (max-width: 1023px) calc(100vw - 48px), 480px" />
@@ -382,7 +382,9 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 Explore Partner Rewards &amp; Recognition <ArrowRight size={15} aria-hidden="true" />
               </a>
             </div>
-            <div className="w-full">
+            {/* min-w-0 + max-w-full keep the 1600px poster from widening the grid
+                track on a 320px screen. */}
+            <div className="min-w-0 w-full">
               <img
                 src="/nexora-jaipur-awards/top-salon-jaipur-awards.svg"
                 alt="NEXORA Top Salon Jaipur Awards poster"
@@ -390,7 +392,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 height={1000}
                 loading="lazy"
                 decoding="async"
-                className="w-full rounded-2xl border border-white/20"
+                className="w-full max-w-full rounded-2xl border border-white/20"
               />
             </div>
           </div>

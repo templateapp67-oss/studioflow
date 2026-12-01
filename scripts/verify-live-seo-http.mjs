@@ -462,14 +462,34 @@ async function runVerification() {
       for (const [routePath, status, field, value] of [
         ['/api/account/recovery-codes/active', 401, 'code', 'auth_required'],
         ['/api/account/recovery-codes/consume', 405, 'error', 'Method not allowed.'],
-        ['/api/security-center', 405, 'error', 'method_not_allowed'],
       ]) {
         const response = await fetchWithRetry(`${rawBase}${routePath}`);
         report.accountSecurityRoutes.push({ path: routePath, status: response.status });
         assert.equal(response.status, status, `GET ${routePath} must return HTTP ${status}`);
         assert.equal((await response.json())[field], value, `GET ${routePath} must reach its API handler`);
       }
-      console.log('PASS: deployed MFA recovery and Security Center routes return the expected unauthenticated or method-denial responses.');
+      // The Security Center exposes a credential-free GET probe so the owner
+      // screen can explain a missing deployment configuration instead of
+      // dead-ending. It answers 200 with five capability booleans and must never
+      // leak a token, an email or a tenant identifier.
+      {
+        const response = await fetchWithRetry(`${rawBase}/api/security-center`);
+        const body = await response.json();
+        report.accountSecurityRoutes.push({ path: '/api/security-center', status: response.status });
+        assert.equal(response.status, 200, 'GET /api/security-center must answer the public probe');
+        assert.deepEqual(
+          Object.keys(body).sort(),
+          ['configured', 'dns_checks', 'enabled', 'pentagi', 'reason'],
+          'the probe returns capability booleans and a reason code only',
+        );
+        for (const key of ['configured', 'enabled', 'dns_checks']) {
+          assert.equal(typeof body[key], 'boolean', `the probe reports ${key} as a boolean`);
+        }
+        assert.equal(typeof body.pentagi?.enabled, 'boolean');
+        assert.equal(typeof body.pentagi?.autonomous, 'boolean');
+        assert.ok(!/eyJ|sb_secret|@|tenant/i.test(JSON.stringify(body)), 'the probe never leaks a token, an email or a tenant');
+      }
+      console.log('PASS: deployed MFA recovery routes return their unauthenticated or method-denial responses and the Security Center probe stays credential-free.');
     }
 
     report.overallStatus = 'PASS';
