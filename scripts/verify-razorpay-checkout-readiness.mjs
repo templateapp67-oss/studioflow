@@ -37,15 +37,16 @@ assert.ok(modal.includes('validCheckoutAmount=Number.isFinite(Number(totalPrice)
 assert.ok(modal.includes('Payments are activated after this salon website is published.'), 'draft preview explains its payment gate');
 assert.ok(modal.includes('gatewayChecking'), 'website checkout has a loading state');
 
-assert.ok(customerFlow.includes('onlineAvailable={Boolean(checkout?.online)&&validCheckoutAmount}'), 'customer app enables Razorpay only when the server reports readiness and the amount is valid');
-assert.ok(customerFlow.includes('validCheckoutAmount=Number.isFinite(total)&&total>0'), 'customer app validates the payable amount');
-assert.ok(customerFlow.includes('onlineMessage={!validCheckoutAmount ?'), 'customer app explains unavailable Razorpay and invalid checkout amounts');
-assert.ok(customerFlow.includes('const activeCheckout=await refreshCheckout()'), 'customer checkout rechecks server readiness immediately before reserving the booking');
-assert.ok(customerFlow.includes('Retry Razorpay availability'), 'customer checkout exposes an explicit retry when readiness is unavailable');
 assert.ok(customerFlow.includes('onlineAvailable={Boolean(checkout?.online)&&validCheckoutAmount}'), 'customer app uses the same Razorpay readiness and amount gate');
 assert.ok(customerFlow.includes('validCheckoutAmount=Number.isFinite(total)&&total>0'), 'customer app validates the payable amount');
 assert.ok(customerFlow.includes("onlineMessage={!validCheckoutAmount ? 'Razorpay requires a payable amount above ₹0.' : checkout?.online ? undefined"), 'customer app explains unavailable Razorpay');
 assert.ok(customerFlow.includes('if(!session){setAuth(true);return;}'), 'customer app keeps authentication ahead of reservation');
+
+const websiteRecheck = modal.indexOf('await webCheckoutStatus()', submit);
+assert.ok(websiteRecheck > authGate && websiteRecheck < createBooking, 'website rechecks server readiness before reservation');
+const customerRecheck = customerFlow.indexOf('const activeCheckout=await webCheckoutStatus()');
+assert.ok(customerRecheck >= 0 && customerRecheck < customerFlow.indexOf("supabase.rpc('studioflow_android_book'"), 'customer rechecks server readiness before reservation');
+assert.ok(modal.includes('Retry Razorpay availability') && customerFlow.includes('Retry Razorpay availability'), 'both checkouts can refresh unavailable Razorpay');
 
 const sharedCalls = (templates.match(/<BookingModal\b/g) || []).length;
 const authCalls = (templates.match(/customerSignedIn=\{customerSignedIn\} onCustomerAccount=\{onCustomerAccount\}/g) || []).length;

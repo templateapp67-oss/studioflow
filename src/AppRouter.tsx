@@ -1,11 +1,6 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { PublicHomepage } from './components/PublicHomepage';
 import { NexoraTawkWidget } from './components/NexoraTawkWidget';
-import { NexoraSalonLandingPage } from './components/nexora-landing/NexoraSalonLandingPage';
-import { NexoraPricingLandingPage } from './components/nexora-landing/NexoraPricingLandingPage';
-import { NexoraPrivacyNoticePage } from './components/nexora-landing/NexoraPrivacyNoticePage';
-import { NexoraEcosystemPage } from './components/nexora-landing/NexoraEcosystemPage';
-import { NexoraPartnerRewardsPage } from './components/nexora-landing/NexoraPartnerRewardsPage';
 import { loadScreen } from './lib/loadScreen';
 import { capturePublicReferral } from './lib/publicReferral';
 import { AUTH_CALLBACK_QUERY_KEYS, hasAuthCallbackFragment } from './lib/authEntry';
@@ -13,6 +8,26 @@ import { isAuthEntryPath } from './lib/authRoutes';
 import { inviteTokenFrom, isStaffRoute } from './lib/staffRoutes';
 import { resolveSiteSlug } from './lib/resolveSite';
 import { hasPersistedAuthSession } from './lib/authStorage';
+
+// Marketing routes other than the homepage are split out of the entry chunk.
+// They are prerendered documents, so the visitor never waits on their JavaScript
+// to read the page — and keeping them out of `main` keeps supabase-js, the pricing
+// tables and the ecosystem artwork off the homepage critical path.
+const NexoraSalonLandingPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraSalonLandingPage').then((module) => ({ default: module.NexoraSalonLandingPage }))),
+);
+const NexoraPricingLandingPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraPricingLandingPage').then((module) => ({ default: module.NexoraPricingLandingPage }))),
+);
+const NexoraPrivacyNoticePage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraPrivacyNoticePage').then((module) => ({ default: module.NexoraPrivacyNoticePage }))),
+);
+const NexoraEcosystemPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraEcosystemPage').then((module) => ({ default: module.NexoraEcosystemPage }))),
+);
+const NexoraPartnerRewardsPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraPartnerRewardsPage').then((module) => ({ default: module.NexoraPartnerRewardsPage }))),
+);
 
 const AccountSecurityPage = lazy(() => import('./components/AccountSecurityPage').then(module => ({ default: module.AccountSecurityPage })));
 
@@ -77,12 +92,17 @@ function hasPersistedOwnerSession(): boolean {
 }
 
 /**
- * Keep the public homepage independent from auth/bootstrap for signed-in and
- * signed-out visitors. Query/path-based salon sites and every auth, invite,
- * customer, and owner entry continue through the existing application unchanged.
+ * Public marketing routes share one NEXORA support disclosure. Its Live Chat
+ * action lazy-loads Tawk only on request; the third-party launcher stays hidden.
+ * Storefront, auth, invite, customer and owner routes remain unchanged.
  */
 function withNexoraPublicSupport(content: React.ReactNode) {
-  return <>{content}<NexoraTawkWidget /></>;
+  return (
+    <>
+      {content}
+      <NexoraTawkWidget />
+    </>
+  );
 }
 
 function withApplicationLoading(content: React.ReactNode) {

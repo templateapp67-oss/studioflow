@@ -1,6 +1,12 @@
 import { NEXORA_OFFICIAL_WHATSAPP_URL, NEXORA_OFFICIAL_WHATSAPP_NUMBER } from './whatsappContact.js';
 
-/** Verified public identity details only; no unverified address or social profiles. */
+/** Verified public identity details only; no unverified address or social profiles.
+ *
+ * `sameAs` is intentionally absent: no Google Business Profile, Instagram or
+ * other social URL has been verified for this entity. Add it only after each
+ * profile is confirmed, and keep the list limited to profiles the organisation
+ * actually controls.
+ */
 export function nexoraOrganizationSchema(origin: string) {
   return {
     '@type': 'Organization',

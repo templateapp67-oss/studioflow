@@ -2,6 +2,7 @@ import { ArrowDown, ArrowRight, CalendarDays, Globe, Layers3, MessageCircle, Pac
 import { NEXORA_PUBLIC_TEMPLATES } from '../../lib/nexoraPublicTemplates';
 import { nexoraTemplateMeta, nexoraTemplatePagePath } from '../../lib/nexoraTemplateCatalogue';
 import { buildWhatsAppClickToChatUrl, NEXORA_OFFICIAL_WHATSAPP_NUMBER } from '../../lib/whatsappContact';
+import { NEXORA_ABOUT_FAQS } from '../../lib/nexoraAboutFaqs';
 
 const pageWidth = 'mx-auto max-w-7xl px-5 sm:px-8';
 const primaryButton = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#312347] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#53336d] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6d4590]';
@@ -41,14 +42,6 @@ const appOffers = [
     action: 'Enquire about source code',
     message: 'Hi App Creator, I would like the scope and licensing details for the ₹20,000 Android Studio salon app source code.',
   },
-];
-
-const questions = [
-  ['Can I browse free salon website templates?', 'Yes. All 16 salon website template demos can be previewed for free without signing in. You can explore the layouts from this page and review publishing options on the SalonOS Pricing page.'],
-  ['Can I download the templates for free?', 'These are live demos for the NEXORA website builder. Check the Pricing page for access and publishing terms, or ask App Creator about the separate Android Studio source code offer.'],
-  ['What does the Android salon app include?', 'The ready-made Android app provides service categories, service details, straightforward navigation, and an appointment booking interface. Confirm the exact workflow, integrations, and deliverables in your demo.'],
-  ['Can I change the branding or add features?', 'Yes. Discuss app name, logo, colours, service categories, contact information, screens, and custom workflows with App Creator. Website and admin panel development can also be scoped separately.'],
-  ['How do I choose between SalonOS and the Android app?', 'SalonOS suits businesses that want a website builder and management tools. The Android app is a separate offer for teams that want a branded mobile booking experience. Contact the team for a walkthrough of either option.'],
 ];
 
 function appWhatsApp(prefilledMessage: string) {
@@ -175,7 +168,7 @@ export function NexoraAboutContent() {
         <div className={pageWidth}>
           <h2 id="about-faq-title" className="text-3xl font-extrabold tracking-tight">Questions about templates, SalonOS and the Android app</h2>
           <div className="mt-6 max-w-4xl space-y-3">
-            {questions.map(([question, answer]) => (
+            {NEXORA_ABOUT_FAQS.map(({ question, answer }) => (
               <details key={question} className="rounded-xl border border-[#eadfed] bg-white px-5">
                 <summary className="cursor-pointer py-4 font-bold focus-visible:outline-2 focus-visible:outline-[#6d4590]">{question}</summary>
                 <p className="pb-5 leading-7 text-[#665d6c]">{answer}</p>

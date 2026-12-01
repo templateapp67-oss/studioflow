@@ -32,7 +32,7 @@ const bytes=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder()
 assert.equal(await signatureMatches(secret,message,signature),true);assert.equal(await signatureMatches(secret,message+'tampered',signature),false);assert.equal(await signatureMatches(secret,message,'wrong'),false);
 // Booking flow uses the real component with isolated provider/API fixtures.
 const functionsPrototype=Object.getPrototypeOf(supabase.functions);const oldRpc=supabase.rpc,oldInvoke=functionsPrototype.invoke;
-(supabase as any).rpc=async(name:string)=>name==='studioflow_booking_specialists'?{data:{published:true,specialistIds:['stylist']},error:null}:name==='studioflow_public_branches'?{data:[],error:null}:{data:[{time:'11:00',label:'11:00 AM',available:true,stylistId:'stylist'}],error:null};
+(supabase as any).rpc=async(name:string)=>name==='studioflow_save_booking_birth_date'?{data:null,error:null}:name==='studioflow_booking_specialists'?{data:{published:true,specialistIds:['stylist']},error:null}:name==='studioflow_public_branches'?{data:[],error:null}:{data:[{time:'11:00',label:'11:00 AM',available:true,stylistId:'stylist'}],error:null};
 let reservationCount=0;let capturedOrder:any;let hold:any;
 functionsPrototype.invoke=async(_name:string,{body}:any)=>({data:!body
  ?{webCheckout:{online:true,venue:true,mode:'test'}}
@@ -60,6 +60,10 @@ try{
  const phone=modal.root.findAll((node:any)=>node.type==='input'&&node.props.type==='tel')[0];
  await act(async()=>phone.props.onChange({target:{value:'9876543210'}}));
  await act(async()=>modal.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}}));
+ await act(async()=>modal.root.findAll((node:any)=>node.props.onSubmit)[0].props.onSubmit(event));
+ assert.ok(text(modal.toJSON()).includes('Enter a valid date of birth to continue.'));
+ assert.equal(reservationCount,0);
+ await act(async()=>modal.root.findByProps({'data-testid':'booking-guest-dob'}).props.onChange({target:{value:'1990-05-07'}}));
  await act(async()=>modal.root.findAll((node:any)=>node.props.onSubmit)[0].props.onSubmit(event));
  await act(async()=>button(modal.root,'Pay ₹').props.onClick());
  assert.equal(reservationCount,1);assert.equal(capturedOrder.amount,24975);assert.equal(capturedOrder.order_id,'order_fixture');assert.ok(text(modal.toJSON()).includes('Booking confirmed. Paid'));

@@ -30,6 +30,7 @@ import {
   sendJson,
 } from "./server/httpSafety";
 import { rateLimit } from "./server/rateLimit";
+import { clientErrorHandler } from "./server/clientError";
 import {
   strictBody,
   DEMO_LEAD_SCHEMA,
@@ -179,17 +180,28 @@ async function startServer() {
 
   app.get("/sitemap.xml", sitemapHandler);
 
-  // Security Center API remains disabled unless SECURITY_CENTER_ENABLED=true.
-  // Handler validates Supabase bearer session, AAL2 and tenant scope.
+  // Security Center API. Availability is derived from the deployment's Supabase
+  // project identity (SECURITY_CENTER_ENABLED=false still turns it off), and the
+  // handler validates the Supabase bearer session, AAL2 and tenant scope on
+  // every action. GET is a credential-free configuration probe.
   const securityCenterHandler = makeSecurityCenterHandler();
-  app.post('/api/security-center', asyncHandler(async (req, res) => {
+  const securityCenterRoute = asyncHandler(async (req, res) => {
     await securityCenterHandler(req, res);
-  }));
+  });
+  app.get('/api/security-center', securityCenterRoute);
+  app.post('/api/security-center', securityCenterRoute);
 
   // API Routes
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", app: "StudioFlow White-label Salon OS" });
   });
+
+  // Structured client error reporting (src/lib/reportError.ts). Accepts only
+  // a stable kind + path + timestamp — never messages/stacks/PII — rate-limited
+  // per IP and logged through safeLogger so log-drain alert rules can key on
+  // `client_error_report`. Always 204: reporting must never surface to users.
+  const clientErrorLimiter = rateLimit({ name: 'client-error', windowMs: 10 * 60 * 1000, max: 30 });
+  app.post("/api/client-error", clientErrorLimiter, asyncHandler(clientErrorHandler));
 
   // Demo enquiries are handled by one shared server-side implementation that
   // is used by both this Express server and the Vercel function

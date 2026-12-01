@@ -1,3 +1,4 @@
+import { customerToday, validCustomerBirthDate } from '../lib/customerBirthDate';
 import {indiaDate} from '../lib/bookingDates';
 import {parseBookingSlots,type BookingSlot} from '../lib/bookingSlots';
 import {TemplateBookingPreview,templatePreviewSlots} from '../lib/templateBookingPreview';
@@ -309,7 +310,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const isAuraCheckout=profile.businessType==='unisex_salon';
   const coupon=useBookingCoupon(profile.subdomain,bookingServiceIds,profile.businessType==='mens_hair_studio'?'studioflow_mens_coupon_quote':isAuraCheckout?'studioflow_aura_coupon_quote':'studioflow_coupon_quote');
   const totalPrice=serverTotal??coupon.quote?.finalPrice??subtotal;
-  const validCheckoutAmount=Number.isFinite(Number(totalPrice))&&Number(totalPrice)>0;
   const advanceAmount=serverTotal!=null?bookingAdvanceAmount(serverTotal):coupon.quote?.advanceAmount!=null&&Number.isFinite(Number(coupon.quote.advanceAmount))&&Number(coupon.quote.advanceAmount)>0?Number(coupon.quote.advanceAmount):bookingAdvanceAmount(totalPrice);
   const balanceDueAtSalon=bookingRemainingAmount(totalPrice,advanceAmount);
   const validCheckoutAmount=Number.isFinite(Number(totalPrice))&&Number(totalPrice)>0&&advanceAmount>=1;
@@ -351,6 +351,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [guestName, setGuestName] = useState<string>('');
   const [guestPhone, setGuestPhone] = useState<string>('');
   const [guestEmail, setGuestEmail] = useState<string>('');
+  const [guestDob, setGuestDob] = useState('');
+  const [guestDobError, setGuestDobError] = useState('');
   const [guestPhoneError, setGuestPhoneError] = useState<string>('');
   const [guestEmailError, setGuestEmailError] = useState('');
   const [guestNameError, setGuestNameError] = useState<string>('');
@@ -372,6 +374,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [paymentMethod, setPaymentMethod] = useState<WebPaymentMethod>('online');
   const [whatsappConsent, setWhatsappConsent] = useState(true);
   const [confirmedBooking, setConfirmedBooking] = useState<Appointment|null>(null);
+
+  const [gatewayCheckAttempt, setGatewayCheckAttempt] = useState(0);
 
   useEffect(() => {
     if (!isOpen || isTemplatePreview) {
@@ -403,7 +407,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       if (active) setGatewayChecking(false);
     });
     return () => { active = false; };
-  }, [isOpen, isDraft, isTemplatePreview]);
+  }, [isOpen, isDraft, isTemplatePreview, gatewayCheckAttempt]);
 
   // Step 6: Confirmation State
   const [bookingRef, setBookingRef] = useState<string>('');
@@ -472,6 +476,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return;
     }
     setGuestEmailError('');
+    if (!isTemplatePreview && (!guestDob || !validCustomerBirthDate(guestDob))) {
+      setGuestDobError('Enter a valid date of birth to continue.');
+      return;
+    }
+    setGuestDobError('');
 
     // A template preview cannot create a booking and should not retain guest details.
     if (rememberGuest && !isTemplatePreview) {
@@ -553,19 +562,22 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
     if (!bookingEmailValid(guestEmail.trim()) || !validatePhone(guestPhone) || guestName.trim().length < 2)
       throw new Error('Enter your full name, WhatsApp number and valid email address.');
-    const activeCheckout = await webCheckoutStatus();
-    setGatewayReady(activeCheckout.online);
-    setVenueEnabled(activeCheckout.venue);
-    setWebPaymentMode(activeCheckout.mode);
-    setGatewayError(activeCheckout.online ? '' : activeCheckout.onlineMessage || 'Razorpay is currently unavailable.');
-    if (paymentMethod === 'online' ? !activeCheckout.online : !activeCheckout.venue) {
-      throw new Error(paymentMethod === 'online'
-        ? activeCheckout.onlineMessage || 'Razorpay checkout is unavailable.'
-        : 'Pay at Venue is not enabled for this salon.');
+    if (!guestDob || !validCustomerBirthDate(guestDob)) throw new Error('Enter a valid date of birth to continue.');
+    if (!zeroCouponFree && !reservedBooking.current) {
+      const status = await webCheckoutStatus();
+      setGatewayReady(status.online);
+      setVenueEnabled(status.venue);
+      setWebPaymentMode(status.mode);
+      setGatewayError(status.online ? '' : status.onlineMessage || 'Razorpay is currently unavailable.');
+      if (paymentMethod === 'online' ? !status.online : !status.venue)
+        throw new Error(paymentMethod === 'online' ? status.onlineMessage || 'Razorpay checkout is unavailable.' : 'Pay at Venue is not enabled for this salon.');
     }
-    const requestKey=JSON.stringify([bundleKey,selectedBranchId,selectedStylist.id,bookingDate,bookingTime,guestName.trim(),cleanPhone,guestEmail.trim(),paymentMethod,coupon.quote?.code]);
+    const requestKey=JSON.stringify([bundleKey,selectedBranchId,selectedStylist.id,bookingDate,bookingTime,guestName.trim(),cleanPhone,guestEmail.trim(),guestDob,paymentMethod,coupon.quote?.code]);
     if(reservedBooking.current&&reservedRequest.current!==requestKey)throw new Error('A booking is already reserved. Finish its payment or close this form and choose a new slot.');
-    if(!reservedBooking.current){const reservation=await onAddAppointment(newApt);if(!reservation)throw new Error('Booking was not saved. Please retry.');reservedBooking.current=reservation;reservedRequest.current=requestKey;setServerTotal(reservation.servicePrice);setBookingRef(reservation.id);
+    if(!reservedBooking.current){
+      const { error: birthDateError } = await supabase.rpc('studioflow_save_booking_birth_date', { p_dob: guestDob });
+      if (birthDateError) throw new Error('Could not save your date of birth. Please check it and try again.');
+      const reservation=await onAddAppointment(newApt);if(!reservation)throw new Error('Booking was not saved. Please retry.');reservedBooking.current=reservation;reservedRequest.current=requestKey;setServerTotal(reservation.servicePrice);setBookingRef(reservation.id);
       if(Number(reservation.servicePrice)!==totalPrice)throw new Error('The salon updated the payable amount. Review it before continuing.');
     }
     if((consultation || initialBookingNote) && consultationMessage.trim()){
@@ -702,6 +714,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   // Reset modal state to start fresh
   const handleReset = () => {
     coupon.remove();
+    setGuestDob('');setGuestDobError('');
     setPreviewStylistId(null);setServerTotal(null);reservedBooking.current=null;reservedRequest.current='';setPaidAmount(0);setSubmitError('');
     setCurrentStep('service');setSelectedServiceIds(initialService?[initialService.id]:!requestedService&&services[0]?[services[0].id]:[]);setSelectedStylist(ANY_SPECIALIST);setBookingTime('');bookingRequest.current=crypto.randomUUID();
 
@@ -1195,6 +1208,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   </div>
                 </div>
                 {guestEmailError && <p role="alert" className="text-xs text-rose-700">{guestEmailError}</p>}
+                <label className="block text-xs font-semibold text-slate-700">
+                  Date of Birth (DOB)
+                  <input type="date" data-testid="booking-guest-dob" required min="1900-01-01" max={customerToday()}
+                    className="workspace-input mt-1 w-full" value={guestDob} disabled={!!reservedBooking.current}
+                    aria-invalid={Boolean(guestDobError)}
+                    onChange={event => { setGuestDob(event.target.value); setGuestDobError(''); }}
+                    onInvalid={event => { event.preventDefault(); setGuestDobError('Enter a valid date of birth to continue.'); }} />
+                </label>
+                {guestDobError && <p role="alert" className="text-xs text-rose-700">{guestDobError}</p>}
+                <p className="text-xs text-slate-500">Your birth date is saved privately to your customer profile.</p>
               </>}
 
               {/* Persistent Guest Remember Checkbox */}
@@ -1329,7 +1352,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     </button>
                   </div>
                 )}
-                {!validCheckoutAmount && <p role="alert" className="text-sm text-amber-800">A valid amount above ₹0 is required for online checkout.</p>}
+                {!isDraft && !isTemplatePreview && !gatewayReady && !gatewayChecking && !zeroCouponFree && !reservedBooking.current && (
+                  <button type="button" className="secondary-action" disabled={isSubmitting} onClick={() => setGatewayCheckAttempt(attempt => attempt + 1)}>
+                    Retry Razorpay availability
+                  </button>
+                )}
                 {!validCheckoutAmount && !zeroCouponFree && <p role="alert" className="text-sm text-amber-800">A valid amount above ₹0 is required for online checkout.</p>}
                 {zeroCouponFree && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900">100% coupon applied — ₹0 payable now. Razorpay checkout will be skipped and your appointment will confirm directly.</p>}
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={whatsappConsent} onChange={event => setWhatsappConsent(event.target.checked)} disabled={isSubmitting || !!reservedBooking.current} /> Send my booking receipt to this WhatsApp number</label>
@@ -1588,13 +1615,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   type="button"
                   data-testid="booking-pay-submit"
                   onClick={handleFinalSubmitBooking}
-                  disabled={!bookingServiceIds.length || !bookingTime || !specialistsReady || !specialistCheck?.published || !eligibleStylists.length || (paymentMethod === 'online' && !validCheckoutAmount) || isSubmitting || isTemplatePreview || isDraft || gatewayChecking || coupon.busy || (!reservedBooking.current && !!coupon.code.trim() && !coupon.quote)}
                   disabled={!bookingServiceIds.length || !bookingTime || !specialistsReady || !specialistCheck?.published || !eligibleStylists.length || (paymentMethod === 'online' && !validCheckoutAmount && !zeroCouponFree) || (customerSignedIn !== false && !zeroCouponFree && (paymentMethod === 'online' ? !gatewayReady : !venueEnabled)) || isSubmitting || isTemplatePreview || isDraft || gatewayChecking || coupon.busy || (!reservedBooking.current && !!coupon.code.trim() && !coupon.quote)}
                   className="flex-1 py-3.5 rounded-xl font-bold text-xs text-white shadow-md flex items-center justify-center gap-2 cursor-pointer transition-opacity hover:opacity-95"
                   style={actionStyle}
                 >
                   <CalendarCheck className="w-4 h-4" />
-                  <span>{isTemplatePreview ? 'Demo preview — no payment' : isDraft ? 'Preview only — publish to activate payments' : isSubmitting ? 'Processing booking…' : customerSignedIn === false ? 'Sign in to continue' : paymentMethod === 'venue' ? 'Confirm & Pay at Venue' : `${reservedBooking.current ? 'Retry payment' : 'Pay'} ₹${Number(totalPrice).toLocaleString('en-IN')}`}</span>
+                  <span>{isTemplatePreview ? 'Demo preview — no payment' : isDraft ? 'Preview only — publish to activate payments' : isSubmitting ? 'Processing booking…' : customerSignedIn === false ? 'Sign in to continue' : zeroCouponFree ? 'Confirm Free Booking — ₹0' : paymentMethod === 'venue' ? 'Confirm & Pay at Venue' : reservedBooking.current ? 'Retry payment' : `Pay ₹${Number(advanceAmount).toLocaleString('en-IN',{maximumFractionDigits:2})} with Razorpay`}</span>
                 </button>
               </div>
             </>)}</footer>}

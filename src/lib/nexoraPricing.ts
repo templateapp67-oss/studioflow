@@ -1,4 +1,4 @@
-import { addOnIncludedPlanIds, resolveApprovedEntitlements } from './nexoraPlanEntitlements';
+import { addOnIncludedPlanIds, resolveApprovedEntitlements } from './nexoraPlanEntitlements.js';
 
 export type BillingInterval = 'monthly' | 'annual';
 export type PricingPlanId = 'lite' | 'grow' | 'standard' | 'premium';

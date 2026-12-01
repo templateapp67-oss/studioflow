@@ -663,7 +663,7 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
       'nexora-whatsapp-connect','nexora-whatsapp-webhook',
       'studioflow-payments','studioflow-whatsapp-booking','studioflow-booking-emails',
       'resend-webhook','studioflow-auth-email-hook','studioflow-email-retry',
-      'nexora-mobile-qr','studioflow-service-ai-images','studioflow-campaign-whatsapp',
+      'nexora-mobile-qr','studioflow-service-ai-images','studioflow-campaign-whatsapp','studioflow-customer-retention',
       'studioflow-welcome-whatsapp','studioflow-tawk-connect',
       'studioflow-map-locations','iron-ink-public','snapshot-accounts',
       `--remote=${EXPECTED_REF}`,'--use-api','--yes',
@@ -787,7 +787,7 @@ assert(!/[^#]\n\[functions\./.test(supabaseConfig.slice(0, supabaseConfig.indexO
   'config.toml must start function blocks at column 0');
 
 // These routes authenticate in their handlers or provide public, scoped access.
-for (const name of ['nexora-whatsapp-webhook', 'studioflow-whatsapp-booking', 'submit-landing-lead', 'studioflow-map-locations', 'iron-ink-public', 'snapshot-accounts']) {
+for (const name of ['nexora-whatsapp-webhook', 'studioflow-whatsapp-booking', 'submit-landing-lead', 'studioflow-map-locations', 'studioflow-customer-retention', 'iron-ink-public', 'snapshot-accounts']) {
   const block = supabaseConfig.split(`[functions.${name}]`)[1].split('[')[0];
   assert(block.includes('verify_jwt = false'), `${name} must keep verify_jwt = false (the handler owns the access check)`);
 }

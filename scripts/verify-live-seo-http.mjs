@@ -126,6 +126,7 @@ async function runVerification() {
     timestamp: new Date().toISOString(),
     redirects: [],
     publicHeaders: [],
+    homepageStylesheets: [],
     partnerRewards: [],
     authHeaders: [],
     accountSecurityRoutes: [],
@@ -207,6 +208,29 @@ async function runVerification() {
       report.publicHeaders.push({ path: publicPath, status: res.status, xRobotsTag: res.robots });
       assert.equal(res.status, 200, `${publicPath} returns HTTP 200`);
       assertPublicRobots(publicPath, res.robots);
+    }
+
+    // Verify the stylesheet linked by the served homepage, including on a fresh deployment.
+    const homepage = await get('/');
+    const stylesheetPaths = new Set();
+    for (const [tag] of homepage.body.matchAll(/<link\b[^<>]*>/gi)) {
+      const rel = tag.match(/\srel=["']([^"']+)["']/i)?.[1];
+      const href = tag.match(/\shref=["']([^"']+)["']/i)?.[1];
+      if (!href || !rel?.toLowerCase().split(/\s+/).includes('stylesheet')) continue;
+      const asset = new URL(href, baseUrl);
+      if (asset.origin === baseUrl.origin && asset.pathname.startsWith('/assets/') && asset.pathname.endsWith('.css')) {
+        stylesheetPaths.add(asset.pathname + asset.search);
+      }
+    }
+    assert.ok(stylesheetPaths.size > 0, '/ must link to a built stylesheet under /assets/');
+    for (const assetPath of stylesheetPaths) {
+      const stylesheet = await get(assetPath);
+      const { status, contentType } = stylesheet;
+      report.homepageStylesheets.push({ path: assetPath, status, contentType });
+      assert.equal(status, 200, `Homepage stylesheet ${assetPath} returned HTTP ${status} (${contentType || 'missing Content-Type'})`);
+      assert.equal(contentType.split(';', 1)[0].trim().toLowerCase(), 'text/css',
+        `Homepage stylesheet ${assetPath} must serve text/css (got ${contentType || 'no Content-Type'})`);
+      assert.ok(stylesheet.body.trim(), `Homepage stylesheet ${assetPath} must not be empty`);
     }
 
     // /partner-rewards prerendered HTML check (must not fall back to homepage SPA shell).
@@ -365,7 +389,23 @@ async function runVerification() {
 
     // 7. Dynamic /sitemap.xml hygiene.
     const sitemap = await get('/sitemap.xml');
-    const locs = parseSitemapLocations(sitemap.body);
+    let locs;
+    try {
+      locs = parseSitemapLocations(sitemap.body);
+    } catch (error) {
+      // Record what the deployment actually served before failing: a 503 or an
+      // HTML error page is the difference between a broken handler and a
+      // misrouted request, and the step log is not always available.
+      report.sitemapXml = {
+        status: sitemap.status,
+        xRobotsTag: sitemap.robots,
+        contentType: sitemap.contentType,
+        bodyPrefix: sitemap.body.slice(0, 160).replace(/\s+/g, ' ').trim(),
+      };
+      throw new Error(
+        `${error.message} (status ${sitemap.status}, content-type ${sitemap.contentType || 'none'}, body starts: ${report.sitemapXml.bodyPrefix})`,
+      );
+    }
     const parsedLocs = locs.map((loc) => {
       try { return new URL(loc); }
       catch { throw new Error('/sitemap.xml contains an invalid URL'); }
@@ -422,20 +462,40 @@ async function runVerification() {
       for (const [routePath, status, field, value] of [
         ['/api/account/recovery-codes/active', 401, 'code', 'auth_required'],
         ['/api/account/recovery-codes/consume', 405, 'error', 'Method not allowed.'],
-        ['/api/security-center', 405, 'error', 'method_not_allowed'],
       ]) {
         const response = await fetchWithRetry(`${rawBase}${routePath}`);
         report.accountSecurityRoutes.push({ path: routePath, status: response.status });
         assert.equal(response.status, status, `GET ${routePath} must return HTTP ${status}`);
         assert.equal((await response.json())[field], value, `GET ${routePath} must reach its API handler`);
       }
-      console.log('PASS: deployed MFA recovery and Security Center routes return the expected unauthenticated or method-denial responses.');
+      // The Security Center exposes a credential-free GET probe so the owner
+      // screen can explain a missing deployment configuration instead of
+      // dead-ending. It answers 200 with five capability booleans and must never
+      // leak a token, an email or a tenant identifier.
+      {
+        const response = await fetchWithRetry(`${rawBase}/api/security-center`);
+        const body = await response.json();
+        report.accountSecurityRoutes.push({ path: '/api/security-center', status: response.status });
+        assert.equal(response.status, 200, 'GET /api/security-center must answer the public probe');
+        assert.deepEqual(
+          Object.keys(body).sort(),
+          ['configured', 'dns_checks', 'enabled', 'pentagi', 'reason'],
+          'the probe returns capability booleans and a reason code only',
+        );
+        for (const key of ['configured', 'enabled', 'dns_checks']) {
+          assert.equal(typeof body[key], 'boolean', `the probe reports ${key} as a boolean`);
+        }
+        assert.equal(typeof body.pentagi?.enabled, 'boolean');
+        assert.equal(typeof body.pentagi?.autonomous, 'boolean');
+        assert.ok(!/eyJ|sb_secret|@|tenant/i.test(JSON.stringify(body)), 'the probe never leaks a token, an email or a tenant');
+      }
+      console.log('PASS: deployed MFA recovery routes return their unauthenticated or method-denial responses and the Security Center probe stays credential-free.');
     }
 
     report.overallStatus = 'PASS';
     writeReport(report);
     console.log(
-      `PASS: live SEO HTTP verification on ${rawBase} — ${locs.length} sitemap URLs (${siteUrls.length} published ?site= storefronts), /robots.txt, /llms.txt, /partner-rewards prerender, X-Robots-Tag precedence${report.redirects.length > 0 ? `, and ${report.redirects.length} 308 redirect checks` : ''}.`,
+      `PASS: live SEO HTTP verification on ${rawBase} — ${report.homepageStylesheets.length} homepage CSS asset(s), ${locs.length} sitemap URLs (${siteUrls.length} published ?site= storefronts), /robots.txt, /llms.txt, /partner-rewards prerender, X-Robots-Tag precedence${report.redirects.length > 0 ? `, and ${report.redirects.length} 308 redirect checks` : ''}.`,
     );
     return;
   } catch (error) {

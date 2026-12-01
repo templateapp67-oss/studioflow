@@ -15,12 +15,30 @@ const missingSettings = Object.entries({
   SUPABASE_URL,
 }).filter(([, value]) => !value).map(([name]) => name);
 
-if (missingSettings.length) {
-  throw new Error(`Supabase Auth email hook missing settings: ${missingSettings.join(", ")}`);
+let verifier: Webhook | undefined;
+
+const resendErrorNames = new Set([
+  "validation_error", "missing_api_key", "restricted_api_key", "invalid_permission",
+  "suspended_api_key", "daily_quota_exceeded", "monthly_quota_exceeded",
+  "email_above_quota", "rate_limit_exceeded", "invalid_idempotent_request",
+]);
+
+function emailUnavailable() {
+  // Auth reads the hook error envelope on HTTP 200 and rejects permanent failures.
+  return Response.json({ error: { http_code: 503, message: "We couldn’t send your email right now. Please try again shortly." } });
 }
 
-// This is the Supabase Auth Send Email Hook secret, not RESEND_WEBHOOK_SECRET.
-const verifier = new Webhook(HOOK_SECRET.replace(/^v1,whsec_/, ""));
+function emailRetryable() {
+  // Supabase Auth retries HTTP 429/503 responses with a non-empty Retry-After header.
+  // Keep this response generic; Auth owns the bounded retry schedule and the
+  // stable Resend idempotency key keeps an accepted email from being duplicated.
+  return Response.json(
+    { error: "Temporary email delivery failure. Please try again shortly." },
+    { status: 503, headers: { "retry-after": "true", "cache-control": "no-store" } },
+  );
+}
+
+class AuthEmailPayloadError extends Error {}
 
 function esc(value: unknown, max = 500): string {
   return String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ")
@@ -39,7 +57,7 @@ function buildMail(
 ): AuthMail {
   const to = String(options.to || user?.email || "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-    throw new Error("Supabase Auth email recipient is invalid");
+    throw new AuthEmailPayloadError("invalid_recipient");
   }
 
   const token = String(options.token ?? emailData?.token ?? "");
@@ -52,7 +70,19 @@ function buildMail(
   let text = `${subject}. If you did not request this action, contact NEXORA support.`;
 
   if (["signup", "magiclink", "reauthentication", "email"].includes(action)) {
-    if (!/^\d{6}$/.test(token)) throw new Error("Supabase did not provide a valid six-digit OTP");
+    if (!/^\d{6}$/.test(token)) {
+      // Only log shape metadata after signature verification. Never log a
+      // token, hash, recipient, raw body or arbitrary action string.
+      const rawCode = options.token ?? emailData?.token;
+      safeLogger.error("Auth email hook: invalid verification code shape", {
+        action,
+        codeKind: rawCode == null ? "missing" : typeof rawCode,
+        codeLength: typeof rawCode === "string" ? Math.min(rawCode.length, 128) : null,
+        digitsOnly: typeof rawCode === "string" && /^[0-9]+$/.test(rawCode),
+        hasVerificationHash: typeof tokenHash === "string" && tokenHash.length > 0,
+      });
+      throw new AuthEmailPayloadError("expected_six_digit_code");
+    }
     title = action === "signup" ? "Verify your email address"
       : action === "magiclink" ? "Your NEXORA sign-in code"
       : action === "reauthentication" ? "Confirm this sensitive action"
@@ -61,11 +91,12 @@ function buildMail(
       : action === "magiclink" ? "Your NEXORA sign-in code"
       : action === "reauthentication" ? "Your NEXORA security code"
       : "Your NEXORA verification code";
-    intro = "Enter this one-time verification code in NEXORA SalonOS.";
+    intro = action === "signup" ? "Return to the Verify your email address screen in NEXORA SalonOS and enter this code."
+      : "Enter this one-time verification code in NEXORA SalonOS.";
     primary = `<div style="margin:24px 0;padding:22px;background:#f4f2ff;border-radius:12px;text-align:center;font-size:32px;font-weight:700;letter-spacing:8px;color:#5042ad;font-family:monospace;">${esc(token, 6)}</div>`;
-    text = `Your NEXORA verification code is ${token}. Use the most recent code and never share it.`;
+    text = `Your NEXORA verification code is ${token}. ${intro} Use the most recent code and never share it.`;
   } else if (action === "recovery" || action === "invite") {
-    if (!tokenHash) throw new Error("Supabase Auth action is missing its verification token");
+    if (!tokenHash) throw new AuthEmailPayloadError("missing_verification_hash");
     const verifyUrl = new URL(`${SUPABASE_URL.replace(/\/+$/, "")}/auth/v1/verify`);
     verifyUrl.searchParams.set("token", tokenHash);
     verifyUrl.searchParams.set("type", action);
@@ -79,7 +110,7 @@ function buildMail(
     primary = `<p style="margin:26px 0;"><a href="${esc(verifyUrl.toString(), 1800)}" style="display:inline-block;background:#6154c8;color:#fff;text-decoration:none;padding:14px 22px;border-radius:8px;font-weight:700;">${label}</a></p>`;
     text = `${subject}. Open this secure link to continue: ${verifyUrl.toString()}`;
   } else if (action === "email_change") {
-    if (!tokenHash) throw new Error("Email-change verification hash is missing");
+    if (!tokenHash) throw new AuthEmailPayloadError("missing_verification_hash");
     const verifyUrl = new URL(`${SUPABASE_URL.replace(/\/+$/, "")}/auth/v1/verify`);
     verifyUrl.searchParams.set("token", tokenHash);
     verifyUrl.searchParams.set("type", "email_change");
@@ -128,7 +159,7 @@ function buildMail(
       },
     };
     const notice = notices[action];
-    if (!notice) throw new Error("Unsupported Supabase Auth email action");
+    if (!notice) throw new AuthEmailPayloadError("unsupported_email_action");
     subject = notice.subject;
     title = notice.title;
     intro = notice.body;
@@ -141,9 +172,22 @@ function buildMail(
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  if (missingSettings.length) {
+    safeLogger.error("Auth email hook: missing settings", { settings: missingSettings });
+    return emailUnavailable();
+  }
+
+  try {
+    // Use the Supabase Auth Send Email Hook secret for signature verification.
+    verifier ??= new Webhook(HOOK_SECRET.replace(/^v1,whsec_/, ""));
+  } catch {
+    safeLogger.error("Auth email hook: invalid signing secret format");
+    return emailUnavailable();
+  }
+
   // Supabase gives HTTP hooks five seconds. Use one deadline for the
   // entire send, including both recipients for a secure email change.
-  const deliveryDeadline = AbortSignal.timeout(4000);
+  const deliveryDeadline = AbortSignal.timeout(1200);
   const raw = await req.text();
   if (!raw || raw.length > 128 * 1024) return new Response("Invalid hook payload", { status: 400 });
 
@@ -169,7 +213,7 @@ Deno.serve(async (req: Request) => {
       // recipient when Secure Email Change is enabled.
       if (emailData.token_hash_new) {
         if (!emailData.token || !emailData.token_new || !emailData.token_hash || !user.email || !user.new_email) {
-          throw new Error("Secure email change is missing a recipient or token");
+          throw new AuthEmailPayloadError("incomplete_secure_email_change");
         }
         emails.push(buildMail(action, emailData, user, {
           to: user.email, tokenHash: emailData.token_hash_new, suffix: "current",
@@ -186,7 +230,7 @@ Deno.serve(async (req: Request) => {
       emails.push(buildMail(action, emailData, user));
     }
 
-    if (!emails.length) throw new Error("Supabase email hook has no eligible recipient");
+    if (!emails.length) throw new AuthEmailPayloadError("no_eligible_recipient");
     const hookId = req.headers.get("webhook-id") || "";
 
     sending = true;
@@ -213,16 +257,25 @@ Deno.serve(async (req: Request) => {
         signal: deliveryDeadline,
       });
       if (!response.ok) {
-        // Log the status only. The response body can contain account details.
-        safeLogger.error("Auth email hook: Resend rejected delivery", { status: response.status });
-        return new Response("Transactional auth email delivery failed", { status: 500 });
+        const error = await response.json().catch(() => null);
+        const providerCode = typeof error?.name === "string" && resendErrorNames.has(error.name) ? error.name : "unknown";
+        safeLogger.error("Auth email hook: Resend rejected delivery", { status: response.status, providerCode });
+        const retryable = response.status === 408 || response.status === 425
+          || response.status === 429 || response.status >= 500;
+        return retryable ? emailRetryable() : emailUnavailable();
       }
     }
     return Response.json({});
-  } catch {
-    safeLogger.error(sending
-      ? (deliveryDeadline.aborted ? "Auth email hook: Resend request timed out" : "Auth email hook: Resend request failed")
-      : "Auth email hook: signed email payload could not be processed");
-    return new Response("Auth email hook processing failed", { status: 500 });
+  } catch (error) {
+    if (error instanceof AuthEmailPayloadError) {
+      safeLogger.error("Auth email hook: signed email payload could not be processed", { reason: error.message });
+    } else {
+      safeLogger.error(sending
+        ? (deliveryDeadline.aborted ? "Auth email hook: Resend request timed out" : "Auth email hook: Resend request failed")
+        : "Auth email hook: internal processing error");
+    }
+    const transientFailure = sending
+      && (deliveryDeadline.aborted || error instanceof TypeError || (error && typeof error === "object" && error.name === "TypeError"));
+    return transientFailure ? emailRetryable() : emailUnavailable();
   }
 });

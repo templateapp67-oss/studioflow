@@ -264,7 +264,20 @@ await page.route('**/*', async (route) => {
 
 const webpResponses = new Map();
 
-page.on('pageerror', (error) => pageErrors.push(error.message));
+page.on('pageerror', (error) => pageErrors.push(String(error.message || error)));
+function safePageError(message) {
+  return String(message)
+    .replace(/https?:\/\/[^\s)]+/gi, (value) => {
+      try {
+        const url = new URL(value);
+        return url.origin + url.pathname;
+      } catch {
+        return '[URL]';
+      }
+    })
+    .replace(/(authorization|token|secret|api[_-]?key)\s*[:=]\s*[^,\s]+/gi, '$1=[REDACTED]')
+    .slice(0, 400);
+}
 page.on('requestfailed', (request) => {
   const failure = request.failure()?.errorText || 'request failed';
   try {
@@ -418,7 +431,11 @@ try {
     'reset filters restores all 16 cards');
 
   const ziyaCard = page.locator('article[data-template-id="hair_salon"]');
-  await ziyaCard.getByRole('button', { name: /view full preview/i }).click();
+  // The card carries exactly one preview control. Its accessible name is
+  // "Open full preview of <template>", the name the static template-card and
+  // homepage gates assert, so the live gate targets the same contract instead
+  // of the retired duplicate "View full preview" trigger.
+  await ziyaCard.getByRole('button', { name: /open full preview of/i }).click();
   const previewDialog = page.locator('dialog[data-preview-mode]');
   await previewDialog.waitFor({ state: 'visible' });
   const selector = previewDialog.getByRole('combobox', { name: 'Preview template' });
@@ -609,6 +626,7 @@ try {
     readOnlyPostRequestTypes: readOnlyPostRequests.map((entry) => entry.replace(/^POST [^ ]+/, 'POST <Supabase endpoint>')),
     failedRequests: failedRequests.length,
     pageErrors: pageErrors.length,
+    pageErrorDetails: pageErrors.map(safePageError),
   };
   // Emit safe diagnostics before assertions so a failed CI run still shows
   // the exact failed host/path and blocked mutation endpoints without tokens.
@@ -629,6 +647,36 @@ try {
   assert.equal(pageErrors.length, 0, 'browser reports no unhandled page errors');
   console.log(JSON.stringify({ status: 'PASS', ...result }, null, 2));
   console.log('NOTE: Event Timing is a synthetic preview measurement, not field INP from real production users.');
+} catch (error) {
+  // Publish a bounded failure identity so the PR check carries the failing
+  // assertion without the unreadable job log: the source line and error class
+  // only — never page text, URLs, tokens or request headers.
+  try {
+    const line = Number(String(error?.stack || '').match(/verify-nexora-interaction-responsiveness\.mjs:(\d+):\d+/)?.[1] || 0);
+    const report = {
+      status: 'FAIL',
+      kind: error?.code === 'ERR_ASSERTION' ? 'assertion'
+        : error?.name === 'TimeoutError' ? 'timeout' : 'other',
+      line: Number.isInteger(line) && line > 0 && line < 10000 ? line : null,
+      staticMessage: String(error?.message || '')
+        // Drop anything value-like before publishing: quoted values, URLs,
+        // emails, numbers and host names could carry page or account data.
+        .replace(/https?:\/\/\S+/g, '<url>')
+        .replace(/[\w.+-]+@[\w.-]+/g, '<email>')
+        .replace(/'[^']*'/g, "'<value>'")
+        .replace(/[\w-]+\.vercel\.app/gi, '<host>')
+        .replace(/\b\d{3,}\b/g, '<n>')
+        .slice(0, 160),
+    };
+    const dir = process.env.E2E_ARTIFACTS_DIR;
+    if (dir) {
+      const { mkdirSync, writeFileSync } = await import('node:fs');
+      const { join } = await import('node:path');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'interaction-report.json'), JSON.stringify(report) + '\n');
+    }
+  } catch {}
+  throw error;
 } finally {
   await browser.close();
 }

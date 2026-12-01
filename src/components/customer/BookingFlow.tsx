@@ -164,23 +164,24 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
   }
  }
  useEffect(()=>{if(session){setAuth(false);setName(n=>n||customerProfile?.full_name||(typeof session.user.user_metadata?.full_name==='string'?session.user.user_metadata.full_name:''));setPhone(n=>n||customerProfile?.phone||'');}},[session?.user.id,customerProfile?.full_name,customerProfile?.phone]);
+ const [checkoutCheckAttempt,setCheckoutCheckAttempt]=useState(0);
  useEffect(()=>{
   if(demo||existing)return;
   let active=true;
+  setCheckout(null);
   void webCheckoutStatus().then(status=>{
    if(!active)return;
    setCheckout(status);
    if(!status.online&&status.venue)setMethod('venue');
-   if(!status.online)setError(status.onlineMessage||'Online payment is currently unavailable. Please contact the salon.');
+   setError(status.online?'':status.onlineMessage||'Online payment is currently unavailable. Please contact the salon.');
   }).catch(error=>{
    if(!active)return;
    const detail=message(error);
-   setCheckout({online:false,venue:false,mode:'unavailable',onlineReason:'unavailable',onlineMessage:detail});
    setCheckout({online:false,venue:false,mode:'unavailable',onlineMessage:detail});
    setError(detail);
   });
   return()=>{active=false};
- },[demo,existing]);
+ },[demo,existing,checkoutCheckAttempt]);
  useEffect(()=>{if(session)setEmail(current=>current||session.user.email||'');},[session?.user.email]);
  useEffect(()=>{if(stage!=='payment')return;const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer)},[stage]);
  function summary(){setError('');if(branchChoices.filter((b:any)=>b.isActive!==false).length>1&&!branchId){setError('Choose a location before selecting your specialist and time.');return;}if(!ids.length){setError('Choose at least one service.');return;}if(!slotVerified){setError('Choose an available appointment slot.');return;}setStage('summary');}
@@ -191,24 +192,9 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
   onCreated();
  }
 
- async function refreshCheckout(){
-  try{
-   const status=await webCheckoutStatus();
-   setCheckout(status);
-   setError(status.online?'':status.onlineMessage||'Online payment is currently unavailable. Please contact the salon.');
-   return status;
-  }catch(error){
-   const detail=message(error);
-   const unavailable={online:false,venue:false,mode:'unavailable',onlineReason:'unavailable',onlineMessage:detail};
-   setCheckout(unavailable);
-   setError(detail);
-   return unavailable;
-  }
- }
  async function pay(){
   if(inFlight.current)return;
   if(!reserved&&!slotVerified){setError('Please wait for availability or choose another slot.');return;}
-  if(!demo&&method==='online'&&!validCheckoutAmount){setError('Razorpay checkout requires a payable amount above ₹0. Check the selected service prices and try again.');return;}
   if(!demo&&!zeroCouponFree&&method==='online'&&!validCheckoutAmount){setError('Razorpay checkout requires a payable amount above ₹0. Check the selected service prices and try again.');return;}
   if(!session){setAuth(true);return;}
   if(!reserved&&branchChoices.some(b=>b.isActive!==false)&&!branchId){setError('Choose a location first.');return;}
@@ -230,9 +216,12 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
 
    let booking=reserved;
    if(!booking){
-    const activeCheckout=checkout??await webCheckoutStatus();
-    if(!checkout)setCheckout(activeCheckout);
-    if(!zeroCouponFree&&(method==='online'?!activeCheckout.online:!activeCheckout.venue))throw new Error(activeCheckout.onlineMessage||'This payment option is unavailable.');
+    if(!zeroCouponFree){
+     const activeCheckout=await webCheckoutStatus();
+     setCheckout(activeCheckout);
+     if(method==='online'?!activeCheckout.online:!activeCheckout.venue)
+      throw new Error(method==='online'?activeCheckout.onlineMessage||'Razorpay checkout is unavailable.':'Pay at Venue is not enabled for this salon.');
+    }
     const finger=JSON.stringify([salon.slug,branchId,ids,date,slot,name.trim(),phone.trim(),notes,coupon.quote?.code]);
     if(request.current.finger!==finger)request.current={finger,id:crypto.randomUUID()};
     const fields={p_slug:salon.slug,p_services:ids,p_date:date,p_time:slot!.time,p_stylist:slot!.stylistId,
@@ -312,8 +301,19 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
   onlineAvailable={Boolean(checkout?.online)&&validCheckoutAmount}
   onlineMessage={!validCheckoutAmount ? 'Razorpay requires a payable amount above ₹0.' : checkout?.online ? undefined : checkout?.onlineMessage || (checkout ? 'Razorpay is unavailable for this salon right now.' : 'Checking Razorpay availability…')}
  />
- {!demo&&method==='online'&&!checkout?.online&&<button type="button" className="cr-outline" disabled={busy} onClick={()=>void refreshCheckout()}>Retry Razorpay availability</button>}
- {method==='online'&&checkout?.mode==='test'&&<p>Razorpay Test Mode</p>}
+ <div className="cr-payment-breakdown space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-900">
+  {coupon.quote&&<div className="cr-row"><span className="cr-muted">Original Service Price</span><span>{rupees(coupon.quote.originalPrice)}</span></div>}
+  {coupon.quote&&<div className="cr-row"><span className="cr-muted">Coupon Discount ({coupon.quote.code})</span><span className="text-emerald-700">−{rupees(coupon.quote.discountAmount)}</span></div>}
+  <div className="cr-row"><span>Total Service Amount</span><b>{rupees(total)}</b></div>
+  <div className="cr-row"><span>Advance Payable Now (25%)</span><b className="cr-purple">{method==='venue'?'₹0':rupees(advanceNow)}</b></div>
+  <div className="cr-row"><span>Remaining Balance (Pay at Salon)</span><b>{rupees(method==='venue'?total:balanceAtSalon)}</b></div>
+ </div>
+ <p className="cr-muted">Pay 25% now to confirm your slot. Remaining 75% is payable directly at the salon.</p>
+ {!demo&&!reserved&&!zeroCouponFree&&checkout&&!checkout.online&&<button type="button" className="cr-outline" disabled={busy} onClick={()=>setCheckoutCheckAttempt(attempt=>attempt+1)}>Retry Razorpay availability</button>}
+ {method==='online'&&checkout?.online&&checkout.mode==='test'&&<p>Razorpay Test Mode</p>}
+ {!demo&&!validCheckoutAmount&&!zeroCouponFree&&<Notice>The booking total must be greater than ₹0 for online checkout.</Notice>}
+ {!demo&&zeroCouponFree&&<Notice>100% coupon applied — ₹0 payable now. Razorpay checkout will be skipped and your appointment will confirm directly.</Notice>}
+ {!demo&&!reserved&&!!coupon.code.trim()&&!coupon.quote&&<Notice>Apply or clear your coupon code before continuing.</Notice>}
  <label className="flex items-center gap-2"><input type="checkbox" checked={whatsappConsent} disabled={busy||!!reserved} onChange={event=>setWhatsappConsent(event.target.checked)} /> Send my receipt on WhatsApp</label>
  </SummaryBox>}{!session&&<Notice>Sign in to confirm this appointment. Your selections stay here.</Notice>}</>:
  stage==='confirmed'&&confirmation?<><BookingReceiptActions booking={confirmation}/><button className="cr-primary cr-wide" onClick={onConfirmed}>View My Bookings</button></>:

@@ -14,7 +14,13 @@ const reportPath = join(dir, 'report.json');
 const server = createServer((req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
   const request = new URL(req.url, 'http://localhost');
-  if (path === '/api/email-service-status') {
+  if (path === '/assets/main-fixture.css') {
+    res.writeHead(200, { 'Content-Type': 'text/css' });
+    res.end('body{color:#111}');
+  } else if (path === '/' && !request.search) {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end('<link rel="stylesheet" href="/assets/main-fixture.css">');
+  } else if (path === '/api/email-service-status') {
     res.writeHead(403, { 'x-robots-tag': 'noindex, nofollow' });
     res.end(sentinel);
   } else if (path === '/nexora-seo-404-probe-2026' || request.searchParams.get('site') === 'nexora-seo-404-probe-2026') {

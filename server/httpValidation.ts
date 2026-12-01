@@ -220,7 +220,10 @@ export async function safeOutboundFetch(
   init: RequestInit = {},
 ): Promise<Response> {
   const url = assertSafeOutboundUrl(input);
-  return fetch(url, { ...init, redirect: 'manual' });
+  // Bounded by default: a hung third-party must not pin the request handler
+  // (and its serverless invocation) indefinitely. Callers may pass their own
+  // signal to opt into a different budget/cancellation.
+  return fetch(url, { signal: AbortSignal.timeout(10_000), ...init, redirect: 'manual' });
 }
 
 /* ------------------------------------------------------------------------- *

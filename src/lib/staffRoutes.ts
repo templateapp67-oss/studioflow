@@ -8,7 +8,7 @@
  * must never be treated as staff and must not accidentally bypass the public
  * homepage.
  */
-import { STAFF_ACCEPT_PATH, STAFF_LOGIN_PATH, STAFF_WORKSPACE_PATH } from './staffInvites';
+import { STAFF_ACCEPT_PATH, STAFF_LOGIN_PATH, STAFF_WORKSPACE_PATH } from './staffPaths';
 
 export const STAFF_ROUTES = [STAFF_WORKSPACE_PATH, STAFF_ACCEPT_PATH, STAFF_LOGIN_PATH] as const;
 export type StaffRoute = (typeof STAFF_ROUTES)[number];

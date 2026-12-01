@@ -60,6 +60,7 @@ import { isCustomerInviteEntry, clearCustomerReferral } from './lib/customerRefe
 import { CustomerReferralBridge } from './components/CustomerReferralBridge';
 import { readGoogleOAuthIntent, clearGoogleOAuthIntent, isNewGoogleAccount, type GoogleOAuthIntent } from './lib/googleOAuth';
 import { cleanGoogleSignupValues, googleSignupWhatsApp, missingGoogleSignupFields, type GoogleSignupValues } from './lib/googleProfileCompletion';
+import { checkOwnerSignupNames, normalizeOwnerSignupName, ownerSignupNameConflict, OwnerSignupNameConflict } from './lib/ownerSignupNames';
 import { ProfileCompletionGate } from './components/ProfileCompletionGate';
 import { authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from './lib/authRoutes';
 import { CustomerApp } from './components/CustomerApp';
@@ -100,7 +101,7 @@ function readRecoveryFlag(){try{return sessionStorage.getItem('studioflow_recove
 async function applyGoogleSignupProfile(intent:GoogleOAuthIntent,values:GoogleSignupValues,userId:string):Promise<void>{
  const missing=missingGoogleSignupFields(intent.role,values);
  if(missing.length)throw new Error(`Google sign-up is missing ${missing.join(', ')}.`);
- const fullName=values.fullName.trim();
+ const fullName=intent.role==='owner'?normalizeOwnerSignupName(values.fullName):values.fullName.trim();
  const whatsappNumber=googleSignupWhatsApp(values);
  if(intent.role==='customer'){
   const metadata={
@@ -126,12 +127,18 @@ async function applyGoogleSignupProfile(intent:GoogleOAuthIntent,values:GoogleSi
   }
   return;
  }
- const salonName=values.salonName.trim();
+ const salonName=normalizeOwnerSignupName(values.salonName);
+ const issues=await checkOwnerSignupNames(fullName,salonName);
+ if(issues.fullName||issues.salonName)throw new OwnerSignupNameConflict(issues);
+ const profile=await supabase.from('profiles').update({full_name:fullName,salon_name:salonName}).eq('id',userId).select('id').maybeSingle();
+ if(profile.error){
+  const conflict=ownerSignupNameConflict(profile.error);
+  if(conflict.fullName||conflict.salonName)throw new OwnerSignupNameConflict(conflict);
+  throw new Error(profile.error.message);
+ }
+ if(!profile.data)throw new Error('Your salon profile was not found. Please retry Google sign-up.');
  const updated=await supabase.auth.updateUser({data:{full_name:fullName,salon_name:salonName,source:'studioflow'}});
  if(updated.error)throw new Error(updated.error.message);
- const profile=await supabase.from('profiles').update({full_name:fullName,salon_name:salonName}).eq('id',userId).select('id').maybeSingle();
- if(profile.error)throw new Error(profile.error.message);
- if(!profile.data)throw new Error('Your salon profile was not found. Please retry Google sign-up.');
 }
 
 /** Remove referral/auth entry parameters after their values have been captured.
@@ -279,7 +286,19 @@ function Application() {
      if(active){setGoogleProfileGate({intent,values});setGoogleOAuthStatus('incomplete');setGoogleOAuthMessage('');}
      return;
     }
-    await applyGoogleSignupProfile(intent,values,session.user.id);
+    try{
+     await applyGoogleSignupProfile(intent,values,session.user.id);
+    }catch(error){
+     if(!(error instanceof OwnerSignupNameConflict))throw error;
+     clearOAuthIntent();
+     if(active){
+      setGoogleProfileGate({intent,values});
+      setGoogleGateError(error.message);
+      setGoogleOAuthStatus('incomplete');
+      setGoogleOAuthMessage('');
+     }
+     return;
+    }
    }
    clearGoogleOAuthIntent();
    if(active){setGoogleOAuthStatus('idle');setGoogleOAuthMessage('');}
@@ -612,11 +631,13 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   const changes=updated.filter(apt=>appointments.some(old=>old.id===apt.id&&old.status!==apt.status));
   if(!changes.length)return;
   void (async()=>{for(const apt of changes){const {error}=await supabase.rpc(apt.status==='completed'?'studioflow_complete_visit':'studioflow_update_booking',apt.status==='completed'?{p_id:apt.id,p_method:apt.posMethod||'cash',p_amount:Math.max(0,apt.servicePrice-(apt.amountPaid||0))}:{p_id:apt.id,p_status:apt.status});if(error)throw error;
-    if(apt.status==='cancelled')await supabase.functions.invoke('studioflow-payments',{body:{action:'refundBooking',bookingId:apt.id}}).catch(()=>{});
+    if(apt.status==='cancelled'){const refund=await supabase.functions.invoke('studioflow-payments',{body:{action:'refundBooking',bookingId:apt.id}});if(refund.error)setSyncError('Booking cancelled, but the online-advance refund could not be started. It remains queued for retry — recheck Payments before telling the customer it is refunded.');}
     if(apt.status==='completed')setClients(prev=>prev.map(c=>{if(c.phone!==apt.clientPhone&&c.name.toLowerCase()!==apt.clientName.toLowerCase())return c;const earned=Math.round((loyaltyConfig.pointsPerVisit+Math.round(apt.servicePrice/100*loyaltyConfig.pointsPerHundredSpent))*(loyaltyConfig.tierMultipliers[c.loyaltyTier||'bronze']||1));const lifetime=(c.lifetimePoints||c.points||0)+earned;return {...c,points:(c.points||0)+earned,lifetimePoints:lifetime,loyaltyTier:calculateLoyaltyTier(lifetime,loyaltyConfig.tierThresholds),pointHistory:[{id:`booking-${apt.id}`,date:apt.date,description:`Completed Appointment: ${apt.serviceName}`,pointsChange:earned,type:'spend_earned' as const},...(c.pointHistory||[])]};}));
    }await refreshBookings();})().catch(error=>setSyncError(error.message));
  };
 
+ const navigateOwnerModule=(moduleId:number)=>{setCurrentView('owner');const url=new URL(window.location.href);url.searchParams.set('module',String(moduleId));window.history.pushState(null,'',url);window.dispatchEvent(new PopStateEvent('popstate'));};
+ const logout=async()=>{try{await flush();const result=await supabase.auth.signOut();if(result.error)throw result.error;}catch{setSyncError('Save failed. Your changes are still on this device. Save successfully before signing out.');}};
  return <div data-testid="owner-workspace-shell" data-workspace-sync={!syncError&&!recoveryNotice&&sameWorkspace(latest.current,JSON.parse(lastSaved.current))?'saved':'pending'} className="min-h-screen bg-slate-50 text-slate-900">
   {recoveryNotice && (
     <div className="bg-amber-50 border-b border-amber-200 px-4 py-3 text-xs sm:text-sm text-amber-900 font-medium flex items-center justify-between gap-3 flex-wrap shadow-2xs" role="status">
@@ -663,7 +684,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
     </div>
   )}
   {profile.businessType==='tattoo_studio'&&<SyncStatusBanner status={template12Sync.status} error={template12Sync.error} draftAt={template12Sync.draftAt} onRetry={()=>void template12Sync.retry()} />}
-  {!clientPreview&&<><div className="h-10 lg:hidden" /><Header brandName={extras.whiteLabel.platformName} currentView={currentView} setCurrentView={setCurrentView} salonName={profile.businessName} onBuildWebsiteClick={()=>setCurrentView(onboardingComplete?'preview':'wizard')} />
+  {!clientPreview&&<><Header brandName={extras.whiteLabel.platformName} currentView={currentView} setCurrentView={setCurrentView} salonName={profile.businessName} onBuildWebsiteClick={()=>setCurrentView(onboardingComplete?'preview':'wizard')} onNavigateModule={navigateOwnerModule} onLogout={logout} userLabel={session.user.user_metadata?.full_name||session.user.email||'Owner'} roleLabel="Owner" />
   <div className="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:w-auto z-[80] rounded-2xl bg-white/95 backdrop-blur-md shadow-xl border border-slate-200/80 p-3.5 text-xs flex flex-wrap items-center gap-2.5">
     <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold border border-slate-200/60 shrink-0">
       <span className={`w-2 h-2 rounded-full shrink-0 ${sync.includes('Saved') ? 'bg-emerald-500 animate-pulse' : sync.includes('Saving') ? 'bg-amber-500 animate-ping' : 'bg-slate-400'}`} />
@@ -692,20 +713,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
     >
       Change password
     </a>
-    <button
-      type="button"
-      className="px-2.5 py-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg font-medium transition-colors cursor-pointer"
-      onClick={async () => {
-        try {
-          await flush();
-          await supabase.auth.signOut();
-        } catch {
-          setSyncError('Save failed. Save your changes before signing out.');
-        }
-      }}
-    >
-      Sign out
-    </button>
+
 
     {syncError && (
       <div role="alert" className="w-full max-w-lg mt-1 p-3 bg-red-50 border border-red-200/80 rounded-xl text-red-900 text-xs flex flex-wrap items-center justify-between gap-2 shadow-2xs">
@@ -866,5 +874,5 @@ export function PublishedWebsite({slug,session,previewComponent}:{key?:React.Key
    whiteLabel:site.branding&&typeof site.branding==='object'?site.branding:{},
   },
  }:normalizeWorkspace({...site,extras:{gallery:site.gallery,policies:site.policies,whiteLabel:site.branding}});
- return <><div className="bg-white border-b px-4 py-2 flex justify-between gap-3 text-xs"><a className="text-violet-600 font-semibold" href={'/?app=1&site='+encodeURIComponent(slug)}>Open this salon in Nexora App ↗</a><a className="text-violet-600" href="/?app=1&tab=bookings">My Bookings</a></div>{showBookings&&<SalonBookingsDialog profile={{...content.profile,subdomain:slug}} onClose={()=>setShowBookings(false)}/>}{authMode&&<div className="fixed inset-0 z-[100] bg-black/50 p-4 flex items-center justify-center" onClick={()=>setAuthMode(null)}><section role="dialog" aria-modal="true" aria-label="Customer account" className="bg-white text-slate-900 rounded-2xl w-full max-w-lg max-h-[90dvh] overflow-y-auto p-4" onClick={e=>e.stopPropagation()}><button className="secondary-action mb-3" onClick={()=>setAuthMode(null)}>Close</button>{session?<Suspense fallback={<p role="status">Loading account settings…</p>}><WebsiteCustomerAccount session={session} account={customerAccount}/></Suspense>:<AuthPage key={authMode} compact customerMode initialMode={authMode} returnSlug={slug} redirectPathOverride={stayOnSitePath}/>}</section></div>}<Suspense fallback={<main role="status">Loading salon website…</main>}><PreviewComponent key={slug} customerSignedIn={customerReferralReady&&!!session} customerName={customerReferralReady?(customerAccount.profile.full_name||session?.user.user_metadata?.full_name||'My account'):'My account'} customerPhotoUrl={customerReferralReady?customerAccount.photoUrl:''} onCustomerAccount={mode=>setAuthMode(mode||'signin')} profile={{...content.profile,subdomain:slug}} services={!customerReferralReady&&hasServerRenderedSite.current?content.services:normalizeServices<SalonService>(content.services,'published site services')} stylists={content.stylists} gallery={content.extras.gallery} policies={site.policies} branding={site.branding} loyaltyConfig={site.loyaltyConfig} onAddAppointment={book} readOnly live /></Suspense><TawkPublicWidget slug={slug} />{customerReferralReady&&<CustomerReferralBridge/>}</>;
+ return <><div className="bg-white border-b px-4 py-2 flex justify-between gap-3 text-xs"><a className="text-violet-600 font-semibold" href={'/?app=1&site='+encodeURIComponent(slug)}>Open this salon in Nexora App ↗</a><a className="text-violet-600" href="/?app=1&tab=bookings">My Bookings</a></div>{showBookings&&<SalonBookingsDialog profile={{...content.profile,subdomain:slug}} onClose={()=>setShowBookings(false)}/>}{authMode&&<div className="fixed inset-0 z-[100] bg-black/50 p-4 flex items-center justify-center" onClick={()=>setAuthMode(null)}><section role="dialog" aria-modal="true" aria-label="Customer account" className="bg-white text-slate-900 rounded-2xl w-full max-w-lg max-h-[90dvh] overflow-y-auto p-4" onClick={e=>e.stopPropagation()}><button className="secondary-action mb-3" onClick={()=>setAuthMode(null)}>Close</button>{session?<Suspense fallback={<p role="status">Loading account settings…</p>}><WebsiteCustomerAccount session={session} account={customerAccount}/></Suspense>:<AuthPage key={authMode} compact customerMode initialMode={authMode} returnSlug={slug} redirectPathOverride={stayOnSitePath}/>}</section></div>}<Suspense fallback={<main role="status">Loading salon website…</main>}><PreviewComponent key={slug} customerSignedIn={customerReferralReady&&!!session} customerName={customerReferralReady?(customerAccount.profile.full_name||session?.user.user_metadata?.full_name||'My account'):'My account'} customerPhotoUrl={customerReferralReady?customerAccount.photoUrl:''} onCustomerSignOut={()=>{void supabase.auth.signOut();}} onCustomerAccount={mode=>setAuthMode(mode||'signin')} profile={{...content.profile,subdomain:slug}} services={!customerReferralReady&&hasServerRenderedSite.current?content.services:normalizeServices<SalonService>(content.services,'published site services')} stylists={content.stylists} gallery={content.extras.gallery} policies={site.policies} branding={site.branding} loyaltyConfig={site.loyaltyConfig} onAddAppointment={book} readOnly live /></Suspense><TawkPublicWidget slug={slug} />{customerReferralReady&&<CustomerReferralBridge/>}</>;
 }

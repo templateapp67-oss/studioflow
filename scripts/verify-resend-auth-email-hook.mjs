@@ -27,6 +27,7 @@ const deadlines = [];
 const errors = [];
 let handler;
 let providerStatus = 200;
+let networkFailure = false;
 const settings = {
   SEND_EMAIL_HOOK_SECRET: `v1,whsec_${secret}`,
   RESEND_API_KEY: 'test-api-key',
@@ -46,8 +47,11 @@ vm.runInNewContext(outputText, {
   } },
   Deno: { env: { get: (name) => settings[name] }, serve: (fn) => { handler = fn; } },
   fetch: async (url, options) => {
+    if (networkFailure) throw new TypeError('network unavailable');
     requests.push({ url, ...options, body: JSON.parse(options.body) });
-    return Response.json({ id: 'fixture-email' }, { status: providerStatus });
+    return Response.json(providerStatus === 200
+      ? { id: 'fixture-email' }
+      : { name: providerStatus === 429 ? 'rate_limit_exceeded' : 'validation_error', message: 'provider details for owner@example.test' }, { status: providerStatus });
   },
 });
 
@@ -86,9 +90,12 @@ assert.deepEqual(requests[4].body.to, [changedOwner.new_email]);
 assert.match(requests[3].body.text, /token=current-hash/);
 assert.match(requests[4].body.text, /token=new-hash/);
 assert.equal(requests[3].signal, requests[4].signal, 'both sends share the hook deadline');
-assert.equal((await post('change-incomplete', change, owner)).status, 500);
+const incompleteChange = await post('change-incomplete', change, owner);
+assert.equal((await incompleteChange.json()).error.http_code, 503);
 assert.equal(requests.length, 5, 'an incomplete two-recipient event cannot send a partial confirmation');
-assert.deepEqual(errors.shift(), ['Auth email hook: signed email payload could not be processed']);
+assert.equal(JSON.stringify(errors.shift()), JSON.stringify([
+  'Auth email hook: signed email payload could not be processed', { reason: 'incomplete_secure_email_change' },
+]));
 assert.equal((await post('change-single', { ...change, token_hash_new: '' }, changedOwner)).status, 200);
 assert.deepEqual(requests[5].body.to, [changedOwner.new_email]);
 assert.match(requests[5].body.text, /token=new-hash/);
@@ -103,10 +110,56 @@ for (const action of ['recovery', 'invite']) {
   assert.equal(link.searchParams.get('redirect_to'), destination);
 }
 
+// Invalid signed codes must never reach the provider or leak credentials.
+for (const [bad, kind, length, digits] of [
+  [undefined, 'missing', null, false],
+  ['', 'string', 0, false],
+  ['12345678', 'string', 8, true],
+  ['12a456', 'string', 6, false],
+  [12345, 'number', null, false],
+]) {
+  const before = requests.length;
+  const failure = await post('bad-code-' + before + '-' + String(length), {
+    ...signup, token: bad, token_hash: 'fixture-secret-hash',
+  }, owner);
+  assert.equal((await failure.json()).error.http_code, 503);
+  assert.equal(requests.length, before);
+  assert.equal(JSON.stringify(errors.shift()), JSON.stringify([
+    'Auth email hook: invalid verification code shape',
+    { action: 'signup', codeKind: kind, codeLength: length, digitsOnly: digits, hasVerificationHash: true },
+  ]));
+  assert.equal(JSON.stringify(errors.shift()), JSON.stringify([
+    'Auth email hook: signed email payload could not be processed', { reason: 'expected_six_digit_code' },
+  ]));
+  assert.equal(errors.length, 0);
+}
+
 providerStatus = 429;
 const failure = await post('signup-failure', signup, owner);
-assert.equal(failure.status, 500);
-assert.doesNotMatch(await failure.text(), /012345|test-api-key|owner@example/);
-assert.equal(JSON.stringify(errors), JSON.stringify([['Auth email hook: Resend rejected delivery', { status: 429 }]]));
-assert.ok(deadlines.every((ms) => ms === 4000));
+assert.equal(failure.status, 503, 'transient provider rejections must use a retryable transport status');
+assert.equal(failure.headers.get('retry-after'), 'true');
+const failureBody = await failure.text();
+assert.match(failureBody, /Temporary email delivery failure/);
+assert.doesNotMatch(failureBody, /012345|test-api-key|owner@example/);
+assert.equal(JSON.stringify(errors.shift()), JSON.stringify([
+  'Auth email hook: Resend rejected delivery', { status: 429, providerCode: 'rate_limit_exceeded' },
+]));
+
+providerStatus = 403;
+const permanentFailure = await post('signup-rejected', signup, owner);
+assert.equal(permanentFailure.status, 200, 'permanent provider rejections must not trigger Auth retries');
+assert.equal((await permanentFailure.json()).error.http_code, 503);
+assert.equal(permanentFailure.headers.get('retry-after'), null);
+assert.equal(JSON.stringify(errors.shift()), JSON.stringify([
+  'Auth email hook: Resend rejected delivery', { status: 403, providerCode: 'validation_error' },
+]));
+
+providerStatus = 200;
+networkFailure = true;
+const networkError = await post('signup-network-error', signup, owner);
+assert.equal(networkError.status, 503, 'network failures must use bounded Auth retries');
+assert.equal(networkError.headers.get('retry-after'), 'true');
+networkFailure = false;
+assert.equal(deadlines.at(-1), 1200);
+assert.ok(deadlines.every((ms) => ms === 1200));
 console.log('PASS: signed Supabase Auth email OTP and resend, retry identity, email-change recipient pairing, shared deadline, and provider failure handling.');

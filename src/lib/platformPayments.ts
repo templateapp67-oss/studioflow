@@ -138,12 +138,6 @@ export async function paymentRequest(action: string, data: Record<string, unknow
 
 export type WebPaymentMethod = 'online' | 'venue';
 export type WebCheckoutStatus = {
- online: boolean;
- venue: boolean;
- mode: string;
- onlineReason?: 'available' | 'credentials_missing' | 'mode_mismatch' | 'invalid_mode';
- onlineMessage?: string;
-};
   online: boolean;
   venue: boolean;
   mode: string;
@@ -155,9 +149,6 @@ export const bookingEmailValid = (email: string) => email.length <= 254 && /^[^\
 export const bookingMobileValid = (phone: string) => /^(91)?[6-9]\d{9}$/.test(phone.replace(/\D/g, ''));
 
 export async function webCheckoutStatus(): Promise<WebCheckoutStatus> {
- const { data, error } = await supabase.functions.invoke('studioflow-payments', { method: 'GET' });
- if (error || !data?.webCheckout) throw new Error('Booking checkout is temporarily unavailable. Please retry.');
- return data.webCheckout as WebCheckoutStatus;
   const { data, error } = await supabase.functions.invoke('studioflow-payments', { method: 'GET' });
   if (error || !data?.webCheckout) throw new Error('Booking checkout is temporarily unavailable. Please retry.');
   return data.webCheckout as WebCheckoutStatus;
