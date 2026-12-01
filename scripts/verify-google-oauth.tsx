@@ -523,8 +523,12 @@ await fillOwnerSignup(view.root);
 await fill('auth-email', 'new@example.test');
 await fill('auth-password', 'fixture-only-password');
 await submit();
-assert.match(view.root.findByProps({ 'data-testid': 'auth-message' }).children.join(''), /couldn’t send your email/i);
-assert.equal(view.root.findAllByProps({ 'data-testid': 'auth-email-otp' }).length, 0);
+assert.match(view.root.findByProps({ 'data-testid': 'auth-message' }).children.join(''), /registration may be saved/i);
+assert.match(view.root.findByProps({ 'data-testid': 'auth-message' }).children.join(''), /Inbox, Spam and Promotions/i);
+assert.equal(view.root.findAllByProps({ 'data-testid': 'auth-email-otp' }).length, 1,
+  'a transient signup email-hook failure must open the recoverable verification screen');
+assert.equal(findButton(view.root, 'Resend in 60s').props.disabled, true,
+  'signup verification resend must respect the 60-second cooldown after hook failure');
 await act(async () => view.unmount());
 
 go('https://owner.test/login?auth=signup');

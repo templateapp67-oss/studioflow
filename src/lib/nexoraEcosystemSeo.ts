@@ -83,7 +83,7 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
   '/growth-partner-rewards': {
     path: '/growth-partner-rewards',
     label: 'Growth Partner Rewards',
-    title: 'NEXORA Growth Partner Programme',
+    title: 'Growth Partner Rewards Programme for Salons | NEXORA SalonOS',
     description:
       'Explore NEXORA Growth Partner milestones, with qualifying-shop verification, approval and reward fulfilment subject to programme terms.',
     ogImagePath: '/nexora-homepage-og.jpg',
