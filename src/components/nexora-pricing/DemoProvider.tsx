@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { NEXORA_PRIVACY_NOTICE_VERSION, submitLandingLead } from '../../lib/nexoraLandingData';
+import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
 import {
   createLeadIdempotencyKey,
   isLeadSubmissionSuccess,
@@ -37,6 +38,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const turnstileTokenRef = useRef('');
 
   const openDemo = useCallback(() => {
+    trackNexoraFunnel('cta_click', { cta_id: 'request_product_walkthrough', destination: 'walkthrough_enquiry' });
+    trackNexoraFunnel('form_start', { form_id: 'product_walkthrough', form_type: 'enquiry' });
     returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setLead(initialLead);
     setMessage('');
@@ -84,13 +87,22 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const submitLead = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting) return;
-    if (isLeadTooFast(formStartedAt.current)) { setMessage('Please wait a moment, then try again.'); return; }
-    if (turnstileConfigured && !turnstileTokenRef.current) { setMessage('Please complete the human verification, then try again.'); return; }
+    if (isLeadTooFast(formStartedAt.current)) {
+      trackNexoraFunnel('form_validation_error', { form_id: 'product_walkthrough', field_id: 'form_timing' });
+      setMessage('Please wait a moment, then try again.');
+      return;
+    }
+    if (turnstileConfigured && !turnstileTokenRef.current) {
+      trackNexoraFunnel('form_validation_error', { form_id: 'product_walkthrough', field_id: 'human_verification' });
+      setMessage('Please complete the human verification, then try again.');
+      return;
+    }
     const turnstileToken = turnstileTokenRef.current;
     turnstileTokenRef.current = ''; // single-use: never replayed by a later manual retry
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') window.dispatchEvent(new Event('nexora-turnstile-reset'));
     setSubmitting(true);
     setMessage('');
+    trackNexoraFunnel('form_submission', { form_id: 'product_walkthrough', form_type: 'enquiry' });
     const pagePath = typeof window === 'undefined' ? '/salon-os' : window.location.pathname;
     const successMessage =
       'Your demo request has been received. Nexora will contact you using the details you provided.';
@@ -112,10 +124,12 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         form_elapsed_ms: Math.max(0, Date.now() - formStartedAt.current),
         turnstile_token: turnstileToken || undefined,
       });
+      trackNexoraFunnel('form_completion', { form_id: 'product_walkthrough', form_type: 'enquiry', completion_state: 'accepted' });
       setSubmitted(true);
       setMessage(successMessage);
     } catch (primaryError) {
       if (!shouldFallbackLead(primaryError)) {
+        trackNexoraFunnel('form_error', { form_id: 'product_walkthrough', error_category: 'submission_rejected_or_unavailable' });
         setMessage(primaryError instanceof Error ? primaryError.message : 'We could not send your request. Please try again later.');
         return;
       }
@@ -131,6 +145,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         turnstileToken: turnstileToken || undefined,
       });
       if (!isLeadSubmissionSuccess(outcome)) {
+        trackNexoraFunnel('form_error', { form_id: 'product_walkthrough', error_category: 'fallback_submission_failed' });
         const reason =
           outcome.error ||
           (primaryError instanceof Error && primaryError.message
@@ -153,9 +168,13 @@ export function DemoProvider({ children }: { children: ReactNode }) {
         <button className="np-demo-close" type="button" aria-label="Close demo request" disabled={submitting} onClick={closeDemo}><X size={20}/></button>
         {!submitted ? <>
           <span className="np-section-kicker">NEXORA SALONOS</span>
-          <h2 id="nexora-demo-title">Request a product demo</h2>
-          <p id="nexora-demo-description">Tell us how to reach you. Your request will only be confirmed after it is accepted by Nexora’s configured demo-request system.</p>
-          <form className="np-demo-form" onSubmit={submitLead}>
+          <h2 id="nexora-demo-title">Request a Product Walkthrough</h2>
+          <p id="nexora-demo-description">Tell us about your salon and the workflows you want to explore. Our team will contact you using the details you provide to arrange a walkthrough.</p>
+          <form className="np-demo-form" onSubmit={submitLead}
+            onInvalidCapture={event => trackNexoraFunnel('form_validation_error', {
+              form_id: 'product_walkthrough',
+              field_id: (event.target as HTMLInputElement).id || 'unknown',
+            })}>
             <label htmlFor={nameId}>Your name<input ref={nameRef} id={nameId} autoComplete="name" maxLength={100} required value={lead.name} onChange={event => setLead({ ...lead, name: event.target.value })}/></label>
             <label htmlFor={emailId}>Work email<input id={emailId} type="email" autoComplete="email" maxLength={254} required value={lead.email} onChange={event => setLead({ ...lead, email: event.target.value })}/></label>
             <label htmlFor={salonId}>Salon or business name<input id={salonId} autoComplete="organization" maxLength={120} required value={lead.salonName} onChange={event => setLead({ ...lead, salonName: event.target.value })}/></label>
@@ -164,8 +183,8 @@ export function DemoProvider({ children }: { children: ReactNode }) {
             <label className="np-demo-consent" htmlFor={consentId}><input id={consentId} type="checkbox" required checked={lead.consent} onChange={event => setLead({ ...lead, consent: event.target.checked })}/><span>I agree that Nexora may use these details to respond to my demo request.</span></label>
             <TurnstileWidget onToken={token => { turnstileTokenRef.current = token; }} />
             {message && <p className="np-demo-message" role="status">{message}</p>}
-            <button className="np-demo-submit" type="submit" disabled={submitting}>{submitting ? 'Sending request…' : 'Request a demo'}</button>
-            <small className="np-demo-privacy">Your details are sent to Nexora through the secure submission endpoint and stored in the private Nexora lead register. No API keys or CRM credentials are exposed in the browser. <a href="/privacy">Read the privacy notice</a>.</small>
+            <button className="np-demo-submit" type="submit" disabled={submitting}>{submitting ? 'Sending request…' : 'Send Walkthrough Request'}</button>
+            <small className="np-demo-privacy">Your details are sent to Nexora through the secure submission endpoint and stored in the private Nexora lead register. No API keys or CRM credentials are exposed in the browser. <a href="/privacy">Read the privacy notice</a>. Submitting this form does not select a paid plan or start a subscription.</small>
           </form>
         </> : <div className="np-demo-success"><span aria-hidden="true">✓</span><h2 id="nexora-demo-title">Request received</h2><p id="nexora-demo-description" role="status">{message}</p><button className="np-demo-submit" type="button" onClick={closeDemo}>Done</button></div>}
       </section>

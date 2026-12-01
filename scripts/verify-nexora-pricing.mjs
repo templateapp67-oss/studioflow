@@ -14,12 +14,11 @@ const pricing = await import(dataUrl);
 
 assert.deepEqual(
   pricing.PRICING_PLANS.map(({ id, monthlyPrice, annualTotal }) => [id, monthlyPrice, annualTotal]),
-  [['lite', 799, 7990], ['grow', 1499, 14990], ['standard', 2499, 24990], ['premium', 4999, 49990]],
-  'Approved INR monthly and annual price pairs remain exact',
+  [['lite', null, 7990], ['grow', null, 14990], ['standard', null, 24990], ['premium', null, 49990]],
+  'Approved INR annual totals remain exact and monthly billing is unavailable',
 );
-assert.ok(pricing.PRICING_PLANS.every(plan => Number.isFinite(plan.monthlyPrice) && plan.monthlyPrice > 0), 'Every plan has an approved monthly price');
 assert.equal(pricing.PRICING_PLANS.find(plan => plan.popular)?.id, 'standard');
-assert.ok(pricing.PRICING_PLANS.every(plan => plan.annualMonthlyEquivalent * 12 === plan.annualTotal));
+assert.ok(pricing.PRICING_PLANS.every(plan => plan.annualMonthlyEquivalent === Math.round(plan.annualTotal / 12)));
 assert.deepEqual(
   pricing.FEATURE_CATEGORIES.map(category => category.id),
   ['presence', 'customers', 'billing', 'staff', 'automation', 'inventory', 'analytics', 'business'],
@@ -45,7 +44,7 @@ assert.ok(
   'Only approved add-on bundling is published',
 );
 assert.ok(pricing.PRICING_ADD_ONS.every(addOn => addOn.price === null && addOn.availability === 'unconfigured'));
-assert.equal(pricing.PRICING_FAQS.length, 15);
+assert.equal(pricing.PRICING_FAQS.length, 16);
 
 const storage = new Map();
 globalThis.sessionStorage = {
@@ -87,8 +86,8 @@ const content = readFileSync('src/lib/nexoraPricing.ts', 'utf8');
 assert.ok(page.includes("supabase.auth.getSession()"), 'Plan selection checks the current authentication session');
 assert.ok(hero.includes('aria-pressed={activeView===view}') && hero.includes('onClick={()=>setActiveView(view)}'), 'Dashboard preview section controls are keyboard-operable interactive buttons');
 assert.ok(hero.includes('no live salon data') && hero.includes('No live business data'), 'Illustrative preview does not imply real customer or sales metrics');
-assert.ok(selectionDialog.includes('Subscription checkout is not configured'), 'No false subscription payment success is shown');
-assert.ok(pricingGrid.includes('Approved annual prices are GST-inclusive') && pricing.PRICING_FAQS.some(([question, answer]) => question === 'How does annual billing work?' && answer.includes('include GST')), 'Approved annual totals communicate GST inclusion');
+assert.ok(selectionDialog.includes('No subscription payment is taken here.') && selectionDialog.includes('does not charge your payment method or activate a paid plan'), 'No false subscription payment success is shown');
+assert.ok(pricingGrid.includes('Prices include GST and are billed once for the full year') && pricing.PRICING_FAQS.some(([question, answer]) => question === 'How does annual billing work?' && answer.includes('includes GST')), 'Approved annual totals communicate GST inclusion');
 assert.ok(!page.includes("invoke('studioflow-payments'"), 'Subscription selection must not reuse salon booking-deposit checkout');
 assert.ok(authPage.includes('pricingReturnPath') && authPage.includes('location.assign(pricingReturnPath)'), 'Authentication returns to the selected pricing summary');
 assert.ok(page.includes('<DemoProvider>') && page.includes('<DemoSection/>') && page.includes('<FAQ/>') && page.includes('<PricingFooter/>'), 'Pricing page composes separate sections through the current Vite/React app');
@@ -100,7 +99,7 @@ const landingSequence = ['<SiteHeader', '<HeroSection />', '<BusinessTypesSectio
 const landingPositions = landingSequence.map(section => landingPage.indexOf(section));
 assert.ok(landingPositions.every(position => position >= 0) && landingPositions.every((position, index) => index === 0 || position > landingPositions[index - 1]), 'The complete landing page composes the documented sections in order');
 assert.ok(landingContent.includes('NEXORA_TEMPLATE_META.length'), 'Landing content is derived from the verifiable template catalogue');
-assert.ok(landingContent.includes('No independently verified revenue-uplift') && landingContent.includes('No refund guarantee'), 'Sample ROI and guarantee claims are replaced with honest disclosures');
+assert.ok(landingContent.includes('No independently verified customer-count, revenue-uplift') && landingContent.includes('No free-trial, money-back or refund guarantee is offered'), 'Sample ROI and guarantee claims are replaced with honest disclosures');
 assert.ok(sitemap.includes('origin + "/salon-os"') && sitemap.includes('origin + "/pricing"') && sitemap.includes('origin + "/privacy"'), 'The public marketing routes are included in the sitemap');
 assert.ok(demoProvider.includes("postLeadToServerRoute('/api/nexora-demo-lead'") && demoProvider.includes('id={consentId} type="checkbox" required') && demoProvider.includes('checked={lead.consent}'), 'Demo dialog validates consent and posts to the server-side lead route');
 assert.ok(demoCta.includes('openDemo()'), 'Shared marketing CTAs open the demo dialog');

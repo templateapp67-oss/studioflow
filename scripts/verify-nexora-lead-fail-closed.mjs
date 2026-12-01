@@ -183,7 +183,7 @@ assert.match(widgetSource, /challenges\.cloudflare\.com\/turnstile/, 'the widget
 // 4b. The dialog mounts the widget and refuses to submit an unsolved form.
 assert.match(demoSource, /<TurnstileWidget onToken=/, 'the demo dialog mounts the Turnstile widget');
 assert.match(demoSource, /import \{ TurnstileWidget, turnstileConfigured \}/, 'the dialog imports the widget and its configured flag');
-assert.match(demoSource, /turnstileConfigured && !turnstileTokenRef\.current[\s\S]{0,120}Please complete the human verification/,
+assert.match(demoSource, /turnstileConfigured && !turnstileTokenRef\.current[\s\S]{0,240}Please complete the human verification/,
   'an unsolved widget blocks submission with actionable text instead of posting an empty token');
 // The token is single-use: it is read once, cleared, and the widget is reset.
 assert.match(demoSource, /const turnstileToken = turnstileTokenRef\.current;[\s\S]{0,80}turnstileTokenRef\.current = ''/,

@@ -15,6 +15,7 @@ import { BookingPaymentOptions, BookingReceiptActions } from './customer/Booking
 import { supabase } from '../lib/supabase';
 import { sendBookingConfirmationEmail, sendBookingReminderEmail } from '../lib/emailService';
 import { bookingEmailFeedback } from '../lib/emailFeedback';
+import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 import {getContrastTextColor} from '../themeAccents';
 import { ServiceTerms } from './ServiceMerchandising';
 import React, { useState, useEffect, useRef, useId } from 'react';
@@ -131,6 +132,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const reducedMotion=useReducedMotion();
   const [serverTotal,setServerTotal]=useState<number|null>(null);
   const bookingRequest=useRef(crypto.randomUUID());
+  const didTrackBookingStart=useRef(false);
   const bookingAccent=/^#[0-9a-f]{6}$/i.test(themeAccentHex)?themeAccentHex:'#0f172a';
   const bookingAccentText=getContrastTextColor(bookingAccent);
   const actionStyle={backgroundColor:bookingAccent,color:bookingAccentText,border:'1px solid #94a3b8'};
@@ -189,6 +191,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [previewStylistId, setPreviewStylistId] = useState<string | null>(null);
   const isDraft = React.useContext(OwnerDraftBookingPreview);
   const isTemplatePreview = React.useContext(TemplateBookingPreview);
+  useEffect(() => {
+    if (!isOpen) {
+      didTrackBookingStart.current = false;
+      return;
+    }
+    if (isDraft || isTemplatePreview || didTrackBookingStart.current) return;
+    didTrackBookingStart.current = true;
+    trackNexoraFunnel('booking_start', {
+      booking_surface: 'published_salon_website',
+      initial_step: 'service_selection',
+    });
+  }, [isOpen, isDraft, isTemplatePreview]);
   const [branchResult, setBranchResult] = useState<{slug:string;attempt:number;rows:SalonBranch[];failed?:boolean}>();
   const [branchRetry, setBranchRetry] = useState(0);
   const [selectedBranchId, setSelectedBranchId] = useState('');
@@ -463,20 +477,24 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const handleProceedToOtp = (e: React.FormEvent) => {
     e.preventDefault();
     if (guestName.trim().length < 2) {
+      trackNexoraFunnel('booking_validation_error', { field_id: 'guest_name', booking_step: 'guest_details' });
       setGuestNameError('Please enter your full name');
       return;
     }
     setGuestNameError('');
     if (!validatePhone(guestPhone)) {
+      trackNexoraFunnel('booking_validation_error', { field_id: 'phone', booking_step: 'guest_details' });
       return;
     }
 
     if (!isTemplatePreview && !bookingEmailValid(guestEmail.trim())) {
+      trackNexoraFunnel('booking_validation_error', { field_id: 'email', booking_step: 'guest_details' });
       setGuestEmailError('Enter a valid email address for your booking receipt.');
       return;
     }
     setGuestEmailError('');
     if (!isTemplatePreview && (!guestDob || !validCustomerBirthDate(guestDob))) {
+      trackNexoraFunnel('booking_validation_error', { field_id: 'date_of_birth', booking_step: 'guest_details' });
       setGuestDobError('Enter a valid date of birth to continue.');
       return;
     }
@@ -508,17 +526,38 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const handleFinalSubmitBooking = async () => {
     if (isTemplatePreview) { setSubmitError('Template preview only. No appointment or payment can be created.'); return; }
     if (isDraft) { setSubmitError('Publish this salon website before accepting real bookings or payments.'); return; }
-    if (paymentMethod === 'online' && !validCheckoutAmount && !zeroCouponFree) { setSubmitError('Razorpay checkout requires a payable amount above ₹0. Check the selected service prices and try again.'); return; }
+    if (!selectedServices.length || !specialistsReady || !specialistCheck?.published || !eligibleStylists.length) {
+      trackNexoraFunnel('booking_validation_error', { field_id: 'service_or_specialist', booking_step: 'service_selection' });
+      setSubmitError('Choose services and an available specialist first.');
+      return;
+    }
+    if (branchChoices.length > 0 && !selectedBranchId) {
+      trackNexoraFunnel('booking_validation_error', { field_id: 'branch', booking_step: 'service_selection' });
+      setSubmitError('Choose a location before booking.');
+      return;
+    }
+    if (paymentMethod === 'online' && !validCheckoutAmount && !zeroCouponFree) {
+      trackNexoraFunnel('booking_validation_error', { field_id: 'payment_amount', booking_step: 'payment' });
+      setSubmitError('Razorpay checkout requires a payable amount above ₹0. Check the selected service prices and try again.');
+      return;
+    }
     if (customerSignedIn === false) {
+      trackNexoraFunnel('booking_validation_error', { field_id: 'customer_authentication', booking_step: 'guest_details' });
       setSubmitError('Sign in to securely create this booking and continue to Razorpay. Your selections are still saved in this form.');
       onCustomerAccount?.('signin');
       return;
     }
     if (!zeroCouponFree && (paymentMethod === 'online' ? !gatewayReady : !venueEnabled)) {
+      trackNexoraFunnel('booking_validation_error', { field_id: 'payment_method_availability', booking_step: 'payment' });
       setSubmitError(gatewayError || 'Selected payment method is currently unavailable.');
       return;
     }
     if (isSubmitting) return;
+    trackNexoraFunnel('booking_submission', {
+      booking_surface: 'published_salon_website',
+      service_count: selectedServices.length,
+      payment_method: zeroCouponFree ? 'zero_value' : paymentMethod,
+    });
     setIsSubmitting(true); setSubmitError('');
     try {
     const cleanPhone = sanitizeIndianPhone(guestPhone);
@@ -594,6 +633,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     setSelectedStylist(prev => ({ ...prev, name: saved.stylistName || prev.name }));
     setConfirmedBooking(saved);
     setCurrentStep('confirmed');
+    trackNexoraFunnel('booking_completion', {
+      booking_surface: 'published_salon_website',
+      booking_state: 'confirmed',
+      payment_state: saved.paymentStatus || (saved.amountPaid > 0 ? 'paid' : 'unpaid'),
+      service_count: selectedServices.length,
+    });
 
     if (onShowToast) {
       onShowToast({
@@ -607,7 +652,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         price: totalPrice
       });
     }
-    } catch (error) { setSubmitError(error instanceof Error ? error.message : 'Booking could not be saved. Try another slot.'); }
+    } catch (error) {
+      trackNexoraFunnel('booking_error', {
+        booking_surface: 'published_salon_website',
+        error_category: 'booking_or_payment_confirmation_failed',
+      });
+      setSubmitError(error instanceof Error ? error.message : 'Booking could not be saved. Try another slot.');
+    }
     finally { setIsSubmitting(false); }
   };
 

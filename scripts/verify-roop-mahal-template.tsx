@@ -244,7 +244,7 @@ for (const text of [
   'Bridal Makeup',
   'Party Makeup',
   'Beauty &amp; Hair Care',
-  'Book Now',
+  'Request Appointment',
   'Beauty Care Made Special for You',
   'Friendly Team',
   'Personal Care',
@@ -549,7 +549,7 @@ const bookingDisabledHtml = renderToStaticMarkup(
 );
 assert.ok(!bookingDisabledHtml.includes('sf-rm-header-cta'), 'Header Book Appointment CTA must hide when booking unavailable');
 assert.ok(!bookingDisabledHtml.includes('>Book Appointment<'), 'Hero & Banner Book Appointment buttons must hide when booking unavailable');
-assert.ok(!bookingDisabledHtml.includes('>Book Now<'), 'Service Book Now buttons must hide when booking unavailable');
+assert.ok(!bookingDisabledHtml.includes('>Request Appointment<'), 'Service appointment buttons must hide when booking unavailable');
 assert.ok(!bookingDisabledHtml.includes('Book with Staff'), 'Team Book with Staff buttons must hide when booking unavailable');
 assert.ok(!bookingDisabledHtml.includes('Choose for online booking'), 'Team booking toggle must hide when booking unavailable');
 assert.ok(!bookingDisabledHtml.includes('sf-rm-booking-banner'), 'Booking banner section must hide when booking system unavailable');

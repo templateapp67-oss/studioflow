@@ -38,8 +38,8 @@ const bypass = (process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '').trim();
 const selectors = {
   hair_salon: /^Book Haircut$/i,
   barber: /^Book$/i,
-  beauty_parlour: /^Book Now$/i,
-  nail_studio: /^Book Now$/i,
+  beauty_parlour: /^Request Appointment$/i,
+  nail_studio: /^Request Appointment$/i,
   unisex_salon: /^Book Now$/i,
   mens_hair_studio: /^Book Now$/i,
   hair_spa: /^Book Hair Spa$/i,

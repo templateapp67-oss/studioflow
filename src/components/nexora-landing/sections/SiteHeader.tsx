@@ -5,6 +5,7 @@ import { useOptionalLandingModel } from '../LandingContentProvider';
 import type { LandingNavLink } from '../../../lib/nexoraLandingContent';
 import { useOptionalDemoDialog } from '../../nexora-pricing/demoDialogContext';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../../../lib/nexoraSupport';
+import { trackNexoraFunnel } from '../../../lib/nexoraFunnelTracking';
 import './siteHeader.css';
 
 type HeaderAppearance = 'landing' | 'homepage' | 'ecosystem' | 'rewards' | 'partner';
@@ -84,7 +85,7 @@ function sectionIds(links: LandingNavLink[], currentPath: string): string[] {
 export function SiteHeader({
   links,
   mobileLinks,
-  demoLabel = 'Book a Demo',
+  demoLabel = 'Request a Product Walkthrough',
   currentPath,
   primaryAction,
   secondaryAction,
@@ -147,7 +148,7 @@ export function SiteHeader({
   );
   const defaultAction: HeaderAction = authenticated
     ? { label: 'Open Workspace', href: '/login' }
-    : { label: 'Get Started', href: landingModel?.cta.signup ?? '/login?auth=signup' };
+    : { label: 'Create My Salon Website', href: landingModel?.cta.signup ?? '/login?auth=signup' };
   const action = primaryAction ?? defaultAction;
   const resolvedLoginHref = loginHref ?? landingModel?.cta.login ?? '/login';
   const resolvedLoginLabel = loginLabel ?? (authenticated ? 'Owner Workspace' : 'Login');
@@ -413,7 +414,11 @@ export function SiteHeader({
         </a>
 
         {showPrimaryAction && compact && compactActionVisible && (
-          <a className="nexora-site-header__compact-primary nexora-site-header__primary" href={action.href} onClick={handleLinkClick}>
+          <a className="nexora-site-header__compact-primary nexora-site-header__primary" href={action.href}
+            onClick={() => {
+              trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'header_compact', destination: action.href });
+              handleLinkClick();
+            }}>
             {action.label} {action.icon ?? <ArrowRight size={16} aria-hidden="true" />}
           </a>
         )}
@@ -479,7 +484,11 @@ export function SiteHeader({
                 </button>
               )}
               {showPrimaryInActions && (
-                <a className="nexora-site-header__primary" href={action.href} onClick={handleLinkClick}>
+                <a className="nexora-site-header__primary" href={action.href}
+                  onClick={() => {
+                    trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'header', destination: action.href });
+                    handleLinkClick();
+                  }}>
                   {action.label} {action.icon ?? <ArrowRight size={16} aria-hidden="true" />}
                 </a>
               )}

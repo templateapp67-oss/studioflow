@@ -12,7 +12,7 @@ export const PRICING_PAGE_COPY = {
     title: 'The Right Tools to Grow Your',
     emphasis: 'Salon Business.',
     description: 'Whether you run an independent beauty studio or manage a growing salon chain, Nexora SalonOS gives you tools to manage bookings, customers, staff, payments and business operations from one platform.',
-    note: 'Simple pricing. Powerful salon management. Built for Indian businesses.',
+    note: 'Four annual plans. Prices include GST and are billed once for the full year.',
   },
   benefits: {
     eyebrow: 'MADE FOR EVERYDAY SALON WORK',
@@ -56,10 +56,10 @@ export interface PricingPlan {
 }
 
 export const PRICING_PLANS: PricingPlan[] = [
-  { id: 'lite', name: 'Lite', annualMonthlyEquivalent: 7990 / 12, annualTotal: 7990, monthlyPrice: 799, description: 'Great for Solopreneurs and Just Getting Started.', positioning: 'For independent beauty professionals who need an organized way to manage their everyday salon business.', cta: 'Get Started' },
-  { id: 'grow', name: 'Grow', annualMonthlyEquivalent: 14990 / 12, annualTotal: 14990, monthlyPrice: 1499, description: 'Great for small businesses with steady bookings.', positioning: 'For salons that want better customer management, booking control and business visibility.', cta: 'Choose Grow' },
-  { id: 'standard', name: 'Standard', annualMonthlyEquivalent: 24990 / 12, annualTotal: 24990, monthlyPrice: 2499, description: 'Growing businesses with automation, reminders & insights.', positioning: 'For growing teams looking for more connected day-to-day salon operations.', cta: 'Choose Standard', popular: true },
-  { id: 'premium', name: 'Premium', annualMonthlyEquivalent: 49990 / 12, annualTotal: 49990, monthlyPrice: 4999, description: 'For high-traffic businesses needing full control.', positioning: 'For established salons and larger beauty businesses requiring comprehensive management and advanced operational controls.', cta: 'Contact Sales' },
+  { id: 'lite', name: 'Lite', annualMonthlyEquivalent: 666, annualTotal: 7990, monthlyPrice: null, description: 'For independent professionals getting started.', positioning: 'For independent beauty professionals who need an organized way to manage their everyday salon business.', cta: 'Continue with Lite' },
+  { id: 'grow', name: 'Grow', annualMonthlyEquivalent: 1249, annualTotal: 14990, monthlyPrice: null, description: 'For small salons with steady bookings.', positioning: 'For salons that want better customer management, booking control and business visibility.', cta: 'Continue with Grow' },
+  { id: 'standard', name: 'Standard', annualMonthlyEquivalent: 2083, annualTotal: 24990, monthlyPrice: null, description: 'For growing teams and connected operations.', positioning: 'For growing teams looking for more connected day-to-day salon operations.', cta: 'Continue with Standard', popular: true },
+  { id: 'premium', name: 'Premium', annualMonthlyEquivalent: 4166, annualTotal: 49990, monthlyPrice: null, description: 'For established and multi-branch businesses.', positioning: 'For established salons and larger beauty businesses requiring comprehensive management and advanced operational controls.', cta: 'Continue with Premium' },
 ];
 
 export interface FeatureItem { id: string; label: string; description: string; }
@@ -170,8 +170,9 @@ export const PRICING_FAQS = [
   ['What is Nexora SalonOS?', 'Nexora SalonOS is a connected platform for creating a salon website and managing supported salon workflows such as services, staff and appointments. Available features can vary by workspace configuration.'],
   ['Which plan is right for my salon?', 'Lite is positioned for independent professionals, Grow for small salons with steady bookings, Standard for growing businesses and Premium for established or higher-traffic operations. The comparison table lists the approved feature entitlements for each plan.'],
   ['Can I switch plans later?', 'Plan changes are not currently handled by a configured subscription workflow. Please confirm plan-change terms with Nexora before purchasing.'],
-  ['Is there a monthly billing option?', 'Yes. Monthly billing is available at the rates shown on this page. Yearly plans are billed once for the full year and include GST. Selecting a plan does not charge you or activate a subscription: subscription checkout is not available on this page yet.'],
-  ['How does annual billing work?', 'The approved annual prices include GST and are billed once for the full year. The per-month figure shown with annual billing is a monthly equivalent, not an installment. Monthly billing is available at the rates shown; subscription checkout is not available on this page, so no subscription charge is made here.'],
+  ['Is there a monthly billing option?', 'NEXORA currently publishes annual plan prices only. Monthly subscription billing is not available through this website. The per-month figure on each plan is an annual-price equivalent, not a monthly instalment.'],
+  ['How does annual billing work?', 'The annual price is billed once for the full year and includes GST. Lite is ₹7,990/year (₹666/month equivalent), Grow is ₹14,990/year (₹1,249/month equivalent), Standard is ₹24,990/year (₹2,083/month equivalent) and Premium is ₹49,990/year (₹4,166/month equivalent). Selecting a plan does not charge you or activate a subscription.'],
+  ['Can I cancel or request a refund?', 'Subscription checkout, renewal and expiry handling are not configured on this website. NEXORA has not published final cancellation or refund terms for a paid subscription here. No subscription payment is taken when you select a plan. Obtain written terms before making any separate payment.'],
   ['Is WhatsApp API included?', 'The approved plan entitlements include the official WhatsApp Business API from the Standard plan onward, at no separate add-on charge. Lite and Grow do not include it. API credentials, delivery setup and subscription checkout are separate platform configuration and are not activated by this pricing page.'],
   ['Does Nexora provide a mini website?', 'Yes. A mini website for the store is included in every plan, Lite through Premium, built from Nexora\u2019s existing salon templates.'],
   ['Can customers book appointments online?', 'Yes. Online booking, booking availability and owner-side booking management are included in every plan, Lite through Premium.'],
@@ -179,7 +180,7 @@ export const PRICING_FAQS = [
   ['Does Nexora support salon billing and POS?', 'Yes. Owner-side POS billing, service billing, invoices, payment tracking and day-level sales reports are included in every plan. Expense management and revenue reporting start from Grow.'],
   ['Is inventory management available?', 'Inventory tracking, stock management, low-stock alerts and product sales are included from the Grow plan onward. Inventory reports start from Standard. Lite does not include inventory management.'],
   ['Can I collect payments through my own salon QR code?', 'Salon QR payment collection is included in every plan, and it stays separate from Nexora subscription payments. QR collection is not a subscription payment method.'],
-  ['What happens when my subscription expires?', 'Subscription lifecycle and expiry behavior have not been configured for this pricing page. No plan activation or expiry change is performed here.'],
+  ['What happens after I select a plan?', 'Your selected plan is carried into the account setup flow. This website does not take a NEXORA subscription payment or activate a paid plan. Subscription renewal, expiry and access changes are not configured here.'],
   ['Can I contact support?', 'Support service levels are not configured yet, so no plan currently promises Priority or Premium Support. Please use the support channel already provided to your Nexora account.'],
-  ['Are there additional charges?', 'Add-on rates, GST treatment and any additional fees have not been configured. Confirm the complete amount with Nexora before payment.'],
+  ['Are there additional charges?', 'The annual plan prices displayed on this page include GST. Add-on rates and any optional setup or third-party charges are not configured here; ask NEXORA for a written total before making a separate purchase.'],
 ] as const;

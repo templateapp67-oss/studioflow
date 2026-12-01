@@ -43,8 +43,13 @@ const html = renderToStaticMarkup(React.createElement(FeatureComparisonTable, { 
 assert.ok(html.includes('<table class="nx-compare"'), 'Renders semantic comparison table');
 assert.ok(html.includes('data-feature-count="87"'));
 assert.ok(html.includes('scope="row"'));
-const headerOrder = [...html.matchAll(/aria-label="(Lite|Grow|Standard|Premium) plan"/g)].map((match) => match[1]);
-assert.deepEqual(headerOrder, ['Lite', 'Grow', 'Standard', 'Premium']);
+const headings = [...html.matchAll(/aria-label="((?:Lite|Grow|Standard|Premium) plan:[^"]+)"/g)].map(match => match[1]);
+assert.deepEqual(headings, [
+  'Lite plan: ₹7,990 per year, GST inclusive',
+  'Grow plan: ₹14,990 per year, GST inclusive',
+  'Standard plan: ₹24,990 per year, GST inclusive',
+  'Premium plan: ₹49,990 per year, GST inclusive',
+]);
 const renderedCategories = [...html.matchAll(/class="nx-cat__name">([^<]+)</g)].map((match) => match[1]);
 assert.deepEqual(renderedCategories, expected.map(([name]) => name));
 const tbody = html.slice(html.indexOf('<tbody>'), html.indexOf('</tbody>'));
@@ -76,7 +81,7 @@ const css = readFileSync('src/components/nexora-pricing/table/comparisonTable.cs
 assert.ok(css.includes('--nx-table-standard-bg: #ffe9ea'), 'Pale-pink Standard highlight remains');
 assert.ok(css.includes('overflow-x: auto'), 'Mobile table scroll remains contained');
 assert.deepEqual(PRICING_PLANS.map((plan) => [plan.id, plan.annualMonthlyEquivalent, plan.annualTotal, plan.monthlyPrice]), [
-  ['lite', 7990 / 12, 7990, 799], ['grow', 14990 / 12, 14990, 1499], ['standard', 24990 / 12, 24990, 2499], ['premium', 49990 / 12, 49990, 4999],
-], 'Subscription values reflect the approved INR monthly and annual tiers');
+  ['lite', 666, 7990, null], ['grow', 1249, 14990, null], ['standard', 2083, 24990, null], ['premium', 4166, 49990, null],
+], 'Annual totals and rounded monthly equivalents match the published offers');
 
 console.log(`PASS: nine categories and ${NEXORA_COMPARISON_ROW_COUNT} feature rows render from the single matrix; four plan order, numeric limits, boolean mappings, Standard highlight and price values verified.`);
