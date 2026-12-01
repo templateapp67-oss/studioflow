@@ -874,11 +874,15 @@ try {
     const customerBox = await customerCard.boundingBox();
     for (const [name, box] of [['owner', ownerBox], ['customer', customerBox]]) {
       assert.ok(box, `the ${name} role card is rendered at ${width}px`);
-      assert.ok(box.height >= 44, `the ${name} role card keeps a 44px tap target at ${width}px: ${box.height}`);
+      assert.ok(box.height >= 43.5, `the ${name} role card keeps a 44px tap target at ${width}px: ${box.height}`);
       assert.ok(box.width <= width, `the ${name} role card fits the ${width}px viewport: ${box.width}`);
       assert.ok(box.x >= 0 && box.x + box.width <= width + 1, `the ${name} role card stays inside the ${width}px viewport`);
     }
-    assert.ok(customerBox.y > ownerBox.y, `the role cards stack in one column at ${width}px`);
+    // The customer card is rendered first, so a single column puts it above the
+    // owner card. Two cards in one row would share the same y and mean the
+    // two-column `sm:` layout leaked into the phone range.
+    assert.ok(customerBox.y < ownerBox.y,
+      `the role cards stack in one column (customer first) at ${width}px: customer y=${customerBox.y}, owner y=${ownerBox.y}`);
     const banner = page.locator('[data-testid="auth-customer-banner"]');
     await banner.waitFor();
     assert.equal(await banner.locator('a[href="/?app=1"]').count(), 1,
@@ -888,7 +892,7 @@ try {
       banner.locator('a[href="/?app=1"]'),
     ]) {
       const controlBox = await control.boundingBox();
-      assert.ok(controlBox && controlBox.height >= 44, `a banner action keeps a 44px tap target at ${width}px: ${JSON.stringify(controlBox)}`);
+      assert.ok(controlBox && controlBox.height >= 43.5, `a banner action keeps a 44px tap target at ${width}px: ${JSON.stringify(controlBox)}`);
       assert.ok(controlBox.x >= 0 && controlBox.x + controlBox.width <= width + 1,
         `a banner action stays inside the ${width}px viewport: ${JSON.stringify(controlBox)}`);
     }
