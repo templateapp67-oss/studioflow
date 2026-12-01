@@ -74,7 +74,7 @@ export function trackNexoraFunnel(
       'human_verification', 'name', 'salon_name', 'city', 'consent', 'unknown',
     ]),
     form_id: new Set(['product_walkthrough']),
-    placement: new Set(['mobile_sticky_bar', 'pricing_hero', 'salonos_pricing_card']),
+    placement: new Set(['mobile_sticky_bar', 'pricing_hero', 'salonos_pricing_card', 'template_library', 'homepage_hero', 'homepage_how_it_works', 'homepage_faq', 'homepage_awards', 'homepage_closing']),
     destination: new Set(['walkthrough_enquiry', 'plan_selection', 'account_setup',
       'account_setup_or_plan_summary', '#pricing', '#comparison']),
     next_step: new Set(['account_setup', 'account_setup_or_plan_summary']),
@@ -89,7 +89,7 @@ export function trackNexoraFunnel(
       'submission_rejected_or_unavailable', 'fallback_submission_failed',
       'booking_or_payment_confirmation_failed',
     ]),
-    cta_id: new Set(['request_product_walkthrough', 'create_salon_website', 'view_annual_plans',
+    cta_id: new Set(['request_product_walkthrough', 'create_salon_website', 'preview_salon_template', 'explore_16_templates', 'explore_partner_rewards', 'view_annual_plans',
       'compare_plan_features', 'discuss_premium_setup', 'continue_with_lite', 'continue_with_grow',
       'continue_with_standard', 'continue_with_premium']),
   };
