@@ -10,6 +10,7 @@ import { nexoraSalonLandingSchema } from '../../lib/nexoraLandingContent';
 import { LandingContentProvider, useLandingModel } from './LandingContentProvider';
 import { SiteHeader } from './sections/SiteHeader';
 import { HeroSection } from './sections/HeroSection';
+import { ProductProofStrip, BookingWorkflowProof } from './sections/NexoraDecisionProof';
 import { BusinessTypesSection } from './sections/BusinessTypesSection';
 import { ProblemSolutionSection } from './sections/ProblemSolutionSection';
 import { FeatureSections } from './sections/FeatureSections';
@@ -97,9 +98,11 @@ function LandingDocument() {
       <SiteHeader currentPath="/salon-os" />
       <main id="sl-main">
         <HeroSection />
+        <ProductProofStrip />
         <BusinessTypesSection aliasId="salon-categories" />
         <ProblemSolutionSection />
         <FeatureSections aliasId="platform" />
+        <BookingWorkflowProof />
         <HowItWorksSection />
         <PricingSection aliasId="plans" />
         <PricingDetailPointer />

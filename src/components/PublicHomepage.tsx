@@ -19,6 +19,7 @@ import { HoverCard } from './nexora-pricing/table/FeatureInfoTooltip';
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../lib/whatsappContact';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../lib/nexoraSupport';
 import { LUXURY_EDITORIAL_IMAGES } from '../lib/luxuryEditorial';
+import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 import './publicHomepage.css';
 
 const TemplatePreviewModal = lazy(() => import('./TemplatePreviewModal').then((module) => ({ default: module.TemplatePreviewModal })));
@@ -141,7 +142,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
   }, []);
 
   const heroTemplate = NEXORA_PUBLIC_TEMPLATES_BY_ID.hair_salon;
-  const signupLabel = authenticated ? 'Open Workspace' : 'Get Started';
+  const signupLabel = authenticated ? 'Open Workspace' : 'Create My Salon Website';
   const signupHref = authenticated ? '/login' : PUBLIC_SIGNUP_PATH;
 
   return (
@@ -196,6 +197,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                   trigger={(
                     <a
                       href={PRIMARY_CTA_HREF}
+                      onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_hero', destination: PRIMARY_CTA_HREF })}
                       className={`nx-home-btn ${authenticated ? 'nx-home-btn--secondary' : 'nx-home-btn--primary'}`}
                     >
                       {PRIMARY_CTA_LABEL} <ArrowRight size={17} aria-hidden="true" />
@@ -222,11 +224,12 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                     Open Workspace <ArrowRight size={17} aria-hidden="true" />
                   </a>
                 ) : (
-                  <a href={signupHref} className="nx-home-btn nx-home-btn--secondary">
+                  <a href={signupHref} onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'homepage_hero', destination: signupHref })} className="nx-home-btn nx-home-btn--secondary">
                     {signupLabel} <ArrowRight size={16} aria-hidden="true" />
                   </a>
                 )}
               </div>
+              <p className="mt-3 nx-t-small nx-muted">Preview a template before signup. Creating an account does not charge a NEXORA subscription.</p>
               <a
                 data-nexora-whatsapp-cta="hero"
                 href={NEXORA_OFFICIAL_WHATSAPP_URL}
@@ -284,7 +287,16 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           </div>
         </section>
 
-        {/* 2 · Straight answers — direct, quotable paragraphs for answer engines. */}
+        <section className="nx-home-proof-band nx-surface-alt" aria-label="NEXORA product facts">
+          <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-4 px-4 py-8 sm:grid-cols-3 sm:px-6 lg:px-8">
+            <article><strong>16</strong><span>salon website templates</span></article>
+            <article><strong>15</strong><span>salon and beauty categories</span></article>
+            <article><strong>79+</strong><span>service options for salon catalogues</span></article>
+          </div>
+          <p className="mx-auto max-w-[1280px] px-4 pb-5 nx-t-caption nx-muted sm:px-6 lg:px-8">Product and catalogue facts only; no customer-count, review or performance claim is implied.</p>
+        </section>
+
+        {/* 2 · Straight answers — direct, quotable paragraphs for answer engines. */
         <section id="straight-answers" aria-labelledby="straight-answers-title" className="nx-section nx-surface">
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <SectionHeading

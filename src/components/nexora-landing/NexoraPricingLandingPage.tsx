@@ -7,7 +7,6 @@ import {
   PRICING_FAQS,
   PRICING_PLANS,
   clearPendingPricingSelection,
-  isBillingInterval,
   isPricingPlanId,
   pricingAuthPath,
   readPendingPricingSelection,
@@ -176,18 +175,22 @@ function PricingLandingDocument({
       <a className="sl-skip" href="#sl-main">
         Skip to main content
       </a>
-      <SiteHeader links={PRICING_NAV} mobileLinks={PRICING_NAV} demoLabel="Request a Demo" currentPath="/pricing" />
+      <SiteHeader links={PRICING_NAV} mobileLinks={PRICING_NAV} demoLabel="Request a Product Walkthrough" currentPath="/pricing" />
       <main id="sl-main">
         <section className="sl-section" aria-labelledby="sl-hero-title">
           <div className="sl-container">
             <NexoraBreadcrumbs path="/pricing" />
             <p className="sl-eyebrow">NEXORA SALONOS · SUBSCRIPTION PRICING</p>
             <h1 id="sl-hero-title">Choose the right plan for your salon.</h1>
-            <p>Review subscription prices, billing terms and included features for Lite, Grow, Standard and Premium.</p>
-            <div className="sl-hero__actions"><a className="sl-btn sl-btn--primary" href="#pricing">View Plans</a><a className="sl-btn sl-btn--secondary" href="#comparison">Compare Features</a></div>
+            <p>Compare the four annual plans, their confirmed features and the terms that apply before you continue.</p>
+            <div className="sl-hero__actions">
+              <a className="sl-btn sl-btn--primary" href="#pricing" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'view_annual_plans', placement: 'pricing_hero', destination: '#pricing' })}>View Annual Plans</a>
+              <a className="sl-btn sl-btn--secondary" href="#comparison" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'compare_plan_features', placement: 'pricing_hero', destination: '#comparison' })}>Compare Features</a>
+            </div>
+            <p className="sl-hero__cta-note">Annual prices include GST and are billed once per year. The monthly figure is an equivalent, not an instalment. Plan selection does not charge or activate a subscription.</p>
           </div>
         </section>
-        <PricingPlansSection interval={interval} onIntervalChange={setInterval} onSelect={selectPlan} />
+        <PricingPlansSection onSelect={selectPlan} />
         {selectionMessage ? (
           <p className="sl-container sl-selection-message" role="status">
             {selectionMessage}

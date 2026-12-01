@@ -274,3 +274,53 @@
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
 }
+
+
+/* Factual product-proof band and narrow-screen containment. */
+.public-homepage { min-width: 0; overflow-x: clip; }
+.public-homepage .nx-home-proof-band { overflow-x: clip; }
+.public-homepage .nx-home-proof-band > div {
+  align-items: stretch;
+}
+.public-homepage .nx-home-proof-band article {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-card);
+  background: var(--nx-surface);
+}
+.public-homepage .nx-home-proof-band article strong {
+  font-size: clamp(28px, 4vw, 38px);
+  line-height: 1;
+  color: var(--nx-accent);
+}
+.public-homepage .nx-home-proof-band article span {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--nx-ink-body);
+}
+.public-homepage .nx-home-btn,
+.public-homepage .nx-home-filter,
+.public-homepage button,
+.public-homepage input,
+.public-homepage select,
+.public-homepage textarea { min-height: 44px; }
+.public-homepage [data-horizontal-scroll],
+.public-homepage .nx-template-rail,
+.public-homepage .nexora-template-library__rail {
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+@media (max-width: 390px) {
+  .public-homepage .public-hero-copy,
+  .public-homepage .public-hero-media,
+  .public-homepage section,
+  .public-homepage article { min-width: 0; }
+  .public-homepage .public-hero-photo { min-height: 220px; }
+  .public-homepage .nx-section,
+  .public-homepage .nx-section-tight { padding-block: 26px; }
+  .public-homepage .nx-home-proof-band > div { grid-template-columns: minmax(0, 1fr); }
+  .public-homepage .nx-home-btn { width: 100%; justify-content: center; }
+}
