@@ -32,6 +32,6 @@ export function PricingGrid({ onSelect, isSelecting, selectionMessage }: { onSel
     <div className="np-billing-row"><div><span className="np-section-kicker">ANNUAL BILLING</span><h2>Plans that fit your next chapter.</h2><p>Prices include GST and are billed once for the full year. Monthly figures are equivalents only.</p></div></div>
     {selectionMessage&&<p className="np-matrix-note" role="status">{selectionMessage}</p>}
     <div className="np-plan-grid">{PRICING_PLANS.map(plan=><PricingCard key={plan.id} plan={plan} onSelect={onSelect} isSelecting={isSelecting}/>)}</div>
-    <p className="np-tax-note"><ShieldCheck size={15}/> NEXORA publishes annual prices only. Monthly subscription billing and online subscription checkout are not available on this page. Selecting a plan does not charge or activate it. Cancellation, renewal and refund terms for a paid subscription are not published here; obtain written terms before any separate payment.</p>
+    <p className="np-tax-note"><ShieldCheck size={15}/> NEXORA publishes annual prices only. Monthly subscription billing and online subscription checkout are not available on this page. Selecting a plan does not charge or activate it. Razorpay is currently for salon customer booking deposits only, not NEXORA subscriptions. Cancellation, renewal, expiry, refund, trial and setup-fee terms are unconfirmed; obtain complete written terms before any separate subscription payment.</p>
   </div></section>;
 }
