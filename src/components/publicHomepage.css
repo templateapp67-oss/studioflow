@@ -4,56 +4,53 @@
   top: -5rem;
   left: 1rem;
   z-index: 100;
-  border-radius: 6px;
-  background: #211a2e;
+  border-radius: var(--nx-radius-xs);
+  background: var(--nx-surface-deep);
   padding: 0.75rem 1rem;
-  color: #fff;
+  color: var(--nx-on-dark);
   font-weight: 800;
 }
 
 .public-skip-link:focus {
   top: 1rem;
-  outline: 3px solid #c9a66b;
+  outline: 3px solid var(--nx-border-strong);
   outline-offset: 3px;
 }
 
-/* Radius scale — five values, no more: 6px (chips, tags, small controls),
-   12px (actions and inputs), 16px (cards), 24px (media and large panels) and
-   full (pill badges, dots). They map to rounded-md / rounded-xl / rounded-2xl /
-   rounded-3xl / rounded-full. Raw px or one-off radii are not allowed on this
-   surface; new UI picks one of the five.
+/* ---------------------------------------------------------------------------
+   Public design system (2026-12-01)
 
-   Typography: readable copy never drops below 12px (text-xs). Compact
-   uppercase metadata (badge counts, service chips, brand strips) may sit at
-   10–11px because it is a label, not body copy. All-caps is reserved for short
-   labels and badges (a word or two, e.g. "BEST FOR", "Product") and brand
-   wordmarks (NEXORA); sentences, taglines, section kickers and captions are
-   sentence case. */
+   Everything on this surface reads from the tokens in `src/index.css`:
+
+   · Typography — seven steps: 12, 14, 16, 20, 28, 36, 44px. Nothing is below
+     12px, body copy is 16px, and small text is reserved for captions/labels.
+   · Colour — eleven text tokens (`--nx-ink` … `--nx-danger`) and five surface
+     tokens. No component invents a hex value.
+   · Radius — five steps: 6, 12, 16, 24, full.
+   · Actions — exactly three variants and one size:
+       1. .nx-home-btn--primary    solid, one per view
+       2. .nx-home-btn--secondary  bordered supporting action
+       3. .nx-home-btn--quiet      text + icon tertiary action
+     Selection controls (`.nx-home-filter`) and the icon-only clear control
+     (`.nx-home-icon-btn`) are not action variants; they are the two remaining
+     interactive roles, and they reuse the same height, radius and focus ring.
+
+   The shared site header uses the same three declarations (see
+   `siteHeader.css`), so a header action and a body action are the same style.
+--------------------------------------------------------------------------- */
 .public-homepage {
   overflow-x: hidden;
   overflow-x: clip;
-
-  /* Public action system — five visual styles, no more:
-       1. .nx-home-btn--primary    solid, one primary action per view
-       2. .nx-home-btn--secondary  bordered supporting action
-       3. .nx-home-btn--quiet      text + icon tertiary action
-       4. .nx-home-filter          selectable card/pill (selection control)
-       5. .nx-home-icon-btn        icon-only control (e.g. clear search)
-     The homepage header reuses the same radius, height and colour pairs, so a
-     new variant should replace one of these rather than add a sixth. */
-  --nx-home-action-radius: 12px;
-  --nx-home-action-height: 44px;
-  --nx-home-action-border: #a96a7e;
-  --nx-home-action-ink: #39263a;
-  --nx-home-selected-border: #7a4e8f;
-  --nx-home-selected-bg: #fbf8f2;
-  --nx-home-selected-ring: rgba(122, 78, 143, 0.15);
+  font-family: var(--nx-font-body);
+  color: var(--nx-ink-body);
 }
 
 .public-homepage h1,
 .public-homepage h2,
 .public-homepage h3 {
   text-shadow: none;
+  font-family: var(--nx-font-display);
+  color: var(--nx-ink);
 }
 
 .public-homepage img {
@@ -62,7 +59,17 @@
 
 .public-homepage section[id],
 .public-homepage [id="nexora-template-library"] {
-  scroll-margin-top: 92px;
+  scroll-margin-top: 88px;
+}
+
+/* Section rhythm: one vertical step for every band, tuned down from the
+   64–80px padding that pushed the page past 1,100px of dead space. */
+.public-homepage .nx-section {
+  padding-block: var(--nx-space-section);
+}
+
+.public-homepage .nx-section-tight {
+  padding-block: calc(var(--nx-space-section) * 0.65);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -96,9 +103,7 @@
 }
 
 @media (min-width: 640px) {
-  .public-homepage .public-hero-photo {
-    aspect-ratio: 5 / 4;
-  }
+  .public-homepage .public-hero-photo { aspect-ratio: 5 / 4; }
 }
 
 @media (min-width: 1024px) {
@@ -108,26 +113,18 @@
   }
 }
 
-/* The hero media uses the shared 24px radius at every breakpoint
-   (rounded-3xl); no per-breakpoint override, so mobile cannot drift. */
-
 /* Hero layering contract: the headline column is its own stacking context and
-   always paints above the media column. Decorative labels ("sticker" badges,
-   notification chips) must be positioned inside .public-hero-media, never in
-   the hero grid root, so no decoration can cover the H1 copy. */
-.public-homepage .public-hero-copy {
+   always paints above the media column. */
+.public-homepage /* The breadcrumb needs breathing room above the display H1. */
+.public-homepage .public-hero-copy .nx-breadcrumbs {
+  margin-bottom: 1.25rem;
+}
+
+.public-hero-copy {
   position: relative;
   z-index: 2;
   isolation: isolate;
   min-width: 0;
-}
-
-/* The hero H1 uses tight display leading (1.08), which visually eats the gap
-   under the trail. Give the breadcrumb a full 20px of separation in the hero
-   only, so "Home" reads as a separate wayfinding element and not as part of
-   the headline. Other pages keep the compact 12px trail margin. */
-.public-homepage .public-hero-copy .nx-breadcrumbs {
-  margin-bottom: 1.25rem;
 }
 
 .public-homepage .public-hero-media {
@@ -136,24 +133,19 @@
   min-width: 0;
 }
 
-.public-homepage .public-hero-badge {
-  max-width: calc(100% - 1.5rem);
-}
+/* ----- Actions ---------------------------------------------------------- */
 
-
-
-/* Shared homepage action and filter styles. Scoped to the public surface so
-   salon templates and authenticated workspace controls remain unchanged. */
 .public-homepage .nx-home-btn {
   display: inline-flex;
-  min-height: 44px;
+  min-height: var(--nx-action-height);
   align-items: center;
   justify-content: center;
   gap: 8px;
   padding: 10px 20px;
   border: 1px solid transparent;
-  border-radius: 12px;
-  font-size: 14px;
+  border-radius: var(--nx-action-radius);
+  font-family: var(--nx-font-body);
+  font-size: var(--nx-text-small);
   font-weight: 700;
   line-height: 1.2;
   text-decoration: none;
@@ -162,36 +154,35 @@
 }
 
 .public-homepage .nx-home-btn--primary {
-  background: #302033;
-  color: #fff;
+  background: var(--nx-action-primary-bg);
+  color: var(--nx-on-dark);
 }
 
 .public-homepage .nx-home-btn--primary:hover {
-  background: #48304A;
-  color: #fff;
+  background: var(--nx-action-primary-bg-hover);
+  color: var(--nx-on-dark);
 }
 
 .public-homepage .nx-home-btn--secondary {
-  border-color: var(--nx-home-action-border);
-  background: #fff;
-  color: var(--nx-home-action-ink);
+  border-color: var(--nx-action-border);
+  background: var(--nx-surface);
+  color: var(--nx-ink-body);
 }
 
 .public-homepage .nx-home-btn--secondary:hover {
-  border-color: #8C4D67;
-  background: #FFF9F8;
-  color: var(--nx-home-action-ink);
+  border-color: var(--nx-accent-strong);
+  background: var(--nx-surface);
+  color: var(--nx-ink);
 }
 
 .public-homepage .nx-home-btn--quiet {
-  min-height: 40px;
   padding-inline: 4px;
   background: transparent;
-  color: #623D4D;
+  color: var(--nx-accent-strong);
 }
 
 .public-homepage .nx-home-btn--quiet:hover {
-  color: #2A1E4A;
+  color: var(--nx-ink);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -199,97 +190,71 @@
 .public-homepage .nx-home-btn:focus-visible,
 .public-homepage .nx-home-filter:focus-visible,
 .public-homepage .nx-home-icon-btn:focus-visible {
-  outline: 3px solid #8C4D67;
+  outline: 3px solid var(--nx-focus-ring);
   outline-offset: 3px;
 }
 
+/* ----- Selection control (not an action variant) ------------------------ */
+
 .public-homepage .nx-home-filter {
-  border: 1px solid #E4DCCB;
-  background: #fff;
-  color: #3F3550;
+  border: 1px solid var(--nx-border);
+  background: var(--nx-surface);
+  color: var(--nx-ink-body);
   cursor: pointer;
   transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .public-homepage .nx-home-filter:hover {
-  border-color: #C9A66B;
-  background: #FBF8F2;
+  border-color: var(--nx-border-strong);
+  background: var(--nx-surface-tint);
 }
 
-/* Homepage category filters: one aligned row that scrolls sideways instead of
-   wrapping into three ragged rows. A thin visible scrollbar keeps the overflow
-   discoverable on desktop; the row itself is keyboard-focusable, so arrow keys
-   scroll it and Tab moves through every chip. */
 .public-homepage .nx-home-filter-row {
   scrollbar-width: thin;
-  scrollbar-color: #c9bfae transparent;
+  scrollbar-color: var(--nx-border-strong) transparent;
   overscroll-behavior-x: contain;
 }
 
-.public-homepage .nx-home-filter-row::-webkit-scrollbar {
-  height: 6px;
-}
-
-.public-homepage .nx-home-filter-row::-webkit-scrollbar-track {
-  background: transparent;
-}
-
+.public-homepage .nx-home-filter-row::-webkit-scrollbar { height: 6px; }
+.public-homepage .nx-home-filter-row::-webkit-scrollbar-track { background: transparent; }
 .public-homepage .nx-home-filter-row::-webkit-scrollbar-thumb {
-  border-radius: 9999px;
-  background: #c9bfae;
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-border-strong);
 }
 
-.public-homepage .nx-home-filter--card {
-  width: 100%;
-  min-height: 100%;
-  /* Slightly deeper top inset, and the CTA is pushed to the bottom (mt-auto),
-     so cards stretched to a taller neighbour keep their content balanced
-     instead of stacking everything at the top with a gap under the link. */
-  padding: 20px 16px 16px;
-  border-radius: 16px;
-}
-
-/* One selected treatment for cards and pills: the same border, tint and ring
-   signal "selected" wherever the control appears on the page. */
 .public-homepage .nx-home-filter[aria-pressed='true'] {
-  border-color: var(--nx-home-selected-border);
-  background: var(--nx-home-selected-bg);
-  color: #1B1630;
-  box-shadow: 0 0 0 2px var(--nx-home-selected-ring);
+  border-color: var(--nx-accent);
+  background: var(--nx-surface-tint);
+  color: var(--nx-ink);
+  box-shadow: 0 0 0 2px rgba(122, 78, 143, 0.15);
 }
 
 .public-homepage .nx-home-filter--pill {
   display: inline-flex;
-  /* Match the 44px action height: the chips are primary touch controls in the
-     library, and the old 38px row missed the same target standard as buttons. */
-  min-height: var(--nx-home-action-height);
+  min-height: var(--nx-action-height);
   align-items: center;
   gap: 8px;
   padding: 6px 14px;
-  border-radius: 9999px;
-  font-size: 12px;
+  border-radius: var(--nx-radius-full);
+  font-size: var(--nx-text-small);
   font-weight: 700;
-}
-
-.public-homepage .nx-home-filter--pill[aria-pressed='true'] {
-  font-weight: 800;
 }
 
 .public-homepage .nx-home-icon-btn {
   display: inline-flex;
-  width: var(--nx-home-action-height);
-  height: var(--nx-home-action-height);
+  width: var(--nx-action-height);
+  height: var(--nx-action-height);
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--nx-radius-full);
   background: transparent;
-  color: #6B5E7A;
+  color: var(--nx-ink-muted);
   cursor: pointer;
 }
 
 .public-homepage .nx-home-icon-btn:hover {
-  background: #F3EEE4;
+  background: var(--nx-surface-tint);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -299,11 +264,13 @@
   }
 }
 
+/* Below-the-fold bands skip layout/paint work until they approach the
+   viewport. `contain-intrinsic-size` keeps the scrollbar stable. */
+.public-homepage .nx-defer-paint {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 640px;
+}
 
-/* Compact sizing for the two actions in each template card. */
-.public-homepage .nx-home-btn--compact {
-  min-height: 40px;
-  gap: 6px;
-  padding: 8px 10px;
-  font-size: 11px;
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
 }
