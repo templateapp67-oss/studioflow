@@ -314,7 +314,11 @@ async function main() {
   const orgStrong = Boolean(org.name && org.url && org.logo && org.contactPoint && org.description);
   checks.push(check('geo.entity', 'geo', 8, orgStrong, { hasLogo: Boolean(org.logo), hasContact: Boolean(org.contactPoint), areaServed: Boolean(org.areaServed), knowsAbout: Array.isArray(org.knowsAbout) ? org.knowsAbout.length : 0 }, 'entity with name, url, logo, contact, areaServed, knowsAbout'));
 
-  const landmarks = ['header', 'nav', 'main', 'article', 'section', 'footer'].filter((tag) => new RegExp(`<${tag}\\b`).test(html));
+  // Literal tag names only: an interpolated RegExp is a ReDoS pattern that
+  // static analysis flags, and a plain substring test is enough here.
+  const LANDMARKS = ['header', 'nav', 'main', 'article', 'section', 'footer'];
+  const hasTag = (tag) => html.includes(`<${tag} `) || html.includes(`<${tag}>`) || html.includes(`<${tag}\n`);
+  const landmarks = LANDMARKS.filter(hasTag);
   checks.push(check('geo.semantics', 'geo', 8, landmarks.length === 6, { landmarks }, 'header, nav, main, article, section, footer'));
 
   const crawlable = /Sitemap:\s*https:\/\/nexorasalon\.online\/sitemap\.xml/.test(robots)
