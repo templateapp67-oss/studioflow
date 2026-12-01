@@ -31,7 +31,7 @@ export function BillingToggle() {
         <h3>Annual billing · billed once per year</h3>
         <p>Displayed monthly amounts are equivalents only, not instalments. All four published annual prices include GST.</p>
       </div>
-      <p className="sl-billing__annual-status">Monthly subscription billing and online subscription checkout are not available on this page.</p>
+      <p className="sl-billing__annual-status">Monthly equivalents are not instalments. No NEXORA subscription payment or activation occurs here; Razorpay is for salon booking deposits only. Refund, cancellation, renewal, trial and setup-fee terms remain to be confirmed.</p>
     </div>
   );
 }
