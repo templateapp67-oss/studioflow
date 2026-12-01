@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { NEXORA_PRIVACY_NOTICE_VERSION, submitLandingLead } from '../../lib/nexoraLandingData';
+import { NEXORA_PRIVACY_NOTICE_VERSION } from '../../lib/nexoraPrivacyNotice';
 import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
 import {
   createLeadIdempotencyKey,
-  isLeadSubmissionSuccess,
   isLeadTooFast,
-  shouldFallbackLead,
   postLeadToServerRoute,
 } from '../../lib/nexoraLeadSubmission';
 import { TurnstileWidget, turnstileConfigured } from '../TurnstileWidget';
@@ -36,6 +34,7 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   const idempotencyKeyRef = useRef<string>(createLeadIdempotencyKey());
   const formStartedAt = useRef(0);
   const turnstileTokenRef = useRef('');
+  const submitLockRef = useRef(false);
 
   const openDemo = useCallback(() => {
     trackNexoraFunnel('cta_click', { cta_id: 'request_product_walkthrough', destination: 'walkthrough_enquiry' });
@@ -44,11 +43,14 @@ export function DemoProvider({ children }: { children: ReactNode }) {
     setLead(initialLead);
     setMessage('');
     setSubmitted(false);
+    turnstileTokenRef.current = '';
+    submitLockRef.current = false;
     idempotencyKeyRef.current = createLeadIdempotencyKey();
     formStartedAt.current = Date.now();
     setOpen(true);
   }, []);
   const closeDemo = useCallback(() => {
+    turnstileTokenRef.current = '';
     setOpen(false);
     window.requestAnimationFrame(() => returnFocusRef.current?.focus());
   }, []);
@@ -77,86 +79,63 @@ export function DemoProvider({ children }: { children: ReactNode }) {
   }, [open, closeDemo]);
 
   /**
-   * Sends the enquiry to the `submit-landing-lead` Edge Function. The browser
-   * never writes to the leads table itself — it only calls the public
-   * submission endpoint. If that call cannot be made (offline, blocked
-   * origin, function outage) the same-origin server route is used, which
-   * forwards to the very same Edge Function. Success is only reported after a
-   * real `{ ok: true }` answer; the form keeps the visitor's input on failure.
+   * One trusted submission path: the same-origin server validates the request,
+   * verifies Turnstile through the Edge Function, persists it, and requires CRM
+   * delivery before returning { ok: true }. The browser never calls CRM or the
+   * Edge Function directly and never treats a partial write as completion.
    */
   const submitLead = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitLockRef.current || submitting) return;
     if (isLeadTooFast(formStartedAt.current)) {
       trackNexoraFunnel('form_validation_error', { form_id: 'product_walkthrough', field_id: 'form_timing' });
       setMessage('Please wait a moment, then try again.');
       return;
     }
-    if (turnstileConfigured && !turnstileTokenRef.current) {
+    if (!turnstileConfigured) {
+      trackNexoraFunnel('form_error', { form_id: 'product_walkthrough', error_category: 'submission_rejected_or_unavailable' });
+      setMessage('Walkthrough requests are temporarily unavailable because human verification is not configured. Please contact Nexora support or try again later.');
+      return;
+    }
+    if (!turnstileTokenRef.current) {
       trackNexoraFunnel('form_validation_error', { form_id: 'product_walkthrough', field_id: 'human_verification' });
       setMessage('Please complete the human verification, then try again.');
       return;
     }
+
+    submitLockRef.current = true;
     const turnstileToken = turnstileTokenRef.current;
-    turnstileTokenRef.current = ''; // single-use: never replayed by a later manual retry
-    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') window.dispatchEvent(new Event('nexora-turnstile-reset'));
+    turnstileTokenRef.current = ''; // single-use: a retry must solve a new challenge
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new Event('nexora-turnstile-reset'));
+    }
     setSubmitting(true);
     setMessage('');
     trackNexoraFunnel('form_submission', { form_id: 'product_walkthrough', form_type: 'enquiry' });
+
     const pagePath = typeof window === 'undefined' ? '/salon-os' : window.location.pathname;
-    const successMessage =
-      'Your demo request has been received. Nexora will contact you using the details you provided.';
-    const idempotencyKey = idempotencyKeyRef.current;
+    const successMessage = 'Your demo request has been received and delivered to the Nexora team. We will contact you using the details you provided.';
     try {
-      await submitLandingLead({
-        lead_type: 'demo_request',
-        full_name: lead.name.trim(),
-        business_name: lead.salonName.trim(),
-        email: lead.email.trim().toLowerCase(),
-        phone: lead.phone.trim() || undefined,
-        city: lead.city.trim() || undefined,
-        preferred_contact: lead.phone.trim() ? 'phone' : 'email',
-        page_path: pagePath,
-        consent_given: true,
-        privacy_notice_version: NEXORA_PRIVACY_NOTICE_VERSION,
-        website: lead.website,
-        idempotency_key: idempotencyKey,
-        form_elapsed_ms: Math.max(0, Date.now() - formStartedAt.current),
-        turnstile_token: turnstileToken || undefined,
-      });
-      trackNexoraFunnel('form_completion', { form_id: 'product_walkthrough', form_type: 'enquiry', completion_state: 'accepted' });
-      setSubmitted(true);
-      setMessage(successMessage);
-    } catch (primaryError) {
-      if (!shouldFallbackLead(primaryError)) {
-        trackNexoraFunnel('form_error', { form_id: 'product_walkthrough', error_category: 'submission_rejected_or_unavailable' });
-        setMessage(primaryError instanceof Error ? primaryError.message : 'We could not send your request. Please try again later.');
-        return;
-      }
-      // The Edge Function could not be reached. The same-origin server route
-      // forwards to the very same lead service; its answer is validated with
-      // the shared contract, so an HTML or empty response can never be shown
-      // as a successful request.
       const outcome = await postLeadToServerRoute('/api/nexora-demo-lead', {
         ...lead,
         pagePath,
-        idempotencyKey,
+        idempotencyKey: idempotencyKeyRef.current,
         formElapsedMs: Math.max(0, Date.now() - formStartedAt.current),
-        turnstileToken: turnstileToken || undefined,
+        turnstileToken,
       });
-      if (!isLeadSubmissionSuccess(outcome)) {
-        trackNexoraFunnel('form_error', { form_id: 'product_walkthrough', error_category: 'fallback_submission_failed' });
-        const reason =
-          outcome.error ||
-          (primaryError instanceof Error && primaryError.message
-            ? primaryError.message
-            : 'We could not send your request. No request was confirmed. Please try again later.');
-        setMessage(reason);
-      } else {
-        setSubmitted(true);
-        setMessage(successMessage);
+      if (!outcome.ok) {
+        trackNexoraFunnel('form_error', { form_id: 'product_walkthrough', error_category: 'submission_rejected_or_unavailable' });
+        setMessage(outcome.error || 'We could not confirm delivery of your request. Please retry.');
+        return;
       }
+      trackNexoraFunnel('form_completion', { form_id: 'product_walkthrough', form_type: 'enquiry', completion_state: 'accepted' });
+      setSubmitted(true);
+      setMessage(successMessage);
+    } catch {
+      trackNexoraFunnel('form_error', { form_id: 'product_walkthrough', error_category: 'submission_rejected_or_unavailable' });
+      setMessage('We could not confirm delivery of your request. Your details are still in this form. Please try again.');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -171,10 +150,15 @@ export function DemoProvider({ children }: { children: ReactNode }) {
           <h2 id="nexora-demo-title">Request a Product Walkthrough</h2>
           <p id="nexora-demo-description">Tell us about your salon and the workflows you want to explore. Our team will contact you using the details you provide to arrange a walkthrough.</p>
           <form className="np-demo-form" onSubmit={submitLead}
-            onInvalidCapture={event => trackNexoraFunnel('form_validation_error', {
-              form_id: 'product_walkthrough',
-              field_id: (event.target as HTMLInputElement).id || 'unknown',
-            })}>
+            onInvalidCapture={event => {
+              const target = event.target as HTMLInputElement;
+              const fieldId = target.type === 'email' ? 'email'
+                : target.type === 'tel' ? 'phone'
+                : target.type === 'checkbox' ? 'consent'
+                : target.autocomplete === 'organization' ? 'salon_name'
+                : target.name === 'website' ? 'unknown' : 'name';
+              trackNexoraFunnel('form_validation_error', { form_id: 'product_walkthrough', field_id: fieldId });
+            }}>
             <label htmlFor={nameId}>Your name<input ref={nameRef} id={nameId} autoComplete="name" maxLength={100} required value={lead.name} onChange={event => setLead({ ...lead, name: event.target.value })}/></label>
             <label htmlFor={emailId}>Work email<input id={emailId} type="email" autoComplete="email" maxLength={254} required value={lead.email} onChange={event => setLead({ ...lead, email: event.target.value })}/></label>
             <label htmlFor={salonId}>Salon or business name<input id={salonId} autoComplete="organization" maxLength={120} required value={lead.salonName} onChange={event => setLead({ ...lead, salonName: event.target.value })}/></label>
