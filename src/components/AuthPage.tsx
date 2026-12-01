@@ -21,7 +21,7 @@ function authErrorMessage(error: unknown, fallback: string) {
   const message = (error as { message?: unknown } | null)?.message;
   if (typeof message !== 'string' || !message) return fallback;
   if (/Unexpected status code returned from hook: (?:401|5\d{2})|Error running hook URI|Failed to reach hook|Error sending (?:confirmation|signup) email/i.test(message)) {
-    return 'We couldn’t send your email right now. If a previous code arrived, check Inbox, Spam or Promotions. Otherwise, try again shortly.';
+    return 'We couldn’t send your email right now. If a previous email arrived, check Inbox, Spam or Promotions. Otherwise, try again shortly.';
   }
   return message;
 }
