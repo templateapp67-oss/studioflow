@@ -130,6 +130,26 @@ export function ownerDestination(state: OwnerSiteState | null | undefined): stri
 }
 
 /**
+ * The owner view `/` opens with.
+ *
+ * `?create=1` is the documented "create my website" entry, and it has to open
+ * the wizard on its own: the post-sign-in redirect for an owner without a salon
+ * website sends exactly `/?create=1` with no template (the template is only
+ * present when a visitor came from a template landing page). `?panel=demo` is
+ * the only other entry that changes the starting view.
+ */
+export function ownerEntryView(search: string, hasTemplateEntry: boolean): 'wizard' | 'dashboard' | 'owner' {
+  let params: URLSearchParams;
+  try {
+    params = new URLSearchParams(search || '');
+  } catch {
+    params = new URLSearchParams('');
+  }
+  if (hasTemplateEntry || params.get('create') === '1') return 'wizard';
+  return params.get('panel') === 'demo' ? 'dashboard' : 'owner';
+}
+
+/**
  * Reads the signed-in owner's profile flag and website row.
  *
  * Both selects are covered by existing RLS (`profiles_select_owner` and

@@ -747,5 +747,29 @@ for (const callbackUrl of [
   await act(async () => appView.unmount());
 }
 
+// ---------------------------------------------------------------------------
+// 8. `/?create=1` — the destination the owner redirect now sends new owners to
+//    — opens the website wizard itself, with or without a ?template= hint.
+// ---------------------------------------------------------------------------
+{
+  mockSession = { user: { id: 'create-entry-owner', email: 'create@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } };
+  go('https://nexorasalon.online/?create=1');
+  let appView: any;
+  await act(async () => { appView = create(<App />); });
+  await flushEffects();
+  const wizard = (view: any) => view.root.findAll((node: any) => node.props?.['data-testid'] === 'onboarding-wizard');
+  assert.equal(wizard(appView).length > 0, true,
+    '?create=1 without a template opens the onboarding wizard instead of the empty owner workspace');
+  assert.match(textOf(appView.root), /Step \d+ of \d+/, 'the wizard renders its progress header');
+  await act(async () => appView.unmount());
+
+  go('https://nexorasalon.online/?create=1&template=hair_salon');
+  await act(async () => { appView = create(<App />); });
+  await flushEffects();
+  assert.equal(appView.root.findAll((node: any) => node.props?.['data-testid'] === 'onboarding-wizard').length > 0, true,
+    '?create=1 with a template keeps opening the wizard');
+  await act(async () => appView.unmount());
+}
+
 console.log('PASS: plain owner email & Google sign-ins from /login, /sign-in and /sign-up redirect to /, while Open Workspace, sign-ups and targeted flows preserve their destinations.');
 process.exit(0);

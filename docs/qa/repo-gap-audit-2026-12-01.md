@@ -1,0 +1,179 @@
+# Repository missing-items and gaps audit — 1 December 2026
+
+Branch: `arena/c94b7f90-studioflow` (PR #232), branched from `main` at
+`c4d371af86ea8ba09c8990749e685863102e5fdb`.
+
+Scope: auth/role flows, database migrations / RLS / RPCs, Edge Functions,
+booking-payment-notification flows, the 16 salon templates, responsive UI, and
+diagnostic/error handling. No RLS policy, grant, migration-ledger rule or CI gate
+was relaxed. Everything below was found by executing a check, not by reading and
+guessing.
+
+## How the audit was run
+
+1. **Schema ground truth.** Parsed every `supabase/migrations/*.sql` file into a
+   table → column map (`create table`, `alter table … add/drop/rename column`
+   including `if [not] exists`) plus the `backend/*.sql` chain, and collected all
+   565 function names.
+2. **Client/Edge query scan.** Walked `src/**/*.{ts,tsx}`, `supabase/functions`
+   and `server/`, and for every `.from('<table>')` statement (bounded at the next
+   `.from(` or `;`) checked `.select(...)`, `.eq/.neq/.gt/.gte/.lt/.lte/.like/
+   .ilike/.is/.in/.contains/.order(...)` columns and single-line/all-column
+   `insert`/`update`/`upsert` keys, plus every `.rpc('<name>')` against the
+   parsed catalog. 95 tables / 190 live functions were re-checked through the
+   PGlite harness as a second opinion.
+3. **Navigation + host scan.** Every `location.assign` / `location.replace`
+   target in `src/`, every hard-coded absolute host, every `functions.invoke`
+   name against `supabase/functions/<name>` directories, and every realtime
+   `postgres_changes` table filter.
+4. **Flow checks.** Rendered `<App />` through `react-test-renderer` for
+   `/?create=1`, `/login`, `/sign-in`, `/sign-up`, Google callbacks and targeted
+   entries; re-ran the 220-suite offline harness.
+
+Result: 5 real defects, all in this branch's diff. Everything else that the
+scan flagged was proven to be a false positive (nested JSON object keys inside
+`upsert` payloads, resource-embedding selects such as
+`select('*, studioflow_bookings(...)')`, `Array.from`/`Buffer.from`, and columns
+added by migrations the PGlite harness does not replay).
+
+## Findings and fixes
+
+### 1. `src/components/EnvironmentDiagnostic.tsx` — invalid column (P1)
+
+The Supabase probe in the owner workspace's diagnostics module (module 30) ran
+`supabase.from('studioflow_websites').select('id').limit(1)`. `studioflow_websites`
+is keyed by `owner_id` and has **no** `id` column
+(`supabase/migrations/20261010012441_studioflow_secure_workspace_backend.sql:16`),
+so the query always failed with `42703 column … does not exist` and the
+diagnostic reported "Supabase: error" on a healthy project.
+
+Fix: probe `select('slug')`, which exists and is readable by `anon` /
+`authenticated` under the existing `studioflow_websites_read` policy. The
+read-only `limit(1)` shape is unchanged.
+Guard: `scripts/verify-unified-wiring.mjs` §5 asserts the column the component
+selects is one of the four real `studioflow_websites` columns, parsed from the
+DDL; it fails on the pre-fix file.
+
+### 2. Owner redirect landed on a URL that did not open the wizard (P1)
+
+The role-selection pass routes an owner without a salon website to `/?create=1`
+(`src/lib/authRole.ts`). `src/App.tsx` derived its first owner view from
+`requestedTemplate(location.search)` only, and that returns `null` unless a
+`?template=` (or `?category=`) is present — so `/?create=1` on its own started
+`currentView = 'owner'` and dropped the new owner into an empty workspace. The
+redirect was, in practice, a no-op.
+
+Fix: `ownerEntryView(search, hasTemplateEntry)` in `src/lib/authRole.ts` returns
+`'wizard'` for `create=1` (with or without a template) and keeps `?panel=demo`
+on the dashboard; `Workspace` initialises `currentView` from it. This is what the
+sign-in redirect, the Header "Build website" action and the template entry all
+already assume.
+Guard: `scripts/verify-owner-signin-home-redirect.tsx` §8 mounts `<App />` at
+`/?create=1` and `/?create=1&template=hair_salon` and asserts the wizard renders
+(`data-testid="onboarding-wizard"`, added to `OnboardingWizard`); it fails on the
+pre-fix initializer. Unit cases live in `verify-unified-wiring.tsx`.
+
+### 3. `profiles.onboarding_completed` was never written (P2)
+
+The column is the routing flag read by `readOwnerSiteState()` and
+`get_onboarding_progress()`, but only the legacy `complete_shop_onboarding()`
+RPC ever set it — nothing in the app called that, so the flag stayed `false` for
+every owner who finished the website wizard, and `profiles` accumulated a column
+that never told the truth.
+
+Fix: the wizard's `onComplete` now records `onboarding_completed = true` for the
+signed-in owner (fire-and-forget; the published website row remains the primary
+signal, so a failure cannot block or misroute the owner). The write is allowed by
+the existing owner-scoped `profiles` UPDATE policy — no new grant.
+Guard: covered by `verify-owner-signin-home-redirect` (workspace/profiles update
+assertions still hold) and the `verify-profiles-role-sync` migration suite.
+
+### 4. `src/components/BusinessNotificationLink.tsx` — dead third-party host (P1)
+
+"Connect Nexora notifications" called `nexora_create_notification_link()` and
+then sent the owner to
+`https://nexora-beauty-network.templateapp67.chatgpt.site/notifications/#connect=<token>`
+— a retired preview deployment, hard-coded in the client, for a host that is not
+the product. Every click abandoned the workspace for a dead domain, and previews
+could never work.
+
+Fix: `notificationConnectUrl(token, origin?)` builds the same
+`/notifications/#connect=<64-hex token>` deep link on **our** origin
+(`location.origin`, falling back to `NEXORA_PUBLIC_ORIGIN`), so the token still
+reaches the documented path on whichever host the owner is using.
+Guard: `verify-unified-wiring.tsx` asserts the built URL for canonical, preview
+and custom origins and that no `chatgpt.site`/`vercel.app` host can appear;
+`verify-unified-wiring.mjs` fails if the component navigates anywhere but the
+same-origin builder. Both were confirmed to fail on the pre-fix file.
+Residual: the device-side consumer of that deep link (the Android app) is outside
+this repository; this fix restores a correct, same-origin link, not the consumer.
+
+### 5. `src/components/SocialConnectivityStep.tsx` — wrong website address shown (P2)
+
+The simulated browser bar in the social-connectivity step displayed
+`final-new-app-templete.vercel.app/{slug}` to owners as their live website
+address — a retired Vercel preview host, and the wrong URL shape: the product
+shares `${origin}/?site=<slug>` (`websiteLink` in `src/lib/supabase.ts`).
+Owners copying that string got a dead page.
+
+Fix: the bar renders `websiteLink(profile.slug || 'pinky-nails-studio')` with the
+scheme stripped for display, so it matches every share/QR/preview link in the
+product.
+Guard: `verify-unified-wiring.mjs` asserts the step uses `websiteLink(...)` and
+that the retired host never appears in its code.
+
+## Checked and proven clean (no change)
+
+- **Client/Edge query contract:** no unknown table, no missing column, no unknown
+  RPC outside the documented pending feature below, no `functions.invoke` target
+  without a function directory, no realtime filter on a non-existent table.
+- **`profiles.role` migration** (`20261201140000…`): still applies twice, keeps
+  legacy rows null, backfills only valid metadata, enforces `customer|owner`, and
+  grants nothing (`scripts/verify-profiles-role-sync.mjs`).
+- **Auth role selection / redirects**, `/sign-in` + `/sign-up` aliases, Google
+  profile completion gate, password reset, referral attach: unchanged and green.
+- **Env/secret posture:** the browser reads only `import.meta.env.DEV`; no
+  service-role key, Razorpay or WhatsApp secret in `src/`.
+- **`JSON.parse` of stored/local data:** every occurrence is inside a `try`
+  (the scanner's four apparent hits are single-line false positives inside
+  multi-line `try` blocks).
+
+## Deliberate non-changes
+
+- `get_aura_editable_salon_id` (Template 03 editor) is defined only in
+  `supabase/pending-features/202611030001_aura_template03_content.sql`, which the
+  reviewed migration ledger records as a deferred feature. The client already
+  falls back to the owner's account id when the RPC is absent
+  (`getAuraEditableSalonId`), so this is not a new gap and was left as designed.
+- **G-05** in `docs/EDGE-FUNCTIONS-GAP-REGISTER.md` (Node vs Deno booking-email
+  duplication) remains open by decision; behavioural parity needs a product call.
+- Owner **sign-up** still completes in place (no forced redirect) — that is the
+  documented PR #231 behaviour and the email/Google sign-up suites assert it. Only
+  the sign-in destination, which did not open the wizard, was corrected.
+
+## Verification (this commit)
+
+| Gate | Result |
+|---|---|
+| `npx tsc --noEmit` | PASS (exit 0) |
+| `npm run lint` | PASS (exit 0) |
+| `npm run lint:edge` | PASS (exit 0) |
+| `npm run build` | PASS (exit 0, prerender + server renderer) |
+| `node --test tests/*.test.mjs` | 18/18 PASS |
+| `node scripts/run-all-verifications.mjs` | 220/220 PASS (397.3 s, 6 optional skipped) |
+| `verify-supabase-migration-history.mjs` | PASS — 232 sources match the ledger |
+| `verify-sql-migrations.mjs` | PASS — 58 backend migrations apply |
+| `verify-profiles-role-sync.mjs` | PASS |
+| `verify-unified-wiring.{mjs,tsx}` | PASS (extended with findings 1, 2, 4, 5) |
+| `verify-owner-signin-home-redirect` | PASS (extended with finding 2) |
+
+Each new assertion was run against the pre-fix source and confirmed to fail, so
+the guards are not tautological.
+
+## Environment constraints (not product gaps)
+
+- Outbound HTTPS from this sandbox only reaches GitHub/npm/PyPI, so the live site
+  and the Vercel preview could not be fetched directly; browser-level evidence is
+  the CI Playwright/responsive audits plus built-output inspection.
+- Six optional offline suites stay skipped locally (they need `PREVIEW_URL`,
+  `LIVE_SEO_URL` or dedicated browser tooling) and run in CI instead.
