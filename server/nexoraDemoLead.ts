@@ -5,13 +5,13 @@
  * Responsibilities:
  *   * validate and normalise every field on the server;
  *   * honour the honeypot without storing anything;
- *   * persist the enquiry in the configured NEXORA Supabase project through
- *     the `submit-landing-lead` Edge Function (the private `landing_leads`
- *     table is never written to directly);
+ *   * persist lead content through the `submit-landing-lead` Edge Function;
+ *     the private `landing_leads` table is patched directly only for CRM
+ *     delivery metadata, never for submitted lead content;
  *   * claim a shared Postgres per-address budget before the trusted Edge call;
- *   * optionally forward to a CRM sink without ever losing a stored lead;
- *   * answer 2xx only after the request is safely stored — never a fake
- *     success;
+ *   * require an authenticated CRM sink and a successful delivery response;
+ *   * leave stored leads available for retry and return a visible failure when
+ *     CRM delivery is not confirmed; never report a partial write as success;
  *   * log a request id and the outcome only, never the submitted personal
  *     data and never a credential.
  */
