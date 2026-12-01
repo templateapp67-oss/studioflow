@@ -7,7 +7,7 @@
 
 import { browserCorsHeaders, isAllowedBrowserOrigin } from '../_shared/browserCors.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
-import { bookingEmailTemplate, sendTransactionalEmail } from '../_shared/resendEmail.ts';
+import { DEFAULT_SALON_NAME, bookingEmailTemplate, sendTransactionalEmail } from '../_shared/resendEmail.ts';
 const BOOKING_EMAIL_CORS = 'authorization, apikey, content-type, x-client-info';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -201,7 +201,7 @@ Deno.serve(async (req: Request) => {
 
     // The stored booking is authoritative. Client-supplied fields are only a
     // legacy fallback for values not persisted by older booking records.
-    const salonName = cleanText(payload.salonName || body.salonName || 'NEXORA Salon', 120);
+    const salonName = cleanText(payload.salonName || body.salonName || DEFAULT_SALON_NAME, 120);
     const clientName = cleanText(payload.clientName || 'Guest', 120);
     const serviceName = cleanText(payload.serviceName || 'Salon Service', 160);
     const stylistName = cleanText(payload.stylistName || '', 120);

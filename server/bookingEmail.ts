@@ -6,6 +6,9 @@
  */
 
 import { BOOKING_EMAIL_SCHEMA, safeOutboundFetch, validateBody } from './httpValidation.js';
+// Shared with supabase/functions/studioflow-booking-emails: one template, one
+// subject, one escaping rule for both runtimes (gap G-05).
+import { DEFAULT_SALON_NAME, bookingEmailTemplate } from '../supabase/functions/_shared/bookingEmailTemplate.js';
 import { claimDistributedRateLimit, hashBucketKey } from './distributedRateLimit.js';
 
 const DEFAULT_SUPABASE_URL = 'https://zilwgiuiygqqardzutxi.supabase.co';
@@ -49,12 +52,6 @@ function header(req: BookingEmailRequest, name: string): string {
 
 function cleanText(value: unknown, max = 200): string {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
-}
-
-function escapeHtml(value: unknown, max = 200): string {
-  return cleanText(value, max).replace(/[&<>"']/g, (character) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
-  }[character]!));
 }
 
 function money(value: unknown): number {
@@ -184,6 +181,10 @@ export async function bookingEmailHandler(req: BookingEmailRequest, res: JsonRes
     const storedRecipient = cleanText(payload.clientEmail, 254).toLowerCase();
     const recipient = storedRecipient || (booking.customer_id === user.id ? user.email : '');
     if (!EMAIL.test(recipient)) return fail(res, 409, 'This booking has no verified recipient email address.');
+    // Placeholder addresses used for walk-in bookings must never reach Resend.
+    if (recipient.endsWith('@guest.in')) {
+      return fail(res, 409, 'This booking has no customer email address. Add a valid email before sending.');
+    }
     if (body.to !== undefined && cleanText(body.to, 254).toLowerCase() !== recipient) {
       return fail(res, 403, 'Booking email recipient must match the email saved on the booking.');
     }
@@ -201,6 +202,9 @@ export async function bookingEmailHandler(req: BookingEmailRequest, res: JsonRes
     }
 
     const resendApiKey = env('RESEND_API_KEY');
+    // Resend's shared sandbox sender is the documented degrade path for an
+    // unconfigured deployment (docs/SECRETS-AND-TOKENS-HARDENING.md), so the
+    // Node adapter keeps it instead of refusing to send.
     const fromEmail = env('RESEND_FROM_EMAIL') || 'StudioFlow <onboarding@resend.dev>';
     if (!resendApiKey) {
       return fail(res, 503, 'Email delivery is not configured. Set RESEND_API_KEY before sending customer emails.', {
@@ -208,48 +212,60 @@ export async function bookingEmailHandler(req: BookingEmailRequest, res: JsonRes
       });
     }
 
-    const salonName = cleanText(body.salonName || payload.salonName || 'StudioFlow Salon', 120);
+    // Descriptive fields come from the stored booking first; the body stays a
+    // legacy fallback for values older booking records never persisted.
+    const salonName = cleanText(payload.salonName || body.salonName || DEFAULT_SALON_NAME, 120);
     const clientName = cleanText(payload.clientName || body.clientName || 'Guest', 120);
     const serviceName = cleanText(payload.serviceName || body.serviceName || 'Salon Service', 160);
-    const stylistName = cleanText(payload.stylistName || body.stylistName || 'Specialist', 120);
-    const date = cleanText(payload.date || body.date || '', 40);
+    // Never invent a professional name: the template drops the row when unknown.
+    const stylistName = cleanText(payload.stylistName || body.stylistName || '', 120);
+    const date = cleanText(payload.date || body.date || '', 80);
     const time = cleanText(payload.time || body.time || '', 40);
-    const price = money(payload.servicePrice ?? body.servicePrice);
-    const paid = money(payload.amountPaid ?? body.amountPaid);
-    const balance = Math.max(0, price - paid);
-    const address = cleanText([body.salonAddress || payload.salonAddress, body.salonCity || payload.salonCity].filter(Boolean).join(', ') || 'Salon Studio', 240);
-    const phone = cleanText(body.salonPhone || payload.salonPhone || '', 32);
-    const phoneHref = phone.replace(/[^\d+]/g, '').slice(0, 24);
-    const ref = escapeHtml(bookingRef, 64);
-    const subject = type === 'reminder'
-      ? `Reminder: Your appointment tomorrow at ${salonName}`
-      : `Booking Confirmed: ${serviceName} at ${salonName} (${bookingRef})`;
+    const totalAmount = money(payload.servicePrice ?? body.servicePrice);
+    const amountPaid = money(payload.amountPaid ?? body.amountPaid);
+    const serviceType = cleanText(
+      payload.serviceType || payload.service_mode || payload.bookingType || payload.serviceMode || '',
+      40,
+    );
+    const homeAddress = cleanText(
+      payload.homeServiceAddress || payload.home_service_address ||
+      payload.customerAddress || payload.serviceAddress || '',
+      350,
+    );
+    const homeInstructions = cleanText(
+      payload.homeServiceInstructions || payload.home_service_instructions || '',
+      500,
+    );
+    const salonAddress = cleanText([
+      body.salonAddress || payload.salonAddress || payload.branchAddress,
+      body.salonCity || payload.salonCity,
+    ].filter(Boolean).join(', '), 350);
+    const salonPhone = cleanText(body.salonPhone || payload.salonPhone || '', 40);
 
-    const html = `<!DOCTYPE html><html><body style="margin:0;padding:24px;font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#1e293b;">
-      <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;border:1px solid #e2e8f0;overflow:hidden;">
-        <div style="background:#0f172a;color:#ffffff;padding:28px 24px;text-align:center;">
-          <h1 style="margin:0;font-size:22px;font-weight:800;">${type === 'reminder' ? `See You Tomorrow at ${escapeHtml(salonName)}!` : 'Booking Confirmed!'}</h1>
-          <p style="margin:8px 0 0;font-size:14px;">${escapeHtml(salonName)}</p>
-        </div>
-        <div style="padding:24px;font-size:14px;line-height:1.6;">
-          <p>Namaste <strong>${escapeHtml(clientName)}</strong>, ${type === 'reminder' ? 'your salon visit is scheduled for tomorrow' : 'your booking is confirmed'}.</p>
-          <p><strong>Reference:</strong> ${ref}<br/><strong>Service:</strong> ${escapeHtml(serviceName)}<br/><strong>Specialist:</strong> ${escapeHtml(stylistName)}<br/><strong>Date &amp; Time:</strong> ${escapeHtml(date)} @ ${escapeHtml(time)} IST<br/><strong>Address:</strong> ${escapeHtml(address)}</p>
-          <p>Total: ₹${price.toLocaleString('en-IN')} | Paid: ₹${paid.toLocaleString('en-IN')} | Balance Due: ₹${balance.toLocaleString('en-IN')}</p>
-          ${phone ? `<p>Questions? Contact the salon at <a href="tel:${escapeHtml(phoneHref, 24)}">${escapeHtml(phone)}</a></p>` : ''}
-          <p>Please arrive 10 minutes before your slot and show reference ${ref} at reception.</p>
-        </div>
-      </div>
-    </body></html>`;
-    const text = `${salonName} - ${type === 'reminder' ? 'Appointment Reminder' : 'Booking Confirmation'}\n\n`
-      + `Client: ${clientName}\nReference: ${bookingRef}\nService: ${serviceName}\nSpecialist: ${stylistName}\n`
-      + `Date & Time: ${date} at ${time} IST\nAddress: ${address}\n`
-      + `Total: Rs. ${price} | Paid: Rs. ${paid} | Balance Due: Rs. ${balance}\n\n`
-      + `Please arrive 10 minutes prior to your appointment.\n${phone ? `Phone: ${phone}\n` : ''}`;
+    const email = bookingEmailTemplate({
+      bookingId: bookingRef,
+      bookingReference: cleanText(payload.bookingReference || bookingRef, 80),
+      recipientEmail: recipient,
+      customerName: clientName,
+      salonName,
+      serviceName,
+      stylistName,
+      date,
+      time,
+      timeZone: cleanText(payload.timeZone || payload.time_zone || 'Asia/Kolkata', 60),
+      totalAmount,
+      amountPaid,
+      salonAddress,
+      salonPhone,
+      serviceType,
+      homeServiceAddress: homeAddress,
+      homeServiceInstructions: homeInstructions,
+    }, type === 'reminder');
 
     const response = await safeOutboundFetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: fromEmail, to: [recipient], subject, html, text }),
+      body: JSON.stringify({ from: fromEmail, to: [recipient], subject: email.subject, html: email.html, text: email.text }),
       signal: AbortSignal.timeout(15000),
     });
     const data = await response.json().catch(() => ({}));
@@ -258,7 +274,20 @@ export async function bookingEmailHandler(req: BookingEmailRequest, res: JsonRes
       return fail(res, 502, message);
     }
     if (typeof data?.id !== 'string') return fail(res, 502, 'Email provider returned an incomplete delivery response.');
-    return res.status(200).json({ success: true, delivered: true, emailId: data.id, to: recipient, type, subject });
+    // Resend acceptance is not delivery: only the signed webhook confirms it,
+    // which is the contract src/lib/emailService.ts and bookingEmailFeedback()
+    // already apply to the Edge function.
+    return res.status(200).json({
+      success: true,
+      delivered: false,
+      accepted: true,
+      duplicate: false,
+      emailId: data.id,
+      to: recipient,
+      type,
+      subject: email.subject,
+      notice: 'Email accepted by Resend; delivery will be confirmed by webhook.',
+    });
   } catch {
     return fail(res, 500, 'Failed to process booking email.');
   }

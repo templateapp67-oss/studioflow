@@ -978,7 +978,16 @@ function errorForAura(error: any, fallback: string): Error {
   const message = String(error?.message || '');
   const code = String(error?.code || '');
   if (code === '42P01' || /relation .*does not exist|Could not find the table/i.test(message)) {
-    return new Error('Template 03 content migration is not applied yet. Apply supabase/migrations/202611030001_aura_template03_content.sql.');
+    // The Aura schema is a deferred feature: the reviewed SQL lives in
+    // supabase/pending-features (not applied by the migration runner until it is
+    // added to docs/integrations/release-pending-migrations.json), so pointing the
+    // operator at supabase/migrations sent them to a path that does not exist.
+    return new Error('Template 03 content storage is not enabled on this deployment yet. Apply supabase/pending-features/202611030001_aura_template03_content.sql.');
+  }
+  // PostgREST reports a missing RPC (PGRST202) for the same deferred feature; without
+  // this branch the editor and the public site surfaced raw schema-cache jargon.
+  if (code === 'PGRST202' || /Could not find the function/i.test(message)) {
+    return new Error('Template 03 content storage is not enabled on this deployment yet. Apply supabase/pending-features/202611030001_aura_template03_content.sql.');
   }
   if (code === '42501' || /row-level security|permission denied/i.test(message)) {
     return new Error('Only an authorised admin of this salon can change Template 03 content.');

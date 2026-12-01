@@ -144,9 +144,11 @@ that the retired host never appears in its code.
   `supabase/pending-features/202611030001_aura_template03_content.sql`, which the
   reviewed migration ledger records as a deferred feature. The client already
   falls back to the owner's account id when the RPC is absent
-  (`getAuraEditableSalonId`), so this is not a new gap and was left as designed.
+  (`getAuraEditableSalonId`), so the fallback path itself was left as designed.
+  Round 11 corrected what that path *tells* the operator — see the addendum.
 - **G-05** in `docs/EDGE-FUNCTIONS-GAP-REGISTER.md` (Node vs Deno booking-email
-  duplication) remains open by decision; behavioural parity needs a product call.
+  duplication) was still listed as open by decision at the time of this pass; it
+  is closed in the round 11 addendum below.
 - Owner **sign-up** still completes in place (no forced redirect) — that is the
   documented PR #231 behaviour and the email/Google sign-up suites assert it. Only
   the sign-in destination, which did not open the wizard, was corrected.
@@ -177,3 +179,98 @@ the guards are not tautological.
   the CI Playwright/responsive audits plus built-output inspection.
 - Six optional offline suites stay skipped locally (they need `PREVIEW_URL`,
   `LIVE_SEO_URL` or dedicated browser tooling) and run in CI instead.
+
+## Round 11 addendum — closed items found by reviewing this report
+
+### G-05 · Node and Edge booking email are now one template (P1 — fixed)
+
+`server/bookingEmail.ts` and `supabase/functions/studioflow-booking-emails`
+built separate customer emails. The same booking produced
+`Booking Confirmed: <service> at <salon> (<ref>)` from Node and
+`Booking confirmed — <ref>` from Edge, with different markup, currency
+formatting and no home-service block on the Node side. The Node path also
+returned `delivered: true` for a Resend *acceptance*, which is exactly the
+misreport `src/lib/emailService.ts` and `bookingEmailFeedback()` are written to
+prevent ("Never report an unconfirmed/simulated provider result as delivered").
+
+Fix:
+
+- New `supabase/functions/_shared/bookingEmailTemplate.ts` holds the
+  environment-neutral template (`bookingEmailTemplate`, `escapeEmailHtml`,
+  `formatINR`, `displayDate`, `emailShell`, `emailRow`, `DEFAULT_SALON_NAME`).
+  It imports nothing and touches no `Deno`/`process` API, so it typechecks under
+  both `tsconfig.json` (Node) and `tsconfig.edge.json` (Deno). Edge modules import
+  it with a `.ts` specifier (allowed by `tsconfig.edge.json`); the Node adapter
+  imports the same file with a `.js` specifier, which TypeScript and esbuild both
+  resolve to the `.ts` source.
+- `supabase/functions/_shared/resendEmail.ts` keeps the transport, the durable
+  outbox/suppression logic and `paymentReceiptTemplate`, and re-exports the
+  shared template so existing callers are unchanged.
+- `server/bookingEmail.ts` renders and sends that template: same subject, same
+  HTML/text, same INR formatting, same home-service block, same
+  `DEFAULT_SALON_NAME` fallback, no invented "Specialist" when no stylist is
+  stored.
+- Node now refuses placeholder walk-in recipients (`@guest.in`, 409) with the
+  Edge message, before any provider call.
+- Node returns `{ delivered: false, accepted: true, notice }` exactly like Edge,
+  so no client can print "delivered" for an acceptance.
+
+Deliberately unchanged (deployment-specific, not content drift, now documented in
+the gap register): the Node adapter keeps the documented
+`onboarding@resend.dev` sender fallback from `docs/SECRETS-AND-TOKENS-HARDENING.md`
+and its `claimDistributedRateLimit` store, while the Edge function requires
+`RESEND_FROM_EMAIL` and claims through `studioflow_edge_rate_limit_claim`. Both
+paths still bind the recipient to the stored booking and both still fail closed
+when their limiter is unreachable.
+
+Guard: `scripts/verify-booking-email-security.ts` (inside
+`run-all-verifications`) now asserts the shared subjects for confirmation and
+reminder, HTML escaping, `₹1,000.00`/`₹750.00` totals, the home-service block,
+the `@guest.in` 409 (and that no provider call happens), the
+acceptance-not-delivery body, the UI feedback string and the documented sandbox
+sender fallback, plus static checks that neither runtime keeps a private subject
+or HTML body.
+
+### Template 03 · deferred Aura schema (P2 — guidance fixed, no crash)
+
+With `supabase/pending-features/202611030001_aura_template03_content.sql` not in
+the migration ledger, production has neither the RPC nor
+`studioflow_template_sections`. Verified behaviour:
+
+- the editor's `load()` catches the failure and renders an error state with Edit
+  disabled, so there is no uncaught error or blank editor;
+- `getAuraEditableSalonId` falls back to the owner account id when only the RPC
+  is missing;
+- the public Template 03 page catches the RPC failure and keeps rendering the
+  bundled defaults.
+
+The one real defect was the guidance: the error told the operator to apply
+`supabase/migrations/202611030001_aura_template03_content.sql`, a path that does
+not exist. It now names
+`supabase/pending-features/202611030001_aura_template03_content.sql`, and
+PostgREST's `PGRST202` ("Could not find the function") maps to the same
+explanation instead of surfacing schema-cache jargon to the editor or the public
+site.
+
+Guard: `scripts/verify-template03-ui.tsx` section 17 (owner-account fallback,
+signed-out message, missing table message, missing RPC on the public site,
+non-Template-03 short-circuit). All three new checks fail on the pre-fix file.
+
+### Round 11 verification
+
+| Gate | Result |
+|---|---|
+| `npx tsc --noEmit` | PASS (exit 0) |
+| `npm run lint` | PASS (exit 0) |
+| `npm run lint:edge` | PASS (exit 0) |
+| `npm run build` | PASS (exit 0) |
+| `node --test tests/*.test.mjs` | 18/18 PASS |
+| `node scripts/run-all-verifications.mjs` | 220/220 PASS (376.4 s, 6 optional skipped) |
+| `verify-supabase-migration-history.mjs` | PASS — 232 sources match the ledger |
+| `verify-sql-migrations.mjs` | PASS |
+| `verify-booking-email-security.mjs` | PASS (extended, negative control confirmed) |
+| `verify-template03-ui.mjs` | 106/106 PASS (3 new checks, negative control confirmed) |
+
+Negative controls: the pre-fix `server/bookingEmail.ts` fails the new email
+assertions, and the pre-fix `src/lib/auraTemplateSections.ts` fails exactly the
+three new Template 03 checks (103/106).
