@@ -202,7 +202,12 @@ ok('veda Edge tree contains zero direct global fetch() calls (all outbound traff
     source: '/api/security-center',
     destination: '/api/account/recovery-codes/security-center',
   });
-  assert.match(vercelEntry, /case '\/api\/account\/recovery-codes\/security-center':\s+return securityCenterHandler/);
+  // Both mounts rate-limit the Security Center before the shared handler runs
+  // and hand it the same per-session budget claim.
+  assert.match(vercelEntry,
+    /case '\/api\/account\/recovery-codes\/security-center':\s+return securityCenterLimit\(req, res, \(\) => \{\s*void securityCenterHandler\(req, res\);/);
+  assert.match(vercelEntry, /rateLimit\(\{ name: 'security-center', windowMs: 60_000, max: 60 \}\)/);
+  assert.match(vercelEntry, /makeSecurityCenterHandler\(\{ userBudget: claimSecurityCenterUserBudget \}\)/);
   assert.match(vercelEntry, /case '\/api\/account\/recovery-codes\/active'/);
   assert.match(vercelEntry, /case '\/api\/account\/recovery-codes\/consume'/);
   assert.doesNotMatch(vercelEntry, /verifyAccessToken|validateBody|SUPABASE_SERVICE_ROLE_KEY/,
@@ -213,6 +218,13 @@ ok('veda Edge tree contains zero direct global fetch() calls (all outbound traff
   assert.ok(expressMount.includes('app.post("/api/account/recovery-codes/consume"'));
   assert.ok(expressMount.includes('app.get("/api/account/recovery-codes/active"'));
   assert.match(expressMount, /app\.post\("\/api\/account\/recovery-codes\/consume", strictBody\(RECOVERY_CONSUME_SCHEMA/);
+  assert.match(expressMount, /const securityCenterLimit = rateLimit\(\{ name: 'security-center', windowMs: 60_000, max: 60 \}\)/,
+    'Express budgets the Security Center per address');
+  assert.match(expressMount, /app\.get\('\/api\/security-center', securityCenterLimit, securityCenterRoute\)/,
+    'the credential-free probe is budgeted too');
+  assert.match(expressMount, /app\.post\('\/api\/security-center', securityCenterLimit, securityCenterRoute\)/);
+  assert.match(expressMount, /makeSecurityCenterHandler\(\{\s*userBudget: claimSecurityCenterUserBudget,/,
+    'Express hands the handler the per-session budget claim');
 
   const storefront = readFileSync('api/storefront.ts', 'utf8');
   assert.ok(storefront.includes('assertSafeOutboundUrl'), 'storefront SSR uses the SSRF guard for its Supabase client');

@@ -55,6 +55,7 @@ import storefrontHandler, { resolveStorefrontSlug } from "./api/storefront";
 import { bookingDepositHandler } from "./server/bookingDeposit";
 import { optionalVerifiedUser, requireVerifiedUser } from "./server/supabaseAuth";
 import { makeSecurityCenterHandler } from './server/securityCenter.mjs';
+import { claimSecurityCenterUserBudget } from './server/securityCenterBudget';
 
 /** Rejects huge or malformed bodies before they reach the AI provider. */
 function normalizeVedaDetails(input: any): VedaAiDetails | null {
@@ -184,12 +185,19 @@ async function startServer() {
   // project identity (SECURITY_CENTER_ENABLED=false still turns it off), and the
   // handler validates the Supabase bearer session, AAL2 and tenant scope on
   // every action. GET is a credential-free configuration probe.
-  const securityCenterHandler = makeSecurityCenterHandler();
+  const securityCenterHandler = makeSecurityCenterHandler({
+    userBudget: claimSecurityCenterUserBudget,
+  });
   const securityCenterRoute = asyncHandler(async (req, res) => {
     await securityCenterHandler(req, res);
   });
-  app.get('/api/security-center', securityCenterRoute);
-  app.post('/api/security-center', securityCenterRoute);
+  // Every request here costs an outbound token verification and at least one
+  // PostgREST call, so the address is budgeted before the handler runs (429 +
+  // Retry-After, or 503 fail-closed when the shared store is unreachable), and
+  // the verified session gets its own ceiling inside the handler.
+  const securityCenterLimit = rateLimit({ name: 'security-center', windowMs: 60_000, max: 60 });
+  app.get('/api/security-center', securityCenterLimit, securityCenterRoute);
+  app.post('/api/security-center', securityCenterLimit, securityCenterRoute);
 
   // API Routes
   app.get("/api/health", (_req, res) => {

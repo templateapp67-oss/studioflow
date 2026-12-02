@@ -66,3 +66,47 @@ The owner screen used to dead-end on "Security Center access is unavailable." be
 | `503 { error: "unavailable", retryable: true }` | Transient upstream failure. | Retry (the client retries once automatically). |
 
 Verification: `node scripts/verify-security-center-availability.mjs` (11 checks), `node --test tests/securityCenter.test.mjs` (handler + configuration), `node --test tests/database.test.mjs` (RBAC, RLS, tenant isolation, capability probe).
+
+## Hardening contract (2026-12-02)
+
+A follow-up audit of the HTTP edge — everything a request touches before the
+existing authentication, AAL2 and RLS layers — found two gaps. Both are fixed
+without changing the database contract, the UI or any response body the app
+relies on.
+
+| Gap | Before | Now |
+|---|---|---|
+| **No budget on `/api/security-center`** | Every POST performs one outbound Supabase `/auth/v1/user` verification plus at least one PostgREST RPC on the deployment's behalf, with nothing bounding the rate. A stream of attacker-chosen bearer strings amplified against the project's own Auth and PostgREST quotas. | Both mounts (`server.ts` and `api/account/recovery-codes/[action].ts`) put the caller's address behind the shared `rateLimit()` store: 60 requests/minute, `429` + `Retry-After` + `RateLimit-*` when exceeded, and a fail-closed `503 { code: "rate_limit_unavailable" }` when the store is configured but unreachable. |
+| **No per-session ceiling** | One valid session could drive the proxy at any rate, and a leaked token could rotate addresses to escape an IP budget. | After the token is verified, `claimSecurityCenterUserBudget()` claims one attempt from the session's own window in the same Postgres store (opaque SHA-256 bucket key, 60/minute). A denial answers `429 { code: "rate_limited" }` before any PostgREST call; a store outage fails closed with `503`. Without a configured store (local development) the claim reports `null` and only the address budget applies. |
+
+Every response — the credential-free probe, denials, validation failures, rate
+limits, outages, JSON reports and PDF attachments — now carries:
+
+```
+Cache-Control: private, no-store
+Content-Security-Policy: default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+Cross-Origin-Resource-Policy: same-origin
+Referrer-Policy: no-referrer
+Vary: Authorization
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Permitted-Cross-Domain-Policies: none
+```
+
+No `Access-Control-Allow-Origin` is ever sent: the endpoint is same-origin only,
+and the body depends on the caller's bearer token.
+
+Ordering is now explicit and asserted: method → configuration → token grammar →
+content type → size → JSON → schema → **token verification** → **session budget**
+→ RPC. A request that fails any cheap check spends no network call at all.
+
+Verify with:
+
+```bash
+node scripts/verify-security-center-hardening.mjs   # 32 checks, offline
+node scripts/verify-security-center-availability.mjs
+node --test tests/securityCenter.test.mjs tests/database.test.mjs
+npm run verify:security                             # master runner, includes the suite above
+```
+
+Report: `docs/audits/security-center-hardening-2026-12-02.md`.
