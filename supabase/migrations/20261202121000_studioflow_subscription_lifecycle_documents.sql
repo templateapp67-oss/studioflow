@@ -160,7 +160,8 @@ create index if not exists subscription_credit_notes_owner_idx
 -- Financial documents and cancellation/lifecycle events are append-only.
 -- Operational delivery ledgers (webhooks, payment attempts, refunds, notification
 -- queue and invoice counters) remain mutable only through service-role routines.
-do $$declare
+do $$
+declare
   v_table text;
 begin
   foreach v_table in array array[
@@ -182,7 +183,7 @@ begin
       v_table||'_immutable_truncate',v_table
     );
   end loop;
-end
+end;
 $$;
 
 -- All new commercial tables are service-only. Owners use owner-checked SECURITY DEFINER RPCs.
@@ -201,7 +202,8 @@ begin
     execute format('drop policy if exists commercial_service_access on studioflow_commercial.%I',t);
     execute format('create policy commercial_service_access on studioflow_commercial.%I for all to service_role using (true) with check (true)',t);
   end loop;
-end $$;
+end;
+$$;
 
 -- The invoice bucket is private. Service-role Edge Functions create short-lived owner download URLs.
 do $$
@@ -213,7 +215,8 @@ begin
       on conflict (id) do update set public=false,file_size_limit=5242880,allowed_mime_types=array['application/pdf']
     $sql$;
   end if;
-end $$;
+end;
+$$;
 
 -- Webhook delivery ledger: claim before side effects, then finish as processed/failed.
 create or replace function studioflow_commercial.claim_subscription_webhook_event(
@@ -244,7 +247,7 @@ begin
     set status='processing',attempts=attempts+1,claimed_at=clock_timestamp(),last_error=null
     where id=v_row.id returning * into v_row;
   return jsonb_build_object('claimed',true,'duplicate',false,'reason','reclaimed','event',to_jsonb(v_row));
-end
+end;
 $function$;
 
 create or replace function studioflow_commercial.finish_subscription_webhook_event(
@@ -258,7 +261,7 @@ begin
          last_error=case when p_processed then null else left(coalesce(p_error,'PROCESSING_FAILED'),200) end
    where provider='razorpay' and provider_event_id=p_provider_event_id;
   return found;
-end
+end;
 $function$;
 
 create or replace function studioflow_commercial.record_subscription_payment_attempt(
@@ -289,7 +292,7 @@ begin
                 then 'captured' else excluded.status end
   returning * into v_result;
   return to_jsonb(v_result);
-end
+end;
 $function$;
 
 create or replace function studioflow_commercial.record_subscription_refund(
@@ -352,7 +355,7 @@ begin
   ) returning * into v_result;
 
   return to_jsonb(v_result);
-end
+end;
 $function$;
 
 -- Immutable invoice number allocation; gaps are retained and never reused.
@@ -373,7 +376,7 @@ begin
         updated_at=now()
   returning last_number into v_number;
   return p_prefix||'/'||p_financial_year||'/'||lpad(v_number::text,6,'0');
-end
+end;
 $function$;
 
 create or replace function studioflow_commercial.record_subscription_invoice(
@@ -422,7 +425,7 @@ begin
     p_pdf_storage_path,p_pdf_sha256
   ) returning * into v_invoice;
   return jsonb_build_object('id',v_invoice.id,'invoice_number',v_invoice.invoice_number,'issued_at',v_invoice.issued_at);
-end
+end;
 $function$;
 
 create or replace function studioflow_commercial.record_subscription_credit_note(
@@ -466,7 +469,7 @@ begin
     p_gross_paise,p_pdf_storage_path,p_pdf_sha256
   ) returning * into v_note;
   return jsonb_build_object('id',v_note.id,'credit_note_number',v_note.credit_note_number,'issued_at',v_note.issued_at);
-end
+end;
 $function$;
 
 -- Server-only payment context and owner-scoped signed-download metadata lookups.
@@ -676,7 +679,7 @@ begin
     jsonb_build_object('effective_at',v_term.ends_at,'reason',v_row.reason)
   ) on conflict do nothing;
   return jsonb_build_object('success',true,'effective_at',v_row.effective_at,'requested_at',v_row.created_at);
-end
+end;
 $function$;
 
 create or replace function public.studioflow_request_subscription_cancellation(
@@ -710,7 +713,7 @@ begin
   insert into studioflow_commercial.subscription_lifecycle_events(owner_id,workspace_term_id,event_type,event_payload)
   values(new.owner_id,new.id,v_type,jsonb_build_object('plan_key',v_new.plan_key,'billing_period',v_new.billing_period,'starts_at',new.starts_at,'ends_at',new.ends_at));
   return new;
-end
+end;
 $function$;
 
 drop trigger if exists subscription_term_lifecycle_event on studioflow_commercial.workspace_terms;
@@ -739,7 +742,7 @@ begin
     on conflict(workspace_term_id,notice_type) do nothing;
   end if;
   return new;
-end
+end;
 $function$;
 
 drop trigger if exists subscription_term_notifications on studioflow_commercial.workspace_terms;
@@ -782,7 +785,7 @@ begin
     v_count:=v_count+1;
   end loop;
   return v_count;
-end
+end;
 $function$;
 
 -- Owner billing RPC includes cancellation state, upcoming notifications, invoices, refunds and credit notes.
@@ -1173,8 +1176,7 @@ begin
         ), '[]'::jsonb)    );
 
 end;
-$function$
-;
+$function$;
 
 -- Functions execute only through the intended service-role or authenticated-owner path.
 revoke all on function studioflow_commercial.get_subscription_payment_context(text) from public,anon,authenticated,service_role;
@@ -1243,742 +1245,7 @@ begin
   end;
   perform cron.schedule('studioflow-subscription-notifications','*/15 * * * *',
     'select studioflow_private.dispatch_subscription_notifications()');
-end
-$$;
-
-commit;
- then
-    raise exception 'INVALID_PAYMENT_REFERENCE';
-  end if;
-  select jsonb_build_object(
-    'payment_event_id',e.id,
-    'owner_id',e.owner_id,
-    'workspace_term_id',e.workspace_term_id,
-    'provider_reference',e.provider_reference,
-    'amount_paise',e.amount_paise,
-    'currency',e.currency,
-    'verified_at',e.verified_at,
-    'plan_key',p.plan_key,
-    'billing_period',p.billing_period,
-    'billing_profile',to_jsonb(b)-'owner_id'
-  ) into v_result
-  from studioflow_commercial.subscription_payment_events e
-  join studioflow_commercial.workspace_terms t
-    on t.id=e.workspace_term_id and t.owner_id=e.owner_id
-  join studioflow_commercial.plan_versions p
-    on p.id=t.plan_version_id
-  left join studioflow_commercial.billing_profiles b
-    on b.owner_id=e.owner_id
-  where e.provider='razorpay'
-    and e.provider_reference=p_provider_payment_id
-    and e.entry_kind='capture'
-  limit 1;
-  return v_result;
-end
-$function$;
-
-create or replace function studioflow_commercial.get_subscription_invoice_for_payment(
-  p_provider_payment_id text
-) returns jsonb language plpgsql stable security definer set search_path to ''
-as $function$
-declare v_result jsonb;
-begin
-  select jsonb_build_object(
-    'id',i.id,
-    'invoice_number',i.invoice_number,
-    'owner_id',i.owner_id,
-    'workspace_term_id',i.workspace_term_id,
-    'payment_event_id',i.payment_event_id,
-    'environment',i.environment,
-    'issuer_snapshot',i.issuer_snapshot,
-    'recipient_snapshot',i.recipient_snapshot,
-    'service_snapshot',i.service_snapshot,
-    'sac_code',i.sac_code,
-    'place_of_supply_state_code',i.place_of_supply_state_code,
-    'supply_kind',i.supply_kind,
-    'tax_rate_bps',i.tax_rate_bps,
-    'taxable_paise',i.taxable_paise,
-    'cgst_paise',i.cgst_paise,
-    'sgst_paise',i.sgst_paise,
-    'igst_paise',i.igst_paise,
-    'gross_paise',i.gross_paise,
-    'currency',i.currency
-  ) into v_result
-  from studioflow_commercial.subscription_invoices i
-  join studioflow_commercial.subscription_payment_events e
-    on e.id=i.payment_event_id
-  where e.provider='razorpay'
-    and e.provider_reference=p_provider_payment_id
-    and e.entry_kind='capture'
-  limit 1;
-  return v_result;
-end
-$function$;
-
-create or replace function studioflow_commercial.get_subscription_invoice_download(
-  p_owner_id uuid,p_invoice_id uuid
-) returns jsonb language sql stable security definer set search_path to ''
-as $function$
-  select jsonb_build_object(
-    'bucket',pdf_bucket,'path',pdf_storage_path,'sha256',pdf_sha256,
-    'invoice_number',invoice_number,'environment',environment
-  )
-  from studioflow_commercial.subscription_invoices
-  where owner_id=p_owner_id and id=p_invoice_id
-$function$;
-
-create or replace function studioflow_commercial.get_subscription_credit_note_download(
-  p_owner_id uuid,p_credit_note_id uuid
-) returns jsonb language sql stable security definer set search_path to ''
-as $function$
-  select jsonb_build_object(
-    'bucket',pdf_bucket,'path',pdf_storage_path,'sha256',pdf_sha256,
-    'credit_note_number',credit_note_number,'environment',environment
-  )
-  from studioflow_commercial.subscription_credit_notes
-  where owner_id=p_owner_id and id=p_credit_note_id
-$function$;
-
--- PostgREST exposes public functions only; these thin wrappers preserve the
--- private commercial schema and grant service access without browser table access.
-create or replace function public.claim_subscription_webhook_event(
-  p_provider_event_id text,p_event_type text,p_payload_sha256 text
-) returns jsonb language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.claim_subscription_webhook_event(p_provider_event_id,p_event_type,p_payload_sha256) $function$;
-
-create or replace function public.finish_subscription_webhook_event(
-  p_provider_event_id text,p_processed boolean,p_error text default null
-) returns boolean language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.finish_subscription_webhook_event(p_provider_event_id,p_processed,p_error) $function$;
-
-create or replace function public.record_subscription_payment_attempt(
-  p_order_id uuid,p_provider_payment_id text,p_status text,p_amount_paise bigint,
-  p_currency text default 'INR',p_error_code text default null,p_error_description text default null
-) returns jsonb language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.record_subscription_payment_attempt(p_order_id,p_provider_payment_id,p_status,p_amount_paise,p_currency,p_error_code,p_error_description) $function$;
-
-create or replace function public.record_subscription_refund(
-  p_provider_refund_id text,p_provider_payment_id text,p_amount_paise bigint,p_status text,p_reason text default null
-) returns jsonb language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.record_subscription_refund(p_provider_refund_id,p_provider_payment_id,p_amount_paise,p_status,p_reason) $function$;
-
-create or replace function public.reserve_subscription_invoice_number(
-  p_prefix text,p_financial_year text
-) returns text language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.reserve_subscription_invoice_number(p_prefix,p_financial_year) $function$;
-
-create or replace function public.record_subscription_invoice(
-  p_invoice_number text,p_owner_id uuid,p_workspace_term_id uuid,p_payment_event_id uuid,
-  p_invoice_type text,p_environment text,p_issuer_snapshot jsonb,p_recipient_snapshot jsonb,
-  p_service_snapshot jsonb,p_sac_code text,p_place_of_supply_state_code text,p_supply_kind text,
-  p_tax_rate_bps integer,p_taxable_paise bigint,p_cgst_paise bigint,p_sgst_paise bigint,
-  p_igst_paise bigint,p_gross_paise bigint,p_pdf_storage_path text,p_pdf_sha256 text
-) returns jsonb language sql security invoker set search_path to ''
-as $function$
-select studioflow_commercial.record_subscription_invoice(
-  p_invoice_number,p_owner_id,p_workspace_term_id,p_payment_event_id,p_invoice_type,p_environment,
-  p_issuer_snapshot,p_recipient_snapshot,p_service_snapshot,p_sac_code,p_place_of_supply_state_code,
-  p_supply_kind,p_tax_rate_bps,p_taxable_paise,p_cgst_paise,p_sgst_paise,p_igst_paise,p_gross_paise,
-  p_pdf_storage_path,p_pdf_sha256
-)
-$function$;
-
-create or replace function public.record_subscription_credit_note(
-  p_credit_note_number text,p_invoice_id uuid,p_refund_id uuid,p_reason text,
-  p_taxable_paise bigint,p_cgst_paise bigint,p_sgst_paise bigint,p_igst_paise bigint,
-  p_gross_paise bigint,p_pdf_storage_path text,p_pdf_sha256 text
-) returns jsonb language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.record_subscription_credit_note(p_credit_note_number,p_invoice_id,p_refund_id,p_reason,p_taxable_paise,p_cgst_paise,p_sgst_paise,p_igst_paise,p_gross_paise,p_pdf_storage_path,p_pdf_sha256) $function$;
-
-create or replace function public.get_subscription_payment_context(
-  p_provider_payment_id text
-) returns jsonb language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.get_subscription_payment_context(p_provider_payment_id) $function$;
-
-create or replace function public.get_subscription_invoice_for_payment(
-  p_provider_payment_id text
-) returns jsonb language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.get_subscription_invoice_for_payment(p_provider_payment_id) $function$;
-
-create or replace function public.get_subscription_invoice_download(
-  p_owner_id uuid,p_invoice_id uuid
-) returns jsonb language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.get_subscription_invoice_download(p_owner_id,p_invoice_id) $function$;
-
-create or replace function public.get_subscription_credit_note_download(
-  p_owner_id uuid,p_credit_note_id uuid
-) returns jsonb language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.get_subscription_credit_note_download(p_owner_id,p_credit_note_id) $function$;
-
--- Cancellation is scheduled for the existing term end. It never rewrites terms or auto-refunds.
-create or replace function studioflow_private.request_subscription_cancellation(
-  p_term_id uuid,p_reason text default 'owner_request'
-) returns jsonb language plpgsql security definer set search_path to ''
-as $function$
-declare actor uuid:=auth.uid(); v_term studioflow_commercial.workspace_terms%rowtype;
-        v_row studioflow_commercial.subscription_cancellation_events%rowtype;
-begin
-  if actor is null or not public.studioflow_is_salon_owner(actor) then
-    raise exception 'WORKSPACE_ACCESS_DENIED' using errcode='42501';
-  end if;
-  select t.* into v_term
-    from studioflow_commercial.workspace_terms t
-   where t.id=p_term_id and t.owner_id=actor
-     and t.starts_at<=now() and t.ends_at>now()
-   for update;
-  if not found then raise exception 'ACTIVE_SUBSCRIPTION_NOT_FOUND'; end if;
-  insert into studioflow_commercial.subscription_cancellation_events(
-    owner_id,workspace_term_id,action,reason,effective_at
-  ) values (
-    actor,p_term_id,'requested',left(coalesce(p_reason,'owner_request'),100),v_term.ends_at
-  ) on conflict(owner_id,workspace_term_id,action) do nothing;
-  select * into v_row from studioflow_commercial.subscription_cancellation_events
-   where owner_id=actor and workspace_term_id=p_term_id and action='requested';
-  insert into studioflow_commercial.subscription_lifecycle_events(
-    owner_id,workspace_term_id,event_type,event_payload
-  ) values (
-    actor,p_term_id,'cancellation_requested',
-    jsonb_build_object('effective_at',v_term.ends_at,'reason',v_row.reason)
-  ) on conflict do nothing;
-  return jsonb_build_object('success',true,'effective_at',v_row.effective_at,'requested_at',v_row.created_at);
-end
-$function$;
-
-create or replace function public.studioflow_request_subscription_cancellation(
-  p_term_id uuid,p_reason text default 'owner_request'
-) returns jsonb language sql set search_path to ''
-as $function$
-  select studioflow_private.request_subscription_cancellation(p_term_id,p_reason);
-$function$;
-
--- Record renewal/upgrade/downgrade as appended terms, never as in-place term mutation.
-create or replace function studioflow_commercial.record_subscription_term_event()
-returns trigger language plpgsql security definer set search_path to ''
-as $function$
-declare v_new studioflow_commercial.plan_versions%rowtype;
-        v_old studioflow_commercial.plan_versions%rowtype;
-        v_old_term studioflow_commercial.workspace_terms%rowtype;
-        v_type text;
-begin
-  select * into v_new from studioflow_commercial.plan_versions where id=new.plan_version_id;
-  select * into v_old_term from studioflow_commercial.active_workspace_term(new.owner_id,new.starts_at - interval '1 millisecond');
-  if v_old_term.id is null then
-    v_type:=case when v_new.billing_period='trial' then 'trial_started' else 'subscription_started' end;
-  else
-    select * into v_old from studioflow_commercial.plan_versions where id=v_old_term.plan_version_id;
-    v_type:=case
-      when v_old.plan_key=v_new.plan_key then 'renewal_scheduled'
-      when v_new.price_paise>v_old.price_paise then 'upgrade_scheduled'
-      else 'downgrade_scheduled'
-    end;
-  end if;
-  insert into studioflow_commercial.subscription_lifecycle_events(owner_id,workspace_term_id,event_type,event_payload)
-  values(new.owner_id,new.id,v_type,jsonb_build_object('plan_key',v_new.plan_key,'billing_period',v_new.billing_period,'starts_at',new.starts_at,'ends_at',new.ends_at));
-  return new;
-end
-$function$;
-
-drop trigger if exists subscription_term_lifecycle_event on studioflow_commercial.workspace_terms;
-create trigger subscription_term_lifecycle_event after insert on studioflow_commercial.workspace_terms
-for each row execute function studioflow_commercial.record_subscription_term_event();
-
--- Schedule an in-app reminder at 3/7 days before expiry and on expiry itself.
-create or replace function studioflow_commercial.schedule_subscription_term_notifications()
-returns trigger language plpgsql security definer set search_path to ''
-as $function$
-declare v_period text;
-begin
-  select billing_period into v_period from studioflow_commercial.plan_versions where id=new.plan_version_id;
-  if new.ends_at is null then return new; end if;
-  if v_period='trial' then
-    insert into studioflow_commercial.subscription_notification_queue(owner_id,workspace_term_id,notice_type,scheduled_for)
-    values
-      (new.owner_id,new.id,'trial_expiring_3_days',greatest(now(),new.ends_at-interval '3 days')),
-      (new.owner_id,new.id,'trial_expired',new.ends_at)
-    on conflict(workspace_term_id,notice_type) do nothing;
-  elsif v_period in ('days_30','annual') then
-    insert into studioflow_commercial.subscription_notification_queue(owner_id,workspace_term_id,notice_type,scheduled_for)
-    values
-      (new.owner_id,new.id,'subscription_expiring_7_days',greatest(now(),new.ends_at-interval '7 days')),
-      (new.owner_id,new.id,'subscription_expired',new.ends_at)
-    on conflict(workspace_term_id,notice_type) do nothing;
-  end if;
-  return new;
-end
-$function$;
-
-drop trigger if exists subscription_term_notifications on studioflow_commercial.workspace_terms;
-create trigger subscription_term_notifications after insert on studioflow_commercial.workspace_terms
-for each row execute function studioflow_commercial.schedule_subscription_term_notifications();
-
-create or replace function studioflow_private.dispatch_subscription_notifications()
-returns integer language plpgsql security definer set search_path to ''
-as $function$
-declare v_notice record; v_email text; v_title text; v_message text; v_count integer:=0;
-begin
-  for v_notice in
-    select q.id,q.owner_id,q.workspace_term_id,q.notice_type,p.plan_key,t.ends_at
-      from studioflow_commercial.subscription_notification_queue q
-      join studioflow_commercial.workspace_terms t on t.id=q.workspace_term_id and t.owner_id=q.owner_id
-      join studioflow_commercial.plan_versions p on p.id=t.plan_version_id
-     where q.status in ('pending','failed') and q.scheduled_for<=now()
-     order by q.scheduled_for
-     limit 100
-     for update of q skip locked
-  loop
-    select coalesce(u.email,'') into v_email from auth.users u where u.id=v_notice.owner_id;
-    v_title:=case v_notice.notice_type
-      when 'trial_expiring_3_days' then 'Your NEXORA trial ends in 3 days'
-      when 'trial_expired' then 'Your NEXORA trial has ended'
-      when 'subscription_expiring_7_days' then 'Your NEXORA subscription renews in 7 days'
-      else 'Your NEXORA subscription has expired'
-    end;
-    v_message:=case v_notice.notice_type
-      when 'trial_expiring_3_days' then 'Your '||upper(v_notice.plan_key)||' trial ends on '||to_char(v_notice.ends_at at time zone 'Asia/Kolkata','DD Mon YYYY')||'. Choose a paid plan to keep paid features.'
-      when 'trial_expired' then 'Your trial has ended. Your account now uses its server-resolved post-trial entitlements. No automatic payment was taken.'
-      when 'subscription_expiring_7_days' then 'Your '||upper(v_notice.plan_key)||' subscription reaches its term end on '||to_char(v_notice.ends_at at time zone 'Asia/Kolkata','DD Mon YYYY')||'. Renew or change your plan before expiry.'
-      else 'Your subscription term has expired. Your access now follows the current server-resolved freemium entitlements.'
-    end;
-    insert into public.in_app_notifications(owner_id,user_email,title,message,is_read,created_at)
-    values(v_notice.owner_id,v_email,v_title,v_message,false,now());
-    update studioflow_commercial.subscription_notification_queue
-       set status='sent',attempts=attempts+1,delivered_at=now(),last_error=null
-     where id=v_notice.id;
-    v_count:=v_count+1;
-  end loop;
-  return v_count;
-end
-$function$;
-
--- Owner billing RPC includes cancellation state, upcoming notifications, invoices, refunds and credit notes.
-CREATE OR REPLACE FUNCTION studioflow_private.owner_billing()
- RETURNS jsonb
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-declare
-
-    actor uuid := auth.uid();
-
-    current_term jsonb;
-    subscription_history jsonb;
-    payment_history jsonb;
-    billing_details jsonb;
-    effective jsonb;
-
-    active_staff integer;
-    subscription_status text;
-
-begin
-
-    -- Only authenticated workspace owners.
-
-    if actor is null
-        or not public.studioflow_is_salon_owner(actor)
-    then
-
-        raise exception 'WORKSPACE_ACCESS_DENIED'
-            using errcode = '42501';
-
-    end if;
-
-
-    -- Read current subscription.
-
-    select jsonb_build_object(
-
-        'id', t.id,
-
-        'plan_key', p.plan_key,
-
-        'version', p.version,
-
-        'billing_period', p.billing_period,
-
-        'price_paise', p.price_paise,
-
-        'currency', p.currency,
-
-        'starts_at', t.starts_at,
-
-        'ends_at', t.ends_at,
-
-        'remaining_days',
-
-        case
-            when t.ends_at is null
-            then null
-
-            else greatest(
-                0,
-                ceil(
-                    extract(
-                        epoch from (t.ends_at - now())
-                    ) / 86400
-                )
-            )
-        end
-
-    )
-
-    into current_term
-
-    from studioflow_commercial.active_workspace_term(
-        actor,
-        now()
-    ) t
-
-    join studioflow_commercial.plan_versions p
-        on p.id = t.plan_version_id;
-
-
-    -- Resolve subscription status.
-
-    if current_term is not null then
-
-        subscription_status :=
-
-            case
-
-                when current_term->>'billing_period'
-                    = 'trial'
-                then 'trial'
-
-                else 'active'
-
-            end;
-
-    elsif exists (
-
-        select 1
-
-        from studioflow_commercial.workspace_terms
-
-        where owner_id = actor
-          and starts_at <= now()
-
-    ) then
-
-        subscription_status := 'expired';
-
-    else
-
-        subscription_status := 'legacy';
-
-    end if;
-
-
-    -- Effective plan permissions.
-
-    effective :=
-        studioflow_commercial.effective_entitlements(
-            actor
-        );
-
-
-    -- Read subscription history.
-
-    select coalesce(
-
-        jsonb_agg(
-            to_jsonb(h)
-            order by h.starts_at desc
-        ),
-
-        '[]'::jsonb
-
-    )
-
-    into subscription_history
-
-    from (
-
-        select
-
-            t.id,
-            p.plan_key,
-            p.version,
-            p.billing_period,
-            p.price_paise,
-            p.currency,
-            t.starts_at,
-            t.ends_at
-
-        from studioflow_commercial.workspace_terms t
-
-        join studioflow_commercial.plan_versions p
-            on p.id = t.plan_version_id
-
-        where t.owner_id = actor
-
-        order by t.starts_at desc
-
-        limit 100
-
-    ) h;
-
-
-    -- Verified subscription payment history.
-
-    select coalesce(
-
-        jsonb_agg(
-            to_jsonb(h)
-            order by h.verified_at desc, h.id desc
-        ),
-
-        '[]'::jsonb
-
-    )
-
-    into payment_history
-
-    from (
-
-        select
-
-            e.id,
-
-            e.provider,
-
-            e.provider_reference,
-
-            e.entry_kind,
-
-            e.amount_paise,
-
-            e.currency,
-
-            e.verified_at,
-
-            e.workspace_term_id,
-
-            p.plan_key,
-
-            p.billing_period
-
-        from
-            studioflow_commercial.subscription_payment_events e
-
-        join studioflow_commercial.workspace_terms t
-
-            on t.id = e.workspace_term_id
-
-            and t.owner_id = e.owner_id
-
-        join studioflow_commercial.plan_versions p
-
-            on p.id = t.plan_version_id
-
-        where e.owner_id = actor
-
-        order by e.verified_at desc, e.id desc
-
-        limit 100
-
-    ) h;
-
-
-    -- Current active employee usage.
-
-    select count(*)
-
-    into active_staff
-
-    from public.studioflow_staff_members
-
-    where owner_id = actor
-
-      and user_id <> actor
-
-      and is_active = true;
-
-
-    -- Owner billing profile.
-
-    select to_jsonb(b) - 'owner_id'
-
-    into billing_details
-
-    from studioflow_commercial.billing_profiles b
-
-    where b.owner_id = actor;
-
-
-    -- Return real database records.
-
-    return jsonb_build_object(
-
-        'status',
-        subscription_status,
-
-        'current_term',
-        current_term,
-
-        'entitlements',
-        effective,
-
-        'trial_eligible',
-        studioflow_commercial.trial_eligible(actor),
-
-        'history',
-        subscription_history,
-
-        'payments',
-        payment_history,
-
-        'billing_profile',
-        billing_details,
-
-        'usage',
-
-        jsonb_build_object(
-
-            'active_staff',
-            active_staff,
-
-            'staff_limit',
-
-            effective
-                -> 'limits'
-                -> 'active_staff'
-                -> 'maximum'
-
-        ),
-
-        'commission_bps',
-
-        case
-            when effective->>'commission_bps' = '0'
-            then 0
-            else null
-        end
-
-,
-        'cancellation',
-        (
-          select jsonb_build_object(
-            'requested_at', c.created_at,
-            'effective_at', c.effective_at,
-            'reason', c.reason
-          )
-          from studioflow_commercial.subscription_cancellation_events c
-          where c.owner_id = actor
-            and c.workspace_term_id = (current_term->>'id')::uuid
-            and c.action = 'requested'
-          order by c.created_at desc
-          limit 1
-        ),
-        'upcoming_notifications',
-        coalesce((
-          select jsonb_agg(to_jsonb(q) order by q.scheduled_for)
-          from (
-            select n.id,n.notice_type,n.scheduled_for,n.status
-            from studioflow_commercial.subscription_notification_queue n
-            where n.owner_id = actor
-              and n.status in ('pending','failed')
-            order by n.scheduled_for
-            limit 10
-          ) q
-        ), '[]'::jsonb),
-        'invoices',
-        coalesce((
-          select jsonb_agg(jsonb_build_object(
-            'id', i.id,
-            'invoice_number', i.invoice_number,
-            'invoice_type', i.invoice_type,
-            'environment', i.environment,
-            'gross_paise', i.gross_paise,
-            'currency', i.currency,
-            'issued_at', i.issued_at,
-            'pdf_available', i.pdf_storage_path is not null
-          ) order by i.issued_at desc)
-          from (
-            select id,invoice_number,invoice_type,environment,gross_paise,currency,issued_at,pdf_storage_path
-            from studioflow_commercial.subscription_invoices
-            where owner_id = actor
-            order by issued_at desc
-            limit 100
-          ) i
-        ), '[]'::jsonb),
-        'credit_notes',
-        coalesce((
-          select jsonb_agg(jsonb_build_object(
-            'id', c.id,
-            'credit_note_number', c.credit_note_number,
-            'invoice_id', c.invoice_id,
-            'gross_paise', c.gross_paise,
-            'issued_at', c.issued_at
-          ) order by c.issued_at desc)
-          from (
-            select id,credit_note_number,invoice_id,gross_paise,issued_at
-            from studioflow_commercial.subscription_credit_notes
-            where owner_id = actor
-            order by issued_at desc
-            limit 100
-          ) c
-        ), '[]'::jsonb),
-        'refunds',
-        coalesce((
-          select jsonb_agg(jsonb_build_object(
-            'id', r.id,
-            'provider_refund_id', r.provider_refund_id,
-            'status', r.status,
-            'amount_paise', r.amount_paise,
-            'created_at', r.created_at
-          ) order by r.created_at desc)
-          from (
-            select id,provider_refund_id,status,amount_paise,created_at
-            from studioflow_commercial.subscription_refunds
-            where owner_id = actor
-            order by created_at desc
-            limit 100
-          ) r
-        ), '[]'::jsonb)    );
-
 end;
-$function$
-;
-
--- Functions execute only through the intended service-role or authenticated-owner path.
-revoke all on function studioflow_commercial.claim_subscription_webhook_event(text,text,text) from public,anon,authenticated,service_role;
-revoke all on function studioflow_commercial.finish_subscription_webhook_event(text,boolean,text) from public,anon,authenticated,service_role;
-revoke all on function studioflow_commercial.record_subscription_payment_attempt(uuid,text,text,bigint,text,text,text) from public,anon,authenticated,service_role;
-revoke all on function studioflow_commercial.record_subscription_refund(text,text,bigint,text,text) from public,anon,authenticated,service_role;
-revoke all on function studioflow_commercial.reserve_subscription_invoice_number(text,text) from public,anon,authenticated,service_role;
-revoke all on function studioflow_commercial.record_subscription_invoice(text,uuid,uuid,uuid,text,text,jsonb,jsonb,jsonb,text,text,text,integer,bigint,bigint,bigint,bigint,bigint,text,text) from public,anon,authenticated,service_role;
-revoke all on function studioflow_commercial.record_subscription_credit_note(text,uuid,uuid,text,bigint,bigint,bigint,bigint,bigint,text,text) from public,anon,authenticated,service_role;
-revoke all on function studioflow_private.request_subscription_cancellation(uuid,text) from public,anon,authenticated,service_role;
-revoke all on function public.studioflow_request_subscription_cancellation(uuid,text) from public,anon,authenticated,service_role;
-revoke all on function studioflow_private.dispatch_subscription_notifications() from public,anon,authenticated,service_role;
-revoke all on function studioflow_commercial.record_subscription_term_event() from public,anon,authenticated,service_role;
-revoke all on function studioflow_commercial.schedule_subscription_term_notifications() from public,anon,authenticated,service_role;
-
-grant execute on function studioflow_commercial.claim_subscription_webhook_event(text,text,text) to service_role;
-grant execute on function studioflow_commercial.finish_subscription_webhook_event(text,boolean,text) to service_role;
-grant execute on function studioflow_commercial.record_subscription_payment_attempt(uuid,text,text,bigint,text,text,text) to service_role;
-grant execute on function studioflow_commercial.record_subscription_refund(text,text,bigint,text,text) to service_role;
-grant execute on function studioflow_commercial.reserve_subscription_invoice_number(text,text) to service_role;
-grant execute on function studioflow_commercial.record_subscription_invoice(text,uuid,uuid,uuid,text,text,jsonb,jsonb,jsonb,text,text,text,integer,bigint,bigint,bigint,bigint,bigint,text,text) to service_role;
-grant execute on function studioflow_commercial.record_subscription_credit_note(text,uuid,uuid,text,bigint,bigint,bigint,bigint,bigint,text,text) to service_role;
-grant execute on function studioflow_private.request_subscription_cancellation(uuid,text) to authenticated,service_role;
-grant execute on function public.studioflow_request_subscription_cancellation(uuid,text) to authenticated,service_role;
-grant execute on function studioflow_private.dispatch_subscription_notifications() to service_role,postgres;
-grant execute on function studioflow_commercial.record_subscription_term_event() to service_role;
-grant execute on function studioflow_commercial.schedule_subscription_term_notifications() to service_role;
-
--- The notification dispatcher is database-local and contains no API secret.
-do $$
-begin
-  begin
-    perform cron.unschedule('studioflow-subscription-notifications');
-  exception when others then
-    null;
-  end;
-  perform cron.schedule('studioflow-subscription-notifications','*/15 * * * *',
-    'select studioflow_private.dispatch_subscription_notifications()');
-end
 $$;
 
 commit;
