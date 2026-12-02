@@ -665,7 +665,7 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
       'resend-webhook','studioflow-auth-email-hook','studioflow-email-retry',
       'nexora-mobile-qr','studioflow-service-ai-images','studioflow-campaign-whatsapp','studioflow-customer-retention',
       'studioflow-welcome-whatsapp','studioflow-tawk-connect',
-      'studioflow-map-locations','iron-ink-public','snapshot-accounts',
+      'studioflow-map-locations','iron-ink-public','snapshot-accounts','studioflow-subscriptions',
       `--remote=${EXPECTED_REF}`,'--use-api','--yes',
     ]);
   } finally {
