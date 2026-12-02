@@ -37,7 +37,7 @@ for (const fn of [
   'get_subscription_invoice_download',
   'get_subscription_credit_note_download',
 ]) {
-  assert.match(lifecycle, new RegExp('function [a-z0-9_.]*' + fn + '\\s*\\('i), `${fn} must be present in lifecycle migration`);
+  assert.match(lifecycle, new RegExp('function [a-z0-9_.]*' + fn + '\\s*\\(', 'i'), `${fn} must be present in lifecycle migration`);
 }
 
 assert.match(lifecycle, /unique\\(provider,provider_event_id\\)/, 'webhook delivery must be deduplicated');
