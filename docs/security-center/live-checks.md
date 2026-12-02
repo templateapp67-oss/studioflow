@@ -57,3 +57,10 @@ Report whether any host mounts expose a Docker socket, private keys, host namesp
 2. **Supabase:** Confirm the project and environment in the dashboard banner. In SQL Editor, run only `supabase-read-only.sql`. If a catalog or extension is missing, record it as unavailable instead of creating it. Paste migration versions, table policy/RLS flags, grants and booleans from the results. Use the counts-only scheduler query above if cron exists.
 3. **Docker:** Use the authorized host console or your local SSH client. Inspect only existing containers. For the offline normalizer use the static checker and provenance procedure in `../RISK/host-and-provenance.md`. If there is no deployed candidate, mark it **NOT DEPLOYED**. Do not pull, run or change containers merely to produce evidence for this step.
 4. Put results in `redacted-results.md`, review locally, and paste the redacted form back. Include UTC timestamp and distinguish production, staging and local. Send only provenance status and the public digest. With that evidence, I can compare deployed settings against the staging acceptance criteria without needing account credentials.
+
+## Security Center distributed rate limit (staging sign-off)
+
+Use the environment, RPC, proxy-trust, failure and cross-instance verification
+checklist in `../audits/security-center-key-classification-2026-12-02.md`.
+Record only redacted evidence; do not run load or outage tests in production.
+Until checked in an authorized staging environment, mark this item NOT VERIFIED.

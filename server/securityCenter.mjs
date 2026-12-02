@@ -52,8 +52,18 @@ export function resolveSecurityCenterConfiguration(environment = process.env) {
     || readSetting(environment, 'VITE_SUPABASE_ANON_KEY')
     || DEFAULT_SECURITY_PUBLISHABLE_KEY;
 
-  // A privileged key must never verify end-user tokens.
-  const privilegedKey = /^sb_secret_|service_role/.test(supabaseKey);
+  // Legacy Supabase API keys are JWTs: the role is encoded, not visible in
+  // the key string. Decode only for configuration classification (never as
+  // authentication); require the legacy key's role to be explicitly anon.
+  let privilegedKey = /^sb_secret_|service_role/i.test(supabaseKey);
+  if (supabaseKey.split('.').length === 3) {
+    try {
+      const payload = JSON.parse(Buffer.from(supabaseKey.split('.')[1], 'base64url').toString('utf8'));
+      privilegedKey ||= !payload || payload.role !== 'anon';
+    } catch {
+      privilegedKey = true;
+    }
+  }
   const configured = Boolean(supabaseUrl && supabaseKey && !privilegedKey)
     && /^https:\/\/[a-z0-9.-]+$/i.test(supabaseUrl);
   const explicitlyOff = ['false', 'off', '0', 'no', 'disabled'].includes(flag);

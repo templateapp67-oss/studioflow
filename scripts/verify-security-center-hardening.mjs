@@ -320,7 +320,7 @@ await check('the handler never reads a privileged Supabase key', () => {
   const source = read('server/securityCenter.mjs');
   assert.ok(!/SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY/.test(source),
     'the proxy must verify with the publishable key only');
-  assert.match(source, /const privilegedKey = \/\^sb_secret_\|service_role\//,
+  assert.match(source, /(?:let|const) privilegedKey = \/\^sb_secret_\|service_role\//,
     'a privileged key is rejected when configured');
   assert.match(source, /!privilegedKey/, 'configuration drops to not-configured instead of using it');
 });
