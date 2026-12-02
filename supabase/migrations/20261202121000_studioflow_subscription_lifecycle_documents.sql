@@ -476,7 +476,177 @@ create or replace function studioflow_commercial.get_subscription_payment_contex
 as $function$
 declare v_result jsonb;
 begin
-  if p_provider_payment_id is null or p_provider_payment_id !~ '^pay_[A-Za-z0-9]+create or replace function studioflow_private.request_subscription_cancellation(
+  if p_provider_payment_id is null or p_provider_payment_id !~ '^pay_[A-Za-z0-9]+$' then
+    raise exception 'INVALID_PAYMENT_REFERENCE';
+  end if;
+  select jsonb_build_object(
+    'payment_event_id',e.id,
+    'owner_id',e.owner_id,
+    'workspace_term_id',e.workspace_term_id,
+    'provider_reference',e.provider_reference,
+    'amount_paise',e.amount_paise,
+    'currency',e.currency,
+    'verified_at',e.verified_at,
+    'plan_key',p.plan_key,
+    'billing_period',p.billing_period,
+    'billing_profile',to_jsonb(b)-'owner_id'
+  ) into v_result
+  from studioflow_commercial.subscription_payment_events e
+  join studioflow_commercial.workspace_terms t on t.id=e.workspace_term_id and t.owner_id=e.owner_id
+  join studioflow_commercial.plan_versions p on p.id=t.plan_version_id
+  left join studioflow_commercial.billing_profiles b on b.owner_id=e.owner_id
+  where e.provider='razorpay' and e.provider_reference=p_provider_payment_id and e.entry_kind='capture'
+  limit 1;
+  return v_result;
+end;
+$function$;
+
+create or replace function studioflow_commercial.get_subscription_invoice_for_payment(
+  p_provider_payment_id text
+) returns jsonb language plpgsql stable security definer set search_path to ''
+as $function$
+declare v_result jsonb;
+begin
+  if p_provider_payment_id is null or p_provider_payment_id !~ '^pay_[A-Za-z0-9]+$' then
+    raise exception 'INVALID_PAYMENT_REFERENCE';
+  end if;
+  select jsonb_build_object(
+    'id',i.id,'invoice_number',i.invoice_number,'owner_id',i.owner_id,
+    'workspace_term_id',i.workspace_term_id,'payment_event_id',i.payment_event_id,
+    'environment',i.environment,'issuer_snapshot',i.issuer_snapshot,
+    'recipient_snapshot',i.recipient_snapshot,'service_snapshot',i.service_snapshot,
+    'sac_code',i.sac_code,'place_of_supply_state_code',i.place_of_supply_state_code,
+    'supply_kind',i.supply_kind,'tax_rate_bps',i.tax_rate_bps,
+    'taxable_paise',i.taxable_paise,'cgst_paise',i.cgst_paise,
+    'sgst_paise',i.sgst_paise,'igst_paise',i.igst_paise,
+    'gross_paise',i.gross_paise,'currency',i.currency
+  ) into v_result
+  from studioflow_commercial.subscription_invoices i
+  join studioflow_commercial.subscription_payment_events e on e.id=i.payment_event_id
+  where e.provider='razorpay' and e.provider_reference=p_provider_payment_id and e.entry_kind='capture'
+  limit 1;
+  return v_result;
+end;
+$function$;
+
+create or replace function studioflow_commercial.get_subscription_invoice_download(
+  p_owner_id uuid,p_invoice_id uuid
+) returns jsonb language sql stable security definer set search_path to ''
+as $function$
+  select jsonb_build_object(
+    'bucket',pdf_bucket,'path',pdf_storage_path,'sha256',pdf_sha256,
+    'invoice_number',invoice_number,'environment',environment
+  )
+  from studioflow_commercial.subscription_invoices
+  where owner_id=p_owner_id and id=p_invoice_id
+$function$;
+
+create or replace function studioflow_commercial.get_subscription_credit_note_download(
+  p_owner_id uuid,p_credit_note_id uuid
+) returns jsonb language sql stable security definer set search_path to ''
+as $function$
+  select jsonb_build_object(
+    'bucket',pdf_bucket,'path',pdf_storage_path,'sha256',pdf_sha256,
+    'credit_note_number',credit_note_number,'environment',environment
+  )
+  from studioflow_commercial.subscription_credit_notes
+  where owner_id=p_owner_id and id=p_credit_note_id
+$function$;
+
+-- PostgREST exposes public-schema RPCs only. These wrappers are service-role only.
+create or replace function public.claim_subscription_webhook_event(
+  p_provider_event_id text,p_event_type text,p_payload_sha256 text
+) returns jsonb language sql security invoker set search_path to ''
+as $function$
+  select studioflow_commercial.claim_subscription_webhook_event(p_provider_event_id,p_event_type,p_payload_sha256)
+$function$;
+
+create or replace function public.finish_subscription_webhook_event(
+  p_provider_event_id text,p_processed boolean,p_error text default null
+) returns boolean language sql security invoker set search_path to ''
+as $function$
+  select studioflow_commercial.finish_subscription_webhook_event(p_provider_event_id,p_processed,p_error)
+$function$;
+
+create or replace function public.record_subscription_payment_attempt(
+  p_order_id uuid,p_provider_payment_id text,p_status text,p_amount_paise bigint,
+  p_currency text default 'INR',p_error_code text default null,p_error_description text default null
+) returns jsonb language sql security invoker set search_path to ''
+as $function$
+  select studioflow_commercial.record_subscription_payment_attempt(
+    p_order_id,p_provider_payment_id,p_status,p_amount_paise,p_currency,p_error_code,p_error_description
+  )
+$function$;
+
+create or replace function public.record_subscription_refund(
+  p_provider_refund_id text,p_provider_payment_id text,p_amount_paise bigint,p_status text,p_reason text default null
+) returns jsonb language sql security invoker set search_path to ''
+as $function$
+  select studioflow_commercial.record_subscription_refund(
+    p_provider_refund_id,p_provider_payment_id,p_amount_paise,p_status,p_reason
+  )
+$function$;
+
+create or replace function public.reserve_subscription_invoice_number(
+  p_prefix text,p_financial_year text
+) returns text language sql security invoker set search_path to ''
+as $function$
+  select studioflow_commercial.reserve_subscription_invoice_number(p_prefix,p_financial_year)
+$function$;
+
+create or replace function public.record_subscription_invoice(
+  p_invoice_number text,p_owner_id uuid,p_workspace_term_id uuid,p_payment_event_id uuid,
+  p_invoice_type text,p_environment text,p_issuer_snapshot jsonb,p_recipient_snapshot jsonb,
+  p_service_snapshot jsonb,p_sac_code text,p_place_of_supply_state_code text,p_supply_kind text,
+  p_tax_rate_bps integer,p_taxable_paise bigint,p_cgst_paise bigint,p_sgst_paise bigint,
+  p_igst_paise bigint,p_gross_paise bigint,p_pdf_storage_path text,p_pdf_sha256 text
+) returns jsonb language sql security invoker set search_path to ''
+as $function$
+  select studioflow_commercial.record_subscription_invoice(
+    p_invoice_number,p_owner_id,p_workspace_term_id,p_payment_event_id,p_invoice_type,p_environment,
+    p_issuer_snapshot,p_recipient_snapshot,p_service_snapshot,p_sac_code,p_place_of_supply_state_code,
+    p_supply_kind,p_tax_rate_bps,p_taxable_paise,p_cgst_paise,p_sgst_paise,p_igst_paise,p_gross_paise,
+    p_pdf_storage_path,p_pdf_sha256
+  )
+$function$;
+
+create or replace function public.record_subscription_credit_note(
+  p_credit_note_number text,p_invoice_id uuid,p_refund_id uuid,p_reason text,
+  p_taxable_paise bigint,p_cgst_paise bigint,p_sgst_paise bigint,p_igst_paise bigint,
+  p_gross_paise bigint,p_pdf_storage_path text,p_pdf_sha256 text
+) returns jsonb language sql security invoker set search_path to ''
+as $function$
+  select studioflow_commercial.record_subscription_credit_note(
+    p_credit_note_number,p_invoice_id,p_refund_id,p_reason,p_taxable_paise,p_cgst_paise,p_sgst_paise,
+    p_igst_paise,p_gross_paise,p_pdf_storage_path,p_pdf_sha256
+  )
+$function$;
+
+create or replace function public.get_subscription_payment_context(p_provider_payment_id text)
+returns jsonb language sql security invoker set search_path to ''
+as $function$
+  select studioflow_commercial.get_subscription_payment_context(p_provider_payment_id)
+$function$;
+
+create or replace function public.get_subscription_invoice_for_payment(p_provider_payment_id text)
+returns jsonb language sql security invoker set search_path to ''
+as $function$
+  select studioflow_commercial.get_subscription_invoice_for_payment(p_provider_payment_id)
+$function$;
+
+create or replace function public.get_subscription_invoice_download(p_owner_id uuid,p_invoice_id uuid)
+returns jsonb language sql security invoker set search_path to ''
+as $function$
+  select studioflow_commercial.get_subscription_invoice_download(p_owner_id,p_invoice_id)
+$function$;
+
+create or replace function public.get_subscription_credit_note_download(p_owner_id uuid,p_credit_note_id uuid)
+returns jsonb language sql security invoker set search_path to ''
+as $function$
+  select studioflow_commercial.get_subscription_credit_note_download(p_owner_id,p_credit_note_id)
+$function$;
+
+create or replace function studioflow_private.request_subscription_cancellation(
   p_term_id uuid,p_reason text default 'owner_request'
 ) returns jsonb language plpgsql security definer set search_path to ''
 as $function$
