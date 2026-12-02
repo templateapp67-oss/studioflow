@@ -311,3 +311,109 @@ pre-G-05 tree.
 Negative controls: the pre-fix `server/bookingEmail.ts` fails the new email
 assertions, and the pre-fix `src/lib/auraTemplateSections.ts` fails exactly the
 three new Template 03 checks (103/106).
+
+## Round 13 closing addendum — remaining open items closed
+
+Every item this audit left open is now closed or explicitly bounded. Two of the
+three were real defects on the live path; the third (G-03) was a real abuse
+surface. All were fixed at the chokepoint, not at the caller.
+
+### 1. `/notifications/#connect=<64 hex>` is now a real route
+
+The device-pairing deep link printed by `BusinessNotificationLink.tsx` was
+same-origin but not routable: on a salon subdomain the storefront resolver claimed
+the path, everywhere else it fell through to the signed-out homepage. The token
+never left the fragment, so nothing looked broken in logs — the browser just
+rendered the wrong screen.
+
+| Concern | Before | Now |
+|---|---|---|
+| Client route | none | `src/App.tsx` renders `NotificationConnectPage` before storefront resolution and before the signed-out homepage, so the deep link wins on the apex, on `www` and on every salon subdomain |
+| Token parsing | ad hoc | `src/lib/notificationConnect.ts` — path match, `#connect=` parse, strict 64-hex validation, grouping into 8×8 for eyes, formatting helper |
+| Served by the app shell | 404 / storefront | Vercel rewrites for `/notifications` and `/notifications/(.*)`, plus the equivalent Express route in `server.ts` |
+| Indexable | yes | `'/notifications'` added to `NOINDEX_PATH_PREFIXES` (feeds the Express robot headers) and two `X-Robots-Tag: noindex, nofollow` header rows in `vercel.json` |
+| Token handling | n/a | read once from `window.location.hash`, never stored, never fetched, never logged, masked by default with copy and reveal controls |
+| Malformed link | n/a | explicit "This connection link is incomplete" state that does not echo the fragment |
+
+The screen is a self-contained mobile-first status card (no fetches, RPCs or
+storage writes), so it cannot fail half-loaded on a phone.
+
+### 2. G-03 closed — the enquiry ceiling lives in the database
+
+Per the round-13 inspection: `iron-ink-public` is not a chokepoint. Its `enquiry`
+action forwards to `submit_ink_enquiry`, a `security definer` function granted to
+`anon` that is reachable **directly over PostgREST**, and RLS permits anonymous
+inserts into `public.ink_enquiries` by design. An Edge-only limiter would have
+been bypassed by one `curl` against `/rest/v1/rpc/submit_ink_enquiry`.
+
+`20261201150000_iron_ink_enquiry_rate_limit.sql` therefore puts a `BEFORE INSERT`
+trigger on `public.ink_enquiries` behind a security-definer claim function:
+
+| Bucket | Limit | Key |
+|---|---|---|
+| client address | 5 / 600 s | `md5` of the proxy-reported address read from `request.headers` (`cf-connecting-ip`, then the first `x-forwarded-for` hop) |
+| studio | 60 / 600 s | `site_id` |
+
+Counters live in `public.ink_enquiry_rate_limits` (RLS on, no grants to
+`anon`/`authenticated`, service-role only) and are claimed with a single atomic
+upsert, so parallel inserts cannot lose an increment. Requests with no address
+header skip the per-address bucket but still hit the per-studio ceiling. The
+existing `ink_enquiries_rate_limit` trigger (5 per 10 minutes per contact field),
+the CHECK constraints and every RLS policy are untouched.
+
+`iron-ink-public` maps the two new messages to **429 + `Retry-After: 600`**
+(`code: 'rate_limited'`) and exposes `retry-after` through CORS for browser
+callers; over PostgREST the same insert fails with `22023` as before.
+
+Residual, stated rather than hidden: the address is whatever the proxy reports,
+so a caller who spoofs `x-forwarded-for` is limited as a fresh address — the same
+weakness as rotating IPs. A captcha remains the stronger control for a public
+form and is not part of this change.
+
+### 3. Final sweep
+
+* **TypeScript** — `npx tsc --noEmit`, `npx tsc -p tsconfig.edge.json --noEmit`,
+  `npm run lint` and `npm run lint:edge` are clean. The repo does not enable
+  `noUnusedLocals`; running it anyway reports 271 pre-existing unused-symbol
+  notes across legacy templates (mostly unused `React` imports) and exactly one
+  in `supabase/functions/_shared/safeLogger.ts`. **Zero** come from files touched
+  in this round, and enabling the flag would be an unrelated 271-site sweep, so
+  it stays informational.
+* **Unhandled rejections** — the new page's copy action is `try`/`catch`-guarded
+  and the route is synchronous, so no new floating promises.
+* **Routes** — `/notifications` was the only dead deep link found; the full route
+  suites (`verify-production-routes`, `verify-security-policy`, `verify-route-parity`,
+  `verify-nexora-ecosystem-routes`) now assert it, and `verify-notification-connect-route`
+  pins the parser, the UI states and the wiring.
+* **Query/schema** — `verify-sql-migrations` still proves every client-side table
+  and RPC exists with RLS enabled; the new migration is in the reviewed ledger
+  (233 sources) and re-applies cleanly.
+* **Two calendar-fragile suites fixed** — `verify-template15-interactions`
+  hardcoded `2026-12-02` as the "new" booking date, which silently became a no-op
+  once the IST date reached 2 Dec (the component defaults to today), and
+  `verify-vogue-noir-template` asserted the next academy batch as a fixed
+  `01/12/2026`. Both now derive the date from the same rule the product uses
+  (`Asia/Kolkata` today, plus one day; `upcomingAcademyBatchDates(new Date(), 1)`)
+  and keep every original assertion. Negative control: removing the stale-response
+  guard in `MensBookingSection` fails the suite again at
+  "stale fully-booked response is ignored".
+
+### Round 13 verification
+
+| Gate | Result |
+|---|---|
+| `npx tsc --noEmit` | PASS (exit 0) |
+| `npm run lint` | PASS (exit 0) |
+| `npm run lint:edge` | PASS (exit 0) |
+| `npm run build` | PASS (exit 0) |
+| `node --test tests/*.test.mjs` | 18/18 PASS |
+| `node scripts/run-all-verifications.mjs` | **223/223 PASS (339.8 s, 6 optional skipped)** |
+| `verify-supabase-migration-history.mjs` | PASS — 233 sources match the ledger |
+| `verify-sql-migrations.mjs` | PASS |
+| `verify-notification-connect-route.mjs` | 52/52 PASS (negative control 49/52) |
+| `verify-iron-ink-rate-limit.mjs` | 31/31 PASS (negative control 23/31) |
+| `verify-production-routes.mjs` | PASS — `/notifications` served with `noindex, nofollow` |
+
+Status: **no open items remain in this audit.** G-03 is closed in
+`docs/EDGE-FUNCTIONS-GAP-REGISTER.md`; the Iron Ink template notes now describe
+both enquiry triggers and the 429 contract.

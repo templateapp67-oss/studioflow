@@ -739,6 +739,12 @@ Return strictly valid JSON in this format:
     app.get(/^\/staff(?:\/(?:accept|login))?\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
+    // `/notifications` is the device-pairing screen for the
+    // `/notifications/#connect=<64 hex>` deep link. It is an app-shell route, so
+    // it must never fall through to the SSR storefront lookup below.
+    app.get(/^\/notifications\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "index.html"));
+    });
     // The SalonOS landing page ships as its own prerendered document.
     app.get(/^\/salon-os\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "salon-os", "index.html"));

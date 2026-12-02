@@ -30,6 +30,8 @@ import { applyCustomizerConfig, isArchFlutterTemplate, type ArchFlutterCustomize
 import { isVedaTemplate } from './lib/vedaSanjeevaniCustomizer';
 import { developmentTemplateForSiteSlug, requestedTemplate, templateDraft } from './lib/templateEntry';
 import { BusinessNotificationLink } from './components/BusinessNotificationLink';
+import { NotificationConnectPage } from './components/NotificationConnectPage';
+import { isNotificationConnectPath } from './lib/notificationConnect';
 import { SalonBookingsDialog } from './components/SalonBookingsDialog';
 import { TawkPublicWidget } from './components/TawkPublicWidget';
 import { loadScreen } from './lib/loadScreen';
@@ -456,6 +458,11 @@ function Application() {
  if(customerApp&&!authReady)return <Loading text="Opening Nexora…" />;
  if(inviteEntry&&!recovery)return <CustomerInvitePage session={session}/>;
  if(customerApp)return <CustomerApp session={session}/>;
+ // The device-pairing deep link (/notifications/#connect=<64 hex>) is an app
+ // route, not a salon page: it must win over storefront resolution on salon
+ // subdomains and over the public homepage for signed-out visitors, otherwise
+ // the owner's "Connect notifications" click lands on the wrong screen.
+ if(isNotificationConnectPath(location.pathname))return <NotificationConnectPage session={session}/>;
  if(slug)return <AppErrorBoundary resetKey={slug}><PublishedWebsite key={slug} slug={slug} session={session} /></AppErrorBoundary>;
  if(entryTemplate&&!createTemplate&&!isLoginRoute&&!slug&&!customer&&!recovery)return <TemplateEntry templateId={entryTemplate.id} />;
  if(publicHomeRoute)return <PublicHomepage authenticated={Boolean(session)} />;

@@ -74,6 +74,14 @@
       "destination": "/index.html"
     },
     {
+      "source": "/notifications",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/notifications/(.*)",
+      "destination": "/index.html"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
     },
@@ -328,6 +336,24 @@
     },
     {
       "source": "/staff/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/notifications",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/notifications/(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",

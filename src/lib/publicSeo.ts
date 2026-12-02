@@ -34,7 +34,9 @@ export type PublicSeoPage = typeof NEXORA_HOME_SEO | typeof NEXORA_LOGIN_SEO;
 export const NOINDEX_ROBOTS = 'noindex, nofollow';
 
 /** Path prefixes that must never be indexed on either server or client. */
-export const NOINDEX_PATH_PREFIXES = ['/api', '/admin', '/owner', '/staff'] as const;
+// `/notifications` carries a one-time device-pairing secret in the fragment and
+// must never be indexed, crawled or cached as a page.
+export const NOINDEX_PATH_PREFIXES = ['/api', '/admin', '/owner', '/staff', '/notifications'] as const;
 
 /** Query parameters that switch a URL into a non-indexable app or session flow. */
 export const NOINDEX_QUERY_KEYS = [
