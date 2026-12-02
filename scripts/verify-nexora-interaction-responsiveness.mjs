@@ -181,10 +181,19 @@ page.on('requestfinished', request => pendingVersionReads.delete(request));
 page.on('requestfailed', request => pendingVersionReads.delete(request));
 async function drainVersionReads() {
   const deadline = Date.now() + 12000;
-  while (pendingVersionReads.size && Date.now() < deadline) {
+  // A newly focused document can schedule its release check just after the
+  // previous request finishes. Require a continuous quiet window, not a
+  // single empty-set observation, before removing an iframe or navigating.
+  let idleSince = null;
+  while (Date.now() < deadline) {
+    if (pendingVersionReads.size) idleSince = null;
+    else {
+      idleSince ??= Date.now();
+      if (Date.now() - idleSince >= 500) return;
+    }
     await new Promise(resolve => setTimeout(resolve, 50));
   }
-  assert.equal(pendingVersionReads.size, 0, 'release version requests finish before document teardown');
+  assert.fail('release version requests did not settle before document teardown');
 }
 
 const writeRequests = [];
@@ -579,6 +588,7 @@ try {
   await drainVersionReads();
   await previewDialog.getByRole('button', { name: /close template preview/i }).click();
   await previewDialog.waitFor({ state: 'hidden' });
+  await drainVersionReads();
   await waitForDocumentFonts(page.locator('body'));
   const homepageEventEntries = await page.evaluate(() => window.__nexoraInteractionEntries || []);
 
