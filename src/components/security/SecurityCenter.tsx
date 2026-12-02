@@ -14,6 +14,7 @@ const messages: Record<string, string> = {
   forbidden: 'This action needs an authorized role and two-step verification.',
   authentication_required: 'Your session expired. Sign in again to continue.',
   rate_limited: 'The request limit has been reached. Wait a moment before retrying.',
+  rate_limit_unavailable: 'The request limiter is temporarily unavailable. Try again in a moment.',
   proof_missing: 'The requested DNS TXT record was not found.',
   hostname_unavailable: 'This hostname cannot be verified with this claim.',
   revoke_before_renewal: 'Revoke the current verification before requesting a new record.',

@@ -11,6 +11,13 @@ Baseline reviewed: StudioFlow `6fac45f8bb2b75c68d86bce98dffe44a78fce634`. Compar
 
 ## 2. Mount the React entry points
 
+> **Status (2026-12-02):** already mounted on `main`. `src/AppRouter.tsx`
+> matches `/owner/security-center` and `/admin/security-center` before the
+> public fallback, `StudioFlowSecurityCenterRoute` enforces the MFA-first
+> ordering below, and `OwnerWorkspace` links to the owner path. The wrapper
+> and instructions are kept for reference only; staging still has to confirm
+> the deployed build and the server-side denials.
+
 The ZIP includes `src/components/security/SecurityCenterEntry.tsx` and the two UI modules it references. Add this wrapper in the StudioFlow source using the existing session hook. The hook's MFA condition must be evaluated before the ready condition.
 
 ```tsx

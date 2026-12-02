@@ -31,6 +31,7 @@ const steps = [
   ['MFA recovery round trip (client generate → AAL1 rejected → AAL2 issue → consume → atomic re-issue · hash parity · UI confirmation gate)', 'scripts/verify-recovery-roundtrip.mjs'],
   ['Route & sub-app parity (Express ≡ Vercel mounts · SSRF twin guards · veda auth matrix · documented contracts)', 'scripts/verify-route-parity.mjs'],
   ['AI endpoint hardening (schema + auth + fail-closed)', 'scripts/verify-ai-endpoint-hardening.mjs'],
+  ['Security Center hardening (response envelope · per-session budget · fail-closed store · validation-before-cost · DB contract)', 'scripts/verify-security-center-hardening.mjs'],
 ];
 
 const results = [];
@@ -140,4 +141,4 @@ if (failed) {
   console.log('\nMASTER SECURITY: FAIL');
   process.exit(1);
 }
-console.log('\nMASTER SECURITY: PASS — redaction, headers, CORS, SSRF/schema, storage, BOLA/RLS, webhook replay, auth storage, rate limit/MFA, AI endpoints and token hygiene all verified offline.');
+console.log('\nMASTER SECURITY: PASS — redaction, headers, CORS, SSRF/schema, storage, BOLA/RLS, webhook replay, auth storage, rate limit/MFA, AI endpoints, Security Center hardening and token hygiene all verified offline.');

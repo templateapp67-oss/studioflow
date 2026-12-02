@@ -211,14 +211,52 @@ async function makeResultWriter(environment) {
   };
 }
 
+/**
+ * Headers on every Security Center response.
+ *
+ * The envelope is an API that can also return an attachment (`report` with
+ * `format=pdf|json`), so it pins the same defensive set as the rest of the
+ * hardened surface: never cached (the body depends on the bearer token), never
+ * sniffed, never framed, never treated as a cross-site resource, and never a
+ * referrer source. `Vary: Authorization` keeps a shared cache — if one is ever
+ * put in front of this route by mistake — from serving one caller's report to
+ * another.
+ */
+const SECURITY_CENTER_HEADERS = Object.freeze({
+  'Cache-Control': 'private, no-store',
+  'Content-Security-Policy': "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Referrer-Policy': 'no-referrer',
+  'Vary': 'Authorization',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'X-Permitted-Cross-Domain-Policies': 'none',
+});
+
+/** Applies the response envelope before any branch can answer. */
+export function applySecurityCenterHeaders(res) {
+  for (const [name, value] of Object.entries(SECURITY_CENTER_HEADERS)) res.setHeader(name, value);
+  return res;
+}
+
+/**
+ * @param {object} [options]
+ * @param {(actorId: string) => Promise<{allowed: boolean, retryAfterSeconds: number} | null>} [options.userBudget]
+ *   Claims one attempt for the authenticated session. The address budget is
+ *   enforced by the route middleware (`server/rateLimit.ts`); this ceiling
+ *   bounds the session itself, so one leaked token cannot drive the proxy from
+ *   many addresses. `null` (the default) means no shared store is available —
+ *   local development and unit tests — and only the address budget applies.
+ * @param {number} [options.userBudgetLimit]  Advertised ceiling, for the
+ *   `RateLimit-*` headers on a 429.
+ */
 export function makeSecurityCenterHandler({
   environment = process.env, fetchImpl = fetch, resolverFactory = trustedResolver,
-  writerFactory = makeResultWriter,
+  writerFactory = makeResultWriter, userBudget = null, userBudgetLimit = 60,
 } = {}) {
   let writer;
   return async (req, res) => {
-    res.setHeader('Cache-Control', 'private, no-store');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
+    applySecurityCenterHeaders(res);
     const configuration = resolveSecurityCenterConfiguration(environment);
 
     // Read-only diagnostics for operators and the owner UI. It returns booleans
@@ -281,6 +319,36 @@ export function makeSecurityCenterHandler({
       if (!authResponse.ok) return res.status(503).json({ error: 'unavailable', retryable: true });
       const actor = (await authResponse.json()).id;
       if (!UUID.test(actor)) return res.status(401).json({ error: 'authentication_required' });
+
+      // Per-user ceiling. The global `rateLimit()` middleware already bounds the
+      // caller's address, but a verified session can move between addresses; this
+      // claim bounds the session itself before it reaches PostgREST. A configured
+      // store that cannot answer fails closed (503), like every other
+      // cost-bearing route in the app — never "unlimited because the limiter
+      // blinked".
+      if (userBudget) {
+        let decision;
+        try {
+          decision = await userBudget(actor);
+        } catch {
+          res.setHeader('Retry-After', '30');
+          return res.status(503).json({
+            error: 'rate_limit_unavailable', code: 'rate_limit_unavailable',
+            retryable: true, retryAfterSeconds: 30,
+          });
+        }
+        if (decision && decision.allowed === false) {
+          const retryAfter = Math.max(1, Math.ceil(Number(decision.retryAfterSeconds) || 60));
+          res.setHeader('RateLimit-Limit', String(userBudgetLimit));
+          res.setHeader('RateLimit-Remaining', '0');
+          res.setHeader('RateLimit-Reset', String(retryAfter));
+          res.setHeader('Retry-After', String(retryAfter));
+          return res.status(429).json({
+            error: 'rate_limited', code: 'rate_limited',
+            retryable: true, retryAfterSeconds: retryAfter,
+          });
+        }
+      }
 
       async function rpc(name, data) {
         const response = await fetchImpl(new URL('/rest/v1/rpc/' + name, origin), {
