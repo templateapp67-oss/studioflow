@@ -1,109 +1,582 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { ENTRY_PLANS, PLAN_PRICE_PAISE, PRICING_PLANS, TRIAL_POLICY, type BillingInterval } from '../lib/nexoraPricing';
+import {
+  ENTRY_PLANS,
+  PLAN_PRICE_PAISE,
+  PRICING_PLANS,
+  TRIAL_POLICY,
+  type BillingInterval,
+  type PricingPlanId,
+} from '../lib/nexoraPricing';
 import { formatNexoraMoney } from './nexora-pricing/ui';
 
-type ServiceState =
-  | { state: 'checking' }
-  | { state: 'ready'; configured: boolean; stagingSafe: boolean; checkoutEnabled: boolean }
-  | { state: 'error'; message: string };
+type BillingTerm = {
+  id: string;
+  plan_key: PricingPlanId | string;
+  version: number;
+  billing_period: 'trial' | 'days_30' | 'annual' | string;
+  price_paise: number;
+  currency: string;
+  starts_at: string;
+  ends_at: string | null;
+  remaining_days: number | null;
+};
 
-const ADDITIONAL_STAFF: Record<string, number> = {
+type PaymentRecord = {
+  id: string;
+  provider: string;
+  provider_reference: string;
+  entry_kind: 'capture' | 'refund';
+  amount_paise: number;
+  currency: string;
+  verified_at: string;
+  plan_key?: string;
+  billing_period?: string;
+};
+
+type OwnerBillingSnapshot = {
+  status: 'trial' | 'active' | 'expired' | 'legacy' | string;
+  current_term: BillingTerm | null;
+  entitlements: {
+    features?: Record<string, boolean | string>;
+    limits?: Record<string, { maximum?: number | null }>;
+    commission_bps?: number;
+  } | null;
+  trial_eligible: boolean;
+  history: BillingTerm[];
+  payments: PaymentRecord[];
+  billing_profile: {
+    legal_name?: string;
+    gstin?: string | null;
+    billing_address?: string;
+    state_code?: string;
+    postal_code?: string;
+  } | null;
+  usage: { active_staff: number; staff_limit: number | null };
+  commission_bps: number | null;
+};
+
+type GatewayState = {
+  checked: boolean;
+  configured: boolean;
+  stagingSafe: boolean;
+  checkoutEnabled: boolean;
+  mode: string;
+  error?: string;
+};
+
+type RazorpayCheckoutOptions = {
+  key: string;
+  order_id: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  handler: (result: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) => void | Promise<void>;
+  modal?: { ondismiss?: () => void };
+  theme?: { color?: string };
+};
+
+type RazorpayInstance = { open: () => void };
+type RazorpayConstructor = new (options: RazorpayCheckoutOptions) => RazorpayInstance;
+
+declare global {
+  interface Window {
+    Razorpay?: RazorpayConstructor;
+  }
+}
+
+let razorpayLoader: Promise<void> | undefined;
+
+function loadRazorpayCheckout(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.reject(new Error('Checkout is available only in a browser.'));
+  if (window.Razorpay) return Promise.resolve();
+  if (razorpayLoader) return razorpayLoader;
+
+  razorpayLoader = new Promise<void>((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+
+    const timeout = window.setTimeout(() => {
+      script.remove();
+      razorpayLoader = undefined;
+      reject(new Error('Razorpay Checkout did not load. Check your connection and retry.'));
+    }, 15000);
+
+    script.onload = () => {
+      window.clearTimeout(timeout);
+      if (window.Razorpay) resolve();
+      else {
+        razorpayLoader = undefined;
+        reject(new Error('Razorpay Checkout loaded without its checkout client.'));
+      }
+    };
+
+    script.onerror = () => {
+      window.clearTimeout(timeout);
+      script.remove();
+      razorpayLoader = undefined;
+      reject(new Error('Razorpay Checkout is unavailable. Please retry.'));
+    };
+
+    document.head.appendChild(script);
+  });
+
+  return razorpayLoader;
+}
+
+function formatDate(value: string | null | undefined): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? '—'
+    : new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(date);
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') return error.message;
+  return fallback;
+}
+
+const ADDITIONAL_STAFF: Record<PricingPlanId, number> = {
   lite: 0,
   grow: 3,
   standard: 8,
   premium: 25,
 };
 
-/** Use the current in-memory Supabase session; never request a copied JWT. */
+/**
+ * Owner billing reads are provided by studioflow_owner_billing(), which checks
+ * auth.uid() and the existing studioflow_is_salon_owner() authorization RPC.
+ * The browser never reads commercial tables or chooses a price for an order.
+ */
 export function OwnerPlanBilling() {
   const [interval, setBillingInterval] = useState<BillingInterval>('annual');
-  const [service, setService] = useState<ServiceState>({ state: 'checking' });
+  const [snapshot, setSnapshot] = useState<OwnerBillingSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [billingError, setBillingError] = useState('');
+  const [gateway, setGateway] = useState<GatewayState>({
+    checked: false,
+    configured: false,
+    stagingSafe: false,
+    checkoutEnabled: false,
+    mode: 'unavailable',
+  });
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMessage, setProfileMessage] = useState('');
+  const [legalName, setLegalName] = useState('');
+  const [gstin, setGstin] = useState('');
+  const [billingAddress, setBillingAddress] = useState('');
+  const [stateCode, setStateCode] = useState('');
+  const [postalCode, setPostalCode] = useState('');
+  const [trialPlan, setTrialPlan] = useState<'grow' | 'standard'>('standard');
+  const [activatingTrial, setActivatingTrial] = useState(false);
+  const [trialMessage, setTrialMessage] = useState('');
+  const [checkoutPlan, setCheckoutPlan] = useState<PricingPlanId | null>(null);
+  const [checkoutMessage, setCheckoutMessage] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const refresh = useCallback(() => setRefreshKey(value => value + 1), []);
+
+  const loadBilling = useCallback(async () => {
+    setLoading(true);
+    setBillingError('');
+
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !sessionData.session?.user) {
+      setSnapshot(null);
+      setBillingError('Sign in with the salon owner account to view billing.');
+      setLoading(false);
+      return;
+    }
+
+    const [billingResult, gatewayResult] = await Promise.all([
+      supabase.rpc('studioflow_owner_billing'),
+      supabase.functions.invoke('studioflow-subscriptions', {
+        body: { action: 'status' },
+      }),
+    ]);
+
+    if (billingResult.error || !billingResult.data || typeof billingResult.data !== 'object') {
+      setSnapshot(null);
+      setBillingError(
+        billingResult.error?.message === 'WORKSPACE_ACCESS_DENIED'
+          ? 'Only the salon owner can manage this subscription.'
+          : getErrorMessage(billingResult.error, 'Could not load your billing information. Please retry.'),
+      );
+    } else {
+      const next = billingResult.data as OwnerBillingSnapshot;
+      setSnapshot(next);
+      setLegalName(next.billing_profile?.legal_name ?? '');
+      setGstin(next.billing_profile?.gstin ?? '');
+      setBillingAddress(next.billing_profile?.billing_address ?? '');
+      setStateCode(next.billing_profile?.state_code ?? '');
+      setPostalCode(next.billing_profile?.postal_code ?? '');
+    }
+
+    if (gatewayResult.error || !gatewayResult.data?.success) {
+      setGateway({
+        checked: true,
+        configured: false,
+        stagingSafe: false,
+        checkoutEnabled: false,
+        mode: 'unavailable',
+        error: getErrorMessage(gatewayResult.error, gatewayResult.data?.error || 'Subscription checkout service is unavailable.'),
+      });
+    } else {
+      const data = gatewayResult.data;
+      setGateway({
+        checked: true,
+        configured: data.gateway_configured === true || data.configured === true,
+        stagingSafe: data.staging_safe === true,
+        checkoutEnabled: data.checkout_enabled === true,
+        mode: String(data.mode ?? 'unconfigured'),
+      });
+    }
+
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     let active = true;
-
-    const checkService = async () => {
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      const session = sessionData?.session;
-      if (sessionError || !session?.access_token) {
-        if (active) setService({ state: 'error', message: 'Sign in again to check your billing service.' });
-        return;
-      }
-
-      const { data, error } = await supabase.functions.invoke('studioflow-subscriptions', {
-        body: { action: 'status' },
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-
-      if (error || !data?.success) {
-        if (active) setService({ state: 'error', message: 'The subscription service could not verify this session. No payment was started.' });
-        return;
-      }
-
-      if (active) {
-        setService({
-          state: 'ready',
-          configured: data.configured === true,
-          stagingSafe: data.staging_safe === true,
-          checkoutEnabled: data.checkout_enabled === true,
-        });
-      }
+    const run = async () => {
+      if (active) await loadBilling();
     };
 
-    void checkService().catch(() => {
-      if (active) setService({ state: 'error', message: 'The subscription service is temporarily unavailable. No payment was started.' });
+    void run();
+
+    const { data } = supabase.auth.onAuthStateChange(() => {
+      // Schedule after Supabase finishes its internal auth state update.
+      window.setTimeout(() => {
+        if (active) void loadBilling();
+      }, 0);
     });
 
-    return () => { active = false; };
-  }, []);
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
+  }, [loadBilling, refreshKey]);
 
-  return <div className="stack">
-    <section className="workspace-card">
-      <p className="eyebrow">Subscription &amp; billing</p>
-      <h2>Your subscription</h2>
-      {service.state === 'checking' && <p role="status">Verifying your signed-in owner session…</p>}
-      {service.state === 'error' && <p role="status">{service.message}</p>}
-      {service.state === 'ready' && (
-        <div role="status" aria-live="polite">
-          <p>{service.configured ? 'Razorpay Test Mode credentials are configured.' : 'Razorpay Test Mode credentials are not fully configured.'}</p>
-          <p>{service.stagingSafe ? 'A separate staging database is configured.' : 'A separate staging database and its server-only key are not configured. Subscription checkout remains disabled.'}</p>
-          <p>{service.checkoutEnabled ? 'Test checkout is enabled for the isolated staging environment.' : 'Checkout is disabled. No payment has been started.'}</p>
+  const currentTerm = snapshot?.current_term ?? null;
+  const currentPlan = PRICING_PLANS.find(plan => plan.id === currentTerm?.plan_key);
+  const paymentHistory = snapshot?.payments ?? [];
+  const subscriptionHistory = snapshot?.history ?? [];
+
+  const entitlements = useMemo(() => {
+    const features = snapshot?.entitlements?.features ?? {};
+    return Object.entries(features)
+      .map(([id, value]) => ({ id, value: value === true || value === 'included' }))
+      .sort((a, b) => a.id.localeCompare(b.id));
+  }, [snapshot?.entitlements]);
+
+  const saveBillingProfile = async () => {
+    setSavingProfile(true);
+    setProfileMessage('');
+    const { error } = await supabase.rpc('studioflow_save_billing_profile', {
+      p_legal_name: legalName.trim(),
+      p_gstin: gstin.trim() || null,
+      p_billing_address: billingAddress.trim(),
+      p_state_code: stateCode.trim(),
+      p_postal_code: postalCode.trim(),
+    });
+    setSavingProfile(false);
+
+    if (error) {
+      setProfileMessage(getErrorMessage(error, 'Could not save the billing profile.'));
+      return;
+    }
+
+    setProfileMessage('Billing details saved.');
+    refresh();
+  };
+
+  const activateTrial = async () => {
+    setActivatingTrial(true);
+    setTrialMessage('');
+
+    const { data, error } = await supabase.rpc('studioflow_activate_trial', {
+      p_plan: trialPlan,
+    });
+
+    setActivatingTrial(false);
+    if (error || !data) {
+      setTrialMessage(getErrorMessage(error, 'Trial could not be activated. Check eligibility and try again.'));
+      return;
+    }
+
+    setTrialMessage('Your 14-day trial is active. No card is stored and no automatic payment will be taken.');
+    refresh();
+  };
+
+  const startCheckout = async (plan: PricingPlanId) => {
+    if (!gateway.checkoutEnabled || !gateway.stagingSafe || !gateway.configured) {
+      setCheckoutMessage('Checkout is disabled until isolated staging and Razorpay Test Mode are fully configured.');
+      return;
+    }
+
+    setCheckoutPlan(plan);
+    setCheckoutMessage('');
+
+    try {
+      await loadRazorpayCheckout();
+      const requestKey = crypto.randomUUID();
+      const period = interval === 'annual' ? 'annual' : 'days_30';
+      const { data: order, error } = await supabase.functions.invoke('studioflow-subscriptions', {
+        body: {
+          action: 'create_order',
+          plan,
+          period,
+          request_key: requestKey,
+        },
+      });
+
+      if (error || !order?.success || !order.order_id || !order.key_id) {
+        throw new Error(order?.error || getErrorMessage(error, 'Subscription order could not be created.'));
+      }
+
+      const Checkout = window.Razorpay;
+      if (!Checkout) throw new Error('Razorpay Checkout is unavailable. Please retry.');
+
+      const checkout = new Checkout({
+        key: order.key_id,
+        order_id: order.order_id,
+        amount: Number(order.amount),
+        currency: String(order.currency ?? 'INR'),
+        name: 'NEXORA SalonOS',
+        description: `${plan.toUpperCase()} ${period === 'annual' ? 'yearly' : 'monthly'} subscription (Test Mode)`,
+        handler: async result => {
+          try {
+            const { data: verified, error: verifyError } = await supabase.functions.invoke('studioflow-subscriptions', {
+              body: {
+                action: 'verify_payment',
+                razorpay_order_id: result.razorpay_order_id,
+                razorpay_payment_id: result.razorpay_payment_id,
+                razorpay_signature: result.razorpay_signature,
+              },
+            });
+            if (verifyError || !verified) throw new Error(verified?.error || getErrorMessage(verifyError, 'Payment verification failed.'));
+            setCheckoutMessage('Payment verified. Your subscription status is being refreshed.');
+            refresh();
+          } catch (error) {
+            setCheckoutMessage(`Payment received but verification is pending: ${getErrorMessage(error, 'Please retry verification or contact support.')}`);
+          } finally {
+            setCheckoutPlan(null);
+          }
+        },
+        modal: {
+          ondismiss: () => setCheckoutPlan(null),
+        },
+        theme: { color: '#db2777' },
+      });
+
+      checkout.open();
+    } catch (error) {
+      setCheckoutMessage(getErrorMessage(error, 'Checkout could not be started.'));
+      setCheckoutPlan(null);
+    }
+  };
+
+  return (
+    <div className="stack">
+      <section className="workspace-card" aria-labelledby="owner-billing-heading">
+        <p className="eyebrow">Subscription &amp; billing</p>
+        <h2 id="owner-billing-heading">Your subscription</h2>
+
+        {loading && <p role="status">Loading your verified billing details…</p>}
+        {!loading && billingError && (
+          <div role="alert">
+            <p>{billingError}</p>
+            <button type="button" className="secondary-action" onClick={refresh}>Retry</button>
+          </div>
+        )}
+
+        {!loading && snapshot && (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <article className="rounded-xl border p-4">
+                <p className="text-xs muted">Current status</p>
+                <strong className="text-lg capitalize">{snapshot.status}</strong>
+              </article>
+              <article className="rounded-xl border p-4">
+                <p className="text-xs muted">Current plan</p>
+                <strong className="text-lg">{currentPlan?.name ?? currentTerm?.plan_key ?? 'NEXORA Free'}</strong>
+              </article>
+              <article className="rounded-xl border p-4">
+                <p className="text-xs muted">Remaining days</p>
+                <strong className="text-lg">{currentTerm?.remaining_days ?? '—'}</strong>
+              </article>
+            </div>
+
+            {currentTerm && (
+              <p className="muted mt-3">
+                Active from {formatDate(currentTerm.starts_at)} until {formatDate(currentTerm.ends_at)}
+                {currentTerm.billing_period === 'trial' ? ' · Trial — no automatic charge' : ''}
+              </p>
+            )}
+
+            <div className="mt-4 rounded-xl border p-4">
+              <h3>Staff usage</h3>
+              <p>{snapshot.usage?.active_staff ?? 0} of {snapshot.usage?.staff_limit ?? 0} additional staff seats used</p>
+            </div>
+
+            {snapshot.trial_eligible && (
+              <div className="mt-4 rounded-xl border p-4">
+                <h3>Start your free trial</h3>
+                <p className="muted">14 days · no credit card · no automatic deduction · one trial per owner/workspace</p>
+                <div className="flex flex-wrap items-center gap-3 mt-3">
+                  <label>
+                    <span className="field-label">Trial plan</span>
+                    <select className="workspace-input" value={trialPlan} onChange={event => setTrialPlan(event.target.value as 'grow' | 'standard')}>
+                      <option value="grow">Grow</option>
+                      <option value="standard">Standard</option>
+                    </select>
+                  </label>
+                  <button type="button" className="primary-action" disabled={activatingTrial} onClick={activateTrial}>
+                    {activatingTrial ? 'Activating…' : 'Start 14-day trial'}
+                  </button>
+                </div>
+                {trialMessage && <p role="status" className="mt-2">{trialMessage}</p>}
+              </div>
+            )}
+          </>
+        )}
+
+        {!gateway.checked && <p className="muted mt-3">Checking the isolated test checkout service…</p>}
+        {gateway.checked && (
+          <div className="mt-4 rounded-xl border p-4">
+            <h3>Payment checkout availability</h3>
+            <p>{gateway.configured ? 'Razorpay Test Mode gateway is configured.' : 'Razorpay Test Mode gateway is not yet configured.'}</p>
+            <p>{gateway.stagingSafe ? 'A separate staging database is configured.' : 'The separate staging URL and server-only service key are not both configured.'}</p>
+            <p>{gateway.checkoutEnabled ? 'Test checkout is enabled for the isolated staging environment.' : 'No subscription payment can be started from this environment.'}</p>
+            {gateway.error && <p role="status">{gateway.error}</p>}
+          </div>
+        )}
+        {checkoutMessage && <p role="status" className="mt-3">{checkoutMessage}</p>}
+
+        <a href="/pricing#comparison" className="secondary-action mt-4 inline-flex">Compare all features</a>
+      </section>
+
+      <section className="workspace-card" aria-label="Compare subscription plans">
+        <h2>Compare plans</h2>
+        <div role="group" aria-label="Billing interval" className="flex flex-wrap gap-2 my-4">
+          <button type="button" className={interval === 'monthly' ? 'primary-action' : 'secondary-action'} aria-pressed={interval === 'monthly'} onClick={() => setBillingInterval('monthly')}>Monthly</button>
+          <button type="button" className={interval === 'annual' ? 'primary-action' : 'secondary-action'} aria-pressed={interval === 'annual'} onClick={() => setBillingInterval('annual')}>Yearly</button>
         </div>
-      )}
-      <p className="muted">The live subscription ledger, renewal state and invoice history are not yet connected to this view. Your existing salon data and booking payments remain separate.</p>
-      <a href="/pricing#comparison" className="secondary-action">Compare all features</a>
-    </section>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          {PRICING_PLANS.map(plan => (
+            <article key={plan.id} className={`rounded-xl border p-4 ${plan.popular ? 'border-pink-500' : 'border-slate-200'}`}>
+              {plan.popular && <p className="text-sm font-semibold text-pink-700">Recommended</p>}
+              <h3>{plan.name}</h3>
+              <p className="text-xl font-bold">₹{formatNexoraMoney(PLAN_PRICE_PAISE[plan.id][interval] / 100)} / {interval === 'annual' ? 'year' : 'month'}</p>
+              <p className="text-sm">GST inclusive · {PLAN_PRICE_PAISE[plan.id].discount}% yearly discount · 0% Nexora booking commission</p>
+              <p className="text-sm">{ADDITIONAL_STAFF[plan.id] === 0 ? 'Owner only; no additional staff' : `Up to ${ADDITIONAL_STAFF[plan.id]} additional staff`}</p>
+              <p>{plan.description}</p>
+              <button type="button" className="primary-action mt-3" disabled={!gateway.checkoutEnabled || checkoutPlan !== null || loading} onClick={() => void startCheckout(plan.id)}>
+                {checkoutPlan === plan.id ? 'Opening checkout…' : 'Choose plan'}
+              </button>
+            </article>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+          {ENTRY_PLANS.map(plan => (
+            <article key={plan.id} className="rounded-xl border p-4">
+              <h3>{plan.name}</h3>
+              <p>₹{formatNexoraMoney(plan.fixedPricePaise / 100)} fixed fee · Free freemium access</p>
+            </article>
+          ))}
+        </div>
+        <p className="mt-4">{TRIAL_POLICY.days}-day Grow or Standard trial · no credit card · no automatic deduction.</p>
+        <p className="text-sm muted">Marketplace Partner is a separate model: ₹0 fixed subscription plus 10% on eligible completed bookings. It is not combined with a paid subscription plan.</p>
+        <p className="text-sm muted">Payment gateway charges are separate from the subscription price.</p>
+      </section>
 
-    <section className="workspace-card" aria-label="Compare subscription plans">
-      <h2>Compare plans</h2>
-      <div role="group" aria-label="Billing interval" className="flex flex-wrap gap-2 my-4">
-        <button type="button" className={interval === 'monthly' ? 'primary-action' : 'secondary-action'} aria-pressed={interval === 'monthly'} onClick={() => setBillingInterval('monthly')}>Monthly</button>
-        <button type="button" className={interval === 'annual' ? 'primary-action' : 'secondary-action'} aria-pressed={interval === 'annual'} onClick={() => setBillingInterval('annual')}>Yearly</button>
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        {PRICING_PLANS.map(plan => (
-          <article key={plan.id} className={`rounded-xl border p-4 ${plan.popular ? 'border-pink-500' : 'border-slate-200'}`}>
-            {plan.popular && <p className="text-sm font-semibold text-pink-700">Recommended</p>}
-            <h3>{plan.name}</h3>
-            <p className="text-xl font-bold">₹{formatNexoraMoney(PLAN_PRICE_PAISE[plan.id][interval] / 100)} / {interval === 'annual' ? 'year' : 'month'}</p>
-            <p className="text-sm">GST inclusive · {PLAN_PRICE_PAISE[plan.id].discount}% yearly discount · 0% Nexora booking commission</p>
-            <p className="text-sm">{ADDITIONAL_STAFF[plan.id] === 0 ? 'Owner only; no additional staff' : `Up to ${ADDITIONAL_STAFF[plan.id]} additional staff`}</p>
-            <p>{plan.description}</p>
-          </article>
-        ))}
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-        {ENTRY_PLANS.map(plan => (
-          <article key={plan.id} className="rounded-xl border p-4">
-            <h3>{plan.name}</h3>
-            <p>₹{formatNexoraMoney(plan.fixedPricePaise / 100)} fixed fee · Free freemium access</p>
-          </article>
-        ))}
-      </div>
-      <p className="mt-4">{TRIAL_POLICY.days}-day Grow or Standard trial · no credit card · no automatic deduction. Server-side eligibility requires a verified contact and completed business profile.</p>
-      <p className="text-sm muted">Marketplace Partner is a separate model: ₹0 fixed subscription plus 10% on eligible completed bookings. It is not combined with a paid subscription plan.</p>
-      <p className="text-sm muted">Payment gateway charges are separate from the subscription price.</p>
-    </section>
-  </div>;
+      <section className="workspace-card" aria-label="Billing profile">
+        <h2>Billing details</h2>
+        <p className="muted">These details are saved to your owner billing profile for future invoices. Invoice issuance stays disabled until the supplier tax identity and classification are verified.</p>
+        <div className="form-grid mt-3">
+          <label><span className="field-label">Legal / billing name</span><input className="workspace-input" value={legalName} onChange={event => setLegalName(event.target.value)} maxLength={200}/></label>
+          <label><span className="field-label">GSTIN (optional)</span><input className="workspace-input" value={gstin} onChange={event => setGstin(event.target.value.toUpperCase())} maxLength={15}/></label>
+          <label><span className="field-label">Billing address</span><input className="workspace-input" value={billingAddress} onChange={event => setBillingAddress(event.target.value)} maxLength={500}/></label>
+          <label><span className="field-label">State code</span><input className="workspace-input" value={stateCode} onChange={event => setStateCode(event.target.value)} maxLength={2}/></label>
+          <label><span className="field-label">Pincode</span><input className="workspace-input" value={postalCode} onChange={event => setPostalCode(event.target.value)} maxLength={6}/></label>
+        </div>
+        <button type="button" className="secondary-action mt-3" disabled={savingProfile || loading || !legalName.trim() || !billingAddress.trim() || !stateCode.trim() || !postalCode.trim()} onClick={() => void saveBillingProfile()}>
+          {savingProfile ? 'Saving…' : 'Save billing details'}
+        </button>
+        {profileMessage && <p role="status" className="mt-2">{profileMessage}</p>}
+      </section>
+
+      <section className="workspace-card" aria-label="Billing history">
+        <h2>Billing history</h2>
+        <h3>Subscription history</h3>
+        {subscriptionHistory.length === 0 && <p className="muted">No subscription terms are recorded yet.</p>}
+        {subscriptionHistory.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr><th className="text-left p-2">Plan</th><th className="text-left p-2">Period</th><th className="text-left p-2">Start</th><th className="text-left p-2">End</th><th className="text-right p-2">Amount</th></tr></thead>
+              <tbody>
+                {subscriptionHistory.map((term, index) => (
+                  <tr key={term.id ?? index} className="border-t">
+                    <td className="p-2 capitalize">{term.plan_key}</td>
+                    <td className="p-2">{term.billing_period === 'trial' ? 'Trial' : term.billing_period === 'annual' ? 'Yearly' : 'Monthly'}</td>
+                    <td className="p-2">{formatDate(term.starts_at)}</td>
+                    <td className="p-2">{formatDate(term.ends_at)}</td>
+                    <td className="p-2 text-right">₹{formatNexoraMoney(Number(term.price_paise || 0) / 100)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <h3 className="mt-5">Verified payments</h3>
+        {paymentHistory.length === 0 && <p className="muted">No subscription payments are recorded yet.</p>}
+        {paymentHistory.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr><th className="text-left p-2">Reference</th><th className="text-left p-2">Type</th><th className="text-left p-2">Verified</th><th className="text-right p-2">Amount</th></tr></thead>
+              <tbody>
+                {paymentHistory.map(payment => (
+                  <tr key={payment.id} className="border-t">
+                    <td className="p-2">{payment.provider_reference}</td>
+                    <td className="p-2 capitalize">{payment.entry_kind}</td>
+                    <td className="p-2">{formatDate(payment.verified_at)}</td>
+                    <td className="p-2 text-right">₹{formatNexoraMoney(payment.amount_paise / 100)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <h3 className="mt-5">Invoices and credit notes</h3>
+        <p className="muted">No subscription invoice records exist yet. Production tax invoices and refund credit notes remain disabled until the supplier GST registration, legal address and service classification have been verified.</p>
+      </section>
+
+      <section className="workspace-card" aria-label="Plan entitlements">
+        <h2>Current feature access</h2>
+        {!snapshot?.entitlements && <p className="muted">Feature access is resolved after the backend subscription snapshot loads. Your existing freemium and booking access is unchanged.</p>}
+        {snapshot?.entitlements && (
+          <>
+            <p className="muted">Feature availability comes from the server-side versioned entitlement resolution.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {entitlements.map(feature => (
+                <div key={feature.id} className="flex justify-between gap-3 border-b py-2">
+                  <span>{feature.id.replaceAll('-', ' ')}</span>
+                  <strong>{feature.value ? 'Included' : 'Not included'}</strong>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        <p className="muted mt-3">Plan changes do not alter booking payment fees. Paid plans use 0% Nexora commission; Marketplace Partner is a separate model.</p>
+      </section>
+    </div>
+  );
 }
