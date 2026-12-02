@@ -21,6 +21,10 @@
     {
       "file": "20261202124000_shared_schema_reconciliation_completion.sql",
       "reason": "Reconciles catalog differences confirmed by read-only production/staging comparison: customer_id default, customer preference checks, exact reward/payment indexes, redundant check cleanup and service_role payment-ledger grants. Staging replay verified; any production replay remains subject to release approval."
+    },
+    {
+      "file": "20261202125000_shared_catalog_tenant_reconciliation.sql",
+      "reason": "Reconciles production salon/catalogue columns, constraints, indexes, table ACLs, owner-only membership RPC and tenant/public RLS. The public live-site RLS condition also excludes soft-deleted salons. Staging replay and catalog-diff verification required; production release remains approval-gated."
     }
   ]
 }
