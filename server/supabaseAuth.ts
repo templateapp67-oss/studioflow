@@ -269,10 +269,6 @@ export function requireVerifiedUser(options: RequireUserOptions = {}): RequestHa
       if (!config.configured) {
         warnUnconfiguredOnce();
         options.onWarning?.();
-        res.status(503).json({
-          error: 'Authentication is temporarily unavailable. Please try again later.',
-          code: 'auth_unavailable',
-        });
         res.setHeader('X-AI-Auth', 'unconfigured');
         res.status(503).json({ error: 'Sign-in verification is temporarily unavailable.', code: 'auth_unavailable' });
         return;
@@ -288,10 +284,6 @@ export function requireVerifiedUser(options: RequireUserOptions = {}): RequestHa
       const user = await verifyAccessToken(token, config, options.fetchImpl ?? fetch);
       if (user === undefined) {
         // Fail closed: a protected action must never proceed on an unverified token.
-        res.status(503).json({
-          error: 'Authentication could not be verified. Please try again later.',
-          code: 'auth_verification_unavailable',
-        });
         res.setHeader('X-AI-Auth', 'unverified');
         res.status(503).json({ error: 'Sign-in verification is temporarily unavailable.', code: 'auth_unavailable' });
         return;
