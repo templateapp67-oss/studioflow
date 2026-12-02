@@ -25,6 +25,10 @@
     {
       "file": "20261202125000_shared_catalog_tenant_reconciliation.sql",
       "reason": "Reconciles production salon/catalogue columns, constraints, indexes, table ACLs, owner-only membership RPC and tenant/public RLS. The public live-site RLS condition also excludes soft-deleted salons. Staging replay and catalog-diff verification required; production release remains approval-gated."
+    },
+    {
+      "file": "20261202126000_shared_catalog_privilege_alignment.sql",
+      "reason": "Removes overbroad authenticated TRUNCATE/TRIGGER/REFERENCES privileges from salon and catalogue tables; restores production-equivalent CRUD grants and service-role ownership. Staging verification required; production release remains approval-gated."
     }
   ]
 }
