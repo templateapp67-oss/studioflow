@@ -1012,6 +1012,17 @@ revoke all on function studioflow_commercial.get_subscription_payment_context(te
 revoke all on function studioflow_commercial.get_subscription_invoice_for_payment(text) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.get_subscription_invoice_download(uuid,uuid) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.get_subscription_credit_note_download(uuid,uuid) from public,anon,authenticated,service_role;
+revoke all on function public.claim_subscription_webhook_event(text,text,text) from public,anon,authenticated,service_role;
+revoke all on function public.finish_subscription_webhook_event(text,boolean,text) from public,anon,authenticated,service_role;
+revoke all on function public.record_subscription_payment_attempt(uuid,text,text,bigint,text,text,text) from public,anon,authenticated,service_role;
+revoke all on function public.record_subscription_refund(text,text,bigint,text,text) from public,anon,authenticated,service_role;
+revoke all on function public.reserve_subscription_invoice_number(text,text) from public,anon,authenticated,service_role;
+revoke all on function public.record_subscription_invoice(text,uuid,uuid,uuid,text,text,jsonb,jsonb,jsonb,text,text,text,integer,bigint,bigint,bigint,bigint,bigint,text,text) from public,anon,authenticated,service_role;
+revoke all on function public.record_subscription_credit_note(text,uuid,uuid,text,bigint,bigint,bigint,bigint,bigint,text,text) from public,anon,authenticated,service_role;
+revoke all on function public.get_subscription_payment_context(text) from public,anon,authenticated,service_role;
+revoke all on function public.get_subscription_invoice_for_payment(text) from public,anon,authenticated,service_role;
+revoke all on function public.get_subscription_invoice_download(uuid,uuid) from public,anon,authenticated,service_role;
+revoke all on function public.get_subscription_credit_note_download(uuid,uuid) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.claim_subscription_webhook_event(text,text,text) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.finish_subscription_webhook_event(text,boolean,text) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.record_subscription_payment_attempt(uuid,text,text,bigint,text,text,text) from public,anon,authenticated,service_role;
@@ -1029,6 +1040,17 @@ grant execute on function studioflow_commercial.get_subscription_payment_context
 grant execute on function studioflow_commercial.get_subscription_invoice_for_payment(text) to service_role;
 grant execute on function studioflow_commercial.get_subscription_invoice_download(uuid,uuid) to service_role;
 grant execute on function studioflow_commercial.get_subscription_credit_note_download(uuid,uuid) to service_role;
+grant execute on function public.claim_subscription_webhook_event(text,text,text) to service_role;
+grant execute on function public.finish_subscription_webhook_event(text,boolean,text) to service_role;
+grant execute on function public.record_subscription_payment_attempt(uuid,text,text,bigint,text,text,text) to service_role;
+grant execute on function public.record_subscription_refund(text,text,bigint,text,text) to service_role;
+grant execute on function public.reserve_subscription_invoice_number(text,text) to service_role;
+grant execute on function public.record_subscription_invoice(text,uuid,uuid,uuid,text,text,jsonb,jsonb,jsonb,text,text,text,integer,bigint,bigint,bigint,bigint,bigint,text,text) to service_role;
+grant execute on function public.record_subscription_credit_note(text,uuid,uuid,text,bigint,bigint,bigint,bigint,bigint,text,text) to service_role;
+grant execute on function public.get_subscription_payment_context(text) to service_role;
+grant execute on function public.get_subscription_invoice_for_payment(text) to service_role;
+grant execute on function public.get_subscription_invoice_download(uuid,uuid) to service_role;
+grant execute on function public.get_subscription_credit_note_download(uuid,uuid) to service_role;
 grant execute on function studioflow_commercial.claim_subscription_webhook_event(text,text,text) to service_role;
 grant execute on function studioflow_commercial.finish_subscription_webhook_event(text,boolean,text) to service_role;
 grant execute on function studioflow_commercial.record_subscription_payment_attempt(uuid,text,text,bigint,text,text,text) to service_role;
@@ -1147,6 +1169,77 @@ as $function$
   from studioflow_commercial.subscription_credit_notes
   where owner_id=p_owner_id and id=p_credit_note_id
 $function$;
+
+-- PostgREST exposes public functions only; these thin wrappers preserve the
+-- private commercial schema and grant service access without browser table access.
+create or replace function public.claim_subscription_webhook_event(
+  p_provider_event_id text,p_event_type text,p_payload_sha256 text
+) returns jsonb language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.claim_subscription_webhook_event(p_provider_event_id,p_event_type,p_payload_sha256) $function$;
+
+create or replace function public.finish_subscription_webhook_event(
+  p_provider_event_id text,p_processed boolean,p_error text default null
+) returns boolean language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.finish_subscription_webhook_event(p_provider_event_id,p_processed,p_error) $function$;
+
+create or replace function public.record_subscription_payment_attempt(
+  p_order_id uuid,p_provider_payment_id text,p_status text,p_amount_paise bigint,
+  p_currency text default 'INR',p_error_code text default null,p_error_description text default null
+) returns jsonb language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.record_subscription_payment_attempt(p_order_id,p_provider_payment_id,p_status,p_amount_paise,p_currency,p_error_code,p_error_description) $function$;
+
+create or replace function public.record_subscription_refund(
+  p_provider_refund_id text,p_provider_payment_id text,p_amount_paise bigint,p_status text,p_reason text default null
+) returns jsonb language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.record_subscription_refund(p_provider_refund_id,p_provider_payment_id,p_amount_paise,p_status,p_reason) $function$;
+
+create or replace function public.reserve_subscription_invoice_number(
+  p_prefix text,p_financial_year text
+) returns text language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.reserve_subscription_invoice_number(p_prefix,p_financial_year) $function$;
+
+create or replace function public.record_subscription_invoice(
+  p_invoice_number text,p_owner_id uuid,p_workspace_term_id uuid,p_payment_event_id uuid,
+  p_invoice_type text,p_environment text,p_issuer_snapshot jsonb,p_recipient_snapshot jsonb,
+  p_service_snapshot jsonb,p_sac_code text,p_place_of_supply_state_code text,p_supply_kind text,
+  p_tax_rate_bps integer,p_taxable_paise bigint,p_cgst_paise bigint,p_sgst_paise bigint,
+  p_igst_paise bigint,p_gross_paise bigint,p_pdf_storage_path text,p_pdf_sha256 text
+) returns jsonb language sql security invoker set search_path to ''
+as $function$
+select studioflow_commercial.record_subscription_invoice(
+  p_invoice_number,p_owner_id,p_workspace_term_id,p_payment_event_id,p_invoice_type,p_environment,
+  p_issuer_snapshot,p_recipient_snapshot,p_service_snapshot,p_sac_code,p_place_of_supply_state_code,
+  p_supply_kind,p_tax_rate_bps,p_taxable_paise,p_cgst_paise,p_sgst_paise,p_igst_paise,p_gross_paise,
+  p_pdf_storage_path,p_pdf_sha256
+)
+$function$;
+
+create or replace function public.record_subscription_credit_note(
+  p_credit_note_number text,p_invoice_id uuid,p_refund_id uuid,p_reason text,
+  p_taxable_paise bigint,p_cgst_paise bigint,p_sgst_paise bigint,p_igst_paise bigint,
+  p_gross_paise bigint,p_pdf_storage_path text,p_pdf_sha256 text
+) returns jsonb language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.record_subscription_credit_note(p_credit_note_number,p_invoice_id,p_refund_id,p_reason,p_taxable_paise,p_cgst_paise,p_sgst_paise,p_igst_paise,p_gross_paise,p_pdf_storage_path,p_pdf_sha256) $function$;
+
+create or replace function public.get_subscription_payment_context(
+  p_provider_payment_id text
+) returns jsonb language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.get_subscription_payment_context(p_provider_payment_id) $function$;
+
+create or replace function public.get_subscription_invoice_for_payment(
+  p_provider_payment_id text
+) returns jsonb language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.get_subscription_invoice_for_payment(p_provider_payment_id) $function$;
+
+create or replace function public.get_subscription_invoice_download(
+  p_owner_id uuid,p_invoice_id uuid
+) returns jsonb language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.get_subscription_invoice_download(p_owner_id,p_invoice_id) $function$;
+
+create or replace function public.get_subscription_credit_note_download(
+  p_owner_id uuid,p_credit_note_id uuid
+) returns jsonb language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.get_subscription_credit_note_download(p_owner_id,p_credit_note_id) $function$;
 
 -- Cancellation is scheduled for the existing term end. It never rewrites terms or auto-refunds.
 create or replace function studioflow_private.request_subscription_cancellation(
