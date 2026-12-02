@@ -268,11 +268,16 @@ try {
   await act(async () => {
     check().props.onClick();
   });
+  const dateInput = tree.root.findByProps({ type: "date" });
+  const initialDay = String(dateInput.props.value);
+  const nextDay = new Date(initialDay + "T12:00:00Z");
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  const changedDay = nextDay.toISOString().slice(0, 10);
   await act(async () => {
-    tree.root
-      .findByProps({ type: "date" })
-      .props.onChange({ target: { value: "2026-12-02" } });
+    dateInput.props.onChange({ target: { value: changedDay } });
   });
+  assert.equal(tree.root.findByProps({ type: "date" }).props.value, changedDay);
+  assert.notEqual(changedDay, initialDay);
   await act(async () => {
     pending.shift()!({ data: [], error: null });
   });
