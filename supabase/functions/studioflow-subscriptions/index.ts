@@ -2,6 +2,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import { safeLogger } from "../_shared/safeLogger.ts";
 import { findOrderByReceipt } from "../_shared/razorpayOrderRecovery.ts";
+import { buildSubscriptionPdf } from "../_shared/subscriptionPdf.ts";
+import { calculateSubscriptionGst, formatPaise } from "../_shared/subscriptionTax.ts";
 
 const PLANS = [
   "lite",
@@ -324,30 +326,261 @@ Deno.serve(async (request: Request) => {
     );
   }
 
+  function currentFinancialYear(now = new Date()): string {
+    const startYear = now.getUTCMonth() >= 3 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+    return `${startYear}-${String((startYear + 1) % 100).padStart(2, "0")}`;
+  }
+
+  function validGstin(value: string): boolean {
+    return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value);
+  }
+
+  async function issueSubscriptionInvoiceIfEligible(paymentId: string) {
+    if (
+      env("SUBSCRIPTION_INVOICE_ISSUANCE_ENABLED") !== "true" ||
+      env("SUBSCRIPTION_SUPPLIER_DETAILS_VERIFIED") !== "true" ||
+      env("SUBSCRIPTION_TAX_CLASSIFICATION_VERIFIED") !== "true"
+    ) {
+      return { issued: false, reason: "SUPPLIER_TAX_CONFIGURATION_UNVERIFIED" };
+    }
+    if (!db) return { issued: false, reason: "STAGING_DATABASE_REQUIRED" };
+
+    try {
+      const supplierGstin = env("SUBSCRIPTION_SUPPLIER_GSTIN").toUpperCase();
+      const supplierLegalName = env("SUBSCRIPTION_SUPPLIER_LEGAL_NAME");
+      const supplierAddress = env("SUBSCRIPTION_SUPPLIER_ADDRESS");
+      const supplierState = env("SUBSCRIPTION_SUPPLIER_STATE_CODE");
+      const sacCode = env("SUBSCRIPTION_SAC_CODE");
+      const rateBps = Number(env("SUBSCRIPTION_GST_RATE_BPS") || "1800");
+
+      if (
+        !validGstin(supplierGstin) ||
+        !supplierLegalName ||
+        supplierAddress.length < 5 ||
+        !/^\d{2}$/.test(supplierState) ||
+        supplierGstin.slice(0, 2) !== supplierState ||
+        !/^\d{6}$/.test(sacCode) ||
+        !Number.isSafeInteger(rateBps) ||
+        rateBps <= 0 ||
+        rateBps > 10000
+      ) {
+        return { issued: false, reason: "SUPPLIER_TAX_DETAILS_INVALID" };
+      }
+
+      const { data: context, error: contextError } = await db.rpc(
+        "get_subscription_payment_context",
+        { p_provider_payment_id: paymentId },
+      );
+      if (contextError || !context?.payment_event_id || !context?.billing_profile) {
+        return { issued: false, reason: "INVOICE_CONTEXT_NOT_AVAILABLE" };
+      }
+
+      const profile = context.billing_profile;
+      const recipientState = String(profile.state_code || "");
+      const recipientGstin = String(profile.gstin || "").toUpperCase();
+      if (!/^\d{2}$/.test(recipientState)) {
+        return { issued: false, reason: "RECIPIENT_STATE_REQUIRED" };
+      }
+      if (recipientGstin && (!validGstin(recipientGstin) || recipientGstin.slice(0, 2) !== recipientState)) {
+        return { issued: false, reason: "RECIPIENT_GSTIN_INVALID" };
+      }
+
+      const supplyKind = recipientState === supplierState ? "intra_state" : "inter_state";
+      const breakdown = calculateSubscriptionGst(Number(context.amount_paise), supplyKind, rateBps);
+      const invoiceType = recipientGstin ? "b2b" : "b2c";
+      const environment = mode === "test" ? "test" : "live";
+      const { data: invoiceNumber, error: numberError } = await db.rpc(
+        "reserve_subscription_invoice_number",
+        { p_prefix: "NEXORA", p_financial_year: currentFinancialYear() },
+      );
+      if (numberError || typeof invoiceNumber !== "string") {
+        throw new Error("INVOICE_NUMBER_RESERVATION_FAILED");
+      }
+
+      const issuedAt = new Date().toISOString();
+      const issuerSnapshot = {
+        legal_name: supplierLegalName,
+        gstin: supplierGstin,
+        address: supplierAddress,
+        state_code: supplierState,
+      };
+      const recipientSnapshot = {
+        legal_name: String(profile.legal_name || ""),
+        gstin: recipientGstin || null,
+        address: String(profile.billing_address || ""),
+        state_code: recipientState,
+        postal_code: String(profile.postal_code || ""),
+      };
+      const serviceSnapshot = {
+        product: "NEXORA SalonOS",
+        plan_key: String(context.plan_key),
+        billing_period: String(context.billing_period),
+        description: `${String(context.plan_key).toUpperCase()} ${String(context.billing_period)} subscription`,
+        gross_paise: breakdown.grossPaise,
+        currency: "INR",
+      };
+
+      const pdf = buildSubscriptionPdf([
+        "NEXORA SUBSCRIPTION TAX INVOICE",
+        `Invoice number: ${invoiceNumber}`,
+        `Issued at: ${issuedAt}`,
+        `Environment: ${environment.toUpperCase()}`,
+        `Supplier: ${supplierLegalName}`,
+        `Supplier GSTIN: ${supplierGstin}`,
+        `Supplier state: ${supplierState}`,
+        `Supplier address: ${supplierAddress}`,
+        `Customer: ${recipientSnapshot.legal_name}`,
+        `Customer GSTIN: ${recipientGstin || "B2C"}`,
+        `Customer state: ${recipientState}`,
+        `Customer address: ${recipientSnapshot.address}`,
+        `Customer pincode: ${recipientSnapshot.postal_code}`,
+        `Service: ${serviceSnapshot.description}`,
+        `SAC: ${sacCode}`,
+        `Tax rate: ${rateBps / 100}%`,
+        `Taxable amount: INR ${formatPaise(breakdown.taxablePaise)}`,
+        `CGST: INR ${formatPaise(breakdown.cgstPaise)}`,
+        `SGST: INR ${formatPaise(breakdown.sgstPaise)}`,
+        `IGST: INR ${formatPaise(breakdown.igstPaise)}`,
+        `Total (GST inclusive): INR ${formatPaise(breakdown.grossPaise)}`,
+      ]);
+      const pdfHash = await sha256Hex(pdf);
+      const storagePath = `${environment}/${context.owner_id}/${invoiceNumber.replaceAll("/", "-")}.pdf`;
+      const { error: uploadError } = await db.storage
+        .from("subscription-invoices")
+        .upload(storagePath, pdf, {
+          contentType: "application/pdf",
+          upsert: false,
+          cacheControl: "no-store",
+        });
+      if (uploadError) throw new Error("INVOICE_PDF_UPLOAD_FAILED");
+
+      const { data: invoice, error: invoiceError } = await db.rpc(
+        "record_subscription_invoice",
+        {
+          p_invoice_number: invoiceNumber,
+          p_owner_id: context.owner_id,
+          p_workspace_term_id: context.workspace_term_id,
+          p_payment_event_id: context.payment_event_id,
+          p_invoice_type: invoiceType,
+          p_environment: environment,
+          p_issuer_snapshot: issuerSnapshot,
+          p_recipient_snapshot: recipientSnapshot,
+          p_service_snapshot: serviceSnapshot,
+          p_sac_code: sacCode,
+          p_place_of_supply_state_code: recipientState,
+          p_supply_kind: supplyKind,
+          p_tax_rate_bps: rateBps,
+          p_taxable_paise: breakdown.taxablePaise,
+          p_cgst_paise: breakdown.cgstPaise,
+          p_sgst_paise: breakdown.sgstPaise,
+          p_igst_paise: breakdown.igstPaise,
+          p_gross_paise: breakdown.grossPaise,
+          p_pdf_storage_path: storagePath,
+          p_pdf_sha256: pdfHash,
+        },
+      );
+      if (invoiceError || !invoice?.id) {
+        await db.storage.from("subscription-invoices").remove([storagePath]);
+        throw new Error("INVOICE_LEDGER_WRITE_FAILED");
+      }
+      return { issued: true, invoice_number: invoice.invoice_number, invoice_id: invoice.id };
+    } catch (error) {
+      safeLogger.error("Subscription invoice issuance pending", error instanceof Error ? error.name : "UnknownError");
+      return { issued: false, reason: "INVOICE_ISSUANCE_FAILED" };
+    }
+  }
+
+  async function issueSubscriptionCreditNoteIfEligible(refund: {
+    id: string;
+    provider_refund_id: string;
+    amount_paise: number;
+    status: string;
+    reason?: string | null;
+  }, paymentId: string) {
+    if (refund.status !== "processed" || !db) {
+      return { issued: false, reason: "REFUND_NOT_PROCESSED" };
+    }
+    try {
+      const { data: invoice, error: invoiceError } = await db.rpc(
+        "get_subscription_invoice_for_payment",
+        { p_provider_payment_id: paymentId },
+      );
+      if (invoiceError || !invoice?.id) {
+        return { issued: false, reason: "ORIGINAL_TAX_INVOICE_NOT_AVAILABLE" };
+      }
+      const breakdown = calculateSubscriptionGst(
+        Number(refund.amount_paise),
+        invoice.supply_kind,
+        Number(invoice.tax_rate_bps),
+      );
+      const { data: creditNumber, error: numberError } = await db.rpc(
+        "reserve_subscription_invoice_number",
+        { p_prefix: "NEXORA-CN", p_financial_year: currentFinancialYear() },
+      );
+      if (numberError || typeof creditNumber !== "string") {
+        throw new Error("CREDIT_NOTE_NUMBER_RESERVATION_FAILED");
+      }
+      const issuedAt = new Date().toISOString();
+      const pdf = buildSubscriptionPdf([
+        "NEXORA SUBSCRIPTION REFUND CREDIT NOTE",
+        `Credit note number: ${creditNumber}`,
+        `Original invoice: ${invoice.invoice_number}`,
+        `Issued at: ${issuedAt}`,
+        `Reason: ${String(refund.reason || "Subscription refund")}`,
+        `Environment: ${String(invoice.environment).toUpperCase()}`,
+        `Taxable credit: INR ${formatPaise(breakdown.taxablePaise)}`,
+        `CGST credit: INR ${formatPaise(breakdown.cgstPaise)}`,
+        `SGST credit: INR ${formatPaise(breakdown.sgstPaise)}`,
+        `IGST credit: INR ${formatPaise(breakdown.igstPaise)}`,
+        `Gross credit: INR ${formatPaise(breakdown.grossPaise)}`,
+      ]);
+      const pdfHash = await sha256Hex(pdf);
+      const storagePath = `${invoice.environment}/${invoice.owner_id}/${creditNumber.replaceAll("/", "-")}.pdf`;
+      const { error: uploadError } = await db.storage
+        .from("subscription-invoices")
+        .upload(storagePath, pdf, {
+          contentType: "application/pdf",
+          upsert: false,
+          cacheControl: "no-store",
+        });
+      if (uploadError) throw new Error("CREDIT_NOTE_PDF_UPLOAD_FAILED");
+      const { data: note, error: noteError } = await db.rpc(
+        "record_subscription_credit_note",
+        {
+          p_credit_note_number: creditNumber,
+          p_invoice_id: invoice.id,
+          p_refund_id: refund.id,
+          p_reason: String(refund.reason || "Subscription refund"),
+          p_taxable_paise: breakdown.taxablePaise,
+          p_cgst_paise: breakdown.cgstPaise,
+          p_sgst_paise: breakdown.sgstPaise,
+          p_igst_paise: breakdown.igstPaise,
+          p_gross_paise: breakdown.grossPaise,
+          p_pdf_storage_path: storagePath,
+          p_pdf_sha256: pdfHash,
+        },
+      );
+      if (noteError || !note?.id) {
+        await db.storage.from("subscription-invoices").remove([storagePath]);
+        throw new Error("CREDIT_NOTE_LEDGER_WRITE_FAILED");
+      }
+      return { issued: true, credit_note_number: note.credit_note_number };
+    } catch (error) {
+      safeLogger.error("Subscription credit note issuance pending", error instanceof Error ? error.name : "UnknownError");
+      return { issued: false, reason: "CREDIT_NOTE_ISSUANCE_FAILED" };
+    }
+  }
+
   async function activateVerifiedPayment(
     paymentId: string,
     orderId: string,
   ) {
-
-    if (!stagingSafe || !db) {
-      throw new Error(
-        "STAGING_DATABASE_REQUIRED"
-      );
+    if (!stagingSafe || !db) throw new Error("STAGING_DATABASE_REQUIRED");
+    if (!PAYMENT_PATTERN.test(paymentId) || !ORDER_PATTERN.test(orderId)) {
+      throw new Error("INVALID_PAYMENT_REFERENCE");
     }
 
-    if (
-      !PAYMENT_PATTERN.test(paymentId) ||
-      !ORDER_PATTERN.test(orderId)
-    ) {
-      throw new Error(
-        "INVALID_PAYMENT_REFERENCE"
-      );
-    }
-
-    const payment = await provider(
-      `payments/${encodeURIComponent(paymentId)}`
-    );
-
+    const payment = await provider(`payments/${encodeURIComponent(paymentId)}`);
     if (
       payment.id !== paymentId ||
       payment.order_id !== orderId ||
@@ -356,13 +589,19 @@ Deno.serve(async (request: Request) => {
       payment.currency !== "INR" ||
       !Number.isSafeInteger(payment.amount) ||
       payment.amount <= 0 ||
-      Number(
-        payment.amount_refunded ?? 0
-      ) !== 0
+      Number(payment.amount_refunded ?? 0) !== 0
     ) {
-      throw new Error(
-        "PAYMENT_NOT_VERIFIED"
-      );
+      throw new Error("PAYMENT_NOT_VERIFIED");
+    }
+
+    const providerOrder = await provider(`orders/${encodeURIComponent(orderId)}`);
+    if (
+      providerOrder.notes?.purpose !== "nexora_subscription" ||
+      providerOrder.receipt !== providerOrder.notes?.subscription_order ||
+      typeof providerOrder.receipt !== "string" ||
+      !UUID_PATTERN.test(providerOrder.receipt)
+    ) {
+      throw new Error("SUBSCRIPTION_ORDER_RECEIPT_INVALID");
     }
 
     const { data, error } = await db.rpc(
@@ -374,14 +613,24 @@ Deno.serve(async (request: Request) => {
         p_currency: "INR",
       },
     );
+    if (error) throw new Error("SUBSCRIPTION_ACTIVATION_FAILED");
 
-    if (error) {
-      throw new Error(
-        "SUBSCRIPTION_ACTIVATION_FAILED"
-      );
-    }
+    const { error: attemptError } = await db.rpc(
+      "record_subscription_payment_attempt",
+      {
+        p_order_id: providerOrder.receipt,
+        p_provider_payment_id: paymentId,
+        p_status: "captured",
+        p_amount_paise: payment.amount,
+        p_currency: "INR",
+        p_error_code: null,
+        p_error_description: null,
+      },
+    );
+    if (attemptError) safeLogger.error("Subscription captured-attempt ledger pending", "PAYMENT_ATTEMPT_LEDGER_FAILED");
 
-    return data;
+    const invoice = await issueSubscriptionInvoiceIfEligible(paymentId);
+    return { activation: data, invoice };
   }
 
   try {
@@ -749,6 +998,30 @@ Deno.serve(async (request: Request) => {
       return respond({
         error: "STAGING_DATABASE_REQUIRED",
       }, 503);
+    }
+
+    if (body.action === "download_invoice" || body.action === "download_credit_note") {
+      if (typeof body.document_id !== "string" || !UUID_PATTERN.test(body.document_id)) {
+        return respond({ error: "INVALID_DOCUMENT_REFERENCE" }, 400);
+      }
+      const isInvoice = body.action === "download_invoice";
+      const { data: document, error: documentError } = await db.rpc(
+        isInvoice ? "get_subscription_invoice_download" : "get_subscription_credit_note_download",
+        {
+          p_owner_id: user.id,
+          [isInvoice ? "p_invoice_id" : "p_credit_note_id"]: body.document_id,
+        },
+      );
+      if (documentError || !document?.bucket || !document?.path) {
+        return respond({ error: "DOCUMENT_NOT_FOUND" }, 404);
+      }
+      const { data: signed, error: signedError } = await db.storage
+        .from(document.bucket)
+        .createSignedUrl(document.path, 60);
+      if (signedError || !signed?.signedUrl) {
+        return respond({ error: "DOCUMENT_DOWNLOAD_UNAVAILABLE" }, 503);
+      }
+      return respond({ success: true, signed_url: signed.signedUrl, expires_in: 60 });
     }
 
     // ======================================
