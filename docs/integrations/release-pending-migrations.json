@@ -13,6 +13,10 @@
     {
       "file": "20261202122000_shared_schema_manual_reconciliation.sql",
       "reason": "Idempotent schema-only reconciliation reconstructed from PostgreSQL 17 production catalogs. Includes shared service/growth-partner columns, participant-scoped customer reward/preferences, service-role-only template backup and existing booking payment-order permissions. Requires verified staging replay and protected production release approval."
+    },
+    {
+      "file": "20261202123000_subscription_staff_quota_enforcement.sql",
+      "reason": "Adds serialized server-side active_staff entitlement enforcement to authenticated staff-invite acceptance. Existing non-subscription legacy workspaces retain compatibility; subscription/trial/expired workspaces use the authoritative plan entitlement. Staging replay and owner-session/quota E2E evidence are required before production release."
     }
   ]
 }
