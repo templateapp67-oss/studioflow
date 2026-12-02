@@ -7,7 +7,8 @@
 
 import { browserCorsHeaders, isAllowedBrowserOrigin } from '../_shared/browserCors.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
-import { bookingEmailTemplate, sendTransactionalEmail } from '../_shared/resendEmail.ts';
+import { bookingEmailInput, bookingEmailTemplate } from '../_shared/bookingEmailTemplate.ts';
+import { sendTransactionalEmail } from '../_shared/resendEmail.ts';
 const BOOKING_EMAIL_CORS = 'authorization, apikey, content-type, x-client-info';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,17 +27,6 @@ function getEnv(name: string): string {
 
 function cleanText(value: unknown, max = 200): string {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
-}
-
-function escapeHtml(value: unknown, max = 200): string {
-  return cleanText(value, max).replace(/[&<>"']/g, (character) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
-  }[character]!));
-}
-
-function money(value: unknown): number {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
 }
 
 type QuotaDecision = { allowed: boolean; retryAfterSeconds: number };
@@ -125,7 +115,14 @@ Deno.serve(async (req: Request) => {
     try { body = JSON.parse(raw); } catch { return fail(400, 'Request body must be valid JSON.', {}, origin); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(400, 'Request body missing or invalid.', {}, origin);
 
-    const type = body.type === 'reminder' ? 'reminder' : 'confirmation';
+    // Node's schema rejects unknown event types; silently turning, say, a
+    // cancellation request into a "booking confirmed" email would mislead the
+    // customer, so the Edge path refuses the same values with the same message.
+    const requestedType = body.type;
+    if (requestedType !== undefined && requestedType !== 'confirmation' && requestedType !== 'reminder') {
+      return fail(400, 'Request body failed validation.', {}, origin);
+    }
+    const type = requestedType === 'reminder' ? 'reminder' : 'confirmation';
     const bookingRef = cleanText(body.bookingRef, 64);
     if (!UUID.test(bookingRef)) return fail(400, 'A valid booking reference is required.', {}, origin);
 
@@ -199,55 +196,19 @@ Deno.serve(async (req: Request) => {
       return fail(409, 'This booking has no customer email address. Add a valid email before sending.', {}, origin);
     }
 
-    // The stored booking is authoritative. Client-supplied fields are only a
-    // legacy fallback for values not persisted by older booking records.
-    const salonName = cleanText(payload.salonName || body.salonName || 'NEXORA Salon', 120);
-    const clientName = cleanText(payload.clientName || 'Guest', 120);
-    const serviceName = cleanText(payload.serviceName || 'Salon Service', 160);
-    const stylistName = cleanText(payload.stylistName || '', 120);
-    const date = cleanText(payload.date || '', 80);
-    const time = cleanText(payload.time || '', 40);
-    const totalAmount = money(payload.servicePrice ?? 0);
-    const amountPaid = money(payload.amountPaid ?? 0);
-    const serviceType = cleanText(
-      payload.serviceType || payload.service_mode || payload.bookingType || payload.serviceMode || '',
-      40,
+    // The stored booking is authoritative; the body stays a legacy fallback for
+    // values older records never persisted. Precedence, limits and defaults live
+    // in the shared mapper so this runtime renders the Node adapter's exact email.
+    const template = bookingEmailTemplate(
+      bookingEmailInput({
+        bookingId: bookingRef,
+        bookingReference: cleanText(payload.bookingReference || bookingRef, 80),
+        recipientEmail: recipient,
+        payload,
+        body,
+      }),
+      type === 'reminder',
     );
-    const homeAddress = cleanText(
-      payload.homeServiceAddress || payload.home_service_address ||
-      payload.customerAddress || payload.serviceAddress || '',
-      350,
-    );
-    const homeInstructions = cleanText(
-      payload.homeServiceInstructions || payload.home_service_instructions || '',
-      500,
-    );
-    const salonAddress = cleanText(
-      [payload.salonAddress || payload.branchAddress || body.salonAddress,
-       payload.salonCity || body.salonCity].filter(Boolean).join(', '),
-      350,
-    );
-    const salonPhone = cleanText(payload.salonPhone || body.salonPhone || '', 40);
-
-    const template = bookingEmailTemplate({
-      bookingId: bookingRef,
-      bookingReference: cleanText(payload.bookingReference || bookingRef, 80),
-      recipientEmail: recipient,
-      customerName: clientName,
-      salonName,
-      serviceName,
-      stylistName,
-      date,
-      time,
-      timeZone: cleanText(payload.timeZone || payload.time_zone || 'Asia/Kolkata', 60),
-      totalAmount,
-      amountPaid,
-      salonAddress,
-      salonPhone,
-      serviceType,
-      homeServiceAddress: homeAddress,
-      homeServiceInstructions: homeInstructions,
-    }, type === 'reminder');
 
     const service = createClient(getEnv('SUPABASE_URL'), serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },

@@ -268,10 +268,21 @@ try {
   await act(async () => {
     check().props.onClick();
   });
+  // The component defaults the date to "today" in IST, so a literal date here
+  // silently becomes a no-op on the day it matches. Derive a date that is always
+  // a different, still-selectable day.
+  const istDate = (offsetDays: number) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(Date.now() + offsetDays * 86_400_000));
+  const dateInput = () => tree.root.findByProps({ type: "date" });
+  const otherDate = istDate(1);
+  assert.ok(dateInput().props.value !== otherDate, "the chosen date differs from the default");
   await act(async () => {
-    tree.root
-      .findByProps({ type: "date" })
-      .props.onChange({ target: { value: "2026-12-02" } });
+    dateInput().props.onChange({ target: { value: otherDate } });
   });
   await act(async () => {
     pending.shift()!({ data: [], error: null });

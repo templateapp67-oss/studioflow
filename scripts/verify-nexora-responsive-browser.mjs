@@ -853,6 +853,78 @@ try {
   assert.equal(await page.locator('.nexora-site-header').count(), 0, '/login does not inherit the public marketing header');
   assert.equal(await page.locator('.nx-breadcrumbs').count(), 0, '/login does not inherit public marketing breadcrumbs');
 
+  // Role selector and customer banner at real phone widths: no horizontal
+  // overflow, one stacked card per row, and >=44px tap targets on both cards and
+  // both banner actions. The banner switch must drive the same role state the
+  // cards show, on every auth path.
+  for (const width of [320, 375, 390]) {
+    await page.setViewportSize({ width, height: 780 });
+    await page.goto(new URL('/login', origin).toString(), { waitUntil: 'domcontentloaded' });
+    const ownerCard = page.locator('[data-testid="auth-role-owner"]');
+    const customerCard = page.locator('[data-testid="auth-role-customer"]');
+    await ownerCard.waitFor();
+    await customerCard.waitFor();
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    assert.ok(overflow.scrollWidth <= overflow.innerWidth + 1,
+      `/login has no horizontal overflow at ${width}px: ${JSON.stringify(overflow)}`);
+    const ownerBox = await ownerCard.boundingBox();
+    const customerBox = await customerCard.boundingBox();
+    for (const [name, box] of [['owner', ownerBox], ['customer', customerBox]]) {
+      assert.ok(box, `the ${name} role card is rendered at ${width}px`);
+      assert.ok(box.height >= 43.5, `the ${name} role card keeps a 44px tap target at ${width}px: ${box.height}`);
+      assert.ok(box.width <= width, `the ${name} role card fits the ${width}px viewport: ${box.width}`);
+      assert.ok(box.x >= 0 && box.x + box.width <= width + 1, `the ${name} role card stays inside the ${width}px viewport`);
+    }
+    // The customer card is rendered first, so a single column puts it above the
+    // owner card. Two cards in one row would share the same y and mean the
+    // two-column `sm:` layout leaked into the phone range.
+    assert.ok(customerBox.y < ownerBox.y,
+      `the role cards stack in one column (customer first) at ${width}px: customer y=${customerBox.y}, owner y=${ownerBox.y}`);
+    const banner = page.locator('[data-testid="auth-customer-banner"]');
+    await banner.waitFor();
+    assert.equal(await banner.locator('a[href="/?app=1"]').count(), 1,
+      `the customer banner links to the customer app at ${width}px`);
+    for (const control of [
+      page.locator('[data-testid="auth-customer-banner-switch"]'),
+      banner.locator('a[href="/?app=1"]'),
+    ]) {
+      const controlBox = await control.boundingBox();
+      assert.ok(controlBox && controlBox.height >= 43.5, `a banner action keeps a 44px tap target at ${width}px: ${JSON.stringify(controlBox)}`);
+      assert.ok(controlBox.x >= 0 && controlBox.x + controlBox.width <= width + 1,
+        `a banner action stays inside the ${width}px viewport: ${JSON.stringify(controlBox)}`);
+    }
+    await page.locator('[data-testid="auth-customer-banner-switch"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="auth-role-customer"]')?.getAttribute('data-selected') === 'true');
+    assert.equal(await page.locator('[data-testid="auth-role-owner"]').getAttribute('data-selected'), 'false',
+      `the banner switch selects only the customer card at ${width}px`);
+    assert.equal(await page.locator('[data-testid="auth-customer-banner"]').count(), 0,
+      `the banner steps aside once the customer card is active at ${width}px`);
+    assert.match(page.url(), /role=customer/, `the banner switch records the choice in the URL at ${width}px`);
+    const afterOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+    assert.ok(afterOverflow, `/login keeps no horizontal overflow after switching role at ${width}px`);
+  }
+
+  for (const authPath of ['/sign-in', '/sign-up']) {
+    await page.setViewportSize({ width: 375, height: 780 });
+    const aliasResponse = await page.goto(new URL(authPath, origin).toString(), { waitUntil: 'domcontentloaded' });
+    assert.equal(aliasResponse?.status(), 200, `${authPath} is served by the auth document`);
+    await page.locator('[data-testid="auth-role-owner"]').waitFor();
+    await page.locator('[data-testid="auth-role-customer"]').waitFor();
+    await page.locator('[data-testid="auth-customer-banner"]').waitFor();
+    assert.equal(await page.locator('[data-testid="auth-customer-banner"] a[href="/?app=1"]').count(), 1,
+      `${authPath} carries the same customer banner link as /login`);
+    assert.equal(await page.locator('[data-testid="auth-role-owner"]').getAttribute('data-selected'), 'true',
+      `${authPath} starts on the same owner card as /login`);
+    const authOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+    assert.ok(authOverflow, `${authPath} has no horizontal overflow at 375px`);
+  }
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(new URL('/login', origin).toString(), { waitUntil: 'domcontentloaded' });
+
   // An unpublished slug is a server-side 404 when requested as a public storefront.
   const unpublishedSsrResponse = await page.goto(
     new URL('/?site=owner-isolation-audit', origin).toString(),

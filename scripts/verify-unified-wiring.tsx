@@ -35,6 +35,8 @@ import { canonicalRedirectTarget, normaliseHost } from '../server/canonicalHost'
 import { depositPaise as edgeDepositPaise } from '../supabase/functions/studioflow-payments/payment-security';
 import { cleanGoogleSignupValues, missingGoogleSignupFields } from '../src/lib/googleProfileCompletion';
 import { ProfileCompletionGate } from '../src/components/ProfileCompletionGate';
+import { ownerEntryView, ownerDestination, readOwnerSiteState } from '../src/lib/authRole';
+import { NOTIFICATION_CONNECT_PATH, notificationConnectUrl } from '../src/components/BusinessNotificationLink';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -340,4 +342,39 @@ process.env.NEXORA_CANONICAL_REDIRECTS = 'off';
 assert.equal(canonicalRedirectTarget({ host: 'www.nexorasalon.online', method: 'GET', path: '/' }), null, 'redirects can be disabled');
 delete process.env.NEXORA_CANONICAL_REDIRECTS;
 
-console.log('PASS: /sign-in and /sign-up aliases, Google profile completion gate, canonical 308 redirects and the server-side 25% deposit guard all behave as specified.');
+// ------------------------------------------------- owner entry / onboarding
+// `?create=1` is the destination the sign-in redirect sends a new owner to.
+assert.equal(ownerEntryView('', false), 'owner', 'a plain workspace entry keeps the owner view');
+assert.equal(ownerEntryView('?create=1', false), 'wizard',
+  '?create=1 alone opens the onboarding wizard the owner redirect points at');
+assert.equal(ownerEntryView('?create=1&template=hair_salon', true), 'wizard', '?create=1 with a template opens the wizard');
+assert.equal(ownerEntryView('?template=hair_salon', true), 'wizard', 'a template entry alone still opens the wizard');
+assert.equal(ownerEntryView('?panel=demo', false), 'dashboard', 'the demo panel keeps opening the dashboard');
+assert.equal(ownerEntryView('?create=0', false), 'owner', 'only create=1 opens the wizard');
+assert.equal(ownerEntryView('?create=1&panel=demo', false), 'wizard', 'an explicit create=1 beats the demo panel');
+for (const search of ['?create=1', '?template=hair_salon&create=1']) {
+  const view = ownerEntryView(search, search.includes('template'));
+  assert.equal(view, 'wizard', `${search} reaches the wizard the sign-in redirect promises`);
+}
+// The redirect itself still asks for the website first.
+assert.equal(ownerDestination({ onboardingCompleted: true, hasWebsite: false }), '/?create=1',
+  'a finished profile without a salon website still opens the wizard');
+assert.equal(ownerDestination({ onboardingCompleted: true, hasWebsite: true }), '/',
+  'a salon website keeps the owner in the workspace');
+const anonymousState = await readOwnerSiteState(undefined);
+assert.deepEqual(anonymousState, { onboardingCompleted: null, hasWebsite: null },
+  'routing reads nothing without a user id');
+
+// --------------------------------------------- notification connect deep link
+const token = 'a1'.repeat(32);
+assert.equal(notificationConnectUrl(token, 'https://nexorasalon.online'), `https://nexorasalon.online${NOTIFICATION_CONNECT_PATH}#connect=${token}`,
+  'the notification link points at our own origin with the token in the fragment');
+assert.equal(notificationConnectUrl(token, 'https://preview-123.e2b.app/'), `https://preview-123.e2b.app${NOTIFICATION_CONNECT_PATH}#connect=${token}`,
+  'previews stay on their own origin instead of bouncing to production');
+assert.equal(notificationConnectUrl(token, 'https://example.test').includes('example.test'), true,
+  'the builder uses the origin it is given');
+assert.doesNotMatch(notificationConnectUrl(token), /chatgpt\.site|vercel\.app/,
+  'the retired preview host never appears in a navigation target');
+assert.equal(NOTIFICATION_CONNECT_PATH, '/notifications/', 'the deep link path is the documented /notifications/');
+
+console.log('PASS: /sign-in and /sign-up aliases, Google profile completion gate, canonical 308 redirects, the server-side 25% deposit guard, the ?create=1 wizard entry and the same-origin notification deep link all behave as specified.');
