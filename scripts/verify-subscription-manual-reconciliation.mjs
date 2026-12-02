@@ -8,6 +8,7 @@ const pending = JSON.parse(readFileSync('docs/integrations/release-pending-migra
 const staffQuota = readFileSync('supabase/migrations/20261202123000_subscription_staff_quota_enforcement.sql', 'utf8');
 const reconciliationCompletion = readFileSync('supabase/migrations/20261202124000_shared_schema_reconciliation_completion.sql', 'utf8');
 const sharedCatalog = readFileSync('supabase/migrations/20261202125000_shared_catalog_tenant_reconciliation.sql', 'utf8');
+const privilegeAlignment = readFileSync('supabase/migrations/20261202126000_shared_catalog_privilege_alignment.sql', 'utf8');
 
 for (const column of [
   'banned_at timestamptz',
@@ -97,6 +98,12 @@ assert.match(sharedCatalog, /services_salon_id_fkey/);
 assert.match(sharedCatalog, /growth_partners_live_idx/);
 assert.match(sharedCatalog, /salons_slug_lower_uidx/);
 assert.ok(pending.migrations.some(m => m.file === '20261202125000_shared_catalog_tenant_reconciliation.sql'));
+assert.match(privilegeAlignment, /grant select, insert, update, delete on table public\\.salons to authenticated/i);
+assert.match(privilegeAlignment, /grant select, insert, update, delete on table public\\.services to authenticated/i);
+assert.doesNotMatch(privilegeAlignment, /grant all on table public\\.salons to authenticated/i);
+assert.doesNotMatch(privilegeAlignment, /grant all on table public\\.services to authenticated/i);
+assert.ok(pending.migrations.some(m => m.file === '20261202126000_shared_catalog_privilege_alignment.sql'));
+
 
 
 
