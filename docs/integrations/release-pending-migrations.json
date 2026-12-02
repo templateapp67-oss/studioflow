@@ -17,6 +17,10 @@
     {
       "file": "20261202123000_subscription_staff_quota_enforcement.sql",
       "reason": "Adds serialized server-side active_staff entitlement enforcement to authenticated staff-invite acceptance. Existing non-subscription legacy workspaces retain compatibility; subscription/trial/expired workspaces use the authoritative plan entitlement. Staging replay and owner-session/quota E2E evidence are required before production release."
+    },
+    {
+      "file": "20261202124000_shared_schema_reconciliation_completion.sql",
+      "reason": "Reconciles catalog differences confirmed by read-only production/staging comparison: customer_id default, customer preference checks, exact reward/payment indexes, redundant check cleanup and service_role payment-ledger grants. Staging replay verified; any production replay remains subject to release approval."
     }
   ]
 }
