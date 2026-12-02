@@ -1,0 +1,816 @@
+
+import { createClient } from "npm:@supabase/supabase-js@2.117.3";
+
+const PLANS = [
+  "lite",
+  "grow",
+  "standard",
+  "premium",
+];
+
+const PERIODS = ["days_30", "annual"];
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const ORDER_PATTERN = /^order_[A-Za-z0-9]+$/;
+const PAYMENT_PATTERN = /^pay_[A-Za-z0-9]+$/;
+
+function env(name: string): string {
+  return Deno.env.get(name)?.trim() || "";
+}
+
+async function signatureMatches(
+  secret: string,
+  message: string | Uint8Array<ArrayBuffer>,
+  signature: string,
+): Promise<boolean> {
+
+  if (
+    !secret ||
+    !/^[a-f0-9]{64}$/i.test(signature)
+  ) {
+    return false;
+  }
+
+  const encoder = new TextEncoder();
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    {
+      name: "HMAC",
+      hash: "SHA-256",
+    },
+    false,
+    ["sign"],
+  );
+
+  const digest = new Uint8Array(
+    await crypto.subtle.sign(
+      "HMAC",
+      key,
+      typeof message === "string"
+        ? encoder.encode(message)
+        : message,
+    ),
+  );
+
+  const hex = Array.from(digest)
+    .map(value =>
+      value.toString(16).padStart(2, "0")
+    )
+    .join("");
+
+  let difference = 0;
+
+  const received = signature.toLowerCase();
+
+  for (let i = 0; i < hex.length; i++) {
+    difference |=
+      hex.charCodeAt(i) ^
+      received.charCodeAt(i);
+  }
+
+  return difference === 0;
+}
+
+Deno.serve(async (request: Request) => {
+
+  const origin =
+    request.headers.get("origin");
+
+  const allowedOrigins = [
+    "https://nexorasalon.online",
+    "https://www.nexorasalon.online",
+  ];
+
+  if (
+    origin &&
+    !allowedOrigins.includes(origin)
+  ) {
+    return new Response(
+      JSON.stringify({
+        error: "ORIGIN_NOT_ALLOWED",
+      }),
+      {
+        status: 403,
+        headers: {
+          "Content-Type": "application/json",
+        },
+      },
+    );
+  }
+
+  const cors: Record<string, string> = {
+    "Access-Control-Allow-Headers":
+      "authorization, apikey, content-type, x-client-info, x-razorpay-signature, x-razorpay-event-id",
+
+    "Access-Control-Allow-Methods":
+      "POST, OPTIONS",
+
+    "Vary": "Origin",
+  };
+
+  if (origin) {
+    cors["Access-Control-Allow-Origin"] =
+      origin;
+  }
+
+  const respond = (
+    data: unknown,
+    status = 200,
+  ) =>
+    new Response(
+      JSON.stringify(data),
+      {
+        status,
+        headers: {
+          ...cors,
+          "Content-Type":
+            "application/json",
+          "Cache-Control":
+            "no-store",
+        },
+      },
+    );
+
+  if (request.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: cors,
+    });
+  }
+
+  if (request.method !== "POST") {
+    return respond({
+      error: "METHOD_NOT_ALLOWED",
+    }, 405);
+  }
+
+  const keyId = env(
+    "SUBSCRIPTION_RAZORPAY_KEY_ID"
+  );
+
+  const keySecret = env(
+    "SUBSCRIPTION_RAZORPAY_KEY_SECRET"
+  );
+
+  const webhookSecret = env(
+    "SUBSCRIPTION_RAZORPAY_WEBHOOK_SECRET"
+  );
+
+  const mode = env(
+    "SUBSCRIPTION_RAZORPAY_MODE"
+  );
+
+  const checkoutEnabled =
+    env("SUBSCRIPTION_CHECKOUT_ENABLED")
+      === "true";
+
+  // Validate owner sessions against the Supabase project that issued them.
+  // The production function must not switch Auth verification to staging.
+  const authProjectUrl = env("SUPABASE_URL");
+  const authServiceKey = env("SUPABASE_SERVICE_ROLE_KEY");
+
+  // Subscription writes use a separate, explicitly provisioned staging project.
+  const stagingProjectUrl = env("SUBSCRIPTION_STAGING_PROJECT_URL");
+  const stagingServiceKey = env("SUBSCRIPTION_STAGING_SERVICE_ROLE_KEY");
+
+  const productionUrl = "https://zilwgiuiygqqardzutxi.supabase.co";
+  const normalizeOrigin = (value: string): string => {
+    try {
+      return new URL(value).origin;
+    } catch {
+      return "";
+    }
+  };
+  const authOrigin = normalizeOrigin(authProjectUrl);
+  const stagingOrigin = normalizeOrigin(stagingProjectUrl);
+
+  const stagingSafe =
+    Boolean(stagingOrigin && stagingServiceKey) &&
+    stagingOrigin !== productionUrl &&
+    stagingOrigin !== authOrigin;
+
+  const configured =
+    Boolean(keySecret && webhookSecret) &&
+    mode === "test" &&
+    keyId.startsWith("rzp_test_");
+
+  if (!configured) {
+    return respond({
+      error: "TEST_GATEWAY_NOT_CONFIGURED",
+    }, 503);
+  }
+
+  if (!authOrigin || !authServiceKey) {
+    return respond({
+      error: "AUTH_BACKEND_NOT_CONFIGURED",
+    }, 503);
+  }
+
+  // Auth verification and rate limiting stay in the project that issued the
+  // owner session. This client never performs subscription writes.
+  const authDb = createClient(
+    authProjectUrl,
+    authServiceKey,
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    },
+  );
+
+  // Missing staging configuration fails closed; no production fallback exists.
+  const db = stagingSafe
+    ? createClient(
+        stagingProjectUrl,
+        stagingServiceKey,
+        {
+          auth: {
+            persistSession: false,
+            autoRefreshToken: false,
+          },
+        },
+      )
+    : null;
+
+  async function provider(
+    path: string,
+    options: RequestInit = {},
+  ) {
+
+    const response = await fetch(
+      `https://api.razorpay.com/v1/${path}`,
+      {
+        ...options,
+        headers: {
+          Authorization:
+            `Basic ${btoa(
+              `${keyId}:${keySecret}`
+            )}`,
+
+          "Content-Type":
+            "application/json",
+        },
+        signal:
+          AbortSignal.timeout(15000),
+      },
+    );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        "RAZORPAY_REQUEST_FAILED"
+      );
+    }
+
+    return result;
+  }
+
+  async function activateVerifiedPayment(
+    paymentId: string,
+    orderId: string,
+  ) {
+
+    if (!stagingSafe || !db) {
+      throw new Error(
+        "STAGING_DATABASE_REQUIRED"
+      );
+    }
+
+    if (
+      !PAYMENT_PATTERN.test(paymentId) ||
+      !ORDER_PATTERN.test(orderId)
+    ) {
+      throw new Error(
+        "INVALID_PAYMENT_REFERENCE"
+      );
+    }
+
+    const payment = await provider(
+      `payments/${encodeURIComponent(paymentId)}`
+    );
+
+    if (
+      payment.id !== paymentId ||
+      payment.order_id !== orderId ||
+      payment.status !== "captured" ||
+      payment.captured !== true ||
+      payment.currency !== "INR" ||
+      !Number.isSafeInteger(payment.amount) ||
+      payment.amount <= 0 ||
+      Number(
+        payment.amount_refunded ?? 0
+      ) !== 0
+    ) {
+      throw new Error(
+        "PAYMENT_NOT_VERIFIED"
+      );
+    }
+
+    const { data, error } = await db.rpc(
+      "studioflow_activate_paid_subscription",
+      {
+        p_provider_order: orderId,
+        p_provider_payment: paymentId,
+        p_amount_paise: payment.amount,
+        p_currency: "INR",
+      },
+    );
+
+    if (error) {
+      throw new Error(
+        "SUBSCRIPTION_ACTIVATION_FAILED"
+      );
+    }
+
+    return data;
+  }
+
+  try {
+
+    const raw = new Uint8Array(
+      await request.arrayBuffer()
+    );
+
+    if (raw.byteLength > 65536) {
+      return respond({
+        error: "REQUEST_TOO_LARGE",
+      }, 413);
+    }
+
+    let body;
+
+    try {
+      body = JSON.parse(
+        new TextDecoder().decode(raw)
+      );
+    } catch {
+      return respond({
+        error: "INVALID_JSON",
+      }, 400);
+    }
+
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      return respond({
+        error: "INVALID_REQUEST",
+      }, 400);
+    }
+
+    // ======================================
+    // RAZORPAY WEBHOOK
+    // ======================================
+
+    const webhookSignature =
+      request.headers.get(
+        "x-razorpay-signature"
+      );
+
+    if (webhookSignature !== null) {
+
+      const validSignature =
+        await signatureMatches(
+          webhookSecret,
+          raw,
+          webhookSignature,
+        );
+
+      if (!validSignature) {
+        return respond({
+          error: "INVALID_WEBHOOK_SIGNATURE",
+        }, 401);
+      }
+
+      if (body.event !== "payment.captured") {
+        return respond({
+          received: true,
+          ignored: true,
+        });
+      }
+
+      if (!stagingSafe || !db) {
+        return respond({
+          error: "STAGING_DATABASE_REQUIRED",
+        }, 503);
+      }
+
+      const payment =
+        body.payload?.payment?.entity;
+
+      if (
+        !payment ||
+        typeof payment.id !== "string" ||
+        typeof payment.order_id !== "string" ||
+        !PAYMENT_PATTERN.test(payment.id) ||
+        !ORDER_PATTERN.test(payment.order_id)
+      ) {
+        return respond({
+          error: "INVALID_WEBHOOK_PAYLOAD",
+        }, 400);
+      }
+
+      const providerOrder = await provider(
+        `orders/${encodeURIComponent(
+          payment.order_id
+        )}`
+      );
+
+      if (
+        providerOrder.notes?.purpose !==
+          "nexora_subscription"
+      ) {
+        return respond({
+          received: true,
+          ignored: true,
+        });
+      }
+
+      const result =
+        await activateVerifiedPayment(
+          payment.id,
+          payment.order_id,
+        );
+
+      return respond({
+        received: true,
+        result,
+      });
+    }
+
+    // ======================================
+    // AUTHENTICATED OWNER REQUEST
+    // ======================================
+
+    const authorization =
+      request.headers.get(
+        "Authorization"
+      ) || "";
+
+    if (!authorization.startsWith("Bearer ")) {
+      return respond({
+        error: "SIGN_IN_REQUIRED",
+      }, 401);
+    }
+
+    const token =
+      authorization.slice(7).trim();
+
+    const {
+      data: authData,
+      error: authError,
+    } = await authDb.auth.getUser(token);
+
+    const user = authData?.user;
+
+    if (authError || !user) {
+      return respond({
+        error: "INVALID_SESSION",
+      }, 401);
+    }
+
+    // Enforce MFA for users with
+    // verified authentication factors.
+
+    if (
+      user.factors?.some(
+        factor =>
+          factor.status === "verified"
+      )
+    ) {
+      try {
+
+        const encoded = token
+          .split(".")[1]
+          .replace(/-/g, "+")
+          .replace(/_/g, "/");
+
+        const payload = JSON.parse(
+          atob(encoded)
+        );
+
+        if (payload.aal !== "aal2") {
+          return respond({
+            error: "MFA_REQUIRED",
+          }, 403);
+        }
+
+      } catch {
+
+        return respond({
+          error: "MFA_REQUIRED",
+        }, 403);
+
+      }
+    }
+
+    // Existing server-side rate limiter.
+
+    const {
+      data: quota,
+      error: quotaError,
+    } = await authDb.rpc(
+      "studioflow_edge_rate_limit_claim",
+      {
+        p_bucket_key:
+          `subscription-checkout:${user.id}`,
+
+        p_window_seconds: 600,
+
+        p_max_attempts: 20,
+      },
+    );
+
+    if (
+      quotaError ||
+      typeof quota?.allowed !== "boolean"
+    ) {
+      return respond({
+        error: "RATE_LIMIT_UNAVAILABLE",
+      }, 503);
+    }
+
+    if (!quota.allowed) {
+      return respond({
+        error: "TOO_MANY_REQUESTS",
+      }, 429);
+    }
+
+    // ======================================
+    // SERVICE STATUS
+    // ======================================
+
+    if (body.action === "status") {
+      return respond({
+        success: true,
+        mode: "test",
+        configured: true,
+        checkout_enabled:
+          checkoutEnabled && stagingSafe,
+        staging_safe: stagingSafe,
+        auth_verified: true,
+      });
+    }
+
+    if (!stagingSafe || !db) {
+      return respond({
+        error: "STAGING_DATABASE_REQUIRED",
+      }, 503);
+    }
+
+    // ======================================
+    // CREATE SUBSCRIPTION ORDER
+    // ======================================
+
+    if (body.action === "create_order") {
+
+      if (!checkoutEnabled) {
+        return respond({
+          error: "CHECKOUT_DISABLED",
+        }, 503);
+      }
+
+      if (
+        !PLANS.includes(body.plan) ||
+        !PERIODS.includes(body.period) ||
+        typeof body.request_key !== "string" ||
+        !UUID_PATTERN.test(body.request_key)
+      ) {
+        return respond({
+          error: "INVALID_SUBSCRIPTION_REQUEST",
+        }, 400);
+      }
+
+      const {
+        data: order,
+        error: orderError,
+      } = await db.rpc(
+        "studioflow_create_subscription_order",
+        {
+          p_owner: user.id,
+          p_plan: body.plan,
+          p_period: body.period,
+          p_request_key: body.request_key,
+        },
+      );
+
+      if (orderError || !order?.id) {
+        return respond({
+          error: "ORDER_CREATION_FAILED",
+        }, 409);
+      }
+
+      if (
+        order.status === "pending" &&
+        order.provider_order_id
+      ) {
+        return respond({
+          success: true,
+          mode: "test",
+          key_id: keyId,
+          order_id: order.provider_order_id,
+          amount: order.amount_paise,
+          currency: "INR",
+        });
+      }
+
+      if (order.status !== "created") {
+        return respond({
+          error: "ORDER_ALREADY_PROCESSED",
+        }, 409);
+      }
+
+      const {
+        data: claim,
+        error: claimError,
+      } = await db.rpc(
+        "studioflow_claim_subscription_order",
+        {
+          p_order: order.id,
+          p_owner: user.id,
+        },
+      );
+
+      if (claimError) {
+        return respond({
+          error: "ORDER_CLAIM_FAILED",
+        }, 409);
+      }
+
+      if (!claim?.claimed) {
+
+        if (
+          claim?.order?.status === "pending" &&
+          claim?.order?.provider_order_id
+        ) {
+          return respond({
+            success: true,
+            mode: "test",
+            key_id: keyId,
+            order_id:
+              claim.order.provider_order_id,
+            amount:
+              claim.order.amount_paise,
+            currency: "INR",
+          });
+        }
+
+        return respond({
+          error:
+            "ORDER_RECONCILIATION_REQUIRED",
+        }, 409);
+      }
+
+      const providerOrder = await provider(
+        "orders",
+        {
+          method: "POST",
+
+          body: JSON.stringify({
+            amount: order.amount_paise,
+            currency: "INR",
+            receipt: order.id,
+            partial_payment: false,
+
+            notes: {
+              purpose: "nexora_subscription",
+              subscription_order: order.id,
+              workspace_owner: user.id,
+            },
+          }),
+        },
+      );
+
+      if (
+        !ORDER_PATTERN.test(
+          providerOrder.id || ""
+        ) ||
+        providerOrder.amount !==
+          Number(order.amount_paise) ||
+        providerOrder.currency !== "INR" ||
+        providerOrder.receipt !== order.id
+      ) {
+        throw new Error(
+          "INVALID_PROVIDER_ORDER"
+        );
+      }
+
+      const {
+        error: bindError,
+      } = await db.rpc(
+        "studioflow_bind_subscription_order",
+        {
+          p_order: order.id,
+          p_provider_order:
+            providerOrder.id,
+        },
+      );
+
+      if (bindError) {
+        throw new Error(
+          "ORDER_RECONCILIATION_REQUIRED"
+        );
+      }
+
+      return respond({
+        success: true,
+        mode: "test",
+        key_id: keyId,
+        order_id: providerOrder.id,
+        amount: order.amount_paise,
+        currency: "INR",
+      });
+    }
+
+    // ======================================
+    // VERIFY PAYMENT CALLBACK
+    // ======================================
+
+    if (body.action === "verify_payment") {
+
+      const orderId =
+        body.razorpay_order_id;
+
+      const paymentId =
+        body.razorpay_payment_id;
+
+      const signature =
+        body.razorpay_signature;
+
+      if (
+        typeof orderId !== "string" ||
+        typeof paymentId !== "string" ||
+        typeof signature !== "string" ||
+        !ORDER_PATTERN.test(orderId) ||
+        !PAYMENT_PATTERN.test(paymentId)
+      ) {
+        return respond({
+          error: "INVALID_PAYMENT_REQUEST",
+        }, 400);
+      }
+
+      const providerOrder = await provider(
+        `orders/${encodeURIComponent(orderId)}`
+      );
+
+      if (
+        providerOrder.notes?.purpose !==
+          "nexora_subscription" ||
+
+        providerOrder.notes?.workspace_owner !==
+          user.id
+      ) {
+        return respond({
+          error: "ORDER_ACCESS_DENIED",
+        }, 403);
+      }
+
+      const validSignature =
+        await signatureMatches(
+          keySecret,
+          `${orderId}|${paymentId}`,
+          signature,
+        );
+
+      if (!validSignature) {
+        return respond({
+          error: "INVALID_PAYMENT_SIGNATURE",
+        }, 401);
+      }
+
+      const result =
+        await activateVerifiedPayment(
+          paymentId,
+          orderId,
+        );
+
+      return respond({
+        result,
+      });
+    }
+
+    return respond({
+      error: "INVALID_ACTION",
+    }, 400);
+
+  } catch (error) {
+
+    console.error(
+      "Subscription operation failed",
+      error instanceof Error
+        ? error.name
+        : "UnknownError",
+    );
+
+    return respond({
+      error: "SUBSCRIPTION_OPERATION_FAILED",
+    }, 500);
+  }
+});
