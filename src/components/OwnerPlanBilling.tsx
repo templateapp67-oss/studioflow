@@ -310,6 +310,7 @@ export function OwnerPlanBilling() {
   const currentTerm = snapshot?.current_term ?? null;
   const currentPlan = PRICING_PLANS.find(plan => plan.id === currentTerm?.plan_key);
   const paymentHistory = snapshot?.payments ?? [];
+  const checkoutReady = gateway.checkoutEnabled && gateway.stagingSafe && gateway.configured;
   const subscriptionHistory = snapshot?.history ?? [];
 
   const entitlements = useMemo(() => {
@@ -359,7 +360,7 @@ export function OwnerPlanBilling() {
   };
 
   const startCheckout = async (plan: PricingPlanId) => {
-    if (!gateway.checkoutEnabled || !gateway.stagingSafe || !gateway.configured) {
+    if (!checkoutReady) {
       setCheckoutMessage('Checkout is disabled until isolated staging and Razorpay Test Mode are fully configured.');
       return;
     }
@@ -568,7 +569,7 @@ export function OwnerPlanBilling() {
               <p className="text-sm">GST inclusive · {PLAN_PRICE_PAISE[plan.id].discount}% yearly discount · 0% Nexora booking commission</p>
               <p className="text-sm">{ADDITIONAL_STAFF[plan.id] === 0 ? 'Owner only; no additional staff' : `Up to ${ADDITIONAL_STAFF[plan.id]} additional staff`}</p>
               <p>{plan.description}</p>
-              <button type="button" className="primary-action mt-3" disabled={!gateway.checkoutEnabled || checkoutPlan !== null || loading} onClick={() => void startCheckout(plan.id)}>
+              <button type="button" className="primary-action mt-3" disabled={!checkoutReady || checkoutPlan !== null || loading} onClick={() => void startCheckout(plan.id)}>
                 {checkoutPlan === plan.id ? 'Opening checkout…' : (currentTerm && currentTerm.billing_period !== 'trial' ? 'Choose next plan' : 'Choose plan')}
               </button>
             </article>
@@ -606,7 +607,7 @@ export function OwnerPlanBilling() {
       <section className="workspace-card" aria-label="Billing history">
         <h2>Billing history</h2>
         <h3>Subscription history</h3>
-        {subscriptionHistory.length === 0 && <p className="muted">No subscription terms are recorded yet.</p>}
+        {snapshot && subscriptionHistory.length === 0 && <p className="muted">No subscription terms are recorded yet.</p>}
         {subscriptionHistory.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -627,7 +628,7 @@ export function OwnerPlanBilling() {
         )}
 
         <h3 className="mt-5">Verified payments</h3>
-        {paymentHistory.length === 0 && <p className="muted">No subscription payments are recorded yet.</p>}
+        {snapshot && paymentHistory.length === 0 && <p className="muted">No subscription payments are recorded yet.</p>}
         {paymentHistory.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -646,8 +647,9 @@ export function OwnerPlanBilling() {
           </div>
         )}
         <h3 className="mt-5">Invoices</h3>
-        {(snapshot.invoices ?? []).length === 0 && <p className="muted">No invoices have been issued for this workspace.</p>}
-        {(snapshot.invoices ?? []).map(invoice => (
+        {!snapshot && <p className="muted">Billing records are unavailable until your workspace information loads.</p>}
+        {snapshot && (snapshot.invoices ?? []).length === 0 && <p className="muted">No subscription invoice records exist yet.</p>}
+        {(snapshot?.invoices ?? []).map(invoice => (
           <div key={invoice.id} className="flex flex-wrap justify-between items-center gap-2 border-b py-2 text-sm">
             <div>
               <strong>{invoice.invoice_number}</strong>
@@ -657,8 +659,8 @@ export function OwnerPlanBilling() {
           </div>
         ))}
         <h3 className="mt-5">Credit notes</h3>
-        {(snapshot.credit_notes ?? []).length === 0 && <p className="muted">No refund credit notes have been issued.</p>}
-        {(snapshot.credit_notes ?? []).map(note => (
+        {snapshot && (snapshot.credit_notes ?? []).length === 0 && <p className="muted">No refund credit notes have been issued.</p>}
+        {(snapshot?.credit_notes ?? []).map(note => (
           <div key={note.id} className="flex flex-wrap justify-between items-center gap-2 border-b py-2 text-sm">
             <div>
               <strong>{note.credit_note_number}</strong>
@@ -668,8 +670,8 @@ export function OwnerPlanBilling() {
           </div>
         ))}
         <h3 className="mt-5">Refunds</h3>
-        {(snapshot.refunds ?? []).length === 0 && <p className="muted">No subscription refunds are recorded.</p>}
-        {(snapshot.refunds ?? []).map(refund => (
+        {snapshot && (snapshot.refunds ?? []).length === 0 && <p className="muted">No subscription refunds are recorded.</p>}
+        {(snapshot?.refunds ?? []).map(refund => (
           <div key={refund.id} className="flex justify-between gap-2 border-b py-2 text-sm">
             <span>{refund.provider_refund_id} · {refund.status}</span>
             <span>₹{formatNexoraMoney(refund.amount_paise / 100)}</span>
@@ -677,8 +679,8 @@ export function OwnerPlanBilling() {
         ))}
         {documentMessage && <p role="status">{documentMessage}</p>}
         <h3 className="mt-5">Upcoming notices</h3>
-        {(snapshot.upcoming_notifications ?? []).length === 0 && <p className="muted">No upcoming expiry notices.</p>}
-        {(snapshot.upcoming_notifications ?? []).map(notice => (
+        {snapshot && (snapshot.upcoming_notifications ?? []).length === 0 && <p className="muted">No upcoming expiry notices.</p>}
+        {(snapshot?.upcoming_notifications ?? []).map(notice => (
           <p key={notice.id} className="text-sm border-b py-2">
             {notice.notice_type.replaceAll('_', ' ')} · {formatDate(notice.scheduled_for)} · {notice.status}
           </p>

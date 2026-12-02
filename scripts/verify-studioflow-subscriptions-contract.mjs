@@ -35,6 +35,8 @@ assert.match(ownerBilling, /supabase\.functions\.invoke\('studioflow-subscriptio
 assert.match(ownerBilling, /action: 'create_order'/, 'paid checkout must request a server-priced order');
 assert.match(ownerBilling, /action: 'verify_payment'/, 'paid checkout callback must verify through the server');
 assert.match(ownerBilling, /gateway\.checkoutEnabled && gateway\.stagingSafe && gateway\.configured/, 'client checkout requires backend confirmation');
+assert.match(ownerBilling, /if \(!checkoutReady\)/, 'checkout handler must reject unavailable gateway');
+assert.match(ownerBilling, /disabled=\{!checkoutReady \|\|/, 'checkout button must enforce all gateway conditions');
 assert.match(ownerBilling, /window\.Razorpay/, 'existing Razorpay Checkout SDK must be used');
 assert.doesNotMatch(ownerBilling, /YOUR_OWNER_ACCESS_TOKEN|localStorage.*access_token/i, 'no copied JWT or raw persisted token');
 assert.match(ownerBilling, /0% Nexora booking commission/);
