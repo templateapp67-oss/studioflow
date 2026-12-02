@@ -282,21 +282,29 @@ jobs:
               ' (commit ' + context.sha.slice(0, 7) + ')';
             const { owner, repo } = context.repo;
             const issue_number = context.issue.number;
-            const comments = await github.paginate(
-              github.rest.issues.listComments,
-              { owner, repo, issue_number }
-            );
-            const existing = comments.find(
-              comment => comment.body && comment.body.includes(marker)
-            );
-            if (existing) {
-              await github.rest.issues.updateComment({
-                owner, repo, comment_id: existing.id, body
-              });
-            } else {
-              await github.rest.issues.createComment({
-                owner, repo, issue_number, body
-              });
+            try {
+              const comments = await github.paginate(
+                github.rest.issues.listComments,
+                { owner, repo, issue_number }
+              );
+              const existing = comments.find(
+                comment => comment.body && comment.body.includes(marker)
+              );
+              if (existing) {
+                await github.rest.issues.updateComment({
+                  owner, repo, comment_id: existing.id, body
+                });
+              } else {
+                await github.rest.issues.createComment({
+                  owner, repo, issue_number, body
+                });
+              }
+            } catch (error) {
+              // Some installations cannot write PR comments even when the
+              // Preview deployment and its read-only checks are authorized.
+              // The workflow summary below is the independent URL fallback.
+              if (error?.status !== 403) throw error;
+              core.warning('Preview deployed, but GitHub denied permission to post its PR comment. See the workflow summary for the Preview URL.');
             }
 
       - name: Report preview URL in workflow summary
