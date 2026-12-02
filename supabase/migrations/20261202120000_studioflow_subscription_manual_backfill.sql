@@ -273,7 +273,7 @@ begin
     return result;
 
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION studioflow_commercial.claim_subscription_order(p_order uuid, p_owner uuid)
@@ -381,7 +381,7 @@ begin
     return to_jsonb(result);
 
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION studioflow_commercial.activate_paid_subscription(p_provider_order text, p_provider_payment text, p_amount_paise bigint, p_currency text)
@@ -705,7 +705,7 @@ begin
     );
 
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION studioflow_commercial.effective_entitlements(p_owner uuid)
@@ -753,7 +753,7 @@ begin
 
     return result;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION studioflow_commercial.trial_eligible(p_owner uuid)
@@ -806,7 +806,7 @@ AS $function$
             )
         )
     );
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION studioflow_private.activate_trial(p_plan text DEFAULT 'standard'::text)
@@ -929,7 +929,7 @@ begin
     );
 
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION studioflow_private.owner_billing()
@@ -1239,7 +1239,7 @@ begin
     );
 
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION studioflow_private.save_billing_profile(p_legal_name text, p_gstin text, p_billing_address text, p_state_code text, p_postal_code text)
@@ -1312,7 +1312,7 @@ begin
     return result;
 
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.studioflow_create_subscription_order(p_owner uuid, p_plan text, p_period text, p_request_key uuid)
@@ -1326,7 +1326,7 @@ AS $function$
         p_period,
         p_request_key
     );
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.studioflow_claim_subscription_order(p_order uuid, p_owner uuid)
@@ -1341,7 +1341,7 @@ AS $function$
             p_owner
         );
 
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.studioflow_bind_subscription_order(p_order uuid, p_provider_order text)
@@ -1353,7 +1353,7 @@ AS $function$
         p_order,
         p_provider_order
     );
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.studioflow_activate_paid_subscription(p_provider_order text, p_provider_payment text, p_amount_paise bigint, p_currency text)
@@ -1367,7 +1367,7 @@ AS $function$
         p_amount_paise,
         p_currency
     );
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.studioflow_activate_trial(p_plan text DEFAULT 'standard'::text)
@@ -1376,7 +1376,7 @@ CREATE OR REPLACE FUNCTION public.studioflow_activate_trial(p_plan text DEFAULT 
  SET search_path TO ''
 AS $function$
     select studioflow_private.activate_trial(p_plan);
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.studioflow_owner_billing()
@@ -1388,7 +1388,7 @@ AS $function$
 
     select studioflow_private.owner_billing();
 
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.studioflow_save_billing_profile(p_legal_name text, p_gstin text, p_billing_address text, p_state_code text, p_postal_code text)
@@ -1407,7 +1407,7 @@ AS $function$
 
     );
 
-$function$
+$function$;
 
 
 -- The order claim is a two-minute lease. A crashed or timed-out API call can be
