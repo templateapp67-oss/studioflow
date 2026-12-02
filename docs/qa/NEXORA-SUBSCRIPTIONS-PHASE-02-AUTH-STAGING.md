@@ -10,7 +10,7 @@ The function keeps `verify_jwt = false` because the same endpoint receives Razor
 
 The Supabase Dashboard Test panel currently has a literal placeholder in its Authorization field rather than a signed-in user's JWT. That is not a valid bearer token, so `401 INVALID_SESSION` is expected from that test. It does not establish that the production user's session is invalid.
 
-The Owner Plan & Billing page now reads the active session from the existing Supabase client and invokes the status action. It does not ask the owner to copy or expose a token and never logs the token.
+The Edge Function now checks the existing `studioflow_is_salon_owner` RPC with a user-scoped client carrying the same verified bearer token. This matters because that RPC deliberately requires `auth.uid() = p_owner`; a service-role client cannot satisfy that invariant. The Owner Plan & Billing page reads the active session from the existing Supabase client and invokes the status action. It does not ask the owner to copy or expose a token and never logs the token.
 
 ## Critical Auth/database separation fix
 
