@@ -51,6 +51,41 @@ create table if not exists public.studioflow_customer_preferences (
   updated_at timestamptz not null default now(),
   notifications_enabled boolean not null default true
 );
+-- Reconcile defaults/constraints/indexes even when these tables were manually
+-- created before the migration ledger was restored.
+alter table public.studioflow_customer_preferences
+  alter column customer_id set default auth.uid();
+do $preferences_constraints$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid='public.studioflow_customer_preferences'::regclass
+      and conname='studioflow_customer_preferences_theme_check'
+  ) then
+    alter table public.studioflow_customer_preferences
+      add constraint studioflow_customer_preferences_theme_check
+      check (theme = any(array['light','dark']::text[]));
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid='public.studioflow_customer_preferences'::regclass
+      and conname='studioflow_customer_preferences_language_check'
+  ) then
+    alter table public.studioflow_customer_preferences
+      add constraint studioflow_customer_preferences_language_check
+      check (language = any(array['en','hi']::text[]));
+  end if;
+end
+$preferences_constraints$;
+
+create index if not exists studioflow_customer_reward_claims_customer_owner
+  on public.studioflow_customer_reward_claims(customer_id, owner_id, created_at desc);
+create index if not exists studioflow_customer_reward_claims_owner
+  on public.studioflow_customer_reward_claims(owner_id, created_at desc);
+create unique index if not exists studioflow_payment_orders_payment_link_id_uidx
+  on public.studioflow_payment_orders(payment_link_id)
+  where payment_link_id is not null;
+
 alter table public.studioflow_customer_preferences enable row level security;
 revoke all on table public.studioflow_customer_preferences from public, anon, authenticated, service_role;
 grant select, insert, update, delete on table public.studioflow_customer_preferences to authenticated;
@@ -177,7 +212,8 @@ create table if not exists public.studioflow_payment_orders (
   last_payment_failed_at timestamptz,
   last_payment_error_code text,
   last_payment_error text,
-  refunded_amount_paise bigint not null default 0 check (refunded_amount_paise >= 0 and refunded_amount_paise <= amount_paise),
+  refunded_amount_paise bigint not null default 0,
+  constraint studioflow_payment_orders_refunded_amount_check check (refunded_amount_paise >= 0 and refunded_amount_paise <= amount_paise),
   refund_attempts integer not null default 0 check (refund_attempts >= 0),
   refund_claimed_at timestamptz,
   refund_amount_paise bigint,
@@ -201,7 +237,7 @@ alter table public.studioflow_payment_orders
   add column if not exists refund_idempotency_key text;
 alter table public.studioflow_payment_orders enable row level security;
 revoke all on table public.studioflow_payment_orders from public, anon, authenticated, service_role;
-grant select, insert, update on table public.studioflow_payment_orders to service_role;
+grant all on table public.studioflow_payment_orders to service_role;
 drop policy if exists studioflow_payment_orders_deny_clients on public.studioflow_payment_orders;
 create policy studioflow_payment_orders_deny_clients on public.studioflow_payment_orders
   for all to anon, authenticated using (false) with check (false);
