@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import {
   ENTRY_PLANS,
@@ -34,6 +34,40 @@ type PaymentRecord = {
   billing_period?: string;
 };
 
+type SubscriptionNotification = {
+  id: string;
+  notice_type: string;
+  scheduled_for: string;
+  status: string;
+};
+
+type InvoiceRecord = {
+  id: string;
+  invoice_number: string;
+  invoice_type: 'b2b' | 'b2c';
+  environment: 'test' | 'live';
+  gross_paise: number;
+  currency: string;
+  issued_at: string;
+  pdf_available: boolean;
+};
+
+type CreditNoteRecord = {
+  id: string;
+  credit_note_number: string;
+  invoice_id: string;
+  gross_paise: number;
+  issued_at: string;
+};
+
+type RefundRecord = {
+  id: string;
+  provider_refund_id: string;
+  status: string;
+  amount_paise: number;
+  created_at: string;
+};
+
 type OwnerBillingSnapshot = {
   status: 'trial' | 'active' | 'expired' | 'legacy' | string;
   current_term: BillingTerm | null;
@@ -54,6 +88,11 @@ type OwnerBillingSnapshot = {
   } | null;
   usage: { active_staff: number; staff_limit: number | null };
   commission_bps: number | null;
+  cancellation?: { requested_at: string; effective_at: string; reason: string } | null;
+  upcoming_notifications?: SubscriptionNotification[];
+  invoices?: InvoiceRecord[];
+  credit_notes?: CreditNoteRecord[];
+  refunds?: RefundRecord[];
 };
 
 type GatewayState = {
@@ -181,6 +220,10 @@ export function OwnerPlanBilling() {
   const [checkoutPlan, setCheckoutPlan] = useState<PricingPlanId | null>(null);
   const [checkoutMessage, setCheckoutMessage] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelMessage, setCancelMessage] = useState('');
+  const [documentMessage, setDocumentMessage] = useState('');
+  const checkoutRequestKey = useRef<string | null>(null);
 
   const refresh = useCallback(() => setRefreshKey(value => value + 1), []);
 
@@ -326,7 +369,7 @@ export function OwnerPlanBilling() {
 
     try {
       await loadRazorpayCheckout();
-      const requestKey = crypto.randomUUID();
+      const requestKey = checkoutRequestKey.current ?? (checkoutRequestKey.current = crypto.randomUUID());
       const period = interval === 'annual' ? 'annual' : 'days_30';
       const { data: order, error } = await supabase.functions.invoke('studioflow-subscriptions', {
         body: {
@@ -363,6 +406,7 @@ export function OwnerPlanBilling() {
             });
             if (verifyError || !verified) throw new Error(verified?.error || getErrorMessage(verifyError, 'Payment verification failed.'));
             setCheckoutMessage('Payment verified. Your subscription status is being refreshed.');
+            checkoutRequestKey.current = null;
             refresh();
           } catch (error) {
             setCheckoutMessage(`Payment received but verification is pending: ${getErrorMessage(error, 'Please retry verification or contact support.')}`);
@@ -381,6 +425,39 @@ export function OwnerPlanBilling() {
       setCheckoutMessage(getErrorMessage(error, 'Checkout could not be started.'));
       setCheckoutPlan(null);
     }
+  };
+
+  const requestCancellation = async () => {
+    if (!currentTerm?.id) return;
+    setCancelBusy(true);
+    setCancelMessage('');
+    const { data, error } = await supabase.rpc('studioflow_request_subscription_cancellation', {
+      p_term_id: currentTerm.id,
+      p_reason: 'owner_request',
+    });
+    setCancelBusy(false);
+    if (error || !data?.success) {
+      setCancelMessage(getErrorMessage(error, data?.error || 'Cancellation could not be scheduled.'));
+      return;
+    }
+    setCancelMessage(`Cancellation is scheduled for ${formatDate(data.effective_at)}. Your current access remains active until then; no automatic refund was requested.`);
+    refresh();
+  };
+
+  const downloadDocument = async (kind: 'invoice' | 'credit_note', id: string) => {
+    setDocumentMessage('');
+    const { data, error } = await supabase.functions.invoke('studioflow-subscriptions', {
+      body: {
+        action: kind === 'invoice' ? 'download_invoice' : 'download_credit_note',
+        document_id: id,
+      },
+    });
+    if (error || typeof data?.signed_url !== 'string') {
+      setDocumentMessage(getErrorMessage(error, data?.error || 'Document download is unavailable.'));
+      return;
+    }
+    // Navigation is intentionally same-tab so browser popup blocking cannot interrupt the signed URL.
+    window.location.assign(data.signed_url);
   };
 
   return (
@@ -420,6 +497,19 @@ export function OwnerPlanBilling() {
                 {currentTerm.billing_period === 'trial' ? ' · Trial — no automatic charge' : ''}
               </p>
             )}
+            {currentTerm && currentTerm.billing_period !== 'trial' && !snapshot.cancellation && (
+              <div className="mt-3">
+                <button type="button" className="secondary-action" disabled={cancelBusy} onClick={() => void requestCancellation()}>
+                  {cancelBusy ? 'Scheduling…' : 'Cancel at term end'}
+                </button>
+              </div>
+            )}
+            {snapshot.cancellation && (
+              <p className="mt-3" role="status">
+                Cancellation requested. Access remains available until {formatDate(snapshot.cancellation.effective_at)}.
+              </p>
+            )}
+            {cancelMessage && <p className="mt-2" role="status">{cancelMessage}</p>}
 
             <div className="mt-4 rounded-xl border p-4">
               <h3>Staff usage</h3>
@@ -479,7 +569,7 @@ export function OwnerPlanBilling() {
               <p className="text-sm">{ADDITIONAL_STAFF[plan.id] === 0 ? 'Owner only; no additional staff' : `Up to ${ADDITIONAL_STAFF[plan.id]} additional staff`}</p>
               <p>{plan.description}</p>
               <button type="button" className="primary-action mt-3" disabled={!gateway.checkoutEnabled || checkoutPlan !== null || loading} onClick={() => void startCheckout(plan.id)}>
-                {checkoutPlan === plan.id ? 'Opening checkout…' : 'Choose plan'}
+                {checkoutPlan === plan.id ? 'Opening checkout…' : (currentTerm && currentTerm.billing_period !== 'trial' ? 'Choose next plan' : 'Choose plan')}
               </button>
             </article>
           ))}
@@ -555,8 +645,45 @@ export function OwnerPlanBilling() {
             </table>
           </div>
         )}
-        <h3 className="mt-5">Invoices and credit notes</h3>
-        <p className="muted">No subscription invoice records exist yet. Production tax invoices and refund credit notes remain disabled until the supplier GST registration, legal address and service classification have been verified.</p>
+        <h3 className="mt-5">Invoices</h3>
+        {(snapshot.invoices ?? []).length === 0 && <p className="muted">No invoices have been issued for this workspace.</p>}
+        {(snapshot.invoices ?? []).map(invoice => (
+          <div key={invoice.id} className="flex flex-wrap justify-between items-center gap-2 border-b py-2 text-sm">
+            <div>
+              <strong>{invoice.invoice_number}</strong>
+              <p className="muted">{invoice.invoice_type.toUpperCase()} · {invoice.environment.toUpperCase()} · {formatDate(invoice.issued_at)} · ₹{formatNexoraMoney(invoice.gross_paise / 100)}</p>
+            </div>
+            {invoice.pdf_available && <button type="button" className="secondary-action" onClick={() => void downloadDocument('invoice', invoice.id)}>Download PDF</button>}
+          </div>
+        ))}
+        <h3 className="mt-5">Credit notes</h3>
+        {(snapshot.credit_notes ?? []).length === 0 && <p className="muted">No refund credit notes have been issued.</p>}
+        {(snapshot.credit_notes ?? []).map(note => (
+          <div key={note.id} className="flex flex-wrap justify-between items-center gap-2 border-b py-2 text-sm">
+            <div>
+              <strong>{note.credit_note_number}</strong>
+              <p className="muted">{formatDate(note.issued_at)} · ₹{formatNexoraMoney(note.gross_paise / 100)}</p>
+            </div>
+            <button type="button" className="secondary-action" onClick={() => void downloadDocument('credit_note', note.id)}>Download PDF</button>
+          </div>
+        ))}
+        <h3 className="mt-5">Refunds</h3>
+        {(snapshot.refunds ?? []).length === 0 && <p className="muted">No subscription refunds are recorded.</p>}
+        {(snapshot.refunds ?? []).map(refund => (
+          <div key={refund.id} className="flex justify-between gap-2 border-b py-2 text-sm">
+            <span>{refund.provider_refund_id} · {refund.status}</span>
+            <span>₹{formatNexoraMoney(refund.amount_paise / 100)}</span>
+          </div>
+        ))}
+        {documentMessage && <p role="status">{documentMessage}</p>}
+        <h3 className="mt-5">Upcoming notices</h3>
+        {(snapshot.upcoming_notifications ?? []).length === 0 && <p className="muted">No upcoming expiry notices.</p>}
+        {(snapshot.upcoming_notifications ?? []).map(notice => (
+          <p key={notice.id} className="text-sm border-b py-2">
+            {notice.notice_type.replaceAll('_', ' ')} · {formatDate(notice.scheduled_for)} · {notice.status}
+          </p>
+        ))}
+        <p className="text-xs muted mt-3">Tax document issuance remains disabled until supplier GST registration, legal address and service classification are independently verified.</p>
       </section>
 
       <section className="workspace-card" aria-label="Plan entitlements">
