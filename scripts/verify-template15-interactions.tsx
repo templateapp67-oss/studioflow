@@ -268,31 +268,16 @@ try {
   await act(async () => {
     check().props.onClick();
   });
-  const dateInput = tree.root.findByProps({ type: "date" });
-  const initialDay = String(dateInput.props.value);
+  // Choose a different calendar day relative to the rendered default, not CI wall-clock time.
+  const initialDay = String(tree.root.findByProps({ type: "date" }).props.value);
   const nextDay = new Date(initialDay + "T12:00:00Z");
   nextDay.setUTCDate(nextDay.getUTCDate() + 1);
   const changedDay = nextDay.toISOString().slice(0, 10);
+  assert.notEqual(changedDay, initialDay);
   await act(async () => {
-    dateInput.props.onChange({ target: { value: changedDay } });
-  // The component defaults the date to "today" in IST, so a literal date here
-  // silently becomes a no-op on the day it matches. Derive a date that is always
-  // a different, still-selectable day.
-  const istDate = (offsetDays: number) =>
-    new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Kolkata",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date(Date.now() + offsetDays * 86_400_000));
-  const dateInput = () => tree.root.findByProps({ type: "date" });
-  const otherDate = istDate(1);
-  assert.ok(dateInput().props.value !== otherDate, "the chosen date differs from the default");
-  await act(async () => {
-    dateInput().props.onChange({ target: { value: otherDate } });
+    tree.root.findByProps({ type: "date" }).props.onChange({ target: { value: changedDay } });
   });
   assert.equal(tree.root.findByProps({ type: "date" }).props.value, changedDay);
-  assert.notEqual(changedDay, initialDay);
   await act(async () => {
     pending.shift()!({ data: [], error: null });
   });
