@@ -294,46 +294,64 @@ end
 $function$;
 
 create or replace function studioflow_commercial.record_subscription_refund(
-  p_provider_refund_id text,p_capture_event_id uuid,p_amount_paise bigint,p_status text,p_reason text default null
+  p_provider_refund_id text,p_provider_payment_id text,p_amount_paise bigint,p_status text,p_reason text default null
 ) returns jsonb language plpgsql security definer set search_path to ''
 as $function$
-declare v_capture studioflow_commercial.subscription_payment_events%rowtype;
-        v_existing studioflow_commercial.subscription_refunds%rowtype;
-        v_total bigint;
-        v_result studioflow_commercial.subscription_refunds%rowtype;
+declare
+  v_capture studioflow_commercial.subscription_payment_events%rowtype;
+  v_existing studioflow_commercial.subscription_refunds%rowtype;
+  v_total bigint;
+  v_result studioflow_commercial.subscription_refunds%rowtype;
 begin
   if p_provider_refund_id is null or p_provider_refund_id !~ '^rfnd_[A-Za-z0-9]+$'
+     or p_provider_payment_id is null or p_provider_payment_id !~ '^pay_[A-Za-z0-9]+$'
      or p_amount_paise is null or p_amount_paise<=0
      or p_status not in ('created','processed','failed') then
     raise exception 'INVALID_SUBSCRIPTION_REFUND';
   end if;
-  select * into v_capture from studioflow_commercial.subscription_payment_events
-   where id=p_capture_event_id and entry_kind='capture' for update;
+
+  select * into v_capture
+    from studioflow_commercial.subscription_payment_events
+   where provider='razorpay'
+     and provider_reference=p_provider_payment_id
+     and entry_kind='capture'
+   for update;
   if not found then raise exception 'CAPTURE_EVENT_NOT_FOUND'; end if;
-  select * into v_existing from studioflow_commercial.subscription_refunds
-   where provider_refund_id=p_provider_refund_id for update;
+
+  select * into v_existing
+    from studioflow_commercial.subscription_refunds
+   where provider_refund_id=p_provider_refund_id
+   for update;
   if found then
-    if v_existing.capture_event_id<>p_capture_event_id or v_existing.amount_paise<>p_amount_paise then
+    if v_existing.capture_event_id<>v_capture.id
+       or v_existing.amount_paise<>p_amount_paise then
       raise exception 'REFUND_REFERENCE_CONFLICT';
     end if;
     update studioflow_commercial.subscription_refunds
        set status=case when status='processed' then 'processed' else p_status end,
-           reason=coalesce(nullif(left(p_reason,250),''),reason),updated_at=now()
-     where id=v_existing.id returning * into v_result;
+           reason=coalesce(nullif(left(p_reason,250),''),reason),
+           updated_at=now()
+     where id=v_existing.id
+     returning * into v_result;
     return to_jsonb(v_result);
   end if;
-  select coalesce(sum(amount_paise),0) into v_total
+
+  select coalesce(sum(amount_paise),0)
+    into v_total
     from studioflow_commercial.subscription_refunds
-   where capture_event_id=p_capture_event_id and status='processed';
+   where capture_event_id=v_capture.id and status='processed';
   if p_status='processed' and v_total+p_amount_paise>v_capture.amount_paise then
     raise exception 'REFUND_EXCEEDS_CAPTURE';
   end if;
+
   insert into studioflow_commercial.subscription_refunds(
-    owner_id,workspace_term_id,capture_event_id,provider_refund_id,amount_paise,currency,status,reason
+    owner_id,workspace_term_id,capture_event_id,provider_refund_id,
+    amount_paise,currency,status,reason
   ) values (
-    v_capture.owner_id,v_capture.workspace_term_id,p_capture_event_id,p_provider_refund_id,
+    v_capture.owner_id,v_capture.workspace_term_id,v_capture.id,p_provider_refund_id,
     p_amount_paise,v_capture.currency,p_status,nullif(left(p_reason,250),'')
   ) returning * into v_result;
+
   return to_jsonb(v_result);
 end
 $function$;
@@ -987,7 +1005,7 @@ $function$
 revoke all on function studioflow_commercial.claim_subscription_webhook_event(text,text,text) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.finish_subscription_webhook_event(text,boolean,text) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.record_subscription_payment_attempt(uuid,text,text,bigint,text,text,text) from public,anon,authenticated,service_role;
-revoke all on function studioflow_commercial.record_subscription_refund(text,uuid,bigint,text,text) from public,anon,authenticated,service_role;
+revoke all on function studioflow_commercial.record_subscription_refund(text,text,bigint,text,text) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.reserve_subscription_invoice_number(text,text) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.record_subscription_invoice(text,uuid,uuid,uuid,text,text,jsonb,jsonb,jsonb,text,text,text,integer,bigint,bigint,bigint,bigint,bigint,text,text) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.record_subscription_credit_note(text,uuid,uuid,text,bigint,bigint,bigint,bigint,bigint,text,text) from public,anon,authenticated,service_role;
@@ -1000,7 +1018,7 @@ revoke all on function studioflow_commercial.schedule_subscription_term_notifica
 grant execute on function studioflow_commercial.claim_subscription_webhook_event(text,text,text) to service_role;
 grant execute on function studioflow_commercial.finish_subscription_webhook_event(text,boolean,text) to service_role;
 grant execute on function studioflow_commercial.record_subscription_payment_attempt(uuid,text,text,bigint,text,text,text) to service_role;
-grant execute on function studioflow_commercial.record_subscription_refund(text,uuid,bigint,text,text) to service_role;
+grant execute on function studioflow_commercial.record_subscription_refund(text,text,bigint,text,text) to service_role;
 grant execute on function studioflow_commercial.reserve_subscription_invoice_number(text,text) to service_role;
 grant execute on function studioflow_commercial.record_subscription_invoice(text,uuid,uuid,uuid,text,text,jsonb,jsonb,jsonb,text,text,text,integer,bigint,bigint,bigint,bigint,bigint,text,text) to service_role;
 grant execute on function studioflow_commercial.record_subscription_credit_note(text,uuid,uuid,text,bigint,bigint,bigint,bigint,bigint,text,text) to service_role;
