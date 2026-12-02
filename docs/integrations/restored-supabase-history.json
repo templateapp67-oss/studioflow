@@ -2694,6 +2694,24 @@
       "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46619667457/job/142548752013 listed this version in both Local and Remote for the reviewed production project. The Git blob identifies the source in that workflow checkout.",
       "purpose": "Validate booking and CRM dates of birth and add consent-gated birthday and revisit automation.",
       "git_blob_sha": "22adea72a5de5ec563d2d2010d35f2649ade88a9"
+    },
+    {
+      "version": "20261201140000",
+      "file": "20261201140000_profiles_role_and_owner_site_state.sql",
+      "name": "profiles_role_and_owner_site_state",
+      "observed_at": "2026-12-02",
+      "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46816970094/job/143242258788 lists this version in both Local and Remote for the reviewed production project; independently observed in run 46809109542. This records existing remote migration history, not a new approval or execution.",
+      "purpose": "Add public.profiles.role (customer/owner) with an idempotent check constraint, backfill it from auth metadata, copy it into the profile insert in handle_new_user, and keep it in sync from auth.updateUser metadata without overwriting an existing role.",
+      "git_blob_sha": "ca8142571b12815fc585fb5021adc5e1dad80083"
+    },
+    {
+      "version": "20261201150000",
+      "file": "20261201150000_iron_ink_enquiry_rate_limit.sql",
+      "name": "iron_ink_enquiry_rate_limit",
+      "observed_at": "2026-12-02",
+      "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46816970094/job/143242258788 lists this version in both Local and Remote for the reviewed production project; independently observed in run 46809109542. This records existing remote migration history, not a new approval or execution.",
+      "purpose": "Close G-03: adds a per-client-address (5/10 min) and per-site (60/10 min) ceiling on public.ink_enquiries through a BEFORE INSERT trigger, so the limit applies to the Edge Function and to direct PostgREST access alike. Counters live in the service-role-only public.ink_enquiry_rate_limits table; the bucket is derived from request headers, so a caller cannot choose it. No existing table policy, function or trigger is modified.",
+      "git_blob_sha": "2fa9e448ceed434627bd46a10f1461d4dd9529ab"
     }
   ],
   "retimestamped_applied_migrations": [

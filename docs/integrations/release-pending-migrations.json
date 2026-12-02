@@ -1,19 +1,5 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval. Entries are listed here only after a reviewed source exists; the Production workflow records them as applied in restored-supabase-history.json once pushed.",
-  "migrations": [
-    {
-      "file": "20261201140000_profiles_role_and_owner_site_state.sql",
-      "name": "profiles_role_and_owner_site_state",
-      "created_at": "2026-12-01",
-      "purpose": "Add public.profiles.role (customer/owner) with an idempotent check constraint, backfill it from auth metadata, copy it into the profile insert in handle_new_user, and keep it in sync from auth.updateUser metadata without overwriting an existing role.",
-      "owner_review": "pending"
-    },
-    {
-      "file": "20261201150000_iron_ink_enquiry_rate_limit.sql",
-      "name": "iron_ink_enquiry_rate_limit",
-      "created_at": "2026-12-01",
-      "purpose": "Close G-03: adds a per-client-address (5/10 min) and per-site (60/10 min) ceiling on public.ink_enquiries through a BEFORE INSERT trigger, so the limit applies to the Edge Function and to direct PostgREST access alike. Counters live in the service-role-only public.ink_enquiry_rate_limits table; the bucket is derived from request headers, so a caller cannot choose it. No existing table policy, function or trigger is modified."
-    }
-  ]
+  "migrations": []
 }
