@@ -41,7 +41,7 @@ for (const fn of [
 }
 
 assert.match(lifecycle, /unique\\(provider,provider_event_id\\)/, 'webhook delivery must be deduplicated');
-assert.match(lifecycle, /unique\\(invoice_number\\)/, 'invoice number must be immutable and unique');
+assert.match(lifecycle, /invoice_number text not null unique/, 'invoice number must be immutable and unique');
 assert.match(lifecycle, /subscription_invoices_immutable_row/, 'invoice rows must reject updates/deletes');
 assert.match(lifecycle, /subscription_credit_notes_immutable_row/, 'credit note rows must reject updates/deletes');
 assert.match(lifecycle, /subscription_notification_queue_due_idx/, 'expiry reminders need a due index');
