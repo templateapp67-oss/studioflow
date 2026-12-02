@@ -1196,6 +1196,20 @@
       "new_file": "20261117061129_studioflow_shared_edge_rate_limits.sql",
       "sha256": "1a6959c61a16ebe7bb63bce6ec770719a95cbbccf88036324e23d6fc79d0acc8",
       "reason": "Live export confirms the shared Edge rate-limit table and functions are absent. Existing booking-email handler requires this service-only additive store."
+    },
+    {
+      "old_file": "20261127140001_booking_slot_availability_repair.sql",
+      "new_file": "20261127143001_booking_slot_availability_repair.sql",
+      "archived_file": "supabase/reconciled-migrations/20261127140001_booking_slot_availability_repair.sql",
+      "sha256": "ae448bd25aec58a4a552ed16b666eb42b963122b7dba5923133bf7c13f37676a",
+      "reason": "The original pending version was absent from production when checkout receipts 20261127143000 had already been applied. Retimestamp the identical unapplied SQL after that version; do not force older migrations or modify live history."
+    },
+    {
+      "old_file": "20261127140100_iron_ink_availability_ist.sql",
+      "new_file": "20261127143100_iron_ink_availability_ist.sql",
+      "archived_file": "supabase/reconciled-migrations/20261127140100_iron_ink_availability_ist.sql",
+      "sha256": "83ceff5450ae4aaf0460eadd3b0527ca23693f484338958fcd0798359cf92804",
+      "reason": "The original pending version was absent from production when checkout receipts 20261127143000 had already been applied. Retimestamp the identical unapplied SQL after the booking repair, preserving order."
     }
   ],
   "superseded_unapplied_migrations": [
@@ -2052,13 +2066,7 @@
     "relations": 273,
     "assessment": "Read-only owner-supplied live catalog; not a live migration dry-run or deployment."
   },
-  "release_pending_migrations": [
-    {
-      "file": "20261125090000_nexora_lead_rate_limit_rpc.sql",
-      "approval": "pending_owner_review",
-      "purpose": "Pending branch implementation of the shared lead-rate-limit RPC; production apply requires the protected manual release and explicit owner approval."
-    }
-  ],
+  "release_pending_migrations": [],
   "reviewed_feature_migrations": [
     {
       "file": "20261117130000_reconcile_template15_multiservice_booking.sql",
@@ -2102,6 +2110,24 @@
     }
   ],
   "post_export_applied_versions": [
+    {
+      "version": "20261130120000",
+      "file": "20261130120000_nexora_site_settings_seo_sync.sql",
+      "name": "nexora_site_settings_seo_sync",
+      "observed_at": "2026-12-01",
+      "evidence": "Production Supabase project zilwgiuiygqqardzutxi lists version 20261130120000 in supabase_migrations.schema_migrations; the public.site_settings singleton row now holds canonical_url https://nexorasalon.online/salon-os, the reviewed 49-character title and the reviewed 145-character description.",
+      "purpose": "Syncs the published /salon-os meta title and description with the reviewed SEO constants so runtime site_settings and the static route metadata agree.",
+      "git_blob_sha": "a5315989ed681fe7e97c94aa71ab328f510ce5e7"
+    },
+    {
+      "version": "20261125100000",
+      "file": "20261125100000_studioflow_auth_access_hardening.sql",
+      "name": "studioflow_auth_access_hardening",
+      "observed_at": "2026-11-26",
+      "evidence": "Confirmed in the remote supabase_migrations.schema_migrations history for project zilwgiuiygqqardzutxi; the remote history now contains this version, so the local-only pending set is empty. The corresponding local SQL source exists in main.",
+      "purpose": "Scoped staff invite delivery, private table and storage MFA policies, an authenticated Data API assurance check, and immutable booking identity on direct updates; applied to the remote production project and reconciled into the reviewed applied-history ledger.",
+      "git_blob_sha": "37f68184fc6b3194dae42936431b8d4f25b6e0da"
+    },
     {
       "version": "20261116100000",
       "file": "20261116100000_nexora_whatsapp_optional_profiles.sql",
@@ -2416,6 +2442,276 @@
       "evidence": "Applied to App project zilwgiuiygqqardzutxi on 2026-11-24 and verified live: view is security_invoker, anon lacks table-wide/owner_id access, and published-only RLS remains.",
       "purpose": "Switches public_salon_websites to SECURITY INVOKER, grants anon only projected columns, and restricts anon rows to published sites without exposing owner_id.",
       "git_blob_sha": "1a0a038ccf2f67f61ab267be33efe7be9732e5b3"
+    },
+    {
+      "version": "20261125090000",
+      "file": "20261125090000_nexora_lead_rate_limit_rpc.sql",
+      "name": "nexora_lead_rate_limit_rpc",
+      "observed_at": "2026-11-25",
+      "evidence": "Production workflow run 45672308803, job 139412576712, listed this exact version in both local and remote columns for project zilwgiuiygqqardzutxi.",
+      "purpose": "Records the applied shared lead rate-limit RPC in the repository ledger.",
+      "git_blob_sha": "4366729c0a672cabfbbfe09795b9f03e22909e2d"
+    },
+    {
+      "version": "20261126120000",
+      "file": "20261126120000_accounts_backup_table_rls.sql",
+      "name": "accounts_backup_table_rls",
+      "observed_at": "2026-11-27",
+      "evidence": "Production workflow run 45974768444, job 140425268679, listed this version in both local and remote migration history for the reviewed production project.",
+      "purpose": "Security hardening review (2026-11-26): idempotent guard that enables row level security on public.studioflow_accounts_backup when the runbook script supabase/migrations/daily_snapshot.sql was used, revokes anon/authenticated/public grants, and leaves access to service_role. No-op when the backup table was never created.",
+      "git_blob_sha": "d50cf0c63d1bd5e8a4f7575a2c1f55599a90bef6"
+    },
+    {
+      "version": "20261126130000",
+      "file": "20261126130000_revoke_nexora_food_super_admin_bootstrap.sql",
+      "name": "revoke_nexora_food_super_admin_bootstrap",
+      "observed_at": "2026-11-27",
+      "evidence": "Production workflow run 45974768444, job 140425268679, listed this version in both local and remote migration history for the reviewed production project.",
+      "purpose": "Security hardening review (2026-11-26): idempotent revoke of the standing super_admin grant that migration 20261011080053_nexora_food_shared_backend bootstrapped for the personal account templateapp67@gmail.com. Deletes only the matching nexora_food_user_roles rows, writes a compensating revoke-super-admin-bootstrap audit entry only when a row was actually removed, and is a no-op when the grant or the account is absent.",
+      "git_blob_sha": "466087f5ecd22730b7d851b6a6fe7852a2377a86"
+    },
+    {
+      "version": "20261126143000",
+      "file": "20261126143000_studioflow_mfa_recovery_codes.sql",
+      "name": "studioflow_mfa_recovery_codes",
+      "observed_at": "2026-11-27",
+      "evidence": "Production workflow run 45974768444, job 140425268679, listed this version in both local and remote migration history for the reviewed production project.",
+      "purpose": "Security hardening (2026-11-26): SHA-256 + per-code salt table for single-use MFA backup recovery codes, issue/count RPCs granted to authenticated with an AAL2 assertion (issue replaces the prior batch atomically), service-role-only consume/active RPCs for the Node recovery route (AAL1 callers are blocked by the pre-request hook), a per-account throttle of 10 attempts per 10 minutes via the shared studioflow_edge_rate_limit_claim limiter, a 30-day prune helper, and studioflow_private.mfa_session_allowed() replaced so that a 10-minute recovery window opened by a consumed code also satisfies the Data API pre-request hook and every AAL2 RLS policy. Consuming a code is the only supported way back into an account whose authenticator is lost.",
+      "git_blob_sha": "0889799f0a4a8e4d9463ae35edbe8f4518b7c8f2"
+    },
+    {
+      "version": "20261127090000",
+      "file": "20261127090000_processed_webhook_events.sql",
+      "name": "processed_webhook_events",
+      "observed_at": "2026-11-27",
+      "evidence": "Production workflow run 45974768444, job 140425268679, listed this version in both local and remote migration history for the reviewed production project.",
+      "purpose": "Webhook replay protection (2026-11-27): service-role-only ledger public.processed_webhook_events that makes the Razorpay and Meta WhatsApp webhooks exactly-once at the delivery layer. studioflow_claim_webhook_event() atomically records the provider event id (or sha256 of the exact raw body when no provider id header is present), enforces the signed-timestamp staleness window (default 300s; refused deliveries recorded as 'stale'), reclaims crashed 'claimed' rows only after 10 minutes, and never re-claims a row that reached 'processed'. studioflow_finish_webhook_event() marks claimed rows processed/failed. RLS is enabled with no policies and no anon/authenticated/service_role table grants; only the two security-definer RPCs are executable, by service_role only. No production data is read, moved or modified.",
+      "git_blob_sha": "4ef28d78e58fe873b9719c1a0037e5c4cec3a87f"
+    },
+    {
+      "version": "20261127120000",
+      "file": "20261127120000_revoke_app_admin_bootstrap_allowlist.sql",
+      "name": "revoke_app_admin_bootstrap_allowlist",
+      "observed_at": "2026-11-27",
+      "evidence": "Production workflow run 45974768444, job 140425268679, listed this version in both local and remote migration history for the reviewed production project.",
+      "purpose": "Security hardening (2026-11-27): idempotent guard that removes the standing app_admin bootstrap installed by 20260928013304_nexora_admin_bootstrap_allowlist_20260928.sql for the personal account templateapp67@gmail.com. Deletes the seeded admin_email_allowlist entry (any casing/whitespace), deletes every app_admins row belonging to auth users registered with that address, drops the security-definer trigger public.trg_profiles_assign_allowlisted_admin on public.profiles and the security-definer function public.assign_allowlisted_admin() so no profile insert can ever auto-grant app_admins again, and re-asserts fail-closed grants (owner-only; authenticated keeps self-select on app_admins). Creates audit table public.app_admin_audit_logs (RLS enabled, no client grants) and writes compensating audit rows ONLY for objects actually removed; a clean re-run writes nothing. public.is_my_app_admin() is left in place as the authorization gate for growth-partner/reward routes and simply returns false until an operator grants app_admins explicitly. Object-absent environments are skipped via to_regclass guards.",
+      "git_blob_sha": "1b33046531f1a2c6f1e8593fde39e62b8f2216f0"
+    },
+    {
+      "version": "20261127130000",
+      "file": "20261127130000_mfa_recovery_audit_log.sql",
+      "name": "mfa_recovery_audit_log",
+      "observed_at": "2026-11-27",
+      "evidence": "Production workflow run 45974768444, job 140425268679, listed this version in both local and remote migration history for the reviewed production project.",
+      "purpose": "Security hardening (2026-11-27): closes the missing-audit gap in the MFA recovery consume path released with 20261126143000_studioflow_mfa_recovery_codes.sql. Creates public.studioflow_mfa_recovery_audit (user id, outcome invalid/throttled/consumed, created_at; RLS enabled, no client grants, no policies; 90-day prune helper prune_studioflow_mfa_recovery_audit() granted to service_role only) and replaces public.studioflow_mfa_recovery_codes_consume() so it writes one audit row per outcome that passed the per-account throttle. Pre-throttle garbage input never reaches the audit insert, so audit growth is bounded by the 10-per-10-minutes per-account budget. The atomic single-use spend, the per-account throttle, and the service-role-only grant contract are unchanged. Per-IP throttling (30 attempts / 10 minutes) is enforced by the Node/Vercel recovery handler via the shared studioflow_edge_rate_limit_claim store before any database call. Idempotent (CREATE TABLE IF NOT EXISTS + CREATE OR REPLACE).",
+      "git_blob_sha": "efba48b166f8e8547f95885bfe68cc7317973948"
+    },
+    {
+      "version": "20261127130001",
+      "file": "20261127130001_studioflow_security_center.sql",
+      "name": "studioflow_security_center",
+      "observed_at": "2026-11-27",
+      "evidence": "Production workflow run 45984700148, job 140459416626, listed this version in both local and remote migration history for the reviewed production project.",
+      "purpose": "StudioFlow Security Center tenant ownership, DNS ownership verification, scoped security jobs and verified job/actor result attribution.",
+      "git_blob_sha": "23b3dc83f2ba9c931094e1add72c8860662b17c5"
+    },
+    {
+      "version": "20261127130100",
+      "file": "20261127130100_studioflow_security_maintenance.sql",
+      "name": "studioflow_security_maintenance",
+      "observed_at": "2026-11-27",
+      "evidence": "Production workflow run 45984700148, job 140459416626, listed this version in both local and remote migration history for the reviewed production project.",
+      "purpose": "Security Center maintenance support, bounded cleanup and retention-safe maintenance routines.",
+      "git_blob_sha": "6b3b6c168e108a0d6f3a5dd9be9ee8155bc27709"
+    },
+    {
+      "version": "20261127130200",
+      "file": "20261127130200_studioflow_platform_cases.sql",
+      "name": "studioflow_platform_cases",
+      "observed_at": "2026-11-27",
+      "evidence": "Production workflow run 45984700148, job 140459416626, listed this version in both local and remote migration history for the reviewed production project.",
+      "purpose": "Admin-only platform security cases with independent closure approval and immutable audit events.",
+      "git_blob_sha": "9518f9391a1027ef59305cdfa38f0bbc54fa35ad"
+    },
+    {
+      "version": "20261127130300",
+      "file": "20261127130300_studioflow_dns_watch.sql",
+      "name": "studioflow_dns_watch",
+      "observed_at": "2026-11-27",
+      "evidence": "Production workflow run 45984700148, job 140459416626, listed this version in both local and remote migration history for the reviewed production project.",
+      "purpose": "Verified-domain DNS re-verification, drift detection, scope revocation and resolver-outage alerting.",
+      "git_blob_sha": "a61556ff22067e0956b555d38059259d9aa34e47"
+    },
+    {
+      "version": "20261127130400",
+      "file": "20261127130400_studioflow_platform_retention.sql",
+      "name": "studioflow_platform_retention",
+      "observed_at": "2026-11-27",
+      "evidence": "Production workflow run 45984700148, job 140459416626, listed this version in both local and remote migration history for the reviewed production project.",
+      "purpose": "Security Center evidence and report retention controls with bounded purge operations.",
+      "git_blob_sha": "e2c900d63e3debd970d1ca516135a0e315b27f43"
+    },
+    {
+      "version": "20261127140000",
+      "file": "20261127140000_studioflow_resend_transactional_email.sql",
+      "name": "studioflow_resend_transactional_email",
+      "observed_at": "2026-11-27",
+      "evidence": "Confirmed applied on production project zilwgiuiygqqardzutxi by the read-only Supabase migration history and supabase migration list --remote on 2026-11-27; the transactional email outbox, Resend webhook events, suppression tables, required RPCs, RLS, table grants and service-role-only RPC grants were independently verified read-only.",
+      "purpose": "Records the already-applied transactional email outbox, Resend webhook ledger and suppression controls in the production migration history; this reconciliation does not re-run the migration.",
+      "git_blob_sha": "730ed202f4fce9371a078b9d3028c76d22fa1cd5"
+    },
+    {
+      "version": "20261127143000",
+      "file": "20261127143000_studioflow_web_checkout_receipts.sql",
+      "name": "studioflow_web_checkout_receipts",
+      "observed_at": "2026-11-28",
+      "evidence": "Confirmed applied on production project zilwgiuiygqqardzutxi by the read-only Supabase migration history and Production workflow remote migration list. The booking checkout columns, studioflow_booking_receipts table with RLS, both checkout triggers, and service-role-only RPC/table grants were independently verified read-only on 2026-11-28.",
+      "purpose": "Records the already-applied web checkout and receipt-delivery schema in the reviewed applied-history ledger. This reconciliation does not re-run the migration or change production data.",
+      "git_blob_sha": "84ba4f20b04ea638236e9b5ba7613a5dae57cd20"
+    },
+    {
+      "version": "20261127143001",
+      "file": "20261127143001_booking_slot_availability_repair.sql",
+      "name": "booking_slot_availability_repair",
+      "observed_at": "2026-11-28",
+      "evidence": "Confirmed recorded as applied on production project zilwgiuiygqqardzutxi by read-only migration history. All 49 stored remote SQL statements reconstruct to the tracked source with whitespace normalization; the booking availability function and trigger inventory was independently inspected read-only. This records observed database history only; it does not re-run SQL or authorize a new production apply.",
+      "purpose": "Records the production-applied booking slot availability and schedule-provenance repair in the applied-history ledger. No production data or schema was changed during this reconciliation.",
+      "git_blob_sha": "f576803f4478a681e3f326268ac006f318707338"
+    },
+    {
+      "version": "20261127143100",
+      "file": "20261127143100_iron_ink_availability_ist.sql",
+      "name": "iron_ink_availability_ist",
+      "observed_at": "2026-11-28",
+      "evidence": "Confirmed recorded as applied on production project zilwgiuiygqqardzutxi by read-only migration history. All 8 stored remote SQL statements reconstruct to the tracked source with whitespace normalization; the booking availability function and trigger inventory was independently inspected read-only. This records observed database history only; it does not re-run SQL or authorize a new production apply.",
+      "purpose": "Records the production-applied Iron Ink IST availability and booking-conflict repair in the applied-history ledger. No production data or schema was changed during this reconciliation.",
+      "git_blob_sha": "db1d743936a551f9fd290a89fba132ebf115e211"
+    },
+    {
+      "version": "20261127143200",
+      "file": "20261127143200_cross_ledger_booking_conflicts.sql",
+      "name": "cross_ledger_booking_conflicts",
+      "observed_at": "2026-11-28",
+      "evidence": "Confirmed recorded as applied on production project zilwgiuiygqqardzutxi by read-only migration history. All 15 stored remote SQL statements reconstruct to the tracked source with whitespace normalization; the expected booking/cross-ledger function and trigger inventory was independently inspected read-only. This records observed database history only; it does not re-run SQL or authorize a new production apply.",
+      "purpose": "Records the production-applied cross-ledger booking conflict guards in the applied-history ledger. No production data or schema was changed during this reconciliation.",
+      "git_blob_sha": "b077e2e596f0d9b3c35611c03f7bdb1a2a0ab605"
+    },
+    {
+      "version": "20261128000000",
+      "file": "20261128000000_fix_studioflow_android_profile_permissions.sql",
+      "name": "fix_studioflow_android_profile_permissions",
+      "observed_at": "2026-11-28",
+      "evidence": "Read-only verification on 2026-11-28 for production project zilwgiuiygqqardzutxi: supabase migration list --remote reported 20261128000000 in both Local and Remote columns; the corresponding row exists in supabase_migrations.schema_migrations, and its stored SQL statements match the tracked migration source statement-for-statement after normalizing comments, whitespace and statement terminators. The authenticated/anon schema and function privileges were independently verified read-only. This ledger reconciliation did not execute SQL, run migration repair, or change production schema or data.",
+      "purpose": "Records the already-applied Android profile RPC permission grants in the reviewed applied-history ledger. This is metadata reconciliation only; it does not re-run the migration.",
+      "git_blob_sha": "d720a14a7d885f28261d406fd1963942ab545da2"
+    },
+    {
+      "version": "20261128120000",
+      "file": "20261128120000_studioflow_web_checkout_advance_deposit.sql",
+      "name": "studioflow_web_checkout_advance_deposit",
+      "observed_at": "2026-11-29",
+      "evidence": "The public Production workflow log records this version in both the local and remote migration lists: https://github.com/templateapp67-oss/studioflow/actions/runs/46195103374/job/141136046702.",
+      "purpose": "Records the applied advance-deposit checkout and salon balance collection migration.",
+      "git_blob_sha": "7a050cfff67756759d03a21651048a61b4f9b057"
+    },
+    {
+      "version": "20261128195000",
+      "file": "20261128195000_studioflow_payment_attempts_refund_ledger.sql",
+      "name": "studioflow_payment_attempts_refund_ledger",
+      "observed_at": "2026-11-29",
+      "evidence": "The public Production workflow log records this version in both the local and remote migration lists: https://github.com/templateapp67-oss/studioflow/actions/runs/46195103374/job/141136046702.",
+      "purpose": "Records the applied payment-attempt and refund ledger migration with the existing-table compatibility fix.",
+      "git_blob_sha": "dd8bfaae509b94d6b5f3300e155b797bc4b9e7b8"
+    },
+    {
+      "version": "20261129055123",
+      "file": "20261129055123_studioflow_payment_worker_schedule.sql",
+      "name": "studioflow_payment_worker_schedule",
+      "observed_at": "2026-11-29",
+      "evidence": "Read-only Supabase connector query on 2026-11-29 for production project zilwgiuiygqqardzutxi: supabase_migrations.schema_migrations records version 20261129055123 (name studioflow_payment_worker_schedule, created_by templateapp67@gmail.com). Its single recorded statement (3398 characters, md5 b73b3ee62f8f08d3d07fcc4090d76c9b) was reconstructed verbatim into this migration source and re-hashed to the same md5; the live objects it creates were verified read-only (Vault secret studioflow_payment_refund_worker created at 2026-11-29 05:51:23 UTC, exactly one studioflow_private.payment_worker row, studioflow_payments_verify_worker('invalid')=false, studioflow_payment_health() returning counts, and one active cron job studioflow-payment-worker). This ledger reconciliation did not execute SQL, run migration repair, or change production schema, data, history or jobs.",
+      "purpose": "Restores the SQL source for the already-applied 1-minute payment worker wiring so the protected remote history check can verify it instead of failing closed on a remote-only version.",
+      "git_blob_sha": "dc7f827d542ab23d2fff240318682b361b2bf317"
+    },
+    {
+      "version": "20261129120000",
+      "file": "20261129120000_studioflow_payment_worker_schedule.sql",
+      "name": "studioflow_payment_worker_schedule",
+      "observed_at": "2026-11-29",
+      "evidence": "Applied live on 2026-11-29 through the protected Supabase connector from the reviewed source in PR #207 (see docs/audits/production-reliability-security-audit-2026-11-29-post-deploy-audit.md). Read-only verification on 2026-11-29: supabase_migrations.schema_migrations records version 20261129120000 with a single 4778-character statement whose md5 e0f3096370575ce8ef2d574f7296e376 matches this migration source byte-for-byte, and the live objects/cron job it (re)creates are present. This branch was never merged, so the applied SQL was absent from the maintained tree and the protected remote history check failed closed on it. This ledger reconciliation did not execute SQL or change production.",
+      "purpose": "Restores the reviewed, already-applied payment worker migration source to the maintained tree so main and production agree.",
+      "git_blob_sha": "8887a1946d4a1c2135d7db8d5e16f072dbc37ea5"
+    },
+    {
+      "version": "20261129120001",
+      "file": "20261129120001_studioflow_razorpay_webhook_retry.sql",
+      "name": "studioflow_razorpay_webhook_retry",
+      "observed_at": "2026-11-29",
+      "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46282887417/job/141411465118 listed this version in both Local and Remote for the reviewed production project. The recorded Git blob identifies the source from that workflow checkout.",
+      "purpose": "Records the applied Razorpay webhook retry-window hardening.",
+      "git_blob_sha": "16c40f2be668995ef2d08638bb4a0a303e8b481a"
+    },
+    {
+      "version": "20261129120002",
+      "file": "20261129120002_studioflow_commercial_foundation.sql",
+      "name": "studioflow_commercial_foundation",
+      "observed_at": "2026-11-29",
+      "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46282887417/job/141411465118 listed this version in both Local and Remote for the reviewed production project. The recorded Git blob identifies the source from that workflow checkout.",
+      "purpose": "Records the applied private commercial foundation schema.",
+      "git_blob_sha": "5da2aae44b02f18cb903af404e8de12d678088d4"
+    },
+    {
+      "version": "20261129120003",
+      "file": "20261129120003_restore_studioflow_private_authenticated_usage.sql",
+      "name": "restore_studioflow_private_authenticated_usage",
+      "observed_at": "2026-11-29",
+      "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46282887417/job/141411465118 listed this version in both Local and Remote for the reviewed production project. The recorded Git blob identifies the source from that workflow checkout.",
+      "purpose": "Records the applied authenticated USAGE grant repair for StudioFlow invoker-security wrappers.",
+      "git_blob_sha": "47595147ce3078da7b6cc93f7fe25f566650de7f"
+    },
+    {
+      "version": "20261130120000",
+      "file": "20261130120000_nexora_site_settings_seo_sync.sql",
+      "name": "nexora_site_settings_seo_sync",
+      "observed_at": "2026-12-01",
+      "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46580749410/job/142415687906 listed this version in both Local and Remote for the reviewed production project. The Git blob identifies the source in that workflow checkout.",
+      "purpose": "Records the applied SEO metadata synchronization for the published salon landing page.",
+      "git_blob_sha": "a5315989ed681fe7e97c94aa71ab328f510ce5e7"
+    },
+    {
+      "version": "20261201120000",
+      "file": "20261201120000_studioflow_owner_signup_name_uniqueness.sql",
+      "name": "studioflow_owner_signup_name_uniqueness",
+      "observed_at": "2026-12-01",
+      "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46619667457/job/142548752013 listed this version in both Local and Remote for the reviewed production project. The Git blob identifies the source in that workflow checkout.",
+      "purpose": "Reserve normalized owner full names and salon names in a private unique registry and expose boolean signup availability.",
+      "git_blob_sha": "2f7d7af943048b22f27cbdbc287380cc264a5219"
+    },
+    {
+      "version": "20261201121000",
+      "file": "20261201121000_studioflow_customer_retention_automation.sql",
+      "name": "studioflow_customer_retention_automation",
+      "observed_at": "2026-12-01",
+      "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46619667457/job/142548752013 listed this version in both Local and Remote for the reviewed production project. The Git blob identifies the source in that workflow checkout.",
+      "purpose": "Validate booking and CRM dates of birth and add consent-gated birthday and revisit automation.",
+      "git_blob_sha": "22adea72a5de5ec563d2d2010d35f2649ade88a9"
+    },
+    {
+      "version": "20261201140000",
+      "file": "20261201140000_profiles_role_and_owner_site_state.sql",
+      "name": "profiles_role_and_owner_site_state",
+      "observed_at": "2026-12-02",
+      "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46816970094/job/143242258788 lists this version in both Local and Remote for the reviewed production project; independently observed in run 46809109542. This records existing remote migration history, not a new approval or execution.",
+      "purpose": "Add public.profiles.role (customer/owner) with an idempotent check constraint, backfill it from auth metadata, copy it into the profile insert in handle_new_user, and keep it in sync from auth.updateUser metadata without overwriting an existing role.",
+      "git_blob_sha": "ca8142571b12815fc585fb5021adc5e1dad80083"
+    },
+    {
+      "version": "20261201150000",
+      "file": "20261201150000_iron_ink_enquiry_rate_limit.sql",
+      "name": "iron_ink_enquiry_rate_limit",
+      "observed_at": "2026-12-02",
+      "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46816970094/job/143242258788 lists this version in both Local and Remote for the reviewed production project; independently observed in run 46809109542. This records existing remote migration history, not a new approval or execution.",
+      "purpose": "Close G-03: adds a per-client-address (5/10 min) and per-site (60/10 min) ceiling on public.ink_enquiries through a BEFORE INSERT trigger, so the limit applies to the Edge Function and to direct PostgREST access alike. Counters live in the service-role-only public.ink_enquiry_rate_limits table; the bucket is derived from request headers, so a caller cannot choose it. No existing table policy, function or trigger is modified.",
+      "git_blob_sha": "2fa9e448ceed434627bd46a10f1461d4dd9529ab"
     }
   ],
   "retimestamped_applied_migrations": [
@@ -2436,6 +2732,20 @@
       "archived_file": "supabase/reconciled-migrations/20261124080000_public_storefront_security_invoker.sql",
       "applied_file": "20261124095142_public_storefront_security_invoker.sql",
       "reason": "Supabase MCP assigned this actual version when the SQL was applied. The former local filename is retained outside supabase/migrations to prevent duplicate pending execution."
+    },
+    {
+      "old_file": "20261129071352_studioflow_razorpay_webhook_retry.sql",
+      "new_file": "20261129120001_studioflow_razorpay_webhook_retry.sql",
+      "sha256": "71d99f72b9f39c0eb261ff63713c458ccd938a2b2f991133dc7738dff4deca6d",
+      "reason": "The Razorpay webhook retry hardening was authored as a release-pending migration, but production later recorded the unrelated 20261129055123 and 20261129120000 payment worker versions. Leaving it before those applied versions blocks the protected push, so the identical unapplied SQL is retimestamped after every applied version; it remains release-pending and was not applied or recorded as applied by this reconciliation.",
+      "archived_file": "supabase/reconciled-migrations/20261129071352_studioflow_razorpay_webhook_retry.sql"
+    },
+    {
+      "old_file": "20261129094002_studioflow_commercial_foundation.sql",
+      "new_file": "20261129120002_studioflow_commercial_foundation.sql",
+      "sha256": "d64fe716c09f9d28087c714fae9596fb4b2c674f88e94bcf66a9eb1156bc29cf",
+      "reason": "The commercial foundation schema was authored as a release-pending migration, but production later recorded the unrelated 20261129055123 and 20261129120000 payment worker versions. Leaving it before those applied versions blocks the protected push, so the identical unapplied SQL is retimestamped after every applied version, preserving its relative order after the Razorpay retry; it remains release-pending and was not applied or recorded as applied by this reconciliation.",
+      "archived_file": "supabase/reconciled-migrations/20261129094002_studioflow_commercial_foundation.sql"
     }
   ]
 }

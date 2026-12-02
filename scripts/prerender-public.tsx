@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createServer } from 'vite';
 import { NEXORA_CATEGORIES, NEXORA_TEMPLATE_META, nexoraTemplatePagePath } from '../src/lib/nexoraTemplateCatalogue';
 import { NEXORA_PUBLIC_ORIGIN } from '../src/lib/publicSeo';
+import { NEXORA_ABOUT_ARTWORK } from '../src/lib/nexoraAboutArtwork';
 import { normalizeSeoDescription, normalizeSeoTitle } from '../src/lib/seoText';
 import { NEXORA_PUBLIC_TEMPLATES_BY_ID } from '../src/lib/nexoraPublicTemplates';
 import { NEXORA_LANDING_SEO, nexoraSalonLandingSchema } from '../src/lib/nexoraLandingContent';
@@ -15,6 +16,7 @@ import {
   nexoraEcosystemCanonicalUrl,
   nexoraEcosystemSchema,
 } from '../src/lib/nexoraEcosystemSeo';
+import { NEXORA_HOME_JSONLD_ID, nexoraHomeSchema } from '../src/lib/nexoraHomeSchema';
 import { getAppBuildId } from './buildId';
 import { nexoraBreadcrumbListSchema, nexoraTemplateBreadcrumbs, type NexoraBreadcrumbItem } from '../src/lib/nexoraBreadcrumbs';
 
@@ -95,27 +97,52 @@ let renderedPricing: string;
 let renderedPrivacy: string;
 const renderedEcosystem: Record<string, string> = {};
 try {
+  // The browser hydrates AppRouter, which appends the shared support disclosure
+  // to every public marketing page. Emit that exact component in each prerendered
+  // document as well, otherwise React sees a server/client tree mismatch.
+  const supportWidget = await vite.ssrLoadModule('/src/components/NexoraTawkWidget.tsx');
+  const withPublicSupport = (content: React.ReactNode) => React.createElement(
+    React.Fragment,
+    null,
+    content,
+    React.createElement(supportWidget.NexoraTawkWidget),
+  );
   const homepage = await vite.ssrLoadModule('/src/components/PublicHomepage.tsx');
-  renderedHomepage = renderToString(React.createElement(homepage.PublicHomepage));
+  renderedHomepage = renderToString(withPublicSupport(React.createElement(homepage.PublicHomepage)));
   const landing = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraSalonLandingPage.tsx');
-  renderedLanding = renderToString(React.createElement(landing.NexoraSalonLandingPage));
+  renderedLanding = renderToString(withPublicSupport(React.createElement(landing.NexoraSalonLandingPage)));
   const pricing = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraPricingLandingPage.tsx');
-  renderedPricing = renderToString(React.createElement(pricing.NexoraPricingLandingPage));
+  renderedPricing = renderToString(withPublicSupport(React.createElement(pricing.NexoraPricingLandingPage)));
   const privacy = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraPrivacyNoticePage.tsx');
-  renderedPrivacy = renderToString(React.createElement(privacy.NexoraPrivacyNoticePage));
+  renderedPrivacy = renderToString(withPublicSupport(React.createElement(privacy.NexoraPrivacyNoticePage)));
   const ecosystem = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraEcosystemPage.tsx');
   const partnerRewards = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraPartnerRewardsPage.tsx');
   for (const path of NEXORA_ECOSYSTEM_ROUTES) {
     renderedEcosystem[path] = path === '/partner-rewards'
-      ? renderToString(React.createElement(partnerRewards.NexoraPartnerRewardsPage))
-      : renderToString(React.createElement(ecosystem.NexoraEcosystemPage, { path }));
+      ? renderToString(withPublicSupport(React.createElement(partnerRewards.NexoraPartnerRewardsPage)))
+      : renderToString(withPublicSupport(React.createElement(ecosystem.NexoraEcosystemPage, { path })));
   }
 } finally {
   await vite.close();
 }
 const rootMarker = '<div id="root"></div>';
 if (!indexHtml.includes(rootMarker)) throw new Error('Expected an empty #root in Vite index.html before prerendering.');
-const indexHtmlWithNoScriptFallback = indexHtml.replace("</head>", `${NO_SCRIPT_HEADER_FALLBACK}\n</head>`);
+
+// The homepage graph is generated from the same module the client head writer
+// uses (Organization, WebSite, WebPage+speakable, SoftwareApplication, ItemList
+// of 16 templates, HowTo, FAQPage and QAPage). Replacing the shell's placeholder
+// keeps the served document and the runtime head identical by construction.
+const homepageJsonLd = `<script id="${NEXORA_HOME_JSONLD_ID}" type="application/ld+json">${safeJson(nexoraHomeSchema(NEXORA_PUBLIC_ORIGIN))}</script>`;
+const placeholderMarker = `id="${NEXORA_HOME_JSONLD_ID}"`;
+const placeholderIdAt = indexHtml.indexOf(placeholderMarker);
+if (placeholderIdAt === -1) throw new Error('Expected the #nexora-home-jsonld placeholder in index.html.');
+const placeholderStart = indexHtml.lastIndexOf('<', placeholderIdAt);
+const placeholderEnd = indexHtml.indexOf('</script>', placeholderIdAt);
+if (placeholderStart === -1 || placeholderEnd === -1) throw new Error('The #nexora-home-jsonld placeholder is malformed.');
+const indexHtmlWithSchema =
+  indexHtml.slice(0, placeholderStart) + homepageJsonLd + indexHtml.slice(placeholderEnd + '</script>'.length);
+if (!indexHtmlWithSchema.includes(homepageJsonLd)) throw new Error('Expected the homepage JSON-LD placeholder to be replaced.');
+const indexHtmlWithNoScriptFallback = indexHtmlWithSchema.replace("</head>", `${NO_SCRIPT_HEADER_FALLBACK}\n</head>`);
 await writeFile(indexPath, indexHtmlWithNoScriptFallback.replace(rootMarker, `<div id="root">${renderedHomepage}</div>`));
 
 // The SalonOS landing page is prerendered into its own document so crawlers
@@ -124,6 +151,55 @@ const moduleScript = indexHtml.match(/<script type="module"[^>]*><\/script>/)?.[
 const clarityScript = indexHtml.match(/<script async src="\/clarity\.js"><\/script>/)?.[0] ?? '';
 const stylesheet = indexHtml.match(/<link rel="stylesheet"[^>]*>/)?.[0] ?? '';
 if (!moduleScript || !clarityScript || !stylesheet) throw new Error('Expected the built entry script, async Clarity loader and stylesheet in dist/index.html.');
+
+/**
+ * Extra stylesheets a prerendered page needs before JavaScript runs.
+ *
+ * Marketing routes are code-split, so their component CSS is emitted into its
+ * own chunk instead of the entry stylesheet. A prerendered document that linked
+ * only the entry stylesheet therefore painted unstyled (white text on a white
+ * page) until the route chunk arrived. The Vite manifest maps a component's
+ * source file to its chunk, so each document links exactly the CSS it renders —
+ * the entry stylesheet plus that route's chunk CSS, and nothing else.
+ */
+const manifestFile = join(dist, '.vite', 'manifest.json');
+type ManifestChunk = { file: string; css?: string[]; imports?: string[] };
+const manifest: Record<string, ManifestChunk> = JSON.parse(await readFile(manifestFile, 'utf8'));
+const routeStylesheets = (sourceFile: string): string => {
+  const key = Object.keys(manifest).find((entry) => entry === sourceFile || entry.endsWith(`/${sourceFile}`));
+  if (!key) throw new Error(`The Vite manifest has no chunk for ${sourceFile}; run \`vite build\` before prerendering.`);
+  const css = new Set<string>();
+  const visited = new Set<string>();
+  const walk = (manifestKey: string) => {
+    if (visited.has(manifestKey)) return;
+    visited.add(manifestKey);
+    const chunk = manifest[manifestKey];
+    if (!chunk) throw new Error(`The Vite manifest references a missing chunk: ${manifestKey}`);
+    for (const file of chunk.css ?? []) css.add(file);
+    for (const imported of chunk.imports ?? []) walk(imported);
+  };
+  walk(key);
+  return [...css]
+    .filter((file) => !indexHtml.includes(`/assets/${file}`))
+    .map((file) => `<link rel="stylesheet" href="/${file}" />`)
+    .join('\n');
+};
+const LANDING_CSS = routeStylesheets('src/components/nexora-landing/NexoraSalonLandingPage.tsx');
+const PRICING_CSS = routeStylesheets('src/components/nexora-landing/NexoraPricingLandingPage.tsx');
+const PRIVACY_CSS = routeStylesheets('src/components/nexora-landing/NexoraPrivacyNoticePage.tsx');
+const ECOSYSTEM_CSS = routeStylesheets('src/components/nexora-landing/NexoraEcosystemPage.tsx');
+/**
+ * Partner Rewards renders the shared ecosystem hero as well as its own stylesheet,
+ * so it links the union of both route chunks (a link appears once).
+ */
+const uniqueLinks = (...blocks: string[]): string => {
+  const hrefs = new Set(blocks.flatMap((block) => block.split('\n')).filter(Boolean));
+  return [...hrefs].join('\n');
+};
+const PARTNER_REWARDS_CSS = uniqueLinks(
+  routeStylesheets('src/components/nexora-landing/NexoraPartnerRewardsPage.tsx'),
+  ECOSYSTEM_CSS,
+);
 const landingCanonical = `${NEXORA_PUBLIC_ORIGIN}${NEXORA_LANDING_SEO.canonicalPath}`;
 const landingHtml = `<!doctype html>
 <html lang="en">
@@ -158,6 +234,7 @@ const landingHtml = `<!doctype html>
 ${clarityScript}
 ${moduleScript}
 ${stylesheet}
+${LANDING_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
 </head>
 <body>
@@ -204,6 +281,7 @@ const pricingHtml = `<!doctype html>
 ${clarityScript}
 ${moduleScript}
 ${stylesheet}
+${PRICING_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
 </head>
 <body>
@@ -218,7 +296,7 @@ await writeFile(join(dist, 'pricing', 'index.html'), pricingHtml);
 const privacyCanonical = `${NEXORA_PUBLIC_ORIGIN}/privacy`;
 const privacyTitle = normalizeSeoTitle('Privacy notice | NEXORA SalonOS');
 const privacyDescription = normalizeSeoDescription(
-  'How NEXORA SalonOS collects, stores, uses and deletes the details you send with a demo request.',
+  'How NEXORA SalonOS collects, stores and deletes demo request details and Partner Rewards competition entries.',
 );
 const privacyHtml = `<!doctype html>
 <html lang="en">
@@ -251,6 +329,7 @@ const privacyHtml = `<!doctype html>
 ${clarityScript}
 ${moduleScript}
 ${stylesheet}
+${PRIVACY_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
 </head>
 <body>
@@ -274,11 +353,16 @@ for (const path of NEXORA_ECOSYSTEM_ROUTES) {
   }
   const canonical = nexoraEcosystemCanonicalUrl(path);
   const ogImage = `${NEXORA_PUBLIC_ORIGIN}${seo.ogImagePath}`;
+  const heroPreload = path === '/about'
+    ? `<link rel="preload" as="image" href="${NEXORA_ABOUT_ARTWORK.mobile}" type="image/avif" media="${escapeHtml(NEXORA_ABOUT_ARTWORK.mobileMedia)}" fetchpriority="high" />
+<link rel="preload" as="image" href="${NEXORA_ABOUT_ARTWORK.desktop}" type="image/webp" media="${escapeHtml(NEXORA_ABOUT_ARTWORK.desktopMedia)}" fetchpriority="high" />`
+    : '';
   const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+${heroPreload}
 <title>${escapeHtml(seo.title)}</title>
 <meta name="description" content="${escapeHtml(seo.description)}" />
 <meta name="robots" content="index,follow" />
@@ -306,6 +390,7 @@ for (const path of NEXORA_ECOSYSTEM_ROUTES) {
 ${clarityScript}
 ${moduleScript}
 ${stylesheet}
+${path === '/partner-rewards' ? PARTNER_REWARDS_CSS : ECOSYSTEM_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
 </head>
 <body>
@@ -380,6 +465,7 @@ ${clarityScript}
 <div class="template-preview"><img src="${escapeHtml(image)}" alt="${escapeHtml(`${meta.shortName} salon website template preview`)}" fetchpriority="high" decoding="async"></div>
 </section>
 <section class="template-details" aria-labelledby="sample-services"><h2 id="sample-services">Example services in this ${escapeHtml(meta.categoryName.toLowerCase())} design</h2><p>These are sample service categories to help you explore the layout. Add your own menu, timings and prices in the owner workspace.</p><ul class="template-services">${meta.services.map((service) => `<li>${escapeHtml(service)}</li>`).join('')}</ul><p class="template-note">NEXORA is a salon website and business-management platform. Every template can be customised before you publish.</p></section>
+<section class="template-metadata" aria-labelledby="template-metadata-title"><h2 id="template-metadata-title">Template details</h2><p>The template cards on the NEXORA homepage stay short on purpose; the full description of this design lives here.</p><dl class="template-facts"><div><dt>Salon category</dt><dd>${escapeHtml(meta.categoryName)}</dd></div><div><dt>Layout style</dt><dd>${escapeHtml(meta.badge)}</dd></div><div><dt>Best for</dt><dd>${escapeHtml(meta.bestFor)}</dd></div><div><dt>Example services</dt><dd>${meta.services.length} sample services — replace them with your own menu, durations and INR prices</dd></div><div><dt>What you can change</dt><dd>Branding, colours, images, services, prices, staff, gallery, reviews, contact details and opening hours</dd></div><div><dt>Where you edit it</dt><dd>Your NEXORA owner workspace, after signing in with this template selected — no code required</dd></div></dl></section>
 </main>
 <footer class="template-page-footer"><p><strong>NEXORA Salon OS</strong> · Salon websites and business tools</p><p><a href="/">Explore all templates</a> · <a href="/login?auth=signup">Create an account</a></p></footer>
 </body>

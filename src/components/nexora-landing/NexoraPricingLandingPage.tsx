@@ -7,7 +7,6 @@ import {
   PRICING_FAQS,
   PRICING_PLANS,
   clearPendingPricingSelection,
-  isBillingInterval,
   isPricingPlanId,
   pricingAuthPath,
   readPendingPricingSelection,
@@ -52,6 +51,7 @@ import { TestimonialSection } from './sections/TestimonialSection';
 import { FaqSection } from './sections/FaqSection';
 import { FinalCtaSection } from './sections/FinalCtaSection';
 import { PlanSummaryDialog } from './sections/PlanSummaryDialog';
+import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
 import './nexoraLanding.css';
 
 /** Navigation for this route. Every entry resolves to a rendered section. */
@@ -175,18 +175,22 @@ function PricingLandingDocument({
       <a className="sl-skip" href="#sl-main">
         Skip to main content
       </a>
-      <SiteHeader links={PRICING_NAV} mobileLinks={PRICING_NAV} demoLabel="Request a Demo" currentPath="/pricing" />
+      <SiteHeader links={PRICING_NAV} mobileLinks={PRICING_NAV} demoLabel="Request a Product Walkthrough" currentPath="/pricing" />
       <main id="sl-main">
         <section className="sl-section" aria-labelledby="sl-hero-title">
           <div className="sl-container">
             <NexoraBreadcrumbs path="/pricing" />
             <p className="sl-eyebrow">NEXORA SALONOS · SUBSCRIPTION PRICING</p>
             <h1 id="sl-hero-title">Choose the right plan for your salon.</h1>
-            <p>Review subscription prices, billing terms and included features for Lite, Grow, Standard and Premium.</p>
-            <div className="sl-hero__actions"><a className="sl-btn sl-btn--primary" href="#pricing">View Plans</a><a className="sl-btn sl-btn--secondary" href="#comparison">Compare Features</a></div>
+            <p>Compare the four annual plans, their confirmed features and the terms that apply before you continue.</p>
+            <div className="sl-hero__actions">
+              <a className="sl-btn sl-btn--primary" href="#pricing" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'view_annual_plans', placement: 'pricing_hero', destination: '#pricing' })}>View Annual Plans</a>
+              <a className="sl-btn sl-btn--secondary" href="#comparison" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'compare_plan_features', placement: 'pricing_hero', destination: '#comparison' })}>Compare Features</a>
+            </div>
+            <p className="sl-hero__cta-note">Annual prices include GST and are billed once per year. The monthly figure is an equivalent, not an instalment. Plan selection does not charge or activate a subscription.</p>
           </div>
         </section>
-        <PricingPlansSection interval={interval} onIntervalChange={setInterval} onSelect={selectPlan} />
+        <PricingPlansSection onSelect={selectPlan} />
         {selectionMessage ? (
           <p className="sl-container sl-selection-message" role="status">
             {selectionMessage}
@@ -196,7 +200,7 @@ function PricingLandingDocument({
         <FaqSection id="faq" />
       </main>
       <footer className="sl-footer"><div className="sl-container sl-footer__bottom"><p>© {new Date().getFullYear()} NEXORA SALONOS</p><a href="/privacy">Privacy notice</a></div></footer>
-      <PlanSummaryDialog plan={selected} interval={interval} onClose={() => setSelected(null)} />
+      <PlanSummaryDialog plan={selected} onClose={() => setSelected(null)} />
     </div>
   );
 }
@@ -222,8 +226,7 @@ export function NexoraPricingLandingPage() {
     const planId = params.get('resume_plan');
     const resolvedPlanId = isPricingPlanId(planId) ? planId : stored?.planId;
     if (!resolvedPlanId) return;
-    const requestedInterval = params.get('billing_interval') || stored?.billingInterval;
-    const resolvedInterval = isBillingInterval(requestedInterval) ? requestedInterval : 'annual';
+    const resolvedInterval: BillingInterval = 'annual';
     setInterval(resolvedInterval);
     setSelected(PRICING_PLANS.find((plan) => plan.id === resolvedPlanId) || null);
     clearPendingPricingSelection();
@@ -248,7 +251,13 @@ export function NexoraPricingLandingPage() {
   const selectPlan = async (plan: PricingPlan) => {
     setSelectionMessage('');
     setIsSelecting(true);
-    const selection = { planId: plan.id, billingInterval: interval, savedAt: Date.now() };
+    const selection = { planId: plan.id, billingInterval: 'annual' as const, savedAt: Date.now() };
+    trackNexoraFunnel('plan_selection', {
+      plan_id: plan.id,
+      plan_name: plan.name,
+      billing_period: 'annual',
+      next_step: 'account_setup_or_plan_summary',
+    });
     try {
       const { data, error } = await supabase.auth.getSession();
       if (error) throw error;

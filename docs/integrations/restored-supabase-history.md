@@ -1,5 +1,11 @@
 # StudioFlow WhatsApp migration reconciliation
 
+> Historical 17 November reconciliation, not the current release plan. Counts,
+> pending versions, account access and workflow details below describe that
+> earlier review. For the current booking release, including the three ordered
+> pending migrations and protected gates, use [the booking rollout runbook](../booking-availability-rollout.md)
+> and `restored-supabase-history.json`. Do not apply the historical two-file plan.
+
 The owner supplied both the applied migration history and a read-only live
 catalog export for project `zilwgiuiygqqardzutxi`. The live catalog was captured
 at 2026-11-17 06:05:08 UTC and still records the same 167 applied versions.
@@ -128,6 +134,25 @@ Cleanup: optional. Re-save the value without surrounding whitespace
 `SUPABASE_PROJECT_REF`, expected value `zilwgiuiygqqardzutxi`) to silence the
 warning. A wrong-reference error means the stored value is a different project;
 do not work around it.
+
+### Unconfigured `production-db` environment
+
+When the `production-db` environment provides neither `SUPABASE_ACCESS_TOKEN`
+nor `SUPABASE_DB_PASSWORD` (for example a fork, a fresh clone or before the
+environment is set up), `Validate Supabase migration credentials` now emits
+`::warning::`, writes `configured=false`, records a skip summary in the job
+summary and exits 0. Every hosted step — remote migration history, the
+private-schema preflight, the migration dry-run, the approved apply and the
+Edge Function deployment — is gated on
+`steps.supabase_credentials.outputs.configured == 'true'`, so the `migrate` job
+stays green (skipped, not failed) and the `deploy` job stays skipped because
+`needs.migrate.result` is still `success` but `pending_migrations` is empty.
+
+Strict validation is unchanged whenever the credentials *are* present: the
+reviewed `zilwgiuiygqqardzutxi` target, surrounding-whitespace trimming with a
+warning, whitespace-only/internal-whitespace rejection, variable/secret
+conflicts, the transient-retry remote history check, the private-schema
+preflight and the dry-run all still fail closed.
 
 ## Edge Function deployment gap found while verifying stages
 

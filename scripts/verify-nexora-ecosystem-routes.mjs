@@ -237,6 +237,36 @@ for (const path of NEXORA_ECOSYSTEM_ROUTES) {
 }
 
 /* The client renderer must own the same head as the build, from one source. */
+const aboutDocument = readFileSync('dist/about/index.html', 'utf8');
+const aboutHero = aboutDocument.match(/<section[^>]*aria-labelledby="nxe-hero-title"[\s\S]*?<\/section>/)?.[0] ?? '';
+assert.match(aboutHero, /<h1[^>]*>Salon management software for salons and spas<\/h1>/);
+assert.match(aboutHero, /href="#free-salon-website-templates"/);
+assert.match(aboutHero, /href="#android-salon-booking-app"/);
+assert.match(aboutHero, /src="\/nexora-about\/salon-management-and-booking\.webp"/);
+assert.doesNotMatch(aboutHero, /luxury-editorial\/hero-/);
+assert.match(aboutHero, /<source [^>]*type="image\/avif"[^>]*srcSet="\/nexora-about\/salon-management-and-booking-mobile\.avif"/);
+assert.match(aboutDocument.split('</head>')[0], /<link rel="preload" as="image" href="\/nexora-about\/salon-management-and-booking-mobile\.avif"[^>]*fetchpriority="high"/);
+for (const image of ['salon-management-and-booking.webp', 'salon-management-and-booking-mobile.avif', 'salon-management-and-booking-mobile.webp', 'android-salon-booking-app.webp']) {
+  assert.ok(aboutDocument.includes(`/nexora-about/${image}`) && existsSync(`dist/nexora-about/${image}`), `About includes the published image ${image}`);
+}
+for (const content of [
+  'Free salon website template demos',
+  'Android Salon Booking App',
+  '₹25,000',
+  '₹20,000',
+  'mailto:bestsinger11@gmail.com',
+  'https://wa.me/917852877721?text=',
+  'NEXORA Editorial Team',
+]) assert.ok(aboutDocument.includes(content), `About prerenders ${content}`);
+assert.ok(aboutDocument.includes('src="/nexora-about/salon-operations.webp"') && existsSync('dist/nexora-about/salon-operations.webp'), 'About artwork ships with the site');
+const aboutCatalog = aboutDocument.match(/<section id="free-salon-website-templates"[\s\S]*?<\/section>/)?.[0] ?? '';
+const aboutTemplateUrls = new Set(Array.from(aboutCatalog.matchAll(/href="(\/template-pages\/[^"]+\.html)"/g), (match) => match[1]));
+assert.equal(aboutTemplateUrls.size, 16, 'About links directly to all public template demos');
+for (const url of aboutTemplateUrls) assert.ok(existsSync('dist' + url), `Template demo exists at ${url}`);
+for (const id of ['salonos', 'free-salon-website-templates', 'android-salon-booking-app', 'about-faq']) {
+  assert.ok(aboutDocument.includes(`href="#${id}"`) && aboutDocument.includes(`id="${id}"`), `About section navigation resolves to ${id}`);
+}
+
 const page = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
 assert.ok(
   page.includes('<NexoraEcosystemSeoHead path={path} />'),

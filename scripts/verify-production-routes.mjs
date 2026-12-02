@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { request as httpRequest } from 'node:http';
 import { createServer } from 'node:net';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { securityHeaders } from '../server/httpSecurityHeadersShared.js';
 
 assert.ok(existsSync('dist/server.cjs'), 'Run npm run build before verify-production-routes.mjs');
 const probe = createServer();
@@ -12,7 +13,7 @@ await new Promise((resolve, reject) => probe.once('error', reject).listen(0, '12
 const port = probe.address().port;
 await new Promise(resolve => probe.close(resolve));
 const child = spawn(process.execPath, ['--import', './scripts/fixtures/storefront-offline-fetch.mjs', 'dist/server.cjs', '--port', String(port)], {
-  env: { ...process.env, NODE_ENV: 'production', RESEND_API_KEY: '' },
+  env: { ...process.env, NODE_ENV: 'production', RESEND_API_KEY: '', STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT: '1' },
   detached: true,
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -47,6 +48,30 @@ try {
   const httpApexRes = await rawGet('/partner-rewards', { Host: 'nexorasalon.online', 'X-Forwarded-Proto': 'http' });
   assert.equal(httpApexRes.status, 308, 'plain HTTP apex request returns HTTP 308');
   assert.equal(httpApexRes.headers.location, 'https://nexorasalon.online/partner-rewards');
+
+  const vercelConfig = JSON.parse(readFileSync('vercel.json', 'utf8'));
+  const baselineRule = vercelConfig.headers.find(({ source }) => source === '/:path(.+)');
+  assert.ok(baselineRule, 'Vercel strict static headers must cover every non-root path');
+  const baselineHeaders = baselineRule.headers;
+  const homeResponse = await rawGet('/');
+  const expectedRootHeaders = securityHeaders();
+  for (const name of ['Strict-Transport-Security', 'X-Content-Type-Options', 'X-Frame-Options', 'Referrer-Policy', 'Permissions-Policy', 'Content-Security-Policy']) {
+    assert.ok(expectedRootHeaders[name], name + ' is present in the shared Express header contract');
+    assert.equal(homeResponse.headers[name.toLowerCase()], expectedRootHeaders[name], name + ' matches the shared root middleware/Express contract');
+    assert.ok(baselineHeaders.some(({ key }) => key === name), name + ' is present in the Vercel non-root static rule');
+  }
+  assert.equal(homeResponse.headers['x-powered-by'], undefined);
+
+  // Only public storefront root documents are frameable; customer app/auth
+  // and every non-root route retain strict clickjacking protection.
+  const publicStorefrontResponse = await rawGet('/?site=frame-policy-probe');
+  assert.equal(publicStorefrontResponse.headers['x-frame-options'], 'SAMEORIGIN');
+  assert.match(publicStorefrontResponse.headers['content-security-policy'] || '', /frame-ancestors 'self'/);
+  for (const path of ['/login', '/owner', '/staff/login', '/admin/demo-leads', '/api/storefront', '/?app=1', '/?app=1&install=1', '/?customer=1']) {
+    const response = await rawGet(path);
+    assert.equal(response.headers['x-frame-options'], 'DENY', `${path} remains unframeable`);
+    assert.match(response.headers['content-security-policy'] || '', /frame-ancestors 'none'/, `${path} CSP blocks framing`);
+  }
 
   // Verify live /robots.txt and /sitemap.xml responses.
   let route = await get('/robots.txt');
@@ -156,6 +181,14 @@ try {
     assert.equal(route.robots, 'noindex, nofollow', `${path} returns X-Robots-Tag: noindex, nofollow`);
     assert.ok(route.body.includes('<div id="root">'), `${path} boots the application shell`);
   }
+  // The device-pairing deep link is an app-shell route too: it must be served
+  // (never a 404 and never the SSR storefront) and must stay out of the index.
+  for (const path of ['/notifications', '/notifications/', '/notifications/#connect=' + 'a'.repeat(64)]) {
+    route = await get(path);
+    assert.equal(route.status, 200, `${path} is served`);
+    assert.equal(route.robots, 'noindex, nofollow', `${path} returns X-Robots-Tag: noindex, nofollow`);
+    assert.ok(route.body.includes('<div id="root">'), `${path} boots the application shell`);
+  }
   route = await get('/api/staff-invite-status');
   assert.equal(route.status, 200);
   assert.equal(JSON.parse(route.body).configured, false);
@@ -185,6 +218,17 @@ try {
   });
   assert.equal(send.status, 401);
   assert.equal((await send.json()).success, false);
+  // MFA recovery-code endpoints: never reachable without a bearer token.
+  const recoveryPost = await fetch(base + '/api/account/recovery-codes/consume', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code: 'AAAA-BBBB-CCCC-DDDD' }),
+  });
+  assert.equal(recoveryPost.status, 401, 'recovery consume needs a session');
+  assert.equal((await recoveryPost.json()).consumed, false);
+  const recoveryGet = await get('/api/account/recovery-codes/active');
+  assert.equal(recoveryGet.status, 401, 'recovery-window probe needs a session');
+  assert.equal(JSON.parse(recoveryGet.body).active, false);
   const asset = readdirSync('dist/assets').find(file => /^main-.*\.js$/.test(file));
   assert.ok(asset);
   route = await get('/assets/' + asset);

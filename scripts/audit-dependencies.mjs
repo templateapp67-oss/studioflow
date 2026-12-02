@@ -25,7 +25,7 @@ const production = audit(['audit', '--omit=dev', '--audit-level=high', '--json']
 const productionFindings = Object.values(production.report.vulnerabilities || {})
   .filter(item => item.severity === 'high' || item.severity === 'critical');
 assert.equal(productionFindings.length, 0,
-  'Production dependencies must have no high or critical npm audit findings.');
+  'Production dependencies must have no high or critical npm audit findings: ' + JSON.stringify(productionFindings.map(({name, severity, via, range, fixAvailable}) => ({name, severity, via, range, fixAvailable}))));
 assert.equal(production.status, 0,
   'Production dependency audit failed; inspect the npm audit JSON report.');
 

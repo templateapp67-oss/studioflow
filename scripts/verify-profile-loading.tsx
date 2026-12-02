@@ -87,6 +87,13 @@ const saved=mergeWorkspace(base,{...base,profile:{...base.profile,phone:'123'}},
 assert.ok(saved.draft?.profile);assert.equal(saved.draft.profile.phone,'123');assert.equal(saved.draft.clients[0].name,'Saved customer');assert.equal(saved.draft.onboardingComplete,true);
 for(const input of [undefined,null,{}, {profile:null}, {profile:[],clients:null,extras:null}])assert.ok(normalizeWorkspace(input).profile);
 assert.equal(normalizeWorkspace(null).profile.city,'','Do not invent a city to mask missing data');
+const identity = { email: 'private@example.test', phone_number: '9876543210', whatsapp: '9876543211' };
+assert.equal(normalizeWorkspace(null, identity).profile.email, '');
+assert.equal(normalizeWorkspace({ profile: { email: null } }, identity).profile.email, '');
+assert.equal(normalizeWorkspace({ profile: { email: '' } }, identity).profile.email, '');
+assert.equal(normalizeWorkspace({ profile: { email: 'salon@example.test' } }, identity).profile.email, 'salon@example.test');
+assert.equal(normalizeWorkspace(null, identity).profile.phone, identity.phone_number);
+assert.equal(normalizeWorkspace(null, identity).profile.whatsapp, identity.whatsapp);
 assert.equal(salonAccountFromRpc('a',{}),null);assert.equal(salonAccountFromRow('a',{user_id:'b',draft:{},revision:1}),null);
 assert.ok(salonAccountFromRpc('a',{user_id:'a',draft:{},revision:0}),'A real new account can have an empty draft');
 const valid:any={slug:'salon',owner_id:'owner',content:{profile:{businessName:'Real salon'}}};

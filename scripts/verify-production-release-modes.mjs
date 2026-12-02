@@ -271,10 +271,10 @@ const expression=(job)=>{
 };
 // GitHub's expressions here deliberately use the JS-compatible comparison
 // subset. Exercise the actual folded job conditions, not a separate model.
-const run=(job,event,mode,changed,migrate='success',ci='success',changes='success',ref='refs/heads/main')=>{
+const run=(job,event,mode,changed,migrate='success',ci='success',changes='success',ref='refs/heads/main',pending='0')=>{
   const github={ref,event_name:event};
   const inputs={release_mode:mode};
-  const needs={ci:{result:ci},changes:{result:changes,outputs:{migrations_changed:String(changed)}},migrate:{result:migrate}};
+  const needs={ci:{result:ci},changes:{result:changes,outputs:{migrations_changed:String(changed)}},migrate:{result:migrate,outputs:{pending_migrations:pending}}};
   return new Function('github','inputs','needs','always',`return (${expression(job)});`)(github,inputs,needs,()=>true);
 };
 assert(run('migrate','workflow_dispatch','dry_run',false));
@@ -283,12 +283,13 @@ assert(run('migrate','workflow_dispatch','apply_and_deploy',false));
 assert(run('deploy','workflow_dispatch','apply_and_deploy',false));
 assert(!run('deploy','workflow_dispatch','apply_and_deploy',false,'failure'));
 assert(!run('deploy','workflow_dispatch','apply_and_deploy',false,'success','failure'));
-assert(!run('migrate','workflow_dispatch','deploy_only',false));
-assert(run('deploy','workflow_dispatch','deploy_only',false,'skipped'));
-assert(!run('deploy','workflow_dispatch','deploy_only',false,'skipped','failure'), 'deploy_only must require passing CI');
-assert(!run('deploy','workflow_dispatch','deploy_only',false,'skipped','success','failure'), 'deploy_only must require successful change detection');
+assert(run('migrate','workflow_dispatch','deploy_only',false));
+assert(run('deploy','workflow_dispatch','deploy_only',false));
+assert(!run('deploy','workflow_dispatch','deploy_only',false,'skipped'), 'deploy_only must verify remote history');
+assert(!run('deploy','workflow_dispatch','deploy_only',false,'success','failure'), 'deploy_only must require passing CI');
+assert(!run('deploy','workflow_dispatch','deploy_only',false,'success','success','failure'), 'deploy_only must require successful change detection');
 assert(!run('deploy','workflow_dispatch','deploy_only',false,'failure'), 'deploy_only must not bypass a failed migration job');
-assert(!run('deploy','workflow_dispatch','deploy_only',false,'skipped','success','success','refs/heads/arena/test'), 'manual release must never deploy a non-main ref');
+assert(!run('deploy','workflow_dispatch','deploy_only',false,'success','success','success','refs/heads/arena/test'), 'manual release must never deploy a non-main ref');
 assert(!run('migrate','workflow_dispatch','apply_and_deploy',false,'success','success','success','refs/heads/arena/test'), 'manual apply must never run on a non-main ref');
 assert(!run('migrate','workflow_dispatch','invalid',false));
 assert(!run('deploy','workflow_dispatch','invalid',false,'skipped'));
@@ -303,6 +304,11 @@ assert(!run('deploy','push',undefined,true,'success'));
 assert(run('migrate','push',undefined,false));
 assert(run('deploy','push',undefined,false,'success'));
 assert(!run('deploy','push',undefined,false,'failure'));
+for(const pending of ['3','']){
+  assert(!run('deploy','push',undefined,false,'success','success','success','refs/heads/main',pending));
+  assert(!run('deploy','workflow_dispatch','deploy_only',false,'success','success','success','refs/heads/main',pending));
+  assert(run('deploy','workflow_dispatch','apply_and_deploy',false,'success','success','success','refs/heads/main',pending));
+}
 
 // Run the actual change-detection shell with a mocked git command. A failed
 // diff must fail the changes job, not masquerade as a code-only release.
@@ -374,9 +380,10 @@ assert(credStep.includes('SUPABASE_PROJECT_REF_SECRET: ${{ secrets.SUPABASE_PROJ
 
 const credShell=credStep.split('        run: |\n')[1].split('\n').map(line=>line.replace(/^          /,'')).join('\n');
 
+assert.doesNotMatch(migrateJob, /\bsupabase\s+link\b/, 'Hosted commands use explicit project refs from a clean checkout');
 const hostedSteps=[
-  'Link production Supabase project',
   'Verify local and remote Supabase migration history',
+  'Preflight required private StudioFlow schemas',
   'Migration dry-run (remote production database)',
   'Apply production migrations (manual apply_and_deploy only)',
   'Deploy reviewed Edge Functions (manual apply_and_deploy only)',
@@ -391,7 +398,22 @@ for(const stepName of hostedSteps){
     `${stepName} must not reuse raw secrets.SUPABASE_PROJECT_REF`);
   assert(!stepBlock.includes('vars.SUPABASE_PROJECT_REF'),
     `${stepName} must not bypass validation with raw vars.SUPABASE_PROJECT_REF`);
+  // Hosted steps must never run against an unconfigured production-db
+  // environment: the credential step skips (configured=false) instead of
+  // failing, so every hosted operation is gated on configured == 'true'.
+  assert(stepBlock.includes(`steps.supabase_credentials.outputs.configured == 'true'`),
+    `${stepName} must be gated on steps.supabase_credentials.outputs.configured == 'true'`);
 }
+// The unconfigured skip must be a clean skip: no error annotation, an explicit
+// configured=false output, a summary entry, and exit 0.
+assert(credShell.includes('::warning::'),'unconfigured credentials must warn instead of failing');
+assert(!credShell.includes('::error::The production-db environment did not provide'),
+  'missing production-db credentials must not be reported as an error');
+assert(credShell.includes(`echo "configured=false" >> "$GITHUB_OUTPUT"`),
+  'missing credentials must output configured=false');
+assert(credShell.includes(`echo "configured=true" >> "$GITHUB_OUTPUT"`),
+  'validated credentials must output configured=true');
+assert(credShell.includes('GITHUB_STEP_SUMMARY'),'unconfigured skip must write a job summary');
 
 // Diagnostics must never hardcode the literal project ref in an echo, otherwise
 // GitHub masks it inside a whitespace-padded secret and the log hides the cause.
@@ -459,7 +481,7 @@ if(bashRuntime.bin){
     ]){
       const res=runCredValidation(overrides);
       assert.equal(res.status,0,`${label} should succeed: ${res.detail}`);
-      assert.equal(res.outputContent,`project_ref=${EXPECTED_REF}\n`,`${label} must emit exact clean project_ref output`);
+      assert.equal(res.outputContent,`project_ref=${EXPECTED_REF}\nconfigured=true\n`,`${label} must emit exact clean project_ref + configured=true output`);
       if(expectWarning){
         assert(res.combined.includes('::warning::') && res.combined.includes(expectWarning),
           `${label} should warn about ${expectWarning}, got: ${res.combined}`);
@@ -468,10 +490,8 @@ if(bashRuntime.bin){
       }
     }
 
-    // 2. Wrong references, internal whitespace, whitespace-only values, conflicts, and missing secrets fail before hosted operations.
+    // 2. Wrong references, internal whitespace, whitespace-only values and conflicts fail before hosted operations.
     for(const [label,overrides,expectedSnippet] of [
-      ['missing SUPABASE_ACCESS_TOKEN',{SUPABASE_ACCESS_TOKEN:''},'did not provide SUPABASE_ACCESS_TOKEN'],
-      ['missing SUPABASE_DB_PASSWORD',{SUPABASE_DB_PASSWORD:''},'did not provide SUPABASE_DB_PASSWORD'],
       ['wrong secret ref without whitespace',{SUPABASE_PROJECT_REF_SECRET:WRONG_SECRET_SENTINEL},'no surrounding whitespace was found; the stored value is a different reference'],
       ['wrong secret ref WITH leading tab and CRLF',{SUPABASE_PROJECT_REF_SECRET:`\t${WRONG_SECRET_SENTINEL}\r\n`},'even after trimming leading tab and trailing CR,LF. Stored value is a different reference, not merely surrounding whitespace'],
       ['wrong vars ref without whitespace',{SUPABASE_PROJECT_REF_VAR:'otherprojectref12345'},'vars.SUPABASE_PROJECT_REF does not match'],
@@ -492,6 +512,27 @@ if(bashRuntime.bin){
       assert(res.combined.includes(expectedSnippet),`${label} expected "${expectedSnippet}", got: ${res.detail}`);
     }
 
+    // 2b. A production-db environment without the Supabase credentials is an
+    // unconfigured release target, not a broken one: the step must skip with a
+    // warning (exit 0, configured=false, no project_ref output) so the hosted
+    // migration steps are gated off instead of failing the workflow. A
+    // misconfigured-but-present project ref still fails through case 2 above.
+    for(const [label,overrides,expectedSnippet] of [
+      ['missing SUPABASE_ACCESS_TOKEN',{SUPABASE_ACCESS_TOKEN:''},'did not provide SUPABASE_ACCESS_TOKEN'],
+      ['missing SUPABASE_DB_PASSWORD',{SUPABASE_DB_PASSWORD:''},'did not provide SUPABASE_DB_PASSWORD'],
+      ['missing both Supabase credentials',{SUPABASE_ACCESS_TOKEN:'',SUPABASE_DB_PASSWORD:''},'did not provide SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD'],
+    ]){
+      const res=runCredValidation(overrides);
+      assert.equal(res.status,0,`${label} must skip cleanly instead of failing: ${res.detail}`);
+      assert(res.outputContent.includes('configured=false\n'),
+        `${label} must output configured=false so the hosted steps stay skipped, got: ${res.outputContent}`);
+      assert(!res.outputContent.includes('project_ref='),
+        `${label} must not emit project_ref output, got: ${res.outputContent}`);
+      assert(res.combined.includes('::warning::'),`${label} must warn about the skipped check: ${res.combined}`);
+      assert(res.combined.includes(expectedSnippet),`${label} expected "${expectedSnippet}", got: ${res.detail}`);
+      assert(!res.combined.includes('::error::'),`${label} must not report an error annotation: ${res.combined}`);
+    }
+
     // 3. End-to-end propagation: normalize "\tzilwgiuiygqqardzutxi\r\n" once and execute every hosted step's shell command against a mock supabase CLI.
     // Keep the mock implementation in an explicit .cjs file invoked via a POSIX
     // shim so Node 26+ never rejects an extensionless CommonJS script if an
@@ -507,13 +548,20 @@ fs.appendFileSync(process.env.MOCK_SUPABASE_LOG, JSON.stringify({
   argv,
   envRef: process.env.SUPABASE_PROJECT_REF,
 }) + '\\n');
+if(argv[0] === 'db' && argv[1] === 'query'){
+  process.stdout.write('schema_preflight\\nPASS: required private schemas exist\\n');
+}
 if(argv[0] === 'migration' && argv[1] === 'list'){
   const versions = fs.readdirSync('supabase/migrations')
     .filter(name => /^\\d{14}_.+\\.sql$/.test(name))
     .map(name => name.slice(0,14))
     .sort();
   const history = JSON.parse(fs.readFileSync('docs/integrations/restored-supabase-history.json', 'utf8'));
-  const pending = new Set((history.release_pending_migrations || []).map(record => record.file.split('_', 1)[0]));
+  const supplementalPending = JSON.parse(fs.readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
+  const pending = new Set([
+    ...(history.release_pending_migrations || []),
+    ...(supplementalPending.migrations || []),
+  ].map(record => record.file.split('_', 1)[0]));
   const rows = [
     'LOCAL | REMOTE | TIME (UTC)',
     '------|--------|----------',
@@ -544,7 +592,9 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
 
     const validated=runCredValidation({SUPABASE_PROJECT_REF_SECRET:`\t${EXPECTED_REF}\r\n`});
     assert.equal(validated.status,0,validated.detail);
-    const propagatedRef=validated.outputContent.trim().split('=')[1];
+    assert(validated.outputContent.includes('configured=true\n'),
+      'a validated production environment must enable the hosted steps');
+    const propagatedRef=validated.outputContent.trim().split('\n').find(line=>line.startsWith('project_ref=')).split('=')[1];
     assert.equal(propagatedRef,EXPECTED_REF);
 
     const extractStepCommand=(stepName)=>{
@@ -602,8 +652,9 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
       assert.equal(call.envRef,EXPECTED_REF,'propagated SUPABASE_PROJECT_REF env has zero whitespace');
     }
 
-    assert.deepEqual(calls[0].argv,['link','--project-ref',EXPECTED_REF]);
-    assert.deepEqual(calls[1].argv,['migration','list',`--remote=${EXPECTED_REF}`,'--password',PASS_SENTINEL]);
+    assert.deepEqual(calls[0].argv,['migration','list',`--remote=${EXPECTED_REF}`,'--password',PASS_SENTINEL]);
+    assert.deepEqual(calls[1].argv.slice(0,2),['db','query']);
+    assert.deepEqual(calls[1].argv.slice(3),[`--remote=${EXPECTED_REF}`,'--read-only','--output=csv']);
     assert.deepEqual(calls[2].argv,['db','push','--dry-run',`--remote=${EXPECTED_REF}`,'--password',PASS_SENTINEL]);
     assert.deepEqual(calls[3].argv,['db','push',`--remote=${EXPECTED_REF}`,'--password',PASS_SENTINEL,'--yes']);
     assert.deepEqual(calls[4].argv,[
@@ -611,7 +662,11 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
       'submit-landing-lead',
       'nexora-whatsapp-connect','nexora-whatsapp-webhook',
       'studioflow-payments','studioflow-whatsapp-booking','studioflow-booking-emails',
-      `--remote=${EXPECTED_REF}`,'--use-api',
+      'resend-webhook','studioflow-auth-email-hook','studioflow-email-retry',
+      'nexora-mobile-qr','studioflow-service-ai-images','studioflow-campaign-whatsapp','studioflow-customer-retention',
+      'studioflow-welcome-whatsapp','studioflow-tawk-connect',
+      'studioflow-map-locations','iron-ink-public','snapshot-accounts',
+      `--remote=${EXPECTED_REF}`,'--use-api','--yes',
     ]);
   } finally {
     rmSync(tempRoot,{recursive:true,force:true});
@@ -625,7 +680,11 @@ const localVersions=readdirSync('supabase/migrations')
   .filter(name=>/^\d{14}_.+\.sql$/.test(name))
   .map(name=>name.slice(0,14)).sort();
 const history=JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json','utf8'));
-const pendingVersions=new Set((history.release_pending_migrations||[]).map(record=>record.file.split('_',1)[0]));
+const supplementalPending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
+const pendingVersions=new Set([
+  ...(history.release_pending_migrations||[]),
+  ...(supplementalPending.migrations||[]),
+].map(record=>record.file.split('_',1)[0]));
 const baseMigrationList=[
   'LOCAL | REMOTE | TIME (UTC)',
   '------|--------|----------',
@@ -636,6 +695,42 @@ const baseMigrationList=[
     return migration+' | '+remote+' | '+appliedAt;
   })
 ].join('\n');
+// Production history currently records all three booking migrations as
+// applied. Simulate the inverse drift: the remote CLI reports the cross-ledger
+// version as pending even though the reviewed ledger records it as applied.
+const crossLedger='20261127143200';
+const unexpectedlyPendingList=baseMigrationList.replace(
+  '`'+crossLedger+'` | `'+crossLedger+'` | `2026-11-19 00:00:00`',
+  '`'+crossLedger+'` |  | ',
+);
+assert.notEqual(unexpectedlyPendingList,baseMigrationList,'the applied cross-ledger version is changed to pending in the fixture');
+const unexpectedlyPendingResult=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
+  env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:unexpectedlyPendingList}),encoding:'utf8',windowsHide:true,
+});
+assert.notEqual(unexpectedlyPendingResult.status,0,'an unexpectedly pending cross-ledger migration requires reconciliation');
+assert.match(`${unexpectedlyPendingResult.stdout||''}\n${unexpectedlyPendingResult.stderr||''}`,/20261127143200/);
+
+const historyOutputDirectory=mkdtempSync(join(tmpdir(),'studioflow-migration-history-'));
+try{
+  const outputPath=join(historyOutputDirectory,'output');
+  const runHistory=(migrationList)=>spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
+    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:migrationList,GITHUB_OUTPUT:outputPath}),
+    encoding:'utf8',windowsHide:true,
+  });
+  const checked=runHistory(baseMigrationList);
+  assert.equal(checked.status,0,checked.stderr);
+  assert.equal(readFileSync(outputPath,'utf8'),`pending_migrations=${pendingVersions.size}\n`);
+  writeFileSync(outputPath,'');
+  // The reconciled production ledger has no pending migrations. A fully
+  // matched local/remote history must emit a zero-pending deploy gate output.
+  const fullyRecordedList=baseMigrationList;
+  const fullyRecorded=runHistory(fullyRecordedList);
+  assert.equal(fullyRecorded.status,0,fullyRecorded.stderr);
+  assert.equal(readFileSync(outputPath,'utf8'),`pending_migrations=${pendingVersions.size}\n`);
+} finally {
+  rmSync(historyOutputDirectory,{recursive:true,force:true});
+}
+
 const remoteOnlyResult=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
   env:buildCleanEnv({
     SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList+'\n              | `20990101000000` | `2099-01-01 00:00:00`',
@@ -660,7 +755,7 @@ const duplicateRemoteOutput=`${duplicateRemoteResult.stdout||''}\n${duplicateRem
 assert(duplicateRemoteOutput.includes('duplicate remote migration history rows'),
   'duplicate remote failure must explain the duplicate history row: '+duplicateRemoteOutput);
 
-console.log('PASS: one release dropdown; all main pushes run remote migration-history validation and a read-only dry-run; only the approved apply_and_deploy mode applies migrations and deploys functions; deploy_only skips database changes; CI and migration failure block deployment; validated Supabase project references propagate to all hosted CLI steps.');
+console.log('PASS: only apply_and_deploy can apply migrations or deploy functions; both deploy_only and automatic website releases require a successful read-only migration check with zero reviewed pending migrations.');
 
 // --- Edge Function deployment contract -----------------------------------
 // Every function the Production workflow deploys must have an explicit
@@ -677,21 +772,24 @@ const deployedFunctions = deployRun
   .map((line) => line.trim())
   .filter((line) => /^[a-z0-9-]+(\s+[a-z0-9-]+)*$/.test(line) && !line.startsWith('supabase'))
   .flatMap((line) => line.split(/\s+/));
-assert(deployedFunctions.length >= 5, `expected the reviewed function set, parsed ${deployedFunctions.length}`);
+const trackedFunctions = readdirSync('supabase/functions', { withFileTypes: true })
+  .filter(entry => entry.isDirectory() && existsSync(join('supabase/functions', entry.name, 'index.ts')))
+  .map(entry => entry.name);
+assert.deepEqual([...deployedFunctions].sort(), trackedFunctions.sort(),
+  'Production must deploy every tracked Edge Function exactly once');
 for (const name of deployedFunctions) {
-  const block = supabaseConfig.split(`[functions.${name}]`)[1];
-  assert(block, `Production deploys ${name} but supabase/config.toml has no [functions.${name}] entry; the CLI would deploy it with the gateway default verify_jwt = true`);
-  const verifyJwt = block.split('\n').map((line) => line.trim()).find((line) => line.startsWith('verify_jwt'));
-  assert(verifyJwt, `[functions.${name}] must state verify_jwt explicitly`);
+  const block = supabaseConfig.split(`[functions.${name}]`)[1]?.split(/^\s*\[/m)[0];
+  assert.match(block ?? '', /^\s*verify_jwt\s*=\s*(?:true|false)\s*$/m,
+    `[functions.${name}] must state verify_jwt explicitly in its own config block`);
 }
 // The container's last entry must not bleed into the next function.
 assert(!/[^#]\n\[functions\./.test(supabaseConfig.slice(0, supabaseConfig.indexOf('[functions.') + 1)),
   'config.toml must start function blocks at column 0');
 
-// These two are public by design and must never gain a gateway JWT check.
-for (const name of ['nexora-whatsapp-webhook', 'studioflow-whatsapp-booking']) {
+// These routes authenticate in their handlers or provide public, scoped access.
+for (const name of ['nexora-whatsapp-webhook', 'studioflow-whatsapp-booking', 'submit-landing-lead', 'studioflow-map-locations', 'studioflow-customer-retention', 'iron-ink-public', 'snapshot-accounts']) {
   const block = supabaseConfig.split(`[functions.${name}]`)[1].split('[')[0];
-  assert(block.includes('verify_jwt = false'), `${name} must keep verify_jwt = false (provider signature / dedicated API key in handler)`);
+  assert(block.includes('verify_jwt = false'), `${name} must keep verify_jwt = false (the handler owns the access check)`);
 }
 // The owner connect endpoint must keep gateway JWT verification.
 assert(supabaseConfig.split('[functions.nexora-whatsapp-connect]')[1].split('[')[0].includes('verify_jwt = true'),

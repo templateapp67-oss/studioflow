@@ -1,21 +1,51 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { PublicHomepage } from './components/PublicHomepage';
 import { NexoraTawkWidget } from './components/NexoraTawkWidget';
-import { NexoraSalonLandingPage } from './components/nexora-landing/NexoraSalonLandingPage';
-import { NexoraPricingLandingPage } from './components/nexora-landing/NexoraPricingLandingPage';
-import { NexoraPrivacyNoticePage } from './components/nexora-landing/NexoraPrivacyNoticePage';
-import { NexoraEcosystemPage } from './components/nexora-landing/NexoraEcosystemPage';
-import { NexoraPartnerRewardsPage } from './components/nexora-landing/NexoraPartnerRewardsPage';
-import { NexoraDemoLeadsAdmin } from './components/nexora-landing/admin/NexoraDemoLeadsAdmin';
 import { loadScreen } from './lib/loadScreen';
 import { capturePublicReferral } from './lib/publicReferral';
 import { AUTH_CALLBACK_QUERY_KEYS, hasAuthCallbackFragment } from './lib/authEntry';
 import { isAuthEntryPath } from './lib/authRoutes';
 import { inviteTokenFrom, isStaffRoute } from './lib/staffRoutes';
-import { StaffInviteAcceptPage } from './components/staff/StaffInviteAcceptPage';
-import { StaffLoginPage } from './components/staff/StaffLoginPage';
-import { StaffWorkspacePage } from './components/staff/StaffWorkspacePage';
 import { resolveSiteSlug } from './lib/resolveSite';
+import { hasPersistedAuthSession } from './lib/authStorage';
+
+// Marketing routes other than the homepage are split out of the entry chunk.
+// They are prerendered documents, so the visitor never waits on their JavaScript
+// to read the page — and keeping them out of `main` keeps supabase-js, the pricing
+// tables and the ecosystem artwork off the homepage critical path.
+const NexoraSalonLandingPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraSalonLandingPage').then((module) => ({ default: module.NexoraSalonLandingPage }))),
+);
+const NexoraPricingLandingPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraPricingLandingPage').then((module) => ({ default: module.NexoraPricingLandingPage }))),
+);
+const NexoraPrivacyNoticePage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraPrivacyNoticePage').then((module) => ({ default: module.NexoraPrivacyNoticePage }))),
+);
+const NexoraEcosystemPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraEcosystemPage').then((module) => ({ default: module.NexoraEcosystemPage }))),
+);
+const NexoraPartnerRewardsPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraPartnerRewardsPage').then((module) => ({ default: module.NexoraPartnerRewardsPage }))),
+);
+
+const AccountSecurityPage = lazy(() => import('./components/AccountSecurityPage').then(module => ({ default: module.AccountSecurityPage })));
+
+const NexoraDemoLeadsAdmin = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/admin/NexoraDemoLeadsAdmin').then((module) => ({ default: module.NexoraDemoLeadsAdmin }))),
+);
+const StaffInviteAcceptPage = lazy(() =>
+  loadScreen(() => import('./components/staff/StaffInviteAcceptPage').then((module) => ({ default: module.StaffInviteAcceptPage }))),
+);
+const StaffLoginPage = lazy(() =>
+  loadScreen(() => import('./components/staff/StaffLoginPage').then((module) => ({ default: module.StaffLoginPage }))),
+);
+const StaffWorkspacePage = lazy(() =>
+  loadScreen(() => import('./components/staff/StaffWorkspacePage').then((module) => ({ default: module.StaffWorkspacePage }))),
+);
+const StudioFlowSecurityCenterRoute = lazy(() =>
+  loadScreen(() => import('./components/security/StudioFlowSecurityCenterRoute').then((module) => ({ default: module.StudioFlowSecurityCenterRoute }))),
+);
 
 const FullApplication = lazy(() =>
   loadScreen(() => import('./App').then((module) => ({ default: module.default }))),
@@ -55,21 +85,32 @@ export function requiresFullApplication(location: Pick<Location, 'pathname' | 's
   return false;
 }
 
+// Session tokens live in sessionStorage now; the helper migrates any legacy
+// localStorage copy before reporting, and never throws.
 function hasPersistedOwnerSession(): boolean {
-  try {
-    return Boolean(window.localStorage.getItem('studioflow_supabase_session'));
-  } catch {
-    return false;
-  }
+  return hasPersistedAuthSession('studioflow_supabase_session');
 }
 
 /**
- * Keep the public homepage independent from auth/bootstrap for signed-in and
- * signed-out visitors. Query/path-based salon sites and every auth, invite,
- * customer, and owner entry continue through the existing application unchanged.
+ * Public marketing routes share one NEXORA support disclosure. Its Live Chat
+ * action lazy-loads Tawk only on request; the third-party launcher stays hidden.
+ * Storefront, auth, invite, customer and owner routes remain unchanged.
  */
 function withNexoraPublicSupport(content: React.ReactNode) {
-  return <>{content}<NexoraTawkWidget /></>;
+  return (
+    <>
+      {content}
+      <NexoraTawkWidget />
+    </>
+  );
+}
+
+function withApplicationLoading(content: React.ReactNode) {
+  return (
+    <Suspense fallback={<main className="grid min-h-screen place-items-center bg-white px-6 text-center text-sm font-semibold text-slate-700" role="status">Loading NEXORA…</main>}>
+      {content}
+    </Suspense>
+  );
 }
 
 export function AppRouter() {
@@ -94,13 +135,17 @@ export function AppRouter() {
   const showApplication = typeof window !== 'undefined' && requiresFullApplication(window.location);
   const publicPath = typeof window !== 'undefined' ? window.location.pathname.replace(/\/+$/, '') : '';
 
+  if (publicPath === '/login' && new URLSearchParams(window.location.search).get('security') === '1') {
+    return <Suspense fallback={<p role="status">Loading account security…</p>}><AccountSecurityPage /></Suspense>;
+  }
+
   // Staff entry points are rendered here, read-only and independent from the
   // owner bootstrap: no account load, no workspace fetch, no draft save.
   if (publicPath === '/staff/accept') {
-    return <StaffInviteAcceptPage token={inviteTokenFrom(window.location.search)} />;
+    return withApplicationLoading(<StaffInviteAcceptPage token={inviteTokenFrom(window.location.search)} />);
   }
-  if (publicPath === '/staff/login') return <StaffLoginPage />;
-  if (publicPath === '/staff') return <StaffWorkspacePage />;
+  if (publicPath === '/staff/login') return withApplicationLoading(<StaffLoginPage />);
+  if (publicPath === '/staff') return withApplicationLoading(<StaffWorkspacePage />);
 
   if (publicPath === '/salon-os') return withNexoraPublicSupport(<NexoraSalonLandingPage />);
   if (publicPath === '/pricing') return withNexoraPublicSupport(<NexoraPricingLandingPage />);
@@ -109,14 +154,13 @@ export function AppRouter() {
   if (publicPath === '/about' || publicPath === '/salon-onboarding' || publicPath === '/salon-growth' || publicPath === '/growth-partner-rewards') {
     return withNexoraPublicSupport(<NexoraEcosystemPage path={publicPath} />);
   }
-  if (publicPath === '/admin/demo-leads') return <NexoraDemoLeadsAdmin />;
+  if (publicPath === '/owner/security-center') return withApplicationLoading(<StudioFlowSecurityCenterRoute mode="owner" />);
+  if (publicPath === '/admin/security-center') return withApplicationLoading(<StudioFlowSecurityCenterRoute mode="admin" />);
+
+  if (publicPath === '/admin/demo-leads') return withApplicationLoading(<NexoraDemoLeadsAdmin />);
   if (!showApplication) return withNexoraPublicSupport(<PublicHomepage authenticated={authenticated} />);
 
-  return (
-    <Suspense fallback={<main className="grid min-h-screen place-items-center bg-white px-6 text-center text-sm font-semibold text-slate-700" role="status">Loading NEXORA…</main>}>
-      <FullApplication />
-    </Suspense>
-  );
+  return withApplicationLoading(<FullApplication />);
 }
 
 // Preserve business-referral signup behavior before a visitor follows a link to /login.

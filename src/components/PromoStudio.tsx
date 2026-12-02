@@ -189,6 +189,7 @@ ${bookingUrl}
     try {
       const res = await fetch('/api/generate-promo-image', {
         method: 'POST',
+        signal: AbortSignal.timeout(60_000),
         headers: await aiRequestHeaders(),
         body: JSON.stringify({ prompt: customPrompt || undefined, serviceName: selectedService.name, category: selectedService.category, style: aesthetic, aspectRatio }),
       });
@@ -225,6 +226,7 @@ ${bookingUrl}
     try {
       const res = await fetch('/api/generate-promo-copy', {
         method: 'POST',
+        signal: AbortSignal.timeout(30_000),
         headers: await aiRequestHeaders(),
         body: JSON.stringify({ businessName: profile.businessName, serviceName: selectedService.name, price: selectedService.price, offer: customOfferText, city: profile.city, discountPercent }),
       });

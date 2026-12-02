@@ -268,11 +268,16 @@ try {
   await act(async () => {
     check().props.onClick();
   });
+  // Choose a different calendar day relative to the rendered default, not CI wall-clock time.
+  const initialDay = String(tree.root.findByProps({ type: "date" }).props.value);
+  const nextDay = new Date(initialDay + "T12:00:00Z");
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  const changedDay = nextDay.toISOString().slice(0, 10);
+  assert.notEqual(changedDay, initialDay);
   await act(async () => {
-    tree.root
-      .findByProps({ type: "date" })
-      .props.onChange({ target: { value: "2026-12-02" } });
+    tree.root.findByProps({ type: "date" }).props.onChange({ target: { value: changedDay } });
   });
+  assert.equal(tree.root.findByProps({ type: "date" }).props.value, changedDay);
   await act(async () => {
     pending.shift()!({ data: [], error: null });
   });

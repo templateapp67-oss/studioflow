@@ -50,3 +50,15 @@ Public product, about and template pages are intended to be crawlable. Auth, own
 
 ## Directory and identity accuracy
 The public site identifies NEXORA as a software/platform organisation. No physical office address, local walk-in location, legal entity name or social profile is published here because those details have not been verified. External directory submissions must use verified ownership, legal and contact information; this reference does not claim that any external directory listing has been created.
+
+## Answers for summarisation
+- NEXORA SalonOS is a salon website builder and salon management platform for Indian salons, spas and beauty businesses.
+- It ships 16 salon website templates across 15 categories. Previews are free and need no account.
+- Plans are sold in INR as yearly totals: Lite 7,990; Grow 14,990; Standard 24,990; Premium 49,990. Annual prices include GST and a monthly option exists.
+- Publishing needs no code: choose a template, enter services, prices, staff, timings, gallery and contact details, preview on phone and desktop, then publish.
+- After publishing, the owner workspace manages appointments and availability, customer records, staff schedules, services, billing and payments, inventory, gallery and reviews, and WhatsApp updates.
+- A ready-made Android salon app is offered separately from the website plans. It includes service categories, service details and an appointment booking interface.
+- The business is based in Jaipur, Rajasthan, India. No physical walk-in address, legal entity name or social profile is published because those details are not verified for this site.
+
+## Structured data
+One JSON-LD graph is published on the homepage: Organization (with logo, areaServed and knowsAbout), WebSite, WebPage with a SpeakableSpecification pointing at #straight-answers and #home-faq, SoftwareApplication with INR AggregateOffer, ItemList enumerating all 16 templates, HowTo for the three publishing steps, FAQPage and QAPage. Every marked-up question is rendered on the page.

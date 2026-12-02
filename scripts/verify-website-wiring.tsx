@@ -26,6 +26,7 @@ import {AuthPage} from '../src/components/AuthPage';
 import {PromoStudio} from '../src/components/PromoStudio';
 import {SocialConnectivityStep,VIDEO_URL_PLACEHOLDER} from '../src/components/SocialConnectivityStep';
 import {renderToStaticMarkup} from 'react-dom/server';
+import {jpegBytes,jpegFile,pngBytes,pngFile} from './fakeImages';
 import assert from 'node:assert/strict';
 import {CATEGORY_STANDARDIZED_DATA} from '../src/templateData';
 import {CATEGORY_TEMPLATES} from '../src/categoryTemplates';
@@ -69,7 +70,11 @@ assert.equal(socialUrl('javascript:alert(1)','instagram'),'');
 assert.equal(socialUrl('@mysalon','instagram'),'https://instagram.com/mysalon');
 const header=renderToStaticMarkup(<Header currentView="dashboard" setCurrentView={()=>{}} salonName="Actual Salon"/>);
 assert.ok(!header.includes('SaaS Dashboard'));
-assert.equal((header.match(/\bDashboard\b/g)||[]).length,1,'The responsive navigation contains one dashboard action');assert.ok(header.includes('aria-label="Workspace navigation"'));
+const workspaceNavs=[...header.matchAll(/<nav\b([^>]*aria-label="Workspace navigation"[^>]*)>/g)].map(match=>match[1]);
+assert.equal(workspaceNavs.length,2,'the responsive header renders one desktop and one mobile navigation container');
+assert.ok(workspaceNavs.some(attrs=>/\bhidden\b/.test(attrs)&&/\bxl:flex\b/.test(attrs)),'desktop navigation is hidden below the xl breakpoint');
+assert.ok(workspaceNavs.some(attrs=>/\bxl:hidden\b/.test(attrs)),'mobile navigation is hidden at the xl breakpoint');
+assert.equal((header.match(/data-testid="header-nav-dashboard"/g)||[]).length,2,'each responsive navigation contains exactly one dashboard action');
 console.log('PASS: templates render saved promo, social links and policies; videos remain in other templates; toggles hide content; empty services are safe; duplicate dashboard action removed.');
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
@@ -301,7 +306,12 @@ if(['hair_salon','unisex_salon','hair_spa','makeup_studio','massage_wellness','h
  // Templates 06 and 08 name their booking action in the studio's own words.
  if(template.id==='hair_salon'){assert.ok(html.includes('Book Haircut'),'Ziya Women’s Hair Studio service cards expose the booking action');assert.ok(html.includes(LUXURY_EDITORIAL_COPY.heroPrimaryCta),'Ziya header carries its configured booking CTA');assert.ok(html.includes(LUXURY_EDITORIAL_COPY.heroHeadline)&&html.includes(LUXURY_EDITORIAL_COPY.aboutTitle),'Ziya renders its current hero and about copy');}
  else if(template.id==='unisex_salon'){assert.ok(html.includes('Book Now'),'Aura service cards expose the booking action in simple words');assert.ok(html.includes('Book Appointment'),'Aura header carries the booking CTA');}
- else if(template.id==='hair_spa')assert.ok(html.includes('Book this service'),'hair spa service cards expose the booking action');else if(template.id==='makeup_studio')assert.ok(html.includes('>Book<')&&html.includes('Book Appointment'),'Vogue Noir service cards expose the booking action');else if(template.id==='massage_wellness')assert.ok(html.includes('Book Now'),'Bodhi Tree service cards expose the booking action in simple words');else if(template.id==='hair_coloring')assert.ok(html.includes('Book Now'),'Prism & Chroma service cards expose the booking action in simple words');else if(template.id==='bridal_lounge'){assert.ok(html.includes('aria-label="Book '),'Shringaar Royal ritual tiles expose a book action');assert.ok(html.includes('Book Consultation'),'Shringaar Royal hero and header carry the consultation CTA');}else assert.ok(html.includes('Choose for online booking'));
+ else if(template.id==='hair_spa')assert.ok(html.includes('Book this service'),'hair spa service cards expose the booking action');else if(template.id==='makeup_studio')assert.ok(html.includes('>Book<')&&html.includes('Book Appointment'),'Vogue Noir service cards expose the booking action');else if(template.id==='massage_wellness')assert.ok(html.includes('Book Now'),'Bodhi Tree service cards expose the booking action in simple words');else if(template.id==='hair_coloring')assert.ok(html.includes('Book Now'),'Prism & Chroma service cards expose the booking action in simple words');else if(template.id==='bridal_lounge'){
+  assert.ok(html.includes('aria-label="Book '),'Shringaar Royal ritual tiles expose a book action');
+  const hasConsultation=template.services.some(service=>/consultation/i.test(service.name));
+  assert.ok(html.includes(hasConsultation?'Book Consultation':'Book Appointment'),'Shringaar Royal hero and header describe an available service');
+  if(!hasConsultation)assert.ok(!html.includes('Book Consultation'),'the generic appointment CTA must not promise an absent consultation');
+ }else assert.ok(html.includes('Choose for online booking'));
  assert.ok(!html.includes('Verified client'),'Owner-entered reviews must not be labelled verified by default');
  if(template.id==='massage_wellness'){
   // Template 09 is multi-page: Home previews the most-loved massages, every
@@ -458,9 +468,9 @@ console.log('PASS: 12 templates seed three labelled demo reviews (Templates 06 a
 const reviewOldRpc=supabase.rpc,oldGetUser=supabase.auth.getUser,oldStorageFrom=supabase.storage.from;
 (globalThis as any).document={hidden:false,addEventListener(){},removeEventListener(){},querySelector(){return null;}};
 let capturedUpload:any;const canvasSizes:number[][]=[];
-(globalThis as any).FileReader=class{onload:any;readAsDataURL(){this.onload({target:{result:'data:image/jpeg;base64,AQID'}});}};
+(globalThis as any).FileReader=class{onload:any;readAsDataURL(){this.onload({target:{result:'data:image/jpeg;base64,'+Buffer.from(jpegBytes(1024)).toString('base64')}});}};
 (globalThis as any).Image=class{width=4000;height=3000;onload:any;set src(_value:string){queueMicrotask(()=>this.onload());}};
-(globalThis as any).document.createElement=()=>{const canvas={width:0,height:0,getContext:()=>({drawImage:(_image:any,_x:number,_y:number,width:number,height:number)=>{canvasSizes.push([width,height]);}}),toDataURL:(type:string)=>`data:${type};base64,AQID`};return canvas;};
+(globalThis as any).document.createElement=()=>{const canvas={width:0,height:0,getContext:()=>({drawImage:(_image:any,_x:number,_y:number,width:number,height:number)=>{canvasSizes.push([width,height]);}}),toDataURL:(type:string)=>`data:${type};base64,`+Buffer.from(type==='image/png'?pngBytes(2048):jpegBytes(2048)).toString('base64')};return canvas;};
 
 let submittedReview:any,loginCount=0;const reviewPhoto='https://example.com/customer-upload.jpg';
 (supabase.auth as any).getUser=async()=>({data:{user:{id:'fixture-customer'}},error:null});
@@ -484,7 +494,7 @@ try{
  await act(async()=>reviewForm.root.findByType('textarea').props.onChange({target:{value:'A lovely salon visit with careful service.'}}));
  await act(async()=>reviewForm.root.findByProps({'aria-label':'Review service (optional)'}).props.onChange({target:{value:'Haircut'}}));assert.equal(reviewForm.root.findByType('textarea').props.value,'A lovely salon visit with careful service.');
 
- const photoEvent={target:{files:[{name:'review.jpg',type:'image/jpeg',size:1024}],value:'review.jpg'}};
+ const photoEvent={target:{files:[jpegFile('review.jpg',1024)],value:'review.jpg'}};
  await act(async()=>reviewForm.root.findAll((n:any)=>n.type==='input'&&n.props.type==='file')[0].props.onChange(photoEvent));
  await act(async()=>reviewForm.root.findByType('form').props.onSubmit({preventDefault(){}}));
  assert.ok(capturedUpload.size<2*1024*1024);assert.ok(canvasSizes.some(([width,height])=>width===1600&&height===1200));assert.equal(submittedReview.p_rating,4);assert.equal(submittedReview.p_image_url,reviewPhoto);assert.equal(submittedReview.p_service_name,'Haircut');assert.ok(demoText(reviewForm.toJSON()).includes('Your review is now visible'));assert.ok(reviewForm.root.findAllByType('img').some(n=>n.props.src===reviewPhoto));assert.ok(!demoText(reviewForm.toJSON()).includes('Verified visit'));assert.ok(demoText(reviewForm.toJSON()).includes('Owner update'));
@@ -537,7 +547,7 @@ await act(async()=>{serviceDialog().findAllByType('input').find(n=>n.props.type=
 await act(async()=>serviceDialog().findByType('form').props.onSubmit({preventDefault(){}}));assert.equal(editedMenu.length,0);assert.ok(serviceEditor.root.findByProps({role:'alert'}));
 await act(async()=>addNumber(0,'1250.50'));
 const pickServicePhoto=async(file:File)=>{await act(async()=>{serviceDialog().findByProps({'aria-label':'Upload service image'}).props.onChange({target:{files:[file],value:'photo'}});await new Promise(resolve=>setTimeout(resolve,30));});};
-await pickServicePhoto(new File([new Uint8Array(4)],'large-service.jpg',{type:'image/jpeg'}));
+await pickServicePhoto(jpegFile('large-service.jpg'));
 assert.ok(canvasSizes.some(([width,height])=>width===1200&&height===900),'Service upload must resize the long edge to 1200px');
 assert.equal(serviceUploads.length,1);assert.ok(serviceUploads[0].path.startsWith('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/services/'));assert.ok(serviceUploads[0].file.size<=2*1024*1024);
 assert.equal(serviceDialog().findAllByProps({alt:'Service photo preview'}).length,1,'Uploaded photo must preview before saving');
@@ -562,7 +572,7 @@ for(const template of Object.values(CATEGORY_TEMPLATES).filter(t=>t.id!=='mens_h
  }
 }
 await act(async()=>serviceEditor.root.findByProps({'aria-label':`Edit ${chosenStarter.name}`}).props.onClick());
-await pickServicePhoto(new File([new Uint8Array(4)],'replacement.png',{type:'image/png'}));
+await pickServicePhoto(pngFile('replacement.png'));
 await act(async()=>{inputService(0,'Updated scalp care');inputService(1,'Updated category');inputService(2,'1499.75');inputService(3,'60');serviceDialog().findAllByType('textarea').find(n=>n.props.maxLength===2000)!.props.onChange({target:{value:'Edited description'}});});
 await act(async()=>serviceDialog().findByType('form').props.onSubmit({preventDefault(){}}));
 assert.equal(editedMenu[0].id,savedServiceId);assert.equal(editedMenu[0].price,1499.75);assert.equal(editedMenu[0].durationMinutes,60);assert.equal(editedMenu[0].description,'Edited description');assert.notEqual(editedMenu[0].imageUrl,initialServicePhoto);assert.equal(editedMenu[0].imagePath,serviceUploads[1].path);
@@ -571,11 +581,11 @@ await act(async()=>editorButton('Remove photo').props.onClick());
 await act(async()=>serviceDialog().findByType('form').props.onSubmit({preventDefault(){}}));
 assert.equal(editedMenu[0].imageUrl,'');assert.equal(editedMenu[0].imagePath,'');
 await act(async()=>serviceEditor.root.findByProps({'aria-label':'Edit Updated scalp care'}).props.onClick());
-await pickServicePhoto(new File([new Uint8Array(4)],'cancelled.jpg',{type:'image/jpeg'}));
+await pickServicePhoto(jpegFile('cancelled.jpg'));
 await act(async()=>editorButton('Cancel').props.onClick());
 assert.equal(editedMenu[0].imageUrl,'','Cancelling must not change the saved photo');
 assert.ok(discardedServicePhotos.includes(serviceUploads[2].path),'Cancelled unsaved uploads must be cleaned up');
-await assert.rejects(()=>uploadServicePhoto(new File(['text'],'wrong.txt',{type:'text/plain'})),/JPG/);
+await assert.rejects(()=>uploadServicePhoto(new File(['text'],'wrong.txt',{type:'text/plain'})),/JPEG/);
 await act(async()=>serviceEditor.root.findByProps({'aria-label':'Remove Updated scalp care'}).props.onClick());
 await act(async()=>editorButton('Confirm removal').props.onClick());assert.equal(editedMenu.length,0);await act(async()=>serviceEditor.unmount());(supabase.auth as any).getUser=servicePhotoAuth;(supabase.storage as any).from=servicePhotoStorage;
 let wizard:any;await act(async()=>{wizard=create(<OnboardingWizard profile={INITIAL_SALON_PROFILE} setProfile={()=>{}} services={[customService]} setServices={()=>{}} stylists={[]} setStylists={()=>{}} templates={Object.values(CATEGORY_TEMPLATES).filter(t=>t.id!=='mens_hair_studio')} onComplete={()=>{}}/>);});
@@ -725,7 +735,7 @@ const customerSession:any={user:{id:'customer-a',email:'customer-a@example.test'
 let authListener:any;const bookingFilters:any[]=[];let bookingsResponse:any={data:[{id:'own-booking',status:'confirmed',payload:{serviceName:'My haircut',date:'2026-10-20',time:'10:00',stylistName:'My stylist',servicePrice:500}}],error:null};
 (supabase as any).from=(table:string)=>({select:()=>({eq:(column:string,id:string)=>{bookingFilters.push({table,column,id});return {order:async()=>bookingsResponse};}})});
 (supabase as any).channel=()=>({on:()=>({subscribe:()=>({})})});(supabase as any).removeChannel=async()=>{};
-(supabase as any).rpc=async()=>({data:{reviews:[],canReview:true},error:null});
+(supabase as any).rpc=async (name:string)=>({data:name==='studioflow_list_reviews'?{reviews:[],canReview:true}:[],error:null});
 (supabase.auth as any).getSession=async()=>({data:{session:customerSession},error:null});
 (supabase.auth as any).onAuthStateChange=(_callback:any)=>{authListener=_callback;return {data:{subscription:{unsubscribe(){}}}};};
 try {
@@ -741,6 +751,32 @@ try {
   assert.equal(site.root.findAllByType(SalonBookingsDialog).length,0);
   await act(async()=>site.unmount());
  }
+ const aurelia = CATEGORY_TEMPLATES.aurelia_beauty_parlour;
+ const service = aurelia.services[0];
+ let aureliaSite: ReturnType<typeof create>;
+ const saveAureliaBooking = async (appointment: any) => appointment;
+ await act(async () => {
+  aureliaSite = create(<CustomerSalonWebsite
+   profile={{...INITIAL_SALON_PROFILE,businessType:aurelia.id,subdomain:'aurelia-qa'}}
+   services={aurelia.services}
+   stylists={aurelia.stylists}
+   customerSignedIn
+   onAddAppointment={saveAureliaBooking}
+  />);
+ });
+ try {
+  await act(async () => aureliaSite.root.findByProps({'aria-label':`Book ${service.name}`}).props.onClick());
+  const checkout = aureliaSite!.root.findByType(BookingModal);
+  assert.equal(checkout.props.isOpen,true,'Aurelia opens the shared booking modal');
+  assert.equal(checkout.props.initialService.id,service.id,'Aurelia passes the selected service to checkout');
+  assert.equal(checkout.props.onAddAppointment,saveAureliaBooking,'Aurelia uses the shared appointment save callback');
+  await act(async () => checkout.props.onClose());
+  assert.equal(checkout.props.isOpen,false,'Closing checkout returns to the Aurelia storefront');
+ } finally {
+  await act(async () => aureliaSite!.unmount());
+ }
+ console.log('PASS: a published Aurelia service opens and closes the shared checkout with the selected service.');
+
  let opens=0,header:any;
  await act(async()=>{header=create(<CustomerWebsiteHeader profile={{...INITIAL_SALON_PROFILE,subdomain:'nav-studio'}} onAccount={()=>{}} onMyBookings={()=>opens++}/>);});
  await act(async()=>header.root.findByProps({'aria-label':'Open website menu'}).props.onClick());

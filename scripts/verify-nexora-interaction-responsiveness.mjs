@@ -77,17 +77,11 @@ await page.route('**/functions/v1/studioflow-payments', async (route) => {
   if (request.method() === 'OPTIONS') {
     return route.fulfill({ status: 204, headers: previewCorsHeaders, body: '' });
   }
-  let body;
-  try { body = request.postDataJSON(); } catch { body = null; }
-  const keys = body && typeof body === 'object' && !Array.isArray(body)
-    ? Object.keys(body).sort()
-    : [];
-  if (request.method() === 'POST' && body?.action === 'status'
-    && keys.length === 1 && keys[0] === 'action') {
+  if (request.method() === 'GET') {
     return route.fulfill({
-      status: 401,
+      status: 200,
       headers: { ...previewCorsHeaders, 'content-type': 'application/json; charset=utf-8' },
-      body: JSON.stringify({ error: 'Sign in before checkout' }),
+      body: JSON.stringify({ webCheckout: { online: true, venue: true, mode: 'test' } }),
     });
   }
   return route.continue();
@@ -175,16 +169,34 @@ await page.route('**/rest/v1/rpc/studioflow_available_slots', async (route) => {
   return route.continue();
 });
 const failedRequests = [];
+const pendingVersionReads = new Set();
+function isVersionRead(request) {
+  const url = new URL(request.url());
+  return request.method() === 'GET' && url.origin === origin.origin && url.pathname === '/app-version.json';
+}
+// Do not tear down a document while its release-check GET is still in flight.
+// All request failures (including release checks) remain blocking assertions.
+page.on('request', request => { if (isVersionRead(request)) pendingVersionReads.add(request); });
+page.on('requestfinished', request => pendingVersionReads.delete(request));
+page.on('requestfailed', request => pendingVersionReads.delete(request));
+async function drainVersionReads() {
+  const deadline = Date.now() + 12000;
+  while (pendingVersionReads.size && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(pendingVersionReads.size, 0, 'release version requests finish before document teardown');
+}
+
 const writeRequests = [];
 const readOnlyPostRequests = [];
 const pageErrors = [];
 
 /**
  * Supabase/PostgREST uses HTTP POST for RPC calls even when the SQL function is
- * read-only. Only three explicitly reviewed read-only operations are exempted:
+ * read-only. Only two explicitly reviewed read-only RPC operations are exempted:
  * - studioflow_booking_specialists is declared LANGUAGE SQL STABLE.
  * - studioflow_available_slots is a read-only availability lookup.
- * - studioflow-payments action=status reads gateway configuration only.
+ * Payment capabilities are read with GET.
  * All other app/Supabase writes are blocked locally before reaching a backend.
  */
 function readOnlyRequestReason(request, requestUrl) {
@@ -196,14 +208,6 @@ function readOnlyRequestReason(request, requestUrl) {
     return '';
   }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return '';
-
-  if (requestUrl.pathname === '/functions/v1/studioflow-payments') {
-    const keys = Object.keys(body).sort();
-    if (body.action === 'status' && keys.length === 1 && keys[0] === 'action') {
-      return 'read-only payment gateway status';
-    }
-    return '';
-  }
 
   if (requestUrl.pathname === '/rest/v1/rpc/studioflow_booking_specialists') {
     const keys = Object.keys(body).sort();
@@ -278,7 +282,20 @@ await page.route('**/*', async (route) => {
 
 const webpResponses = new Map();
 
-page.on('pageerror', (error) => pageErrors.push(error.message));
+page.on('pageerror', (error) => pageErrors.push(String(error.message || error)));
+function safePageError(message) {
+  return String(message)
+    .replace(/https?:\/\/[^\s)]+/gi, (value) => {
+      try {
+        const url = new URL(value);
+        return url.origin + url.pathname;
+      } catch {
+        return '[URL]';
+      }
+    })
+    .replace(/(authorization|token|secret|api[_-]?key)\s*[:=]\s*[^,\s]+/gi, '$1=[REDACTED]')
+    .slice(0, 400);
+}
 page.on('requestfailed', (request) => {
   const failure = request.failure()?.errorText || 'request failed';
   try {
@@ -373,6 +390,24 @@ async function installInteractionObserver(target) {
   });
 }
 
+// Let requested fonts settle before closing a document. Chromium cancels
+// in-flight requests when a page navigates or its preview iframe is removed.
+async function waitForDocumentFonts(body) {
+  await body.evaluate(async (element) => {
+    let timeout;
+    try {
+      await Promise.race([
+        element.ownerDocument.fonts.ready,
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('Document fonts did not settle within 10 seconds')), 10000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timeout);
+    }
+  });
+}
+
 try {
   const response = await page.goto(origin.toString(), { waitUntil: 'domcontentloaded' });
   assert.equal(response?.status(), 200, 'NEXORA homepage loads with HTTP 200');
@@ -432,7 +467,11 @@ try {
     'reset filters restores all 16 cards');
 
   const ziyaCard = page.locator('article[data-template-id="hair_salon"]');
-  await ziyaCard.getByRole('button', { name: /view full preview/i }).click();
+  // The card carries exactly one preview control. Its accessible name is
+  // "Open full preview of <template>", the name the static template-card and
+  // homepage gates assert, so the live gate targets the same contract instead
+  // of the retired duplicate "View full preview" trigger.
+  await ziyaCard.getByRole('button', { name: /open full preview of/i }).click();
   const previewDialog = page.locator('dialog[data-preview-mode]');
   await previewDialog.waitFor({ state: 'visible' });
   const selector = previewDialog.getByRole('combobox', { name: 'Preview template' });
@@ -443,92 +482,68 @@ try {
   const liveFrame = page.frameLocator('iframe[title*="live desktop preview"]');
   await installInteractionObserver(liveFrame.locator('body'));
 
-  // These requests are read-only, but the modal is disposed as soon as it closes.
-  // Wait for their HTTP responses before closing to avoid browser ERR_ABORTED noise.
-  const paymentStatusResponsePromise = page.waitForResponse((response) => {
-    const requestUrl = new URL(response.url());
-    return requestUrl.pathname === '/functions/v1/studioflow-payments'
-      && response.request().method() === 'POST';
-  }, { timeout: 15000 });
-  const specialistLookupResponsePromise = page.waitForResponse((response) => {
-    const requestUrl = new URL(response.url());
-    return requestUrl.pathname === '/rest/v1/rpc/studioflow_booking_specialists'
-      && response.request().method() === 'POST';
-  }, { timeout: 15000 });
-  const availabilityReadResponsePromise = page.waitForResponse((response) => {
-    const requestUrl = new URL(response.url());
-    return requestUrl.pathname === '/rest/v1/rpc/studioflow_available_slots'
-      && response.request().method() === 'POST';
-  }, { timeout: 15000 });
-
+  // Template previews must be fully illustrative: opening the booking modal
+  // should not query live specialists/slots or contact the payment service.
+  const templateBookingRequests = [];
+  const observeTemplateBookingRequest = (request) => {
+    const url = new URL(request.url());
+    if (/\.supabase\.co$/i.test(url.hostname) && [
+      '/functions/v1/studioflow-payments',
+      '/rest/v1/rpc/studioflow_booking_specialists',
+      '/rest/v1/rpc/studioflow_available_slots',
+    ].includes(url.pathname)) templateBookingRequests.push(request.method() + ' ' + url.pathname);
+  };
+  page.on('request', observeTemplateBookingRequest);
   await bookButton.click();
   const bookingDialog = frame.getByTestId('booking-modal');
   await bookingDialog.waitFor({ state: 'visible' });
   assert.equal(await bookingDialog.getAttribute('aria-modal'), 'true',
     'template booking modal opens as an accessible modal dialog without submitting a booking');
+  assert.match(await bookingDialog.innerText(), /Template demo.*No real slot, appointment or payment/i);
 
-  const [paymentStatusResponse, specialistLookupResponse, availabilityReadResponse] = await Promise.all([
-    paymentStatusResponsePromise,
-    specialistLookupResponsePromise,
-    availabilityReadResponsePromise,
-  ]);
-  const paymentStatusHttpStatus = paymentStatusResponse.status();
-  const specialistLookupHttpStatus = specialistLookupResponse.status();
-  // An unauthenticated Preview iframe is expected to receive 401 from the
-  // payment-status endpoint; an authenticated session may receive 200.
-  assert.ok([200, 401].includes(paymentStatusHttpStatus),
-    'read-only payment status returns 200 or expected unsigned-preview 401, got ' + paymentStatusHttpStatus);
-  assert.equal(specialistLookupHttpStatus, 200,
-    'read-only specialist eligibility lookup returns HTTP 200');
-  const availabilityReadHttpStatus = availabilityReadResponse.status();
-  assert.equal(availabilityReadHttpStatus, 200,
-    'read-only availability slot lookup returns HTTP 200');
-
-  // Continue through the booking UI using a deterministic read-only slot fixture.
+  // Continue through the locally generated example slots, never live availability.
   const continueToDate = bookingDialog.getByTestId('booking-next-datetime');
   await continueToDate.waitFor({ state: 'visible' });
   await page.waitForFunction(() => {
     const button = document.querySelector('iframe[title*="live desktop preview"]')
       ?.contentDocument?.querySelector('[data-testid="booking-next-datetime"]');
     return Boolean(button && !button.disabled);
-  }, { timeout: 10000 }).catch(async () => {
+  }, null, { timeout: 10000 }).catch(async () => {
     assert.equal(await continueToDate.isDisabled(), false,
-      'booking can continue after the read-only specialist eligibility check');
+      'booking can continue after the local specialist eligibility check');
   });
   await continueToDate.click();
   const bookingDateInput = bookingDialog.getByTestId('booking-date-input');
   await bookingDateInput.waitFor({ state: 'visible' });
-  const nextDateAvailabilityPromise = page.waitForResponse((response) => {
-    const requestUrl = new URL(response.url());
-    return requestUrl.pathname === '/rest/v1/rpc/studioflow_available_slots'
-      && response.request().method() === 'POST';
-  }, { timeout: 15000 });
   await bookingDialog.getByRole('button', { name: 'Tomorrow' }).click();
-  const nextDateAvailabilityResponse = await nextDateAvailabilityPromise;
-  assert.equal(nextDateAvailabilityResponse.status(), 200,
-    'changing appointment date refreshes read-only availability successfully');
+  assert.match(await bookingDialog.innerText(), /Example times/i,
+    'changing the date retains an explicit example-times label');
   const availableSlot = bookingDialog.locator('[data-testid="booking-slot-btn"][data-slot-available="true"]').first();
   await availableSlot.waitFor({ state: 'visible' });
   await availableSlot.click();
   const selectedSlotTime = await availableSlot.getAttribute('data-slot-time');
-  assert.equal(selectedSlotTime, '11:30', 'customer can select an available appointment slot');
+  assert.equal(selectedSlotTime, '10:00', 'customer can select an illustrative example slot');
   const continueToGuest = bookingDialog.getByTestId('booking-next-guest');
   await continueToGuest.waitFor({ state: 'visible' });
   assert.equal(await continueToGuest.isDisabled(), false, 'selected slot enables the guest-details step');
   await continueToGuest.click();
   const bookingGuestName = bookingDialog.getByTestId('booking-guest-name');
   const bookingGuestPhone = bookingDialog.getByTestId('booking-guest-phone');
-  const bookingGuestEmail = bookingDialog.getByTestId('booking-guest-email');
   await bookingGuestName.fill('Preview QA Guest');
   await bookingGuestPhone.fill('9876543210');
-  await bookingGuestEmail.fill('booking-audit@example.invalid');
   assert.equal(await bookingGuestName.inputValue(), 'Preview QA Guest', 'booking guest name input responds');
   assert.equal(await bookingGuestPhone.inputValue(), '9876543210', 'booking guest phone input responds');
-  assert.equal(await bookingGuestEmail.inputValue(), 'booking-audit@example.invalid', 'booking guest email input responds');
+  assert.equal(await bookingDialog.getByTestId('booking-guest-email').count(), 0, 'a preview does not collect a receipt email');
+  await bookingDialog.getByTestId('booking-next-payment').click();
+  const previewSubmit = bookingDialog.getByTestId('booking-pay-submit');
+  assert.equal(await previewSubmit.isDisabled(), true, 'template preview cannot reserve or take payment');
+  assert.match(await previewSubmit.innerText(), /Demo preview.*no payment/i);
 
   const frameEventEntries = await liveFrame.locator('body').evaluate(() => window.__nexoraInteractionEntries || []);
   await bookingDialog.getByRole('button', { name: 'Close booking dialog' }).click();
   await bookingDialog.waitFor({ state: 'hidden' });
+  page.off('request', observeTemplateBookingRequest);
+  assert.deepEqual(templateBookingRequests, [], 'template booking preview performs no live slot, specialist or payment lookups');
 
   // Resolve every requested image inside the preview iframe before page navigation.
   // Navigating with these lazy images still in flight creates benign ERR_ABORTED noise.
@@ -560,14 +575,18 @@ try {
     'all requested preview-frame images must decode before navigation: '
     + brokenPreviewImages.map((image) => image.src).join(', '));
 
+  await waitForDocumentFonts(frame.locator('body'));
+  await drainVersionReads();
   await previewDialog.getByRole('button', { name: /close template preview/i }).click();
   await previewDialog.waitFor({ state: 'hidden' });
+  await waitForDocumentFonts(page.locator('body'));
   const homepageEventEntries = await page.evaluate(() => window.__nexoraInteractionEntries || []);
 
   // Exercise both owner and customer registration forms without submitting.
   // Synthetic values remain in the browser only; no authentication or database
   // mutation is initiated by this audit.
   const ownerSignupUrl = new URL('/login?auth=signup', origin).toString();
+  await drainVersionReads();
   const ownerSignupResponse = await page.goto(ownerSignupUrl, { waitUntil: 'domcontentloaded' });
   assert.equal(ownerSignupResponse?.status(), 200, 'owner signup form route loads with HTTP 200');
   await page.locator('form').first().waitFor({ state: 'visible' });
@@ -588,9 +607,11 @@ try {
   }));
   assert.ok(ownerFormValues.fields >= 4, 'owner signup name, salon, email and password fields accept input');
   assert.ok(ownerFormValues.submitButtons >= 1, 'owner signup exposes a submit control but is not submitted');
+  await waitForDocumentFonts(page.locator('body'));
   const ownerEventEntries = await page.evaluate(() => window.__nexoraInteractionEntries || []);
 
   const customerSignupUrl = new URL('/login?customer=1&auth=signup', origin).toString();
+  await drainVersionReads();
   const customerSignupResponse = await page.goto(customerSignupUrl, { waitUntil: 'domcontentloaded' });
   assert.equal(customerSignupResponse?.status(), 200, 'customer signup form route loads with HTTP 200');
   await page.locator('form').first().waitFor({ state: 'visible' });
@@ -612,8 +633,10 @@ try {
   assert.equal(customerFormValues.whatsapp, '9876543210', 'customer WhatsApp input responds');
   assert.equal(customerFormValues.email, 'customer-audit@example.invalid', 'customer email input responds');
   assert.ok(customerFormValues.submitButtons >= 1, 'customer signup exposes a submit control but is not submitted');
+  await waitForDocumentFonts(page.locator('body'));
   const customerEventEntries = await page.evaluate(() => window.__nexoraInteractionEntries || []);
 
+  await drainVersionReads();
   const eventEntries = [
     ...homepageEventEntries,
     ...ownerEventEntries,
@@ -633,14 +656,10 @@ try {
     webpResponses: webpResponses.size,
     ownerSignupFormFieldsChecked: 4,
     customerSignupFormFieldsChecked: 5,
-    bookingGuestFormFieldsChecked: 3,
+    bookingGuestFormFieldsChecked: 2,
     bookingSlotSelected: selectedSlotTime,
     bookingSubmitted: false,
-    bookingReadOnlyHttpStatuses: {
-      paymentStatus: paymentStatusHttpStatus,
-      specialistEligibility: specialistLookupHttpStatus,
-      availability: availabilityReadHttpStatus,
-    },
+    templateBookingRemoteRequests: templateBookingRequests.length,
     previewFrameImagesChecked: previewImageResults.length,
     interactionEventEntries: interactionDurations.length,
     syntheticInteractionP75Ms: p75 === null ? 'not supported by this Chromium runtime' : Number(p75.toFixed(2)),
@@ -651,6 +670,7 @@ try {
     readOnlyPostRequestTypes: readOnlyPostRequests.map((entry) => entry.replace(/^POST [^ ]+/, 'POST <Supabase endpoint>')),
     failedRequests: failedRequests.length,
     pageErrors: pageErrors.length,
+    pageErrorDetails: pageErrors.map(safePageError),
   };
   // Emit safe diagnostics before assertions so a failed CI run still shows
   // the exact failed host/path and blocked mutation endpoints without tokens.
@@ -671,6 +691,36 @@ try {
   assert.equal(pageErrors.length, 0, 'browser reports no unhandled page errors');
   console.log(JSON.stringify({ status: 'PASS', ...result }, null, 2));
   console.log('NOTE: Event Timing is a synthetic preview measurement, not field INP from real production users.');
+} catch (error) {
+  // Publish a bounded failure identity so the PR check carries the failing
+  // assertion without the unreadable job log: the source line and error class
+  // only — never page text, URLs, tokens or request headers.
+  try {
+    const line = Number(String(error?.stack || '').match(/verify-nexora-interaction-responsiveness\.mjs:(\d+):\d+/)?.[1] || 0);
+    const report = {
+      status: 'FAIL',
+      kind: error?.code === 'ERR_ASSERTION' ? 'assertion'
+        : error?.name === 'TimeoutError' ? 'timeout' : 'other',
+      line: Number.isInteger(line) && line > 0 && line < 10000 ? line : null,
+      staticMessage: String(error?.message || '')
+        // Drop anything value-like before publishing: quoted values, URLs,
+        // emails, numbers and host names could carry page or account data.
+        .replace(/https?:\/\/\S+/g, '<url>')
+        .replace(/[\w.+-]+@[\w.-]+/g, '<email>')
+        .replace(/'[^']*'/g, "'<value>'")
+        .replace(/[\w-]+\.vercel\.app/gi, '<host>')
+        .replace(/\b\d{3,}\b/g, '<n>')
+        .slice(0, 160),
+    };
+    const dir = process.env.E2E_ARTIFACTS_DIR;
+    if (dir) {
+      const { mkdirSync, writeFileSync } = await import('node:fs');
+      const { join } = await import('node:path');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'interaction-report.json'), JSON.stringify(report) + '\n');
+    }
+  } catch {}
+  throw error;
 } finally {
   await browser.close();
 }

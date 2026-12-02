@@ -67,10 +67,15 @@ const escapeHtml = (value) =>
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;',
   })[character]);
 
-/* 1. Every class in the document is styled by the stylesheet the document links. */
-const stylesheetHref = html.match(/<link rel="stylesheet"[^>]*href="([^"]+)"/)?.[1];
-assert.ok(stylesheetHref, 'The rewards document links a stylesheet');
-const css = readFileSync(`dist${stylesheetHref}`, 'utf8');
+/* 1. Every class in the document is styled by a stylesheet the document links.
+ * The route is code-split, so it links the entry stylesheet plus its own chunk:
+ * the union of those links is what the browser paints with. */
+const stylesheetHrefs = Array.from(html.matchAll(/<link rel="stylesheet"[^>]*href="([^"]+)"/g), (match) => match[1]);
+assert.ok(stylesheetHrefs.length > 0, 'The rewards document links a stylesheet');
+const css = stylesheetHrefs.map((href) => {
+  assert.ok(existsSync(`dist${href}`), `The rewards document links ${href}, which is not in the build`);
+  return readFileSync(`dist${href}`, 'utf8');
+}).join('\n');
 const escapeClass = (name) => name.replace(/([^a-zA-Z0-9_-])/g, '\\$1');
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /* The selector must end where the name ends: `.ngr-card__title` is not a rule for `ngr-card`. */
@@ -85,7 +90,7 @@ const unstyled = [...classes].filter((name) => !name.startsWith('lucide') && !ha
 assert.deepEqual(
   unstyled,
   [],
-  `Every class on the rewards page has a rule in ${stylesheetHref}. A class without one is how the page lost its colours and layout.`,
+  `Every class on the rewards page has a rule in the stylesheet it links (${stylesheetHrefs.join(', ')}). A class without one is how the page lost its colours and layout.`,
 );
 
 /* 2. The journey lists every milestone in order, with its target, reward and image. */

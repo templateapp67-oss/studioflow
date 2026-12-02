@@ -295,6 +295,290 @@ try {
       assert.ok(contrast >= 4.5, `${routePath} dark-hero breadcrumb text meets WCAG AA contrast (${contrast.toFixed(2)}:1)`);
     }
 
+    // 375px is the width most paid social traffic actually lands on (iPhone SE /
+    // 13 mini logical width), so the phone contract is asserted here as well
+    // instead of relying on 320 and 390 alone. Every measurement below is
+    // structural: numbers, tag names and truncated class lists, never page text.
+    await page.setViewportSize({ width: 375, height: 812 });
+    const phoneLayoutHandle = await page.waitForFunction(headerMeasurementDetails, true, { timeout: 10000 });
+    const phoneLayout = await phoneLayoutHandle.jsonValue();
+    assert.equal(phoneLayout.actualCompact, phoneLayout.expectedCompact,
+      `${routePath} measured responsive collapse at 375px: ${JSON.stringify(phoneLayout)}`);
+    assert.equal(phoneLayout.actualCompactAction, phoneLayout.expectedCompactAction,
+      `${routePath} measured compact action at 375px: ${JSON.stringify(phoneLayout)}`);
+    const phone = await page.evaluate(() => {
+      const VIEWPORT = window.innerWidth;
+      const TEXT_FLOOR_PX = 12;
+      const REACH_FLOOR_PX = 44;
+      const AA_FLOOR_PX = 24;
+      // Design-system actions whose CSS declares a 44px minimum height.
+      const ACTION_44 = [
+        'a[class*="nx-home-btn"]', '.nx-home-icon-btn',
+        '.nexora-site-header__toggle', '.nexora-site-header__primary',
+        '.nexora-site-header__secondary', '.nexora-site-header__login',
+        '.nexora-site-header__compact-primary', '.npa-button', '.ngr-btn',
+        '.npa-form input:not([type="checkbox"])', '.npa-form select', '.npa-form textarea',
+        'input[type="search"]',
+      ].join(',');
+      const STRICT_TARGETS = ACTION_44;
+      // Every other component target: WCAG 2.2 AA minimum target size.
+      const COMPONENT_24 = 'button, [role="button"], .nxh-btn, a[class*="npa-button"], a[class*="ngr-btn"]';
+
+      const isVisible = (element) => {
+        if (!element) return false;
+        const rect = element.getBoundingClientRect();
+        if (rect.width <= 1 || rect.height <= 1) return false;
+        const style = window.getComputedStyle(element);
+        if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+        if (style.clipPath !== 'none') return false;
+        if (Number(style.opacity) === 0) return false;
+        if (element.closest('[inert], [aria-hidden="true"]')) return false;
+        return true;
+      };
+      const describe = (element) => {
+        const className = typeof element.className === 'string'
+          ? element.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.')
+          : '';
+        return element.tagName.toLowerCase() + (className ? '.' + className : '');
+      };
+      const measureText = (root) => {
+        if (!root) return { min: null, below: 0, counted: 0, worst: '' };
+        let min = Infinity;
+        let below = 0;
+        let counted = 0;
+        let worst = '';
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+          acceptNode: (node) => (node.nodeValue && node.nodeValue.trim()
+            ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
+        });
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const element = node.parentElement;
+          if (!element || !isVisible(element)) continue;
+          const size = Number.parseFloat(window.getComputedStyle(element).fontSize) || 0;
+          if (!size) continue;
+          counted += 1;
+          if (size < min) {
+            min = size;
+            worst = describe(element);
+          }
+          if (size < TEXT_FLOOR_PX) below += 1;
+        }
+        return { min: Number.isFinite(min) ? Number(min.toFixed(2)) : null, below, counted, worst };
+      };
+      const measureTargets = (selector) => {
+        let checked = 0;
+        const below44 = [];
+        const below24 = [];
+        let smallest = null;
+        for (const element of document.querySelectorAll(selector)) {
+          if (!isVisible(element)) continue;
+          const rect = element.getBoundingClientRect();
+          checked += 1;
+          const side = Math.min(rect.width, rect.height);
+          smallest = smallest === null ? Number(side.toFixed(2)) : Math.min(smallest, Number(side.toFixed(2)));
+          if (side < REACH_FLOOR_PX - 0.5 && below44.length < 5) {
+            below44.push({ element: describe(element), width: Math.round(rect.width), height: Math.round(rect.height) });
+          }
+          if (side < AA_FLOOR_PX - 0.5 && below24.length < 5) {
+            below24.push({ element: describe(element), width: Math.round(rect.width), height: Math.round(rect.height) });
+          }
+        }
+        return { checked, smallest, below44, below24 };
+      };
+
+      const header = document.querySelector('.nexora-site-header');
+      const inner = header?.querySelector('.nexora-site-header__inner');
+      const crumb = document.querySelector('.nx-breadcrumbs');
+      const compactAction = header?.querySelector('.nexora-site-header__compact-primary');
+      const compactActionVisible = Boolean(header?.classList.contains('has-compact-action'))
+        && isVisible(compactAction);
+      const headerActions = [...(header?.querySelectorAll('.nexora-site-header__inner a, .nexora-site-header__inner button') ?? [])]
+        .filter(isVisible)
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            element: describe(element),
+            left: Number(rect.left.toFixed(2)),
+            right: Number(rect.right.toFixed(2)),
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+          };
+        });
+      const headerPrimary = header?.querySelector('a.nexora-site-header__primary') ?? null;
+      const headerPrimaryInMenu = Boolean(header?.querySelector('.nexora-site-header__menu a.nexora-site-header__primary'));
+
+      const banner = header;
+      const headerShell = ['.nx-breadcrumbs', '.public-skip-link', '.sl-skip', '.ngr-skip', '.nexora-site-skip']
+        .map((selector) => document.querySelector(selector))
+        .filter(Boolean);
+      const shellText = [banner, ...headerShell].reduce((acc, root) => {
+        const stats = measureText(root);
+        if (stats.min === null) return acc;
+        return {
+          min: acc.min === null ? stats.min : Math.min(acc.min, stats.min),
+          below: acc.below + stats.below,
+          counted: acc.counted + stats.counted,
+          worst: acc.min === null || stats.min < acc.min ? stats.worst : acc.worst,
+        };
+      }, { min: null, below: 0, counted: 0, worst: '' });
+
+      const main = document.querySelector('main') || document.body;
+      const heroAction = [...document.querySelectorAll(
+        '.nxh-hero__actions a, .npa-hero-actions a, .ngr-hero__actions a, main a.nx-home-btn, main .nx-home-btn--primary',
+      )].find(isVisible) || null;
+      const heroActionRect = heroAction?.getBoundingClientRect() ?? null;
+
+      const poster = document.querySelector('img[src*="top-salon-jaipur-awards"]');
+      const posterRect = poster?.getBoundingClientRect() ?? null;
+
+      return {
+        viewportWidth: VIEWPORT,
+        documentWidth: document.documentElement.scrollWidth,
+        innerWidth: inner?.clientWidth ?? 0,
+        innerScrollWidth: inner?.scrollWidth ?? 0,
+        crumbRight: crumb?.getBoundingClientRect().right ?? 0,
+        compact: Boolean(header?.classList.contains('nexora-site-header--compact')),
+        toggleVisible: isVisible(header?.querySelector('.nexora-site-header__toggle')),
+        compactActionVisible,
+        compactActionRight: compactActionVisible ? compactAction.getBoundingClientRect().right : null,
+        headerActions,
+        headerPrimary: headerPrimary
+          ? { visible: isVisible(headerPrimary), reachableInMenu: headerPrimaryInMenu }
+          : null,
+        headerPrimaryRight: headerPrimary && isVisible(headerPrimary)
+          ? Number(headerPrimary.getBoundingClientRect().right.toFixed(2)) : null,
+        heroAction: heroActionRect
+          ? { element: describe(heroAction), right: Number(heroActionRect.right.toFixed(2)) }
+          : null,
+        targets44: measureTargets(ACTION_44),
+        targets24: measureTargets(COMPONENT_24),
+        recordedTargets: (() => {
+          let checked = 0;
+          let smallest = null;
+          let below44 = 0;
+          for (const element of document.querySelectorAll('a, button, input, select, textarea, [role="button"], summary')) {
+            if (element.matches(STRICT_TARGETS) || !isVisible(element)) continue;
+            const rect = element.getBoundingClientRect();
+            const side = Math.min(rect.width, rect.height);
+            checked += 1;
+            smallest = smallest === null ? Number(side.toFixed(2)) : Math.min(smallest, Number(side.toFixed(2)));
+            if (side < REACH_FLOOR_PX - 0.5) below44 += 1;
+          }
+          return { checked, smallest, below44 };
+        })(),
+        shellText,
+        mainText: measureText(main),
+        poster: posterRect
+          ? {
+              width: Number(posterRect.width.toFixed(2)),
+              right: Number(posterRect.right.toFixed(2)),
+              left: Number(posterRect.left.toFixed(2)),
+              containerWidth: poster.parentElement?.clientWidth ?? 0,
+              declaredWidth: Number(poster.getAttribute('width')) || 0,
+            }
+          : null,
+      };
+    });
+
+    // 1 · No horizontal scroll, and the header row and breadcrumb stay inside it.
+    assert.equal(phone.viewportWidth, 375, `${routePath} 375px viewport is applied`);
+    assert.ok(phone.documentWidth <= phone.viewportWidth + 1,
+      `${routePath} 375px document has no horizontal overflow (document ${phone.documentWidth}px vs viewport ${phone.viewportWidth}px)`);
+    assert.ok(phone.innerScrollWidth <= phone.innerWidth + 1,
+      `${routePath} 375px header has no horizontal overflow (inner ${phone.innerScrollWidth}px vs ${phone.innerWidth}px)`);
+    assert.ok(phone.crumbRight <= phone.viewportWidth + 1,
+      `${routePath} 375px breadcrumb stays inside the viewport (right ${Math.round(phone.crumbRight)}px vs ${phone.viewportWidth}px)`);
+
+    // 2 · The header and its call to action stay reachable at the ad width.
+    assert.equal(phone.toggleVisible || !phone.compact, true,
+      `${routePath} 375px header exposes either its menu toggle or its inline navigation`);
+    // Every header control that is on screen at this width must sit inside it;
+    // a route whose header has no primary action simply contributes fewer items.
+    const headerOutside = phone.headerActions.filter((item) =>
+      item.left < -1 || item.right > phone.viewportWidth + 1);
+    assert.deepEqual(headerOutside, [],
+      `${routePath} 375px header controls stay inside the viewport (${JSON.stringify(headerOutside)})`);
+    assert.ok(phone.headerActions.length >= 1, `${routePath} 375px header keeps at least one reachable control`);
+    if (phone.headerPrimary) {
+      // Visible in the top row, or present in the menu the toggle opens.
+      assert.equal(phone.headerPrimary.visible || phone.headerPrimary.reachableInMenu, true,
+        `${routePath} 375px header primary action is visible or reachable from the menu`);
+      if (phone.headerPrimary.visible) {
+        assert.ok(phone.headerPrimaryRight <= phone.viewportWidth + 1,
+          `${routePath} 375px header primary action stays inside the viewport (right ${Math.round(phone.headerPrimaryRight)}px vs ${phone.viewportWidth}px)`);
+      }
+    }
+    if (phone.compactActionVisible) {
+      assert.ok(phone.compactActionRight <= phone.viewportWidth + 1,
+        `${routePath} 375px compact header action stays inside the viewport (right ${Math.round(phone.compactActionRight)}px vs ${phone.viewportWidth}px)`);
+    }
+    if (phone.heroAction) {
+      assert.ok(phone.heroAction.right <= phone.viewportWidth + 1,
+        `${routePath} 375px hero action stays inside the viewport (${phone.heroAction.element} right ${phone.heroAction.right}px vs ${phone.viewportWidth}px)`);
+    }
+
+    // 3 · Tap targets: the design-system actions keep their 44px minimum, and no
+    // component target drops below the WCAG 2.2 AA minimum of 24px.
+    // A text-only page (the privacy notice, for example) can legitimately carry no
+    // action at this width; the homepage must measure its header, hero and card
+    // actions, so the strict set cannot silently become empty where it matters.
+    if (routePath === '/') {
+      assert.ok(phone.targets44.checked >= 3,
+        `/ 375px measures the header, hero and card actions (${phone.targets44.checked} found)`);
+    }
+    if (phone.targets44.checked === 0) {
+      console.log(JSON.stringify({ width: 375, route: routePath, note: 'no design-system action at this width', compact: phone.compact }));
+    }
+    assert.equal(phone.targets44.below44.length, 0,
+      `${routePath} 375px design-system actions keep a 44px target (${JSON.stringify(phone.targets44.below44)})`);
+    assert.equal(phone.targets24.below24.length, 0,
+      `${routePath} 375px component targets keep a 24px minimum (${JSON.stringify(phone.targets24.below24)})`);
+
+    // 4 · Type floor. The shared shell is held to 12px on every route; the
+    // homepage main column is too, because it owns the public type scale. Legacy
+    // marketing micro-labels elsewhere are recorded rather than failed here so a
+    // layout regression cannot be confused with inherited copy styling.
+    assert.ok(phone.shellText.counted > 0,
+      `${routePath} 375px measures visible text in the shared shell (${phone.shellText.counted} node(s))`);
+    assert.equal(Number(phone.shellText.min) >= 12, true,
+      `${routePath} 375px shared shell text stays at or above 12px (min ${phone.shellText.min}px on ${phone.shellText.worst})`);
+    if (routePath === '/') {
+      assert.ok(phone.mainText.counted > 0,
+        `/ 375px measures visible text in the main column (${phone.mainText.counted} node(s))`);
+      assert.equal(Number(phone.mainText.min) >= 12, true,
+        `${routePath} 375px main column text stays at or above 12px (min ${phone.mainText.min}px on ${phone.mainText.worst})`);
+    } else if ((phone.mainText.min !== null && Number(phone.mainText.min) < 12)
+      || phone.recordedTargets.below44 > 0) {
+      // Recorded, not asserted: these pages still carry legacy micro-labels and
+      // text links smaller than the design-system floor. The numbers are logged so
+      // a regression is visible without failing a page this change doesn't own.
+      console.log(JSON.stringify({
+        width: 375,
+        route: routePath,
+        note: 'below the 12px type floor or the 44px reach target (recorded, not asserted)',
+        minTextPx: phone.mainText.min,
+        minTextElement: phone.mainText.worst,
+        textNodesBelowFloor: phone.mainText.below,
+        textNodesMeasured: phone.mainText.counted,
+        otherTargetsBelow44: phone.recordedTargets.below44,
+        otherTargetsMeasured: phone.recordedTargets.checked,
+        otherSmallestTargetPx: phone.recordedTargets.smallest,
+      }));
+    }
+
+    // 5 · The 1600px awards poster is the widest intrinsic asset on the homepage,
+    // so its box is checked against the viewport and its own container.
+    if (routePath === '/') {
+      assert.ok(phone.poster, 'the homepage still renders the awards poster at 375px');
+      assert.ok(phone.poster.width <= phone.poster.containerWidth + 1,
+        `375px awards poster stays inside its container (${phone.poster.width}px vs container ${phone.poster.containerWidth}px)`);
+      assert.ok(phone.poster.right <= phone.viewportWidth + 1,
+        `375px awards poster stays inside the viewport (right ${phone.poster.right}px vs ${phone.viewportWidth}px)`);
+      assert.ok(phone.poster.left >= -1, `375px awards poster starts inside the viewport (left ${phone.poster.left}px)`);
+      assert.equal(phone.poster.declaredWidth, 1600,
+        'the awards poster still declares its 1600px intrinsic width so the box stays reserved');
+    }
+
     // A narrow phone width exercises the compact navigation on every route,
     // including pages whose intentionally shorter header still fits at 390px.
     await page.setViewportSize({ width: 320, height: 740 });
@@ -312,8 +596,20 @@ try {
         documentWidth: document.documentElement.scrollWidth,
       };
     });
-    assert.ok(narrow.innerScrollWidth <= narrow.innerWidth + 1, `${routePath} compact header has no horizontal overflow at 320px`);
-    assert.ok(narrow.documentWidth <= narrow.viewportWidth + 1, `${routePath} narrow mobile document has no horizontal overflow`);
+    assert.ok(
+      narrow.innerScrollWidth <= narrow.innerWidth + 1,
+      // Numbers and the route only, so the bounded CI summary can locate it.
+      `${routePath} compact header has no horizontal overflow at 320px `
+        + `(inner ${narrow.innerScrollWidth}px vs ${narrow.innerWidth}px)`,
+    );
+    assert.ok(
+      narrow.documentWidth <= narrow.viewportWidth + 1,
+      // Structural numbers only (no page text): the CI summary names the route
+      // and the measured widths so a width regression can be located without
+      // the blocked job log.
+      `${routePath} narrow mobile document has no horizontal overflow `
+        + `(document ${narrow.documentWidth}px vs viewport ${narrow.viewportWidth}px)`,
+    );
     assert.ok(narrow.crumbRight <= narrow.viewportWidth + 1, `${routePath} narrow mobile breadcrumb stays inside the viewport`);
 
     const toggle = page.locator('.nexora-site-header__toggle');
@@ -557,6 +853,78 @@ try {
   assert.equal(await page.locator('.nexora-site-header').count(), 0, '/login does not inherit the public marketing header');
   assert.equal(await page.locator('.nx-breadcrumbs').count(), 0, '/login does not inherit public marketing breadcrumbs');
 
+  // Role selector and customer banner at real phone widths: no horizontal
+  // overflow, one stacked card per row, and >=44px tap targets on both cards and
+  // both banner actions. The banner switch must drive the same role state the
+  // cards show, on every auth path.
+  for (const width of [320, 375, 390]) {
+    await page.setViewportSize({ width, height: 780 });
+    await page.goto(new URL('/login', origin).toString(), { waitUntil: 'domcontentloaded' });
+    const ownerCard = page.locator('[data-testid="auth-role-owner"]');
+    const customerCard = page.locator('[data-testid="auth-role-customer"]');
+    await ownerCard.waitFor();
+    await customerCard.waitFor();
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    assert.ok(overflow.scrollWidth <= overflow.innerWidth + 1,
+      `/login has no horizontal overflow at ${width}px: ${JSON.stringify(overflow)}`);
+    const ownerBox = await ownerCard.boundingBox();
+    const customerBox = await customerCard.boundingBox();
+    for (const [name, box] of [['owner', ownerBox], ['customer', customerBox]]) {
+      assert.ok(box, `the ${name} role card is rendered at ${width}px`);
+      assert.ok(box.height >= 43.5, `the ${name} role card keeps a 44px tap target at ${width}px: ${box.height}`);
+      assert.ok(box.width <= width, `the ${name} role card fits the ${width}px viewport: ${box.width}`);
+      assert.ok(box.x >= 0 && box.x + box.width <= width + 1, `the ${name} role card stays inside the ${width}px viewport`);
+    }
+    // The customer card is rendered first, so a single column puts it above the
+    // owner card. Two cards in one row would share the same y and mean the
+    // two-column `sm:` layout leaked into the phone range.
+    assert.ok(customerBox.y < ownerBox.y,
+      `the role cards stack in one column (customer first) at ${width}px: customer y=${customerBox.y}, owner y=${ownerBox.y}`);
+    const banner = page.locator('[data-testid="auth-customer-banner"]');
+    await banner.waitFor();
+    assert.equal(await banner.locator('a[href="/?app=1"]').count(), 1,
+      `the customer banner links to the customer app at ${width}px`);
+    for (const control of [
+      page.locator('[data-testid="auth-customer-banner-switch"]'),
+      banner.locator('a[href="/?app=1"]'),
+    ]) {
+      const controlBox = await control.boundingBox();
+      assert.ok(controlBox && controlBox.height >= 43.5, `a banner action keeps a 44px tap target at ${width}px: ${JSON.stringify(controlBox)}`);
+      assert.ok(controlBox.x >= 0 && controlBox.x + controlBox.width <= width + 1,
+        `a banner action stays inside the ${width}px viewport: ${JSON.stringify(controlBox)}`);
+    }
+    await page.locator('[data-testid="auth-customer-banner-switch"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="auth-role-customer"]')?.getAttribute('data-selected') === 'true');
+    assert.equal(await page.locator('[data-testid="auth-role-owner"]').getAttribute('data-selected'), 'false',
+      `the banner switch selects only the customer card at ${width}px`);
+    assert.equal(await page.locator('[data-testid="auth-customer-banner"]').count(), 0,
+      `the banner steps aside once the customer card is active at ${width}px`);
+    assert.match(page.url(), /role=customer/, `the banner switch records the choice in the URL at ${width}px`);
+    const afterOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+    assert.ok(afterOverflow, `/login keeps no horizontal overflow after switching role at ${width}px`);
+  }
+
+  for (const authPath of ['/sign-in', '/sign-up']) {
+    await page.setViewportSize({ width: 375, height: 780 });
+    const aliasResponse = await page.goto(new URL(authPath, origin).toString(), { waitUntil: 'domcontentloaded' });
+    assert.equal(aliasResponse?.status(), 200, `${authPath} is served by the auth document`);
+    await page.locator('[data-testid="auth-role-owner"]').waitFor();
+    await page.locator('[data-testid="auth-role-customer"]').waitFor();
+    await page.locator('[data-testid="auth-customer-banner"]').waitFor();
+    assert.equal(await page.locator('[data-testid="auth-customer-banner"] a[href="/?app=1"]').count(), 1,
+      `${authPath} carries the same customer banner link as /login`);
+    assert.equal(await page.locator('[data-testid="auth-role-owner"]').getAttribute('data-selected'), 'true',
+      `${authPath} starts on the same owner card as /login`);
+    const authOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+    assert.ok(authOverflow, `${authPath} has no horizontal overflow at 375px`);
+  }
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(new URL('/login', origin).toString(), { waitUntil: 'domcontentloaded' });
+
   // An unpublished slug is a server-side 404 when requested as a public storefront.
   const unpublishedSsrResponse = await page.goto(
     new URL('/?site=owner-isolation-audit', origin).toString(),
@@ -578,7 +946,7 @@ try {
 
   activeRoute = '/ signed-in owner homepage';
   await page.addInitScript(() => {
-    localStorage.setItem('studioflow_supabase_session', JSON.stringify({
+    sessionStorage.setItem('studioflow_supabase_session', JSON.stringify({
       access_token: 'audit.access.token',
       refresh_token: 'audit-refresh-token',
       expires_at: Math.floor(Date.now() / 1000) + 3600,
@@ -637,7 +1005,7 @@ try {
   });
   await noScriptPage.route('**/*', routeToPreview);
   for (const routePath of marketingRoutes) {
-    for (const width of [390, 320]) {
+    for (const width of [390, 375, 320]) {
       await noScriptPage.setViewportSize({ width, height: 844 });
       const response = await noScriptPage.goto(new URL(routePath, origin).toString(), { waitUntil: 'domcontentloaded' });
       assert.equal(response?.status(), 200, `${routePath} no-script document returns HTTP 200`);

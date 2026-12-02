@@ -4,13 +4,14 @@ import { NexoraEcosystemSeoHead } from './NexoraEcosystemSeoHead';
 import { NexoraEcosystemHero } from './ecosystem/NexoraEcosystemHero';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../../lib/nexoraSupport';
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../../lib/whatsappContact';
+import { NexoraAboutContent } from './NexoraAboutContent';
 import { NexoraGrowthPartnerRewardsPage } from './NexoraGrowthPartnerRewardsPage';
 
 const pageData = {
   '/about': {
-    title: 'About NEXORA Salon OS.',
-    heading: 'Built for salon businesses.',
-    intro: 'NEXORA Salon OS is a salon website builder and business-management platform for salons, spas and beauty businesses. Explore what the platform supports, who maintains its product guidance and how to contact the team.',
+    title: 'About NEXORA SalonOS',
+    heading: 'Salon management software for salons and spas',
+    intro: 'Manage online appointments, POS billing, customer records and staff with NEXORA SalonOS. Preview 16 salon website templates for free or explore the ready-made Android salon booking app.',
   },
   '/salon-onboarding': {
     title: 'Create Your Own Salon Brand With Nexora.',
@@ -19,7 +20,7 @@ const pageData = {
   },
   '/salon-growth': {
     title: 'Nexora SalonOS — Salon Customer Growth & Retention.',
-    heading: 'Build lasting customer relationships.',
+    heading: 'Build lasting salon customer relationships.',
     intro: 'Nexora helps salons organise customer relationships, create supported follow-up opportunities and manage salon operations. Results depend on your salon, configuration and customer consent.',
   },
   '/growth-partner-rewards': {
@@ -58,19 +59,17 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
     <NexoraEcosystemSeoHead path={path} />
     <a className="nexora-site-skip" href="#nxe-hero-title">Skip to main content</a>
     <NexoraEcosystemHero
+      key={path}
       path={path}
       heading={page.heading}
       intro={page.intro}
-      primaryLabel={isOnboarding ? 'Explore Templates' : isAbout ? 'Contact NEXORA' : 'Explore Salon Growth'}
-      primaryHref={isOnboarding ? '#templates' : isAbout ? NEXORA_OFFICIAL_WHATSAPP_URL : '#growth'}
+      primaryLabel={isOnboarding ? 'Explore Templates' : isAbout ? 'Preview Free Salon Website Templates' : 'Explore Salon Growth'}
+      primaryHref={isOnboarding ? '#templates' : isAbout ? '#free-salon-website-templates' : '#growth'}
       tagNumber={isAbout ? '04' : isOnboarding ? '01' : '02'}
     />
-    <main>
+    <main id={isAbout ? 'about-nexora' : undefined}>
       {isAbout ? <>
-        <section id="about-nexora" className="mx-auto max-w-6xl px-5 py-14">
-          <h2 className="text-3xl font-extrabold">What NEXORA does</h2>
-          <p className="mt-4 max-w-3xl leading-7 text-[#665d6c]">NEXORA brings a salon website and day-to-day business tools into one platform. Salon owners can choose from 16 website templates, customise services and staff details, publish a customer-facing website, and use supported tools for appointments, customers, billing, inventory, campaigns and reports. Available features depend on configuration and the published plan details.</p>
-        </section>
+        <NexoraAboutContent />
         <section id="editorial-team" className="border-t border-[#eee] bg-[#fcfafc] px-5 py-12">
           <div className="mx-auto max-w-6xl">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#84617a]">Editorial profile</p>
@@ -108,7 +107,7 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
         <InfoSection title="Salon business transformation" items={['Before: scattered records, manual follow-ups and disconnected operations.', 'With supported Nexora tools: organised information, digital presence, booking workflows and reporting.', 'Explore your setup options on Salon Onboarding or review the approved plans on Pricing.']} />
       </>}
     </main>
-    <footer className="border-t border-[#eee] px-5 py-8"><div className="mx-auto flex max-w-7xl flex-wrap gap-5 text-sm"><a href="/">Home</a><a href="/about">About NEXORA</a><a href="/salon-onboarding">Salon Onboarding</a><a href="/salon-growth">Salon Growth</a><a href="/growth-partner-rewards">Growth Partner Rewards</a><a href="/pricing">Pricing</a><a href="/login">Owner Workspace</a><a href={NEXORA_KNOWLEDGE_BASE_URL} target="_blank" rel="noopener noreferrer">Help Centre</a><a href={NEXORA_OFFICIAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">WhatsApp Support</a></div></footer>
+    <footer className="border-t border-[#eee] px-5 py-8"><div className="mx-auto flex max-w-7xl flex-wrap gap-5 text-sm"><a href="/">Home</a><a href="/about">About NEXORA</a><a href="/salon-onboarding">Salon Onboarding</a><a href="/salon-growth">Salon Growth</a><a href="/growth-partner-rewards">Growth Partner Rewards</a><a href="/pricing">Pricing</a><a href="/privacy">Privacy notice</a><a href="/login">Owner Workspace</a><a href={NEXORA_KNOWLEDGE_BASE_URL} target="_blank" rel="noopener noreferrer">Help Centre</a><a href={NEXORA_OFFICIAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">WhatsApp Support</a></div></footer>
   </div>;
 }
 
