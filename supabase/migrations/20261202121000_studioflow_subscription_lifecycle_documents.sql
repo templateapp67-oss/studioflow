@@ -183,7 +183,7 @@ begin
     );
   end loop;
 end
-$;
+$$;
 
 -- All new commercial tables are service-only. Owners use owner-checked SECURITY DEFINER RPCs.
 do $$
