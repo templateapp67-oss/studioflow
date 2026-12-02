@@ -79,7 +79,7 @@ try {
   }
   const {rows} = await db.query(`select pg_get_constraintdef(oid) as definition from pg_constraint
     where conrelid='studioflow_commercial.subscription_webhook_events'::regclass and contype='u'`);
-  assert.ok(rows.some(r => /UNIQUE \\(provider, provider_event_id\\)/i.test(r.definition)), 'webhook event uniqueness must exist in the migrated database');
+  assert.ok(rows.some(r => /UNIQUE \(provider,\s*provider_event_id\)/i.test(r.definition)), 'webhook event uniqueness must exist in the migrated database');
 } finally {
   await db.close();
 }
