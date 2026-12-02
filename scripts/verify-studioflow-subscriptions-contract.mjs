@@ -7,6 +7,9 @@ const ownerBilling = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8')
 
 assert.match(config, /\[functions\.studioflow-subscriptions\]\s*\nverify_jwt\s*=\s*false/m);
 assert.match(edge, /authDb\.auth\.getUser\(token\)/, 'owner bearer must be checked by the Auth project');
+assert.match(edge, /studioflow_is_salon_owner/, 'valid user sessions must also pass the existing salon-owner authorization check');
+assert.match(edge, /ownerDb\\.rpc\\(\\s*"studioflow_is_salon_owner"/, 'owner authorization RPC must run with the user JWT, not service role');
+assert.match(edge, /SUPABASE_PUBLISHABLE_KEYS/, 'the owner-scoped client must use the Supabase publishable API key');
 assert.match(edge, /SUBSCRIPTION_STAGING_SERVICE_ROLE_KEY/, 'staging requires its own server-only service key');
 assert.match(edge, /stagingOrigin !== productionUrl/, 'production must not be used as a payment-test database');
 assert.match(edge, /stagingOrigin !== authOrigin/, 'staging writes must target a separate Supabase project');
