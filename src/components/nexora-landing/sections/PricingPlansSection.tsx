@@ -14,7 +14,7 @@ export function PricingPlansSection({ onSelect }: {
     <section className="sl-section sl-compact-pricing" id="pricing" aria-label="Annual pricing plans">
       <span id="plans" className="sl-anchor-target" aria-hidden="true" />
       <div className="sl-container">
-        <p className="sl-compact-pricing__intro">Annual subscriptions are billed once for the full year. The monthly figure is an equivalent only; all annual prices include GST.</p>
+        <p className="sl-compact-pricing__intro">Annual subscriptions are billed once for the full year. The monthly figure is an equivalent only; all annual prices include GST. Subscription plans have no company booking commission.</p>
         <div className="sl-compact-pricing__grid">
           {plans.map((plan) => {
             const Icon = icons[plan.id];

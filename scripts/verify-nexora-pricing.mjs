@@ -14,9 +14,16 @@ const pricing = await import(dataUrl);
 
 assert.deepEqual(
   pricing.PRICING_PLANS.map(({ id, monthlyPrice, annualTotal }) => [id, monthlyPrice, annualTotal]),
-  [['lite', null, 7990], ['grow', null, 14990], ['standard', null, 24990], ['premium', null, 49990]],
-  'Approved INR annual totals remain exact and monthly billing is unavailable',
+  [['lite', 832.29, 7990], ['grow', 1665.56, 14990], ['standard', 2975, 24990], ['premium', 6943.06, 49990]],
+  'Approved INR monthly and annual totals remain exact',
 );
+assert.equal(pricing.TRIAL_POLICY.days, 14);
+assert.deepEqual(pricing.ENTRY_PLANS.map(plan => plan.id), ['free']);
+assert.equal(pricing.SUBSCRIPTION_COMMISSION_BPS, 0);
+assert.equal(pricing.MARKETPLACE_COMMISSION_MODEL.commissionBps, 1000);
+assert.ok(!pricing.PRICING_PLANS.some(plan => plan.id === pricing.MARKETPLACE_COMMISSION_MODEL.id));
+assert.ok(pricing.ENTRY_PLANS.every(plan => !('commissionBps' in plan)));
+for (const plan of pricing.PRICING_PLANS) assert.equal(Math.round(plan.monthlyPrice * 100), pricing.PLAN_PRICE_PAISE[plan.id].monthly);
 assert.equal(pricing.PRICING_PLANS.find(plan => plan.popular)?.id, 'standard');
 assert.ok(pricing.PRICING_PLANS.every(plan => plan.annualMonthlyEquivalent === Math.round(plan.annualTotal / 12)));
 assert.deepEqual(

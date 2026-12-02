@@ -72,5 +72,8 @@
     "typescript": "~5.8.2",
     "vite": "^6.2.3",
     "@electric-sql/pglite-postgis": "0.2.8"
+  },
+  "overrides": {
+    "ws": "8.23.1"
   }
 }
