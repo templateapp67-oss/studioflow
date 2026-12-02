@@ -655,7 +655,7 @@ begin
     state = excluded.state,
     updated_at = now();
 end;
-$function$
+$function$;
 
 
 -- This SECURITY DEFINER entry point contains its own auth.uid() and owner-salon
