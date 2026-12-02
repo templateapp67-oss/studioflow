@@ -6,6 +6,7 @@ const manualSubscription = readFileSync('supabase/migrations/20261202120000_stud
 const lifecycle = readFileSync('supabase/migrations/20261202121000_studioflow_subscription_lifecycle_documents.sql', 'utf8');
 const pending = JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
 const staffQuota = readFileSync('supabase/migrations/20261202123000_subscription_staff_quota_enforcement.sql', 'utf8');
+const reconciliationCompletion = readFileSync('supabase/migrations/20261202124000_shared_schema_reconciliation_completion.sql', 'utf8');
 
 for (const column of [
   'banned_at timestamptz',
@@ -69,5 +70,15 @@ assert.match(staffQuota, /STAFF_QUOTA_REACHED/);
 assert.match(staffQuota, /revoke all on function public\\.studioflow_staff_invite_accept\\(text\\) from public, anon/i);
 assert.match(staffQuota, /grant execute on function public\\.studioflow_staff_invite_accept\\(text\\) to authenticated, service_role/i);
 assert.ok(pending.migrations.some(m => m.file === '20261202123000_subscription_staff_quota_enforcement.sql'));
+
+assert.match(reconciliationCompletion, /alter column customer_id set default auth\\.uid\\(\\)/i);
+assert.match(reconciliationCompletion, /studioflow_customer_preferences_theme_check/);
+assert.match(reconciliationCompletion, /studioflow_customer_preferences_language_check/);
+assert.match(reconciliationCompletion, /studioflow_customer_reward_claims_customer_owner/);
+assert.match(reconciliationCompletion, /studioflow_customer_reward_claims_owner/);
+assert.match(reconciliationCompletion, /studioflow_payment_orders_payment_link_id_uidx/);
+assert.match(reconciliationCompletion, /grant all on table public\\.studioflow_payment_orders to service_role/i);
+assert.ok(pending.migrations.some(m => m.file === '20261202124000_shared_schema_reconciliation_completion.sql'));
+
 
 console.log('PASS: manual production schema reconciliation, owner-only RLS, immutable financial ledgers and release-pending migration ledger.');
