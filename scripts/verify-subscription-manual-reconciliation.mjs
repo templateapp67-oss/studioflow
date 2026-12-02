@@ -5,6 +5,7 @@ const reconciliation = readFileSync('supabase/migrations/20261202122000_shared_s
 const manualSubscription = readFileSync('supabase/migrations/20261202120000_studioflow_subscription_manual_backfill.sql', 'utf8');
 const lifecycle = readFileSync('supabase/migrations/20261202121000_studioflow_subscription_lifecycle_documents.sql', 'utf8');
 const pending = JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
+const staffQuota = readFileSync('supabase/migrations/20261202123000_subscription_staff_quota_enforcement.sql', 'utf8');
 
 for (const column of [
   'banned_at timestamptz',
@@ -56,5 +57,17 @@ for (const file of [
 ]) {
   assert.match(pending.migrations.find(m => m.file === file).reason, /release|production|staging|verified/i);
 }
+
+
+assert.match(staffQuota, /create or replace function public\\.studioflow_staff_invite_accept/i);
+assert.match(staffQuota, /studioflow_commercial\\.effective_entitlements\\(invite\\.owner_id\\)/i);
+assert.match(staffQuota, /limits,active_staff,maximum/i);
+assert.match(staffQuota, /from public\\.studioflow_staff_members[\\s\\S]*?owner_id = invite\\.owner_id[\\s\\S]*?is_active is true/i);
+assert.match(staffQuota, /active_staff >= staff_limit/i);
+assert.match(staffQuota, /for update/i);
+assert.match(staffQuota, /STAFF_QUOTA_REACHED/);
+assert.match(staffQuota, /revoke all on function public\\.studioflow_staff_invite_accept\\(text\\) from public, anon/i);
+assert.match(staffQuota, /grant execute on function public\\.studioflow_staff_invite_accept\\(text\\) to authenticated, service_role/i);
+assert.ok(pending.migrations.some(m => m.file === '20261202123000_subscription_staff_quota_enforcement.sql'));
 
 console.log('PASS: manual production schema reconciliation, owner-only RLS, immutable financial ledgers and release-pending migration ledger.');
