@@ -29,7 +29,7 @@ export function BillingToggle() {
     <div className="sl-billing sl-billing--annual-only">
       <div className="sl-billing__text">
         <h3>Annual billing · billed once per year</h3>
-        <p>Displayed monthly amounts are equivalents only, not instalments. All four published annual prices include GST.</p>
+        <p>Displayed monthly amounts are equivalents only, not instalments. All four published annual prices include GST. Subscription plans have no company booking commission.</p>
       </div>
       <p className="sl-billing__annual-status">Monthly subscription billing and online subscription checkout are not available on this page.</p>
     </div>

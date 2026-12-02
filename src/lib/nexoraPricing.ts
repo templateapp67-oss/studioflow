@@ -57,7 +57,10 @@ export interface PricingPlan {
 
 export const PRICING_VERSION = '2026-12-01';
 export const TRIAL_POLICY = { days: 14, planId: 'standard', requiresCard: false, autoCharge: false, activationConfigured: false } as const;
-export const ENTRY_PLANS = [{ id: 'free', name: 'Free Forever', fixedPricePaise: 0 }, { id: 'marketplace_partner', name: 'Marketplace Partner', fixedPricePaise: 0, commissionBps: 1000 }] as const;
+export const SUBSCRIPTION_COMMISSION_BPS = 0 as const;
+export const ENTRY_PLANS = [{ id: 'free', name: 'Free Forever', fixedPricePaise: 0 }] as const;
+// Separate commercial model; never include this record in subscription selection or checkout.
+export const MARKETPLACE_COMMISSION_MODEL = { id: 'marketplace_partner', name: 'Marketplace Partner', fixedPricePaise: 0, commissionBps: 1000, enrollmentConfigured: false } as const;
 export const PLAN_PRICE_PAISE = { lite: { monthly: 83229, annual: 799000, discount: 20 }, grow: { monthly: 166556, annual: 1499000, discount: 25 }, standard: { monthly: 297500, annual: 2499000, discount: 30 }, premium: { monthly: 694306, annual: 4999000, discount: 40 } } as const;
 export const PRICING_PLANS: PricingPlan[] = [
   { id: 'lite', name: 'Lite', annualMonthlyEquivalent: 666, annualTotal: PLAN_PRICE_PAISE.lite.annual / 100, monthlyPrice: PLAN_PRICE_PAISE.lite.monthly / 100, description: 'For independent professionals getting started.', positioning: 'For independent beauty professionals who need an organized way to manage their everyday salon business.', cta: 'Continue with Lite' },

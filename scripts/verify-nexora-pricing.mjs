@@ -18,7 +18,11 @@ assert.deepEqual(
   'Approved INR monthly and annual totals remain exact',
 );
 assert.equal(pricing.TRIAL_POLICY.days, 14);
-assert.equal(pricing.ENTRY_PLANS[1].commissionBps, 1000);
+assert.deepEqual(pricing.ENTRY_PLANS.map(plan => plan.id), ['free']);
+assert.equal(pricing.SUBSCRIPTION_COMMISSION_BPS, 0);
+assert.equal(pricing.MARKETPLACE_COMMISSION_MODEL.commissionBps, 1000);
+assert.ok(!pricing.PRICING_PLANS.some(plan => plan.id === pricing.MARKETPLACE_COMMISSION_MODEL.id));
+assert.ok(pricing.ENTRY_PLANS.every(plan => !('commissionBps' in plan)));
 for (const plan of pricing.PRICING_PLANS) assert.equal(Math.round(plan.monthlyPrice * 100), pricing.PLAN_PRICE_PAISE[plan.id].monthly);
 assert.equal(pricing.PRICING_PLANS.find(plan => plan.popular)?.id, 'standard');
 assert.ok(pricing.PRICING_PLANS.every(plan => plan.annualMonthlyEquivalent === Math.round(plan.annualTotal / 12)));

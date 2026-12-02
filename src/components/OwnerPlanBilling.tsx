@@ -24,12 +24,12 @@ export function OwnerPlanBilling() {
           {plan.popular&&<p className="text-sm font-semibold text-pink-700">Most Recommended</p>}
           <h3>{plan.name}</h3>
           <p className="text-xl font-bold">₹{formatNexoraMoney(PLAN_PRICE_PAISE[plan.id][interval]/100)} / {interval==='annual'?'year':'month'}</p>
-          <p className="text-sm">GST inclusive · Save {PLAN_PRICE_PAISE[plan.id].discount}% yearly</p>
+          <p className="text-sm">GST inclusive · Save {PLAN_PRICE_PAISE[plan.id].discount}% yearly · No company booking commission</p>
           <p>{plan.description}</p>
         </article>)}
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-        {ENTRY_PLANS.map(plan=><article key={plan.id} className="rounded-xl border p-4"><h3>{plan.name}</h3><p>₹{formatNexoraMoney(plan.fixedPricePaise/100)} fixed fee{'commissionBps' in plan? ` + ${plan.commissionBps/100}% eligible completed booking commission`:''}</p><p>Enrollment pending configuration.</p></article>)}
+        {ENTRY_PLANS.map(plan=><article key={plan.id} className="rounded-xl border p-4"><h3>{plan.name}</h3><p>₹{formatNexoraMoney(plan.fixedPricePaise/100)} fixed fee · No company booking commission</p><p>Enrollment pending configuration.</p></article>)}
       </div>
       <p className="mt-4">{TRIAL_POLICY.days}-day Standard trial · No credit card or automatic charge. Trial activation pending configuration.</p>
     </section>
