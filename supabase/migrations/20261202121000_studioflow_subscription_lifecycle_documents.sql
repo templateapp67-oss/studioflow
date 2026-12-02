@@ -160,8 +160,7 @@ create index if not exists subscription_credit_notes_owner_idx
 -- Financial documents and cancellation/lifecycle events are append-only.
 -- Operational delivery ledgers (webhooks, payment attempts, refunds, notification
 -- queue and invoice counters) remain mutable only through service-role routines.
-do $
-declare
+do $$declare
   v_table text;
 begin
   foreach v_table in array array[
