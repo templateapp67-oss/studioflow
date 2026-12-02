@@ -1,5 +1,6 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
+import { safeLogger } from "../_shared/safeLogger.ts";
 
 const PLANS = [
   "lite",
@@ -858,11 +859,9 @@ Deno.serve(async (request: Request) => {
 
   } catch (error) {
 
-    console.error(
+    safeLogger.error(
       "Subscription operation failed",
-      error instanceof Error
-        ? error.name
-        : "UnknownError",
+      error instanceof Error ? error.name : "UnknownError",
     );
 
     return respond({
