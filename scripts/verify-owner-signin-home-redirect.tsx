@@ -204,13 +204,16 @@ const profileUpdates: any[] = [];
   }
   return { data: true, error: null };
 };
+// Owners in this suite already published a salon website; scenario 3c clears it
+// to prove the redirect asks for a website instead of trusting a flag alone.
+let websiteRowStub: Record<string, unknown> | null = { slug: 'my-salon' };
 (supabase as any).from = (table: string) => {
   const chain: any = {
     select: () => chain,
     eq: () => chain,
     order: () => Promise.resolve({ data: [], error: null }),
     maybeSingle: () => Promise.resolve({
-      data: table === 'studioflow_websites' ? { slug: 'my-salon' } : table === 'profiles' ? { full_name: 'Owner', salon_name: 'Glow Salon' } : { draft: { profile: INITIAL_SALON_PROFILE }, revision: 1 },
+      data: table === 'studioflow_websites' ? websiteRowStub : table === 'profiles' ? { full_name: 'Owner', salon_name: 'Glow Salon' } : { draft: { profile: INITIAL_SALON_PROFILE }, revision: 1 },
       error: null,
     }),
     single: () => Promise.resolve({ data: { draft: { profile: INITIAL_SALON_PROFILE }, revision: 1 }, error: null }),
@@ -502,6 +505,34 @@ for (const callbackUrl of [
   void resolveInitialSession;
 }
 
+{
+  // 3c. An owner with no studioflow_websites row goes to the creation wizard,
+  // even though the profile select itself succeeded.
+  replacedUrls.length = 0;
+  rpcCalls.length = 0;
+  websiteRowStub = null;
+  mockSession = { user: { id: 'google-owner-no-site', email: 'nosait@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } };
+  saveGoogleOAuthIntent({
+    role: 'owner',
+    mode: 'signin',
+    fullName: '',
+    salonName: '',
+    dateOfBirth: '',
+    whatsappNumber: '',
+    referralCode: '',
+    welcomeWhatsApp: false,
+  });
+  saveOAuthIntent({ path: '/login', flow: 'owner' });
+  go('https://nexorasalon.online/login?code=pkce-no-site');
+  let appView: any;
+  await act(async () => { appView = create(<App />); });
+  await flushEffects();
+  assert.deepEqual(replacedUrls, ['/?create=1'],
+    'a Google owner sign-in without a salon website opens the website creation wizard');
+  await act(async () => appView.unmount());
+  websiteRowStub = { slug: 'my-salon' };
+}
+
 // ---------------------------------------------------------------------------
 // 3c. Google owner sign-up with a pricing deep link saves the profile first
 // ---------------------------------------------------------------------------
@@ -713,6 +744,30 @@ for (const callbackUrl of [
   await act(async () => { appView = create(<App />); });
   await flushEffects();
   assert.match(textOf(appView.root), /Create your salon account/, '/sign-up renders AuthPage in sign-up mode');
+  await act(async () => appView.unmount());
+}
+
+// ---------------------------------------------------------------------------
+// 8. `/?create=1` — the destination the owner redirect now sends new owners to
+//    — opens the website wizard itself, with or without a ?template= hint.
+// ---------------------------------------------------------------------------
+{
+  mockSession = { user: { id: 'create-entry-owner', email: 'create@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } };
+  go('https://nexorasalon.online/?create=1');
+  let appView: any;
+  await act(async () => { appView = create(<App />); });
+  await flushEffects();
+  const wizard = (view: any) => view.root.findAll((node: any) => node.props?.['data-testid'] === 'onboarding-wizard');
+  assert.equal(wizard(appView).length > 0, true,
+    '?create=1 without a template opens the onboarding wizard instead of the empty owner workspace');
+  assert.match(textOf(appView.root), /Step \d+ of \d+/, 'the wizard renders its progress header');
+  await act(async () => appView.unmount());
+
+  go('https://nexorasalon.online/?create=1&template=hair_salon');
+  await act(async () => { appView = create(<App />); });
+  await flushEffects();
+  assert.equal(appView.root.findAll((node: any) => node.props?.['data-testid'] === 'onboarding-wizard').length > 0, true,
+    '?create=1 with a template keeps opening the wizard');
   await act(async () => appView.unmount());
 }
 

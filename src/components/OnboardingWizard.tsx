@@ -78,7 +78,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   };
 
   return (
-    <div className="min-h-screen pt-24 pb-16 flex flex-col items-center justify-start bg-[#f9f9ff] text-[#151c27]">
+    <div className="min-h-screen pt-24 pb-16 flex flex-col items-center justify-start bg-[#f9f9ff] text-[#151c27]" data-testid="onboarding-wizard">
       <div className={`${currentStep === 6 || currentStep === 7 || (currentStep === 4 && profile.businessType === 'makeup_studio') ? 'max-w-7xl' : 'max-w-4xl'} w-full px-4 sm:px-6 transition-all duration-300`}>
         {/* Progress Header */}
         <div className="mb-8 bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">

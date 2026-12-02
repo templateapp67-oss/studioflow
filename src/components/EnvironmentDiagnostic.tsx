@@ -14,7 +14,9 @@ export const EnvironmentDiagnostic = ({ profile }: { profile: any }) => {
     const check = async () => {
       // Check Supabase
       try {
-        const { error } = await supabase.from('studioflow_websites').select('id').limit(1);
+        // Probe a real column: the table is keyed by owner_id and has no `id`.
+        // `studioflow_websites_read` lets any signed-in role read this projection.
+        const { error } = await supabase.from('studioflow_websites').select('slug').limit(1);
         if (error) throw error;
         setSupabaseStatus('connected');
       } catch (e) {

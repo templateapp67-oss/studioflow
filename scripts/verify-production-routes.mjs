@@ -181,6 +181,14 @@ try {
     assert.equal(route.robots, 'noindex, nofollow', `${path} returns X-Robots-Tag: noindex, nofollow`);
     assert.ok(route.body.includes('<div id="root">'), `${path} boots the application shell`);
   }
+  // The device-pairing deep link is an app-shell route too: it must be served
+  // (never a 404 and never the SSR storefront) and must stay out of the index.
+  for (const path of ['/notifications', '/notifications/', '/notifications/#connect=' + 'a'.repeat(64)]) {
+    route = await get(path);
+    assert.equal(route.status, 200, `${path} is served`);
+    assert.equal(route.robots, 'noindex, nofollow', `${path} returns X-Robots-Tag: noindex, nofollow`);
+    assert.ok(route.body.includes('<div id="root">'), `${path} boots the application shell`);
+  }
   route = await get('/api/staff-invite-status');
   assert.equal(route.status, 200);
   assert.equal(JSON.parse(route.body).configured, false);

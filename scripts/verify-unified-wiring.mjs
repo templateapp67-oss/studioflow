@@ -12,12 +12,17 @@
  *
  * Runtime behaviour is asserted by `scripts/verify-unified-wiring.tsx`.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
 
 const read = (path) => readFileSync(path, 'utf8');
+/** Source with comments removed, so prose about a retired host cannot satisfy a code check. */
+const readCode = (path) => read(path)
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
 const app = read('src/App.tsx');
 const router = read('src/AppRouter.tsx');
@@ -126,4 +131,63 @@ const result = spawnSync(process.execPath, ['--input-type=module'], {
 if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status ?? 1);
 
-console.log('PASS: unified wiring — auth aliases, Google profile completion gate, canonical 308 redirects, 25% deposit guard and full template checks.');
+// ------------------------------- 4. owner entry view + notification deep link
+// The sign-in redirect sends an owner without a salon website to `/?create=1`;
+// that URL must actually open the wizard, not the empty owner workspace.
+assert.match(app, /ownerEntryView\(location\.search,Boolean\(entry\)\)/,
+  'App must derive its first owner view from ownerEntryView, not from a template alone');
+const ownerEntryBlock = read('src/lib/authRole.ts');
+assert.match(ownerEntryBlock, /params\.get\('create'\) === '1'\) return 'wizard'/,
+  'ownerEntryView must treat create=1 as the wizard entry');
+
+const notificationLink = read('src/components/BusinessNotificationLink.tsx');
+assert.match(notificationLink, /export const NOTIFICATION_CONNECT_PATH='\/notifications\/'/,
+  'the notification deep link path is declared once');
+assert.match(notificationLink, /notificationConnectUrl\(data\)/,
+  'the component must navigate through the same-origin URL builder');
+assert.doesNotMatch(readCode('src/components/BusinessNotificationLink.tsx'), /chatgpt\.site|location\.(?:assign|replace)\(\s*['"`]https?:/,
+  'the retired nexora-beauty-network.chatgpt.site host must never be a navigation target');
+
+const socialStep = read('src/components/SocialConnectivityStep.tsx');
+assert.match(socialStep, /websiteLink\(profile\.slug \|\| 'pinky-nails-studio'\)/,
+  'the live-website bar must show the address the rest of the product shares');
+assert.doesNotMatch(readCode('src/components/SocialConnectivityStep.tsx'), /final-new-app-templete|vercel\.app/,
+  'the retired preview host must not be shown to owners as their website address');
+
+// No client file may hard-navigate to a foreign origin; the only allowed absolute
+// host is the canonical public origin.
+const foreignNavigations = [];
+const walkSrc = (dir) => {
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) { walkSrc(full); continue; }
+    if (!/\.(ts|tsx)$/.test(entry)) continue;
+    const source = readFileSync(full, 'utf8');
+    for (const match of source.matchAll(/location\.(?:assign|replace)\(\s*['"`](https?:\/\/[^'"`]+)/g)) {
+      const host = new URL(match[1]).host;
+      if (host !== 'nexorasalon.online') foreignNavigations.push(`${full} -> ${host}`);
+    }
+  }
+};
+walkSrc('src');
+assert.deepEqual(foreignNavigations, [], 'client navigations never leave the product origin');
+
+// --------------------------- 5. environment diagnostic query contract
+// Module 30 in the owner workspace runs this probe. `studioflow_websites` is
+// keyed by owner_id and has no `id` column, so `select('id')` made the
+// diagnostic report a permanent connection error on a healthy project.
+const diagnostic = readCode('src/components/EnvironmentDiagnostic.tsx');
+assert.match(diagnostic, /from\('studioflow_websites'\)\.select\('slug'\)/,
+  'the Supabase diagnostic must select a column studioflow_websites actually has');
+assert.doesNotMatch(diagnostic, /studioflow_websites'\)\.select\('id'\)/,
+  'the diagnostic must not select the non-existent studioflow_websites.id');
+const websiteTable = read('supabase/migrations/20261010012441_studioflow_secure_workspace_backend.sql');
+const websiteBody = websiteTable.match(/create table public\.studioflow_websites \(([\s\S]*?)\n\);/)?.[1] || '';
+// Column names are the identifiers followed by a SQL type; the check() constraint
+// and foreign-key clause carry identifiers and commas of their own.
+const websiteColumns = [...websiteBody.matchAll(/([a-z_][a-z0-9_]*)\s+(?:uuid|text|jsonb|timestamptz|boolean|integer|bigint|numeric|date|serial|json)\b/g)]
+  .map(match => match[1]);
+assert.deepEqual(websiteColumns, ['owner_id', 'slug', 'content', 'published_at'],
+  'studioflow_websites keeps exactly the columns the diagnostic and the owner redirect read');
+
+console.log('PASS: unified wiring — auth aliases, Google profile completion gate, canonical 308 redirects, 25% deposit guard, ?create=1 wizard entry, same-origin notification link, environment diagnostic contract and full template checks.');

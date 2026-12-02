@@ -247,6 +247,11 @@ try {
   assert.equal(capturedEnquiryArgs?.p_phone, '9876543210');
   assert.equal(capturedEnquiryArgs?.p_city, 'Jaipur');
   assert.equal(capturedEnquiryArgs?.p_batch, futureBatches[0]);
+  // The academy form defaults to the next upcoming batch, which moves with the
+  // calendar; pin the expectation to the same pure function instead of a date.
+  const nextBatch = upcomingAcademyBatchDates(new Date(), 1)[0];
+  assert.match(capturedEnquiryArgs?.p_batch ?? '', /^\d{2}\/\d{2}\/\d{4}$/);
+  assert.equal(capturedEnquiryArgs?.p_batch, nextBatch, 'the enquiry defaults to the next upcoming batch');
   assert.ok(nodeText(renderer.root).includes('Enquiry Received'), 'Confirmation message shown after RPC success');
 
   // Interactive lightbox & before/after slider + service booking handoff
