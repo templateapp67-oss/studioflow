@@ -9,6 +9,7 @@ const staffQuota = readFileSync('supabase/migrations/20261202123000_subscription
 const reconciliationCompletion = readFileSync('supabase/migrations/20261202124000_shared_schema_reconciliation_completion.sql', 'utf8');
 const sharedCatalog = readFileSync('supabase/migrations/20261202125000_shared_catalog_tenant_reconciliation.sql', 'utf8');
 const privilegeAlignment = readFileSync('supabase/migrations/20261202126000_shared_catalog_privilege_alignment.sql', 'utf8');
+const ownerRpcGrant = readFileSync('supabase/migrations/20261202127000_owner_workspace_rpc_service_grant.sql', 'utf8');
 
 for (const column of [
   'banned_at timestamptz',
@@ -103,6 +104,10 @@ assert.match(privilegeAlignment, /grant select, insert, update, delete on table 
 assert.doesNotMatch(privilegeAlignment, /grant all on table public\\.salons to authenticated/i);
 assert.doesNotMatch(privilegeAlignment, /grant all on table public\\.services to authenticated/i);
 assert.ok(pending.migrations.some(m => m.file === '20261202126000_shared_catalog_privilege_alignment.sql'));
+assert.match(ownerRpcGrant, /grant execute on function public\\.nexora_save_owner_workspace\\(jsonb\\) to authenticated, service_role/i);
+assert.match(ownerRpcGrant, /from public, anon/i);
+assert.ok(pending.migrations.some(m => m.file === '20261202127000_owner_workspace_rpc_service_grant.sql'));
+
 
 
 
