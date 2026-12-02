@@ -22,7 +22,10 @@ assert.match(edge, /payment\.captured/, 'webhook handling must recognize capture
 assert.match(edge, /if \(!webhookSecret\)/, 'webhooks fail closed when their signing secret is not configured');
 assert.match(edge, /gateway_configured:\s*configured/, 'status reports gateway configuration separately from Auth');
 assert.match(edge, /checkoutEnabled && stagingSafe && configured/, 'checkout requires explicit enablement, staging, and Test Mode credentials');
-assert.doesNotMatch(edge, /if \(!configured\)\s*\{\s*return respond\(\{\s*error: "TEST_GATEWAY_NOT_CONFIGURED"/, 'billing status must not be blocked by missing gateway credentials');
+const statusBlock = edge.slice(edge.indexOf('if (body.action === "status")'), edge.indexOf('if (body.action === "download_invoice"'));
+assert.ok(statusBlock.startsWith('if (body.action === "status")'), 'status action exists');
+assert.doesNotMatch(statusBlock, /TEST_GATEWAY_NOT_CONFIGURED/, 'billing status must not be blocked by missing gateway credentials');
+assert.match(edge, /if \(body\.action === "verify_payment"\)\s*\{/, 'payment verification must be explicitly dispatched');
 
 assert.match(ownerBilling, /supabase\.auth\.getSession\(\)/, 'owner UI must use the current Supabase session');
 assert.match(ownerBilling, /supabase\.rpc\('studioflow_owner_billing'\)/, 'owner dashboard must load live owner billing RPC data');

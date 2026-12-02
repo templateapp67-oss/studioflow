@@ -999,7 +999,7 @@ Deno.serve(async (request: Request) => {
         gateway_configured: configured,
         staging_safe: stagingSafe,
         checkout_enabled:
-          configured && checkoutEnabled && stagingSafe,
+          checkoutEnabled && stagingSafe && configured,
         auth_verified: true,
       });
     }
@@ -1174,6 +1174,7 @@ Deno.serve(async (request: Request) => {
     // VERIFY PAYMENT CALLBACK
     // ======================================
 
+    if (body.action === "verify_payment") {
       if (!configured) {
         return respond({
           error: "TEST_GATEWAY_NOT_CONFIGURED",
