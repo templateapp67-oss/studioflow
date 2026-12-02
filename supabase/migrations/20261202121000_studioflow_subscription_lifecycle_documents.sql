@@ -237,6 +237,9 @@ begin
   if found then return jsonb_build_object('claimed',true,'duplicate',false,'event',to_jsonb(v_row)); end if;
   select * into v_row from studioflow_commercial.subscription_webhook_events
    where provider='razorpay' and provider_event_id=p_provider_event_id for update;
+  if v_row.payload_sha256<>p_payload_sha256 or v_row.event_type<>p_event_type then
+    raise exception 'WEBHOOK_EVENT_PAYLOAD_CONFLICT';
+  end if;
   if v_row.status='processed' then
     return jsonb_build_object('claimed',false,'duplicate',true,'reason','processed');
   end if;
@@ -328,6 +331,14 @@ begin
     if v_existing.capture_event_id<>v_capture.id
        or v_existing.amount_paise<>p_amount_paise then
       raise exception 'REFUND_REFERENCE_CONFLICT';
+    end if;
+    if p_status='processed' and v_existing.status<>'processed' then
+      select coalesce(sum(amount_paise),0) into v_total
+        from studioflow_commercial.subscription_refunds
+       where capture_event_id=v_capture.id and status='processed';
+      if v_total+p_amount_paise>v_capture.amount_paise then
+        raise exception 'REFUND_EXCEEDS_CAPTURE';
+      end if;
     end if;
     update studioflow_commercial.subscription_refunds
        set status=case when status='processed' then 'processed' else p_status end,
