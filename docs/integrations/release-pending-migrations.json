@@ -1,5 +1,14 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval. Entries are listed here only after a reviewed source exists; the Production workflow records them as applied in restored-supabase-history.json once pushed.",
-  "migrations": []
+  "migrations": [
+    {
+      "file": "20261202120000_studioflow_subscription_manual_backfill.sql",
+      "reason": "Reviewed source reconciliation of the manually applied subscription orders, billing profiles, plan/policy seed rows and authenticated owner/payment RPCs; production application remains subject to the protected release approval."
+    },
+    {
+      "file": "20261202121000_studioflow_subscription_lifecycle_documents.sql",
+      "reason": "Additive webhook, payment attempt, refund, cancellation, notification, invoice and credit-note lifecycle schema; production application remains subject to verified staging tests and the protected release approval."
+    }
+  ]
 }
