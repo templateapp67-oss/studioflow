@@ -63,6 +63,8 @@ for (const file of [
 }
 
 
+// These source-level contracts must remain executable in CI: the database
+// migration itself is verified separately by the staging migration replay.
 assert.match(staffQuota, /create or replace function public\.studioflow_staff_invite_accept/i);
 assert.match(staffQuota, /studioflow_commercial\.effective_entitlements\(invite\.owner_id\)/i);
 assert.match(staffQuota, /limits,active_staff,maximum/i);
