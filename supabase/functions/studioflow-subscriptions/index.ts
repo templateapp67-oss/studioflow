@@ -20,6 +20,23 @@ function env(name: string): string {
   return Deno.env.get(name)?.trim() || "";
 }
 
+function getPublishableKey(): string {
+  const legacy = env("SUPABASE_ANON_KEY");
+  if (legacy) return legacy;
+
+  // Supabase now injects named publishable keys as a JSON object.
+  try {
+    const keys = JSON.parse(
+      Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}",
+    );
+    return typeof keys.default === "string"
+      ? keys.default.trim()
+      : "";
+  } catch {
+    return "";
+  }
+}
+
 async function signatureMatches(
   secret: string,
   message: string | Uint8Array<ArrayBuffer>,
@@ -474,6 +491,45 @@ Deno.serve(async (request: Request) => {
       return respond({
         error: "INVALID_SESSION",
       }, 401);
+    }
+
+    // Existing owner authorization relies on auth.uid(); it must execute
+    // with the verified user's JWT, not the service-role Auth client.
+    const ownerPublishableKey = getPublishableKey();
+    if (!ownerPublishableKey) {
+      return respond({
+        error: "OWNER_AUTHORIZATION_NOT_CONFIGURED",
+      }, 503);
+    }
+
+    const ownerDb = createClient(
+      authProjectUrl,
+      ownerPublishableKey,
+      {
+        global: {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      },
+    );
+
+    const {
+      data: ownerAuthorized,
+      error: ownerAuthorizationError,
+    } = await ownerDb.rpc(
+      "studioflow_is_salon_owner",
+      { p_owner: user.id },
+    );
+
+    if (ownerAuthorizationError || ownerAuthorized !== true) {
+      return respond({
+        error: "WORKSPACE_ACCESS_DENIED",
+      }, 403);
     }
 
     // Enforce MFA for users with
