@@ -9,6 +9,10 @@
     {
       "file": "20261202121000_studioflow_subscription_lifecycle_documents.sql",
       "reason": "Additive webhook, payment attempt, refund, cancellation, notification, invoice and credit-note lifecycle schema; production application remains subject to verified staging tests and the protected release approval."
+    },
+    {
+      "file": "20261202122000_shared_schema_manual_reconciliation.sql",
+      "reason": "Idempotent schema-only reconciliation reconstructed from PostgreSQL 17 production catalogs. Includes shared service/growth-partner columns, participant-scoped customer reward/preferences, service-role-only template backup and existing booking payment-order permissions. Requires verified staging replay and protected production release approval."
     }
   ]
 }
