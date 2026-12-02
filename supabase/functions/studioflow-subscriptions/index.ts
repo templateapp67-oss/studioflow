@@ -4,6 +4,7 @@ import { safeLogger } from "../_shared/safeLogger.ts";
 import { findOrderByReceipt } from "../_shared/razorpayOrderRecovery.ts";
 import { buildSubscriptionPdf } from "../_shared/subscriptionPdf.ts";
 import { calculateSubscriptionGst, formatPaise } from "../_shared/subscriptionTax.ts";
+import { resolveSubscriptionDatabaseTarget } from "../_shared/subscriptionEnvironment.mjs";
 
 const PLANS = [
   "lite",
@@ -193,43 +194,31 @@ Deno.serve(async (request: Request) => {
   // The production function must not switch Auth verification to staging.
   const authProjectUrl = env("SUPABASE_URL");
   const authServiceKey = env("SUPABASE_SERVICE_ROLE_KEY");
-
-  // Subscription writes use a separate, explicitly provisioned staging project.
   const stagingProjectUrl = env("SUBSCRIPTION_STAGING_PROJECT_URL");
   const stagingServiceKey = env("SUBSCRIPTION_STAGING_SERVICE_ROLE_KEY");
 
-  const productionUrl = "https://zilwgiuiygqqardzutxi.supabase.co";
-  const normalizeOrigin = (value: string): string => {
-    try {
-      return new URL(value).origin;
-    } catch {
-      return "";
-    }
-  };
-  const authOrigin = normalizeOrigin(authProjectUrl);
-  const stagingOrigin = normalizeOrigin(stagingProjectUrl);
-
-  const stagingSafe =
-    Boolean(stagingOrigin && stagingServiceKey) &&
-    stagingOrigin !== productionUrl &&
-    stagingOrigin !== authOrigin;
+  const databaseTarget = resolveSubscriptionDatabaseTarget({
+    authProjectUrl,
+    authServiceKey,
+    stagingProjectUrl,
+    stagingServiceKey,
+  });
+  const stagingSafe = databaseTarget.allowed;
 
   const configured =
     Boolean(keySecret && webhookSecret) &&
     mode === "test" &&
     keyId.startsWith("rzp_test_");
 
-  // Billing reads and trial eligibility do not require a configured gateway.
-  // Razorpay actions fail closed individually below; this allows owners to see
-  // their actual subscription state even while checkout is unavailable.
-  if (!authOrigin || !authServiceKey) {
+  // Auth verification and rate limiting stay in the project that issued the
+  // owner session. In a staging deployment that is the isolated staging
+  // project itself; no production database is selected as a fallback.
+  if (!authProjectUrl || !authServiceKey) {
     return respond({
       error: "AUTH_BACKEND_NOT_CONFIGURED",
     }, 503);
   }
 
-  // Auth verification and rate limiting stay in the project that issued the
-  // owner session. This client never performs subscription writes.
   const authDb = createClient(
     authProjectUrl,
     authServiceKey,
@@ -241,19 +230,23 @@ Deno.serve(async (request: Request) => {
     },
   );
 
-  // Missing staging configuration fails closed; no production fallback exists.
-  const db = stagingSafe
-    ? createClient(
-        stagingProjectUrl,
-        stagingServiceKey,
+  // In an isolated staging deployment, reuse its injected client. When
+  // production auth is used for an owner session, all commercial writes go to
+  // the fixed staging origin with the separately provisioned staging key.
+  const db = !databaseTarget.allowed
+    ? null
+    : databaseTarget.mode === "isolated-staging"
+    ? authDb
+    : createClient(
+        databaseTarget.databaseUrl,
+        databaseTarget.serviceRoleKey,
         {
           auth: {
             persistSession: false,
             autoRefreshToken: false,
           },
         },
-      )
-    : null;
+      );
 
   async function provider(
     path: string,
