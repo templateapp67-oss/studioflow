@@ -816,7 +816,17 @@ Deno.serve(async (request: Request) => {
               },
             );
             if (refundError) throw new Error("SUBSCRIPTION_REFUND_LEDGER_FAILED");
-            result = { refund: refundRecord, status: refundStatus };
+            let creditNote: unknown = null;
+            if (refundStatus === "processed" && refundRecord?.id) {
+              creditNote = await issueSubscriptionCreditNoteIfEligible({
+                id: refundRecord.id,
+                provider_refund_id: refund.id,
+                amount_paise: Number(refund.amount),
+                status: refundStatus,
+                reason: typeof refund.notes?.reason === "string" ? refund.notes.reason : null,
+              }, refund.payment_id);
+            }
+            result = { refund: refundRecord, status: refundStatus, credit_note: creditNote };
           }
         }
 
