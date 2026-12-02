@@ -29,6 +29,10 @@
     {
       "file": "20261202126000_shared_catalog_privilege_alignment.sql",
       "reason": "Removes overbroad authenticated TRUNCATE/TRIGGER/REFERENCES privileges from salon and catalogue tables; restores production-equivalent CRUD grants and service-role ownership. Staging verification required; production release remains approval-gated."
+    },
+    {
+      "file": "20261202127000_owner_workspace_rpc_service_grant.sql",
+      "reason": "Matches the recovered owner-workspace SECURITY DEFINER RPC grants to production (authenticated and service_role; not PUBLIC/anon), retaining auth.uid() enforcement. Staging ACL verification required; production rollout remains approval-gated."
     }
   ]
 }
