@@ -1,5 +1,62 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { resolveSubscriptionDatabaseTarget } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
+
+const isolatedStage = resolveSubscriptionDatabaseTarget({
+  authProjectUrl: 'https://nuwhwhlbhirzcrwzquzg.supabase.co',
+  authServiceKey: 'staging-test-service-role-key',
+});
+assert.equal(isolatedStage.allowed, true, 'function deployed inside the isolated staging project must be permitted');
+assert.equal(isolatedStage.mode, 'isolated-staging');
+assert.equal(isolatedStage.databaseUrl, 'https://nuwhwhlbhirzcrwzquzg.supabase.co');
+assert.equal(isolatedStage.serviceRoleKey, 'staging-test-service-role-key');
+
+const productionAuthToStage = resolveSubscriptionDatabaseTarget({
+  authProjectUrl: 'https://zilwgiuiygqqardzutxi.supabase.co',
+  authServiceKey: 'production-auth-service-key',
+  stagingProjectUrl: 'https://nuwhwhlbhirzcrwzquzg.supabase.co/',
+  stagingServiceKey: 'separate-staging-service-key',
+});
+assert.equal(productionAuthToStage.allowed, true);
+assert.equal(productionAuthToStage.mode, 'production-auth-isolated-staging-db');
+assert.equal(productionAuthToStage.databaseUrl, 'https://nuwhwhlbhirzcrwzquzg.supabase.co');
+assert.equal(productionAuthToStage.serviceRoleKey, 'separate-staging-service-key');
+
+for (const blockedTarget of [
+  resolveSubscriptionDatabaseTarget({
+    authProjectUrl: 'https://zilwgiuiygqqardzutxi.supabase.co',
+    authServiceKey: 'production-auth-service-key',
+  }),
+  resolveSubscriptionDatabaseTarget({
+    authProjectUrl: 'https://zilwgiuiygqqardzutxi.supabase.co',
+    authServiceKey: 'production-auth-service-key',
+    stagingProjectUrl: 'https://zilwgiuiygqqardzutxi.supabase.co',
+    stagingServiceKey: 'production-service-key',
+  }),
+  resolveSubscriptionDatabaseTarget({
+    authProjectUrl: 'https://untrusted-project.supabase.co',
+    authServiceKey: 'untrusted-service-key',
+    stagingProjectUrl: 'https://nuwhwhlbhirzcrwzquzg.supabase.co',
+    stagingServiceKey: 'separate-staging-service-key',
+  }),
+  resolveSubscriptionDatabaseTarget({
+    authProjectUrl: 'https://nuwhwhlbhirzcrwzquzg.supabase.co',
+  }),
+]) {
+  assert.equal(blockedTarget.allowed, false, 'non-isolated or incomplete targets must fail closed');
+  assert.equal(blockedTarget.databaseUrl, '');
+  assert.equal(blockedTarget.serviceRoleKey, '');
+}
+
+const stagingIgnoresExternalTargetOverrides = resolveSubscriptionDatabaseTarget({
+  authProjectUrl: 'https://nuwhwhlbhirzcrwzquzg.supabase.co',
+  authServiceKey: 'staging-test-service-role-key',
+  stagingProjectUrl: 'https://zilwgiuiygqqardzutxi.supabase.co',
+  stagingServiceKey: 'production-service-key',
+});
+assert.equal(stagingIgnoresExternalTargetOverrides.allowed, true);
+assert.equal(stagingIgnoresExternalTargetOverrides.databaseUrl, 'https://nuwhwhlbhirzcrwzquzg.supabase.co');
+
 
 const reconciliation = readFileSync('supabase/migrations/20261202122000_shared_schema_manual_reconciliation.sql', 'utf8');
 const manualSubscription = readFileSync('supabase/migrations/20261202120000_studioflow_subscription_manual_backfill.sql', 'utf8');
