@@ -157,6 +157,35 @@ create index if not exists subscription_invoices_owner_idx
 create index if not exists subscription_credit_notes_owner_idx
   on studioflow_commercial.subscription_credit_notes(owner_id,issued_at desc);
 
+-- Financial documents and cancellation/lifecycle events are append-only.
+-- Operational delivery ledgers (webhooks, payment attempts, refunds, notification
+-- queue and invoice counters) remain mutable only through service-role routines.
+do $
+declare
+  v_table text;
+begin
+  foreach v_table in array array[
+    'subscription_invoices',
+    'subscription_credit_notes',
+    'subscription_lifecycle_events',
+    'subscription_cancellation_events'
+  ] loop
+    execute format('drop trigger if exists %I on studioflow_commercial.%I',
+      v_table||'_immutable_row',v_table);
+    execute format(
+      'create trigger %I before update or delete on studioflow_commercial.%I for each row execute function studioflow_commercial.reject_history_changes()',
+      v_table||'_immutable_row',v_table
+    );
+    execute format('drop trigger if exists %I on studioflow_commercial.%I',
+      v_table||'_immutable_truncate',v_table);
+    execute format(
+      'create trigger %I before truncate on studioflow_commercial.%I for each statement execute function studioflow_commercial.reject_history_changes()',
+      v_table||'_immutable_truncate',v_table
+    );
+  end loop;
+end
+$;
+
 -- All new commercial tables are service-only. Owners use owner-checked SECURITY DEFINER RPCs.
 do $$
 declare t text;
@@ -878,23 +907,22 @@ begin
           )
           from studioflow_commercial.subscription_cancellation_events c
           where c.owner_id = actor
-            and c.term_id = (current_term->>'id')::uuid
+            and c.workspace_term_id = (current_term->>'id')::uuid
             and c.action = 'requested'
           order by c.created_at desc
           limit 1
         ),
         'upcoming_notifications',
         coalesce((
-          select jsonb_agg(jsonb_build_object(
-            'id', n.id,
-            'notice_type', n.notice_type,
-            'scheduled_for', n.scheduled_for,
-            'status', n.status
-          ) order by n.scheduled_for)
-          from studioflow_commercial.subscription_notification_queue n
-          where n.owner_id = actor
-            and n.status in ('pending','failed')
-          limit 10
+          select jsonb_agg(to_jsonb(q) order by q.scheduled_for)
+          from (
+            select n.id,n.notice_type,n.scheduled_for,n.status
+            from studioflow_commercial.subscription_notification_queue n
+            where n.owner_id = actor
+              and n.status in ('pending','failed')
+            order by n.scheduled_for
+            limit 10
+          ) q
         ), '[]'::jsonb),
         'invoices',
         coalesce((
