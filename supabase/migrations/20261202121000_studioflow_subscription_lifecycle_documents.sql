@@ -158,33 +158,54 @@ create index if not exists subscription_credit_notes_owner_idx
   on studioflow_commercial.subscription_credit_notes(owner_id,issued_at desc);
 
 -- Financial documents and cancellation/lifecycle events are append-only.
+-- Explicit trigger declarations are intentional: reviewers and static release
+-- checks can verify the immutable objects without evaluating dynamic SQL.
 -- Operational delivery ledgers (webhooks, payment attempts, refunds, notification
 -- queue and invoice counters) remain mutable only through service-role routines.
-do $$
-declare
-  v_table text;
-begin
-  foreach v_table in array array[
-    'subscription_invoices',
-    'subscription_credit_notes',
-    'subscription_lifecycle_events',
-    'subscription_cancellation_events'
-  ] loop
-    execute format('drop trigger if exists %I on studioflow_commercial.%I',
-      v_table||'_immutable_row',v_table);
-    execute format(
-      'create trigger %I before update or delete on studioflow_commercial.%I for each row execute function studioflow_commercial.reject_history_changes()',
-      v_table||'_immutable_row',v_table
-    );
-    execute format('drop trigger if exists %I on studioflow_commercial.%I',
-      v_table||'_immutable_truncate',v_table);
-    execute format(
-      'create trigger %I before truncate on studioflow_commercial.%I for each statement execute function studioflow_commercial.reject_history_changes()',
-      v_table||'_immutable_truncate',v_table
-    );
-  end loop;
-end;
-$$;
+
+drop trigger if exists subscription_invoices_immutable_row
+  on studioflow_commercial.subscription_invoices;
+create trigger subscription_invoices_immutable_row
+  before update or delete on studioflow_commercial.subscription_invoices
+  for each row execute function studioflow_commercial.reject_history_changes();
+drop trigger if exists subscription_invoices_immutable_truncate
+  on studioflow_commercial.subscription_invoices;
+create trigger subscription_invoices_immutable_truncate
+  before truncate on studioflow_commercial.subscription_invoices
+  for each statement execute function studioflow_commercial.reject_history_changes();
+
+drop trigger if exists subscription_credit_notes_immutable_row
+  on studioflow_commercial.subscription_credit_notes;
+create trigger subscription_credit_notes_immutable_row
+  before update or delete on studioflow_commercial.subscription_credit_notes
+  for each row execute function studioflow_commercial.reject_history_changes();
+drop trigger if exists subscription_credit_notes_immutable_truncate
+  on studioflow_commercial.subscription_credit_notes;
+create trigger subscription_credit_notes_immutable_truncate
+  before truncate on studioflow_commercial.subscription_credit_notes
+  for each statement execute function studioflow_commercial.reject_history_changes();
+
+drop trigger if exists subscription_lifecycle_events_immutable_row
+  on studioflow_commercial.subscription_lifecycle_events;
+create trigger subscription_lifecycle_events_immutable_row
+  before update or delete on studioflow_commercial.subscription_lifecycle_events
+  for each row execute function studioflow_commercial.reject_history_changes();
+drop trigger if exists subscription_lifecycle_events_immutable_truncate
+  on studioflow_commercial.subscription_lifecycle_events;
+create trigger subscription_lifecycle_events_immutable_truncate
+  before truncate on studioflow_commercial.subscription_lifecycle_events
+  for each statement execute function studioflow_commercial.reject_history_changes();
+
+drop trigger if exists subscription_cancellation_events_immutable_row
+  on studioflow_commercial.subscription_cancellation_events;
+create trigger subscription_cancellation_events_immutable_row
+  before update or delete on studioflow_commercial.subscription_cancellation_events
+  for each row execute function studioflow_commercial.reject_history_changes();
+drop trigger if exists subscription_cancellation_events_immutable_truncate
+  on studioflow_commercial.subscription_cancellation_events;
+create trigger subscription_cancellation_events_immutable_truncate
+  before truncate on studioflow_commercial.subscription_cancellation_events
+  for each statement execute function studioflow_commercial.reject_history_changes();
 
 -- All new commercial tables are service-only. Owners use owner-checked SECURITY DEFINER RPCs.
 do $$
