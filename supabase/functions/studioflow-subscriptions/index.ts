@@ -216,12 +216,9 @@ Deno.serve(async (request: Request) => {
     mode === "test" &&
     keyId.startsWith("rzp_test_");
 
-  if (!configured) {
-    return respond({
-      error: "TEST_GATEWAY_NOT_CONFIGURED",
-    }, 503);
-  }
-
+  // Billing reads and trial eligibility do not require a configured gateway.
+  // Razorpay actions fail closed individually below; this allows owners to see
+  // their actual subscription state even while checkout is unavailable.
   if (!authOrigin || !authServiceKey) {
     return respond({
       error: "AUTH_BACKEND_NOT_CONFIGURED",
@@ -393,6 +390,12 @@ Deno.serve(async (request: Request) => {
       );
 
     if (webhookSignature !== null) {
+
+      if (!webhookSecret) {
+        return respond({
+          error: "WEBHOOK_NOT_CONFIGURED",
+        }, 503);
+      }
 
       const validSignature =
         await signatureMatches(
@@ -607,11 +610,12 @@ Deno.serve(async (request: Request) => {
     if (body.action === "status") {
       return respond({
         success: true,
-        mode: "test",
-        configured: true,
-        checkout_enabled:
-          checkoutEnabled && stagingSafe,
+        mode: mode || "unconfigured",
+        configured,
+        gateway_configured: configured,
         staging_safe: stagingSafe,
+        checkout_enabled:
+          configured && checkoutEnabled && stagingSafe,
         auth_verified: true,
       });
     }
@@ -627,6 +631,12 @@ Deno.serve(async (request: Request) => {
     // ======================================
 
     if (body.action === "create_order") {
+
+      if (!configured) {
+        return respond({
+          error: "TEST_GATEWAY_NOT_CONFIGURED",
+        }, 503);
+      }
 
       if (!checkoutEnabled) {
         return respond({
@@ -791,6 +801,12 @@ Deno.serve(async (request: Request) => {
     // ======================================
 
     if (body.action === "verify_payment") {
+
+      if (!configured) {
+        return respond({
+          error: "TEST_GATEWAY_NOT_CONFIGURED",
+        }, 503);
+      }
 
       const orderId =
         body.razorpay_order_id;
