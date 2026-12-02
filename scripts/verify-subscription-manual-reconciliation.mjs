@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const reconciliation = readFileSync('supabase/migrations/20261202122000_shared_schema_manual_reconciliation.sql', 'utf8');
+const manualSubscription = readFileSync('supabase/migrations/20261202120000_studioflow_subscription_manual_backfill.sql', 'utf8');
+const lifecycle = readFileSync('supabase/migrations/20261202121000_studioflow_subscription_lifecycle_documents.sql', 'utf8');
+const pending = JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
+
+for (const column of [
+  'banned_at timestamptz',
+  'ban_reason text',
+  'deleted_by uuid',
+  'deleted_at timestamptz',
+  'is_active boolean',
+  'is_bookable_online boolean',
+  'is_featured boolean',
+  'price_paise bigint',
+]) {
+  assert.ok(reconciliation.includes(column), `manual production column must be reconciled: ${column}`);
+}
+
+for (const table of [
+  'studioflow_customer_preferences',
+  'studioflow_customer_reward_claims',
+  'studioflow_templates_backup_20261106',
+  'studioflow_payment_orders',
+]) {
+  assert.match(reconciliation, new RegExp('create table if not exists public\\.' + table));
+}
+
+for (const functionName of [
+  'nexora_save_owner_workspace',
+  'nexora_catalog_uuid',
+  'mens_points',
+  'mens_reward_guard',
+]) {
+  assert.match(reconciliation, new RegExp('create or replace function [a-z0-9_.]+' + functionName + '\\s*\\(', 'i'));
+}
+
+assert.match(reconciliation, /enable row level security/);
+assert.match(reconciliation, /reward_claim_participants/);
+assert.match(reconciliation, /studioflow_templates_backup_service_role_only/);
+assert.match(manualSubscription, /billing_profiles_service_only/);
+assert.match(manualSubscription, /subscription_orders_service_only/);
+assert.match(lifecycle, /subscription_invoices_immutable_row/);
+assert.match(lifecycle, /subscription_credit_notes_immutable_row/);
+assert.match(lifecycle, /claim_subscription_webhook_event/);
+assert.ok(pending.migrations.some(m => m.file === '20261202120000_studioflow_subscription_manual_backfill.sql'));
+assert.ok(pending.migrations.some(m => m.file === '20261202121000_studioflow_subscription_lifecycle_documents.sql'));
+assert.ok(pending.migrations.some(m => m.file === '20261202122000_shared_schema_manual_reconciliation.sql'));
+
+for (const file of [
+  '20261202120000_studioflow_subscription_manual_backfill.sql',
+  '20261202121000_studioflow_subscription_lifecycle_documents.sql',
+  '20261202122000_shared_schema_manual_reconciliation.sql',
+]) {
+  assert.match(pending.migrations.find(m => m.file === file).reason, /release|production|staging|verified/i);
+}
+
+console.log('PASS: manual production schema reconciliation, owner-only RLS, immutable financial ledgers and release-pending migration ledger.');
