@@ -30,7 +30,7 @@ for (const table of [
   'studioflow_templates_backup_20261106',
   'studioflow_payment_orders',
 ]) {
-  assert.match(reconciliation, new RegExp('create table if not exists public\\.' + table));
+  assert.match(reconciliation, new RegExp('create table if not exists public\.' + table));
 }
 
 for (const functionName of [
@@ -39,7 +39,7 @@ for (const functionName of [
   'mens_points',
   'mens_reward_guard',
 ]) {
-  assert.match(reconciliation, new RegExp('create or replace function [a-z0-9_.]+' + functionName + '\\s*\\(', 'i'));
+  assert.match(reconciliation, new RegExp('create or replace function [a-z0-9_.]+' + functionName + '\\s*\(', 'i'));
 }
 
 assert.match(reconciliation, /enable row level security/);
