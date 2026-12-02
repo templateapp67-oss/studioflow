@@ -63,33 +63,33 @@ for (const file of [
 }
 
 
-assert.match(staffQuota, /create or replace function public\\.studioflow_staff_invite_accept/i);
-assert.match(staffQuota, /studioflow_commercial\\.effective_entitlements\\(invite\\.owner_id\\)/i);
+assert.match(staffQuota, /create or replace function public\.studioflow_staff_invite_accept/i);
+assert.match(staffQuota, /studioflow_commercial\.effective_entitlements\(invite\.owner_id\)/i);
 assert.match(staffQuota, /limits,active_staff,maximum/i);
-assert.match(staffQuota, /from public\\.studioflow_staff_members[\\s\\S]*?owner_id = invite\\.owner_id[\\s\\S]*?is_active is true/i);
+assert.match(staffQuota, /from public\.studioflow_staff_members[\s\S]*?owner_id = invite\.owner_id[\s\S]*?is_active is true/i);
 assert.match(staffQuota, /active_staff >= staff_limit/i);
 assert.match(staffQuota, /for update/i);
 assert.match(staffQuota, /STAFF_QUOTA_REACHED/);
-assert.match(staffQuota, /revoke all on function public\\.studioflow_staff_invite_accept\\(text\\) from public, anon/i);
-assert.match(staffQuota, /grant execute on function public\\.studioflow_staff_invite_accept\\(text\\) to authenticated, service_role/i);
+assert.match(staffQuota, /revoke all on function public\.studioflow_staff_invite_accept\(text\) from public, anon/i);
+assert.match(staffQuota, /grant execute on function public\.studioflow_staff_invite_accept\(text\) to authenticated, service_role/i);
 assert.ok(pending.migrations.some(m => m.file === '20261202123000_subscription_staff_quota_enforcement.sql'));
 
-assert.match(reconciliationCompletion, /alter column customer_id set default auth\\.uid\\(\\)/i);
+assert.match(reconciliationCompletion, /alter column customer_id set default auth\.uid\(\)/i);
 assert.match(reconciliationCompletion, /studioflow_customer_preferences_theme_check/);
 assert.match(reconciliationCompletion, /studioflow_customer_preferences_language_check/);
 assert.match(reconciliationCompletion, /studioflow_customer_reward_claims_customer_owner/);
 assert.match(reconciliationCompletion, /studioflow_customer_reward_claims_owner/);
 assert.match(reconciliationCompletion, /studioflow_payment_orders_payment_link_id_uidx/);
-assert.match(reconciliationCompletion, /grant all on table public\\.studioflow_payment_orders to service_role/i);
+assert.match(reconciliationCompletion, /grant all on table public\.studioflow_payment_orders to service_role/i);
 assert.ok(pending.migrations.some(m => m.file === '20261202124000_shared_schema_reconciliation_completion.sql'));
 
-assert.match(sharedCatalog, /create or replace function public\\.nexora_owner_salon_ids\\(\\)/i);
-assert.match(sharedCatalog, /om\\.role = 'owner'/i);
-assert.match(sharedCatalog, /om\\.status = 'active'/i);
-assert.match(sharedCatalog, /s\\.deleted_at is null/i);
-assert.match(sharedCatalog, /s\\.is_active = true/i);
+assert.match(sharedCatalog, /create or replace function public\.nexora_owner_salon_ids\(\)/i);
+assert.match(sharedCatalog, /om\.role = 'owner'/i);
+assert.match(sharedCatalog, /om\.status = 'active'/i);
+assert.match(sharedCatalog, /s\.deleted_at is null/i);
+assert.match(sharedCatalog, /s\.is_active = true/i);
 assert.match(sharedCatalog, /set row_security to 'off'/i);
-assert.match(sharedCatalog, /grant execute on function public\\.nexora_owner_salon_ids\\(\\) to authenticated, service_role/i);
+assert.match(sharedCatalog, /grant execute on function public\.nexora_owner_salon_ids\(\) to authenticated, service_role/i);
 assert.match(sharedCatalog, /salons_owner_all/);
 assert.match(sharedCatalog, /services_owner_all/);
 assert.match(sharedCatalog, /public_live_site_salons_read/);
@@ -99,12 +99,12 @@ assert.match(sharedCatalog, /services_salon_id_fkey/);
 assert.match(sharedCatalog, /growth_partners_live_idx/);
 assert.match(sharedCatalog, /salons_slug_lower_uidx/);
 assert.ok(pending.migrations.some(m => m.file === '20261202125000_shared_catalog_tenant_reconciliation.sql'));
-assert.match(privilegeAlignment, /grant select, insert, update, delete on table public\\.salons to authenticated/i);
-assert.match(privilegeAlignment, /grant select, insert, update, delete on table public\\.services to authenticated/i);
-assert.doesNotMatch(privilegeAlignment, /grant all on table public\\.salons to authenticated/i);
-assert.doesNotMatch(privilegeAlignment, /grant all on table public\\.services to authenticated/i);
+assert.match(privilegeAlignment, /grant select, insert, update, delete on table public\.salons to authenticated/i);
+assert.match(privilegeAlignment, /grant select, insert, update, delete on table public\.services to authenticated/i);
+assert.doesNotMatch(privilegeAlignment, /grant all on table public\.salons to authenticated/i);
+assert.doesNotMatch(privilegeAlignment, /grant all on table public\.services to authenticated/i);
 assert.ok(pending.migrations.some(m => m.file === '20261202126000_shared_catalog_privilege_alignment.sql'));
-assert.match(ownerRpcGrant, /grant execute on function public\\.nexora_save_owner_workspace\\(jsonb\\) to authenticated, service_role/i);
+assert.match(ownerRpcGrant, /grant execute on function public\.nexora_save_owner_workspace\(jsonb\) to authenticated, service_role/i);
 assert.match(ownerRpcGrant, /from public, anon/i);
 assert.ok(pending.migrations.some(m => m.file === '20261202127000_owner_workspace_rpc_service_grant.sql'));
 
