@@ -33,8 +33,13 @@ assert(workflows.preview.indexOf('- name: Capture Vercel runtime logs after fail
 for (const name of ['Pull Vercel environment (preview)', 'Build preview', 'Deploy preview']) {
   const block = workflows.preview.split(`- name: ${name}\n`)[1]?.split('\n      - name:')[0];
   for (const variable of ['VERCEL_TOKEN', 'VERCEL_ORG_ID', 'VERCEL_PROJECT_ID']) {
-    assert(block?.includes(variable + ': ${{ secrets.' + variable + ' }}'),
-      `${name} must receive ${variable} in its own environment`);
+    if (variable === 'VERCEL_ORG_ID') {
+      assert(block?.includes('VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj'),
+        `${name} must use the verified StudioFlow team ID`);
+    } else {
+      assert(block?.includes(variable + ': ${{ secrets.' + variable + ' }}'),
+        `${name} must receive ${variable} in its own environment`);
+    }
   }
 }
 
