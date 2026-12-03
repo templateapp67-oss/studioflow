@@ -1,6 +1,38 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
+import { isAllowedSubscriptionOrigin } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
+
+const subscriptionFunction = readFileSync(
+  'supabase/functions/studioflow-subscriptions/index.ts',
+  'utf8',
+);
+assert.ok(
+  subscriptionFunction.includes('!isAllowedSubscriptionOrigin(origin)'),
+  'subscription Edge Function must enforce the shared, scoped CORS origin policy',
+);
+
+for (const origin of [
+  'https://nexorasalon.online',
+  'https://www.nexorasalon.online',
+  'https://studioflow-46unegzqk-templateapp67-oss-projects.vercel.app',
+  'https://studioflow-preview-123-templateapp67-oss-projects.vercel.app',
+]) {
+  assert.equal(isAllowedSubscriptionOrigin(origin), true, `expected allowed origin: ${origin}`);
+}
+
+for (const origin of [
+  'https://attacker.vercel.app',
+  'https://studioflow-preview.attacker.vercel.app',
+  'https://another-app-templateapp67-oss-projects.vercel.app',
+  'http://studioflow-preview-123-templateapp67-oss-projects.vercel.app',
+  'https://studioflow-preview-123-templateapp67-oss-projects.vercel.app.evil.test',
+  'https://user@studioflow-preview-123-templateapp67-oss-projects.vercel.app',
+  'https://studioflow-preview-123-templateapp67-oss-projects.vercel.app/path',
+]) {
+  assert.equal(isAllowedSubscriptionOrigin(origin), false, `expected rejected origin: ${origin}`);
+}
+
 
 const source = readFileSync(
   'supabase/functions/_shared/subscriptionTax.ts',
@@ -60,4 +92,4 @@ assert.equal(formatPaise(0), '0.00');
 assert.throws(() => formatPaise(-1), RangeError);
 assert.throws(() => formatPaise(1.5), RangeError);
 
-console.log('PASS: subscription Edge Function GST-inclusive calculations, state split, rounding and invalid-input validation.');
+console.log('PASS: subscription Edge Function CORS allowlist, GST-inclusive calculations, state split, rounding and invalid-input validation.');
