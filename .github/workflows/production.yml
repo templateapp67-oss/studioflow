@@ -48,9 +48,11 @@ jobs:
             dry_run|apply_and_deploy|deploy_only) ;;
             *) echo "::error::Choose dry_run, apply_and_deploy, or deploy_only."; exit 1 ;;
           esac
-          if [[ "$GITHUB_REF" != "refs/heads/main" && "$RELEASE_MODE" != "dry_run" ]]; then
-            echo "::error::Feature-branch Production dispatch is dry_run-only; apply and deploy require refs/heads/main."
-            exit 1
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            if [[ "$GITHUB_REF" != "refs/heads/feat/subscriptions-phase02" || "$RELEASE_MODE" != "dry_run" ]]; then
+              echo "::error::Only dry_run from refs/heads/feat/subscriptions-phase02 is allowed outside main."
+              exit 1
+            fi
           fi
 
       - uses: actions/checkout@v5
