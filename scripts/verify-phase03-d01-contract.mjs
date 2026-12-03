@@ -29,6 +29,10 @@ function feeReversalPaise(originalEligiblePaise, eligibleRefundPaise) {
   return { remainingEligiblePaise: remaining, feeAfterPaise: after, reversalPaise: before - after };
 }
 
+// Half-up rounding is deterministic in integer paise, including exact half-paise boundaries.
+assert.equal(marketplaceFeePaise(5), 1);
+assert.equal(marketplaceFeePaise(15), 2);
+
 // ₹1,000 eligible completed service value -> ₹100 total Marketplace Partner fee.
 assert.equal(marketplaceFeePaise(100000), 10000);
 
