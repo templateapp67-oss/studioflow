@@ -7,7 +7,11 @@ const component = read('src/components/StaffPayroll.tsx');
 const navigation = read('src/lib/ownerNavigation.ts');
 const permissions = read('src/lib/staffPermissions.ts');
 const workspace = read('src/components/OwnerWorkspace.tsx');
+const pendingMigrations = JSON.parse(read('docs/integrations/release-pending-migrations.json'));
 
+assert.equal(pendingMigrations.status, 'pending_owner_review', 'new migration remains pending owner review');
+assert.ok(pendingMigrations.migrations.some(record => record.file === '20261203184000_staff_commission_payroll.sql'),
+  'staff payroll migration is listed as pending, not applied');
 assert.match(navigation, /id:36,label:'Staff Commission & Payroll'/, 'owner navigation exposes the module');
 assert.match(permissions, /36:\s*'owner_only'/, 'payroll stays owner-only');
 assert.match(workspace, /import \{ StaffPayroll \} from '\.\/StaffPayroll';/, 'workspace imports the payroll feature');
