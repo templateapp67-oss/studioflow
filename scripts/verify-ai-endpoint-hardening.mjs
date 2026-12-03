@@ -155,8 +155,8 @@ const auth = await loadModule('server/supabaseAuth.ts');
     const res = {
       locals: state.locals,
       status(code) { state.status = code; return this; },
-      json(payload) { state.body = payload; return this; },
-      setHeader(name, value) { state.headers[name.toLowerCase()] = value; },
+      json(payload) { assert.equal(state.body, null, 'response sent only once'); state.body = payload; return this; },
+      setHeader(name, value) { assert.equal(state.body, null, 'headers set before response'); state.headers[name.toLowerCase()] = value; },
     };
     await middleware(req, res, () => { state.next = true; });
     return state;
@@ -180,6 +180,7 @@ const auth = await loadModule('server/supabaseAuth.ts');
   );
   assert.equal(authOutage.next, false, 'protected routes fail closed during an Auth outage');
   assert.equal(authOutage.status, 503);
+  assert.equal(authOutage.body.code, 'auth_unavailable');
   assert.equal(authOutage.headers['x-ai-auth'], 'unverified');
 
   const accepted = await run(
@@ -206,6 +207,7 @@ const auth = await loadModule('server/supabaseAuth.ts');
   );
   assert.equal(unconfigured.next, false, 'protected routes require Auth configuration');
   assert.equal(unconfigured.status, 503);
+  assert.equal(unconfigured.body.code, 'auth_unavailable');
   assert.equal(unconfigured.headers['x-ai-auth'], 'unconfigured');
 
   const optional = await run(auth.optionalVerifiedUser({ config }), { headers: {} });

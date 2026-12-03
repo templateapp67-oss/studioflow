@@ -81,7 +81,7 @@ assert.match(payments, /payment_link\.paid/);
 assert.match(payments, /signatureMatches\(creds\.webhookSecret,raw,webhookSignature\)/);
 assert.match(payments, /studioflow_settle_payment/);
 assert.match(payments, /p_order:orderId,p_payment:paymentId,p_amount:Number\(payment\.amount\)/);
-assert.match(payments, /settle\(known\.order_id,paymentId\)/);
+assert.match(payments, /settlePaymentLink\(known,payment,liveLink,paymentId\)/);
 assert.match(payments, /payments\/.*encodeURIComponent\(paymentId\)/);
 assert.match(payments, /nexora-whatsapp-webhook/);
 assert.match(payments, /payment_link\.expired/);

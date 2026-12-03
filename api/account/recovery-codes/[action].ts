@@ -1,8 +1,13 @@
 import type { Request, Response } from 'express';
 import { makeSecurityCenterHandler } from '../../../server/securityCenter.mjs';
+import { claimSecurityCenterUserBudget } from '../../../server/securityCenterBudget.js';
+import { rateLimit } from '../../../server/rateLimit.js';
 import { recoveryActiveHandler, recoveryConsumeHandler } from '../../../server/recoveryCodes.js';
 
-const securityCenterHandler = makeSecurityCenterHandler();
+const securityCenterHandler = makeSecurityCenterHandler({ userBudget: claimSecurityCenterUserBudget });
+// Same address budget as the Express mount (`server.ts`): this route performs an
+// outbound token verification plus a PostgREST RPC per request.
+const securityCenterLimit = rateLimit({ name: 'security-center', windowMs: 60_000, max: 60 });
 
 export default function accountSecurityHandler(req: Request, res: Response) {
   const path = req.url?.split('?', 1)[0];
@@ -10,7 +15,9 @@ export default function accountSecurityHandler(req: Request, res: Response) {
   switch (path) {
     case '/api/security-center':
     case '/api/account/recovery-codes/security-center':
-      return securityCenterHandler(req, res);
+      return securityCenterLimit(req, res, () => {
+        void securityCenterHandler(req, res);
+      });
     case '/api/account/recovery-codes/active':
       return recoveryActiveHandler(req, res);
     case '/api/account/recovery-codes/consume':

@@ -275,7 +275,7 @@ function loadPaymentsHandler(envOverrides = {}, claimNext = null, options = {}) 
         return { data: { claimed: true, reason: null }, error: null };
       }
       if (name === 'studioflow_finish_webhook_event') return { data: null, error: null };
-      if (name === 'studioflow_settle_payment') {
+      if (name === 'studioflow_settle_payment' || name === 'studioflow_settle_payment_capture' || name === 'studioflow_settle_payment_link_capture') {
         if (state.settleThrows) throw new Error('settle exploded: relation "internal_secret" does not exist');
         return { data: { refund_required: false }, error: null };
       }
@@ -360,7 +360,7 @@ async function post(handler, raw, headers = {}) {
   assert.equal(claimCall[1].p_event_id, 'evt_fixture_001');
   assert.equal(claimCall[1].p_max_age_seconds, 86400);
   assert.ok(new Date(claimCall[1].p_created_at).getTime() > 0, 'signed created_at must be forwarded to the ledger');
-  assert.ok(state.rpc.some(([name]) => name === 'studioflow_settle_payment'), 'the fresh event must settle');
+  assert.ok(state.rpc.some(([name]) => name === 'studioflow_settle_payment_capture'), 'the fresh web capture event must settle through capture-time settlement');
   const finish = state.rpc.find(([name]) => name === 'studioflow_finish_webhook_event');
   assert.ok(finish && finish[1].p_status === 'processed', 'a successful delivery must be marked processed');
 }
@@ -371,7 +371,7 @@ async function post(handler, raw, headers = {}) {
   assert.equal(response.status, 200, 'a replayed delivery must be acknowledged, not rejected');
   assert.deepEqual(await response.json(), { received: true, duplicate: true });
   assert.equal(state.fetch.length, 0, 'a duplicate delivery must not call Razorpay');
-  assert.ok(!state.rpc.some(([name]) => name === 'studioflow_settle_payment'), 'a duplicate must not settle again');
+  assert.ok(!state.rpc.some(([name]) => name.startsWith('studioflow_settle_payment')), 'a duplicate must not settle again');
   assert.ok(!state.rpc.some(([name]) => name === 'studioflow_finish_webhook_event'), 'a duplicate must not rewrite the ledger');
 }
 

@@ -227,3 +227,16 @@ test('DNS actions without a writer and resolvers return dns_unconfigured', async
   assert.equal(res.code, 503);
   assert.equal(res.body.error, 'dns_unconfigured');
 });
+
+
+test('legacy JWT API keys must declare the anon role; service role never reaches Auth', async () => {
+  const key = role => ['header', Buffer.from(JSON.stringify({ role })).toString('base64url'), 'signature'].join('.');
+  assert.equal(resolveSecurityCenterConfiguration({ SUPABASE_ANON_KEY: key('anon') }).enabled, true);
+  for (const value of [key('service_role'), key('authenticated'), 'header.invalid.signature', 'sb_secret_fixture']) {
+    let calls = 0;
+    const handler = makeSecurityCenterHandler({ environment: { SUPABASE_ANON_KEY: value }, fetchImpl: async () => { calls++; throw new Error('unexpected'); } });
+    const res = await request(handler, { body: { action: 'capabilities' } });
+    assert.equal(res.code, 404);
+    assert.equal(calls, 0);
+  }
+});
