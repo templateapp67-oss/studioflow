@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(path, 'utf8');
@@ -7,11 +8,34 @@ const component = read('src/components/StaffPayroll.tsx');
 const navigation = read('src/lib/ownerNavigation.ts');
 const permissions = read('src/lib/staffPermissions.ts');
 const workspace = read('src/components/OwnerWorkspace.tsx');
+const history = JSON.parse(read('docs/integrations/restored-supabase-history.json'));
 const pendingMigrations = JSON.parse(read('docs/integrations/release-pending-migrations.json'));
 
-assert.equal(pendingMigrations.status, 'pending_owner_review', 'new migration remains pending owner review');
-assert.ok(pendingMigrations.migrations.some(record => record.file === '20261203184000_staff_commission_payroll.sql'),
-  'staff payroll migration is listed as pending, not applied');
+const payrollMigrationFile = '20261203184000_staff_commission_payroll.sql';
+const payrollMigrationVersion = '20261203184000';
+const payrollAppliedRecords = (history.post_export_applied_versions ?? []).filter(
+  record => record.version === payrollMigrationVersion && record.file === payrollMigrationFile,
+);
+assert.equal(payrollAppliedRecords.length, 1,
+  'production payroll migration has exactly one observed applied-history record');
+const payrollAppliedRecord = payrollAppliedRecords[0];
+const migrationBytes = Buffer.from(migration, 'utf8');
+const migrationGitBlobSha = createHash('sha1')
+  .update(Buffer.concat([Buffer.from('blob ' + migrationBytes.length + '\\0'), migrationBytes]))
+  .digest('hex');
+assert.equal(payrollAppliedRecord.git_blob_sha, migrationGitBlobSha,
+  'observed production payroll migration points to the exact checked-in SQL source');
+assert.match(payrollAppliedRecord.evidence ?? '', /Production #199[\\s\\S]*Local and Remote/,
+  'observed applied status is backed by the Production #199 Local/Remote migration check');
+
+assert.equal(pendingMigrations.status, 'pending_owner_review',
+  'the supplemental migration manifest remains owner-review scoped');
+const pendingPayrollEntries = [
+  ...(history.release_pending_migrations ?? []),
+  ...(pendingMigrations.migrations ?? []),
+].filter(record => record.version === payrollMigrationVersion || record.file === payrollMigrationFile);
+assert.equal(pendingPayrollEntries.length, 0,
+  'observed applied payroll migration must not remain in either pending migration manifest');
 assert.match(navigation, /id:35,label:'Staff Commission & Payroll'/, 'owner navigation exposes the module');
 assert.match(permissions, /35:\s*'owner_only'/, 'payroll stays owner-only');
 assert.match(workspace, /import \{ StaffPayroll \} from '\.\/StaffPayroll';/, 'workspace imports the payroll feature');
