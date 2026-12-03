@@ -19,7 +19,7 @@
 //   * refundBooking requeues hygienically and returns the fresh payload
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createHmac, webcrypto } from 'node:crypto';
+import { createHmac, randomBytes, webcrypto } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import ts from 'typescript';
 import vm from 'node:vm';
@@ -404,7 +404,10 @@ await db.close();
 // ---------------------------------------------------------------------------
 // 2. Edge worker VM harness: webhook ordering, dedupe, health, refundBooking.
 // ---------------------------------------------------------------------------
-const WEBHOOK_SECRET = 'fixture-webhook-secret';
+// Per-run random fixture secret. The webhook signer and the handler env share
+// this value, so HMAC signature verification is fully exercised without
+// hardcoding a key (which static analysis rightly flags as a secret smell).
+const WEBHOOK_SECRET = randomBytes(32).toString('hex');
 function loadPaymentsHandler(options = {}) {
   const state = {
     rpc: [], fetch: [], updates: [], from: [],

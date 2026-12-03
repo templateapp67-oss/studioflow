@@ -762,7 +762,24 @@ assert(duplicateRemoteOutput.includes('duplicate remote migration history rows')
 // checkout still expected three pending migrations. Reproduce that exact drift
 // in a disposable ledger and prove that recording the same versions as applied
 // restores the zero-pending release gate.
+//
+// The fixture models a historical checkout whose ONLY in-flight pending
+// migrations were the three payment-recovery files. Keep it independent of any
+// migrations that are legitimately pending owner review on the current branch:
+// those versions are excluded from the disposable local sources, remote list
+// and pending ledger, so the zero-pending reconciliation holds no matter how
+// many reviewed migrations a feature branch is carrying.
 const paymentRecoveryVersions=['20261203090000','20261203091000','20261203092000'];
+const inFlightPending=new Set(pendingVersions);
+const fixtureLocalVersions=localVersions.filter(version=>!inFlightPending.has(version));
+const fixtureMigrationList=[
+  'LOCAL | REMOTE | TIME (UTC)',
+  '------|--------|----------',
+  ...fixtureLocalVersions.map(version=>{
+    const migration='`'+version+'`';
+    return migration+' | '+migration+' | `2026-11-19 00:00:00`';
+  }),
+].join('\n');
 const historyFixtureDirectory=mkdtempSync(join(tmpdir(),'studioflow-payment-history-'));
 try{
   mkdirSync(join(historyFixtureDirectory,'scripts'),{recursive:true});
@@ -774,22 +791,27 @@ try{
   );
   for(const name of readdirSync('supabase/migrations')){
     if(/^\d{14}_.+\.sql$/.test(name)){
+      if(inFlightPending.has(name.slice(0,14))) continue;
       writeFileSync(join(historyFixtureDirectory,'supabase','migrations',name),'');
     }
   }
   const liveHistory=JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json','utf8'));
+  // Neutralize any in-flight pending entries recorded in the restored history so
+  // the disposable ledger models only the payment-recovery drift.
+  const fixtureHistory={...liveHistory,release_pending_migrations:[]};
   const paymentRecords=paymentRecoveryVersions.map(version=>{
-    const record=liveHistory.post_export_applied_versions.find(entry=>entry.version===version);
+    const record=fixtureHistory.post_export_applied_versions.find(entry=>entry.version===version);
     assert(record,'payment recovery migration must be recorded as applied: '+version);
     return record;
   });
   const staleHistory={
-    ...liveHistory,
-    post_export_applied_versions:liveHistory.post_export_applied_versions
+    ...fixtureHistory,
+    post_export_applied_versions:fixtureHistory.post_export_applied_versions
       .filter(record=>!paymentRecoveryVersions.includes(record.version)),
   };
+  const fixtureBasePending={...supplementalPending,migrations:[]};
   const stalePending={
-    ...supplementalPending,
+    ...fixtureBasePending,
     migrations:paymentRecords.map(record=>({
       version:record.version,
       file:record.file,
@@ -808,7 +830,7 @@ try{
   );
   const staleResult=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
     cwd:historyFixtureDirectory,
-    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList}),
+    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:fixtureMigrationList}),
     encoding:'utf8',
     windowsHide:true,
   });
@@ -825,15 +847,15 @@ try{
   // and remove them from the pending ledger.
   writeFileSync(
     join(historyFixtureDirectory,'docs','integrations','restored-supabase-history.json'),
-    JSON.stringify(liveHistory),
+    JSON.stringify(fixtureHistory),
   );
   writeFileSync(
     join(historyFixtureDirectory,'docs','integrations','release-pending-migrations.json'),
-    JSON.stringify(supplementalPending),
+    JSON.stringify(fixtureBasePending),
   );
   const reconciledResult=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
     cwd:historyFixtureDirectory,
-    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList,GITHUB_OUTPUT:join(historyFixtureDirectory,'output')}),
+    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:fixtureMigrationList,GITHUB_OUTPUT:join(historyFixtureDirectory,'output')}),
     encoding:'utf8',
     windowsHide:true,
   });
