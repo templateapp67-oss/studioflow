@@ -21,12 +21,19 @@ assert.equal(payrollAppliedRecords.length, 1,
 const payrollAppliedRecord = payrollAppliedRecords[0];
 const migrationBytes = Buffer.from(migration, 'utf8');
 const migrationGitBlobSha = createHash('sha1')
-  .update(Buffer.concat([Buffer.from('blob ' + migrationBytes.length + '\\0'), migrationBytes]))
+  .update(Buffer.concat([
+    Buffer.from('blob ' + migrationBytes.length),
+    Buffer.from([0]),
+    migrationBytes,
+  ]))
   .digest('hex');
 assert.equal(payrollAppliedRecord.git_blob_sha, migrationGitBlobSha,
   'observed production payroll migration points to the exact checked-in SQL source');
-assert.match(payrollAppliedRecord.evidence ?? '', /Production #199[\\s\\S]*Local and Remote/,
-  'observed applied status is backed by the Production #199 Local/Remote migration check');
+assert.ok(
+  String(payrollAppliedRecord.evidence ?? '').includes('Production #199') &&
+    String(payrollAppliedRecord.evidence ?? '').includes('Local and Remote'),
+  'observed applied status is backed by the Production #199 Local/Remote migration check',
+);
 
 assert.equal(pendingMigrations.status, 'pending_owner_review',
   'the supplemental migration manifest remains owner-review scoped');
