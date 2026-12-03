@@ -18,7 +18,8 @@ for(const template of Object.values(CATEGORY_TEMPLATES)){
  const steps=view.root.findByProps({'aria-label':'Website editing steps'}).findAllByType('button');
  const tools=view.root.findByProps({'aria-label':'Business tools'}).findAllByType('button');
  const isAura = template.id === 'unisex_salon';
- const expectedTools = (isAura ? 13 : 12) + 1; // Staff Commission & Payroll is now a shared owner tool.
+ // Keep the original Aura-only tool difference and include the shared payroll tool for every salon.
+ const expectedTools = (isAura ? 13 : 12) + 1;
  const buttons=[...steps,...tools];assert.equal(steps.length,18,template.id);assert.equal(tools.length,expectedTools,template.id);assert.equal(buttons.length,18+expectedTools,template.id);assert.ok(tools.some((b:any)=>b.props.title==='Branches & inventory'),template.id);
  assert.ok(tools.some((b:any)=>b.props.title==='WhatsApp Booking & Payments'),template.id);
  assert.ok(tools.some((b:any)=>b.props.title==='My Plan & Billing'),template.id);
