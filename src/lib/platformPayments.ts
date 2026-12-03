@@ -162,10 +162,16 @@ export async function prepareWebCheckout(bookingId: string, email: string, metho
 export function bookingReceipt(booking: Appointment) {
   const money = (value: number) => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
   const total = Math.max(0, Number(booking.totalAmount ?? booking.servicePrice ?? 0));
-  const paid = Math.max(0, Number(booking.advancePaid ?? booking.paidAmount ?? booking.amountPaid ?? 0));
-  const balance = booking.remainingAmount !== undefined && Number.isFinite(Number(booking.remainingAmount))
-    ? Math.max(0, Number(booking.remainingAmount))
-    : bookingRemainingAmount(total, paid);
+  const refundedPaise = Math.max(0, Number(booking.refundedAmountPaise ?? 0));
+  // Once a refund is processed the net paid fields are authoritative; the gross
+  // advancePaid record must not present refunded money as still collected.
+  const paid = Math.max(0, Number(refundedPaise > 0
+    ? (booking.paidAmount ?? booking.amountPaid ?? 0)
+    : (booking.advancePaid ?? booking.paidAmount ?? booking.amountPaid ?? 0)));
+  const balance = booking.status === 'cancelled' ? 0
+    : booking.remainingAmount !== undefined && Number.isFinite(Number(booking.remainingAmount))
+      ? Math.max(0, Number(booking.remainingAmount))
+      : bookingRemainingAmount(total, paid);
   const text = [
     'Nexora booking confirmed',
     `Booking ID: ${booking.id}`,
@@ -173,6 +179,7 @@ export function bookingReceipt(booking: Appointment) {
     `Appointment: ${booking.date} ${booking.time} IST`,
     `Total Amount: ${money(total)}`,
     `25% Advance Paid: ${money(paid)}`,
+    ...(refundedPaise > 0 ? [`Refunded to Original Method: ${money(refundedPaise / 100)}`] : []),
     `Balance Due at Salon: ${money(balance)}`,
     booking.paymentId ? `Transaction ID: ${booking.paymentId}` : `Pay at Salon: ${money(balance)}`,
   ].join('\n');
