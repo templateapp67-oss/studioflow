@@ -17,6 +17,14 @@
       "purpose": "Refund & cancellation audit (Category 2, pass 3): collect_balance/complete_visit refuse to settle or close a booking whose payment order is in the refund lifecycle; studioflow_claim_refunds caps automatic retries at 5 attempts with a service-only worker-failure RPC and an exhausted-refund health alert; legacy complete_refund delegates to the amount-aware refund ledger so it can never bypass paid-amount netting.",
       "sha256": "c60e17b0b19375acb07ee3c3c6993bc5ab13378a52bebac33aba0d0845ee5fe5",
       "added_at": "2026-12-03"
+    },
+    {
+      "version": "20261203140000",
+      "file": "20261203140000_studioflow_refund_coupon_reward_reversal.sql",
+      "name": "studioflow_refund_coupon_reward_reversal",
+      "purpose": "Refund & cancellation audit (Category 2, pass 4): restores a consumed studioflow_customer_reward_claims voucher to active and releases its coupon_holds reservation, and un-awards an earned studioflow_customer_referrals bonus, when a booking is cancelled or fully refunded. Scoped to the booking, idempotent, and never frees a voucher for a still-live confirmed/pending booking. Closes the live gap left by consume_booking_coupon/award_customer_ref and not covered by the deferred Ziya loyalty feature.",
+      "sha256": "761514b9e43ac666267bcf12bbecd41c147dbd8a9c59fbcc6db1ae4efd6a0448",
+      "added_at": "2026-12-03"
     }
   ]
 }

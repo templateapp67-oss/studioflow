@@ -764,6 +764,10 @@ export async function createOfflineMigratedDb({extraExtensions = {}} = {}) {
     // claim_refunds retry cap + worker-failure RPC, and legacy complete_refund
     // delegation. Re-creates RPCs from the files above, so it replays last.
     'supabase/migrations/20261203130000_studioflow_refund_completion_guards.sql',
+    // Category 2 pass 4: reverse consumed reward vouchers and earned referral
+    // bonuses on cancellation/refund. Adds triggers on bookings/payment_orders,
+    // so it replays after the refund chain and the reward/referral tables.
+    'supabase/migrations/20261203140000_studioflow_refund_coupon_reward_reversal.sql',
   ];
   for (const file of paymentCaptureRecoveryFiles) {
     const sql=readFileSync(file,'utf8');
