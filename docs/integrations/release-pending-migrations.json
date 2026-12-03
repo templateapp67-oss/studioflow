@@ -57,6 +57,10 @@
       "original_file": "20261202127000_owner_workspace_rpc_service_grant.sql",
       "archived_file": "supabase/reconciled-migrations/20261202127000_owner_workspace_rpc_service_grant.sql",
       "git_blob_sha": "1f6ede753aff156f52c0bc45acedd0730264d165"
+    },
+    {
+      "file": "20261203111354_studioflow_free_forever_plan_fallback.sql",
+      "reason": "Adds the versioned Free Forever (INR 0) baseline with core storefront/online-booking entitlements and zero additional staff seats, and makes effective_entitlements() return Free when no paid/trial term is active. This migration is already applied to isolated staging under the exact timestamp 20261203111354; production remains pending protected release approval."
     }
   ]
 }
