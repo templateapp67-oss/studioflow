@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { resolveSubscriptionDatabaseTarget } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
 
 const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts', 'utf8');
 const config = readFileSync('supabase/config.toml', 'utf8');
@@ -12,9 +13,23 @@ assert.match(edge, /studioflow_is_salon_owner/, 'valid user sessions must pass s
 assert.match(edge, /ownerDb\.rpc\(\s*"studioflow_is_salon_owner"/, 'owner authorization RPC must run with the user JWT');
 assert.match(edge, /SUPABASE_PUBLISHABLE_KEYS/, 'owner-scoped client must use the Supabase publishable API key');
 assert.match(edge, /SUBSCRIPTION_STAGING_SERVICE_ROLE_KEY/, 'staging requires its own server-only service key');
-assert.match(edge, /stagingOrigin !== productionUrl/, 'production must not be used as a payment-test database');
-assert.match(edge, /stagingOrigin !== authOrigin/, 'staging writes must target a separate Supabase project');
-assert.match(edge, /const db = stagingSafe\s*\?\s*createClient/s, 'staging database must fail closed when unconfigured');
+assert.match(edge, /const databaseTarget = resolveSubscriptionDatabaseTarget\(\{/);
+assert.match(edge, /const stagingSafe = databaseTarget\.allowed/);
+assert.match(edge, /const db = !databaseTarget\.allowed\s*\? null\s*:\s*databaseTarget\.mode === "isolated-staging"\s*\? authDb\s*:\s*createClient\(\s*databaseTarget\.databaseUrl,\s*databaseTarget\.serviceRoleKey/s, 'commercial database must be selected only through the isolated target guard');
+const prod = 'https://zilwgiuiygqqardzutxi.supabase.co';
+const stage = 'https://nuwhwhlbhirzcrwzquzg.supabase.co';
+const blocked = resolveSubscriptionDatabaseTarget({authProjectUrl:prod,authServiceKey:'fixture',stagingProjectUrl:prod,stagingServiceKey:'fixture'});
+assert.equal(blocked.allowed,false,'production must not be used as a payment-test database');
+assert.equal(blocked.databaseUrl,'');
+const isolated = resolveSubscriptionDatabaseTarget({authProjectUrl:stage,authServiceKey:'fixture'});
+assert.equal(isolated.allowed,true);
+assert.equal(isolated.databaseUrl,stage);
+assert.equal(isolated.mode,'isolated-staging');
+const cross = resolveSubscriptionDatabaseTarget({authProjectUrl:prod,authServiceKey:'fixture',stagingProjectUrl:stage,stagingServiceKey:'stage-fixture'});
+assert.equal(cross.allowed,true);
+assert.equal(cross.databaseUrl,stage);
+assert.equal(cross.serviceRoleKey,'stage-fixture');
+assert.equal(resolveSubscriptionDatabaseTarget({authProjectUrl:prod,authServiceKey:'fixture',stagingProjectUrl:stage}).allowed,false);
 assert.match(edge, /authDb\.rpc\(\s*"studioflow_edge_rate_limit_claim"/, 'server-side rate limiting must remain active');
 assert.match(edge, /keyId\.startsWith\("rzp_test_"/, 'test checkout must reject live Razorpay keys');
 assert.match(edge, /payment\.status !== "captured"/, 'activation requires a captured provider payment');
