@@ -1,27 +1,5 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval. Entries are listed here only after a reviewed source exists; the Production workflow records them as applied in restored-supabase-history.json once pushed.",
-  "migrations": [
-    {
-      "version": "20261203090000",
-      "file": "20261203090000_studioflow_cancellation_refund_queue.sql",
-      "name": "studioflow_cancellation_refund_queue",
-      "sha256": "0563c6cb90ecc293b692407efe917a180493882d92dafc5b503487633109df5a",
-      "purpose": "Restore automatic refund queuing when a customer cancels a captured booking; preserve staff completion rules and idempotent refund state."
-    },
-    {
-      "version": "20261203091000",
-      "file": "20261203091000_studioflow_payment_link_capture_recovery.sql",
-      "name": "studioflow_payment_link_capture_recovery",
-      "sha256": "583ac32c73bb0119e5fb97236832d5cc06a43cddc8b1a64aebbe29278ed57c53",
-      "purpose": "Settle recovered WhatsApp Payment Links with provider capture time and prevent a same-payment retry from regressing an in-flight refund."
-    },
-    {
-      "version": "20261203092000",
-      "file": "20261203092000_studioflow_capture_time_settlement.sql",
-      "name": "studioflow_capture_time_settlement",
-      "sha256": "a1985655015da00b5c025c921c40a0bd38c06472bb49f150e95251bd797f555a",
-      "purpose": "Add service-only capture-time-aware settlement for web/QR payments while preserving legacy behavior when no provider timestamp exists and never resurrecting refund states."
-    }
-  ]
+  "migrations": []
 }

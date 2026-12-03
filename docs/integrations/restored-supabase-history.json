@@ -2712,6 +2712,33 @@
       "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46816970094/job/143242258788 lists this version in both Local and Remote for the reviewed production project; independently observed in run 46809109542. This records existing remote migration history, not a new approval or execution.",
       "purpose": "Close G-03: adds a per-client-address (5/10 min) and per-site (60/10 min) ceiling on public.ink_enquiries through a BEFORE INSERT trigger, so the limit applies to the Edge Function and to direct PostgREST access alike. Counters live in the service-role-only public.ink_enquiry_rate_limits table; the bucket is derived from request headers, so a caller cannot choose it. No existing table policy, function or trigger is modified.",
       "git_blob_sha": "2fa9e448ceed434627bd46a10f1461d4dd9529ab"
+    },
+    {
+      "version": "20261203090000",
+      "file": "20261203090000_studioflow_cancellation_refund_queue.sql",
+      "name": "studioflow_cancellation_refund_queue",
+      "observed_at": "2026-12-03",
+      "evidence": "Observed in live supabase_migrations.schema_migrations for reviewed production project zilwgiuiygqqardzutxi via the Supabase connector on 2026-12-03, with the reviewed function bodies/statement counts; independently registered during the PR #238 release. This records existing remote migration history, not a new approval or execution.",
+      "purpose": "Restores idempotent captured-payment refund queueing when a customer, owner, or staff member cancels a booking.",
+      "git_blob_sha": "c75af216df3a964836589c1d24a3a70423631152"
+    },
+    {
+      "version": "20261203091000",
+      "file": "20261203091000_studioflow_payment_link_capture_recovery.sql",
+      "name": "studioflow_payment_link_capture_recovery",
+      "observed_at": "2026-12-03",
+      "evidence": "Observed in live supabase_migrations.schema_migrations for reviewed production project zilwgiuiygqqardzutxi via the Supabase connector on 2026-12-03, with the reviewed function bodies/statement counts; independently registered during the PR #238 release. This records existing remote migration history, not a new approval or execution.",
+      "purpose": "Service-only Payment Link capture-time settlement that prevents a same-payment retry from regressing an in-flight refund.",
+      "git_blob_sha": "5b540049b00d82314d44ee84ef649368a661f013"
+    },
+    {
+      "version": "20261203092000",
+      "file": "20261203092000_studioflow_capture_time_settlement.sql",
+      "name": "studioflow_capture_time_settlement",
+      "observed_at": "2026-12-03",
+      "evidence": "Observed in live supabase_migrations.schema_migrations for reviewed production project zilwgiuiygqqardzutxi via the Supabase connector on 2026-12-03, with the reviewed function bodies/statement counts; independently registered during the PR #238 release. This records existing remote migration history, not a new approval or execution.",
+      "purpose": "Service-only capture-time-aware settlement for web/QR payments while preserving legacy behavior and refund lifecycle state.",
+      "git_blob_sha": "a159bdeca400fb78bbeb64931fb49b5a4f6001cd"
     }
   ],
   "retimestamped_applied_migrations": [
