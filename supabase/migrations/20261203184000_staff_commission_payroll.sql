@@ -386,6 +386,44 @@ grant select on public.staff_payroll_records, public.staff_payroll_commissions,
 revoke insert, update, delete on public.staff_payroll_commissions from public, anon, authenticated;
 revoke insert, update, delete on public.staff_payout_items from public, anon, authenticated;
 
+create or replace function public.staff_payroll_owner_salons()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path to ''
+as $function$
+declare
+  actor uuid := (select auth.uid());
+  result jsonb;
+begin
+  if actor is null then
+    raise exception 'Sign in required' using errcode = '42501';
+  end if;
+
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object('id', s.id, 'name', s.name, 'timezone', s.timezone)
+      order by lower(s.name), s.id
+    ),
+    '[]'::jsonb
+  )
+  into result
+  from public.salons s
+  join public.organization_members om on om.organization_id = s.organization_id
+  where om.user_id = actor
+    and om.role = 'owner'
+    and om.status = 'active'
+    and s.is_active
+    and s.deleted_at is null;
+
+  return result;
+end;
+$function$;
+
+revoke all on function public.staff_payroll_owner_salons() from public, anon;
+grant execute on function public.staff_payroll_owner_salons() to authenticated;
+
 create or replace function public.staff_payroll_available_stylists(p_salon_id uuid)
 returns jsonb
 language plpgsql

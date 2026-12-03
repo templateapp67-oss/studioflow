@@ -227,16 +227,13 @@ export const StaffPayroll: React.FC = () => {
       setLoading(true);
       setError('');
       try {
-        const { data: ids, error: idsError } = await supabase.rpc('nexora_owner_salon_ids');
-        if (idsError) throw idsError;
-        const salonIds = (ids || []) as string[];
-        if (!salonIds.length) throw new Error('No salon workspace was found for this owner account.');
-        const { data, error: salonsError } = await supabase.from('salons').select('id,name,timezone').in('id', salonIds).order('name');
+        const { data: ownerSalons, error: salonsError } = await supabase.rpc('staff_payroll_owner_salons');
         if (salonsError) throw salonsError;
-        if (!data?.length) throw new Error('Your salon workspace is not available for payroll.');
+        const salonRows = (ownerSalons || []) as SalonRow[];
+        if (!salonRows.length) throw new Error('No active salon workspace was found for this owner account.');
         if (!alive) return;
-        setSalons(data as SalonRow[]);
-        setSalonId(previous => previous && data.some(row => row.id === previous) ? previous : data[0].id);
+        setSalons(salonRows);
+        setSalonId(previous => previous && salonRows.some(row => row.id === previous) ? previous : salonRows[0].id);
       } catch (loadError) {
         if (alive) setError(messageOf(loadError));
       } finally {

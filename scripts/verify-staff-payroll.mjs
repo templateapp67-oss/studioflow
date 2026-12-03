@@ -27,6 +27,7 @@ for (const table of [
   assert.match(migration, new RegExp('create table if not exists public\\.' + table + '\\b'), table + ' table exists');
   assert.match(migration, new RegExp('alter table public\\.' + table + ' enable row level security'), table + ' has RLS enabled');
 }
+assert.match(migration, /staff_payroll_owner_salons/, 'salon context is served by a tracked owner-checked RPC');
 assert.match(migration, /staff_payroll_generate/, 'monthly payroll generator exists');
 assert.match(migration, /staff_payroll_available_stylists/, 'booking stylist mapping RPC exists');
 assert.match(migration, /staff_payroll_adjustments/, 'draft payroll adjustments have a separate owner-checked RPC');
@@ -58,6 +59,7 @@ for (const token of [
   'staff_incentive_rules',
   'staff_product_sales',
   'staff_booking_stylist_mappings',
+  'staff_payroll_owner_salons',
   'staff_payroll_generate',
   'staff_payroll_set_status',
   'Commission calculation ledger',
