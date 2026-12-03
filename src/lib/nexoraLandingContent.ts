@@ -1,5 +1,8 @@
 import { FEATURE_CATEGORIES, PRICING_PLANS, type FeatureItem } from './nexoraPricing';
 import { NEXORA_TEMPLATE_META } from './nexoraTemplateCatalogue';
+import { nexoraBreadcrumbListSchema, nexoraBreadcrumbsForPath } from './nexoraBreadcrumbs';
+import { nexoraOrganizationSchema } from './nexoraOrganization';
+import { nexoraFaqPageSchema, nexoraSoftwareApplicationSchema } from './nexoraStructuredData';
 
 /**
  * Business content for the NEXORA SALONOS landing page.
@@ -79,7 +82,8 @@ export const NEXORA_FOOTER_NAV: { title: string; links: LandingNavLink[] }[] = [
 /** Factual, repository-backed overview numbers; deliberately no ROI or testimonial claims. */
 export const NEXORA_OVERVIEW_FACTS = [
   { value: String(NEXORA_TEMPLATE_META.length), label: 'salon website templates' },
-  { value: String(FEATURE_CATEGORIES.length), label: 'feature comparison areas' },
+  { value: '15', label: 'salon and beauty categories' },
+  { value: '79+', label: 'service options for salon catalogues' },
   { value: '4', label: 'annual salon plans' },
 ] as const;
 
@@ -88,7 +92,7 @@ export const NEXORA_LANDING_COPY = {
   heroTitle: 'Run Your Salon. Grow Your Business. All From One Place.',
   heroDescription:
     'Nexora SalonOS brings appointments, customers, staff, billing, marketing and business insights together in one easy-to-manage platform.',
-  heroPrimary: 'Get Started',
+  heroPrimary: 'Create My Salon Website',
   heroSecondary: 'Explore Features',
   heroNote: 'Illustrative interface preview — no live salon data is shown.',
   businessTypesTitle: 'Built for the Beauty and Wellness Industry',
@@ -103,7 +107,7 @@ export const NEXORA_LANDING_COPY = {
   howTitle: 'Get Started in Three Simple Steps.',
   howDescription: 'No parallel system to maintain. Start with the essentials and grow from there.',
   pricingTitle: 'Choose the Right Plan for Your Salon.',
-  pricingDescription: 'Start with the essentials and upgrade as your business grows.',
+  pricingDescription: 'Four annual plans, billed once per year. Compare the confirmed features and full GST-inclusive annual total before you continue.',
   promotionTitle: 'Create Your Salon Promotions. Share Them Everywhere.',
   promotionDescription:
     'Make professional promotional creatives for your salon without depending on a designer for every small offer.',
@@ -442,6 +446,16 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
       'Only plan inclusions that have been explicitly confirmed are marked in the comparison table. Standard explicitly includes WhatsApp API, attendance and advanced salon management. Other feature-by-plan assignments are still under commercial review, and the table marks them as pending rather than guessing. Displayed annual prices include GST.',
   },
   {
+    question: 'How are NEXORA plans billed?',
+    answer:
+      'NEXORA currently publishes annual plan prices only. Lite is ₹7,990/year (₹666/month equivalent), Grow is ₹14,990/year (₹1,249/month equivalent), Standard is ₹24,990/year (₹2,083/month equivalent) and Premium is ₹49,990/year (₹4,166/month equivalent). The monthly figure is an equivalent only; the full annual total is billed once and includes GST. Selecting a plan does not charge you or activate a subscription.',
+  },
+  {
+    question: 'Can I pay monthly, cancel or request a refund?',
+    answer:
+      'Monthly subscription billing and online subscription checkout are not available on this website. NEXORA has not published final cancellation, renewal, expiry or refund terms for a paid subscription here. No subscription payment is taken when you select a plan. Obtain written terms before making any separate payment.',
+  },
+  {
     question: 'Can I change my subscription plan?',
     answer:
       'Subscription plan changes are not handled by a configured billing workflow at the moment. Please confirm plan-change terms with Nexora before you purchase, and choose the plan that matches how you run your salon today.',
@@ -454,7 +468,7 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
   {
     question: 'Does Nexora support online bookings?',
     answer:
-      'Yes. Customers can request appointments through your published salon website, and the owner side includes appointment and booking management tools. Plan availability for online booking is still being confirmed, so check the comparison table before you purchase.',
+      'Customers can choose services and an available time, provide booking details and submit an appointment through a published salon website. The owner workspace manages the booking, and the status is confirmed only after the server-side booking/payment flow returns a confirmed result. Template previews do not create real bookings or payments.',
   },
   {
     question: 'Can I manage products and billing?',
@@ -482,9 +496,9 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
       'Workspace access is tied to your Nexora account, the application supports role-based access for staff, and database policies restrict what each signed-in user can read or change. Nexora does not publish security certifications on this page, so please request the current documentation if a formal assurance is needed.',
   },
   {
-    question: 'Are WhatsApp API features included?',
+    question: 'How does WhatsApp work with Nexora?',
     answer:
-      'WhatsApp API is confirmed as included in the Standard plan. The other tiers are still under review. API credentials, message template approval and delivery setup are separate platform configuration, and any messaging charged by your provider applies on top of your Nexora plan.',
+      'Click-to-Chat prepares a message for the salon WhatsApp contact and opens WhatsApp so a person can review and send it. Campaign preparation includes marketing opt-in and Do Not Contact checks with opt-out instructions. Business Platform/API bulk sending depends on deployed sender infrastructure, live provider credentials, approved templates and consent; this page does not promise automatic message delivery.',
   },
   {
     question: 'Are third-party integrations included?',
@@ -494,7 +508,7 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
   {
     question: 'How can I contact support?',
     answer:
-      'Use the support channel already provided inside your Nexora account. If you are still deciding, the Book a Demo form on this page sends your request through the configured server-side demo integration, and the team can also walk you through plan details. Nexora has not published a support phone number or support email on this page.',
+      'Use the support channel already provided inside your Nexora account. If you are still deciding, the Request a Product Walkthrough form sends an enquiry through the configured server-side demo integration. Nexora has not published a support phone number or support email on this page.',
   },
 ];
 
@@ -515,17 +529,18 @@ export interface LandingTestimonial {
 export const NEXORA_LANDING_TESTIMONIALS: LandingTestimonial[] = [];
 
 export const NEXORA_LANDING_DISCLOSURES = [
-  'No independently verified revenue-uplift, ranking or customer-count claim is made on this page.',
-  'No refund guarantee, free-trial promise or money-back term is offered on this page.',
+  'No independently verified customer-count, revenue-uplift, ranking or review-rating claim is made on this page.',
+  'No free-trial, money-back or refund guarantee is offered on this page.',
   'Plan entitlements are shown only where they have been confirmed; everything else is marked as pending.',
-  'Displayed annual prices include GST. Monthly billing rates and subscription checkout are not configured yet.',
+  'Annual plan prices include GST and are billed once per year. Monthly figures are equivalents only; monthly billing and online subscription checkout are not available.',
+  'Selecting a plan does not charge or activate a subscription. Cancellation, renewal, expiry and refund terms for a paid subscription are not published here; obtain written terms before any separate payment.',
 ] as const;
 
 /** Route-owned public metadata. Shared by the client renderer and the prerenderer. */
 export const NEXORA_LANDING_SEO = {
-  title: 'NEXORA SALONOS | Salon Management Software for Salons, Spas & Beauty Businesses',
+  title: 'Salon Management Software & POS for Salons | NEXORA',
   description:
-    'Nexora SalonOS brings appointments, customers, staff, billing, marketing and business reports into one connected platform for salons, spas, nail studios and beauty businesses in India.',
+    'Manage salon appointments, customers, staff, POS billing, inventory and WhatsApp updates with NEXORA SalonOS, built for salons and spas in India.',
   canonicalPath: '/salon-os',
   ogImagePath: '/nexora-homepage-og.jpg',
   themeColor: '#FF2323',
@@ -553,32 +568,18 @@ export function nexoraSalonLandingSchema(
   const faqs = options?.faqs?.length ? options.faqs : NEXORA_LANDING_FAQS;
   const canonicalPath = options?.canonicalPath ?? NEXORA_LANDING_SEO.canonicalPath;
   const description = options?.description ?? NEXORA_LANDING_SEO.description;
+  const breadcrumbs = nexoraBreadcrumbsForPath(canonicalPath);
   return {
     '@context': 'https://schema.org',
     '@graph': [
-      {
-        '@type': 'SoftwareApplication',
-        name: 'NEXORA SALONOS',
-        applicationCategory: 'BusinessApplication',
-        operatingSystem: 'Web',
+      nexoraOrganizationSchema(origin),
+      nexoraSoftwareApplicationSchema(origin, {
         url: `${origin}${canonicalPath}`,
         description,
-        offers: {
-          '@type': 'AggregateOffer',
-          priceCurrency: 'INR',
-          lowPrice: String(Math.min(...totals)),
-          highPrice: String(Math.max(...totals)),
-          offerCount: totals.length,
-        },
-      },
-      {
-        '@type': 'FAQPage',
-        mainEntity: faqs.map((entry) => ({
-          '@type': 'Question',
-          name: entry.question,
-          acceptedAnswer: { '@type': 'Answer', text: entry.answer },
-        })),
-      },
+        plans: totals.map((annualTotal) => ({ annualTotal })),
+      }),
+      nexoraFaqPageSchema(origin, canonicalPath, faqs),
+      ...(breadcrumbs ? [nexoraBreadcrumbListSchema(origin, canonicalPath, breadcrumbs)] : []),
     ],
   };
 }

@@ -3,6 +3,8 @@ import { Eyebrow } from '../ui';
 import { useLandingModel } from '../LandingContentProvider';
 import { WorkspaceIllustration } from './WorkspaceIllustration';
 import { useDemoDialog } from '../../nexora-pricing/DemoProvider';
+import { NexoraBreadcrumbs } from './NexoraBreadcrumbs';
+import { trackNexoraFunnel } from '../../../lib/nexoraFunnelTracking';
 
 const HERO_POINTS = [
   'Appointments from your own salon website',
@@ -27,30 +29,45 @@ export function HeroSection({
 }) {
   const { copy, cta } = useLandingModel();
   const { openDemo } = useDemoDialog();
-  const heroPrimary = primaryLabel ?? copy.heroPrimary;
+  const heroPrimary = primaryLabel ?? 'Create My Salon Website';
   const heroSecondary = secondaryLabel ?? copy.heroSecondary;
 
   return (
     <section className="sl-hero" aria-labelledby="sl-hero-title">
       <div className="sl-container sl-hero__inner">
         <div className="sl-hero__copy">
+          <NexoraBreadcrumbs path="/salon-os" />
           <Eyebrow>{copy.heroEyebrow}</Eyebrow>
           <h1 id="sl-hero-title">{copy.heroTitle}</h1>
           <p className="sl-hero__lead">{copy.heroDescription}</p>
           <div className="sl-hero__actions">
-            <a className="sl-btn sl-btn--primary" href={primaryHref ?? cta.signup}>
+            <a className="sl-btn sl-btn--primary" href={primaryHref ?? cta.signup}
+              onClick={() => trackNexoraFunnel('cta_click', {
+                cta_id: 'create_salon_website',
+                placement: 'salonos_hero',
+                destination: primaryHref ?? cta.signup,
+              })}>
               {heroPrimary} <ArrowRight size={16} aria-hidden="true" />
             </a>
             {secondaryAction === 'demo' ? (
-              <button type="button" className="sl-btn sl-btn--secondary" onClick={() => openDemo()}>
+              <button type="button" className="sl-btn sl-btn--secondary" onClick={() => {
+                trackNexoraFunnel('cta_click', { cta_id: 'request_product_walkthrough', placement: 'salonos_hero', destination: 'walkthrough_enquiry' });
+                openDemo();
+              }}>
                 {heroSecondary} <ArrowRight size={16} aria-hidden="true" />
               </button>
             ) : (
-              <a className="sl-btn sl-btn--secondary" href={secondaryHref ?? '#features'}>
+              <a className="sl-btn sl-btn--secondary" href={secondaryHref ?? '#features'}
+                onClick={() => trackNexoraFunnel('cta_click', {
+                  cta_id: 'explore_features',
+                  placement: 'salonos_hero',
+                  destination: secondaryHref ?? '#features',
+                })}>
                 {heroSecondary} <ArrowRight size={16} aria-hidden="true" />
               </a>
             )}
           </div>
+          <p className="sl-hero__cta-note">Preview the product first. Creating an account does not charge a NEXORA subscription.</p>
           <ul className="sl-hero__points">
             {HERO_POINTS.map((point) => (
               <li key={point}>

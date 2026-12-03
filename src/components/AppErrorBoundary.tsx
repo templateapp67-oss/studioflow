@@ -1,5 +1,6 @@
 import React from 'react';
 import { isChunkLoadError, recoverScreen } from '../lib/loadScreen';
+import { reportError } from '../lib/reportError';
 
 type Props = { children: React.ReactNode; resetKey?: string; onRecover?: () => void };
 
@@ -7,17 +8,21 @@ export class AppErrorBoundary extends React.Component<Props, { error: Error | nu
   state: { error: Error | null } = { error: null };
 
   static getDerivedStateFromError(error: Error) {
-    console.error('[AppErrorBoundary] getDerivedStateFromError triggered:', error);
     return { error };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error('[AppErrorBoundary] Detailed rendering failure caught:', {
-      message: error.message,
-      name: error.name,
-      stack: error.stack,
-      componentStack: info.componentStack
-    });
+    if (import.meta.env?.DEV) {
+      console.error('[AppErrorBoundary] Detailed rendering failure caught:', {
+        message: error.message,
+        name: error.name,
+        stack: error.stack,
+        componentStack: info.componentStack
+      });
+    } else {
+      console.error('[AppErrorBoundary] Production render failure.');
+      reportError('app_render');
+    }
     if (isChunkLoadError(error)) {
       recoverScreen();
     }
@@ -54,14 +59,16 @@ export class AppErrorBoundary extends React.Component<Props, { error: Error | nu
             >
               Reload Latest Version
             </button>
-            <details className="mt-4 text-xs bg-slate-100 p-3 rounded-lg overflow-hidden">
-              <summary className="font-bold text-slate-700 cursor-pointer">Technical Error Details</summary>
-              <pre className="mt-2 whitespace-pre-wrap break-words text-rose-600 font-mono text-[11px]">
-                {this.state.error.message}
-                {'\n'}
-                {this.state.error.stack}
-              </pre>
-            </details>
+            {import.meta.env?.DEV && (
+              <details className="mt-4 text-xs bg-slate-100 p-3 rounded-lg overflow-hidden">
+                <summary className="font-bold text-slate-700 cursor-pointer">Technical Error Details</summary>
+                <pre className="mt-2 whitespace-pre-wrap break-words text-rose-600 font-mono text-[11px]">
+                  {this.state.error.message}
+                  {'\n'}
+                  {this.state.error.stack}
+                </pre>
+              </details>
+            )}
           </section>
         </main>
       );

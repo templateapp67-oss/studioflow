@@ -11,6 +11,9 @@ export default defineConfig({
   server: { host: '0.0.0.0', allowedHosts: ['.e2b.app', 'localhost', '127.0.0.1'] },
   preview: { host: '0.0.0.0', allowedHosts: ['.e2b.app', 'localhost', '127.0.0.1'] },
   build: {
+    // The prerenderer reads this manifest to link each marketing route's own CSS
+    // chunk, so a code-split document still paints styled before hydration.
+    manifest: true,
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),

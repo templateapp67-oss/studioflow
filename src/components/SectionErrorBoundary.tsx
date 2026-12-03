@@ -1,4 +1,5 @@
 import React from 'react';
+import { reportError } from '../lib/reportError';
 
 type Props = {
   /** Human-readable section name, used for logs and the fallback text. */
@@ -23,7 +24,15 @@ export class SectionErrorBoundary extends React.Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error(`[SectionErrorBoundary] "${this.props.name}" failed to render:`, error, info.componentStack);
+    // Detailed stacks stay in development only (mirrors AppErrorBoundary);
+    // production logs must not carry component stacks into browser consoles
+    // that error-reporting extensions/users can copy out.
+    if (import.meta.env?.DEV) {
+      console.error(`[SectionErrorBoundary] "${this.props.name}" failed to render:`, error, info.componentStack);
+    } else {
+      console.error(`[SectionErrorBoundary] "${this.props.name}" failed to render.`);
+      reportError('section_render');
+    }
   }
 
   render() {

@@ -13,13 +13,14 @@ import { FAQ } from './nexora-pricing/sections/FAQ';
 import { FinalCTA } from './nexora-pricing/sections/FinalCTA';
 import { PricingFooter } from './nexora-pricing/sections/PricingFooter';
 import { SelectionDialog } from './nexora-pricing/sections/SelectionDialog';
-import { clearPendingPricingSelection, PRICING_FAQS, PRICING_PLANS, pricingAuthPath, readPendingPricingSelection, savePendingPricingSelection, isBillingInterval, isPricingPlanId, type BillingInterval, type PricingPlan } from '../lib/nexoraPricing';
+import { clearPendingPricingSelection, PRICING_FAQS, PRICING_PLANS, pricingAuthPath, readPendingPricingSelection, savePendingPricingSelection, isPricingPlanId, type BillingInterval, type PricingPlan } from '../lib/nexoraPricing';
 import { NEXORA_PUBLIC_ORIGIN } from '../lib/publicSeo';
+import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 import './pricingPage.css';
 
 
 export function PricingPage() {
-  const [interval,setInterval]=useState<BillingInterval>('annual');
+  const [interval,setBillingInterval]=useState<BillingInterval>('annual');
   const [selected,setSelected]=useState<PricingPlan|null>(null);
   const [isSelecting,setIsSelecting]=useState(false);
   const [selectionMessage,setSelectionMessage]=useState('');
@@ -30,9 +31,8 @@ export function PricingPage() {
     const planId=params.get('resume_plan');
     const resolvedPlanId=isPricingPlanId(planId)?planId:stored?.planId;
     if(!resolvedPlanId)return;
-    const requestedInterval=params.get('billing_interval')||stored?.billingInterval;
-    const resolvedInterval=isBillingInterval(requestedInterval)?requestedInterval:'annual';
-    setInterval(resolvedInterval);
+    const requestedInterval=params.get('billing_interval') ?? stored?.billingInterval;
+    setBillingInterval(requestedInterval==='monthly'?'monthly':'annual');
     setSelected(PRICING_PLANS.find(plan=>plan.id===resolvedPlanId)||null);
     clearPendingPricingSelection();
     if(params.has('resume_plan')){
@@ -57,6 +57,12 @@ export function PricingPage() {
   const selectPlan=async(plan:PricingPlan)=>{
     setSelectionMessage('');setIsSelecting(true);
     const selection={planId:plan.id,billingInterval:interval,savedAt:Date.now()};
+    trackNexoraFunnel('plan_selection', {
+      plan_id: plan.id,
+      plan_name: plan.name,
+      billing_period: interval,
+      next_step: 'account_setup_or_plan_summary',
+    });
     try{
       const {data,error}=await supabase.auth.getSession();
       if(error)throw error;
@@ -69,5 +75,5 @@ export function PricingPage() {
     }catch(error){setSelectionMessage(error instanceof Error?error.message:'Could not check your sign-in status. Retry before continuing.');}
     finally{setIsSelecting(false);}
   };
-  return <DemoProvider><main className={`nexora-pricing ${shouldReduceMotion?'reduce-motion':''}`}><a className="np-skip" href="#plans">Skip to pricing plans</a><PriceHeader/><Hero onExplore={()=>document.getElementById('plans')?.scrollIntoView({behavior:shouldReduceMotion?'auto':'smooth'})}/><PricingGrid interval={interval} setInterval={setInterval} onSelect={selectPlan} isSelecting={isSelecting} selectionMessage={selectionMessage}/><FeatureMatrix/><AddOns/><Benefits/><DemoSection/><FAQ/><FinalCTA onSelect={()=>void selectPlan(PRICING_PLANS[1])}/><PricingFooter/><SelectionDialog plan={selected} interval={interval} onClose={()=>setSelected(null)}/></main></DemoProvider>;
+  return <DemoProvider><main className={`nexora-pricing ${shouldReduceMotion?'reduce-motion':''}`}><a className="np-skip" href="#plans">Skip to pricing plans</a><PriceHeader/><Hero onExplore={()=>document.getElementById('plans')?.scrollIntoView({behavior:shouldReduceMotion?'auto':'smooth'})}/><PricingGrid interval={interval} onIntervalChange={setBillingInterval} onSelect={selectPlan} isSelecting={isSelecting} selectionMessage={selectionMessage}/><FeatureMatrix/><AddOns/><Benefits/><DemoSection/><FAQ/><FinalCTA onSelect={()=>document.getElementById('plans')?.scrollIntoView({behavior:shouldReduceMotion?'auto':'smooth'})}/><PricingFooter/><SelectionDialog interval={interval} plan={selected} onClose={()=>setSelected(null)}/></main></DemoProvider>;
 }

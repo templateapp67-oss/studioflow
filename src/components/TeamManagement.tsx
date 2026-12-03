@@ -2,6 +2,7 @@ import {MENS_STAFF} from '../lib/keshkraft';
 import {STAFF_SKILLS,categorySkills} from '../lib/staffSkills';
 import {STAFF_TITLES} from '../lib/staffProfile';
 import {staffBookingServices,templateStaffAssignments,addStaffCategoryMenu} from '../lib/staffBookingServices';
+import {isBookingServiceActive} from '../lib/bookingSelection';
 import {CATEGORY_TEMPLATES} from '../categoryTemplates';
 import {StaffPortfolioEditor} from './StaffPortfolioEditor';
 import type {StaffWorkPhoto} from '../types';
@@ -10,7 +11,8 @@ import {validStaffUrl} from '../lib/staffProfile';
 import {uploadSalonImage} from '../lib/supabase';
 import type {BusinessTypeId} from '../types';
 import React, { useState, useRef } from 'react';
-import { Stylist, SalonService } from '../types';
+import { Stylist, SalonService, StaffAccessRole } from '../types';
+import { STAFF_ACCESS_ROLES, ROLE_SHORT_LABELS, ROLE_DESCRIPTIONS, ROLE_PERMISSIONS, PERMISSION_LABELS, normalizeAccessRole, DEFAULT_ACCESS_ROLE } from '../lib/staffPermissions';
 import { 
   UserPlus, 
   Trash2, 
@@ -110,6 +112,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
   const [photoBusy,setPhotoBusy]=useState(false);
   const [saving,setSaving]=useState(false);
   const [editError,setEditError]=useState('');
+  const [confirmAllServices,setConfirmAllServices]=useState(false);
   const saveLock=useRef(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSpecialtyFilter, setSelectedSpecialtyFilter] = useState<string>('all');
@@ -125,6 +128,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
     workGallery:StaffWorkPhoto[];
     name: string;
     role: string;
+    accessRole: StaffAccessRole;
     experienceYears:string;
     avatarUrl: string;
     rating: number;
@@ -140,6 +144,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
     workGallery:[],
     name: '',
     role: '',
+    accessRole: DEFAULT_ACCESS_ROLE,
     experienceYears:'',
     avatarUrl: avatarPresets[0].url,
     rating: 4.9,
@@ -167,6 +172,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
       workGallery:[],
       name: '',
       role: 'Senior Hair Stylist',
+      accessRole: DEFAULT_ACCESS_ROLE,
       experienceYears:'',
       avatarUrl: avatarPresets[Math.floor(Math.random() * avatarPresets.length)].url,
       rating: 4.9,
@@ -182,18 +188,21 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
   };
 
   const handleOpenEditModal = (st: Stylist) => {
-    setPhotoFile(null);setPhotoBusy(false);setEditError('');
+    setPhotoFile(null);setPhotoBusy(false);setEditError('');setConfirmAllServices(false);
     setEditingStylist(st);setMaleConfirmed(st.mensMaleOnly===true);
     setFormData({
       businessType:st.businessType||businessType,
       workGallery:(st.workGallery||[]).map(p=>({...p})),
       name: st.name,
       role: st.role,
+      accessRole: normalizeAccessRole(st.accessRole),
       experienceYears:st.experienceYears===undefined?'':String(st.experienceYears),
       avatarUrl: st.avatarUrl,
       rating: st.rating,
       specialties: categorySkills(st.specialties||[],st.businessType||businessType),
-      assignedServices: staffBookingServices(services,st.businessType||businessType).filter(s => (st.assignedServices || []).includes(s.id) || (st.assignedServices || []).includes(s.name)).map(s => s.id),
+      // Only exact catalogue IDs are authoritative. A name match can refer to
+      // more than one service and must not silently assign a new ID.
+      assignedServices: staffBookingServices(services,st.businessType||businessType).filter(s => (st.assignedServices || []).includes(s.id)).map(s => s.id),
       customSpecialtyInput: '',
       bio: st.bio || '',
       registrationNumber: st.registrationNumber || '',
@@ -247,6 +256,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
 
     if(saveLock.current||photoBusy)return;
     if(!bookingServices.length){setEditError('Add a service for this template in Step 5 before saving booking assignments.');return;}
+    if((editingStylist.assignedServices || []).length && !formData.assignedServices.length && !confirmAllServices){setEditError('Select current services or explicitly confirm this specialist can perform all services shown.');return;}
     if(!formData.role.trim()){setEditError('Designation is required.');return}
     if(!photoFile&&formData.avatarUrl!==editingStylist.avatarUrl&&!(businessType==='skincare_clinic'&&!formData.avatarUrl)&&!validStaffUrl(formData.avatarUrl)){setEditError('Enter a valid image URL or select a photo.');return}
     if(formData.experienceYears!==''&&(!Number.isFinite(Number(formData.experienceYears))||Number(formData.experienceYears)<0||Number(formData.experienceYears)>80)){setEditError('Experience must be between 0 and 80 years.');return}
@@ -258,12 +268,14 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
 
     const updated: Stylist = {
       ...editingStylist,
+      isTemplateSeed:false,
       businessType:formData.businessType,
       ...(formData.businessType==='mens_hair_studio'?{mensMaleOnly:maleConfirmed}:{}),
       workGallery:formData.workGallery.filter(p=>p.imageUrl),
       name: formData.name.trim(),
       experienceYears:formData.experienceYears===''?undefined:Number(formData.experienceYears),
       role: formData.role.trim() || 'Stylist Specialist',
+      accessRole: normalizeAccessRole(formData.accessRole),
       avatarUrl: photoUrl,
       rating: Number.isFinite(Number(formData.rating))?Math.max(0,Math.min(5,Number(formData.rating))):0,
       assignedServices: templateStaffAssignments(formData.assignedServices,bookingServices),
@@ -326,6 +338,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
       </AnimatePresence>
 
       {businessType==='skincare_clinic' && stylists.some(s=>['sk-st-1','sk-st-2','sk-st-3'].includes(s.id)) && <p className="text-sm text-amber-800">Template 07 sample team profiles are drafts and are not published. Remove them and add the clinic’s real team members as new profiles, with their correct details.</p>}
+      {stylists.some(st=>(st.assignedServices||[]).some(id=>!services.some(service=>service.id===id&&isBookingServiceActive(service))))&&<p role="status" className="text-sm text-amber-800">Some specialists have assignments to removed or archived services. When none of their assigned services remains active, they can be offered for all active services. Existing active assignments still restrict eligibility. Review their qualifications and update their profiles if needed.</p>}
       {/* Header section */}
       <div className="sf-team-heading flex flex-col sm:items-start justify-between gap-4 border-b border-gray-100 pb-5">
         <div>
@@ -366,13 +379,45 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
           <button
             onClick={handleOpenAddModal}
             className="sf-staff-save-button text-xs font-bold px-4 py-2.5 rounded-xl text-white flex items-center gap-2 shadow-sm cursor-pointer"
-            type="button" aria-label="Add new staff profile" id="add-new-stylist-btn"
+            type="button" aria-label="Add new staff profile" id="add-new-stylist-btn" data-testid="team-add-staff-btn"
           >
             <UserPlus className="w-4 h-4" />
             <span>Add new staff profile</span>
           </button>
         </div>
       </div>
+
+      {/* Role-level permissions matrix */}
+      <section aria-label="Role-level permissions" className="rounded-2xl border border-gray-200 bg-gray-50/60 p-4">
+        <div className="flex items-center gap-2 mb-3">
+          <Shield className="w-4 h-4 text-[#900C3F]" />
+          <h3 className="font-bold text-sm text-gray-900">Role-level permissions</h3>
+          <span className="text-[11px] text-gray-500">App Access Role controls what each team member can do in the portal. The owner account always has full access.</span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {STAFF_ACCESS_ROLES.map((role, index) => {
+            const count = stylists.filter((st) => normalizeAccessRole(st.accessRole) === role).length;
+            return (
+              <div key={role} className="rounded-xl border border-gray-200 bg-white p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-xs text-gray-900">{index + 1}. {ROLE_SHORT_LABELS[role]}</span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-100">{count} {count === 1 ? 'member' : 'members'}</span>
+                </div>
+                <p className="text-[11px] text-gray-500 mt-1">{ROLE_DESCRIPTIONS[role]}</p>
+                <ul className="mt-2 space-y-0.5">
+                  {ROLE_PERMISSIONS[role].map((permission) => (
+                    <li key={permission} className="flex items-center gap-1.5 text-[11px] text-gray-600">
+                      <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                      <span>{PERMISSION_LABELS[permission]}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-gray-500 mt-3">Change a member's role from their Edit profile. Staff without a saved role default to Service Provider (least privilege).</p>
+      </section>
 
       {/* Search & Filter Controls */}
       <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
@@ -501,8 +546,8 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
 
                   {/* Metadata Row: Access Role, Status, Commission */}
                   <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-100">
-                      {st.accessRole || 'Service Provider'}
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-100" title={normalizeAccessRole(st.accessRole)}>
+                      {ROLE_SHORT_LABELS[normalizeAccessRole(st.accessRole)]}
                     </span>
 
                     {st.commissionRate !== undefined && (
@@ -547,6 +592,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
                     <span>{st.assignedServices.length} Assigned Services</span>
                   </div>
                 )}
+                {(st.assignedServices||[]).some(id=>!services.some(service=>service.id===id&&isBookingServiceActive(service)))&&<p className="mt-1 text-xs text-amber-800">Service assignments need review</p>}
               </div>
 
               {/* Card Actions */}
@@ -719,9 +765,35 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
                   className="w-full px-3 py-2 text-xs rounded-xl border border-gray-300 focus:border-gray-500 outline-none"
                 />
               </div>
+              {/* App Access Role (software permissions) */}
+              <div className="p-3 rounded-xl border border-gray-200 bg-gray-50/60">
+                <label className="block text-xs font-bold text-gray-700 mb-1" htmlFor="edit-access-role">
+                  App Access Role <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  id="edit-access-role"
+                  value={formData.accessRole}
+                  onChange={(e) => setFormData(prev => ({ ...prev, accessRole: normalizeAccessRole(e.target.value) }))}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-gray-300 bg-white focus:border-gray-500 focus:ring-2 focus:ring-gray-200 outline-none"
+                >
+                  {STAFF_ACCESS_ROLES.map((role) => (
+                    <option key={role} value={role}>{role}</option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-gray-500 mt-1.5">{ROLE_DESCRIPTIONS[formData.accessRole]}</p>
+                <ul className="mt-1.5 space-y-0.5" aria-label={`Permissions for ${formData.accessRole}`}>
+                  {ROLE_PERMISSIONS[formData.accessRole].map((permission) => (
+                    <li key={permission} className="flex items-center gap-1.5 text-[11px] text-gray-600">
+                      <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                      <span>{PERMISSION_LABELS[permission]}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
               {/* Role / Designation & Rating */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <StaffTitleField businessType={formData.businessType} onCategoryChange={category=>{setEditError('');setFormData(prev=>({...prev,businessType:category,role:['Salon Manager','Receptionist',...STAFF_TITLES[category]].includes(prev.role)?prev.role:STAFF_TITLES[category][0],assignedServices:[],specialties:categorySkills(prev.specialties,category),customSpecialtyInput:'',workGallery:prev.workGallery.map(photo=>({...photo,serviceId:staffBookingServices(services,category).some(s=>s.id===photo.serviceId)?photo.serviceId:''}))}))}} value={formData.role} onChange={role=>setFormData(prev=>({...prev,role}))}/>
+                <StaffTitleField businessType={formData.businessType} onCategoryChange={category=>{setEditError('');setConfirmAllServices(false);setFormData(prev=>({...prev,businessType:category,role:['Salon Manager','Receptionist',...STAFF_TITLES[category]].includes(prev.role)?prev.role:STAFF_TITLES[category][0],assignedServices:[],specialties:categorySkills(prev.specialties,category),customSpecialtyInput:'',workGallery:prev.workGallery.map(photo=>({...photo,serviceId:staffBookingServices(services,category).some(s=>s.id===photo.serviceId)?photo.serviceId:''}))}))}} value={formData.role} onChange={role=>setFormData(prev=>({...prev,role}))}/>
 
 
                 <div>
@@ -746,10 +818,12 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
               <fieldset className="border border-gray-200 rounded-xl p-3">
                 <legend className="text-xs font-bold">Assigned booking services</legend>
                 <p className="text-xs text-gray-500 mb-2">Only {templateName} services are listed. No selection assigns all services shown below. Saving removes assignments from other templates.</p>
+                {(editingStylist.assignedServices||[]).some(id=>!bookingServices.some(service=>service.id===id))&&<p role="status" className="text-xs text-amber-800 mb-2">This profile has old or unrecognized service IDs. Select the current services this specialist is qualified to perform; the old IDs will be removed on save.</p>}
                 {!bookingServices.length&&<p className="text-xs text-amber-800">No services for this category in your menu. Add them below, then review prices and duration in Step 5.</p>}{!bookingServices.length&&setServices&&<button type="button" className="secondary-action my-2" onClick={()=>setServices(old=>addStaffCategoryMenu(old,formData.businessType))}>Add {templateName} services to menu</button>}{bookingServices.map(service => <label key={service.id} className="flex items-center gap-2 text-xs py-1.5">
-                  <input type="checkbox" checked={formData.assignedServices.includes(service.id)} onChange={e => setFormData({...formData, assignedServices: e.target.checked ? [...formData.assignedServices, service.id] : formData.assignedServices.filter(id => id !== service.id)})}/>
-                  {service.name}
+                  <input type="checkbox" checked={formData.assignedServices.includes(service.id)} onChange={e => {setConfirmAllServices(false);setFormData({...formData, assignedServices: e.target.checked ? [...formData.assignedServices, service.id] : formData.assignedServices.filter(id => id !== service.id)});}}/>
+                  {service.name} · ₹{service.price} · {service.durationMinutes} min{bookingServices.filter(other=>other.name===service.name).length>1?` · ID ${service.id}`:''}
                 </label>)}
+                {!!editingStylist.assignedServices?.length&&!formData.assignedServices.length&&<label className="mt-2 flex items-start gap-2 text-xs text-amber-900"><input type="checkbox" checked={confirmAllServices} onChange={event=>setConfirmAllServices(event.target.checked)}/>I confirm this specialist can perform every service listed above.</label>}
               </fieldset>
 
               {formData.businessType==='mens_hair_studio'&&<label className="text-sm"><input type="checkbox" checked={maleConfirmed} onChange={e=>setMaleConfirmed(e.target.checked)}/> Confirm male barber / men's hair expert. New photos need review in Customize before public display.</label>}<StaffPhotoField value={formData.avatarUrl} file={photoFile} onBusy={setPhotoBusy} onChange={(avatarUrl,file)=>{setFormData(prev=>({...prev,avatarUrl}));setPhotoFile(file)}}/>

@@ -155,8 +155,8 @@ const auth = await loadModule('server/supabaseAuth.ts');
     const res = {
       locals: state.locals,
       status(code) { state.status = code; return this; },
-      json(payload) { state.body = payload; return this; },
-      setHeader(name, value) { state.headers[name.toLowerCase()] = value; },
+      json(payload) { assert.equal(state.body, null, 'response sent only once'); state.body = payload; return this; },
+      setHeader(name, value) { assert.equal(state.body, null, 'headers set before response'); state.headers[name.toLowerCase()] = value; },
     };
     await middleware(req, res, () => { state.next = true; });
     return state;
@@ -178,7 +178,9 @@ const auth = await loadModule('server/supabaseAuth.ts');
     auth.requireVerifiedUser({ config, fetchImpl: async () => { throw new Error('offline'); } }),
     { headers: { authorization: 'Bearer token' } },
   );
-  assert.equal(authOutage.next, true, 'an unreachable Auth server does not deny a signed-in caller');
+  assert.equal(authOutage.next, false, 'protected routes fail closed during an Auth outage');
+  assert.equal(authOutage.status, 503);
+  assert.equal(authOutage.body.code, 'auth_unavailable');
   assert.equal(authOutage.headers['x-ai-auth'], 'unverified');
 
   const accepted = await run(
@@ -191,11 +193,21 @@ const auth = await loadModule('server/supabaseAuth.ts');
   assert.equal(accepted.next, true, 'a valid session reaches the handler');
   assert.equal(accepted.locals.authUser.id, 'user-9', 'the verified user is attached for per-user budgets');
 
+  const verifiedMfaUser = async () => ({
+    status: 200, ok: true, json: async () => ({ id: 'user-mfa', factors: [{ status: 'verified' }] }),
+  });
+  const mfaGuard = auth.requireVerifiedUser({ config, fetchImpl: verifiedMfaUser });
+  const mfaSession = aal => `header.${Buffer.from(JSON.stringify({ aal })).toString('base64url')}.signature`;
+  assert.equal((await run(mfaGuard, { headers: { authorization: `Bearer ${mfaSession('aal1')}` } })).status, 403);
+  assert.equal((await run(mfaGuard, { headers: { authorization: `Bearer ${mfaSession('aal2')}` } })).next, true);
+
   const unconfigured = await run(
     auth.requireVerifiedUser({ config: { url: '', publishableKey: '', configured: false } }),
     { headers: {} },
   );
-  assert.equal(unconfigured.next, true, 'a configuration gap degrades to the strict anonymous budget');
+  assert.equal(unconfigured.next, false, 'protected routes require Auth configuration');
+  assert.equal(unconfigured.status, 503);
+  assert.equal(unconfigured.body.code, 'auth_unavailable');
   assert.equal(unconfigured.headers['x-ai-auth'], 'unconfigured');
 
   const optional = await run(auth.optionalVerifiedUser({ config }), { headers: {} });
@@ -212,7 +224,7 @@ const auth = await loadModule('server/supabaseAuth.ts');
 }
 
 /* --------------------------------------------------- end-to-end: P0 + P1 */
-const port = await new Promise((resolve, reject) => {
+const reservePort = () => new Promise((resolve, reject) => {
   const probe = createServer();
   probe.once('error', reject);
   probe.listen(0, '127.0.0.1', () => {
@@ -220,35 +232,54 @@ const port = await new Promise((resolve, reject) => {
     probe.close(() => resolve(free));
   });
 });
+let port = await reservePort();
 
-async function startServer(extraEnv = {}) {
-  const child = spawn(process.execPath, ['dist/server.cjs', '--port', String(port)], {
-    env: { ...process.env, NODE_ENV: 'production', GEMINI_API_KEY: '', ...extraEnv },
-    stdio: ['ignore', 'pipe', 'pipe'],
-    detached: true,
-  });
-  let output = '';
-  child.stdout.on('data', (chunk) => { output += chunk; });
-  child.stderr.on('data', (chunk) => { output += chunk; });
-  const ready = new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error(`Server did not start: ${output}`)), 15_000);
-    const check = () => {
-      if (output.includes('StudioFlow Salon OS running')) {
-        clearTimeout(timeout);
-        resolve();
-      }
-    };
-    child.stdout.on('data', check);
-    child.once('exit', (code) => {
-      clearTimeout(timeout);
-      reject(new Error(`Server exited ${code}: ${output}`));
+async function startServer(extraEnv = {}, mockAuth = false) {
+  const mockModule = `const realFetch = globalThis.fetch;
+    globalThis.fetch = (input, init) => String(input).endsWith('/auth/v1/user')
+      ? Promise.resolve(Response.json({ id: 'example-owner', role: 'authenticated' }))
+      : realFetch(input, init);`;
+  const runtimeArgs = mockAuth ? ['--import', `data:text/javascript,${encodeURIComponent(mockModule)}`] : [];
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const child = spawn(process.execPath, [...runtimeArgs, 'dist/server.cjs', '--port', String(port)], {
+      env: { ...process.env, NODE_ENV: 'production', GEMINI_API_KEY: '', STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT: '1', ...extraEnv },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true,
     });
-  });
-  return { child, ready, log: () => output };
+    let output = '';
+    child.stdout.on('data', (chunk) => { output += chunk; });
+    child.stderr.on('data', (chunk) => { output += chunk; });
+    const ready = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error(`Server did not start: ${output}`)), 15_000);
+      const check = () => {
+        if (output.includes('StudioFlow Salon OS running')) {
+          clearTimeout(timeout);
+          resolve();
+        }
+      };
+      child.stdout.on('data', check);
+      child.once('exit', (code) => {
+        clearTimeout(timeout);
+        reject(new Error(`Server exited ${code}: ${output}`));
+      });
+    });
+    try {
+      await ready;
+      return { child, ready: Promise.resolve(), log: () => output };
+    } catch (error) {
+      stop(child);
+      if (attempt === 3 || !String(error).includes('EADDRINUSE')) throw error;
+      port = await reservePort();
+    }
+  }
+  throw new Error('Could not start the test server after reserving fresh local ports.');
 }
 
 const stop = (child) => {
-  try { process.kill(-child.pid, 'SIGTERM'); } catch { /* already exited */ }
+  try {
+    if (process.platform === 'win32') child.kill('SIGTERM');
+    else process.kill(-child.pid, 'SIGTERM');
+  } catch { /* already exited */ }
 };
 
 const post = (path, body, headers = {}) =>
@@ -266,17 +297,27 @@ const alive = async () => (await fetch(`http://127.0.0.1:${port}/api/health`)).o
   try {
     await server.ready;
 
-    // P0: the exact body that used to kill the process. Anonymous route, so the
-    // request reaches the handler.
+    // P0: the exact body that used to kill the process. The strict request
+    // validator now rejects malformed shapes with a JSON 400 before the
+    // handler ever sees them — the server stays up either way.
     for (const hostile of [
       { availableServices: 'x' },
       { availableServices: { length: 1 }, bookingHistory: 'nope', favorites: 42 },
       { availableServices: [null, 7, 'x', { serviceName: { nested: true } }] },
+    ]) {
+      const response = await post('/api/ai-recommendations', hostile);
+      assert.equal(response.status, 400, `hostile body ${JSON.stringify(hostile)} is rejected by the strict validator`);
+      assert.equal((await response.json()).code, 'invalid_request');
+      assert.ok(await alive(), 'the server survived a body that previously crashed it');
+    }
+    // Empty-but-valid shapes carry no required fields, so they still reach the
+    // handler's resilient fallback and get a JSON 200.
+    for (const benign of [
       { availableServices: [] },
       { availableServices: null, favorites: null, bookingHistory: null },
     ]) {
-      const response = await post('/api/ai-recommendations', hostile);
-      assert.equal(response.status, 200, `hostile body ${JSON.stringify(hostile)} gets a JSON answer`);
+      const response = await post('/api/ai-recommendations', benign);
+      assert.equal(response.status, 200, `valid body ${JSON.stringify(benign)} reaches the handler`);
       const payload = await response.json();
       assert.ok(Array.isArray(payload.recommendations), 'the response always carries a recommendations array');
       assert.ok(await alive(), 'the server survived a body that previously crashed it');
@@ -293,15 +334,13 @@ const alive = async () => (await fetch(`http://127.0.0.1:${port}/api/health`)).o
       assert.equal(anonymous.status, 401, `${route} requires a session`);
       assert.equal((await anonymous.json()).code, 'auth_required', `${route} reports auth_required`);
     }
-    // A token is verified against Supabase Auth. When this environment cannot
-    // reach Auth, the documented policy applies: the request proceeds as
-    // unverified rather than denying a signed-in owner during an outage.
+    // Invalid sessions fail closed, including when Auth is unavailable.
     const withToken = await post('/api/generate-bio', { businessName: 'Test' }, { authorization: 'Bearer expired.token.here' });
     if (withToken.status === 401) {
       assert.equal((await withToken.json()).code, 'invalid_session', 'an unusable token reports invalid_session');
     } else {
-      assert.equal(withToken.status, 200, 'an unverifiable token falls back to the template draft');
-      assert.equal(withToken.headers.get('x-ai-auth'), 'unverified', 'the unverified state is reported');
+      assert.equal(withToken.status, 503, 'unverified sessions never reach the provider or fallback handler');
+      assert.equal((await withToken.json()).code, 'auth_unavailable');
     }
 
     // P1: the anonymous recommendation budget is a real ceiling.
@@ -319,36 +358,42 @@ const alive = async () => (await fetch(`http://127.0.0.1:${port}/api/health`)).o
   }
 }
 
-/* Instance B: Auth unreachable — the documented "cannot check" policy. */
+/* Instance B: a verified session still gets safe generated fallback content. */
 {
-  const server = await startServer({ SUPABASE_URL: 'https://127.0.0.1:9' });
+  const server = await startServer({}, true);
   try {
     await server.ready;
     const headers = { authorization: 'Bearer any.signed.token' };
 
     // The crash path in the copy fallback: `offer` was a truthy non-string and
-    // `.toUpperCase()` threw inside `catch`.
+    // `.toUpperCase()` threw inside `catch`. The strict validator now rejects
+    // these shapes with a JSON 400 before the fallback can crash; the handler's
+    // own type-tolerant fallback remains as defence in depth.
     for (const hostile of [
       { offer: { a: 1 }, serviceName: 'Facial', price: { x: 1 } },
       { offer: ['a'], businessName: null, discountPercent: 'abc' },
       { offer: 12, serviceName: {}, city: [] },
     ]) {
       const response = await post('/api/generate-promo-copy', hostile, headers);
-      assert.equal(response.status, 200, 'the copy route answers instead of crashing');
-      const payload = await response.json();
-      assert.equal(typeof payload.whatsapp, 'string', 'the fallback copy is still produced');
+      assert.equal(response.status, 400, 'the strict validator answers instead of crashing');
+      assert.equal((await response.json()).code, 'invalid_request');
       assert.ok(await alive(), 'the server survived a hostile offer value');
     }
+    // A valid offer still reaches the fallback and answers 200.
+    const sane = await post('/api/generate-promo-copy', { offer: 'Diwali special', serviceName: 'Facial', price: 1500 }, headers);
+    assert.equal(sane.status, 200, 'a valid copy request still answers');
+    assert.equal(typeof (await sane.json()).whatsapp, 'string');
 
     for (const hostile of [{ businessName: {}, ownerName: [], specialties: 7 }, { vibe: { a: 1 } }]) {
       const response = await post('/api/generate-bio', hostile, headers);
-      assert.equal(response.status, 200, 'the bio route answers instead of crashing');
-      assert.equal((await response.json()).source, 'template', 'the bio fallback is labelled honestly');
+      assert.equal(response.status, 400, 'the strict validator answers instead of crashing');
+      assert.equal((await response.json()).code, 'invalid_request');
       assert.ok(await alive(), 'the server survived a hostile bio body');
     }
+    const saneBio = await post('/api/generate-bio', { businessName: 'Studio', ownerName: 'Asha' }, headers);
+    assert.equal(saneBio.status, 200, 'a valid bio request still answers');
+    assert.equal((await saneBio.json()).source, 'template', 'the bio fallback is labelled honestly');
 
-    const unverified = await post('/api/generate-bio', { businessName: 'Test' }, headers);
-    assert.equal(unverified.headers.get('x-ai-auth'), 'unverified', 'an unverifiable token is reported in the header');
   } finally {
     stop(server.child);
   }
@@ -369,11 +414,11 @@ assert.ok(serverSource.includes('app.use(apiErrorHandler())'), 'a terminal error
 for (const route of ['/api/generate-bio', '/api/generate-promo-copy', '/api/generate-promo-image', '/api/veda-website-content']) {
   assert.match(
     serverSource,
-    new RegExp(`app\\.post\\("${route}", requireSignedIn, aiLimiters\\.`),
+    new RegExp(`app\\.post\\("${route}", strictBody\\([^)]+\\), requireSignedIn, aiLimiters\\.`),
     `${route} must be behind sign-in and its own budget`,
   );
 }
-assert.match(serverSource, /app\.post\("\/api\/ai-recommendations", identifyCustomer, aiLimiters\.recommendations/, 'the customer route verifies a session when present and stays anonymous-friendly');
+assert.match(serverSource, /app\.post\("\/api\/ai-recommendations", strictBody\([^)]+\), identifyCustomer, aiLimiters\.recommendations/, 'the customer route verifies a session when present and stays anonymous-friendly (behind strictBody)');
 
 // Every browser caller must send the session token, or signing in would not help.
 for (const file of ['src/components/AIBioModal.tsx', 'src/components/PromoStudio.tsx', 'src/lib/vedaSanjeevaniCustomizer.ts', 'src/components/customer/AIRecommendations.tsx']) {

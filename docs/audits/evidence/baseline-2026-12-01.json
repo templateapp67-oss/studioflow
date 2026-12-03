@@ -1,0 +1,471 @@
+{
+  "generatedAt": "2026-12-01T05:46:19.076Z",
+  "source": "dist/index.html (prerendered homepage) + public crawler files",
+  "method": "scripts/audit-public-experience.mjs",
+  "scores": {
+    "seo": 100,
+    "geo": 46,
+    "aeo": 0,
+    "usability": 14,
+    "performance": 60
+  },
+  "measurements": {
+    "dom": {
+      "elements": 1699,
+      "buttons": 74,
+      "links": 77,
+      "htmlBytes": 188259
+    },
+    "perf": {
+      "stylesheets": 1,
+      "blockingScripts": 0,
+      "eagerImages": 1,
+      "thirdPartyHosts": [],
+      "dom": {
+        "elements": 1699,
+        "buttons": 74,
+        "links": 77,
+        "htmlBytes": 188259
+      }
+    },
+    "pageWords": 1846,
+    "sizes": [
+      9,
+      10,
+      12,
+      14,
+      15,
+      16,
+      18,
+      20,
+      24,
+      30,
+      36,
+      48
+    ],
+    "textColors": 32,
+    "radii": 5,
+    "styles": 11
+  },
+  "checks": [
+    {
+      "id": "buttons.variants",
+      "area": "usability",
+      "weight": 12,
+      "passed": false,
+      "measured": {
+        "actionVariants": [
+          "primary",
+          "secondary",
+          "quiet"
+        ],
+        "extraFamilies": [
+          "other",
+          "header-secondary",
+          "header-login",
+          "header-primary"
+        ],
+        "distinctClassSignatures": 11
+      },
+      "target": "3 action variants, no ad-hoc button families"
+    },
+    {
+      "id": "type.scale",
+      "area": "usability",
+      "weight": 10,
+      "passed": false,
+      "measured": {
+        "distinctSizes": [
+          9,
+          10,
+          12,
+          14,
+          15,
+          16,
+          18,
+          20,
+          24,
+          30,
+          36,
+          48
+        ],
+        "smallTextTokens": [
+          "text-[9px]×34",
+          "text-[10px]×139"
+        ]
+      },
+      "target": "≤ 8 sizes from one scale, nothing below 12px"
+    },
+    {
+      "id": "type.body",
+      "area": "usability",
+      "weight": 8,
+      "passed": false,
+      "measured": {
+        "paragraphsAt12px": 17
+      },
+      "target": "body prose at 16px, captions at 14px"
+    },
+    {
+      "id": "color.tokens",
+      "area": "usability",
+      "weight": 10,
+      "passed": false,
+      "measured": {
+        "distinctTextColors": 32,
+        "values": [
+          "#151c27",
+          "#1b1630",
+          "#251a24",
+          "#2a1e4a",
+          "#39263a",
+          "#3f3550",
+          "#463b58",
+          "#4a4058",
+          "#51434d",
+          "#5b5470",
+          "#623d4d",
+          "#62515b",
+          "#6b5e7a",
+          "#743d55",
+          "#7a4e8f",
+          "#7a5c2e",
+          "#8c4d67",
+          "#9c566f",
+          "#afa5bc",
+          "#c0a5ff",
+          "#c8c0d3",
+          "#c9a66b",
+          "#e4dccb",
+          "#e9c98e",
+          "#f0c77e",
+          "#f0e5ef",
+          "#f0e7eb",
+          "#f5dde4",
+          "#f5e9d6",
+          "#f7f4fb",
+          "#fff",
+          "#ffffff"
+        ]
+      },
+      "target": "≤ 12 semantic text colours"
+    },
+    {
+      "id": "radius.tokens",
+      "area": "usability",
+      "weight": 6,
+      "passed": true,
+      "measured": {
+        "distinctRadii": 5,
+        "values": [
+          "12px",
+          "16px",
+          "4",
+          "6px",
+          "9999px"
+        ]
+      },
+      "target": "≤ 6 radii"
+    },
+    {
+      "id": "filters.single",
+      "area": "usability",
+      "weight": 10,
+      "passed": false,
+      "measured": {
+        "filterChips": 16,
+        "categoryShortcuts": 6,
+        "systems": 2
+      },
+      "target": "one category filtering system"
+    },
+    {
+      "id": "cards.simplified",
+      "area": "usability",
+      "weight": 9,
+      "passed": false,
+      "measured": {
+        "cards": 16,
+        "maxTextBlocks": 8,
+        "averageWords": 68
+      },
+      "target": "≤ 4 text blocks per card; metadata moves to the preview page"
+    },
+    {
+      "id": "whitespace",
+      "area": "usability",
+      "weight": 6,
+      "passed": false,
+      "measured": {
+        "totalVerticalPaddingPx": 1132,
+        "oversizedSections": 9
+      },
+      "target": "no section over 56px vertical padding"
+    },
+    {
+      "id": "cta.priority",
+      "area": "usability",
+      "weight": 5,
+      "passed": true,
+      "measured": {
+        "primary": "Explore 16 Templates",
+        "secondary": "Get Started",
+        "correct": true
+      },
+      "target": "Explore 16 Templates primary, Get Started secondary"
+    },
+    {
+      "id": "seo.title",
+      "area": "seo",
+      "weight": 6,
+      "passed": true,
+      "measured": {
+        "length": 64,
+        "title": "NEXORA SalonOS | Salon Website Builder &amp; Management Software"
+      },
+      "target": "30–65 characters"
+    },
+    {
+      "id": "seo.headings",
+      "area": "seo",
+      "weight": 6,
+      "passed": true,
+      "measured": {
+        "h1s": 1,
+        "headingSkips": 0,
+        "total": 39
+      },
+      "target": "exactly one H1, no skipped levels"
+    },
+    {
+      "id": "seo.indexable",
+      "area": "seo",
+      "weight": 6,
+      "passed": true,
+      "measured": {
+        "canonical": true,
+        "robotsMeta": true
+      },
+      "target": "self-referencing canonical + index,follow"
+    },
+    {
+      "id": "seo.social",
+      "area": "seo",
+      "weight": 4,
+      "passed": true,
+      "measured": {
+        "ogComplete": true,
+        "twitterComplete": true
+      },
+      "target": "Open Graph + Twitter cards complete"
+    },
+    {
+      "id": "seo.alt",
+      "area": "seo",
+      "weight": 5,
+      "passed": true,
+      "measured": {
+        "images": 18,
+        "missingAlt": 0
+      },
+      "target": "every image has alt text"
+    },
+    {
+      "id": "seo.internalLinks",
+      "area": "seo",
+      "weight": 5,
+      "passed": true,
+      "measured": {
+        "distinct": 36
+      },
+      "target": "≥ 8 distinct internal destinations"
+    },
+    {
+      "id": "seo.content",
+      "area": "seo",
+      "weight": 6,
+      "passed": true,
+      "measured": {
+        "words": 1846
+      },
+      "target": "≥ 900 indexable words"
+    },
+    {
+      "id": "geo.schema.graph",
+      "area": "geo",
+      "weight": 14,
+      "passed": false,
+      "measured": {
+        "types": [
+          "Organization",
+          "SoftwareApplication",
+          "BreadcrumbList"
+        ],
+        "missingTypes": [
+          "WebSite",
+          "ItemList",
+          "FAQPage",
+          "HowTo"
+        ]
+      },
+      "target": "Organization + WebSite + SoftwareApplication + BreadcrumbList + ItemList + FAQPage + HowTo"
+    },
+    {
+      "id": "geo.entity",
+      "area": "geo",
+      "weight": 8,
+      "passed": false,
+      "measured": {
+        "hasLogo": false,
+        "hasContact": true,
+        "areaServed": false,
+        "knowsAbout": 0
+      },
+      "target": "entity with name, url, logo, contact, areaServed, knowsAbout"
+    },
+    {
+      "id": "geo.semantics",
+      "area": "geo",
+      "weight": 8,
+      "passed": true,
+      "measured": {
+        "landmarks": [
+          "header",
+          "nav",
+          "main",
+          "article",
+          "section",
+          "footer"
+        ]
+      },
+      "target": "header, nav, main, article, section, footer"
+    },
+    {
+      "id": "geo.crawl",
+      "area": "geo",
+      "weight": 8,
+      "passed": true,
+      "measured": {
+        "robots": true,
+        "llmsBytes": 3344
+      },
+      "target": "robots grants AI search crawlers, llms.txt present"
+    },
+    {
+      "id": "geo.templatePages",
+      "area": "geo",
+      "weight": 8,
+      "passed": true,
+      "measured": {
+        "templatePages": 16
+      },
+      "target": "16 crawlable template pages"
+    },
+    {
+      "id": "geo.llms",
+      "area": "geo",
+      "weight": 6,
+      "passed": false,
+      "measured": {
+        "links": 27,
+        "hasFaqSection": false
+      },
+      "target": "llms.txt lists pages + FAQ"
+    },
+    {
+      "id": "aeo.faq",
+      "area": "aeo",
+      "weight": 16,
+      "passed": false,
+      "measured": {
+        "faqEntities": 0,
+        "visibleFaqs": 0
+      },
+      "target": "≥ 6 FAQs, every schema question visible on the page"
+    },
+    {
+      "id": "aeo.answers",
+      "area": "aeo",
+      "weight": 14,
+      "passed": false,
+      "measured": {
+        "answerSnippets": 0,
+        "inRange": 0
+      },
+      "target": "≥ 4 direct answer paragraphs of 25–90 words"
+    },
+    {
+      "id": "aeo.howto",
+      "area": "aeo",
+      "weight": 8,
+      "passed": false,
+      "measured": {
+        "steps": 0
+      },
+      "target": "HowTo mirrors the visible 3-step process"
+    },
+    {
+      "id": "aeo.itemlist",
+      "area": "aeo",
+      "weight": 8,
+      "passed": false,
+      "measured": {
+        "items": 0
+      },
+      "target": "ItemList names all 16 templates"
+    },
+    {
+      "id": "aeo.speakable",
+      "area": "aeo",
+      "weight": 5,
+      "passed": false,
+      "measured": {
+        "speakable": false
+      },
+      "target": "speakable points at the answer sections"
+    },
+    {
+      "id": "aeo.conversational",
+      "area": "aeo",
+      "weight": 6,
+      "passed": false,
+      "measured": {
+        "questionWords": 11
+      },
+      "target": "conversational question/answer copy"
+    },
+    {
+      "id": "perf.dom",
+      "area": "performance",
+      "weight": 8,
+      "passed": false,
+      "measured": {
+        "elements": 1699,
+        "buttons": 74
+      },
+      "target": "≤ 1200 elements"
+    },
+    {
+      "id": "perf.blocking",
+      "area": "performance",
+      "weight": 7,
+      "passed": true,
+      "measured": {
+        "stylesheets": 1,
+        "blockingScripts": 0
+      },
+      "target": "one stylesheet, no render-blocking script"
+    },
+    {
+      "id": "perf.images",
+      "area": "performance",
+      "weight": 5,
+      "passed": true,
+      "measured": {
+        "eagerImages": 1,
+        "images": 18
+      },
+      "target": "one high-priority image, the rest lazy"
+    }
+  ]
+}

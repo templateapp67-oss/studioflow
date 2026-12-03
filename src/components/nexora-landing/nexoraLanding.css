@@ -2167,7 +2167,8 @@
   color: var(--nx-color-text);
 }
 
-.sl-dialog__done {
+.sl-page button.sl-dialog__done {
+  color: var(--nx-color-on-dark);
   width: 100%;
   margin-top: var(--nx-space-4);
   justify-content: center;
@@ -2814,15 +2815,18 @@
   }
 }
 
+.sl-page .sl-subscription-checkout button.primary-action { color: var(--nx-color-on-dark); }
+.sl-subscription-checkout h2[tabindex="-1"] { scroll-margin-top: calc(var(--sl-header-height) + 16px); }
+
 /* Compact pricing cards on /pricing only. */
 .sl-compact-pricing__intro { max-width: 760px; margin: 0 auto 24px; text-align: center; font-size: 16px; line-height: 1.65; }
 .sl-compact-pricing__toggle { display: flex; width: fit-content; margin: 0 auto 32px; padding: 4px; border: 1px solid #eeeeee; border-radius: 100px; background: #f5f5f5; }
 .sl-compact-pricing__toggle button { border: 0; background: transparent; padding: 9px 22px; border-radius: 100px; cursor: pointer; font: inherit; font-size: 14px; }
-.sl-compact-pricing__toggle button[aria-pressed="true"] { background: #ff2323; color: white; }
+.sl-compact-pricing__toggle button[aria-pressed="true"] { background: #b90058; color: white; }
 .sl-compact-pricing__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
 .sl-compact-card { position: relative; display: flex; flex-direction: column; padding: 30px 22px 22px; border: 1px solid #eeeeee; border-radius: 16px; background: white; }
-.sl-compact-card.is-recommended { border: 2px solid #ff2323; padding: 29px 21px 21px; }
-.sl-compact-card__ribbon { position: absolute; top: -13px; right: 16px; padding: 4px 12px; border-radius: 20px; color: white; background: #cc1c1c; font-size: 11px; font-weight: 700; }
+.sl-compact-card.is-recommended { border: 2px solid #e6007e; padding: 29px 21px 21px; }
+.sl-compact-card__ribbon { position: absolute; top: -13px; right: 16px; padding: 4px 12px; border-radius: 20px; color: white; background: #b90058; font-size: 11px; font-weight: 700; }
 .sl-compact-card__icon { color: #ff2323; margin-bottom: 14px; }
 .sl-compact-card h2 { margin: 0 0 8px; font-size: 23px; }
 .sl-compact-card__description { margin: 0; font-size: 13px; line-height: 1.5; min-height: 60px; }
@@ -2834,3 +2838,201 @@
 @media (max-width: 900px) { .sl-compact-pricing__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .sl-compact-pricing__grid { grid-template-columns: 1fr; gap: 20px; } .sl-compact-card__description { min-height: 0; } }
 .sl-page button.sl-compact-card__cta { color: var(--nx-color-on-dark); }
+.sl-page .sl-compact-card.is-recommended .sl-compact-card__cta { background: #b90058; border-color: #b90058; }
+.sl-page .sl-compact-card.is-recommended .sl-compact-card__cta:hover { background: #970048; border-color: #970048; }
+.sl-annual-savings { margin-top: 32px; overflow-x: auto; }
+.sl-annual-savings table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sl-annual-savings caption { margin-bottom: 12px; text-align: left; font-weight: 700; }
+.sl-annual-savings th, .sl-annual-savings td { padding: 12px; border-bottom: 1px solid #eee; text-align: left; white-space: nowrap; }
+.sl-annual-savings__note { margin: 8px 0 0; font-size: 13px; }
+
+
+
+/* CRO proof modules, shared by the SalonOS landing and pricing decisions. */
+.nx-decision-proof {
+  min-width: 0;
+  overflow-x: clip;
+  padding-block: clamp(24px, 4vw, 40px);
+  background: var(--nx-color-surface-secondary);
+}
+.nx-decision-proof__metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.nx-decision-proof__metrics article {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--nx-color-border);
+  border-radius: var(--nx-radius-card);
+  background: var(--nx-color-surface);
+}
+.nx-decision-proof__metrics strong {
+  font-size: clamp(28px, 4vw, 38px);
+  line-height: 1;
+  color: var(--nx-color-primary-dark);
+}
+.nx-decision-proof__metrics span,
+.nx-decision-proof__note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--nx-color-text-secondary);
+}
+.nx-decision-proof__note { margin: 12px 0 0; }
+.nx-decision-proof__heading { max-width: 760px; margin-bottom: 22px; }
+.nx-decision-proof__eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--nx-color-primary-dark);
+}
+.nx-decision-proof__heading h2 {
+  margin: 8px 0;
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.2;
+  color: var(--nx-color-text);
+}
+.nx-decision-proof__heading p,
+.nx-decision-proof__steps p,
+.nx-decision-proof__whatsapp p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--nx-color-text-secondary);
+}
+.nx-decision-proof__steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nx-decision-proof__steps li {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--nx-color-border);
+  border-radius: var(--nx-radius-card);
+  background: var(--nx-color-surface);
+}
+.nx-decision-proof__steps li > span,
+.nx-decision-proof__whatsapp-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: var(--nx-color-surface-secondary);
+  color: var(--nx-color-primary-dark);
+}
+.nx-decision-proof__steps b,
+.nx-decision-proof__whatsapp b { display: block; margin-bottom: 7px; color: var(--nx-color-text); }
+.nx-decision-proof__whatsapp {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 14px;
+  margin-top: 16px;
+  padding: 18px;
+  border: 1px solid var(--nx-color-border);
+  border-radius: var(--nx-radius-card);
+  background: var(--nx-color-surface);
+}
+.nx-decision-proof__whatsapp-icon { margin: 0; }
+.nx-decision-proof__whatsapp > svg { margin-top: 3px; color: var(--nx-color-primary-dark); }
+.sl-hero__cta-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--nx-color-text-secondary);
+}
+.sl-plan__cta-note,
+.sl-compact-card__note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--nx-color-text-secondary);
+}
+.sl-compact-pricing__terms {
+  max-width: 900px;
+  margin: 20px auto 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--nx-color-text-secondary);
+}
+.sl-billing--annual-only {
+  align-items: flex-start;
+  flex-direction: column;
+}
+.sl-billing__annual-status {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--nx-color-text-secondary);
+}
+.nx-planhead__price,
+.nx-planhead__equivalent {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--nx-color-text-secondary);
+}
+.nx-planhead__equivalent { font-size: 10px; font-weight: 400; }
+
+/* Mobile action bar: safe-area padding and clear space for the only CTA. */
+.sl-mobile-bar {
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px var(--nx-page-gutter) calc(9px + env(safe-area-inset-bottom, 0px));
+}
+.sl-mobile-bar .sl-btn {
+  width: 100%;
+  min-height: 48px;
+}
+.sl-mobile-bar__note {
+  margin: 0;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--nx-color-text-secondary);
+}
+.sl-dialog__close { width: 44px; height: 44px; }
+.sl-page input:not([type="checkbox"]),
+.sl-page select,
+.sl-page textarea { min-height: 44px; }
+.sl-page .sl-faq__item > h3 > button,
+.sl-page .sl-billing__control button,
+.sl-page .sl-compact-pricing__toggle button,
+.sl-page .sl-footer__nav a,
+.sl-page .sl-plan__details { min-height: 44px; }
+.sl-testimonials__track,
+.nx-compare__scroll,
+[data-horizontal-scroll] {
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.sl-page,
+.sl-page * { min-width: 0; }
+
+@media (max-width: 390px) {
+  .sl-page { width: 100%; overflow-x: clip; }
+  .sl-container { width: calc(100% - 32px); }
+  .nx-decision-proof__metrics,
+  .nx-decision-proof__steps { grid-template-columns: minmax(0, 1fr); }
+  .nx-decision-proof__whatsapp { grid-template-columns: auto minmax(0, 1fr); }
+  .nx-decision-proof__whatsapp > svg { display: none; }
+  .sl-plan-grid,
+  .sl-benefit-grid,
+  .sl-platform__grid,
+  .sl-addons,
+  .sl-footer__main,
+  .sl-footer__legal { grid-template-columns: minmax(0, 1fr); }
+  .sl-mobile-bar { padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+  .sl-dialog-backdrop { align-items: start; overflow-y: auto; }
+  .sl-dialog { max-height: calc(100dvh - 24px); overflow-y: auto; }
+}

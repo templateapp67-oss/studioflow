@@ -37,3 +37,103 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+
+  postgres-booking-concurrency:
+    name: PostgreSQL booking concurrency
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      # Host networking keeps the actual PostgreSQL server address loopback,
+      # which the destructive disposable-server harness requires. A bridged
+      # service's server address would be the container IP, not 127.0.0.1.
+      - name: Start disposable PostgreSQL 17
+        run: |
+          docker run --detach --name studioflow-booking-test-pg --network host \
+            -e POSTGRES_PASSWORD=disposable-test-only postgres:17 \
+            -c listen_addresses=127.0.0.1 -c port=55432
+          timeout 90s bash -c 'until docker exec studioflow-booking-test-pg pg_isready -q -U postgres -h 127.0.0.1 -p 55432; do sleep 1; done'
+      - name: Test concurrent reservations on disposable PostgreSQL
+        run: node scripts/verify-postgres-booking-concurrency.mjs
+        env:
+          STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55432/postgres
+          STUDIOFLOW_DISPOSABLE_POSTGRES: "yes"
+      - name: Remove disposable PostgreSQL
+        if: always()
+        run: docker rm -f studioflow-booking-test-pg || true
+
+  windows-powershell-release-mode:
+    name: Production release-mode and deploy contract (Windows PowerShell)
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies for Windows build
+        shell: pwsh
+        run: npm.cmd ci
+
+      - name: Run production release-mode and PowerShell deploy verification
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\scripts\verify-production-release-modes.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build application with Windows toolchain
+        shell: pwsh
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: npm.cmd run build
+
+  supabase-free-plan:
+    name: Supabase Free Plan migration validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      # Free Plan has no GitHub PR preview database. Validate the same
+      # migration, release-ledger, publish E2E, and Edge Function contracts
+      # offline with PGlite; this job never creates a Supabase branch or
+      # connects to production.
+      - name: Verify migration ledger alignment
+        run: node scripts/verify-supabase-migration-history.mjs && node scripts/verify-whatsapp-release-plan.mjs
+
+      - name: Verify WhatsApp test-mode contract
+        run: node scripts/verify-whatsapp-booking-api.mjs
+
+      - name: Verify Edge Function security boundaries
+        run: node scripts/verify-edge-functions.mjs
+
+      - name: Apply and verify SQL migrations offline
+        run: node scripts/verify-sql-migrations.mjs
+
+      - name: Verify StudioFlow publish website E2E (PGlite + UI)
+        run: node scripts/verify-publish-e2e.mjs

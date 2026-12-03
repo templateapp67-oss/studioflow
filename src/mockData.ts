@@ -15,7 +15,9 @@ export const INITIAL_SALON_PROFILE: SalonProfile = {
   whatsapp: defaultTemplate.whatsapp,
   email: 'hello@ziyahairstudio.in',
   tagline: defaultTemplate.tagline,
+  onboardingGeneratedTagline: defaultTemplate.tagline,
   about: defaultTemplate.about,
+  onboardingSeededAbout: defaultTemplate.about,
   ownerPhotoUrl: defaultTemplate.ownerPhotoUrl,
   coverImageUrl: defaultTemplate.coverImageUrl,
   themePreset: defaultTemplate.themePreset,
@@ -26,7 +28,7 @@ export const INITIAL_SALON_PROFILE: SalonProfile = {
   postalCode: defaultTemplate.defaultPostalCode,
   instagramHandle: defaultTemplate.instagramHandle,
   requireDeposit: true,
-  depositPercentage: 20
+  depositPercentage: 25
 };
 
 export const INITIAL_SERVICES: SalonService[] = defaultTemplate.services;

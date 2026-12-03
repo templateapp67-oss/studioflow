@@ -2,11 +2,12 @@ import { ArrowRight, MessageCircle } from 'lucide-react';
 import { Eyebrow } from '../ui';
 import { useDemoDialog } from '../../nexora-pricing/DemoProvider';
 import { useLandingModel } from '../LandingContentProvider';
+import { trackNexoraFunnel } from '../../../lib/nexoraFunnelTracking';
 
 export function FinalCtaSection({
   id = 'get-started',
   primaryLabel,
-  demoLabel = 'Talk to Our Team',
+  demoLabel = 'Request a Product Walkthrough',
 }: {
   id?: string;
   primaryLabel?: string;
@@ -22,16 +23,24 @@ export function FinalCtaSection({
           <h2 id="sl-final-title">{copy.finalTitle}</h2>
           <p>{copy.finalDescription}</p>
           <div className="sl-final__actions">
-            <a className="sl-btn sl-btn--accent" href={cta.signup}>
+            <a className="sl-btn sl-btn--accent" href={cta.signup}
+              onClick={() => trackNexoraFunnel('cta_click', {
+                cta_id: 'create_salon_website',
+                placement: 'final_cta',
+                destination: cta.signup,
+              })}>
               {primaryLabel ?? 'Get Started With Nexora SalonOS'} <ArrowRight size={16} aria-hidden="true" />
             </a>
-            <button type="button" className="sl-btn sl-btn--on-dark" onClick={() => openDemo()}>
+            <button type="button" className="sl-btn sl-btn--on-dark" onClick={() => {
+              trackNexoraFunnel('cta_click', { cta_id: 'request_product_walkthrough', placement: 'final_cta', destination: 'walkthrough_enquiry' });
+              openDemo();
+            }}>
               {demoLabel} <MessageCircle size={16} aria-hidden="true" />
             </button>
           </div>
           <p className="sl-final__note">
-            Annual plans are GST-inclusive. Monthly billing, subscription checkout and add-on rates are confirmed
-            directly with Nexora before you purchase.
+            Annual plan prices include GST and are billed once per year; the monthly figure is only an equivalent.
+            This page does not take a subscription payment or activate a paid plan.
           </p>
           <ul className="sl-final__disclosures">
             {disclosures.map((disclosure) => (

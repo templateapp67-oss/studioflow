@@ -40,6 +40,7 @@ const seo = await loadModule({
     contents: [
       "export * from './src/lib/nexoraEcosystemSeo.ts';",
       "export { NEXORA_PUBLIC_ORIGIN, NEXORA_HOME_SEO } from './src/lib/publicSeo.ts';",
+      "export { NEXORA_BREADCRUMB_TRAILS } from './src/lib/nexoraBreadcrumbs.ts';",
     ].join('\n'),
     resolveDir: process.cwd(),
     loader: 'ts',
@@ -47,11 +48,17 @@ const seo = await loadModule({
 });
 const { sitemapXml } = await loadModule({ entryPoints: ['server/sitemap.ts'] });
 
-const { NEXORA_ECOSYSTEM_ROUTES, NEXORA_ECOSYSTEM_SEO, NEXORA_PUBLIC_ORIGIN, NEXORA_HOME_SEO } = seo;
+const {
+  NEXORA_ECOSYSTEM_ROUTES,
+  NEXORA_ECOSYSTEM_SEO,
+  NEXORA_PUBLIC_ORIGIN,
+  NEXORA_HOME_SEO,
+  NEXORA_BREADCRUMB_TRAILS,
+} = seo;
 
 assert.deepEqual(
   [...NEXORA_ECOSYSTEM_ROUTES],
-  ['/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards'],
+  ['/about', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards'],
   'All routed NEXORA marketing pages are covered by the metadata source',
 );
 assert.equal(new URL(NEXORA_HOME_SEO.canonicalUrl).origin, NEXORA_PUBLIC_ORIGIN);
@@ -97,7 +104,13 @@ for (const path of NEXORA_ECOSYSTEM_ROUTES) {
   assert.notEqual(titleOf(html), NEXORA_HOME_SEO.title, `${path} must not inherit the homepage title`);
   assert.notEqual(canonicalOf(html), NEXORA_HOME_SEO.canonicalUrl, `${path} must not canonicalise to the homepage`);
 
-  /* 2. The document really is this route's page, and only this route's page. */
+  /* 2. Keyboard users can bypass the shared header and land at route content. */
+  const skipLink = html.match(/<a class="(?:ngr-skip|nexora-site-skip)" href="([^"]+)">([^<]+)<\/a>/);
+  assert.ok(skipLink, `${path} provides a visible-on-focus skip link`);
+  const skipTarget = decode(skipLink[1]);
+  assert.ok(skipTarget.startsWith('#') && html.includes(`id="${skipTarget.slice(1)}"`), `${path} skip link resolves to an existing content target`);
+
+  /* 3. The document really is this route's page, and only this route's page. */
   assert.ok(html.includes(meta.contentMarker), `${path} document contains its own hero copy`);
   for (const sibling of NEXORA_ECOSYSTEM_ROUTES.filter((entry) => entry !== path)) {
     assert.ok(
@@ -117,11 +130,26 @@ for (const path of NEXORA_ECOSYSTEM_ROUTES) {
   assert.equal(page.url, `${NEXORA_PUBLIC_ORIGIN}${path}`, `${path} WebPage url matches the canonical`);
   assert.equal(page.name, meta.title, `${path} WebPage name matches the title`);
   assert.ok(breadcrumb, `${path} declares a breadcrumb`);
-  const home = breadcrumb.itemListElement.find((item) => item.position === 1);
-  const self = breadcrumb.itemListElement.find((item) => item.position === 2);
-  assert.equal(home.item, `${NEXORA_PUBLIC_ORIGIN}/`, `${path} breadcrumb starts at the homepage`);
-  assert.equal(self.item, `${NEXORA_PUBLIC_ORIGIN}${path}`, `${path} breadcrumb ends on itself`);
-  assert.equal(self.name, meta.label, `${path} breadcrumb label matches the shared label`);
+  const expectedTrail = NEXORA_BREADCRUMB_TRAILS[path];
+  assert.deepEqual(
+    breadcrumb.itemListElement.map(({ position, name, item }) => ({ position, name, item })),
+    expectedTrail.map((crumb, index) => ({
+      position: index + 1,
+      name: crumb.label,
+      item: crumb.href ? new URL(crumb.href, `${NEXORA_PUBLIC_ORIGIN}/`).toString() : `${NEXORA_PUBLIC_ORIGIN}${path}`,
+    })),
+    `${path} structured breadcrumb follows the authored route hierarchy`,
+  );
+  assert.equal(expectedTrail.at(-1)?.label, meta.label, `${path} breadcrumb label matches the shared route label`);
+
+  const breadcrumbMarkup = html.match(/<nav class="nx-breadcrumbs" aria-label="Breadcrumb">([\s\S]*?)<\/nav>/)?.[0];
+  assert.ok(breadcrumbMarkup, `${path} renders the accessible breadcrumb navigation`);
+  const breadcrumbItems = Array.from(breadcrumbMarkup.matchAll(/<li class="nx-breadcrumbs__item[^\"]*">([\s\S]*?)<\/li>/g));
+  assert.equal(breadcrumbItems.length, expectedTrail.length, `${path} renders every authored breadcrumb item`);
+  assert.equal((breadcrumbMarkup.match(/<a\b/g) ?? []).length, expectedTrail.length - 1, `${path} links every ancestor and no current page`);
+  assert.match(breadcrumbItems.at(-1)?.[1] ?? '', /aria-current="page"/, `${path} marks its current breadcrumb`);
+  assert.doesNotMatch(breadcrumbItems.at(-1)?.[1] ?? '', /<a\b/, `${path} keeps the current breadcrumb as plain text`);
+  assert.match(breadcrumbMarkup, /aria-hidden="true">›<\/span>/, `${path} hides separators from assistive technology`);
 
   /* The prerendered shell must still boot the app so the page hydrates. */
   assert.match(html, /<script type="module"[^>]*src="\/assets\/[^"]+\.js"/, `${path} loads the built entry script`);
@@ -173,18 +201,20 @@ for (const path of NEXORA_ECOSYSTEM_ROUTES) {
   }
 }
 
-/* 4. Every route is rewritten to its own document, ahead of the SPA fallback. */
+/* 4. Every marketing route is served before the final dynamic salon fallback. */
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
 const rewrites = vercel.rewrites.map((entry) => [entry.source, entry.destination]);
-const fallbackIndex = rewrites.findIndex(([source]) => source === '/(.*)');
-assert.ok(fallbackIndex > 0, 'The SPA fallback rewrite must stay the last rewrite');
+const storefrontFallbackSource = '/:path((';
+const fallbackIndex = rewrites.findIndex(([source]) => source.startsWith(storefrontFallbackSource));
+assert.ok(fallbackIndex >= 0, 'The path-parameter storefront SSR fallback must exist');
+assert.equal(fallbackIndex, rewrites.length - 1, 'The storefront SSR fallback must stay the last rewrite');
+assert.ok(!rewrites.some(([source]) => source === '/(.*)'), 'A broad SPA catch-all must not shadow dynamic salon storefront URLs');
 for (const path of NEXORA_ECOSYSTEM_ROUTES) {
   const index = rewrites.findIndex(([source]) => source === path);
   assert.ok(index >= 0, `${path} must be served by its own rewrite`);
   assert.equal(rewrites[index][1], `${path}/index.html`, `${path} rewrites to its document`);
-  assert.ok(index < fallbackIndex, `${path} must be resolved before the SPA fallback`);
+  assert.ok(index < fallbackIndex, `${path} must be resolved before the dynamic storefront fallback`);
 }
-assert.equal(rewrites.filter(([source]) => source === '/(.*)').length, 1, 'Only one SPA fallback exists');
 
 /* 5. The sitemap lists each route once, without dropping the existing ones. */
 const sitemap = sitemapXml(NEXORA_PUBLIC_ORIGIN, []);
@@ -207,6 +237,36 @@ for (const path of NEXORA_ECOSYSTEM_ROUTES) {
 }
 
 /* The client renderer must own the same head as the build, from one source. */
+const aboutDocument = readFileSync('dist/about/index.html', 'utf8');
+const aboutHero = aboutDocument.match(/<section[^>]*aria-labelledby="nxe-hero-title"[\s\S]*?<\/section>/)?.[0] ?? '';
+assert.match(aboutHero, /<h1[^>]*>Salon management software for salons and spas<\/h1>/);
+assert.match(aboutHero, /href="#free-salon-website-templates"/);
+assert.match(aboutHero, /href="#android-salon-booking-app"/);
+assert.match(aboutHero, /src="\/nexora-about\/salon-management-and-booking\.webp"/);
+assert.doesNotMatch(aboutHero, /luxury-editorial\/hero-/);
+assert.match(aboutHero, /<source [^>]*type="image\/avif"[^>]*srcSet="\/nexora-about\/salon-management-and-booking-mobile\.avif"/);
+assert.match(aboutDocument.split('</head>')[0], /<link rel="preload" as="image" href="\/nexora-about\/salon-management-and-booking-mobile\.avif"[^>]*fetchpriority="high"/);
+for (const image of ['salon-management-and-booking.webp', 'salon-management-and-booking-mobile.avif', 'salon-management-and-booking-mobile.webp', 'android-salon-booking-app.webp']) {
+  assert.ok(aboutDocument.includes(`/nexora-about/${image}`) && existsSync(`dist/nexora-about/${image}`), `About includes the published image ${image}`);
+}
+for (const content of [
+  'Free salon website template demos',
+  'Android Salon Booking App',
+  '₹25,000',
+  '₹20,000',
+  'mailto:bestsinger11@gmail.com',
+  'https://wa.me/917852877721?text=',
+  'NEXORA Editorial Team',
+]) assert.ok(aboutDocument.includes(content), `About prerenders ${content}`);
+assert.ok(aboutDocument.includes('src="/nexora-about/salon-operations.webp"') && existsSync('dist/nexora-about/salon-operations.webp'), 'About artwork ships with the site');
+const aboutCatalog = aboutDocument.match(/<section id="free-salon-website-templates"[\s\S]*?<\/section>/)?.[0] ?? '';
+const aboutTemplateUrls = new Set(Array.from(aboutCatalog.matchAll(/href="(\/template-pages\/[^"]+\.html)"/g), (match) => match[1]));
+assert.equal(aboutTemplateUrls.size, 16, 'About links directly to all public template demos');
+for (const url of aboutTemplateUrls) assert.ok(existsSync('dist' + url), `Template demo exists at ${url}`);
+for (const id of ['salonos', 'free-salon-website-templates', 'android-salon-booking-app', 'about-faq']) {
+  assert.ok(aboutDocument.includes(`href="#${id}"`) && aboutDocument.includes(`id="${id}"`), `About section navigation resolves to ${id}`);
+}
+
 const page = readFileSync('src/components/nexora-landing/NexoraEcosystemPage.tsx', 'utf8');
 assert.ok(
   page.includes('<NexoraEcosystemSeoHead path={path} />'),
