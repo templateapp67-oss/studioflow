@@ -30,6 +30,9 @@
 --   * reversal is scoped to the cancelled/refunded booking via coupon_holds and
 --     referrals.booking_id, idempotent (only 'used' claims / awarded referrals),
 --     and never touches a voucher already moved to another booking.
+--   * the Android reschedule RPC's guarded transient cancel (its
+--     studioflow.android_temporary_move setting) is honored, so moving a
+--     confirmed booking to a new slot never frees its voucher or bonus.
 --   * the refund trigger only reverses when the booking is cancelled or
 --     completed, never a still-live confirmed/pending booking, so a provider
 --     refund of a live advance cannot free a voucher for double use while the
@@ -85,6 +88,18 @@ security definer
 set search_path = ''
 as $$
 begin
+  -- The Android reschedule RPC (20261015151721) transiently flips a confirmed
+  -- booking to 'cancelled' and back to 'confirmed' within one transaction so the
+  -- old slot leaves the conflict check. It guards side-effect triggers with
+  -- studioflow.android_temporary_move='yes' (the same guard the push-queue
+  -- trigger honors). Respect it here too: a reschedule must never free the
+  -- booking's consumed voucher or reverse its earned bonus. The later
+  -- 'confirmed' write cannot re-consume a voucher whose coupon_holds row was
+  -- deleted, so releasing on the transient cancel would let the customer reuse
+  -- the voucher on another booking while keeping this booking's discount.
+  if coalesce(current_setting('studioflow.android_temporary_move', true), '') = 'yes' then
+    return new;
+  end if;
   if new.status = 'cancelled' and old.status is distinct from 'cancelled' then
     perform studioflow_private.release_booking_rewards(new.id);
   end if;

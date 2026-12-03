@@ -163,7 +163,36 @@ await setOrderStatus('order_rev_8', 'refunded');
 assert.equal(await holdCount(booking(8)), 0, 'a booking with no voucher reverses cleanly');
 ok('repeated cancellation/refund and no-voucher bookings are safe idempotent no-ops.');
 
-// --- 9. reversal trigger functions stay closed to browser roles -------------
+// --- 9. Android reschedule's guarded transient cancel keeps the voucher -----
+// The reschedule RPC (20261015151721) flips a confirmed booking to 'cancelled'
+// and back to 'confirmed' inside ONE transaction, guarding side-effect triggers
+// with studioflow.android_temporary_move='yes'. The reversal trigger must honor
+// that guard: releasing on the transient cancel would delete the coupon hold,
+// and the later 'confirmed' write cannot re-consume the voucher, letting the
+// customer reuse it while keeping this booking's discount (double use).
+await seedBooking(booking(10));
+await seedVoucher(claim(10), booking(10), 'NX-REVERSAL-10');
+await setStatus(booking(10), 'confirmed');
+assert.equal((await claimStatus(claim(10))).status, 'used', 'confirmation consumes the voucher before the reschedule');
+// Replicate the reschedule RPC's guarded transient move in a single transaction.
+await db.exec(`
+  begin;
+  select set_config('studioflow.android_temporary_move','yes',true);
+  update public.studioflow_bookings set status='cancelled' where id='${booking(10)}';
+  select set_config('studioflow.android_temporary_move','no',true);
+  update public.studioflow_bookings set status='confirmed' where id='${booking(10)}';
+  commit;
+`);
+assert.equal((await claimStatus(claim(10))).status, 'used', 'a guarded reschedule keeps the voucher consumed (no double use)');
+assert.ok((await claimStatus(claim(10))).used_at, 'a guarded reschedule preserves used_at');
+assert.equal(await holdCount(booking(10)), 1, 'a guarded reschedule keeps the coupon reservation');
+// A genuine cancellation afterwards still reverses normally.
+await setStatus(booking(10), 'cancelled');
+assert.equal((await claimStatus(claim(10))).status, 'active', 'a genuine cancel after a reschedule still restores the voucher');
+assert.equal(await holdCount(booking(10)), 0, 'a genuine cancel after a reschedule still releases the hold');
+ok('a guarded Android reschedule never frees the voucher; a later genuine cancel still reverses it.');
+
+// --- 10. reversal trigger functions stay closed to browser roles ------------
 const privs = (await q(`select
   has_function_privilege('authenticated','studioflow_private.release_booking_rewards(uuid)','execute') as auth_helper,
   has_function_privilege('anon','studioflow_private.release_rewards_on_cancel()','execute') as anon_cancel,

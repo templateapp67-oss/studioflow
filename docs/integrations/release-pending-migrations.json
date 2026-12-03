@@ -23,7 +23,7 @@
       "file": "20261203140000_studioflow_refund_coupon_reward_reversal.sql",
       "name": "studioflow_refund_coupon_reward_reversal",
       "purpose": "Refund & cancellation audit (Category 2, pass 4): restores a consumed studioflow_customer_reward_claims voucher to active and releases its coupon_holds reservation, and un-awards an earned studioflow_customer_referrals bonus, when a booking is cancelled or fully refunded. Scoped to the booking, idempotent, and never frees a voucher for a still-live confirmed/pending booking. Closes the live gap left by consume_booking_coupon/award_customer_ref and not covered by the deferred Ziya loyalty feature.",
-      "sha256": "761514b9e43ac666267bcf12bbecd41c147dbd8a9c59fbcc6db1ae4efd6a0448",
+      "sha256": "0ea61db39c8af011569f6e4bee05471ec2c10102c84b4f66e099a36fefa845f7",
       "added_at": "2026-12-03"
     }
   ]
