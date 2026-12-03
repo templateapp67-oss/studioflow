@@ -69,7 +69,7 @@ create table if not exists public.staff_commission_rules (
   rate_percent numeric(5,2) not null check (rate_percent between 0 and 100),
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
 create index if not exists staff_commission_rules_lookup_idx
@@ -817,7 +817,18 @@ begin
               and mapping.staff_id = s.id
           )
         )
-    );
+    ); 
+  unmapped_count := unmapped_count + (
+    select count(*)::integer
+    from public.bookings b
+    where b.salon_id = p_salon_id
+      and lower(coalesce(b.booking_status, b.status, '')) = 'completed'
+      and coalesce(b.appointment_date, b.booking_date) between p_period_start and p_period_end
+      and not exists (
+        select 1 from public.staff s
+        where s.id = b.staff_id and s.salon_id = p_salon_id
+      )
+  );
 
   return jsonb_build_object(
     'runId', run_id,
@@ -917,6 +928,45 @@ begin
   if p_action = 'approve' then
     if payroll_run.status <> 'draft' then
       raise exception 'Only draft payroll can be approved' using errcode = '55000';
+    end if;
+    if exists (
+      select 1
+      from public.studioflow_bookings b
+      join public.salons salon on salon.id = payroll_run.salon_id
+      join public.organization_members om
+        on om.organization_id = salon.organization_id
+       and om.user_id = b.owner_id
+       and om.role = 'owner'
+       and om.status = 'active'
+      where b.status = 'completed'
+        and (b.starts_at at time zone coalesce(salon.timezone, 'Asia/Kolkata'))::date
+            between payroll_run.period_start and payroll_run.period_end
+        and not exists (
+          select 1 from public.staff s
+          where s.salon_id = payroll_run.salon_id
+            and (
+              s.id::text = b.stylist_id
+              or exists (
+                select 1 from public.staff_booking_stylist_mappings mapping
+                where mapping.salon_id = payroll_run.salon_id
+                  and mapping.booking_stylist_id = b.stylist_id
+                  and mapping.staff_id = s.id
+              )
+            )
+        )
+    ) or exists (
+      select 1
+      from public.bookings b
+      where b.salon_id = payroll_run.salon_id
+        and lower(coalesce(b.booking_status, b.status, '')) = 'completed'
+        and coalesce(b.appointment_date, b.booking_date)
+            between payroll_run.period_start and payroll_run.period_end
+        and not exists (
+          select 1 from public.staff s
+          where s.id = b.staff_id and s.salon_id = payroll_run.salon_id
+        )
+    ) then
+      raise exception 'Payroll approval blocked: map every completed booking to an active salon staff member and regenerate the draft' using errcode = '55000';
     end if;
     update public.staff_payout_runs
     set status = 'approved', approved_by = actor

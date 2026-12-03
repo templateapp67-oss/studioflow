@@ -723,7 +723,7 @@ export const StaffPayroll: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div><p className="text-xs text-slate-500">Payroll run status</p><p className="text-lg font-bold capitalize">{currentRun.status}</p><p className="text-sm text-slate-600">Total net payable: {money(currentRun.total_amount)}</p></div>
                 <div className="flex flex-wrap gap-2">
-                  {currentRun.status === 'draft' && <button type="button" className={buttonClass} disabled={busy || !currentPayroll.length} onClick={() => void approvePayroll()}>Approve payroll</button>}
+                  {currentRun.status === 'draft' && <button type="button" className={buttonClass} disabled={busy || !currentPayroll.length || unmappedCompleted > 0} onClick={() => void approvePayroll()}>Approve payroll</button>}
                   {currentRun.status === 'approved' && (
                     <div className="flex flex-wrap gap-2">
                       <input className={fieldClass + ' min-w-56'} value={paymentReference} onChange={event => setPaymentReference(event.target.value)} placeholder="Bank / UPI batch reference"/>

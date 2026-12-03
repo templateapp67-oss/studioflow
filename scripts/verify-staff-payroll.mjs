@@ -32,6 +32,7 @@ assert.match(migration, /staff_payroll_generate/, 'monthly payroll generator exi
 assert.match(migration, /staff_payroll_available_stylists/, 'booking stylist mapping RPC exists');
 assert.match(migration, /staff_payroll_adjustments/, 'draft payroll adjustments have a separate owner-checked RPC');
 assert.match(migration, /staff_payroll_set_status/, 'payroll approval / payment recording RPC exists');
+assert.match(migration, /Payroll approval blocked: map every completed booking/, 'unmapped completed sales block payroll approval');
 assert.match(migration, /public\.is_my_salon\(p_salon_id\)/, 'payroll RPC validates salon ownership');
 assert.match(migration, /lower\(b\.status\) = 'completed'/, 'legacy completed bookings only');
 assert.match(migration, /b\.status = 'completed'/, 'StudioFlow completed bookings only');

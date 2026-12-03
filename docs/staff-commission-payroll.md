@@ -10,7 +10,7 @@ It reuses the existing `staff`, `staff_payroll_records`, `staff_payroll_commissi
 
 - Eligible salon services come from completed appointments in `public.bookings` (staff ID assigned directly) and `public.studioflow_bookings` (booking stylist ID mapped to a payroll staff member).
 - Cancelled, pending and uncompleted appointments are excluded.
-- A salon owner must link each booking stylist identifier to a staff record before that stylist's completed appointments can be paid as commission.
+- A salon owner must link each booking stylist identifier to a staff record before that stylist's completed appointments can be paid as commission. Payroll generation surfaces unmapped bookings, and the server refuses approval until all completed sales can be attributed to active staff.
 - Service and product rules can be global or staff-specific, and can optionally target a service/product. Monthly minimum and maximum sales values define the matching slab. The highest applicable slab is used for all eligible sales in that slab's item scope; rates are not progressive marginal tiers.
 - When no custom slab matches, the staff member's existing commission percentage/rate is used.
 - Product commission is calculated on the product sale value after the recorded discount.
