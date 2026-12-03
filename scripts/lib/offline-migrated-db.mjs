@@ -774,7 +774,7 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
     'supabase/migrations/20261116021507_nexora_whatsapp_refund_ledger.sql',
     'supabase/migrations/20261122045445_studioflow_refund_queue_rpc.sql',
     'supabase/migrations/20261128195000_studioflow_payment_attempts_refund_ledger.sql',
-    'supabase/migrations/20261203120000_studioflow_refund_booking_financial_sync.sql',
+    'supabase/migrations/20261203120100_studioflow_refund_booking_financial_sync.sql',
     // Category 2 pass 3: refund guards on collect_balance/complete_visit, the
     // claim_refunds retry cap + worker-failure RPC, and legacy complete_refund
     // delegation. Re-creates RPCs from the files above, so it replays last.

@@ -35,7 +35,7 @@ try {
   await db.exec(await sql('supabase/migrations/20261116021507_nexora_whatsapp_refund_ledger.sql'));
   await db.exec(await sql('supabase/migrations/20261122045445_studioflow_refund_queue_rpc.sql'));
   await db.exec(await sql('supabase/migrations/20261128195000_studioflow_payment_attempts_refund_ledger.sql'));
-  await db.exec(await sql('supabase/migrations/20261203120000_studioflow_refund_booking_financial_sync.sql'));
+  await db.exec(await sql('supabase/migrations/20261203120100_studioflow_refund_booking_financial_sync.sql'));
   await db.exec(await sql('supabase/migrations/20261203130000_studioflow_refund_completion_guards.sql'));
 
   await db.query(`

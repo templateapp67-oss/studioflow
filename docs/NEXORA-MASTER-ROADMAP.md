@@ -1,5 +1,5 @@
 # NEXORA — Master Implementation Roadmap
-PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHASE 02 STARTED / PHASE 03 REGISTER READY / PHASE 04 REPOSITORY COMPLETE / PHASE 05 STARTED / PHASE 06 STARTED
+PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHASE 02 STARTED / PHASE 03 PRD FREEZE STARTED / PHASE 04 REPOSITORY COMPLETE / PHASE 05 STARTED / PHASE 06 STARTED
 
 ## Execution rules
 - Batch related work on the active release branch. Keep phase dependencies and approval gates explicit. Mark PASS only with actual evidence.
@@ -11,7 +11,7 @@ PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHAS
 ## Stage 1 — Foundation
 - [x] **01 — Repository audit and fixes (COMPLETE):** Verified migration history, schema and RLS checks, payment and checkout paths, Edge Functions, environment configuration, templates and repository CI tests. Live verification is deferred to the deployment track.
 - [ ] **02 — Backup & staging (STARTED):** Repository staging branch and isolated backup/restore drill are ready. Hosted staging and its restore gate remain pending.
-- [ ] **03 — Freeze PRD (REGISTER READY):** [Decision register](NEXORA-PHASE-03-DECISION-REGISTER.md) reconciles the repository and roadmap. Gate: owner sign-off and any required CA/legal or provider evidence.
+- [ ] **03 — Freeze PRD (BLOCKED / SIGN-OFF PENDING):** [Decision register](NEXORA-PHASE-03-DECISION-REGISTER.md) is the Phase 03 source of truth. GST-inclusive subscription prices and D01 owner direction are recorded; CA/supplier approval, D02–D08 approvals and real Live Mode payment/invoice acceptance remain outstanding. Do not mark Phase 03 complete from CI or preview deployment alone.
 - [x] **04 — Database architecture (REPOSITORY COMPLETE):** [Commercial migration and architecture](NEXORA-PHASE-04-DATABASE-ARCHITECTURE.md) with versioned plans and entitlements, workspace references, immutable booking snapshots, payment and earnings records, consent and audit. Offline SQL/RLS and PostgreSQL 17 concurrency pass. Hosted staging rehearsal remains pending.
 
 ## Stage 2 — Legal, security & verification
@@ -21,9 +21,11 @@ PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHAS
 - [ ] **08 — Security & compliance:** RLS, private storage, MFA for admins, audit logs, privacy requests, retention/deletion controls, cookie script gating, incident/grievance handling. Gate: tenant isolation and sensitive-data tests.
 
 ## Stage 3 — Pricing & subscriptions
-- [ ] **09 — Replace pricing UI:** 7-day free trial; Starter ₹799, Professional ₹1,499, Business AI ₹2,499 per 30 days; yearly ₹7,990/₹14,990/₹24,990; Growth Partner ₹0 + 10%; Enterprise custom. Remove old plans from new sales, preserve existing contracts. Add comparison, calculator, FAQ and payment terms.
-- [ ] **10 — Razorpay plans:** Configure six paid plans in test mode; map provider IDs, checkout, authorized renewals, invoices, webhook verification. Confirm exact 30-day versus calendar-month compatibility before choosing recurring or manual renewal flow. No live plan creation until approved.
-- [ ] **11 — Lifecycle:** 7-day trial; 30-day paid expiry, annual validity, email/PDF receipts, reminder email and popup 3 days before expiry. On expiry preserve website/data and existing booking obligations, block new bookings and AI; read-only dashboard. Test server-side expiry and renewal restoration.
+
+The legacy Starter/Professional/Business AI pricing and seven-day trial below are superseded proposals, not the current commercial baseline. See the [Phase 03 decision register](NEXORA-PHASE-03-DECISION-REGISTER.md) for authoritative prices, GST treatment, D01–D08 approvals and live acceptance status.
+- [ ] **09 — Lock subscription pricing UI:** Lite ₹832.29/month or ₹7,990/year; Grow ₹1,665.56/month or ₹14,990/year; Standard ₹2,975/month or ₹24,990/year (recommended); Premium ₹6,943.06/month or ₹49,990/year. Every displayed plan total includes GST. All four plans have 0% Nexora booking commission. Keep Nexora Free fallback and one-time 14-day Standard trial only. Preserve accepted historical contracts. Any future checkout must charge exactly the selected displayed gross total; invoice tax breakup is carved out within that same total.
+- [ ] **10 — Subscription payment and invoicing acceptance:** Keep new Live Mode checkout disabled until supplier/CA details and protected release approvals are verified. For each plan and billing cycle, verify the server-side INR-paise price, Razorpay order amount and captured amount match the displayed GST-inclusive total. Trace a signed webhook to exactly one workspace term and one GST invoice/PDF; prove duplicate event delivery creates no duplicate terms, invoices or credits. Confirm 30-day versus calendar-month renewal semantics and payment-method/provider support before enabling recurring billing.
+- [ ] **11 — Trial, Free fallback and lifecycle:** One-time 14-day Standard trial only, then the approved Nexora Free fallback unless a paid plan is verified. Do not activate a Grow trial. Preserve websites, data and existing booking obligations on expiry; use server-side entitlement enforcement and the approved read-only/renewal behavior. Verify trial activation, expiry and restoration with actual acceptance evidence before marking complete.
 - [ ] **12 — Plan & QR switching:** Upgrades after verified payment; consent-based auto-conversion to Growth Partner only with active KYC/Route and accepted agreement. Fixed/trial plans use owner QR; partner uses Nexora QR for advance; expired plans block new checkout. Preserve existing booking terms and direct 75% payment. Invalidate obsolete unpaid sessions safely.
 
 ## Stage 4 — Verified booking & financial engine

@@ -3,7 +3,7 @@
 --
 -- 1. studioflow_private.collect_balance / complete_visit (20261128120000) settle
 --    a confirmed booking's salon balance and close the visit, but had no refund
---    guard. The refund webhook (studioflow_record_refund_event, 20261203120000)
+--    guard. The refund webhook (studioflow_record_refund_event, 20261203120100)
 --    can net payload.amountPaid on a booking that is still live, so collecting
 --    the balance or completing the visit afterwards would re-inflate paid_amount
 --    to the full ticket and erase the refund netting. Both RPCs now refuse to
@@ -22,7 +22,7 @@
 -- 3. studioflow_private.complete_refund (20261116021507) is the legacy WhatsApp
 --    refund completion path. It set status='refunded' without netting
 --    payload.amountPaid or writing refundedAmountPaise, contradicting the
---    invariant established by 20261203120000. It has no active Edge caller, but
+--    invariant established by 20261203120100. It has no active Edge caller, but
 --    to remove the latent landmine it now delegates to the amount-aware
 --    public.studioflow_record_refund_event so any future caller nets correctly.
 --

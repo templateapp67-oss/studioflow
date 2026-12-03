@@ -1007,7 +1007,8 @@ try {
   for (const routePath of marketingRoutes) {
     for (const width of [390, 375, 320]) {
       await noScriptPage.setViewportSize({ width, height: 844 });
-      const response = await noScriptPage.goto(new URL(routePath, origin).toString(), { waitUntil: 'domcontentloaded' });
+      // With JavaScript disabled, DOMContentLoaded can precede the route stylesheets.
+      const response = await noScriptPage.goto(new URL(routePath, origin).toString(), { waitUntil: 'load' });
       assert.equal(response?.status(), 200, `${routePath} no-script document returns HTTP 200`);
       await noScriptPage.evaluate(() => document.fonts?.ready);
       const fallback = await noScriptPage.evaluate(() => {

@@ -68,7 +68,7 @@ for (const file of [
   'supabase/migrations/20261203090000_studioflow_cancellation_refund_queue.sql',
   'supabase/migrations/20261203091000_studioflow_payment_link_capture_recovery.sql',
   'supabase/migrations/20261203092000_studioflow_capture_time_settlement.sql',
-  'supabase/migrations/20261203120000_studioflow_refund_booking_financial_sync.sql',
+  'supabase/migrations/20261203120100_studioflow_refund_booking_financial_sync.sql',
 ]) {
   await db.exec(read(file));
 }

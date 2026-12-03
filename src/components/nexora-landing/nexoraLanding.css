@@ -2167,7 +2167,8 @@
   color: var(--nx-color-text);
 }
 
-.sl-dialog__done {
+.sl-page button.sl-dialog__done {
+  color: var(--nx-color-on-dark);
   width: 100%;
   margin-top: var(--nx-space-4);
   justify-content: center;
@@ -2818,11 +2819,11 @@
 .sl-compact-pricing__intro { max-width: 760px; margin: 0 auto 24px; text-align: center; font-size: 16px; line-height: 1.65; }
 .sl-compact-pricing__toggle { display: flex; width: fit-content; margin: 0 auto 32px; padding: 4px; border: 1px solid #eeeeee; border-radius: 100px; background: #f5f5f5; }
 .sl-compact-pricing__toggle button { border: 0; background: transparent; padding: 9px 22px; border-radius: 100px; cursor: pointer; font: inherit; font-size: 14px; }
-.sl-compact-pricing__toggle button[aria-pressed="true"] { background: #ff2323; color: white; }
+.sl-compact-pricing__toggle button[aria-pressed="true"] { background: #b90058; color: white; }
 .sl-compact-pricing__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
 .sl-compact-card { position: relative; display: flex; flex-direction: column; padding: 30px 22px 22px; border: 1px solid #eeeeee; border-radius: 16px; background: white; }
-.sl-compact-card.is-recommended { border: 2px solid #ff2323; padding: 29px 21px 21px; }
-.sl-compact-card__ribbon { position: absolute; top: -13px; right: 16px; padding: 4px 12px; border-radius: 20px; color: white; background: #cc1c1c; font-size: 11px; font-weight: 700; }
+.sl-compact-card.is-recommended { border: 2px solid #e6007e; padding: 29px 21px 21px; }
+.sl-compact-card__ribbon { position: absolute; top: -13px; right: 16px; padding: 4px 12px; border-radius: 20px; color: white; background: #b90058; font-size: 11px; font-weight: 700; }
 .sl-compact-card__icon { color: #ff2323; margin-bottom: 14px; }
 .sl-compact-card h2 { margin: 0 0 8px; font-size: 23px; }
 .sl-compact-card__description { margin: 0; font-size: 13px; line-height: 1.5; min-height: 60px; }
@@ -2834,6 +2835,14 @@
 @media (max-width: 900px) { .sl-compact-pricing__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .sl-compact-pricing__grid { grid-template-columns: 1fr; gap: 20px; } .sl-compact-card__description { min-height: 0; } }
 .sl-page button.sl-compact-card__cta { color: var(--nx-color-on-dark); }
+.sl-page .sl-compact-card.is-recommended .sl-compact-card__cta { background: #b90058; border-color: #b90058; }
+.sl-page .sl-compact-card.is-recommended .sl-compact-card__cta:hover { background: #970048; border-color: #970048; }
+.sl-annual-savings { margin-top: 32px; overflow-x: auto; }
+.sl-annual-savings table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.sl-annual-savings caption { margin-bottom: 12px; text-align: left; font-weight: 700; }
+.sl-annual-savings th, .sl-annual-savings td { padding: 12px; border-bottom: 1px solid #eee; text-align: left; white-space: nowrap; }
+.sl-annual-savings__note { margin: 8px 0 0; font-size: 13px; }
+
 
 
 /* CRO proof modules, shared by the SalonOS landing and pricing decisions. */
