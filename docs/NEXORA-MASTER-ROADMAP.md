@@ -1,5 +1,5 @@
 # NEXORA — Master Implementation Roadmap
-PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHASE 02 STARTED / PHASE 03 REGISTER READY / PHASE 04 REPOSITORY COMPLETE / PHASE 05 STARTED / PHASE 06 STARTED
+PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHASE 02 STARTED / PHASE 03 PRD FREEZE STARTED / PHASE 04 REPOSITORY COMPLETE / PHASE 05 STARTED / PHASE 06 STARTED
 
 ## Execution rules
 - Batch related work on the active release branch. Keep phase dependencies and approval gates explicit. Mark PASS only with actual evidence.
@@ -11,7 +11,7 @@ PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHAS
 ## Stage 1 — Foundation
 - [x] **01 — Repository audit and fixes (COMPLETE):** Verified migration history, schema and RLS checks, payment and checkout paths, Edge Functions, environment configuration, templates and repository CI tests. Live verification is deferred to the deployment track.
 - [ ] **02 — Backup & staging (STARTED):** Repository staging branch and isolated backup/restore drill are ready. Hosted staging and its restore gate remain pending.
-- [ ] **03 — Freeze PRD (REGISTER READY):** [Decision register](NEXORA-PHASE-03-DECISION-REGISTER.md) reconciles the repository and roadmap. Gate: owner sign-off and any required CA/legal or provider evidence.
+- [ ] **03 — Freeze PRD (STARTED):** [Decision register](NEXORA-PHASE-03-DECISION-REGISTER.md) records the current subscription baseline, earlier proposals and release evidence. Gate: owner sign-off and any required CA/legal or provider evidence.
 - [x] **04 — Database architecture (REPOSITORY COMPLETE):** [Commercial migration and architecture](NEXORA-PHASE-04-DATABASE-ARCHITECTURE.md) with versioned plans and entitlements, workspace references, immutable booking snapshots, payment and earnings records, consent and audit. Offline SQL/RLS and PostgreSQL 17 concurrency pass. Hosted staging rehearsal remains pending.
 
 ## Stage 2 — Legal, security & verification
@@ -21,6 +21,8 @@ PRD baseline: V1.6 (105 sections) | 24 phases | Status: PHASE 01 COMPLETE / PHAS
 - [ ] **08 — Security & compliance:** RLS, private storage, MFA for admins, audit logs, privacy requests, retention/deletion controls, cookie script gating, incident/grievance handling. Gate: tenant isolation and sensitive-data tests.
 
 ## Stage 3 — Pricing & subscriptions
+
+The pricing replacement and seven-day trial below are earlier roadmap proposals. The current baseline and approval gate are in the [Phase 03 decision register](NEXORA-PHASE-03-DECISION-REGISTER.md).
 - [ ] **09 — Replace pricing UI:** 7-day free trial; Starter ₹799, Professional ₹1,499, Business AI ₹2,499 per 30 days; yearly ₹7,990/₹14,990/₹24,990; Growth Partner ₹0 + 10%; Enterprise custom. Remove old plans from new sales, preserve existing contracts. Add comparison, calculator, FAQ and payment terms.
 - [ ] **10 — Razorpay plans:** Configure six paid plans in test mode; map provider IDs, checkout, authorized renewals, invoices, webhook verification. Confirm exact 30-day versus calendar-month compatibility before choosing recurring or manual renewal flow. No live plan creation until approved.
 - [ ] **11 — Lifecycle:** 7-day trial; 30-day paid expiry, annual validity, email/PDF receipts, reminder email and popup 3 days before expiry. On expiry preserve website/data and existing booking obligations, block new bookings and AI; read-only dashboard. Test server-side expiry and renewal restoration.
