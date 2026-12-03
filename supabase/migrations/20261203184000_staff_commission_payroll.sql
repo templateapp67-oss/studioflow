@@ -159,6 +159,48 @@ $function$;
 revoke all on function public.staff_payroll_is_owner_salon(uuid) from public, anon;
 grant execute on function public.staff_payroll_is_owner_salon(uuid) to authenticated;
 
+-- Add explicit, tracked owner SELECT paths for legacy Nexora tables. The
+-- existing policies remain additive; this module does not depend on their
+-- historical helper implementation to read its own salon data.
+alter table public.staff enable row level security;
+drop policy if exists staff_payroll_owner_select on public.staff;
+create policy staff_payroll_owner_select on public.staff
+  for select to authenticated
+  using (public.staff_payroll_is_owner_salon(salon_id));
+
+alter table public.services enable row level security;
+drop policy if exists staff_payroll_services_owner_select on public.services;
+create policy staff_payroll_services_owner_select on public.services
+  for select to authenticated
+  using (public.staff_payroll_is_owner_salon(salon_id));
+
+alter table public.salon_services enable row level security;
+drop policy if exists staff_payroll_salon_services_owner_select on public.salon_services;
+create policy staff_payroll_salon_services_owner_select on public.salon_services
+  for select to authenticated
+  using (public.staff_payroll_is_owner_salon(salon_id));
+
+alter table public.staff_payroll_records enable row level security;
+drop policy if exists staff_payroll_records_owner_select on public.staff_payroll_records;
+create policy staff_payroll_records_owner_select on public.staff_payroll_records
+  for select to authenticated
+  using (
+    exists (
+      select 1 from public.staff s
+      where s.id = staff_payroll_records.staff_id
+        and public.staff_payroll_is_owner_salon(s.salon_id)
+    )
+  );
+
+alter table public.staff_payout_runs enable row level security;
+drop policy if exists staff_payout_runs_owner_select on public.staff_payout_runs;
+create policy staff_payout_runs_owner_select on public.staff_payout_runs
+  for select to authenticated
+  using (public.staff_payroll_is_owner_salon(salon_id));
+
+grant select on public.staff, public.services, public.salon_services,
+  public.staff_payroll_records, public.staff_payout_runs to authenticated;
+
 create or replace function public.staff_commission_rule_guard()
 returns trigger
 language plpgsql
