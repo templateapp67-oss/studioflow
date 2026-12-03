@@ -350,13 +350,19 @@ const shell=validation.split('        run: |\n')[1].split('\n').map(line=>line.r
 assert(shell.includes('dry_run|apply_and_deploy|deploy_only) ;;') && shell.includes('exit 1'),
   'manual release mode validation must allow only the three reviewed choices');
 if(bashRuntime.bin){
-  for(const mode of [...options,'invalid','true','']){
-    const result=runBash(bashRuntime,['-eu','-c',shell],{RELEASE_MODE:mode},{wslEnvKeys:['RELEASE_MODE']});
-    assert.equal(
-      result.status===0,
-      options.includes(mode),
-      `Release validation mismatch for ${JSON.stringify(mode)} (${formatSpawnFailure(result)})`
-    );
+  // Explicitly model the dispatch ref rather than inheriting the PR runner's
+  // GITHUB_REF. Only main may deploy; the reviewed subscription branch may
+  // perform a protected dry-run, and every other ref must fail closed.
+  for(const ref of ['refs/heads/main','refs/heads/feat/subscriptions-phase02','refs/heads/unreviewed','refs/pull/236/merge','refs/tags/v1','']){
+    for(const mode of [...options,'invalid','true','']){
+      const result=runBash(bashRuntime,['-eu','-c',shell],{RELEASE_MODE:mode,GITHUB_REF:ref},{wslEnvKeys:['RELEASE_MODE','GITHUB_REF']});
+      const allowed=options.includes(mode) && (ref==='refs/heads/main' || (ref==='refs/heads/feat/subscriptions-phase02' && mode==='dry_run'));
+      assert.equal(
+        result.status===0,
+        allowed,
+        `Release validation mismatch for ${JSON.stringify({ref,mode})} (${formatSpawnFailure(result)})`
+      );
+    }
   }
 }
 
@@ -665,7 +671,7 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
       'resend-webhook','studioflow-auth-email-hook','studioflow-email-retry',
       'nexora-mobile-qr','studioflow-service-ai-images','studioflow-campaign-whatsapp','studioflow-customer-retention',
       'studioflow-welcome-whatsapp','studioflow-tawk-connect',
-      'studioflow-map-locations','iron-ink-public','snapshot-accounts',
+      'studioflow-map-locations','iron-ink-public','snapshot-accounts','studioflow-subscriptions',
       `--remote=${EXPECTED_REF}`,'--use-api','--yes',
     ]);
   } finally {
@@ -755,13 +761,12 @@ const duplicateRemoteOutput=`${duplicateRemoteResult.stdout||''}\n${duplicateRem
 assert(duplicateRemoteOutput.includes('duplicate remote migration history rows'),
   'duplicate remote failure must explain the duplicate history row: '+duplicateRemoteOutput);
 
-// Regression: PR #238 merged with the three payment-recovery migrations listed
-// in release-pending-migrations.json, while the Supabase GitHub integration had
-// already applied them to production. The production history check correctly
-// failed closed because local-only/remote pending sets were empty but the
-// checkout still expected three pending migrations. Reproduce that exact drift
-// in a disposable ledger and prove that recording the same versions as applied
-// restores the zero-pending release gate.
+// Regression: PR #238 left three payment-recovery migrations in the pending
+// ledger after Supabase had already applied them. Phase 02 separately carries
+// eight legitimate subscription migrations that must remain pending until
+// explicitly approved. Reproduce the stale payment ledger without dropping
+// those eight legitimate pending entries, and verify reconciliation preserves
+// their pending count instead of falsely reporting a zero-pending release.
 const paymentRecoveryVersions=['20261203090000','20261203091000','20261203092000'];
 const historyFixtureDirectory=mkdtempSync(join(tmpdir(),'studioflow-payment-history-'));
 try{
@@ -790,13 +795,16 @@ try{
   };
   const stalePending={
     ...supplementalPending,
-    migrations:paymentRecords.map(record=>({
-      version:record.version,
-      file:record.file,
-      name:record.name,
-      sha256:record.sha256||'',
-      purpose:record.purpose,
-    })),
+    migrations:[
+      ...(supplementalPending.migrations||[]),
+      ...paymentRecords.map(record=>({
+        version:record.version,
+        file:record.file,
+        name:record.name,
+        sha256:record.sha256||'',
+        purpose:record.purpose,
+      })),
+    ],
   };
   writeFileSync(
     join(historyFixtureDirectory,'docs','integrations','restored-supabase-history.json'),
@@ -815,14 +823,16 @@ try{
   assert.notEqual(staleResult.status,0,
     'a release that lists remotely-applied migrations as pending must fail closed');
   const staleOutput=`${staleResult.stdout||''}\n${staleResult.stderr||''}`;
-  assert(staleOutput.includes('Local-only (pending) versions: (none)'),
-    'the failure must show that remote history already contains every local version: '+staleOutput);
+  const legitimatePendingVersions=(supplementalPending.migrations||[])
+    .map(record=>record.file.split('_',1)[0]).sort();
+  assert(staleOutput.includes('Local-only (pending) versions: '+legitimatePendingVersions.join(', ')),
+    'the failure must preserve the legitimate Phase 02 pending set while identifying stale payment entries: '+staleOutput);
   for(const version of paymentRecoveryVersions){
     assert(staleOutput.includes(version),
       'the failure must name the stale pending payment migration '+version+': '+staleOutput);
   }
-  // The PR #239 reconciliation: record the verified live versions as applied
-  // and remove them from the pending ledger.
+  // The PR #239 reconciliation: record the verified live payment versions as
+  // applied again while retaining the eight unrelated Phase 02 pending entries.
   writeFileSync(
     join(historyFixtureDirectory,'docs','integrations','restored-supabase-history.json'),
     JSON.stringify(liveHistory),
@@ -839,8 +849,11 @@ try{
   });
   assert.equal(reconciledResult.status,0,
     'recording verified remote history must restore the release gate: '+(reconciledResult.stderr||''));
-  assert.equal(readFileSync(join(historyFixtureDirectory,'output'),'utf8'),'pending_migrations=0\n',
-    'the reconciled release must be zero-pending');
+  assert.equal(
+    readFileSync(join(historyFixtureDirectory,'output'),'utf8'),
+    'pending_migrations='+((supplementalPending.migrations||[]).length)+'\n',
+    'reconciliation must remove stale payment entries but preserve legitimate Phase 02 pending migrations',
+  );
 } finally {
   rmSync(historyFixtureDirectory,{recursive:true,force:true});
 }

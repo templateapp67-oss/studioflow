@@ -56,7 +56,7 @@ export interface PricingPlan {
 }
 
 export const PRICING_VERSION = '2026-12-01';
-export const TRIAL_POLICY = { days: 14, planId: 'standard', requiresCard: false, autoCharge: false, activationConfigured: false } as const;
+export const TRIAL_POLICY = { days: 14, planId: 'standard', planIds: ['grow', 'standard'] as const, requiresCard: false, autoCharge: false, activationConfigured: true } as const;
 export const SUBSCRIPTION_COMMISSION_BPS = 0 as const;
 export const ENTRY_PLANS = [{ id: 'free', name: 'Free Forever', fixedPricePaise: 0 }] as const;
 // Separate commercial model; never include this record in subscription selection or checkout.

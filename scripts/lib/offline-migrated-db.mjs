@@ -20,7 +20,7 @@ import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
 import {readdirSync,readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
-export async function createOfflineMigratedDb({extraExtensions = {}} = {}) {
+export async function createOfflineMigratedDb({extraExtensions = {}, includeSubscriptions = false} = {}) {
 
   const db=new PGlite({extensions:{pgcrypto,...extraExtensions}});
   await db.exec(`
@@ -731,6 +731,21 @@ export async function createOfflineMigratedDb({extraExtensions = {}} = {}) {
   await applySqlText(readFileSync(ownerSignupNamesFile,'utf8'),ownerSignupNamesFile);
   const retentionFile='supabase/migrations/20261201121000_studioflow_customer_retention_automation.sql';
   await applySqlText(readFileSync(retentionFile,'utf8'),retentionFile);
+  if (includeSubscriptions) {
+    // Replay actual production refund and commercial prerequisites, not stub RPCs.
+    await db.exec('alter table auth.users add column if not exists email_confirmed_at timestamptz, add column if not exists phone_confirmed_at timestamptz');
+    await db.exec('drop function public.studioflow_claim_refunds(integer)');
+    for (const name of [
+      '20261116021507_nexora_whatsapp_refund_ledger.sql',
+      '20261122045445_studioflow_refund_queue_rpc.sql',
+      '20261128195000_studioflow_payment_attempts_refund_ledger.sql',
+      '20261129120002_studioflow_commercial_foundation.sql',
+      '20261203093000_studioflow_subscription_manual_backfill.sql',
+      '20261203093100_studioflow_subscription_lifecycle_documents.sql',
+    ]) {
+      await db.exec(readFileSync('supabase/migrations/' + name, 'utf8'));
+    }
+  }
   // Payment-capture recovery: restore the customer-cancellation refund hook,
   // link-specific capture state, and capture-time-aware settlement. These are
   // forward-only and intentionally replay after the legacy payment baseline.

@@ -6,7 +6,7 @@ import {createOfflineMigratedDb} from './lib/offline-migrated-db.mjs';
 import {readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
-const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb();
+const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb({includeSubscriptions: true});
 console.log(`PASS: all ${applied.length} backend migrations apply in dependency order.`);
 const rpcs=clientRpc(src);
 const froms=[...src.matchAll(/\.from\(\s*['"`]([A-Za-z0-9_-]+)['"`]/g)].map(m=>m[1]);
