@@ -15,7 +15,7 @@ assert.match(migration, /where plan_key = 'standard'[\s\S]*?billing_period = 'tr
 assert.match(migration, /started \+ interval '14 days'/i);
 assert.match(migration, /'auto_charge', false/i);
 assert.match(migration, /'commission_bps', 0/i);
-assert.match(migration, /request_key\).*one-time-trial/i);
+assert.match(migration, /request_key[\s\S]*?'one-time-trial'/i);
 
 // Preserve the existing Free Forever no-term fallback. No plan rows are deleted.
 const freeMigration = readFileSync(
