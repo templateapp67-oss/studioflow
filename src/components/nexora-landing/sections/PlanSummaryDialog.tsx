@@ -8,10 +8,12 @@ export function PlanSummaryDialog({
   plan,
   interval,
   onClose,
+  onContinue,
 }: {
   plan: PricingPlan | null;
   interval: BillingInterval;
   onClose: () => void;
+  onContinue: () => void;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
@@ -85,9 +87,10 @@ export function PlanSummaryDialog({
         {yearly && <p className="sl-dialog__detail">Billed once per year. ₹{formatMoney(plan.annualMonthlyEquivalent)}/mo equivalent.</p>}
         <div className="sl-dialog__alert">
           <CircleHelp size={18} aria-hidden="true" />
-          <p id="sl-dialog-checkout-note">Online checkout is currently unavailable. Selecting a plan does not charge or activate a subscription.</p>
+          <p id="sl-dialog-checkout-note">Review your billing details before paying. Selecting a plan does not charge or activate a subscription.</p>
         </div>
-        <button type="button" className="sl-btn sl-btn--primary sl-dialog__done" onClick={onClose}>Back to plans</button>
+        <button type="button" className="sl-btn sl-btn--primary sl-dialog__done" onClick={onContinue}>Continue to checkout</button>
+        <button type="button" className="sl-btn sl-btn--secondary" onClick={onClose}>Back to plans</button>
       </section>
     </div>
   );

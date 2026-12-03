@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import {
-  ENTRY_PLANS,
   PLAN_PRICE_PAISE,
   PRICING_PLANS,
   TRIAL_POLICY,
@@ -183,20 +182,18 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-const ADDITIONAL_STAFF: Record<PricingPlanId, number> = {
-  lite: 0,
-  grow: 3,
-  standard: 8,
-  premium: 25,
-};
-
 /**
  * Owner billing reads are provided by studioflow_owner_billing(), which checks
  * auth.uid() and the existing studioflow_is_salon_owner() authorization RPC.
  * The browser never reads commercial tables or chooses a price for an order.
  */
-export function OwnerPlanBilling() {
-  const [interval, setBillingInterval] = useState<BillingInterval>('annual');
+export function OwnerPlanBilling({ planId, interval, onBack }: {
+  planId: PricingPlanId;
+  interval: BillingInterval;
+  onBack: () => void;
+}) {
+  const selectedPlan = PRICING_PLANS.find(plan => plan.id === planId);
+  const selectedTotal = PLAN_PRICE_PAISE[planId][interval];
   const [snapshot, setSnapshot] = useState<OwnerBillingSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [billingError, setBillingError] = useState('');
@@ -223,6 +220,11 @@ export function OwnerPlanBilling() {
   const [cancelMessage, setCancelMessage] = useState('');
   const [documentMessage, setDocumentMessage] = useState('');
   const checkoutRequestKey = useRef<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
 
   const refresh = useCallback(() => setRefreshKey(value => value + 1), []);
 
@@ -359,7 +361,7 @@ export function OwnerPlanBilling() {
   };
 
   const startCheckout = async (plan: PricingPlanId) => {
-    if (!checkoutReady) {
+    if (!checkoutReady || !snapshot?.billing_profile) {
       setCheckoutMessage('Checkout is disabled until the payment service is configured and approved for this environment.');
       return;
     }
@@ -369,8 +371,15 @@ export function OwnerPlanBilling() {
 
     try {
       await loadRazorpayCheckout();
-      const requestKey = checkoutRequestKey.current ?? (checkoutRequestKey.current = crypto.randomUUID());
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Sign in again before opening checkout.');
       const period = interval === 'annual' ? 'annual' : 'days_30';
+      const storageKey = `nexora:subscription-order:${session.user.id}:${plan}:${period}`;
+      let savedRequestKey: string | null = null;
+      try { savedRequestKey = sessionStorage.getItem(storageKey); } catch { /* In-memory retries still work. */ }
+      const requestKey = checkoutRequestKey.current ?? savedRequestKey ?? crypto.randomUUID();
+      checkoutRequestKey.current = requestKey;
+      try { sessionStorage.setItem(storageKey, requestKey); } catch { /* In-memory retries still work. */ }
       const { data: order, error } = await supabase.functions.invoke('studioflow-subscriptions', {
         body: {
           action: 'create_order',
@@ -382,6 +391,10 @@ export function OwnerPlanBilling() {
 
       if (error || !order?.success || !order.order_id || !order.key_id) {
         throw new Error(order?.error || getErrorMessage(error, 'Subscription order could not be created.'));
+      }
+
+      if (Number(order.amount) !== selectedTotal || order.currency !== 'INR') {
+        throw new Error('Checkout price does not match the selected plan. Please contact support.');
       }
 
       const Checkout = window.Razorpay;
@@ -404,9 +417,10 @@ export function OwnerPlanBilling() {
                 razorpay_signature: result.razorpay_signature,
               },
             });
-            if (verifyError || !verified) throw new Error(verified?.error || getErrorMessage(verifyError, 'Payment verification failed.'));
+            if (verifyError || verified?.result?.activation?.success !== true) throw new Error(verified?.error || getErrorMessage(verifyError, 'Payment verification failed.'));
             setCheckoutMessage('Payment verified. Your subscription status is being refreshed.');
             checkoutRequestKey.current = null;
+            try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be unavailable. */ }
             refresh();
           } catch (error) {
             setCheckoutMessage(`Payment received but verification is pending: ${getErrorMessage(error, 'Please retry verification or contact support.')}`);
@@ -463,8 +477,10 @@ export function OwnerPlanBilling() {
   return (
     <div className="stack">
       <section className="workspace-card" aria-labelledby="owner-billing-heading">
-        <p className="eyebrow">Subscription &amp; billing</p>
-        <h2 id="owner-billing-heading">Your subscription</h2>
+        <button type="button" className="secondary-action" disabled={checkoutPlan !== null} onClick={onBack}>Back to plans</button>
+        <h2 id="owner-billing-heading" ref={headingRef} tabIndex={-1}>{selectedPlan?.name} plan checkout</h2>
+        <p className="text-xl font-bold">₹{formatNexoraMoney(selectedTotal / 100)} / {interval === 'annual' ? 'year' : 'month'} · GST inclusive</p>
+        <p>0% Nexora booking commission</p>
 
         {loading && <p role="status">Loading your verified billing details…</p>}
         {!loading && billingError && (
@@ -541,43 +557,8 @@ export function OwnerPlanBilling() {
             {gateway.error && <p role="status">{gateway.error}</p>}
           </div>
         )}
-        {checkoutMessage && <p role="status" className="mt-3">{checkoutMessage}</p>}
 
         <a href="/pricing#comparison" className="secondary-action mt-4 inline-flex">Compare all features</a>
-      </section>
-
-      <section className="workspace-card" aria-label="Compare subscription plans">
-        <h2>Compare plans</h2>
-        <div role="group" aria-label="Billing interval" className="flex flex-wrap gap-2 my-4">
-          <button type="button" className={interval === 'monthly' ? 'primary-action' : 'secondary-action'} aria-pressed={interval === 'monthly'} onClick={() => setBillingInterval('monthly')}>Monthly</button>
-          <button type="button" className={interval === 'annual' ? 'primary-action' : 'secondary-action'} aria-pressed={interval === 'annual'} onClick={() => setBillingInterval('annual')}>Yearly</button>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-          {PRICING_PLANS.map(plan => (
-            <article key={plan.id} className={`rounded-xl border p-4 ${plan.popular ? 'border-pink-500' : 'border-slate-200'}`}>
-              {plan.popular && <p className="text-sm font-semibold text-pink-700">Recommended</p>}
-              <h3>{plan.name}</h3>
-              <p className="text-xl font-bold">₹{formatNexoraMoney(PLAN_PRICE_PAISE[plan.id][interval] / 100)} / {interval === 'annual' ? 'year' : 'month'}</p>
-              <p className="text-sm">GST inclusive · {PLAN_PRICE_PAISE[plan.id].discount}% yearly discount · 0% Nexora booking commission</p>
-              <p className="text-sm">{ADDITIONAL_STAFF[plan.id] === 0 ? 'Owner only; no additional staff' : `Up to ${ADDITIONAL_STAFF[plan.id]} additional staff`}</p>
-              <p>{plan.description}</p>
-              <button type="button" className="primary-action mt-3" disabled={!checkoutReady || checkoutPlan !== null || loading} onClick={() => void startCheckout(plan.id)}>
-                {checkoutPlan === plan.id ? 'Opening checkout…' : (currentTerm && currentTerm.billing_period !== 'trial' ? 'Choose next plan' : 'Choose plan')}
-              </button>
-            </article>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-          {ENTRY_PLANS.map(plan => (
-            <article key={plan.id} className="rounded-xl border p-4">
-              <h3>{plan.name}</h3>
-              <p>₹{formatNexoraMoney(plan.fixedPricePaise / 100)} fixed fee · Free freemium access</p>
-            </article>
-          ))}
-        </div>
-        <p className="mt-4">{TRIAL_POLICY.days}-day Standard trial · no credit card · no automatic deduction.</p>
-        <p className="text-sm muted">Marketplace Partner is a separate model: ₹0 fixed subscription plus 10% on eligible completed bookings. It is not combined with a paid subscription plan.</p>
-        <p className="text-sm muted">Payment gateway charges are separate from the subscription price.</p>
       </section>
 
       <section className="workspace-card" aria-label="Billing profile">
@@ -594,6 +575,11 @@ export function OwnerPlanBilling() {
           {savingProfile ? 'Saving…' : 'Save billing details'}
         </button>
         {profileMessage && <p role="status" className="mt-2">{profileMessage}</p>}
+        {snapshot && !snapshot.billing_profile && <p className="mt-3">Save billing details to continue to payment.</p>}
+        <button type="button" className="primary-action mt-3" disabled={!checkoutReady || !snapshot?.billing_profile || checkoutPlan !== null || loading || savingProfile} onClick={() => void startCheckout(planId)}>
+          {checkoutPlan ? 'Checkout in progress…' : `Pay ₹${formatNexoraMoney(selectedTotal / 100)} with Razorpay`}
+        </button>
+        {checkoutMessage && <p role="status" className="mt-3">{checkoutMessage}</p>}
       </section>
 
       <section className="workspace-card" aria-label="Billing history">

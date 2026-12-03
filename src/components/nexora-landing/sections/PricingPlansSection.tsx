@@ -72,7 +72,7 @@ export function PricingPlansSection({ interval, onIntervalChange, onSelect }: {
           </table>
         </div>
         <p className="sl-annual-savings__note">Prices include GST. Monthly × 12 is shown for comparison.</p>
-        <p className="sl-compact-pricing__terms">Online subscription checkout is unavailable on this page. Cancellation, renewal and refund terms for a paid subscription are not published here; obtain written terms before any separate payment. Selecting a plan does not charge or activate it.</p>
+        <p className="sl-compact-pricing__terms">Select a plan to review billing details and check payment availability. Selecting a plan does not charge or activate it.</p>
       </div>
     </section>
   );

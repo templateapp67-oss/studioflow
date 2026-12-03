@@ -23,7 +23,7 @@ export function PricingDetailPointer({ id = 'comparison' }: { id?: string }) {
         <p className="sl-table__intro">
           <CircleHelp size={16} aria-hidden="true" />
           <span>
-            <b>One source for pricing.</b> The current GST-inclusive monthly and annual prices and confirmed plan inclusions are shown on the pricing page. Online subscription checkout is not yet configured.
+            <b>One source for pricing.</b> The current GST-inclusive monthly and annual prices and confirmed plan inclusions are shown on the pricing page. Select a plan there to check payment availability.
           </span>
         </p>
 
