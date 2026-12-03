@@ -51,6 +51,7 @@ import { NearbyCustomerDiscoverySection } from './sections/NearbyCustomerDiscove
 import { TestimonialSection } from './sections/TestimonialSection';
 import { FaqSection } from './sections/FaqSection';
 import { FinalCtaSection } from './sections/FinalCtaSection';
+import { OwnerPlanBilling } from '../OwnerPlanBilling';
 import { PlanSummaryDialog } from './sections/PlanSummaryDialog';
 import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
 import './nexoraLanding.css';
@@ -126,6 +127,7 @@ function PricingLandingDocument({
 }) {
   const model = useLandingModel();
   const { seo } = model;
+  const [checkoutPlan, setCheckoutPlan] = useState<PricingPlan | null>(null);
 
   useEffect(() => {
     const canonicalUrl = `${NEXORA_PUBLIC_ORIGIN}${NEXORA_PRICING_SEO.canonicalPath}`;
@@ -191,7 +193,13 @@ function PricingLandingDocument({
             <p className="sl-hero__cta-note">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
           </div>
         </section>
-        <PricingPlansSection interval={interval} onIntervalChange={setBillingInterval} onSelect={selectPlan} />
+        {checkoutPlan ? (
+          <section id="pricing" className="sl-section sl-subscription-checkout" aria-label="Subscription checkout">
+            <div className="sl-container">
+              <OwnerPlanBilling planId={checkoutPlan.id} interval={interval} onBack={() => setCheckoutPlan(null)} />
+            </div>
+          </section>
+        ) : <PricingPlansSection interval={interval} onIntervalChange={setBillingInterval} onSelect={selectPlan} />}
         {selectionMessage ? (
           <p className="sl-container sl-selection-message" role="status">
             {selectionMessage}
@@ -201,7 +209,15 @@ function PricingLandingDocument({
         <FaqSection id="faq" />
       </main>
       <footer className="sl-footer"><div className="sl-container sl-footer__bottom"><p>© {new Date().getFullYear()} NEXORA SALONOS</p><a href="/privacy">Privacy notice</a></div></footer>
-      <PlanSummaryDialog plan={selected} interval={interval} onClose={() => setSelected(null)} />
+      <PlanSummaryDialog
+        plan={selected}
+        interval={interval}
+        onClose={() => setSelected(null)}
+        onContinue={() => {
+          setCheckoutPlan(selected);
+          setSelected(null);
+        }}
+      />
     </div>
   );
 }
@@ -247,8 +263,7 @@ export function NexoraPricingLandingPage() {
    *
    * A visitor without a session keeps their choice and continues to sign-up
    * with the plan attached. A signed-in visitor gets the plan summary, which
-   * repeats the approved figures and states that subscription checkout is not
-   * configured. Nothing here charges a card or activates a subscription.
+   * shows the selected total before opening the checkout on this page.
    */
   const selectPlan = async (plan: PricingPlan) => {
     setSelectionMessage('');

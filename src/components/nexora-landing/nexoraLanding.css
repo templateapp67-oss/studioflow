@@ -2815,6 +2815,9 @@
   }
 }
 
+.sl-page .sl-subscription-checkout button.primary-action { color: var(--nx-color-on-dark); }
+.sl-subscription-checkout h2[tabindex="-1"] { scroll-margin-top: calc(var(--sl-header-height) + 16px); }
+
 /* Compact pricing cards on /pricing only. */
 .sl-compact-pricing__intro { max-width: 760px; margin: 0 auto 24px; text-align: center; font-size: 16px; line-height: 1.65; }
 .sl-compact-pricing__toggle { display: flex; width: fit-content; margin: 0 auto 32px; padding: 4px; border: 1px solid #eeeeee; border-radius: 100px; background: #f5f5f5; }
