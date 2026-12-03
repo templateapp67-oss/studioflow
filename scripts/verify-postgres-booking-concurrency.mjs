@@ -822,6 +822,29 @@ try {
   await Promise.all([insInv(a,'No SKU A',''),insInv(b,'No SKU B','')]);
   assert.equal(await invCount(''),2,'two distinct SKU-less products coexist after concurrent inserts');
   console.log('PASS: concurrent same-SKU inserts serialize to one row while distinct SKU-less products both succeed.');
+
+  // Stricter isolation must fail closed rather than silently lose a stock edit,
+  // and a waiter holding a FRESH baseline must succeed once the blocker commits
+  // (the guard must not turn a legitimate sequential decrement into a conflict).
+  const resetInv=async(v)=>{await setup.query('update public.studioflow_branch_inventory set quantity=$2 where id=$1',[invItem,v]);};
+  for(const iso of ['repeatable read','serializable']){
+    await resetInv(10); await auth(a,owner); await auth(b,alice);
+    await a.query(`begin isolation level ${iso}`);
+    await a.query('select quantity from public.studioflow_branch_inventory where id=$1',[invItem]);
+    await b.query('begin'); await invCas(b,10,8); await b.query('commit');
+    await assert.rejects(invCas(a,10,7),{code:'40001'},`${iso} stock edit fails closed`);
+    await a.query('rollback');
+    assert.equal(await invQty(),8,`${iso} never discards the committed stock edit`);
+  }
+  await resetInv(10); await auth(a,owner); await auth(b,alice);
+  await a.query('begin'); await invCas(a,10,8);
+  pending=queryResult(invCas(b,8,7));
+  await assertBlocked(observer,b,a,pending,'fresh-baseline stock waiter');
+  await a.query('commit');
+  const waited=await pending;
+  assert.ok(!waited.error,'a fresh-baseline waiter succeeds after the blocker commits');
+  assert.equal(await invQty(),7,'both sequential stock decrements apply');
+  console.log('PASS: stock CAS fails closed under repeatable-read/serializable and never conflicts a fresh-baseline waiter.');
   console.log(`PASS: real PostgreSQL ${Math.floor(meta.version/10000)} multi-session integration; all three actual booking migrations applied and replayed in a disposable database.`);
 } finally {
   await Promise.allSettled(clients.reverse().map(c=>c.end()));
