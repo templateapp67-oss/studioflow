@@ -350,13 +350,19 @@ const shell=validation.split('        run: |\n')[1].split('\n').map(line=>line.r
 assert(shell.includes('dry_run|apply_and_deploy|deploy_only) ;;') && shell.includes('exit 1'),
   'manual release mode validation must allow only the three reviewed choices');
 if(bashRuntime.bin){
-  for(const mode of [...options,'invalid','true','']){
-    const result=runBash(bashRuntime,['-eu','-c',shell],{RELEASE_MODE:mode},{wslEnvKeys:['RELEASE_MODE']});
-    assert.equal(
-      result.status===0,
-      options.includes(mode),
-      `Release validation mismatch for ${JSON.stringify(mode)} (${formatSpawnFailure(result)})`
-    );
+  // Explicitly model the dispatch ref rather than inheriting the PR runner's
+  // GITHUB_REF. Only main may deploy; the reviewed subscription branch may
+  // perform a protected dry-run, and every other ref must fail closed.
+  for(const ref of ['refs/heads/main','refs/heads/feat/subscriptions-phase02','refs/heads/unreviewed','refs/pull/236/merge','refs/tags/v1','']){
+    for(const mode of [...options,'invalid','true','']){
+      const result=runBash(bashRuntime,['-eu','-c',shell],{RELEASE_MODE:mode,GITHUB_REF:ref},{wslEnvKeys:['RELEASE_MODE','GITHUB_REF']});
+      const allowed=options.includes(mode) && (ref==='refs/heads/main' || (ref==='refs/heads/feat/subscriptions-phase02' && mode==='dry_run'));
+      assert.equal(
+        result.status===0,
+        allowed,
+        `Release validation mismatch for ${JSON.stringify({ref,mode})} (${formatSpawnFailure(result)})`
+      );
+    }
   }
 }
 
