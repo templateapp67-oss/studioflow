@@ -2741,7 +2741,8 @@
       "name": "studioflow_subscription_manual_backfill",
       "observed_at": "2026-12-03",
       "evidence": "Production #191, https://github.com/templateapp67-oss/studioflow/actions/runs/47139864184/job/144375669731: reviewed production target credentials confirmed; migration list reports this version in both Local and Remote. This records observed remote history only, not proof of SQL effects, Edge deployment or payment acceptance.",
-      "purpose": "Reviewed source reconciliation of the manually applied subscription orders, billing profiles, plan/policy seed rows and authenticated owner/payment RPCs; production application remains subject to the protected release approval. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay."
+      "purpose": "Reviewed source reconciliation of the manually applied subscription orders, billing profiles, plan/policy seed rows and authenticated owner/payment RPCs; production application remains subject to the protected release approval. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "normalized_git_blob_sha": "8bff9c053144818b2f827ca6171f920f4350b7b9"
     },
     {
       "file": "20261203093100_studioflow_subscription_lifecycle_documents.sql",
@@ -2753,7 +2754,8 @@
       "name": "studioflow_subscription_lifecycle_documents",
       "observed_at": "2026-12-03",
       "evidence": "Production #191, https://github.com/templateapp67-oss/studioflow/actions/runs/47139864184/job/144375669731: reviewed production target credentials confirmed; migration list reports this version in both Local and Remote. This records observed remote history only, not proof of SQL effects, Edge deployment or payment acceptance.",
-      "purpose": "Additive webhook, payment attempt, refund, cancellation, notification, invoice and credit-note lifecycle schema; production application remains subject to verified staging tests and the protected release approval. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay."
+      "purpose": "Additive webhook, payment attempt, refund, cancellation, notification, invoice and credit-note lifecycle schema; production application remains subject to verified staging tests and the protected release approval. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "normalized_git_blob_sha": "62e1f526e38869dab33bcade8aac138e5df60982"
     },
     {
       "file": "20261203093200_shared_schema_manual_reconciliation.sql",
@@ -2765,7 +2767,8 @@
       "name": "shared_schema_manual_reconciliation",
       "observed_at": "2026-12-03",
       "evidence": "Production #191, https://github.com/templateapp67-oss/studioflow/actions/runs/47139864184/job/144375669731: reviewed production target credentials confirmed; migration list reports this version in both Local and Remote. This records observed remote history only, not proof of SQL effects, Edge deployment or payment acceptance.",
-      "purpose": "Idempotent schema-only reconciliation reconstructed from PostgreSQL 17 production catalogs. Includes shared service/growth-partner columns, participant-scoped customer reward/preferences, service-role-only template backup and existing booking payment-order permissions. Requires verified staging replay and protected production release approval. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay."
+      "purpose": "Idempotent schema-only reconciliation reconstructed from PostgreSQL 17 production catalogs. Includes shared service/growth-partner columns, participant-scoped customer reward/preferences, service-role-only template backup and existing booking payment-order permissions. Requires verified staging replay and protected production release approval. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "normalized_git_blob_sha": "0601bee5788c25fbe5293169be51bbb9d83797a6"
     },
     {
       "file": "20261203093300_subscription_staff_quota_enforcement.sql",
@@ -2777,7 +2780,8 @@
       "name": "subscription_staff_quota_enforcement",
       "observed_at": "2026-12-03",
       "evidence": "Production #191, https://github.com/templateapp67-oss/studioflow/actions/runs/47139864184/job/144375669731: reviewed production target credentials confirmed; migration list reports this version in both Local and Remote. This records observed remote history only, not proof of SQL effects, Edge deployment or payment acceptance.",
-      "purpose": "Adds serialized server-side active_staff entitlement enforcement to authenticated staff-invite acceptance. Existing non-subscription legacy workspaces retain compatibility; subscription/trial/expired workspaces use the authoritative plan entitlement. Staging replay and owner-session/quota E2E evidence are required before production release. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay."
+      "purpose": "Adds serialized server-side active_staff entitlement enforcement to authenticated staff-invite acceptance. Existing non-subscription legacy workspaces retain compatibility; subscription/trial/expired workspaces use the authoritative plan entitlement. Staging replay and owner-session/quota E2E evidence are required before production release. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "normalized_git_blob_sha": "39d4bf1961ccb888e097a9acedda138a2fe8cfa2"
     },
     {
       "file": "20261203093400_shared_schema_reconciliation_completion.sql",
@@ -2789,7 +2793,8 @@
       "name": "shared_schema_reconciliation_completion",
       "observed_at": "2026-12-03",
       "evidence": "Production #191, https://github.com/templateapp67-oss/studioflow/actions/runs/47139864184/job/144375669731: reviewed production target credentials confirmed; migration list reports this version in both Local and Remote. This records observed remote history only, not proof of SQL effects, Edge deployment or payment acceptance.",
-      "purpose": "Reconciles catalog differences confirmed by read-only production/staging comparison: customer_id default, customer preference checks, exact reward/payment indexes, redundant check cleanup and service_role payment-ledger grants. Staging replay verified; any production replay remains subject to release approval. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay."
+      "purpose": "Reconciles catalog differences confirmed by read-only production/staging comparison: customer_id default, customer preference checks, exact reward/payment indexes, redundant check cleanup and service_role payment-ledger grants. Staging replay verified; any production replay remains subject to release approval. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "normalized_git_blob_sha": "4c59a0de4fbd9daaf55b3f4303a74f08ec18bb36"
     },
     {
       "file": "20261203093500_shared_catalog_tenant_reconciliation.sql",
@@ -2801,7 +2806,8 @@
       "name": "shared_catalog_tenant_reconciliation",
       "observed_at": "2026-12-03",
       "evidence": "Production #191, https://github.com/templateapp67-oss/studioflow/actions/runs/47139864184/job/144375669731: reviewed production target credentials confirmed; migration list reports this version in both Local and Remote. This records observed remote history only, not proof of SQL effects, Edge deployment or payment acceptance.",
-      "purpose": "Reconciles production salon/catalogue columns, constraints, indexes, table ACLs, owner-only membership RPC and tenant/public RLS. The public live-site RLS condition also excludes soft-deleted salons. Staging replay and catalog-diff verification required; production release remains approval-gated. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay."
+      "purpose": "Reconciles production salon/catalogue columns, constraints, indexes, table ACLs, owner-only membership RPC and tenant/public RLS. The public live-site RLS condition also excludes soft-deleted salons. Staging replay and catalog-diff verification required; production release remains approval-gated. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "normalized_git_blob_sha": "1f967c70faff43d4e4db0bced815b871799a346b"
     },
     {
       "file": "20261203093600_shared_catalog_privilege_alignment.sql",
@@ -2813,7 +2819,8 @@
       "name": "shared_catalog_privilege_alignment",
       "observed_at": "2026-12-03",
       "evidence": "Production #191, https://github.com/templateapp67-oss/studioflow/actions/runs/47139864184/job/144375669731: reviewed production target credentials confirmed; migration list reports this version in both Local and Remote. This records observed remote history only, not proof of SQL effects, Edge deployment or payment acceptance.",
-      "purpose": "Removes overbroad authenticated TRUNCATE/TRIGGER/REFERENCES privileges from salon and catalogue tables; restores production-equivalent CRUD grants and service-role ownership. Staging verification required; production release remains approval-gated. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay."
+      "purpose": "Removes overbroad authenticated TRUNCATE/TRIGGER/REFERENCES privileges from salon and catalogue tables; restores production-equivalent CRUD grants and service-role ownership. Staging verification required; production release remains approval-gated. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "normalized_git_blob_sha": "63c6849817def31b44439b6065fc53e0fd717c8a"
     },
     {
       "file": "20261203093700_owner_workspace_rpc_service_grant.sql",
@@ -2825,7 +2832,8 @@
       "name": "owner_workspace_rpc_service_grant",
       "observed_at": "2026-12-03",
       "evidence": "Production #191, https://github.com/templateapp67-oss/studioflow/actions/runs/47139864184/job/144375669731: reviewed production target credentials confirmed; migration list reports this version in both Local and Remote. This records observed remote history only, not proof of SQL effects, Edge deployment or payment acceptance.",
-      "purpose": "Matches the recovered owner-workspace SECURITY DEFINER RPC grants to production (authenticated and service_role; not PUBLIC/anon), retaining auth.uid() enforcement. Staging ACL verification required; production rollout remains approval-gated. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay."
+      "purpose": "Matches the recovered owner-workspace SECURITY DEFINER RPC grants to production (authenticated and service_role; not PUBLIC/anon), retaining auth.uid() enforcement. Staging ACL verification required; production rollout remains approval-gated. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "normalized_git_blob_sha": "1f6ede753aff156f52c0bc45acedd0730264d165"
     },
     {
       "file": "20261203111354_studioflow_free_forever_plan_fallback.sql",
@@ -2835,7 +2843,8 @@
       "observed_at": "2026-12-03",
       "evidence": "Production #191, https://github.com/templateapp67-oss/studioflow/actions/runs/47139864184/job/144375669731: reviewed production target credentials confirmed; migration list reports this version in both Local and Remote. This records observed remote history only, not proof of SQL effects, Edge deployment or payment acceptance.",
       "purpose": "Adds the versioned Free Forever (INR 0) baseline with core storefront/online-booking entitlements and zero additional staff seats, and makes effective_entitlements() return Free when no paid/trial term is active. This migration is already applied to isolated staging under the exact timestamp 20261203111354; production remains pending protected release approval.",
-      "git_blob_sha": "b0367195953b3db072a5ab14c49b4835d80e510d"
+      "git_blob_sha": "b0367195953b3db072a5ab14c49b4835d80e510d",
+      "normalized_git_blob_sha": "b0367195953b3db072a5ab14c49b4835d80e510d"
     }
   ],
   "retimestamped_applied_migrations": [
