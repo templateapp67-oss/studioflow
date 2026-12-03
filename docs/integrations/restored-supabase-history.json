@@ -2854,6 +2854,51 @@
       "observed_at": "2026-12-03",
       "evidence": "Production #193, https://github.com/templateapp67-oss/studioflow/actions/runs/47167851042/job/144475642574, reports this version in both Local and Remote for the reviewed production target. This records ledger presence; authenticated trial behavior requires separate verification.",
       "purpose": "Restricts new trial activation to Standard for 14 days while preserving the historical Grow trial plan row."
+    },
+    {
+      "file": "20261203120100_studioflow_refund_booking_financial_sync.sql",
+      "version": "20261203120100",
+      "name": "studioflow_refund_booking_financial_sync",
+      "git_blob_sha": "406ca1824d9f4cc7a4fc7d066757bb9116eb226f",
+      "observed_at": "2026-12-03",
+      "evidence": "Applied to production zilwgiuiygqqardzutxi by the Supabase GitHub integration when PR #241 merged to main (merge commit ebdc16ac0945306a4ba80acb17268e50bdbd84db, 2026-12-03T18:47:23Z). Verified read-only: supabase_migrations.schema_migrations reports 251 applied versions including this one; Production run 47177758931 history check failed only because the ledger still listed it as pending. Object check: public.studioflow_record_refund_event present.",
+      "purpose": "Refund & cancellation audit (Category 2): studioflow_record_refund_event nets booking amountPaid/paidAmount by the processed refund delta, writes/clears refundError, and surfaces refund_failed paymentStatus so bookings, credits and financial projections stay consistent after partial/full refunds."
+    },
+    {
+      "file": "20261203130000_studioflow_refund_completion_guards.sql",
+      "version": "20261203130000",
+      "name": "studioflow_refund_completion_guards",
+      "git_blob_sha": "29e19bdaac9bf4a2cf4acd78d8f420c9edeb9776",
+      "observed_at": "2026-12-03",
+      "evidence": "Applied to production zilwgiuiygqqardzutxi by the Supabase GitHub integration when PR #241 merged to main (merge commit ebdc16ac0945306a4ba80acb17268e50bdbd84db, 2026-12-03T18:47:23Z). Verified read-only: supabase_migrations.schema_migrations reports 251 applied versions including this one; Production run 47177758931 history check failed only because the ledger still listed it as pending. Object check: studioflow_claim_refunds and studioflow_note_refund_worker_failure present.",
+      "purpose": "Refund & cancellation audit (Category 2, pass 3): collect_balance/complete_visit refuse to settle or close a booking whose payment order is in the refund lifecycle; studioflow_claim_refunds caps automatic retries at 5 attempts with a service-only worker-failure RPC and an exhausted-refund health alert; legacy complete_refund delegates to the amount-aware refund ledger so it can never bypass paid-amount netting."
+    },
+    {
+      "file": "20261203140000_studioflow_refund_coupon_reward_reversal.sql",
+      "version": "20261203140000",
+      "name": "studioflow_refund_coupon_reward_reversal",
+      "git_blob_sha": "216510d153e77f726c501a858219499a28d00979",
+      "observed_at": "2026-12-03",
+      "evidence": "Applied to production zilwgiuiygqqardzutxi by the Supabase GitHub integration when PR #241 merged to main (merge commit ebdc16ac0945306a4ba80acb17268e50bdbd84db, 2026-12-03T18:47:23Z). Verified read-only: supabase_migrations.schema_migrations reports 251 applied versions including this one; Production run 47177758931 history check failed only because the ledger still listed it as pending. Object check: refund/cancellation reward-reversal chain present.",
+      "purpose": "Refund & cancellation audit (Category 2, pass 4): restores a consumed studioflow_customer_reward_claims voucher to active and releases its coupon_holds reservation, and un-awards an earned studioflow_customer_referrals bonus, when a booking is cancelled or fully refunded. Scoped to the booking, idempotent, and never frees a voucher for a still-live confirmed/pending booking. Closes the live gap left by consume_booking_coupon/award_customer_ref and not covered by the deferred Ziya loyalty feature."
+    },
+    {
+      "file": "20261203150000_studioflow_inventory_quantity_cas.sql",
+      "version": "20261203150000",
+      "name": "studioflow_inventory_quantity_cas",
+      "git_blob_sha": "e4dfc3976f4c9c10bb4fed9e17c38748b33cb2b7",
+      "observed_at": "2026-12-03",
+      "evidence": "Applied to production zilwgiuiygqqardzutxi by the Supabase GitHub integration when PR #241 merged to main (merge commit ebdc16ac0945306a4ba80acb17268e50bdbd84db, 2026-12-03T18:47:23Z). Verified read-only: supabase_migrations.schema_migrations reports 251 applied versions including this one; Production run 47177758931 history check failed only because the ledger still listed it as pending. Object check: public.studioflow_set_branch_inventory_quantity present, SECURITY INVOKER (prosecdef=false), search_path pinned empty, EXECUTE granted to authenticated/service_role only (no anon).",
+      "purpose": "Stock / slot mismatch audit (Category 3): branch inventory stock edits were absolute last-write-wins UPDATEs from a stale browser read, so concurrent owner/staff editors silently lost each other's decrements. Adds studioflow_set_branch_inventory_quantity, an invoker-security compare-and-swap RPC that locks the row FOR UPDATE and only applies the new quantity while it still matches the caller's expected baseline, raising a retryable 40001 conflict otherwise. Existing owner / inventory-capable-staff RLS remains the only permission surface."
+    },
+    {
+      "file": "20261203160000_studioflow_inventory_optional_sku_uniqueness.sql",
+      "version": "20261203160000",
+      "name": "studioflow_inventory_optional_sku_uniqueness",
+      "git_blob_sha": "f59cfb60615d89ad963b5324c06f6a57e9e207e5",
+      "observed_at": "2026-12-03",
+      "evidence": "Applied to production zilwgiuiygqqardzutxi by the Supabase GitHub integration when PR #241 merged to main (merge commit ebdc16ac0945306a4ba80acb17268e50bdbd84db, 2026-12-03T18:47:23Z). Verified read-only: supabase_migrations.schema_migrations reports 251 applied versions including this one; Production run 47177758931 history check failed only because the ledger still listed it as pending. Object check: partial unique index studioflow_branch_inventory_sku_unique present with predicate WHERE (sku <> ''::text); legacy total constraint studioflow_branch_inventory_site_id_branch_id_sku_key removed.",
+      "purpose": "Stock / slot mismatch audit (Category 3 follow-up): the inventory editor treats SKU as optional and inserts sku:'', but the table-level UNIQUE(site_id,branch_id,sku) counted that empty default as a value, so a branch could hold only one SKU-less product and a second distinct SKU-less product (including two staff adding different products concurrently) failed with a raw 23505 duplicate-key error. Replaces the total constraint with a partial unique index covering only supplied SKUs, so real SKUs keep their anti-duplicate guarantee under concurrent inserts while blank SKUs no longer collide."
     }
   ],
   "retimestamped_applied_migrations": [
