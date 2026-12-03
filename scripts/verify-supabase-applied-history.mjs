@@ -7,6 +7,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 const manifest = JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json', 'utf8'));
 const directory = 'supabase/migrations';
 const files = readdirSync(directory).filter(name => /^\d+_.+\.sql$/.test(name));
+const postExportVersions = (manifest.post_export_applied_versions ?? []).map(record => record.version);
+assert.equal(new Set(postExportVersions).size, postExportVersions.length,
+  'Duplicate post-export applied migration history records.');
 const byVersion = new Map();
 for (const file of files) {
   const version = file.split('_', 1)[0];
