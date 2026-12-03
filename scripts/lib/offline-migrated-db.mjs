@@ -740,8 +740,8 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
       '20261122045445_studioflow_refund_queue_rpc.sql',
       '20261128195000_studioflow_payment_attempts_refund_ledger.sql',
       '20261129120002_studioflow_commercial_foundation.sql',
-      '20261202120000_studioflow_subscription_manual_backfill.sql',
-      '20261202121000_studioflow_subscription_lifecycle_documents.sql',
+      '20261203093000_studioflow_subscription_manual_backfill.sql',
+      '20261203093100_studioflow_subscription_lifecycle_documents.sql',
     ]) {
       await db.exec(readFileSync('supabase/migrations/' + name, 'utf8'));
     }

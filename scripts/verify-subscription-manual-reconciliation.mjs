@@ -58,15 +58,15 @@ assert.equal(stagingIgnoresExternalTargetOverrides.allowed, true);
 assert.equal(stagingIgnoresExternalTargetOverrides.databaseUrl, 'https://nuwhwhlbhirzcrwzquzg.supabase.co');
 
 
-const reconciliation = readFileSync('supabase/migrations/20261202122000_shared_schema_manual_reconciliation.sql', 'utf8');
-const manualSubscription = readFileSync('supabase/migrations/20261202120000_studioflow_subscription_manual_backfill.sql', 'utf8');
-const lifecycle = readFileSync('supabase/migrations/20261202121000_studioflow_subscription_lifecycle_documents.sql', 'utf8');
+const reconciliation = readFileSync('supabase/migrations/20261203093200_shared_schema_manual_reconciliation.sql', 'utf8');
+const manualSubscription = readFileSync('supabase/migrations/20261203093000_studioflow_subscription_manual_backfill.sql', 'utf8');
+const lifecycle = readFileSync('supabase/migrations/20261203093100_studioflow_subscription_lifecycle_documents.sql', 'utf8');
 const pending = JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
-const staffQuota = readFileSync('supabase/migrations/20261202123000_subscription_staff_quota_enforcement.sql', 'utf8');
-const reconciliationCompletion = readFileSync('supabase/migrations/20261202124000_shared_schema_reconciliation_completion.sql', 'utf8');
-const sharedCatalog = readFileSync('supabase/migrations/20261202125000_shared_catalog_tenant_reconciliation.sql', 'utf8');
-const privilegeAlignment = readFileSync('supabase/migrations/20261202126000_shared_catalog_privilege_alignment.sql', 'utf8');
-const ownerRpcGrant = readFileSync('supabase/migrations/20261202127000_owner_workspace_rpc_service_grant.sql', 'utf8');
+const staffQuota = readFileSync('supabase/migrations/20261203093300_subscription_staff_quota_enforcement.sql', 'utf8');
+const reconciliationCompletion = readFileSync('supabase/migrations/20261203093400_shared_schema_reconciliation_completion.sql', 'utf8');
+const sharedCatalog = readFileSync('supabase/migrations/20261203093500_shared_catalog_tenant_reconciliation.sql', 'utf8');
+const privilegeAlignment = readFileSync('supabase/migrations/20261203093600_shared_catalog_privilege_alignment.sql', 'utf8');
+const ownerRpcGrant = readFileSync('supabase/migrations/20261203093700_owner_workspace_rpc_service_grant.sql', 'utf8');
 
 for (const column of [
   'banned_at timestamptz',
@@ -107,14 +107,14 @@ assert.match(manualSubscription, /subscription_orders_service_only/);
 assert.match(lifecycle, /subscription_invoices_immutable_row/);
 assert.match(lifecycle, /subscription_credit_notes_immutable_row/);
 assert.match(lifecycle, /claim_subscription_webhook_event/);
-assert.ok(pending.migrations.some(m => m.file === '20261202120000_studioflow_subscription_manual_backfill.sql'));
-assert.ok(pending.migrations.some(m => m.file === '20261202121000_studioflow_subscription_lifecycle_documents.sql'));
-assert.ok(pending.migrations.some(m => m.file === '20261202122000_shared_schema_manual_reconciliation.sql'));
+assert.ok(pending.migrations.some(m => m.file === '20261203093000_studioflow_subscription_manual_backfill.sql'));
+assert.ok(pending.migrations.some(m => m.file === '20261203093100_studioflow_subscription_lifecycle_documents.sql'));
+assert.ok(pending.migrations.some(m => m.file === '20261203093200_shared_schema_manual_reconciliation.sql'));
 
 for (const file of [
-  '20261202120000_studioflow_subscription_manual_backfill.sql',
-  '20261202121000_studioflow_subscription_lifecycle_documents.sql',
-  '20261202122000_shared_schema_manual_reconciliation.sql',
+  '20261203093000_studioflow_subscription_manual_backfill.sql',
+  '20261203093100_studioflow_subscription_lifecycle_documents.sql',
+  '20261203093200_shared_schema_manual_reconciliation.sql',
 ]) {
   assert.match(pending.migrations.find(m => m.file === file).reason, /release|production|staging|verified/i);
 }
@@ -131,7 +131,7 @@ assert.match(staffQuota, /for update/i);
 assert.match(staffQuota, /STAFF_QUOTA_REACHED/);
 assert.match(staffQuota, /revoke all on function public\.studioflow_staff_invite_accept\(text\) from public, anon/i);
 assert.match(staffQuota, /grant execute on function public\.studioflow_staff_invite_accept\(text\) to authenticated, service_role/i);
-assert.ok(pending.migrations.some(m => m.file === '20261202123000_subscription_staff_quota_enforcement.sql'));
+assert.ok(pending.migrations.some(m => m.file === '20261203093300_subscription_staff_quota_enforcement.sql'));
 
 assert.match(reconciliationCompletion, /alter column customer_id set default auth\.uid\(\)/i);
 assert.match(reconciliationCompletion, /studioflow_customer_preferences_theme_check/);
@@ -140,7 +140,7 @@ assert.match(reconciliationCompletion, /studioflow_customer_reward_claims_custom
 assert.match(reconciliationCompletion, /studioflow_customer_reward_claims_owner/);
 assert.match(reconciliationCompletion, /studioflow_payment_orders_payment_link_id_uidx/);
 assert.match(reconciliationCompletion, /grant all on table public\.studioflow_payment_orders to service_role/i);
-assert.ok(pending.migrations.some(m => m.file === '20261202124000_shared_schema_reconciliation_completion.sql'));
+assert.ok(pending.migrations.some(m => m.file === '20261203093400_shared_schema_reconciliation_completion.sql'));
 
 assert.match(sharedCatalog, /create or replace function public\.nexora_owner_salon_ids\(\)/i);
 assert.match(sharedCatalog, /om\.role = 'owner'/i);
@@ -157,18 +157,24 @@ assert.match(sharedCatalog, /salon_services_duration_check/);
 assert.match(sharedCatalog, /services_salon_id_fkey/);
 assert.match(sharedCatalog, /growth_partners_live_idx/);
 assert.match(sharedCatalog, /salons_slug_lower_uidx/);
-assert.ok(pending.migrations.some(m => m.file === '20261202125000_shared_catalog_tenant_reconciliation.sql'));
+assert.ok(pending.migrations.some(m => m.file === '20261203093500_shared_catalog_tenant_reconciliation.sql'));
 assert.match(privilegeAlignment, /grant select, insert, update, delete on table public\.salons to authenticated/i);
 assert.match(privilegeAlignment, /grant select, insert, update, delete on table public\.services to authenticated/i);
 assert.doesNotMatch(privilegeAlignment, /grant all on table public\.salons to authenticated/i);
 assert.doesNotMatch(privilegeAlignment, /grant all on table public\.services to authenticated/i);
-assert.ok(pending.migrations.some(m => m.file === '20261202126000_shared_catalog_privilege_alignment.sql'));
+assert.ok(pending.migrations.some(m => m.file === '20261203093600_shared_catalog_privilege_alignment.sql'));
 assert.match(ownerRpcGrant, /grant execute on function public\.nexora_save_owner_workspace\(jsonb\) to authenticated, service_role/i);
 assert.match(ownerRpcGrant, /from public, anon/i);
-assert.ok(pending.migrations.some(m => m.file === '20261202127000_owner_workspace_rpc_service_grant.sql'));
+assert.ok(pending.migrations.some(m => m.file === '20261203093700_owner_workspace_rpc_service_grant.sql'));
 
 
 
 
+
+// A production-only retimestamp must preserve the exact reviewed SQL.
+for (const migration of pending.migrations.filter(m => m.original_file)) {
+  assert.equal(migration.archived_file, 'supabase/reconciled-migrations/' + migration.original_file);
+  assert.equal(readFileSync('supabase/migrations/' + migration.file, 'utf8'), readFileSync(migration.archived_file, 'utf8'), 'retimestamped SQL must be byte-identical to its reviewed archive');
+}
 
 console.log('PASS: manual production schema reconciliation, owner-only RLS, immutable financial ledgers and release-pending migration ledger.');

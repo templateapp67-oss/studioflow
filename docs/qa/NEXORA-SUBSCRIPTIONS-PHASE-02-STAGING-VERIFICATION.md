@@ -48,3 +48,8 @@ The following checks require external credentials or identity facts not exposed 
 - Supplier legal name/GSTIN/address and tax-classification approval before production invoice issuance. Invoice code is gated on explicit server-side verification flags; it does not invent supplier details or issue speculative tax invoices.
 
 Production checkout remains disabled. No production Edge Function deploy, schema apply, payment, refund, invoice issue or Vercel production deploy was performed.
+
+
+## Production migration order reconciliation
+
+The eight Phase 02 migration sources were retimestamped after the recorded production booking migrations ending at `20261203092000`. The active production-pending filenames and original staging filenames are mapped in `docs/integrations/release-pending-migrations.json`; original SQL is preserved byte-for-byte in `supabase/reconciled-migrations/`. Existing staging application evidence refers to the original timestamps. Do not replay the renamed migrations on that staging database or mark new versions applied solely on the basis of this rename. An authorized staging administrator must compare actual ledger entries and SQL identities and reconcile the history before any hosted staging apply. Fresh staging databases must exercise the complete new ordered chain. No live database history was changed by this repository reconciliation.

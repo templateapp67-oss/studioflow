@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createOfflineMigratedDb } from './lib/offline-migrated-db.mjs';
 
-const manual = readFileSync('supabase/migrations/20261202120000_studioflow_subscription_manual_backfill.sql', 'utf8');
-const lifecycle = readFileSync('supabase/migrations/20261202121000_studioflow_subscription_lifecycle_documents.sql', 'utf8');
+const manual = readFileSync('supabase/migrations/20261203093000_studioflow_subscription_manual_backfill.sql', 'utf8');
+const lifecycle = readFileSync('supabase/migrations/20261203093100_studioflow_subscription_lifecycle_documents.sql', 'utf8');
 const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts', 'utf8');
 const owner = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8');
 const tax = readFileSync('src/lib/subscriptionTax.ts', 'utf8');

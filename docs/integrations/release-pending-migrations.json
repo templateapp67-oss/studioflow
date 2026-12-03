@@ -3,36 +3,60 @@
   "purpose": "Executable migrations awaiting production approval. Entries are listed here only after a reviewed source exists; the Production workflow records them as applied in restored-supabase-history.json once pushed.",
   "migrations": [
     {
-      "file": "20261202120000_studioflow_subscription_manual_backfill.sql",
-      "reason": "Reviewed source reconciliation of the manually applied subscription orders, billing profiles, plan/policy seed rows and authenticated owner/payment RPCs; production application remains subject to the protected release approval."
+      "file": "20261203093000_studioflow_subscription_manual_backfill.sql",
+      "reason": "Reviewed source reconciliation of the manually applied subscription orders, billing profiles, plan/policy seed rows and authenticated owner/payment RPCs; production application remains subject to the protected release approval. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "original_file": "20261202120000_studioflow_subscription_manual_backfill.sql",
+      "archived_file": "supabase/reconciled-migrations/20261202120000_studioflow_subscription_manual_backfill.sql",
+      "git_blob_sha": "60d1b2635fbf3787aeba74e779e3ff29dda05e9a"
     },
     {
-      "file": "20261202121000_studioflow_subscription_lifecycle_documents.sql",
-      "reason": "Additive webhook, payment attempt, refund, cancellation, notification, invoice and credit-note lifecycle schema; production application remains subject to verified staging tests and the protected release approval."
+      "file": "20261203093100_studioflow_subscription_lifecycle_documents.sql",
+      "reason": "Additive webhook, payment attempt, refund, cancellation, notification, invoice and credit-note lifecycle schema; production application remains subject to verified staging tests and the protected release approval. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "original_file": "20261202121000_studioflow_subscription_lifecycle_documents.sql",
+      "archived_file": "supabase/reconciled-migrations/20261202121000_studioflow_subscription_lifecycle_documents.sql",
+      "git_blob_sha": "062cb81f4053196f3a0cc104906eae70e487dd4f"
     },
     {
-      "file": "20261202122000_shared_schema_manual_reconciliation.sql",
-      "reason": "Idempotent schema-only reconciliation reconstructed from PostgreSQL 17 production catalogs. Includes shared service/growth-partner columns, participant-scoped customer reward/preferences, service-role-only template backup and existing booking payment-order permissions. Requires verified staging replay and protected production release approval."
+      "file": "20261203093200_shared_schema_manual_reconciliation.sql",
+      "reason": "Idempotent schema-only reconciliation reconstructed from PostgreSQL 17 production catalogs. Includes shared service/growth-partner columns, participant-scoped customer reward/preferences, service-role-only template backup and existing booking payment-order permissions. Requires verified staging replay and protected production release approval. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "original_file": "20261202122000_shared_schema_manual_reconciliation.sql",
+      "archived_file": "supabase/reconciled-migrations/20261202122000_shared_schema_manual_reconciliation.sql",
+      "git_blob_sha": "a157b9d1ef523306096275c863bbe8bd89f7b5fe"
     },
     {
-      "file": "20261202123000_subscription_staff_quota_enforcement.sql",
-      "reason": "Adds serialized server-side active_staff entitlement enforcement to authenticated staff-invite acceptance. Existing non-subscription legacy workspaces retain compatibility; subscription/trial/expired workspaces use the authoritative plan entitlement. Staging replay and owner-session/quota E2E evidence are required before production release."
+      "file": "20261203093300_subscription_staff_quota_enforcement.sql",
+      "reason": "Adds serialized server-side active_staff entitlement enforcement to authenticated staff-invite acceptance. Existing non-subscription legacy workspaces retain compatibility; subscription/trial/expired workspaces use the authoritative plan entitlement. Staging replay and owner-session/quota E2E evidence are required before production release. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "original_file": "20261202123000_subscription_staff_quota_enforcement.sql",
+      "archived_file": "supabase/reconciled-migrations/20261202123000_subscription_staff_quota_enforcement.sql",
+      "git_blob_sha": "39d4bf1961ccb888e097a9acedda138a2fe8cfa2"
     },
     {
-      "file": "20261202124000_shared_schema_reconciliation_completion.sql",
-      "reason": "Reconciles catalog differences confirmed by read-only production/staging comparison: customer_id default, customer preference checks, exact reward/payment indexes, redundant check cleanup and service_role payment-ledger grants. Staging replay verified; any production replay remains subject to release approval."
+      "file": "20261203093400_shared_schema_reconciliation_completion.sql",
+      "reason": "Reconciles catalog differences confirmed by read-only production/staging comparison: customer_id default, customer preference checks, exact reward/payment indexes, redundant check cleanup and service_role payment-ledger grants. Staging replay verified; any production replay remains subject to release approval. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "original_file": "20261202124000_shared_schema_reconciliation_completion.sql",
+      "archived_file": "supabase/reconciled-migrations/20261202124000_shared_schema_reconciliation_completion.sql",
+      "git_blob_sha": "4c59a0de4fbd9daaf55b3f4303a74f08ec18bb36"
     },
     {
-      "file": "20261202125000_shared_catalog_tenant_reconciliation.sql",
-      "reason": "Reconciles production salon/catalogue columns, constraints, indexes, table ACLs, owner-only membership RPC and tenant/public RLS. The public live-site RLS condition also excludes soft-deleted salons. Staging replay and catalog-diff verification required; production release remains approval-gated."
+      "file": "20261203093500_shared_catalog_tenant_reconciliation.sql",
+      "reason": "Reconciles production salon/catalogue columns, constraints, indexes, table ACLs, owner-only membership RPC and tenant/public RLS. The public live-site RLS condition also excludes soft-deleted salons. Staging replay and catalog-diff verification required; production release remains approval-gated. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "original_file": "20261202125000_shared_catalog_tenant_reconciliation.sql",
+      "archived_file": "supabase/reconciled-migrations/20261202125000_shared_catalog_tenant_reconciliation.sql",
+      "git_blob_sha": "1f967c70faff43d4e4db0bced815b871799a346b"
     },
     {
-      "file": "20261202126000_shared_catalog_privilege_alignment.sql",
-      "reason": "Removes overbroad authenticated TRUNCATE/TRIGGER/REFERENCES privileges from salon and catalogue tables; restores production-equivalent CRUD grants and service-role ownership. Staging verification required; production release remains approval-gated."
+      "file": "20261203093600_shared_catalog_privilege_alignment.sql",
+      "reason": "Removes overbroad authenticated TRUNCATE/TRIGGER/REFERENCES privileges from salon and catalogue tables; restores production-equivalent CRUD grants and service-role ownership. Staging verification required; production release remains approval-gated. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "original_file": "20261202126000_shared_catalog_privilege_alignment.sql",
+      "archived_file": "supabase/reconciled-migrations/20261202126000_shared_catalog_privilege_alignment.sql",
+      "git_blob_sha": "63c6849817def31b44439b6065fc53e0fd717c8a"
     },
     {
-      "file": "20261202127000_owner_workspace_rpc_service_grant.sql",
-      "reason": "Matches the recovered owner-workspace SECURITY DEFINER RPC grants to production (authenticated and service_role; not PUBLIC/anon), retaining auth.uid() enforcement. Staging ACL verification required; production rollout remains approval-gated."
+      "file": "20261203093700_owner_workspace_rpc_service_grant.sql",
+      "reason": "Matches the recovered owner-workspace SECURITY DEFINER RPC grants to production (authenticated and service_role; not PUBLIC/anon), retaining auth.uid() enforcement. Staging ACL verification required; production rollout remains approval-gated. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "original_file": "20261202127000_owner_workspace_rpc_service_grant.sql",
+      "archived_file": "supabase/reconciled-migrations/20261202127000_owner_workspace_rpc_service_grant.sql",
+      "git_blob_sha": "1f6ede753aff156f52c0bc45acedd0730264d165"
     }
   ]
 }
