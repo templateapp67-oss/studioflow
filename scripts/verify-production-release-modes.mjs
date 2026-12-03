@@ -761,15 +761,14 @@ const duplicateRemoteOutput=`${duplicateRemoteResult.stdout||''}\n${duplicateRem
 assert(duplicateRemoteOutput.includes('duplicate remote migration history rows'),
   'duplicate remote failure must explain the duplicate history row: '+duplicateRemoteOutput);
 
-// Regression: Phase 02 left nine subscription migrations in the pending
-// ledger after Supabase had already applied them. Phase 02 separately carries
-// any legitimate subscription migrations that must remain pending until
-// explicitly approved. Reproduce the stale release ledger without dropping
+// Regression: subscription and trial migrations appeared in the pending ledger
+// after Supabase had already applied them. Preserve any genuinely pending
+// migrations until explicitly approved. Reproduce the stale release ledger without dropping
 // any legitimate pending entries, and verify reconciliation preserves
 // their pending count instead of falsely reporting a zero-pending release.
 // Use the newest applied release group so the stale-ledger fixture reaches
 // the remote mismatch guard instead of the earlier timestamp-order guard.
-const paymentRecoveryVersions=["20261203093000","20261203093100","20261203093200","20261203093300","20261203093400","20261203093500","20261203093600","20261203093700","20261203111354"];
+const reconciledReleaseVersions=["20261203093000","20261203093100","20261203093200","20261203093300","20261203093400","20261203093500","20261203093600","20261203093700","20261203111354","20261203120000"];
 const historyFixtureDirectory=mkdtempSync(join(tmpdir(),'studioflow-release-history-'));
 try{
   mkdirSync(join(historyFixtureDirectory,'scripts'),{recursive:true});
@@ -785,7 +784,7 @@ try{
     }
   }
   const liveHistory=JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json','utf8'));
-  const paymentRecords=paymentRecoveryVersions.map(version=>{
+  const reconciledReleaseRecords=reconciledReleaseVersions.map(version=>{
     const record=liveHistory.post_export_applied_versions.find(entry=>entry.version===version);
     assert(record,'release migration must be recorded as applied: '+version);
     return record;
@@ -793,13 +792,13 @@ try{
   const staleHistory={
     ...liveHistory,
     post_export_applied_versions:liveHistory.post_export_applied_versions
-      .filter(record=>!paymentRecoveryVersions.includes(record.version)),
+      .filter(record=>!reconciledReleaseVersions.includes(record.version)),
   };
   const stalePending={
     ...supplementalPending,
     migrations:[
       ...(supplementalPending.migrations||[]),
-      ...paymentRecords.map(record=>({
+      ...reconciledReleaseRecords.map(record=>({
         version:record.version,
         file:record.file,
         name:record.name,
@@ -829,7 +828,7 @@ try{
     .map(record=>record.file.split('_',1)[0]).sort();
   assert(staleOutput.includes('Local-only (pending) versions: '+(legitimatePendingVersions.join(', ')||'(none)')),
     'the failure must preserve the legitimate Phase 02 pending set while identifying stale payment entries: '+staleOutput);
-  for(const version of paymentRecoveryVersions){
+  for(const version of reconciledReleaseVersions){
     assert(staleOutput.includes(version),
       'the failure must name the stale pending release migration '+version+': '+staleOutput);
   }
