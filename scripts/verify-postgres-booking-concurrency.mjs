@@ -749,8 +749,8 @@ try {
   // RPC locks the row FOR UPDATE, so the second session blocks; once the first
   // commits, the second sees the stored quantity no longer matches its stale
   // baseline and is rejected (40001) instead of silently overwriting the first
-  // edit. Table/policy DDL mirrors production studioflow_branch_inventory
-  // (20261114115141) and the branch staff-membership model (202610300004).
+  // edit. Table/policy DDL mirrors the applied production migration
+  // 20261114115141 (branch inventory and the branch staff-membership model).
   await setup.query(`create table public.studioflow_branch_staff_members(
     id uuid primary key default gen_random_uuid(), site_id uuid not null, branch_id uuid not null,
     user_id uuid not null references auth.users(id) on delete cascade,
@@ -759,6 +759,17 @@ try {
     created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
     foreign key(site_id,branch_id) references public.branches(site_id,id) on delete cascade,
     unique(site_id,branch_id,user_id))`);
+  // Mirror the applied production membership ACL/RLS (20261114115141:44-52):
+  // the inventory staff policy resolves can_manage_inventory through this table
+  // as the invoking role, so authenticated needs SELECT plus the self-read
+  // policy. Omitting these grants makes the policy subquery fail with 42501.
+  await setup.query(`alter table public.studioflow_branch_staff_members enable row level security;
+    revoke all on public.studioflow_branch_staff_members from public,anon;
+    grant select,insert,update,delete on public.studioflow_branch_staff_members to authenticated;
+    create policy branch_staff_owner_manage on public.studioflow_branch_staff_members for all to authenticated
+      using(site_id=(select auth.uid())) with check(site_id=(select auth.uid()));
+    create policy branch_staff_self_read on public.studioflow_branch_staff_members for select to authenticated
+      using(user_id=(select auth.uid()) and is_active)`);
   await setup.query(`create table public.studioflow_branch_inventory(
     id uuid primary key default gen_random_uuid(), site_id uuid not null, branch_id uuid not null,
     name text not null check(char_length(btrim(name)) between 1 and 160), sku text not null default '',
