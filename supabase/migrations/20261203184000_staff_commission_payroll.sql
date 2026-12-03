@@ -134,6 +134,31 @@ create index if not exists staff_product_sales_period_idx
   on public.staff_product_sales(salon_id, sale_date, staff_id)
   where status = 'completed';
 
+create or replace function public.staff_payroll_is_owner_salon(p_salon_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select p_salon_id is not null
+    and exists (
+      select 1
+      from public.salons s
+      join public.organization_members om
+        on om.organization_id = s.organization_id
+      where s.id = p_salon_id
+        and om.user_id = (select auth.uid())
+        and om.role = 'owner'
+        and om.status = 'active'
+        and s.is_active is true
+        and s.deleted_at is null
+    )
+$function$;
+
+revoke all on function public.staff_payroll_is_owner_salon(uuid) from public, anon;
+grant execute on function public.staff_payroll_is_owner_salon(uuid) to authenticated;
+
 create or replace function public.staff_commission_rule_guard()
 returns trigger
 language plpgsql
@@ -310,37 +335,37 @@ alter table public.staff_payout_items enable row level security;
 drop policy if exists staff_products_owner_all on public.staff_products;
 create policy staff_products_owner_all on public.staff_products
   for all to authenticated
-  using (public.is_my_salon(salon_id))
-  with check (public.is_my_salon(salon_id));
+  using (public.staff_payroll_is_owner_salon(salon_id))
+  with check (public.staff_payroll_is_owner_salon(salon_id));
 
 drop policy if exists staff_commission_rules_owner_all on public.staff_commission_rules;
 create policy staff_commission_rules_owner_all on public.staff_commission_rules
   for all to authenticated
-  using (public.is_my_salon(salon_id))
-  with check (public.is_my_salon(salon_id));
+  using (public.staff_payroll_is_owner_salon(salon_id))
+  with check (public.staff_payroll_is_owner_salon(salon_id));
 
 drop policy if exists staff_incentive_rules_owner_all on public.staff_incentive_rules;
 create policy staff_incentive_rules_owner_all on public.staff_incentive_rules
   for all to authenticated
-  using (public.is_my_salon(salon_id))
-  with check (public.is_my_salon(salon_id));
+  using (public.staff_payroll_is_owner_salon(salon_id))
+  with check (public.staff_payroll_is_owner_salon(salon_id));
 
 drop policy if exists staff_booking_stylist_mappings_owner_all on public.staff_booking_stylist_mappings;
 create policy staff_booking_stylist_mappings_owner_all on public.staff_booking_stylist_mappings
   for all to authenticated
-  using (public.is_my_salon(salon_id))
-  with check (public.is_my_salon(salon_id));
+  using (public.staff_payroll_is_owner_salon(salon_id))
+  with check (public.staff_payroll_is_owner_salon(salon_id));
 
 drop policy if exists staff_product_sales_owner_select on public.staff_product_sales;
 create policy staff_product_sales_owner_select on public.staff_product_sales
   for select to authenticated
-  using (public.is_my_salon(salon_id));
+  using (public.staff_payroll_is_owner_salon(salon_id));
 
 drop policy if exists staff_product_sales_owner_insert on public.staff_product_sales;
 create policy staff_product_sales_owner_insert on public.staff_product_sales
   for insert to authenticated
   with check (
-    public.is_my_salon(salon_id)
+    public.staff_payroll_is_owner_salon(salon_id)
     and created_by = (select auth.uid())
     and exists (select 1 from public.staff s where s.id = staff_product_sales.staff_id and s.salon_id = staff_product_sales.salon_id)
     and exists (select 1 from public.staff_products p where p.id = staff_product_sales.product_id and p.salon_id = staff_product_sales.salon_id and p.is_active)
@@ -349,8 +374,8 @@ create policy staff_product_sales_owner_insert on public.staff_product_sales
 drop policy if exists staff_product_sales_owner_void on public.staff_product_sales;
 create policy staff_product_sales_owner_void on public.staff_product_sales
   for update to authenticated
-  using (public.is_my_salon(salon_id))
-  with check (public.is_my_salon(salon_id));
+  using (public.staff_payroll_is_owner_salon(salon_id))
+  with check (public.staff_payroll_is_owner_salon(salon_id));
 
 drop policy if exists staff_payroll_commissions_owner_select on public.staff_payroll_commissions;
 create policy staff_payroll_commissions_owner_select on public.staff_payroll_commissions
@@ -360,7 +385,7 @@ create policy staff_payroll_commissions_owner_select on public.staff_payroll_com
       select 1
       from public.staff_payroll_records pr
       join public.staff s on s.id = pr.staff_id
-      where pr.id = payroll_id and public.is_my_salon(s.salon_id)
+      where pr.id = payroll_id and public.staff_payroll_is_owner_salon(s.salon_id)
     )
   );
 
@@ -371,7 +396,7 @@ create policy staff_payout_items_owner_select on public.staff_payout_items
     exists (
       select 1
       from public.staff_payout_runs r
-      where r.id = payout_run_id and public.is_my_salon(r.salon_id)
+      where r.id = payout_run_id and public.staff_payroll_is_owner_salon(r.salon_id)
     )
   );
 
@@ -434,7 +459,7 @@ as $function$
 declare
   result jsonb;
 begin
-  if (select auth.uid()) is null or not public.is_my_salon(p_salon_id) then
+  if (select auth.uid()) is null or not public.staff_payroll_is_owner_salon(p_salon_id) then
     raise exception 'Salon owner access required' using errcode = '42501';
   end if;
 
@@ -517,7 +542,7 @@ declare
   unmapped_count integer := 0;
   total_value numeric(12,2) := 0;
 begin
-  if actor is null or not public.is_my_salon(p_salon_id) then
+  if actor is null or not public.staff_payroll_is_owner_salon(p_salon_id) then
     raise exception 'Salon owner access required' using errcode = '42501';
   end if;
 
@@ -867,7 +892,7 @@ begin
   from public.staff_payroll_records pr
   join public.staff s on s.id = pr.staff_id
   where pr.id = p_record_id
-    and public.is_my_salon(s.salon_id)
+    and public.staff_payroll_is_owner_salon(s.salon_id)
   for update of pr;
 
   if not found then
@@ -921,7 +946,7 @@ begin
   where r.id = p_run_id
   for update;
 
-  if payroll_run.id is null or not public.is_my_salon(payroll_run.salon_id) then
+  if payroll_run.id is null or not public.staff_payroll_is_owner_salon(payroll_run.salon_id) then
     raise exception 'Payroll run unavailable' using errcode = '42501';
   end if;
 
