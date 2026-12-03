@@ -18,9 +18,11 @@ for(const template of Object.values(CATEGORY_TEMPLATES)){
  const steps=view.root.findByProps({'aria-label':'Website editing steps'}).findAllByType('button');
  const tools=view.root.findByProps({'aria-label':'Business tools'}).findAllByType('button');
  const isAura = template.id === 'unisex_salon';
- const expectedTools = isAura ? 12 : 11;
+ // Subscription checkout remains on the pricing page; payroll adds one owner tool to each template.
+ const expectedTools = (isAura ? 12 : 11) + 1;
  const buttons=[...steps,...tools];assert.equal(steps.length,18,template.id);assert.equal(tools.length,expectedTools,template.id);assert.equal(buttons.length,18+expectedTools,template.id);assert.ok(tools.some((b:any)=>b.props.title==='Branches & inventory'),template.id);
  assert.ok(tools.some((b:any)=>b.props.title==='WhatsApp Booking & Payments'),template.id);
+ assert.ok(tools.some((b:any)=>b.props.title==='Staff Commission & Payroll'),template.id);
  assert.equal(tools.some((b:any)=>b.props.title==='My Plan & Billing'),false,template.id);
  assert.equal(tools.some((b:any)=>b.props.title==='Template 03 Content Management'),isAura,template.id);
  assert.ok(buttons.every((b:any)=>typeof b.props.onClick==='function'));
@@ -35,7 +37,7 @@ const template=Object.values(CATEGORY_TEMPLATES)[0];let team:any;
 await act(async()=>{team=create(<OwnerWorkspace profile={INITIAL_SALON_PROFILE} setProfile={()=>{}} services={template.services} setServices={()=>{}} stylists={template.stylists} setStylists={()=>{}} appointments={[]} extras={DEFAULT_EXTRAS} setExtras={()=>{}} published={null} onPublish={async()=>{}} sessionEmail="owner@example.com" templates={Object.values(CATEGORY_TEMPLATES)} onOpenPreview={()=>{}} onOpenDashboard={()=>{}} onOpenWizard={()=>{}}/>);});
 assert.ok(team.root.findAll((n:any)=>n.props['aria-current']==='page').some((n:any)=>n.props.title==='6. Team & specialists'));
 await act(async()=>team.unmount());
-console.log('PASS: all 14 templates expose 18 guided steps + 11 business tools, with the Template 03 content tool visible only for Aura (12 tools / 30 modules); hero upload controls and branding; owner module link opens Team step 06.');
+console.log('PASS: all 14 templates expose 18 guided steps + 12 business tools (13 for Aura), including Staff Commission & Payroll; hero upload controls and branding; owner module link opens Team step 06.');
 
 const { BranchStaffScheduleEditor } = await import('../src/components/BranchStaffScheduleEditor');
 const { supabase } = await import('../src/lib/supabase');

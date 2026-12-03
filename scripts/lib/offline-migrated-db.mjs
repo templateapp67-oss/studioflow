@@ -806,5 +806,15 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
     has_function_privilege('service_role','public.studioflow_settle_payment_capture(text,text,bigint,timestamptz)','execute') service_capture`)).rows[0];
   assert.deepEqual(paymentCaptureRecovery,{queue_helper:true,link_capture:true,capture_rpc:true,authenticated_capture:false,service_capture:true},
     'capture-time recovery migrations are idempotent and stay service-only');
+  // Nexora salon/staff/payroll tables exist in the hosted project but are
+  // outside the reduced backend migration chain used by this offline harness.
+  // Recreate their observed shape as test-only fixtures, then replay the new
+  // payroll migration after all current refund and inventory migrations.
+  await db.exec(readFileSync('scripts/fixtures/nexora-staff-payroll-schema.sql','utf8'));
+  const staffPayrollFile='supabase/migrations/20261203184000_staff_commission_payroll.sql';
+  const staffPayrollSql=readFileSync(staffPayrollFile,'utf8');
+  await applySqlText(staffPayrollSql,staffPayrollFile);
+  await applySqlText(staffPayrollSql,staffPayrollFile+' (second application)');
+
   return {db, applied, applySqlText, applyFile, clientRpc, src};
 }
