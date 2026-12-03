@@ -189,6 +189,52 @@ jobs:
             echo "All Vercel preview credential fields are present."
           fi
 
+      - name: Verify existing StudioFlow project access
+        id: project-access
+        if: steps.vercel-config.outputs.available == 'true'
+        shell: bash
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          EXPECTED_VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj
+          EXPECTED_VERCEL_PROJECT_ID: prj_E328BCYxEy51dc05lW4iJMO2nWTR
+        run: |
+          set -euo pipefail
+          if [[ "$VERCEL_ORG_ID" != "$EXPECTED_VERCEL_ORG_ID" ]]; then
+            echo "::error::The VERCEL_ORG_ID GitHub secret does not identify the existing StudioFlow team. Update that secret to the verified team ID; no Vercel resources were changed."
+            exit 1
+          fi
+          if [[ "$VERCEL_PROJECT_ID" != "$EXPECTED_VERCEL_PROJECT_ID" ]]; then
+            echo "::error::The VERCEL_PROJECT_ID GitHub secret does not identify the existing StudioFlow project. Update that secret to the verified project ID; do not create a replacement project."
+            exit 1
+          fi
+
+          headers="$(mktemp)"
+          body="$(mktemp)"
+          trap 'rm -f "$headers" "$body"' EXIT
+          if ! status="$(curl --silent --show-error --dump-header "$headers" --output "$body" --write-out '%{http_code}' \
+            --header "Authorization: Bearer $VERCEL_TOKEN" \
+            --header 'Accept: application/json' \
+            "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID")"; then
+            echo "::error::Could not reach the Vercel project API. Preview deployment is blocked; no project or domain settings were changed."
+            exit 1
+          fi
+
+          request_id="$(awk 'tolower($1) == "x-vercel-id:" { gsub("\\r", "", $2); value=$2 } END { print value }' "$headers")"
+          if [[ "$status" != "200" ]]; then
+            echo "::error::Vercel project API denied access to the existing StudioFlow project (HTTP $status; request ID ${request_id:-not-returned}). Restore this token's access to the existing project; do not relink or replace the production project."
+            exit 1
+          fi
+
+          returned_id="$(jq -r '.id // empty' "$body")"
+          if [[ "$returned_id" != "$EXPECTED_VERCEL_PROJECT_ID" ]]; then
+            echo "::error::Vercel returned an unexpected project identity. Refusing to build or deploy against a different project."
+            exit 1
+          fi
+          echo "accessible=true" >> "$GITHUB_OUTPUT"
+          echo "Verified API access to the original StudioFlow project and team."
+
       - uses: actions/setup-node@v5  # nosemgrep
         if: steps.vercel-config.outputs.available == 'true'
         with:
@@ -317,7 +363,7 @@ jobs:
   browser-e2e:
     name: Preview Browser E2E (Playwright)
     needs: [preview, prepare-assets]
-    if: ${{ !cancelled() && needs.prepare-assets.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ !cancelled() && needs.prepare-assets.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.preview.outputs.preview_url != '' || inputs.preview_url != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
