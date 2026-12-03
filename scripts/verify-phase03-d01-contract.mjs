@@ -2,6 +2,7 @@
 // These tests freeze the arithmetic and refund contract. They do NOT claim that
 // Marketplace Partner commission/refunds are wired to production ledger events.
 import assert from 'node:assert/strict';
+import { build } from 'esbuild';
 
 const BPS = 1000n;
 const BASIS = 10000n;
@@ -45,23 +46,43 @@ assert.deepEqual(feeReversalPaise(100000, 100000), {
   reversalPaise: 10000,
 });
 
-// The fee's GST is carved out of its inclusive total, not added on top.
-// 18% is an illustrative vector only; the CA-approved rate remains a gate.
-const grossFeePaise = 10000;
-const illustrativeRateBps = 1800n;
-const taxablePaise = Number(roundHalfUp(
-  BigInt(grossFeePaise) * BASIS,
-  BASIS + illustrativeRateBps,
-));
-const totalTaxPaise = grossFeePaise - taxablePaise;
-const cgstPaise = Math.floor(totalTaxPaise / 2);
-const sgstPaise = totalTaxPaise - cgstPaise;
-const igstPaise = totalTaxPaise;
-assert.equal(taxablePaise, 8475);
-assert.equal(cgstPaise + sgstPaise, 1525);
-assert.equal(igstPaise, 1525);
-assert.equal(taxablePaise + cgstPaise + sgstPaise, grossFeePaise);
-assert.equal(taxablePaise + igstPaise, grossFeePaise);
+// Exercise the actual shared tax helper used by the deployed subscription
+// Edge Function. 18% is an illustrative vector only; the CA-approved rate is
+// still a separate release gate.
+const taxBundle = await build({
+  entryPoints: ['supabase/functions/_shared/subscriptionTax.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  write: false,
+});
+const taxUrl = `data:text/javascript;base64,${Buffer.from(taxBundle.outputFiles[0].text).toString('base64')}`;
+const taxModule = await import(taxUrl);
+const intra = taxModule.calculateSubscriptionGst(10000, 'intra_state', 1800);
+assert.deepEqual(intra, {
+  grossPaise: 10000,
+  taxablePaise: 8475,
+  taxPaise: 1525,
+  cgstPaise: 762,
+  sgstPaise: 763,
+  igstPaise: 0,
+  rateBps: 1800,
+  supplyKind: 'intra_state',
+});
+const inter = taxModule.calculateSubscriptionGst(10000, 'inter_state', 1800);
+assert.deepEqual(inter, {
+  grossPaise: 10000,
+  taxablePaise: 8475,
+  taxPaise: 1525,
+  cgstPaise: 0,
+  sgstPaise: 0,
+  igstPaise: 1525,
+  rateBps: 1800,
+  supplyKind: 'inter_state',
+});
+assert.equal(intra.taxablePaise + intra.cgstPaise + intra.sgstPaise, 10000);
+assert.equal(inter.taxablePaise + inter.igstPaise, 10000);
+assert.equal(taxModule.formatPaise(intra.grossPaise), '100.00');
 
 // Event-ID de-duplication requirement: applying the same provider event twice
 // must produce one contract entry. This in-memory vector is not a live webhook test.
