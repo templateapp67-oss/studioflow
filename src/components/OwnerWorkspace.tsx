@@ -49,6 +49,7 @@ import { WebsitePublishPanel } from './WebsitePublishPanel';
 import { AuraContentManager } from './aura/AuraContentManager';
 import { AuraPromotionsAdmin } from './aura/AuraPromotionsAdmin';
 import { OwnerPosPanel } from './OwnerPosPanel';
+import { StaffPayroll } from './StaffPayroll';
 import { bookingRemainingDue, collectBookingBalance, isPartialAdvancePaid, partialAdvanceBadgeText } from '../lib/platformPayments';
 import type { CategoryTemplateConfig } from '../types';
 import { nexoraName, nexoraCategoryLabel } from './nexora/NexoraBrand';
@@ -206,6 +207,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
 
 
   const renderContent = () => {
+    if (active === 35 && actorRole === 'owner') return <StaffPayroll />;
     if (active === 34) return <NexoraWhatsAppPanel onBookingsChanged={onRefreshBookings}/>;
     if (active === 33) return profile.businessType === 'unisex_salon'
       ? <div className="stack space-y-6"><AuraContentManager profile={profile} onSaved={() => flash('Template 03 content saved to Supabase')}/><AuraPromotionsAdmin profile={profile} services={services}/></div>
