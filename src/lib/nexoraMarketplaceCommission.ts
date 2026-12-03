@@ -1,5 +1,7 @@
 import { MARKETPLACE_COMMISSION_MODEL } from './nexoraPricing';
 
+export const MARKETPLACE_PARTNER_COMMISSION_BPS = MARKETPLACE_COMMISSION_MODEL.commissionBps;
+
 const BASIS_POINTS = 10000n;
 
 /**
@@ -18,7 +20,7 @@ export function calculateMarketplacePartnerFeePaise(
   }
 
   const numerator = BigInt(eligibleServiceValuePaise) *
-    BigInt(MARKETPLACE_COMMISSION_MODEL.commissionBps);
+    BigInt(MARKETPLACE_PARTNER_COMMISSION_BPS);
 
   // Nearest paise, half up. No floating-point currency arithmetic.
   return Number((numerator + BASIS_POINTS / 2n) / BASIS_POINTS);
