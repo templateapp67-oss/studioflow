@@ -141,79 +141,248 @@ Deno.serve(async(req:Request)=>{
         remainingAmountPaise:Number(recorded?.remainingAmountPaise||0)
       };
     };
-    const processRefundQueue=async()=>{
-      try{await service.rpc('studioflow_expire_unpaid_holds');}catch{/* hold expiry is best-effort before refunds */}
-      const {data,error}=await service.rpc('studioflow_claim_refunds',{p_limit:10});
-      if(error)throw new Error('Refund queue unavailable');
-      const jobs=Array.isArray(data)?data:[];
-      const results=[];
-      for(const job of jobs){
+const expireUnpaidHolds=async()=>{
+    try{await service.rpc('studioflow_expire_unpaid_holds');}catch{/* hold expiry is best-effort */}
+  };
+  const providerCaptureTime=(payment:any,liveLink?:any)=>{
+    // The payment entity documents created_at; some responses also include
+    // captured_at. Payment Links expose paid_at, the most authoritative
+    // moment the customer completed the link payment.
+    const timestamp=(value:unknown)=>{
+      const seconds=Number(value);
+      if(!Number.isSafeInteger(seconds)||seconds<=0)return null;
+      const date=new Date(seconds*1000);
+      return Number.isNaN(date.getTime())?null:date.toISOString();
+    };
+    // Never substitute created_at: a payment can be created well before it is
+    // captured, which would misclassify a late capture as inside the hold.
+    // A malformed preferred field falls through to the other provider field;
+    // when neither is usable the RPC keeps the legacy hold-expiry decision.
+    return timestamp(liveLink?.paid_at)??timestamp(payment?.captured_at);
+  };
+  const processRefundQueue=async()=>{
+    const {data,error}=await service.rpc('studioflow_claim_refunds',{p_limit:10});
+    if(error)throw new Error('Refund queue unavailable');
+    const jobs=Array.isArray(data)?data:[];
+    const results=[];
+    let failed=0;
+    for(const job of jobs){
+      try{
         results.push(await refundPayment(job.order_id,job.payment_id,Number(job.amount_paise)));
-      }
-      return {processed:jobs.length,results};
-    };
-    // Scheduled reconciliation for captures whose webhook never arrived and
-    // orders abandoned mid-checkout. Safe to run concurrently/every minute:
-    // settle() re-verifies the provider payment and the settle RPC row-locks
-    // the order, so a webhook racing this worker cannot double-settle; stale
-    // unpaid holds are released by the expire RPC inside the worker tick.
-    const reconcileStaleOrders=async()=>{
-      const cutoff=new Date(Date.now()-15*60_000).toISOString();
-      const baseQuery=()=>service.from('studioflow_payment_orders')
-        .select('order_id',{count:'exact',head:true}).eq('status','created')
-        .is('payment_link_id',null).lt('created_at',cutoff);
-      const {count:staleCount,error:countError}=await baseQuery();
-      if(countError)throw new Error('Stale order count unavailable');
-      const batchSize=10;
-      // Rotate the page every minute so a permanently old first page cannot
-      // starve later records when unpaid orders remain in the created state.
-      const offset=staleCount
-        ? (Math.floor(Date.now()/60_000)*batchSize)%staleCount : 0;
-      const {data:stale,error}=await service.from('studioflow_payment_orders')
-        .select('order_id,booking_id,created_at,amount_paise').eq('status','created')
-        .is('payment_link_id',null).lt('created_at',cutoff)
-        .order('created_at').order('order_id').range(offset,offset+batchSize-1);
-      if(error)throw new Error('Stale order scan unavailable');
-      let settled=0,unpaid=0,lookupFailed=0;
-      for(const order of stale||[]){
+      }catch{
+        failed++;
+        safeLogger.error('studioflow_refund_job_failed',{orderId:job.order_id});
+        // Do not let a poison job sit in the 10-minute refunding lease while
+        // later jobs starve. Mark a retryable failure: the next claim includes
+        // refund_failed rows, and the provider refund list + persisted
+        // idempotency key make the retry safe even after an ambiguous timeout.
         try{
-          if(order.order_id.startsWith('qr_')){
-            // UPI QR ids are Razorpay QR-code ids, not Orders API order ids.
-            // The customer-facing QR flow uses this exact endpoint and the
-            // same row-locked settlement RPC; never call orders/{qr_id}/payments.
-            const qrPayments=await provider(
-              'payments/qr_codes/'+encodeURIComponent(order.order_id)+'/payments?count=100'
-            );
-            const captured=(qrPayments.items||[]).find((payment:any)=>
-              payment.status==='captured'&&payment.currency==='INR'&&
-              Number(payment.amount)===Number(order.amount_paise)
-            );
-            if(!captured){unpaid++;continue;}
-            const result=await service.rpc('studioflow_settle_payment',{
-              p_order:order.order_id,p_payment:captured.id,p_amount:Number(captured.amount)
-            });
-            if(result.error)throw new Error('QR payment settlement failed');
-            if(result.data?.refund_required){
-              // The booking is no longer eligible for confirmation. Use the
-              // existing amount-aware, idempotent refund ledger for its capture.
-              await refundPayment(order.order_id,captured.id,Number(order.amount_paise));
-            }
-            settled++;
-            continue;
-          }
-          const payments=await provider('orders/'+encodeURIComponent(order.order_id)+'/payments');
-          const captured=(payments.items||[]).find((p:any)=>
-            p.status==='captured'&&p.currency==='INR'&&Number(p.amount)===Number(order.amount_paise)
-          );
-          if(captured){await settle(order.order_id,captured.id);settled++;}
-          else unpaid++;
-        }catch{
-          // One bad provider lookup must not block the rest; the rotating page retries it.
-          lookupFailed++;
-        }
+          await service.from('studioflow_payment_orders')
+            .update({status:'refund_failed',refund_error:'Refund worker could not complete the provider request; retry scheduled.'})
+            .eq('order_id',job.order_id)
+            .eq('status','refunding');
+        }catch{/* the 10-minute stale lease remains the final fallback */}
+        results.push({orderId:job.order_id,refundError:true});
       }
-      return {scanned:(stale||[]).length,settled,unpaid,lookupFailed,totalStale:staleCount||0};
+    }
+    return {processed:jobs.length,failed,results};
+  };
+  const sendWhatsAppPaymentReceipt=async(bookingId:string,paymentId:string)=>{
+    const receipt=await fetch(url+'/functions/v1/nexora-whatsapp-webhook',{
+      method:'POST',
+      headers:{Authorization:'Bearer '+serviceKey,'Content-Type':'application/json'},
+      body:JSON.stringify({action:'paymentReceipt',bookingId,paymentId}),
+      signal:AbortSignal.timeout(15000)
+    });
+    if(!receipt.ok)throw new Error('Payment is recorded but WhatsApp receipt delivery must be retried.');
+  };
+  const settlePaymentLink=async(order:any,payment:any,liveLink:any,paymentId:string)=>{
+    verifiedLinkPaymentId(liveLink,order,paymentId);
+    verifyLinkPayment(payment,liveLink,order,paymentId);
+    const result=await service.rpc('studioflow_settle_payment_link_capture',{
+      p_booking:order.booking_id,p_payment_link:order.payment_link_id,p_payment:paymentId,
+      p_amount:Number(payment.amount),p_captured_at:providerCaptureTime(payment,liveLink)
+    });
+    if(result.error)throw new Error('Could not finalize payment. Recheck payment status; do not pay again.');
+    if(result.data?.refund_required){
+      const refund=await refundPayment(order.order_id,paymentId,Number(order.amount_paise));
+      return {...result.data,...refund};
+    }
+    // Preserve the same post-capture side effects as generic settlement:
+    // queued booking receipts plus the payment email. WhatsApp delivery is
+    // handled by the caller only after the link is verified paid.
+    if(result.data?.status==='confirmed'&&order.order_id.startsWith('order_')){
+      await dispatchReceipts(order.booking_id);
+    }
+    await queuePaymentReceipt(order,payment,result.data);
+    return result.data;
+  };
+  // Scheduled reconciliation for captures whose webhook never arrived and
+  // orders abandoned mid-checkout. Safe to run concurrently/every minute:
+  // settlement re-verifies the provider payment and row-locks the order, so a
+  // webhook racing this worker cannot double-settle. This runs BEFORE hold
+  // expiry: a capture the provider timestamps inside the reservation hold is
+  // still honored, while a capture after the hold remains refundable.
+  const reconcileStaleOrders=async()=>{
+    const cutoff=new Date(Date.now()-15*60_000).toISOString();
+    // A booking hold starts before its payment order. Waiting until the order
+    // itself is 15 minutes old means the hold has already expired (and the
+    // expiry worker may have cancelled the booking), so a lost webhook could
+    // never be reconciled before expiry. Also scan pending bookings whose hold
+    // is about to expire; this gives the worker several one-minute attempts to
+    // discover an on-time capture while the booking is still confirmable.
+    const expiryHorizon=new Date(Date.now()+5*60_000).toISOString();
+    const batchSize=10;
+    const baseQuery=()=>service.from('studioflow_payment_orders')
+      .select('order_id',{count:'exact',head:true}).eq('status','created')
+      .is('payment_link_id',null).lt('created_at',cutoff);
+    const {count:staleCount,error:countError}=await baseQuery();
+    if(countError)throw new Error('Stale order count unavailable');
+    // Rotate the page every minute so a permanently old first page cannot
+    // starve later records when unpaid orders remain in the created state.
+    const offset=staleCount
+      ? (Math.floor(Date.now()/60_000)*batchSize)%staleCount : 0;
+    const {data:stale,error}=await service.from('studioflow_payment_orders')
+      .select('order_id,booking_id,created_at,amount_paise').eq('status','created')
+      .is('payment_link_id',null).lt('created_at',cutoff)
+      .order('created_at').order('order_id').range(offset,offset+batchSize-1);
+    if(error)throw new Error('Stale order scan unavailable');
+    const expiryBatchSize=50;
+    const expiringBase=()=>service.from('studioflow_payment_orders')
+      .select('order_id,studioflow_bookings!inner(hold_expires_at)',{count:'exact',head:true})
+      .eq('status','created').is('payment_link_id',null)
+      .eq('studioflow_bookings.status','pending')
+      .lte('studioflow_bookings.hold_expires_at',expiryHorizon);
+    const {count:expiringCount,error:expiringCountError}=await expiringBase();
+    if(expiringCountError)throw new Error('Expiring order count unavailable');
+    const expiringOffset=expiringCount
+      ? (Math.floor(Date.now()/60_000)*expiryBatchSize)%expiringCount : 0;
+    const {data:expiring,error:expiringError}=await service.from('studioflow_payment_orders')
+      .select('order_id,booking_id,created_at,amount_paise,studioflow_bookings!inner(hold_expires_at,status)')
+      .eq('status','created').is('payment_link_id',null)
+      .eq('studioflow_bookings.status','pending')
+      .lte('studioflow_bookings.hold_expires_at',expiryHorizon)
+      .order('created_at').order('order_id')
+      .range(expiringOffset,expiringOffset+expiryBatchSize-1);
+    if(expiringError)throw new Error('Expiring order scan unavailable');
+    const seen=new Set<string>();
+    const candidates=((expiring||[]) as any[]).concat((stale||[]) as any[]).filter((order:any)=>{
+      if(seen.has(order.order_id))return false;
+      seen.add(order.order_id);return true;
+    });
+    let settled=0,unpaid=0,lookupFailed=0;
+    for(const order of candidates){
+      try{
+        if(order.order_id.startsWith('qr_')){
+          // UPI QR ids are Razorpay QR-code ids, not Orders API order ids.
+          // The customer-facing QR flow uses this exact endpoint and the
+          // same row-locked settlement RPC; never call orders/{qr_id}/payments.
+          const qrPayments=await provider(
+            'payments/qr_codes/'+encodeURIComponent(order.order_id)+'/payments?count=100'
+          );
+          const captured=(qrPayments.items||[]).find((payment:any)=>
+            payment.status==='captured'&&payment.currency==='INR'&&
+            Number(payment.amount)===Number(order.amount_paise)
+          );
+          if(!captured){unpaid++;continue;}
+          const result=await service.rpc('studioflow_settle_payment_capture',{
+            p_order:order.order_id,p_payment:captured.id,p_amount:Number(captured.amount),
+            p_captured_at:providerCaptureTime(captured)
+          });
+          if(result.error)throw new Error('QR payment settlement failed');
+          if(result.data?.refund_required){
+            // The booking is no longer eligible for confirmation. Use the
+            // existing amount-aware, idempotent refund ledger for its capture.
+            await refundPayment(order.order_id,captured.id,Number(order.amount_paise));
+          }
+          settled++;
+          continue;
+        }
+        const payments=await provider('orders/'+encodeURIComponent(order.order_id)+'/payments');
+        const captured=(payments.items||[]).find((p:any)=>
+          p.status==='captured'&&p.currency==='INR'&&Number(p.amount)===Number(order.amount_paise)
+        );
+        if(captured){
+          await settle(order.order_id,captured.id);
+          settled++;
+        }else unpaid++;
+      }catch{
+        // One bad provider lookup must not block the rest; the rotating page retries it.
+        lookupFailed++;
+      }
+    }
+
+    // Payment Links cannot use orders/{id}/payments: their order_id may be a
+    // synthetic local key. Poll the authoritative Payment Link instead so a
+    // lost payment_link.paid webhook still reaches the same settlement path.
+    const {count:linkCount,error:linkCountError}=await service.from('studioflow_payment_orders')
+      .select('order_id',{count:'exact',head:true}).eq('status','created')
+      .not('payment_link_id','is',null).lt('created_at',cutoff);
+    if(linkCountError)throw new Error('Stale Payment Link count unavailable');
+    const linkOffset=linkCount
+      ? (Math.floor(Date.now()/60_000)*batchSize)%linkCount : 0;
+    const {data:staleLinks,error:linkError}=await service.from('studioflow_payment_orders')
+      .select('order_id,booking_id,payment_link_id,payment_link_status,amount_paise,created_at')
+      .eq('status','created').not('payment_link_id','is',null).lt('created_at',cutoff)
+      .order('created_at').order('order_id').range(linkOffset,linkOffset+batchSize-1);
+    if(linkError)throw new Error('Stale Payment Link scan unavailable');
+    const expiringLinkBase=()=>service.from('studioflow_payment_orders')
+      .select('order_id,studioflow_bookings!inner(hold_expires_at)',{count:'exact',head:true})
+      .eq('status','created').not('payment_link_id','is',null)
+      .eq('studioflow_bookings.status','pending')
+      .lte('studioflow_bookings.hold_expires_at',expiryHorizon);
+    const {count:expiringLinkCount,error:expiringLinkCountError}=await expiringLinkBase();
+    if(expiringLinkCountError)throw new Error('Expiring Payment Link count unavailable');
+    const expiringLinkOffset=expiringLinkCount
+      ? (Math.floor(Date.now()/60_000)*expiryBatchSize)%expiringLinkCount : 0;
+    const {data:expiringLinks,error:expiringLinkError}=await service.from('studioflow_payment_orders')
+      .select('order_id,booking_id,payment_link_id,payment_link_status,amount_paise,created_at,studioflow_bookings!inner(hold_expires_at,status)')
+      .eq('status','created').not('payment_link_id','is',null)
+      .eq('studioflow_bookings.status','pending')
+      .lte('studioflow_bookings.hold_expires_at',expiryHorizon)
+      .order('created_at').order('order_id')
+      .range(expiringLinkOffset,expiringLinkOffset+expiryBatchSize-1);
+    if(expiringLinkError)throw new Error('Expiring Payment Link scan unavailable');
+    const seenLinks=new Set<string>();
+    const linkCandidates=((expiringLinks||[]) as any[]).concat((staleLinks||[]) as any[]).filter((order:any)=>{
+      if(seenLinks.has(order.order_id))return false;
+      seenLinks.add(order.order_id);return true;
+    });
+    let paymentLinks=0,linksSettled=0,linksUnpaid=0;
+    for(const order of linkCandidates){
+      paymentLinks++;
+      try{
+        if(order.payment_link_status==='cancelled'||order.payment_link_status==='expired'){
+          linksUnpaid++;
+          continue;
+        }
+        const liveLink=await provider('payment_links/'+encodeURIComponent(order.payment_link_id));
+        if(liveLink?.status==='paid'){
+          const paymentId=verifiedLinkPaymentId(liveLink,order);
+          const payment=await provider('payments/'+encodeURIComponent(paymentId));
+          const result=await settlePaymentLink(order,payment,liveLink,paymentId);
+          if(!result?.refund_required){
+            try{await sendWhatsAppPaymentReceipt(order.booking_id,paymentId);}
+            catch{safeLogger.error('studioflow_whatsapp_receipt_failed',{bookingId:order.booking_id});}
+          }
+          linksSettled++;
+        }else{
+          if(liveLink?.status==='expired'||liveLink?.status==='cancelled'){
+            await service.from('studioflow_payment_orders')
+              .update({payment_link_status:liveLink.status})
+              .eq('booking_id',order.booking_id).eq('status','created');
+          }
+          linksUnpaid++;
+        }
+      }catch{
+        lookupFailed++;
+      }
+    }
+    return {
+      scanned:candidates.length,settled,unpaid,lookupFailed,totalStale:staleCount||0,
+      paymentLinks,linksSettled,linksUnpaid
     };
+  };
     const paymentHealth=async()=>{
       const aged=(status:string,minutes:number)=>service.from('studioflow_payment_orders')
         .select('order_id',{count:'exact',head:true}).eq('status',status)
@@ -327,13 +496,19 @@ Deno.serve(async(req:Request)=>{
       // including generic payment.captured events and authenticated polling.
       if(order.payment_link_id){
         const liveLink=await provider('payment_links/'+encodeURIComponent(order.payment_link_id));
-        verifiedLinkPaymentId(liveLink,order,paymentId);
-        verifyLinkPayment(payment,liveLink,order,paymentId);
+        return settlePaymentLink(order,payment,liveLink,paymentId);
       }
       if((!order.payment_link_id&&payment.order_id!==orderId)||payment.currency!=='INR'||payment.amount!==order.amount_paise||payment.amount!==expectedAdvance||payment.status!=='captured'){
         throw new Error('Payment capture is pending or does not match the booking. Recheck payment status shortly.');
       }
-      const result=await service.rpc('studioflow_settle_payment',{p_order:orderId,p_payment:paymentId,p_amount:Number(payment.amount)});
+      // Regular web checkout also benefits from the capture-time decision:
+      // a payment captured inside the hold but rechecked after expiry must not
+      // become a refund. The RPC falls back to legacy expiry behavior when the
+      // provider does not supply a trustworthy capture timestamp.
+      const result=await service.rpc('studioflow_settle_payment_capture',{
+        p_order:orderId,p_payment:paymentId,p_amount:Number(payment.amount),
+        p_captured_at:providerCaptureTime(payment)
+      });
       if(result.error)throw new Error('Could not finalize payment. Recheck payment status; do not pay again.');
       if(result.data?.refund_required){
         const refund=await refundPayment(orderId,paymentId,order.amount_paise);
@@ -382,23 +557,13 @@ Deno.serve(async(req:Request)=>{
               ? body.payload.payment.entity.id : undefined;
             const paymentId=verifiedLinkPaymentId(liveLink,known,eventPaymentId);
             const payment=await provider('payments/'+encodeURIComponent(paymentId));
-            verifyLinkPayment(payment,liveLink,known,paymentId);
-            const settled=await settle(known.order_id,paymentId);
+            const settled=await settlePaymentLink(known,payment,liveLink,paymentId);
             if(settled?.refund_required){
-              // settle() already requested/recorded the required refund.
+              // settlePaymentLink() already requested/recorded the required refund.
             }else{
-              const {error:updateError}=await service.from('studioflow_payment_orders')
-                .update({payment_link_status:'paid'}).eq('booking_id',known.booking_id);
-              if(updateError)throw new Error('Paid payment link status could not be saved.');
               // Receipt endpoint rechecks the captured ledger, confirmed booking,
               // sender ownership and customer opt-out before sending anything.
-              const receipt=await fetch(url+'/functions/v1/nexora-whatsapp-webhook',{
-                method:'POST',
-                headers:{Authorization:'Bearer '+serviceKey,'Content-Type':'application/json'},
-                body:JSON.stringify({action:'paymentReceipt',bookingId:known.booking_id,paymentId}),
-                signal:AbortSignal.timeout(15000)
-              });
-              if(!receipt.ok)throw new Error('Payment is recorded but WhatsApp receipt delivery must be retried.');
+              await sendWhatsAppPaymentReceipt(known.booking_id,paymentId);
             }
           }
         }
@@ -419,7 +584,27 @@ Deno.serve(async(req:Request)=>{
           const {data:known,error:lookupError}=await service.from('studioflow_payment_orders')
             .select('booking_id').eq('order_id',p.order_id).maybeSingle();
           if(lookupError)throw new Error('Captured payment order lookup failed.');
-          if(known)await settle(p.order_id,p.id);
+          if(known){
+            const {data:linkOrder,error:linkLookupError}=await service.from('studioflow_payment_orders')
+              .select('booking_id,order_id,payment_link_id,amount_paise')
+              .eq('order_id',p.order_id).maybeSingle();
+            if(linkLookupError)throw new Error('Captured payment order lookup failed.');
+            if(linkOrder?.payment_link_id){
+              // A Payment Link capture must use the link-specific settlement
+              // path too; the generic order RPC cannot honor the provider
+              // capture time and would refund an in-hold payment discovered late.
+              const liveLink=await provider('payment_links/'+encodeURIComponent(linkOrder.payment_link_id));
+              const payment=await provider('payments/'+encodeURIComponent(p.id));
+              const settled=await settlePaymentLink(linkOrder,payment,liveLink,p.id);
+              if(!settled?.refund_required){
+                await sendWhatsAppPaymentReceipt(linkOrder.booking_id,p.id);
+              }
+            }else{
+              // Preserve the normal webhook settlement path: exact advance
+              // validation, row-locked settlement and receipt dispatch.
+              await settle(p.order_id,p.id);
+            }
+          }
         }
       }
 
@@ -596,11 +781,20 @@ Deno.serve(async(req:Request)=>{
       // Health/alerting must run even when Razorpay is unconfigured — that is
       // exactly when aged created/refund rows most need operator visibility.
       if(!creds.configured)return respond({refundsConfigured:false,receipts,health:await paymentHealth()});
-      const refunds=await processRefundQueue();
-      // workerTick = the scheduled 1-minute entry point: refunds + receipts
-      // (above), stale-capture reconciliation, and aged-record alerting.
-      const stale=body.action==='workerTick'?await reconcileStaleOrders():undefined;
-      const health=await paymentHealth();
+      // workerTick = the scheduled 1-minute entry point. Discovery must run
+      // before hold expiry: a lost/late webhook may correspond to a provider
+      // capture that is already final, and expiring the hold first turns that
+      // capture into a refund. Isolated phases keep a queue or provider failure
+      // from suppressing later reconciliation and health checks.
+      const tick=body.action==='workerTick';
+      const stale=tick
+        ? await reconcileStaleOrders().catch(()=>({error:'Reconciliation could not complete'}))
+        : undefined;
+      await expireUnpaidHolds();
+      const refunds=await processRefundQueue()
+        .catch(()=>({processed:0,failed:0,results:[],error:'Refund queue unavailable'}));
+      const health=await paymentHealth()
+        .catch(()=>({error:'Payment health unavailable'}));
       return respond({...refunds,receipts,...(stale?{stale}:{}),health});
     }
 

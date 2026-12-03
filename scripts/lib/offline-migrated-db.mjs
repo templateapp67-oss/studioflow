@@ -731,5 +731,31 @@ export async function createOfflineMigratedDb({extraExtensions = {}} = {}) {
   await applySqlText(readFileSync(ownerSignupNamesFile,'utf8'),ownerSignupNamesFile);
   const retentionFile='supabase/migrations/20261201121000_studioflow_customer_retention_automation.sql';
   await applySqlText(readFileSync(retentionFile,'utf8'),retentionFile);
+  // Payment-capture recovery: restore the customer-cancellation refund hook,
+  // link-specific capture state, and capture-time-aware settlement. These are
+  // forward-only and intentionally replay after the legacy payment baseline.
+  // The cancellation hook calls the staff completion helpers, so replay the
+  // production staff-salon context migration it depends on first.
+  const staffCompletionFile='supabase/migrations/20261122052119_staff_salon_context_and_booking_completion.sql';
+  await applySqlText(readFileSync(staffCompletionFile,'utf8'),staffCompletionFile);
+  await applySqlText(readFileSync(staffCompletionFile,'utf8'),staffCompletionFile+' (second application)');
+  const paymentCaptureRecoveryFiles=[
+    'supabase/migrations/20261203090000_studioflow_cancellation_refund_queue.sql',
+    'supabase/migrations/20261203091000_studioflow_payment_link_capture_recovery.sql',
+    'supabase/migrations/20261203092000_studioflow_capture_time_settlement.sql',
+  ];
+  for (const file of paymentCaptureRecoveryFiles) {
+    const sql=readFileSync(file,'utf8');
+    await applySqlText(sql,file);
+    await applySqlText(sql,file+' (second application)');
+  }
+  const paymentCaptureRecovery=(await db.query(`select
+    to_regprocedure('studioflow_private.queue_captured_refund(uuid)') is not null queue_helper,
+    to_regprocedure('studioflow_private.settle_payment_link_capture(uuid,text,text,bigint,timestamptz)') is not null link_capture,
+    to_regprocedure('public.studioflow_settle_payment_capture(text,text,bigint,timestamptz)') is not null capture_rpc,
+    has_function_privilege('authenticated','public.studioflow_settle_payment_capture(text,text,bigint,timestamptz)','execute') authenticated_capture,
+    has_function_privilege('service_role','public.studioflow_settle_payment_capture(text,text,bigint,timestamptz)','execute') service_capture`)).rows[0];
+  assert.deepEqual(paymentCaptureRecovery,{queue_helper:true,link_capture:true,capture_rpc:true,authenticated_capture:false,service_capture:true},
+    'capture-time recovery migrations are idempotent and stay service-only');
   return {db, applied, applySqlText, applyFile, clientRpc, src};
 }
