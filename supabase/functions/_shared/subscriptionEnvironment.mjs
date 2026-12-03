@@ -1,6 +1,39 @@
 const PRODUCTION_SUPABASE_ORIGIN = "https://zilwgiuiygqqardzutxi.supabase.co";
 const STAGING_SUPABASE_ORIGIN = "https://nuwhwhlbhirzcrwzquzg.supabase.co";
 
+const SUBSCRIPTION_WEB_ORIGINS = new Set([
+  "https://nexorasalon.online",
+  "https://www.nexorasalon.online",
+]);
+
+// Allow only this project's Vercel team-scoped preview hostname. Do not use
+// a blanket *.vercel.app rule: unrelated deployments must not call billing.
+const STUDIOFLOW_PREVIEW_HOST =
+  /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\.vercel\.app$/i;
+
+/** CORS allowlist for the production site and this app's scoped Vercel previews. */
+export function isAllowedSubscriptionOrigin(value) {
+  if (typeof value !== "string" || !value.trim()) return false;
+  try {
+    const parsed = new URL(value);
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.username ||
+      parsed.password ||
+      parsed.pathname !== "/" ||
+      parsed.search ||
+      parsed.hash ||
+      parsed.origin !== value.toLowerCase()
+    ) {
+      return false;
+    }
+    return SUBSCRIPTION_WEB_ORIGINS.has(parsed.origin.toLowerCase()) ||
+      STUDIOFLOW_PREVIEW_HOST.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 function normalizeSupabaseOrigin(value) {
   if (typeof value !== "string" || !value.trim()) return "";
   try {
