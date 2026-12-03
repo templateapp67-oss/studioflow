@@ -1,26 +1,32 @@
 # NEXORA Phase 03 decision register
 
-**Status** · Register ready for sign-off · 29 November 2026  
-**Release** · StudioFlow PR #208  
-**Repository baseline** · `7989cca`  
+**Status** · PRD freeze started · 3 December 2026 · sign-off pending<br>
+**Release** · StudioFlow PR #208 (initial register)<br>
+**Repository baseline** · `451a61b`<br>
 **Scope** · The repository and available approved roadmap excerpts. The full 105-section PRD V1.6 was not located. This register records the evidence available for each decision.
 
 ## Product baseline
 
 | Rule | Implementation contract |
 | --- | --- |
-| New paid offers | Starter ₹799, Professional ₹1,499 and Business AI ₹2,499 per 30 days. Annual prices ₹7,990, ₹14,990 and ₹24,990. Seven-day trial, Growth Partner ₹0 plus 10% commission, Enterprise custom. Prices are roadmap amounts pending confirmation of tax presentation. |
-| Existing contracts | Preserve each customer's accepted price, entitlement version, renewal terms and invoices. Current source still uses `lite`, `grow`, `standard`, and `premium`. Those IDs must stay readable for historical records. New offers require separately versioned plan and entitlement records. |
+| Current subscriptions | Lite ₹832.29 monthly / ₹7,990 annually, Grow ₹1,665.56 / ₹14,990, Standard ₹2,975.00 / ₹24,990, and Premium ₹6,943.06 / ₹49,990. Display prices include GST. Standard is recommended. All four plans carry 0% Nexora booking commission. |
+| Trial and fallback | The current Phase 02 subscription baseline includes a one-time 14-day Standard trial and the Nexora Free fallback. Confirm live activation and expiry in the release acceptance evidence. |
+| Marketplace Partner | The 10% commission model is a separate offer. The commission base, cancellations, tax and settlement rules require the applicable approvals below. |
+| Existing contracts | Preserve accepted prices, entitlements, renewal terms and invoices. Starter, Professional and Business AI prices and the seven-day trial from the earlier roadmap remain proposals requiring explicit approval before replacing the current subscription baseline. |
 | Access and expiry | Preserve the published website, saved data and existing booking obligations. Expired accounts retain a read-only dashboard. Block new booking creation and AI usage server-side. Renew only after verified payment. Schedule the reminder three days before expiry. |
 | Booking and receipts | Price from the server-side booking snapshot in INR paise. Persist the price, deposit, payment method and policy version when creating an order. Fix the staging acceptance case that still expects `paid_full` for a 25% online capture when validating the advance flow. The existing payment ledger is the financial proof. |
 | Partner allocation | Preserve the roadmap's 25% advance, 75% direct balance, and 15% owner plus 10% platform split before statutory adjustments. Apply tax and fees only from the approved policy and once per ledger event. Marketplace settlement, withdrawal and QR switching depend on verified merchant, consent, provider capability and settlement eligibility. |
 | Rewards and rankings | Partner milestone candidates are 50, 100, 250 and 500 qualifying transactions. Count distinct verified completed bookings and reverse fraud, cancellation and refunded transactions according to the approved policy. Jaipur verified-booking ranks coexist with the current approved review rankings. Customer loyalty balances and vouchers follow the existing salon-specific rules. |
 
+## Release evidence
+
+[Production #192](https://github.com/templateapp67-oss/studioflow/actions/runs/47147546771) verified the migration history (245 local and remote versions, zero pending) and the Vercel production deploy. Authenticated Razorpay checkout, webhook-driven entitlement activation and GST invoice acceptance still require their own evidence.
+
 ## Decisions to sign
 
 | ID | Decision to record | Proposed operating rule | Approval evidence |
 | --- | --- | --- | --- |
-| D01 | Prices and tax basis | Use the roadmap amounts as intended customer-facing totals, subject to CA review. Specify inclusive/exclusive treatment and invoicing per subscription, salon service and platform commission. Define the commission base after discounts, including treatment of tax, refunds, gateway fees and statutory deductions. Keep separate money fields for each. | Owner + CA · pending |
+| D01 | Prices and tax basis | Record the current subscription prices as GST-inclusive with 0% booking commission. Obtain CA evidence for invoicing and the tax basis of the separate Marketplace Partner offer. Specify inclusive/exclusive treatment and invoicing per subscription, salon service and platform commission. Define the commission base after discounts, including treatment of tax, refunds, gateway fees and statutory deductions. Keep separate money fields for each. | Owner + CA · pending |
 | D02 | Billing clock and renewal | Propose exactly 30 × 24 hours from the effective UTC instant for 30-day offers, with IST display. Keep early renewals additive to the current expiry and late renewals effective at verified activation. Define annual anniversary and leap-day handling explicitly. Razorpay documents a daily period plus interval. Test `daily / 30` for supported mandate/payment methods. Use an on-demand renewal flow wherever that cadence remains unsupported or unverified. | Owner + Razorpay test evidence · pending |
 | D03 | Upgrade credit | Propose prorating the unused value of the current paid term by remaining time, capped at the new term's price, with a fresh destination term after verified payment. Exclude trials and refunded or previously credited amounts. Record integer-paise rounding, invoice adjustment, annual-to-30-day behavior and when any downgrade takes effect. | Owner + CA · pending |
 | D04 | Same-day cancellation and future credit | Record the owner's requested 15% hold for the next eligible booking and 10% next-booking credit, without an immediate refund in that proposed scenario. Specify whose funds back each component, the original and destination salon, IST cutoff, validity, re-cancellation, partial use, unused balance and refund treatment. Continue the existing refund handling until written approval and implementation. | Owner + legal/CA + written Razorpay confirmation · pending |
