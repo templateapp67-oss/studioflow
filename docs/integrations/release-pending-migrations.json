@@ -3,8 +3,52 @@
   "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
   "migrations": [
     {
+      "version": "20261203120100",
+      "file": "20261203120100_studioflow_refund_booking_financial_sync.sql",
+      "name": "studioflow_refund_booking_financial_sync",
+      "purpose": "Refund & cancellation audit (Category 2): studioflow_record_refund_event nets booking amountPaid/paidAmount by the processed refund delta, writes/clears refundError, and surfaces refund_failed paymentStatus so bookings, credits and financial projections stay consistent after partial/full refunds.",
+      "sha256": "be1eee8b6d571bad317ce0871e505b3c2ff1275ac77cd14d8f291338270e1950",
+      "added_at": "2026-12-03"
+    },
+    {
+      "version": "20261203130000",
+      "file": "20261203130000_studioflow_refund_completion_guards.sql",
+      "name": "studioflow_refund_completion_guards",
+      "purpose": "Refund & cancellation audit (Category 2, pass 3): collect_balance/complete_visit refuse to settle or close a booking whose payment order is in the refund lifecycle; studioflow_claim_refunds caps automatic retries at 5 attempts with a service-only worker-failure RPC and an exhausted-refund health alert; legacy complete_refund delegates to the amount-aware refund ledger so it can never bypass paid-amount netting.",
+      "sha256": "9eb8cf688caf370581b8206432df48d09f867c8e1b825203efeda0fd0baf9cfe",
+      "added_at": "2026-12-03"
+    },
+    {
+      "version": "20261203140000",
+      "file": "20261203140000_studioflow_refund_coupon_reward_reversal.sql",
+      "name": "studioflow_refund_coupon_reward_reversal",
+      "purpose": "Refund & cancellation audit (Category 2, pass 4): restores a consumed studioflow_customer_reward_claims voucher to active and releases its coupon_holds reservation, and un-awards an earned studioflow_customer_referrals bonus, when a booking is cancelled or fully refunded. Scoped to the booking, idempotent, and never frees a voucher for a still-live confirmed/pending booking. Closes the live gap left by consume_booking_coupon/award_customer_ref and not covered by the deferred Ziya loyalty feature.",
+      "sha256": "0ea61db39c8af011569f6e4bee05471ec2c10102c84b4f66e099a36fefa845f7",
+      "added_at": "2026-12-03"
+    },
+    {
+      "version": "20261203150000",
+      "file": "20261203150000_studioflow_inventory_quantity_cas.sql",
+      "name": "studioflow_inventory_quantity_cas",
+      "purpose": "Stock / slot mismatch audit (Category 3): branch inventory stock edits were absolute last-write-wins UPDATEs from a stale browser read, so concurrent owner/staff editors silently lost each other's decrements. Adds studioflow_set_branch_inventory_quantity, an invoker-security compare-and-swap RPC that locks the row FOR UPDATE and only applies the new quantity while it still matches the caller's expected baseline, raising a retryable 40001 conflict otherwise. Existing owner / inventory-capable-staff RLS remains the only permission surface.",
+      "sha256": "0bc84e14fe31098eee3c1ce1635056a2f2f20808a987d35e613c11deaf6cbbf7",
+      "added_at": "2026-12-03"
+    },
+    {
+      "version": "20261203160000",
+      "file": "20261203160000_studioflow_inventory_optional_sku_uniqueness.sql",
+      "name": "studioflow_inventory_optional_sku_uniqueness",
+      "purpose": "Stock / slot mismatch audit (Category 3 follow-up): the inventory editor treats SKU as optional and inserts sku:'', but the table-level UNIQUE(site_id,branch_id,sku) counted that empty default as a value, so a branch could hold only one SKU-less product and a second distinct SKU-less product (including two staff adding different products concurrently) failed with a raw 23505 duplicate-key error. Replaces the total constraint with a partial unique index covering only supplied SKUs, so real SKUs keep their anti-duplicate guarantee under concurrent inserts while blank SKUs no longer collide.",
+      "sha256": "b65dc2332a751b6ff9aa103c4ec60ddd66f10306872c74ad340c6ca3780e57cc",
+      "added_at": "2026-12-03"
+    },
+    {
+      "version": "20261203184000",
       "file": "20261203184000_staff_commission_payroll.sql",
-      "purpose": "Owner-only Staff Commission & Payroll module; pending owner review and offline SQL validation; not recorded as applied."
+      "name": "staff_commission_payroll",
+      "purpose": "Owner-only Staff Commission & Payroll module: staff/service/product commission rules and monthly sales incentives, salary and allowance settings, completed-booking attribution, product-sale commission register, protected monthly payroll generation and approval, and CSV payslips. Pending owner review; not recorded as applied.",
+      "sha256": "d8a24044ddfd2a65a349e81113b167007c77fa76d66d51a024ed48dcd4006be0",
+      "added_at": "2026-12-03"
     }
   ]
 }
