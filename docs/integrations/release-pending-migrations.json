@@ -1,5 +1,10 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
-  "migrations": []
+  "migrations": [
+    {
+      "file": "20261203120000_phase03_standard_only_trial.sql",
+      "reason": "Phase 03 correction: authenticated trial activation is Standard-only for 14 days; production currently accepts Grow or Standard. Preserve the historical Grow trial catalogue row. Pending owner review and protected production approval."
+    }
+  ]
 }

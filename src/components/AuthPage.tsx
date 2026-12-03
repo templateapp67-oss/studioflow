@@ -161,11 +161,11 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       trackNexoraFunnel('form_start', {
         form_type: 'account_signup',
         plan_id: isPricingPlanId(pricingPlanId) ? pricingPlanId : undefined,
-        billing_interval: 'annual',
+        billing_interval: isBillingInterval(pricingBilling) ? pricingBilling : 'annual',
       });
       signupStartTracked.current = true;
     }
-  }, [signup, otpPending, recovery, pricingPlanId]);
+  }, [signup, otpPending, recovery, pricingPlanId, pricingBilling]);
 
   const ownerSignup = signup && !customer && !recovery && !otpPending;
   const passwordLength = [...password].length;

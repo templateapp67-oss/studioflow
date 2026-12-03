@@ -18,6 +18,8 @@ assert.deepEqual(
   'Approved INR monthly and annual totals remain exact',
 );
 assert.equal(pricing.TRIAL_POLICY.days, 14);
+assert.equal(pricing.TRIAL_POLICY.planId, 'standard');
+assert.deepEqual(pricing.TRIAL_POLICY.planIds, ['standard'], 'Only Standard is eligible for the approved 14-day trial');
 assert.deepEqual(pricing.ENTRY_PLANS.map(plan => plan.id), ['free']);
 assert.equal(pricing.SUBSCRIPTION_COMMISSION_BPS, 0);
 assert.equal(pricing.MARKETPLACE_COMMISSION_MODEL.commissionBps, 1000);

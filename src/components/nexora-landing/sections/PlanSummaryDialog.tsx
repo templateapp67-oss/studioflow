@@ -1,17 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { CircleHelp, X } from 'lucide-react';
-import type { PricingPlan } from '../../../lib/nexoraPricing';
-
-const formatMoney = (amount: number) =>
-  new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(amount);
+import { PLAN_PRICE_PAISE, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
+import { formatNexoraMoney as formatMoney } from '../../nexora-pricing/ui';
 
 /** A plan-selection summary only. This dialog never charges or activates a subscription. */
 export function PlanSummaryDialog({
   plan,
+  interval,
   onClose,
 }: {
   plan: PricingPlan | null;
-  interval?: 'annual';
+  interval: BillingInterval;
   onClose: () => void;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -67,6 +66,7 @@ export function PlanSummaryDialog({
   }, [plan]);
 
   if (!plan) return null;
+  const yearly = interval === 'annual';
   return (
     <div className="sl-dialog-backdrop" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
@@ -79,24 +79,15 @@ export function PlanSummaryDialog({
         <span className="sl-dialog__kicker">PLAN SELECTION · NOT A PURCHASE</span>
         <h2 id="sl-dialog-title">{plan.name} plan selected</h2>
         <div className="sl-dialog__row">
-          <span>Annual subscription · billed once per year</span>
-          <b>₹{formatMoney(plan.annualTotal)} / year</b>
+          <span>{yearly ? 'Yearly plan' : 'Monthly plan'} · GST inclusive</span>
+          <b>₹{formatMoney(PLAN_PRICE_PAISE[plan.id][interval] / 100)} / {yearly ? 'year' : 'month'}</b>
         </div>
-        <p className="sl-dialog__detail">
-          Equivalent to ₹{formatMoney(plan.annualMonthlyEquivalent)} per month. This is an annual-price equivalent,
-          not a monthly instalment. The displayed annual total includes GST.
-        </p>
+        {yearly && <p className="sl-dialog__detail">Billed once per year. ₹{formatMoney(plan.annualMonthlyEquivalent)}/mo equivalent.</p>}
         <div className="sl-dialog__alert">
           <CircleHelp size={18} aria-hidden="true" />
-          <p id="sl-dialog-checkout-note">
-            <b>No subscription payment is taken here.</b><br />
-            Your selection is saved for reference only. This page does not charge your payment method or activate a
-            paid plan. Monthly billing and online subscription checkout are not available. Cancellation, renewal and
-            refund terms for a paid subscription have not been published here; obtain written terms before making
-            any separate payment. Salon booking deposits are a separate customer-facing payment flow.
-          </p>
+          <p id="sl-dialog-checkout-note">Online checkout is currently unavailable. Selecting a plan does not charge or activate a subscription.</p>
         </div>
-        <button type="button" className="sl-btn sl-btn--primary sl-dialog__done" onClick={onClose}>Got it</button>
+        <button type="button" className="sl-btn sl-btn--primary sl-dialog__done" onClick={onClose}>Back to plans</button>
       </section>
     </div>
   );
