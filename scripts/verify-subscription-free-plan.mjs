@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createOfflineMigratedDb } from './lib/offline-migrated-db.mjs';
 
-const migrationPath = 'supabase/migrations/20261203100000_studioflow_free_forever_plan_fallback.sql';
+const migrationPath = 'supabase/migrations/20261203111354_studioflow_free_forever_plan_fallback.sql';
 const migration = readFileSync(migrationPath, 'utf8');
 assert.match(migration, /'free'\s*,\s*1\s*,\s*'legacy'\s*,\s*'INR'\s*,\s*0/s);
 assert.match(migration, /'active_staff',\s*jsonb_build_object\('maximum',\s*0\)/);
