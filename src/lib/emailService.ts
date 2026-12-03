@@ -31,6 +31,8 @@ export interface EmailServiceStatus {
 export interface EmailSendResult {
   success: boolean;
   delivered?: boolean;
+  accepted?: boolean;
+  duplicate?: boolean;
   simulated?: boolean;
   emailId?: string;
   error?: string;
@@ -38,126 +40,86 @@ export interface EmailSendResult {
   subject?: string;
 }
 
-/**
- * Check if the email service (Resend / Edge function) is configured and active.
- */
-export async function checkEmailServiceStatus(): Promise<EmailServiceStatus> {
-  // Try server proxy first
-  try {
-    const res = await fetch('/api/email-service-status', { signal: AbortSignal.timeout(5000) });
-    if (res.ok) {
-      const data = await res.json();
-      return data;
-    }
-  } catch {
-    // Fall back to checking Edge function
-  }
-
-  // Fallback check on Supabase edge function
-  try {
-    const { data, error } = await supabase.functions.invoke('studioflow-booking-emails', {
-      method: 'GET',
-    });
-    if (!error && data) {
-      return data as EmailServiceStatus;
-    }
-  } catch {
-    // Fallback default
-  }
-
+function normalizeResult(data: any): EmailSendResult {
   return {
-    status: 'ok',
-    configured: false,
-    provider: 'resend',
-    mode: 'preview',
+    success: Boolean(data?.success),
+    // Resend acceptance is not delivery; only the signed webhook confirms delivery.
+    delivered: data?.delivered === true,
+    accepted: data?.accepted === true,
+    duplicate: data?.duplicate === true,
+    simulated: Boolean(data?.simulated),
+    emailId: typeof data?.emailId === 'string' ? data.emailId : undefined,
+    error: typeof data?.error === 'string' ? data.error : undefined,
+    notice: typeof data?.notice === 'string' ? data.notice : undefined,
+    subject: typeof data?.subject === 'string' ? data.subject : undefined,
   };
 }
 
+async function invokeErrorMessage(error: any): Promise<string> {
+  const context = error?.context;
+  if (context && typeof context.json === 'function') {
+    const body = await context.json().catch(() => null);
+    if (typeof body?.error === 'string') return body.error;
+  }
+  return typeof error?.message === 'string' ? error.message : 'Email delivery failed';
+}
+
+/** Single send path: never fall back after an uncertain Resend request. */
+export async function checkEmailServiceStatus(): Promise<EmailServiceStatus> {
+  try {
+    const { data, error } = await supabase.functions.invoke('studioflow-booking-emails', { method: 'GET' });
+    if (!error && data && typeof (data as any).configured === 'boolean') {
+      return data as EmailServiceStatus;
+    }
+  } catch {
+    // Honest unconfigured response below.
+  }
+  return { status: 'unavailable', configured: false, provider: 'resend', mode: 'unconfigured' };
+}
+
 /**
- * Send an automated booking confirmation or reminder email.
- * Tries the server-side proxy route first, then falls back to invoking the Supabase Edge Function.
+ * The Edge Function validates booking ownership and binds the recipient to
+ * stored booking data. Durable event-key claiming prevents repeat sends.
  */
 export async function sendBookingEmail(params: BookingEmailParams): Promise<EmailSendResult> {
   if (!params.to || !params.to.includes('@')) {
-    return {
-      success: false,
-      error: 'Please provide a valid recipient email address.',
-    };
+    return { success: false, error: 'Please provide a valid recipient email address.' };
   }
 
-  // 1. Try server API endpoint
-  try {
-    const response = await fetch('/api/send-booking-email', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(params),
-      signal: AbortSignal.timeout(12000),
-    });
-
-    if (response.ok) {
-      const data = await response.json();
-      return {
-        success: true,
-        delivered: data.delivered,
-        simulated: data.simulated,
-        emailId: data.emailId,
-        subject: data.subject,
-        notice: data.notice,
-      };
-    }
-  } catch (err) {
-    console.warn('Server proxy email endpoint unreachable; attempting Supabase Edge Function...', err);
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError || !sessionData.session?.access_token) {
+    return { success: false, delivered: false, error: 'Sign in before sending booking email.' };
   }
 
-  // 2. Fallback to Supabase Edge Function directly
   try {
     const { data, error } = await supabase.functions.invoke('studioflow-booking-emails', {
       body: params,
     });
-
     if (error) {
-      const msg = error.message || 'Email delivery failed';
-      return {
-        success: false,
-        error: msg,
-      };
+      return { success: false, delivered: false, error: await invokeErrorMessage(error) };
     }
-
-    return {
-      success: true,
-      delivered: data?.delivered,
-      simulated: data?.simulated,
-      emailId: data?.emailId,
-      notice: data?.notice,
-      subject: data?.subject,
-    };
+    const result = normalizeResult(data);
+    if (!result.success) {
+      return { ...result, error: result.error || result.notice || 'Email delivery failed' };
+    }
+    return result;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Failed to send automated email';
     return {
       success: false,
-      error: msg,
+      delivered: false,
+      error: err instanceof Error ? err.message : 'Failed to send automated email',
     };
   }
 }
 
-/**
- * Helper to dispatch automated booking confirmation email.
- */
-export async function sendBookingConfirmationEmail(params: Omit<BookingEmailParams, 'type'>): Promise<EmailSendResult> {
-  return sendBookingEmail({
-    ...params,
-    type: 'confirmation',
-  });
+export async function sendBookingConfirmationEmail(
+  params: Omit<BookingEmailParams, 'type'>,
+): Promise<EmailSendResult> {
+  return sendBookingEmail({ ...params, type: 'confirmation' });
 }
 
-/**
- * Helper to dispatch automated booking reminder email.
- */
-export async function sendBookingReminderEmail(params: Omit<BookingEmailParams, 'type'>): Promise<EmailSendResult> {
-  return sendBookingEmail({
-    ...params,
-    type: 'reminder',
-  });
+export async function sendBookingReminderEmail(
+  params: Omit<BookingEmailParams, 'type'>,
+): Promise<EmailSendResult> {
+  return sendBookingEmail({ ...params, type: 'reminder' });
 }

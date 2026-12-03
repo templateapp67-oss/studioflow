@@ -1,0 +1,128 @@
+name: Supabase Preview
+
+# This optional check validates a separately configured preview database.
+# Supabase's GitHub App manages automatic per-PR branches independently.
+# When hosted validation is disabled or incompletely configured, this check
+# skips with a warning instead of failing; the required CI still checks
+# migrations against its offline database.
+#
+# To enable real preview validation, set SUPABASE_PREVIEW_ENABLED=true and
+# provide the preview project ref, access token and DB password as
+# SUPABASE_PREVIEW_* repository secrets.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+  push:
+    branches:
+      - 'arena/**'
+  workflow_dispatch:
+
+concurrency:
+  group: supabase-preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  supabase-preview:
+    name: Supabase Preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Evaluate Supabase preview availability
+        id: availability
+        env:
+          SUPABASE_PREVIEW_ENABLED: ${{ vars.SUPABASE_PREVIEW_ENABLED }}
+          SUPABASE_PREVIEW_PROJECT_REF: ${{ secrets.SUPABASE_PREVIEW_PROJECT_REF }}
+          SUPABASE_PREVIEW_ACCESS_TOKEN: ${{ secrets.SUPABASE_PREVIEW_ACCESS_TOKEN }}
+          SUPABASE_PREVIEW_DB_PASSWORD: ${{ secrets.SUPABASE_PREVIEW_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Preview validation is optional: any missing or invalid preview
+          # configuration skips the hosted steps with a warning instead of
+          # failing the job, so this check stays green on repositories
+          # without a preview database. A fully configured preview still
+          # runs the migration dry-run below and fails on real errors.
+          skip_preview() {
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Supabase preview skipped: $1"
+            {
+              echo "## Supabase Preview — skipped"
+              echo ""
+              echo "$1"
+              echo ""
+              echo "Branch-preview validation needs repository variable **SUPABASE_PREVIEW_ENABLED**"
+              echo "set to \`true\` plus preview-scoped secrets **SUPABASE_PREVIEW_PROJECT_REF**,"
+              echo "**SUPABASE_PREVIEW_ACCESS_TOKEN** and **SUPABASE_PREVIEW_DB_PASSWORD**"
+              echo "pointing at a non-production preview project."
+              echo ""
+              echo "Migration, ledger, publish E2E and Edge Function contracts are still"
+              echo "validated offline by the CI **Supabase Free Plan migration validation** job."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          if [[ "${SUPABASE_PREVIEW_ENABLED:-false}" != "true" ]]; then
+            skip_preview "Supabase preview is not enabled (repo variable SUPABASE_PREVIEW_ENABLED is not 'true')."
+          fi
+          missing=()
+          for name in SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              missing+=("$name")
+            fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            skip_preview "Hosted Supabase Preview is enabled but missing configuration: ${missing[*]}."
+          fi
+          if [[ ! "$SUPABASE_PREVIEW_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]]; then
+            skip_preview "Provide a preview project reference, without a URL or whitespace."
+          fi
+          case "$SUPABASE_PREVIEW_PROJECT_REF" in
+            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg)
+              skip_preview "The configured project is excluded from preview validation."
+              ;;
+          esac
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "Hosted Supabase Preview configuration is present."
+
+      - uses: actions/setup-node@v5
+        if: steps.availability.outputs.enabled == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        if: steps.availability.outputs.enabled == 'true'
+        run: npm ci
+
+      - name: Install Supabase CLI v3.0.0
+        if: steps.availability.outputs.enabled == 'true'
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
+        with:
+          version: 3.0.0
+
+      - name: Verify migration and Edge Function source contracts
+        if: steps.availability.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          node scripts/verify-supabase-migration-history.mjs
+          node scripts/verify-whatsapp-release-plan.mjs
+          node scripts/verify-edge-functions.mjs
+
+      - name: Dry-run migrations against the preview database
+        if: steps.availability.outputs.enabled == 'true'
+        env:
+          SUPABASE_PREVIEW_PROJECT_REF: ${{ secrets.SUPABASE_PREVIEW_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PREVIEW_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PREVIEW_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          supabase db push --dry-run --remote="$SUPABASE_PREVIEW_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          echo "Hosted preview migration dry-run passed." >> "$GITHUB_STEP_SUMMARY"

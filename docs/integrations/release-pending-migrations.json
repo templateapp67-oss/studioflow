@@ -1,0 +1,14 @@
+{
+  "status": "pending_owner_review",
+  "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
+  "migrations": [
+    {
+      "version": "20261203184000",
+      "file": "20261203184000_staff_commission_payroll.sql",
+      "name": "staff_commission_payroll",
+      "purpose": "Owner-only Staff Commission & Payroll module: staff/service/product commission rules and monthly sales incentives, salary and allowance settings, completed-booking attribution, product-sale commission register, protected monthly payroll generation and approval, and CSV payslips. Pending owner review; not recorded as applied.",
+      "sha256": "d8a24044ddfd2a65a349e81113b167007c77fa76d66d51a024ed48dcd4006be0",
+      "added_at": "2026-12-04"
+    }
+  ]
+}

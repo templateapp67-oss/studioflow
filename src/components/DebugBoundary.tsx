@@ -12,9 +12,8 @@ type DebugBoundaryState = { error: Error | null; componentStack: string };
  * failures thrown by the error boundary itself and by sibling trees such as
  * <AppUpdateManager />.
  *
- * The raw overlay is shown while debugging (dev server, `?debug` search param, or
- * `localStorage.studioflow_debug === '1'`); in production it logs the error and
- * renders a minimal recovery screen instead of leaking a stack trace to users.
+ * The raw overlay and diagnostics are development-only. Production query
+ * parameters and localStorage flags cannot enable stack output.
  */
 export class DebugBoundary extends React.Component<DebugBoundaryProps, DebugBoundaryState> {
   state: DebugBoundaryState = { error: null, componentStack: '' };
@@ -24,8 +23,14 @@ export class DebugBoundary extends React.Component<DebugBoundaryProps, DebugBoun
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    this.setState({ componentStack: info.componentStack || '' });
-    console.error('[DebugBoundary]', error, info.componentStack);
+    if (isDebugEnabled()) {
+      this.setState({ componentStack: info.componentStack || '' });
+      console.error('[DebugBoundary]', error, info.componentStack);
+    } else {
+      // Do not expose application messages, component paths or stack frames
+      // in a customer-accessible production console.
+      console.error('[DebugBoundary] Production render failure.');
+    }
   }
 
   private reset = () => this.setState({ error: null, componentStack: '' });
@@ -88,20 +93,34 @@ const buttonStyle: React.CSSProperties = {
 };
 
 function isDebugEnabled(): boolean {
-  try {
-    if ((import.meta as any).env?.DEV) return true;
-    if (typeof window === 'undefined') return false;
-    if (new URLSearchParams(window.location.search).has('debug')) return true;
-    return window.localStorage?.getItem('studioflow_debug') === '1';
-  } catch {
-    return false;
-  }
+  // Raw stack traces and component paths are strictly development-only.
+  // Query parameters and localStorage are user-controlled and must never
+  // re-enable the production diagnostic overlay on a public website.
+  return Boolean((import.meta as any).env?.DEV);
 }
 
-// Catches errors outside React (async, promises, event handlers) so they show up
-// in the console next to boundary failures. Installed once, module-level.
+// Browser extensions already report their own errors in DevTools.
+const extensionUrl = /^(?:chrome|moz|safari-web)-extension:\/\//;
+
+function isExtensionError(reason: unknown): boolean {
+  const stack = (reason as { stack?: unknown } | null)?.stack;
+  if (typeof stack !== 'string') return false;
+  const firstFrame = stack.split('\n').find(line => /^\s*at\s|@[a-z][\w+.-]*:\/\//i.test(line));
+  const source = firstFrame?.match(/(?:\(|@|^\s*at\s+)((?:chrome|moz|safari-web)-extension:\/\/[^\s)]+)/)?.[1];
+  return Boolean(source && extensionUrl.test(source));
+}
+
+// Report application errors outside React. Keep the browser's own reporting intact.
 if (typeof window !== 'undefined' && !(window as any).__studioflowDebugHooks) {
   (window as any).__studioflowDebugHooks = true;
-  window.addEventListener('error', (e) => console.error('[window.error]', e.message, e.error));
-  window.addEventListener('unhandledrejection', (e) => console.error('[unhandledrejection]', e.reason));
+  window.addEventListener('error', (event) => {
+    if (extensionUrl.test(event.filename) || isExtensionError(event.error)) return;
+    if (isDebugEnabled()) console.error('[window.error]', event.message, event.error);
+    else console.error('[window.error] Production application error.');
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    if (isExtensionError(event.reason)) return;
+    if (isDebugEnabled()) console.error('[unhandledrejection]', event.reason);
+    else console.error('[unhandledrejection] Production asynchronous error.');
+  });
 }

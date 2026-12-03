@@ -1,0 +1,53 @@
+# NEXORA Salon OS
+
+> NEXORA Salon OS helps salon, spa and beauty businesses explore customisable website templates and manage their online presence.
+>
+> Expanded machine-readable reference: [llms-full.txt](https://nexorasalon.online/llms-full.txt).
+
+## Key pages
+- [About NEXORA](https://nexorasalon.online/about): Organisation, product and editorial team profile.
+- [Homepage](https://nexorasalon.online/): Explore NEXORA and all 16 public salon website templates.
+- [SalonOS platform](https://nexorasalon.online/salon-os): Overview of NEXORA SalonOS salon management software.
+- [Pricing & plans](https://nexorasalon.online/pricing): Compare NEXORA SalonOS plans and feature coverage.
+- [Salon onboarding](https://nexorasalon.online/salon-onboarding): Choose a template, add branding and publish your salon website.
+- [Salon growth](https://nexorasalon.online/salon-growth): Organise customer records, booking workflows, recall and reporting.
+- [Growth Partner rewards](https://nexorasalon.online/growth-partner-rewards): Reward milestones and programme terms.
+- [Partner Rewards & Recognition](https://nexorasalon.online/partner-rewards): Partner rewards and Top Salon Jaipur Awards.
+- [Privacy notice](https://nexorasalon.online/privacy): How demo request details and Partner Rewards competition entries are collected, stored and deleted.
+- [Salon website templates](https://nexorasalon.online/#nexora-template-library): Compare example designs and choose a starting point.
+
+## Template pages
+- [Hair salon website template](https://nexorasalon.online/template-pages/hair-salon.html)
+- [Barber shop website template](https://nexorasalon.online/template-pages/barber.html)
+- [Beauty parlour website template](https://nexorasalon.online/template-pages/beauty-parlour.html)
+- [Nail studio website template](https://nexorasalon.online/template-pages/nail-studio.html)
+- [Unisex salon website template](https://nexorasalon.online/template-pages/unisex-salon.html)
+- [Hair spa website template](https://nexorasalon.online/template-pages/hair-spa.html)
+- [Skincare clinic website template](https://nexorasalon.online/template-pages/skincare-clinic.html)
+- [Makeup studio website template](https://nexorasalon.online/template-pages/makeup-studio.html)
+- [Massage and wellness website template](https://nexorasalon.online/template-pages/massage-wellness.html)
+- [Hair colour website template](https://nexorasalon.online/template-pages/hair-coloring.html)
+- [Bridal lounge website template](https://nexorasalon.online/template-pages/bridal-lounge.html)
+- [Tattoo studio website template](https://nexorasalon.online/template-pages/tattoo-studio.html)
+- [Lash and brow website template](https://nexorasalon.online/template-pages/lash-brow.html)
+- [Ayurvedic spa website template](https://nexorasalon.online/template-pages/ayurvedic-spa.html)
+- [Men's hair studio website template](https://nexorasalon.online/template-pages/mens-hair-studio.html)
+- [Aurelia beauty parlour website template](https://nexorasalon.online/template-pages/aurelia-beauty-parlour.html)
+
+## FAQ
+- **What is NEXORA SalonOS?** A salon website builder and salon management platform for salons, spas and beauty businesses in India. Start from one of 16 templates, publish a website, then manage appointments, customers, staff, billing and WhatsApp updates in one workspace. https://nexorasalon.online/
+- **How many templates are there?** 16 templates across 15 salon categories, each previewable free without an account. https://nexorasalon.online/#nexora-template-library
+- **What does it cost?** Four yearly plans in INR: Lite ₹7,990, Grow ₹14,990, Standard ₹24,990 and Premium ₹49,990 per year, GST-inclusive, with a monthly option. https://nexorasalon.online/pricing
+- **Do I need coding skills?** No. Templates are filled in from forms in the owner workspace.
+- **How long does publishing take?** Most salons publish in one sitting: choose a template, add salon details, preview, publish.
+- **What can I manage after publishing?** Appointments and availability, customers and booking history, staff and schedules, services and prices, billing and payments, inventory, gallery and reviews, WhatsApp updates.
+- **Is there an Android app?** A ready-made Android salon app with service categories, details and an appointment booking interface is offered separately from the website plans. https://nexorasalon.online/about
+- **Which businesses is it for?** Haircut studios, barber shops, beauty parlours, nail studios, unisex salons, men's hair studios, hair spas, skin and aesthetic clinics, makeup and bridal studios, hair colour studios, massage and wellness centres, tattoo and body-art studios, lash and brow bars, ayurvedic wellness centres.
+
+## Structured data
+The homepage publishes one JSON-LD graph: Organization, WebSite, WebPage (with `speakable`), SoftwareApplication, ItemList of all 16 templates, HowTo for the 3-step publishing process, FAQPage and QAPage. The visible FAQ and the "Straight answers" section are the same text.
+
+## Notes
+- Template service categories are examples. Owners customise business information, services, prices and imagery before publishing.
+- Published salon sites remain available through their existing `/<slug>` and `/?site=<slug>` routes.
+- Sign-in, customer app, staff, owner workspace and admin pages are private and marked non-indexable (`noindex`).

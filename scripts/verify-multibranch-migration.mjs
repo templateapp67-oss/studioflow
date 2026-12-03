@@ -35,9 +35,8 @@ await db.exec(`
 await db.query('insert into auth.users(id,email) values($1,$2),($3,$4),($5,$6)',[siteId,'owner@example.test',customerId,'customer@example.test',staffUserId,'staff@example.test']);
 await db.query('insert into public.studioflow_accounts(user_id,draft) values($1,$2)',[siteId,JSON.stringify({profile:{businessName:'Ink Studio',businessType:'tattoo_studio'}})]);
 await db.query("insert into public.studioflow_websites(owner_id,slug,content) values($1,'iron-ink-multibranch-test',$2)",[siteId,JSON.stringify({profile:{businessType:'tattoo_studio'},services:[{id:'svc',name:'Consult',durationMinutes:60}],stylists:[{id:'staff-a',name:'Artist A',status:'Available'}]})]);
-await db.exec(readFileSync('supabase/migrations/202610300003_template12_iron_ink.sql','utf8'));
-await db.query("select set_config('request.jwt.claim.sub',$1,false)",[siteId]);
-await db.query('select public.seed_template12($1)',[siteId]);
+// The shared branch migration must apply before Template 12 exists on a
+// fresh database. Keep the helper stubs needed by its shared booking wrappers.
 await db.exec(`
  create schema if not exists studioflow_private;
  create schema if not exists studioflow_android_private;
@@ -49,9 +48,18 @@ await db.exec(`
  create function studioflow_android_private.reschedule(uuid,date,text,text) returns jsonb language sql as $$select jsonb_build_object('branchId',nullif(current_setting('studioflow.branch_id',true),''))$$;
  create function studioflow_android_private.book(text,jsonb,date,text,text,text,text,text,uuid) returns jsonb language sql as $$select jsonb_build_object('branchId',nullif(current_setting('studioflow.branch_id',true),''))$$;
 `);
-const migration=readFileSync('supabase/migrations/202610300004_multibranch_support.sql','utf8');
+const migration=readFileSync('supabase/pending-features/202610300004_multibranch_support.sql','utf8');
 try { await db.exec(migration); } catch (error) { console.error('multibranch migration failure:', error.message, error.position, error.where, migration.slice(Number(error.position)-200,Number(error.position)+200)); throw error; }
 try { await db.exec(migration); } catch (error) { console.error('multibranch rerun failure:', error.message); throw error; } // verify additive idempotence
+
+// Template 12 is installed only after the shared multibranch schema. Its
+// branch-specific columns, policies and RPCs live in the later dependent file.
+await db.exec(readFileSync('supabase/migrations/20261113120946_template12_iron_ink.sql','utf8'));
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[siteId]);
+await db.query('select public.seed_template12($1)',[siteId]);
+const inkBranchMigration=readFileSync('supabase/pending-features/20261113120947_multibranch_template12_support.sql','utf8');
+try { await db.exec(inkBranchMigration); } catch (error) { console.error('Template 12 branch migration failure:', error.message, error.position, error.where); throw error; }
+try { await db.exec(inkBranchMigration); } catch (error) { console.error('Template 12 branch migration rerun failure:', error.message); throw error; } // verify additive idempotence
 const defaults=(await db.query('select id,name from public.branches where site_id=$1 and is_active',[siteId])).rows;
 assert.equal(defaults.length,1,'existing account receives a primary branch');
 
@@ -68,6 +76,27 @@ const branches=(await db.query('select public.studioflow_public_branches($1) dat
 assert.equal(branches.length,2);
 const schedule=(await db.query('select count(*)::int n from public.studioflow_staff_branch_schedules where site_id=$1 and branch_id=$2 and staff_id=$3 and is_active',[siteId,branchB,'staff-a'])).rows[0].n;
 assert.equal(schedule,6,'branch-specific working days are projected from the workspace');
+
+await db.exec(readFileSync('supabase/migrations/20261123081235_studioflow_branch_name_collision_canonical_ids.sql','utf8'));
+const staleBranchId='66666666-6666-4666-8666-666666666666';
+const staleDraft=structuredClone(accountDraft);
+staleDraft.profile.branches[1].id=staleBranchId;
+staleDraft.profile.branches[1].address='3 North Road';
+staleDraft.stylists[0].branchSchedules[1]={
+  branchId:staleBranchId,
+  schedule:hours('12:30','16:00'),
+};
+await db.query('update public.studioflow_accounts set draft=$2 where user_id=$1',[siteId,staleDraft]);
+const northBranches=(await db.query("select id,address from public.branches where site_id=$1 and name='North'",[siteId])).rows;
+assert.deepEqual(northBranches,[{id:branchB,address:'3 North Road'}],'the existing branch keeps its canonical ID and receives the update');
+const staleBranch=(await db.query('select id from public.branches where id=$1',[staleBranchId])).rows;
+assert.deepEqual(staleBranch,[],'the stale draft ID does not create a second branch');
+const canonicalSchedule=(await db.query(
+  'select distinct starts_at::text as start from public.studioflow_staff_branch_schedules where site_id=$1 and branch_id=$2 and staff_id=$3 and is_active',
+  [siteId,branchB,'staff-a'],
+)).rows;
+assert.deepEqual(canonicalSchedule,[{start:'12:30:00'}],'the stale-ID staff schedule is projected to the canonical branch');
+console.log('PASS: a workspace with a stale branch ID preserves the existing branch and remaps staff schedules.');
 const monday=(await db.query(`select (current_date+7+((1-extract(dow from current_date+7)::int+7)%7))::date d`)).rows[0].d;
 const sharedSlots=(await db.query('select public.studioflow_branch_available_slots($1,$2,$3,$4,$5) data',[ 'iron-ink-multibranch-test','svc',monday,'any',branchB ])).rows[0].data;
 assert.ok(sharedSlots.length>0,'shared web branch slots use location and staff hours');
@@ -134,6 +163,30 @@ await db.exec('reset role');
 const payload=(await db.query('select public.get_template12_site($1) data',[siteId])).rows[0].data;
 assert.equal(payload.branches.length,2,'Template 12 site payload exposes active branches');
 assert.ok(payload.branches.every(branch=>branch.is_active));
+
+// The newer availability repair must also work when the optional Iron Ink
+// branch schema is installed. Reuse its actual helper definitions, not stubs.
+const repair=readFileSync('supabase/migrations/20261127143001_booking_slot_availability_repair.sql','utf8');
+for(const name of ['booking_weekday','booking_time','booking_hours_enabled']){
+ const body=repair.match(new RegExp(`create or replace function studioflow_private\\.${name}\\([\\s\\S]*?\\$\\$;`));
+ assert.ok(body,`missing real helper ${name}`);await db.exec(body[0]);
+}
+const inkRepair=readFileSync('supabase/migrations/20261127143100_iron_ink_availability_ist.sql','utf8');
+await db.exec(inkRepair);await db.exec(inkRepair);
+const nextMonday=(await db.query('select ($1::date+7)::date value',[monday])).rows[0].value;
+const inkAt=(location)=>db.query('select * from public.get_branch_available_slots($1,$2,$3,$4,$5)',[siteId,ink.id,nextMonday,inkCategory.duration_min,location]).then(result=>result.rows);
+assert.deepEqual(await inkAt(branchA),[],'shared tattoo schedules do not assign an artist to several locations');
+await db.query("insert into public.ink_availability(site_id,artist_id,day_of_week,start_time,end_time,is_off,branch_id) values($1,$2,1,'11:00','20:00',false,$3),($1,$2,1,'11:00','20:00',false,$4)",[siteId,ink.id,branchA,branchB]);
+const firstInkA=await inkAt(branchA),firstInkB=await inkAt(branchB);
+const common=firstInkA.find(slot=>firstInkB.some(other=>other.start_time===slot.start_time));assert.ok(common,'explicit artist shifts intersect with both branches’ actual hours');
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[customerId]);
+await db.query('select * from public.create_branch_booking($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[siteId,branchA,'Guest Customer','+919876543219','guest@example.test',inkCategory.id,ink.id,nextMonday,common.start_time,'1990-01-01']);
+assert.ok(!(await inkAt(branchB)).some(slot=>slot.start_time===common.start_time),'the same artist cannot be double-booked across branches');
+await assert.rejects(db.query('select * from public.create_branch_booking($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[siteId,branchB,'Other Customer','+919876543218','guest@example.test',inkCategory.id,ink.id,nextMonday,common.start_time,'1990-01-01']),/unavailable|not available/i);
+console.log('PASS: optional tattoo branch RPC uses explicit shifts, IST and cross-branch conflict protection.');
+// The historical rollback explicitly requires merging branch-specific shifts.
+// Remove only these disposable fixture rows before exercising that rollback.
+await db.query('delete from public.ink_availability where site_id=$1 and artist_id=$2 and branch_id in ($3,$4)',[siteId,ink.id,branchA,branchB]);
 
 const branchColumns=(await db.query("select column_name from information_schema.columns where table_schema='public' and table_name in ('studioflow_bookings','ink_bookings','ink_availability') and column_name='branch_id'")).rows;
 assert.equal(branchColumns.length,3,'shared bookings, Template 12 bookings and schedules are branch-linked');

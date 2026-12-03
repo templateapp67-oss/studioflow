@@ -22,6 +22,7 @@ import {
   Youtube,
   X,
 } from 'lucide-react';
+import { ServiceMerchTags, ServiceTerms } from '../ServiceMerchandising';
 import type { SalonProfile, SalonService, Stylist } from '../../types';
 import {
   VEDA_DISCLAIMER,
@@ -279,6 +280,8 @@ function TherapyCard({
         <p className="vd-card__cat">{String(index + 1).padStart(2, '0')} · {service.category}</p>
         <h3 className="vd-card__title">{service.name}</h3>
         <p className="vd-card__desc">{service.description}</p>
+        <ServiceMerchTags service={service} className="sf-merch-inline" />
+        <ServiceTerms service={service} className="sf-merch-inline" />
         {benefits.length ? (
           <ul className="vd-benefits">
             {benefits.map((benefit) => (
@@ -514,8 +517,8 @@ export function VedaExperts({ config, stylists, navigate, onBook, onViewSpeciali
         <VedaRevealGroup className="vd-grid vd-grid--3" style={{ marginTop: 34 }} variant="glass">
           {stylists.map((person) => (
             <VedaRevealItem key={person.id} className="vd-expert" as="article" variant="glass">
-              <div className="vd-expert__media">
-                <VedaImage slot="therapist-ananya" src={person.avatarUrl} alt={person.name} ratio="3 / 4" sizes="(max-width: 760px) 100vw, 30vw" />
+              <div className="vd-expert__media h-80 w-full aspect-[3/4] overflow-hidden">
+                <VedaImage slot="therapist-ananya" src={person.avatarUrl} alt={person.name} ratio="3 / 4" sizes="(max-width: 760px) 100vw, 30vw" className="w-full h-full object-cover" />
               </div>
               <div className="vd-expert__body">
                 <p className="vd-expert__role">{person.role}</p>
@@ -625,7 +628,7 @@ export function VedaLightbox({ images, index, onClose }: { images: VedaGalleryIm
  * Packages
  * ------------------------------------------------------------------ */
 
-export function VedaPackages({ config, onBook, navigate }: VedaSectionProps) {
+export function VedaPackages({ config, navigate }: VedaSectionProps) {
   return (
     <section className="vd-section" id="packages" aria-labelledby="vd-packages-title">
       <div className="vd-container">
@@ -662,7 +665,7 @@ export function VedaPackages({ config, onBook, navigate }: VedaSectionProps) {
                     ))}
                   </ul>
                   <div className="vd-package__foot">
-                    <VedaBtn size="sm" onClick={() => onBook()}>Reserve this package</VedaBtn>
+                    <VedaBtn size="sm" onClick={() => navigate('contact')}>Enquire about this package</VedaBtn>
                   </div>
                 </div>
               </div>
@@ -1029,7 +1032,7 @@ back into view." body="Every photograph is hidden right now. Add or show photos 
  * ------------------------------------------------------------------ */
 
 export function VedaPackagesPage(props: VedaSectionProps) {
-  const { config, navigate, onBook } = props;
+  const { config, navigate } = props;
   return (
     <>
       <VedaPageHead
@@ -1065,8 +1068,8 @@ export function VedaPackagesPage(props: VedaSectionProps) {
                     ))}
                   </ul>
                   <div className="vd-package__foot">
-                    <VedaBtn size="sm" onClick={() => onBook()}>Reserve this package</VedaBtn>
-                    <VedaBtn size="sm" variant="quiet" onClick={() => navigate('booking')}>Ask about this plan</VedaBtn>
+                    <VedaBtn size="sm" onClick={() => navigate('contact')}>Enquire about this package</VedaBtn>
+                    <VedaBtn size="sm" variant="quiet" onClick={() => navigate('booking')}>Browse available rituals</VedaBtn>
                   </div>
                 </div>
               </VedaRevealItem>

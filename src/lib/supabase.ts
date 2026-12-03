@@ -1,20 +1,67 @@
 import { createClient } from '@supabase/supabase-js';
+import { NEXORA_PROJECT_HOST, resolveSupabaseConfig } from './nexoraEnv';
+import { AUTH_STORAGE_KEY, createSessionAuthStorage, removeLegacyAuthTokens } from './authStorage';
+import { buildStorageFileName, validateUploadFile } from '../utils/fileSignature';
 
 // The existing StudioFlow Supabase project. The URL and the publishable (anon)
 // browser key are safe to ship to the browser: all access is restricted by
 // database policies and RPCs. VITE_SUPABASE_* build variables may override them
 // (for example for a staging project), but the defaults keep the live project
 // working when no build variables are supplied. Never put service-role keys here.
+//
+// NEXORA SALONOS landing wiring (SUPABASE_WIRING_NEXORA_SALONOS.md):
+//   VITE_SUPABASE_URL                 – project URL of the landing project
+//   VITE_SUPABASE_PUBLISHABLE_KEY     – publishable browser key (never the secret)
+//   VITE_SUPABASE_ANON_KEY            – legacy alias kept for older deployments
 const PROJECT_URL = 'https://zilwgiuiygqqardzutxi.supabase.co';
 const PUBLISHABLE_KEY = 'sb_publishable_Xck8H8PcTCCnEwkvBfiSLw_c973vJkH';
 
 const env = (import.meta as any).env || {};
-const supabaseUrl: string = (env.VITE_SUPABASE_URL || '').trim() || PROJECT_URL;
-const supabaseAnonKey: string = (env.VITE_SUPABASE_ANON_KEY || '').trim() || PUBLISHABLE_KEY;
+// The configuration is validated before the client is created: a malformed URL
+// or a privileged key in a browser variable fails fast instead of silently
+// pointing the application at the wrong project.
+const resolved = resolveSupabaseConfig(env, PROJECT_URL, PUBLISHABLE_KEY);
+const supabaseUrl: string = resolved.url;
+const supabasePublishableKey: string = resolved.publishableKey;
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'studioflow_supabase_session' },
+// Session tokens are kept in sessionStorage (never localStorage) via a
+// storage adapter that migrates any legacy localStorage session on first read.
+// See src/lib/authStorage.ts.
+/** The single browser Supabase client used by the whole application. */
+export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+    storageKey: AUTH_STORAGE_KEY,
+    storage: createSessionAuthStorage(),
+  },
 });
+
+// Best-effort sweep of legacy localStorage token copies on module load; guarded
+// so server-side rendering and tests never touch Web Storage. Never throws.
+try {
+  if (typeof window !== 'undefined') removeLegacyAuthTokens(AUTH_STORAGE_KEY);
+} catch { /* storage may be unavailable */ }
+
+/** Project URL the browser client is pointed at. */
+export const SUPABASE_PROJECT_URL = supabaseUrl;
+
+/** Host of the configured project (public information, never a credential). */
+export const SUPABASE_PROJECT_HOST = NEXORA_PROJECT_HOST;
+
+/** Project reference (the `zilwgiuiygqqardzutxi` part of the project URL). */
+export const SUPABASE_PROJECT_REF = (() => {
+  try {
+    return new URL(supabaseUrl).hostname.split('.')[0] ?? '';
+  } catch {
+    return '';
+  }
+})();
+
+/** True when a Supabase project URL and publishable key are configured. */
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabasePublishableKey);
+
 
 export function captureReferral() {
   const params = new URLSearchParams(location.search);
@@ -32,14 +79,14 @@ const browserOrigin = () => (typeof location === 'undefined' ? '' : location.ori
 export const websiteLink = (slug: string) => `${browserOrigin()}/?site=${encodeURIComponent(slug)}`;
 
 export async function uploadSalonImage(file: File) {
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-    throw new Error('Use JPG, PNG or WebP images smaller than 5 MB.');
-  }
+  // Signature-verified before anything leaves the browser: the declared type
+  // and extension are never trusted, and the stored name is a random UUID.
+  const check = await validateUploadFile(file, { maxBytes: 5 * 1024 * 1024, allowed: ['jpeg', 'png', 'webp'] });
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new Error('Sign in before uploading photos.');
-  const extension = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-  const path = `${data.user.id}/${crypto.randomUUID()}.${extension}`;
-  const result = await supabase.storage.from('studioflow-media').upload(path, file, { contentType: file.type, upsert: false });
+  const path = buildStorageFileName(check.signature, data.user.id);
+  const contentType = check.signature === 'jpeg' ? 'image/jpeg' : `image/${check.signature}`;
+  const result = await supabase.storage.from('studioflow-media').upload(path, file, { contentType, upsert: false });
   if (result.error) throw result.error;
   return supabase.storage.from('studioflow-media').getPublicUrl(path).data.publicUrl;
 }
