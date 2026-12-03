@@ -21,6 +21,7 @@ import {brandIdentityContext} from '../lib/brandIdentityPrompt';
 import type {CampaignAd} from '../lib/campaignBanner';
 import {PhotoGalleryManager} from './PhotoGalleryManager';
 import { OwnerPlanBilling } from './OwnerPlanBilling';
+import { StaffPayroll } from './StaffPayroll';
 import {OwnerCustomerContacts} from './OwnerCustomerContacts';
 import { SalonCRM } from './SalonCRM';
 import { StaffAccessPanel } from './staff/StaffAccessPanel';
@@ -204,6 +205,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
 
   const renderContent = () => {
     if (active === 35 && actorRole === 'owner') return <OwnerPlanBilling />;
+    if (active === 36 && actorRole === 'owner') return <StaffPayroll />;
     if (active === 34) return <NexoraWhatsAppPanel onBookingsChanged={onRefreshBookings}/>;
     if (active === 33) return profile.businessType === 'unisex_salon'
       ? <div className="stack space-y-6"><AuraContentManager profile={profile} onSaved={() => flash('Template 03 content saved to Supabase')}/><AuraPromotionsAdmin profile={profile} services={services}/></div>

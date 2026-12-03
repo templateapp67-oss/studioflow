@@ -23,6 +23,7 @@ export const OWNER_BUSINESS_TOOLS = [
  {id:20,label:'Bookings & calendar',icon:'calendar_month'},
  {id:21,label:'Payments & revenue',icon:'payments'},
  {id:35,label:'My Plan & Billing',icon:'credit_card'},
+ {id:36,label:'Staff Commission & Payroll',icon:'payments'},
  {id:26,label:'Customer CRM',icon:'contacts'},
  {id:22,label:'Marketing campaigns',icon:'campaign'},
  {id:24,label:'Share & referral',icon:'redeem'},
