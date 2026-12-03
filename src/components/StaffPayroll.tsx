@@ -673,7 +673,7 @@ export const StaffPayroll: React.FC = () => {
       {tab === 'products' && (
         <div className="space-y-4">
           <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-            This is a commission sales register. It records product revenue for payroll, but it does <strong>not</strong> decrement stock from the separate Branch Inventory module.
+            This is a commission sales register. It records product revenue for payroll, but it does not decrement stock from the separate Branch Inventory module.
           </div>
           <form className={panelClass} onSubmit={event => { event.preventDefault(); void addProduct(); }}>
             <h3 className="font-bold">Product commission catalogue</h3>
