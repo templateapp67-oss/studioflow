@@ -763,9 +763,9 @@ assert(duplicateRemoteOutput.includes('duplicate remote migration history rows')
 
 // Regression: PR #238 left three payment-recovery migrations in the pending
 // ledger after Supabase had already applied them. Phase 02 separately carries
-// eight legitimate subscription migrations that must remain pending until
+// any legitimate subscription migrations that must remain pending until
 // explicitly approved. Reproduce the stale payment ledger without dropping
-// those eight legitimate pending entries, and verify reconciliation preserves
+// any legitimate pending entries, and verify reconciliation preserves
 // their pending count instead of falsely reporting a zero-pending release.
 const paymentRecoveryVersions=['20261203090000','20261203091000','20261203092000'];
 const historyFixtureDirectory=mkdtempSync(join(tmpdir(),'studioflow-payment-history-'));
@@ -825,14 +825,14 @@ try{
   const staleOutput=`${staleResult.stdout||''}\n${staleResult.stderr||''}`;
   const legitimatePendingVersions=(supplementalPending.migrations||[])
     .map(record=>record.file.split('_',1)[0]).sort();
-  assert(staleOutput.includes('Local-only (pending) versions: '+legitimatePendingVersions.join(', ')),
+  assert(staleOutput.includes('Local-only (pending) versions: '+(legitimatePendingVersions.join(', ')||'(none)')),
     'the failure must preserve the legitimate Phase 02 pending set while identifying stale payment entries: '+staleOutput);
   for(const version of paymentRecoveryVersions){
     assert(staleOutput.includes(version),
       'the failure must name the stale pending payment migration '+version+': '+staleOutput);
   }
   // The PR #239 reconciliation: record the verified live payment versions as
-  // applied again while retaining the eight unrelated Phase 02 pending entries.
+  // applied again while retaining any unrelated Phase 02 pending entries.
   writeFileSync(
     join(historyFixtureDirectory,'docs','integrations','restored-supabase-history.json'),
     JSON.stringify(liveHistory),
