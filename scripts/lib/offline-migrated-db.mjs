@@ -768,6 +768,11 @@ export async function createOfflineMigratedDb({extraExtensions = {}} = {}) {
     // bonuses on cancellation/refund. Adds triggers on bookings/payment_orders,
     // so it replays after the refund chain and the reward/referral tables.
     'supabase/migrations/20261203140000_studioflow_refund_coupon_reward_reversal.sql',
+    // Category 3: compare-and-swap stock adjustment for branch inventory. The
+    // multibranch schema above already created studioflow_branch_inventory, so
+    // this invoker-security RPC replays against the real table and is exercised
+    // by verify-inventory-concurrency.mjs.
+    'supabase/migrations/20261203150000_studioflow_inventory_quantity_cas.sql',
   ];
   for (const file of paymentCaptureRecoveryFiles) {
     const sql=readFileSync(file,'utf8');

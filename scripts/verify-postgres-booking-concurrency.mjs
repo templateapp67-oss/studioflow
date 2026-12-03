@@ -742,6 +742,56 @@ try {
   await direct.query('commit');
   await rejectsResult(pending, /reversal exceeds a verified refund/i, 'cumulative earnings reversal');
   console.log('PASS: concurrent earnings reversals cannot allocate more than one verified provider refund.');
+
+  // Category 3: branch inventory stock lost-update race. Two authenticated
+  // sessions (the owner and an inventory-capable staff member) both load
+  // quantity=10 and try to write absolute stock values. The compare-and-swap
+  // RPC locks the row FOR UPDATE, so the second session blocks; once the first
+  // commits, the second sees the stored quantity no longer matches its stale
+  // baseline and is rejected (40001) instead of silently overwriting the first
+  // edit. Table/policy DDL mirrors production studioflow_branch_inventory
+  // (20261114115141) and the branch staff-membership model (202610300004).
+  await setup.query(`create table public.studioflow_branch_staff_members(
+    id uuid primary key default gen_random_uuid(), site_id uuid not null, branch_id uuid not null,
+    user_id uuid not null references auth.users(id) on delete cascade,
+    role text not null default 'staff' check(role in ('staff','manager')),
+    can_manage_inventory boolean not null default false, is_active boolean not null default true,
+    created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+    foreign key(site_id,branch_id) references public.branches(site_id,id) on delete cascade,
+    unique(site_id,branch_id,user_id))`);
+  await setup.query(`create table public.studioflow_branch_inventory(
+    id uuid primary key default gen_random_uuid(), site_id uuid not null, branch_id uuid not null,
+    name text not null check(char_length(btrim(name)) between 1 and 160), sku text not null default '',
+    quantity numeric(12,2) not null default 0 check(quantity>=0), unit text not null default 'unit',
+    reorder_level numeric(12,2) not null default 0 check(reorder_level>=0), is_active boolean not null default true,
+    created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+    foreign key(site_id,branch_id) references public.branches(site_id,id) on delete cascade,
+    unique(site_id,branch_id,sku))`);
+  await setup.query(`alter table public.studioflow_branch_inventory enable row level security;
+    revoke all on public.studioflow_branch_inventory from public,anon;
+    grant select,insert,update,delete on public.studioflow_branch_inventory to authenticated;
+    create policy branch_inventory_owner_manage on public.studioflow_branch_inventory for all to authenticated
+      using(site_id=(select auth.uid())) with check(site_id=(select auth.uid()));
+    create policy branch_inventory_staff_manage on public.studioflow_branch_inventory for all to authenticated
+      using(exists(select 1 from public.studioflow_branch_staff_members m where m.site_id=studioflow_branch_inventory.site_id and m.branch_id=studioflow_branch_inventory.branch_id and m.user_id=(select auth.uid()) and m.is_active and m.can_manage_inventory))
+      with check(exists(select 1 from public.studioflow_branch_staff_members m where m.site_id=studioflow_branch_inventory.site_id and m.branch_id=studioflow_branch_inventory.branch_id and m.user_id=(select auth.uid()) and m.is_active and m.can_manage_inventory))`);
+  await setup.query(sqlFile('supabase/migrations/20261203150000_studioflow_inventory_quantity_cas.sql'));
+  const invItem=crypto.randomUUID();
+  await setup.query(`insert into public.studioflow_branch_staff_members(site_id,branch_id,user_id,role,can_manage_inventory,is_active) values($1,$2,$3,'staff',true,true)`,[owner,branchId,alice]);
+  await setup.query(`insert into public.studioflow_branch_inventory(id,site_id,branch_id,name,sku,quantity) values($1,$2,$3,'Race Shampoo','RACE-01',10)`,[invItem,owner,branchId]);
+  const invCas=(c,expected,next)=>c.query('select public.studioflow_set_branch_inventory_quantity($1,$2,$3) r',[invItem,expected,next]);
+  const invQty=async()=>Number((await setup.query('select quantity q from public.studioflow_branch_inventory where id=$1',[invItem])).rows[0].q);
+  await auth(a,owner); await auth(b,alice);
+  await a.query('begin');
+  await invCas(a,10,8);
+  pending=queryResult(invCas(b,10,7));
+  await assertBlocked(observer,b,a,pending,'two concurrent branch stock edits');
+  await a.query('commit');
+  await rejectsResult(pending,/Stock changed on another device/i,'stale branch stock edit');
+  assert.equal(await invQty(),8,'the first stock edit is preserved, not overwritten');
+  await invCas(b,8,7);
+  assert.equal(await invQty(),7,'a reload-and-retry applies the second stock edit');
+  console.log('PASS: concurrent branch inventory stock edits serialize; a stale compare-and-swap is rejected instead of silently overwriting.');
   console.log(`PASS: real PostgreSQL ${Math.floor(meta.version/10000)} multi-session integration; all three actual booking migrations applied and replayed in a disposable database.`);
 } finally {
   await Promise.allSettled(clients.reverse().map(c=>c.end()));

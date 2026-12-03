@@ -25,6 +25,14 @@
       "purpose": "Refund & cancellation audit (Category 2, pass 4): restores a consumed studioflow_customer_reward_claims voucher to active and releases its coupon_holds reservation, and un-awards an earned studioflow_customer_referrals bonus, when a booking is cancelled or fully refunded. Scoped to the booking, idempotent, and never frees a voucher for a still-live confirmed/pending booking. Closes the live gap left by consume_booking_coupon/award_customer_ref and not covered by the deferred Ziya loyalty feature.",
       "sha256": "0ea61db39c8af011569f6e4bee05471ec2c10102c84b4f66e099a36fefa845f7",
       "added_at": "2026-12-03"
+    },
+    {
+      "version": "20261203150000",
+      "file": "20261203150000_studioflow_inventory_quantity_cas.sql",
+      "name": "studioflow_inventory_quantity_cas",
+      "purpose": "Stock / slot mismatch audit (Category 3): branch inventory stock edits were absolute last-write-wins UPDATEs from a stale browser read, so concurrent owner/staff editors silently lost each other's decrements. Adds studioflow_set_branch_inventory_quantity, an invoker-security compare-and-swap RPC that locks the row FOR UPDATE and only applies the new quantity while it still matches the caller's expected baseline, raising a retryable 40001 conflict otherwise. Existing owner / inventory-capable-staff RLS remains the only permission surface.",
+      "sha256": "0bc84e14fe31098eee3c1ce1635056a2f2f20808a987d35e613c11deaf6cbbf7",
+      "added_at": "2026-12-03"
     }
   ]
 }
