@@ -165,7 +165,7 @@ jobs:
         shell: bash
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           set -euo pipefail
@@ -195,7 +195,7 @@ jobs:
         shell: bash
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           EXPECTED_VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj
           EXPECTED_VERCEL_PROJECT_ID: prj_E328BCYxEy51dc05lW4iJMO2nWTR
@@ -254,13 +254,13 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj
         run: vercel pull --yes --environment=preview --token="$VERCEL_TOKEN"
 
       - name: Verify linked Vercel project
         if: steps.vercel-config.outputs.available == 'true'
         env:
-          EXPECTED_VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          EXPECTED_VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj
           EXPECTED_VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           node <<'NODE'
@@ -285,7 +285,7 @@ jobs:
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj
         run: vercel build --token="$VERCEL_TOKEN"
 
       - name: Deploy preview
@@ -293,7 +293,7 @@ jobs:
         if: steps.vercel-config.outputs.available == 'true'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           set -euo pipefail
@@ -408,7 +408,7 @@ jobs:
           SECRET_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj
         run: |
           set -euo pipefail
           url="${DEPLOYED_PREVIEW_URL:-${MANUAL_PREVIEW_URL:-}}"
@@ -571,7 +571,7 @@ jobs:
           PREVIEW_URL: ${{ steps.resolve-preview.outputs.url }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj
           VERCEL_TEAM_SLUG: templateapp67-oss-projects
           VERCEL_HEAD_SHA: ${{ needs.prepare-assets.outputs.source_sha }}
         run: |
@@ -742,7 +742,7 @@ jobs:
           PREVIEW_URL: ${{ steps.resolve-preview.outputs.url }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj
         run: |
           set -euo pipefail
           runtime_log="$(mktemp)"
