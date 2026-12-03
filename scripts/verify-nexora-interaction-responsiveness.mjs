@@ -202,9 +202,11 @@ const pageErrors = [];
 
 /**
  * Supabase/PostgREST uses HTTP POST for RPC calls even when the SQL function is
- * read-only. Only two explicitly reviewed read-only RPC operations are exempted:
+ * read-only. Only explicitly reviewed read-only RPC operations are exempted:
  * - studioflow_booking_specialists is declared LANGUAGE SQL STABLE.
  * - studioflow_available_slots is a read-only availability lookup.
+ * - studioflow_owner_signup_name_availability is declared LANGUAGE SQL STABLE
+ *   and returns only duplicate-name availability flags (no claims are written).
  * Payment capabilities are read with GET.
  * All other app/Supabase writes are blocked locally before reaching a backend.
  */
@@ -246,6 +248,20 @@ function readOnlyRequestReason(request, requestUrl) {
       && typeof body.p_stylist_id === 'string'
     ) {
       return 'read-only stable availability slots lookup';
+    }
+    return '';
+  }
+
+  if (requestUrl.pathname === '/rest/v1/rpc/studioflow_owner_signup_name_availability') {
+    const keys = Object.keys(body).sort();
+    if (
+      keys.length === 2
+      && keys[0] === 'p_full_name'
+      && keys[1] === 'p_salon_name'
+      && (body.p_full_name === null || typeof body.p_full_name === 'string')
+      && (body.p_salon_name === null || typeof body.p_salon_name === 'string')
+    ) {
+      return 'read-only stable owner signup name availability lookup';
     }
     return '';
   }
