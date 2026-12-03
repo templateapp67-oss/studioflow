@@ -112,14 +112,14 @@ const pricingOverrides = {
 function PricingLandingDocument({
   interval,
   selected,
-  setInterval,
+  setBillingInterval,
   setSelected,
   selectPlan,
   selectionMessage,
 }: {
   interval: BillingInterval;
   selected: PricingPlan | null;
-  setInterval: (interval: BillingInterval) => void;
+  setBillingInterval: (interval: BillingInterval) => void;
   setSelected: (plan: PricingPlan | null) => void;
   selectPlan: (plan: PricingPlan) => void;
   selectionMessage: string;
@@ -191,7 +191,7 @@ function PricingLandingDocument({
             <p className="sl-hero__cta-note">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
           </div>
         </section>
-        <PricingPlansSection interval={interval} onIntervalChange={setInterval} onSelect={selectPlan} />
+        <PricingPlansSection interval={interval} onIntervalChange={setBillingInterval} onSelect={selectPlan} />
         {selectionMessage ? (
           <p className="sl-container sl-selection-message" role="status">
             {selectionMessage}
@@ -215,7 +215,7 @@ function PricingLandingDocument({
  * for signed-in visitors.
  */
 export function NexoraPricingLandingPage() {
-  const [interval, setInterval] = useState<BillingInterval>('annual');
+  const [interval, setBillingInterval] = useState<BillingInterval>('annual');
   const [selected, setSelected] = useState<PricingPlan | null>(null);
   const [isSelecting, setIsSelecting] = useState(false);
   const [selectionMessage, setSelectionMessage] = useState('');
@@ -229,7 +229,7 @@ export function NexoraPricingLandingPage() {
     if (!resolvedPlanId) return;
     const requestedInterval = isPricingPlanId(planId) ? params.get('billing_interval') : stored?.billingInterval;
     const resolvedInterval = isBillingInterval(requestedInterval) ? requestedInterval : 'annual';
-    setInterval(resolvedInterval);
+    setBillingInterval(resolvedInterval);
     setSelected(PRICING_PLANS.find((plan) => plan.id === resolvedPlanId) || null);
     clearPendingPricingSelection();
     if (params.has('resume_plan')) {
@@ -285,7 +285,7 @@ export function NexoraPricingLandingPage() {
       <DemoProvider>
         <PricingLandingDocument
           interval={interval}
-          setInterval={setInterval}
+          setBillingInterval={setBillingInterval}
           selected={selected}
           setSelected={setSelected}
           selectPlan={(plan) => {

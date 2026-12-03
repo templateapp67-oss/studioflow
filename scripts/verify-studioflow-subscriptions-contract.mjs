@@ -88,7 +88,8 @@ assert.match(ownerBilling, /0% Nexora booking commission/);
 assert.match(ownerBilling, /Marketplace Partner is a separate model/);
 assert.match(ownerBilling, /No subscription invoice records exist yet/, 'dashboard must not invent invoices');
 
-assert.match(pricing, /TRIAL_POLICY = \{ days: 14, planId: 'standard', planIds: \['grow', 'standard'\]/, 'trial selection must be Grow or Standard');
+assert.match(pricing, /TRIAL_POLICY = \{ days: 14, planId: 'standard', planIds: \['standard'\]/, 'trial selection must be Standard only');
+assert.match(ownerBilling, /p_plan: TRIAL_POLICY\.planId/, 'owner trial must use the approved plan');
 assert.match(pricing, /requiresCard: false, autoCharge: false, activationConfigured: true/);
 assert.doesNotMatch(ownerBilling, /invoiceNumber\s*:\s*["'][A-Z0-9-]+["']/i, 'no hard-coded/invented invoice numbers');
 

@@ -214,7 +214,6 @@ export function OwnerPlanBilling() {
   const [billingAddress, setBillingAddress] = useState('');
   const [stateCode, setStateCode] = useState('');
   const [postalCode, setPostalCode] = useState('');
-  const [trialPlan, setTrialPlan] = useState<'grow' | 'standard'>('standard');
   const [activatingTrial, setActivatingTrial] = useState(false);
   const [trialMessage, setTrialMessage] = useState('');
   const [checkoutPlan, setCheckoutPlan] = useState<PricingPlanId | null>(null);
@@ -346,7 +345,7 @@ export function OwnerPlanBilling() {
     setTrialMessage('');
 
     const { data, error } = await supabase.rpc('studioflow_activate_trial', {
-      p_plan: trialPlan,
+      p_plan: TRIAL_POLICY.planId,
     });
 
     setActivatingTrial(false);
@@ -522,15 +521,8 @@ export function OwnerPlanBilling() {
                 <h3>Start your free trial</h3>
                 <p className="muted">14 days · no credit card · no automatic deduction · one trial per owner/workspace</p>
                 <div className="flex flex-wrap items-center gap-3 mt-3">
-                  <label>
-                    <span className="field-label">Trial plan</span>
-                    <select className="workspace-input" value={trialPlan} onChange={event => setTrialPlan(event.target.value as 'grow' | 'standard')}>
-                      <option value="grow">Grow</option>
-                      <option value="standard">Standard</option>
-                    </select>
-                  </label>
                   <button type="button" className="primary-action" disabled={activatingTrial} onClick={activateTrial}>
-                    {activatingTrial ? 'Activating…' : 'Start 14-day trial'}
+                    {activatingTrial ? 'Activating…' : 'Start 14-day Standard trial'}
                   </button>
                 </div>
                 {trialMessage && <p role="status" className="mt-2">{trialMessage}</p>}
@@ -583,7 +575,7 @@ export function OwnerPlanBilling() {
             </article>
           ))}
         </div>
-        <p className="mt-4">{TRIAL_POLICY.days}-day Grow or Standard trial · no credit card · no automatic deduction.</p>
+        <p className="mt-4">{TRIAL_POLICY.days}-day Standard trial · no credit card · no automatic deduction.</p>
         <p className="text-sm muted">Marketplace Partner is a separate model: ₹0 fixed subscription plus 10% on eligible completed bookings. It is not combined with a paid subscription plan.</p>
         <p className="text-sm muted">Payment gateway charges are separate from the subscription price.</p>
       </section>
