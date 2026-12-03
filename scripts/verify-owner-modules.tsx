@@ -18,6 +18,7 @@ for(const template of Object.values(CATEGORY_TEMPLATES)){
  const steps=view.root.findByProps({'aria-label':'Website editing steps'}).findAllByType('button');
  const tools=view.root.findByProps({'aria-label':'Business tools'}).findAllByType('button');
  const isAura = template.id === 'unisex_salon';
+ // Subscription checkout remains on the pricing page; payroll adds one owner tool to each template.
  const expectedTools = (isAura ? 12 : 11) + 1;
  const buttons=[...steps,...tools];assert.equal(steps.length,18,template.id);assert.equal(tools.length,expectedTools,template.id);assert.equal(buttons.length,18+expectedTools,template.id);assert.ok(tools.some((b:any)=>b.props.title==='Branches & inventory'),template.id);
  assert.ok(tools.some((b:any)=>b.props.title==='WhatsApp Booking & Payments'),template.id);
