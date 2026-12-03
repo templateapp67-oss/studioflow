@@ -1,5 +1,5 @@
 import { Scissors, Sparkles, Store, Crown } from 'lucide-react';
-import type { PricingPlan } from '../../../lib/nexoraPricing';
+import { PLAN_PRICE_PAISE, type PricingPlan } from '../../../lib/nexoraPricing';
 import { useLandingModel } from '../LandingContentProvider';
 
 const icons = { lite: Scissors, grow: Sparkles, standard: Store, premium: Crown };
@@ -35,6 +35,36 @@ export function PricingPlansSection({ onSelect }: {
             );
           })}
         </div>
+        <div className="sl-annual-savings" role="region" aria-label="Annual plan savings" tabIndex={0}>
+          <table>
+            <caption>Annual plan savings</caption>
+            <thead>
+              <tr>
+                <th scope="col">Plan</th>
+                <th scope="col">Monthly × 12</th>
+                <th scope="col">Yearly price</th>
+                <th scope="col">Annual saving</th>
+                <th scope="col">Discount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {plans.map((plan) => {
+                const { monthly, annual, discount } = PLAN_PRICE_PAISE[plan.id];
+                const monthlyTotal = monthly * 12;
+                return (
+                  <tr key={plan.id}>
+                    <th scope="row">{plan.name}</th>
+                    <td>₹{money(monthlyTotal / 100)}</td>
+                    <td>₹{money(annual / 100)}</td>
+                    <td>₹{money((monthlyTotal - annual) / 100)}</td>
+                    <td>{discount}% OFF</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="sl-annual-savings__note">Prices include GST. Monthly × 12 is shown for comparison.</p>
         <p className="sl-compact-pricing__terms">No monthly subscription checkout is available on this page. Cancellation, renewal and refund terms for a paid subscription are not published here; obtain written terms before any separate payment. Selecting a plan does not charge or activate it.</p>
       </div>
     </section>
