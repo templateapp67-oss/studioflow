@@ -768,7 +768,23 @@ assert(duplicateRemoteOutput.includes('duplicate remote migration history rows')
 // their pending count instead of falsely reporting a zero-pending release.
 // Use the newest applied release group so the stale-ledger fixture reaches
 // the remote mismatch guard instead of the earlier timestamp-order guard.
-const reconciledReleaseVersions=["20261203093000","20261203093100","20261203093200","20261203093300","20261203093400","20261203093500","20261203093600","20261203093700","20261203111354","20261203120000"];
+// Derive that group from the ledger instead of hardcoding versions: the stale
+// fixture drops the group out of the applied history, so it only reaches the
+// remote mismatch guard while every dropped version still sorts after the
+// newest remaining applied one. A fixed group stops satisfying that as soon as
+// a later release is applied, which would make this contract fail on every
+// subsequent production release rather than on a real regression.
+const appliedVersionsNewestFirst=[...new Set([
+  ...history.applied_versions,
+  ...history.post_export_applied_versions.map(record=>record.version),
+])].sort();
+const reconciledReleaseVersions=appliedVersionsNewestFirst.slice(-10);
+assert(reconciledReleaseVersions.length>0,
+  'the stale-ledger fixture needs at least one applied release migration');
+const newestRemainingApplied=appliedVersionsNewestFirst
+  .filter(version=>!reconciledReleaseVersions.includes(version)).at(-1)||'';
+assert(reconciledReleaseVersions.every(version=>version>newestRemainingApplied),
+  'the stale-ledger fixture group must sort after the remaining applied history');
 const historyFixtureDirectory=mkdtempSync(join(tmpdir(),'studioflow-release-history-'));
 try{
   mkdirSync(join(historyFixtureDirectory,'scripts'),{recursive:true});
