@@ -54,4 +54,5 @@
       "purpose": "Add service-only capture-time-aware settlement for web/QR payments while preserving legacy behavior when no provider timestamp exists and never resurrecting refund states."
     }
   ]
+  "migrations": []
 }
