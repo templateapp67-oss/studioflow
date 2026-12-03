@@ -755,6 +755,96 @@ const duplicateRemoteOutput=`${duplicateRemoteResult.stdout||''}\n${duplicateRem
 assert(duplicateRemoteOutput.includes('duplicate remote migration history rows'),
   'duplicate remote failure must explain the duplicate history row: '+duplicateRemoteOutput);
 
+// Regression: PR #238 merged with the three payment-recovery migrations listed
+// in release-pending-migrations.json, while the Supabase GitHub integration had
+// already applied them to production. The production history check correctly
+// failed closed because local-only/remote pending sets were empty but the
+// checkout still expected three pending migrations. Reproduce that exact drift
+// in a disposable ledger and prove that recording the same versions as applied
+// restores the zero-pending release gate.
+const paymentRecoveryVersions=['20261203090000','20261203091000','20261203092000'];
+const historyFixtureDirectory=mkdtempSync(join(tmpdir(),'studioflow-payment-history-'));
+try{
+  mkdirSync(join(historyFixtureDirectory,'scripts'),{recursive:true});
+  mkdirSync(join(historyFixtureDirectory,'docs','integrations'),{recursive:true});
+  mkdirSync(join(historyFixtureDirectory,'supabase','migrations'),{recursive:true});
+  writeFileSync(
+    join(historyFixtureDirectory,'scripts','verify-supabase-migration-history.mjs'),
+    readFileSync('scripts/verify-supabase-migration-history.mjs','utf8'),
+  );
+  for(const name of readdirSync('supabase/migrations')){
+    if(/^\d{14}_.+\.sql$/.test(name)){
+      writeFileSync(join(historyFixtureDirectory,'supabase','migrations',name),'');
+    }
+  }
+  const liveHistory=JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json','utf8'));
+  const paymentRecords=paymentRecoveryVersions.map(version=>{
+    const record=liveHistory.post_export_applied_versions.find(entry=>entry.version===version);
+    assert(record,'payment recovery migration must be recorded as applied: '+version);
+    return record;
+  });
+  const staleHistory={
+    ...liveHistory,
+    post_export_applied_versions:liveHistory.post_export_applied_versions
+      .filter(record=>!paymentRecoveryVersions.includes(record.version)),
+  };
+  const stalePending={
+    ...supplementalPending,
+    migrations:paymentRecords.map(record=>({
+      version:record.version,
+      file:record.file,
+      name:record.name,
+      sha256:record.sha256||'',
+      purpose:record.purpose,
+    })),
+  };
+  writeFileSync(
+    join(historyFixtureDirectory,'docs','integrations','restored-supabase-history.json'),
+    JSON.stringify(staleHistory),
+  );
+  writeFileSync(
+    join(historyFixtureDirectory,'docs','integrations','release-pending-migrations.json'),
+    JSON.stringify(stalePending),
+  );
+  const staleResult=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
+    cwd:historyFixtureDirectory,
+    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList}),
+    encoding:'utf8',
+    windowsHide:true,
+  });
+  assert.notEqual(staleResult.status,0,
+    'a release that lists remotely-applied migrations as pending must fail closed');
+  const staleOutput=`${staleResult.stdout||''}\n${staleResult.stderr||''}`;
+  assert(staleOutput.includes('Local-only (pending) versions: (none)'),
+    'the failure must show that remote history already contains every local version: '+staleOutput);
+  for(const version of paymentRecoveryVersions){
+    assert(staleOutput.includes(version),
+      'the failure must name the stale pending payment migration '+version+': '+staleOutput);
+  }
+  // The PR #239 reconciliation: record the verified live versions as applied
+  // and remove them from the pending ledger.
+  writeFileSync(
+    join(historyFixtureDirectory,'docs','integrations','restored-supabase-history.json'),
+    JSON.stringify(liveHistory),
+  );
+  writeFileSync(
+    join(historyFixtureDirectory,'docs','integrations','release-pending-migrations.json'),
+    JSON.stringify(supplementalPending),
+  );
+  const reconciledResult=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
+    cwd:historyFixtureDirectory,
+    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList,GITHUB_OUTPUT:join(historyFixtureDirectory,'output')}),
+    encoding:'utf8',
+    windowsHide:true,
+  });
+  assert.equal(reconciledResult.status,0,
+    'recording verified remote history must restore the release gate: '+(reconciledResult.stderr||''));
+  assert.equal(readFileSync(join(historyFixtureDirectory,'output'),'utf8'),'pending_migrations=0\n',
+    'the reconciled release must be zero-pending');
+} finally {
+  rmSync(historyFixtureDirectory,{recursive:true,force:true});
+}
+
 console.log('PASS: only apply_and_deploy can apply migrations or deploy functions; both deploy_only and automatic website releases require a successful read-only migration check with zero reviewed pending migrations.');
 
 // --- Edge Function deployment contract -----------------------------------
