@@ -4,55 +4,48 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
-const BPS = 1000n;
-const BASIS = 10000n;
+const commissionBundle = await build({
+  entryPoints: ['src/lib/nexoraMarketplaceCommission.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  write: false,
+});
+const commissionUrl = `data:text/javascript;base64,${Buffer.from(commissionBundle.outputFiles[0].text).toString('base64')}`;
+const commission = await import(commissionUrl);
+assert.equal(commission.MARKETPLACE_PARTNER_COMMISSION_BPS, 1000);
 
-function roundHalfUp(numerator, denominator) {
-  return (numerator + denominator / 2n) / denominator;
-}
-
-function marketplaceFeePaise(eligibleServiceValuePaise) {
-  if (!Number.isSafeInteger(eligibleServiceValuePaise) || eligibleServiceValuePaise < 0) {
-    throw new RangeError('eligibleServiceValuePaise must be a non-negative safe integer');
-  }
-  return Number(roundHalfUp(BigInt(eligibleServiceValuePaise) * BPS, BASIS));
-}
-
-function feeReversalPaise(originalEligiblePaise, eligibleRefundPaise) {
-  if (!Number.isSafeInteger(eligibleRefundPaise) || eligibleRefundPaise < 0 ||
-      eligibleRefundPaise > originalEligiblePaise) {
-    throw new RangeError('eligible refund must be within the original eligible service value');
-  }
-  const before = marketplaceFeePaise(originalEligiblePaise);
-  const remaining = originalEligiblePaise - eligibleRefundPaise;
-  const after = marketplaceFeePaise(remaining);
-  return { remainingEligiblePaise: remaining, feeAfterPaise: after, reversalPaise: before - after };
-}
-
-// Half-up rounding is deterministic in integer paise, including exact half-paise boundaries.
-assert.equal(marketplaceFeePaise(5), 1);
-assert.equal(marketplaceFeePaise(15), 2);
+// Half-up rounding is deterministic in integer paise, including half-paise boundaries.
+assert.equal(commission.calculateMarketplacePartnerFeePaise(5), 1);
+assert.equal(commission.calculateMarketplacePartnerFeePaise(15), 2);
 
 // ₹1,000 eligible completed service value -> ₹100 total Marketplace Partner fee.
-assert.equal(marketplaceFeePaise(100000), 10000);
+assert.equal(commission.calculateMarketplacePartnerFeePaise(100000), 10000);
 
 // ₹200 eligible service refund: remaining base ₹800, fee ₹80, reverse ₹20.
-assert.deepEqual(feeReversalPaise(100000, 20000), {
-  remainingEligiblePaise: 80000,
-  feeAfterPaise: 8000,
+assert.deepEqual(commission.calculateMarketplacePartnerRefundAdjustmentPaise(100000, 20000), {
+  originalFeePaise: 10000,
+  remainingEligibleServiceValuePaise: 80000,
+  revisedFeePaise: 8000,
   reversalPaise: 2000,
 });
 
 // Full ₹1,000 eligible refund: fee falls to zero and the full ₹100 is reversed.
-assert.deepEqual(feeReversalPaise(100000, 100000), {
-  remainingEligiblePaise: 0,
-  feeAfterPaise: 0,
+assert.deepEqual(commission.calculateMarketplacePartnerRefundAdjustmentPaise(100000, 100000), {
+  originalFeePaise: 10000,
+  remainingEligibleServiceValuePaise: 0,
+  revisedFeePaise: 0,
   reversalPaise: 10000,
 });
 
-// Exercise the actual shared tax helper used by the deployed subscription
-// Edge Function. 18% is an illustrative vector only; the CA-approved rate is
-// still a separate release gate.
+// Negative, fractional, unsafe and over-refund inputs must fail closed.
+assert.throws(() => commission.calculateMarketplacePartnerFeePaise(-1), RangeError);
+assert.throws(() => commission.calculateMarketplacePartnerFeePaise(1.5), RangeError);
+assert.throws(() => commission.calculateMarketplacePartnerFeePaise(Number.MAX_SAFE_INTEGER + 1), RangeError);
+assert.throws(() => commission.calculateMarketplacePartnerRefundAdjustmentPaise(100, 101), RangeError);
+
+// Exercise the actual shared tax helper used by the deployed subscription Edge
+// Function. 18% is an illustrative vector only; the CA-approved rate is a gate.
 const taxBundle = await build({
   entryPoints: ['supabase/functions/_shared/subscriptionTax.ts'],
   bundle: true,
