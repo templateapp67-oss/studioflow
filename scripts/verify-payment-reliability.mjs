@@ -35,6 +35,8 @@ try {
   await db.exec(await sql('supabase/migrations/20261116021507_nexora_whatsapp_refund_ledger.sql'));
   await db.exec(await sql('supabase/migrations/20261122045445_studioflow_refund_queue_rpc.sql'));
   await db.exec(await sql('supabase/migrations/20261128195000_studioflow_payment_attempts_refund_ledger.sql'));
+  await db.exec(await sql('supabase/migrations/20261203120000_studioflow_refund_booking_financial_sync.sql'));
+  await db.exec(await sql('supabase/migrations/20261203130000_studioflow_refund_completion_guards.sql'));
 
   await db.query(`
     insert into public.studioflow_bookings(id,owner_id,customer_id,stylist_id,status,payload)
@@ -150,6 +152,26 @@ try {
   assert.equal(worker.status,'refunding');
   console.log('PASS: provider-failed refunds and abandoned worker claims are recoverable.');
 
+  // Retry cap: a refund that exhausted its automatic attempts is no longer
+  // auto-claimed, and the worker-failure RPC increments the budget atomically.
+  await db.exec('reset role');
+  await db.query(`insert into public.studioflow_bookings(id,owner_id,customer_id,stylist_id,status,payload)
+    values ('20000000-0000-4000-8000-0000000000c1',$1,$2,'stylist-capped','cancelled','{}'::jsonb)`,[owner,customer]);
+  await db.query(`insert into public.studioflow_payment_orders
+    (booking_id,order_id,payment_id,amount_paise,currency,status,verified_at,refund_attempts)
+    values ('20000000-0000-4000-8000-0000000000c1','order_capped','pay_capped',5000,'INR','refund_failed',now(),5)`);
+  await db.exec("set role service_role; select set_config('request.jwt.claim.role','service_role',false)");
+  const cappedClaim = await q(`select * from public.studioflow_claim_refunds(50)`);
+  assert.ok(!cappedClaim.some((item)=>item.order_id==='order_capped'),
+    'a refund at the attempt cap is no longer auto-claimed');
+  const [beforeFail] = await q(`select refund_attempts from public.studioflow_payment_orders where order_id='order_worker'`);
+  await db.query(`select public.studioflow_note_refund_worker_failure('order_worker','provider rejected')`);
+  const [afterFail] = await q(`select status,refund_attempts from public.studioflow_payment_orders where order_id='order_worker'`);
+  assert.equal(afterFail.status,'refund_failed','a worker failure stays retryable until capped');
+  assert.equal(Number(afterFail.refund_attempts),Number(beforeFail.refund_attempts)+1,
+    'a worker failure increments the retry budget');
+  console.log('PASS: claim_refunds caps exhausted retries and the worker-failure RPC counts attempts.');
+
   await db.exec("reset role; reset request.jwt.claim.role");
   const privileges = await q(`
     select
@@ -174,6 +196,12 @@ try {
   assert.match(handler,/body\.event==='payment\.failed'/);
   assert.match(handler,/studioflow_record_payment_failure/);
   assert.match(handler,/studioflow_record_refund_event/);
+  assert.match(handler,/studioflow_note_refund_worker_failure/,
+    'the worker must record failed attempts through the retry-budget RPC');
+  assert.match(handler,/refund_attempts:0/,
+    'an explicit refundBooking requeue must reset the automatic retry budget');
+  assert.match(handler,/agedRefundExhausted/,
+    'payment health must surface cap-exhausted refunds for manual intervention');
   assert.match(handler,/X-Refund-Idempotency/);
   assert.match(handler,/payments\/qr_codes\//,
     'the scheduled worker must reconcile QR-code payments through the QR payments endpoint');

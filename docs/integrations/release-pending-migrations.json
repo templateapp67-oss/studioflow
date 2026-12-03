@@ -1,5 +1,22 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval. Entries are listed here only after a reviewed source exists; the Production workflow records them as applied in restored-supabase-history.json once pushed.",
-  "migrations": []
+  "migrations": [
+    {
+      "version": "20261203120000",
+      "file": "20261203120000_studioflow_refund_booking_financial_sync.sql",
+      "name": "studioflow_refund_booking_financial_sync",
+      "purpose": "Refund & cancellation audit (Category 2): studioflow_record_refund_event nets booking amountPaid/paidAmount by the processed refund delta, writes/clears refundError, and surfaces refund_failed paymentStatus so bookings, credits and financial projections stay consistent after partial/full refunds.",
+      "sha256": "be1eee8b6d571bad317ce0871e505b3c2ff1275ac77cd14d8f291338270e1950",
+      "added_at": "2026-12-03"
+    },
+    {
+      "version": "20261203130000",
+      "file": "20261203130000_studioflow_refund_completion_guards.sql",
+      "name": "studioflow_refund_completion_guards",
+      "purpose": "Refund & cancellation audit (Category 2, pass 3): collect_balance/complete_visit refuse to settle or close a booking whose payment order is in the refund lifecycle; studioflow_claim_refunds caps automatic retries at 5 attempts with a service-only worker-failure RPC and an exhausted-refund health alert; legacy complete_refund delegates to the amount-aware refund ledger so it can never bypass paid-amount netting.",
+      "sha256": "c60e17b0b19375acb07ee3c3c6993bc5ab13378a52bebac33aba0d0845ee5fe5",
+      "added_at": "2026-12-03"
+    }
+  ]
 }

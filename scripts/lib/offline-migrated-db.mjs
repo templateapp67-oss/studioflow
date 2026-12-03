@@ -30,6 +30,10 @@ export async function createOfflineMigratedDb({extraExtensions = {}} = {}) {
   create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb,raw_app_meta_data jsonb,banned_until timestamptz,deleted_at timestamptz,is_anonymous boolean);
   create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
   create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb,'{}'::jsonb)$$;
+  -- Live Supabase exposes auth.role() from the JWT role claim; the released
+  -- refund/payment RPCs gate on it, so the offline replay must provide it too.
+  create function auth.role() returns text language sql stable as $$select nullif(current_setting('request.jwt.claim.role',true),'')$$;
+  grant execute on function auth.role() to anon, authenticated, service_role, authenticator;
   -- Live Supabase grants USAGE on schema auth and EXECUTE on the claim helpers
   -- to the browser-facing roles; RLS policies (e.g. can_manage_landing_leads)
   -- call auth.jwt() as the querying role, so the offline replay must too.
@@ -739,10 +743,27 @@ export async function createOfflineMigratedDb({extraExtensions = {}} = {}) {
   const staffCompletionFile='supabase/migrations/20261122052119_staff_salon_context_and_booking_completion.sql';
   await applySqlText(readFileSync(staffCompletionFile,'utf8'),staffCompletionFile);
   await applySqlText(readFileSync(staffCompletionFile,'utf8'),staffCompletionFile+' (second application)');
+  // The offline backend replay includes its historical JSONB refund-worker
+  // shim (backend/studioflow-pos-refunds.sql). Production's migration chain
+  // uses the tabular claim contract instead, so drop the shim before replaying
+  // the released refund RPCs — the same alignment verify-commercial-foundation
+  // performs for its own chain.
+  await db.exec('drop function if exists public.studioflow_claim_refunds(integer)');
   const paymentCaptureRecoveryFiles=[
     'supabase/migrations/20261203090000_studioflow_cancellation_refund_queue.sql',
     'supabase/migrations/20261203091000_studioflow_payment_link_capture_recovery.sql',
     'supabase/migrations/20261203092000_studioflow_capture_time_settlement.sql',
+    // Refund lifecycle columns, queue and reliability ledger (all applied in
+    // production) plus the Category 2 financial-sync replacement, so the
+    // offline catalog serves the same amount-aware refund RPCs production runs.
+    'supabase/migrations/20261116021507_nexora_whatsapp_refund_ledger.sql',
+    'supabase/migrations/20261122045445_studioflow_refund_queue_rpc.sql',
+    'supabase/migrations/20261128195000_studioflow_payment_attempts_refund_ledger.sql',
+    'supabase/migrations/20261203120000_studioflow_refund_booking_financial_sync.sql',
+    // Category 2 pass 3: refund guards on collect_balance/complete_visit, the
+    // claim_refunds retry cap + worker-failure RPC, and legacy complete_refund
+    // delegation. Re-creates RPCs from the files above, so it replays last.
+    'supabase/migrations/20261203130000_studioflow_refund_completion_guards.sql',
   ];
   for (const file of paymentCaptureRecoveryFiles) {
     const sql=readFileSync(file,'utf8');

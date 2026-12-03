@@ -229,8 +229,12 @@ export function StaffWorkspacePage() {
   const today = new Date().toISOString().slice(0, 10);
   const isOwnOnly = !can(role, 'book_for_all_staff');
   const myBookings = bookings.filter((booking) => (isOwnOnly ? booking.stylistId === context.staffId : true));
+  // Cancelled bookings (including refunded advances) are not collected revenue;
+  // match the owner workspace/dashboard convention. amountPaid is already net
+  // of processed refunds, so partial refunds on live bookings stay accurate.
+  const collectableBookings = myBookings.filter((booking) => booking.status !== 'cancelled');
   const todaysBookings = myBookings.filter((booking) => booking.date === today);
-  const collected = myBookings.reduce((sum, booking) => sum + booking.amountPaid, 0);
+  const collected = collectableBookings.reduce((sum, booking) => sum + booking.amountPaid, 0);
   const clients = Array.isArray(workspace?.clients) ? workspace.clients : null;
   const team = Array.isArray(workspace?.stylists) ? workspace.stylists : [];
   const services = Array.isArray(workspace?.services) ? workspace.services : [];
@@ -325,8 +329,8 @@ export function StaffWorkspacePage() {
         <div className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-3">
             <Metric label="Collected" value={`₹${collected.toLocaleString('en-IN')}`} />
-            <Metric label="Pending" value={`₹${myBookings.filter((b) => b.paymentStatus !== 'paid_full' && b.payment_status !== 'paid_full').reduce((sum, b) => sum + bookingRemainingDue(b), 0).toLocaleString('en-IN')}`} />
-            <Metric label="Paid bookings" value={String(myBookings.filter((b) => b.amountPaid > 0).length)} />
+            <Metric label="Pending" value={`₹${collectableBookings.filter((b) => b.paymentStatus !== 'paid_full' && b.payment_status !== 'paid_full').reduce((sum, b) => sum + bookingRemainingDue(b), 0).toLocaleString('en-IN')}`} />
+            <Metric label="Paid bookings" value={String(collectableBookings.filter((b) => b.amountPaid > 0).length)} />
           </div>
           {settleNotice ? <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-semibold text-emerald-900">{settleNotice}</p> : null}
           {pendingBalanceBookings.length > 0 ? (
@@ -392,7 +396,7 @@ export function StaffWorkspacePage() {
       return (
         <div className="grid gap-2 sm:grid-cols-3">
           <Metric label="Collected" value={`₹${collected.toLocaleString('en-IN')}`} />
-          <Metric label="Average ticket" value={`₹${myBookings.length ? Math.round(collected / myBookings.length).toLocaleString('en-IN') : 0}`} />
+          <Metric label="Average ticket" value={`₹${collectableBookings.length ? Math.round(collected / collectableBookings.length).toLocaleString('en-IN') : 0}`} />
           <Metric label="Bookings" value={String(myBookings.length)} />
         </div>
       );

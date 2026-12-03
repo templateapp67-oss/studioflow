@@ -68,6 +68,7 @@ for (const file of [
   'supabase/migrations/20261203090000_studioflow_cancellation_refund_queue.sql',
   'supabase/migrations/20261203091000_studioflow_payment_link_capture_recovery.sql',
   'supabase/migrations/20261203092000_studioflow_capture_time_settlement.sql',
+  'supabase/migrations/20261203120000_studioflow_refund_booking_financial_sync.sql',
 ]) {
   await db.exec(read(file));
 }
@@ -340,6 +341,10 @@ function loadPaymentsHandler(options = {}) {
         return { data: { amount_paise: 1000, idempotency_key: 'idem_' + args.p_order }, error: null };
       }
       if (name === 'studioflow_record_refund_event') return { data: { status: 'refunded', refundStatus: 'processed', refundedAmountPaise: 1000, remainingAmountPaise: 0 }, error: null };
+      if (name === 'studioflow_note_refund_worker_failure') {
+        state.updates.push({ status: 'refund_failed', orderId: args.p_order });
+        return { data: { ok: true, order_id: args.p_order }, error: null };
+      }
       if (name === 'studioflow_claim_booking_receipts') return { data: [], error: null };
       return { data: null, error: null };
     },
@@ -430,10 +435,14 @@ const workerCall = (handler, body) => handler(new Request('https://test.invalid'
 // Lost payment_link.paid webhook: reconciliation finds the paid link, uses the
 // link-specific settlement RPC, and sends the WhatsApp receipt.
 {
+  // Pin the provider timestamp once so the assertion cannot drift across a
+  // second boundary between handler creation and the check (deterministic).
+  const linkPaidAtSec = Math.floor(Date.now() / 1000) - 120;
   const { handler, state } = loadPaymentsHandler({
     staleLinks: [{
       order_id: 'wa_link_plink_lost', booking_id: 'booking-a', payment_link_id: 'plink_lost',
       payment_link_status: 'created', amount_paise: 2500, created_at: new Date(Date.now() - 20 * 60_000).toISOString(),
+      paid_at: linkPaidAtSec,
     }],
   });
   const response = await workerCall(handler, { action: 'workerTick' });
@@ -445,7 +454,7 @@ const workerCall = (handler, body) => handler(new Request('https://test.invalid'
   assert.equal(linkSettle[1].p_payment_link, 'plink_lost');
   assert.equal(linkSettle[1].p_payment, 'pay_lost');
   assert.equal(linkSettle[1].p_amount, 2500);
-  const expectedPaidAt = new Date((Math.floor(Date.now() / 1000) - 120) * 1000).toISOString();
+  const expectedPaidAt = new Date(linkPaidAtSec * 1000).toISOString();
   assert.equal(linkSettle[1].p_captured_at, expectedPaidAt,
     'Payment Link paid_at takes precedence over payment captured_at/created_at');
   assert.ok(!state.rpc.some(([name]) => name === 'studioflow_settle_payment'), 'Payment Link recovery must not use the generic settle RPC');
@@ -462,7 +471,9 @@ const workerCall = (handler, body) => handler(new Request('https://test.invalid'
 // Browser-close capture discovery: a stale QR order is discovered and settled
 // before hold expiry, so the worker does not refund an on-time capture.
 {
+  const qrCapturedSec = Math.floor(Date.now() / 1000) - 120;
   const { handler, state } = loadPaymentsHandler({
+    qrPayment: { id: 'pay_qr', status: 'captured', currency: 'INR', amount: 2500, captured_at: qrCapturedSec, created_at: qrCapturedSec - 60 },
     staleOrders: [{
       order_id: 'qr_1', booking_id: 'booking-a', amount_paise: 2500,
       created_at: new Date(Date.now() - 20 * 60_000).toISOString(),
@@ -475,7 +486,7 @@ const workerCall = (handler, body) => handler(new Request('https://test.invalid'
   assert.ok(state.rpc.some(([name]) => name === 'studioflow_settle_payment_capture'),
     'QR capture is settled through the timestamp-aware settlement RPC');
   const qrSettle = state.rpc.find(([name]) => name === 'studioflow_settle_payment_capture');
-  assert.equal(qrSettle[1].p_captured_at, new Date((Math.floor(Date.now() / 1000) - 120) * 1000).toISOString(),
+  assert.equal(qrSettle[1].p_captured_at, new Date(qrCapturedSec * 1000).toISOString(),
     'QR captured_at is used, not the earlier payment created_at');
   const rpcOrder = state.rpc.map(([name]) => name);
   assert.ok(rpcOrder.indexOf('studioflow_settle_payment_capture') < rpcOrder.indexOf('studioflow_expire_unpaid_holds'),
@@ -548,18 +559,19 @@ const workerCall = (handler, body) => handler(new Request('https://test.invalid'
 // A malformed preferred timestamp must fall through to a valid captured_at;
 // valid provider capture timestamps must never come from payment created_at.
 {
+  const malformedCapturedSec = Math.floor(Date.now() / 1000) - 60;
   const { handler, state } = loadPaymentsHandler({
     staleLinks: [{
       order_id: 'wa_link_plink_lost', booking_id: 'booking-a', payment_link_id: 'plink_lost',
       payment_link_status: 'created', amount_paise: 2500, created_at: new Date(Date.now() - 20 * 60_000).toISOString(),
       paid_at: 'not-a-timestamp',
-      payment_captured_at: Math.floor(Date.now() / 1000) - 60,
+      payment_captured_at: malformedCapturedSec,
     }],
   });
   const response = await workerCall(handler, { action: 'workerTick' });
   assert.equal(response.status, 200);
   const linkSettle = state.rpc.find(([name]) => name === 'studioflow_settle_payment_link_capture');
-  assert.equal(linkSettle[1].p_captured_at, new Date((Math.floor(Date.now() / 1000) - 60) * 1000).toISOString(),
+  assert.equal(linkSettle[1].p_captured_at, new Date(malformedCapturedSec * 1000).toISOString(),
     'malformed paid_at falls through to payment captured_at');
   console.log('PASS: malformed preferred provider timestamps fall through safely.');
 }
@@ -582,6 +594,8 @@ const workerCall = (handler, body) => handler(new Request('https://test.invalid'
     'the healthy refund job still runs after a failure');
   assert.ok(state.rpc.some(([name]) => name === 'studioflow_payment_orders' || name === 'studioflow_claim_refunds'),
     'later worker phases continue after a failed refund');
+  assert.ok(state.rpc.some(([name, args]) => name === 'studioflow_note_refund_worker_failure' && args.p_order === 'order_bad'),
+    'the failed job is demoted through the retry-budget RPC');
   assert.ok(state.updates.some((u) => u.status === 'refund_failed'),
     'the failed job is moved to retryable refund_failed state');
   assert.ok(!state.updates.some((u) => u.status === 'refund_failed' && u.orderId === 'order_good'),

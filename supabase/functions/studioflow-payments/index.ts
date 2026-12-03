@@ -177,10 +177,13 @@ const expireUnpaidHolds=async()=>{
         // refund_failed rows, and the provider refund list + persisted
         // idempotency key make the retry safe even after an ambiguous timeout.
         try{
-          await service.from('studioflow_payment_orders')
-            .update({status:'refund_failed',refund_error:'Refund worker could not complete the provider request; retry scheduled.'})
-            .eq('order_id',job.order_id)
-            .eq('status','refunding');
+          // Record the failed attempt and increment the retry budget so a
+          // permanently failing provider request stops being re-claimed once
+          // studioflow_claim_refunds' cap (refund_attempts >= 5) is reached.
+          await service.rpc('studioflow_note_refund_worker_failure',{
+            p_order:job.order_id,
+            p_error:'Refund worker could not complete the provider request; retry scheduled.'
+          });
         }catch{/* the 10-minute stale lease remains the final fallback */}
         results.push({orderId:job.order_id,refundError:true});
       }
@@ -387,11 +390,18 @@ const expireUnpaidHolds=async()=>{
       const aged=(status:string,minutes:number)=>service.from('studioflow_payment_orders')
         .select('order_id',{count:'exact',head:true}).eq('status',status)
         .lt('created_at',new Date(Date.now()-minutes*60_000).toISOString());
-      const [created,refundRequired,refunding]=await Promise.all([
-        aged('created',60),aged('refund_required',15),aged('refunding',15)]);
-      const health={agedCreatedOrders:created.count||0,agedRefundRequired:refundRequired.count||0,agedRefunding:refunding.count||0};
+      // Cap-exhausted refunds (refund_attempts >= 5) are no longer auto-claimed;
+      // surface them separately so operators can distinguish "still retrying"
+      // from "gave up, needs manual intervention".
+      const exhausted=service.from('studioflow_payment_orders')
+        .select('order_id',{count:'exact',head:true}).eq('status','refund_failed').gte('refund_attempts',5);
+      const [created,refundRequired,refunding,refundFailed,refundExhausted]=await Promise.all([
+        aged('created',60),aged('refund_required',15),aged('refunding',15),aged('refund_failed',15),exhausted]);
+      const health={agedCreatedOrders:created.count||0,agedRefundRequired:refundRequired.count||0,agedRefunding:refunding.count||0,agedRefundFailed:refundFailed.count||0,agedRefundExhausted:refundExhausted.count||0};
       // Structured alert hook: log drains/alert rules key on this event name.
-      if(health.agedRefundRequired>0||health.agedRefunding>0||health.agedCreatedOrders>=5){
+      // refund_failed rows are retried by every worker claim; without this
+      // count a permanently rejected refund would loop silently forever.
+      if(health.agedRefundRequired>0||health.agedRefunding>0||health.agedRefundFailed>0||health.agedRefundExhausted>0||health.agedCreatedOrders>=5){
         safeLogger.error('studioflow_payment_health_alert',health);
       }
       return health;
@@ -630,17 +640,60 @@ const expireUnpaidHolds=async()=>{
           }
         }
       }
-      if(body.event==='refund.processed'||body.event==='refund.failed'){
+      if(body.event==='refund.processed'||body.event==='refund.failed'||body.event==='refund.created'){
         const refund=body.payload?.refund?.entity;
         const paymentId=refund?.payment_id;
-        if(paymentId&&refund?.id){
+        if(typeof paymentId==='string'&&paymentId&&typeof refund?.id==='string'&&refund.id){
           const {data:order,error:lookupError}=await service.from('studioflow_payment_orders')
-            .select('order_id').eq('payment_id',paymentId).maybeSingle();
+            .select('order_id,payment_id').eq('payment_id',paymentId).maybeSingle();
           if(lookupError)throw new Error('Refund order lookup failed.');
-          if(order)await recordRefundEvent(
-            order.order_id,paymentId,refund,
-            body.event==='refund.processed'?'processed':'failed'
-          );
+          let tracked=order;
+          if(!tracked){
+            // Razorpay does not guarantee event ordering: a refund webhook can
+            // arrive before payment.captured/link settlement recorded
+            // payment_id on the order. Resolve the provider order id so a
+            // refund for a known booking is retried, never silently dropped.
+            const payment=await provider('payments/'+encodeURIComponent(paymentId));
+            const providerOrderId=typeof payment?.order_id==='string'?payment.order_id:'';
+            if(providerOrderId){
+              const {data:byOrder,error:byOrderError}=await service.from('studioflow_payment_orders')
+                .select('order_id,payment_id').eq('order_id',providerOrderId).maybeSingle();
+              if(byOrderError)throw new Error('Refund order lookup failed.');
+              tracked=byOrder;
+            }
+            if(!tracked){
+              // UPI QR collects have no Orders-API order_id, and a Payment Link
+              // order may use a synthetic local key, so the provider order id
+              // cannot always be matched back to a row. While any online order
+              // is still awaiting settlement (payment_id not yet recorded),
+              // fail closed so Razorpay redelivers after reconciliation records
+              // the capture — a refund that beats settlement is never ACK-lost.
+              const {count:unsettled,error:unsettledError}=await service.from('studioflow_payment_orders')
+                .select('order_id',{count:'exact',head:true}).is('payment_id',null).eq('status','created');
+              if(unsettledError)throw new Error('Refund order lookup failed.');
+              if(unsettled&&unsettled>0){
+                throw new Error('Refund payment is not settled on the order yet.');
+              }
+              // No unsettled online order exists: this signature-verified refund
+              // belongs to a payment the platform never registered (e.g. another
+              // product on the same gateway account). ACK so it does not retry
+              // forever, but leave an audit trail.
+              safeLogger.error('studioflow_refund_event_untracked',{event:safeWebhookEventType(body?.event)});
+            }
+          }
+          if(tracked){
+            if(tracked.payment_id!==paymentId){
+              // The order exists but settlement has not recorded this capture
+              // yet (or recorded a different payment). Fail closed with 5xx:
+              // Razorpay redelivers while reconciliation settles the capture,
+              // so the refund event is never lost to a silent ACK.
+              throw new Error('Refund payment is not settled on the order yet.');
+            }
+            await recordRefundEvent(
+              tracked.order_id,paymentId,refund,
+              body.event==='refund.processed'?'processed':body.event==='refund.failed'?'failed':undefined
+            );
+          }
         }
       }
       await finishWebhookEvent(service,'razorpay',eventId,'processed');
@@ -836,9 +889,18 @@ const expireUnpaidHolds=async()=>{
       if(booking.status!=='cancelled'&&order.status!=='refund_required'&&order.status!=='refunding'){
         return respond({error:'Refunds are issued for expired or cancelled online advances.'},409);
       }
-      await service.from('studioflow_payment_orders').update({status:'refund_required'}).eq('booking_id',booking.id).in('status',['captured','refund_failed']);
+      // An explicit operator/customer refund action resets the automatic retry
+      // budget so a cap-exhausted refund can be retried manually; the provider
+      // idempotency key and refund-list reconciliation keep it duplicate-safe.
+      await service.from('studioflow_payment_orders')
+        .update({status:'refund_required',refund_status:'required',refund_error:null,refund_attempts:0})
+        .eq('booking_id',booking.id).in('status',['captured','refund_failed']);
       const refund=await refundPayment(order.order_id,order.payment_id,order.amount_paise);
-      return respond({booking:booking.payload,...refund});
+      // Return the post-refund booking payload so the caller never displays a
+      // stale pre-refund paymentStatus/amountPaid after the ledger updated it.
+      const {data:freshBooking}=await service.from('studioflow_bookings')
+        .select('payload').eq('id',booking.id).maybeSingle();
+      return respond({booking:freshBooking?.payload??booking.payload,...refund});
     }
 
     if(typeof body.bookingId!=='string')return respond({error:'Booking reference required'},400);
