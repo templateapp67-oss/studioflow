@@ -7,6 +7,7 @@ import {
   PRICING_FAQS,
   PRICING_PLANS,
   clearPendingPricingSelection,
+  isBillingInterval,
   isPricingPlanId,
   pricingAuthPath,
   readPendingPricingSelection,
@@ -182,15 +183,15 @@ function PricingLandingDocument({
             <NexoraBreadcrumbs path="/pricing" />
             <p className="sl-eyebrow">NEXORA SALONOS · SUBSCRIPTION PRICING</p>
             <h1 id="sl-hero-title">Choose the right plan for your salon.</h1>
-            <p>Compare the four annual plans, their confirmed features and the terms that apply before you continue.</p>
+            <p>Compare monthly and yearly prices, their confirmed features and the terms that apply before you continue.</p>
             <div className="sl-hero__actions">
-              <a className="sl-btn sl-btn--primary" href="#pricing" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'view_annual_plans', placement: 'pricing_hero', destination: '#pricing' })}>View Annual Plans</a>
+              <a className="sl-btn sl-btn--primary" href="#pricing" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'view_annual_plans', placement: 'pricing_hero', destination: '#pricing' })}>View Plans</a>
               <a className="sl-btn sl-btn--secondary" href="#comparison" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'compare_plan_features', placement: 'pricing_hero', destination: '#comparison' })}>Compare Features</a>
             </div>
-            <p className="sl-hero__cta-note">Annual prices include GST and are billed once per year. The monthly figure is an equivalent, not an instalment. Plan selection does not charge or activate a subscription.</p>
+            <p className="sl-hero__cta-note">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
           </div>
         </section>
-        <PricingPlansSection onSelect={selectPlan} />
+        <PricingPlansSection interval={interval} onIntervalChange={setInterval} onSelect={selectPlan} />
         {selectionMessage ? (
           <p className="sl-container sl-selection-message" role="status">
             {selectionMessage}
@@ -200,7 +201,7 @@ function PricingLandingDocument({
         <FaqSection id="faq" />
       </main>
       <footer className="sl-footer"><div className="sl-container sl-footer__bottom"><p>© {new Date().getFullYear()} NEXORA SALONOS</p><a href="/privacy">Privacy notice</a></div></footer>
-      <PlanSummaryDialog plan={selected} onClose={() => setSelected(null)} />
+      <PlanSummaryDialog plan={selected} interval={interval} onClose={() => setSelected(null)} />
     </div>
   );
 }
@@ -226,7 +227,8 @@ export function NexoraPricingLandingPage() {
     const planId = params.get('resume_plan');
     const resolvedPlanId = isPricingPlanId(planId) ? planId : stored?.planId;
     if (!resolvedPlanId) return;
-    const resolvedInterval: BillingInterval = 'annual';
+    const requestedInterval = isPricingPlanId(planId) ? params.get('billing_interval') : stored?.billingInterval;
+    const resolvedInterval = isBillingInterval(requestedInterval) ? requestedInterval : 'annual';
     setInterval(resolvedInterval);
     setSelected(PRICING_PLANS.find((plan) => plan.id === resolvedPlanId) || null);
     clearPendingPricingSelection();
@@ -251,11 +253,11 @@ export function NexoraPricingLandingPage() {
   const selectPlan = async (plan: PricingPlan) => {
     setSelectionMessage('');
     setIsSelecting(true);
-    const selection = { planId: plan.id, billingInterval: 'annual' as const, savedAt: Date.now() };
+    const selection = { planId: plan.id, billingInterval: interval, savedAt: Date.now() };
     trackNexoraFunnel('plan_selection', {
       plan_id: plan.id,
       plan_name: plan.name,
-      billing_period: 'annual',
+      billing_period: interval,
       next_step: 'account_setup_or_plan_summary',
     });
     try {

@@ -2167,7 +2167,8 @@
   color: var(--nx-color-text);
 }
 
-.sl-dialog__done {
+.sl-page button.sl-dialog__done {
+  color: var(--nx-color-on-dark);
   width: 100%;
   margin-top: var(--nx-space-4);
   justify-content: center;
@@ -2818,7 +2819,7 @@
 .sl-compact-pricing__intro { max-width: 760px; margin: 0 auto 24px; text-align: center; font-size: 16px; line-height: 1.65; }
 .sl-compact-pricing__toggle { display: flex; width: fit-content; margin: 0 auto 32px; padding: 4px; border: 1px solid #eeeeee; border-radius: 100px; background: #f5f5f5; }
 .sl-compact-pricing__toggle button { border: 0; background: transparent; padding: 9px 22px; border-radius: 100px; cursor: pointer; font: inherit; font-size: 14px; }
-.sl-compact-pricing__toggle button[aria-pressed="true"] { background: #ff2323; color: white; }
+.sl-compact-pricing__toggle button[aria-pressed="true"] { background: #b90058; color: white; }
 .sl-compact-pricing__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
 .sl-compact-card { position: relative; display: flex; flex-direction: column; padding: 30px 22px 22px; border: 1px solid #eeeeee; border-radius: 16px; background: white; }
 .sl-compact-card.is-recommended { border: 2px solid #e6007e; padding: 29px 21px 21px; }
