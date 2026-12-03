@@ -1,17 +1,13 @@
 -- Versioned Free Forever fallback for workspaces without an active paid or trial term.
 -- ENTRY_PLANS specifies zero price but no booking cap; this migration therefore
 -- enables core storefront/booking only and explicitly sets additional staff to zero.
+-- plan_versions is append-only: existing versions are never updated or deleted.
 begin;
 
 insert into studioflow_commercial.plan_versions
   (plan_key, version, billing_period, currency, price_paise, entitlements)
 values
-  (
-    'free',
-    1,
-    'legacy',
-    'INR',
-    0,
+  ('free', 1, 'legacy', 'INR', 0,
     jsonb_build_object(
       'limits', jsonb_build_object(
         'active_staff', jsonb_build_object('maximum', 0),
@@ -22,11 +18,35 @@ values
       'commission_bps', 0
     )
   )
-on conflict (plan_key, version, billing_period)
-do update set
-  currency = excluded.currency,
-  price_paise = excluded.price_paise,
-  entitlements = excluded.entitlements;
+on conflict (plan_key, version, billing_period) do nothing;
+
+-- Fail closed if this version already exists with a different contract.
+do $$
+declare
+  selected studioflow_commercial.plan_versions%rowtype;
+  feature_count integer;
+  included_count integer;
+begin
+  select * into selected
+  from studioflow_commercial.plan_versions
+  where plan_key = 'free' and version = 1 and billing_period = 'legacy';
+
+  if not found or selected.currency <> 'INR' or selected.price_paise <> 0
+     or selected.entitlements #>> '{limits,active_staff,maximum}' <> '0'
+     or selected.entitlements->>'commission_bps' <> '0' then
+    raise exception 'FREE_PLAN_VERSION_INVALID';
+  end if;
+
+  select count(*)::integer,
+         count(*) filter (where value = 'true'::jsonb)::integer
+  into feature_count, included_count
+  from jsonb_each(selected.entitlements->'features');
+
+  if feature_count <> 65 or included_count <> 11 then
+    raise exception 'FREE_PLAN_ENTITLEMENT_MATRIX_INVALID';
+  end if;
+end;
+$$;
 
 create or replace function studioflow_commercial.effective_entitlements(p_owner uuid)
 returns jsonb
