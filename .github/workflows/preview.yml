@@ -221,7 +221,7 @@ jobs:
             exit 1
           fi
 
-          request_id="$(awk 'tolower($1) == "x-vercel-id:" { gsub("\\r", "", $2); value=$2 } END { print value }' "$headers")"
+          request_id="$(awk 'tolower($1) == "x-vercel-id:" { gsub(/\r/, "", $2); value=$2 } END { print value }' "$headers")"
           if [[ "$status" != "200" ]]; then
             echo "::error::Vercel project API denied access to the existing StudioFlow project (HTTP $status; request ID ${request_id:-not-returned}). Restore this token's access to the existing project; do not relink or replace the production project."
             exit 1
