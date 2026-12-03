@@ -29,7 +29,11 @@ jobs:
 
   changes:
     name: Detect Supabase migration changes
-    if: github.ref == 'refs/heads/main'
+    # Main pushes and all manual dispatches reach validation. On a feature
+    # branch, the validation step below permits dry_run only.
+    if: >-
+      github.ref == 'refs/heads/main' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
       migrations_changed: ${{ steps.detect.outputs.migrations_changed }}
@@ -44,6 +48,10 @@ jobs:
             dry_run|apply_and_deploy|deploy_only) ;;
             *) echo "::error::Choose dry_run, apply_and_deploy, or deploy_only."; exit 1 ;;
           esac
+          if [[ "$GITHUB_REF" != "refs/heads/main" && "$RELEASE_MODE" != "dry_run" ]]; then
+            echo "::error::Feature-branch Production dispatch is dry_run-only; apply and deploy require refs/heads/main."
+            exit 1
+          fi
 
       - uses: actions/checkout@v5
         with:
@@ -92,11 +100,20 @@ jobs:
     if: >-
       always() &&
       needs.changes.result == 'success' &&
-      github.ref == 'refs/heads/main' &&
       (
-        github.event_name == 'push' ||
-        (github.event_name == 'workflow_dispatch' &&
-          (inputs.release_mode == 'dry_run' || inputs.release_mode == 'apply_and_deploy' || inputs.release_mode == 'deploy_only'))
+        (
+          github.ref == 'refs/heads/main' &&
+          (
+            github.event_name == 'push' ||
+            (github.event_name == 'workflow_dispatch' &&
+              (inputs.release_mode == 'dry_run' || inputs.release_mode == 'apply_and_deploy' || inputs.release_mode == 'deploy_only'))
+          )
+        ) ||
+        (
+          github.event_name == 'workflow_dispatch' &&
+          inputs.release_mode == 'dry_run' &&
+          github.ref == 'refs/heads/feat/subscriptions-phase02'
+        )
       )
     runs-on: ubuntu-latest
     timeout-minutes: 20
