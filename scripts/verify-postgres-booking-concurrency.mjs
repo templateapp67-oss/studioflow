@@ -803,6 +803,25 @@ try {
   await invCas(b,8,7);
   assert.equal(await invQty(),7,'a reload-and-retry applies the second stock edit');
   console.log('PASS: concurrent branch inventory stock edits serialize; a stale compare-and-swap is rejected instead of silently overwriting.');
+
+  // Category 3 follow-up: SKU is optional in the editor. Uniqueness must still
+  // serialize two concurrent inserts of the SAME supplied SKU to one row, while
+  // two distinct SKU-less products must both succeed (the old total
+  // UNIQUE(site_id,branch_id,sku) rejected the second blank SKU with 23505).
+  await setup.query(sqlFile('supabase/migrations/20261203160000_studioflow_inventory_optional_sku_uniqueness.sql'));
+  const insInv=(c,name,sku)=>c.query('insert into public.studioflow_branch_inventory(site_id,branch_id,name,sku,quantity) values($1,$2,$3,$4,1)',[owner,branchId,name,sku]);
+  const invCount=async(sku)=>Number((await setup.query('select count(*) n from public.studioflow_branch_inventory where branch_id=$1 and sku=$2',[branchId,sku])).rows[0].n);
+  await auth(a,owner); await auth(b,alice);
+  await a.query('begin');
+  await insInv(a,'Race Duplicate A','RACE-DUP');
+  pending=queryResult(insInv(b,'Race Duplicate B','RACE-DUP'));
+  await assertBlocked(observer,b,a,pending,'two concurrent inserts of one supplied SKU');
+  await a.query('commit');
+  await rejectsResult(pending,/duplicate key/i,'concurrent duplicate supplied SKU');
+  assert.equal(await invCount('RACE-DUP'),1,'a supplied SKU still yields exactly one row under concurrency');
+  await Promise.all([insInv(a,'No SKU A',''),insInv(b,'No SKU B','')]);
+  assert.equal(await invCount(''),2,'two distinct SKU-less products coexist after concurrent inserts');
+  console.log('PASS: concurrent same-SKU inserts serialize to one row while distinct SKU-less products both succeed.');
   console.log(`PASS: real PostgreSQL ${Math.floor(meta.version/10000)} multi-session integration; all three actual booking migrations applied and replayed in a disposable database.`);
 } finally {
   await Promise.allSettled(clients.reverse().map(c=>c.end()));

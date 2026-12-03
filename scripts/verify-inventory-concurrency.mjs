@@ -163,4 +163,59 @@ await asUser(OWNER);
 assert.equal(await casQty(ITEM, 11, 12), 12, 'the RPC still works after replaying the migration twice');
 ok('migration is idempotent and the RPC survives re-application');
 
-console.log(`PASS: ${checks} branch inventory concurrency checks (compare-and-swap stock guard, RLS, validation, idempotence).`);
+// --- 10. optional-SKU uniqueness shape --------------------------------------
+await db.exec('reset role');
+const totalUnique = await q(`select conname from pg_constraint
+  where conrelid='public.studioflow_branch_inventory'::regclass and contype='u'`);
+assert.deepEqual(totalUnique, [], 'the total UNIQUE(site_id,branch_id,sku) constraint is replaced');
+const skuIndex = (await q(`select indexdef from pg_indexes
+  where tablename='studioflow_branch_inventory' and indexname='studioflow_branch_inventory_sku_unique'`))[0];
+assert.ok(skuIndex, 'the partial SKU unique index exists');
+assert.match(skuIndex.indexdef, /UNIQUE/, 'SKU index is unique');
+assert.match(skuIndex.indexdef, /WHERE \(sku <> ''::text\)/, 'SKU uniqueness only covers supplied SKUs');
+ok('SKU uniqueness is a partial unique index over supplied SKUs only');
+
+// --- 11. blank SKUs coexist; a supplied SKU stays unique ---------------------
+await db.query(`insert into public.studioflow_branch_inventory(site_id,branch_id,name,sku,quantity) values($1,$2,'No-SKU Towels','',3)`, [OWNER, BRANCH]);
+await db.query(`insert into public.studioflow_branch_inventory(site_id,branch_id,name,sku,quantity) values($1,$2,'No-SKU Caps','',4)`, [OWNER, BRANCH]);
+const blank = (await q(`select count(*)::int n from public.studioflow_branch_inventory where site_id=$1 and branch_id=$2 and sku=''`, [OWNER, BRANCH]))[0].n;
+assert.equal(blank, 2, 'two distinct SKU-less products coexist in one branch (previously 23505)');
+await assert.rejects(
+  db.query(`insert into public.studioflow_branch_inventory(site_id,branch_id,name,sku,quantity) values($1,$2,'Duplicate SKU','SH-01',1)`, [OWNER, BRANCH]),
+  /duplicate key/i, 'a supplied SKU is still unique per branch');
+ok('blank SKUs no longer collide while duplicate supplied SKUs are still rejected');
+
+// --- 12. production canonical staff-membership policy path ------------------
+// The offline catalog replays the legacy branch-staff inventory policy but not
+// 20261122052400, which adds the canonical staff-membership policy production
+// runs. Apply it here and prove the invoker-security CAS RPC also works for a
+// Manager who is NOT in studioflow_branch_staff_members.
+const MEMB_OWNER = '13000000-0000-4000-8000-000000000006';
+const MEMB_STAFF = '13000000-0000-4000-8000-000000000007';
+const MEMB_BRANCH = '13000000-0000-4000-8000-000000000103';
+const MEMB_ITEM = '13000000-0000-4000-8000-000000000203';
+// Seed as the superuser with NO acting user: `reset role` alone leaves the JWT
+// claim set, and the starter-package trigger rejects another user's workspace.
+await db.exec('reset role');
+await db.query("select set_config('request.jwt.claim.sub','',false)");
+for (const [id, email] of [[MEMB_OWNER, 'memb-owner@inv.test'], [MEMB_STAFF, 'memb-staff@inv.test']]) {
+  await db.query(`insert into auth.users(id,email,raw_user_meta_data,raw_app_meta_data,is_anonymous) values($1,$2,'{}'::jsonb,'{}'::jsonb,false)`, [id, email]);
+}
+await db.query(`insert into public.studioflow_accounts(user_id,template_id,draft,revision) values($1,'beauty_parlour',$2,1)`,
+  [MEMB_OWNER, JSON.stringify({ profile: { branches: [{ id: MEMB_BRANCH, name: 'Membership', isActive: true }] } })]);
+// The owner-draft sync trigger may already project this branch.
+await db.query(`insert into public.branches(id,site_id,name,is_active) values($1,$2,'Membership',true) on conflict (id) do update set is_active=true`, [MEMB_BRANCH, MEMB_OWNER]);
+await db.query(`insert into public.studioflow_branch_inventory(id,site_id,branch_id,name,sku,quantity) values($1,$2,$3,'Membership Stock','MB-01',10)`, [MEMB_ITEM, MEMB_OWNER, MEMB_BRANCH]);
+await db.exec(readFileSync('supabase/migrations/20261122052400_staff_inventory_membership_access.sql', 'utf8'));
+await db.query(`insert into public.studioflow_staff_members(owner_id,user_id,staff_id,role,branch_ids,all_branches,is_active)
+  values($1,$2,'staff-m','Manager (Full Access)','{}',true,true)`, [MEMB_OWNER, MEMB_STAFF]);
+await asUser(MEMB_STAFF);
+const helpers = (await q(`select public.studioflow_current_staff_can($1,'manage_inventory') can,
+  public.studioflow_is_assigned_branch($1,$2) assigned`, [MEMB_OWNER, MEMB_BRANCH]))[0];
+assert.equal(helpers.can, true, 'canonical manager holds manage_inventory');
+assert.equal(helpers.assigned, true, 'canonical manager is scoped to the branch');
+assert.equal(await casQty(MEMB_ITEM, 10, 7), 7, 'canonical manager adjusts stock through the membership policy');
+await assert.rejects(cas(MEMB_ITEM, 10, 6), /Stock changed on another device/i, 'the CAS guard also protects the membership path');
+ok('canonical staff-membership policy works through the CAS RPC and keeps its guard');
+
+console.log(`PASS: ${checks} branch inventory concurrency checks (compare-and-swap stock guard, RLS, validation, idempotence, optional-SKU uniqueness, membership policy).`);

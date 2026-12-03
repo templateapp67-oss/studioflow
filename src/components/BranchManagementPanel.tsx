@@ -40,7 +40,10 @@ export const BranchManagementPanel: React.FC<Props> = ({ profile, setProfile }) 
     const qty = Number(quantity); const threshold = Number(reorder);
     if (!ownerId || !branchId || !name.trim() || !Number.isFinite(qty) || qty < 0 || !Number.isFinite(threshold) || threshold < 0) { setError('Enter a product name and valid non-negative stock amounts.'); return; }
     const result = await supabase.from('studioflow_branch_inventory').insert({ site_id: ownerId, branch_id: branchId, name: name.trim(), sku: sku.trim(), quantity: qty, unit: unit.trim() || 'unit', reorder_level: threshold });
-    if (result.error) { setError(result.error.message); return; }
+    // A supplied SKU stays unique per branch; surface the concurrent/duplicate
+    // insert as an actionable message instead of a raw database error. Blank
+    // SKUs no longer collide (20261203160000).
+    if (result.error) { setError(result.error.code === '23505' ? 'A product with this SKU already exists in this branch. Use a different SKU, or leave it blank.' : result.error.message); return; }
     setName(''); setSku(''); setQuantity('0'); setReorder('0'); setNotice('Inventory item added.'); await reload();
   };
   const updateQuantity = async (item: InventoryItem, next: string) => {

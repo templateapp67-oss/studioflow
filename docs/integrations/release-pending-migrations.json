@@ -33,6 +33,14 @@
       "purpose": "Stock / slot mismatch audit (Category 3): branch inventory stock edits were absolute last-write-wins UPDATEs from a stale browser read, so concurrent owner/staff editors silently lost each other's decrements. Adds studioflow_set_branch_inventory_quantity, an invoker-security compare-and-swap RPC that locks the row FOR UPDATE and only applies the new quantity while it still matches the caller's expected baseline, raising a retryable 40001 conflict otherwise. Existing owner / inventory-capable-staff RLS remains the only permission surface.",
       "sha256": "0bc84e14fe31098eee3c1ce1635056a2f2f20808a987d35e613c11deaf6cbbf7",
       "added_at": "2026-12-03"
+    },
+    {
+      "version": "20261203160000",
+      "file": "20261203160000_studioflow_inventory_optional_sku_uniqueness.sql",
+      "name": "studioflow_inventory_optional_sku_uniqueness",
+      "purpose": "Stock / slot mismatch audit (Category 3 follow-up): the inventory editor treats SKU as optional and inserts sku:'', but the table-level UNIQUE(site_id,branch_id,sku) counted that empty default as a value, so a branch could hold only one SKU-less product and a second distinct SKU-less product (including two staff adding different products concurrently) failed with a raw 23505 duplicate-key error. Replaces the total constraint with a partial unique index covering only supplied SKUs, so real SKUs keep their anti-duplicate guarantee under concurrent inserts while blank SKUs no longer collide.",
+      "sha256": "b65dc2332a751b6ff9aa103c4ec60ddd66f10306872c74ad340c6ca3780e57cc",
+      "added_at": "2026-12-03"
     }
   ]
 }

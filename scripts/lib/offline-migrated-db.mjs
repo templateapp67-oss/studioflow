@@ -773,6 +773,10 @@ export async function createOfflineMigratedDb({extraExtensions = {}} = {}) {
     // this invoker-security RPC replays against the real table and is exercised
     // by verify-inventory-concurrency.mjs.
     'supabase/migrations/20261203150000_studioflow_inventory_quantity_cas.sql',
+    // Category 3 follow-up: SKU is optional in the editor, so uniqueness must
+    // only cover supplied SKUs. Replays after the multibranch schema created the
+    // original table-level UNIQUE(site_id,branch_id,sku).
+    'supabase/migrations/20261203160000_studioflow_inventory_optional_sku_uniqueness.sql',
   ];
   for (const file of paymentCaptureRecoveryFiles) {
     const sql=readFileSync(file,'utf8');
