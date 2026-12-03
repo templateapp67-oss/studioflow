@@ -87,6 +87,7 @@ This snapshot is evidence for Phase 03 only. It does not approve Phase 04 implem
 - Baseline CI on the original documentation commit: [CI run 957](https://github.com/templateapp67-oss/studioflow/actions/runs/47153710559) — Lint/typecheck/test/build, PostgreSQL booking concurrency, Windows release-mode contract and offline Supabase migration validation succeeded. This run predates the Phase 03 follow-up commits; rerun status on the updated head is the acceptance record for these changes.
 - Preview audit: [Vercel Preview run 1143](https://github.com/templateapp67-oss/studioflow/actions/runs/47153710425) — preview deployment and read-only browser/SEO/responsive audits succeeded. This is a preview, not a production checkout or payment test.
 - Production Supabase project health: zilwgiuiygqqardzutxi returned ACTIVE_HEALTHY; no transaction rows above were present at the read-only snapshot.
+- Deployed production Edge Function: studioflow-subscriptions version 13 (bundle SHA-256 1ca71718d187b499366c20d846917f8c5b6a8843ddc6c97b48b97018ad205c4a). All six deployed bundle files exactly match the six corresponding sources on this PR branch. This is deployment/source parity evidence only; it is not evidence of a Live Mode capture or invoice.
 - No Live Mode payment, webhook replay, production invoice, owner authenticated acceptance session or supplier/CA approval artifact was available in this verification.
 
 ### Exact blockers to close Phase 03
