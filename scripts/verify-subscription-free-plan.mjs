@@ -25,6 +25,10 @@ const coreFeatures = [
 
 const { db } = await createOfflineMigratedDb({ includeSubscriptions: true });
 try {
+  // Replay the reviewed Free Forever migration on the subscription baseline.
+  // Reapply it to verify idempotency and preserve the paid/trial versions.
+  await db.exec(migration);
+  await db.exec(migration);
   const { rows: [free] } = await db.query(`
     select plan_key, version, billing_period, price_paise, currency, entitlements
     from studioflow_commercial.plan_versions
