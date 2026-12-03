@@ -4,7 +4,7 @@ import { safeLogger } from "../_shared/safeLogger.ts";
 import { findOrderByReceipt } from "../_shared/razorpayOrderRecovery.ts";
 import { buildSubscriptionPdf } from "../_shared/subscriptionPdf.ts";
 import { calculateSubscriptionGst, formatPaise } from "../_shared/subscriptionTax.ts";
-import { resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from "../_shared/subscriptionEnvironment.mjs";
+import { isAllowedSubscriptionOrigin, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from "../_shared/subscriptionEnvironment.mjs";
 
 const PLANS = [
   "lite",
@@ -102,14 +102,9 @@ Deno.serve(async (request: Request) => {
   const origin =
     request.headers.get("origin");
 
-  const allowedOrigins = [
-    "https://nexorasalon.online",
-    "https://www.nexorasalon.online",
-  ];
-
   if (
     origin &&
-    !allowedOrigins.includes(origin)
+    !isAllowedSubscriptionOrigin(origin)
   ) {
     return new Response(
       JSON.stringify({
