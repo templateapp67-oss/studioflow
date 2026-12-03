@@ -61,7 +61,16 @@ Deno.serve(async(req:Request)=>{
   const payments=await provider(`payments/qr_codes/${encodeURIComponent(order.order_id)}/payments?count=100`);
   const paid=payments.items?.find((p:{status:string;currency:string;amount:number})=>p.status==='captured'&&p.currency==='INR'&&p.amount===order.amount_paise);
   if(!paid)return json({error:'No captured payment yet. Check your UPI app and retry shortly.'},409,origin);
-  const settled=await service.rpc('studioflow_settle_payment',{p_order:order.order_id,p_payment:paid.id,p_amount:paid.amount});
+  // The capture may have completed inside the 15-minute hold even when the
+  // customer rechecks after it expired; pass only the provider capture time so
+  // an on-time UPI payment is not converted into a refund by discovery delay.
+  // Do not substitute created_at: it can predate capture. If Razorpay did not
+  // supply captured_at, the RPC retains the legacy hold-expiry decision.
+  const capturedAt=Number(paid.captured_at);
+  const settled=await service.rpc('studioflow_settle_payment_capture',{
+    p_order:order.order_id,p_payment:paid.id,p_amount:paid.amount,
+    p_captured_at:Number.isSafeInteger(capturedAt)&&capturedAt>0?new Date(capturedAt*1000).toISOString():null
+  });
   if(settled.error)throw new Error('Could not verify payment. Retry verification before paying again.');
   return json(settled.data,200,origin);
  }catch(_error){return json({error:_error instanceof Error?_error.message:'Payment could not be verified'},400,origin);}

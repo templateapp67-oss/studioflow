@@ -138,7 +138,8 @@ from net._http_response order by created desc limit 5;
 ```
 
 Watch the Edge log for `studioflow-payments` while the tick runs: expect
-`workerTick` claim → expire holds → process refunds → `reconcileStaleOrders` →
+`workerTick` claim → `reconcileStaleOrders` (web/UPI-QR + WhatsApp Payment
+Links, before hold expiry) → expire holds → process refunds →
 `payment_health`, and no `unauthorized` line. A `401` here means the token in
 `studioflow_private.payment_worker` does not match `x-worker-token`
 verification — re-read the Vault secret and compare its SHA-256.
@@ -209,16 +210,17 @@ For each scenario record: order status, `studioflow_payment_attempts` rows,
 select order_id, booking_id, status, amount_paise, refunded_amount_paise,
        refund_attempts, created_at, verified_at
 from public.studioflow_payment_orders order by created_at desc limit 10;
-select order_id, payment_id, status, failure_code, created_at
-from public.studioflow_payment_attempts order by created_at desc limit 10;
+select order_id, payment_id, status, error_code, recorded_at
+from public.studioflow_payment_attempts order by recorded_at desc limit 10;
 ```
 
 | # | Scenario | What must happen |
 | - | -------- | ---------------- |
 | 1 | Failed payment, then retry → captured | first attempt records `failed` and the order stays unpaid; retry creates a **new** attempt (no duplicate order), capture settles once |
 | 2 | Browser closed mid-payment, webhook delivered | `payment.captured` settles the order and the booking becomes confirmed without any client callback |
-| 3 | Browser closed, **webhook lost** | `reconcileStaleOrders` finds the aged `created` order on a worker tick, queries Razorpay, settles within ~16 min; `agedCreatedOrders` drops |
-| 4 | Cancel a captured booking → partial refund → full refund | ledger accumulates refunded paise, never exceeding the captured amount; order ends `refunded`, `refunding`/`refund_required` clear |
+| 3 | Browser closed, **webhook lost** | `reconcileStaleOrders` finds the aged `created` order on a worker tick before hold expiry, queries Razorpay, settles within ~16 min; `agedCreatedOrders` drops |
+| 3b | WhatsApp Payment Link paid, **`payment_link.paid` webhook lost** | link reconciliation fetches the paid link (aged scan plus the pending-hold scan for holds expiring within five minutes), settles via `studioflow_settle_payment_link_capture`, marks `payment_link_status='paid'`, sends the WhatsApp receipt; no generic `studioflow_settle_payment` call |
+| 4 | Cancel a captured booking → partial refund → full refund | customer or owner/POS cancellation queues `refund_required` exactly once; ledger accumulates refunded paise, never exceeding the captured amount; order ends `refunded`, `refunding`/`refund_required` clear |
 | 5 | Duplicate webhook delivery (replay same event id) | `processed_webhook_events` dedupes; no second settle/refund; `claimed=false` in the log |
 | 6 | Kill the worker mid-refund, then let it run again | the stale claim is reclaimed after the lease window and the refund completes exactly once |
 
