@@ -551,9 +551,21 @@ export function OwnerPlanBilling({ planId, interval, onBack }: {
         {gateway.checked && (
           <div className="mt-4 rounded-xl border p-4">
             <h3>Payment checkout availability</h3>
-            <p>{gateway.configured ? `Razorpay ${gateway.mode === 'live' ? 'Live' : 'Test'} Mode gateway is configured.` : 'Razorpay gateway is not yet configured.'}</p>
-            <p>{gateway.databaseSafe ? 'The payment database matches the authenticated environment.' : 'Payment database configuration is unavailable.'}</p>
-            <p>{gateway.checkoutEnabled ? 'Subscription checkout is enabled.' : 'No subscription payment can be started from this environment.'}</p>
+            <p>{!gateway.databaseSafe
+              ? 'Razorpay readiness is blocked because the gateway mode/key does not match an approved database environment.'
+              : gateway.configured
+                ? `Razorpay ${gateway.mode === 'live' ? 'Live' : 'Test'} Mode gateway is configured.`
+                : 'Subscription Razorpay key, API secret or webhook secret is incomplete.'}</p>
+            <p>{gateway.databaseSafe
+              ? 'The subscription payment database target matches its approved project and gateway mode.'
+              : 'The Supabase project and Razorpay mode/key ID do not form an approved production-live or isolated-staging-test pair.'}</p>
+            <p>{gateway.checkoutEnabled
+              ? 'Subscription checkout is enabled.'
+              : !gateway.databaseSafe
+                ? 'Subscription checkout is blocked by the database and gateway-mode safety check.'
+                : !gateway.configured
+                  ? 'Subscription checkout is blocked until the Razorpay credentials are complete.'
+                  : 'Subscription checkout remains disabled until the platform enablement and required live supplier/tax approvals are complete.'}</p>
             {gateway.error && <p role="status">{gateway.error}</p>}
           </div>
         )}
