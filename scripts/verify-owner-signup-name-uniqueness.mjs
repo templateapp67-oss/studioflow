@@ -36,7 +36,7 @@ try {
   const availabilityBody = migration.slice(availabilityBodyStart + 5, availabilityBodyEnd);
   assert.match(availabilitySignature, /returns jsonb language sql stable security definer/i,
     'owner signup name availability RPC remains a stable SQL read');
-  assert.doesNotMatch(availabilityBody, /\\b(insert|update|delete|merge|call|nextval)\\b/i,
+  assert.doesNotMatch(availabilityBody, /\b(insert|update|delete|merge|call|nextval)\b/i,
     'owner signup name availability RPC must not mutate data');
   await db.exec(migration);
 
