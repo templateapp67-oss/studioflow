@@ -4,7 +4,7 @@ import { safeLogger } from "../_shared/safeLogger.ts";
 import { findOrderByReceipt } from "../_shared/razorpayOrderRecovery.ts";
 import { buildSubscriptionPdf } from "../_shared/subscriptionPdf.ts";
 import { calculateSubscriptionGst, formatPaise } from "../_shared/subscriptionTax.ts";
-import { resolveSubscriptionDatabaseTarget } from "../_shared/subscriptionEnvironment.mjs";
+import { resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from "../_shared/subscriptionEnvironment.mjs";
 
 const PLANS = [
   "lite",
@@ -190,29 +190,35 @@ Deno.serve(async (request: Request) => {
     env("SUBSCRIPTION_CHECKOUT_ENABLED")
       === "true";
 
-  // Validate owner sessions against the Supabase project that issued them.
-  // The production function must not switch Auth verification to staging.
+  // Auth and commercial operations always use the same verified project.
   const authProjectUrl = env("SUPABASE_URL");
   const authServiceKey = env("SUPABASE_SERVICE_ROLE_KEY");
-  const stagingProjectUrl = env("SUBSCRIPTION_STAGING_PROJECT_URL");
-  const stagingServiceKey = env("SUBSCRIPTION_STAGING_SERVICE_ROLE_KEY");
-
   const databaseTarget = resolveSubscriptionDatabaseTarget({
     authProjectUrl,
     authServiceKey,
-    stagingProjectUrl,
-    stagingServiceKey,
+    gatewayMode: mode,
+    gatewayKeyId: keyId,
   });
-  const stagingSafe = databaseTarget.allowed;
+  const databaseSafe = databaseTarget.allowed;
+  const supplierTaxReady =
+    env("SUBSCRIPTION_INVOICE_ISSUANCE_ENABLED") === "true" &&
+    env("SUBSCRIPTION_SUPPLIER_DETAILS_VERIFIED") === "true" &&
+    env("SUBSCRIPTION_TAX_CLASSIFICATION_VERIFIED") === "true" &&
+    validGstin(env("SUBSCRIPTION_SUPPLIER_GSTIN").toUpperCase()) &&
+    Boolean(env("SUBSCRIPTION_SUPPLIER_LEGAL_NAME")) &&
+    env("SUBSCRIPTION_SUPPLIER_ADDRESS").length >= 5 &&
+    /^\d{2}$/.test(env("SUBSCRIPTION_SUPPLIER_STATE_CODE")) &&
+    env("SUBSCRIPTION_SUPPLIER_GSTIN").slice(0, 2) === env("SUBSCRIPTION_SUPPLIER_STATE_CODE") &&
+    /^\d{6}$/.test(env("SUBSCRIPTION_SAC_CODE")) &&
+    Number.isSafeInteger(Number(env("SUBSCRIPTION_GST_RATE_BPS"))) &&
+    Number(env("SUBSCRIPTION_GST_RATE_BPS")) > 0 &&
+    Number(env("SUBSCRIPTION_GST_RATE_BPS")) <= 10000;
+  const { configured, checkoutReady } = resolveSubscriptionGatewayState({
+    databaseTarget, keySecret, webhookSecret, checkoutEnabled,
+    liveReleaseApproved: env("SUBSCRIPTION_LIVE_RELEASE_APPROVED") === "true",
+    supplierTaxReady,
+  });
 
-  const configured =
-    Boolean(keySecret && webhookSecret) &&
-    mode === "test" &&
-    keyId.startsWith("rzp_test_");
-
-  // Auth verification and rate limiting stay in the project that issued the
-  // owner session. In a staging deployment that is the isolated staging
-  // project itself; no production database is selected as a fallback.
   if (!authProjectUrl || !authServiceKey) {
     return respond({
       error: "AUTH_BACKEND_NOT_CONFIGURED",
@@ -230,23 +236,9 @@ Deno.serve(async (request: Request) => {
     },
   );
 
-  // In an isolated staging deployment, reuse its injected client. When
-  // production auth is used for an owner session, all commercial writes go to
-  // the fixed staging origin with the separately provisioned staging key.
-  const db = !databaseTarget.allowed
-    ? null
-    : databaseTarget.mode === "isolated-staging"
-    ? authDb
-    : createClient(
-        databaseTarget.databaseUrl,
-        databaseTarget.serviceRoleKey,
-        {
-          auth: {
-            persistSession: false,
-            autoRefreshToken: false,
-          },
-        },
-      );
+  // No cross-project credentials or fallback. Existing signed events remain
+  // processable when checkout is disabled; disabling new orders is not a refund kill switch.
+  const db = databaseSafe ? authDb : null;
 
   async function provider(
     path: string,
@@ -336,7 +328,7 @@ Deno.serve(async (request: Request) => {
     ) {
       return { issued: false, reason: "SUPPLIER_TAX_CONFIGURATION_UNVERIFIED" };
     }
-    if (!db) return { issued: false, reason: "STAGING_DATABASE_REQUIRED" };
+    if (!db) return { issued: false, reason: "SUBSCRIPTION_DATABASE_REQUIRED" };
 
     try {
       const supplierGstin = env("SUBSCRIPTION_SUPPLIER_GSTIN").toUpperCase();
@@ -568,7 +560,7 @@ Deno.serve(async (request: Request) => {
     paymentId: string,
     orderId: string,
   ) {
-    if (!stagingSafe || !db) throw new Error("STAGING_DATABASE_REQUIRED");
+    if (!databaseSafe || !db) throw new Error("SUBSCRIPTION_DATABASE_REQUIRED");
     if (!PAYMENT_PATTERN.test(paymentId) || !ORDER_PATTERN.test(orderId)) {
       throw new Error("INVALID_PAYMENT_REFERENCE");
     }
@@ -680,9 +672,10 @@ Deno.serve(async (request: Request) => {
       if (!validSignature) {
         return respond({ error: "INVALID_WEBHOOK_SIGNATURE" }, 401);
       }
-      if (!stagingSafe || !db) {
-        return respond({ error: "STAGING_DATABASE_REQUIRED" }, 503);
+      if (!databaseSafe || !db) {
+        return respond({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
       }
+      if (!configured) return respond({ error: "GATEWAY_NOT_CONFIGURED" }, 503);
 
       const eventId =
         request.headers.get("x-razorpay-event-id") ||
@@ -990,16 +983,16 @@ Deno.serve(async (request: Request) => {
         mode: mode || "unconfigured",
         configured,
         gateway_configured: configured,
-        staging_safe: stagingSafe,
-        checkout_enabled:
-          checkoutEnabled && stagingSafe && configured,
+        database_safe: databaseSafe,
+        staging_safe: databaseTarget.mode === "isolated-staging",
+        checkout_enabled: checkoutReady,
         auth_verified: true,
       });
     }
 
-    if (!stagingSafe || !db) {
+    if (!databaseSafe || !db) {
       return respond({
-        error: "STAGING_DATABASE_REQUIRED",
+        error: "SUBSCRIPTION_DATABASE_REQUIRED",
       }, 503);
     }
 
@@ -1032,8 +1025,8 @@ Deno.serve(async (request: Request) => {
     // ======================================
 
     if (body.action === "create_order") {
-      if (!configured) return respond({ error: "TEST_GATEWAY_NOT_CONFIGURED" }, 503);
-      if (!checkoutEnabled) return respond({ error: "CHECKOUT_DISABLED" }, 503);
+      if (!configured) return respond({ error: "GATEWAY_NOT_CONFIGURED" }, 503);
+      if (!checkoutReady) return respond({ error: "CHECKOUT_DISABLED" }, 503);
 
       if (
         !PLANS.includes(body.plan) ||
@@ -1060,7 +1053,7 @@ Deno.serve(async (request: Request) => {
       if (order.status === "pending" && order.provider_order_id) {
         return respond({
           success: true,
-          mode: "test",
+          mode,
           key_id: keyId,
           order_id: order.provider_order_id,
           amount: order.amount_paise,
@@ -1084,7 +1077,7 @@ Deno.serve(async (request: Request) => {
         if (claim?.order?.status === "pending" && claim?.order?.provider_order_id) {
           return respond({
             success: true,
-            mode: "test",
+            mode,
             key_id: keyId,
             order_id: claim.order.provider_order_id,
             amount: claim.order.amount_paise,
@@ -1155,7 +1148,7 @@ Deno.serve(async (request: Request) => {
 
       return respond({
         success: true,
-        mode: "test",
+        mode,
         key_id: keyId,
         order_id: providerOrder.id,
         amount: order.amount_paise,
@@ -1170,7 +1163,7 @@ Deno.serve(async (request: Request) => {
     if (body.action === "verify_payment") {
       if (!configured) {
         return respond({
-          error: "TEST_GATEWAY_NOT_CONFIGURED",
+          error: "GATEWAY_NOT_CONFIGURED",
         }, 503);
       }
 

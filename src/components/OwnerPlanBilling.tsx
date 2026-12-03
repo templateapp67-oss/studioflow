@@ -98,7 +98,7 @@ type OwnerBillingSnapshot = {
 type GatewayState = {
   checked: boolean;
   configured: boolean;
-  stagingSafe: boolean;
+  databaseSafe: boolean;
   checkoutEnabled: boolean;
   mode: string;
   error?: string;
@@ -203,7 +203,7 @@ export function OwnerPlanBilling() {
   const [gateway, setGateway] = useState<GatewayState>({
     checked: false,
     configured: false,
-    stagingSafe: false,
+    databaseSafe: false,
     checkoutEnabled: false,
     mode: 'unavailable',
   });
@@ -267,7 +267,7 @@ export function OwnerPlanBilling() {
       setGateway({
         checked: true,
         configured: false,
-        stagingSafe: false,
+        databaseSafe: false,
         checkoutEnabled: false,
         mode: 'unavailable',
         error: getErrorMessage(gatewayResult.error, gatewayResult.data?.error || 'Subscription checkout service is unavailable.'),
@@ -277,7 +277,7 @@ export function OwnerPlanBilling() {
       setGateway({
         checked: true,
         configured: data.gateway_configured === true || data.configured === true,
-        stagingSafe: data.staging_safe === true,
+        databaseSafe: data.database_safe === true,
         checkoutEnabled: data.checkout_enabled === true,
         mode: String(data.mode ?? 'unconfigured'),
       });
@@ -310,7 +310,7 @@ export function OwnerPlanBilling() {
   const currentTerm = snapshot?.current_term ?? null;
   const currentPlan = PRICING_PLANS.find(plan => plan.id === currentTerm?.plan_key);
   const paymentHistory = snapshot?.payments ?? [];
-  const checkoutReady = gateway.checkoutEnabled && gateway.stagingSafe && gateway.configured;
+  const checkoutReady = gateway.checkoutEnabled && gateway.databaseSafe && gateway.configured;
   const subscriptionHistory = snapshot?.history ?? [];
 
   const entitlements = useMemo(() => {
@@ -361,7 +361,7 @@ export function OwnerPlanBilling() {
 
   const startCheckout = async (plan: PricingPlanId) => {
     if (!checkoutReady) {
-      setCheckoutMessage('Checkout is disabled until isolated staging and Razorpay Test Mode are fully configured.');
+      setCheckoutMessage('Checkout is disabled until the payment service is configured and approved for this environment.');
       return;
     }
 
@@ -394,7 +394,7 @@ export function OwnerPlanBilling() {
         amount: Number(order.amount),
         currency: String(order.currency ?? 'INR'),
         name: 'NEXORA SalonOS',
-        description: `${plan.toUpperCase()} ${period === 'annual' ? 'yearly' : 'monthly'} subscription (Test Mode)`,
+        description: `${plan.toUpperCase()} ${period === 'annual' ? 'yearly' : 'monthly'} subscription${order.mode === 'test' ? ' (Test Mode)' : ''}`,
         handler: async result => {
           try {
             const { data: verified, error: verifyError } = await supabase.functions.invoke('studioflow-subscriptions', {
@@ -539,13 +539,13 @@ export function OwnerPlanBilling() {
           </>
         )}
 
-        {!gateway.checked && <p className="muted mt-3">Checking the isolated test checkout service…</p>}
+        {!gateway.checked && <p className="muted mt-3">Checking payment checkout availability…</p>}
         {gateway.checked && (
           <div className="mt-4 rounded-xl border p-4">
             <h3>Payment checkout availability</h3>
-            <p>{gateway.configured ? 'Razorpay Test Mode gateway is configured.' : 'Razorpay Test Mode gateway is not yet configured.'}</p>
-            <p>{gateway.stagingSafe ? 'A separate staging database is configured.' : 'The separate staging URL and server-only service key are not both configured.'}</p>
-            <p>{gateway.checkoutEnabled ? 'Test checkout is enabled for the isolated staging environment.' : 'No subscription payment can be started from this environment.'}</p>
+            <p>{gateway.configured ? `Razorpay ${gateway.mode === 'live' ? 'Live' : 'Test'} Mode gateway is configured.` : 'Razorpay gateway is not yet configured.'}</p>
+            <p>{gateway.databaseSafe ? 'The payment database matches the authenticated environment.' : 'Payment database configuration is unavailable.'}</p>
+            <p>{gateway.checkoutEnabled ? 'Subscription checkout is enabled.' : 'No subscription payment can be started from this environment.'}</p>
             {gateway.error && <p role="status">{gateway.error}</p>}
           </div>
         )}

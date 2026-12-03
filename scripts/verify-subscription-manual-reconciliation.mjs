@@ -1,62 +1,48 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolveSubscriptionDatabaseTarget } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
+import { resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
 
-const isolatedStage = resolveSubscriptionDatabaseTarget({
-  authProjectUrl: 'https://nuwhwhlbhirzcrwzquzg.supabase.co',
-  authServiceKey: 'staging-test-service-role-key',
+const prod = 'https://zilwgiuiygqqardzutxi.supabase.co';
+const stage = 'https://nuwhwhlbhirzcrwzquzg.supabase.co';
+const target = (url, mode, id, extra = {}) => resolveSubscriptionDatabaseTarget({
+  authProjectUrl: url, authServiceKey: 'fixture-service-key',
+  gatewayMode: mode, gatewayKeyId: id, ...extra
 });
-assert.equal(isolatedStage.allowed, true, 'function deployed inside the isolated staging project must be permitted');
-assert.equal(isolatedStage.mode, 'isolated-staging');
-assert.equal(isolatedStage.databaseUrl, 'https://nuwhwhlbhirzcrwzquzg.supabase.co');
-assert.equal(isolatedStage.serviceRoleKey, 'staging-test-service-role-key');
-
-const productionAuthToStage = resolveSubscriptionDatabaseTarget({
-  authProjectUrl: 'https://zilwgiuiygqqardzutxi.supabase.co',
-  authServiceKey: 'production-auth-service-key',
-  stagingProjectUrl: 'https://nuwhwhlbhirzcrwzquzg.supabase.co/',
-  stagingServiceKey: 'separate-staging-service-key',
-});
-assert.equal(productionAuthToStage.allowed, true);
-assert.equal(productionAuthToStage.mode, 'production-auth-isolated-staging-db');
-assert.equal(productionAuthToStage.databaseUrl, 'https://nuwhwhlbhirzcrwzquzg.supabase.co');
-assert.equal(productionAuthToStage.serviceRoleKey, 'separate-staging-service-key');
-
-for (const blockedTarget of [
-  resolveSubscriptionDatabaseTarget({
-    authProjectUrl: 'https://zilwgiuiygqqardzutxi.supabase.co',
-    authServiceKey: 'production-auth-service-key',
-  }),
-  resolveSubscriptionDatabaseTarget({
-    authProjectUrl: 'https://zilwgiuiygqqardzutxi.supabase.co',
-    authServiceKey: 'production-auth-service-key',
-    stagingProjectUrl: 'https://zilwgiuiygqqardzutxi.supabase.co',
-    stagingServiceKey: 'production-service-key',
-  }),
-  resolveSubscriptionDatabaseTarget({
-    authProjectUrl: 'https://untrusted-project.supabase.co',
-    authServiceKey: 'untrusted-service-key',
-    stagingProjectUrl: 'https://nuwhwhlbhirzcrwzquzg.supabase.co',
-    stagingServiceKey: 'separate-staging-service-key',
-  }),
-  resolveSubscriptionDatabaseTarget({
-    authProjectUrl: 'https://nuwhwhlbhirzcrwzquzg.supabase.co',
-  }),
+const live = target(prod, 'live', 'rzp_live_fixture');
+assert.equal(live.allowed, true);
+assert.equal(live.mode, 'production-live');
+assert.equal(live.databaseUrl, prod);
+assert.equal(live.serviceRoleKey, 'fixture-service-key');
+const isolated = target(stage, 'test', 'rzp_test_fixture');
+assert.equal(isolated.allowed, true);
+assert.equal(isolated.databaseUrl, stage);
+assert.equal(isolated.mode, 'isolated-staging');
+for (const invalid of [
+  target(prod, 'test', 'rzp_test_fixture'),
+  target(prod, 'live', 'rzp_test_fixture'),
+  target(prod, 'test', 'rzp_live_fixture'),
+  target(prod, '', 'rzp_live_fixture'),
+  target(stage, 'live', 'rzp_live_fixture'),
+  target(stage, 'test', 'rzp_live_fixture'),
+  target('https://unknown.supabase.co', 'live', 'rzp_live_fixture'),
+  target(prod + '/wrong', 'live', 'rzp_live_fixture'),
+  target(prod, 'live', 'rzp_live_fixture', {authServiceKey: ''}),
+  target(prod, 'test', 'rzp_test_fixture', {stagingProjectUrl:stage,stagingServiceKey:'stage-key'}),
 ]) {
-  assert.equal(blockedTarget.allowed, false, 'non-isolated or incomplete targets must fail closed');
-  assert.equal(blockedTarget.databaseUrl, '');
-  assert.equal(blockedTarget.serviceRoleKey, '');
+  assert.equal(invalid.allowed, false, 'mismatched or unknown targets must fail closed');
+  assert.equal(invalid.databaseUrl, '');
+  assert.equal(invalid.serviceRoleKey, '');
 }
-
-const stagingIgnoresExternalTargetOverrides = resolveSubscriptionDatabaseTarget({
-  authProjectUrl: 'https://nuwhwhlbhirzcrwzquzg.supabase.co',
-  authServiceKey: 'staging-test-service-role-key',
-  stagingProjectUrl: 'https://zilwgiuiygqqardzutxi.supabase.co',
-  stagingServiceKey: 'production-service-key',
-});
-assert.equal(stagingIgnoresExternalTargetOverrides.allowed, true);
-assert.equal(stagingIgnoresExternalTargetOverrides.databaseUrl, 'https://nuwhwhlbhirzcrwzquzg.supabase.co');
-
+const ignored = target(prod,'live','rzp_live_fixture',{stagingProjectUrl:stage,stagingServiceKey:'stage-key'});
+assert.equal(ignored.databaseUrl,prod);
+assert.equal(ignored.serviceRoleKey,'fixture-service-key');
+const settings = { databaseTarget:live,keySecret:'fixture-secret',webhookSecret:'fixture-webhook',checkoutEnabled:true,liveReleaseApproved:true,supplierTaxReady:true };
+assert.deepEqual(resolveSubscriptionGatewayState(settings), {configured:true,checkoutReady:true});
+for (const override of [{checkoutEnabled:false},{liveReleaseApproved:false},{supplierTaxReady:false},{webhookSecret:''},{keySecret:''},{databaseTarget:target(prod,'test','rzp_test_fixture')}]) {
+  assert.equal(resolveSubscriptionGatewayState({...settings,...override}).checkoutReady,false);
+}
+assert.equal(resolveSubscriptionGatewayState({...settings,checkoutEnabled:false}).configured,true,'existing signed payment/refund events must remain processable with new checkout disabled');
+assert.equal(resolveSubscriptionGatewayState({...settings,databaseTarget:isolated,liveReleaseApproved:false,supplierTaxReady:false}).checkoutReady,true);
 
 const reconciliation = readFileSync('supabase/migrations/20261203093200_shared_schema_manual_reconciliation.sql', 'utf8');
 const manualSubscription = readFileSync('supabase/migrations/20261203093000_studioflow_subscription_manual_backfill.sql', 'utf8');
