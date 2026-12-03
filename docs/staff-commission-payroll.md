@@ -27,11 +27,12 @@ It reuses the existing `staff`, `staff_payroll_records`, `staff_payroll_commissi
 6. Review per-sale commission lines, adjust other deductions / advance recovery through the owner-checked adjustment RPC, and export payslips.
 7. Approve the draft. After making transfers outside NEXORA, record the bank/UPI batch reference to mark it paid.
 
-The module records payment status and references; it does not initiate bank or UPI transfers. Payroll records are only directly readable to authenticated users; updates to deductions are exposed through the owner-checked adjustment function rather than broad table UPDATE grants.
+The module records payment status and references; it does not initiate bank or UPI transfers. Salary settings and payroll deductions use explicit owner-checked RPCs; payroll records are only directly readable to authenticated users and are not browser-updatable.
 
 ## Important boundaries
 
-- The product register is a separate commission ledger. It does **not** deduct stock from `studioflow_branch_inventory`. Inventory-aware POS / stock reconciliation requires a separate integration.
+- The product register is a separate commission ledger. It does **not** deduct stock from `studioflow_branch_inventory`, and sales are entered in this module rather than imported from an inventory/POS checkout. Inventory-aware POS / stock reconciliation requires a separate integration.
+- Existing staff attendance and leave records are not automatically converted into salary proration or deductions. Apply the salon's approved attendance/leave policy through draft payroll adjustments; no attendance penalty is inferred by the system.
 - This feature calculates salon salary, commission and incentives. It does not file statutory payroll returns or calculate PF, ESI, TDS or gratuity.
 - Branch-level commission overrides and payment-provider disbursements are not included.
 - Salon-level row-level security and explicit owner checks protect rules, mappings, products, sales and payroll operations.

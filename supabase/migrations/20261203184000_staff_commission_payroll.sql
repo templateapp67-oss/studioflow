@@ -508,6 +508,61 @@ $function$;
 revoke all on function public.staff_payroll_available_stylists(uuid) from public, anon;
 grant execute on function public.staff_payroll_available_stylists(uuid) to authenticated;
 
+create or replace function public.staff_payroll_update_salary(
+  p_staff_id uuid,
+  p_base_salary numeric,
+  p_monthly_allowance numeric,
+  p_commission_percent numeric
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  actor uuid := (select auth.uid());
+  selected_salon_id uuid;
+begin
+  if actor is null then
+    raise exception 'Sign in required' using errcode = '42501';
+  end if;
+  if p_base_salary is null or p_monthly_allowance is null or p_commission_percent is null
+     or p_base_salary < 0 or p_monthly_allowance < 0
+     or p_commission_percent < 0 or p_commission_percent > 100 then
+    raise exception 'Salary and allowance must be non-negative and commission must be between 0 and 100 percent' using errcode = '22023';
+  end if;
+
+  select s.salon_id into selected_salon_id
+  from public.staff s
+  where s.id = p_staff_id
+    and public.staff_payroll_is_owner_salon(s.salon_id)
+    and s.is_active is true
+    and s.deleted_at is null
+    and s.employment_status = 'active'
+  for update;
+
+  if not found then
+    raise exception 'Active staff member not available in your salon' using errcode = '42501';
+  end if;
+
+  update public.staff
+  set base_salary = round(p_base_salary, 2),
+      monthly_allowance = round(p_monthly_allowance, 2),
+      commission_percent = round(p_commission_percent, 2)
+  where id = p_staff_id and salon_id = selected_salon_id;
+
+  return jsonb_build_object(
+    'staffId', p_staff_id,
+    'baseSalary', round(p_base_salary, 2),
+    'monthlyAllowance', round(p_monthly_allowance, 2),
+    'commissionPercent', round(p_commission_percent, 2)
+  );
+end;
+$function$;
+
+revoke all on function public.staff_payroll_update_salary(uuid, numeric, numeric, numeric) from public, anon;
+grant execute on function public.staff_payroll_update_salary(uuid, numeric, numeric, numeric) to authenticated;
+
 create or replace function public.staff_payroll_generate(
   p_salon_id uuid,
   p_period_start date,

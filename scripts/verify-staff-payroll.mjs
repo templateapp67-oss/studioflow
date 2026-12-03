@@ -28,6 +28,7 @@ for (const table of [
   assert.match(migration, new RegExp('alter table public\\.' + table + ' enable row level security'), table + ' has RLS enabled');
 }
 assert.match(migration, /staff_payroll_owner_salons/, 'salon context is served by a tracked owner-checked RPC');
+assert.match(migration, /staff_payroll_update_salary/, 'staff salary updates use an owner-checked RPC');
 assert.match(migration, /staff_payroll_generate/, 'monthly payroll generator exists');
 assert.match(migration, /staff_payroll_available_stylists/, 'booking stylist mapping RPC exists');
 assert.match(migration, /staff_payroll_adjustments/, 'draft payroll adjustments have a separate owner-checked RPC');
@@ -50,6 +51,8 @@ assert.match(migration, /check \(reward_type <> 'percent' or reward_value <= 100
 assert.match(migration, /staff_commission_percent_range/, 'fallback commission percentage is constrained');
 
 assert.match(component, /supabase\.rpc\('staff_payroll_adjustments'/, 'UI does not update payroll records directly');
+assert.match(component, /supabase\.rpc\('staff_payroll_update_salary'/, 'UI updates salary through its owner-checked RPC');
+assert.doesNotMatch(component, /from\('staff'\)[\s\S]{0,160}\.update\(/, 'UI does not directly update staff salary fields');
 assert.doesNotMatch(component, /from\('staff_payroll_records'\)[\s\S]{0,150}\.update\(/, 'UI avoids direct payroll row updates');
 
 for (const token of [
@@ -62,6 +65,7 @@ for (const token of [
   'staff_product_sales',
   'staff_booking_stylist_mappings',
   'staff_payroll_owner_salons',
+  'staff_payroll_update_salary',
   'staff_payroll_generate',
   'staff_payroll_set_status',
   'Commission calculation ledger',

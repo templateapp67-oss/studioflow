@@ -346,11 +346,12 @@ export const StaffPayroll: React.FC = () => {
     if (base < 0 || allowance < 0 || commission < 0 || commission > 100) {
       throw new Error('Salary and allowance cannot be negative; default commission must be between 0% and 100%.');
     }
-    const { error: updateError } = await supabase.from('staff').update({
-      base_salary: base,
-      monthly_allowance: allowance,
-      commission_percent: commission,
-    }).eq('id', member.id).eq('salon_id', salonId);
+    const { error: updateError } = await supabase.rpc('staff_payroll_update_salary', {
+      p_staff_id: member.id,
+      p_base_salary: base,
+      p_monthly_allowance: allowance,
+      p_commission_percent: commission,
+    });
     if (updateError) throw updateError;
   }, `Salary settings saved for ${member.name}.`);
 
