@@ -2845,6 +2845,15 @@
       "purpose": "Adds the versioned Free Forever (INR 0) baseline with core storefront/online-booking entitlements and zero additional staff seats, and makes effective_entitlements() return Free when no paid/trial term is active. This migration is already applied to isolated staging under the exact timestamp 20261203111354; production remains pending protected release approval.",
       "git_blob_sha": "b0367195953b3db072a5ab14c49b4835d80e510d",
       "normalized_git_blob_sha": "b0367195953b3db072a5ab14c49b4835d80e510d"
+    },
+    {
+      "file": "20261203120000_phase03_standard_only_trial.sql",
+      "version": "20261203120000",
+      "name": "phase03_standard_only_trial",
+      "git_blob_sha": "cd06db5feb8f43a7d52024799df4f295540bc97c",
+      "observed_at": "2026-12-03",
+      "evidence": "Production #193, https://github.com/templateapp67-oss/studioflow/actions/runs/47167851042/job/144475642574, reports this version in both Local and Remote for the reviewed production target. This records ledger presence; authenticated trial behavior requires separate verification.",
+      "purpose": "Restricts new trial activation to Standard for 14 days while preserving the historical Grow trial plan row."
     }
   ],
   "retimestamped_applied_migrations": [
