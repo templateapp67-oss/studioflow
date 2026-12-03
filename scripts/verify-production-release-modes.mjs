@@ -665,7 +665,7 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
       'resend-webhook','studioflow-auth-email-hook','studioflow-email-retry',
       'nexora-mobile-qr','studioflow-service-ai-images','studioflow-campaign-whatsapp','studioflow-customer-retention',
       'studioflow-welcome-whatsapp','studioflow-tawk-connect',
-      'studioflow-map-locations','iron-ink-public','snapshot-accounts','studioflow-subscriptions',
+      'studioflow-map-locations','iron-ink-public','snapshot-accounts',
       `--remote=${EXPECTED_REF}`,'--use-api','--yes',
     ]);
   } finally {
@@ -754,6 +754,103 @@ assert.notEqual(duplicateRemoteResult.status,0,'duplicate remote migration histo
 const duplicateRemoteOutput=`${duplicateRemoteResult.stdout||''}\n${duplicateRemoteResult.stderr||''}`;
 assert(duplicateRemoteOutput.includes('duplicate remote migration history rows'),
   'duplicate remote failure must explain the duplicate history row: '+duplicateRemoteOutput);
+
+// Regression: PR #238 left three payment-recovery migrations in the pending
+// ledger after Supabase had already applied them. Phase 02 separately carries
+// eight legitimate subscription migrations that must remain pending until
+// explicitly approved. Reproduce the stale payment ledger without dropping
+// those eight legitimate pending entries, and verify reconciliation preserves
+// their pending count instead of falsely reporting a zero-pending release.
+const paymentRecoveryVersions=['20261203090000','20261203091000','20261203092000'];
+const historyFixtureDirectory=mkdtempSync(join(tmpdir(),'studioflow-payment-history-'));
+try{
+  mkdirSync(join(historyFixtureDirectory,'scripts'),{recursive:true});
+  mkdirSync(join(historyFixtureDirectory,'docs','integrations'),{recursive:true});
+  mkdirSync(join(historyFixtureDirectory,'supabase','migrations'),{recursive:true});
+  writeFileSync(
+    join(historyFixtureDirectory,'scripts','verify-supabase-migration-history.mjs'),
+    readFileSync('scripts/verify-supabase-migration-history.mjs','utf8'),
+  );
+  for(const name of readdirSync('supabase/migrations')){
+    if(/^\d{14}_.+\.sql$/.test(name)){
+      writeFileSync(join(historyFixtureDirectory,'supabase','migrations',name),'');
+    }
+  }
+  const liveHistory=JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json','utf8'));
+  const paymentRecords=paymentRecoveryVersions.map(version=>{
+    const record=liveHistory.post_export_applied_versions.find(entry=>entry.version===version);
+    assert(record,'payment recovery migration must be recorded as applied: '+version);
+    return record;
+  });
+  const staleHistory={
+    ...liveHistory,
+    post_export_applied_versions:liveHistory.post_export_applied_versions
+      .filter(record=>!paymentRecoveryVersions.includes(record.version)),
+  };
+  const stalePending={
+    ...supplementalPending,
+    migrations:[
+      ...(supplementalPending.migrations||[]),
+      ...paymentRecords.map(record=>({
+        version:record.version,
+        file:record.file,
+        name:record.name,
+        sha256:record.sha256||'',
+        purpose:record.purpose,
+      })),
+    ],
+  };
+  writeFileSync(
+    join(historyFixtureDirectory,'docs','integrations','restored-supabase-history.json'),
+    JSON.stringify(staleHistory),
+  );
+  writeFileSync(
+    join(historyFixtureDirectory,'docs','integrations','release-pending-migrations.json'),
+    JSON.stringify(stalePending),
+  );
+  const staleResult=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
+    cwd:historyFixtureDirectory,
+    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList}),
+    encoding:'utf8',
+    windowsHide:true,
+  });
+  assert.notEqual(staleResult.status,0,
+    'a release that lists remotely-applied migrations as pending must fail closed');
+  const staleOutput=`${staleResult.stdout||''}\n${staleResult.stderr||''}`;
+  const legitimatePendingVersions=(supplementalPending.migrations||[])
+    .map(record=>record.file.split('_',1)[0]).sort();
+  assert(staleOutput.includes('Local-only (pending) versions: '+legitimatePendingVersions.join(', ')),
+    'the failure must preserve the legitimate Phase 02 pending set while identifying stale payment entries: '+staleOutput);
+  for(const version of paymentRecoveryVersions){
+    assert(staleOutput.includes(version),
+      'the failure must name the stale pending payment migration '+version+': '+staleOutput);
+  }
+  // The PR #239 reconciliation: record the verified live payment versions as
+  // applied again while retaining the eight unrelated Phase 02 pending entries.
+  writeFileSync(
+    join(historyFixtureDirectory,'docs','integrations','restored-supabase-history.json'),
+    JSON.stringify(liveHistory),
+  );
+  writeFileSync(
+    join(historyFixtureDirectory,'docs','integrations','release-pending-migrations.json'),
+    JSON.stringify(supplementalPending),
+  );
+  const reconciledResult=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
+    cwd:historyFixtureDirectory,
+    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList,GITHUB_OUTPUT:join(historyFixtureDirectory,'output')}),
+    encoding:'utf8',
+    windowsHide:true,
+  });
+  assert.equal(reconciledResult.status,0,
+    'recording verified remote history must restore the release gate: '+(reconciledResult.stderr||''));
+  assert.equal(
+    readFileSync(join(historyFixtureDirectory,'output'),'utf8'),
+    'pending_migrations='+((supplementalPending.migrations||[]).length)+'\n',
+    'reconciliation must remove stale payment entries but preserve legitimate Phase 02 pending migrations',
+  );
+} finally {
+  rmSync(historyFixtureDirectory,{recursive:true,force:true});
+}
 
 console.log('PASS: only apply_and_deploy can apply migrations or deploy functions; both deploy_only and automatic website releases require a successful read-only migration check with zero reviewed pending migrations.');
 
