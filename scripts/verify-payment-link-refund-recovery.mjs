@@ -267,7 +267,10 @@ await db.close();
 // Edge worker VM harness for discovery ordering + refund job isolation.
 // ---------------------------------------------------------------------------
 function loadPaymentsHandler(options = {}) {
+  // Keep provider timestamps stable across asynchronous fetch and assertion.
+  const providerNowSeconds = Math.floor(Date.now() / 1000);
   const state = {
+    providerNowSeconds,
     rpc: [], fetch: [], updates: [],
     staleOrders: options.staleOrders || [],
     staleLinks: options.staleLinks || [],
@@ -367,15 +370,15 @@ function loadPaymentsHandler(options = {}) {
         return Response.json({
           id: 'plink_lost', status: 'paid', currency: 'INR', amount: 2500,
           amount_paid: 2500, notes: { studioflow_booking: 'booking-a' },
-          paid_at: state.staleLinks[0]?.paid_at ?? (Math.floor(Date.now() / 1000) - 120),
+          paid_at: state.staleLinks[0]?.paid_at ?? (providerNowSeconds - 120),
           payments: [{ payment_id: 'pay_lost', status: 'captured', amount: 2500 }],
         });
       }
       if (/\/payments\/pay_lost$/.test(String(url))) {
         return Response.json({
           id: 'pay_lost', status: 'captured', currency: 'INR', amount: 2500, order_id: 'order_lost',
-          created_at: Math.floor(Date.now() / 1000) - 3600,
-          captured_at: state.staleLinks[0]?.payment_captured_at ?? (Math.floor(Date.now() / 1000) - 60),
+          created_at: providerNowSeconds - 3600,
+          captured_at: state.staleLinks[0]?.payment_captured_at ?? (providerNowSeconds - 60),
         });
       }
       if (/\/orders\/order_qr\/payments$/.test(String(url))) {
@@ -385,8 +388,8 @@ function loadPaymentsHandler(options = {}) {
         if (options.qrPayment) return Response.json({ items: [options.qrPayment] });
         return Response.json({ items: [{
           id: 'pay_qr', status: 'captured', currency: 'INR', amount: 2500,
-          captured_at: Math.floor(Date.now() / 1000) - 120,
-          created_at: Math.floor(Date.now() / 1000) - 180,
+          captured_at: providerNowSeconds - 120,
+          created_at: providerNowSeconds - 180,
         }] });
       }
       if (/\/nexora-whatsapp-webhook$/.test(String(url))) return Response.json({ sent: true });
@@ -559,19 +562,19 @@ const workerCall = (handler, body) => handler(new Request('https://test.invalid'
 // A malformed preferred timestamp must fall through to a valid captured_at;
 // valid provider capture timestamps must never come from payment created_at.
 {
-  const malformedCapturedSec = Math.floor(Date.now() / 1000) - 60;
+  const paymentCapturedAt = Math.floor(Date.now() / 1000) - 60;
   const { handler, state } = loadPaymentsHandler({
     staleLinks: [{
       order_id: 'wa_link_plink_lost', booking_id: 'booking-a', payment_link_id: 'plink_lost',
       payment_link_status: 'created', amount_paise: 2500, created_at: new Date(Date.now() - 20 * 60_000).toISOString(),
       paid_at: 'not-a-timestamp',
-      payment_captured_at: malformedCapturedSec,
+      payment_captured_at: paymentCapturedAt,
     }],
   });
   const response = await workerCall(handler, { action: 'workerTick' });
   assert.equal(response.status, 200);
   const linkSettle = state.rpc.find(([name]) => name === 'studioflow_settle_payment_link_capture');
-  assert.equal(linkSettle[1].p_captured_at, new Date(malformedCapturedSec * 1000).toISOString(),
+  assert.equal(linkSettle[1].p_captured_at, new Date(paymentCapturedAt * 1000).toISOString(),
     'malformed paid_at falls through to payment captured_at');
   console.log('PASS: malformed preferred provider timestamps fall through safely.');
 }

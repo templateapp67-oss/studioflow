@@ -25,7 +25,20 @@ try {
   `);
   await insert(ownerOne, 'Anita Shah', 'Royal Salon');
   await insert(ownerTwo, ' anita  shah ', 'ROYAL  SALON');
-  await db.exec(readFileSync('supabase/migrations/20261201120000_studioflow_owner_signup_name_uniqueness.sql', 'utf8'));
+  const migration = readFileSync('supabase/migrations/20261201120000_studioflow_owner_signup_name_uniqueness.sql', 'utf8');
+  const availabilityStart = migration.indexOf('create function public.studioflow_owner_signup_name_availability');
+  assert.notEqual(availabilityStart, -1, 'owner signup name availability RPC exists in the migration');
+  const availabilityBodyStart = migration.indexOf('as $', availabilityStart);
+  const availabilityBodyEnd = migration.indexOf('$;', availabilityBodyStart + 5);
+  assert.ok(availabilityBodyStart > availabilityStart && availabilityBodyEnd > availabilityBodyStart,
+    'owner signup name availability RPC has a bounded SQL body');
+  const availabilitySignature = migration.slice(availabilityStart, availabilityBodyStart);
+  const availabilityBody = migration.slice(availabilityBodyStart + 5, availabilityBodyEnd);
+  assert.match(availabilitySignature, /returns jsonb language sql stable security definer/i,
+    'owner signup name availability RPC remains a stable SQL read');
+  assert.doesNotMatch(availabilityBody, /\b(insert|update|delete|merge|call|nextval)\b/i,
+    'owner signup name availability RPC must not mutate data');
+  await db.exec(migration);
 
   await db.exec('set role anon');
   assert.deepEqual(await names('  ANITA  SHAH ', ' royal salon  '), { full_name_taken: true, salon_name_taken: true });

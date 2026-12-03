@@ -16,6 +16,12 @@ verify_jwt = true
 [functions.nexora-whatsapp-webhook]
 verify_jwt = false
 
+# Razorpay webhooks and authenticated owner actions share this route.
+# Webhooks have no Supabase JWT, so the handler verifies their raw-body
+# signature. Owner actions separately verify the bearer token with Auth getUser().
+[functions.studioflow-subscriptions]
+verify_jwt = false
+
 [functions.studioflow-payments]
 verify_jwt = false
 

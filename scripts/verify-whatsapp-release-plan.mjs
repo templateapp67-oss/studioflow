@@ -28,7 +28,11 @@ for(const record of postExportApplied){
   const gitBlobSha=createHash('sha1')
     .update(Buffer.concat([Buffer.from('blob '+sql.length),Buffer.from([0]),sql]))
     .digest('hex');
-  assert.equal(gitBlobSha,record.git_blob_sha,
+  // Preserve the exact Git blob identity in the ledger. For reviewed mixed-EOL
+  // sources, compare the separately recorded LF-normalized checksum, so Windows
+  // checkout conversion cannot masquerade as SQL drift.
+  if(record.normalized_git_blob_sha) assert.match(record.normalized_git_blob_sha,/^[0-9a-f]{40}$/);
+  assert.equal(gitBlobSha,record.normalized_git_blob_sha||record.git_blob_sha,
     `Post-export migration source checksum changed: ${record.file}`);
 }
 const supplementalPending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));

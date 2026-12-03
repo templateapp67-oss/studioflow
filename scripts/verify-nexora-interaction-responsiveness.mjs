@@ -176,15 +176,24 @@ function isVersionRead(request) {
 }
 // Do not tear down a document while its release-check GET is still in flight.
 // All request failures (including release checks) remain blocking assertions.
-page.on('request', request => { if (isVersionRead(request)) pendingVersionReads.add(request); });
+page.on('request', request => { if (isVersionRead(request) || (/\.supabase\.co$/i.test(new URL(request.url()).hostname) && readOnlyRequestReason(request, new URL(request.url())))) pendingVersionReads.add(request); });
 page.on('requestfinished', request => pendingVersionReads.delete(request));
 page.on('requestfailed', request => pendingVersionReads.delete(request));
 async function drainVersionReads() {
   const deadline = Date.now() + 12000;
-  while (pendingVersionReads.size && Date.now() < deadline) {
+  // A newly focused document can schedule its release check just after the
+  // previous request finishes. Require a continuous quiet window, not a
+  // single empty-set observation, before removing an iframe or navigating.
+  let idleSince = null;
+  while (Date.now() < deadline) {
+    if (pendingVersionReads.size) idleSince = null;
+    else {
+      idleSince ??= Date.now();
+      if (Date.now() - idleSince >= 500) return;
+    }
     await new Promise(resolve => setTimeout(resolve, 50));
   }
-  assert.equal(pendingVersionReads.size, 0, 'release version requests finish before document teardown');
+  assert.fail('release version and reviewed read-only requests did not settle before document teardown');
 }
 
 const writeRequests = [];
@@ -193,9 +202,11 @@ const pageErrors = [];
 
 /**
  * Supabase/PostgREST uses HTTP POST for RPC calls even when the SQL function is
- * read-only. Only two explicitly reviewed read-only RPC operations are exempted:
+ * read-only. Only explicitly reviewed read-only RPC operations are exempted:
  * - studioflow_booking_specialists is declared LANGUAGE SQL STABLE.
  * - studioflow_available_slots is a read-only availability lookup.
+ * - studioflow_owner_signup_name_availability is declared LANGUAGE SQL STABLE
+ *   and returns only duplicate-name availability flags (no claims are written).
  * Payment capabilities are read with GET.
  * All other app/Supabase writes are blocked locally before reaching a backend.
  */
@@ -237,6 +248,20 @@ function readOnlyRequestReason(request, requestUrl) {
       && typeof body.p_stylist_id === 'string'
     ) {
       return 'read-only stable availability slots lookup';
+    }
+    return '';
+  }
+
+  if (requestUrl.pathname === '/rest/v1/rpc/studioflow_owner_signup_name_availability') {
+    const keys = Object.keys(body).sort();
+    if (
+      keys.length === 2
+      && keys[0] === 'p_full_name'
+      && keys[1] === 'p_salon_name'
+      && (body.p_full_name === null || typeof body.p_full_name === 'string')
+      && (body.p_salon_name === null || typeof body.p_salon_name === 'string')
+    ) {
+      return 'read-only stable owner signup name availability lookup';
     }
     return '';
   }
@@ -579,6 +604,7 @@ try {
   await drainVersionReads();
   await previewDialog.getByRole('button', { name: /close template preview/i }).click();
   await previewDialog.waitFor({ state: 'hidden' });
+  await drainVersionReads();
   await waitForDocumentFonts(page.locator('body'));
   const homepageEventEntries = await page.evaluate(() => window.__nexoraInteractionEntries || []);
 
@@ -591,6 +617,24 @@ try {
   assert.equal(ownerSignupResponse?.status(), 200, 'owner signup form route loads with HTTP 200');
   await page.locator('form').first().waitFor({ state: 'visible' });
   await installInteractionObserver(page);
+  // Subscribe before editing: owner name validation is debounced by the app.
+  // Verify the actual read-only RPC response for the final form values before
+  // navigating away, rather than cancelling an in-flight validation request.
+  const ownerNameAvailabilityResponse = page.waitForResponse(response => {
+    const request = response.request();
+    const url = new URL(request.url());
+    if (!/\.supabase\.co$/i.test(url.hostname)
+      || url.pathname !== '/rest/v1/rpc/studioflow_owner_signup_name_availability'
+      || request.method() !== 'POST') return false;
+    try {
+      const body = request.postDataJSON();
+      return body?.p_full_name === 'Preview QA Owner'
+        && body?.p_salon_name === 'Preview QA Salon';
+    } catch { return false; }
+  }, { timeout: 15000 });
+  // Attach a rejection handler immediately, then await the original promise
+  // below so an early timeout still fails the audit.
+  void ownerNameAvailabilityResponse.catch(() => {});
   await page.getByTestId('auth-full-name').fill('Preview QA Owner');
   await page.getByTestId('auth-salon-name').fill('Preview QA Salon');
   await page.getByTestId('auth-email').fill('owner-audit@example.invalid');
@@ -607,6 +651,12 @@ try {
   }));
   assert.ok(ownerFormValues.fields >= 4, 'owner signup name, salon, email and password fields accept input');
   assert.ok(ownerFormValues.submitButtons >= 1, 'owner signup exposes a submit control but is not submitted');
+  const availabilityResponse = await ownerNameAvailabilityResponse;
+  assert.equal(availabilityResponse.status(), 200, 'owner signup name availability RPC responds successfully');
+  assert.equal(await availabilityResponse.finished(), null, 'owner signup name availability response completes before navigation');
+  const availability = await availabilityResponse.json();
+  assert.equal(typeof availability?.full_name_taken, 'boolean', 'owner full-name availability is a boolean');
+  assert.equal(typeof availability?.salon_name_taken, 'boolean', 'owner salon-name availability is a boolean');
   await waitForDocumentFonts(page.locator('body'));
   const ownerEventEntries = await page.evaluate(() => window.__nexoraInteractionEntries || []);
 
