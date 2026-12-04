@@ -470,7 +470,7 @@ export function OwnerPlanBilling({
 
   const entitlements = useMemo(() => {
     const features = snapshot?.entitlements?.features ?? {};
-    const catalogue = new Map(FEATURE_CATEGORIES.flatMap(category => category.items).map(item => [item.id, item]));
+    const catalogue = new Map(FEATURE_CATEGORIES.flatMap(category => category.items).map(item => [item.id, item] as const));
     return Object.entries(features)
       .map(([id, value]) => {
         const item = catalogue.get(id);
