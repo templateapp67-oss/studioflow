@@ -75,7 +75,6 @@ type OwnerBillingSnapshot = {
   entitlements: {
     features?: Record<string, boolean | string>;
     limits?: Record<string, { configured?: boolean; maximum?: number | null; unit?: string; period?: string; used?: number | null }>;
-    services?: string[] | Record<string, boolean | string>;
     commission_bps?: number;
   } | null;
   trial_eligible: boolean;
@@ -506,15 +505,6 @@ export function OwnerPlanBilling({
     }))
     .sort((a, b) => a.label.localeCompare(b.label)), [snapshot?.entitlements]);
 
-  const includedServices = useMemo(() => {
-    const services = snapshot?.entitlements?.services;
-    if (Array.isArray(services)) return services;
-    if (!services || typeof services !== 'object') return [];
-    return Object.entries(services)
-      .filter(([, value]) => isIncludedEntitlement(value))
-      .map(([id]) => id);
-  }, [snapshot?.entitlements]);
-
   const expectedBillingPeriod = interval === 'annual' ? 'annual' : 'days_30';
   const confirmedTerm = showPostPaymentConfirmation &&
     snapshot?.status === 'active' &&
@@ -875,7 +865,7 @@ export function OwnerPlanBilling({
               </div>
 
               <div className="mt-5">
-                <h3>Included features and workspace capabilities</h3>
+                <h3>Included features and workspace services</h3>
                 <p className="muted">This list is built from the active, versioned entitlement snapshot returned by the server.</p>
                 {entitlements.some(feature => feature.included) ? (
                   <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
@@ -890,15 +880,6 @@ export function OwnerPlanBilling({
                   <p className="muted">The server has not returned any included feature entitlements for this term yet.</p>
                 )}
               </div>
-
-              {includedServices.length > 0 ? (
-                <div className="mt-5">
-                  <h3>Included services</h3>
-                  <ul className="list-disc pl-5 mt-2">
-                    {includedServices.map(service => <li key={service}>{humanizeEntitlementId(service)}</li>)}
-                  </ul>
-                </div>
-              ) : null}
 
               <div className="mt-5">
                 <h3>Limits and quotas</h3>
