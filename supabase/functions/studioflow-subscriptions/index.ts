@@ -5,7 +5,7 @@ import { sanitizeRazorpayFailure } from "../_shared/razorpayProviderDiagnostics.
 import { findOrderByReceipt } from "../_shared/razorpayOrderRecovery.ts";
 import { buildSubscriptionPdf } from "../_shared/subscriptionPdf.ts";
 import { calculateSubscriptionGst, formatPaise } from "../_shared/subscriptionTax.ts";
-import { isAllowedSubscriptionOrigin, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from "../_shared/subscriptionEnvironment.mjs";
+import { isAllowedSubscriptionOrigin, isProductionSubscriptionOrigin, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from "../_shared/subscriptionEnvironment.mjs";
 
 const PLANS = [
   "lite",
@@ -209,7 +209,9 @@ Deno.serve(async (request: Request) => {
 
   const mode = env(
     "SUBSCRIPTION_RAZORPAY_MODE"
-  ).toLowerCase();
+  ).trim().toLowerCase();
+
+  const requestOrigin = request.headers.get("origin") || "";
 
   const checkoutEnabled =
     env("SUBSCRIPTION_CHECKOUT_ENABLED")
@@ -223,6 +225,7 @@ Deno.serve(async (request: Request) => {
     authServiceKey,
     gatewayMode: mode,
     gatewayKeyId: keyId,
+    requestOrigin,
   });
   const databaseSafe = databaseTarget.allowed;
   const supplierTaxReady =
@@ -1129,6 +1132,16 @@ Deno.serve(async (request: Request) => {
         checkout_enabled: checkoutReady,
         auth_verified: true,
       });
+    }
+
+    if (
+      body.action === "create_order" &&
+      isProductionSubscriptionOrigin(requestOrigin) &&
+      mode !== "live"
+    ) {
+      return respond({
+        error: "PRODUCTION_REQUIRES_LIVE_RAZORPAY",
+      }, 503);
     }
 
     if (!databaseSafe || !db) {
