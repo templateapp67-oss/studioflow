@@ -272,8 +272,22 @@ export async function sendTransactionalEmail(
     }
     return { success: true, delivered: false, accepted: true, emailId: result.id };
   } catch (error) {
+    const message = error instanceof Error ? error.message : "";
     const attachmentUnavailable = error instanceof EmailAttachmentUnavailable;
-    await saveFailure(db, input.eventKey, attachmentUnavailable ? "invoice_attachment_unavailable" : "network_or_timeout", true);
-    return { success: false, delivered: false, accepted: true, error: attachmentUnavailable ? "Invoice attachment is temporarily unavailable; email retry is queued." : "Email provider is temporarily unavailable; retry is queued." };
+    const permanentAttachmentError = message === "INVALID_EMAIL_ATTACHMENT_REFERENCE" || message === "INVALID_EMAIL_ATTACHMENT_SIZE";
+    const retryable = attachmentUnavailable || !permanentAttachmentError;
+    const errorCode = attachmentUnavailable ? "invoice_attachment_unavailable" :
+      permanentAttachmentError ? message.toLowerCase() : "network_or_timeout";
+    await saveFailure(db, input.eventKey, errorCode, retryable);
+    return {
+      success: false,
+      delivered: false,
+      accepted: true,
+      error: attachmentUnavailable
+        ? "Invoice attachment is temporarily unavailable; email retry is queued."
+        : permanentAttachmentError
+          ? "The invoice attachment reference or file is invalid; the outbox records the failure."
+          : "Email provider is temporarily unavailable; retry is queued.",
+    };
   }
 }
