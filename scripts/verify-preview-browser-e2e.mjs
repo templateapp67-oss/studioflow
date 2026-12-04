@@ -423,6 +423,42 @@ try {
       };
     }
 
+    // Simulated authenticated owner: the test never contacts Supabase Auth.
+    // The checkout Edge Function and Razorpay SDK are intercepted below.
+    await page.addInitScript(() => {
+      const userId = '00000000-0000-4000-8000-000000000001';
+      const now = Math.floor(Date.now() / 1000);
+      const base64url = value => btoa(JSON.stringify(value))
+        .replace(/=/g, '').replace(/\\+/g, '-').replace(/\\//g, '_');
+      const accessToken = [
+        base64url({ alg: 'HS256', typ: 'JWT' }),
+        base64url({ sub: userId, role: 'authenticated', aud: 'authenticated', iat: now, exp: now + 3600 }),
+        'preview-only-signature',
+      ].join('.');
+      const createdAt = new Date().toISOString();
+      const session = {
+        access_token: accessToken,
+        token_type: 'bearer',
+        expires_in: 3600,
+        expires_at: now + 3600,
+        refresh_token: 'preview-only-refresh-token',
+        user: {
+          id: userId,
+          aud: 'authenticated',
+          role: 'authenticated',
+          email: 'preview-owner@example.invalid',
+          email_confirmed_at: createdAt,
+          app_metadata: { provider: 'email', providers: ['email'] },
+          user_metadata: {},
+          identities: [],
+          created_at: createdAt,
+          updated_at: createdAt,
+          is_anonymous: false,
+        },
+      };
+      window.sessionStorage.setItem('studioflow_supabase_session', JSON.stringify(session));
+    });
+
     const pricingResponse = await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
     assert.ok(pricingResponse?.ok(), 'Pricing preview must load');
     assert.equal(new URL(page.url()).origin, previewOrigin, 'Pricing must stay on the preview origin');
@@ -457,6 +493,18 @@ try {
       assert.ok(await card.getByRole('button', { name: 'Pay ₹' + amount + ' with Razorpay', exact: true }).isVisible());
     }
     assert.ok(await cards.nth(2).getByText('Recommended', { exact: true }).isVisible());
+
+    // Measure the real UI hand-off with a deterministic local order/SDK fixture.
+    // No Razorpay order, payment or verification request reaches a backend.
+    await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
+    await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).click();
+    await page.waitForFunction(() => typeof window.__razorpayModalOpenedAt === 'number');
+    const checkoutLaunchMs = await page.evaluate(
+      () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
+    );
+    assert.ok(checkoutLaunchMs <= 3000, `Razorpay modal launch exceeded 3 seconds: ${checkoutLaunchMs.toFixed(1)}ms`);
+    report.checkoutLaunches.push({ width: viewport.width, elapsedMs: Math.round(checkoutLaunchMs) });
+
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const boxes = await cards.evaluateAll(nodes => nodes.map(node => {
       const { x, y, height } = node.getBoundingClientRect();
@@ -489,7 +537,7 @@ try {
     ),
     'Only the two reviewed read-only public Supabase RPCs may use POST during the storefront smoke test',
   );
-  assert.deepEqual(report.failedRequests, [], `Browser network failures: ${JSON.stringify(report.failedRequests)}`);
+  assert.deepEqual(report.failedRequests, `Browser network failures: ${JSON.stringify(report.failedRequests)}`);
   assert.deepEqual(report.pageErrors, [], `Browser page errors: ${report.pageErrors.join(' | ')}`);
   assert.deepEqual(report.consoleErrors, [], `Browser console errors: ${report.consoleErrors.join(' | ')}`);
   report.overallStatus = 'PASS';
