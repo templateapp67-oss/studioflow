@@ -112,6 +112,7 @@ assert.ok(hero.includes('no live salon data') && hero.includes('No live business
 assert.ok(selectionDialog.includes('No subscription payment is taken here.') && selectionDialog.includes('does not charge your payment method or activate a paid plan'), 'No false subscription payment success is shown');
 assert.ok(pricingGrid.includes('getAnnualSavings(plan.id)') && pricingGrid.includes('annualSavings.savingsPaise'), 'Alternate plan grid shows the exact annual savings on every plan');
 assert.ok(landingPricingSection.includes('getAnnualSavings(plan.id)') && landingPricingSection.includes('annualSavings.savingsPaise'), 'Salon landing pricing cards show the exact annual savings on every plan');
+assert.ok(landingPricingSection.includes('PLAN_PRICE_PAISE[plan.id].annual / 100') && landingPricingSection.includes('formatINR(annualPrice)'), 'Salon landing plan prices and savings use the same approved annual totals');
 assert.ok(pricingGrid.includes('Prices include GST and are billed once for the full year') && pricing.PRICING_FAQS.some(([question, answer]) => question === 'How does annual billing work?' && answer.includes('includes GST')), 'Approved annual totals communicate GST inclusion');
 assert.ok(!page.includes("invoke('studioflow-payments'"), 'Subscription selection must not reuse salon booking-deposit checkout');
 assert.ok(authPage.includes('pricingReturnPath') && authPage.includes('location.assign(pricingReturnPath)'), 'Authentication returns to the selected pricing summary');
