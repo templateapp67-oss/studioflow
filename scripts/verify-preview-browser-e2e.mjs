@@ -25,6 +25,7 @@ const report = {
   consoleErrors: [],
   pageErrors: [],
   viewports: [],
+  pricingViewports: [],
   storefrontSsrProbe: null,
   storefrontDirectApiProbe: null,
   existingApiProbe: null,
@@ -349,6 +350,47 @@ try {
         hydratedJsonLdCount,
       };
     }
+
+    const pricingResponse = await page.goto(new URL('/pricing#pricing', previewUrl).toString(), { waitUntil: 'domcontentloaded' });
+    assert.ok(pricingResponse?.ok(), 'Pricing preview must load');
+    const pricing = page.getByRole('region', { name: 'Pricing plans' });
+    const cards = pricing.locator('article.sl-compact-card');
+    await cards.first().waitFor();
+    assert.equal(await cards.count(), 4);
+    assert.equal(await pricing.getByRole('table').count(), 0, 'Savings must appear inside the cards');
+    assert.equal(await pricing.getByRole('button', { name: 'Yearly', exact: true }).getAttribute('aria-pressed'), 'true');
+    const yearlyAmounts = ['7,990', '14,990', '24,990', '49,990'];
+    const originalAmounts = ['9,987.48', '19,986.72', '35,700', '83,316.72'];
+    const savings = ['1,997.48', '4,996.72', '10,710', '33,326.72'];
+    const equivalents = ['666', '1,249', '2,083', '4,166'];
+    const discounts = [20, 25, 30, 40];
+    for (const [i, amount] of yearlyAmounts.entries()) {
+      const card = cards.nth(i);
+      assert.equal(await card.locator('s').innerText(), '₹' + originalAmounts[i]);
+      assert.ok(await card.getByText('SAVE ' + discounts[i] + '%', { exact: true }).isVisible());
+      assert.ok(await card.getByText('Save ₹' + savings[i] + ' · ' + discounts[i] + '% OFF', { exact: true }).isVisible());
+      assert.ok(await card.getByText('₹' + equivalents[i] + '/mo equivalent', { exact: true }).isVisible());
+      assert.ok(await card.getByRole('button', { name: 'Pay ₹' + amount + ' with Razorpay', exact: true }).isVisible());
+    }
+    assert.ok(await cards.nth(2).getByText('Recommended', { exact: true }).isVisible());
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const boxes = await cards.evaluateAll(nodes => nodes.map(node => {
+      const { x, y, height } = node.getBoundingClientRect();
+      return { x, y, height };
+    }));
+    if (viewport.width === 1440) {
+      assert.ok(boxes.every(box => Math.abs(box.y - boxes[0].y) < 1 && Math.abs(box.height - boxes[0].height) < 1), 'Desktop cards must fill an equal-height row');
+    } else {
+      assert.ok(boxes.every((box, i) => Math.abs(box.x - boxes[0].x) < 1 && (!i || box.y >= boxes[i - 1].y + boxes[i - 1].height)), 'Mobile cards must stack without overlap');
+    }
+    await pricing.getByRole('button', { name: 'Monthly', exact: true }).click();
+    await pricing.getByRole('button', { name: 'Pay ₹2,975 with Razorpay', exact: true }).waitFor();
+    assert.equal(await pricing.locator('s, .sl-compact-card__discount, .sl-compact-card__saving').count(), 0);
+    assert.ok(await cards.nth(2).getByText('/month', { exact: true }).isVisible());
+    await pricing.getByRole('button', { name: 'Yearly', exact: true }).click();
+    await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).waitFor();
+    assert.ok(await cards.nth(2).getByText('SAVE 30%', { exact: true }).isVisible());
+    report.pricingViewports.push({ width: viewport.width, yearly: true, monthly: true, layout: viewport.width === 1440 ? 'equal-height row' : 'stacked' });
 
     await context.tracing.stop({ path: join(tracesDir, `preview-${viewport.width}.zip`) });
     await context.close();
