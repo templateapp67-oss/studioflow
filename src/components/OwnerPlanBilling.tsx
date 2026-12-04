@@ -1024,8 +1024,8 @@ export function OwnerPlanBilling({
           </>
         )}
 
-        {!gateway.checked && <p className="muted mt-3">Checking payment checkout availability…</p>}
-        {gateway.checked && (
+        {!showPostPaymentConfirmation && !gateway.checked && <p className="muted mt-3">Checking payment checkout availability…</p>}
+        {!showPostPaymentConfirmation && gateway.checked && (
           <div className="mt-4 rounded-xl border p-4">
             <h3>Payment checkout availability</h3>
             <p>{!gateway.databaseSafe
@@ -1071,11 +1071,15 @@ export function OwnerPlanBilling({
           {savingProfile ? 'Saving…' : 'Save billing details'}
         </button>
         {profileMessage && <p role="status" className="mt-2">{profileMessage}</p>}
-        {snapshot && !snapshot.billing_profile && <p className="mt-3">Save billing details to continue to payment.</p>}
-        <button type="button" className="primary-action mt-3" disabled={!checkoutReady || checkoutPlan !== null || loading || savingProfile} onClick={() => void startCheckout(planId)}>
-          {checkoutPlan ? 'Checkout in progress…' : `Pay ₹${formatNexoraMoney(selectedTotal / 100)} with Razorpay`}
-        </button>
-        {checkoutMessage && <p role="status" className="mt-3">{checkoutMessage}</p>}
+        {!showPostPaymentConfirmation && snapshot && !snapshot.billing_profile && <p className="mt-3">Save billing details to continue to payment.</p>}
+        {!showPostPaymentConfirmation ? (
+          <>
+            <button type="button" className="primary-action mt-3" disabled={!checkoutReady || checkoutPlan !== null || loading || savingProfile} onClick={() => void startCheckout(planId)}>
+              {checkoutPlan ? 'Checkout in progress…' : `Pay ₹${formatNexoraMoney(selectedTotal / 100)} with Razorpay`}
+            </button>
+            {checkoutMessage && <p role="status" className="mt-3">{checkoutMessage}</p>}
+          </>
+        ) : null}
       </section>
 
       <section className="workspace-card" aria-label="Billing history">
