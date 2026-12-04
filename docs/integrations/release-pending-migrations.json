@@ -16,6 +16,12 @@
     },
     {
       "file": "20261204124000_nexora_promotion_action_access.sql"
+    },
+    {
+      "file": "20261204125000_nexora_marketplace_checkout_origin.sql"
+    },
+    {
+      "file": "20261204125100_nexora_payroll_action_access.sql"
     }
   ]
 }

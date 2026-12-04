@@ -25,7 +25,7 @@ function eligibleAppointmentSlots(data:unknown[],ids:string[],stylist:string,bra
 }
 export function useCustomerDialog(close:()=>void){const ref=useRef<HTMLElement>(null);const closeRef=useRef(close);closeRef.current=close;useEffect(()=>{if(typeof document==='undefined')return;const previous=document.activeElement as HTMLElement|null;const old=document.body.style.overflow;document.body.style.overflow='hidden';ref.current?.querySelector<HTMLElement>('button,input')?.focus();const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();closeRef.current();}if(e.key==='Tab'){const controls=Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href]')||[]) as HTMLElement[];const visible=controls.filter(x=>x.getClientRects().length);if(!visible.length)return;if(e.shiftKey&&document.activeElement===visible[0]){e.preventDefault();visible.at(-1)?.focus()}else if(!e.shiftKey&&document.activeElement===visible.at(-1)){e.preventDefault();visible[0]?.focus()}}};document.addEventListener('keydown',key);return()=>{document.body.style.overflow=old;document.removeEventListener('keydown',key);previous?.focus()};},[]);return ref;}
 async function qrRequest(action:string,id:string){const {data,error}=await supabase.functions.invoke('nexora-mobile-qr',{body:{action,bookingId:id}});if(error){let text=error.message;try{text=(await (error as any).context?.json())?.error||text}catch{}throw new Error(text)}if(data?.error)throw new Error(data.error);return data;}
-export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',initialDate,initialSlot,initialBranchId='',initialNotes='',initialStage,session,customerProfile,close,onCreated,onConfirmed,existing,demo=false}:{key?:React.Key;salon:Salon;initialIds?:string[];initialStylist?:string;initialDate?:string;initialSlot?:Slot;initialBranchId?:string;initialNotes?:string;initialStage?:'select'|'summary';session:Session|null;demo?:boolean;customerProfile?:{full_name:string;phone:string};close:()=>void;onCreated:()=>void;onConfirmed:()=>void;existing?:Booking}){
+export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',initialDate,initialSlot,initialBranchId='',initialNotes='',initialStage,session,customerProfile,close,onCreated,onConfirmed,existing,demo=false,marketplace=false}:{key?:React.Key;salon:Salon;initialIds?:string[];initialStylist?:string;initialDate?:string;initialSlot?:Slot;initialBranchId?:string;initialNotes?:string;initialStage?:'select'|'summary';session:Session|null;demo?:boolean;marketplace?:boolean;customerProfile?:{full_name:string;phone:string};close:()=>void;onCreated:()=>void;onConfirmed:()=>void;existing?:Booking}){
  const services=menu(salon),stylists=staff(salon);const valid=initialIds.filter(id=>services.some(s=>s.id===id));
  const [ids,setIds]=useState(initialIds.length?valid:services.slice(0,1).map(s=>s.id)),[stylist,setStylist]=useState(initialStylist),[date,setDate]=useState(initialDate||istDate()),[slots,setSlots]=useState<Slot[]>([]),[slot,setSlot]=useState<Slot|null>(initialSlot||null),[slotLoading,setSlotLoading]=useState(false),[retry,setRetry]=useState(0),[slotError,setSlotError]=useState(''),[name,setName]=useState(customerProfile?.full_name||(typeof session?.user.user_metadata?.full_name==='string'?session.user.user_metadata.full_name:'')),[phone,setPhone]=useState(customerProfile?.phone||''),[notes,setNotes]=useState(initialNotes||''),[stage,setStage]=useState<'select'|'summary'|'payment'|'confirmed'>(existing?'payment':initialStage==='summary'&&initialSlot?'summary':'select'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[auth,setAuth]=useState(false),[reserved,setReserved]=useState<Booking|null>(existing||null),[qr,setQr]=useState<any>(null),[now,setNow]=useState(Date.now());
  const [email,setEmail]=useState(existing?.payload?.clientEmail||session?.user.email||'');
@@ -72,7 +72,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
  const slotVerified=canCheckSlots&&!!slot&&!slotLoading&&validatedSlotQueryKey===slotQueryKey
   &&!(branchChoices.some((b:any)=>b.isActive!==false)&&!branchId)
   &&slots.some(s=>s.time===slot.time&&s.stylistId===slot.stylistId);
- useEffect(()=>{if(auth&&!session&&!existing)savePendingBookingFlow({salonSlug:salon.slug,ids,stylist,date,slot,branchId,notes,demo});},[auth,session?.user.id,existing,salon.slug,serviceKey,stylist,date,slot,branchId,notes,demo]);
+ useEffect(()=>{if(auth&&!session&&!existing)savePendingBookingFlow({salonSlug:salon.slug,ids,stylist,date,slot,branchId,notes,demo,marketplace});},[auth,session?.user.id,existing,salon.slug,serviceKey,stylist,date,slot,branchId,notes,demo,marketplace]);
  useEffect(()=>{
   if(!salon.slug||reserved)return;
   let active=true;
@@ -231,7 +231,9 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
         p_slug:salon.slug,p_request:{serviceIds:ids,stylistId:slot!.stylistId,date,time:slot!.time,
           clientName:name.trim(),clientPhone:phone.trim(),instructions:notes,requestId:request.current.id,
           couponCode:coupon.quote.code,couponExpectedTotal:coupon.quote.finalPrice,branchId:branchId||undefined}})
-      :branchId?supabase.rpc('studioflow_branch_android_book',{...fields,p_branch:branchId})
+      :marketplace&&method==='online'
+        ?supabase.rpc('studioflow_marketplace_book',{...fields,p_branch:branchId||null})
+        :branchId?supabase.rpc('studioflow_branch_android_book',{...fields,p_branch:branchId})
         :supabase.rpc('studioflow_android_book',fields));
     if(error)throw error;
     booking=data as Booking;

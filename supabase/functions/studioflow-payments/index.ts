@@ -961,6 +961,10 @@ const expireUnpaidHolds=async()=>{
       }
       if(!order||!/^order_[a-zA-Z0-9]+$/.test(order.order_id)||order.amount_paise!==amount)
         return respond({error:'A different payment already exists for this booking. Recheck its payment status.'},409);
+      if(webOnlineCheckout&&expectedWebMode==='test'&&creds.key.startsWith('rzp_test_')){
+        const {error:attributionError}=await service.rpc('studioflow_attribute_marketplace_checkout',{p_booking:booking.id});
+        if(attributionError)return respond({error:'Booking attribution could not be verified. Retry checkout.'},503);
+      }
       return respond({
         keyId:creds.key,
         orderId:order.order_id,

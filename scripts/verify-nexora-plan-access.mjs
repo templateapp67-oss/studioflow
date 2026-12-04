@@ -10,6 +10,7 @@ try {
     '20261203111354_studioflow_free_forever_plan_fallback.sql',
     '20261204121000_nexora_plan_access.sql',
     '20261204124000_nexora_promotion_action_access.sql',
+    '20261204125100_nexora_payroll_action_access.sql',
   ]) await db.exec(readFileSync(`supabase/migrations/${migration}`, 'utf8'));
 
   for (const [plan, maximum, unlimited] of [
@@ -22,6 +23,17 @@ try {
   }
   await db.query('insert into auth.users(id) values ($1), ($2)', [owner, staff]);
   await db.query('insert into public.studioflow_accounts(user_id) values ($1) on conflict do nothing', [owner]);
+  const payrollSalon = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  await db.query('insert into public.salons(id,organization_id) values ($1,$1)', [payrollSalon]);
+  await db.query("insert into public.organization_members(organization_id,user_id,role,status) values ($1,$2,'owner','active')", [payrollSalon, owner]);
+  const addPayrollRun = () => db.query(`
+    insert into public.staff_payout_runs(salon_id,period_start,period_end)
+    values ($1,'2026-11-01','2026-11-30')
+  `, [payrollSalon]);
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [staff]);
+  await assert.rejects(addPayrollRun(), /PAYROLL_WORKSPACE_ACCESS_DENIED/);
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+  await assert.rejects(addPayrollRun(), /PLAN_FEATURE_UNAVAILABLE.*payroll/);
   await assert.rejects(db.query('select studioflow_commercial.assert_plan_feature($1,$2)', [owner, 'inventory']), /PLAN_FEATURE_UNAVAILABLE/);
   await assert.rejects(db.query(`
     insert into public.studioflow_staff_members(owner_id, user_id, staff_id)
@@ -37,6 +49,7 @@ try {
     order by q.version desc limit 1
   `, [owner]);
   await db.query('select studioflow_commercial.assert_plan_feature($1,$2)', [owner, 'inventory']);
+  await addPayrollRun();
   await assert.rejects(db.query('select studioflow_commercial.assert_plan_feature($1,$2)', [owner, 'branches']), /PLAN_FEATURE_UNAVAILABLE/);
   await db.query(`
     insert into public.studioflow_staff_members(owner_id, user_id, staff_id)
