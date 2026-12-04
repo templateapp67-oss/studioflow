@@ -187,10 +187,11 @@ function getErrorMessage(error: unknown, fallback: string): string {
  * auth.uid() and the existing studioflow_is_salon_owner() authorization RPC.
  * The browser never reads commercial tables or chooses a price for an order.
  */
-export function OwnerPlanBilling({ planId, interval, onBack }: {
+export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout = false }: {
   planId: PricingPlanId;
   interval: BillingInterval;
   onBack: () => void;
+  autoStartCheckout?: boolean;
 }) {
   const selectedPlan = PRICING_PLANS.find(plan => plan.id === planId);
   const selectedTotal = PLAN_PRICE_PAISE[planId][interval];
@@ -220,6 +221,7 @@ export function OwnerPlanBilling({ planId, interval, onBack }: {
   const [cancelMessage, setCancelMessage] = useState('');
   const [documentMessage, setDocumentMessage] = useState('');
   const checkoutRequestKey = useRef<string | null>(null);
+  const attemptedDirectCheckout = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -360,7 +362,7 @@ export function OwnerPlanBilling({ planId, interval, onBack }: {
     refresh();
   };
 
-  const startCheckout = async (plan: PricingPlanId) => {
+  const startCheckout = useCallback(async (plan: PricingPlanId) => {
     if (!checkoutReady || !snapshot?.billing_profile) {
       setCheckoutMessage('Checkout is disabled until the payment service is configured and approved for this environment.');
       return;
@@ -439,7 +441,13 @@ export function OwnerPlanBilling({ planId, interval, onBack }: {
       setCheckoutMessage(getErrorMessage(error, 'Checkout could not be started.'));
       setCheckoutPlan(null);
     }
-  };
+  }, [checkoutReady, interval, refresh, selectedTotal, snapshot?.billing_profile]);
+
+  useEffect(() => {
+    if (!autoStartCheckout || loading || attemptedDirectCheckout.current) return;
+    attemptedDirectCheckout.current = true;
+    if (checkoutReady && snapshot?.billing_profile) void startCheckout(planId);
+  }, [autoStartCheckout, checkoutReady, loading, planId, snapshot?.billing_profile, startCheckout]);
 
   const requestCancellation = async () => {
     if (!currentTerm?.id) return;
