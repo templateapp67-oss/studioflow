@@ -62,6 +62,25 @@ export const ENTRY_PLANS = [{ id: 'free', name: 'Free Forever', fixedPricePaise:
 // Separate commercial model; never include this record in subscription selection or checkout.
 export const MARKETPLACE_COMMISSION_MODEL = { id: 'marketplace_partner', name: 'Marketplace Partner', fixedPricePaise: 0, commissionBps: 1000, enrollmentConfigured: false } as const;
 export const PLAN_PRICE_PAISE = { lite: { monthly: 83229, annual: 799000, discount: 20 }, grow: { monthly: 166556, annual: 1499000, discount: 25 }, standard: { monthly: 297500, annual: 2499000, discount: 30 }, premium: { monthly: 694306, annual: 4999000, discount: 40 } } as const;
+
+export interface AnnualSavingsSummary {
+  monthlyTotalPaise: number;
+  annualPricePaise: number;
+  savingsPaise: number;
+  discountPercent: number;
+}
+
+/** Exact yearly savings, calculated in paise from the approved monthly and annual prices. */
+export function getAnnualSavings(planId: PricingPlanId): AnnualSavingsSummary {
+  const price = PLAN_PRICE_PAISE[planId];
+  const monthlyTotalPaise = price.monthly * 12;
+  return {
+    monthlyTotalPaise,
+    annualPricePaise: price.annual,
+    savingsPaise: monthlyTotalPaise - price.annual,
+    discountPercent: price.discount,
+  };
+}
 export const PRICING_PLANS: PricingPlan[] = [
   { id: 'lite', name: 'Lite', annualMonthlyEquivalent: 666, annualTotal: PLAN_PRICE_PAISE.lite.annual / 100, monthlyPrice: PLAN_PRICE_PAISE.lite.monthly / 100, description: 'For independent professionals getting started.', positioning: 'For independent beauty professionals who need an organized way to manage their everyday salon business.', cta: 'Continue with Lite' },
   { id: 'grow', name: 'Grow', annualMonthlyEquivalent: 1249, annualTotal: PLAN_PRICE_PAISE.grow.annual / 100, monthlyPrice: PLAN_PRICE_PAISE.grow.monthly / 100, description: 'For small salons with steady bookings.', positioning: 'For salons that want better customer management, booking control and business visibility.', cta: 'Continue with Grow' },
