@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
+import { sanitizeRazorpayFailure } from '../supabase/functions/_shared/razorpayProviderDiagnostics.mjs';
 
 const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts', 'utf8');
 const config = readFileSync('supabase/config.toml', 'utf8');
@@ -8,9 +9,40 @@ const ownerBilling = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8')
 const pricingLanding = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
 const pricing = readFileSync('src/lib/nexoraPricing.ts', 'utf8');
 const testLedger = readFileSync('supabase/migrations/20261204070000_studioflow_subscription_test_checkout_ledger.sql', 'utf8');
+const productionRelease = readFileSync('.github/workflows/production.yml', 'utf8');
+const sanitizedProviderFailure = sanitizeRazorpayFailure(
+  401,
+  new Headers({ 'x-razorpay-request-id': 'rzp-request-123456' }),
+  { error: { code: 'BAD_REQUEST_ERROR', description: 'Credentials and body must not be logged' } },
+);
+assert.deepEqual(sanitizedProviderFailure, {
+  providerStatus: 401,
+  providerCode: 'BAD_REQUEST_ERROR',
+  providerRequestId: 'rzp-request-123456',
+}, 'Razorpay diagnostics retain only HTTP status, safe machine code and provider request ID');
+const hostileProviderFailure = sanitizeRazorpayFailure(
+  401,
+  new Headers({ 'x-razorpay-request-id': 'Bearer secret-token' }),
+  { error: { code: 'Bearer secret-token', description: 'must never escape' } },
+);
+assert.deepEqual(hostileProviderFailure, {
+  providerStatus: 401,
+  providerCode: 'UNKNOWN_PROVIDER_ERROR',
+  providerRequestId: null,
+}, 'provider codes and request IDs are allowlisted before they can reach logs or the browser');
+
 
 assert.match(config, /\[functions\.studioflow-subscriptions\]\s*\nverify_jwt\s*=\s*false/m);
 assert.match(edge, /authDb\.auth\.getUser\(token\)/, 'owner bearer must be checked by the Auth project');
+assert.match(edge, /sanitizeRazorpayFailure/, 'provider diagnostics must be sanitized before use');
+assert.match(edge, /class RazorpayProviderError/, 'provider errors retain only a safe diagnostic tuple');
+assert.match(edge, /provider_status: diagnostics\.providerStatus/, 'provider HTTP status is logged');
+assert.match(edge, /provider_code: diagnostics\.providerCode/, 'only a sanitized provider machine code is logged');
+assert.match(edge, /provider_request_id: diagnostics\.providerRequestId/, 'provider request reference is logged');
+assert.match(edge, /stage: diagnosticStage/, 'failing order-creation stage is recorded');
+assert.match(edge, /X-Request-ID/, 'function response exposes a correlation ID');
+assert.match(edge, /error: "RAZORPAY_PROVIDER_REJECTED"/, 'provider failures return a typed diagnostic response');
+assert.doesNotMatch(edge, /error\.description/, 'provider response descriptions are never logged');
 assert.match(edge, /studioflow_is_salon_owner/, 'valid user sessions must pass salon-owner authorization');
 assert.match(edge, /ownerDb\.rpc\(\s*"studioflow_is_salon_owner"/, 'owner authorization RPC must run with the user JWT');
 assert.match(edge, /SUPABASE_PUBLISHABLE_KEYS/, 'owner-scoped client must use the Supabase publishable API key');
@@ -134,14 +166,20 @@ assert.match(ownerBilling, /if \(gateway\.mode !== 'test'\)/, 'this pricing chec
 assert.match(ownerBilling, /order\.mode !== 'test' \|\| !String\(order\.key_id\)\.startsWith\('rzp_test_'\)/, 'the created order must also carry a Test Mode key');
 assert.match(ownerBilling, /const billingRequest = autoStartCheckout\s+\? Promise\.resolve\(null\)\s+:\s+supabase\.rpc\('studioflow_owner_billing'\)/, 'direct checkout must skip the owner dashboard/profile read');
 assert.match(ownerBilling, /if \(!autoStartCheckout \|\| loading \|\| !gateway\.checked \|\| attemptedDirectCheckout\.current\) return;/, 'auto checkout waits for a confirmed gateway status');
-assert.match(ownerBilling, /if \(autoStartCheckout\) \{[\s\S]*?RAZORPAY TEST MODE[\s\S]*?Open Razorpay TEST Checkout[\s\S]*?\n  \}/, 'direct checkout renders only a minimal Test Mode launcher');
+assert.match(ownerBilling, /if \(autoStartCheckout\) \{[\s\S]*?RAZORPAY TEST MODE[\s\S]*?Retry checkout[\s\S]*?\n  \}/, 'direct checkout renders only a minimal Test Mode retry state');
+assert.match(ownerBilling, /getCheckoutErrorDetails/, 'the UI surfaces safe Edge Function and Razorpay diagnostics');
+assert.match(ownerBilling, /checkoutRetryable && checkoutPlan === null/, 'retry appears only after a recoverable error or modal dismissal');
+assert.doesNotMatch(ownerBilling, /Open Razorpay TEST Checkout/, 'normal plan selection must not require a second manual open click');
+assert.match(ownerBilling, /onRequireSignIn\(\)/, 'an expired owner session resumes through pricing sign-in');
 assert.match(pricingLanding, /if \(selected && autoStartCheckout\) \{[\s\S]*?sl-page--direct-test-checkout[\s\S]*?<OwnerPlanBilling/, 'selected direct checkout hides the marketing and dashboard page sections');
+assert.match(pricingLanding, /onRequireSignIn=\{\(\) => \{[\s\S]*?savePendingPricingSelection\(selection\)[\s\S]*?pricingAuthPath\(selection\)/, 'reauthentication preserves the selected plan and billing interval');
 assert.match(testLedger, /billing_details := '\{\}'::jsonb/, 'sandbox order creation must not require live invoice details');
 assert.match(ownerBilling, /disabled=\{!checkoutReady \|\|/, 'checkout button must enforce all gateway conditions');
 assert.match(ownerBilling, /window\.Razorpay/, 'existing Razorpay Checkout SDK must be used');
 assert.match(ownerBilling, /test_payment_recorded !== true/, 'sandbox callback must confirm its isolated test-ledger write');
 assert.match(ownerBilling, /No live subscription was activated/, 'sandbox payment must be clearly identified as non-live');
 assert.doesNotMatch(ownerBilling, /YOUR_OWNER_ACCESS_TOKEN|localStorage.*access_token/i, 'no copied JWT or raw persisted token');
+assert.match(ownerBilling, /Number\(order\.amount\) !== selectedTotal/, 'checkout amount must exactly match the GST-inclusive plan total');
 assert.match(ownerBilling, /0% Nexora booking commission/);
 assert.match(ownerBilling, /Marketplace Partner is a separate model/);
 assert.match(ownerBilling, /No subscription invoice records exist yet/, 'dashboard must not invent invoices');
@@ -151,4 +189,15 @@ assert.match(ownerBilling, /p_plan: TRIAL_POLICY\.planId/, 'owner trial must use
 assert.match(pricing, /requiresCard: false, autoCharge: false, activationConfigured: true/);
 assert.doesNotMatch(ownerBilling, /invoiceNumber\s*:\s*["'][A-Z0-9-]+["']/i, 'no hard-coded/invented invoice numbers');
 
-console.log('PASS: owner session and owner RPC, real subscription snapshot/profile/trial integration, same-project live/test guards, Razorpay Checkout flow, and invoice honesty contract.');
+
+const edgeDeployJob = productionRelease.slice(
+  productionRelease.indexOf('deploy_subscription_function:'),
+  productionRelease.indexOf('\n  deploy:', productionRelease.indexOf('deploy_subscription_function:')),
+);
+assert.match(productionRelease, /subscription_function_changed: \$\{\{ steps\.detect\.outputs\.subscription_function_changed \}\}/, 'production change detection scopes the subscription function');
+assert.match(edgeDeployJob, /supabase functions deploy studioflow-subscriptions/, 'production workflow deploys only the subscription Edge Function');
+assert.match(edgeDeployJob, /pending_migrations == '0'/, 'Edge Function deploy waits for the clean remote migration dry-run');
+assert.doesNotMatch(edgeDeployJob, /db push/, 'the Edge Function deploy job never applies SQL migrations');
+assert.match(productionRelease, /needs\.deploy_subscription_function\.result == 'success' \|\| needs\.deploy_subscription_function\.result == 'skipped'/, 'Vercel production deploy waits for any required Edge Function deploy');
+
+console.log('PASS: owner session, plan resume, TEST-only checkout, sanitized Razorpay provider diagnostics, isolated ledger, and safe production Edge Function release.');

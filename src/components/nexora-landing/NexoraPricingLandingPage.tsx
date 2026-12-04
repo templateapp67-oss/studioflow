@@ -114,6 +114,7 @@ function PricingLandingDocument({
   selected,
   setBillingInterval,
   onBackToPlans,
+  onRequireSignIn,
   autoStartCheckout,
   selectPlan,
   selectionMessage,
@@ -122,6 +123,7 @@ function PricingLandingDocument({
   selected: PricingPlan | null;
   setBillingInterval: (interval: BillingInterval) => void;
   onBackToPlans: () => void;
+  onRequireSignIn: () => void;
   autoStartCheckout: boolean;
   selectPlan: (plan: PricingPlan) => void;
   selectionMessage: string;
@@ -183,6 +185,7 @@ function PricingLandingDocument({
                 planId={selected.id}
                 interval={interval}
                 onBack={onBackToPlans}
+                onRequireSignIn={onRequireSignIn}
                 autoStartCheckout
               />
             </div>
@@ -319,6 +322,12 @@ export function NexoraPricingLandingPage() {
           onBackToPlans={() => {
             setAutoStartCheckout(false);
             setSelected(null);
+          }}
+          onRequireSignIn={() => {
+            if (!selected) return;
+            const selection = { planId: selected.id, billingInterval: interval, savedAt: Date.now() };
+            savePendingPricingSelection(selection);
+            window.location.assign(pricingAuthPath(selection));
           }}
           selectPlan={(plan) => {
             if (isSelecting) return;

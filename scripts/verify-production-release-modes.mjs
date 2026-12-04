@@ -271,10 +271,15 @@ const expression=(job)=>{
 };
 // GitHub's expressions here deliberately use the JS-compatible comparison
 // subset. Exercise the actual folded job conditions, not a separate model.
-const run=(job,event,mode,changed,migrate='success',ci='success',changes='success',ref='refs/heads/main',pending='0')=>{
+const run=(job,event,mode,changed,migrate='success',ci='success',changes='success',ref='refs/heads/main',pending='0',edgeDeploy='skipped',functionChanged=false,configured='true')=>{
   const github={ref,event_name:event};
   const inputs={release_mode:mode};
-  const needs={ci:{result:ci},changes:{result:changes,outputs:{migrations_changed:String(changed)}},migrate:{result:migrate,outputs:{pending_migrations:pending}}};
+  const needs={
+    ci:{result:ci},
+    changes:{result:changes,outputs:{migrations_changed:String(changed),subscription_function_changed:String(functionChanged)}},
+    migrate:{result:migrate,outputs:{pending_migrations:pending,supabase_configured:configured}},
+    deploy_subscription_function:{result:edgeDeploy},
+  };
   return new Function('github','inputs','needs','always',`return (${expression(job)});`)(github,inputs,needs,()=>true);
 };
 assert(run('migrate','workflow_dispatch','dry_run',false));
@@ -294,6 +299,24 @@ assert(!run('migrate','workflow_dispatch','apply_and_deploy',false,'success','su
 assert(!run('migrate','workflow_dispatch','invalid',false));
 assert(!run('deploy','workflow_dispatch','invalid',false,'skipped'));
 assert(run('migrate','push',undefined,true));
+assert(run('deploy_subscription_function','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',true,'true'),
+  'changed subscription function deploys after CI and a zero-pending-migration preflight');
+assert(!run('deploy_subscription_function','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',false,'true'),
+  'unchanged subscription function is not deployed');
+assert(!run('deploy_subscription_function','push',undefined,false,'failure','success','success','refs/heads/main','0','skipped',true,'true'),
+  'subscription Edge deploy is blocked when remote migration validation fails');
+assert(!run('deploy_subscription_function','push',undefined,false,'success','success','success','refs/heads/main','4','skipped',true,'true'),
+  'subscription Edge deploy is blocked when migrations are pending');
+assert(!run('deploy_subscription_function','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',true,'false'),
+  'subscription Edge deploy is blocked when Supabase credentials are unconfigured');
+assert(!run('deploy_subscription_function','workflow_dispatch','apply_and_deploy',false,'success','success','success','refs/heads/main','0','skipped',true,'true'),
+  'manual all-function release remains on its existing protected path');
+assert(run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','success',true,'true'),
+  'Vercel Production waits for a changed subscription function to deploy first');
+assert(!run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','failure',true,'true'),
+  'Vercel Production is blocked when the required Edge Function deployment fails');
+assert(run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',false,'true'),
+  'website-only releases do not require an unchanged Edge Function deployment');
 assert(run('migrate','push',undefined,false,'success','failure'),
   'remote migration preflight must still run when application CI fails');
 assert(run('migrate','workflow_dispatch','dry_run',false,'success','failure'),
@@ -367,7 +390,13 @@ if(bashRuntime.bin){
 }
 
 // --- Supabase project-reference validation, whitespace normalization, and propagation ---
-const migrateJob=workflow.split('\n  migrate:\n')[1].split('\n  deploy:\n')[0];
+const deployFunctionJob=workflow.split('\n  deploy_subscription_function:\n')[1].split('\n  deploy:\n')[0];
+assert(deployFunctionJob.includes("environment:\n      name: production-db"), 'Edge deploy uses the protected production-db environment');
+assert(deployFunctionJob.includes("supabase functions deploy studioflow-subscriptions"), 'only the subscription Edge Function is deployed on this path');
+assert(!deployFunctionJob.includes("db push"), 'Edge deploy has no database write step');
+assert(deployFunctionJob.includes("needs.migrate.outputs.pending_migrations == '0'"), 'Edge deploy waits for clean migration history');
+
+const migrateJob=workflow.split('\n  migrate:\n')[1].split('\n  deploy_subscription_function:\n')[0];
 assert(migrateJob.includes('environment:\n      name: production-db'),'migrate job must target production-db environment');
 const reviewedEnvMatch=migrateJob.match(/^    env:\n      REVIEWED_SUPABASE_PROJECT_REF: (\S+)$/m);
 assert(reviewedEnvMatch,'migrate job must declare REVIEWED_SUPABASE_PROJECT_REF');

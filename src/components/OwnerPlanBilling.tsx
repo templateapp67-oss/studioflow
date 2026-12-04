@@ -183,15 +183,87 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+type CheckoutErrorDetails = { message: string; retryable: boolean };
+
+async function getCheckoutErrorDetails(error: unknown, fallback: string): Promise<CheckoutErrorDetails> {
+  const response = error && typeof error === 'object' && 'context' in error ? error.context : null;
+  const httpResponse = response instanceof Response ? response : null;
+  const body: unknown = httpResponse ? await httpResponse.clone().json().catch(() => null) : null;
+  const details = body && typeof body === 'object' ? body as Record<string, unknown> : {};
+  const code = typeof details.error === 'string' ? details.error : '';
+  const providerCode = typeof details.provider_code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(details.provider_code)
+    ? details.provider_code
+    : '';
+  const providerStatus = Number.isInteger(details.provider_status) ? Number(details.provider_status) : null;
+  const requestIdValue = details.request_id ?? httpResponse?.headers.get('x-request-id');
+  const requestId = typeof requestIdValue === 'string' && /^[A-Za-z0-9._:-]{6,100}$/.test(requestIdValue)
+    ? requestIdValue
+    : '';
+  const providerRequestId = typeof details.provider_request_id === 'string' && /^[A-Za-z0-9._:-]{6,100}$/.test(details.provider_request_id)
+    ? details.provider_request_id
+    : '';
+  const status = httpResponse?.status ?? null;
+  const reference = [requestId ? `Request ID ${requestId}` : '', providerRequestId ? `Razorpay reference ${providerRequestId}` : '']
+    .filter(Boolean).join(' · ');
+  const suffix = reference ? ` (${reference})` : '';
+  const providerReason = providerStatus !== null
+    ? `Razorpay returned HTTP ${providerStatus}${providerCode ? ` (${providerCode})` : ''}.`
+    : providerCode ? `Razorpay returned ${providerCode}.` : '';
+
+  let message: string;
+  switch (code) {
+    case 'GATEWAY_NOT_CONFIGURED':
+    case 'CHECKOUT_DISABLED':
+      message = 'Razorpay Test checkout is unavailable. Please contact Nexora support.';
+      break;
+    case 'WORKSPACE_ACCESS_DENIED':
+      message = 'Sign in with a salon owner account to open checkout.';
+      break;
+    case 'ORDER_ALREADY_PROCESSED':
+      message = 'This test order has already been processed. Do not create another payment for it; contact support.';
+      break;
+    case 'ORDER_RECONCILIATION_REQUIRED':
+    case 'ORDER_CLAIM_FAILED':
+      message = 'The test order is still being reconciled. Wait briefly, then retry.';
+      break;
+    case 'ORDER_CREATION_FAILED':
+      message = `The Test order could not be created${details.code ? ` (database code ${String(details.code).slice(0, 24)})` : ''}.`;
+      break;
+    case 'RAZORPAY_PROVIDER_REJECTED':
+      message = `Razorpay Test Orders API rejected the request. ${providerReason || 'Provider error details were not returned.'}`;
+      break;
+    case 'INVALID_PAYMENT_SIGNATURE':
+      message = 'Razorpay payment verification failed. Contact support before paying again.';
+      break;
+    default:
+      message = status === 401
+        ? 'Your salon owner session expired. Sign in again to continue checkout.'
+        : getErrorMessage(error, fallback);
+  }
+
+  const retryableCodes = new Set([
+    'ORDER_CREATION_FAILED',
+    'ORDER_CLAIM_FAILED',
+    'ORDER_RECONCILIATION_REQUIRED',
+    'RAZORPAY_PROVIDER_REJECTED',
+    'SUBSCRIPTION_OPERATION_FAILED',
+  ]);
+  const retryable = (status !== null && (status >= 500 || status === 408 || status === 409 || status === 429)) ||
+    retryableCodes.has(code) ||
+    (!httpResponse && (error instanceof TypeError || (error instanceof Error && /timeout|did not load|unavailable|network/i.test(error.message))));
+  return { message: `${message}${suffix}`, retryable };
+}
+
 /**
  * Owner billing reads are provided by studioflow_owner_billing(), which checks
  * auth.uid() and the existing studioflow_is_salon_owner() authorization RPC.
  * The browser never reads commercial tables or chooses a price for an order.
  */
-export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout = false }: {
+export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = () => {}, autoStartCheckout = false }: {
   planId: PricingPlanId;
   interval: BillingInterval;
   onBack: () => void;
+  onRequireSignIn?: () => void;
   autoStartCheckout?: boolean;
 }) {
   const selectedPlan = PRICING_PLANS.find(plan => plan.id === planId);
@@ -218,6 +290,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
   const [trialMessage, setTrialMessage] = useState('');
   const [checkoutPlan, setCheckoutPlan] = useState<PricingPlanId | null>(null);
   const [checkoutMessage, setCheckoutMessage] = useState('');
+  const [checkoutRetryable, setCheckoutRetryable] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelMessage, setCancelMessage] = useState('');
@@ -241,6 +314,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
       setSnapshot(null);
       setBillingError('Sign in with the salon owner account to view billing.');
       setLoading(false);
+      if (autoStartCheckout) onRequireSignIn();
       return;
     }
 
@@ -299,7 +373,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
     }
 
     setLoading(false);
-  }, [autoStartCheckout]);
+  }, [autoStartCheckout, onRequireSignIn]);
 
   useEffect(() => {
     let active = true;
@@ -375,6 +449,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
   };
 
   const startCheckout = useCallback(async (plan: PricingPlanId) => {
+    setCheckoutRetryable(false);
     // This customer-facing subscription checkout is intentionally TEST-only.
     // A Live or unknown mode must never create a Razorpay order from this UI.
     if (gateway.mode !== 'test') {
@@ -390,9 +465,13 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
     setCheckoutMessage('Preparing Razorpay TEST checkout…');
 
     try {
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!session) {
+        onRequireSignIn();
+        return;
+      }
       await loadRazorpayCheckout();
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error('Sign in again before opening checkout.');
       const period = interval === 'annual' ? 'annual' : 'days_30';
       const storageKey = `nexora:subscription-order:${session.user.id}:${plan}:${period}`;
       let savedRequestKey: string | null = null;
@@ -410,7 +489,14 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
       });
 
       if (error || !order?.success || !order.order_id || !order.key_id) {
-        throw new Error(order?.error || getErrorMessage(error, 'Subscription order could not be created.'));
+        const details = await getCheckoutErrorDetails(
+          error || new Error(order?.error || 'Subscription order could not be created.'),
+          'Subscription order could not be created. Please retry.',
+        );
+        setCheckoutMessage(details.message);
+        setCheckoutRetryable(details.retryable);
+        setCheckoutPlan(null);
+        return;
       }
       if (order.mode !== 'test' || !String(order.key_id).startsWith('rzp_test_')) {
         throw new Error('The server did not return Razorpay TEST Mode credentials. Live checkout is blocked.');
@@ -440,7 +526,10 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
                 razorpay_signature: result.razorpay_signature,
               },
             });
-            if (verifyError) throw new Error(verified?.error || getErrorMessage(verifyError, 'Payment verification failed.'));
+            if (verifyError) {
+              const details = await getCheckoutErrorDetails(verifyError, 'Payment verification failed. Contact support before paying again.');
+              throw new Error(details.message);
+            }
             if (gateway.mode === 'test') {
               if (verified?.result?.test_payment_recorded !== true ||
                   verified?.result?.live_subscription_activated !== false ||
@@ -448,6 +537,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
                 throw new Error(verified?.error || 'Sandbox payment was not recorded in the isolated test ledger.');
               }
               setCheckoutMessage('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.');
+              setCheckoutRetryable(false);
             } else {
               if (verified?.result?.activation?.success !== true) throw new Error(verified?.error || 'Payment verification failed.');
               setCheckoutMessage('Payment verified. Your subscription status is being refreshed.');
@@ -464,7 +554,8 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
         modal: {
           ondismiss: () => {
             setCheckoutPlan(null);
-            setCheckoutMessage('Razorpay TEST Checkout was closed. You can reopen it below.');
+            setCheckoutMessage('Razorpay TEST Checkout was closed. You can retry without creating a duplicate test order.');
+            setCheckoutRetryable(true);
           },
         },
         theme: { color: '#db2777' },
@@ -472,10 +563,12 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
 
       checkout.open();
     } catch (error) {
-      setCheckoutMessage(getErrorMessage(error, 'Checkout could not be started.'));
+      const details = await getCheckoutErrorDetails(error, 'Checkout could not be started. Please retry.');
+      setCheckoutMessage(details.message);
+      setCheckoutRetryable(details.retryable);
       setCheckoutPlan(null);
     }
-  }, [checkoutReady, gateway.error, gateway.mode, interval, refresh, selectedTotal]);
+  }, [checkoutReady, gateway.error, gateway.mode, interval, onRequireSignIn, refresh, selectedTotal]);
 
   useEffect(() => {
     if (!autoStartCheckout || loading || !gateway.checked || attemptedDirectCheckout.current) return;
@@ -548,9 +641,14 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
           <p role="status">Razorpay TEST Checkout is ready.</p>
         )}
 
-        {testCheckoutReady && checkoutPlan === null ? (
+        {testCheckoutReady && checkoutRetryable && checkoutPlan === null ? (
           <button type="button" className="primary-action" onClick={() => void startCheckout(planId)}>
-            Open Razorpay TEST Checkout
+            Retry checkout
+          </button>
+        ) : null}
+        {gateway.checked && !checkoutReady && checkoutPlan === null ? (
+          <button type="button" className="secondary-action" onClick={refresh}>
+            Retry connection
           </button>
         ) : null}
         <button type="button" className="secondary-action" disabled={checkoutPlan !== null} onClick={onBack}>
