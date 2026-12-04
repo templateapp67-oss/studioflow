@@ -715,7 +715,7 @@ try {
     await page.getByText('WhatsApp API', { exact: true }).waitFor();
     await page.getByText('10 seats', { exact: true }).waitFor();
     await page.getByText('2 branches', { exact: true }).waitFor();
-    await page.getByText('0%', { exact: true }).waitFor();
+    await page.getByText('NEXORA subscription commission: 0%.', { exact: true }).waitFor();
     assert.equal(await page.getByText('Priority Support', { exact: true }).count(), 0, 'Excluded capabilities must not be displayed as included');
     assert.ok(await page.getByText(/active.*account and workspace/i).isVisible(), 'The plan must be shown as live on this owner workspace');
     assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Reloaded confirmation has no stale checkout-closed banner');
