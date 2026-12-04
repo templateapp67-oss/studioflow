@@ -118,7 +118,6 @@ function PricingLandingDocument({
   autoStartCheckout,
   selectPlan,
   selectionMessage,
-  ownerId,
 }: {
   interval: BillingInterval;
   selected: PricingPlan | null;
@@ -128,7 +127,6 @@ function PricingLandingDocument({
   autoStartCheckout: boolean;
   selectPlan: (plan: PricingPlan) => void;
   selectionMessage: string;
-  ownerId: string | null;
 }) {
   const model = useLandingModel();
   const { seo } = model;
@@ -189,7 +187,6 @@ function PricingLandingDocument({
                 onBack={onBackToPlans}
                 onRequireSignIn={onRequireSignIn}
                 autoStartCheckout
-                ownerId={ownerId}
               />
             </div>
           </section>
@@ -255,7 +252,6 @@ export function NexoraPricingLandingPage() {
   const [interval, setBillingInterval] = useState<BillingInterval>('annual');
   const [selected, setSelected] = useState<PricingPlan | null>(null);
   const [autoStartCheckout, setAutoStartCheckout] = useState(false);
-  const [selectedOwnerId, setSelectedOwnerId] = useState<string | null>(null);
   const [isSelecting, setIsSelecting] = useState(false);
   const [selectionMessage, setSelectionMessage] = useState('');
 
@@ -302,12 +298,10 @@ export function NexoraPricingLandingPage() {
       const { data, error } = await supabase.auth.getSession();
       if (error) throw error;
       if (!data.session) {
-        setSelectedOwnerId(null);
         savePendingPricingSelection(selection);
         window.location.assign(pricingAuthPath(selection));
         return;
       }
-      setSelectedOwnerId(data.session.user.id);
       setAutoStartCheckout(true);
       setSelected(plan);
     } catch (error) {
@@ -329,15 +323,12 @@ export function NexoraPricingLandingPage() {
           setBillingInterval={setBillingInterval}
           selected={selected}
           autoStartCheckout={autoStartCheckout}
-          ownerId={selectedOwnerId}
           onBackToPlans={() => {
-            setSelectedOwnerId(null);
             setAutoStartCheckout(false);
             setSelected(null);
           }}
           onRequireSignIn={() => {
             if (!selected) return;
-            setSelectedOwnerId(null);
             const selection = { planId: selected.id, billingInterval: interval, savedAt: Date.now() };
             savePendingPricingSelection(selection);
             window.location.assign(pricingAuthPath(selection));
