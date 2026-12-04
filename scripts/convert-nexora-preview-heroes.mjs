@@ -84,3 +84,5 @@ if (mode === '--scope') {
       : 'PASS: all 4 WebP heroes already up to date and verified.');
   }
 }
+
+// validation-only scope nudge for final email benefit catalog verification
