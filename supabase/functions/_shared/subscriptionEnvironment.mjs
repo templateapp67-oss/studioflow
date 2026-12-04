@@ -82,20 +82,12 @@ export function resolveSubscriptionGatewayState({
   const live = databaseTarget.mode === "production-live";
   const test = databaseTarget.mode === "production-test";
   const configured = apiConfigured;
-  // Test Mode is sandbox-only and uses a separate database ledger. It may be
-  // used to validate Checkout without live release, GST supplier, or webhook
-  // approvals. Signed test webhooks remain disabled until their secret exists.
+  // Test Mode is sandbox-only and uses a separate ledger; it does not depend
+  // on live release approval, invoice configuration, or webhook setup.
+  // Webhooks are accepted only when the matching Test webhook secret exists.
   const checkoutReady = test
     ? apiConfigured
     : live && apiConfigured && webhookConfigured && checkoutEnabled === true &&
       liveReleaseApproved === true && supplierTaxReady === true;
   return { configured, webhookConfigured, checkoutReady };
-}) {
-  const configured = databaseTarget.allowed === true &&
-    Boolean(typeof keySecret === "string" && keySecret.trim()) &&
-    Boolean(typeof webhookSecret === "string" && webhookSecret.trim());
-  const live = databaseTarget.mode === "production-live";
-  const checkoutReady = configured && checkoutEnabled === true &&
-    (!live || (liveReleaseApproved === true && supplierTaxReady === true));
-  return { configured, checkoutReady };
 }
