@@ -579,7 +579,13 @@ try {
     await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
     await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).click();
     await initialOrderRequest;
-    await page.getByText('Preparing Razorpay TEST checkout…', { exact: true }).waitFor();
+    const directCheckout = page.locator('section.sl-direct-test-checkout');
+    await directCheckout.waitFor({ state: 'visible' });
+    const preOpenStatus = directCheckout.getByRole('status');
+    await preOpenStatus.waitFor({ state: 'visible' });
+    const preOpenStatusText = await preOpenStatus.innerText();
+    assert.match(preOpenStatusText, /preparing|opening/i, 'The direct checkout screen must show a loading/opening status while create_order is pending');
+    await page.screenshot({ path: join(screenshotsDir, `checkout-preopen-${viewport.width}.png`), fullPage: true });
     const closedPrompt = 'Razorpay TEST Checkout was closed. You can retry without creating a duplicate test order.';
     assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'The closed banner must stay hidden while create_order is pending and before Razorpay opens');
     releaseFirstCreateOrder();
@@ -622,7 +628,9 @@ try {
       });
     });
     await verificationRequest;
-    await page.getByText('Verifying Razorpay TEST payment…', { exact: true }).waitFor();
+    await page.waitForFunction(() =>
+      document.querySelector('.sl-direct-test-checkout [role="status"]')?.textContent?.includes('Verifying Razorpay TEST payment') === true
+    );
     await page.evaluate(() => window.__razorpayCheckoutInstances[1].options.modal.ondismiss());
     assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'A dismiss after payment verification starts must be ignored');
     assert.equal(await page.getByRole('button', { name: 'Retry checkout', exact: true }).count(), 0, 'Payment verification must not offer a duplicate checkout');
