@@ -20,6 +20,9 @@ const report = {
   blockedWriteRequests: [],
   stubbedExternalRequests: [],
   stubbedAuraRpcRequests: [],
+  stubbedCheckoutRequests: [],
+  unexpectedCheckoutStatusRequests: [],
+  checkoutLaunches: [],
   allowedReadOnlyRpcRequests: [],
   failedRequests: [],
   consoleErrors: [],
@@ -141,9 +144,65 @@ try {
         await route.fulfill({
           status: 200,
           contentType: 'application/javascript; charset=utf-8',
-          body: 'window.Razorpay = window.Razorpay || function RazorpayPreviewStub() {};',
+          body: 'window.Razorpay = window.Razorpay || function RazorpayPreviewStub() { this.open = function () { window.__razorpayModalOpenedAt = performance.now(); }; };',
         });
         return;
+      }
+      if (requestUrl.origin === 'https://zilwgiuiygqqardzutxi.supabase.co'
+        && requestUrl.pathname === '/functions/v1/studioflow-subscriptions') {
+        if (method === 'OPTIONS') {
+          const requestedHeaders = req.headers()['access-control-request-headers']
+            || 'authorization, apikey, content-type, x-client-info';
+          await route.fulfill({
+            status: 204,
+            headers: {
+              'access-control-allow-origin': previewOrigin,
+              'access-control-allow-methods': 'POST, OPTIONS',
+              'access-control-allow-headers': requestedHeaders,
+              'access-control-max-age': '600',
+              vary: 'Origin',
+            },
+          });
+          return;
+        }
+        if (method === 'POST') {
+          const payload = req.postDataJSON() || {};
+          if (payload.action === 'status') {
+            report.unexpectedCheckoutStatusRequests.push('status');
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              headers: { 'access-control-allow-origin': previewOrigin },
+              body: JSON.stringify({
+                success: true, mode: 'test', configured: true,
+                gateway_configured: true, webhook_configured: true,
+                database_safe: true, checkout_enabled: true, auth_verified: true,
+              }),
+            });
+            return;
+          }
+          if (payload.action === 'create_order') {
+            report.stubbedCheckoutRequests.push({
+              action: payload.action,
+              plan: payload.plan,
+              period: payload.period,
+            });
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              headers: { 'access-control-allow-origin': previewOrigin },
+              body: JSON.stringify({
+                success: true,
+                mode: 'test',
+                key_id: 'rzp_test_preview_stub',
+                order_id: 'order_preview_stub',
+                amount: 2499000,
+                currency: 'INR',
+              }),
+            });
+            return;
+          }
+        }
       }
       if (method === 'POST' && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co') {
         const auraFixtures = {
