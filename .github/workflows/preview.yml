@@ -1,4 +1,5 @@
 name: Vercel Preview
+# Validation branch only: execute full offline tests for the subscription success email change.
 # Action references keep their major-version tags on purpose:
 # scripts/verify-workflow-release-safety.mjs requires
 # actions/github-script@v8 by name. The mutable-tag SAST rule is therefore
