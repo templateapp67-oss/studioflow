@@ -368,7 +368,7 @@ Deno.serve(async (request: Request) => {
           count: String(count),
           skip: String(skip),
         });
-        return await provider("orders?" + query.toString());
+        return await provider("orders?" + query.toString(), {}, "razorpay_order_reconcile");
       },
       {
         receipt: order.id,
@@ -1190,6 +1190,7 @@ Deno.serve(async (request: Request) => {
     // ======================================
 
     if (body.action === "create_order") {
+      diagnosticStage = isTestMode ? "test_order_create_rpc" : "live_order_create_rpc";
       if (!configured) return respond({ error: "GATEWAY_NOT_CONFIGURED" }, 503);
       if (!checkoutReady) return respond({ error: "CHECKOUT_DISABLED" }, 503);
 
@@ -1214,7 +1215,12 @@ Deno.serve(async (request: Request) => {
         },
       );
       if (orderError || !order?.id) {
-        return respond({ error: "ORDER_CREATION_FAILED" }, 409);
+        safeLogger.error("Subscription order RPC failed", {
+          request_id: requestId,
+          stage: diagnosticStage,
+          database_error_code: safeDatabaseErrorCode(orderError),
+        });
+        return respond({ error: "ORDER_CREATION_FAILED", code: safeDatabaseErrorCode(orderError) }, 409);
       }
 
       if (order.status === "pending" && order.provider_order_id) {
@@ -1231,6 +1237,7 @@ Deno.serve(async (request: Request) => {
         return respond({ error: "ORDER_ALREADY_PROCESSED" }, 409);
       }
 
+      diagnosticStage = isTestMode ? "test_order_claim_rpc" : "live_order_claim_rpc";
       const { data: claim, error: claimError } = await db.rpc(
         isTestMode
           ? "studioflow_claim_subscription_test_order"
@@ -1240,7 +1247,14 @@ Deno.serve(async (request: Request) => {
           p_owner: user.id,
         },
       );
-      if (claimError) return respond({ error: "ORDER_CLAIM_FAILED" }, 409);
+      if (claimError) {
+        safeLogger.error("Subscription order claim RPC failed", {
+          request_id: requestId,
+          stage: diagnosticStage,
+          database_error_code: safeDatabaseErrorCode(claimError),
+        });
+        return respond({ error: "ORDER_CLAIM_FAILED", code: safeDatabaseErrorCode(claimError) }, 409);
+      }
 
       if (!claim?.claimed) {
         if (claim?.order?.status === "pending" && claim?.order?.provider_order_id) {
@@ -1258,12 +1272,14 @@ Deno.serve(async (request: Request) => {
 
       let providerOrder = null;
       if (claim.reclaimed === true) {
+        diagnosticStage = "razorpay_order_reconcile";
         // The previous worker may have timed out after Razorpay accepted the create.
         // Reconcile using the immutable receipt before any second create attempt.
         providerOrder = await reconcileProviderOrder(order, user.id);
       }
 
       if (!providerOrder) {
+        diagnosticStage = isTestMode ? "razorpay_test_order_create" : "razorpay_live_order_create";
         // Razorpay's unique receipt rejects a duplicate order-create request. We
         // still search first on reclaimed leases so normal retries do not rely on 400.
         providerOrder = await provider(
@@ -1282,9 +1298,11 @@ Deno.serve(async (request: Request) => {
               },
             }),
           },
+          diagnosticStage,
         );
       }
 
+      diagnosticStage = "provider_order_validation";
       if (
         !ORDER_PATTERN.test(providerOrder.id || "") ||
         providerOrder.amount !== Number(order.amount_paise) ||
@@ -1296,6 +1314,7 @@ Deno.serve(async (request: Request) => {
         throw new Error("INVALID_PROVIDER_ORDER");
       }
 
+      diagnosticStage = isTestMode ? "test_order_bind_rpc" : "live_order_bind_rpc";
       const { error: bindError } = await db.rpc(
         isTestMode
           ? "studioflow_bind_subscription_test_order"
@@ -1305,9 +1324,17 @@ Deno.serve(async (request: Request) => {
           p_provider_order: providerOrder.id,
         },
       );
-      if (bindError) throw new Error("ORDER_RECONCILIATION_REQUIRED");
+      if (bindError) {
+        safeLogger.error("Subscription order bind RPC failed", {
+          request_id: requestId,
+          stage: diagnosticStage,
+          database_error_code: safeDatabaseErrorCode(bindError),
+        });
+        throw new Error("ORDER_RECONCILIATION_REQUIRED");
+      }
 
       if (providerOrder.status === "paid") {
+        diagnosticStage = "razorpay_paid_order_reconcile";
         const paymentList = await provider(
           `orders/${encodeURIComponent(providerOrder.id)}/payments`,
         );
@@ -1406,14 +1433,39 @@ Deno.serve(async (request: Request) => {
     }, 400);
 
   } catch (error) {
+    if (error instanceof RazorpayProviderError) {
+      const diagnostics = error.diagnostics;
+      safeLogger.error("Subscription operation failed", {
+        request_id: requestId,
+        stage: diagnosticStage,
+        provider_status: diagnostics.providerStatus,
+        provider_code: diagnostics.providerCode,
+        provider_request_id: diagnostics.providerRequestId,
+      });
+      return respond({
+        error: "RAZORPAY_PROVIDER_REJECTED",
+        provider_status: diagnostics.providerStatus,
+        provider_code: diagnostics.providerCode,
+        provider_request_id: diagnostics.providerRequestId,
+        stage: diagnosticStage,
+        request_id: requestId,
+      }, diagnostics.providerCode === "RAZORPAY_TIMEOUT" ? 504 : 502);
+    }
 
-    safeLogger.error(
-      "Subscription operation failed",
-      error instanceof Error ? error.name : "UnknownError",
-    );
-
+    const operationCode = error instanceof Error &&
+      /^[A-Z][A-Z0-9_]{1,63}$/.test(error.message)
+      ? error.message
+      : "SUBSCRIPTION_OPERATION_FAILED";
+    safeLogger.error("Subscription operation failed", {
+      request_id: requestId,
+      stage: diagnosticStage,
+      error_code: operationCode,
+      error_type: error instanceof Error ? error.name : "UnknownError",
+    });
     return respond({
-      error: "SUBSCRIPTION_OPERATION_FAILED",
+      error: operationCode,
+      stage: diagnosticStage,
+      request_id: requestId,
     }, 500);
   }
 });
