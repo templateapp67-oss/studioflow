@@ -9,11 +9,12 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
  * every same-page anchor must resolve to a rendered element id.
  */
 
-const ROUTES = new Set(['/', '/about', '/pricing', '/salon-os', '/privacy', '/admin/demo-leads', '/login', '/index.html', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards']);
+const ROUTES = new Set(['/', '/about', '/pricing', '/why-nexora', '/salon-os', '/privacy', '/admin/demo-leads', '/login', '/index.html', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards']);
 
 const DOCUMENTS = [
   { path: '/', file: 'dist/index.html' },
   { path: '/pricing', file: 'dist/pricing/index.html' },
+  { path: '/why-nexora', file: 'dist/why-nexora/index.html' },
   { path: '/salon-os', file: 'dist/salon-os/index.html' },
   { path: '/privacy', file: 'dist/privacy/index.html' },
   { path: '/salon-onboarding', file: 'dist/salon-onboarding/index.html' },

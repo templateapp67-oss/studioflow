@@ -19,11 +19,18 @@ const report = {
   previewUrl: previewUrl || null,
   blockedWriteRequests: [],
   stubbedExternalRequests: [],
+  stubbedAuraRpcRequests: [],
+  stubbedCheckoutRequests: [],
+  unexpectedCheckoutStatusRequests: [],
+  checkoutLaunches: [],
+  checkoutLifecycleChecks: [],
   allowedReadOnlyRpcRequests: [],
+  publicTableReadRequests: [],
   failedRequests: [],
   consoleErrors: [],
   pageErrors: [],
   viewports: [],
+  pricingViewports: [],
   storefrontSsrProbe: null,
   storefrontDirectApiProbe: null,
   existingApiProbe: null,
@@ -41,6 +48,7 @@ function saveReport() {
     `- Preview URL: ${report.previewUrl || 'missing'}`,
     `- Blocked backend write requests: ${report.blockedWriteRequests.length}`,
     `- Failed requests: ${report.failedRequests.length}`,
+    `- Anonymous public table reads: ${report.publicTableReadRequests.length}`,
     `- Console errors: ${report.consoleErrors.length}`,
     `- Page errors: ${report.pageErrors.length}`,
   ].join('\n') + '\n';
@@ -91,12 +99,25 @@ if (sparticuzChromium) {
 }
 const browser = await chromium.launch(launchOptions);
 const safeEndpoint = (raw) => { try { const url = new URL(raw); return url.origin + url.pathname; } catch { return 'invalid-url'; } };
-const previewOrigin = previewUrl ? new URL(previewUrl).origin : '';
+const previewOrigin = new URL(previewUrl).origin;
+const publicTableReadPaths = new Set([
+  '/rest/v1/business_categories',
+  '/rest/v1/features',
+  '/rest/v1/landing_sections',
+  '/rest/v1/site_settings',
+  '/rest/v1/faqs',
+  '/rest/v1/navigation_items',
+  '/rest/v1/promotional_creatives',
+  '/rest/v1/pricing_plans',
+  '/rest/v1/plan_features',
+  '/rest/v1/feature_categories',
+  '/rest/v1/testimonials',
+]);
 try {
   for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 }]) {
     // Keep service-worker fetches visible to the route interceptor so the
     // deployment-protection bypass header reaches every Preview request.
-    const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
+    const context = await browser.newContext({ viewport, serviceWorkers: 'block', baseURL: previewOrigin });
     // A saved language preference must be applied after hydration, not while
     // React is producing the first client tree.
     await context.addInitScript(() => {
@@ -108,6 +129,11 @@ try {
     });
     await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
     const page = await context.newPage();
+    let releaseFirstCreateOrder;
+    const firstCreateOrderGate = new Promise(resolve => { releaseFirstCreateOrder = resolve; });
+    let firstCreateOrderHeld = false;
+    let releaseVerificationResponse;
+    const verificationResponseGate = new Promise(resolve => { releaseVerificationResponse = resolve; });
     page.on('console', (msg) => { if (msg.type() === 'error') report.consoleErrors.push(msg.text()); });
     page.on('pageerror', (err) => report.pageErrors.push(err.message));
     page.on('requestfailed', (req) => {
@@ -130,6 +156,110 @@ try {
         await route.abort('blockedbyclient');
         return;
       }
+      if (method === 'GET'
+        && requestUrl.hostname === 'checkout.razorpay.com'
+        && requestUrl.pathname === '/v1/checkout.js') {
+        // Pricing-page SDK preloading is exercised without contacting Razorpay
+        // or creating an order/payment in this read-only preview smoke.
+        report.stubbedExternalRequests.push(safeEndpoint(req.url()));
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/javascript; charset=utf-8',
+          body: `window.__razorpayCheckoutInstances = []; window.Razorpay = window.Razorpay || function RazorpayPreviewStub(options) { const instance = { options, open: function () { if (window.__razorpayDismissDuringOpen) { window.__razorpayDismissDuringOpen = false; this.options.modal?.ondismiss?.(); } window.__razorpayModalOpenedAt = performance.now(); window.__razorpayModalOpenCount = (window.__razorpayModalOpenCount || 0) + 1; } }; window.__razorpayCheckoutInstances.push(instance); return instance; };`,
+        });
+        return;
+      }
+      if (requestUrl.origin === 'https://zilwgiuiygqqardzutxi.supabase.co'
+        && requestUrl.pathname === '/functions/v1/studioflow-subscriptions') {
+        if (method === 'OPTIONS') {
+          const requestedHeaders = req.headers()['access-control-request-headers']
+            || 'authorization, apikey, content-type, x-client-info';
+          await route.fulfill({
+            status: 204,
+            headers: {
+              'access-control-allow-origin': previewOrigin,
+              'access-control-allow-methods': 'POST, OPTIONS',
+              'access-control-allow-headers': requestedHeaders,
+              'access-control-max-age': '600',
+              vary: 'Origin',
+            },
+          });
+          return;
+        }
+        if (method === 'POST') {
+          const payload = req.postDataJSON() || {};
+          if (payload.action === 'status') {
+            report.unexpectedCheckoutStatusRequests.push('status');
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              headers: { 'access-control-allow-origin': previewOrigin },
+              body: JSON.stringify({
+                success: true, mode: 'test', configured: true,
+                gateway_configured: true, webhook_configured: true,
+                database_safe: true, checkout_enabled: true, auth_verified: true,
+              }),
+            });
+            return;
+          }
+          if (payload.action === 'create_order') {
+            report.stubbedCheckoutRequests.push({
+              action: payload.action,
+              plan: payload.plan,
+              period: payload.period,
+            });
+            if (!firstCreateOrderHeld) {
+              firstCreateOrderHeld = true;
+              await firstCreateOrderGate;
+            }
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              headers: { 'access-control-allow-origin': previewOrigin },
+              body: JSON.stringify({
+                success: true,
+                mode: 'test',
+                key_id: 'rzp_test_preview_stub',
+                order_id: 'order_preview_stub',
+                amount: 2499000,
+                currency: 'INR',
+              }),
+            });
+            return;
+          }
+          if (payload.action === 'verify_payment') {
+            report.stubbedCheckoutRequests.push({ action: payload.action });
+            await verificationResponseGate;
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              headers: { 'access-control-allow-origin': previewOrigin },
+              body: JSON.stringify({
+                success: true,
+                result: {
+                  test_payment_recorded: true,
+                  live_subscription_activated: false,
+                  live_invoice_issued: false,
+                },
+              }),
+            });
+            return;
+          }
+        }
+      }
+      if (method === 'POST' && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co') {
+        const auraFixtures = {
+          '/rest/v1/rpc/get_aura_template_sections': {},
+          '/rest/v1/rpc/studioflow_aura_public_offers': { found: true, templateId: 'unisex_salon', offers: [] },
+        };
+        if (Object.hasOwn(auraFixtures, requestUrl.pathname)) {
+          // The optional Aura RPCs are outside this storefront smoke contract.
+          // In particular, the offers RPC can seed demo rows on a read.
+          report.stubbedAuraRpcRequests.push(safeEndpoint(req.url()));
+          await route.fulfill({ status: 200, json: auraFixtures[requestUrl.pathname] });
+          return;
+        }
+      }
       const readOnlyPublicRpc = method === 'POST'
         && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
         && [
@@ -145,6 +275,20 @@ try {
           headers['x-vercel-protection-bypass'] = vercelBypassSecret;
           headers['x-vercel-set-bypass-cookie'] = 'true';
         }
+        await route.continue({ headers });
+        return;
+      }
+      const publicTableRead = method === 'GET'
+        && requestUrl.origin === 'https://zilwgiuiygqqardzutxi.supabase.co'
+        && publicTableReadPaths.has(requestUrl.pathname);
+      if (publicTableRead) {
+        // The test seeds a synthetic owner token only to exercise the pricing
+        // checkout hand-off. It is not a real Supabase JWT and must never be
+        // attached to public marketing reads. Keep the publishable API key and
+        // evaluate these allow-listed reads with the anonymous role instead.
+        const headers = { ...req.headers() };
+        delete headers.authorization;
+        report.publicTableReadRequests.push(safeEndpoint(req.url()));
         await route.continue({ headers });
         return;
       }
@@ -336,6 +480,178 @@ try {
       };
     }
 
+    // Simulated authenticated owner: the test never contacts Supabase Auth.
+    // The checkout Edge Function and Razorpay SDK are intercepted below.
+    await page.addInitScript(() => {
+      const userId = '00000000-0000-4000-8000-000000000001';
+      const now = Math.floor(Date.now() / 1000);
+      const base64url = value => btoa(JSON.stringify(value))
+        .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+      const accessToken = [
+        base64url({ alg: 'HS256', typ: 'JWT' }),
+        base64url({ sub: userId, role: 'authenticated', aud: 'authenticated', iat: now, exp: now + 3600 }),
+        'preview-only-signature',
+      ].join('.');
+      const createdAt = new Date().toISOString();
+      const session = {
+        access_token: accessToken,
+        token_type: 'bearer',
+        expires_in: 3600,
+        expires_at: now + 3600,
+        refresh_token: 'preview-only-refresh-token',
+        user: {
+          id: userId,
+          aud: 'authenticated',
+          role: 'authenticated',
+          email: 'preview-owner@example.invalid',
+          email_confirmed_at: createdAt,
+          app_metadata: { provider: 'email', providers: ['email'] },
+          user_metadata: {},
+          identities: [],
+          created_at: createdAt,
+          updated_at: createdAt,
+          is_anonymous: false,
+        },
+      };
+      window.sessionStorage.setItem('studioflow_supabase_session', JSON.stringify(session));
+    });
+
+    const pricingResponse = await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
+    assert.ok(pricingResponse?.ok(), 'Pricing preview must load');
+    assert.equal(new URL(page.url()).origin, previewOrigin, 'Pricing must stay on the preview origin');
+    const pricing = page.getByRole('region', { name: 'Pricing plans' });
+    const cards = pricing.locator('article.sl-compact-card');
+    await cards.first().waitFor();
+    await page.waitForFunction(() => typeof window.Razorpay === 'function');
+    assert.equal(
+      await page.locator('script[src="https://checkout.razorpay.com/v1/checkout.js"]').getAttribute('fetchpriority'),
+      'high',
+      'Razorpay SDK must be preloaded with high priority before plan selection',
+    );
+    assert.equal(
+      await page.locator('link[rel="preconnect"][href="https://checkout.razorpay.com"]').count(),
+      1,
+      'Razorpay checkout origin must be preconnected before plan selection',
+    );
+    assert.equal(await cards.count(), 4);
+    assert.equal(await pricing.getByRole('table').count(), 0, 'Savings must appear inside the cards');
+    assert.equal(await pricing.getByRole('button', { name: 'Yearly', exact: true }).getAttribute('aria-pressed'), 'true');
+    const yearlyAmounts = ['7,990', '14,990', '24,990', '49,990'];
+    const originalAmounts = ['9,987.48', '19,986.72', '35,700', '83,316.72'];
+    const savings = ['1,997.48', '4,996.72', '10,710', '33,326.72'];
+    const equivalents = ['666', '1,249', '2,083', '4,166'];
+    const discounts = [20, 25, 30, 40];
+    for (const [i, amount] of yearlyAmounts.entries()) {
+      const card = cards.nth(i);
+      assert.equal(await card.locator('s').innerText(), '₹' + originalAmounts[i]);
+      assert.ok(await card.getByText('SAVE ' + discounts[i] + '%', { exact: true }).isVisible());
+      assert.ok(await card.getByText('Save ₹' + savings[i] + ' · ' + discounts[i] + '% OFF', { exact: true }).isVisible());
+      assert.ok(await card.getByText('₹' + equivalents[i] + '/mo equivalent', { exact: true }).isVisible());
+      assert.ok(await card.getByRole('button', { name: 'Pay ₹' + amount + ' with Razorpay', exact: true }).isVisible());
+    }
+    assert.ok(await cards.nth(2).getByText('Recommended', { exact: true }).isVisible());
+
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const boxes = await cards.evaluateAll(nodes => nodes.map(node => {
+      const { x, y, height } = node.getBoundingClientRect();
+      return { x, y, height };
+    }));
+    if (viewport.width === 1440) {
+      assert.ok(boxes.every(box => Math.abs(box.y - boxes[0].y) < 1 && Math.abs(box.height - boxes[0].height) < 1), 'Desktop cards must fill an equal-height row');
+    } else {
+      assert.ok(boxes.every((box, i) => Math.abs(box.x - boxes[0].x) < 1 && (!i || box.y >= boxes[i - 1].y + boxes[i - 1].height)), 'Mobile cards must stack without overlap');
+    }
+    await pricing.getByRole('button', { name: 'Monthly', exact: true }).click();
+    await pricing.getByRole('button', { name: 'Pay ₹2,975 with Razorpay', exact: true }).waitFor();
+    assert.equal(await pricing.locator('s, .sl-compact-card__discount, .sl-compact-card__saving').count(), 0);
+    assert.ok(await cards.nth(2).getByText('/month', { exact: true }).isVisible());
+    await pricing.getByRole('button', { name: 'Yearly', exact: true }).click();
+    await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).waitFor();
+    assert.ok(await cards.nth(2).getByText('SAVE 30%', { exact: true }).isVisible());
+    report.pricingViewports.push({ width: viewport.width, yearly: true, monthly: true, layout: viewport.width === 1440 ? 'equal-height row' : 'stacked' });
+
+    // Hold the first mocked create_order response so the UI can be checked
+    // while checkout is preparing and the Razorpay modal has not opened yet.
+    const initialOrderRequest = page.waitForRequest(request => {
+      if (request.method() !== 'POST' || !request.url().includes('/functions/v1/studioflow-subscriptions')) return false;
+      try { return request.postDataJSON()?.action === 'create_order'; } catch { return false; }
+    });
+    await page.evaluate(() => {
+      window.__razorpayClickStartedAt = performance.now();
+      // The SDK fixture emits a synchronous dismiss while open() is still initializing.
+      window.__razorpayDismissDuringOpen = true;
+    });
+    await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).click();
+    await initialOrderRequest;
+    const directCheckout = page.locator('section.sl-direct-test-checkout');
+    await directCheckout.waitFor({ state: 'visible' });
+    const preOpenStatus = directCheckout.getByRole('status');
+    await preOpenStatus.waitFor({ state: 'visible' });
+    const preOpenStatusText = await preOpenStatus.innerText();
+    assert.match(preOpenStatusText, /preparing|opening/i, 'The direct checkout screen must show a loading/opening status while create_order is pending');
+    await page.screenshot({ path: join(screenshotsDir, `checkout-preopen-${viewport.width}.png`), fullPage: true });
+    const closedPrompt = 'Razorpay TEST Checkout was closed. You can retry without creating a duplicate test order.';
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'The closed banner must stay hidden while create_order is pending and before Razorpay opens');
+    releaseFirstCreateOrder();
+    await page.waitForFunction(() => window.__razorpayModalOpenCount === 1);
+    const checkoutLaunchMs = await page.evaluate(
+      () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
+    );
+    assert.ok(checkoutLaunchMs <= 3000, `Razorpay modal launch exceeded 3 seconds: ${checkoutLaunchMs.toFixed(1)}ms`);
+    report.checkoutLaunches.push({ width: viewport.width, phase: 'initial', elapsedMs: Math.round(checkoutLaunchMs) });
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'A synchronous SDK dismiss during modal initialization must not create a closed/retry prompt');
+
+    // Only an explicit dismiss from the currently open unpaid modal may show
+    // the closed message and retry action.
+    await page.evaluate(() => window.__razorpayCheckoutInstances[0].options.modal.ondismiss());
+    await page.getByText(closedPrompt, { exact: true }).waitFor();
+    assert.ok(await page.getByRole('button', { name: 'Retry checkout', exact: true }).isVisible(), 'Explicit modal close offers retry');
+
+    // Retry clears stale state and opens a fresh Razorpay modal under 3 seconds.
+    await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
+    await page.getByRole('button', { name: 'Retry checkout', exact: true }).click();
+    await page.waitForFunction(() => window.__razorpayModalOpenCount === 2);
+    const retryLaunchMs = await page.evaluate(
+      () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
+    );
+    assert.ok(retryLaunchMs <= 3000, `Razorpay retry modal launch exceeded 3 seconds: ${retryLaunchMs.toFixed(1)}ms`);
+    report.checkoutLaunches.push({ width: viewport.width, phase: 'retry', elapsedMs: Math.round(retryLaunchMs) });
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Retry immediately clears the prior closed banner');
+
+    // Pause verification, then deliver a late SDK dismiss. Payment progress
+    // must win and the stale closed prompt must remain hidden.
+    const verificationRequest = page.waitForRequest(request => {
+      if (request.method() !== 'POST' || !request.url().includes('/functions/v1/studioflow-subscriptions')) return false;
+      try { return request.postDataJSON()?.action === 'verify_payment'; } catch { return false; }
+    });
+    await page.evaluate(() => {
+      window.__razorpayHandlerPromise = window.__razorpayCheckoutInstances[1].options.handler({
+        razorpay_order_id: 'order_preview_stub',
+        razorpay_payment_id: 'pay_preview_stub',
+        razorpay_signature: 'preview-only-signature',
+      });
+    });
+    await verificationRequest;
+    await page.waitForFunction(() =>
+      document.querySelector('.sl-direct-test-checkout [role="status"]')?.textContent?.includes('Verifying Razorpay TEST payment') === true
+    );
+    await page.evaluate(() => window.__razorpayCheckoutInstances[1].options.modal.ondismiss());
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'A dismiss after payment verification starts must be ignored');
+    assert.equal(await page.getByRole('button', { name: 'Retry checkout', exact: true }).count(), 0, 'Payment verification must not offer a duplicate checkout');
+    releaseVerificationResponse();
+    await page.getByText('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.', { exact: true }).waitFor();
+    await page.evaluate(() => window.__razorpayHandlerPromise);
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Verified payment leaves no stale closed banner');
+    report.checkoutLifecycleChecks.push({
+      width: viewport.width,
+      preOpenBannerHidden: true,
+      synchronousInitializationDismissIgnored: true,
+      explicitDismissShowsRetry: true,
+      retryClearsBanner: true,
+      lateDismissIgnoredDuringVerification: true,
+      verifiedPaymentClearsBanner: true,
+    });
+
     await context.tracing.stop({ path: join(tracesDir, `preview-${viewport.width}.zip`) });
     await context.close();
   }
@@ -349,6 +665,22 @@ try {
     ),
     'Only the two reviewed read-only public Supabase RPCs may use POST during the storefront smoke test',
   );
+  assert.equal(
+    report.publicTableReadRequests.filter(endpoint => endpoint.endsWith('/rest/v1/pricing_plans')).length,
+    2,
+    'Public pricing-plan reads must use the anonymous role in both browser viewports',
+  );
+  assert.equal(
+    report.publicTableReadRequests.filter(endpoint => endpoint.endsWith('/rest/v1/plan_features')).length,
+    2,
+    'Public pricing-plan feature reads must use the anonymous role in both browser viewports',
+  );
+  assert.deepEqual(report.unexpectedCheckoutStatusRequests, [], 'Direct checkout must not request gateway status before creating the payment order');
+  assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length, 4, 'Initial checkout and retry create one mocked order per viewport');
+  assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'verify_payment').length, 2, 'Payment verification callback is exercised in both viewports');
+  assert.equal(report.checkoutLaunches.length, 4, 'Initial and retry modal launch latency is measured in desktop and mobile');
+  assert.equal(report.checkoutLifecycleChecks.length, 2, 'Modal close/retry/payment lifecycle is verified in both viewports');
+  assert.ok(report.checkoutLaunches.every(result => result.elapsedMs <= 3000), 'Every measured checkout modal launch must stay within three seconds');
   assert.deepEqual(report.failedRequests, [], `Browser network failures: ${JSON.stringify(report.failedRequests)}`);
   assert.deepEqual(report.pageErrors, [], `Browser page errors: ${report.pageErrors.join(' | ')}`);
   assert.deepEqual(report.consoleErrors, [], `Browser console errors: ${report.consoleErrors.join(' | ')}`);

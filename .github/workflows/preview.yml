@@ -596,7 +596,7 @@ jobs:
             slug: VERCEL_TEAM_SLUG,
           });
           async function getJson(url, label) {
-            const response = await fetch(url, { headers });
+            const response = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
             const raw = await response.text();
             let payload = {};
             try { payload = raw ? JSON.parse(raw) : {}; } catch {}
@@ -643,8 +643,12 @@ jobs:
           const deploymentId = deployment.uid || deployment.id;
           if (!deploymentId) throw new Error('Vercel Preview list entry returned no deployment ID.');
 
-          const logUrl = `https://api.vercel.com/v1/projects/${encodeURIComponent(VERCEL_PROJECT_ID)}/deployments/${encodeURIComponent(deploymentId)}/runtime-logs?${teamScope}`;
-          const response = await fetch(logUrl, { headers: { ...headers, Accept: 'application/stream+json' } });
+          const logQuery = new URLSearchParams({ ...Object.fromEntries(teamScope.entries()), limit: '100' });
+          const logUrl = `https://api.vercel.com/v1/projects/${encodeURIComponent(VERCEL_PROJECT_ID)}/deployments/${encodeURIComponent(deploymentId)}/runtime-logs?${logQuery}`;
+          const response = await fetch(logUrl, {
+            headers: { ...headers, Accept: 'application/stream+json' },
+            signal: AbortSignal.timeout(15_000),
+          });
           const rawLogs = await response.text();
           if (!response.ok) {
             let payload = {};
@@ -748,13 +752,13 @@ jobs:
           runtime_log="$(mktemp)"
           runtime_error="$(mktemp)"
           trap 'rm -f "$runtime_log" "$runtime_error"' EXIT
-          if ! npx --yes vercel@65.14.0 logs "$PREVIEW_URL" \
+          if ! timeout --signal=TERM --kill-after=2s 12s npx --yes vercel@65.14.0 logs "$PREVIEW_URL" \
             --token="$VERCEL_TOKEN" \
             --project="$VERCEL_PROJECT_ID" \
             --scope="$VERCEL_ORG_ID" \
             --since=30m --status-code=500 --limit=50 --json >"$runtime_log" 2>"$runtime_error"; then
-            echo "::warning::Could not retrieve Vercel runtime logs; inspect the Vercel dashboard. Raw CLI output is suppressed."
-            exit 1
+            echo "::warning::Vercel runtime-log capture unavailable; this diagnostic is non-blocking and the Preview checks remain authoritative."
+            exit 0
           fi
           node scripts/summarize-preview-runtime-logs.mjs "$runtime_log"
 

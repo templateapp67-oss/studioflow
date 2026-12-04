@@ -60,12 +60,15 @@ export function resolveSubscriptionDatabaseTarget({
   const origin = normalizeSupabaseOrigin(authProjectUrl);
   const key = typeof authServiceKey === "string" ? authServiceKey.trim() : "";
   const gatewayId = typeof gatewayKeyId === "string" ? gatewayKeyId.trim() : "";
+  const normalizedGatewayMode = typeof gatewayMode === "string"
+    ? gatewayMode.trim().toLowerCase()
+    : "";
   const blocked = { allowed: false, mode: "blocked", databaseUrl: "", serviceRoleKey: "" };
   if (!origin || !key) return blocked;
-  if (origin === PRODUCTION_SUPABASE_ORIGIN && gatewayMode === "live" && gatewayId.startsWith("rzp_live_")) {
+  if (origin === PRODUCTION_SUPABASE_ORIGIN && normalizedGatewayMode === "live" && gatewayId.startsWith("rzp_live_")) {
     return { allowed: true, mode: "production-live", databaseUrl: origin, serviceRoleKey: key };
   }
-  if (origin === PRODUCTION_SUPABASE_ORIGIN && gatewayMode === "test" && gatewayId.startsWith("rzp_test_")) {
+  if (origin === PRODUCTION_SUPABASE_ORIGIN && normalizedGatewayMode === "test" && gatewayId.startsWith("rzp_test_")) {
     return { allowed: true, mode: "production-test", databaseUrl: origin, serviceRoleKey: key };
   }
   return blocked;

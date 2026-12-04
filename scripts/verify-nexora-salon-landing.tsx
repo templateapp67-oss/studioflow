@@ -80,7 +80,7 @@ for (const link of NEXORA_LANDING_NAV) {
   if (link.href.startsWith('#')) assert.ok(sectionIds.has(link.href.slice(1)), `Navigation link ${link.href} resolves`);
 }
 const absoluteLinks = Array.from(html.matchAll(/href="(\/[^"#]*)"/g)).map(match => match[1].replace(/&amp;/g, '&'));
-const allowedRoutes = new Set(['/', '/login', '/login?auth=signup', '/login?auth=signup&pricing_plan=lite&billing_interval=annual', '/login?auth=signup&pricing_plan=grow&billing_interval=annual', '/login?auth=signup&pricing_plan=standard&billing_interval=annual', '/?app=1&module=22', '/pricing', '/salon-os', '/privacy']);
+const allowedRoutes = new Set(['/', '/login', '/login?auth=signup', '/login?auth=signup&pricing_plan=lite&billing_interval=annual', '/login?auth=signup&pricing_plan=grow&billing_interval=annual', '/login?auth=signup&pricing_plan=standard&billing_interval=annual', '/?app=1&module=22', '/pricing', '/why-nexora', '/salon-os', '/privacy']);
 for (const route of absoluteLinks) {
   assert.ok(allowedRoutes.has(route), `Route ${route} is a configured destination`);
 }

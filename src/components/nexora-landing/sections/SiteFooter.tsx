@@ -29,6 +29,7 @@ export function SiteFooter() {
               <NexoraMark tone="dark" />
             </a>
             <p>{footerDescription}</p>
+            <a href="/why-nexora">Compare Nexora</a>
             <div className="sl-footer__actions">
               <a className="sl-btn sl-btn--accent" href={cta.signup}>
                 Get Started <ArrowRight size={15} aria-hidden="true" />

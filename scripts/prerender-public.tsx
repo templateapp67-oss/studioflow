@@ -9,6 +9,7 @@ import { NEXORA_ABOUT_ARTWORK } from '../src/lib/nexoraAboutArtwork';
 import { normalizeSeoDescription, normalizeSeoTitle } from '../src/lib/seoText';
 import { NEXORA_PUBLIC_TEMPLATES_BY_ID } from '../src/lib/nexoraPublicTemplates';
 import { NEXORA_LANDING_SEO, nexoraSalonLandingSchema } from '../src/lib/nexoraLandingContent';
+import { WHY_DESCRIPTION, WHY_PATH, WHY_TITLE, whySchema } from '../src/lib/nexoraWhy';
 import { NEXORA_PRICING_SEO, nexoraPricingSchema } from '../src/lib/nexoraPricingSeo';
 import {
   NEXORA_ECOSYSTEM_ROUTES,
@@ -132,6 +133,7 @@ const vite = await createServer({
 let renderedHomepage: string;
 let renderedLanding: string;
 let renderedPricing: string;
+let renderedWhy: string;
 let renderedPrivacy: string;
 const renderedEcosystem: Record<string, string> = {};
 try {
@@ -151,6 +153,8 @@ try {
   renderedLanding = renderToString(withPublicSupport(React.createElement(landing.NexoraSalonLandingPage)));
   const pricing = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraPricingLandingPage.tsx');
   renderedPricing = renderToString(withPublicSupport(React.createElement(pricing.NexoraPricingLandingPage)));
+  const why = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraWhyPage.tsx');
+  renderedWhy = renderToString(withPublicSupport(React.createElement(why.NexoraWhyPage)));
   const privacy = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraPrivacyNoticePage.tsx');
   renderedPrivacy = renderToString(withPublicSupport(React.createElement(privacy.NexoraPrivacyNoticePage)));
   const ecosystem = await vite.ssrLoadModule('/src/components/nexora-landing/NexoraEcosystemPage.tsx');
@@ -328,6 +332,38 @@ ${NO_SCRIPT_HEADER_FALLBACK}
 </html>`;
 await mkdir(join(dist, 'pricing'), { recursive: true });
 await writeFile(join(dist, 'pricing', 'index.html'), pricingHtml);
+
+const whyCanonical = `${NEXORA_PUBLIC_ORIGIN}${WHY_PATH}`;
+const whyHtml = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeHtml(WHY_TITLE)}</title>
+<meta name="description" content="${escapeHtml(WHY_DESCRIPTION)}" />
+<meta name="robots" content="index,follow" />
+<link rel="canonical" href="${escapeHtml(whyCanonical)}" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+<meta name="theme-color" content="#B90058" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="${escapeHtml(WHY_TITLE)}" />
+<meta property="og:description" content="${escapeHtml(WHY_DESCRIPTION)}" />
+<meta property="og:url" content="${escapeHtml(whyCanonical)}" />
+<meta property="og:image" content="${NEXORA_PUBLIC_ORIGIN}/nexora-homepage-og.jpg" />
+<meta name="twitter:card" content="summary_large_image" />
+<script type="application/ld+json">${safeJson(whySchema(whyCanonical))}</script>
+${clarityScript}
+${moduleScript}
+${stylesheet}
+${routeStylesheets('src/components/nexora-landing/NexoraWhyPage.tsx')}
+${NO_SCRIPT_HEADER_FALLBACK}
+</head>
+<body>
+<div id="root">${renderedWhy}</div>
+</body>
+</html>`;
+await mkdir(join(dist, WHY_PATH.slice(1)), { recursive: true });
+await writeFile(join(dist, WHY_PATH.slice(1), 'index.html'), whyHtml);
 
 // The public privacy notice is prerendered as well, so the demo form can
 // link to a real policy document instead of a dead anchor.
