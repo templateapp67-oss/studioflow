@@ -24,6 +24,8 @@ const report = {
   unexpectedCheckoutStatusRequests: [],
   checkoutLaunches: [],
   checkoutLifecycleChecks: [],
+  subscriptionConfirmationChecks: [],
+  ownerBillingSnapshotRequests: [],
   allowedReadOnlyRpcRequests: [],
   publicTableReadRequests: [],
   failedRequests: [],
@@ -165,7 +167,7 @@ try {
         await route.fulfill({
           status: 200,
           contentType: 'application/javascript; charset=utf-8',
-          body: `window.__razorpayCheckoutInstances = []; window.Razorpay = window.Razorpay || function RazorpayPreviewStub(options) { const instance = { options, open: function () { window.__razorpayModalOpenedAt = performance.now(); window.__razorpayModalOpenCount = (window.__razorpayModalOpenCount || 0) + 1; } }; window.__razorpayCheckoutInstances.push(instance); return instance; };`,
+          body: `window.__razorpayCheckoutInstances = []; window.Razorpay = window.Razorpay || function RazorpayPreviewStub(options) { const instance = { options, open: function () { if (window.__razorpayDismissDuringOpen) { window.__razorpayDismissDuringOpen = false; this.options.modal?.ondismiss?.(); } window.__razorpayModalOpenedAt = performance.now(); window.__razorpayModalOpenCount = (window.__razorpayModalOpenCount || 0) + 1; } }; window.__razorpayCheckoutInstances.push(instance); return instance; };`,
         });
         return;
       }
@@ -246,6 +248,54 @@ try {
             return;
           }
         }
+      }
+      if (method === 'POST'
+        && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        && requestUrl.pathname === '/rest/v1/rpc/studioflow_owner_billing') {
+        report.ownerBillingSnapshotRequests.push(safeEndpoint(req.url()));
+        // This fixture represents a webhook/status-confirmed active Standard
+        // term. The browser must render only these server-returned entitlements.
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            status: 'active',
+            current_term: {
+              id: 'term_preview_active_standard',
+              plan_key: 'standard',
+              version: 1,
+              billing_period: 'annual',
+              price_paise: 2499000,
+              currency: 'INR',
+              starts_at: '2026-12-04T00:00:00.000Z',
+              ends_at: '2027-12-04T00:00:00.000Z',
+              remaining_days: 365,
+            },
+            entitlements: {
+              features: {
+                'mini-website': true,
+                'online-booking': true,
+                'service-billing': true,
+                'whatsapp-api': true,
+                'priority-support': false,
+                branches: false,
+              },
+              limits: {
+                ai_credits: { configured: false },
+                active_staff: { maximum: 8 },
+                whatsapp_credits: { configured: false },
+              },
+              commission_bps: 0,
+            },
+            trial_eligible: false,
+            history: [],
+            payments: [],
+            billing_profile: null,
+            usage: { active_staff: 3, staff_limit: 8 },
+            commission_bps: 0,
+          }),
+        });
+        return;
       }
       if (method === 'POST' && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co') {
         const auraFixtures = {
@@ -576,7 +626,11 @@ try {
       if (request.method() !== 'POST' || !request.url().includes('/functions/v1/studioflow-subscriptions')) return false;
       try { return request.postDataJSON()?.action === 'create_order'; } catch { return false; }
     });
-    await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
+    await page.evaluate(() => {
+      window.__razorpayClickStartedAt = performance.now();
+      // The SDK fixture emits a synchronous dismiss while open() is still initializing.
+      window.__razorpayDismissDuringOpen = true;
+    });
     await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).click();
     await initialOrderRequest;
     const directCheckout = page.locator('section.sl-direct-test-checkout');
@@ -595,7 +649,7 @@ try {
     );
     assert.ok(checkoutLaunchMs <= 3000, `Razorpay modal launch exceeded 3 seconds: ${checkoutLaunchMs.toFixed(1)}ms`);
     report.checkoutLaunches.push({ width: viewport.width, phase: 'initial', elapsedMs: Math.round(checkoutLaunchMs) });
-    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'The closed banner must stay hidden while Razorpay is open');
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'A synchronous SDK dismiss during modal initialization must not create a closed/retry prompt');
 
     // Only an explicit dismiss from the currently open unpaid modal may show
     // the closed message and retry action.
@@ -635,12 +689,63 @@ try {
     assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'A dismiss after payment verification starts must be ignored');
     assert.equal(await page.getByRole('button', { name: 'Retry checkout', exact: true }).count(), 0, 'Payment verification must not offer a duplicate checkout');
     releaseVerificationResponse();
-    await page.getByText('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.', { exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Test payment verified', exact: true }).waitFor();
+    await page.getByText('Your sandbox payment was verified and recorded in the isolated TEST ledger.', { exact: true }).waitFor();
+    await page.getByText(/did not activate a paid subscription.*or unlock paid workspace entitlements/i).waitFor();
     await page.evaluate(() => window.__razorpayHandlerPromise);
-    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Verified payment leaves no stale closed banner');
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Verified sandbox payment leaves no stale closed banner');
+
+    // Simulate a later authenticated owner visit/reload after webhook or status
+    // reconciliation. The marker restores the view, but the active plan and
+    // benefits come only from the owner billing RPC fixture above.
+    await page.evaluate(() => {
+      sessionStorage.setItem('nexora_subscription_confirmation', JSON.stringify({
+        planId: 'standard',
+        billingInterval: 'annual',
+        savedAt: Date.now(),
+      }));
+    });
+    await page.goto(new URL(
+      '/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual',
+      previewUrl,
+    ).toString(), {
+      waitUntil: 'domcontentloaded',
+    });
+    await page.getByRole('heading', { name: 'Your Standard plan is active', exact: true }).waitFor();
+    const confirmationCard = page.locator('section[aria-labelledby="subscription-confirmation-heading"]');
+    await confirmationCard.getByText('Annual', { exact: true }).waitFor();
+    await confirmationCard.getByText('4 Dec 2026', { exact: true }).waitFor();
+    await confirmationCard.getByText('4 Dec 2027', { exact: true }).waitFor();
+    await confirmationCard.getByText('365 calendar days', { exact: true }).waitFor();
+    await confirmationCard.getByText('Mini Website', { exact: true }).waitFor();
+    await confirmationCard.getByText('Online Booking', { exact: true }).waitFor();
+    await confirmationCard.getByText('Service Billing', { exact: true }).waitFor();
+    await confirmationCard.getByText('WhatsApp API', { exact: true }).waitFor();
+    await confirmationCard.getByText('8 seats', { exact: true }).waitFor();
+    assert.equal(await confirmationCard.getByText('Not configured', { exact: true }).count(), 2, 'Unconfigured AI and WhatsApp quotas are not presented as unlimited');
+    await confirmationCard.getByText('NEXORA subscription commission: 0%.', { exact: true }).waitFor();
+    assert.equal(await confirmationCard.getByText('Priority Support', { exact: true }).count(), 0, 'Excluded capabilities must not appear in the included benefits list');
+    const excludedFeature = page.locator('section[aria-label="Plan entitlements"]').getByText('Priority Support', { exact: true });
+    await excludedFeature.waitFor();
+    assert.match(await excludedFeature.locator('xpath=../..').innerText(), /Not included/, 'Excluded capabilities remain explicitly marked as not included in the access matrix');
+    assert.ok(await confirmationCard.getByText('3 of 8 staff seats currently in use.', { exact: true }).isVisible(), 'Workspace usage matches the server-provided staff quota');
+    assert.ok(await page.getByText(/active.*account and workspace/i).isVisible(), 'The plan must be shown as live on this owner workspace');
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Reloaded confirmation has no stale checkout-closed banner');
+    assert.ok(report.ownerBillingSnapshotRequests.length >= (viewport.width === 1440 ? 1 : 2), 'Reload resolves the active term and entitlements from the owner billing RPC');
+    report.subscriptionConfirmationChecks.push({
+      width: viewport.width,
+      reloadRestoredConfirmation: true,
+      serverSnapshotGatesActiveState: true,
+      validityDatesAndDurationVisible: true,
+      includedFeaturesAndQuotasVisible: true,
+      excludedFeaturesNotGranted: true,
+      activeWorkspaceMessageVisible: true,
+      closedBannerAbsent: true,
+    });
     report.checkoutLifecycleChecks.push({
       width: viewport.width,
       preOpenBannerHidden: true,
+      synchronousInitializationDismissIgnored: true,
       explicitDismissShowsRetry: true,
       retryClearsBanner: true,
       lateDismissIgnoredDuringVerification: true,
@@ -660,21 +765,21 @@ try {
     ),
     'Only the two reviewed read-only public Supabase RPCs may use POST during the storefront smoke test',
   );
-  assert.equal(
-    report.publicTableReadRequests.filter(endpoint => endpoint.endsWith('/rest/v1/pricing_plans')).length,
-    2,
-    'Public pricing-plan reads must use the anonymous role in both browser viewports',
+  assert.ok(
+    report.publicTableReadRequests.filter(endpoint => endpoint.endsWith('/rest/v1/pricing_plans')).length >= 2,
+    'Initial and confirmation pricing-plan reads must use the anonymous role in both browser viewports',
   );
-  assert.equal(
-    report.publicTableReadRequests.filter(endpoint => endpoint.endsWith('/rest/v1/plan_features')).length,
-    2,
-    'Public pricing-plan feature reads must use the anonymous role in both browser viewports',
+  assert.ok(
+    report.publicTableReadRequests.filter(endpoint => endpoint.endsWith('/rest/v1/plan_features')).length >= 2,
+    'Initial and confirmation plan-feature reads must use the anonymous role in both browser viewports',
   );
   assert.deepEqual(report.unexpectedCheckoutStatusRequests, [], 'Direct checkout must not request gateway status before creating the payment order');
   assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length, 4, 'Initial checkout and retry create one mocked order per viewport');
   assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'verify_payment').length, 2, 'Payment verification callback is exercised in both viewports');
   assert.equal(report.checkoutLaunches.length, 4, 'Initial and retry modal launch latency is measured in desktop and mobile');
   assert.equal(report.checkoutLifecycleChecks.length, 2, 'Modal close/retry/payment lifecycle is verified in both viewports');
+  assert.equal(report.subscriptionConfirmationChecks.length, 2, 'Active subscription confirmation and reload are verified on desktop and mobile');
+  assert.ok(report.ownerBillingSnapshotRequests.length >= 2, 'The active plan is resolved from the authenticated owner billing snapshot in both viewports');
   assert.ok(report.checkoutLaunches.every(result => result.elapsedMs <= 3000), 'Every measured checkout modal launch must stay within three seconds');
   assert.deepEqual(report.failedRequests, [], `Browser network failures: ${JSON.stringify(report.failedRequests)}`);
   assert.deepEqual(report.pageErrors, [], `Browser page errors: ${report.pageErrors.join(' | ')}`);

@@ -1,4 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
+import { loadTransactionalEmailAttachments } from "../_shared/resendEmail.ts";
+import { safeLogger } from "../_shared/safeLogger.ts";
 
 function serviceKey(): string {
   const direct = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
@@ -67,6 +69,14 @@ Deno.serve(async (req: Request) => {
       deferred++;
       continue;
     }
+    if (job.kind === "subscription_payment_success" && (!Array.isArray(payload.attachments) || payload.attachments.length !== 1)) {
+      await db.rpc("studioflow_email_mark_failed", {
+        p_event_key: eventKey, p_error_code: "subscription_invoice_attachment_missing", p_retryable: false,
+      });
+      safeLogger.error("Subscription payment email cannot send without its issued invoice", "SUBSCRIPTION_INVOICE_ATTACHMENT_MISSING");
+      deferred++;
+      continue;
+    }
     if (!payload.subject || !payload.html || !payload.text || !recipient || !eventKey) {
       await db.rpc("studioflow_email_mark_failed", {
         p_event_key: eventKey, p_error_code: "invalid_queued_payload", p_retryable: false,
@@ -76,6 +86,7 @@ Deno.serve(async (req: Request) => {
     }
 
     try {
+      const attachments = await loadTransactionalEmailAttachments(db, payload.attachments);
       const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -90,6 +101,7 @@ Deno.serve(async (req: Request) => {
           subject: payload.subject,
           html: payload.html,
           text: payload.text,
+          ...(attachments.length ? { attachments } : {}),
           tags: [
             { name: "application", value: "nexora-salonos" },
             { name: "email_kind", value: String(job.kind || "transactional") },
@@ -117,10 +129,16 @@ Deno.serve(async (req: Request) => {
         continue;
       }
       sent++;
-    } catch {
+    } catch (error) {
+      const errorCode = error instanceof Error && error.message === "INVALID_EMAIL_ATTACHMENT_REFERENCE"
+        ? "invalid_invoice_attachment_reference"
+        : error instanceof Error && error.message === "INVALID_EMAIL_ATTACHMENT_SIZE"
+          ? "invalid_invoice_attachment_size"
+          : "invoice_attachment_or_network_unavailable";
       await db.rpc("studioflow_email_mark_failed", {
-        p_event_key: eventKey, p_error_code: "network_or_timeout", p_retryable: true,
+        p_event_key: eventKey, p_error_code: errorCode, p_retryable: errorCode === "invoice_attachment_or_network_unavailable",
       });
+      safeLogger.error("Transactional email send deferred", errorCode);
       deferred++;
     }
   }
