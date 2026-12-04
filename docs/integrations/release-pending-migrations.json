@@ -3,6 +3,10 @@
   "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
   "migrations": [
     {
+      "file": "20261204054514_studioflow_subscription_test_checkout_ledger.sql",
+      "reason": "Adds service-role-only isolated Razorpay TEST order, payment-attempt and webhook-idempotency ledgers inside the production Supabase project. TEST payment verification must never create workspace terms, live payment events or tax invoices. Not applied; requires owner approval and application before deploying the matching studioflow-subscriptions Edge Function."
+    },
+    {
       "file": "20261204060000_fix_public_booking_slot_permissions.sql",
       "reason": "Restore public slot lookup for guests without granting private schema usage."
     }
