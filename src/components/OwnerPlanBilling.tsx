@@ -236,23 +236,26 @@ async function getCheckoutErrorDetails(error: unknown, fallback: string): Promis
   switch (code) {
     case 'GATEWAY_NOT_CONFIGURED':
     case 'CHECKOUT_DISABLED':
-      message = 'Razorpay Test checkout is unavailable. Please contact Nexora support.';
+      message = 'Razorpay checkout is unavailable. Please contact Nexora support.';
+      break;
+    case 'PRODUCTION_REQUIRES_LIVE_RAZORPAY':
+      message = 'Production checkout requires Razorpay Live Mode. Test-mode UPI/QR payments are disabled; ask support to configure and verify Live credentials before retrying.';
       break;
     case 'WORKSPACE_ACCESS_DENIED':
       message = 'Sign in with a salon owner account to open checkout.';
       break;
     case 'ORDER_ALREADY_PROCESSED':
-      message = 'This test order has already been processed. Do not create another payment for it; contact support.';
+      message = 'This payment order has already been processed. Do not create another payment for it; contact support.';
       break;
     case 'ORDER_RECONCILIATION_REQUIRED':
     case 'ORDER_CLAIM_FAILED':
-      message = 'The test order is still being reconciled. Wait briefly, then retry.';
+      message = 'The payment order is still being reconciled. Wait briefly, then retry.';
       break;
     case 'ORDER_CREATION_FAILED':
-      message = `The Test order could not be created${details.code ? ` (database code ${String(details.code).slice(0, 24)})` : ''}.`;
+      message = `The Razorpay order could not be created${details.code ? ` (database code ${String(details.code).slice(0, 24)})` : ''}.`;
       break;
     case 'RAZORPAY_PROVIDER_REJECTED':
-      message = `Razorpay Test Orders API rejected the request. ${providerReason || 'Provider error details were not returned.'}`;
+      message = `Razorpay Orders API rejected the request. ${providerReason || 'Provider error details were not returned.'}`;
       break;
     case 'INVALID_PAYMENT_SIGNATURE':
       message = 'Razorpay payment verification failed. Contact support before paying again.';
