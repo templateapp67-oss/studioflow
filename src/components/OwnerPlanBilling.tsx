@@ -97,6 +97,7 @@ type OwnerBillingSnapshot = {
 type GatewayState = {
   checked: boolean;
   configured: boolean;
+  webhookConfigured: boolean;
   databaseSafe: boolean;
   checkoutEnabled: boolean;
   mode: string;
@@ -201,6 +202,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
   const [gateway, setGateway] = useState<GatewayState>({
     checked: false,
     configured: false,
+    webhookConfigured: false,
     databaseSafe: false,
     checkoutEnabled: false,
     mode: 'unavailable',
@@ -270,6 +272,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
       setGateway({
         checked: true,
         configured: false,
+        webhookConfigured: false,
         databaseSafe: false,
         checkoutEnabled: false,
         mode: 'unavailable',
@@ -280,6 +283,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
       setGateway({
         checked: true,
         configured: data.gateway_configured === true || data.configured === true,
+        webhookConfigured: data.webhook_configured === true,
         databaseSafe: data.database_safe === true,
         checkoutEnabled: data.checkout_enabled === true,
         mode: String(data.mode ?? 'unconfigured'),
@@ -419,11 +423,21 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
                 razorpay_signature: result.razorpay_signature,
               },
             });
-            if (verifyError || verified?.result?.activation?.success !== true) throw new Error(verified?.error || getErrorMessage(verifyError, 'Payment verification failed.'));
-            setCheckoutMessage('Payment verified. Your subscription status is being refreshed.');
+            if (verifyError) throw new Error(verified?.error || getErrorMessage(verifyError, 'Payment verification failed.'));
+            if (gateway.mode === 'test') {
+              if (verified?.result?.test_payment_recorded !== true ||
+                  verified?.result?.live_subscription_activated !== false ||
+                  verified?.result?.live_invoice_issued !== false) {
+                throw new Error(verified?.error || 'Sandbox payment was not recorded in the isolated test ledger.');
+              }
+              setCheckoutMessage('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.');
+            } else {
+              if (verified?.result?.activation?.success !== true) throw new Error(verified?.error || 'Payment verification failed.');
+              setCheckoutMessage('Payment verified. Your subscription status is being refreshed.');
+              refresh();
+            }
             checkoutRequestKey.current = null;
             try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be unavailable. */ }
-            refresh();
           } catch (error) {
             setCheckoutMessage(`Payment received but verification is pending: ${getErrorMessage(error, 'Please retry verification or contact support.')}`);
           } finally {
@@ -441,7 +455,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
       setCheckoutMessage(getErrorMessage(error, 'Checkout could not be started.'));
       setCheckoutPlan(null);
     }
-  }, [checkoutReady, interval, refresh, selectedTotal, snapshot?.billing_profile]);
+  }, [checkoutReady, gateway.mode, interval, refresh, selectedTotal, snapshot?.billing_profile]);
 
   useEffect(() => {
     if (!autoStartCheckout || loading || attemptedDirectCheckout.current) return;
@@ -560,20 +574,27 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
           <div className="mt-4 rounded-xl border p-4">
             <h3>Payment checkout availability</h3>
             <p>{!gateway.databaseSafe
-              ? 'Razorpay readiness is blocked because this checkout accepts only the production project with a Razorpay Live Mode key.'
+              ? 'Razorpay readiness is blocked because the gateway key and production Supabase project do not match.'
               : gateway.configured
                 ? `Razorpay ${gateway.mode === 'live' ? 'Live' : 'Test'} Mode gateway is configured.`
-                : 'Subscription Razorpay key, API secret or webhook secret is incomplete.'}</p>
-            <p>{gateway.databaseSafe
-              ? 'The subscription payment database target matches the production project and Razorpay Live Mode.'
-              : 'The Supabase project must be the production project and the Razorpay key must be a Live Mode key ID.'}</p>
+                : 'The Razorpay API key or secret is incomplete.'}</p>
+            <p>{gateway.mode === 'test'
+              ? 'Sandbox payments use a separate test ledger. They never activate a live subscription or create a live tax invoice.'
+              : gateway.databaseSafe
+                ? 'The live payment database target matches the production project.'
+                : 'The production project requires a Razorpay Live Mode key ID for Live checkout.'}</p>
             <p>{gateway.checkoutEnabled
-              ? 'Subscription checkout is enabled.'
+              ? gateway.mode === 'test'
+                ? 'Razorpay sandbox checkout is enabled. No real charge will be made.'
+                : 'Live subscription checkout is enabled.'
               : !gateway.databaseSafe
-                ? 'Subscription checkout is blocked by the production-project and Live Mode safety check.'
+                ? 'Subscription checkout is blocked by the production-project and gateway-mode safety check.'
                 : !gateway.configured
-                  ? 'Subscription checkout is blocked until the Razorpay credentials are complete.'
-                  : 'Subscription checkout remains disabled until the platform enablement and required live supplier/tax approvals are complete.'}</p>
+                  ? 'Subscription checkout is blocked until the Razorpay API credentials are complete.'
+                  : 'Live subscription checkout remains disabled until platform release and supplier/tax approvals are complete.'}</p>
+            {gateway.mode === 'test' && !gateway.webhookConfigured && (
+              <p role="status">Test checkout can open and verify payment callbacks. Add the Razorpay Test webhook secret to enable automatic sandbox webhook reconciliation.</p>
+            )}
             {gateway.error && <p role="status">{gateway.error}</p>}
           </div>
         )}
