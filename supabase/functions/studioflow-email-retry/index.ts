@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import { loadTransactionalEmailAttachments } from "../_shared/resendEmail.ts";
+import { safeLogger } from "../_shared/safeLogger.ts";
 
 function serviceKey(): string {
   const direct = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
@@ -72,7 +73,7 @@ Deno.serve(async (req: Request) => {
       await db.rpc("studioflow_email_mark_failed", {
         p_event_key: eventKey, p_error_code: "subscription_invoice_attachment_missing", p_retryable: false,
       });
-      console.error("Subscription payment email cannot send without its issued invoice", { eventKey });
+      safeLogger.error("Subscription payment email cannot send without its issued invoice", "SUBSCRIPTION_INVOICE_ATTACHMENT_MISSING");
       deferred++;
       continue;
     }
@@ -137,7 +138,7 @@ Deno.serve(async (req: Request) => {
       await db.rpc("studioflow_email_mark_failed", {
         p_event_key: eventKey, p_error_code: errorCode, p_retryable: errorCode === "invoice_attachment_or_network_unavailable",
       });
-      console.error("Transactional email send deferred", { kind: job.kind, eventKey, errorCode });
+      safeLogger.error("Transactional email send deferred", errorCode);
       deferred++;
     }
   }

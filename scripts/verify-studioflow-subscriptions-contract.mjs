@@ -130,8 +130,10 @@ assert.match(edge, /claim_subscription_test_webhook_event/, 'Test Mode must use 
 assert.match(edge, /finish_subscription_test_webhook_event/, 'Test Mode webhook completion must stay in the test ledger');
 assert.match(edge, /recordVerifiedTestPayment/, 'Test Mode callback must use the verified test-payment recorder');
 assert.match(edge, /nexora_subscription_test/, 'Razorpay Test orders must use a distinct provider purpose');
-const testPaymentBlock = edge.slice(edge.indexOf('async function recordVerifiedTestPayment'), edge.indexOf('\\n  try {', edge.indexOf('async function recordVerifiedTestPayment')));
-assert.ok(testPaymentBlock.length > 0, 'test-only payment verification function exists');
+const testPaymentStart = edge.indexOf('async function recordVerifiedTestPayment');
+const testPaymentEnd = edge.indexOf("\n  try {", testPaymentStart);
+assert.ok(testPaymentStart >= 0 && testPaymentEnd > testPaymentStart, 'test-only payment verification function exists');
+const testPaymentBlock = edge.slice(testPaymentStart, testPaymentEnd);
 assert.doesNotMatch(testPaymentBlock, /studioflow_activate_paid_subscription|issueSubscriptionInvoiceIfEligible/, 'test payment must never activate live terms or issue tax invoices');
 
 assert.match(edge, /payment\.status !== "captured"/, 'activation requires a captured provider payment');
@@ -191,7 +193,8 @@ assert.match(ownerBilling, /currentTerm\?\.billing_period === expectedBillingPer
 assert.match(ownerBilling, /FEATURE_CATEGORIES\.flatMap[\s\S]*?features/, 'feature names and descriptions are mapped to server-returned entitlement IDs');
 assert.match(ownerBilling, /formatTermDuration\(confirmedTerm\)/, 'confirmation displays exact validity duration from the recorded term dates');
 assert.match(ownerBilling, /Limits and quotas[\s\S]*?entitlementLimits/, 'confirmation includes all versioned server-side plan limits and quotas');
-assert.match(ownerBilling, /Included features and workspace services[\s\S]*?snapshot\?\.entitlements\?\.features/, 'included service workflows are shown from the versioned plan feature entitlements');
+assert.match(ownerBilling, /const features = snapshot\?\.entitlements\?\.features/, 'the owner confirmation reads its feature map from the authenticated server snapshot');
+assert.match(ownerBilling, /Included features and workspace services[\s\S]*?entitlements\.filter\(feature => feature\.included\)/, 'included service workflows are rendered from mapped, server-returned entitlements');
 assert.match(ownerBilling, /testPaymentRecorded[\s\S]*?did not activate a paid subscription[\s\S]*?did not[\s\S]*?unlock paid workspace entitlements/, 'sandbox payments must never be presented as an activated paid plan');
 assert.match(pricingLanding, /readSubscriptionConfirmation\(\)[\s\S]*?subscription_confirmed[\s\S]*?confirmed_plan/, 'pricing reload restores the pending confirmation view from its return marker and server lookup');
 assert.match(pricingLanding, /onSubscriptionActivated=\{\(\) => \{[\s\S]*?setShowPostPaymentConfirmation\(true\)/, 'successful paid activation transitions from checkout to the confirmation screen');
