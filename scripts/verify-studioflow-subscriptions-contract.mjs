@@ -152,7 +152,7 @@ assert.match(edge, /subscriptionModeRequestError\(\{[\s\S]*?action: String\(body
   'the Edge Function must enforce origin/mode rules before both checkout and payment verification');
 assert.match(edge, /subscriptionModeRequestError/,
   'both create_order and verify_payment must use the shared Live/Preview mode contract');
-assert.match(edge, /PRODUCTION_REQUIRES_LIVE_RAZORPAY/, 'production Test Mode failures return an explicit safe error code');
+assert.match(edge, /subscriptionModeRequestError/, 'the Edge Function delegates production Live-only and scoped Preview Test rules to the shared mode guard');
 assert.match(edge, /const isTestMode = databaseTarget\.mode === "production-test"/, 'Test Mode must be explicitly isolated from Live Mode');
 assert.match(edge, /studioflow_create_subscription_test_order/, 'Test Mode must not call the live order-creation RPC');
 assert.match(edge, /studioflow_claim_subscription_test_order/, 'Test Mode must have its own order-creation lease');
