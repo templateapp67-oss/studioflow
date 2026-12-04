@@ -2,9 +2,9 @@
 
 ## What caused the production UPI failure
 
-The public production checkout was configured to use Razorpay Test Mode. The browser required a `rzp_test_` key and displayed a Test Mode checkout label, while the production subscription Edge Function accepted the isolated Test ledger on the production website. Test Mode is suitable for simulated payments; it is not a route for a customer's real UPI app or production QR payment.
+The production-facing subscription UI was hard-wired to require an `rzp_test_` key and display a Test Mode checkout label. The production subscription Edge Function also accepted the isolated Test ledger from the public website. That made a sandbox payment path available on the real production domain. Test Mode is suitable for simulated payments; it is not a route for a customer's real UPI app or production QR payment. The actual deployed secret values are not exposed by this source audit, so the live/test key pair must still be verified by its secret name/configuration and Razorpay Dashboard before release.
 
-The subscription flow already uses Razorpay Standard Checkout. The server creates the Razorpay Order and the browser passes its returned `key_id`, `order_id`, integer-paise `amount`, and `currency` to the Razorpay Checkout SDK. Do not construct a custom `upi://pay` URL or invent a payee VPA. Razorpay owns the UPI Intent / QR payload and merchant identity in its hosted checkout.
+The subscription flow already uses Razorpay Standard Checkout. The server creates the Razorpay Order and the browser passes its returned `key_id`, `order_id`, integer-paise `amount`, and `currency` to the Razorpay Checkout SDK. The subscription checkout modules audited here do not construct a custom `upi://pay` URL or hardcode `random@razorpay`; Razorpay owns the UPI Intent / QR payload and merchant identity in hosted checkout. The displayed merchant name is not controlled by the browser code. Verify that the Razorpay Live account is owned by the correct NEXORA legal entity and displays the expected verified merchant name before accepting a real payment. If UPI continues to display `MeriPahalFastHelp` or another unexpected merchant identity after switching to the correct Live account, stop and resolve the merchant profile/account mapping with Razorpay before collecting payment.
 
 ## Required production secrets
 
