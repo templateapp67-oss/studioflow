@@ -196,6 +196,7 @@ function PricingLandingDocument({
                 showPostPaymentConfirmation={showPostPaymentConfirmation}
                 onSubscriptionActivated={() => {
                   setAutoStartCheckout(false);
+                  setShowPostPaymentConfirmation(true);
                 }}
                 onDismissConfirmation={onDismissConfirmation}
               />
@@ -236,7 +237,10 @@ function PricingLandingDocument({
                 onBack={onBackToPlans}
                 autoStartCheckout={autoStartCheckout}
                 showPostPaymentConfirmation={showPostPaymentConfirmation}
-                onSubscriptionActivated={() => setAutoStartCheckout(false)}
+                onSubscriptionActivated={() => {
+                  setAutoStartCheckout(false);
+                  setShowPostPaymentConfirmation(true);
+                }}
                 onDismissConfirmation={onDismissConfirmation}
               />
             </div>
