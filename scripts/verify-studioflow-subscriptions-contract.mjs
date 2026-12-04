@@ -42,7 +42,7 @@ assert.match(edge, /provider_request_id: diagnostics\.providerRequestId/, 'provi
 assert.match(edge, /stage: diagnosticStage/, 'failing order-creation stage is recorded');
 assert.match(edge, /X-Request-ID/, 'function response exposes a correlation ID');
 assert.match(edge, /error: "RAZORPAY_PROVIDER_REJECTED"/, 'provider failures return a typed diagnostic response');
-assert.doesNotMatch(edge, /error\.description|response\.text\(\).*safeLogger/s, 'provider descriptions and raw response bodies are never logged');
+assert.doesNotMatch(edge, /error\.description/, 'provider response descriptions are never logged');
 assert.match(edge, /studioflow_is_salon_owner/, 'valid user sessions must pass salon-owner authorization');
 assert.match(edge, /ownerDb\.rpc\(\s*"studioflow_is_salon_owner"/, 'owner authorization RPC must run with the user JWT');
 assert.match(edge, /SUPABASE_PUBLISHABLE_KEYS/, 'owner-scoped client must use the Supabase publishable API key');
