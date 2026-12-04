@@ -820,6 +820,106 @@ export function OwnerPlanBilling({
 
   return (
     <div className="stack">
+      {showPostPaymentConfirmation ? (
+        <section className="workspace-card" aria-labelledby="subscription-confirmation-heading" aria-live="polite">
+          {confirmedTerm ? (
+            <>
+              <p className="sl-eyebrow">SUBSCRIPTION CONFIRMED</p>
+              <h2 id="subscription-confirmation-heading">Your {currentPlan?.name ?? humanizeEntitlementId(confirmedTerm.plan_key)} plan is active</h2>
+              <p role="status">Your subscription is active. The following server-confirmed benefits and limits are now applied to this salon-owner account and workspace.</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+                <article className="rounded-xl border p-4">
+                  <p className="text-xs muted">Activated plan</p>
+                  <strong>{currentPlan?.name ?? humanizeEntitlementId(confirmedTerm.plan_key)}</strong>
+                </article>
+                <article className="rounded-xl border p-4">
+                  <p className="text-xs muted">Billing cycle</p>
+                  <strong>{formatBillingPeriod(confirmedTerm.billing_period)}</strong>
+                </article>
+                <article className="rounded-xl border p-4">
+                  <p className="text-xs muted">Validity starts</p>
+                  <strong>{formatDate(confirmedTerm.starts_at)}</strong>
+                </article>
+                <article className="rounded-xl border p-4">
+                  <p className="text-xs muted">Validity ends</p>
+                  <strong>{formatDate(confirmedTerm.ends_at)}</strong>
+                </article>
+                <article className="rounded-xl border p-4">
+                  <p className="text-xs muted">Term duration</p>
+                  <strong>{formatTermDuration(confirmedTerm)}</strong>
+                </article>
+                <article className="rounded-xl border p-4">
+                  <p className="text-xs muted">Subscription amount</p>
+                  <strong>{confirmedTerm.currency || 'INR'} {formatNexoraMoney(Number(confirmedTerm.price_paise || 0) / 100)}</strong>
+                </article>
+              </div>
+
+              <div className="mt-5">
+                <h3>Included features and workspace capabilities</h3>
+                <p className="muted">This list is built from the active, versioned entitlement snapshot returned by the server.</p>
+                {entitlements.some(feature => feature.included) ? (
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                    {entitlements.filter(feature => feature.included).map(feature => (
+                      <li key={feature.id} className="rounded-lg border p-3">
+                        <strong>{feature.label}</strong>
+                        <p className="muted text-sm mt-1">{feature.description}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted">The server has not returned any included feature entitlements for this term yet.</p>
+                )}
+              </div>
+
+              {includedServices.length > 0 ? (
+                <div className="mt-5">
+                  <h3>Included services</h3>
+                  <ul className="list-disc pl-5 mt-2">
+                    {includedServices.map(service => <li key={service}>{humanizeEntitlementId(service)}</li>)}
+                  </ul>
+                </div>
+              ) : null}
+
+              <div className="mt-5">
+                <h3>Limits and quotas</h3>
+                {entitlementLimits.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+                    {entitlementLimits.map(limit => (
+                      <div key={limit.id} className="flex justify-between gap-3 border-b py-2">
+                        <span>{limit.label}{limit.period ? ` · ${limit.period}` : ''}</span>
+                        <strong>
+                          {limit.maximum === null
+                            ? 'Unlimited'
+                            : typeof limit.maximum === 'number'
+                              ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
+                              : 'Limit not specified'}
+                          {limit.used !== null ? ` · ${limit.used} used` : ''}
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="muted">No additional numeric quotas are configured for this plan. Feature access above reflects the complete entitlement set returned by the server.</p>
+                )}
+              </div>
+              {snapshot?.entitlements?.commission_bps === 0 ? (
+                <p className="mt-4">NEXORA subscription commission: 0%.</p>
+              ) : null}
+              <button type="button" className="primary-action mt-5" onClick={onDismissConfirmation}>Continue to billing dashboard</button>
+            </>
+          ) : (
+            <>
+              <p className="sl-eyebrow">PAYMENT CONFIRMATION</p>
+              <h2 id="subscription-confirmation-heading">We’re confirming your plan activation</h2>
+              <p role="status">Payment verification has completed, but the owner billing snapshot has not yet confirmed an active subscription for this plan. Paid benefits will appear here only after the server returns the active term and entitlements.</p>
+              {billingError ? <p role="alert">{billingError}</p> : null}
+              <button type="button" className="primary-action mt-4" disabled={loading} onClick={refresh}>
+                {loading ? 'Refreshing…' : 'Refresh plan status'}
+              </button>
+            </>
+          )}
+        </section>
+      ) : null}
       <section className="workspace-card" aria-labelledby="owner-billing-heading">
         <button type="button" className="secondary-action" disabled={checkoutPlan !== null} onClick={onBack}>Back to plans</button>
         <h2 id="owner-billing-heading" ref={headingRef} tabIndex={-1}>{selectedPlan?.name} plan checkout</h2>
@@ -1038,11 +1138,32 @@ export function OwnerPlanBilling({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {entitlements.map(feature => (
                 <div key={feature.id} className="flex justify-between gap-3 border-b py-2">
-                  <span>{feature.id.replaceAll('-', ' ')}</span>
-                  <strong>{feature.value ? 'Included' : 'Not included'}</strong>
+                  <div>
+                    <strong>{feature.label}</strong>
+                    <p className="muted text-sm">{feature.description}</p>
+                  </div>
+                  <strong>{feature.included ? 'Included' : 'Not included'}</strong>
                 </div>
               ))}
             </div>
+            {entitlementLimits.length > 0 ? (
+              <div className="mt-4">
+                <h3>Plan limits and quotas</h3>
+                {entitlementLimits.map(limit => (
+                  <div key={limit.id} className="flex justify-between gap-3 border-b py-2 text-sm">
+                    <span>{limit.label}{limit.period ? ` · ${limit.period}` : ''}</span>
+                    <strong>
+                      {limit.maximum === null
+                        ? 'Unlimited'
+                        : typeof limit.maximum === 'number'
+                          ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
+                          : 'Limit not specified'}
+                      {limit.used !== null ? ` · ${limit.used} used` : ''}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </>
         )}
         <p className="muted mt-3">Plan changes do not alter booking payment fees. Paid plans use 0% Nexora commission; Marketplace Partner is a separate model.</p>
