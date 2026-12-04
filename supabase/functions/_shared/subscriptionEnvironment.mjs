@@ -10,6 +10,24 @@ const SUBSCRIPTION_WEB_ORIGINS = new Set([
 const STUDIOFLOW_PREVIEW_HOST =
   /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\.vercel\.app$/i;
 
+/** True only for the exact public production origins, never a preview hostname. */
+export function isProductionSubscriptionOrigin(value) {
+  if (typeof value !== "string" || !value.trim()) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" &&
+      !parsed.username &&
+      !parsed.password &&
+      parsed.pathname === "/" &&
+      !parsed.search &&
+      !parsed.hash &&
+      parsed.origin === value.toLowerCase() &&
+      SUBSCRIPTION_WEB_ORIGINS.has(parsed.origin.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 /** CORS allowlist for the production site and this app's scoped Vercel previews. */
 export function isAllowedSubscriptionOrigin(value) {
   if (typeof value !== "string" || !value.trim()) return false;
@@ -56,6 +74,7 @@ export function resolveSubscriptionDatabaseTarget({
   authServiceKey,
   gatewayMode,
   gatewayKeyId,
+  requestOrigin,
 }) {
   const origin = normalizeSupabaseOrigin(authProjectUrl);
   const key = typeof authServiceKey === "string" ? authServiceKey.trim() : "";
@@ -65,6 +84,14 @@ export function resolveSubscriptionDatabaseTarget({
     : "";
   const blocked = { allowed: false, mode: "blocked", databaseUrl: "", serviceRoleKey: "" };
   if (!origin || !key) return blocked;
+
+  // The public production site must never issue a sandbox payment. Test Mode
+  // remains available only from scoped preview/dev origins; webhooks without a
+  // browser Origin can still reconcile existing Test ledger events.
+  if (isProductionSubscriptionOrigin(requestOrigin) && normalizedGatewayMode !== "live") {
+    return blocked;
+  }
+
   if (origin === PRODUCTION_SUPABASE_ORIGIN && normalizedGatewayMode === "live" && gatewayId.startsWith("rzp_live_")) {
     return { allowed: true, mode: "production-live", databaseUrl: origin, serviceRoleKey: key };
   }
