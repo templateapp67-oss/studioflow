@@ -6,7 +6,6 @@ import TestRenderer, { act } from 'react-test-renderer';
 import { NexoraPricingLandingPage } from '../src/components/nexora-landing/NexoraPricingLandingPage';
 import { LandingContentProvider } from '../src/components/nexora-landing/LandingContentProvider';
 import { OwnerPlanBilling } from '../src/components/OwnerPlanBilling';
-import { PlanSummaryDialog } from '../src/components/nexora-landing/sections/PlanSummaryDialog';
 import { PricingPlansSection } from '../src/components/nexora-landing/sections/PricingPlansSection';
 import { FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS } from '../src/lib/nexoraPricing';
 import { NEXORA_COMPARISON_MATRIX } from '../src/lib/nexoraComparisonMatrix';
@@ -24,12 +23,12 @@ const cards = [...pricing.matchAll(/<article class="sl-compact-card[^>]*>[\s\S]*
 assert.equal(cards.length, 4);
 for (const [i, card] of cards.entries()) {
   assert.ok(card.includes(`>${PRICING_PLANS[i].name}</h2>`));
-  assert.ok(card.includes(PRICING_PLANS[i].cta));
+  assert.ok(card.includes('with Razorpay'));
   assert.ok(card.includes('Billed annually · one payment per year'));
   assert.ok(card.includes('GST inclusive') && card.includes('/mo equivalent'));
   assert.ok(!/<ul\b|<li\b|nx-compare|highlights/i.test(card));
   assert.equal((card.match(/<button\b/g) || []).length, 1);
-  assert.equal((card.match(/<p\b/g) || []).length, 5);
+  assert.equal((card.match(/<p\b/g) || []).length, 4);
 }
 assert.ok(cards[2].includes('Recommended') && cards[2].includes('is-recommended'));
 const tableStart = html.indexOf('<table class="nx-compare"');
@@ -69,7 +68,7 @@ for (const [index, plan] of PRICING_PLANS.entries()) {
 }
 await act(async () => { renderer!.unmount(); });
 const source = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
-for (const term of ['supabase.auth.getSession()', 'savePendingPricingSelection(selection)', 'pricingAuthPath(selection)', '<PlanSummaryDialog', '<OwnerPlanBilling planId={checkoutPlan.id} interval={interval}', 'setCheckoutPlan(selected)']) assert.ok(source.includes(term));
+for (const term of ['supabase.auth.getSession()', 'savePendingPricingSelection(selection)', 'pricingAuthPath(selection)', '<OwnerPlanBilling planId={selected.id} interval={interval}', 'setAutoStartCheckout(true)']) assert.ok(source.includes(term));
 
 const monthlyHtml = renderToStaticMarkup(
   <LandingContentProvider><PricingPlansSection interval="monthly" onIntervalChange={() => {}} onSelect={() => {}} /></LandingContentProvider>,
@@ -78,14 +77,7 @@ for (const amount of ['832.29', '1,665.56', '2,975', '6,943.06']) {
   assert.ok(monthlyHtml.includes(`₹${amount} <small>/month</small>`));
 }
 
-const grow = PRICING_PLANS.find(plan => plan.id === 'grow')!;
-for (const [interval, price] of [['monthly', '₹1,665.56 / month'], ['annual', '₹14,990 / year']] as const) {
-  const summary = renderToStaticMarkup(<PlanSummaryDialog plan={grow} interval={interval} onClose={() => {}} onContinue={() => {}} />);
-  assert.ok(summary.includes(price));
-  assert.ok(!summary.includes('Review your billing details before paying.'));
-  assert.ok(summary.includes('GST inclusive') && summary.includes('Back to plans') && summary.includes('Continue to checkout'));
-}
 const checkout = renderToStaticMarkup(<OwnerPlanBilling planId="standard" interval="monthly" onBack={() => {}} />);
 assert.ok(checkout.includes('Standard plan checkout') && checkout.includes('₹2,975 / month'));
 assert.match(checkout, /<button[^>]*disabled=""[^>]*>Pay ₹2,975 with Razorpay<\/button>/);
-console.log('PASS: compact pricing, feature comparison, billing intervals, plan summary and registration hand-off.');
+console.log('PASS: compact pricing, feature comparison, billing intervals, direct checkout and registration hand-off.');
