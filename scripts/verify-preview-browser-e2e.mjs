@@ -24,6 +24,8 @@ const report = {
   unexpectedCheckoutStatusRequests: [],
   checkoutLaunches: [],
   checkoutLifecycleChecks: [],
+  subscriptionConfirmationChecks: [],
+  ownerBillingSnapshotRequests: [],
   allowedReadOnlyRpcRequests: [],
   publicTableReadRequests: [],
   failedRequests: [],
@@ -246,6 +248,52 @@ try {
             return;
           }
         }
+      }
+      if (method === 'POST'
+        && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        && requestUrl.pathname === '/rest/v1/rpc/studioflow_owner_billing') {
+        report.ownerBillingSnapshotRequests.push(safeEndpoint(req.url()));
+        // This fixture represents a webhook/status-confirmed active Standard
+        // term. The browser must render only these server-returned entitlements.
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            status: 'active',
+            current_term: {
+              id: 'term_preview_active_standard',
+              plan_key: 'standard',
+              version: 1,
+              billing_period: 'annual',
+              price_paise: 2499000,
+              currency: 'INR',
+              starts_at: '2026-12-04T00:00:00.000Z',
+              ends_at: '2027-12-04T00:00:00.000Z',
+              remaining_days: 365,
+            },
+            entitlements: {
+              features: {
+                'mini-website': 'included',
+                'online-booking': 'included',
+                'whatsapp-api': 'included',
+                'priority-support': 'excluded',
+              },
+              limits: {
+                staff: { maximum: 10, unit: 'seats' },
+                branches: { maximum: 2, unit: 'branches' },
+              },
+              services: ['online-booking', 'whatsapp-api'],
+              commission_bps: 0,
+            },
+            trial_eligible: false,
+            history: [],
+            payments: [],
+            billing_profile: null,
+            usage: { active_staff: 3, staff_limit: 10 },
+            commission_bps: 0,
+          }),
+        });
+        return;
       }
       if (method === 'POST' && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co') {
         const auraFixtures = {
@@ -639,9 +687,47 @@ try {
     assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'A dismiss after payment verification starts must be ignored');
     assert.equal(await page.getByRole('button', { name: 'Retry checkout', exact: true }).count(), 0, 'Payment verification must not offer a duplicate checkout');
     releaseVerificationResponse();
-    await page.getByText('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.', { exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Test payment verified', exact: true }).waitFor();
+    await page.getByText('Your sandbox payment was verified and recorded in the isolated TEST ledger.', { exact: true }).waitFor();
+    await page.getByText(/did not activate a paid subscription.*did not unlock paid workspace entitlements/i).waitFor();
     await page.evaluate(() => window.__razorpayHandlerPromise);
-    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Verified payment leaves no stale closed banner');
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Verified sandbox payment leaves no stale closed banner');
+
+    // Simulate a later authenticated owner visit/reload after webhook or status
+    // reconciliation. The marker restores the view, but the active plan and
+    // benefits come only from the owner billing RPC fixture above.
+    await page.evaluate(() => {
+      sessionStorage.setItem('nexora_subscription_confirmation', JSON.stringify({
+        planId: 'standard',
+        billingInterval: 'annual',
+        savedAt: Date.now(),
+      }));
+    });
+    await page.goto('/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual', {
+      waitUntil: 'domcontentloaded',
+    });
+    await page.getByRole('heading', { name: 'Your Standard plan is active', exact: true }).waitFor();
+    await page.getByText('Annual', { exact: true }).waitFor();
+    await page.getByText('4 Dec 2026', { exact: true }).waitFor();
+    await page.getByText('4 Dec 2027', { exact: true }).waitFor();
+    await page.getByText('Mini Website', { exact: true }).waitFor();
+    await page.getByText('WhatsApp API', { exact: true }).waitFor();
+    await page.getByText('10 seats', { exact: true }).waitFor();
+    await page.getByText('2 branches', { exact: true }).waitFor();
+    assert.equal(await page.getByText('Priority Support', { exact: true }).count(), 0, 'Excluded capabilities must not be displayed as included');
+    assert.ok(await page.getByText(/active.*account and workspace/i).isVisible(), 'The plan must be shown as live on this owner workspace');
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Reloaded confirmation has no stale checkout-closed banner');
+    assert.equal(report.ownerBillingSnapshotRequests.length, 1, 'Reload resolves the active term and entitlements from the owner billing RPC');
+    report.subscriptionConfirmationChecks.push({
+      width: viewport.width,
+      reloadRestoredConfirmation: true,
+      serverSnapshotGatesActiveState: true,
+      validityDatesAndDurationVisible: true,
+      includedFeaturesAndQuotasVisible: true,
+      excludedFeaturesNotGranted: true,
+      activeWorkspaceMessageVisible: true,
+      closedBannerAbsent: true,
+    });
     report.checkoutLifecycleChecks.push({
       width: viewport.width,
       preOpenBannerHidden: true,
@@ -680,6 +766,8 @@ try {
   assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'verify_payment').length, 2, 'Payment verification callback is exercised in both viewports');
   assert.equal(report.checkoutLaunches.length, 4, 'Initial and retry modal launch latency is measured in desktop and mobile');
   assert.equal(report.checkoutLifecycleChecks.length, 2, 'Modal close/retry/payment lifecycle is verified in both viewports');
+  assert.equal(report.subscriptionConfirmationChecks.length, 2, 'Active subscription confirmation and reload are verified on desktop and mobile');
+  assert.equal(report.ownerBillingSnapshotRequests.length, 2, 'The active plan is resolved from the authenticated owner billing snapshot in both viewports');
   assert.ok(report.checkoutLaunches.every(result => result.elapsedMs <= 3000), 'Every measured checkout modal launch must stay within three seconds');
   assert.deepEqual(report.failedRequests, [], `Browser network failures: ${JSON.stringify(report.failedRequests)}`);
   assert.deepEqual(report.pageErrors, [], `Browser page errors: ${report.pageErrors.join(' | ')}`);
