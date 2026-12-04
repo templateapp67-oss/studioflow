@@ -38,6 +38,72 @@ type SendResult = {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 
+export type TransactionalEmailAttachmentReference = {
+  bucket: "subscription-invoices";
+  path: string;
+  filename: string;
+  contentType: "application/pdf";
+};
+
+export type ResendEmailAttachment = {
+  filename: string;
+  content: string;
+  content_type: "application/pdf";
+};
+
+export class EmailAttachmentUnavailable extends Error {
+  constructor() {
+    super("EMAIL_ATTACHMENT_UNAVAILABLE");
+    this.name = "EmailAttachmentUnavailable";
+  }
+}
+
+function base64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+export async function loadTransactionalEmailAttachments(
+  db: any,
+  references: unknown,
+): Promise<ResendEmailAttachment[]> {
+  if (references === undefined || references === null) return [];
+  if (!Array.isArray(references) || references.length > 2) {
+    throw new Error("INVALID_EMAIL_ATTACHMENT_REFERENCE");
+  }
+  const attachments: ResendEmailAttachment[] = [];
+  for (const reference of references) {
+    if (
+      !reference || typeof reference !== "object" ||
+      reference.bucket !== "subscription-invoices" ||
+      typeof reference.path !== "string" ||
+      !/^(?:live|test)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[A-Z0-9-]+\.pdf$/i.test(reference.path) ||
+      typeof reference.filename !== "string" ||
+      !/^[A-Z0-9._-]{1,120}\.pdf$/i.test(reference.filename) ||
+      reference.contentType !== "application/pdf"
+    ) {
+      throw new Error("INVALID_EMAIL_ATTACHMENT_REFERENCE");
+    }
+    const { data, error } = await db.storage.from("subscription-invoices").download(reference.path);
+    if (error || !data) throw new EmailAttachmentUnavailable();
+    if (data.size < 1 || data.size > 5 * 1024 * 1024) {
+      throw new Error("INVALID_EMAIL_ATTACHMENT_SIZE");
+    }
+    attachments.push({
+      filename: reference.filename,
+      content: base64(new Uint8Array(await data.arrayBuffer())),
+      content_type: "application/pdf",
+    });
+  }
+  return attachments;
+}
+
+
+
 export type PaymentReceiptData = {
   bookingId: string;
   paymentId: string;
