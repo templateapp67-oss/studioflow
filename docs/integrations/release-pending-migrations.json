@@ -1,5 +1,10 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
-  "migrations": []
+  "migrations": [
+    {
+      "file": "20261204060000_fix_public_booking_slot_permissions.sql",
+      "reason": "Restore public slot lookup for guests without granting private schema usage."
+    }
+  ]
 }

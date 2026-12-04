@@ -524,17 +524,28 @@ await act(async () => buttonBy(ui, '10:30 AM').props.onClick());
 assert.equal(reservations, 0, 'time selection alone never reserves');
 await act(async () => ui.unmount());
 
+let availabilityOffline = true;
 supabase.rpc = (async (name: string) => {
   if (name === 'studioflow_public_branches') return {data: [], error: null};
   if (name === 'studioflow_booking_specialists') return {data: {published: true, specialistIds: ['st-1']}, error: null};
-  return {data: null, error: {message: 'Availability service is offline'}};
+  return availabilityOffline
+    ? {data: null, error: {message: 'permission denied for schema studioflow_private'}}
+    : {data: [], error: null};
 }) as any;
 await act(async () => {
   ui = create(<BookingModal isOpen onClose={() => {}} profile={profile} services={services} stylists={[staff]} onAddAppointment={async (appointment) => {reservations++; return appointment;}} />);
 });
 await act(async () => buttonBy(ui, 'Continue to Date & Slot').props.onClick());
-assert.ok(text(ui.toJSON()).includes('Availability service is offline'), 'backend slot failure is surfaced, not hidden');
-assert.ok(text(ui.toJSON()).includes('No available slots'), 'honest empty slot state');
+const failureText = text(ui.toJSON());
+assert.ok(failureText.includes('Could not load availability. Please retry.'));
+assert.ok(!failureText.includes('studioflow_private'), 'database error details stay out of the booking UI');
+assert.ok(!failureText.includes('No available slots'), 'a failed lookup is distinct from valid empty availability');
+
+availabilityOffline = false;
+await act(async () => buttonBy(ui, 'Retry availability').props.onClick());
+const emptyText = text(ui.toJSON());
+assert.ok(emptyText.includes('No available slots'), 'a successful empty response shows the empty state');
+assert.ok(!emptyText.includes('Could not load availability'));
 assert.equal(reservations, 0);
 await act(async () => ui.unmount());
-console.log('PASS: booking slots come from the availability RPC, a slot click does not reserve, and backend failures surface an honest empty state.');
+console.log('PASS: booking slots come from the availability RPC, a slot click does not reserve, and failed and empty lookups are distinct, and a retry clears the error.');

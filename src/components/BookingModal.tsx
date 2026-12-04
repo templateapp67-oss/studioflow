@@ -355,7 +355,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       : (bookingServiceIds.length>1
         ? supabase.rpc('studioflow_android_slots',{p_slug:profile.subdomain,p_services:bookingServiceIds,p_date:bookingDate,p_stylist:slotStylist})
         : supabase.rpc('studioflow_available_slots',{p_slug:profile.subdomain,p_service_id:selectedService?.id,p_date:bookingDate,p_stylist_id:slotStylist}));
-    void slotsRequest.then(({data,error})=>{if(!active)return;setSlotsLoading(false);if(error||!Array.isArray(data)){setSlotsError(error?.message||'Could not load availability. Please retry.');setAvailableSlots([]);setBookingTime('');}else{const rows=parseBookingSlots(data);setAvailableSlots(rows);if(initialSlot&&bookingServiceIds.length===1&&selectedService?.id===initialService?.id&&bookingDate===initialSlot.date&&selectedStylist.id===initialSlot.stylistId&&rows.some(s=>s.time===initialSlot.time&&s.stylistId===initialSlot.stylistId&&s.available))setBookingTime(initialSlot.time);}},error=>{if(active){setSlotsLoading(false);setSlotsError(error instanceof Error?error.message:'Could not load availability. Please retry.');setAvailableSlots([]);setBookingTime('');}});
+    void slotsRequest.then(({data,error})=>{if(!active)return;setSlotsLoading(false);if(error||!Array.isArray(data)){setSlotsError('Could not load availability. Please retry.');setAvailableSlots([]);setBookingTime('');}else{const rows=parseBookingSlots(data);setAvailableSlots(rows);if(initialSlot&&bookingServiceIds.length===1&&selectedService?.id===initialService?.id&&bookingDate===initialSlot.date&&selectedStylist.id===initialSlot.stylistId&&rows.some(s=>s.time===initialSlot.time&&s.stylistId===initialSlot.stylistId&&s.available))setBookingTime(initialSlot.time);}},()=>{if(active){setSlotsLoading(false);setSlotsError('Could not load availability. Please retry.');setAvailableSlots([]);setBookingTime('');}});
     return()=>{active=false;};
   },[isOpen,isTemplatePreview,profile.subdomain,selectedService?.id,selectedStylist.id,bookingDate,slotRetry,bundleKey,selectedBranchId,branchChoices.length,specialistsReady,specialistCheck,initialSlot?.date,initialSlot?.time,initialSlot?.stylistId]);
 
@@ -1071,8 +1071,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
                 {slotsLoading && <p role="status">Loading slots…</p>}
                 {slotsError && <p role="alert" className="text-red-700">{slotsError}</p>}
-                {!slotsLoading && !availableSlots.some(slot=>slot.available) && <p className="text-sm text-gray-500">No available slots for this service, specialist and date. Choose another date or check Any Specialist.</p>}
-                {!slotsLoading&&selectedStylist.id!==ANY_SPECIALIST.id&&!availableSlots.some(slot=>slot.available)&&<button type="button" className="secondary-action mb-3" onClick={()=>setSelectedStylist(ANY_SPECIALIST)}>Check Any Specialist</button>}
+                {!slotsLoading && !slotsError && !availableSlots.some(slot=>slot.available) && <p className="text-sm text-gray-500">No available slots for this service, specialist and date. Choose another date or check Any Specialist.</p>}
+                {!slotsLoading&&!slotsError&&selectedStylist.id!==ANY_SPECIALIST.id&&!availableSlots.some(slot=>slot.available)&&<button type="button" className="secondary-action mb-3" onClick={()=>setSelectedStylist(ANY_SPECIALIST)}>Check Any Specialist</button>}
                 {profile.businessType==='mens_hair_studio'&&selectedService&&bookingServiceIds.length===1&&!slotsLoading&&!slotsError&&!availableSlots.some(slot=>slot.available)&&<MensJoinWaitlist profile={profile} service={selectedService} stylistId={selectedStylist.id} date={bookingDate}/>}
                 <button className="text-xs underline mb-2" onClick={()=>setSlotRetry(n=>n+1)}>Retry availability</button>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
