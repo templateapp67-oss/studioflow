@@ -1,6 +1,7 @@
 import {
   bookingEmailTemplate,
   paymentReceiptTemplate,
+  subscriptionPaymentSuccessTemplate,
   formatINR,
 } from "./resendEmail.ts";
 
@@ -82,6 +83,39 @@ Deno.test("payment receipt contains payment reference, INR and advance summary",
   if (!mail.text.includes("₹250.00") || !mail.text.includes("₹750.00")) {
     throw new Error("Receipt plain-text fallback must include INR totals");
   }
+});
+
+
+Deno.test("subscription payment success email contains activation, validity, benefits and invoice details", () => {
+  const mail = subscriptionPaymentSuccessTemplate({
+    recipientName: "<owner>",
+    planName: "Standard",
+    billingCycle: "Annual (12 months)",
+    amountPaise: 2499000,
+    currency: "INR",
+    paymentId: "pay_123456",
+    orderId: "order_123456",
+    paymentDate: "4 Dec 2026, 10:00 pm IST",
+    startsAt: "4 Dec 2026, 10:00 pm IST",
+    endsAt: "4 Dec 2027, 10:00 pm IST",
+    duration: "12 months; 365 calendar days",
+    includedFeatures: ["Online booking", "Mini website", "WhatsApp API"],
+    quotaDetails: ["Active staff: maximum 8", "AI credits: not configured for this plan"],
+    commissionBps: 0,
+    invoiceNumber: "NX-2026-0001",
+    invoiceIssuedAt: "4 Dec 2026, 10:00 pm IST",
+  });
+  for (const field of [
+    "₹24,990.00", "pay_123456", "order_123456", "Annual (12 months)",
+    "4 Dec 2027", "365 calendar days", "Online booking",
+    "Active staff: maximum 8", "NX-2026-0001", "zero per-booking platform commission",
+  ]) {
+    if (!mail.text.includes(field) && !mail.html.includes(field)) {
+      throw new Error("Subscription success email is missing " + field);
+    }
+  }
+  if (!mail.html.includes("&lt;owner&gt;")) throw new Error("Owner name must be HTML-escaped.");
+  if (!mail.text.includes("GST invoice PDF is attached")) throw new Error("Plain-text email must explain the invoice attachment.");
 });
 
 Deno.test("INR formatter rejects invalid amounts", () => {

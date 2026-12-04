@@ -91,6 +91,88 @@ export function paymentReceiptTemplate(p: PaymentReceiptData): EmailPayload {
   return { subject, html, text };
 }
 
+
+export type SubscriptionPaymentSuccessData = {
+  recipientName: string;
+  planName: string;
+  billingCycle: string;
+  amountPaise: number;
+  currency: string;
+  paymentId: string;
+  orderId: string;
+  paymentDate: string;
+  startsAt: string;
+  endsAt: string;
+  duration: string;
+  includedFeatures: string[];
+  quotaDetails: string[];
+  commissionBps: number;
+  invoiceNumber: string;
+  invoiceIssuedAt: string;
+};
+
+export function subscriptionPaymentSuccessTemplate(p: SubscriptionPaymentSuccessData): EmailPayload {
+  const subject = "Payment successful — " + clean(p.planName, 80) + " subscription confirmed";
+  const amount = formatINR(p.amountPaise / 100);
+  const featureItems = p.includedFeatures.map((feature) =>
+    "<li style=\"margin:0 0 6px;\">" + escapeEmailHtml(feature) + "</li>"
+  ).join("");
+  const quotaItems = p.quotaDetails.map((quota) =>
+    "<li style=\"margin:0 0 6px;\">" + escapeEmailHtml(quota) + "</li>"
+  ).join("");
+  const html = shell(subject, "Thank you. Your NEXORA SalonOS subscription payment is confirmed.",
+    "<h1 style=\"font-size:24px;margin:0 0 12px;\">Thank you — payment successful</h1>" +
+    "<p>Namaste <strong>" + escapeEmailHtml(p.recipientName || "there") + "</strong>,</p>" +
+    "<p>We have confirmed your subscription payment and activated the plan shown below. Your GST invoice is attached to this email as a PDF.</p>" +
+    "<h2 style=\"font-size:18px;margin:24px 0 8px;\">Payment details</h2>" +
+    "<table role=\"presentation\" width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\">" +
+    row("Amount paid", amount) +
+    row("Payment reference", p.paymentId) +
+    row("Razorpay order ID", p.orderId) +
+    row("Payment date and time (IST)", p.paymentDate) +
+    row("Invoice number", p.invoiceNumber) +
+    row("Invoice issued", p.invoiceIssuedAt) +
+    "</table>" +
+    "<h2 style=\"font-size:18px;margin:24px 0 8px;\">Your plan and validity</h2>" +
+    "<table role=\"presentation\" width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\">" +
+    row("Plan", p.planName) +
+    row("Billing cycle", p.billingCycle) +
+    row("Valid from", p.startsAt) +
+    row("Expires / renewal date", p.endsAt) +
+    row("Term duration", p.duration) +
+    "</table>" +
+    "<h2 style=\"font-size:18px;margin:24px 0 8px;\">Included features and benefits</h2>" +
+    "<ul style=\"padding-left:22px;margin:8px 0;\">" + featureItems + "</ul>" +
+    (quotaItems ? "<h2 style=\"font-size:18px;margin:24px 0 8px;\">Plan limits and allowances</h2><ul style=\"padding-left:22px;margin:8px 0;\">" + quotaItems + "</ul>" : "") +
+    "<p style=\"margin-top:20px;color:#16845b;font-weight:700;\">" +
+      (p.commissionBps === 0 ? "Your plan includes zero per-booking platform commission." : "Platform commission is " + (p.commissionBps / 100) + "%.") +
+    "</p>" +
+    "<p style=\"font-size:13px;color:#777;\">The attached PDF contains the invoice and GST breakup recorded for this payment. Keep it for your accounts.</p>"
+  );
+  const text = [
+    "NEXORA SALONOS — PAYMENT SUCCESS",
+    "Thank you, " + clean(p.recipientName || "there", 120) + ". Your subscription payment is confirmed.",
+    "Amount paid: " + amount + " " + p.currency,
+    "Payment reference: " + clean(p.paymentId, 80),
+    "Razorpay order ID: " + clean(p.orderId, 80),
+    "Payment date and time (IST): " + clean(p.paymentDate, 100),
+    "Invoice number: " + clean(p.invoiceNumber, 100),
+    "Invoice issued: " + clean(p.invoiceIssuedAt, 100),
+    "Plan: " + clean(p.planName, 80),
+    "Billing cycle: " + clean(p.billingCycle, 80),
+    "Valid from: " + clean(p.startsAt, 100),
+    "Expires / renewal date: " + clean(p.endsAt, 100),
+    "Term duration: " + clean(p.duration, 80),
+    "Included features and benefits:",
+    ...p.includedFeatures.map((feature) => "- " + clean(feature, 160)),
+    p.quotaDetails.length ? "Plan limits and allowances:" : "",
+    ...p.quotaDetails.map((quota) => "- " + clean(quota, 160)),
+    p.commissionBps === 0 ? "Platform commission: 0%." : "Platform commission: " + (p.commissionBps / 100) + "%.",
+    "Your GST invoice PDF is attached.",
+  ].filter(Boolean).join("\n");
+  return { subject, html, text };
+}
+
 function safeCode(value: unknown): string {
   return clean(value, 80).toLowerCase().replace(/[^a-z0-9_.-]/g, "_") || "send_failed";
 }
@@ -107,11 +189,12 @@ export async function sendTransactionalEmail(
   db: any,
   input: {
     eventKey: string;
-    kind: "booking_confirmation" | "booking_reminder" | "payment_receipt";
+    kind: "booking_confirmation" | "booking_reminder" | "payment_receipt" | "subscription_payment_success";
     recipientEmail: string;
     bookingId?: string;
     paymentId?: string;
     content: EmailPayload;
+    attachments?: Array<{ filename: string; content: string; content_type?: string }>;
   },
 ): Promise<SendResult> {
   const apiKey = Deno.env.get("RESEND_API_KEY")?.trim();
@@ -135,6 +218,7 @@ export async function sendTransactionalEmail(
     subject: input.content.subject,
     html: input.content.html,
     text: input.content.text,
+    ...(input.attachments?.length ? { attachments: input.attachments } : {}),
   };
   const { data: claim, error: claimError } = await db.rpc("studioflow_email_claim", {
     p_event_key: input.eventKey,
@@ -146,10 +230,22 @@ export async function sendTransactionalEmail(
   });
   if (claimError) return { success: false, delivered: false, error: "Email outbox is unavailable." };
   if (claim?.claimed !== true) {
+    const status = String(claim?.status || "unknown");
+    const completed = ["sent", "delivered"].includes(status);
+    const suppressed = ["bounced", "complained", "suppressed"].includes(status);
     return {
-      success: true, delivered: false, accepted: true, duplicate: true,
-      status: String(claim?.status || "already_processed"),
-      notice: "This notification has already been queued or sent.",
+      success: completed,
+      delivered: false,
+      accepted: completed,
+      duplicate: true,
+      suppressed,
+      status,
+      notice: completed
+        ? "This notification was already accepted by the email provider."
+        : suppressed
+          ? "This recipient is suppressed or the previous message was rejected."
+          : "This notification is already being processed or is waiting for retry.",
+      error: completed || suppressed ? undefined : "The existing email attempt has not completed.",
     };
   }
 
@@ -168,6 +264,7 @@ export async function sendTransactionalEmail(
         subject: input.content.subject,
         html: input.content.html,
         text: input.content.text,
+        ...(input.attachments?.length ? { attachments: input.attachments } : {}),
         tags: [
           { name: "application", value: "nexora-salonos" },
           { name: "email_kind", value: input.kind },
@@ -178,7 +275,7 @@ export async function sendTransactionalEmail(
     const result = await response.json().catch(() => ({}));
     if (!response.ok || typeof result?.id !== "string") {
       const code = safeCode(result?.name || result?.code || `http_${response.status}`);
-      const retryable = response.status === 429 || response.status >= 500 || response.status === 0;
+      const retryable = response.status === 429 || response.status >= 500 || response.status === 0 || (response.status === 409 && result?.name === "concurrent_idempotent_requests");
       await saveFailure(db, input.eventKey, code, retryable);
       return { success: false, delivered: false, error: retryable ? "Email provider is temporarily unavailable." : "Email provider rejected the message." };
     }
