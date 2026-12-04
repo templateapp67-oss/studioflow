@@ -7,7 +7,7 @@ import { NexoraPricingLandingPage } from '../src/components/nexora-landing/Nexor
 import { LandingContentProvider } from '../src/components/nexora-landing/LandingContentProvider';
 import { OwnerPlanBilling } from '../src/components/OwnerPlanBilling';
 import { PricingPlansSection } from '../src/components/nexora-landing/sections/PricingPlansSection';
-import { FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS } from '../src/lib/nexoraPricing';
+import { FEATURE_PLAN_ENTITLEMENTS, getAnnualSavings, PRICING_PLANS } from '../src/lib/nexoraPricing';
 import { NEXORA_COMPARISON_MATRIX } from '../src/lib/nexoraComparisonMatrix';
 
 const html = renderToStaticMarkup(<NexoraPricingLandingPage />);
@@ -28,9 +28,24 @@ for (const [i, card] of cards.entries()) {
   assert.ok(card.includes('GST inclusive') && card.includes('/mo equivalent'));
   assert.ok(!/<ul\b|<li\b|nx-compare|highlights/i.test(card));
   assert.equal((card.match(/<button\b/g) || []).length, 1);
-  assert.equal((card.match(/<p\b/g) || []).length, 4);
+  assert.equal((card.match(/<p\b/g) || []).length, 5);
+  const saving = getAnnualSavings(PRICING_PLANS[i].id);
+  const formattedSaving = new Intl.NumberFormat('en-IN').format(saving.savingsPaise / 100);
+  assert.ok(card.includes(`Save ₹${formattedSaving} annually · ${saving.discountPercent}% OFF vs monthly × 12`), `${PRICING_PLANS[i].name} card shows its exact annual saving`);
 }
 assert.ok(cards[2].includes('Recommended') && cards[2].includes('is-recommended'));
+const savingsTableStart = pricing.indexOf('<table>');
+const savingsTableEnd = pricing.indexOf('</table>', savingsTableStart) + '</table>'.length;
+const savingsTable = pricing.slice(savingsTableStart, savingsTableEnd);
+const renderedSavingsRows = [...savingsTable.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].slice(1).map(match =>
+  match[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+);
+const formatSavingsNumber = (value: number) => new Intl.NumberFormat('en-IN').format(value);
+const expectedSavingsRows = PRICING_PLANS.map(plan => {
+  const saving = getAnnualSavings(plan.id);
+  return `${plan.name} ₹${formatSavingsNumber(saving.monthlyTotalPaise / 100)} ₹${formatSavingsNumber(saving.annualPricePaise / 100)} ₹${formatSavingsNumber(saving.savingsPaise / 100)} ${saving.discountPercent}% OFF`;
+});
+assert.deepEqual(renderedSavingsRows, expectedSavingsRows, 'The live /pricing savings table renders exact rows for Lite, Grow, Standard and Premium');
 const tableStart = html.indexOf('<table class="nx-compare"');
 const table = html.slice(tableStart, html.indexOf('</table>', tableStart) + 8);
 const categories = [...table.matchAll(/data-category="([^"]+)"/g)].map(x => x[1]);
