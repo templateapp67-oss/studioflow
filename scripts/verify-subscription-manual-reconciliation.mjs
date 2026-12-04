@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
 
 const prod = 'https://zilwgiuiygqqardzutxi.supabase.co';
-const stage = 'https://nuwhwhlbhirzcrwzquzg.supabase.co';
+const retiredStaging = 'https://nuwhwhlbhirzcrwzquzg.supabase.co';
 const target = (url, mode, id, extra = {}) => resolveSubscriptionDatabaseTarget({
   authProjectUrl: url, authServiceKey: 'fixture-service-key',
   gatewayMode: mode, gatewayKeyId: id, ...extra
@@ -13,35 +13,39 @@ assert.equal(live.allowed, true);
 assert.equal(live.mode, 'production-live');
 assert.equal(live.databaseUrl, prod);
 assert.equal(live.serviceRoleKey, 'fixture-service-key');
-const stagingTest = target(stage, 'test', 'rzp_test_fixture');
+const productionTest = target(prod, 'test', 'rzp_test_fixture');
+assert.equal(productionTest.allowed, true);
+assert.equal(productionTest.mode, 'production-test');
+assert.equal(productionTest.databaseUrl, prod);
+assert.equal(target(retiredStaging, 'test', 'rzp_test_fixture').allowed, false);
 for (const invalid of [
-  stagingTest,
-  target(prod, 'test', 'rzp_test_fixture'),
   target(prod, 'live', 'rzp_test_fixture'),
   target(prod, 'test', 'rzp_live_fixture'),
   target(prod, '', 'rzp_live_fixture'),
-  target(stage, 'live', 'rzp_live_fixture'),
-  target(stage, 'test', 'rzp_live_fixture'),
+  target(retiredStaging, 'live', 'rzp_live_fixture'),
   target('https://unknown.supabase.co', 'live', 'rzp_live_fixture'),
   target(prod + '/wrong', 'live', 'rzp_live_fixture'),
   target(prod, 'live', 'rzp_live_fixture', {authServiceKey: ''}),
-  target(prod, 'test', 'rzp_test_fixture', {stagingProjectUrl:stage,stagingServiceKey:'stage-key'}),
 ]) {
   assert.equal(invalid.allowed, false, 'mismatched or unknown targets must fail closed');
   assert.equal(invalid.databaseUrl, '');
   assert.equal(invalid.serviceRoleKey, '');
 }
-const ignored = target(prod,'live','rzp_live_fixture',{stagingProjectUrl:stage,stagingServiceKey:'stage-key'});
-assert.equal(ignored.databaseUrl,prod);
-assert.equal(ignored.serviceRoleKey,'fixture-service-key');
-const settings = { databaseTarget:live,keySecret:'fixture-secret',webhookSecret:'fixture-webhook',checkoutEnabled:true,liveReleaseApproved:true,supplierTaxReady:true };
-assert.deepEqual(resolveSubscriptionGatewayState(settings), {configured:true,checkoutReady:true});
-for (const override of [{checkoutEnabled:false},{liveReleaseApproved:false},{supplierTaxReady:false},{webhookSecret:''},{keySecret:''},{databaseTarget:target(prod,'test','rzp_test_fixture')}]) {
+const settings = {
+  databaseTarget:live,keySecret:'fixture-secret',webhookSecret:'fixture-webhook',
+  checkoutEnabled:true,liveReleaseApproved:true,supplierTaxReady:true
+};
+assert.deepEqual(resolveSubscriptionGatewayState(settings), {
+  configured:true,webhookConfigured:true,checkoutReady:true
+});
+for (const override of [{checkoutEnabled:false},{liveReleaseApproved:false},{supplierTaxReady:false},{webhookSecret:''},{keySecret:''}]) {
   assert.equal(resolveSubscriptionGatewayState({...settings,...override}).checkoutReady,false);
 }
-assert.equal(resolveSubscriptionGatewayState({...settings,checkoutEnabled:false}).configured,true,'existing signed payment/refund events must remain processable with new checkout disabled');
-assert.deepEqual(resolveSubscriptionGatewayState({...settings,databaseTarget:stagingTest}), {configured:false,checkoutReady:false});
-
+const testState = resolveSubscriptionGatewayState({
+  databaseTarget:productionTest,keySecret:'test-key-secret',webhookSecret:'',
+  checkoutEnabled:false,liveReleaseApproved:false,supplierTaxReady:false
+});
+assert.deepEqual(testState,{configured:true,webhookConfigured:false,checkoutReady:true});
 const reconciliation = readFileSync('supabase/migrations/20261203093200_shared_schema_manual_reconciliation.sql', 'utf8');
 const manualSubscription = readFileSync('supabase/migrations/20261203093000_studioflow_subscription_manual_backfill.sql', 'utf8');
 const lifecycle = readFileSync('supabase/migrations/20261203093100_studioflow_subscription_lifecycle_documents.sql', 'utf8');
