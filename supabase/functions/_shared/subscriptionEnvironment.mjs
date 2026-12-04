@@ -47,9 +47,9 @@ function normalizeSupabaseOrigin(value) {
 
 /**
  * Same-project Auth and commercial database only. Never route a production
- * session or payment to another database. This integration is production-only:
- * it accepts only explicit Razorpay Live Mode and a live key identifier.
- * Test-mode keys and non-production Supabase projects are always blocked.
+ * session or payment to another database. Both Razorpay modes use the same
+ * production project: Live Mode writes to the live commercial ledger; Test Mode
+ * writes only to the separate subscription_test_* ledger and never activates access.
  */
 export function resolveSubscriptionDatabaseTarget({
   authProjectUrl,
@@ -65,6 +65,9 @@ export function resolveSubscriptionDatabaseTarget({
   if (origin === PRODUCTION_SUPABASE_ORIGIN && gatewayMode === "live" && gatewayId.startsWith("rzp_live_")) {
     return { allowed: true, mode: "production-live", databaseUrl: origin, serviceRoleKey: key };
   }
+  if (origin === PRODUCTION_SUPABASE_ORIGIN && gatewayMode === "test" && gatewayId.startsWith("rzp_test_")) {
+    return { allowed: true, mode: "production-test", databaseUrl: origin, serviceRoleKey: key };
+  }
   return blocked;
 }
 
@@ -72,6 +75,21 @@ export function resolveSubscriptionDatabaseTarget({
 export function resolveSubscriptionGatewayState({
   databaseTarget, keySecret, webhookSecret, checkoutEnabled,
   liveReleaseApproved, supplierTaxReady,
+}) {
+  const apiConfigured = databaseTarget.allowed === true &&
+    Boolean(typeof keySecret === "string" && keySecret.trim());
+  const webhookConfigured = Boolean(typeof webhookSecret === "string" && webhookSecret.trim());
+  const live = databaseTarget.mode === "production-live";
+  const test = databaseTarget.mode === "production-test";
+  const configured = apiConfigured;
+  // Test Mode is sandbox-only and uses a separate database ledger. It may be
+  // used to validate Checkout without live release, GST supplier, or webhook
+  // approvals. Signed test webhooks remain disabled until their secret exists.
+  const checkoutReady = test
+    ? apiConfigured
+    : live && apiConfigured && webhookConfigured && checkoutEnabled === true &&
+      liveReleaseApproved === true && supplierTaxReady === true;
+  return { configured, webhookConfigured, checkoutReady };
 }) {
   const configured = databaseTarget.allowed === true &&
     Boolean(typeof keySecret === "string" && keySecret.trim()) &&
