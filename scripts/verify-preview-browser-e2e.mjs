@@ -19,6 +19,7 @@ const report = {
   previewUrl: previewUrl || null,
   blockedWriteRequests: [],
   stubbedExternalRequests: [],
+  stubbedAuraRpcRequests: [],
   allowedReadOnlyRpcRequests: [],
   failedRequests: [],
   consoleErrors: [],
@@ -129,6 +130,19 @@ try {
         // without treating them as backend data mutations.
         await route.abort('blockedbyclient');
         return;
+      }
+      if (method === 'POST' && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co') {
+        const auraFixtures = {
+          '/rest/v1/rpc/get_aura_template_sections': {},
+          '/rest/v1/rpc/studioflow_aura_public_offers': { found: true, templateId: 'unisex_salon', offers: [] },
+        };
+        if (Object.hasOwn(auraFixtures, requestUrl.pathname)) {
+          // The optional Aura RPCs are outside this storefront smoke contract.
+          // In particular, the offers RPC can seed demo rows on a read.
+          report.stubbedAuraRpcRequests.push(safeEndpoint(req.url()));
+          await route.fulfill({ status: 200, json: auraFixtures[requestUrl.pathname] });
+          return;
+        }
       }
       const readOnlyPublicRpc = method === 'POST'
         && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
