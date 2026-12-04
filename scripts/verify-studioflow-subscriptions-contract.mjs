@@ -185,6 +185,16 @@ assert.match(ownerBilling, /checkoutModalLifecycleRef\.current = 'completed'/, '
 assert.match(ownerBilling, /setCheckoutMessage\(''\)/, 'starting a retry clears a stale closed/error banner immediately');
 assert.match(ownerBilling, /checkoutRetryable && checkoutPlan === null/, 'retry appears only after a recoverable error or modal dismissal');
 assert.doesNotMatch(ownerBilling, /Open Razorpay TEST Checkout/, 'normal plan selection must not require a second manual open click');
+assert.match(ownerBilling, /saveSubscriptionConfirmation\(\{/, 'verified live activation persists a non-authoritative confirmation return marker');
+assert.match(ownerBilling, /snapshot\?\.status === 'active' &&\s*currentTerm\?\.plan_key === planId/, 'the active confirmation screen is gated by the authenticated owner billing snapshot');
+assert.match(ownerBilling, /FEATURE_CATEGORIES\.flatMap[\s\S]*?features/, 'feature names and descriptions are mapped to server-returned entitlement IDs');
+assert.match(ownerBilling, /formatTermDuration\(confirmedTerm\)/, 'confirmation displays exact validity duration from the recorded term dates');
+assert.match(ownerBilling, /Limits and quotas[\s\S]*?entitlementLimits/, 'confirmation includes all versioned server-side plan limits and quotas');
+assert.match(ownerBilling, /snapshot\?\.entitlements\?\.services/, 'confirmation displays optional service entitlements returned by the server');
+assert.match(ownerBilling, /testPaymentRecorded[\s\S]*?did not activate a paid subscription[\s\S]*?did not[\s\S]*?unlock paid workspace entitlements/, 'sandbox payments must never be presented as an activated paid plan');
+assert.match(pricingLanding, /readSubscriptionConfirmation\(\)[\s\S]*?subscription_confirmed[\s\S]*?confirmed_plan/, 'pricing reload restores the pending confirmation view from its return marker and server lookup');
+assert.match(pricingLanding, /onSubscriptionActivated=\{\(\) => \{[\s\S]*?setShowPostPaymentConfirmation\(true\)/, 'successful paid activation transitions from checkout to the confirmation screen');
+
 assert.match(ownerBilling, /onRequireSignIn\(\)/, 'an expired owner session resumes through pricing sign-in');
 assert.match(pricingLanding, /if \(selected && autoStartCheckout\) \{[\s\S]*?sl-page--direct-test-checkout[\s\S]*?<OwnerPlanBilling/, 'selected direct checkout hides the marketing and dashboard page sections');
 assert.match(pricingLanding, /onRequireSignIn=\{\(\) => \{[\s\S]*?savePendingPricingSelection\(selection\)[\s\S]*?pricingAuthPath\(selection\)/, 'reauthentication preserves the selected plan and billing interval');
