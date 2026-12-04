@@ -24,6 +24,7 @@ const report = {
   unexpectedCheckoutStatusRequests: [],
   checkoutLaunches: [],
   allowedReadOnlyRpcRequests: [],
+  publicTableReadRequests: [],
   failedRequests: [],
   consoleErrors: [],
   pageErrors: [],
@@ -46,6 +47,7 @@ function saveReport() {
     `- Preview URL: ${report.previewUrl || 'missing'}`,
     `- Blocked backend write requests: ${report.blockedWriteRequests.length}`,
     `- Failed requests: ${report.failedRequests.length}`,
+    `- Anonymous public table reads: ${report.publicTableReadRequests.length}`,
     `- Console errors: ${report.consoleErrors.length}`,
     `- Page errors: ${report.pageErrors.length}`,
   ].join('\n') + '\n';
@@ -97,6 +99,18 @@ if (sparticuzChromium) {
 const browser = await chromium.launch(launchOptions);
 const safeEndpoint = (raw) => { try { const url = new URL(raw); return url.origin + url.pathname; } catch { return 'invalid-url'; } };
 const previewOrigin = new URL(previewUrl).origin;
+const publicTableReadPaths = new Set([
+  '/rest/v1/business_categories',
+  '/rest/v1/features',
+  '/rest/v1/landing_sections',
+  '/rest/v1/site_settings',
+  '/rest/v1/faqs',
+  '/rest/v1/navigation_items',
+  '/rest/v1/promotional_creatives',
+  '/rest/v1/pricing_plans',
+  '/rest/v1/feature_categories',
+  '/rest/v1/testimonials',
+]);
 try {
   for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 }]) {
     // Keep service-worker fetches visible to the route interceptor so the
@@ -232,6 +246,20 @@ try {
           headers['x-vercel-protection-bypass'] = vercelBypassSecret;
           headers['x-vercel-set-bypass-cookie'] = 'true';
         }
+        await route.continue({ headers });
+        return;
+      }
+      const publicTableRead = method === 'GET'
+        && requestUrl.origin === 'https://zilwgiuiygqqardzutxi.supabase.co'
+        && publicTableReadPaths.has(requestUrl.pathname);
+      if (publicTableRead) {
+        // The test seeds a synthetic owner token only to exercise the pricing
+        // checkout hand-off. It is not a real Supabase JWT and must never be
+        // attached to public marketing reads. Keep the publishable API key and
+        // evaluate these allow-listed reads with the anonymous role instead.
+        const headers = { ...req.headers() };
+        delete headers.authorization;
+        report.publicTableReadRequests.push(safeEndpoint(req.url()));
         await route.continue({ headers });
         return;
       }
@@ -536,6 +564,11 @@ try {
       )
     ),
     'Only the two reviewed read-only public Supabase RPCs may use POST during the storefront smoke test',
+  );
+  assert.equal(
+    report.publicTableReadRequests.filter(endpoint => endpoint.endsWith('/rest/v1/pricing_plans')).length,
+    2,
+    'Public pricing-plan reads must use the anonymous role in both browser viewports',
   );
   assert.deepEqual(report.unexpectedCheckoutStatusRequests, [], 'Direct checkout must not request gateway status before creating the payment order');
   assert.equal(report.stubbedCheckoutRequests.length, 2, 'One mocked checkout order is created in each viewport');
