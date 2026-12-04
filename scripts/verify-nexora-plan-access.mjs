@@ -59,6 +59,7 @@ try {
     ['standard', 'annual', true], ['premium', 'annual', true], ['standard', 'trial', true],
   ]) {
     const { rows: [{ id: member }] } = await db.query('insert into auth.users(id) values (gen_random_uuid()) returning id');
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [member]);
     await db.query('insert into public.studioflow_accounts(user_id) values ($1) on conflict do nothing', [member]);
     if (plan !== 'free') await db.query(`
       insert into studioflow_commercial.workspace_terms(owner_id, plan_version_id, policy_version_id, starts_at, request_key)
@@ -71,7 +72,6 @@ try {
       "select studioflow_commercial.effective_entitlements($1)->>'commission_bps' as rate", [member],
     );
     assert.equal(rate, '0');
-    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [member]);
     await db.exec('set role authenticated');
     for (const feature of ['ai-offer','ai-poster','unknown']) {
       const { rows: [{ allowed }] } = await db.query('select public.studioflow_can_generate_promotion($1) as allowed', [feature]);

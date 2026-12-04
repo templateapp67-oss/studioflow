@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import { safeOutboundFetch } from './httpValidation.js';
 import { readBearerToken, resolveAuthConfiguration } from './supabaseAuth.js';
 
 type PromotionFeature = 'ai-offer' | 'ai-poster';
@@ -17,7 +18,7 @@ export function requirePromotionPlan(feature: PromotionFeature): RequestHandler 
     }
 
     try {
-      const response = await fetch(`${config.url}/rest/v1/rpc/studioflow_can_generate_promotion`, {
+      const response = await safeOutboundFetch(`${config.url}/rest/v1/rpc/studioflow_can_generate_promotion`, {
         method: 'POST',
         headers: {
           apikey: config.publishableKey,
@@ -26,7 +27,6 @@ export function requirePromotionPlan(feature: PromotionFeature): RequestHandler 
         },
         body: JSON.stringify({ p_feature: feature }),
         signal: AbortSignal.timeout(5000),
-        redirect: 'error',
       });
       if (!response.ok) throw new Error('Plan access lookup failed');
       const allowed: unknown = await response.json();
