@@ -393,9 +393,11 @@ export function OwnerPlanBilling({
 
     const [billingResult, gatewayResult] = await Promise.all([
       supabase.rpc('studioflow_owner_billing'),
-      supabase.functions.invoke('studioflow-subscriptions', {
-        body: { action: 'status' },
-      }),
+      showPostPaymentConfirmation
+        ? Promise.resolve(null)
+        : supabase.functions.invoke('studioflow-subscriptions', {
+          body: { action: 'status' },
+        }),
     ]);
 
     if (billingResult.error || !billingResult.data || typeof billingResult.data !== 'object') {
@@ -413,6 +415,14 @@ export function OwnerPlanBilling({
       setBillingAddress(next.billing_profile?.billing_address ?? '');
       setStateCode(next.billing_profile?.state_code ?? '');
       setPostalCode(next.billing_profile?.postal_code ?? '');
+    }
+
+    // The confirmation view needs only the authenticated owner snapshot. Skip
+    // gateway status so webhook/status reconciliation does not make another
+    // unnecessary Edge Function request after payment.
+    if (!gatewayResult) {
+      setLoading(false);
+      return;
     }
 
     if (gatewayResult.error || !gatewayResult.data?.success) {
