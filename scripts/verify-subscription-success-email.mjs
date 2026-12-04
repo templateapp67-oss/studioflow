@@ -25,6 +25,9 @@ assert.match(template, /Term duration/);
 assert.match(template, /Included features and benefits/);
 assert.match(template, /Plan quotas and limits/);
 assert.match(template, /Invoice summary/);
+assert.match(template, /scheduled to begin/);
+assert.match(subscription, /activationStatus = termStartsAt > Date\.now\(\) \? "scheduled" : "active"/);
+assert.match(subscription, /activationStatus,/);
 
 assert.match(resend, /loadTransactionalEmailAttachments/);
 assert.match(resend, /Idempotency-Key/);

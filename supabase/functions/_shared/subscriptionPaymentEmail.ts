@@ -11,6 +11,7 @@ export type SubscriptionPaymentSuccessData = {
   customerName: string;
   planKey: string;
   billingPeriod: "days_30" | "annual";
+  activationStatus: "active" | "scheduled";
   startsAt: string;
   endsAt: string;
   paymentId: string;
@@ -86,6 +87,7 @@ export function subscriptionPaymentSuccessTemplate(
 ): EmailPayload {
   const planName = PLAN_NAMES[data.planKey] || humanize(data.planKey);
   const billingCycle = data.billingPeriod === "annual" ? "Annual" : "Every 30 days";
+  const isScheduled = data.activationStatus === "scheduled";
   const startLabel = dateTime(data.startsAt);
   const endLabel = dateTime(data.endsAt);
   const duration = termDuration(data.startsAt, data.endsAt);
@@ -123,10 +125,15 @@ export function subscriptionPaymentSuccessTemplate(
   const subject = "Payment successful — " + planName + " plan";
   const html = emailShell(
     subject,
-    "Thank you. Your " + planName + " plan is active and your invoice is attached.",
+    isScheduled
+      ? "Payment confirmed. Your " + planName + " plan is scheduled to start on " + startLabel + "; your invoice is attached."
+      : "Thank you. Your " + planName + " plan is active and your invoice is attached.",
     "<h1 style=\"font-size:24px;line-height:1.3;margin:0 0 12px;\">Thank you — your payment was successful</h1>" +
     "<p>Namaste <strong>" + escapeEmailHtml(data.customerName || "there") + "</strong>,</p>" +
-    "<p>We have confirmed your payment and activated your NEXORA SalonOS subscription. Your GST invoice is attached to this email.</p>" +
+    (isScheduled
+      ? "<p>Your payment is confirmed and your NEXORA SalonOS subscription is scheduled to begin on <strong>" + escapeEmailHtml(startLabel) + "</strong>. Your paid plan benefits become available from that date.</p>"
+      : "<p>We have confirmed your payment and activated your NEXORA SalonOS subscription. Your paid plan benefits are available now.</p>") +
+    "<p>Your GST invoice is attached to this email.</p>" +
     "<h2 style=\"font-size:17px;margin:22px 0 8px;\">Payment details</h2>" +
     "<table role=\"presentation\" width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\">" +
     emailRow("Amount paid", amount) +
@@ -148,14 +155,18 @@ export function subscriptionPaymentSuccessTemplate(
     "<h2 style=\"font-size:17px;margin:22px 0 8px;\">Invoice summary</h2>" +
     "<table role=\"presentation\" width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\">" +
     invoiceRows + "</table>" +
-    "<p style=\"margin-top:20px;color:#16845b;font-weight:700;\">Your paid plan is active on your workspace.</p>" +
+    (isScheduled
+      ? "<p style=\"margin-top:20px;color:#16845b;font-weight:700;\">Your paid plan is scheduled to begin on " + escapeEmailHtml(startLabel) + ".</p>"
+      : "<p style=\"margin-top:20px;color:#16845b;font-weight:700;\">Your paid plan is active on your workspace.</p>") +
     "<p style=\"font-size:13px;color:#777;\">Please keep this email and the attached PDF for your records. The invoice follows the verified billing profile and GST configuration saved for this purchase.</p>",
   );
 
   const text = [
     "NEXORA SALONOS — Payment successful",
     "Thank you, " + cleanEmailText(data.customerName || "there", 120) + ".",
-    "Your payment was confirmed and your subscription was activated.",
+    isScheduled
+      ? "Your payment was confirmed. Your subscription is scheduled to begin on " + startLabel + "."
+      : "Your payment was confirmed and your subscription was activated.",
     "",
     "PAYMENT DETAILS",
     "Amount paid: " + amount,

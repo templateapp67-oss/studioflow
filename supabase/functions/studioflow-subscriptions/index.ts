@@ -717,6 +717,9 @@ Deno.serve(async (request: Request) => {
       ? context.entitlements
       : {};
     const invoiceFilename = String(invoiceDocument.invoice_number || invoice.invoice_number).replaceAll("/", "-") + ".pdf";
+    const termStartsAt = new Date(String(context.starts_at)).getTime();
+    if (!Number.isFinite(termStartsAt)) throw new Error("SUBSCRIPTION_PAYMENT_EMAIL_TERM_INVALID");
+    const activationStatus = termStartsAt > Date.now() ? "scheduled" : "active";
     const capturedAtSeconds = Number(payment?.captured_at);
     const paidAt = Number.isSafeInteger(capturedAtSeconds) && capturedAtSeconds > 0
       ? new Date(capturedAtSeconds * 1000).toISOString()
@@ -725,6 +728,7 @@ Deno.serve(async (request: Request) => {
       customerName,
       planKey: String(context.plan_key),
       billingPeriod: context.billing_period === "annual" ? "annual" : "days_30",
+      activationStatus,
       startsAt: String(context.starts_at),
       endsAt: String(context.ends_at),
       paymentId,
