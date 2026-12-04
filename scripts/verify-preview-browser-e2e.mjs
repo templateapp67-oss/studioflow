@@ -103,7 +103,7 @@ const previewOrigin = new URL(previewUrl).origin;
 const previewHostname = new URL(previewUrl).hostname.toLowerCase();
 assert.match(
   previewHostname,
-  /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\\.vercel\\.app$/i,
+  /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\.vercel\.app$/i,
   'subscription checkout E2E must run only on a scoped StudioFlow Vercel Preview origin',
 );
 const publicTableReadPaths = new Set([
