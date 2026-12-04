@@ -118,6 +118,9 @@ assert.deepEqual(resolveSubscriptionGatewayState({
 }), {configured:false,webhookConfigured:true,checkoutReady:false});
 
 assert.match(edge, /authDb\.rpc\(\s*"studioflow_edge_rate_limit_claim"/, 'server-side rate limiting must remain active');
+assert.match(edge, /"Access-Control-Max-Age": "600"/, 'browser preflight responses remain cached for subsequent checkout requests');
+assert.match(edge, /ownerAuthorized[\s\S]{0,160}quotaError[\s\S]{0,50}Promise\.all/, 'owner authorization and per-user rate limiting run in parallel after MFA verification');
+assert.ok(edge.indexOf('if (user.factors?.some') < edge.indexOf('const [\n      { data: ownerAuthorized'), 'MFA is checked before parallel authorization and rate-limit work');
 assert.match(edge, /gatewayMode: mode,\s*gatewayKeyId: keyId/, 'server mode and key must be checked by the database target guard');
 assert.match(edge, /const isTestMode = databaseTarget\.mode === "production-test"/, 'Test Mode must be explicitly isolated from Live Mode');
 assert.match(edge, /studioflow_create_subscription_test_order/, 'Test Mode must not call the live order-creation RPC');
@@ -161,11 +164,17 @@ assert.match(ownerBilling, /supabase\.functions\.invoke\('studioflow-subscriptio
 assert.match(ownerBilling, /action: 'create_order'/, 'paid checkout must request a server-priced order');
 assert.match(ownerBilling, /action: 'verify_payment'/, 'paid checkout callback must verify through the server');
 assert.match(ownerBilling, /gateway\.checkoutEnabled && gateway\.databaseSafe && gateway\.configured/, 'client checkout requires backend confirmation');
-assert.match(ownerBilling, /if \(!checkoutReady\)/, 'checkout handler must reject an unavailable gateway');
-assert.match(ownerBilling, /if \(gateway\.mode !== 'test'\)/, 'this pricing checkout must fail closed unless the gateway is TEST Mode');
+assert.match(ownerBilling, /if \(!autoStartCheckout && !checkoutReady\)/, 'regular billing checkout must reject an unavailable gateway; direct checkout relies on create_order server validation');
+assert.match(ownerBilling, /if \(!autoStartCheckout && gateway\.mode !== 'test'\)/, 'the regular billing UI must fail closed unless gateway status confirms TEST Mode; direct checkout is validated by create_order');
 assert.match(ownerBilling, /order\.mode !== 'test' \|\| !String\(order\.key_id\)\.startsWith\('rzp_test_'\)/, 'the created order must also carry a Test Mode key');
-assert.match(ownerBilling, /const billingRequest = autoStartCheckout\s+\? Promise\.resolve\(null\)\s+:\s+supabase\.rpc\('studioflow_owner_billing'\)/, 'direct checkout must skip the owner dashboard/profile read');
-assert.match(ownerBilling, /if \(!autoStartCheckout \|\| loading \|\| !gateway\.checked \|\| attemptedDirectCheckout\.current\) return;/, 'auto checkout waits for a confirmed gateway status');
+assert.match(ownerBilling, /if \(autoStartCheckout\) \{\s*setSnapshot\(null\);\s*setCheckoutMessage\('Opening Razorpay TEST Checkout…'\);\s*setLoading\(false\);\s*return;/, 'direct checkout skips both billing-profile and gateway-status preflight calls');
+assert.match(ownerBilling, /if \(!autoStartCheckout \|\| loading \|\| attemptedDirectCheckout\.current\) return;/, 'direct checkout starts immediately after the owner session is confirmed');
+assert.match(ownerBilling, /checkoutOwnerIdRef\.current = sessionData\.session\.user\.id/, 'the verified owner ID is reused rather than reading the session a second time');
+assert.match(ownerBilling, /const sdkReady = loadRazorpayCheckout\(\)\.then\([\s\S]*?const \{ data: order, error \} = await supabase\.functions\.invoke\('studioflow-subscriptions'/, 'Razorpay SDK loading overlaps server order creation');
+assert.match(ownerBilling, /const checkoutMode = order\.mode;[\s\S]*?if \(checkoutMode === 'test'\)/, 'payment callback mode comes from the validated provider order');
+assert.match(ownerBilling, /export function warmRazorpayCheckout\(\)[\s\S]*?void loadRazorpayCheckout\(\)\.catch/, 'Razorpay SDK is warmed without blocking page rendering');
+assert.match(ownerBilling, /script\.setAttribute\('fetchpriority', 'high'\)/, 'Razorpay SDK receives high fetch priority');
+assert.doesNotMatch(ownerBilling, /await loadRazorpayCheckout\(\)/, 'the SDK is never awaited serially before the create_order request');
 assert.match(ownerBilling, /if \(autoStartCheckout\) \{[\s\S]*?RAZORPAY TEST MODE[\s\S]*?Retry checkout[\s\S]*?\n  \}/, 'direct checkout renders only a minimal Test Mode retry state');
 assert.match(ownerBilling, /getCheckoutErrorDetails/, 'the UI surfaces safe Edge Function and Razorpay diagnostics');
 assert.match(ownerBilling, /checkoutRetryable && checkoutPlan === null/, 'retry appears only after a recoverable error or modal dismissal');
@@ -173,6 +182,7 @@ assert.doesNotMatch(ownerBilling, /Open Razorpay TEST Checkout/, 'normal plan se
 assert.match(ownerBilling, /onRequireSignIn\(\)/, 'an expired owner session resumes through pricing sign-in');
 assert.match(pricingLanding, /if \(selected && autoStartCheckout\) \{[\s\S]*?sl-page--direct-test-checkout[\s\S]*?<OwnerPlanBilling/, 'selected direct checkout hides the marketing and dashboard page sections');
 assert.match(pricingLanding, /onRequireSignIn=\{\(\) => \{[\s\S]*?savePendingPricingSelection\(selection\)[\s\S]*?pricingAuthPath\(selection\)/, 'reauthentication preserves the selected plan and billing interval');
+assert.match(pricingLanding, /warmRazorpayCheckout\(\)/, 'the Razorpay Checkout SDK is preloaded while the customer reviews pricing');
 assert.match(testLedger, /billing_details := '\{\}'::jsonb/, 'sandbox order creation must not require live invoice details');
 assert.match(ownerBilling, /disabled=\{!checkoutReady \|\|/, 'checkout button must enforce all gateway conditions');
 assert.match(ownerBilling, /window\.Razorpay/, 'existing Razorpay Checkout SDK must be used');

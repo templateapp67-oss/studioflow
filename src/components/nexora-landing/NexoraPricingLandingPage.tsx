@@ -51,7 +51,7 @@ import { NearbyCustomerDiscoverySection } from './sections/NearbyCustomerDiscove
 import { TestimonialSection } from './sections/TestimonialSection';
 import { FaqSection } from './sections/FaqSection';
 import { FinalCtaSection } from './sections/FinalCtaSection';
-import { OwnerPlanBilling } from '../OwnerPlanBilling';
+import { OwnerPlanBilling, warmRazorpayCheckout } from '../OwnerPlanBilling';
 import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
 import './nexoraLanding.css';
 
@@ -245,6 +245,10 @@ function PricingLandingDocument({
  * for signed-in visitors.
  */
 export function NexoraPricingLandingPage() {
+  useEffect(() => {
+    warmRazorpayCheckout();
+  }, []);
+
   const [interval, setBillingInterval] = useState<BillingInterval>('annual');
   const [selected, setSelected] = useState<PricingPlan | null>(null);
   const [autoStartCheckout, setAutoStartCheckout] = useState(false);
