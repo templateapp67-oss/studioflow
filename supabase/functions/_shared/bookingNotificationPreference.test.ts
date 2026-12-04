@@ -103,6 +103,25 @@ const lookupChecks = async () => {
   equal(noOwner.enabled, true, 'anonymous booking still alerts the salon');
 };
 
+/* --------------------------- device-app three-state contract --------------------------- */
+// The Nexora device app only ever sees three meaningful states. Pin their
+// meaning so a sender cannot quietly change the default.
+check('true allows delivery', () => {
+  equal(ownerBookingAlertsEnabled({ user_metadata: { [BOOKING_NOTIFICATION_METADATA_KEY]: true } }), true, 'true');
+  equal(ownerBookingAlertsEnabled({ user_metadata: { [BOOKING_NOTIFICATION_METADATA_KEY]: 'on' } }), true, "'on'");
+});
+check('false suppresses delivery', () => {
+  equal(ownerBookingAlertsEnabled({ user_metadata: { [BOOKING_NOTIFICATION_METADATA_KEY]: false } }), false, 'false');
+  equal(ownerBookingAlertsEnabled({ user_metadata: { [BOOKING_NOTIFICATION_METADATA_KEY]: 'off' } }), false, "'off'");
+});
+check('undefined defaults to enabled', () => {
+  equal(ownerBookingAlertsEnabled({ user_metadata: {} }), true, 'missing key');
+  equal(ownerBookingAlertsEnabled({}), true, 'missing metadata');
+  equal(ownerBookingAlertsEnabled({ user_metadata: { [BOOKING_NOTIFICATION_METADATA_KEY]: null } }), true, 'null');
+  equal(ownerBookingAlertsEnabled({ user_metadata: { [BOOKING_NOTIFICATION_METADATA_KEY]: '' } }), true, 'empty');
+  equal(ownerBookingAlertsEnabled({ user_metadata: { [BOOKING_NOTIFICATION_METADATA_KEY]: 'maybe' } }), true, 'garbage');
+});
+
 check('the suppression reason is stable for log drains', () => {
   equal(suppressedReason('booking'), 'owner_booking_notifications_disabled:booking', 'booking');
   equal(suppressedReason('payment'), 'owner_booking_notifications_disabled:payment', 'payment');

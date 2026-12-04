@@ -34,6 +34,7 @@ import {
   NOTIFICATION_PREFERENCE_KEY,
   NOTIFICATION_SYNC_ERROR_MESSAGE,
   parseNotificationPreference,
+  readNotificationMetadata,
   readNotificationPreference,
 } from '../src/lib/notificationPreferences';
 import { NOTIFICATION_CONNECT_TESTID, NotificationConnectPage } from '../src/components/NotificationConnectPage';
@@ -89,7 +90,9 @@ ok('the preference key is the documented storage key', NOTIFICATION_PREFERENCE_K
 ok('"on"/"true"/"1"/"enabled" read as enabled',
   ['on', 'true', '1', 'enabled', 'ON', ' true '].every((value) => parseNotificationPreference(value) === true));
 ok('everything else reads as disabled',
-  ['off', 'false', '0', '', 'no', null, undefined, 1].every((value) => parseNotificationPreference(value) === false));
+  ['off', 'false', '0', '', 'no', 'maybe', null, undefined, 2].every((value) => parseNotificationPreference(value) === false));
+ok('the documented ON aliases all read as enabled',
+  ['on', 'true', '1', 'enabled', 'yes', 'ON', ' Yes '].every((value) => parseNotificationPreference(value) === true));
 
 /* ------------------------------------------------------------------ */
 /* 2. Browser stand-ins (localStorage, Notification, window, navigator) */
@@ -235,6 +238,57 @@ async function flushMirror() {
 const switchOf = (renderer: any) => renderer.root.findAll(
   (node: any) => node.props?.['data-testid'] === NOTIFICATION_SWITCH_TESTID,
 )[0];
+
+/* ------------------------------------------------------------------ */
+/* 2b. The device-app contract: true / false / undefined metadata      */
+/* ------------------------------------------------------------------ */
+// These are the exact states the Nexora device app sees after
+// `auth.updateUser({ data: { booking_notifications_enabled } })`. The device
+// must suppress alerts ONLY for an explicit false; undefined means "this owner
+// never expressed a choice" and must behave as enabled.
+const metadataState = (value: unknown) => {
+  const user_metadata: Record<string, unknown> = {};
+  if (value !== undefined) user_metadata[NOTIFICATION_PREFERENCE_KEY] = value;
+  return { user: { id: 'owner-1', user_metadata } } as any;
+};
+ok('metadata true reads as enabled', readNotificationMetadata(metadataState(true)) === true);
+ok('metadata false reads as disabled', readNotificationMetadata(metadataState(false)) === false);
+ok('undefined metadata means "no account choice"', readNotificationMetadata(metadataState(undefined)) === null);
+ok('an empty string is not a choice', readNotificationMetadata(metadataState('')) === null);
+ok('null is not a choice', readNotificationMetadata(metadataState(null)) === null);
+ok('an unrecognised metadata value is not a choice',
+  readNotificationMetadata(metadataState('maybe')) === null,
+);
+ok('a legacy object value is not a choice', readNotificationMetadata(metadataState({ on: true })) === null);
+ok('a signed-out session has no account choice', readNotificationMetadata(null) === null);
+ok('the device string form is understood', readNotificationMetadata(metadataState('off')) === false);
+ok('the device boolean form wins for numbers too',
+  readNotificationMetadata(metadataState(1)) === true && readNotificationMetadata(metadataState(0)) === false);
+
+// The browser's own defaults: an unknown local value keeps the switch OFF until
+// the (trusted) account value arrives — the server guard fails open instead.
+ok('an unknown local value is off, not a silent opt-in',
+  parseNotificationPreference('maybe') === false && parseNotificationPreference({}) === false);
+ok('numeric local values follow 1/0', parseNotificationPreference(1) === true && parseNotificationPreference(0) === false);
+
+// A fresh device (no localStorage) adopts the account value in either direction.
+{
+  const sessionOn = metadataState(true);
+  const sessionOff = metadataState(false);
+  store.clear();
+  const freshOn = render('', sessionOn);
+  const freshOff = render('', sessionOff);
+  ok('a fresh device with account ON shows the switch ON', switchOf(freshOn).props['aria-checked'] === true);
+  ok('a fresh device with account OFF shows the switch OFF', switchOf(freshOff).props['aria-checked'] === false);
+  ok('a fresh device writes the account value locally',
+    localStorageStub.getItem(NOTIFICATION_PREFERENCE_KEY) === 'off');
+}
+// With no account value at all, a fresh device must not invent one.
+{
+  store.clear();
+  const freshUnset = render('', metadataState(undefined));
+  ok('an unset account value leaves a fresh device OFF', switchOf(freshUnset).props['aria-checked'] === false);
+}
 
 /* ------------------------------------------------------------------ */
 /* 3. /notifications without a fragment (signed out)                   */

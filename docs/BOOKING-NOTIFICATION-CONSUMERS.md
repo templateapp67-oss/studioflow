@@ -45,8 +45,14 @@ report `explicit: false` so a caller can log that it could not confirm the choic
   external **Nexora device app**; the delivery itself is outside this repository.
   `BusinessNotificationLink` is right not to gate the pairing action on the switch —
   the token is a credential, and silencing alerts must not also disable pairing.
+  The device-side read rule (three-state, read-on-refresh, where to look up the
+  owner) is specified in `docs/NEXORA-DEVICE-NOTIFICATION-CONTRACT.md`.
 - `public.in_app_notifications` (an owner inbox table with RLS) has **no writers**
   in this repository. The first writer added must call the guard before inserting.
+  The table is also **unreachable by clients today**: the baseline migration grants
+  nothing to `authenticated`, so an owner reading their own row gets
+  `permission denied` (verified by replaying the DDL — see section 7 of the device
+  contract). Fix the grant before building an in-app inbox on it.
 
 **Customer-facing sends (must NOT be gated on the owner switch):**
 

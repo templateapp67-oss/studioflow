@@ -43,13 +43,24 @@ export const NOTIFICATION_BLOCKED_MESSAGE =
 
 /**
  * Normalises a stored value to a boolean.
- * `'on'` / `'true'` / `'1'` / `'enabled'` are on; everything else is off.
+ * `'on'` / `'true'` / `'1'` / `'enabled'` / `'yes'` are on; everything else —
+ * including unrecognised strings — is off, so a corrupted local value never
+ * turns alerts on behind the owner's back.
+ *
+ * Note the deliberate asymmetry with the Edge guard
+ * (`supabase/functions/_shared/bookingNotificationPreference.ts`): there an
+ * unknown value means "no explicit choice" and the server fails OPEN so a salon
+ * never silently loses a new-booking alert. Here, an unknown value means "this
+ * browser has no opt-in", which keeps the switch OFF until the account value
+ * (which the server does trust) arrives.
  */
 export function parseNotificationPreference(value: unknown): boolean {
   if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value === 1;
   if (typeof value !== 'string') return false;
   const normalised = value.trim().toLowerCase();
-  return normalised === 'on' || normalised === 'true' || normalised === '1' || normalised === 'enabled';
+  return normalised === 'on' || normalised === 'true' || normalised === '1'
+    || normalised === 'enabled' || normalised === 'yes';
 }
 
 /** Serialises the preference for Web Storage. */
@@ -91,7 +102,18 @@ export function readNotificationMetadata(session?: Session | null): boolean | nu
   if (!metadata || !(NOTIFICATION_PREFERENCE_METADATA_KEY in metadata)) return null;
   const stored = metadata[NOTIFICATION_PREFERENCE_METADATA_KEY];
   if (stored === undefined || stored === null || stored === '') return null;
-  return parseNotificationPreference(stored);
+  // A hand-edited or legacy value that matches neither ON nor OFF is not a
+  // decision: return null so it cannot flip the switch, and leave the local
+  // choice alone. (The server guard applies the same rule, failing open.)
+  if (typeof stored === 'boolean') return stored;
+  if (typeof stored === 'number') return stored === 1 ? true : stored === 0 ? false : null;
+  if (typeof stored !== 'string') return null;
+  const normalised = stored.trim().toLowerCase();
+  if (normalised === 'on' || normalised === 'true' || normalised === '1'
+    || normalised === 'enabled' || normalised === 'yes') return true;
+  if (normalised === 'off' || normalised === 'false' || normalised === '0'
+    || normalised === 'disabled' || normalised === 'no') return false;
+  return null;
 }
 
 /** What `Notification.permission` looks like without the browser API. */
