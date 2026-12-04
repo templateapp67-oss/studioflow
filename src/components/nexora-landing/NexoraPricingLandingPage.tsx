@@ -119,6 +119,8 @@ function PricingLandingDocument({
   onRequireSignIn,
   autoStartCheckout,
   showPostPaymentConfirmation,
+  setAutoStartCheckout,
+  setShowPostPaymentConfirmation,
   onDismissConfirmation,
   selectPlan,
   selectionMessage,
@@ -130,6 +132,8 @@ function PricingLandingDocument({
   onRequireSignIn: () => void;
   autoStartCheckout: boolean;
   showPostPaymentConfirmation: boolean;
+  setAutoStartCheckout: (value: boolean) => void;
+  setShowPostPaymentConfirmation: (value: boolean) => void;
   onDismissConfirmation: () => void;
   selectPlan: (plan: PricingPlan) => void;
   selectionMessage: string;
@@ -367,6 +371,8 @@ export function NexoraPricingLandingPage() {
           selected={selected}
           autoStartCheckout={autoStartCheckout}
           showPostPaymentConfirmation={showPostPaymentConfirmation}
+          setAutoStartCheckout={setAutoStartCheckout}
+          setShowPostPaymentConfirmation={setShowPostPaymentConfirmation}
           onBackToPlans={() => {
             setAutoStartCheckout(false);
             setShowPostPaymentConfirmation(false);
