@@ -24,14 +24,14 @@ for (const [name, source] of [['storefront', storefront], ['onboarding editor', 
   assert.match(source, /description/, `${name} must surface category description`);
 }
 assert.match(editor, /rows=\{3\}/, 'owner editor should allow multi-line service descriptions');
-assert.match(editor, /savedCategories\.find/, 'older saved profiles should retain all 30 default categories');
+assert.match(editor, /IRON_INK_CATEGORIES\.map\([\s\S]*?saved\.find\(\(item\) => item\.slug === category\.slug\) \|\| category/, 'older saved profiles should retain all 30 default categories');
 assert.match(api, /duration_label:category\.duration/, 'category duration labels must sync to Supabase');
 assert.match(storefront, /useInkAvailability/, 'booking must query live availability');
 assert.match(storefront, /uploadInkReference/, 'reference images must use the private upload path');
 assert.match(storefront, /depositAcknowledged/, 'customers must acknowledge the unpaid deposit/request state');
 assert.match(storefront, /No payment is taken/, 'the booking UI must not claim a deposit was charged');
 assert.match(storefront, /whatsappLink\(/, 'booking and availability fallback should use the studio WhatsApp link');
-assert.match(storefront, /localDateInput/, 'booking date bounds should use local dates');
+assert.match(storefront, /min=\{indiaDate\(\)\}/, 'booking date bounds should use the salon’s IST calendar date');
 assert.match(storefront, /Demo lookbook/, 'sample gallery imagery must be clearly labelled');
 assert.match(storefront, /!item\.isDemo/, 'demo reviews must never render as customer testimonials');
 assert.doesNotMatch(storefront, /Aarav S\.|Naina K\.|Kabir M\./, 'fictional default reviews must not be published');

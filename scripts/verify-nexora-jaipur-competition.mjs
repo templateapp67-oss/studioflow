@@ -281,6 +281,18 @@ try {
   assert.equal(publicAfterOptIn.rows[0].directory.length, 1);
   assert.equal(publicAfterOptIn.rows[0].directory[0].competitionId, registrationResult.competitionId);
   assert.equal(publicAfterOptIn.rows[0].directory[0].area, undefined);
+  // Opting into the public directory must never publish the street address,
+  // the owner's email or the private verification note.
+  const publicDirectoryEntry = publicAfterOptIn.rows[0].directory[0];
+  const publicDirectoryPayload = JSON.stringify(publicDirectoryEntry);
+  assert.ok(
+    !('fullAddress' in publicDirectoryEntry) && !('businessAddress' in publicDirectoryEntry),
+    'The public salon directory must not expose an address field, even after opt-in',
+  );
+  assert.ok(
+    !publicDirectoryPayload.includes('Shop 12, Test Market, Jaipur') && !publicDirectoryPayload.includes('owner@example.test'),
+    'The public salon directory must not contain the full address or the owner email',
+  );
 
   await db.query("select set_config('request.jwt.claim.sub',$1,false)", [nonMemberId]);
   await assert.rejects(

@@ -218,11 +218,13 @@ try {
   assert.equal(authModes[0], 'signin');
   assert.equal(capturedEnquiryArgs, null, 'Guest cannot invoke studioflow_academy_enquire RPC');
 
+  // Use future batch dates so this integration test remains valid on every CI date.
+  const futureBatches = upcomingAcademyBatchDates(new Date(Date.now() + 86400000), 2);
   // Signed-in customer submits Academy enquiry AND opens BookingModal
   await act(async () => {
     renderer.update(
       <CustomerSalonWebsite
-        profile={{ ...profile08, vogueNoir: { academyScheduleText: 'Jaipur | 01/12/2026, 15/12/2026' } }}
+        profile={{ ...profile08, vogueNoir: { academyScheduleText: `Jaipur | ${futureBatches.join(', ')}` } }}
         services={template08.services}
         stylists={template08.stylists}
         customerSignedIn
@@ -244,7 +246,12 @@ try {
   assert.equal(capturedEnquiryArgs?.p_name, 'Rhea Kapoor');
   assert.equal(capturedEnquiryArgs?.p_phone, '9876543210');
   assert.equal(capturedEnquiryArgs?.p_city, 'Jaipur');
-  assert.equal(capturedEnquiryArgs?.p_batch, '01/12/2026');
+  assert.equal(capturedEnquiryArgs?.p_batch, futureBatches[0]);
+  // The academy form defaults to the next upcoming batch, which moves with the
+  // calendar; pin the expectation to the same pure function instead of a date.
+  const nextBatch = upcomingAcademyBatchDates(new Date(), 1)[0];
+  assert.match(capturedEnquiryArgs?.p_batch ?? '', /^\d{2}\/\d{2}\/\d{4}$/);
+  assert.equal(capturedEnquiryArgs?.p_batch, nextBatch, 'the enquiry defaults to the next upcoming batch');
   assert.ok(nodeText(renderer.root).includes('Enquiry Received'), 'Confirmation message shown after RPC success');
 
   // Interactive lightbox & before/after slider + service booking handoff

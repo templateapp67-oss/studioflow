@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 /**
  * Internal link and anchor integrity for the public marketing pages.
@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
  * every same-page anchor must resolve to a rendered element id.
  */
 
-const ROUTES = new Set(['/', '/pricing', '/salon-os', '/privacy', '/admin/demo-leads', '/login', '/index.html', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards']);
+const ROUTES = new Set(['/', '/about', '/pricing', '/salon-os', '/privacy', '/admin/demo-leads', '/login', '/index.html', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards']);
 
 const DOCUMENTS = [
   { path: '/', file: 'dist/index.html' },
@@ -20,6 +20,8 @@ const DOCUMENTS = [
   { path: '/salon-growth', file: 'dist/salon-growth/index.html' },
   { path: '/growth-partner-rewards', file: 'dist/growth-partner-rewards/index.html' },
   { path: '/partner-rewards', file: 'dist/partner-rewards/index.html' },
+  { path: '/about', file: 'dist/about/index.html' },
+  ...readdirSync('dist/template-pages').filter((name) => name.endsWith('.html')).map((name) => ({ path: '/template-pages/' + name, file: 'dist/template-pages/' + name })),
 ];
 
 /** Prerendered document that owns a route, used to resolve cross-page anchors. */
@@ -53,7 +55,10 @@ for (const document of DOCUMENTS) {
     assert.ok(value.length > 0, `${document.path} contains a link without a destination`);
     assert.ok(value !== '#', `${document.path} contains a placeholder link`);
     assert.ok(!value.toLowerCase().startsWith('javascript:'), `${document.path} contains a javascript link`);
-    assert.ok(!value.toLowerCase().startsWith('mailto:') || value.length > 8, `${document.path} contains an empty mail link`);
+    if (value.toLowerCase().startsWith('mailto:')) {
+      assert.ok(/^mailto:[^\s@?]+@[^\s@?.]+(?:\.[^\s@?.]+)+(?:\?.*)?$/i.test(value), `${document.path} contains a malformed mail link`);
+      continue;
+    }
 
     if (value.startsWith('http://') || value.startsWith('https://')) {
       // External links are allowed, but they must point at a real host.
@@ -79,9 +84,13 @@ for (const document of DOCUMENTS) {
       ROUTES.has(target) ||
         target.startsWith('/templates/') ||
         target.startsWith('/template-pages/') ||
-        target.startsWith('/login'),
+        target.startsWith('/login') ||
+        existsSync('public' + target),
       `${document.path} links to ${target}, which is not a known route`,
     );
+    if (target.startsWith('/template-pages/')) {
+      assert.ok(DOCUMENT_BY_ROUTE.has(target), `${document.path} links to missing template document ${target}`);
+    }
     if (hash) {
       // A cross-page anchor is only meaningful when the target page renders it.
       const targetFile = DOCUMENT_BY_ROUTE.get(target) ?? null;
@@ -96,10 +105,94 @@ for (const document of DOCUMENTS) {
   }
 }
 
+/* The published privacy notice must be reachable from every public marketing page. */
+const PRIVACY_NOTICE_PATH = '/privacy';
+const MARKETING_DOCUMENTS = DOCUMENTS.filter((document) => !document.path.startsWith('/template-pages/'));
+for (const document of MARKETING_DOCUMENTS) {
+  const html = readFileSync(document.file, 'utf8');
+  if (document.path !== PRIVACY_NOTICE_PATH) {
+    assert.ok(
+      linksOf(html).some((href) => href === PRIVACY_NOTICE_PATH),
+      `${document.path} must link the published privacy notice (${PRIVACY_NOTICE_PATH})`,
+    );
+  }
+  assert.ok(
+    !/Privacy Policy[\s\S]{0,240}?Not published yet/.test(html),
+    `${document.path} must not claim the published privacy notice is unpublished`,
+  );
+}
+
+/* Every public marketing/template document must be reachable from the public homepage. */
+const routeGraph = new Map(DOCUMENTS.map((document) => [document.path, new Set()]));
+for (const document of DOCUMENTS) {
+  const html = readFileSync(document.file, 'utf8');
+  for (const href of linksOf(html)) {
+    if (!href.startsWith('/')) continue;
+    let target;
+    try {
+      target = new URL(href, 'https://nexorasalon.online').pathname;
+      if (target.length > 1 && target.endsWith('/')) target = target.slice(0, -1);
+    } catch { continue; }
+    if (routeGraph.has(target)) routeGraph.get(document.path).add(target);
+  }
+}
+const reachable = new Set(['/']);
+const pending = ['/'];
+while (pending.length) {
+  const current = pending.shift();
+  for (const target of routeGraph.get(current) ?? []) {
+    if (!reachable.has(target)) { reachable.add(target); pending.push(target); }
+  }
+}
+for (const document of DOCUMENTS) {
+  assert.ok(reachable.has(document.path), document.path + ' is reachable from the homepage and is not an orphan page');
+}
+
 /* The demo dialog and the plan hand-off must only use real destinations. */
 const demoProvider = readFileSync('src/components/nexora-pricing/DemoProvider.tsx', 'utf8');
 assert.ok(demoProvider.includes("postLeadToServerRoute('/api/nexora-demo-lead'"), 'The demo form posts to the real lead route');
 assert.ok(demoProvider.includes('href="/privacy"'), 'The demo form links to the published privacy notice');
+
+/* The notice itself must describe every public form that stores details. */
+const privacyNoticePage = readFileSync('src/components/nexora-landing/NexoraPrivacyNoticePage.tsx', 'utf8');
+// JSX copy wraps across lines, so compare on collapsed whitespace.
+const privacyNoticeCopy = privacyNoticePage.replace(/\s+/g, ' ');
+for (const disclosure of ['demo request form', 'Partner Rewards competition entries', 'public NEXORA Jaipur salon directory']) {
+  assert.ok(privacyNoticeCopy.includes(disclosure), `The privacy notice must disclose "${disclosure}"`);
+}
+assert.ok(
+  privacyNoticePage.includes('NEXORA_PRIVACY_NOTICE_VERSION'),
+  'The privacy notice must stamp the version it was published with',
+);
+
+/* The notice version is stamped on every stored lead, so all four copies must agree. */
+const noticeVersion = /NEXORA_PRIVACY_NOTICE_VERSION = '([^']+)'/.exec(
+  readFileSync('src/lib/nexoraPrivacyNotice.ts', 'utf8'),
+);
+assert.ok(noticeVersion, 'The privacy notice version constant must exist');
+const versionCopies = [
+  ['server/nexoraDemoLead.ts', /const PRIVACY_NOTICE_VERSION = '([^']+)'/.exec(readFileSync('server/nexoraDemoLead.ts', 'utf8'))],
+  ['supabase/functions/submit-landing-lead/index.ts', /'PRIVACY_NOTICE_VERSION'\) \|\| '([^']+)'/.exec(readFileSync('supabase/functions/submit-landing-lead/index.ts', 'utf8'))],
+  ['.env.example', /PRIVACY_NOTICE_VERSION=([^\s]+)/.exec(readFileSync('.env.example', 'utf8'))],
+];
+for (const [file, match] of versionCopies) {
+  assert.ok(match, `${file} must declare the privacy notice version`);
+  assert.equal(
+    match[1],
+    noticeVersion[1],
+    `${file} stamps privacy notice ${match[1]} but the published notice is ${noticeVersion[1]}`,
+  );
+}
+
+const partnerRewardsPage = readFileSync('src/components/nexora-landing/NexoraPartnerRewardsPage.tsx', 'utf8');
+assert.ok(
+  partnerRewardsPage.includes('href="#npa-rules"'),
+  'The competition consent must point at the rules rendered on the same page',
+);
+assert.ok(
+  partnerRewardsPage.includes('href="/privacy"'),
+  'The competition registration form must link the published privacy notice',
+);
 
 const pricingPage = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
 for (const route of ['/login?auth=signup', '/login', '/salon-os', '/privacy']) {
@@ -108,7 +201,7 @@ for (const route of ['/login?auth=signup', '/login', '/salon-os', '/privacy']) {
 
 /* The router must keep every public marketing route outside the owner app. */
 const router = readFileSync('src/AppRouter.tsx', 'utf8');
-for (const route of ['/salon-os', '/pricing', '/privacy', '/admin/demo-leads']) {
+for (const route of ['/about', '/salon-os', '/pricing', '/privacy', '/admin/demo-leads']) {
   assert.ok(router.includes(`'${route}'`), `The router serves ${route}`);
 }
 

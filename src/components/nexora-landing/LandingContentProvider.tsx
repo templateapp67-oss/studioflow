@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { buildModelFromDatabase, STATIC_LANDING_MODEL, type LandingModel } from '../../lib/nexoraLandingModel';
-import { loadLandingDbContent } from '../../lib/nexoraLandingData';
 
 export type LandingContentStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -56,7 +55,11 @@ export function LandingContentProvider({
     setStatus('loading');
     setError(null);
 
-    loadLandingDbContent()
+    // Loaded after paint: the bundled content is already on screen, and the
+    // Supabase client only has to arrive once the page is interactive. This keeps
+    // supabase-js out of the entry chunk that the homepage hydrates.
+    import('../../lib/nexoraLandingData')
+      .then((module) => module.loadLandingDbContent())
       .then((content) => {
         if (cancelled) return;
         if (!content) {
@@ -95,4 +98,9 @@ export function useLandingContent(): LandingContentValue {
 /** Convenience accessor for the content model only. */
 export function useLandingModel(): LandingModel {
   return useLandingContent().model;
+}
+
+/** Optional variant for shared shell components that also render outside the landing providers. */
+export function useOptionalLandingModel(): LandingModel | null {
+  return useContext(LandingContentContext)?.model ?? null;
 }

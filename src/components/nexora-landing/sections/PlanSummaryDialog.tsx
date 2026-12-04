@@ -1,25 +1,19 @@
 import { useEffect, useRef } from 'react';
-import { CircleHelp, X } from 'lucide-react';
-import type { BillingInterval, PricingPlan } from '../../../lib/nexoraPricing';
+import { X } from 'lucide-react';
+import { PLAN_PRICE_PAISE, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
+import { formatNexoraMoney as formatMoney } from '../../nexora-pricing/ui';
 
-const formatMoney = (amount: number) =>
-  new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(amount);
-
-/**
- * Plan summary shown to a signed-in visitor.
- *
- * It repeats the approved annual figures, states that subscription checkout
- * is not configured, and never implies that a plan was activated. The dialog
- * traps focus, closes on Escape and returns focus to the trigger.
- */
+/** A plan-selection summary only. This dialog never charges or activates a subscription. */
 export function PlanSummaryDialog({
   plan,
   interval,
   onClose,
+  onContinue,
 }: {
   plan: PricingPlan | null;
   interval: BillingInterval;
   onClose: () => void;
+  onContinue: () => void;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
@@ -29,7 +23,6 @@ export function PlanSummaryDialog({
 
   useEffect(() => {
     if (!plan) return;
-
     const activeElement = document.activeElement;
     previousFocusRef.current = activeElement instanceof HTMLElement ? activeElement : null;
     closeRef.current?.focus();
@@ -41,7 +34,6 @@ export function PlanSummaryDialog({
         return;
       }
       if (event.key !== 'Tab') return;
-
       const dialog = dialogRef.current;
       if (!dialog) return;
       const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
@@ -52,7 +44,6 @@ export function PlanSummaryDialog({
         dialog.focus();
         return;
       }
-
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       const focused = document.activeElement;
@@ -67,7 +58,6 @@ export function PlanSummaryDialog({
         first.focus();
       }
     };
-
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
@@ -78,52 +68,25 @@ export function PlanSummaryDialog({
   }, [plan]);
 
   if (!plan) return null;
-
+  const yearly = interval === 'annual';
   return (
     <div className="sl-dialog-backdrop" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <section
-        ref={dialogRef}
-        className="sl-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="sl-dialog-title"
-        aria-describedby="sl-dialog-checkout-note"
-        tabIndex={-1}
-      >
+      <section ref={dialogRef} className="sl-dialog" role="dialog" aria-modal="true"
+        aria-labelledby="sl-dialog-title" tabIndex={-1}>
         <button ref={closeRef} type="button" className="sl-dialog__close" aria-label="Close plan summary" onClick={onClose}>
           <X size={20} aria-hidden="true" />
         </button>
-        <span className="sl-dialog__kicker">PLAN SELECTION</span>
-        <h2 id="sl-dialog-title">{plan.name} plan summary</h2>
+        <span className="sl-dialog__kicker">PLAN SELECTION · NOT A PURCHASE</span>
+        <h2 id="sl-dialog-title">{plan.name} plan selected</h2>
         <div className="sl-dialog__row">
-          <span>{interval === 'annual' ? 'Annual subscription' : 'Monthly subscription'}</span>
-          <b>
-            {interval === 'annual'
-              ? `₹${formatMoney(plan.annualTotal)} / year`
-              : 'Monthly price not configured'}
-          </b>
+          <span>{yearly ? 'Yearly plan' : 'Monthly plan'} · GST inclusive</span>
+          <b>₹{formatMoney(PLAN_PRICE_PAISE[plan.id][interval] / 100)} / {yearly ? 'year' : 'month'}</b>
         </div>
-        {interval === 'annual' ? (
-          <p className="sl-dialog__detail">
-            Equivalent to ₹{formatMoney(plan.annualMonthlyEquivalent)} per month, billed annually. The annual total
-            includes GST.
-          </p>
-        ) : null}
-        <div className="sl-dialog__alert">
-          <CircleHelp size={18} aria-hidden="true" />
-          <p id="sl-dialog-checkout-note">
-            <b>Subscription checkout is not configured.</b>
-            <br />
-            Nexora subscription payments are not configured. The existing Razorpay integration is for salon booking
-            deposits and is not used here. This selection will not charge you or activate a plan. Ask the Nexora team
-            through the support channel already provided to your account.
-          </p>
-        </div>
-        <button type="button" className="sl-btn sl-btn--primary sl-dialog__done" onClick={onClose}>
-          Got it
-        </button>
+        {yearly && <p className="sl-dialog__detail">Billed once per year. ₹{formatMoney(plan.annualMonthlyEquivalent)}/mo equivalent.</p>}
+        <button type="button" className="sl-btn sl-btn--primary sl-dialog__done" onClick={onContinue}>Continue to checkout</button>
+        <button type="button" className="sl-btn sl-btn--secondary" onClick={onClose}>Back to plans</button>
       </section>
     </div>
   );

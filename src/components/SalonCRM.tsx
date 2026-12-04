@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { customerToday, validCustomerBirthDate } from '../lib/customerBirthDate';
 import { ContactTagNotesFields } from './ContactTagNotesFields';
 import type { SalonProfile } from '../types';
 
@@ -256,6 +257,10 @@ export function SalonCRM({ profile }: { profile: SalonProfile }) {
 
   const saveContact = async () => {
     if (!selected) return;
+    if (selected.isManual && (!draftDob || !validCustomerBirthDate(draftDob))) {
+      setError('Enter a valid date of birth for this customer.');
+      return;
+    }
     setSaving(true);
     setError('');
     setNotice('');
@@ -293,6 +298,10 @@ export function SalonCRM({ profile }: { profile: SalonProfile }) {
 
   const createManualCustomer = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!newDob || !validCustomerBirthDate(newDob)) {
+      setError('Enter a valid date of birth for this customer.');
+      return;
+    }
     if (newName.trim().length < 2 || !phoneDigits(newPhone)) {
       setError('Enter a customer name and a valid 10–15 digit WhatsApp number.');
       return;
@@ -519,8 +528,8 @@ export function SalonCRM({ profile }: { profile: SalonProfile }) {
               <option value="walk_in">Walk-in</option><option value="phone">Phone enquiry</option><option value="referral">Referral</option><option value="social">Social media</option><option value="other">Other</option>
             </select>
           </label>
-          <label className="text-xs font-semibold">Date of birth (optional)
-            <input className="workspace-input mt-1" type="date" value={newDob} onChange={(event) => setNewDob(event.target.value)}/>
+          <label className="text-xs font-semibold">Date of birth (required)
+            <input className="workspace-input mt-1" type="date" required min="1900-01-01" max={customerToday()} value={newDob} onChange={(event) => setNewDob(event.target.value)}/>
           </label>
           <div className="md:col-span-2 flex flex-wrap gap-2">
             <button className="primary-action" type="submit" disabled={saving || !newName.trim() || !phoneDigits(newPhone)}>{saving ? 'Saving…' : 'Save customer'}</button>
@@ -652,8 +661,8 @@ export function SalonCRM({ profile }: { profile: SalonProfile }) {
                     <label className="text-xs font-semibold">Email
                       <input className="workspace-input mt-1" type="email" maxLength={254} value={draftEmail} onChange={(event) => setDraftEmail(event.target.value)}/>
                     </label>
-                    <label className="text-xs font-semibold">Date of birth
-                      <input className="workspace-input mt-1" type="date" value={draftDob} onChange={(event) => setDraftDob(event.target.value)}/>
+                    <label className="text-xs font-semibold">Date of birth (required)
+                      <input className="workspace-input mt-1" type="date" required min="1900-01-01" max={customerToday()} value={draftDob} onChange={(event) => setDraftDob(event.target.value)}/>
                     </label>
                     <p className="md:col-span-2 text-xs text-slate-500">Source: {selected.customerSource || 'Manual entry'} · Marketing consent is off by default.</p>
                   </div>

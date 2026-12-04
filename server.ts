@@ -1,6 +1,7 @@
 import "dotenv/config";
 import {sitemapHandler} from "./server/sitemap";
 import {bookingEmailHandler,emailStatusHandler} from "./server/bookingEmail";
+import {staffInviteEmailHandler,staffInviteStatus} from "./server/staffInviteEmail";
 import express from "express";
 import { createServer } from "node:http";
 import path from "path";
@@ -15,7 +16,9 @@ import {
   type VedaAiDetails,
 } from "./src/lib/vedaSanjeevaniAi";
 import { nexoraDemoLeadHandler } from "./server/nexoraDemoLead";
+import { onboardingCopyHandler } from "./server/onboardingCopy";
 import { nexoraDemoLeadsAdminHandler } from "./server/nexoraDemoLeads";
+import { recoveryActiveHandler, recoveryConsumeHandler } from "./server/recoveryCodes";
 import {
   apiErrorHandler,
   asArray,
@@ -27,9 +30,32 @@ import {
   sendJson,
 } from "./server/httpSafety";
 import { rateLimit } from "./server/rateLimit";
+import { clientErrorHandler } from "./server/clientError";
+import {
+  strictBody,
+  DEMO_LEAD_SCHEMA,
+  DEMO_LEADS_ADMIN_SCHEMA,
+  ONBOARDING_COPY_SCHEMA,
+  GENERATE_BIO_SCHEMA,
+  GENERATE_PROMO_IMAGE_SCHEMA,
+  GENERATE_PROMO_COPY_SCHEMA,
+  VEDA_WEBSITE_CONTENT_SCHEMA,
+  AI_RECOMMENDATIONS_SCHEMA,
+  RECOVERY_CONSUME_SCHEMA,
+  STAFF_INVITE_SCHEMA,
+  BOOKING_EMAIL_SCHEMA,
+  BOOKING_DEPOSIT_SCHEMA,
+} from "./server/httpValidation";
 import { canonicalHostRedirect } from "./server/canonicalHost";
+import { isFrameableRootRequest, securityHeaders } from "./server/httpSecurityHeaders";
+import { isForbiddenStaticAsset } from "./server/staticGuard";
+import { safeLogger } from "./server/safeLogger";
+import { robotsHeaderMiddleware, robotsTagForRequest } from "./server/robotsHeaders";
+import storefrontHandler, { resolveStorefrontSlug } from "./api/storefront";
 import { bookingDepositHandler } from "./server/bookingDeposit";
 import { optionalVerifiedUser, requireVerifiedUser } from "./server/supabaseAuth";
+import { makeSecurityCenterHandler } from './server/securityCenter.mjs';
+import { claimSecurityCenterUserBudget } from './server/securityCenterBudget';
 
 /** Rejects huge or malformed bodies before they reach the AI provider. */
 function normalizeVedaDetails(input: any): VedaAiDetails | null {
@@ -105,6 +131,17 @@ async function startServer() {
   // path, matching the `redirects` rule in vercel.json. Preview/ephemeral hosts
   // (`.vercel.app`, `.e2b.app`, localhost, IPs) are never redirected.
   app.use(canonicalHostRedirect());
+  app.use(robotsHeaderMiddleware());
+  // Baseline security headers on every response — API JSON, prerendered HTML,
+  // static assets. vercel.json enforces the same values at the edge; the CSP
+  // here omits `upgrade-insecure-requests` so plain-http localhost keeps working.
+  app.use((req, res, next) => {
+    const allowSameOriginFraming = isFrameableRootRequest(req.originalUrl, req.method);
+    for (const [name, value] of Object.entries(securityHeaders({ allowSameOriginFraming }))) {
+      res.setHeader(name, value);
+    }
+    next();
+  });
 
   // Defence in depth behind asyncHandler: a stray rejection is logged instead of
   // taking the API down. See server/httpSafety.ts for the full rationale.
@@ -144,18 +181,43 @@ async function startServer() {
 
   app.get("/sitemap.xml", sitemapHandler);
 
+  // Security Center API. Availability is derived from the deployment's Supabase
+  // project identity (SECURITY_CENTER_ENABLED=false still turns it off), and the
+  // handler validates the Supabase bearer session, AAL2 and tenant scope on
+  // every action. GET is a credential-free configuration probe.
+  const securityCenterHandler = makeSecurityCenterHandler({
+    userBudget: claimSecurityCenterUserBudget,
+  });
+  const securityCenterRoute = asyncHandler(async (req, res) => {
+    await securityCenterHandler(req, res);
+  });
+  // Every request here costs an outbound token verification and at least one
+  // PostgREST call, so the address is budgeted before the handler runs (429 +
+  // Retry-After, or 503 fail-closed when the shared store is unreachable), and
+  // the verified session gets its own ceiling inside the handler.
+  const securityCenterLimit = rateLimit({ name: 'security-center', windowMs: 60_000, max: 60 });
+  app.get('/api/security-center', securityCenterLimit, securityCenterRoute);
+  app.post('/api/security-center', securityCenterLimit, securityCenterRoute);
+
   // API Routes
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", app: "StudioFlow White-label Salon OS" });
   });
 
+  // Structured client error reporting (src/lib/reportError.ts). Accepts only
+  // a stable kind + path + timestamp — never messages/stacks/PII — rate-limited
+  // per IP and logged through safeLogger so log-drain alert rules can key on
+  // `client_error_report`. Always 204: reporting must never surface to users.
+  const clientErrorLimiter = rateLimit({ name: 'client-error', windowMs: 10 * 60 * 1000, max: 30 });
+  app.post("/api/client-error", clientErrorLimiter, asyncHandler(clientErrorHandler));
+
   // Demo enquiries are handled by one shared server-side implementation that
   // is used by both this Express server and the Vercel function
   // `api/nexora-demo-lead.ts`. Credentials never enter browser code, the
   // enquiry is stored by the `submit-landing-lead` Supabase Edge Function in
-  // the private `public.landing_leads` table, and the durable rate limit of
-  // that function applies across every instance.
-  app.post("/api/nexora-demo-lead", asyncHandler(async (req, res) => {
+  // the private `public.landing_leads` table. The fallback claims a shared
+  // per-address database budget before its trusted Edge call.
+  app.post("/api/nexora-demo-lead", strictBody(DEMO_LEAD_SCHEMA, { maxBytes: 64 * 1024 }), asyncHandler(async (req, res) => {
     await nexoraDemoLeadHandler(
       {
         method: req.method,
@@ -171,7 +233,7 @@ async function startServer() {
   // Manager-only operations on the demo-request register (listing, export and
   // erasure on request). The manager role is taken from the signed JWT's
   // server-controlled `app_metadata.site_role` claim.
-  app.post("/api/nexora-demo-leads", asyncHandler(async (req, res) => {
+  app.post("/api/nexora-demo-leads", strictBody(DEMO_LEADS_ADMIN_SCHEMA, { maxBytes: 16 * 1024 }), asyncHandler(async (req, res) => {
     await nexoraDemoLeadsAdminHandler(
       {
         method: req.method,
@@ -183,8 +245,12 @@ async function startServer() {
     );
   }));
 
+  app.post("/api/onboarding-copy", strictBody(ONBOARDING_COPY_SCHEMA, { maxBytes: 32 * 1024 }), asyncHandler(async (req, res) => {
+    await onboardingCopyHandler(req, res);
+  }));
+
   // AI Bio Generation Route with Gemini
-  app.post("/api/generate-bio", requireSignedIn, aiLimiters.bio, asyncHandler(async (req, res) => {
+  app.post("/api/generate-bio", strictBody(GENERATE_BIO_SCHEMA, { maxBytes: 32 * 1024 }), requireSignedIn, aiLimiters.bio, asyncHandler(async (req, res) => {
     // Validated once, so neither the prompt nor the fallback can be handed a
     // non-string (an object with `.replace` missing used to throw in `catch`).
     const input = asObject(req.body);
@@ -239,7 +305,7 @@ Return strictly valid JSON in this format:
         throw new Error('Empty AI response');
       }
     } catch (err) {
-      console.error('Gemini generation error:', err);
+      safeLogger.error('Gemini generation error:', err instanceof Error ? err.message : 'unknown');
       // Fallback
       return res.json({
         source: "template",
@@ -250,7 +316,7 @@ Return strictly valid JSON in this format:
   }));
 
   // Promotional Image Generation Endpoint with Gemini
-  app.post("/api/generate-promo-image", requireSignedIn, aiLimiters.promoImage, asyncHandler(async (req, res) => {
+  app.post("/api/generate-promo-image", strictBody(GENERATE_PROMO_IMAGE_SCHEMA, { maxBytes: 16 * 1024 }), requireSignedIn, aiLimiters.promoImage, asyncHandler(async (req, res) => {
     const input = asObject(req.body);
     const prompt = asString(input.prompt, 1200);
     const serviceName = asString(input.serviceName, 120);
@@ -320,7 +386,7 @@ Return strictly valid JSON in this format:
         });
       }
     } catch (err: any) {
-      console.error("Gemini Image generation error:", err?.message || err);
+      safeLogger.error("Gemini Image generation error:", err instanceof Error ? err.message : String(err ?? 'unknown'));
       return res.json({
         success: false,
         imageUrl: null,
@@ -330,7 +396,7 @@ Return strictly valid JSON in this format:
   }));
 
   // Promotional Copy and Caption Generation Endpoint
-  app.post("/api/generate-promo-copy", requireSignedIn, aiLimiters.promoCopy, asyncHandler(async (req, res) => {
+  app.post("/api/generate-promo-copy", strictBody(GENERATE_PROMO_COPY_SCHEMA, { maxBytes: 16 * 1024 }), requireSignedIn, aiLimiters.promoCopy, asyncHandler(async (req, res) => {
     // `offer` used to be interpolated with truthiness checks and then
     // `.toUpperCase()`-d in the fallback: a truthy non-string threw inside the
     // catch block and took the process down. It is a bounded string now.
@@ -391,7 +457,7 @@ Return strictly JSON with the following keys:
       }
       throw new Error("Empty copy response");
     } catch (err) {
-      console.error("Copy generation error:", err);
+      safeLogger.error("Copy generation error:", err instanceof Error ? err.message : String(err ?? 'unknown'));
       return res.json({
         source: "template",
         whatsapp: `✨ *EXCLUSIVE SALON OFFER* ✨\n\nHey beautiful! Treat yourself to *${serviceName || 'our signature treatment'}* at *${businessName || 'our salon'}*.\n\n🎉 *Special Deal*: ${offer || 'Exclusive Discount This Week'}\n💰 *Price*: ₹${price ? price.toLocaleString('en-IN') : 'Special Rate'}\n\n📲 Book your appointment now!`,
@@ -410,7 +476,7 @@ Return strictly JSON with the following keys:
    * honest, brand-specific draft produced by the shared template library, so the
    * "Generate my website content" button always does something useful.
    */
-  app.post("/api/veda-website-content", requireSignedIn, aiLimiters.veda, asyncHandler(async (req, res) => {
+  app.post("/api/veda-website-content", strictBody(VEDA_WEBSITE_CONTENT_SCHEMA, { maxBytes: 128 * 1024 }), requireSignedIn, aiLimiters.veda, asyncHandler(async (req, res) => {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const mode = (VEDA_AI_MODE_IDS as readonly string[]).includes(body.mode) ? body.mode : 'all';
     const details = normalizeVedaDetails(body.details);
@@ -451,7 +517,7 @@ Return strictly JSON with the following keys:
         notice: 'Written by AI from the details you supplied. Read it through and edit anything that does not sound like your studio before publishing.',
       });
     } catch (error) {
-      console.error('Veda AI content error:', error);
+      safeLogger.error('Veda AI content error:', error instanceof Error ? error.message : 'unknown');
       const draft = buildVedaFallbackContent(mode as any, details);
       return res.json({
         source: 'template',
@@ -463,7 +529,7 @@ Return strictly JSON with the following keys:
   }));
 
   // AI Personalized Recommendations Endpoint with Gemini
-  app.post("/api/ai-recommendations", identifyCustomer, aiLimiters.recommendations, asyncHandler(async (req, res) => {
+  app.post("/api/ai-recommendations", strictBody(AI_RECOMMENDATIONS_SCHEMA, { maxBytes: 192 * 1024 }), identifyCustomer, aiLimiters.recommendations, asyncHandler(async (req, res) => {
     // Every field is validated before use. A body of `null`, a string or an
     // object where an array is expected used to throw inside this handler and,
     // because the old fallback re-read the same unvalidated value, inside the
@@ -540,7 +606,7 @@ Return strictly valid JSON in this format:
       if (recommendations.length === 0) throw new Error('AI response had no usable recommendations');
       return sendJson(res, 200, { source: 'ai', recommendations });
     } catch (error) {
-      console.error('AI recommendations error:', error instanceof Error ? error.message : error);
+      safeLogger.error('AI recommendations error:', error instanceof Error ? error.message : error);
       return sendJson(res, 200, fallback('Curated recommendation matching your style and beauty preferences.'));
     }
   }));
@@ -548,17 +614,37 @@ Return strictly valid JSON in this format:
   // Email Service Status Endpoint (legacy path preserved)
   app.get("/api/email-service-status", emailStatusHandler);
 
+  // Staff invite delivery (Resend). The invite itself is created in Postgres by
+  // `studioflow_staff_invite_create`; this route only mails the link for that
+  // stored invite, after re-verifying the caller through RLS. Without
+  // RESEND_API_KEY it answers 503 and returns the copyable link instead of
+  // pretending the email went out.
+  const staffInviteLimiter = rateLimit({ name: 'staff-invite-email', windowMs: 10 * 60 * 1000, max: 20 });
+  app.get("/api/staff-invite-status", staffInviteStatus);
+  app.post("/api/send-staff-invite", strictBody(STAFF_INVITE_SCHEMA, { maxBytes: 16 * 1024 }), staffInviteLimiter, staffInviteEmailHandler);
+
   // Automated Booking Email Endpoint (Resend integration). The shared handler
   // authenticates the caller, uses booking RLS and binds the recipient to the
   // stored booking before delivery.
-  app.post("/api/send-booking-email", bookingEmailHandler);
+  app.post("/api/send-booking-email", strictBody(BOOKING_EMAIL_SCHEMA, { maxBytes: 32 * 1024 }), bookingEmailHandler);
+
+  // MFA recovery codes — the one path allowed at AAL1 with an enrolled
+  // authenticator (lost-device recovery). The caller's bearer token is
+  // verified server-side; consumption is single-use (atomic spend in the
+  // database), throttled per account inside the database function AND per
+  // caller IP by the handler itself, and every outcome that passes the
+  // per-account throttle is recorded in studioflow_mfa_recovery_audit.
+  // Issuing/re-issuing codes happens in the browser via a user-context RPC
+  // that demands an AAL2 session.
+  app.post("/api/account/recovery-codes/consume", strictBody(RECOVERY_CONSUME_SCHEMA, { maxBytes: 4 * 1024 }), recoveryConsumeHandler);
+  app.get("/api/account/recovery-codes/active", recoveryActiveHandler);
 
   // Server-authoritative 25% booking deposit. The database (`register_payment`)
   // and the payments edge function remain the money-authoritative layers; this
   // endpoint lets the Node layer quote the mandatory deposit and reject an
   // under-paid booking instead of trusting a browser amount.
   const depositLimiter = rateLimit({ name: 'booking-deposit', windowMs: 10 * 60 * 1000, max: 120 });
-  app.all("/api/booking-deposit", depositLimiter, bookingDepositHandler);
+  app.all("/api/booking-deposit", strictBody(BOOKING_DEPOSIT_SCHEMA, { maxBytes: 16 * 1024 }), depositLimiter, bookingDepositHandler);
 
   // Terminal error handler: an unexpected throw becomes a logged 500 JSON
   // response instead of an unhandled rejection that stops the server.
@@ -610,12 +696,41 @@ Return strictly valid JSON in this format:
       req.url = '/login.html' + query;
       next();
     });
+    // Staff entry points are client routes; they must never be answered with a
+    // 404 before the SPA router (which understands `/staff/accept`) runs.
+    app.get(/^\/staff(?:\/(?:accept|login))?\/?$/, (req, _res, next) => {
+      const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+      req.url = '/index.html' + query;
+      next();
+    });
     app.all("/api/*", (_req, res) => {
       res.status(404).json({error:'Unknown API endpoint'});
     });
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
+    // Match Vercel root middleware before express.static can serve index.html.
+    // Keep customer and private app/session flows on their existing SPA path.
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      const url = new URL(req.originalUrl, 'http://localhost');
+      if (url.pathname !== '/' || robotsTagForRequest(url.pathname, url.search) ||
+          url.searchParams.has('customer_ref') || !resolveStorefrontSlug(url, 'localhost')) return next();
+      void storefrontHandler(req, res).catch(next);
+    });
+    // Source maps, TypeScript sources, CommonJS output and server bundles are
+    // build artifacts / server-only files, never public assets. The build no
+    // longer emits them (see `npm run build` and scripts/build-storefront-ssr.mjs);
+    // this guard also covers a stale dist/ that still contains them.
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      const pathname = (req.originalUrl.split('?')[0] || '').split('#')[0];
+      if (isForbiddenStaticAsset(pathname)) {
+        res.status(404).type('text/plain').send('Not found');
+        return;
+      }
+      next();
+    });
     // `redirect: false` keeps the marketing documents on their canonical,
     // slash-free URLs. Without it `express.static` answers `/pricing` with a
     // 301 to `/pricing/`, which contradicts the canonical link in the
@@ -626,6 +741,17 @@ Return strictly valid JSON in this format:
     });
     app.get(/^\/(?:login|sign-in|sign-up)\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "login.html"));
+    });
+    // `/staff/accept`, `/staff/login` and `/staff` are app-shell routes: the
+    // invite token is read by the client router, never by this server.
+    app.get(/^\/staff(?:\/(?:accept|login))?\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "index.html"));
+    });
+    // `/notifications` is the device-pairing screen for the
+    // `/notifications/#connect=<64 hex>` deep link. It is an app-shell route, so
+    // it must never fall through to the SSR storefront lookup below.
+    app.get(/^\/notifications\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "index.html"));
     });
     // The SalonOS landing page ships as its own prerendered document.
     app.get(/^\/salon-os\/?$/, (_req, res) => {
@@ -639,6 +765,9 @@ Return strictly valid JSON in this format:
     });
     // The NEXORA marketing routes ship their own prerendered documents too, so
     // the production server never answers them with the homepage shell.
+    app.get(/^\/about\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "about", "index.html"));
+    });
     app.get(/^\/salon-onboarding\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "salon-onboarding", "index.html"));
     });
@@ -648,13 +777,24 @@ Return strictly valid JSON in this format:
     app.get(/^\/growth-partner-rewards\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "growth-partner-rewards", "index.html"));
     });
-    app.get("*", (_req, res) => {
+    app.get(/^\/partner-rewards\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "partner-rewards", "index.html"));
+    });
+    app.get("*", (req, res, next) => {
+      const url = new URL(req.originalUrl, 'http://localhost');
+      // Static assets, APIs, marketing and app routes have already been served.
+      // Unreserved salon paths use the same SSR lookup as Vercel; unknown slugs
+      // must not silently turn into an indexable 200 homepage.
+      if (!robotsTagForRequest(url.pathname, url.search) && resolveStorefrontSlug(url, 'localhost')) {
+        void storefrontHandler(req, res).catch(next);
+        return;
+      }
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
 
   httpServer.listen(PORT, "0.0.0.0", () => {
-    console.log(`StudioFlow Salon OS running on http://0.0.0.0:${PORT}`);
+    safeLogger.log(`StudioFlow Salon OS running on http://0.0.0.0:${PORT}`);
   });
 }
 

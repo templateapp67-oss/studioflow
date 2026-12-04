@@ -3,6 +3,8 @@ import type { FormEvent } from 'react';
 import { ArrowRight, CalendarDays, CheckCircle2, Clock3, ExternalLink, Eye, EyeOff, ShieldCheck, Store, Users } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { NexoraEcosystemSeoHead } from './NexoraEcosystemSeoHead';
+import { SiteHeader } from './sections/SiteHeader';
+import { NexoraBreadcrumbs } from './sections/NexoraBreadcrumbs';
 import './nexoraPartnerRewards.css';
 
 type Cycle = { id:string; cycleCode:string; name:string; city:string; timezone:string; registrationOpensAt:string; registrationClosesAt:string; startDate:string; endDate:string; durationDays:number; status:string; registrationOpen:boolean; phase:string };
@@ -26,6 +28,12 @@ const REWARDS = [
  * outcome — the eligibility and verification terms elsewhere on this page
  * still apply.
  */
+const PARTNER_REWARDS_NAV = [
+ {label:'Home',href:'/'},
+ {label:'Growth Partner Rewards',href:'/growth-partner-rewards'},
+ {label:'Owner Login',href:'/login'},
+];
+
 const TOP_FIVE_BENEFITS = [
   'Better Digital Visibility',
   'More Customer Enquiries',
@@ -144,7 +152,7 @@ export function NexoraPartnerRewardsPage() {
   event.preventDefault(); setError('');setMessage('');
   if(!user){window.location.assign('/login?auth=signup');return;}
   if(!cycle?.registrationOpen){setError('NEXORA registration is currently closed.');return;}
-  if(!form.terms){setError('Accept the competition rules and competitor report-card sharing conditions.');return;}
+  if(!form.terms){setError('Accept the competition conditions on this page and the competitor report-card sharing terms.');return;}
   setSaving(true);
   try{
    const result=await supabase.rpc('nexora_competition_register',{
@@ -211,9 +219,20 @@ export function NexoraPartnerRewardsPage() {
 
  return <div className="npa-page">
   <NexoraEcosystemSeoHead path="/partner-rewards"/>
-  <header className="npa-header"><a href="/" className="npa-brand"><span className="npa-brand-mark">N</span><span><strong>NEXORA</strong><small>PARTNER REWARDS & RECOGNITION</small></span></a><nav><a href="/">Home</a><a href="/growth-partner-rewards">Growth Partner Rewards</a><a href="/login">Owner Login</a></nav></header>
-  <main>
-   <section className="npa-hero"><div className="npa-hero-copy"><span className="npa-kicker">NEXORA SALON OS · PARTNER PROGRAMME</span><h1>Your Growth Deserves <em>Recognition.</em></h1><p>Earn co-branded rewards, put your salon in the spotlight and compete for the NEXORA Top Salon Jaipur Awards.</p><div className="npa-hero-actions"><a className="npa-button npa-button-gold" href="#npa-registration">Apply for Top Salon Jaipur Awards <ArrowRight size={17}/></a><a className="npa-button npa-button-outline" href="#npa-rewards">Explore rewards</a></div><div className="npa-hero-proof"><span><ShieldCheck size={16}/> Verified NEXORA participants</span><span><CalendarDays size={16}/> One fixed 90-day cycle</span></div></div><div className="npa-hero-art"><img src="/nexora-jaipur-awards/top-salon-jaipur-awards.svg" alt="NEXORA Top Salon Jaipur Awards poster"/></div></section>
+  <a className="nexora-site-skip" href="#npa-main-content">Skip to main content</a>
+  <SiteHeader
+   currentPath="/partner-rewards"
+   links={PARTNER_REWARDS_NAV}
+   mobileLinks={PARTNER_REWARDS_NAV}
+   showLogin={false}
+   showPrimaryAction={false}
+   showHelpCentre={false}
+   appearance="partner"
+   brand={<span className="npa-brand"><span className="npa-brand-mark">N</span><span><strong>NEXORA</strong><small>PARTNER REWARDS & RECOGNITION</small></span></span>}
+   brandLabel="NEXORA Partner Rewards home"
+  />
+  <main id="npa-main-content">
+   <section className="npa-hero"><div className="npa-hero-copy"><NexoraBreadcrumbs path="/partner-rewards"/><span className="npa-kicker">NEXORA SALON OS · PARTNER PROGRAMME</span><h1>Your Growth Deserves <em>Recognition.</em></h1><p>Earn co-branded rewards, put your salon in the spotlight and compete for the NEXORA Top Salon Jaipur Awards.</p><div className="npa-hero-actions"><a className="npa-button npa-button-gold" href="#npa-registration">Apply for Top Salon Jaipur Awards <ArrowRight size={17}/></a><a className="npa-button npa-button-outline" href="#npa-rewards">Explore rewards</a></div><div className="npa-hero-proof"><span><ShieldCheck size={16}/> Verified NEXORA participants</span><span><CalendarDays size={16}/> One fixed 90-day cycle</span></div></div><div className="npa-hero-art"><img src="/nexora-jaipur-awards/top-salon-jaipur-awards.svg" alt="NEXORA Top Salon Jaipur Awards poster"/></div></section>
 
    <section className="npa-section" aria-labelledby="npa-cycle-title"><div className="npa-section-heading"><span className="npa-kicker">ONE CITY · ONE SHARED START DATE</span><h2 id="npa-cycle-title">The NEXORA 90-Day Competition</h2><p>NEXORA sets one registration window and one fixed start and finish date. All approved salons compete over the same 90 calendar days.</p></div>
     {loading?<div className="npa-empty">Loading competition schedule…</div>:cycle?<div className="npa-cycle-card"><div className="npa-cycle-dates"><div><small>Registration closes</small><strong>{dateLabel(cycle.registrationClosesAt)}</strong></div><div><small>Competition starts</small><strong>{dateLabel(cycle.startDate)}</strong></div><div><small>Competition ends</small><strong>{dateLabel(cycle.endDate)}</strong></div></div>{cycle.phase==='completed'?<div className="npa-countdown"><div><CheckCircle2 size={19}/><span>Competition completed — final report cards are locked.</span></div><span className="npa-cycle-status">Final results</span></div>:<div className="npa-countdown"><div><Clock3 size={19}/><span>{countdown?.label}</span></div><div className="npa-countdown-units"><strong>{countdown?.days}<small>Days</small></strong><strong>{countdown?.hours}<small>Hours</small></strong><strong>{countdown?.minutes}<small>Minutes</small></strong><strong>{countdown?.seconds}<small>Seconds</small></strong></div><span className="npa-cycle-status">{cycle.phase.replace('_',' ')}</span></div>}<p className="npa-cycle-note">All dates use India Standard Time. Countdown follows NEXORA's configured dates, never the individual registration date.</p></div>:<div className="npa-empty"><CalendarDays size={30}/><strong>The next NEXORA competition dates will be announced here.</strong><p>NEXORA Admin will publish the registration deadline, shared start date and fixed 90-day end date before entries open.</p><span>No live dates have been configured yet.</span></div>}
@@ -234,13 +253,14 @@ export function NexoraPartnerRewardsPage() {
    <section id="npa-registration" className="npa-section npa-registration-section"><div className="npa-section-heading"><span className="npa-kicker">OFFICIAL ENTRY FORM</span><h2>Apply for NEXORA Top Salon Jaipur Awards</h2><p>One official application gives your salon a Competition ID and enters it for the shared fixed 90-day competition, subject to verification.</p></div>
     {!user?<div className="npa-empty"><strong>Salon owners must sign in before submitting an official entry.</strong><a className="npa-button npa-button-gold" href="/login?auth=signup">Sign in / Create account</a></div>:entry?<div className="npa-entry-status"><span className="npa-kicker">YOUR COMPETITION REGISTRATION</span><strong>{entry.competitionId}</strong><span className={'npa-status-chip status-'+entry.status}>{entry.status}</span><p>Submitted {dateLabel(entry.registeredAt)}. Your 90-day countdown uses NEXORA's fixed competition dates, not your registration date.</p>{entry.verificationNote&&<p>{entry.verificationNote}</p>}{entry.status==='approved'&&<div className="npa-visibility-box"><div><b>Manage my public salon profile</b><label className="npa-checkbox"><input type="checkbox" checked={form.publicProfileVisible} onChange={e=>setForm({...form,publicProfileVisible:e.target.checked})}/> Show my salon profile in the public NEXORA directory</label></div><p>This does not hide your salon name, Competition ID, rank, score or performance report from approved competitors.</p><div className="npa-visibility-options">{Object.entries({showCategory:'Show category',showArea:'Show area',showDescription:'Show description',showLogo:'Show logo',showCover:'Show cover image',showWebsite:'Show published website link'}).map(([key,label])=><label className="npa-checkbox" key={key}><input type="checkbox" checked={Boolean(form.visibility[key as keyof typeof DEFAULT_VISIBILITY])} onChange={e=>setForm({...form,visibility:{...form.visibility,[key]:e.target.checked}})}/>{label}</label>)}</div><button type="button" className="npa-button npa-button-gold" onClick={()=>void saveVisibility()}>Save profile visibility settings</button></div>}</div>:<form className="npa-form" onSubmit={register}><div className="npa-form-grid"><label>Salon name<input required minLength={2} maxLength={120} value={form.salonName} onChange={e=>setForm({...form,salonName:e.target.value})} placeholder="Enter salon name"/></label><label>City<input value="Jaipur" readOnly/></label><label>Area / locality<input required minLength={2} maxLength={100} value={form.area} onChange={e=>setForm({...form,area:e.target.value})} placeholder="e.g. Vaishali Nagar"/></label><label className="npa-full">Complete salon address<input required minLength={5} maxLength={300} value={form.fullAddress} onChange={e=>setForm({...form,fullAddress:e.target.value})} placeholder="Shop number, street, landmark, Jaipur"/></label><label>Salon category<select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}><option>Unisex Salon</option><option>Haircut Studio</option><option>Barber Shop</option><option>Beauty Parlour</option><option>Nail Studio</option><option>Makeup Studio</option><option>Hair Spa</option><option>Skin & Aesthetic Clinic</option><option>Other</option></select></label><label className="npa-full">Short salon introduction<textarea maxLength={1000} rows={3} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} placeholder="Tell customers about your salon"/></label></div>
      <div className="npa-visibility-box"><div><b>Public salon profile</b><label className="npa-checkbox"><input type="checkbox" checked={form.publicProfileVisible} onChange={e=>setForm({...form,publicProfileVisible:e.target.checked})}/> List my salon in the public NEXORA Jaipur directory</label></div><p>Other approved competitors always see each competitor's name, ID, rank, score and report metrics. These options control only the public salon profile.</p><div className="npa-visibility-options">{Object.entries({showCategory:'Show category',showArea:'Show area',showDescription:'Show description',showLogo:'Show logo',showCover:'Show cover image',showWebsite:'Show published salon website'}).map(([key,label])=><label className="npa-checkbox" key={key}><input type="checkbox" checked={Boolean(form.visibility[key as keyof typeof DEFAULT_VISIBILITY])} onChange={e=>setForm({...form,visibility:{...form.visibility,[key]:e.target.checked}})}/>{label}</label>)}</div></div>
-     <label className="npa-checkbox npa-required"><input type="checkbox" required checked={form.terms} onChange={e=>setForm({...form,terms:e.target.checked})}/> I accept the competition rules and agree that all approved competitors can view my salon name, Competition ID, rank, score and verified performance report card.</label>
+     <label className="npa-checkbox npa-required"><input type="checkbox" required checked={form.terms} onChange={e=>setForm({...form,terms:e.target.checked})}/> I accept the competition conditions shown on this page — one shared 90-day cycle on IST dates, NEXORA verification before I become a competitor, and the counted/not-counted rules below — and agree that all approved competitors can view my salon name, Competition ID, rank, score and verified performance report card.</label>
+     <p className="npa-note">Your entry stores the salon details typed above and links it to your NEXORA owner account. Read the <a href="#npa-rules">report-card rules</a> and the <a href="/privacy">privacy notice</a> before submitting.</p>
      <button className="npa-button npa-button-gold" type="submit" disabled={saving||!cycle?.registrationOpen}>{saving?'Submitting…':'Submit official competition application'} <ArrowRight size={17}/></button>{!cycle?.registrationOpen&&<small>Registration is closed or the NEXORA admin has not opened the current cycle.</small>}
     </form>}
     {message&&<p className="npa-success" role="status">{message}</p>}{error&&<p className="npa-error" role="alert">{error}</p>}
    </section>
 
-   <section className="npa-section npa-rules"><div className="npa-section-heading"><span className="npa-kicker">FAIR COMPETITION</span><h2>What Counts in the Report Card?</h2></div><div className="npa-rules-grid"><article><CheckCircle2 size={22}/><h3>Counted</h3><p>Captured NEXORA gateway payments linked to completed appointments during the exact 90-day window, unique paying customers and genuine reviews from completed visits.</p></article><article><ShieldCheck size={22}/><h3>Not counted</h3><p>Failed, cancelled, refunded or chargeback payments; duplicate customer accounts; unverified reviews; and activity outside the competition dates.</p></article></div><p className="npa-note">Every approved member's report shows salon name, Competition ID, current position, score, transactions, gateway collections, customers, verified reviews and rating. Owner visibility controls apply only to the public salon profile.</p></section>
+   <section className="npa-section npa-rules" id="npa-rules"><div className="npa-section-heading"><span className="npa-kicker">FAIR COMPETITION</span><h2>What Counts in the Report Card?</h2></div><div className="npa-rules-grid"><article><CheckCircle2 size={22}/><h3>Counted</h3><p>Captured NEXORA gateway payments linked to completed appointments during the exact 90-day window, unique paying customers and genuine reviews from completed visits.</p></article><article><ShieldCheck size={22}/><h3>Not counted</h3><p>Failed, cancelled, refunded or chargeback payments; duplicate customer accounts; unverified reviews; and activity outside the competition dates.</p></article></div><p className="npa-note">Every approved member's report shows salon name, Competition ID, current position, score, transactions, gateway collections, customers, verified reviews and rating. Owner visibility controls apply only to the public salon profile.</p></section>
 
    {admin && (
     <section className="npa-section npa-admin" aria-labelledby="npa-admin-heading">
@@ -380,6 +400,6 @@ export function NexoraPartnerRewardsPage() {
     </section>
    )}
   </main>
-  <footer className="npa-footer"><div><strong>NEXORA</strong><span>PARTNER REWARDS & RECOGNITION</span></div><p>Real salon growth. Verified competition. Recognition by NEXORA.</p><nav><a href="/">Home</a><a href="/growth-partner-rewards">Growth Partner Rewards</a><a href="/login">Owner Workspace</a></nav></footer>
+  <footer className="npa-footer"><div><strong>NEXORA</strong><span>PARTNER REWARDS & RECOGNITION</span></div><p>Real salon growth. Verified competition. Recognition by NEXORA.</p><nav><a href="/">Home</a><a href="/growth-partner-rewards">Growth Partner Rewards</a><a href="/privacy">Privacy notice</a><a href="/login">Owner Workspace</a></nav></footer>
  </div>;
 }

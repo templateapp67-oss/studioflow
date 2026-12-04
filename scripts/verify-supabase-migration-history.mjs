@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import {readFileSync,readdirSync} from 'node:fs';
+import {appendFileSync,readFileSync,readdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+
+const recordedSha256=(path)=>createHash('sha256')
+  .update(readFileSync(path,'utf8').replace(/\r\n?/g,'\n'))
+  .digest('hex');
 
 const raw=process.env.SUPABASE_MIGRATION_LIST_OUTPUT||'';
 const localFiles=readdirSync('supabase/migrations')
@@ -14,14 +19,50 @@ const appliedVersions=new Set([
   ...history.applied_versions,
   ...(history.post_export_applied_versions||[]).map(record=>record.version)
 ]);
-const approvedPending=(history.release_pending_migrations||[])
-  .map(record=>record.file.split('_',1)[0]).sort();
+const supplementalReleasePending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
+assert.equal(supplementalReleasePending.status,'pending_owner_review',
+  'Supplemental executable migrations must remain explicitly owner-review pending.');
+const pendingInReleaseOrder=[
+  ...(history.release_pending_migrations||[]).map(record=>record.file),
+  ...(supplementalReleasePending.migrations||[]).map(record=>record.file),
+];
+const bookingOrder=[
+  '20261127143001_booking_slot_availability_repair.sql',
+  '20261127143100_iron_ink_availability_ist.sql',
+  '20261127143200_cross_ledger_booking_conflicts.sql',
+];
+assert.deepEqual(pendingInReleaseOrder.filter(file=>bookingOrder.includes(file)),
+  bookingOrder.filter(file=>!appliedVersions.has(file.split('_',1)[0])),
+  'The protected remote migration check must preserve the pending booking, Ink, then cross-ledger order.');
+const listedPending=pendingInReleaseOrder.map(file=>file.split('_',1)[0]).sort();
 const localNotApplied=[...localSet].filter(version=>!appliedVersions.has(version)).sort();
 const appliedWithoutSource=[...appliedVersions].filter(version=>!localSet.has(version)).sort();
-assert.deepEqual(localNotApplied,approvedPending,
+assert.deepEqual(localNotApplied,listedPending,
   'Local migration files differ from the reviewed applied/pending migration ledger.');
 assert.deepEqual(appliedWithoutSource,[],
   'Migration ledger contains applied versions without local SQL source.');
+
+// Every pending migration must sort after the newest recorded applied version,
+// so the protected push never proposes an older migration than production has
+// already run. The only exceptions are pending sources explicitly recorded in
+// the reviewed ledger as a retimestamp of an earlier-authored, still-unapplied
+// file (supabase/reconciled-migrations/ holds the archived original). A new
+// out-of-order draft still fails here.
+const retimestampedPending=new Map(
+  (history.retimestamped_applied_migrations||[]).map(record=>[record.new_file,record]));
+const newestApplied=[...appliedVersions].sort().at(-1)||'';
+for(const file of pendingInReleaseOrder){
+  const retimestamp=retimestampedPending.get(file);
+  if(retimestamp){
+    assert(retimestamp.archived_file,
+      'A retimestamped pending migration must record its archived original: '+file);
+    assert.equal(recordedSha256(retimestamp.archived_file),retimestamp.sha256,
+      'Archived retimestamped source changed: '+retimestamp.archived_file);
+    continue;
+  }
+  assert(file.split('_',1)[0]>newestApplied,
+    'Pending migration predates recorded live history: '+file);
+}
 
 if(!raw.trim()){
   console.log('PASS: '+localSet.size+' local migration sources match the reviewed history ledger; remote history check runs in the protected production workflow.');
@@ -72,11 +113,11 @@ const remoteSet=new Set(cliRemote);
 const remoteOnly=cliRemote.filter(version=>!localSet.has(version));
 const localOnly=uniqueSorted(localVersions.filter(version=>!remoteSet.has(version)));
 
-assert.deepEqual(localOnly,approvedPending,
+assert.deepEqual(localOnly,listedPending,
   [
     'Local/remote migration history is not aligned with the reviewed release plan.',
     'Local-only (pending) versions: '+(localOnly.join(', ')||'(none)'),
-    'Explicitly approved pending versions: '+(approvedPending.join(', ')||'(none)')
+    'Listed pending versions (not evidence of production approval): '+(listedPending.join(', ')||'(none)')
   ].join('\n'));
 
 assert.deepEqual(remoteOnly,[],
@@ -95,7 +136,11 @@ for(const record of postExport){
     'Post-export version is recorded as applied but its SQL source is missing locally: '+record.file);
 }
 
+if(process.env.GITHUB_OUTPUT){
+  appendFileSync(process.env.GITHUB_OUTPUT,`pending_migrations=${localOnly.length}\n`);
+}
+
 console.log(
   'PASS: '+localSet.size+' local migration sources match '+remoteSet.size+
-  ' remote applied versions; '+localOnly.length+' approved pending migrations.'
+  ' remote applied versions; '+localOnly.length+' listed pending migrations (production approval remains separate).'
 );

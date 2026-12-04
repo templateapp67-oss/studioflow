@@ -1,87 +1,12 @@
 // Offline proof that every backend migration applies cleanly, in dependency
 // order, against a stubbed Supabase surface (auth/storage/net/pg_net).
-import {PGlite} from '@electric-sql/pglite';
-import {readdirSync,readFileSync} from 'node:fs';
+// The harness itself lives in scripts/lib/offline-migrated-db.mjs and is
+// shared with scripts/verify-bola-and-rls.mjs.
+import {createOfflineMigratedDb} from './lib/offline-migrated-db.mjs';
+import {readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
-const db=new PGlite();
-await db.exec(`
-create role anon nologin; create role authenticated nologin; create role service_role nologin;
-create schema auth;
-create table public.app_admins(user_id uuid primary key);
-create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb,raw_app_meta_data jsonb,banned_until timestamptz,deleted_at timestamptz,is_anonymous boolean);
-create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
-create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb,'{}'::jsonb)$$;
-create schema storage;
-create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
-create table storage.objects(bucket_id text,name text,owner uuid,metadata jsonb);
-create function storage.foldername(name text) returns text[] language sql immutable as $$select string_to_array(name,'/')$$;
-create schema net;
-create function net.http_post(url text,headers jsonb default null,body jsonb default null,timeout_milliseconds integer default null) returns bigint language sql as $$select 0::bigint$$;
-create publication supabase_realtime;
-create schema vault;
-create table vault.secrets(id uuid primary key default gen_random_uuid(),secret text,name text,description text);
-create view vault.decrypted_secrets as select id,secret as decrypted_secret from vault.secrets;
-create function vault.create_secret(secret text,name text,description text) returns uuid language sql as $$insert into vault.secrets(secret,name,description) values(secret,name,description) returning id$$;
-create schema cron;
-create function cron.schedule(job text,schedule text,command text) returns bigint language sql as $$select 0::bigint$$;
-create function cron.unschedule(job text) returns boolean language sql as $$select true$$;
-`);
-try{await db.exec(`create schema extensions; create extension pgcrypto with schema extensions;`);}
-catch{await db.exec(`create schema if not exists extensions;
-create or replace function extensions.gen_random_bytes(n integer) returns bytea language sql as $$select decode(md5(random()::text),'hex')$$;
-create or replace function extensions.digest(data text,algo text) returns bytea language sql as $$select decode(md5(data),'hex')$$;`);}
-
-// Dollar-quote-aware splitter: naive ';' splitting breaks plpgsql bodies.
-const splitSql=(sql)=>{
-  const out=[];let cur='',i=0,tag=null,quote=false,line=false;
-  while(i<sql.length){
-    const two=sql.slice(i,i+2);
-    if(line){cur+=sql[i];if(sql[i]==='\n')line=false;i++;continue;}
-    if(two==='--'&&!quote&&!tag){line=true;cur+=two;i+=2;continue;}
-    if(sql[i]==="'"&&!tag){if(sql[i+1]==="'"){cur+="''";i+=2;continue;}quote=!quote;cur+=sql[i];i++;continue;}
-    if(sql[i]==='$'&&!quote){
-      const m=sql.slice(i).match(/^\$[A-Za-z_0-9]*\$/);
-      if(m){if(!tag)tag=m[0];else if(tag===m[0])tag=null;cur+=m[0];i+=m[0].length;continue;}
-    }
-    if(sql[i]===';'&&!quote&&!tag){if(cur.trim())out.push(cur);cur='';i++;continue;}
-    cur+=sql[i];i++;
-  }
-  if(cur.trim())out.push(cur);
-  assert.equal(tag,null,'Unterminated dollar-quoted SQL body');
-  return out;
-};
-const applySqlText=async(sql,label='SQL file')=>{
-  const stmts=splitSql(sql).filter(s=>!/^\s*(begin|commit)\s*;?\s*$/i.test(s));
-  await db.exec('BEGIN');
-  try{
-    for(let i=0;i<stmts.length;i++){
-      try{await db.exec(stmts[i]);}
-      catch(e){throw new Error('statement '+(i+1)+'/'+stmts.length+': '+(e.message||e)+'\n'+stmts[i].slice(0,1200));}
-    }
-    await db.exec('COMMIT');
-  }catch(e){try{await db.exec('ROLLBACK')}catch{}throw new Error(label+': '+(e.message||e));}
-};
-const applyFile=async(name)=>applySqlText(readFileSync('backend/'+name,'utf8'),'backend/'+name);
-const files=readdirSync('backend').filter(n=>n.endsWith('.sql')&&!n.includes('verification')).sort();
-const pending=new Map(files.map(n=>[n,'']));
-const ANCHORED=['studioflow-shared-tables.sql','studioflow-schema.sql','studioflow-android-foundation.sql','customer-portal.sql','starter-packages.sql'];
-// Refinements that must win last, plus multi-service binders that need the gap cores.
-const LATE=['customer-discovery-sections.sql','starter-packages-onboarding-guard.sql','studioflow-customer-wiring-gaps.sql','booking-coupons.sql','booking-add-ons.sql','customer-demo-bookings.sql','studioflow-pos-refunds.sql'];
-const order=[...ANCHORED.filter(f=>pending.has(f)),...[...pending.keys()].filter(f=>!ANCHORED.includes(f)&&!LATE.includes(f)),...LATE.filter(f=>pending.has(f))];
-let applied=[];
-for(let round=0;round<12&&pending.size;round++){
-  let progress=false;
-  for(const name of order){
-    if(!pending.has(name))continue;
-    try{
-      await applyFile(name);
-      pending.delete(name);applied.push(name);progress=true;
-    }catch(e){pending.set(name,String(e.message||e).split('\n')[0].slice(0,320));}
-  }
-  if(!progress)break;
-}
-assert.equal(pending.size,0,'Migrations failed to converge:\n'+[...pending].map(([n,e])=>` - ${n}: ${e}`).join('\n'));
+const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb({includeSubscriptions: true});
 console.log(`PASS: all ${applied.length} backend migrations apply in dependency order.`);
 // Apply the additive Template 12 migration against the same stubbed Supabase
 // surface so client-table/RLS checks include the new data layer as well.
@@ -257,19 +182,41 @@ for(const r of rpcs){
   if(!hit.rows.length)missingRpc.push(r);
 }
 assert.deepEqual(missingRpc,[],'Client RPCs missing from live catalog');
+// Every client-referenced relation must exist and be closed by default.
+// A VIEW cannot carry RLS at all, so for views the equivalent guarantee is
+// asserted instead: it is a view, it is explicitly granted to the intended
+// role(s), and it is not a `select *` passthrough of a table that holds
+// private columns. Anything that is not a table or a view fails outright.
 const missingTables=[];
+const clientViews=[];
 for(const t of new Set(tables)){
-  const hit=await db.query(`select relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname=$1`,[t]);
-  if(!hit.rows.length)missingTables.push(t+' (absent)');
-  else if(!hit.rows[0].relrowsecurity)missingTables.push(t+' (RLS off)');
+  const hit=await db.query(`select c.relrowsecurity, c.relkind from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname=$1`,[t]);
+  if(!hit.rows.length){missingTables.push(t+' (absent)');continue;}
+  const {relrowsecurity,relkind}=hit.rows[0];
+  if(relkind==='v'){clientViews.push(t);continue;}
+  if(!relrowsecurity)missingTables.push(t+' (RLS off)');
 }
 assert.deepEqual(missingTables,[],'Client tables missing or without RLS');
+for(const v of clientViews){
+  const {rows:[view]}=await db.query(
+    `select has_table_privilege('anon',$1,'SELECT') as anon_read,
+            has_table_privilege('authenticated',$1,'SELECT') as auth_read,
+            (select count(*)::int from information_schema.columns
+               where table_schema='public' and table_name=$1 and column_name in ('owner_id','organization_id')) as private_columns
+     from pg_class c join pg_namespace n on n.oid=c.relnamespace
+     where n.nspname='public' and c.relname=$1`,[v]);
+  assert.ok(view,'client-referenced view exists: '+v);
+  assert.ok(view.anon_read||view.auth_read,'client view is granted to a browser role: '+v);
+  assert.equal(view.private_columns,0,'client view projects no owner-identifying columns: '+v);
+}
+assert.deepEqual(clientViews,['public_salon_websites'],
+  'the only RLS-exempt client relation is the audited storefront projection view');
 const buckets=await db.query(`select id from storage.buckets where id in ('studioflow-media','nexora-customer-private','ink-logos','ink-gallery','ink-artists','ink-references','ink-blog','nexora-public-assets')`);
 assert.equal(buckets.rows.length,8,'StudioFlow, Template 12 and the NEXORA landing asset bucket exist');
 for(const b of bucketsUsed){assert.ok(['studioflow-media','nexora-customer-private','ink-logos','ink-gallery','ink-artists','ink-references','ink-blog','nexora-public-assets'].includes(b),'Unknown bucket reference: '+b);}
 const pub=await db.query(`select count(*)::int c from pg_publication_tables where pubname='supabase_realtime' and tablename in ('studioflow_websites','studioflow_templates','studioflow_bookings','studioflow_accounts','studioflow_demo_bookings','studioflow_customer_reward_claims')`);
 assert.equal(pub.rows[0].c,6,'Realtime publication complete');
-console.log(`PASS: live catalog serves all ${rpcs.length} client RPCs, ${new Set(tables).size} RLS tables, 8 buckets, 6 baseline realtime tables.`);
+console.log(`PASS: offline migrated catalog serves all ${rpcs.length} client RPCs, ${new Set(tables).size} RLS tables, 8 buckets, 6 baseline realtime tables.`);
 
 // Exercise the targeted, repeatable live catalog repair against a deliberately
 // stale Template 04 row. The service catalogue and every other template must

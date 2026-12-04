@@ -1,3 +1,6 @@
+import {TemplateBookingPreview} from '../lib/templateBookingPreview';
+import {isBookingServiceActive} from '../lib/bookingSelection';
+import { OwnerDraftBookingPreview } from '../lib/ownerBookingPreview';
 import {KeshKraftWebsite} from './keshkraft/KeshKraftWebsite';
 import {AureliaBeautyWebsite} from './aurelia/AureliaBeautyWebsite';
 import { clinicPriceIsVerified, clinicPublicServices, normalizeServices } from '../lib/dermacureContent';
@@ -57,6 +60,8 @@ import {
 } from '../lib/roopMahalReference';
 import {ServicePhoto} from './ServicePhoto';
 import { salonWhatsAppUrl } from '../lib/customerWhatsApp';
+import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
+import './storefrontMobile.css';
 import {ServiceMerchTags, ServiceTerms} from './ServiceMerchandising';
 import {BARBER_REFERENCE_IMAGES} from '../lib/barberReference';
 import {SALON_IMAGES} from '../assets/images';
@@ -65,7 +70,7 @@ import {clientExperiences} from '../lib/demoWebsiteContent';
 import React,{useEffect,useMemo,useState} from 'react';
 import {CalendarCheck,MapPin,MessageCircle,ShieldCheck,Clock,ArrowUpRight,Check,ChevronLeft,ChevronRight,X} from 'lucide-react';
 import type {SalonWebsitePreviewProps} from './SalonWebsitePreview';
-import type {SalonService,Stylist} from '../types';
+import type {SalonProfile,SalonService,Stylist} from '../types';
 import {CATEGORY_TEMPLATES} from '../categoryTemplates';
 import {ACCENT_PALETTES,DEFAULT_CATEGORY_ACCENTS,AccentPaletteKey,getContrastTextColor} from '../themeAccents';
 import {websiteSections} from '../lib/websiteContent';
@@ -93,13 +98,31 @@ function SalonWhatsAppFloatingButton({profile}:{profile:SalonWebsitePreviewProps
   'Hello '+salonName+', I would like to book an appointment. Please share your available slots.',
  );
  if(!href)return null;
- return <a data-salon-whatsapp-booking href={href} target="_blank" rel="noopener noreferrer" aria-label={'Book an appointment with '+salonName+' on WhatsApp'} className="fixed bottom-5 right-5 z-[96] inline-flex min-h-14 items-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-sm font-bold text-white shadow-xl transition hover:scale-105 hover:bg-[#1fbd5b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700">
+ return <a data-salon-whatsapp-booking href={href} target="_blank" rel="noopener noreferrer" aria-label={'Send an appointment enquiry to '+salonName+' on WhatsApp'} onClick={()=>trackNexoraFunnel('cta_click',{cta_id:'salon_whatsapp_enquiry',placement:'floating_storefront',destination:'whatsapp_click_to_chat'})} className="sf-whatsapp-floating fixed bottom-5 right-5 z-[96] inline-flex min-h-14 items-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-sm font-bold text-white shadow-xl transition hover:scale-105 hover:bg-[#1fbd5b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700">
   <MessageCircle size={20} aria-hidden="true"/>
-  <span>WhatsApp Booking</span>
+  <span>Enquire on WhatsApp</span>
  </a>;
 }
-function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGallery=[],policies,branding,loyaltyConfig,onManageDashboard,onCustomerAccount,customerSignedIn,customerName,customerPhotoUrl,onAddAppointment,readOnly,live}:SalonWebsitePreviewProps){
- useSeoMetadata(profile);
+function storefrontCanonicalUrl(profile:SalonProfile):string|undefined{
+ const configured=profile.seo?.canonicalUrl?.trim();
+ if(configured)return configured;
+ if(typeof window==='undefined'||typeof window.location?.href!=='string'||!window.location.href)return undefined;
+ let current:URL;
+ try{current=new URL(window.location.href);}catch{return undefined;}
+ const selector=current.searchParams.get('site')||current.searchParams.get('s')||current.searchParams.get('subdomain');
+ return selector?current.origin+'/?site='+encodeURIComponent(selector):current.origin+current.pathname;
+}
+function navigateCustomerAccount(url: string): void {
+ if (typeof window === 'undefined') return;
+ if (window.self !== window.top) {
+  window.open(url, '_blank', 'noopener,noreferrer');
+  return;
+ }
+ window.location.assign(url);
+}
+
+function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGallery=[],policies,branding,loyaltyConfig,onManageDashboard,onCustomerAccount,customerSignedIn,customerName,customerPhotoUrl,onCustomerSignOut,onAddAppointment,readOnly,live}:SalonWebsitePreviewProps){
+ useSeoMetadata(profile,storefrontCanonicalUrl(profile),Boolean(live));
  const {t}=useWebsiteLanguage();
  const [consultation,setConsultation]=useState<ConsultationDetails|undefined>();
  const [directSlot,setDirectSlot]=useState<DirectBookingSlot|undefined>();
@@ -133,7 +156,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
  const archFlutterServices=(services&&services.length>0)?services:(!profile.subdomain&&!profile.serviceCatalogueInitialized?CATEGORY_TEMPLATES.lash_brow?.services||[]:[]);
  // Template 14 always has a full ritual menu to show: the saved catalogue wins,
  // then the template menu, so a brand-new preview is never an empty page.
- const vedaServices=(services&&services.length>0)?services:(CATEGORY_TEMPLATES.ayurvedic_spa?.services||[]);
+ const vedaServices=(services&&services.length>0)?services:(!profile.subdomain?CATEGORY_TEMPLATES.ayurvedic_spa?.services||[]:[]);
  // Template 03 preview: the bundled unisex menu stands in until the salon saves its own.
  const auraServices=(services&&services.length>0)?services:(!profile.subdomain&&!profile.serviceCatalogueInitialized?CATEGORY_TEMPLATES.unisex_salon?.services||[]:[]);
  const accent=profile.customAccentColor||(barber?'#c49a6c':roopMahal?'#6D2638':pinkyNails?'#702D4B':keshPrakriti?'#183D32':vogueNoir?'#C9A96E':bodhiTree?'#4E6E58':prismChroma?'#7C5CFF':shringaar?'#5A0F1E':archFlutter?'#9A6B73':vedaSanjeevani?'#1F3B2E':palette.primaryHex);
@@ -164,8 +187,10 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
  const activeCategory=categories.includes(category)?category:'All';
  const team=roopMahal?stylists.filter(isValidRoopStaff):pinkyNails?stylists.filter(isValidNailStaff):stylists.filter(s=>s.status!=='Inactive');
  // Bundled demo identities and credentials are never published as clinic staff.
+ const ownerDraftPreview=React.useContext(OwnerDraftBookingPreview);
+ const templateBookingPreview=React.useContext(TemplateBookingPreview);
  const clinicTeam=profile.subdomain?team.filter(s=>!['sk-st-1','sk-st-2','sk-st-3'].includes(s.id)).map(s=>s.avatarUrl?.toLowerCase().includes('images.unsplash.com')?{...s,avatarUrl:''}:s):team;
- const clinicBookingAvailable=Boolean(visible.bookings && profile.subdomain && clinicBookable.length && clinicTeam.length && onAddAppointment && (profile as typeof profile & {bookingEnabled?:boolean}).bookingEnabled!==false);
+ const clinicBookingAvailable=Boolean(visible.bookings && (ownerDraftPreview || templateBookingPreview || profile.subdomain) && clinicBookable.length && clinicTeam.length && onAddAppointment && (profile as typeof profile & {bookingEnabled?:boolean}).bookingEnabled!==false);
  const pinkyCoreServices=pinkyNails?pinkyServices:pinkyServices;
  const nailCategories=pinkyNails?Array.from(new Set(pinkyCoreServices.map(s=>(s.category||'').trim()).filter(Boolean))):[];
  const reviews=clientExperiences(profile);
@@ -204,7 +229,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
   if(skincare && (!clinicBookingAvailable || !pool.length || (selected && !pool.some(item=>item.id===selected.id)))){ document.getElementById('contact')?.scrollIntoView({behavior:'smooth'}); return; }
   setDirectSlot(undefined);setService(selected||pool[0]);setChosen(current=>specialist||current);setBooking(true);
  };
- const customer=(mode:'signin'|'signup')=>onCustomerAccount?onCustomerAccount(mode):location.assign(`/?customer=1&auth=${mode}&return=${encodeURIComponent(profile.subdomain||'')}`);
+ const customer=(mode:'signin'|'signup')=>onCustomerAccount?onCustomerAccount(mode):navigateCustomerAccount(`/?customer=1&auth=${mode}&return=${encodeURIComponent(profile.subdomain||'')}`);
  const mapUrl=Number.isFinite(profile.latitude)&&Number.isFinite(profile.longitude)?`https://www.google.com/maps/search/?api=1&query=${profile.latitude},${profile.longitude}`:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([profile.address,profile.city,profile.postalCode].filter(Boolean).join(', '))}`;
 
  const roopContact=roopMahal?roopMahalContactSummary(profile,mapUrl,wa):null;
@@ -366,19 +391,19 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
   <DermacureWebsite shared={shared} customerName={customerName} customerPhotoUrl={customerPhotoUrl} galleryPhotos={galleryEntries} stylists={clinicTeam} onViewStaff={setViewStaff} onBookStaff={clinicBookingAvailable?staff=>{setConsultation(undefined);book(undefined,staff)}:undefined} onAccount={()=>customer('signin')} customerSignedIn={customerSignedIn} onMyBookings={()=>setMyBookings(true)} profile={profile} services={services} policies={policies} bookingAvailable={clinicBookingAvailable} onBook={(selected,details)=>{if(selected&&!clinicBookable.some(item=>item.id===selected.id))return;setConsultation(details);book(selected,details?clinicTeam.find(st=>st.id===details.stylistId):undefined);if(details)setDirectSlot({date:details.date,time:details.time,stylistId:details.stylistId});}}/>
   {myBookings&&<SalonBookingsDialog profile={profile} onClose={()=>setMyBookings(false)}/>}
   {clinicTeam.some(st=>st.id===viewStaff)&&<StylistProfile services={clinicBookable} staff={clinicTeam.find(st=>st.id===viewStaff)!} profile={profile} slug={profile.subdomain} signedIn={customerSignedIn} demo={!profile.subdomain} onLogin={()=>customer('signin')} onClose={()=>setViewStaff('')} onBook={()=>{const specialist=clinicTeam.find(st=>st.id===viewStaff);setViewStaff('');setConsultation(undefined);book(undefined,specialist)}}/>}
-  {booking && service && clinicBookable.some(s=>s.id===service.id && s.price===service.price) && <BookingModal isOpen onClose={()=>setBooking(false)} profile={profile} services={clinicBookable} stylists={clinicTeam} initialService={service} initialStylist={chosen} initialSlot={directSlot} consultation={consultation} onAddAppointment={onAddAppointment} themeAccentHex="#50372D"/>}
+  {booking && service && clinicBookable.some(s=>s.id===service.id && s.price===service.price) && <BookingModal isOpen onClose={()=>{setBooking(false);setChosen(undefined);setDirectSlot(undefined)}} profile={profile} services={clinicBookable} stylists={clinicTeam} initialService={service} initialStylist={chosen} initialSlot={directSlot} consultation={consultation} onAddAppointment={onAddAppointment} customerSignedIn={customerSignedIn} onCustomerAccount={onCustomerAccount} themeAccentHex="#50372D"/>}
  </>;
 
  if(profile.businessType==='hair_spa')return <>
   {/* Template 06 renders all of its sections through HairSpaWebsite. Online
       booking is only offered once the site is published (a real slug exists),
       so a template preview never fabricates availability. */}
-  <HairSpaWebsite profile={profile} services={keshServices} stylists={team} galleryPhotos={galleryEntries} shared={shared} bookingAvailable={Boolean(profile.subdomain)} /* Social profiles are rendered by the Template 06 footer, and the page
+  <HairSpaWebsite profile={profile} services={keshServices} stylists={team} galleryPhotos={galleryEntries} shared={shared} bookingAvailable={Boolean(ownerDraftPreview || templateBookingPreview || profile.subdomain)} /* Social profiles are rendered by the Template 06 footer, and the page
       hides any owner section that has no saved content. */
   enabledSections={['hero','services','about','stylists','gallery','testimonials','location','promo','videos','social','loyalty','policies','share'].filter(section=>visible[section])} showPackages={visible.packages} customerSignedIn={customerSignedIn} customerName={customerName} customerPhotoUrl={customerPhotoUrl} onBook={(selected,specialist)=>book(selected,specialist)} onAccount={mode=>customer(mode||'signin')} onMyBookings={()=>setMyBookings(true)} onViewSpecialist={id=>setViewStaff(id)}/>
   {myBookings&&<SalonBookingsDialog profile={profile} onClose={()=>setMyBookings(false)}/>}
   {team.some(st=>st.id===viewStaff)&&<StylistProfile services={services} onSlot={(selected,slot)=>{setChosen(team.find(st=>st.id===slot.stylistId));setService(selected);setDirectSlot(slot);setViewStaff('');setBooking(true)}} staff={team.find(st=>st.id===viewStaff)!} profile={profile} slug={profile.subdomain} signedIn={customerSignedIn} demo={!profile.subdomain} onLogin={()=>{setViewStaff('');customer('signin')}} onClose={()=>setViewStaff('')} onBook={()=>{const specialist=team.find(st=>st.id===viewStaff);setViewStaff('');book(undefined,specialist)}}/>}
-  <BookingModal isOpen={booking} onClose={()=>setBooking(false)} profile={profile} services={keshServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} themeAccentHex={accent}/>
+  <BookingModal isOpen={booking} onClose={()=>{setBooking(false);setChosen(undefined);setDirectSlot(undefined)}} profile={profile} services={keshServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} customerSignedIn={customerSignedIn} onCustomerAccount={onCustomerAccount} themeAccentHex={accent}/>
  </>;
 
  if(profile.businessType==='makeup_studio')return <>
@@ -401,7 +426,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
   />
   {myBookings&&<SalonBookingsDialog profile={profile} onClose={()=>setMyBookings(false)}/>}
   {team.some(st=>st.id===viewStaff)&&<StylistProfile services={vogueServices} onSlot={(selected,slot)=>{setChosen(team.find(st=>st.id===slot.stylistId));setService(selected);setDirectSlot(slot);setViewStaff('');setBooking(true)}} staff={team.find(st=>st.id===viewStaff)!} profile={profile} slug={profile.subdomain} signedIn={customerSignedIn} demo={!profile.subdomain} onLogin={()=>{setViewStaff('');customer('signin')}} onClose={()=>setViewStaff('')} onBook={()=>{const specialist=team.find(st=>st.id===viewStaff);setViewStaff('');book(undefined,specialist)}}/>}
-  <BookingModal isOpen={booking} onClose={()=>setBooking(false)} profile={profile} services={vogueServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} themeAccentHex={accent}/>
+  <BookingModal isOpen={booking} onClose={()=>{setBooking(false);setChosen(undefined);setDirectSlot(undefined)}} profile={profile} services={vogueServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} customerSignedIn={customerSignedIn} onCustomerAccount={onCustomerAccount} themeAccentHex={accent}/>
  </>;
 
  if(profile.businessType==='massage_wellness')return <>
@@ -426,7 +451,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
   />
   {myBookings&&<SalonBookingsDialog profile={profile} onClose={()=>setMyBookings(false)}/>}
   {team.some(st=>st.id===viewStaff)&&<StylistProfile services={bodhiServices} onSlot={(selected,slot)=>{setChosen(team.find(st=>st.id===slot.stylistId));setService(selected);setDirectSlot(slot);setViewStaff('');setBooking(true)}} staff={team.find(st=>st.id===viewStaff)!} profile={profile} slug={profile.subdomain} signedIn={customerSignedIn} demo={!profile.subdomain} onLogin={()=>{setViewStaff('');customer('signin')}} onClose={()=>setViewStaff('')} onBook={()=>{const specialist=team.find(st=>st.id===viewStaff);setViewStaff('');book(undefined,specialist)}}/>}
-  <BookingModal isOpen={booking} onClose={()=>setBooking(false)} profile={profile} services={bodhiServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} themeAccentHex={accent}/>
+  <BookingModal isOpen={booking} onClose={()=>{setBooking(false);setChosen(undefined);setDirectSlot(undefined)}} profile={profile} services={bodhiServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} customerSignedIn={customerSignedIn} onCustomerAccount={onCustomerAccount} themeAccentHex={accent}/>
  </>;
 
  if(profile.businessType==='hair_coloring')return <>
@@ -453,7 +478,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
   />
   {myBookings&&<SalonBookingsDialog profile={profile} onClose={()=>setMyBookings(false)}/>}
   {team.some(st=>st.id===viewStaff)&&<StylistProfile services={prismServices} onSlot={(selected,slot)=>{setChosen(team.find(st=>st.id===slot.stylistId));setService(selected);setDirectSlot(slot);setViewStaff('');setBooking(true)}} staff={team.find(st=>st.id===viewStaff)!} profile={profile} slug={profile.subdomain} signedIn={customerSignedIn} demo={!profile.subdomain} onLogin={()=>{setViewStaff('');customer('signin')}} onClose={()=>setViewStaff('')} onBook={()=>{const specialist=team.find(st=>st.id===viewStaff);setViewStaff('');book(undefined,specialist)}}/>}
-  <BookingModal isOpen={booking} onClose={()=>setBooking(false)} profile={profile} services={prismServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} themeAccentHex={accent}/>
+  <BookingModal isOpen={booking} onClose={()=>{setBooking(false);setChosen(undefined);setDirectSlot(undefined)}} profile={profile} services={prismServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} customerSignedIn={customerSignedIn} onCustomerAccount={onCustomerAccount} themeAccentHex={accent}/>
  </>;
 
  if(profile.businessType==='bridal_lounge')return <>
@@ -472,7 +497,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
    customerSignedIn={customerSignedIn}
    customerName={customerName}
    customerPhotoUrl={customerPhotoUrl}
-   bookingAvailable={Boolean(typeof onAddAppointment==='function' && (profile as typeof profile & {bookingEnabled?:boolean}).bookingEnabled!==false)}
+   bookingAvailable={Boolean(shringaarServices.length && typeof onAddAppointment==='function' && (profile as typeof profile & {bookingEnabled?:boolean}).bookingEnabled!==false)}
    onBook={(selected,specialist)=>book(selected,specialist)}
    onAccount={mode=>customer(mode||'signin')}
    onMyBookings={()=>setMyBookings(true)}
@@ -480,7 +505,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
   />
   {myBookings&&<SalonBookingsDialog profile={profile} onClose={()=>setMyBookings(false)}/>}
   {team.some(st=>st.id===viewStaff)&&<StylistProfile services={shringaarServices} onSlot={(selected,slot)=>{setChosen(team.find(st=>st.id===slot.stylistId));setService(selected);setDirectSlot(slot);setViewStaff('');setBooking(true)}} staff={team.find(st=>st.id===viewStaff)!} profile={profile} slug={profile.subdomain} signedIn={customerSignedIn} demo={!profile.subdomain} onLogin={()=>{setViewStaff('');customer('signin')}} onClose={()=>setViewStaff('')} onBook={()=>{const specialist=team.find(st=>st.id===viewStaff);setViewStaff('');book(undefined,specialist)}}/>}
-  <BookingModal isOpen={booking} onClose={()=>setBooking(false)} profile={profile} services={shringaarServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} themeAccentHex={accent}/>
+  <BookingModal isOpen={booking} onClose={()=>{setBooking(false);setChosen(undefined);setDirectSlot(undefined)}} profile={profile} services={shringaarServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} customerSignedIn={customerSignedIn} onCustomerAccount={onCustomerAccount} themeAccentHex={accent}/>
  </>;
 
  if(profile.businessType==='ayurvedic_spa')return <>
@@ -508,14 +533,14 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
   />
   {myBookings&&<SalonBookingsDialog profile={profile} onClose={()=>setMyBookings(false)}/>}
   {team.some(st=>st.id===viewStaff)&&<StylistProfile services={vedaServices} onSlot={(selected,slot)=>{setChosen(team.find(st=>st.id===slot.stylistId));setService(selected);setDirectSlot(slot);setViewStaff('');setBooking(true)}} staff={team.find(st=>st.id===viewStaff)!} profile={profile} slug={profile.subdomain} signedIn={customerSignedIn} demo={!profile.subdomain} onLogin={()=>{setViewStaff('');customer('signin')}} onClose={()=>setViewStaff('')} onBook={()=>{const specialist=team.find(st=>st.id===viewStaff);setViewStaff('');book(undefined,specialist)}}/>}
-  <BookingModal isOpen={booking} onClose={()=>setBooking(false)} profile={profile} services={vedaServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} themeAccentHex={accent}/>
+  <BookingModal isOpen={booking} onClose={()=>{setBooking(false);setChosen(undefined);setDirectSlot(undefined)}} profile={profile} services={vedaServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} customerSignedIn={customerSignedIn} onCustomerAccount={onCustomerAccount} themeAccentHex={accent}/>
  </>;
 
  if(profile.businessType==='tattoo_studio')return <>
 
-  <IronInkWebsite profile={profile} services={services.length?services:CATEGORY_TEMPLATES.tattoo_studio.services} stylists={team} galleryPhotos={gallery} siteSlug={profile.subdomain} policies={policies} loyaltyConfig={loyaltyConfig} onManageDashboard={onManageDashboard} onCustomerAccount={onCustomerAccount} customerSignedIn={customerSignedIn} customerName={customerName} customerPhotoUrl={customerPhotoUrl} onMyBookings={()=>setMyBookings(true)} bookingAvailable={Boolean(typeof onAddAppointment==='function'&&(profile as typeof profile & {bookingEnabled?:boolean}).bookingEnabled!==false)} onBook={(selected,specialist,details)=>{setDirectSlot(details?.date&&details.time?{date:details.date,time:details.time,stylistId:specialist?.id||''}:undefined);setIronInkBookingNote([`Style: ${selected?.name||'To be discussed'}`,`Artist: ${specialist?.name||'No preference'}`,`Preferred time: ${details?.date||'Flexible'} ${details?.time||''}`,`Size: ${details?.size||'To be discussed'}`,`Placement: ${details?.placement||'To be discussed'}`,details?.reference?`Reference file selected: ${details.reference}`:''].filter(Boolean).join('\n').slice(0,1000));setService(selected);setChosen(specialist);setBooking(true)}}/>
+  <IronInkWebsite profile={profile} services={services.length?services:(!profile.subdomain?CATEGORY_TEMPLATES.tattoo_studio.services:[])} stylists={team} galleryPhotos={gallery} siteSlug={profile.subdomain} policies={policies} loyaltyConfig={loyaltyConfig} onManageDashboard={onManageDashboard} onCustomerAccount={onCustomerAccount} customerSignedIn={customerSignedIn} customerName={customerName} customerPhotoUrl={customerPhotoUrl} onMyBookings={()=>setMyBookings(true)} bookingAvailable={Boolean(typeof onAddAppointment==='function'&&(profile as typeof profile & {bookingEnabled?:boolean}).bookingEnabled!==false)} onBook={(selected,specialist,details)=>{setDirectSlot(details?.date&&details.time?{date:details.date,time:details.time,stylistId:specialist?.id||''}:undefined);setIronInkBookingNote([`Style: ${selected?.name||'To be discussed'}`,`Artist: ${specialist?.name||'No preference'}`,`Preferred time: ${details?.date||'Flexible'} ${details?.time||''}`,`Size: ${details?.size||'To be discussed'}`,`Placement: ${details?.placement||'To be discussed'}`,details?.reference?`Reference file selected: ${details.reference}`:''].filter(Boolean).join('\n').slice(0,1000));setService(selected);setChosen(specialist);setBooking(true)}}/>
   {myBookings&&<SalonBookingsDialog profile={profile} onClose={()=>setMyBookings(false)}/>}
-  <BookingModal isOpen={booking} onClose={()=>{setBooking(false);setIronInkBookingNote('')}} profile={profile} services={services.length?services:CATEGORY_TEMPLATES.tattoo_studio.services} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} initialBookingNote={ironInkBookingNote} onAddAppointment={onAddAppointment} themeAccentHex={accent}/>
+  <BookingModal isOpen={booking} onClose={()=>{setBooking(false);setChosen(undefined);setDirectSlot(undefined);setIronInkBookingNote('')}} profile={profile} services={services.length?services:(!profile.subdomain?CATEGORY_TEMPLATES.tattoo_studio.services:[])} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} initialBookingNote={ironInkBookingNote} onAddAppointment={onAddAppointment} customerSignedIn={customerSignedIn} onCustomerAccount={onCustomerAccount} themeAccentHex={accent}/>
  </>;
 
  if(profile.businessType==='hair_salon')return <>
@@ -542,7 +567,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
   />
   {myBookings&&<SalonBookingsDialog profile={profile} onClose={()=>setMyBookings(false)}/>}
   {team.some(st=>st.id===viewStaff)&&<StylistProfile services={services} onSlot={(selected,slot)=>{setChosen(team.find(st=>st.id===slot.stylistId));setService(selected);setDirectSlot(slot);setViewStaff('');setBooking(true)}} staff={team.find(st=>st.id===viewStaff)!} profile={profile} slug={profile.subdomain} signedIn={customerSignedIn} demo={!profile.subdomain} onLogin={()=>{setViewStaff('');customer('signin')}} onClose={()=>setViewStaff('')} onBook={()=>{const specialist=team.find(st=>st.id===viewStaff);setViewStaff('');book(undefined,specialist)}}/>}
-  <BookingModal isOpen={booking} onClose={()=>{setBooking(false);setZiyaCouponCode('');}} profile={profile} services={services} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} initialCouponCode={ziyaCouponCode} onAddAppointment={onAddAppointment} themeAccentHex={accent}/>
+  <BookingModal isOpen={booking} onClose={()=>{setBooking(false);setChosen(undefined);setDirectSlot(undefined);setZiyaCouponCode('');}} profile={profile} services={services} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} initialCouponCode={ziyaCouponCode} onAddAppointment={onAddAppointment} customerSignedIn={customerSignedIn} onCustomerAccount={onCustomerAccount} themeAccentHex={accent}/>
  </>;
 
  if(profile.businessType==='lash_brow')return <>
@@ -567,7 +592,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
   />
   {myBookings&&<SalonBookingsDialog profile={profile} onClose={()=>setMyBookings(false)}/>}
   {team.some(st=>st.id===viewStaff)&&<StylistProfile services={archFlutterServices} onSlot={(selected,slot)=>{setChosen(team.find(st=>st.id===slot.stylistId));setService(selected);setDirectSlot(slot);setViewStaff('');setBooking(true)}} staff={team.find(st=>st.id===viewStaff)!} profile={profile} slug={profile.subdomain} signedIn={customerSignedIn} demo={!profile.subdomain} onLogin={()=>{setViewStaff('');customer('signin')}} onClose={()=>setViewStaff('')} onBook={()=>{const specialist=team.find(st=>st.id===viewStaff);setViewStaff('');book(undefined,specialist)}}/>}
-  <BookingModal isOpen={booking} onClose={()=>{setBooking(false);setArchFlutterOfferNote('')}} profile={profile} services={archFlutterServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} initialBookingNote={archFlutterOfferNote} onAddAppointment={onAddAppointment} themeAccentHex={accent}/>
+  <BookingModal isOpen={booking} onClose={()=>{setBooking(false);setChosen(undefined);setDirectSlot(undefined);setArchFlutterOfferNote('')}} profile={profile} services={archFlutterServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} initialBookingNote={archFlutterOfferNote} onAddAppointment={onAddAppointment} customerSignedIn={customerSignedIn} onCustomerAccount={onCustomerAccount} themeAccentHex={accent}/>
  </>;
 
  if(profile.businessType==='unisex_salon')return <>
@@ -596,7 +621,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
   />
   {myBookings&&<SalonBookingsDialog profile={profile} onClose={()=>setMyBookings(false)}/>}
   {team.some(st=>st.id===viewStaff)&&<StylistProfile services={auraServices} onSlot={(selected,slot)=>{setChosen(team.find(st=>st.id===slot.stylistId));setService(selected);setDirectSlot(slot);setViewStaff('');setBooking(true)}} staff={team.find(st=>st.id===viewStaff)!} profile={profile} slug={profile.subdomain} signedIn={customerSignedIn} demo={!profile.subdomain} onLogin={()=>{setViewStaff('');customer('signin')}} onClose={()=>setViewStaff('')} onBook={()=>{const specialist=team.find(st=>st.id===viewStaff);setViewStaff('');book(undefined,specialist)}}/>}
-  <BookingModal isOpen={booking} onClose={()=>{setBooking(false);setAuraCouponCode('');}} profile={profile} services={auraServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} initialCouponCode={auraCouponCode} onAddAppointment={onAddAppointment} themeAccentHex={accent}/>
+  <BookingModal isOpen={booking} onClose={()=>{setBooking(false);setChosen(undefined);setDirectSlot(undefined);setAuraCouponCode('');}} profile={profile} services={auraServices} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} initialCouponCode={auraCouponCode} onAddAppointment={onAddAppointment} customerSignedIn={customerSignedIn} onCustomerAccount={onCustomerAccount} themeAccentHex={accent}/>
  </>;
 
  const testimonialsSection=visible.testimonials&&(!pinkyNails||pinkyHasReviews||customerSignedIn)&&(
@@ -616,12 +641,12 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
  );
 
  return <div className={`sf-page${barber?' sf-barber':''}${roopMahal?' sf-roop-mahal':''}${pinkyNails?' sf-pinky-nails':''}${keshPrakriti?' sf-kesh-prakriti':''}`} data-template={profile.businessType} style={{'--sf-header-height':visible.header?'72px':'0px','--sf-accent':accent,'--sf-accent-text':getContrastTextColor(accent)} as React.CSSProperties}>
-  {visible.header&&<CustomerWebsiteHeader profile={profile} signedIn={customerSignedIn} customerName={customerName} customerPhotoUrl={customerPhotoUrl} onAccount={customer} onMyBookings={()=>setMyBookings(true)} onBook={keshPrakriti?()=>book():roopMahal?(roopBookingFlowAvailable?()=>book():undefined):pinkyNails?(pinkyBookingFlowAvailable?()=>book():undefined):()=>book()} bookingAvailable={keshPrakriti?true:roopMahal?roopBookingFlowAvailable:pinkyNails?pinkyBookingFlowAvailable:true} availableTargets={roopMahal?roopAvailableTargets:pinkyNails?pinkyAvailableTargets:undefined} hasTeam={Boolean(visible.stylists&&team.length)}/>}
+  {visible.header&&<CustomerWebsiteHeader profile={profile} signedIn={customerSignedIn} customerName={customerName} customerPhotoUrl={customerPhotoUrl} onSignOut={onCustomerSignOut} onAccount={customer} onMyBookings={()=>setMyBookings(true)} onBook={keshPrakriti?()=>book():roopMahal?(roopBookingFlowAvailable?()=>book():undefined):pinkyNails?(pinkyBookingFlowAvailable?()=>book():undefined):()=>book()} bookingAvailable={keshPrakriti?true:roopMahal?roopBookingFlowAvailable:pinkyNails?pinkyBookingFlowAvailable:true} availableTargets={roopMahal?roopAvailableTargets:pinkyNails?pinkyAvailableTargets:undefined} hasTeam={Boolean(visible.stylists&&team.length)}/>}
 
    {(
    <>
     <div data-layout="hero" id="salon-home">
-     {visible.hero&&(barber?<BarberReferenceHero profile={profile} services={services} team={team} showMetrics={visible.metrics} onBook={book} whatsapp={wa}/>:roopMahal?<RoopMahalHero profile={profile} onBook={roopBookingFlowAvailable?book:undefined} bookingAvailable={roopBookingFlowAvailable} hasServicesTarget={roopHasServicesDestination}/>:pinkyNails?<PinkyNailsHero profile={profile} onBook={pinkyBookingFlowAvailable?book:undefined} bookingAvailable={pinkyBookingFlowAvailable} hasServicesTarget={pinkyAvailableTargets.has('services-section')}/>:<section className="sf-hero"><img className="sf-hero-image" src={profile.coverImageUrl||template.coverImageUrl} alt="Salon studio interior" onError={event=>{if(event.currentTarget.dataset.fallback!=='1'){event.currentTarget.dataset.fallback='1';event.currentTarget.src=SALON_IMAGES.hero;}}}/><div className="sf-hero-overlay"/><div className="sf-container sf-hero-content"><div className="sf-badges"><span><ShieldCheck size={14}/>Verified checkout</span>{profile.city&&<span><MapPin size={14}/>{profile.city}</span>}<span className="sf-mood"><i/>Rich warm mood</span></div><p className="sf-eyebrow">{template.shortName}</p><h1>{profile.businessName||'Your next look starts here.'}</h1><p className="sf-hero-intro">{profile.tagline||'Thoughtful care. Expert technique. A little time for you.'}</p><div className="sf-hero-actions"><button className="sf-button" onClick={()=>book()}><CalendarCheck size={18}/>{t('Book Appointment')}<ArrowUpRight size={18}/></button>{wa?<a className="sf-button sf-button-whatsapp" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={18}/>WhatsApp Inquiry</a>:profile.phone&&<a className="sf-button sf-button-outline" href={`tel:${profile.phone}`}>Call the studio</a>}</div><p className="sf-hero-note">Secure 25% advance · Balance payable at the salon</p>{visible.metrics&&<div className="sf-hero-facts"><span><Clock size={16}/>{profile.workingHoursMonFri||'View studio hours below'}</span>{services.length>0&&<span>{services.length} services · From {money(Math.min(...services.map(s=>s.price)))}</span>}</div>}</div></section>)}
+     {visible.hero&&(barber?<BarberReferenceHero profile={profile} services={services} team={team} showMetrics={visible.metrics} onBook={book} whatsapp={wa}/>:roopMahal?<RoopMahalHero profile={profile} onBook={roopBookingFlowAvailable?book:undefined} bookingAvailable={roopBookingFlowAvailable} hasServicesTarget={roopHasServicesDestination}/>:pinkyNails?<PinkyNailsHero profile={profile} onBook={pinkyBookingFlowAvailable?book:undefined} bookingAvailable={pinkyBookingFlowAvailable} hasServicesTarget={pinkyAvailableTargets.has('services-section')}/>:<section className="sf-hero"><img className="sf-hero-image" src={profile.coverImageUrl||template.coverImageUrl} alt="Salon studio interior" onError={event=>{if(event.currentTarget.dataset.fallback!=='1'){event.currentTarget.dataset.fallback='1';event.currentTarget.src=SALON_IMAGES.hero;}}}/><div className="sf-hero-overlay"/><div className="sf-container sf-hero-content"><div className="sf-badges"><span><CalendarCheck size={14}/>Appointment requests</span>{profile.city&&<span><MapPin size={14}/>{profile.city}</span>}<span className="sf-mood"><i/>Rich warm mood</span></div><p className="sf-eyebrow">{template.shortName}</p><h1>{profile.businessName||'Your next look starts here.'}</h1><p className="sf-hero-intro">{profile.tagline||'Thoughtful care. Expert technique. A little time for you.'}</p><div className="sf-hero-actions"><button className="sf-button" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'storefront_hero',destination:'booking_modal'});book();}}><CalendarCheck size={18}/>{t('Request Appointment')}<ArrowUpRight size={18}/></button>{wa?<a className="sf-button sf-button-whatsapp" href={wa} target="_blank" rel="noreferrer"><MessageCircle size={18}/>WhatsApp Inquiry</a>:profile.phone&&<a className="sf-button sf-button-outline" href={`tel:${profile.phone}`}>Call the studio</a>}</div><p className="sf-hero-note">Request online · Booking status and any receipt are shown after processing</p>{visible.metrics&&<div className="sf-hero-facts"><span><Clock size={16}/>{profile.workingHoursMonFri||'View studio hours below'}</span>{services.length>0&&<span>{services.length} services · From {money(Math.min(...services.map(s=>s.price)))}</span>}</div>}</div></section>)}
     </div>
     {dock.length>0&&<nav data-layout="dock" aria-label="Salon quick actions" className="sf-dock"><div className="sf-container sf-dock-scroll">{dock.map(([,label,id])=><a key={id} href={`#${id}`}>{t(label)}<ArrowUpRight size={13}/></a>)}</div></nav>}
     <AppAnnouncementStrip/>
@@ -699,7 +724,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
                {validDuration&&<span><Clock size={13}/>{s.durationMinutes} min</span>}
               </div>
              )}
-             {roopBookingFlowAvailable&&<button className="sf-button sf-button-small" onClick={()=>book(s)}>{t('Book Now')}</button>}
+             {roopBookingFlowAvailable&&<button className="sf-button sf-button-small" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'service_card',service_id:s.id,destination:'booking_modal'});book(s);}}>{t('Request Appointment')}</button>}
             </div>
            )}
           </article>
@@ -750,7 +775,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
                {validDuration&&<span>{item.durationMinutes} min</span>}
               </div>
              )}
-             {roopBookingFlowAvailable&&<button className="sf-button sf-button-small" onClick={()=>book(item)}>{t('Book Now')}</button>}
+             {roopBookingFlowAvailable&&<button className="sf-button sf-button-small" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'bridal_service_card',service_id:item.id,destination:'booking_modal'});book(item);}}>{t('Request Appointment')}</button>}
             </div>
            )}
           </article>
@@ -841,7 +866,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
  )}
   {myBookings&&<SalonBookingsDialog profile={profile} onClose={()=>setMyBookings(false)}/>}
   {team.some(st=>st.id===viewStaff)&&<StylistProfile services={keshPrakriti?keshServices:roopMahal?roopServices:services} onSlot={(selected,slot)=>{setChosen(team.find(st=>st.id===slot.stylistId));setService(selected);setDirectSlot(slot);setViewStaff('');setBooking(true)}} staff={team.find(st=>st.id===viewStaff)!} profile={profile} slug={profile.subdomain} signedIn={customerSignedIn} demo={!profile.subdomain} onLogin={()=>{setViewStaff('');customer('signin')}} onClose={()=>setViewStaff('')} onBook={()=>{const specialist=team.find(st=>st.id===viewStaff);setViewStaff('');book(undefined,specialist)}}/>}
-  {(!roopMahal||roopBookingFlowAvailable)&&<BookingModal isOpen={booking} onClose={()=>setBooking(false)} profile={profile} services={keshPrakriti?keshServices:roopMahal?roopServices:services} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} themeAccentHex={keshPrakriti?'#183D32':accent}/>}
+  {(!roopMahal||roopBookingFlowAvailable)&&<BookingModal isOpen={booking} onClose={()=>{setBooking(false);setChosen(undefined);setDirectSlot(undefined)}} profile={profile} services={keshPrakriti?keshServices:roopMahal?roopServices:services} stylists={team} initialService={service} initialStylist={chosen} initialSlot={directSlot} onAddAppointment={onAddAppointment} customerSignedIn={customerSignedIn} onCustomerAccount={onCustomerAccount} themeAccentHex={keshPrakriti?'#183D32':accent}/>}
   {photo!==null&&lightboxImages.length>0&&photo<lightboxImages.length&&<div className="sf-lightbox" role="dialog" aria-modal="true" aria-label="Studio lookbook" onClick={()=>setPhoto(null)}><button aria-label="Close lookbook" onClick={()=>setPhoto(null)}><X/></button><img src={lightboxImages[photo]} alt={`Studio look ${photo+1}`} onClick={e=>e.stopPropagation()}/><div><button aria-label="Previous photo" onClick={e=>{e.stopPropagation();setPhoto((photo-1+lightboxImages.length)%lightboxImages.length);}}><ChevronLeft/></button><span>{photo+1} / {lightboxImages.length}</span><button aria-label="Next photo" onClick={e=>{e.stopPropagation();setPhoto((photo+1)%lightboxImages.length);}}><ChevronRight/></button></div></div>}
   <FloatingPromoBanner profile={profile}/>
  </div>;
@@ -851,7 +876,7 @@ export function CustomerSalonWebsite(props:SalonWebsitePreviewProps){
  // Services and stylists can arrive as null, a wrapped API response or a JSON string
  // (cached drafts, Supabase RPCs, template config). Normalise them once here so every
  // template below can rely on real arrays. Existing items are passed through untouched.
- const services=useMemo(()=>normalizeServices<SalonService>(props.services,'CustomerSalonWebsite services'),[props.services]);
+ const services=useMemo(()=>normalizeServices<SalonService>(props.services,'CustomerSalonWebsite services').filter(isBookingServiceActive),[props.services]);
  const stylists=useMemo(()=>Array.isArray(props.stylists)?props.stylists:[],[props.stylists]);
  // The profile can be briefly unavailable while the account or site is still loading.
  if(!props.profile||typeof props.profile!=='object')return <main role="status" aria-live="polite" className="min-h-screen flex items-center justify-center"><p>Loading website… The salon profile is unavailable right now; this page retries automatically.</p></main>;

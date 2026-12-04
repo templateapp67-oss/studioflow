@@ -36,6 +36,7 @@ export function CustomerAIRecommendations({salons,favorites,bookings,open,book}:
 
       const res = await fetch('/api/ai-recommendations', {
         method: 'POST',
+        signal: AbortSignal.timeout(30_000),
         headers: await aiRequestHeaders(),
         body: JSON.stringify({
           bookingHistory: bookings.map(b => ({

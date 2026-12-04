@@ -18,6 +18,7 @@ import {
   landingFeatureItems,
 } from '../src/lib/nexoraLandingContent';
 import { FEATURE_CATEGORIES, FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS } from '../src/lib/nexoraPricing';
+import { NEXORA_PUBLIC_ORIGIN } from '../src/lib/publicSeo';
 
 const html = renderToStaticMarkup(<NexoraSalonLandingPage />);
 const strip = (value: string) =>
@@ -43,7 +44,13 @@ assert.ok(html.includes('id="sl-hero-title"'), 'The H1 is the hero headline');
 assert.ok(priceText.includes('Run Your Salon. Grow Your Business. All From One Place.'), 'Hero headline copy renders');
 assert.ok(html.includes('<main id="sl-main">'), 'A main landmark exists');
 assert.ok(html.includes('href="#sl-main"'), 'A skip link targets the main landmark');
-assert.ok(html.includes('<header class="sl-header'), 'A banner landmark exists');
+const breadcrumbNav = html.match(/<nav class="nx-breadcrumbs" aria-label="Breadcrumb">([\s\S]*?)<\/nav>/)?.[0] ?? '';
+assert.ok(breadcrumbNav, 'A labeled breadcrumb navigation is present');
+assert.ok(html.indexOf(breadcrumbNav) < html.indexOf('<h1'), 'Breadcrumbs appear above the page title');
+assert.equal((breadcrumbNav.match(/<a\b/g) ?? []).length, 1, 'The home ancestor is linked');
+assert.match(breadcrumbNav, /aria-current="page"/, 'The current page is marked in the breadcrumb');
+assert.match(html, /<header\b(?=[^>]*\brole="banner")(?=[^>]*\bclass="[^"]*nexora-site-header)[^>]*>/, 'The shared header exposes a banner landmark');
+assert.ok(html.indexOf('<header') < html.indexOf('<main id="sl-main">'), 'The banner landmark precedes the main landmark');
 assert.ok(html.includes('<footer class="sl-footer"'), 'A contentinfo landmark exists');
 
 const sectionOrder = [
@@ -90,12 +97,12 @@ assert.equal(PRICING_PLANS.find(plan => plan.popular)?.id, 'standard', 'Standard
 assert.ok(priceText.includes('Recommended'), 'The recommended plan is labelled');
 assert.ok(priceText.includes('GST inclusive'), 'GST inclusion is explained');
 assert.ok(!priceText.includes('Not configured'), 'No unconfigured billing placeholder is published');
-assert.ok(PRICING_PLANS.every(plan => Number.isFinite(plan.monthlyPrice) && plan.monthlyPrice > 0), 'Every plan has an approved monthly price');
+assert.deepEqual(PRICING_PLANS.map(plan => plan.monthlyPrice), [832.29, 1665.56, 2975, 6943.06], 'Approved monthly catalogue prices match');
 assert.ok(!priceText.includes('Free trial'), 'No free-trial promise is published');
 assert.ok(!priceText.includes('money back') && !priceText.includes('refund guarantee'), 'No refund promise is published');
 assert.ok(
-  disclosureText.includes('refund guarantee') || disclosureText.includes('money-back'),
-  'The page explicitly discloses that no refund or money-back term is offered',
+  disclosureText.includes('refund terms for a paid subscription are not published here'),
+  'The page explicitly discloses that refund terms are unpublished',
 );
 assert.ok(!/\d+% off/i.test(priceText), 'No invented discount percentage is published');
 
@@ -133,17 +140,17 @@ for (const category of NEXORA_LANDING_FEATURE_CATEGORIES) {
 }
 
 // --- FAQ -------------------------------------------------------------------
-assert.equal(NEXORA_LANDING_FAQS.length, 15, 'The landing FAQ answers the fifteen documented questions');
-assert.equal((html.match(/aria-expanded="[^"]*" aria-controls="sl-faq-panel-/g) || []).length, 15, 'Every FAQ trigger exposes its state');
-assert.equal((html.match(/role="region" aria-labelledby="sl-faq-button-/g) || []).length, 15, 'Every FAQ answer panel is a labelled region');
-assert.ok((html.match(/aria-controls="sl-faq-panel-/g) || []).length === 15, 'Every FAQ trigger controls its panel');
+assert.equal(NEXORA_LANDING_FAQS.length, 17, 'The landing FAQ includes the annual billing and payment disclosures');
+assert.equal((html.match(/aria-expanded="[^"]*" aria-controls="sl-faq-panel-/g) || []).length, NEXORA_LANDING_FAQS.length, 'Every FAQ trigger exposes its state');
+assert.equal((html.match(/role="region" aria-labelledby="sl-faq-button-/g) || []).length, NEXORA_LANDING_FAQS.length, 'Every FAQ answer panel is a labelled region');
+assert.ok((html.match(/aria-controls="sl-faq-panel-/g) || []).length === NEXORA_LANDING_FAQS.length, 'Every FAQ trigger controls its panel');
 
 // --- Honest social proof ---------------------------------------------------
 assert.equal(NEXORA_LANDING_TESTIMONIALS.length, 0, 'No testimonial is published without approval');
 assert.ok(priceText.includes('Approved customer quotes are published here as they are collected.'), 'The empty testimonial state is disclosed');
 assert.ok(!html.includes('★') && !html.includes('aria-label="5 out of 5'), 'No fake rating is rendered');
 assert.ok(!/\b\d+\+?\s*(happy|customers|clients|salons|reviews)\b/i.test(strip(html)), 'No invented customer or review counts are published');
-assert.ok(!/guarantee/i.test(priceText), 'No guarantee claim is published');
+assert.ok(!/guarantee/i.test(priceText.replace('These are not customer counts, reviews or performance guarantees.', '')), 'No guarantee claim is published');
 
 // --- Product experience section is removed ---------------------------------
 assert.ok(!html.includes('product-preview'), 'The retired product preview anchor is not rendered');
@@ -258,6 +265,12 @@ if (existsSync(prerendered)) {
   assert.ok(document.includes('<link rel="canonical" href="https://nexorasalon.online/salon-os"'), 'The prerendered page owns its canonical URL');
   assert.ok(document.includes('Run Your Salon. Grow Your Business. All From One Place.'), 'The prerendered page contains the hero copy for crawlers');
   assert.ok(document.includes('application/ld+json'), 'The prerendered page ships structured data');
+  const jsonLd = document.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(jsonLd, 'The prerendered page has a JSON-LD block');
+  const schema = JSON.parse(jsonLd);
+  const breadcrumb = schema['@graph']?.find((node: { '@type'?: string }) => node['@type'] === 'BreadcrumbList');
+  assert.ok(breadcrumb, 'The page adds breadcrumbs to its existing structured data');
+  assert.deepEqual(breadcrumb.itemListElement.map((item: { name: string }) => item.name), ['Home', 'Salon OS']);
   assert.ok(document.includes('poppins-latin-400-normal.woff2'), 'The prerendered page preloads its local font');
   assert.ok(!document.includes('fonts.googleapis.com'), 'The prerendered page has no third-party font request');
 }

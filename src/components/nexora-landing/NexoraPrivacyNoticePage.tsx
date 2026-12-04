@@ -1,11 +1,20 @@
 import { useEffect } from 'react';
-import { NEXORA_PUBLIC_ORIGIN } from '../../lib/publicSeo';
+import {
+  clearRouteJsonLd,
+  NEXORA_PUBLIC_ORIGIN,
+  setCanonicalLink,
+  setRobotsMeta,
+} from '../../lib/publicSeo';
 import { NEXORA_PRIVACY_NOTICE_VERSION } from '../../lib/nexoraPrivacyNotice';
+import { SiteHeader } from './sections/SiteHeader';
+import { NexoraBreadcrumbs } from './sections/NexoraBreadcrumbs';
 import './nexoraLanding.css';
 
-const PAGE_TITLE = 'Privacy notice — Nexora SalonOS demo requests';
+// Kept identical to the prerendered document so hydration cannot replace a
+// different headline in the tab and in the OG tags.
+const PAGE_TITLE = 'Privacy notice | NEXORA SalonOS';
 const PAGE_DESCRIPTION =
-  'How Nexora SalonOS collects, stores, uses and deletes the details you send with a demo request.';
+  'How NEXORA SalonOS collects, stores and deletes demo request details and Partner Rewards competition entries.';
 
 /**
  * Public privacy notice for the demo-request form.
@@ -28,24 +37,24 @@ export function NexoraPrivacyNoticePage() {
       node.setAttribute('content', content);
     };
     upsertMeta('name', 'description', PAGE_DESCRIPTION);
-    upsertMeta('name', 'robots', 'index,follow');
+    setRobotsMeta('index,follow');
     upsertMeta('property', 'og:type', 'website');
     upsertMeta('property', 'og:site_name', 'NEXORA SALONOS');
     upsertMeta('property', 'og:title', PAGE_TITLE);
     upsertMeta('property', 'og:description', PAGE_DESCRIPTION);
     upsertMeta('property', 'og:url', `${NEXORA_PUBLIC_ORIGIN}/privacy`);
     upsertMeta('property', 'og:image', `${NEXORA_PUBLIC_ORIGIN}/nexora-homepage-og.jpg`);
+    upsertMeta('property', 'og:image:width', '1200');
+    upsertMeta('property', 'og:image:height', '630');
+    upsertMeta('property', 'og:image:alt', 'NEXORA SALONOS salon management software');
+    upsertMeta('name', 'twitter:image', `${NEXORA_PUBLIC_ORIGIN}/nexora-homepage-og.jpg`);
+    upsertMeta('name', 'twitter:image:alt', 'NEXORA SALONOS salon management software');
     upsertMeta('name', 'twitter:card', 'summary_large_image');
     upsertMeta('name', 'twitter:title', PAGE_TITLE);
     upsertMeta('name', 'twitter:description', PAGE_DESCRIPTION);
 
-    let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (!canonical) {
-      canonical = document.createElement('link');
-      canonical.rel = 'canonical';
-      document.head.appendChild(canonical);
-    }
-    canonical.href = `${NEXORA_PUBLIC_ORIGIN}/privacy`;
+    setCanonicalLink(`${NEXORA_PUBLIC_ORIGIN}/privacy`);
+    clearRouteJsonLd();
   }, []);
 
   return (
@@ -53,36 +62,34 @@ export function NexoraPrivacyNoticePage() {
       <a className="sl-skip" href="#sl-main">
         Skip to main content
       </a>
-      <header className="sl-header">
-        <div className="sl-container sl-header__inner">
-          <a className="sl-brand" href="/">
-            <span className="sl-brand__mark" aria-hidden="true">
-              N
-            </span>
+      <SiteHeader
+        currentPath="/privacy"
+        links={[
+          { label: 'Pricing', href: '/pricing', external: true },
+          { label: 'Product', href: '/salon-os', external: true },
+          { label: 'Sign in', href: '/login', external: true },
+        ]}
+        showLogin={false}
+        showPrimaryAction={false}
+        showHelpCentre={false}
+        brand={(
+          <span className="sl-brand">
+            <span className="sl-brand__mark" aria-hidden="true">N</span>
             <span className="sl-brand__text">
               <strong>NEXORA</strong>
               <span>SALONOS</span>
             </span>
-          </a>
-          <nav className="sl-header__nav" aria-label="Primary">
-            <a className="sl-header__link" href="/pricing">
-              Pricing
-            </a>
-            <a className="sl-header__link" href="/salon-os">
-              Product
-            </a>
-            <a className="sl-header__link" href="/login">
-              Sign in
-            </a>
-          </nav>
-        </div>
-      </header>
+          </span>
+        )}
+        brandLabel="NEXORA Salon OS home"
+      />
 
       <main id="sl-main" className="sl-main">
         <section className="sl-section">
           <div className="sl-container">
+            <NexoraBreadcrumbs path="/privacy" />
             <span className="sl-section-kicker">LEGAL</span>
-            <h1 className="sl-section__title">Privacy notice for demo requests</h1>
+            <h1 className="sl-section__title">Privacy notice</h1>
             <p className="sl-section__lead">
               This notice describes what happens to the details you send with a demo request on this website.
               Version {NEXORA_PRIVACY_NOTICE_VERSION}.
@@ -111,6 +118,23 @@ export function NexoraPrivacyNoticePage() {
                 and <a href="https://www.whatsapp.com/legal/" target="_blank" rel="noopener noreferrer">WhatsApp Legal Resources</a>
                 for information about those services.
               </p>
+              <h2>Partner Rewards competition entries</h2>
+              <p>
+                Entering the NEXORA Partner Rewards competition is separate from a demo request. The official
+                registration form stores the salon name, Jaipur area, complete address and salon category you
+                type, the short introduction you write, and the profile-visibility choices you make. The entry
+                is linked to the NEXORA owner account you are signed in to, so an authorised competitor report
+                card can be matched to the right salon.
+              </p>
+              <p>
+                Approved competitors always see each other&rsquo;s salon name, Competition ID, position, score and
+                verified performance metrics; that is the condition of entering. The public NEXORA Jaipur salon
+                directory is different: your salon appears there only while you keep the public profile switch on,
+                and switching it off again removes the public listing. An entry is kept with the competition cycle
+                it belongs to so past results stay verifiable, and the consent timestamps for report-card sharing
+                and public visibility are stored with it.
+              </p>
+
               <h2>Why it is collected</h2>
               <p>
                 The details are used for one purpose: to answer your demo request and to plan the conversation

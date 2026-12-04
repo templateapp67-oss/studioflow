@@ -50,12 +50,14 @@ export function categoryIconComponent(name?: string): LucideIcon {
  * indeterminate SC 1.4.3 finding. `#F5E9D6` on `#3E2A63` measures 10.2:1.
  */
 export const NexoraBrandMark: React.FC<{ size?: 'xs' | 'sm' | 'md'; className?: string }> = ({ size = 'xs', className = '' }) => {
-  const box = size === 'md' ? 'h-9 w-9 text-sm' : size === 'sm' ? 'h-7 w-7 text-[11px]' : 'h-5 w-5 text-[9px]';
+  // Monogram sizes follow the shared type scale; nothing on the public surface
+  // renders below 12px, including the brand mark.
+  const box = size === 'md' ? 'h-9 w-9 nx-t-small' : size === 'sm' ? 'h-7 w-7 nx-t-caption' : 'h-5 w-5 nx-t-caption';
   return (
     <span
       aria-hidden="true"
       data-nexora-brand-mark
-      className={`inline-flex shrink-0 items-center justify-center rounded-[7px] bg-[#3E2A63] font-black tracking-tight text-[#F5E9D6] shadow-[0_1px_6px_rgba(42,30,74,0.35)] ring-1 ring-[#C9A66B]/50 ${box} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-md bg-[#3E2A63] font-black tracking-tight text-[var(--nx-on-dark)] shadow-[0_1px_6px_rgba(42,30,74,0.35)] ring-1 ring-[#C9A66B]/50 ${box} ${className}`}
       style={{ fontFamily: 'Manrope, Inter, sans-serif' }}
     >
       {NEXORA_BRAND_MARK}
@@ -73,15 +75,15 @@ export const NexoraLogo: React.FC<{ tone?: 'light' | 'dark'; size?: 'sm' | 'md' 
   withTagline = false,
   className = '',
 }) => {
-  const title = size === 'lg' ? 'text-2xl sm:text-3xl' : size === 'sm' ? 'text-base' : 'text-xl';
-  const markSize = size === 'lg' ? 'h-11 w-11 text-lg' : size === 'sm' ? 'h-8 w-8 text-xs' : 'h-9 w-9 text-sm';
-  const word = tone === 'dark' ? 'text-white' : 'text-[#1B1630]';
-  const sub = tone === 'dark' ? 'text-[#C9A66B]' : 'text-[#6B5E7A]';
+  const title = size === 'lg' ? 'nx-t-heading' : size === 'sm' ? 'nx-t-lead' : 'nx-t-lead';
+  const markSize = size === 'lg' ? 'h-11 w-11 nx-t-small' : size === 'sm' ? 'h-8 w-8 nx-t-caption' : 'h-9 w-9 nx-t-caption';
+  const word = tone === 'dark' ? 'nx-on-dark' : 'nx-ink';
+  const sub = tone === 'dark' ? 'nx-gold-on-dark' : 'nx-muted';
   return (
     <div className={`flex items-center gap-3 ${className}`} data-nexora-logo>
       <span
         aria-hidden="true"
-        className={`inline-flex items-center justify-center rounded-xl bg-[#3E2A63] font-black text-[#F5E9D6] shadow-lg shadow-[#2A1E4A]/25 ring-1 ring-[#C9A66B]/60 ${markSize}`}
+        className={`inline-flex items-center justify-center rounded-xl bg-[#3E2A63] font-black text-[var(--nx-on-dark)] shadow-lg shadow-[#2A1E4A]/25 ring-1 ring-[#C9A66B]/60 ${markSize}`}
         style={{ fontFamily: 'Manrope, Inter, sans-serif' }}
       >
         {NEXORA_BRAND_MARK}
@@ -93,7 +95,7 @@ export const NexoraLogo: React.FC<{ tone?: 'light' | 'dark'; size?: 'sm' | 'md' 
         >
           {NEXORA_BRAND}
         </span>
-        <span className={`mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] ${sub}`}>
+        <span className={`mt-1 nx-t-caption font-semibold tracking-[0.01em] ${sub}`}>
           {withTagline ? NEXORA_BRAND_TAGLINE : 'Template Library'}
         </span>
       </span>
