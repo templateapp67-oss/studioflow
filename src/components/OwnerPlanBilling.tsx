@@ -183,6 +183,32 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+async function getCheckoutErrorMessage(error: unknown, fallback: string): Promise<string> {
+  const response = error && typeof error === 'object' && 'context' in error ? error.context : null;
+  if (!(response instanceof Response)) return getErrorMessage(error, fallback);
+
+  const body: unknown = await response.clone().json().catch(() => null);
+  const code = body && typeof body === 'object' && 'error' in body ? body.error : null;
+  switch (code) {
+    case 'GATEWAY_NOT_CONFIGURED':
+    case 'CHECKOUT_DISABLED':
+      return 'Razorpay Test checkout is unavailable. Please contact Nexora support.';
+    case 'WORKSPACE_ACCESS_DENIED':
+      return 'Sign in with a salon owner account to open checkout.';
+    case 'ORDER_ALREADY_PROCESSED':
+      return 'This payment order has already been processed. Contact support before paying again.';
+    case 'ORDER_RECONCILIATION_REQUIRED':
+    case 'ORDER_CLAIM_FAILED':
+      return 'The payment order is still being checked. Wait a moment and retry.';
+    case 'ORDER_CREATION_FAILED':
+      return 'Nexora could not create the test order. Please retry or contact support.';
+    case 'INVALID_PAYMENT_SIGNATURE':
+      return 'Razorpay payment verification failed. Contact support before paying again.';
+    default:
+      return response.status === 401 ? 'Sign in again to continue checkout.' : fallback;
+  }
+}
+
 /**
  * Owner billing reads are provided by studioflow_owner_billing(), which checks
  * auth.uid() and the existing studioflow_is_salon_owner() authorization RPC.
@@ -410,7 +436,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
       });
 
       if (error || !order?.success || !order.order_id || !order.key_id) {
-        throw new Error(order?.error || getErrorMessage(error, 'Subscription order could not be created.'));
+        throw new Error(order?.error || await getCheckoutErrorMessage(error, 'Subscription order could not be created. Please retry.'));
       }
       if (order.mode !== 'test' || !String(order.key_id).startsWith('rzp_test_')) {
         throw new Error('The server did not return Razorpay TEST Mode credentials. Live checkout is blocked.');
@@ -440,7 +466,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
                 razorpay_signature: result.razorpay_signature,
               },
             });
-            if (verifyError) throw new Error(verified?.error || getErrorMessage(verifyError, 'Payment verification failed.'));
+            if (verifyError) throw new Error(verified?.error || await getCheckoutErrorMessage(verifyError, 'Payment verification failed. Contact support before paying again.'));
             if (gateway.mode === 'test') {
               if (verified?.result?.test_payment_recorded !== true ||
                   verified?.result?.live_subscription_activated !== false ||
