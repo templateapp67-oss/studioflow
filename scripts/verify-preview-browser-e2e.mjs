@@ -93,12 +93,12 @@ if (sparticuzChromium) {
 }
 const browser = await chromium.launch(launchOptions);
 const safeEndpoint = (raw) => { try { const url = new URL(raw); return url.origin + url.pathname; } catch { return 'invalid-url'; } };
-const previewOrigin = previewUrl ? new URL(previewUrl).origin : '';
+const previewOrigin = new URL(previewUrl).origin;
 try {
   for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 }]) {
     // Keep service-worker fetches visible to the route interceptor so the
     // deployment-protection bypass header reaches every Preview request.
-    const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
+    const context = await browser.newContext({ viewport, serviceWorkers: 'block', baseURL: previewOrigin });
     // A saved language preference must be applied after hydration, not while
     // React is producing the first client tree.
     await context.addInitScript(() => {
@@ -351,8 +351,9 @@ try {
       };
     }
 
-    const pricingResponse = await page.goto(new URL('/pricing#pricing', previewUrl).toString(), { waitUntil: 'domcontentloaded' });
+    const pricingResponse = await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
     assert.ok(pricingResponse?.ok(), 'Pricing preview must load');
+    assert.equal(new URL(page.url()).origin, previewOrigin, 'Pricing must stay on the preview origin');
     const pricing = page.getByRole('region', { name: 'Pricing plans' });
     const cards = pricing.locator('article.sl-compact-card');
     await cards.first().waitFor();
