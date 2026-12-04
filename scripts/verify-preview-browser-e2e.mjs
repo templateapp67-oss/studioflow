@@ -429,7 +429,7 @@ try {
       const userId = '00000000-0000-4000-8000-000000000001';
       const now = Math.floor(Date.now() / 1000);
       const base64url = value => btoa(JSON.stringify(value))
-        .replace(/=/g, '').replace(/\\+/g, '-').replace(/\\//g, '_');
+        .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
       const accessToken = [
         base64url({ alg: 'HS256', typ: 'JWT' }),
         base64url({ sub: userId, role: 'authenticated', aud: 'authenticated', iat: now, exp: now + 3600 }),
@@ -537,7 +537,11 @@ try {
     ),
     'Only the two reviewed read-only public Supabase RPCs may use POST during the storefront smoke test',
   );
-  assert.deepEqual(report.failedRequests, `Browser network failures: ${JSON.stringify(report.failedRequests)}`);
+  assert.deepEqual(report.unexpectedCheckoutStatusRequests, [], 'Direct checkout must not request gateway status before creating the payment order');
+  assert.equal(report.stubbedCheckoutRequests.length, 2, 'One mocked checkout order is created in each viewport');
+  assert.equal(report.checkoutLaunches.length, 2, 'Checkout launch latency is measured on desktop and mobile');
+  assert.ok(report.checkoutLaunches.every(result => result.elapsedMs <= 3000), 'Every measured checkout modal launch must stay within three seconds');
+  assert.deepEqual(report.failedRequests, [], `Browser network failures: ${JSON.stringify(report.failedRequests)}`);
   assert.deepEqual(report.pageErrors, [], `Browser page errors: ${report.pageErrors.join(' | ')}`);
   assert.deepEqual(report.consoleErrors, [], `Browser console errors: ${report.consoleErrors.join(' | ')}`);
   report.overallStatus = 'PASS';
