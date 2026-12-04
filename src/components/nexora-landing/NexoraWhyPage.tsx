@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, CalendarDays, ChartNoAxesCombined, CirclePercent, Globe2, HeartHandshake, LayoutTemplate, ShieldCheck, Users } from 'lucide-react';
+import { ArrowRight, CalendarDays, ChartNoAxesCombined, CirclePercent, Globe2, HeartHandshake, LayoutTemplate, ShieldCheck, Users, LockKeyhole, RefreshCw, Layers3 } from 'lucide-react';
 import { SiteHeader } from './sections/SiteHeader';
 import { supabase } from '../../lib/supabase';
 import { NEXORA_PUBLIC_ORIGIN, setCanonicalLink, setRobotsMeta } from '../../lib/publicSeo';
-import type { BillingInterval, PricingPlanId } from '../../lib/nexoraPricing';
+import { PRICING_PLANS, type BillingInterval, type PricingPlanId } from '../../lib/nexoraPricing';
 import {
   calculateNexoraCosts, isCommercialOption, paidOptions, PAID_PLANS, REQUIREMENTS,
   WHY_DESCRIPTION, WHY_PATH, WHY_PLAN_NAMES, WHY_TITLE, type CommercialOption,
@@ -85,6 +85,21 @@ const faq = [
 ] as const;
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const inr = (paise: number) => money.format(paise / 100);
+const publishedPrices = PRICING_PLANS.flatMap((plan) => plan.monthlyPrice === null ? [] : [{
+  plan: plan.id,
+  monthly: Math.round(plan.monthlyPrice * 100),
+  annual: Math.round(plan.annualTotal * 100),
+}]);
+
+function planPrices(rows: CommercialOption[]) {
+  const monthly = paidOptions(rows, 'monthly');
+  const annual = paidOptions(rows, 'annual');
+  return publishedPrices.map(({ plan, monthly: publicMonthly, annual: publicAnnual }) => ({
+    plan,
+    monthly: monthly.find((row) => row.plan === plan)?.pricePaise ?? publicMonthly,
+    annual: annual.find((row) => row.plan === plan)?.pricePaise ?? publicAnnual,
+  }));
+}
 
 function Section({ id, title, children, soft = false }: { id: string; title: string; children: ReactNode; soft?: boolean }) {
   return <section id={id} className={`why-section${soft ? ' why-soft' : ''}`} aria-labelledby={`${id}-title`}>
@@ -99,59 +114,78 @@ function Bar({ label, value, maximum, display, emphasis = false }: { label: stri
   </div>;
 }
 
-function Calculator({ rows, partner }: { rows: CommercialOption[]; partner?: CommercialOption }) {
+function Calculator({ rows, live, partnerRate }: { rows: CommercialOption[]; live: boolean; partnerRate: number }) {
   const [revenue, setRevenue] = useState('50000');
   const [interval, setInterval] = useState<BillingInterval>('monthly');
   const [plan, setPlan] = useState<PricingPlanId>('standard');
   const [staffSeats, setStaffSeats] = useState('1');
   const [required, setRequired] = useState<string[]>([]);
-  const options = paidOptions(rows, interval);
-  const current = options.find((option) => option.plan === plan) ?? options[0];
+  const prices = planPrices(rows);
+  const current = prices.find((option) => option.plan === plan);
   const validRevenue = /^\d{1,9}(\.\d{0,2})?$/.test(revenue);
   const validStaff = /^\d{1,4}$/.test(staffSeats) && Number(staffSeats) >= 1;
-  const result = current && partner && partner.commissionBps > 0 && validRevenue
-    ? calculateNexoraCosts(Math.round(Number(revenue) * 100), current.pricePaise, interval, partner.commissionBps)
+  const result = current && partnerRate > 0 && validRevenue
+    ? calculateNexoraCosts(Math.round(Number(revenue) * 100), current[interval], interval, Math.round(partnerRate * 100))
     : null;
-  const recommended = validStaff ? options.filter((option) =>
+  const recommended = live && validStaff ? paidOptions(rows, interval).filter((option) =>
     (option.staffSeats === null || option.staffSeats >= Number(staffSeats)) &&
     required.every((feature) => ['included', 'advanced'].includes(option.features[feature] ?? '')),
   ).sort((first, second) => first.pricePaise - second.pricePaise)[0] : undefined;
+  const sliderMax = Math.max(300_000, Math.ceil(Number(revenue) || 0));
 
-  return <div className="why-calculator why-card">
-    <div className="why-controls">
+  return <div className="why-calculator">
+    <div className="why-controls why-card">
+      <h3>Your booking volume</h3>
       <label>Eligible booking revenue per month (₹)<input type="number" inputMode="decimal" min="0" max="999999999.99" step="0.01" value={revenue} onChange={(event) => setRevenue(event.target.value)} aria-invalid={!validRevenue} /></label>
       {!validRevenue && <small>Enter an amount from ₹0 to ₹99,99,99,999.99 with up to two decimal places.</small>}
-      <fieldset className="why-choice"><legend>Billing cycle</legend>
-        <label><input type="radio" name="why-cycle" checked={interval === 'monthly'} onChange={() => setInterval('monthly')} /> Monthly</label>
-        <label><input type="radio" name="why-cycle" checked={interval === 'annual'} onChange={() => setInterval('annual')} /> Yearly</label>
+      <input aria-label="Adjust monthly eligible booking revenue" aria-valuetext={validRevenue ? inr(Math.round(Number(revenue) * 100)) : undefined} type="range" min={0} max={validRevenue ? sliderMax : 300_000} step={500} value={validRevenue ? Number(revenue) : 0} onChange={(event) => setRevenue(event.target.value)} />
+      <fieldset className="why-options why-cycle"><legend>Billing cycle</legend>
+        <label><input type="radio" name="why-cycle" checked={interval === 'monthly'} onChange={() => setInterval('monthly')} /><span>Monthly</span></label>
+        <label><input type="radio" name="why-cycle" checked={interval === 'annual'} onChange={() => setInterval('annual')} /><span>Yearly</span></label>
       </fieldset>
-      <label>Subscription to compare<select value={current?.plan ?? ''} onChange={(event) => setPlan(event.target.value as PricingPlanId)}>
-        {options.map(({ plan }) => <option key={plan} value={plan}>{WHY_PLAN_NAMES[plan]}</option>)}
-      </select></label>
-      <label>Team seats needed, including owner<input type="number" min="1" max="9999" step="1" value={staffSeats} onChange={(event) => setStaffSeats(event.target.value)} aria-invalid={!validStaff} /></label>
-      {!validStaff && <small>Enter a whole number from 1 to 9,999.</small>}
-      <fieldset className="why-choice"><legend>Features you need included</legend>
-        {REQUIREMENTS.map(([key, label]) => <label key={key}><input type="checkbox" checked={required.includes(key)} onChange={(event) => setRequired(event.target.checked ? [...required, key] : required.filter((feature) => feature !== key))} /> {label}</label>)}
+      <fieldset className="why-options why-plan-choice"><legend>Subscription to compare</legend>
+        {prices.map((option) => {
+          const savings = Math.round((1 - option.annual / (option.monthly * 12)) * 100);
+          return <label key={option.plan}>
+            <input type="radio" name="why-plan" checked={plan === option.plan} onChange={() => setPlan(option.plan)} />
+            <span>{WHY_PLAN_NAMES[option.plan]}{savings > 0 && <small>~{savings}% yearly savings</small>}</span>
+          </label>;
+        })}
       </fieldset>
+      {live && <details className="why-requirements">
+        <summary>Match a plan to your team and features</summary>
+        <label>Team seats needed, including owner<input type="number" min="1" max="9999" step="1" value={staffSeats} onChange={(event) => setStaffSeats(event.target.value)} aria-invalid={!validStaff} /></label>
+        {!validStaff && <small>Enter a whole number from 1 to 9,999.</small>}
+        <fieldset className="why-choice"><legend>Features you need included</legend>
+          {REQUIREMENTS.map(([key, label]) => <label key={key}><input type="checkbox" checked={required.includes(key)} onChange={(event) => setRequired(event.target.checked ? [...required, key] : required.filter((feature) => feature !== key))} /> {label}</label>)}
+        </fieldset>
+      </details>}
     </div>
-    <div className="why-results" aria-live="polite" aria-atomic="true">
+    <div className="why-results why-card" aria-live="polite" aria-atomic="true">
       <h3>Estimated costs</h3>
       {result && current ? <>
-        <dl>
-          <div><dt>Marketplace commission / month</dt><dd>{inr(result.commission)}</dd></div>
-          <div><dt>{WHY_PLAN_NAMES[current.plan]} / month{interval === 'annual' ? ' equivalent' : ''}</dt><dd>{inr(result.subscriptionMonthly)}</dd></div>
+        <dl className="why-cost-tiles">
+          <div><dt>{partnerRate}% Marketplace Partner fee</dt><dd>{inr(result.commission)}<small>/mo</small></dd></div>
+          <div><dt>{WHY_PLAN_NAMES[current.plan]} · {interval === 'annual' ? 'monthly equivalent' : 'monthly price'}</dt><dd>{inr(result.subscriptionMonthly)}<small>/mo</small></dd></div>
+        </dl>
+        <div className="why-cost-summary">
+          <strong>{inr(Math.abs(result.monthlyDifference))}</strong>
+          <span>{result.annualDifference === 0 ? 'Monthly cost difference' : result.annualDifference > 0 ? 'Estimated monthly subscription savings' : 'Estimated extra subscription cost per month'}</span>
+        </div>
+        <dl className="why-cost-details">
+          <div><dt>Marketplace commission / year</dt><dd>{inr(result.commission * 12)}</dd></div>
           <div><dt>Subscription cost / year</dt><dd>{inr(result.subscriptionAnnual)}</dd></div>
-          <div><dt>Subscription {result.annualDifference >= 0 ? 'savings' : 'extra cost'} / month</dt><dd>{inr(Math.abs(result.monthlyDifference))}</dd></div>
-          <div><dt>Subscription {result.annualDifference >= 0 ? 'savings' : 'extra cost'} / year</dt><dd>{inr(Math.abs(result.annualDifference))}</dd></div>
+          <div><dt>{result.annualDifference >= 0 ? 'Annual savings' : 'Extra annual cost'}</dt><dd>{inr(Math.abs(result.annualDifference))}</dd></div>
           <div><dt>Break-even eligible revenue / month</dt><dd>{inr(result.breakEven)}</dd></div>
         </dl>
-        <Bar label="Marketplace per year" value={result.commission * 12} maximum={Math.max(result.commission * 12, result.subscriptionAnnual)} display={inr(result.commission * 12)} />
-        <Bar label="Subscription per year" value={result.subscriptionAnnual} maximum={Math.max(result.commission * 12, result.subscriptionAnnual)} display={inr(result.subscriptionAnnual)} emphasis />
       </> : <p>Enter valid monthly revenue to see the comparison.</p>}
-      {validStaff && <p className="why-recommendation">{recommended
-        ? <>Lowest-cost paid plan matching your requirements: <strong>{WHY_PLAN_NAMES[recommended.plan]}</strong> ({inr(recommended.pricePaise)} per {interval === 'annual' ? 'year' : 'month'}).</>
+      {live && validStaff && <p className="why-recommendation">{recommended
+        ? <>Lowest-cost paid plan matching your requirements is <strong>{WHY_PLAN_NAMES[recommended.plan]}</strong> ({inr(recommended.pricePaise)} per {interval === 'annual' ? 'year' : 'month'}).</>
         : 'No paid plan includes every selected feature and team seat requirement.'}</p>}
-      <p className="why-note">Subscription prices include GST. Estimates exclude any tax on Marketplace commission, payment-processing charges, refunds and add-ons. Yearly comparisons assume steady revenue across 12 months. Yearly plans are billed upfront.</p>
+      <details className="why-assumptions">
+        <summary>Tax, gateway fees and billing assumptions</summary>
+        <p>Subscription prices include GST. Estimates exclude any tax on Marketplace commission, payment-processing charges, refunds and add-ons. Yearly comparisons assume steady revenue across 12 months. Yearly plans are billed upfront.</p>
+      </details>
     </div>
   </div>;
 }
@@ -186,21 +220,40 @@ export function NexoraWhyPage() {
   }, [attempt]);
 
   const monthly = paidOptions(catalog, 'monthly');
-  const annual = paidOptions(catalog, 'annual');
+  const prices = planPrices(catalog);
   const partner = catalog.find((row) => row.plan === 'marketplace_partner' && row.period === 'partner');
   const free = catalog.find((row) => row.plan === 'free' && row.period === 'legacy');
   const partnerRate = partner ? partner.commissionBps / 100 : 10;
+  const livePricing = status === 'ready' && Boolean(partner);
 
   return <div className="why-page">
     <a className="why-skip" href="#why-main">Skip to main content</a>
     <SiteHeader currentPath={WHY_PATH} links={[{ label: 'Home', href: '/' }, { label: 'SalonOS', href: '/salon-os' }, { label: 'Pricing', href: '/pricing' }]} primaryAction={{ label: 'View Plans', href: '/pricing' }} />
     <main id="why-main">
       <section className="why-hero" aria-labelledby="why-title"><div className="why-wrap why-hero-grid">
-        <div><p className="why-kicker">Nexora SalonOS</p><h1 id="why-title">Your Salon.<br />Your Brand.<br /><em>Your Growth.</em></h1>
-          <p>Give customers a place to find and book your salon. Compare plans, booking fees and the tools your team needs as it grows.</p>
-          <div className="why-actions"><a className="why-button" href="#calculator">Calculate Your Costs <ArrowRight size={17} aria-hidden="true" /></a><a className="why-button why-button-outline" href="#comparison">Compare Platforms</a></div>
+        <div className="why-hero-copy">
+          <p className="why-kicker">Nexora SalonOS</p>
+          <h1 id="why-title">Your salon.<br />Your brand.<br /><em>Your growth.</em></h1>
+          <p>Build a branded salon website, take appointments online and choose a plan that fits your business.</p>
+          <div className="why-actions">
+            <a className="why-button" href="#calculator">Calculate savings <ArrowRight size={17} aria-hidden="true" /></a>
+            <a className="why-button why-button-outline" href="#plans">Explore all six plans</a>
+          </div>
+          <dl className="why-hero-facts">
+            <div><dt>Free Forever</dt><dd>₹0</dd></div>
+            <div><dt>Paid-plan booking commission</dt><dd>0%</dd></div>
+            <div><dt>Salon website templates</dt><dd>16</dd></div>
+          </dl>
         </div>
-        <figure className="why-product-image"><img src="/nexora-bodhi-template-screenshot.webp" width="1100" height="705" alt="Screenshot of the Nexora Bodhi Tree Massage and Wellness template page" /><figcaption><a href="/template-pages/massage-wellness.html">Explore the Bodhi Tree template <ArrowRight size={15} aria-hidden="true" /></a></figcaption></figure>
+        <figure className="why-product-image">
+          <img src="/templates/bodhi-tree/preview.webp" width="1200" height="800" fetchPriority="high" alt="Warm treatment room featured in the Nexora Bodhi Tree website template" />
+          <figcaption>
+            <img className="why-template-thumb" src="/nexora-bodhi-template-screenshot.webp" width="1100" height="705" alt="" />
+            <div><span>Salon website preview</span>
+              <a href="/template-pages/massage-wellness.html">Explore Bodhi Tree <ArrowRight size={15} aria-hidden="true" /></a>
+            </div>
+          </figcaption>
+        </figure>
       </div></section>
 
       <Section id="benefits" title="What Nexora does for your salon">
@@ -208,8 +261,10 @@ export function NexoraWhyPage() {
       </Section>
 
       <Section id="comparison" title="Nexora vs Fresha, Salonist and MioSalon" soft>
+        <p className="why-intro">Compare public pricing and booking terms. Reviewed <time dateTime="2026-12-04">4 December 2026</time>.</p>
+        <p className="why-table-hint">Swipe or scroll to see all four platforms.</p>
         <div className="why-table-scroll" role="region" aria-label="Scrollable platform comparison" tabIndex={0}>
-          <table><caption>Public plan and booking terms. Reviewed <time dateTime="2026-12-04">4 December 2026</time>.</caption>
+          <table><caption className="why-visually-hidden">Salon software pricing and booking comparison</caption>
             <thead><tr><th scope="col">What to compare</th><th scope="col" className="why-nexora-col">Nexora</th>{competitors.map(({ name, url }) => <th key={name} scope="col"><a href={url}>{name}</a></th>)}</tr></thead>
             <tbody>{comparison.map(([label, ...values]) => <tr key={label}><th scope="row">{label}</th>{values.map((value, index) => <td className={index === 0 ? 'why-nexora-col' : undefined} key={value}>{value}</td>)}</tr>)}</tbody>
           </table>
@@ -217,44 +272,59 @@ export function NexoraWhyPage() {
         <p className="why-note">Competitor prices use the currency shown on the linked official pages. Local prices, taxes, trials and payment processing terms may vary by market.</p>
       </Section>
 
-      <Section id="fees" title="What each booking fee applies to">
-        <figure className="why-card why-fees">
-          <figcaption>Published fee rates by booking scope</figcaption>
-          <Bar label="Nexora paid subscriptions" value={0} maximum={20} display="0%" emphasis />
-          <p>Zero Nexora commission on bookings attributed to a paid subscription.</p>
-          <Bar label="Nexora Marketplace Partner" value={partnerRate} maximum={20} display={`${partnerRate}%`} emphasis />
-          <p>Partner terms apply to eligible service value once payment capture and service completion are verified. Live settlement availability is confirmed during onboarding.</p>
-          {competitors.map(({ name, fee, scope }) => <div key={name}><Bar label={name} value={fee} maximum={20} display={`${fee}%`} /><p>{scope}</p></div>)}
-        </figure>
+      <Section id="fees" title="When each booking fee applies">
+        <p className="why-intro">Some fees are charged once to acquire a marketplace client. Others apply to each eligible booking.</p>
+        <div className="why-fee-layout">
+          <figure className="why-card why-fees">
+            <figcaption>Published headline rates</figcaption>
+            <Bar label="Nexora paid subscriptions" value={0} maximum={20} display="0%" emphasis />
+            <Bar label="Nexora Marketplace Partner" value={partnerRate} maximum={20} display={`${partnerRate}%`} emphasis />
+            {competitors.map(({ name, fee }) => <Bar key={name} label={name} value={fee} maximum={20} display={`${fee}%`} />)}
+          </figure>
+          <div className="why-card why-fee-scope">
+            <h3>What the percentages cover</h3>
+            <dl>
+              <div><dt>Nexora paid plans</dt><dd>0% Nexora commission applies to bookings attributed to paid subscriptions.</dd></div>
+              <div><dt>Nexora Marketplace Partner</dt><dd>The fee applies to eligible service value after payment capture and completed service are verified. Settlement availability is confirmed during onboarding.</dd></div>
+              {competitors.map(({ name, scope }) => <div key={name}><dt>{name}</dt><dd>{scope}</dd></div>)}
+            </dl>
+          </div>
+        </div>
       </Section>
 
-      <Section id="calculator" title="Estimate your monthly and annual costs" soft>
-        {status === 'ready' && partner ? <Calculator rows={catalog} partner={partner} /> :
-          <div className="why-card" role="status"><p>{status === 'loading' ? 'Loading live commercial terms…' : 'Live Marketplace and subscription terms are currently unavailable.'}</p>
-            {status !== 'loading' && <button className="why-button" type="button" onClick={() => { setStatus('loading'); setAttempt(attempt + 1); }}>Retry</button>}
-          </div>}
+      <Section id="calculator" title="See what your bookings could cost" soft>
+        <p className="why-intro">Compare Marketplace Partner fees with a paid subscription at your monthly booking volume.</p>
+        {!livePricing && <div className="why-price-status" role="status">
+          <span>{status === 'loading' ? 'Showing estimates from published prices while live terms load.' : 'Showing estimates from published prices. Live terms and feature matching are currently unavailable.'}</span>
+          {status !== 'loading' && <button className="why-button why-button-outline" type="button" onClick={() => { setStatus('loading'); setAttempt(attempt + 1); }}>Retry live terms</button>}
+        </div>}
+        <Calculator rows={catalog} live={livePricing} partnerRate={partnerRate} />
       </Section>
 
-      <Section id="continuity" title="Business Continuity Protection">
-        <ol className="why-timeline">
-          <li><h3>While your plan is active</h3><p>Paid features follow the verified subscription term. Bookings retain the commercial terms under which they were attributed.</p></li>
-          <li><h3>When your term ends</h3><p>Free Forever applies when there is no active paid or trial term. Expiry changes feature access while preserving website and customer records.</p></li>
-          <li><h3>After a verified renewal</h3><p>Your workspace regains eligible paid features once the renewed term is active. Marketplace Partner onboarding is available separately and requires recorded consent, eligibility, KYC and a valid settlement configuration.</p></li>
+      <Section id="continuity" title="What happens when your plan changes">
+        <p className="why-intro">Your website and customer records are retained when feature access changes. Past bookings keep their original commission terms.</p>
+        <ol className="why-grid why-grid-three why-timeline">
+          <li className="why-card"><LockKeyhole aria-hidden="true" size={23} /><h3>While your plan is active</h3><p>Paid features follow the verified subscription term. Bookings attributed to that term carry 0% Nexora commission.</p></li>
+          <li className="why-card"><Layers3 aria-hidden="true" size={23} /><h3>When your term ends</h3><p>Free Forever applies when there is no active paid or trial term. Marketplace Partner onboarding requires consent, eligibility, KYC and a valid settlement setup.</p></li>
+          <li className="why-card"><RefreshCw aria-hidden="true" size={23} /><h3>After a verified renewal</h3><p>Eligible paid tools become available when the renewed term is active.</p></li>
         </ol>
       </Section>
 
-      <Section id="annual-savings" title="How much you save by paying yearly" soft>
-        <p>Compare one yearly payment with 12 monthly payments for the same plan.</p>
-        {status === 'ready' ? <figure className="why-card why-fees">
-          {monthly.map((row) => {
-            const annualPrice = annual.find(({ plan }) => plan === row.plan)!.pricePaise;
-            const yearOfMonthly = row.pricePaise * 12;
-            const saved = yearOfMonthly - annualPrice;
-            const percent = Math.round(saved / yearOfMonthly * 100);
-            return <div key={row.plan}><Bar label={WHY_PLAN_NAMES[row.plan]} value={Math.max(0, percent)} maximum={100} display={`${inr(Math.abs(saved))} ${saved < 0 ? 'more' : 'less'} (${Math.abs(percent)}%)`} emphasis={row.plan === 'standard'} />
-              <p>{inr(yearOfMonthly)} over 12 monthly payments · {inr(annualPrice)} billed yearly</p></div>;
+      <Section id="annual-savings" title="See what yearly billing saves" soft>
+        <p className="why-intro">Compare one yearly payment with 12 monthly payments for the same plan.</p>
+        <ul className="why-grid why-grid-four">
+          {prices.map(({ plan, monthly, annual }) => {
+            const saved = monthly * 12 - annual;
+            const percent = Math.round(saved / (monthly * 12) * 100);
+            return <li className={`why-card why-savings-card${plan === 'standard' ? ' why-standard' : ''}`} key={plan}>
+              <h3>{WHY_PLAN_NAMES[plan]}</h3>
+              <Bar label={saved >= 0 ? 'Yearly savings' : 'Extra cost'} value={Math.min(100, Math.abs(percent))} maximum={100} display={`~${Math.abs(percent)}%`} emphasis />
+              <p className="why-price">{inr(annual)} <small>/ year</small></p>
+              <p>{inr(Math.round(annual / 12))}/mo equivalent</p>
+              <p className="why-note">{saved >= 0 ? 'Save' : 'Costs'} <strong>{inr(Math.abs(saved))}</strong>{saved < 0 ? ' more' : ''} over 12 months.</p>
+            </li>;
           })}
-        </figure> : <p>Annual savings appear when live plan prices are available. <a href="/pricing">View pricing</a></p>}
+        </ul>
       </Section>
 
       <Section id="showcase" title="Tools for running and growing your salon">
@@ -290,10 +360,11 @@ export function NexoraWhyPage() {
           <li className="why-card"><h3>Marketplace Partner</h3><p className="why-price">{inr(partner?.pricePaise ?? 0)} fixed</p><p>{partnerRate}% on eligible successful bookings. Application required.</p><a href="/pricing#entry-marketplace_partner">View Partner application</a></li>
           {PAID_PLANS.map((plan) => {
             const month = monthly.find((row) => row.plan === plan);
-            const year = annual.find((row) => row.plan === plan);
+            const pricing = prices.find((row) => row.plan === plan);
             return <li className={`why-card${plan === 'standard' ? ' why-standard' : ''}`} key={plan}>
               <h3>{WHY_PLAN_NAMES[plan]} {plan === 'standard' && <span>Recommended</span>}</h3>
-              {month && year ? <><p className="why-price">{inr(month.pricePaise)} <small>/ month</small></p><p>{inr(year.pricePaise)} billed yearly</p><p>{month.staffSeats === null ? 'Unlimited team seats' : `${month.staffSeats} team ${month.staffSeats === 1 ? 'seat' : 'seats'}, including owner`}</p></> : <p>See current rates and availability on Pricing.</p>}
+              {pricing && <><p className="why-price">{inr(pricing.monthly)} <small>/ month</small></p><p>{inr(pricing.annual)} billed yearly</p></>}
+              {month && <p>{month.staffSeats === null ? 'Unlimited team seats' : `${month.staffSeats} team ${month.staffSeats === 1 ? 'seat' : 'seats'}, including owner`}</p>}
               <p>0% Nexora booking commission.</p><a href="/pricing#pricing">View {WHY_PLAN_NAMES[plan]} on Pricing</a>
             </li>;
           })}
