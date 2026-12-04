@@ -17,6 +17,7 @@ try {
     '20261204121000_nexora_plan_access.sql',
     '20261204122000_nexora_action_guards.sql',
     '20261204123000_marketplace_booking_accounting.sql',
+    '20261204124000_nexora_promotion_action_access.sql',
   ]) await db.exec(readFileSync(`supabase/migrations/${file}`, 'utf8'));
 
   await query('insert into auth.users(id) values ($1)', [owner]);
@@ -26,6 +27,10 @@ try {
   await assert.rejects(query('insert into studioflow_private.retention_settings(owner_id,birthday_enabled) values ($1,true)', [owner]), /PLAN_FEATURE_UNAVAILABLE/);
 
   await db.exec('alter table public.studioflow_bookings disable trigger studioflow_booking_branch_guard');
+  await assert.rejects(query(`
+    insert into public.studioflow_bookings(owner_id,stylist_id,starts_at,ends_at,status,payload)
+    values ($1,'fixture',now(),now()+interval '1 hour','confirmed','{"origin":"owner_pos"}')
+  `, [owner]), /PLAN_FEATURE_UNAVAILABLE.*pos/);
   await query(`insert into public.studioflow_bookings(id, owner_id, stylist_id, starts_at, ends_at, status, payload)
     values ($1,$2,'fixture',now()-interval '2 days',now()-interval '2 days'+interval '1 hour','confirmed','{}')`, [booking, owner]);
   await db.exec('alter table public.studioflow_bookings enable trigger studioflow_booking_branch_guard');
@@ -76,6 +81,47 @@ try {
     { entry_kind: 'allocation', amount: 10000 },
     { entry_kind: 'reversal', amount: 2000 },
   ]);
+  // A fully captured service-only booking can reverse the entire fee.
+  // A mixed booking must wait for a verified service-line breakdown.
+  for (const [suffix, service, expectedFee, explicitServiceRefund, expectedReversal] of [
+    ['full', 100000, 10000, null, 10000],
+    ['mixed', 80000, 8000, 6000, 600],
+  ]) {
+    await db.exec('alter table public.studioflow_bookings disable trigger studioflow_booking_branch_guard');
+    const { id } = (await query(`
+      insert into public.studioflow_bookings(owner_id, stylist_id, starts_at, ends_at, status, payload)
+      values ($1,$2,now()-interval '2 days',now()-interval '2 days'+interval '1 hour','confirmed','{}')
+      returning id
+    `, [owner, suffix]))[0];
+    await db.exec('alter table public.studioflow_bookings enable trigger studioflow_booking_branch_guard');
+    const order = `order_${suffix}`;
+    const payment = `pay_${suffix}`;
+    const refund = `rfnd_${suffix}`;
+    await query(`
+      insert into public.studioflow_payment_orders(booking_id,order_id,payment_id,amount_paise,status,verified_at)
+      values ($1,$2,$3,100000,'captured',now())
+    `, [id, order, payment]);
+    await query('select public.studioflow_attribute_marketplace_booking($1,$2,$3,100000)', [id, suffix, service]);
+    await query("update public.studioflow_bookings set status='completed' where id=$1", [id]);
+    assert.deepEqual(await query('select public.studioflow_post_marketplace_commission($1)::integer as fee', [id]), [{ fee: expectedFee }]);
+    await query(`
+      insert into public.studioflow_refund_events(provider_refund_id,order_id,payment_id,amount_paise,status)
+      values ($1,$2,$3,$4,'processed')
+    `, [refund, order, payment, explicitServiceRefund === null ? 100000 : 10000]);
+    const expectedAutomatic = explicitServiceRefund === null ? 1 : 0;
+    assert.deepEqual(await reconcile(), [{ processed: expectedAutomatic }]);
+    if (explicitServiceRefund !== null) {
+      await assert.rejects(query('select public.studioflow_reverse_marketplace_commission($1,10001)', [refund]), /INVALID_MARKETPLACE_SERVICE_REFUND/);
+      assert.deepEqual(
+        await query('select public.studioflow_reverse_marketplace_commission($1,$2)::integer as reversal', [refund, explicitServiceRefund]),
+        [{ reversal: expectedReversal }],
+      );
+    }
+    assert.deepEqual(await query(`
+      select amount_paise::integer as reversal from studioflow_commercial.earnings_entries
+      where booking_id=$1 and provider_refund_id=$2
+    `, [id, refund]), [{ reversal: expectedReversal }]);
+  }
 } finally {
   await db.close();
 }

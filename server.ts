@@ -54,6 +54,7 @@ import { robotsHeaderMiddleware, robotsTagForRequest } from "./server/robotsHead
 import storefrontHandler, { resolveStorefrontSlug } from "./api/storefront";
 import { bookingDepositHandler } from "./server/bookingDeposit";
 import { optionalVerifiedUser, requireVerifiedUser } from "./server/supabaseAuth";
+import { requirePromotionPlan } from "./server/promotionPlanAccess";
 import { makeSecurityCenterHandler } from './server/securityCenter.mjs';
 import { claimSecurityCenterUserBudget } from './server/securityCenterBudget';
 
@@ -316,7 +317,7 @@ Return strictly valid JSON in this format:
   }));
 
   // Promotional Image Generation Endpoint with Gemini
-  app.post("/api/generate-promo-image", strictBody(GENERATE_PROMO_IMAGE_SCHEMA, { maxBytes: 16 * 1024 }), requireSignedIn, aiLimiters.promoImage, asyncHandler(async (req, res) => {
+  app.post("/api/generate-promo-image", strictBody(GENERATE_PROMO_IMAGE_SCHEMA, { maxBytes: 16 * 1024 }), requireSignedIn, aiLimiters.promoImage, requirePromotionPlan("ai-poster"), asyncHandler(async (req, res) => {
     const input = asObject(req.body);
     const prompt = asString(input.prompt, 1200);
     const serviceName = asString(input.serviceName, 120);
@@ -396,7 +397,7 @@ Return strictly valid JSON in this format:
   }));
 
   // Promotional Copy and Caption Generation Endpoint
-  app.post("/api/generate-promo-copy", strictBody(GENERATE_PROMO_COPY_SCHEMA, { maxBytes: 16 * 1024 }), requireSignedIn, aiLimiters.promoCopy, asyncHandler(async (req, res) => {
+  app.post("/api/generate-promo-copy", strictBody(GENERATE_PROMO_COPY_SCHEMA, { maxBytes: 16 * 1024 }), requireSignedIn, aiLimiters.promoCopy, requirePromotionPlan("ai-offer"), asyncHandler(async (req, res) => {
     // `offer` used to be interpolated with truthiness checks and then
     // `.toUpperCase()`-d in the fallback: a truthy non-string threw inside the
     // catch block and took the process down. It is a bounded string now.

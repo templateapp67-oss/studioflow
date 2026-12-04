@@ -9,6 +9,7 @@ try {
   for (const migration of [
     '20261203111354_studioflow_free_forever_plan_fallback.sql',
     '20261204121000_nexora_plan_access.sql',
+    '20261204124000_nexora_promotion_action_access.sql',
   ]) await db.exec(readFileSync(`supabase/migrations/${migration}`, 'utf8'));
 
   for (const [plan, maximum, unlimited] of [
@@ -52,6 +53,31 @@ try {
     `, [owner, member.id, `new-staff-${index}`]);
     if (index < 6) await add();
     else await assert.rejects(add(), /STAFF_QUOTA_REACHED/);
+  }
+  for (const [plan, period, expected] of [
+    ['free', 'legacy', false], ['lite', 'annual', false], ['grow', 'annual', true],
+    ['standard', 'annual', true], ['premium', 'annual', true], ['standard', 'trial', true],
+  ]) {
+    const { rows: [{ id: member }] } = await db.query('insert into auth.users(id) values (gen_random_uuid()) returning id');
+    await db.query('insert into public.studioflow_accounts(user_id) values ($1) on conflict do nothing', [member]);
+    if (plan !== 'free') await db.query(`
+      insert into studioflow_commercial.workspace_terms(owner_id, plan_version_id, policy_version_id, starts_at, request_key)
+      select $1,p.id,q.id,now(),'promotion-plan-test'
+      from studioflow_commercial.plan_versions p cross join studioflow_commercial.policy_versions q
+      where p.plan_key=$2 and p.billing_period=$3 and q.policy_key='nexora_subscription'
+      order by q.version desc limit 1
+    `, [member, plan, period]);
+    const { rows: [{ rate }] } = await db.query(
+      "select studioflow_commercial.effective_entitlements($1)->>'commission_bps' as rate", [member],
+    );
+    assert.equal(rate, '0');
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [member]);
+    await db.exec('set role authenticated');
+    for (const feature of ['ai-offer','ai-poster','unknown']) {
+      const { rows: [{ allowed }] } = await db.query('select public.studioflow_can_generate_promotion($1) as allowed', [feature]);
+      assert.equal(allowed, expected && feature !== 'unknown', `${plan}/${period}/${feature}`);
+    }
+    await db.exec('reset role');
   }
 } finally {
   await db.close();
