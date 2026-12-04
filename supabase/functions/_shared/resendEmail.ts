@@ -162,29 +162,26 @@ function safeCode(value: unknown): string {
 }
 
 async function saveFailure(db: any, eventKey: string, code: string, retryable: boolean): Promise<void> {
-  await db.rpc("studioflow_email_mark_failed", {
+  const { error } = await db.rpc("studioflow_email_mark_failed", {
     p_event_key: eventKey,
     p_error_code: safeCode(code),
     p_retryable: retryable,
   });
+  if (error) throw new Error("EMAIL_OUTBOX_FAILURE_UPDATE_FAILED");
 }
 
 export async function sendTransactionalEmail(
   db: any,
   input: {
     eventKey: string;
-    kind: "booking_confirmation" | "booking_reminder" | "payment_receipt";
+    kind: "booking_confirmation" | "booking_reminder" | "payment_receipt" | "subscription_payment_success";
     recipientEmail: string;
     bookingId?: string;
     paymentId?: string;
     content: EmailPayload;
+    attachments?: TransactionalEmailAttachmentReference[];
   },
 ): Promise<SendResult> {
-  const apiKey = Deno.env.get("RESEND_API_KEY")?.trim();
-  const from = Deno.env.get("RESEND_FROM_EMAIL")?.trim();
-  const replyTo = Deno.env.get("RESEND_REPLY_TO")?.trim();
-  if (!apiKey || !from) return { success: false, delivered: false, error: "Resend sender is not configured." };
-
   const recipient = clean(input.recipientEmail, 254).toLowerCase();
   if (!EMAIL_RE.test(recipient)) return { success: false, delivered: false, error: "No valid customer email is available." };
   if (!input.eventKey || input.eventKey.length > 200) return { success: false, delivered: false, error: "Invalid email event key." };
@@ -197,10 +194,15 @@ export async function sendTransactionalEmail(
   if (suppressionError) return { success: false, delivered: false, error: "Email suppression check is unavailable." };
   if (suppression) return { success: false, delivered: false, suppressed: true, error: "This address is suppressed by a previous bounce or complaint." };
 
+  if (input.kind === "subscription_payment_success" && input.attachments?.length !== 1) {
+    return { success: false, delivered: false, error: "Subscription payment emails require one issued invoice PDF." };
+  }
+
   const payload = {
     subject: input.content.subject,
     html: input.content.html,
     text: input.content.text,
+    ...(input.attachments?.length ? { attachments: input.attachments } : {}),
   };
   const { data: claim, error: claimError } = await db.rpc("studioflow_email_claim", {
     p_event_key: input.eventKey,
@@ -219,7 +221,16 @@ export async function sendTransactionalEmail(
     };
   }
 
+  const apiKey = Deno.env.get("RESEND_API_KEY")?.trim();
+  const from = Deno.env.get("RESEND_FROM_EMAIL")?.trim();
+  const replyTo = Deno.env.get("RESEND_REPLY_TO")?.trim();
+  if (!apiKey || !from) {
+    await saveFailure(db, input.eventKey, "resend_not_configured", true);
+    return { success: false, delivered: false, accepted: true, error: "Email is queued until Resend is configured." };
+  }
+
   try {
+    const attachments = await loadTransactionalEmailAttachments(db, input.attachments);
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -234,6 +245,7 @@ export async function sendTransactionalEmail(
         subject: input.content.subject,
         html: input.content.html,
         text: input.content.text,
+        ...(attachments.length ? { attachments } : {}),
         tags: [
           { name: "application", value: "nexora-salonos" },
           { name: "email_kind", value: input.kind },
@@ -246,7 +258,7 @@ export async function sendTransactionalEmail(
       const code = safeCode(result?.name || result?.code || `http_${response.status}`);
       const retryable = response.status === 429 || response.status >= 500 || response.status === 0;
       await saveFailure(db, input.eventKey, code, retryable);
-      return { success: false, delivered: false, error: retryable ? "Email provider is temporarily unavailable." : "Email provider rejected the message." };
+      return { success: false, delivered: false, accepted: true, error: retryable ? "Email is queued for retry after a temporary provider failure." : "Email provider rejected the message; the outbox records the failure." };
     }
 
     const { error: updateError } = await db.rpc("studioflow_email_mark_sent", {
@@ -259,8 +271,9 @@ export async function sendTransactionalEmail(
       return { success: false, delivered: false, accepted: true, emailId: result.id, error: "Email was accepted, but delivery tracking could not be saved." };
     }
     return { success: true, delivered: false, accepted: true, emailId: result.id };
-  } catch {
-    await saveFailure(db, input.eventKey, "network_or_timeout", true);
-    return { success: false, delivered: false, error: "Email provider is temporarily unavailable." };
+  } catch (error) {
+    const attachmentUnavailable = error instanceof EmailAttachmentUnavailable;
+    await saveFailure(db, input.eventKey, attachmentUnavailable ? "invoice_attachment_unavailable" : "network_or_timeout", true);
+    return { success: false, delivered: false, accepted: true, error: attachmentUnavailable ? "Invoice attachment is temporarily unavailable; email retry is queued." : "Email provider is temporarily unavailable; retry is queued." };
   }
 }
