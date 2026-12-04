@@ -82,10 +82,19 @@ preference server-side — reading `user_metadata` from its own backend, not fro
 whatever it cached locally:
 
 ```
+# Authoritative: the typed preference table (20261204080100)
+GET /rest/v1/notification_preferences?owner_id=eq.{owner_id}   # service role
+  → booking_enabled, reminder_enabled, payment_enabled   (booleans, NOT NULL)
+
+# Or through the audited helper, which applies the fallback rules for you:
+POST /rest/v1/rpc/owner_notification_preference   { p_owner_id }
+  → { booking, reminder, payment, source: 'table' | 'metadata' }  |  null
+
+# Legacy fallback, only when the table has no row:
 GET /auth/v1/admin/users/{owner_id}          # service role only
   → user.user_metadata.booking_notifications_enabled   (boolean | missing)
 
-decision = value !== false ? DELIVER : SUPPRESS
+decision = (no explicit false anywhere) ? DELIVER : SUPPRESS
 ```
 
 The shared TS helper for a JS/Deno worker is

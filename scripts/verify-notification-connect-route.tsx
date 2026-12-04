@@ -33,6 +33,8 @@ import {
   NOTIFICATION_PERMISSION_DENIED_MESSAGE,
   NOTIFICATION_PERMISSION_PENDING_MESSAGE,
   NOTIFICATION_PREFERENCE_KEY,
+  NOTIFICATION_PREFERENCE_METADATA_KEY,
+  NOTIFICATION_PREFERENCE_TABLE,
   NOTIFICATION_STORAGE_ERROR_MESSAGE,
   NOTIFICATION_SYNC_ERROR_MESSAGE,
   parseNotificationPreference,
@@ -141,13 +143,56 @@ Object.defineProperty(globalThis, 'navigator', {
  * locally, so the check stays offline and deterministic.
  */
 const authCalls: any[] = [];
+/** Every REST call the preference layer makes, in order (`/rest/v1/...`). */
+const restCalls: any[] = [];
+/** Only the POST (upsert) writes, ignoring hydration SELECTs. */
+const tableWrites = () => restCalls.filter((call) => call.method === 'POST');
 let updateUserShouldFail = false;
+/** Rows the stubbed `public.notification_preferences` table holds. */
+let preferenceRows: Record<string, any>[] = [];
+let preferenceTableShouldFail = false;
 Object.defineProperty(globalThis, 'fetch', {
   configurable: true,
   writable: true,
   value: async (input: any, init: any = {}) => {
     const url = String(input);
-    authCalls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : null });
+    const method = init?.method ?? 'GET';
+    // The typed preference table lives at /rest/v1/notification_preferences.
+    if (url.includes('/rest/v1/notification_preferences')) {
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      restCalls.push({ url, method, body });
+      if (preferenceTableShouldFail) {
+        return new Response(JSON.stringify({ message: 'permission denied', code: '42501' }), {
+          status: 403,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (method === 'POST') {
+        // PostgREST upsert: on_conflict=owner_id merges on the primary key.
+        const incoming = Array.isArray(body) ? body : [body];
+        for (const row of incoming) {
+          const index = preferenceRows.findIndex((existing) => existing.owner_id === row.owner_id);
+          if (index >= 0) preferenceRows[index] = { ...preferenceRows[index], ...row };
+          else preferenceRows.push({ ...row });
+        }
+        return new Response('', { status: 201, headers: { 'content-type': 'application/json' } });
+      }
+      // Select path: honour ?owner_id=eq.<id> and return a single object or [].
+      // postgrest-js `maybeSingle()` only tolerates a 0-or-1-row *array*; it does
+      // not ask for a single object, so returning [] is the correct "no row".
+      const ownerFilter = /owner_id=eq\.([0-9a-f-]+)/.exec(url)?.[1];
+      const rows = ownerFilter
+        ? preferenceRows.filter((row) => row.owner_id === ownerFilter)
+        : preferenceRows;
+      return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    // `supabase.auth.getUser()` resolves the signed-in owner from the session.
+    if (url.includes('/auth/v1/user') && method === 'GET') {
+      return new Response(JSON.stringify({ id: 'owner-1', aud: 'authenticated', email: 'owner@example.com', user_metadata: {} }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      });
+    }
+    authCalls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : null });
     if (updateUserShouldFail) {
       return new Response(JSON.stringify({ message: 'network down' }), {
         status: 503,
@@ -227,6 +272,11 @@ const resetLocal = () => {
   notifications.next = 'granted';
   authCalls.length = 0;
   updateUserShouldFail = false;
+  // The preference table is per-scenario state: a row left over from an earlier
+  // section would be rehydrated on mount and mask the behaviour under test.
+  preferenceRows = [];
+  preferenceTableShouldFail = false;
+  restCalls.length = 0;
 };
 
 function render(hash: string, userSession: any = null) {
@@ -442,7 +492,11 @@ ok('the account mirror is called once, to PUT /auth/v1/user',
   authCalls.length === 1
   && authCalls[0]?.url.endsWith('/auth/v1/user')
   && authCalls[0]?.method === 'PUT'
-  && authCalls[0]?.body?.data?.booking_notifications_enabled === true);
+  && authCalls[0]?.body?.data?.booking_notifications_enabled === true
+  && tableWrites().length === 1
+  && tableWrites()[0]?.body?.booking_enabled === true
+  && tableWrites()[0]?.body?.reminder_enabled === true
+  && tableWrites()[0]?.body?.payment_enabled === true);
 ok('no sync error is shown when the mirror succeeds', !textOf(signedIn.toJSON()).includes(NOTIFICATION_SYNC_ERROR_MESSAGE));
 
 /* Failing mirror: local state stays, message explains the partial save. */
@@ -538,6 +592,11 @@ ok('turning OFF confirms in plain words', /Notifications turned off/.test(textOf
 ok('turning OFF stores OFF locally', localStorageStub.getItem(NOTIFICATION_PREFERENCE_KEY) === 'off');
 ok('turning OFF mirrors OFF to the account',
   authCalls.length === 2 && authCalls[1]?.body?.data?.booking_notifications_enabled === false);
+ok('turning OFF writes all three flags to the preference table',
+  tableWrites().length === 2
+  && tableWrites()[1]?.body?.booking_enabled === false
+  && tableWrites()[1]?.body?.reminder_enabled === false
+  && tableWrites()[1]?.body?.payment_enabled === false);
 ok('turning OFF does not re-prompt for permission', notifications.requested === 0);
 
 /* ------------------------------------------------------------------ */
@@ -683,6 +742,83 @@ const prerender = stripComments(readFileSync('scripts/prerender-public.tsx', 'ut
 ok('the prerenderer guards a missing global WebSocket for Node v20',
   /globalThis as \{ WebSocket\?: unknown \}\)\.WebSocket === 'undefined'/.test(prerender)
   && /\.WebSocket = PrerenderWebSocketStub/.test(prerender));
+
+/* ------------------------------------------------------------------ */
+/* 9. Typed preference table (20261204080100)                          */
+/* ------------------------------------------------------------------ */
+// The table is authoritative for what the server will act on, so a signed-in
+// owner must see its value even when this browser's localStorage says otherwise.
+store.clear();
+resetLocal();
+preferenceRows = [{
+  owner_id: 'owner-1',
+  booking_enabled: true,
+  reminder_enabled: true,
+  payment_enabled: true,
+}];
+const tableOn = render('', session);
+await flushMirror();
+ok('a signed-in owner hydrates ON from the preference table',
+  switchOf(tableOn).props['aria-checked'] === true);
+ok('hydration reads the table for the signed-in owner',
+  restCalls.some((call) => call.method === 'GET'
+    && call.url.includes('/rest/v1/notification_preferences')
+    && call.url.includes('owner_id=eq.owner-1')));
+ok('hydration does not write the table', tableWrites().length === 0);
+
+// A row with any category off means alerts are not fully on.
+store.clear();
+resetLocal();
+preferenceRows = [{
+  owner_id: 'owner-1',
+  booking_enabled: true,
+  reminder_enabled: false,
+  payment_enabled: true,
+}];
+const partiallyOff = render('', session);
+await flushMirror();
+ok('a category switched off is reflected as OFF',
+  switchOf(partiallyOff).props['aria-checked'] === false);
+
+// Metadata alone (no table row) still seeds the switch: accounts that predate
+// the table keep their choice.
+store.clear();
+resetLocal();
+preferenceRows = [];
+const metaOnly = render('', {
+  user: { id: 'owner-1', user_metadata: { [NOTIFICATION_PREFERENCE_METADATA_KEY]: 'off' } },
+} as any);
+await flushMirror();
+ok('an account without a table row still honors legacy metadata',
+  switchOf(metaOnly).props['aria-checked'] === false);
+
+// A blocked table read must not blank the switch or throw.
+store.clear();
+resetLocal();
+preferenceTableShouldFail = true;
+const tableDown = render('', session);
+await flushMirror();
+ok('a failing table read leaves the switch usable', Boolean(switchOf(tableDown)));
+ok('a failing table read does not raise a sync error',
+  !textOf(tableDown.toJSON()).includes(NOTIFICATION_SYNC_ERROR_MESSAGE));
+
+// Turning ON writes all three columns, scoped to the signed-in owner.
+store.clear();
+resetLocal();
+const writeAll = render('', session);
+await act(async () => { await switchOf(writeAll).props.onClick(); });
+await flushMirror();
+const onWrite = tableWrites().at(-1);
+ok('turning ON upserts the three category flags for this owner',
+  onWrite?.body?.owner_id === 'owner-1'
+  && onWrite?.body?.booking_enabled === true
+  && onWrite?.body?.reminder_enabled === true
+  && onWrite?.body?.payment_enabled === true);
+ok('the upsert targets the owner_id primary key',
+  String(onWrite?.url).includes('on_conflict=owner_id'));
+ok('turning ON still mirrors the legacy metadata copy',
+  authCalls.length === 1
+  && authCalls[0]?.body?.data?.[NOTIFICATION_PREFERENCE_METADATA_KEY] === true);
 
 /* ------------------------------------------------------------------ */
 const verdict = failures.length === 0;

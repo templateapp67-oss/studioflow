@@ -37,6 +37,20 @@ if (!enabled) return { sent: false, reason: suppressedReason('payment') };
 strings, `1`/`0` and `yes`/`no`, so both layers agree. Lookup errors fail open and
 report `explicit: false` so a caller can log that it could not confirm the choice.
 
+### Storage layers, in authority order
+
+| Layer | Where | Read by |
+| --- | --- | --- |
+| Table | `public.notification_preferences` (`booking_enabled`, `reminder_enabled`, `payment_enabled`) | `resolveOwnerBookingAlerts` and the `owner_notification_preference(uuid)` RPC |
+| Metadata (legacy) | `auth.users.raw_user_meta_data.booking_notifications_enabled` | fallback when the table has no row |
+| Device | `localStorage['booking_notifications_enabled']` | `src/lib/notificationPreferences.ts` only (never the server) |
+
+The browser writes the table **and** keeps mirroring the metadata copy, so an
+account that predates the table still resolves. A preference row wins whenever it
+exists; an owner is alerted only when all three flags are `true`. An account with
+no row and no metadata resolves `NULL`, which callers treat as enabled — only an
+explicit opt-out suppresses.
+
 ## Audit result — every sender in `supabase/functions`
 
 **Owner-facing alerts (must consult the guard): none currently exist.**

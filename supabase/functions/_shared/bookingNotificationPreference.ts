@@ -3,8 +3,12 @@
 // The `/notifications` switch writes the owner's choice in two places:
 //
 //   * `localStorage['booking_notifications_enabled']` — this browser, instantly.
-//   * `auth.users.raw_user_meta_data.booking_notifications_enabled` — the
-//     account, mirrored by `supabase.auth.updateUser` (src/lib/notificationPreferences.ts).
+//   * `public.notification_preferences` — the account: one typed row per owner
+//     with separate booking/reminder/payment flags, written by the browser
+//     (src/lib/notificationPreferences.ts). Added in 20261204080100.
+//   * `auth.users.raw_user_meta_data.booking_notifications_enabled` — the legacy
+//     account copy, still mirrored by `supabase.auth.updateUser` for older
+//     consumers. Read only as a fallback when the table has no row.
 //
 // Anything that alerts the OWNER (a new booking, a reminder, a captured payment)
 // must consult this module before sending, so switching the toggle OFF actually
@@ -20,6 +24,9 @@
 // scripts/verify-booking-notification-guard.mjs.
 
 export const BOOKING_NOTIFICATION_METADATA_KEY = 'booking_notifications_enabled';
+
+/** Typed preference table that supersedes the metadata copy. */
+export const BOOKING_NOTIFICATION_PREFERENCE_TABLE = 'notification_preferences';
 
 /**
  * Normalises the stored metadata value.
@@ -78,10 +85,46 @@ export interface OwnerLookupResponse {
  * say so, because losing an alert is worse than one extra alert.
  */
 export async function resolveOwnerBookingAlerts(
-  db: { auth: { admin: { getUserById(id: string): Promise<OwnerLookupResponse> } } },
+  db: {
+    auth: { admin: { getUserById(id: string): Promise<OwnerLookupResponse> } };
+    /** Supabase client surface used to read the typed preference table. */
+    from?: (table: string) => {
+      select(columns: string): {
+        eq(column: string, value: string): {
+          maybeSingle(): Promise<{
+            data?: Record<string, unknown> | null;
+            error?: { message?: string } | null;
+          }>;
+        };
+      };
+    };
+  },
   ownerId: string | null | undefined,
 ): Promise<{ enabled: boolean; explicit: boolean }> {
   if (!ownerId || typeof ownerId !== 'string') return { enabled: true, explicit: false };
+
+  // The typed table is authoritative when it has a row for this owner.
+  if (typeof db.from === 'function') {
+    try {
+      const { data, error } = await db
+        .from(BOOKING_NOTIFICATION_PREFERENCE_TABLE)
+        .select('booking_enabled,reminder_enabled,payment_enabled')
+        .eq('owner_id', ownerId)
+        .maybeSingle();
+      if (!error && data) {
+        // An owner is alerted only if every category they opted into succeeds;
+        // the switch writes all three together, so require all three true.
+        const enabled =
+          data.booking_enabled !== false &&
+          data.reminder_enabled !== false &&
+          data.payment_enabled !== false;
+        return { enabled, explicit: true };
+      }
+    } catch {
+      // Fall through to the metadata copy rather than dropping an alert.
+    }
+  }
+
   try {
     const { data, error } = await db.auth.admin.getUserById(ownerId);
     if (error) return { enabled: true, explicit: false };

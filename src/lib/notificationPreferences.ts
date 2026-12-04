@@ -6,10 +6,13 @@
  *  1. `localStorage['booking_notifications_enabled']` is the instant source of
  *     truth. The toggle flips the moment the owner clicks it, works signed out,
  *     and survives a refresh in the same browser.
- *  2. When the owner is signed in, the same value is mirrored into
- *     `session.user.user_metadata.booking_notifications_enabled` through
- *     `supabase.auth.updateUser`, so the choice follows the account to another
- *     device.
+ *  2. When the owner is signed in the value is written to
+ *     `public.notification_preferences` — a typed, RLS-scoped row keyed on the
+ *     owner with separate booking/reminder/payment flags — so the choice
+ *     follows the account to another device and the Edge senders can read it.
+ *  3. The legacy `session.user.user_metadata.booking_notifications_enabled` copy
+ *     is still mirrored through `supabase.auth.updateUser`, for consumers that
+ *     have not moved to the table.
  *
  * The account mirror is best-effort. A failed `updateUser` never rolls the
  * local toggle back — the owner's click is never silently undone — and the
@@ -32,6 +35,12 @@ export const NOTIFICATION_PREFERENCE_KEY = 'booking_notifications_enabled';
 
 /** Where the preference is mirrored on a signed-in account. */
 export const NOTIFICATION_PREFERENCE_METADATA_KEY = 'booking_notifications_enabled';
+
+/**
+ * Typed preference table (20261204080100). One row per owner, separate
+ * booking/reminder/payment flags, RLS-scoped to `auth.uid()`.
+ */
+export const NOTIFICATION_PREFERENCE_TABLE = 'notification_preferences';
 
 /** Shown when the local switch saved but the account mirror failed. */
 export const NOTIFICATION_SYNC_ERROR_MESSAGE =
@@ -170,9 +179,37 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
 /**
  * Mirrors the preference onto the signed-in account. Dynamic import keeps
  * `./supabase` (and `@supabase/realtime-js`) out of Node/SSR module graphs.
+ *
+ * Two writes, in order of authority:
+ *  1. `public.notification_preferences` — the typed, RLS-scoped row. This is the
+ *     source of truth the Edge senders read.
+ *  2. `auth.users.raw_user_meta_data` — kept in step for older consumers and for
+ *     any account that has not been reconciled to the table yet.
+ *
+ * The table write is attempted first; the metadata mirror only runs once it has
+ * succeeded, so the two layers can never disagree about the owner's choice.
  */
 export async function syncNotificationPreference(enabled: boolean): Promise<void> {
   const { supabase } = await import('./supabase');
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  const ownerId = userData?.user?.id;
+  if (!ownerId) throw new Error('Not signed in');
+
+  const { error: tableError } = await supabase
+    .from(NOTIFICATION_PREFERENCE_TABLE)
+    .upsert(
+      {
+        owner_id: ownerId,
+        booking_enabled: enabled,
+        reminder_enabled: enabled,
+        payment_enabled: enabled,
+      },
+      { onConflict: 'owner_id' },
+    );
+  if (tableError) throw tableError;
+
   const { error } = await supabase.auth.updateUser({
     data: { [NOTIFICATION_PREFERENCE_METADATA_KEY]: enabled },
   });
@@ -260,6 +297,40 @@ export function useNotificationPreference(session?: Session | null): Notificatio
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
     };
   }, []);
+
+  // Hydrate from the typed preference table when the owner signs in. The table
+  // is authoritative: it is what the Edge senders read, so the switch must show
+  // what the server will act on, not a stale device value. A missing row (an
+  // account that predates the table) leaves the metadata seed effect below in
+  // charge. Failures are ignored on purpose — a blocked read must not blank the
+  // switch the owner is looking at.
+  useEffect(() => {
+    if (!signedIn) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { supabase } = await import('./supabase');
+        const { data: userData } = await supabase.auth.getUser();
+        const ownerId = userData?.user?.id;
+        if (!ownerId || cancelled) return;
+        const { data, error } = await supabase
+          .from(NOTIFICATION_PREFERENCE_TABLE)
+          .select('booking_enabled, reminder_enabled, payment_enabled')
+          .eq('owner_id', ownerId)
+          .maybeSingle();
+        if (cancelled || error || !data) return;
+        const remote =
+          data.booking_enabled !== false &&
+          data.reminder_enabled !== false &&
+          data.payment_enabled !== false;
+        writeNotificationPreference(remote);
+        if (mounted.current) setEnabledState(remote);
+      } catch {
+        // Table not reachable yet (migration pending) — fall back to metadata.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [signedIn, session?.user?.id]);
 
   // A new account value (first sign-in on this device) seeds the local store;
   // the local choice otherwise wins so an offline click is never overwritten.

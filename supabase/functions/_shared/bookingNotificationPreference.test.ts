@@ -4,6 +4,7 @@
 // or offline through scripts/verify-booking-notification-guard.mjs.
 import {
   BOOKING_NOTIFICATION_METADATA_KEY,
+  BOOKING_NOTIFICATION_PREFERENCE_TABLE,
   ownerBookingAlertsEnabled,
   parseBookingNotificationPreference,
   readBookingNotificationPreference,
@@ -102,6 +103,88 @@ const lookupChecks = async () => {
   const noOwner = await resolveOwnerBookingAlerts(stubClient({ data: null, error: null }), '');
   equal(noOwner.enabled, true, 'anonymous booking still alerts the salon');
 };
+
+/* ------------------------------------------------ typed preference table */
+// 20261204080100 moved the choice into public.notification_preferences. The
+// table is authoritative; metadata is the fallback for accounts without a row.
+const tableClient = (
+  row: Record<string, unknown> | null,
+  options: { error?: { message?: string } | null; throw?: boolean; metadata?: Record<string, unknown> } = {},
+) => {
+  const queried: string[] = [];
+  const client = {
+    auth: {
+      admin: {
+        getUserById: async () => ({
+          data: { user: { user_metadata: options.metadata ?? {} } },
+          error: options.error ?? null,
+        }),
+      },
+    },
+    from(table: string) {
+      queried.push(table);
+      return {
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => {
+              if (options.throw) throw new Error('table unreachable');
+              return { data: row, error: options.error ?? null };
+            },
+          }),
+        }),
+      };
+    },
+  };
+  return { client, queried };
+};
+
+const tableChecks = async () => {
+  const allOn = tableClient({ booking_enabled: true, reminder_enabled: true, payment_enabled: true });
+  const onResult = await resolveOwnerBookingAlerts(allOn.client, 'owner-1');
+  equal(onResult.enabled, true, 'all flags on resolves enabled');
+  equal(onResult.explicit, true, 'a table row is an explicit choice');
+  equal(allOn.queried[0], BOOKING_NOTIFICATION_PREFERENCE_TABLE, 'the typed table is queried first');
+
+  const allOff = await resolveOwnerBookingAlerts(
+    tableClient({ booking_enabled: false, reminder_enabled: false, payment_enabled: false }).client,
+    'owner-1',
+  );
+  equal(allOff.enabled, false, 'all flags off suppresses');
+
+  const oneOff = await resolveOwnerBookingAlerts(
+    tableClient({ booking_enabled: true, reminder_enabled: false, payment_enabled: true }).client,
+    'owner-1',
+  );
+  equal(oneOff.enabled, false, 'any category switched off suppresses that owner alert');
+
+  // No row: fall back to the metadata copy rather than silently muting.
+  const noRowOff = await resolveOwnerBookingAlerts(
+    tableClient(null, { metadata: { [BOOKING_NOTIFICATION_METADATA_KEY]: 'off' } }).client,
+    'owner-2',
+  );
+  equal(noRowOff.enabled, false, 'a table-less account still honours metadata off');
+
+  const noRowUnset = await resolveOwnerBookingAlerts(tableClient(null).client, 'owner-3');
+  equal(noRowUnset.enabled, true, 'a table-less account with no metadata stays enabled');
+  equal(noRowUnset.explicit, false, 'no stored choice is not explicit');
+
+  // A failing table read must not mute the owner.
+  const tableDown = await resolveOwnerBookingAlerts(
+    tableClient(null, { throw: true, metadata: { [BOOKING_NOTIFICATION_METADATA_KEY]: true } }).client,
+    'owner-4',
+  );
+  equal(tableDown.enabled, true, 'a thrown table read falls back, never mutes');
+
+  // A client without `from` (older stub / partial surface) keeps working.
+  const metadataOnly = await resolveOwnerBookingAlerts(
+    stubClient({ data: { user: { user_metadata: { [BOOKING_NOTIFICATION_METADATA_KEY]: false } } }, error: null }),
+    'owner-5',
+  );
+  equal(metadataOnly.enabled, false, 'a client without the table surface still resolves');
+};
+
+await tableChecks();
+checks.push('typed preference table: flags, fallback, failure and partial clients');
 
 /* --------------------------- device-app three-state contract --------------------------- */
 // The Nexora device app only ever sees three meaningful states. Pin their

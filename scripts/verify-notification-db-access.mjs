@@ -352,5 +352,222 @@ assert.match(client, /\.rpc\(\s*'nexora_create_notification_link'\s*\)/,
   'the workspace switch must call the zero-argument RPC this migration deploys');
 ok('the client calls the zero-argument RPC exactly as deployed');
 
+/* ------------------------------------------------------------------ */
+/* 8. Notification preference table (20261204080100 / ...0200)         */
+/* ------------------------------------------------------------------ */
+const PREF_TABLE_MIGRATION = 'supabase/migrations/20261204080100_notification_preferences_table.sql';
+const PREF_BACKFILL_MIGRATION = 'supabase/migrations/20261204080200_notification_preferences_backfill.sql';
+const prefSql = readFileSync(PREF_TABLE_MIGRATION, 'utf8');
+const backfillSql = readFileSync(PREF_BACKFILL_MIGRATION, 'utf8');
+
+// Reset any rows the earlier sections created, then reproduce the real seed:
+// metadata-only choices written by the pre-table client.
+await asSuper(async () => {
+  await db.query(`update auth.users set raw_user_meta_data = $1 where id = $2`,
+    [JSON.stringify({ booking_notifications_enabled: false }), OWNER_A]);
+  await db.query(`update auth.users set raw_user_meta_data = $1 where id = $2`,
+    [JSON.stringify({ booking_notifications_enabled: 'on' }), OWNER_B]);
+});
+
+await db.exec(prefSql);
+await db.exec(backfillSql);
+await db.exec(prefSql);
+await db.exec(backfillSql);
+ok('both preference migrations apply cleanly and re-apply without error');
+
+// 8.1 Shape and defaults
+const prefCols = (await asSuper(async () => (await db.query(`
+  select column_name, data_type, is_nullable, column_default
+    from information_schema.columns
+   where table_schema='public' and table_name='notification_preferences'
+   order by ordinal_position`)).rows)).map((row) => row.column_name);
+assert.deepEqual(prefCols, ['owner_id', 'booking_enabled', 'reminder_enabled', 'payment_enabled', 'created_at', 'updated_at']);
+ok('the table has exactly the owner key, three flags and the timestamps');
+
+const prefDefaults = await asSuper(async () => (await db.query(`
+  select is_nullable, column_default from information_schema.columns
+   where table_schema='public' and table_name='notification_preferences'
+     and column_name='booking_enabled'`)).rows[0]);
+assert.equal(prefDefaults.is_nullable, 'NO', 'flags must be NOT NULL so a missing value can never read as off');
+assert.match(String(prefDefaults.column_default), /true/, 'flags must default to enabled (fail open)');
+ok('the flags are NOT NULL and default to enabled');
+
+const prefRls = await asSuper(async () => (await db.query(`
+  select relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace
+   where n.nspname='public' and c.relname='notification_preferences'`)).rows[0].relrowsecurity);
+assert.equal(prefRls, true);
+ok('RLS is enabled on the preference table');
+
+// 8.2 Policies: exactly three, all authenticated, all owner-scoped
+const prefPolicies = await asSuper(async () => (await db.query(`
+  select policyname, cmd, roles::text as roles, qual, with_check
+    from pg_policies where schemaname='public' and tablename='notification_preferences'
+   order by policyname`)).rows);
+assert.deepEqual(prefPolicies.map((p) => p.policyname), [
+  'notification_preferences_insert_own',
+  'notification_preferences_select_own',
+  'notification_preferences_update_own',
+]);
+ok('select/insert/update policies exist and there is no delete policy');
+for (const policy of prefPolicies) {
+  assert.equal(policy.roles, '{authenticated}', `${policy.policyname} must target authenticated only`);
+  assert.match(String(policy.qual ?? policy.with_check), /auth\.uid\(\)/,
+    `${policy.policyname} must scope on auth.uid()`);
+}
+ok('every policy targets authenticated and scopes on auth.uid()');
+
+// 8.3 Grants: column-scoped, no anon, no delete
+const prefGrants = await asSuper(async () => (await db.query(`select
+    has_table_privilege('authenticated','public.notification_preferences','SELECT') as sel,
+    has_table_privilege('authenticated','public.notification_preferences','INSERT') as ins,
+    has_table_privilege('authenticated','public.notification_preferences','UPDATE') as upd,
+    has_table_privilege('authenticated','public.notification_preferences','DELETE') as del,
+    has_table_privilege('anon','public.notification_preferences','SELECT') as anon_sel,
+    has_column_privilege('authenticated','public.notification_preferences','booking_enabled','UPDATE') as can_flag,
+    has_column_privilege('authenticated','public.notification_preferences','owner_id','UPDATE') as can_reassign,
+    has_column_privilege('authenticated','public.notification_preferences','updated_at','UPDATE') as can_touch_time,
+    has_column_privilege('authenticated','public.notification_preferences','owner_id','INSERT') as can_insert_owner
+  from (select 1) x`)).rows[0]);
+assert.equal(prefGrants.sel, true);
+assert.equal(prefGrants.anon_sel, false, 'anon must never read preferences');
+assert.equal(prefGrants.del, false, 'owners may not delete their preference row');
+assert.equal(prefGrants.ins, false, 'INSERT must be column-scoped, not table-wide');
+assert.equal(prefGrants.upd, false, 'UPDATE must be column-scoped, not table-wide');
+assert.equal(prefGrants.can_flag, true, 'the flags must be writable');
+assert.equal(prefGrants.can_insert_owner, true, 'owner_id must be insertable (the PK)');
+assert.equal(prefGrants.can_reassign, false, 'a client must not re-point owner_id at someone else');
+assert.equal(prefGrants.can_touch_time, false, 'updated_at belongs to the trigger, not the client');
+ok('grants are column-scoped: flags only, no anon, no delete, no timestamp writes');
+
+// 8.4 Backfill migrated the stored metadata choices
+const backfilled = await asSuper(async () => (await db.query(`
+  select owner_id, booking_enabled, reminder_enabled, payment_enabled
+    from public.notification_preferences order by owner_id`)).rows);
+const rowFor = (id) => backfilled.find((row) => row.owner_id === id);
+assert.equal(rowFor(OWNER_A)?.booking_enabled, false, "owner A's stored 'false' must survive the backfill");
+assert.equal(rowFor(OWNER_A)?.reminder_enabled, false);
+assert.equal(rowFor(OWNER_A)?.payment_enabled, false);
+assert.equal(rowFor(OWNER_B)?.booking_enabled, true, "owner B's stored 'on' must survive the backfill");
+ok("the backfill translated stored 'false'/'on' metadata into real flags");
+
+// Re-running the backfill must not overwrite a newer choice made in the table.
+await asSuper(async () => {
+  await db.query(`update public.notification_preferences
+     set booking_enabled = true, reminder_enabled = true, payment_enabled = true
+   where owner_id = $1`, [OWNER_A]);
+});
+await db.exec(backfillSql);
+const afterRerun = await asSuper(async () => (await db.query(
+  'select booking_enabled from public.notification_preferences where owner_id = $1', [OWNER_A])).rows[0].booking_enabled);
+assert.equal(afterRerun, true, 'a re-run must not resurrect the stale metadata value');
+ok('re-running the backfill never overwrites a newer table choice');
+
+// 8.5 updated_at trigger
+const updatedBefore = await asSuper(async () => (await db.query(
+  'select updated_at from public.notification_preferences where owner_id = $1', [OWNER_A])).rows[0].updated_at);
+await new Promise((resolve) => setTimeout(resolve, 15));
+await asOwnerA();
+await db.query('update public.notification_preferences set payment_enabled = false where owner_id = $1', [OWNER_A]);
+const updatedAfter = await asSuper(async () => (await db.query(
+  'select updated_at from public.notification_preferences where owner_id = $1', [OWNER_A])).rows[0].updated_at);
+assert.ok(new Date(updatedAfter).getTime() > new Date(updatedBefore).getTime(),
+  `updated_at must advance on update (was ${updatedBefore}, now ${updatedAfter})`);
+ok('updated_at advances automatically on update via the shared trigger');
+
+// 8.6 Tenant isolation at the row level
+await asOwnerA();
+const ownRow = (await db.query('select owner_id, booking_enabled from public.notification_preferences')).rows;
+assert.equal(ownRow.length, 1, `owner A must see exactly their own row, saw ${ownRow.length}`);
+assert.equal(ownRow[0].owner_id, OWNER_A);
+ok('the owner reads their own preference row');
+
+await asOwnerB();
+const otherRows = (await db.query('select owner_id from public.notification_preferences')).rows;
+assert.equal(otherRows.length, 1);
+assert.equal(otherRows[0].owner_id, OWNER_B);
+ok("a second owner sees only their own row (preferences are not shared)");
+
+await asOwnerA();
+const prefCrossRead = (await db.query(
+  'select owner_id from public.notification_preferences where owner_id = $1', [OWNER_B])).rows;
+assert.equal(prefCrossRead.length, 0);
+ok("querying another owner's preference returns no rows");
+
+await asOwnerA();
+const prefCrossUpdate = await db.query(
+  'update public.notification_preferences set booking_enabled = false where owner_id = $1 returning owner_id',
+  [OWNER_B]);
+assert.equal(prefCrossUpdate.rows.length, 0);
+ok("updating another owner's preference affects zero rows");
+
+await denied("an owner cannot insert a preference row for somebody else",
+  /new row violates row-level security|permission denied/, async () => {
+    await db.query(`insert into public.notification_preferences (owner_id, booking_enabled)
+      values ($1, false)`, [OWNER_B]);
+  });
+
+await denied('an owner cannot re-point their row at another account',
+  /permission denied/, async () => {
+    await db.query('update public.notification_preferences set owner_id = $1 where owner_id = $2',
+      [OWNER_B, OWNER_A]);
+  });
+
+await denied('an owner cannot delete their preference row',
+  /permission denied/, async () => {
+    await db.query('delete from public.notification_preferences where owner_id = $1', [OWNER_A]);
+  });
+
+await asAnon();
+await denied('anon cannot read the preference table',
+  /permission denied/, async () => {
+    await db.query('select * from public.notification_preferences');
+  });
+
+await denied('anon cannot write a preference row',
+  /permission denied/, async () => {
+    await db.query(`insert into public.notification_preferences (owner_id, booking_enabled)
+      values ($1, true)`, [OWNER_A]);
+  });
+
+// 8.7 The server-side resolver the Edge senders use
+const resolveFor = async (ownerId) => asSuper(async () => (await db.query(
+  'select public.owner_notification_preference($1) as r', [ownerId])).rows[0].r);
+
+await asSuper(async () => {
+  await db.query(`delete from public.notification_preferences where owner_id = $1`, [OWNER_B]);
+});
+const resolvedTable = await resolveFor(OWNER_A);
+assert.equal(resolvedTable.source, 'table');
+assert.equal(resolvedTable.booking, true);
+assert.equal(resolvedTable.payment, false);
+ok('the resolver reports the table value and its source');
+
+const resolvedLegacy = await resolveFor(OWNER_B);
+assert.equal(resolvedLegacy.source, 'metadata', 'a table-less account must fall back to metadata, not to silent-ON');
+assert.equal(resolvedLegacy.booking, true, "owner B's 'on' metadata must resolve enabled");
+ok('the resolver falls back to legacy metadata when the table has no row');
+
+await asSuper(async () => {
+  await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)`,
+    ['33333333-3333-4333-8333-3333333333c3', 'owner-c@example.test', JSON.stringify({})]);
+});
+const resolvedNone = await resolveFor('33333333-3333-4333-8333-3333333333c3');
+assert.equal(resolvedNone, null, 'no choice at all must resolve to NULL, which callers treat as enabled');
+ok('an account with no stored choice resolves NULL (callers fail open)');
+
+const resolverExecute = await asSuper(async () => (await db.query(`select
+    has_function_privilege('authenticated','public.owner_notification_preference(uuid)','EXECUTE') as auth_exec,
+    has_function_privilege('anon','public.owner_notification_preference(uuid)','EXECUTE') as anon_exec`)).rows[0]);
+assert.equal(resolverExecute.auth_exec, false, 'browser roles must not call the service resolver');
+assert.equal(resolverExecute.anon_exec, false);
+ok('the resolver is service-role only');
+
+const resolverSec = await asSuper(async () => (await db.query(`
+  select p.prosecdef, p.proconfig from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+   where n.nspname='public' and p.proname='owner_notification_preference'`)).rows[0]);
+assert.equal(resolverSec.prosecdef, true);
+assert.deepEqual(resolverSec.proconfig, ['search_path=""']);
+ok('the resolver is SECURITY DEFINER with a pinned search_path');
+
 await db.exec('reset role');
 console.log(`\n${checks}/${checks} checks passed.`);
