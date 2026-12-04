@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowRight, Check, Crown, Scissors, ShieldCheck, Sparkles } from 'lucide-react';
-import { FEATURE_CATEGORIES, FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS, PLAN_PRICE_PAISE, ENTRY_PLANS, TRIAL_POLICY, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
+import { FEATURE_CATEGORIES, FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS, PLAN_PRICE_PAISE, getAnnualSavings, ENTRY_PLANS, TRIAL_POLICY, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
 import { formatNexoraMoney as money } from '../ui';
 
 const CATALOGUE_ITEMS = FEATURE_CATEGORIES.flatMap(category=>category.items);
@@ -11,6 +11,7 @@ export function planHighlights(planId: PricingPlan['id']) {
 
 export function PricingCard({ plan, interval, onSelect, isSelecting }: { plan: PricingPlan; interval: BillingInterval; onSelect: (plan: PricingPlan) => void; isSelecting: boolean }) {
   const planHighlights = highlightFeatures[plan.id];
+  const annualSavings = getAnnualSavings(plan.id);
   return <article className={`np-plan-card ${plan.popular?'is-popular':''}`}>
     {plan.popular&&<div className="np-popular"><Sparkles size={13}/> MOST RECOMMENDED</div>}
     <div className="np-plan-top"><span className="np-plan-icon">{plan.id==='premium'?<Crown size={20}/>:plan.id==='grow'?<Sparkles size={20}/>:<Scissors size={20}/>}</span><h3>{plan.name}</h3></div>
@@ -18,7 +19,7 @@ export function PricingCard({ plan, interval, onSelect, isSelecting }: { plan: P
     <div className="np-price-block">
       <div className="np-price">₹{money(PLAN_PRICE_PAISE[plan.id][interval]/100)}<small>/{interval==='annual'?'year':'month'}</small></div>
       <p>{interval==='annual'?'Billed once per year':'Monthly price'} · GST inclusive · No company booking commission</p>
-      <div className="np-annual-total">Save {PLAN_PRICE_PAISE[plan.id].discount}% with yearly billing</div>{interval==='annual'&&<div className="np-annual-total">₹{money(plan.annualMonthlyEquivalent)}/mo <span>monthly equivalent · not an instalment</span></div>}
+      <div className="np-annual-total">Save ₹{money(annualSavings.savingsPaise / 100)} · {annualSavings.discountPercent}% with yearly billing</div>{interval==='annual'&&<div className="np-annual-total">₹{money(plan.annualMonthlyEquivalent)}/mo <span>monthly equivalent · not an instalment</span></div>}
     </div>
     <div className="np-plan-features"><span className="np-plan-includes">Plan highlights</span>{planHighlights.slice(0,4).map(feature=><span key={feature.id}><Check size={16}/>{feature.label}</span>)}{planHighlights.length>4&&<span className="np-plan-more">+{planHighlights.length-4} more · see the full comparison</span>}</div>
     <button className={`np-plan-cta ${plan.popular?'gold':''}`} disabled={isSelecting} onClick={()=>onSelect(plan)}>{isSelecting?'Checking account…':plan.cta}<ArrowRight size={16}/></button>
