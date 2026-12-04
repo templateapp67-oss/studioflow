@@ -47,7 +47,7 @@ const tableStart = html.indexOf('<table class="nx-compare"');
 const table = html.slice(tableStart, html.indexOf('</table>', tableStart) + 8);
 assert.equal((table.match(/class="nx-compare__row"/g) || []).length, PRICING_COMPARISON_ROWS.length);
 assert.equal((table.match(/class="nx-compare__cell is-recommended"/g) || []).length, PRICING_COMPARISON_ROWS.length);
-for (const label of ['Free Forever', '14-day Standard trial', 'Nexora Marketplace Partner', '₹900']) {
+for (const label of ['Free Forever', '14-day Standard trial', 'Nexora Marketplace Partner', '₹900', 'Continue with Free Forever', 'Start 14-day Standard trial', 'Apply for Marketplace Partner']) {
   assert.ok(html.includes(label), `Missing entry-plan copy: ${label}`);
 }
 for (const [featureId, entitlement] of Object.entries(FEATURE_PLAN_ENTITLEMENTS)) {

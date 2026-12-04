@@ -8,6 +8,7 @@ import {
   PRICING_PLANS,
   clearPendingPricingSelection,
   isBillingInterval,
+  isEntryPlanId,
   isPricingPlanId,
   pricingAuthPath,
   readPendingPricingSelection,
@@ -256,6 +257,12 @@ export function NexoraPricingLandingPage() {
   // Restore a plan selection that was started before sign-in.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const entryPlan = params.get('entry_plan');
+    if (isEntryPlanId(entryPlan)) {
+      clearPendingPricingSelection();
+      document.getElementById(`entry-${entryPlan}`)?.focus();
+      return;
+    }
     const stored = readPendingPricingSelection();
     const planId = params.get('resume_plan');
     const resolvedPlanId = isPricingPlanId(planId) ? planId : stored?.planId;
