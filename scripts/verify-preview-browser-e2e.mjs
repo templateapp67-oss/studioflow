@@ -165,7 +165,7 @@ try {
         await route.fulfill({
           status: 200,
           contentType: 'application/javascript; charset=utf-8',
-          body: `window.__razorpayCheckoutInstances = []; window.Razorpay = window.Razorpay || function RazorpayPreviewStub(options) { const instance = { options, open: function () { window.__razorpayModalOpenedAt = performance.now(); window.__razorpayModalOpenCount = (window.__razorpayModalOpenCount || 0) + 1; } }; window.__razorpayCheckoutInstances.push(instance); return instance; };`,
+          body: `window.__razorpayCheckoutInstances = []; window.Razorpay = window.Razorpay || function RazorpayPreviewStub(options) { const instance = { options, open: function () { if (window.__razorpayDismissDuringOpen) { window.__razorpayDismissDuringOpen = false; this.options.modal?.ondismiss?.(); } window.__razorpayModalOpenedAt = performance.now(); window.__razorpayModalOpenCount = (window.__razorpayModalOpenCount || 0) + 1; } }; window.__razorpayCheckoutInstances.push(instance); return instance; };`,
         });
         return;
       }
@@ -576,7 +576,11 @@ try {
       if (request.method() !== 'POST' || !request.url().includes('/functions/v1/studioflow-subscriptions')) return false;
       try { return request.postDataJSON()?.action === 'create_order'; } catch { return false; }
     });
-    await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
+    await page.evaluate(() => {
+      window.__razorpayClickStartedAt = performance.now();
+      // The SDK fixture emits a synchronous dismiss while open() is still initializing.
+      window.__razorpayDismissDuringOpen = true;
+    });
     await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).click();
     await initialOrderRequest;
     const directCheckout = page.locator('section.sl-direct-test-checkout');
@@ -595,7 +599,7 @@ try {
     );
     assert.ok(checkoutLaunchMs <= 3000, `Razorpay modal launch exceeded 3 seconds: ${checkoutLaunchMs.toFixed(1)}ms`);
     report.checkoutLaunches.push({ width: viewport.width, phase: 'initial', elapsedMs: Math.round(checkoutLaunchMs) });
-    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'The closed banner must stay hidden while Razorpay is open');
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'A synchronous SDK dismiss during modal initialization must not create a closed/retry prompt');
 
     // Only an explicit dismiss from the currently open unpaid modal may show
     // the closed message and retry action.
@@ -641,6 +645,7 @@ try {
     report.checkoutLifecycleChecks.push({
       width: viewport.width,
       preOpenBannerHidden: true,
+      synchronousInitializationDismissIgnored: true,
       explicitDismissShowsRetry: true,
       retryClearsBanner: true,
       lateDismissIgnoredDuringVerification: true,

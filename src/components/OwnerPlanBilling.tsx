@@ -121,7 +121,7 @@ type RazorpayCheckoutOptions = {
 };
 
 type RazorpayInstance = { open: () => void };
-type CheckoutModalLifecycle = 'idle' | 'open' | 'payment-pending' | 'completed' | 'dismissed';
+type CheckoutModalLifecycle = 'idle' | 'opening' | 'open' | 'payment-pending' | 'completed' | 'dismissed';
 type RazorpayConstructor = new (options: RazorpayCheckoutOptions) => RazorpayInstance;
 
 declare global {
@@ -624,9 +624,14 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
         theme: { color: '#db2777' },
       });
 
-      checkoutModalLifecycleRef.current = 'open';
+      // Treat the modal as active only after the SDK successfully returns from open().
+      // Any synchronous dismiss emitted while the SDK is still initializing is ignored.
+      checkoutModalLifecycleRef.current = 'opening';
       try {
         checkout.open();
+        if (checkoutModalLifecycleRef.current === 'opening') {
+          checkoutModalLifecycleRef.current = 'open';
+        }
       } catch (error) {
         checkoutModalLifecycleRef.current = 'idle';
         throw error;
