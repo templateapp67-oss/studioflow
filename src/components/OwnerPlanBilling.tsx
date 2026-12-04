@@ -499,7 +499,7 @@ export function OwnerPlanBilling({
       label: humanizeEntitlementId(id),
       configured: limit.configured !== false,
       maximum: limit.maximum,
-      unit: typeof limit.unit === 'string' ? limit.unit : '',
+      unit: typeof limit.unit === 'string' ? limit.unit : id === 'active_staff' ? 'seats' : '',
       period: typeof limit.period === 'string' ? limit.period : '',
       used: typeof limit.used === 'number' ? limit.used : null,
     }))
