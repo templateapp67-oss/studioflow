@@ -5,6 +5,7 @@ import { resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } fr
 const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts', 'utf8');
 const config = readFileSync('supabase/config.toml', 'utf8');
 const ownerBilling = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8');
+const pricingLanding = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
 const pricing = readFileSync('src/lib/nexoraPricing.ts', 'utf8');
 const testLedger = readFileSync('supabase/migrations/20261204070000_studioflow_subscription_test_checkout_ledger.sql', 'utf8');
 
@@ -129,7 +130,12 @@ assert.match(ownerBilling, /action: 'create_order'/, 'paid checkout must request
 assert.match(ownerBilling, /action: 'verify_payment'/, 'paid checkout callback must verify through the server');
 assert.match(ownerBilling, /gateway\.checkoutEnabled && gateway\.databaseSafe && gateway\.configured/, 'client checkout requires backend confirmation');
 assert.match(ownerBilling, /if \(!checkoutReady\)/, 'checkout handler must reject an unavailable gateway');
-assert.match(ownerBilling, /gateway\.mode !== 'test' && !snapshot\?\.billing_profile/, 'only Live checkout requires a saved billing profile');
+assert.match(ownerBilling, /if \(gateway\.mode !== 'test'\)/, 'this pricing checkout must fail closed unless the gateway is TEST Mode');
+assert.match(ownerBilling, /order\.mode !== 'test' \|\| !String\(order\.key_id\)\.startsWith\('rzp_test_'\)/, 'the created order must also carry a Test Mode key');
+assert.match(ownerBilling, /const billingRequest = autoStartCheckout\s+\? Promise\.resolve\(null\)\s+:\s+supabase\.rpc\('studioflow_owner_billing'\)/, 'direct checkout must skip the owner dashboard/profile read');
+assert.match(ownerBilling, /if \(!autoStartCheckout \|\| loading \|\| !gateway\.checked \|\| attemptedDirectCheckout\.current\) return;/, 'auto checkout waits for a confirmed gateway status');
+assert.match(ownerBilling, /if \(autoStartCheckout\) \{[\s\S]*?RAZORPAY TEST MODE[\s\S]*?Open Razorpay TEST Checkout[\s\S]*?\n  \}/, 'direct checkout renders only a minimal Test Mode launcher');
+assert.match(pricingLanding, /if \(selected && autoStartCheckout\) \{[\s\S]*?sl-page--direct-test-checkout[\s\S]*?<OwnerPlanBilling/, 'selected direct checkout hides the marketing and dashboard page sections');
 assert.match(testLedger, /billing_details := '\{\}'::jsonb/, 'sandbox order creation must not require live invoice details');
 assert.match(ownerBilling, /disabled=\{!checkoutReady \|\|/, 'checkout button must enforce all gateway conditions');
 assert.match(ownerBilling, /window\.Razorpay/, 'existing Razorpay Checkout SDK must be used');
