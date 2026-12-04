@@ -1,5 +1,4 @@
 const PRODUCTION_SUPABASE_ORIGIN = "https://zilwgiuiygqqardzutxi.supabase.co";
-const STAGING_SUPABASE_ORIGIN = "https://nuwhwhlbhirzcrwzquzg.supabase.co";
 
 const SUBSCRIPTION_WEB_ORIGINS = new Set([
   "https://nexorasalon.online",
@@ -48,9 +47,9 @@ function normalizeSupabaseOrigin(value) {
 
 /**
  * Same-project Auth and commercial database only. Never route a production
- * session or payment to another database. Production accepts only explicit
- * Live Mode with a live key identifier; isolated historical QA accepts only test.
- * No credentials are fetched from another project.
+ * session or payment to another database. This integration is production-only:
+ * it accepts only explicit Razorpay Live Mode and a live key identifier.
+ * Test-mode keys and non-production Supabase projects are always blocked.
  */
 export function resolveSubscriptionDatabaseTarget({
   authProjectUrl,
@@ -65,9 +64,6 @@ export function resolveSubscriptionDatabaseTarget({
   if (!origin || !key) return blocked;
   if (origin === PRODUCTION_SUPABASE_ORIGIN && gatewayMode === "live" && gatewayId.startsWith("rzp_live_")) {
     return { allowed: true, mode: "production-live", databaseUrl: origin, serviceRoleKey: key };
-  }
-  if (origin === STAGING_SUPABASE_ORIGIN && gatewayMode === "test" && gatewayId.startsWith("rzp_test_")) {
-    return { allowed: true, mode: "isolated-staging", databaseUrl: origin, serviceRoleKey: key };
   }
   return blocked;
 }
