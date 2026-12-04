@@ -99,7 +99,7 @@ Deno.test("subscription payment success email contains activation, validity, ben
     startsAt: "4 Dec 2026, 10:00 pm IST",
     endsAt: "4 Dec 2027, 10:00 pm IST",
     duration: "12 months; 365 calendar days",
-    includedFeatures: ["Online booking", "Mini website", "WhatsApp API"],
+    includedFeatures: ["Online Booking — Appointment booking from a salon website.", "Mini Website — Published salon website experience.", "WhatsApp API — Meta/WhatsApp Business API integrations."],
     quotaDetails: ["Active staff: maximum 8", "AI credits: not configured for this plan"],
     commissionBps: 0,
     invoiceNumber: "NX-2026-0001",

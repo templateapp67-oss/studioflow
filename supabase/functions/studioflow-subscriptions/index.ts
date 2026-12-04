@@ -7,6 +7,7 @@ import { buildSubscriptionPdf } from "../_shared/subscriptionPdf.ts";
 import { calculateSubscriptionGst, formatPaise } from "../_shared/subscriptionTax.ts";
 import { isAllowedSubscriptionOrigin, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from "../_shared/subscriptionEnvironment.mjs";
 import { sendTransactionalEmail, subscriptionPaymentSuccessTemplate } from "../_shared/resendEmail.ts";
+import { SUBSCRIPTION_FEATURE_CATALOG } from "../_shared/subscriptionFeatureCatalog.ts";
 
 const PLANS = [
   "lite",
@@ -686,9 +687,22 @@ Deno.serve(async (request: Request) => {
       const features = entitlements.features && typeof entitlements.features === "object"
         ? entitlements.features
         : {};
-      const includedFeatures = Object.entries(features)
+      const includedFeatureKeys = Object.entries(features)
         .filter(([, enabled]) => enabled === true)
-        .map(([key]) => key.replace(/[-_]+/g, " ").replace(/\b[a-z]/g, letter => letter.toUpperCase()));
+        .map(([key]) => key);
+      const unknownFeatureKeys = includedFeatureKeys.filter(key => !SUBSCRIPTION_FEATURE_CATALOG[key]);
+      if (unknownFeatureKeys.length) {
+        safeLogger.error("Subscription plan contains feature IDs without catalogue metadata", {
+          count: unknownFeatureKeys.length,
+          keys: unknownFeatureKeys.slice(0, 20),
+        });
+      }
+      const includedFeatures = includedFeatureKeys.map(key => {
+        const descriptor = SUBSCRIPTION_FEATURE_CATALOG[key];
+        return descriptor
+          ? descriptor.label + " — " + descriptor.description
+          : key.replace(/[-_]+/g, " ").replace(/\b[a-z]/g, letter => letter.toUpperCase());
+      });
       if (includedFeatures.length === 0) throw new Error("PLAN_FEATURE_SNAPSHOT_MISSING");
 
       const limits = entitlements.limits && typeof entitlements.limits === "object"

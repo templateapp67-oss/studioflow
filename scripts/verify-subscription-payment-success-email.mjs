@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const main = read("supabase/functions/studioflow-subscriptions/index.ts");
 const sender = read("supabase/functions/_shared/resendEmail.ts");
+const featureCatalog = read("supabase/functions/_shared/subscriptionFeatureCatalog.ts");
 const retry = read("supabase/functions/studioflow-email-retry/index.ts");
 const migration = read("supabase/migrations/20261204120000_studioflow_subscription_payment_success_email.sql");
 const tests = read("supabase/functions/_shared/resendEmail.test.ts");
@@ -12,6 +13,8 @@ assert.match(main, /data\?\.success === true/, "Only confirmed activation sends 
 assert.match(main, /claim_subscription_payment_success_email_job/, "Payment activation claims the durable email job");
 assert.match(main, /subscription-payment-success\/" \+ paymentId/, "Email key is unique per payment reference");
 assert.match(main, /get_subscription_payment_success_email_context/, "Payment and plan data comes from the server snapshot");
+assert.match(main, /SUBSCRIPTION_FEATURE_CATALOG/, "Benefit labels and descriptions use approved feature metadata");
+assert.match(featureCatalog, /Appointment booking from a salon website/, "Approved feature benefit descriptions are present");
 assert.match(main, /get_subscription_invoice_email_document/, "Invoice metadata comes from the server");
 assert.match(main, /pdf_sha256/, "PDF attachment integrity is checked");
 assert.match(main, /environment !== "live"/, "Test invoices are not sent as live receipts");
