@@ -844,11 +844,31 @@ const expireUnpaidHolds=async()=>{
         ? await reconcileStaleOrders().catch(()=>({error:'Reconciliation could not complete'}))
         : undefined;
       await expireUnpaidHolds();
+      let marketplaceAccrued: number | undefined;
+      if(tick){
+        try{
+          const accrued=await service.rpc('studioflow_accrue_marketplace_commissions',{p_limit:10});
+          if(accrued.error)throw new Error('Could not accrue Marketplace Partner commissions');
+          marketplaceAccrued=Number(accrued.data);
+        }catch{
+          safeLogger.error('Marketplace Partner commission accrual failed; the next worker tick can retry.');
+        }
+      }
       const refunds=await processRefundQueue()
         .catch(()=>({processed:0,failed:0,results:[],error:'Refund queue unavailable'}));
+      let marketplaceReversals: number | undefined;
+      if(tick){
+        try{
+          const reversed=await service.rpc('studioflow_reconcile_marketplace_service_refunds',{p_limit:10});
+          if(reversed.error)throw new Error('Could not reconcile Marketplace Partner refunds');
+          marketplaceReversals=Number(reversed.data);
+        }catch{
+          safeLogger.error('Marketplace Partner refund reconciliation failed; the next worker tick can retry.');
+        }
+      }
       const health=await paymentHealth()
         .catch(()=>({error:'Payment health unavailable'}));
-      return respond({...refunds,receipts,...(stale?{stale}:{}),health});
+      return respond({...refunds,receipts,...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,health});
     }
 
     if(!token)return respond({error:'Sign in before checkout'},401);
