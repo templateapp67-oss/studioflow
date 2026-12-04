@@ -2,6 +2,7 @@ import { ArrowRight, Check, CircleHelp, ShieldCheck } from 'lucide-react';
 import { SectionHeading } from '../ui';
 import { useDemoDialog } from '../../nexora-pricing/DemoProvider';
 import {
+  getAnnualSavings,
   pricingAuthPath,
   type BillingInterval,
   type EntitlementState,
@@ -12,7 +13,7 @@ import {
 import { useLandingModel } from '../LandingContentProvider';
 import { trackNexoraFunnel } from '../../../lib/nexoraFunnelTracking';
 
-const formatINR = (value: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(value);
+const formatINR = (value: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(value);
 
 /** Every confirmed inclusion for a plan, in catalogue order. */
 function confirmedFeatures(
@@ -49,6 +50,7 @@ export function PlanCard({
   const { catalogue, entitlements } = useLandingModel();
   const inclusions = confirmedFeatures(plan.id, catalogue, entitlements);
   const isContactPlan = plan.id === 'premium';
+  const annualSavings = getAnnualSavings(plan.id);
   const signupPath = pricingAuthPath({ planId: plan.id, billingInterval: interval });
 
   return (
@@ -66,7 +68,7 @@ export function PlanCard({
         </p>
         <p className="sl-plan__cycle">Annual price · billed once per year</p>
         <p className="sl-plan__total">
-          ₹{formatINR(plan.annualTotal)} <span>per year · GST inclusive</span>
+          ₹{formatINR(plan.annualTotal)} <span>per year · GST inclusive · Save ₹{formatINR(annualSavings.savingsPaise / 100)} ({annualSavings.discountPercent}%) vs monthly × 12</span>
         </p>
       </div>
 
