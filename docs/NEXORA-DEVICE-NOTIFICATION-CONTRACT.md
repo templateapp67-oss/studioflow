@@ -111,66 +111,74 @@ the alert. Never delete booking rows because a preference is false.
 | Refresh returns server metadata | ✅ verified | `refreshSession()` round trip |
 | Browser and Edge read the same key, same tri-state | ✅ enforced | `verify-notification-connect-route` + `verify-booking-notification-guard` |
 | No server-side sender alerts the owner yet | ✅ audited | `docs/BOOKING-NOTIFICATION-CONSUMERS.md` |
+| Pairing mint is SECURITY DEFINER, `search_path = ''`, EXECUTE to `authenticated` only | ✅ enforced | `verify-notification-db-access` (§7.1) |
+| Inbox is owner-scoped; cross-owner read/update/insert all denied | ✅ enforced | `verify-notification-db-access` (§7.2) |
 
-## 7. Gaps found during this audit (not fixed here — they need a database change)
+## 7. Database contract (was: gaps found during this audit)
 
-1. **`nexora_create_notification_link()` is not in `supabase/migrations/`.**
-   It exists only in `backend/studioflow-android-foundation.sql`, which is **not**
-   part of the ordered `supabase/migrations/` chain. If the function was never
-   applied to the production project by hand, the "Create pairing link" button
-   fails on a fresh deploy. Manual check:
-   `select proname from pg_proc where proname = 'nexora_create_notification_link';`
-   *Today the same button only compiles-out the `#connect=` flow from the web
-   app; it is unrelated to alert delivery.*
-2. **`public.in_app_notifications` is unreachable by clients.** The baseline
-   migration creates the table, enables RLS and writes four owner policies, but
-   issues **no `GRANT`** to `authenticated`. Verified by replaying the real DDL:
-   `authenticated` holds zero privileges, the table ACL is `null` (owner-only),
-   and an owner reading their own row gets
-   `permission denied for table in_app_notifications` (insert fails too).
-   An in-app owner inbox therefore cannot work until a migration adds
-   `grant select, insert, update (is_read) on public.in_app_notifications to authenticated;`
-   and an RPC or policy that lets a sender write for the owner.
-3. **The Android push enqueue trigger is attached to *customer* pushes only.**
-   `studioflow_android_booking_push` on `public.studioflow_bookings` enqueues a
-   row with `customer_id` — it is the customer app's queue, not an owner alert
-   path. Note the comment in `backend/studioflow-android-foundation.sql` claiming
-   "the enqueue trigger is intentionally not attached" is stale: the migration
-   attaches it. Not a correctness bug for this feature, but the comment should
-   not be trusted as the current state.
+Two gaps were found by replaying the production DDL. Both are now closed by
+version-controlled migrations and re-proven offline against a real PostgreSQL
+replay (`scripts/verify-notification-db-access.mjs`, 37 checks).
 
-None of gaps 1–3 are introduced by this branch; they are recorded here so the
-device app's contract is not built on an unreachable inbox.
+### 7.1 Pairing-token mint — `20261204080000_nexora_notification_link_mint.sql`
 
-## 8. Manual QA (needs the real device app + a real account)
+`public.nexora_create_notification_link()` previously existed **only** in
+`backend/studioflow-android-foundation.sql`, which is not part of the ordered
+`supabase/migrations/` chain. A project built from the chain alone had no mint RPC
+and the "Create pairing link" button failed. The migration now owns both objects:
 
-1. **Fresh owner, no metadata** → open the device app, make a test booking.
-   *Expect:* alert delivered. Check `user_metadata` has no
-   `booking_notifications_enabled` key beforehand.
-2. **Switch OFF** → dashboard `/notifications`, toggle off, confirm
-   *"Notifications turned off."* → create a booking, a reminder, and a payment.
-   *Expect:* nothing alerts on the device; in-app history (if shown) still lists
-   the booking.
-3. **Switch ON** → toggle on, accept the browser prompt. Create the same three
-   events. *Expect:* alerts arrive.
-4. **Cross-device propagation** → toggle OFF on device A, toggle ON on the web,
-   wait for a token refresh on device A (or force sign-out/in). *Expect:* device
-   A follows the account value on refresh, not a cached one.
-5. **Account sync failure** → block `PUT /auth/v1/user` (offline) and toggle.
-   *Expect:* the web switch stays where it was clicked and shows *"Saved on this
-   device, but could not sync to your account. Try again."*; the device app keeps
-   its last known account value (the mirror never landed).
-6. **Permission blocked** → block notifications in browser settings, toggle ON.
-   *Expect:* switch stays ON with *"browser alerts are currently blocked…"*; the
-   account mirror still writes `true` (blocked browser ≠ opt-out).
-7. **Repeat after force-stop** → kill and reopen the app between 2 and 3.
-   *Expect:* no stale cached preference; the app re-reads metadata on launch.
+| Object | Contract |
+| --- | --- |
+| `public.studioflow_notification_links` | `id`, `owner_id` (FK `auth.users`), `token` (unique), `created_at`, `used_at`; RLS on |
+| Read policy | `notification_links_read_own` — `select to authenticated using (owner_id = auth.uid())` |
+| Grants | `select (id, owner_id, token, created_at, used_at)` to `authenticated`; **no** insert/update/delete; `all` to `service_role` |
+| `public.nexora_create_notification_link()` | `security definer`, `set search_path = ''`, no arguments, raises `42501` ("Sign in required") when `auth.uid()` is null |
+| Token | `encode(extensions.gen_random_bytes(32), 'hex')` → 64 lowercase hex, one row per mint, `used_at` null until the device claims it |
+| EXECUTE | `authenticated`, `service_role` only — `revoke all … from public, anon, authenticated` first |
 
-## 9. Verification
+The owner is always taken from `auth.uid()`: the function takes no argument, so a
+caller cannot mint a token for somebody else. Minting never invalidates a
+previously issued token — reconnecting a second device leaves the first working
+until it is revoked.
 
-```bash
-npx tsx scripts/verify-notification-connect-route.tsx   # 121 checks: UI + tri-state metadata
-node scripts/verify-booking-notification-guard.mjs      # 14 groups: Edge guard, true/false/undefined
-npm run typecheck
-npm run build                                           # includes the Node-20-safe prerender
-```
+### 7.2 Owner in-app inbox — `20261204080001_in_app_notifications_owner_access.sql`
+
+The baseline created `public.in_app_notifications` with RLS and four policies but
+issued **no `GRANT`**, so `authenticated` held zero privileges and an owner reading
+their own row got `permission denied for table in_app_notifications`. The
+subscription worker (service role) was the only writer.
+
+| Privilege | `authenticated` |
+| --- | --- |
+| `select` | yes |
+| `insert (owner_id, user_email, title, message, is_read, created_at)` | yes, column-scoped |
+| `update (is_read)` | yes, column-scoped — a client can mark read but cannot rewrite the message |
+| `delete` | **no** — history cannot be destroyed by a mis-tap (service role can still purge) |
+| `truncate`, `references`, `trigger` | no |
+| `anon` | nothing at all |
+
+Policies are all `to authenticated` (the baseline's were implicitly `PUBLIC`) and
+all four are `owner_id = (select auth.uid())`:
+
+| Policy | Command | Rule |
+| --- | --- | --- |
+| `notifications_select_owner` | select | own row, **or** an unattributed row (`owner_id is null`) whose `user_email` equals the JWT email |
+| `notifications_insert_owner` | insert | `with check (owner_id = auth.uid())` — a null owner is no longer accepted |
+| `notifications_update_owner` | update | `using` and `with check` both scope to the caller, so a row cannot be re-attributed |
+| `notifications_delete_owner` | delete | own row, by id only (no email fallback) |
+
+The email fallback survives for rows the worker may have written without an
+owner id, but it is fenced behind `owner_id is null`: an already-attributed row
+can never be surfaced to a different email. The migration also backfills
+`user_email` from `auth.users` for attributed rows that are missing it, so an
+older notice cannot stay invisible to its owner.
+
+Delivery, not history, is what the toggle controls (see §5) — granting read
+access here does not mean an in-app inbox should be muted when the switch is off.
+
+### 7.3 Not a bug: the Android push enqueue trigger is customer-only
+
+`studioflow_android_booking_push` on `public.studioflow_bookings` enqueues with
+`customer_id`: it is the customer app's queue, not an owner alert path. The
+comment in `backend/studioflow-android-foundation.sql` claiming "the enqueue
+trigger is intentionally not attached" is stale — the migration attaches it.

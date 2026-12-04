@@ -1,5 +1,14 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
-  "migrations": []
+  "migrations": [
+    {
+      "file": "20261204080000_nexora_notification_link_mint.sql",
+      "purpose": "Version-controls public.nexora_create_notification_link() and its public.studioflow_notification_links table, which existed only in backend/studioflow-android-foundation.sql and so were never created by the ordered migration chain. SECURITY DEFINER with empty search_path, owner-scoped RLS read policy, EXECUTE to authenticated/service_role only."
+    },
+    {
+      "file": "20261204080001_in_app_notifications_owner_access.sql",
+      "purpose": "Grants authenticated least-privilege access to public.in_app_notifications (select, insert own row, update is_read) and recreates the four owner policies scoped TO authenticated with a non-null owner_id insert check, so the owner inbox is reachable without cross-user access."
+    }
+  ]
 }

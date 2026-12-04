@@ -43,16 +43,23 @@ report `explicit: false` so a caller can log that it could not confirm the choic
 
 - `nexora_create_notification_link()` mints a one-time device token consumed by the
   external **Nexora device app**; the delivery itself is outside this repository.
+  It is version-controlled by `20261204080000_nexora_notification_link_mint.sql`
+  together with its `public.studioflow_notification_links` table (32 random bytes
+  as 64 hex, owner-scoped RLS, `SECURITY DEFINER` with an empty `search_path`).
   `BusinessNotificationLink` is right not to gate the pairing action on the switch —
   the token is a credential, and silencing alerts must not also disable pairing.
   The device-side read rule (three-state, read-on-refresh, where to look up the
   owner) is specified in `docs/NEXORA-DEVICE-NOTIFICATION-CONTRACT.md`.
-- `public.in_app_notifications` (an owner inbox table with RLS) has **no writers**
-  in this repository. The first writer added must call the guard before inserting.
-  The table is also **unreachable by clients today**: the baseline migration grants
-  nothing to `authenticated`, so an owner reading their own row gets
-  `permission denied` (verified by replaying the DDL — see section 7 of the device
-  contract). Fix the grant before building an in-app inbox on it.
+- `public.in_app_notifications` (an owner inbox table with RLS) has **no browser
+  writers** in this repository. The one writer is the service-role subscription
+  worker in `20261203093100_studioflow_subscription_lifecycle_documents.sql`, which
+  inserts the owner's notice. Any new sender must call the guard before inserting.
+  Client access is now granted by
+  `20261204080001_in_app_notifications_owner_access.sql`: `authenticated` may
+  `select`, insert its own row and update `is_read` only, under four
+  owner-scoped policies. Before that migration the table was unreachable —
+  the baseline issued no `GRANT` at all, so an owner reading their own row got
+  `permission denied`.
 
 **Customer-facing sends (must NOT be gated on the owner switch):**
 
