@@ -272,12 +272,13 @@ async function getCheckoutErrorDetails(error: unknown, fallback: string): Promis
  * auth.uid() and the existing studioflow_is_salon_owner() authorization RPC.
  * The browser never reads commercial tables or chooses a price for an order.
  */
-export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = () => {}, autoStartCheckout = false }: {
+export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = () => {}, autoStartCheckout = false, ownerId = null }: {
   planId: PricingPlanId;
   interval: BillingInterval;
   onBack: () => void;
   onRequireSignIn?: () => void;
   autoStartCheckout?: boolean;
+  ownerId?: string | null;
 }) {
   const selectedPlan = PRICING_PLANS.find(plan => plan.id === planId);
   const selectedTotal = PLAN_PRICE_PAISE[planId][interval];
@@ -327,17 +328,21 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
     setLoading(true);
     setBillingError('');
 
-    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-    if (sessionError || !sessionData.session?.user) {
-      checkoutOwnerIdRef.current = null;
-      setSnapshot(null);
-      setBillingError('Sign in with the salon owner account to view billing.');
-      setLoading(false);
-      if (autoStartCheckout) onRequireSignIn();
-      return;
+    let verifiedOwnerId = autoStartCheckout ? ownerId : null;
+    if (!verifiedOwnerId) {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session?.user) {
+        checkoutOwnerIdRef.current = null;
+        setSnapshot(null);
+        setBillingError('Sign in with the salon owner account to view billing.');
+        setLoading(false);
+        if (autoStartCheckout) onRequireSignIn();
+        return;
+      }
+      verifiedOwnerId = sessionData.session.user.id;
     }
 
-    checkoutOwnerIdRef.current = sessionData.session.user.id;
+    checkoutOwnerIdRef.current = verifiedOwnerId;
 
     // The direct path skips the separate status Edge Function call. create_order
     // performs authoritative owner, TEST-mode, readiness, price and idempotency checks.
@@ -395,7 +400,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
     }
 
     setLoading(false);
-  }, [autoStartCheckout, onRequireSignIn]);
+  }, [autoStartCheckout, onRequireSignIn, ownerId]);
 
   useEffect(() => {
     let active = true;
