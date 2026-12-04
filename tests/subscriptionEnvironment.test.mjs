@@ -7,86 +7,111 @@ import {
 } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
 
 const productionUrl = 'https://zilwgiuiygqqardzutxi.supabase.co';
+const retiredStagingUrl = 'https://nuwhwhlbhirzcrwzquzg.supabase.co';
 const serviceRoleKey = 'test-service-role-placeholder';
 
-test('allows only the production Supabase project with a Razorpay Live key', () => {
-  const result = resolveSubscriptionDatabaseTarget({
-    authProjectUrl: productionUrl,
-    authServiceKey: serviceRoleKey,
-    gatewayMode: 'live',
-    gatewayKeyId: 'rzp_live_example',
-  });
+const target = (authProjectUrl, gatewayMode, gatewayKeyId, authServiceKey = serviceRoleKey) =>
+  resolveSubscriptionDatabaseTarget({ authProjectUrl, authServiceKey, gatewayMode, gatewayKeyId });
 
+test('allows production Live Mode only with a production URL and rzp_live_ key prefix', () => {
+  const result = target(productionUrl, 'live', 'rzp_live_example');
   assert.equal(result.allowed, true);
   assert.equal(result.mode, 'production-live');
   assert.equal(result.databaseUrl, productionUrl);
   assert.equal(result.serviceRoleKey, serviceRoleKey);
 });
 
-test('blocks Razorpay Test keys against the production Supabase project', () => {
-  const result = resolveSubscriptionDatabaseTarget({
-    authProjectUrl: productionUrl,
-    authServiceKey: serviceRoleKey,
-    gatewayMode: 'test',
-    gatewayKeyId: 'rzp_test_example',
-  });
+test('allows production Test Mode only with rzp_test_ and returns a test-only target', () => {
+  const result = target(productionUrl, 'test', 'rzp_test_example');
+  assert.equal(result.allowed, true);
+  assert.equal(result.mode, 'production-test');
+  assert.equal(result.databaseUrl, productionUrl);
+  assert.equal(result.serviceRoleKey, serviceRoleKey);
+});
 
+test('does not route Test Mode to the retired staging project', () => {
+  const result = target(retiredStagingUrl, 'test', 'rzp_test_example');
   assert.equal(result.allowed, false);
   assert.equal(result.mode, 'blocked');
   assert.equal(result.databaseUrl, '');
   assert.equal(result.serviceRoleKey, '');
 });
 
-test('blocks every non-production Supabase project, including Test Mode projects', () => {
-  const result = resolveSubscriptionDatabaseTarget({
-    authProjectUrl: 'https://nonproduction-example.supabase.co',
-    authServiceKey: serviceRoleKey,
-    gatewayMode: 'test',
-    gatewayKeyId: 'rzp_test_example',
-  });
-
-  assert.equal(result.allowed, false);
-  assert.equal(result.mode, 'blocked');
+test('blocks a Test key in Live Mode and a Live key in Test Mode', () => {
+  assert.equal(target(productionUrl, 'live', 'rzp_test_example').allowed, false);
+  assert.equal(target(productionUrl, 'test', 'rzp_live_example').allowed, false);
 });
 
-test('blocks a Live key when the configured gateway mode is not Live', () => {
-  const result = resolveSubscriptionDatabaseTarget({
-    authProjectUrl: productionUrl,
-    authServiceKey: serviceRoleKey,
-    gatewayMode: 'test',
-    gatewayKeyId: 'rzp_live_example',
-  });
-
-  assert.equal(result.allowed, false);
+test('blocks non-production URLs, URL paths and missing service keys in either mode', () => {
+  for (const result of [
+    target('https://unapproved-project.supabase.co', 'test', 'rzp_test_example'),
+    target(productionUrl + '/wrong', 'test', 'rzp_test_example'),
+    target(productionUrl, 'test', 'rzp_test_example', ''),
+    target(retiredStagingUrl, 'live', 'rzp_live_example'),
+  ]) {
+    assert.equal(result.allowed, false);
+    assert.equal(result.mode, 'blocked');
+    assert.equal(result.databaseUrl, '');
+    assert.equal(result.serviceRoleKey, '');
+  }
 });
 
-test('blocks the production project when the key prefix is not Live', () => {
-  const result = resolveSubscriptionDatabaseTarget({
-    authProjectUrl: productionUrl,
-    authServiceKey: serviceRoleKey,
-    gatewayMode: 'live',
-    gatewayKeyId: 'rzp_test_example',
-  });
-
-  assert.equal(result.allowed, false);
-});
-
-test('keeps checkout disabled when the database target is blocked, even with secrets present', () => {
-  const databaseTarget = resolveSubscriptionDatabaseTarget({
-    authProjectUrl: productionUrl,
-    authServiceKey: serviceRoleKey,
-    gatewayMode: 'test',
-    gatewayKeyId: 'rzp_test_example',
-  });
+test('enables sandbox checkout with Test API credentials without live-release or supplier-tax approvals', () => {
+  const databaseTarget = target(productionUrl, 'test', 'rzp_test_example');
   const state = resolveSubscriptionGatewayState({
     databaseTarget,
-    keySecret: 'placeholder-key-secret',
-    webhookSecret: 'placeholder-webhook-secret',
+    keySecret: 'placeholder-test-key-secret',
+    webhookSecret: '',
+    checkoutEnabled: false,
+    liveReleaseApproved: false,
+    supplierTaxReady: false,
+  });
+
+  assert.equal(state.configured, true);
+  assert.equal(state.webhookConfigured, false);
+  assert.equal(state.checkoutReady, true);
+});
+
+test('keeps Live checkout blocked until webhook, enablement, release and tax gates are satisfied', () => {
+  const databaseTarget = target(productionUrl, 'live', 'rzp_live_example');
+  const base = {
+    databaseTarget,
+    keySecret: 'placeholder-live-key-secret',
+    webhookSecret: 'placeholder-live-webhook-secret',
+    checkoutEnabled: true,
+    liveReleaseApproved: true,
+    supplierTaxReady: true,
+  };
+  assert.deepEqual(resolveSubscriptionGatewayState(base), {
+    configured: true,
+    webhookConfigured: true,
+    checkoutReady: true,
+  });
+
+  for (const override of [
+    { keySecret: '' },
+    { webhookSecret: '' },
+    { checkoutEnabled: false },
+    { liveReleaseApproved: false },
+    { supplierTaxReady: false },
+  ]) {
+    assert.equal(resolveSubscriptionGatewayState({ ...base, ...override }).checkoutReady, false);
+  }
+});
+
+test('blocks checkout when the database target is invalid even with Test API credentials', () => {
+  const databaseTarget = target(retiredStagingUrl, 'test', 'rzp_test_example');
+  const state = resolveSubscriptionGatewayState({
+    databaseTarget,
+    keySecret: 'placeholder-test-key-secret',
+    webhookSecret: 'placeholder-test-webhook-secret',
     checkoutEnabled: true,
     liveReleaseApproved: true,
     supplierTaxReady: true,
   });
-
-  assert.equal(state.configured, false);
-  assert.equal(state.checkoutReady, false);
+  assert.deepEqual(state, {
+    configured: false,
+    webhookConfigured: true,
+    checkoutReady: false,
+  });
 });
