@@ -717,8 +717,7 @@ try {
     await page.getByText('Online Booking', { exact: true }).waitFor();
     await page.getByText('Service Billing', { exact: true }).waitFor();
     await page.getByText('WhatsApp API', { exact: true }).waitFor();
-    await page.getByText('8', { exact: true }).waitFor();
-    await page.getByText('8', { exact: true }).waitFor();
+    await confirmationCard.getByText('8 seats', { exact: true }).waitFor();
     assert.equal(await confirmationCard.getByText('Not configured', { exact: true }).count(), 2, 'Unconfigured AI and WhatsApp quotas are not presented as unlimited');
     await page.getByText('NEXORA subscription commission: 0%.', { exact: true }).waitFor();
     const confirmationCard = page.locator('section[aria-labelledby="subscription-confirmation-heading"]');
