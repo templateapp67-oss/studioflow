@@ -215,6 +215,7 @@ export interface PendingBookingFlowDraft {
   branchId?: string;
   notes?: string;
   demo?: boolean;
+  marketplace?: boolean;
   savedAt: number;
 }
 
@@ -258,6 +259,7 @@ export function consumePendingBookingFlow(demo = false): PendingBookingFlowDraft
       branchId: typeof parsed.branchId === 'string' ? parsed.branchId : '',
       notes: typeof parsed.notes === 'string' ? parsed.notes : '',
       demo: Boolean(parsed.demo),
+      ...(parsed.marketplace === true ? { marketplace: true } : {}),
       savedAt: parsed.savedAt,
     };
   } catch {

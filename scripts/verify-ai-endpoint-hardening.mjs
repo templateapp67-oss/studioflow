@@ -238,7 +238,9 @@ async function startServer(extraEnv = {}, mockAuth = false) {
   const mockModule = `const realFetch = globalThis.fetch;
     globalThis.fetch = (input, init) => String(input).endsWith('/auth/v1/user')
       ? Promise.resolve(Response.json({ id: 'example-owner', role: 'authenticated' }))
-      : realFetch(input, init);`;
+      : String(input).endsWith('/rest/v1/rpc/studioflow_can_generate_promotion')
+        ? Promise.resolve(Response.json(true))
+        : realFetch(input, init);`;
   const runtimeArgs = mockAuth ? ['--import', `data:text/javascript,${encodeURIComponent(mockModule)}`] : [];
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const child = spawn(process.execPath, [...runtimeArgs, 'dist/server.cjs', '--port', String(port)], {

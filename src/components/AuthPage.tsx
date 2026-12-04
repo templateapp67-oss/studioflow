@@ -6,7 +6,7 @@ import {whatsappNational,validCustomerWhatsApp,customerWhatsApp} from '../lib/cu
 import {customerToday,validCustomerBirthDate} from '../lib/customerBirthDate';
 import { requestedTemplate } from '../lib/templateEntry';
 import { saveGoogleOAuthIntent, clearGoogleOAuthIntent } from '../lib/googleOAuth';
-import { isBillingInterval, isPricingPlanId, pricingResumePath } from '../lib/nexoraPricing';
+import { entryPlanResumePath, isBillingInterval, isEntryPlanId, isPricingPlanId, pricingResumePath } from '../lib/nexoraPricing';
 import {
   AUTH_ROLE_OPTIONS,
   CUSTOMER_APP_PATH,
@@ -66,7 +66,10 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   const selectedTemplate=requestedTemplate(search);
   const pricingPlanId=loginParams.get('pricing_plan');
   const pricingBilling=loginParams.get('billing_interval');
-  const pricingReturnPath=isPricingPlanId(pricingPlanId)?pricingResumePath({planId:pricingPlanId,billingInterval:isBillingInterval(pricingBilling)?pricingBilling:'annual'}):'';
+  const entryPlan = loginParams.get('pricing_entry');
+  const pricingReturnPath = isPricingPlanId(pricingPlanId)
+    ? pricingResumePath({ planId: pricingPlanId, billingInterval: isBillingInterval(pricingBilling) ? pricingBilling : 'annual' })
+    : isEntryPlanId(entryPlan) ? entryPlanResumePath(entryPlan) : '';
   const pathname = typeof location === 'undefined' ? '' : (location.pathname || '');
   const safePathname = isSafeRelativePath(pathname) ? pathname : '/login';
   // `/sign-in` and `/sign-up` are first-class aliases of the same document;

@@ -8,6 +8,7 @@ import {
   PRICING_PLANS,
   clearPendingPricingSelection,
   isBillingInterval,
+  isEntryPlanId,
   isPricingPlanId,
   pricingAuthPath,
   readPendingPricingSelection,
@@ -37,6 +38,7 @@ import { FeatureSections } from './sections/FeatureSections';
 import { HowItWorksSection } from './sections/HowItWorksSection';
 import { PricingPlansSection } from './sections/PricingPlansSection';
 import { ComparisonSection } from './sections/ComparisonSection';
+import { EntryPricingSection } from './sections/EntryPricingSection';
 import { BenefitsSection } from './sections/BenefitsSection';
 import { CustomerAppExperienceSection } from './sections/CustomerAppExperienceSection';
 import { MultiDeviceExperienceSection } from './sections/MultiDeviceExperienceSection';
@@ -208,11 +210,12 @@ function PricingLandingDocument({
             <NexoraBreadcrumbs path="/pricing" />
             <p className="sl-eyebrow">NEXORA SALONOS · SUBSCRIPTION PRICING</p>
             <h1 id="sl-hero-title">Choose the right plan for your salon.</h1>
-            <p>Compare monthly and yearly prices, their confirmed features and the terms that apply before you continue.</p>
+            <p>Compare monthly and yearly prices, the planned feature allocation and the terms that apply before you continue.</p>
             <div className="sl-hero__actions">
               <a className="sl-btn sl-btn--primary" href="#pricing" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'view_annual_plans', placement: 'pricing_hero', destination: '#pricing' })}>View Plans</a>
               <a className="sl-btn sl-btn--secondary" href="#comparison" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'compare_plan_features', placement: 'pricing_hero', destination: '#comparison' })}>Compare Features</a>
             </div>
+            <p><a href="/why-nexora" className="sl-btn sl-btn--secondary">See Why Nexora Is Different</a></p>
             <p className="sl-hero__cta-note">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
           </div>
         </section>
@@ -229,9 +232,10 @@ function PricingLandingDocument({
           </p>
         ) : null}
         <ComparisonSection id="comparison" />
+        <EntryPricingSection />
         <FaqSection id="faq" />
       </main>
-      <footer className="sl-footer"><div className="sl-container sl-footer__bottom"><p>© {new Date().getFullYear()} NEXORA SALONOS</p><a href="/privacy">Privacy notice</a></div></footer>
+      <footer className="sl-footer"><div className="sl-container sl-footer__bottom"><p>© {new Date().getFullYear()} NEXORA SALONOS</p><a href="/why-nexora">Compare Nexora</a><a href="/privacy">Privacy notice</a></div></footer>
     </div>
   );
 }
@@ -258,6 +262,12 @@ export function NexoraPricingLandingPage() {
   // Restore a plan selection that was started before sign-in.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const entryPlan = params.get('entry_plan');
+    if (isEntryPlanId(entryPlan)) {
+      clearPendingPricingSelection();
+      document.getElementById(`entry-${entryPlan}`)?.focus();
+      return;
+    }
     const stored = readPendingPricingSelection();
     const planId = params.get('resume_plan');
     const resolvedPlanId = isPricingPlanId(planId) ? planId : stored?.planId;

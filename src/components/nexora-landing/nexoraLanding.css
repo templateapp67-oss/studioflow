@@ -3041,3 +3041,61 @@
   .sl-dialog-backdrop { align-items: start; overflow-y: auto; }
   .sl-dialog { max-height: calc(100dvh - 24px); overflow-y: auto; }
 }
+
+.sl-entry-pricing__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--nx-space-4);
+}
+
+.sl-entry-pricing__card {
+  padding: var(--nx-space-5);
+  border: 1px solid var(--nx-color-border);
+  border-radius: var(--nx-radius-card);
+}
+
+.sl-entry-pricing__card h3 {
+  margin-top: 0;
+}
+
+.sl-entry-pricing__price {
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.sl-entry-pricing__card ul {
+  padding-inline-start: 1.25rem;
+}
+
+.sl-entry-pricing__card li + li {
+  margin-top: .375rem;
+}
+
+.sl-entry-pricing__card summary,
+.sl-pricing-ecosystem summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.sl-pricing-ecosystem {
+  margin-block-start: var(--nx-space-5);
+}
+
+.sl-entry-pricing__rules div {
+  padding-block: .375rem;
+}
+
+.sl-entry-pricing__rules dt {
+  font-weight: 600;
+}
+
+.sl-entry-pricing__rules dd {
+  margin-inline-start: 0;
+}
+
+@media (max-width: 760px) {
+  .sl-entry-pricing__grid {
+    grid-template-columns: 1fr;
+  }
+}

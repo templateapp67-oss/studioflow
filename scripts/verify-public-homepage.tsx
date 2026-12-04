@@ -673,6 +673,7 @@ const expectedPublicLocations = [
   `${NEXORA_PUBLIC_ORIGIN}/`,
   `${NEXORA_PUBLIC_ORIGIN}/salon-os`,
   `${NEXORA_PUBLIC_ORIGIN}/pricing`,
+  `${NEXORA_PUBLIC_ORIGIN}/why-nexora`,
   `${NEXORA_PUBLIC_ORIGIN}/privacy`,
   ...NEXORA_ECOSYSTEM_ROUTES.map((path) => `${NEXORA_PUBLIC_ORIGIN}${path}`),
   ...NEXORA_TEMPLATE_META.map((meta) => `${NEXORA_PUBLIC_ORIGIN}${nexoraTemplatePagePath(meta.templateId)}`),

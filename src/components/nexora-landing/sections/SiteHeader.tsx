@@ -82,6 +82,12 @@ function sectionIds(links: LandingNavLink[], currentPath: string): string[] {
  * measured width of this page's actual brand, links and actions rather than a
  * viewport breakpoint, so it adapts to translated or content-managed labels.
  */
+const WHY_NEXORA_LINK: LandingNavLink = { label: 'Why Nexora?', href: '/why-nexora' };
+
+function withWhyNexora(links: LandingNavLink[]) {
+  return links.some(({ href }) => href === WHY_NEXORA_LINK.href) ? links : [...links, WHY_NEXORA_LINK];
+}
+
 export function SiteHeader({
   links,
   mobileLinks,
@@ -138,12 +144,12 @@ export function SiteHeader({
   );
   const baseLinks = links ?? landingModel?.nav ?? EMPTY_NAV_LINKS;
   const nav = useMemo(
-    () => showHelpCentre ? withHelpCentre(baseLinks) : baseLinks,
+    () => withWhyNexora(showHelpCentre ? withHelpCentre(baseLinks) : baseLinks),
     [baseLinks, showHelpCentre],
   );
   const baseMobileLinks = mobileLinks ?? links ?? landingModel?.mobileNav ?? baseLinks;
   const mobileNav = useMemo(
-    () => showHelpCentre ? withHelpCentre(baseMobileLinks) : baseMobileLinks,
+    () => withWhyNexora(showHelpCentre ? withHelpCentre(baseMobileLinks) : baseMobileLinks),
     [baseMobileLinks, showHelpCentre],
   );
   const defaultAction: HeaderAction = authenticated
