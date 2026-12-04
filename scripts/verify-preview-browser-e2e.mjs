@@ -579,9 +579,9 @@ try {
     await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
     await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).click();
     await initialOrderRequest;
-    await pricing.getByText('Preparing Razorpay TEST checkout…', { exact: true }).waitFor();
+    await page.getByText('Preparing Razorpay TEST checkout…', { exact: true }).waitFor();
     const closedPrompt = 'Razorpay TEST Checkout was closed. You can retry without creating a duplicate test order.';
-    assert.equal(await pricing.getByText(closedPrompt, { exact: true }).count(), 0, 'The closed banner must stay hidden while create_order is pending and before Razorpay opens');
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'The closed banner must stay hidden while create_order is pending and before Razorpay opens');
     releaseFirstCreateOrder();
     await page.waitForFunction(() => window.__razorpayModalOpenCount === 1);
     const checkoutLaunchMs = await page.evaluate(
@@ -589,24 +589,24 @@ try {
     );
     assert.ok(checkoutLaunchMs <= 3000, `Razorpay modal launch exceeded 3 seconds: ${checkoutLaunchMs.toFixed(1)}ms`);
     report.checkoutLaunches.push({ width: viewport.width, phase: 'initial', elapsedMs: Math.round(checkoutLaunchMs) });
-    assert.equal(await pricing.getByText(closedPrompt, { exact: true }).count(), 0, 'The closed banner must stay hidden while Razorpay is open');
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'The closed banner must stay hidden while Razorpay is open');
 
     // Only an explicit dismiss from the currently open unpaid modal may show
     // the closed message and retry action.
     await page.evaluate(() => window.__razorpayCheckoutInstances[0].options.modal.ondismiss());
-    await pricing.getByText(closedPrompt, { exact: true }).waitFor();
-    assert.ok(await pricing.getByRole('button', { name: 'Retry checkout', exact: true }).isVisible(), 'Explicit modal close offers retry');
+    await page.getByText(closedPrompt, { exact: true }).waitFor();
+    assert.ok(await page.getByRole('button', { name: 'Retry checkout', exact: true }).isVisible(), 'Explicit modal close offers retry');
 
     // Retry clears stale state and opens a fresh Razorpay modal under 3 seconds.
     await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
-    await pricing.getByRole('button', { name: 'Retry checkout', exact: true }).click();
+    await page.getByRole('button', { name: 'Retry checkout', exact: true }).click();
     await page.waitForFunction(() => window.__razorpayModalOpenCount === 2);
     const retryLaunchMs = await page.evaluate(
       () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
     );
     assert.ok(retryLaunchMs <= 3000, `Razorpay retry modal launch exceeded 3 seconds: ${retryLaunchMs.toFixed(1)}ms`);
     report.checkoutLaunches.push({ width: viewport.width, phase: 'retry', elapsedMs: Math.round(retryLaunchMs) });
-    assert.equal(await pricing.getByText(closedPrompt, { exact: true }).count(), 0, 'Retry immediately clears the prior closed banner');
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Retry immediately clears the prior closed banner');
 
     // Pause verification, then deliver a late SDK dismiss. Payment progress
     // must win and the stale closed prompt must remain hidden.
@@ -622,14 +622,14 @@ try {
       });
     });
     await verificationRequest;
-    await pricing.getByText('Verifying Razorpay TEST payment…', { exact: true }).waitFor();
+    await page.getByText('Verifying Razorpay TEST payment…', { exact: true }).waitFor();
     await page.evaluate(() => window.__razorpayCheckoutInstances[1].options.modal.ondismiss());
-    assert.equal(await pricing.getByText(closedPrompt, { exact: true }).count(), 0, 'A dismiss after payment verification starts must be ignored');
-    assert.equal(await pricing.getByRole('button', { name: 'Retry checkout', exact: true }).count(), 0, 'Payment verification must not offer a duplicate checkout');
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'A dismiss after payment verification starts must be ignored');
+    assert.equal(await page.getByRole('button', { name: 'Retry checkout', exact: true }).count(), 0, 'Payment verification must not offer a duplicate checkout');
     releaseVerificationResponse();
     await page.getByText('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.', { exact: true }).waitFor();
     await page.evaluate(() => window.__razorpayHandlerPromise);
-    assert.equal(await pricing.getByText(closedPrompt, { exact: true }).count(), 0, 'Verified payment leaves no stale closed banner');
+    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Verified payment leaves no stale closed banner');
     report.checkoutLifecycleChecks.push({
       width: viewport.width,
       preOpenBannerHidden: true,
