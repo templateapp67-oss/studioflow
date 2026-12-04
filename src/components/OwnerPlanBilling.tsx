@@ -655,7 +655,27 @@ export function OwnerPlanBilling({
           // Payment verification takes precedence over any later SDK dismiss event.
           checkoutModalLifecycleRef.current = 'payment-pending';
           setCheckoutRetryable(false);
-          setCheckoutMessage('Verifying Razorpay TEST payment…');
+          setCheckoutMessage(checkoutMode === 'test'
+            ? 'Verifying Razorpay TEST payment…'
+            : 'Verifying payment and checking subscription activation…');
+          if (checkoutMode !== 'test') {
+            // Persist intent before verification so a reload can recover while a
+            // server webhook/status reconciliation is still completing.
+            saveSubscriptionConfirmation({
+              planId: plan,
+              billingInterval: interval,
+              savedAt: Date.now(),
+            });
+            const confirmationUrl = new URL(window.location.href);
+            confirmationUrl.searchParams.set('subscription_confirmed', '1');
+            confirmationUrl.searchParams.set('confirmed_plan', plan);
+            confirmationUrl.searchParams.set('billing_interval', interval);
+            window.history.replaceState(
+              window.history.state,
+              '',
+              `${confirmationUrl.pathname}${confirmationUrl.search}${confirmationUrl.hash}`,
+            );
+          }
           try {
             const { data: verified, error: verifyError } = await supabase.functions.invoke('studioflow-subscriptions', {
               body: {
@@ -681,20 +701,6 @@ export function OwnerPlanBilling({
             } else {
               if (verified?.result?.activation?.success !== true) throw new Error(verified?.error || 'Payment verification failed.');
               setCheckoutMessage('Payment verified. Loading your activated plan and benefits…');
-              saveSubscriptionConfirmation({
-                planId: plan,
-                billingInterval: interval,
-                savedAt: Date.now(),
-              });
-              const confirmationUrl = new URL(window.location.href);
-              confirmationUrl.searchParams.set('subscription_confirmed', '1');
-              confirmationUrl.searchParams.set('confirmed_plan', plan);
-              confirmationUrl.searchParams.set('billing_interval', interval);
-              window.history.replaceState(
-                window.history.state,
-                '',
-                `${confirmationUrl.pathname}${confirmationUrl.search}${confirmationUrl.hash}`,
-              );
               onSubscriptionActivated();
             }
             checkoutModalLifecycleRef.current = 'completed';
@@ -707,6 +713,7 @@ export function OwnerPlanBilling({
             checkoutModalLifecycleRef.current = 'payment-pending';
             setCheckoutRetryable(false);
             setCheckoutMessage(`Payment received but verification is pending: ${getErrorMessage(error, 'Please retry verification or contact support.')}`);
+            if (checkoutMode !== 'test') onSubscriptionActivated();
           } finally {
             setCheckoutPlan(null);
           }
