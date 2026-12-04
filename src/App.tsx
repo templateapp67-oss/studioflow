@@ -768,7 +768,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
     >
       Refresh bookings
     </button>
-    <BusinessNotificationLink />
+    <BusinessNotificationLink session={session} />
     <a className="secondary-action" href="/login?security=1">Account security</a>
     <a
       href="/?recovery=1"
