@@ -15,8 +15,14 @@ import type { Session } from '@supabase/supabase-js';
 
 export const NOTIFICATION_SWITCH_TESTID = 'notification-toggle';
 
-/** Headline of the switch. Kept identical on the workspace and on /notifications. */
-export const NOTIFICATION_SWITCH_LABEL = 'Booking & Payment Notifications';
+/**
+ * Headline of the switch. Kept identical on the workspace and on /notifications.
+ * Short enough to sit on one line on a 320px phone next to its ON/OFF state.
+ */
+export const NOTIFICATION_SWITCH_LABEL = 'Notifications';
+
+/** One-line scope note so "Notifications" is never ambiguous. */
+export const NOTIFICATION_SWITCH_SCOPE = 'Bookings, reminders and payment alerts';
 
 export function notificationSwitchLabel(enabled: boolean): string {
   return `${NOTIFICATION_SWITCH_LABEL}: ${enabled ? 'ON' : 'OFF'}`;
@@ -36,7 +42,7 @@ export interface NotificationSwitchProps {
 export function NotificationSwitch({ session, variant = 'compact', preference, className = '' }: NotificationSwitchProps) {
   const own = useNotificationPreference(preference ? null : session);
   const state = preference ?? own;
-  const { enabled, saving, syncError, storageBlocked, status, retrySync, toggle } = state;
+  const { enabled, saving, syncError, storageBlocked, permissionError, status, retrySync, toggle } = state;
   const page = variant === 'page';
 
   return (
@@ -62,7 +68,7 @@ export function NotificationSwitch({ session, variant = 'compact', preference, c
             : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100',
         ].join(' ')}
       >
-        <span className="flex items-center gap-2">
+        <span className="flex min-w-0 items-center gap-2">
           <span
             aria-hidden="true"
             className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${enabled ? 'bg-emerald-600' : 'bg-slate-300'}`}
@@ -71,15 +77,20 @@ export function NotificationSwitch({ session, variant = 'compact', preference, c
               className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-4.5' : 'translate-x-0.5'}`}
             />
           </span>
-          <span>
-            {NOTIFICATION_SWITCH_LABEL}: <span data-testid="notification-toggle-value">{enabled ? 'ON' : 'OFF'}</span>
+          <span className="truncate">
+            {NOTIFICATION_SWITCH_LABEL}:
+            {' '}
+            <span data-testid="notification-toggle-value" className="font-bold">{enabled ? 'ON' : 'OFF'}</span>
           </span>
         </span>
-        <span aria-hidden="true" className="text-[0.65rem] font-bold uppercase tracking-wide opacity-70">
-          {saving ? 'Syncing…' : enabled ? 'Enabled' : 'Disabled'}
+        <span aria-hidden="true" className="shrink-0 text-[0.65rem] font-bold uppercase tracking-wide opacity-60">
+          {saving ? 'Saving…' : ''}
         </span>
       </button>
 
+      {page && (
+        <p className="text-xs text-slate-500">{NOTIFICATION_SWITCH_SCOPE}</p>
+      )}
       <p
         role="status"
         data-notification-status
@@ -89,6 +100,14 @@ export function NotificationSwitch({ session, variant = 'compact', preference, c
       >
         {status}
       </p>
+      {/* Permission is the one failure the owner must fix in browser settings,
+          so it is guidance (not a red error) and it replaces the status line's
+          claim that alerts are working. */}
+      {permissionError && (
+        <p role="alert" data-notification-permission className="rounded-lg bg-amber-50 px-2.5 py-2 text-xs leading-snug text-amber-900">
+          {permissionError}
+        </p>
+      )}
       {syncError && (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-red-700">
           <span>{syncError || NOTIFICATION_SYNC_ERROR_MESSAGE}</span>

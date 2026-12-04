@@ -1,6 +1,7 @@
 # Nexora device app — `booking_notifications_enabled` contract
 
-How the owner's Booking & Payment Notifications switch reaches the device app,
+How the owner's **Notifications** switch (bookings, reminders and payment alerts)
+reaches the device app,
 what the device must do in each metadata state, and what was verified in this
 repository versus what has to be confirmed on the app side.
 

@@ -45,9 +45,21 @@ export const NOTIFICATION_SYNC_ERROR_MESSAGE =
 export const NOTIFICATION_STORAGE_ERROR_MESSAGE =
   'This browser is blocking saved settings, so the change will not be remembered after you close or reload the page.';
 
-/** Appended when the switch is on but the browser blocks notifications. */
-export const NOTIFICATION_BLOCKED_MESSAGE =
-  'Notifications enabled. Note: browser alerts are currently blocked in your browser settings.';
+/**
+ * Shown when the browser refuses notification permission (`Notification.permission
+ * === 'denied'`). Turning the switch ON cannot work in that state, so the switch
+ * reverts to OFF and points at the only fix the owner can make.
+ */
+export const NOTIFICATION_PERMISSION_DENIED_MESSAGE =
+  'Notifications are blocked for this site. Allow notifications in your browser’s site settings, then turn this on again.';
+
+/** Shown when permission was granted but the browser never answered the prompt. */
+export const NOTIFICATION_PERMISSION_PENDING_MESSAGE =
+  'Notifications enabled. Your browser has not allowed alerts yet — allow them to see pop-ups on this device.';
+
+/** Shown when the browser has no notification API at all (older/embedded browsers). */
+export const NOTIFICATION_UNSUPPORTED_MESSAGE =
+  'Notifications enabled for your account. This browser cannot show pop-ups, so alerts will only reach devices that can.';
 
 /**
  * Normalises a stored value to a boolean.
@@ -181,6 +193,14 @@ export interface NotificationPreferenceState {
   syncError: string;
   /** True when the failure is the local device store, not the account mirror. */
   storageBlocked: boolean;
+  /**
+   * Non-empty when the browser will not show alerts. Turning ON in that state
+   * reverts the switch to OFF and stores `false`, so the UI never claims
+   * notifications are working when they cannot be.
+   */
+  permissionError: string;
+  /** Current browser permission (`granted` / `denied` / `default` / `unsupported`). */
+  permission: NotificationPermissionState;
   /** One-line status for a live region ("Notifications enabled" / "… turned off"). */
   status: string;
   /** Explained block when alerts are on but the browser denies them. */
@@ -204,7 +224,8 @@ export function useNotificationPreference(session?: Session | null): Notificatio
   const [saving, setSaving] = useState(false);
   const [syncError, setSyncError] = useState('');
   const [storageBlocked, setStorageBlocked] = useState(false);
-  const [permission, setPermission] = useState<NotificationPermissionState>(() => readNotificationPermission());
+  const [permissionError, setPermissionError] = useState('');
+  const [permission, setPermissionState] = useState<NotificationPermissionState>(() => readNotificationPermission());
   const requestId = useRef(0);
   const mounted = useRef(true);
 
@@ -227,7 +248,10 @@ export function useNotificationPreference(session?: Session | null): Notificatio
     };
     const onVisible = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      setPermission(readNotificationPermission());
+      const current = readNotificationPermission();
+      setPermissionState(current);
+      // Returning from site settings after allowing alerts clears the guidance.
+      if (current === 'granted') setPermissionError('');
     };
     window.addEventListener('storage', onStorage);
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
@@ -254,8 +278,35 @@ export function useNotificationPreference(session?: Session | null): Notificatio
     });
   }, [signedIn, session?.user?.id, session?.user?.user_metadata?.[NOTIFICATION_PREFERENCE_METADATA_KEY]]);
 
+  /** Best-effort account mirror used by the denial path; never throws. */
+  const persistPreference = useCallback(async (value: boolean): Promise<void> => {
+    if (!signedIn) return;
+    try { await syncNotificationPreference(value); } catch { /* reported by the caller's error state */ }
+  }, [signedIn]);
+
   const apply = useCallback(async (next: boolean): Promise<boolean> => {
     const ticket = ++requestId.current;
+
+    // Turning ON is only meaningful if the browser will actually show alerts.
+    // Ask first (a 'default' permission raises the native prompt), and revert to
+    // OFF when the answer is 'denied': a switch that says ON while the browser
+    // silently drops every alert is worse than a switch that says OFF.
+    if (next) {
+      const granted = await requestNotificationPermission();
+      if (mounted.current && ticket === requestId.current) setPermissionState(granted);
+      if (granted === 'denied') {
+        if (ticket !== requestId.current) return false;
+        writeNotificationPreference(false);
+        await persistPreference(false);
+        if (mounted.current && ticket === requestId.current) {
+          setEnabledState(false);
+          setPermissionError(NOTIFICATION_PERMISSION_DENIED_MESSAGE);
+          setSyncError('');
+        }
+        return false;
+      }
+    }
+
     // A refused write must never leave "Notifications enabled" on screen with
     // nothing stored: the optimistic state stays (the owner's click is honoured
     // for this page) but the failure is reported instead of swallowed.
@@ -263,11 +314,9 @@ export function useNotificationPreference(session?: Session | null): Notificatio
     setEnabledState(next);
     setStorageBlocked(!stored);
     setSyncError(stored ? '' : NOTIFICATION_STORAGE_ERROR_MESSAGE);
-
-    let currentPermission = readNotificationPermission();
     if (next) {
-      currentPermission = await requestNotificationPermission();
-      if (mounted.current && ticket === requestId.current) setPermission(currentPermission);
+      setPermissionError('');
+      setPermissionState(readNotificationPermission());
     }
 
     // Signed out there is nothing to mirror: the device preference is the whole
@@ -312,20 +361,23 @@ export function useNotificationPreference(session?: Session | null): Notificatio
     }
   }, [enabled, signedIn]);
 
-  const blocked = enabled && permission === 'denied';
-  const status = enabled
-    ? blocked
-      ? NOTIFICATION_BLOCKED_MESSAGE
-      : 'Notifications enabled. Booking and payment alerts will arrive on this device.'
-    : 'Notifications turned off. No booking or payment alerts will be sent to this device.';
+  const status = (() => {
+    if (!enabled) return 'Notifications turned off. No booking or payment alerts will be sent to this device.';
+    if (permission === 'denied') return NOTIFICATION_PERMISSION_DENIED_MESSAGE;
+    if (permission === 'default') return NOTIFICATION_PERMISSION_PENDING_MESSAGE;
+    if (permission === 'unsupported') return NOTIFICATION_UNSUPPORTED_MESSAGE;
+    return 'Notifications enabled. Booking, reminder and payment alerts will arrive on this device.';
+  })();
 
   return {
     enabled,
     saving,
     syncError,
     storageBlocked,
+    permissionError,
+    permission,
     status,
-    permissionNote: blocked ? NOTIFICATION_BLOCKED_MESSAGE : '',
+    permissionNote: permissionError,
     toggle,
     setEnabled: apply,
     retrySync,

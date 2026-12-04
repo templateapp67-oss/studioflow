@@ -82,9 +82,10 @@ they do **not** import the guard.
 | --- | --- | --- |
 | `supabase.auth.updateUser` fails | *"Saved on this device, but could not sync to your account. Try again."* + retry | local value kept |
 | Browser refuses storage (private mode, blocked cookies, full quota) | *"This browser is blocking saved settings…"* + "allow site data" hint, no pointless retry | switch stays where clicked, nothing persisted |
-| Browser permission `denied` | switch stays ON with *"browser alerts are currently blocked…"* | account mirror still writes `true` |
+| Browser permission `denied` | switch reverts to **OFF** with *"Notifications are blocked for this site. Allow notifications in your browser’s site settings, then turn this on again."* | stores `off` and mirrors `false`, so the server stops alerting too |
 | Another tab changes the device preference | switch follows immediately (`storage` event) | no drift |
-| Owner unblocks alerts in browser settings | blocked note clears when the tab is shown again | permission re-read |
+| Owner unblocks alerts in browser settings | guidance clears when the tab is shown again | permission re-read |
+| Prompt never answered (`default`) | switch stays ON with *"…has not allowed alerts yet"* | preference kept; alerts appear once allowed |
 
 The one-time pairing code can be removed from the address bar after use
 ("I'm done — remove code"), so the bearer token does not stay in history.

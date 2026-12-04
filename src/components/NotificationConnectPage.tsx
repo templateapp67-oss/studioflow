@@ -203,15 +203,25 @@ export function NotificationConnectPage({ session }: { session?: Session | null 
     <div className="min-h-screen bg-slate-50 px-4 py-8 sm:py-12" data-testid={NOTIFICATION_CONNECT_TESTID}>
       {header}
       <main className="workspace-card mx-auto max-w-lg">
-        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-violet-700">Notifications</p>
-        <h1 className="mb-2 text-2xl font-bold text-slate-900">{NOTIFICATION_SWITCH_LABEL}</h1>
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-violet-700">Notification settings</p>
+        <h1 className="mb-2 text-2xl font-bold text-slate-900">Notifications</h1>
         <p className="mb-4 text-sm text-slate-700">
-          One switch for booking and payment alerts on this device. {session ? 'Signed in, so the choice also follows your account.' : 'Sign in to also keep this choice on your account.'}
+          One switch for booking, reminder and payment alerts.{' '}
+          {session
+            ? 'Signed in, so this choice follows your account to your other devices.'
+            : 'Sign in to also keep this choice on your account.'}
         </p>
 
-        <div className="mb-2 rounded-xl border border-slate-200 bg-white p-3">
+        <div className="mb-3 rounded-xl border border-slate-200 bg-white p-3">
           <NotificationSwitch session={session} variant="page" preference={preference} />
         </div>
+
+        <a
+          className="secondary-action mb-1 inline-flex min-h-11 w-full items-center justify-center px-4 sm:w-auto"
+          href="/"
+        >
+          Back to workspace
+        </a>
 
         {pairingSection}
       </main>

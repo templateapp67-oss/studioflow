@@ -30,7 +30,8 @@ import {
   readNotificationConnectToken,
 } from '../src/lib/notificationConnect';
 import {
-  NOTIFICATION_BLOCKED_MESSAGE,
+  NOTIFICATION_PERMISSION_DENIED_MESSAGE,
+  NOTIFICATION_PERMISSION_PENDING_MESSAGE,
   NOTIFICATION_PREFERENCE_KEY,
   NOTIFICATION_STORAGE_ERROR_MESSAGE,
   NOTIFICATION_SYNC_ERROR_MESSAGE,
@@ -364,13 +365,14 @@ ok('numeric local values follow 1/0', parseNotificationPreference(1) === true &&
   Object.defineProperty(globalThis, 'document', { value: pageDocument, configurable: true, writable: true });
   const drift = render('', null);
   await act(async () => { await switchOf(drift).props.onClick(); });
-  ok('a blocked browser shows the blocked note', textOf(drift.toJSON()).includes(NOTIFICATION_BLOCKED_MESSAGE));
+  ok('a blocked browser shows the denial guidance',
+    textOf(drift.toJSON()).includes(NOTIFICATION_PERMISSION_DENIED_MESSAGE));
   ok('the visibility listener is subscribed at mount', listeners.length > 0);
   // Simulate the owner unblocking alerts in site settings, then returning.
   notifications.permission = 'granted';
   act(() => { listeners.forEach((handler) => handler()); });
-  ok('unblocking in browser settings clears the blocked note on return',
-    !textOf(drift.toJSON()).includes(NOTIFICATION_BLOCKED_MESSAGE));
+  ok('unblocking in browser settings clears the guidance on return',
+    !textOf(drift.toJSON()).includes(NOTIFICATION_PERMISSION_DENIED_MESSAGE));
   delete (globalThis as any).document;
 }
 
@@ -385,8 +387,10 @@ const plainSwitch = switchOf(plain);
 assert.ok(plainSwitch, 'the switch must render on a plain /notifications visit');
 ok('a plain /notifications visit renders the route', plain.root.findAll(
   (node: any) => node.props?.['data-testid'] === NOTIFICATION_CONNECT_TESTID).length > 0);
-ok('the switch is the documented label', NOTIFICATION_SWITCH_LABEL === 'Booking & Payment Notifications'
-  && plainText.includes(NOTIFICATION_SWITCH_LABEL));
+ok('the switch uses the short, mobile-safe label', NOTIFICATION_SWITCH_LABEL === 'Notifications'
+  && plainText.includes('Notifications'));
+ok('the switch states ON/OFF inline', /Notifications:\s*OFF/.test(plainText)
+  || plainText.includes('Notifications: OFF'));
 ok('the switch is a real role="switch"', plainSwitch.props.role === 'switch');
 ok('the switch starts OFF with aria-checked="false"', plainSwitch.props['aria-checked'] === false);
 ok('the switch is a one-click button, not a pair of buttons',
@@ -456,8 +460,10 @@ ok('the failure is announced to assistive tech', failing.root.findAll(
   (node: any) => node.props?.role === 'alert' && textOf(node).includes(NOTIFICATION_SYNC_ERROR_MESSAGE)).length > 0);
 
 /* ------------------------------------------------------------------ */
-/* 5. Browser permission blocked (`Notification.permission === 'denied'`) */
+/* 5. Browser permission (`granted` / `denied` / `default`)           */
 /* ------------------------------------------------------------------ */
+// A switch that says ON while the browser silently drops every alert is worse
+// than one that says OFF. Denial therefore reverts the toggle and stores `false`.
 store.clear();
 resetLocal();
 notifications.permission = 'denied';
@@ -465,14 +471,19 @@ const blocked = render('', session);
 await act(async () => { await switchOf(blocked).props.onClick(); });
 await flushMirror();
 const blockedText = textOf(blocked.toJSON());
-ok('a blocked browser still lets the switch turn on', switchOf(blocked).props['aria-checked'] === true);
-ok('a blocked browser keeps the local value', localStorageStub.getItem(NOTIFICATION_PREFERENCE_KEY) === 'on');
-ok('a blocked browser explains the block in place',
-  blockedText.includes('Notifications enabled. Note: browser alerts are currently blocked in your browser settings.'));
-ok('the blocked note is the exported constant', NOTIFICATION_BLOCKED_MESSAGE.includes('currently blocked'));
-ok('a blocked browser does not fake the permission prompt', notifications.requested === 0);
-ok('the blocked state still mirrors to the account', authCalls.length === 1
-  && authCalls[0]?.body?.data?.booking_notifications_enabled === true);
+ok('a blocked browser reverts the switch to OFF', switchOf(blocked).props['aria-checked'] === false);
+ok('a blocked browser stores the honest OFF value', localStorageStub.getItem(NOTIFICATION_PREFERENCE_KEY) === 'off');
+ok('a blocked browser explains how to allow alerts',
+  blockedText.includes(NOTIFICATION_PERMISSION_DENIED_MESSAGE)
+  && /Allow notifications in your browser/.test(blockedText));
+ok('the guidance is the exported constant and names site settings',
+  NOTIFICATION_PERMISSION_DENIED_MESSAGE.includes('browser’s site settings'));
+ok('the guidance is announced to assistive tech', blocked.root.findAll(
+  (node: any) => node.props?.role === 'alert'
+    && textOf(node).includes(NOTIFICATION_PERMISSION_DENIED_MESSAGE)).length > 0);
+ok('a blocked browser does not fake a permission prompt', notifications.requested === 0);
+ok('a blocked browser mirrors the honest OFF to the account', authCalls.length === 1
+  && authCalls[0]?.body?.data?.booking_notifications_enabled === false);
 
 /* Denied on a plain, signed-out visit behaves the same way. */
 store.clear();
@@ -480,10 +491,54 @@ resetLocal();
 notifications.permission = 'denied';
 const blockedSignedOut = render('');
 await act(async () => { await switchOf(blockedSignedOut).props.onClick(); });
-ok('a signed-out owner with blocked alerts keeps the switch on',
-  switchOf(blockedSignedOut).props['aria-checked'] === true);
-ok('a signed-out owner with blocked alerts sees the same note',
-  textOf(blockedSignedOut.toJSON()).includes(NOTIFICATION_BLOCKED_MESSAGE));
+ok('a signed-out owner with blocked alerts also reverts to OFF',
+  switchOf(blockedSignedOut).props['aria-checked'] === false);
+ok('a signed-out owner with blocked alerts sees the same guidance',
+  textOf(blockedSignedOut.toJSON()).includes(NOTIFICATION_PERMISSION_DENIED_MESSAGE));
+
+/* A prompt that is never answered is not a success either. */
+store.clear();
+resetLocal();
+notifications.permission = 'default';
+notifications.next = 'default';
+const pending = render('', null);
+await act(async () => { await switchOf(pending).props.onClick(); });
+ok('an unanswered prompt keeps the switch on but says alerts are not allowed yet',
+  switchOf(pending).props['aria-checked'] === true
+  && textOf(pending.toJSON()).includes(NOTIFICATION_PERMISSION_PENDING_MESSAGE));
+notifications.next = 'granted';
+
+/* A granted prompt turns the switch on and persists both layers. */
+store.clear();
+resetLocal();
+notifications.permission = 'default';
+notifications.next = 'granted';
+const granted = render('', session);
+await act(async () => { await switchOf(granted).props.onClick(); });
+await flushMirror();
+ok('granting permission turns the switch on', switchOf(granted).props['aria-checked'] === true);
+ok('granting permission asks the browser exactly once', notifications.requested === 1);
+ok('granting permission stores ON locally', localStorageStub.getItem(NOTIFICATION_PREFERENCE_KEY) === 'on');
+ok('granting permission mirrors ON to the account', authCalls.length === 1
+  && authCalls[0]?.body?.data?.booking_notifications_enabled === true);
+ok('a granted switch reports the alert scope',
+  /Booking, reminder and payment alerts/.test(textOf(granted.toJSON())));
+
+/* Turning OFF persists the disabled preference and confirms it. */
+store.clear();
+resetLocal();
+notifications.permission = 'granted';
+const turningOff = render('', session);
+await act(async () => { await switchOf(turningOff).props.onClick(); });
+await flushMirror();
+await act(async () => { await switchOf(turningOff).props.onClick(); });
+await flushMirror();
+ok('turning OFF flips the switch immediately', switchOf(turningOff).props['aria-checked'] === false);
+ok('turning OFF confirms in plain words', /Notifications turned off/.test(textOf(turningOff.toJSON())));
+ok('turning OFF stores OFF locally', localStorageStub.getItem(NOTIFICATION_PREFERENCE_KEY) === 'off');
+ok('turning OFF mirrors OFF to the account',
+  authCalls.length === 2 && authCalls[1]?.body?.data?.booking_notifications_enabled === false);
+ok('turning OFF does not re-prompt for permission', notifications.requested === 0);
 
 /* ------------------------------------------------------------------ */
 /* 6. With `#connect=<64 hex>`: pairing is secondary, never first      */
