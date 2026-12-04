@@ -222,6 +222,7 @@ end;
 $function$;
 
 create or replace function studioflow_commercial.record_subscription_test_payment_attempt(
+  p_owner uuid,
   p_order_id uuid,
   p_provider_order_id text,
   p_provider_payment_id text,
@@ -250,7 +251,8 @@ begin
   select * into v_order
     from studioflow_commercial.subscription_test_orders
    where id = p_order_id for update;
-  if not found or v_order.provider <> 'razorpay'
+  if not found or v_order.owner_id <> p_owner
+     or v_order.provider <> 'razorpay'
      or v_order.provider_order_id <> p_provider_order_id
      or v_order.amount_paise <> p_amount_paise then
     raise exception 'TEST_SUBSCRIPTION_ORDER_MISMATCH';
@@ -382,11 +384,11 @@ create or replace function public.studioflow_bind_subscription_test_order(
 as $$ select studioflow_commercial.bind_subscription_test_order(p_order,p_provider_order); $$;
 
 create or replace function public.record_subscription_test_payment_attempt(
-  p_order_id uuid,p_provider_order_id text,p_provider_payment_id text,p_status text,
+  p_owner uuid,p_order_id uuid,p_provider_order_id text,p_provider_payment_id text,p_status text,
   p_amount_paise bigint,p_currency text default 'INR',p_error_code text default null,p_error_description text default null
 ) returns jsonb language sql security definer set search_path=''
 as $$ select studioflow_commercial.record_subscription_test_payment_attempt(
-  p_order_id,p_provider_order_id,p_provider_payment_id,p_status,p_amount_paise,p_currency,p_error_code,p_error_description
+  p_owner,p_order_id,p_provider_order_id,p_provider_payment_id,p_status,p_amount_paise,p_currency,p_error_code,p_error_description
 ); $$;
 
 create or replace function public.claim_subscription_test_webhook_event(
@@ -402,27 +404,27 @@ as $$ select studioflow_commercial.finish_subscription_test_webhook_event(p_prov
 revoke all on function studioflow_commercial.create_subscription_test_order(uuid,text,text,uuid) from public,anon,authenticated;
 revoke all on function studioflow_commercial.claim_subscription_test_order(uuid,uuid) from public,anon,authenticated;
 revoke all on function studioflow_commercial.bind_subscription_test_order(uuid,text) from public,anon,authenticated;
-revoke all on function studioflow_commercial.record_subscription_test_payment_attempt(uuid,text,text,text,bigint,text,text,text) from public,anon,authenticated;
+revoke all on function studioflow_commercial.record_subscription_test_payment_attempt(uuid,uuid,text,text,text,bigint,text,text,text) from public,anon,authenticated;
 revoke all on function studioflow_commercial.claim_subscription_test_webhook_event(text,text,text) from public,anon,authenticated;
 revoke all on function studioflow_commercial.finish_subscription_test_webhook_event(text,boolean,text) from public,anon,authenticated;
 
 grant execute on function studioflow_commercial.create_subscription_test_order(uuid,text,text,uuid) to service_role;
 grant execute on function studioflow_commercial.claim_subscription_test_order(uuid,uuid) to service_role;
 grant execute on function studioflow_commercial.bind_subscription_test_order(uuid,text) to service_role;
-grant execute on function studioflow_commercial.record_subscription_test_payment_attempt(uuid,text,text,text,bigint,text,text,text) to service_role;
+grant execute on function studioflow_commercial.record_subscription_test_payment_attempt(uuid,uuid,text,text,text,bigint,text,text,text) to service_role;
 grant execute on function studioflow_commercial.claim_subscription_test_webhook_event(text,text,text) to service_role;
 grant execute on function studioflow_commercial.finish_subscription_test_webhook_event(text,boolean,text) to service_role;
 
 revoke all on function public.studioflow_create_subscription_test_order(uuid,text,text,uuid) from public,anon,authenticated;
 revoke all on function public.studioflow_claim_subscription_test_order(uuid,uuid) from public,anon,authenticated;
 revoke all on function public.studioflow_bind_subscription_test_order(uuid,text) from public,anon,authenticated;
-revoke all on function public.record_subscription_test_payment_attempt(uuid,text,text,text,bigint,text,text,text) from public,anon,authenticated;
+revoke all on function public.record_subscription_test_payment_attempt(uuid,uuid,text,text,text,bigint,text,text,text) from public,anon,authenticated;
 revoke all on function public.claim_subscription_test_webhook_event(text,text,text) from public,anon,authenticated;
 revoke all on function public.finish_subscription_test_webhook_event(text,boolean,text) from public,anon,authenticated;
 
 grant execute on function public.studioflow_create_subscription_test_order(uuid,text,text,uuid) to service_role;
 grant execute on function public.studioflow_claim_subscription_test_order(uuid,uuid) to service_role;
 grant execute on function public.studioflow_bind_subscription_test_order(uuid,text) to service_role;
-grant execute on function public.record_subscription_test_payment_attempt(uuid,text,text,text,bigint,text,text,text) to service_role;
+grant execute on function public.record_subscription_test_payment_attempt(uuid,uuid,text,text,text,bigint,text,text,text) to service_role;
 grant execute on function public.claim_subscription_test_webhook_event(text,text,text) to service_role;
 grant execute on function public.finish_subscription_test_webhook_event(text,boolean,text) to service_role;
