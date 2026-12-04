@@ -2111,24 +2111,6 @@
   ],
   "post_export_applied_versions": [
     {
-      "version": "20261130120000",
-      "file": "20261130120000_nexora_site_settings_seo_sync.sql",
-      "name": "nexora_site_settings_seo_sync",
-      "observed_at": "2026-12-01",
-      "evidence": "Production Supabase project zilwgiuiygqqardzutxi lists version 20261130120000 in supabase_migrations.schema_migrations; the public.site_settings singleton row now holds canonical_url https://nexorasalon.online/salon-os, the reviewed 49-character title and the reviewed 145-character description. Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46580749410/job/142415687906 listed this version in both Local and Remote for the reviewed production project. The Git blob identifies the source in that workflow checkout.",
-      "purpose": "Records the applied SEO metadata synchronization and the production workflow's Local/Remote confirmation for the published salon landing page.",
-      "git_blob_sha": "a5315989ed681fe7e97c94aa71ab328f510ce5e7"
-    },
-    {
-      "version": "20261125100000",
-      "file": "20261125100000_studioflow_auth_access_hardening.sql",
-      "name": "studioflow_auth_access_hardening",
-      "observed_at": "2026-11-26",
-      "evidence": "Confirmed in the remote supabase_migrations.schema_migrations history for project zilwgiuiygqqardzutxi; the remote history now contains this version, so the local-only pending set is empty. The corresponding local SQL source exists in main.",
-      "purpose": "Scoped staff invite delivery, private table and storage MFA policies, an authenticated Data API assurance check, and immutable booking identity on direct updates; applied to the remote production project and reconciled into the reviewed applied-history ledger.",
-      "git_blob_sha": "37f68184fc6b3194dae42936431b8d4f25b6e0da"
-    },
-    {
       "version": "20261116100000",
       "file": "20261116100000_nexora_whatsapp_optional_profiles.sql",
       "name": "nexora_whatsapp_optional_profiles",
@@ -2192,15 +2174,6 @@
       "git_blob_sha": "29901239635b72fd43f2402dd0ffef78a4e5f56c"
     },
     {
-      "version": "20261119080000",
-      "file": "20261119080000_staff_role_permissions.sql",
-      "name": "staff_role_permissions",
-      "observed_at": "2026-11-19",
-      "evidence": "Applied to project zilwgiuiygqqardzutxi on 2026-11-19 (role matrix functions, permission check helper, branch role constraint) and recorded in the remote supabase_migrations.schema_migrations history.",
-      "purpose": "Role-level permissions: canonical staff access-role normalizer, server-side permission matrix mirroring src/lib/staffPermissions.ts, caller branch-role helper, and a pinned branch role CHECK constraint with legacy value normalization. Additive and read-only; no RLS policy is widened.",
-      "git_blob_sha": "d1fc8a79337e024878c082a59e75149221db6135"
-    },
-    {
       "version": "20261119070000",
       "file": "20261119070000_unified_salon_crm.sql",
       "name": "unified_salon_crm",
@@ -2208,6 +2181,15 @@
       "evidence": "Confirmed against the live supabase_migrations.schema_migrations history (top of list) for project zilwgiuiygqqardzutxi; local SQL source already exists in the repo.",
       "purpose": "Additive unified salon CRM tables (crm_tasks, crm_contacts, crm_activities) in studioflow_android_private, owner-only RLS, with the owner CRM RPCs consumed by src.",
       "git_blob_sha": "7534812d812d8f127bd84dbd7a604546c3128e6f"
+    },
+    {
+      "version": "20261119080000",
+      "file": "20261119080000_staff_role_permissions.sql",
+      "name": "staff_role_permissions",
+      "observed_at": "2026-11-19",
+      "evidence": "Applied to project zilwgiuiygqqardzutxi on 2026-11-19 (role matrix functions, permission check helper, branch role constraint) and recorded in the remote supabase_migrations.schema_migrations history.",
+      "purpose": "Role-level permissions: canonical staff access-role normalizer, server-side permission matrix mirroring src/lib/staffPermissions.ts, caller branch-role helper, and a pinned branch role CHECK constraint with legacy value normalization. Additive and read-only; no RLS policy is widened.",
+      "git_blob_sha": "d1fc8a79337e024878c082a59e75149221db6135"
     },
     {
       "version": "20261119120000",
@@ -2253,15 +2235,6 @@
       "evidence": "Applied to project zilwgiuiygqqardzutxi on 2026-11-21. Verified live: anon has no SELECT on public.studioflow_websites, public_salon_websites exposes no owner_id column, studioflow_customer_catalog() returns salons without owner_id, and booking payloads carry salonSlug.",
       "purpose": "Anonymous storefront reads no longer carry a salon's owner UUID; bookings join on the public slug instead.",
       "git_blob_sha": "8389139eee2c78041896bb0cfaa9e930b8cbc2e4"
-    },
-    {
-      "version": "20261123082445",
-      "file": "20261123082445_studioflow_robust_website_publish.sql",
-      "name": "studioflow_robust_website_publish",
-      "observed_at": "2026-11-23",
-      "evidence": "Confirmed in supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi on 2026-11-23.",
-      "purpose": "Hardens studioflow_private.publish() checklist validation, collision-safe slug locking, and non-blocking partner_referrals/growth_onboarding updates.",
-      "git_blob_sha": "681fd451d9fb67eb24b3b531f304edcc27ffef57"
     },
     {
       "version": "20261122043650",
@@ -2417,6 +2390,15 @@
       "git_blob_sha": "317d7f62df064326806f3500f5fde587547d7867"
     },
     {
+      "version": "20261123082445",
+      "file": "20261123082445_studioflow_robust_website_publish.sql",
+      "name": "studioflow_robust_website_publish",
+      "observed_at": "2026-11-23",
+      "evidence": "Confirmed in supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi on 2026-11-23.",
+      "purpose": "Hardens studioflow_private.publish() checklist validation, collision-safe slug locking, and non-blocking partner_referrals/growth_onboarding updates.",
+      "git_blob_sha": "681fd451d9fb67eb24b3b531f304edcc27ffef57"
+    },
+    {
       "version": "20261124095101",
       "file": "20261124095101_studioflow_bookings_hold_expires_at_compat.sql",
       "name": "studioflow_bookings_hold_expires_at_compat",
@@ -2451,6 +2433,15 @@
       "evidence": "Production workflow run 45672308803, job 139412576712, listed this exact version in both local and remote columns for project zilwgiuiygqqardzutxi.",
       "purpose": "Records the applied shared lead rate-limit RPC in the repository ledger.",
       "git_blob_sha": "4366729c0a672cabfbbfe09795b9f03e22909e2d"
+    },
+    {
+      "version": "20261125100000",
+      "file": "20261125100000_studioflow_auth_access_hardening.sql",
+      "name": "studioflow_auth_access_hardening",
+      "observed_at": "2026-11-26",
+      "evidence": "Confirmed in the remote supabase_migrations.schema_migrations history for project zilwgiuiygqqardzutxi; the remote history now contains this version, so the local-only pending set is empty. The corresponding local SQL source exists in main.",
+      "purpose": "Scoped staff invite delivery, private table and storage MFA policies, an authenticated Data API assurance check, and immutable booking identity on direct updates; applied to the remote production project and reconciled into the reviewed applied-history ledger.",
+      "git_blob_sha": "37f68184fc6b3194dae42936431b8d4f25b6e0da"
     },
     {
       "version": "20261126120000",
@@ -2667,6 +2658,15 @@
       "evidence": "Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46282887417/job/141411465118 listed this version in both Local and Remote for the reviewed production project. The recorded Git blob identifies the source from that workflow checkout.",
       "purpose": "Records the applied authenticated USAGE grant repair for StudioFlow invoker-security wrappers.",
       "git_blob_sha": "47595147ce3078da7b6cc93f7fe25f566650de7f"
+    },
+    {
+      "version": "20261130120000",
+      "file": "20261130120000_nexora_site_settings_seo_sync.sql",
+      "name": "nexora_site_settings_seo_sync",
+      "observed_at": "2026-12-01",
+      "evidence": "Production Supabase project zilwgiuiygqqardzutxi lists version 20261130120000 in supabase_migrations.schema_migrations; the public.site_settings singleton row now holds canonical_url https://nexorasalon.online/salon-os, the reviewed 49-character title and the reviewed 145-character description. Production workflow https://github.com/templateapp67-oss/studioflow/actions/runs/46580749410/job/142415687906 listed this version in both Local and Remote for the reviewed production project. The Git blob identifies the source in that workflow checkout.",
+      "purpose": "Records the applied SEO metadata synchronization and the production workflow's Local/Remote confirmation for the published salon landing page.",
+      "git_blob_sha": "a5315989ed681fe7e97c94aa71ab328f510ce5e7"
     },
     {
       "version": "20261201120000",
@@ -2908,6 +2908,26 @@
       "observed_at": "2026-12-04",
       "evidence": "Production #199, https://github.com/templateapp67-oss/studioflow/actions/runs/47187942520/job/144548045041, reports the migration version in both Local and Remote. This records remote ledger presence only.",
       "purpose": "Adds owner-scoped staff commission rules, payroll calculations, approvals and payslip records."
+    },
+    {
+      "file": "20261204060000_fix_public_booking_slot_permissions.sql",
+      "version": "20261204060000",
+      "name": "fix_public_booking_slot_permissions",
+      "git_blob_sha": "d580c0701c4c210a6a89b34c7d5206659cb6f6fa",
+      "normalized_git_blob_sha": "d580c0701c4c210a6a89b34c7d5206659cb6f6fa",
+      "observed_at": "2026-12-04",
+      "evidence": "Direct read-only query on production Supabase project zilwgiuiygqqardzutxi confirmed this exact version/name in supabase_migrations.schema_migrations on 2026-12-04. This records observed migration history only.",
+      "purpose": "Restores public booking slot lookup for guests without granting private schema usage."
+    },
+    {
+      "file": "20261204070000_studioflow_subscription_test_checkout_ledger.sql",
+      "version": "20261204070000",
+      "name": "studioflow_subscription_test_checkout_ledger",
+      "git_blob_sha": "12a6619ad0c389e29c858b4cd65a17fb6e10955b",
+      "normalized_git_blob_sha": "12a6619ad0c389e29c858b4cd65a17fb6e10955b",
+      "observed_at": "2026-12-04",
+      "evidence": "Direct read-only query on production Supabase project zilwgiuiygqqardzutxi confirmed this exact version/name in supabase_migrations.schema_migrations on 2026-12-04. Read-only catalog checks also confirmed all three subscription_test_* tables and their TEST-only RPCs. TEST ledger counts were zero at verification time. This records observed migration history and objects only.",
+      "purpose": "Adds isolated Razorpay TEST orders, payment attempts and webhook idempotency to the production project. Sandbox payment verification cannot activate a live subscription or issue a live tax invoice."
     }
   ],
   "retimestamped_applied_migrations": [
