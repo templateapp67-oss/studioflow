@@ -185,8 +185,6 @@ function getErrorMessage(error: unknown, fallback: string): string {
 
 type CheckoutErrorDetails = { message: string; retryable: boolean };
 
-type CheckoutErrorDetails = { message: string; retryable: boolean };
-
 async function getCheckoutErrorDetails(error: unknown, fallback: string): Promise<CheckoutErrorDetails> {
   const response = error && typeof error === 'object' && 'context' in error ? error.context : null;
   const httpResponse = response instanceof Response ? response : null;
@@ -316,6 +314,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
       setSnapshot(null);
       setBillingError('Sign in with the salon owner account to view billing.');
       setLoading(false);
+      if (autoStartCheckout) onRequireSignIn();
       return;
     }
 
@@ -374,7 +373,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
     }
 
     setLoading(false);
-  }, [autoStartCheckout]);
+  }, [autoStartCheckout, onRequireSignIn]);
 
   useEffect(() => {
     let active = true;
@@ -547,7 +546,6 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
             checkoutRequestKey.current = null;
             try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be unavailable. */ }
           } catch (error) {
-            setCheckoutRetryable(true);
             setCheckoutMessage(`Payment received but verification is pending: ${getErrorMessage(error, 'Please retry verification or contact support.')}`);
           } finally {
             setCheckoutPlan(null);
