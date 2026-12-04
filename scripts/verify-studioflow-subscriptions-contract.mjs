@@ -128,7 +128,9 @@ assert.match(ownerBilling, /supabase\.functions\.invoke\('studioflow-subscriptio
 assert.match(ownerBilling, /action: 'create_order'/, 'paid checkout must request a server-priced order');
 assert.match(ownerBilling, /action: 'verify_payment'/, 'paid checkout callback must verify through the server');
 assert.match(ownerBilling, /gateway\.checkoutEnabled && gateway\.databaseSafe && gateway\.configured/, 'client checkout requires backend confirmation');
-assert.match(ownerBilling, /if \(!checkoutReady \|\| !snapshot\?\.billing_profile\)/, 'checkout handler must reject unavailable gateway');
+assert.match(ownerBilling, /if \(!checkoutReady\)/, 'checkout handler must reject an unavailable gateway');
+assert.match(ownerBilling, /gateway\.mode !== 'test' && !snapshot\?\.billing_profile/, 'only Live checkout requires a saved billing profile');
+assert.match(testLedger, /billing_details := '\{\}'::jsonb/, 'sandbox order creation must not require live invoice details');
 assert.match(ownerBilling, /disabled=\{!checkoutReady \|\|/, 'checkout button must enforce all gateway conditions');
 assert.match(ownerBilling, /window\.Razorpay/, 'existing Razorpay Checkout SDK must be used');
 assert.match(ownerBilling, /test_payment_recorded !== true/, 'sandbox callback must confirm its isolated test-ledger write');
