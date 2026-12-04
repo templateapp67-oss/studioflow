@@ -370,6 +370,17 @@ try {
     const pricing = page.getByRole('region', { name: 'Pricing plans' });
     const cards = pricing.locator('article.sl-compact-card');
     await cards.first().waitFor();
+    await page.waitForFunction(() => typeof window.Razorpay === 'function');
+    assert.equal(
+      await page.locator('script[src="https://checkout.razorpay.com/v1/checkout.js"]').getAttribute('fetchpriority'),
+      'high',
+      'Razorpay SDK must be preloaded with high priority before plan selection',
+    );
+    assert.equal(
+      await page.locator('link[rel="preconnect"][href="https://checkout.razorpay.com"]').count(),
+      1,
+      'Razorpay checkout origin must be preconnected before plan selection',
+    );
     assert.equal(await cards.count(), 4);
     assert.equal(await pricing.getByRole('table').count(), 0, 'Savings must appear inside the cards');
     assert.equal(await pricing.getByRole('button', { name: 'Yearly', exact: true }).getAttribute('aria-pressed'), 'true');
