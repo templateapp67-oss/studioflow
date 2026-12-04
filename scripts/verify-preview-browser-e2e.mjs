@@ -100,6 +100,12 @@ if (sparticuzChromium) {
 const browser = await chromium.launch(launchOptions);
 const safeEndpoint = (raw) => { try { const url = new URL(raw); return url.origin + url.pathname; } catch { return 'invalid-url'; } };
 const previewOrigin = new URL(previewUrl).origin;
+const previewHostname = new URL(previewUrl).hostname.toLowerCase();
+assert.match(
+  previewHostname,
+  /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\\.vercel\\.app$/i,
+  'subscription checkout E2E must run only on a scoped StudioFlow Vercel Preview origin',
+);
 const publicTableReadPaths = new Set([
   '/rest/v1/business_categories',
   '/rest/v1/features',

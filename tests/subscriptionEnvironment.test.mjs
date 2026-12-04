@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import {
   isProductionSubscriptionOrigin,
+  isScopedSubscriptionPreviewOrigin,
+  subscriptionModeRequestError,
   resolveSubscriptionDatabaseTarget,
   resolveSubscriptionGatewayState,
 } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
@@ -57,6 +59,24 @@ test('allows a Live API key from the public production website and keeps Test Mo
   const preview = target(productionUrl, 'test', 'rzp_test_example', serviceRoleKey, 'https://studioflow-preview-templateapp67-oss-projects.vercel.app');
   assert.equal(preview.allowed, true);
   assert.equal(preview.mode, 'production-test');
+});
+
+test('allows Test create and verify only from the exact scoped StudioFlow Preview origin', () => {
+  const preview = 'https://studioflow-preview-templateapp67-oss-projects.vercel.app';
+  assert.equal(isScopedSubscriptionPreviewOrigin(preview), true);
+  assert.equal(isScopedSubscriptionPreviewOrigin('https://other-project-templateapp67-oss-projects.vercel.app'), false);
+  assert.equal(isScopedSubscriptionPreviewOrigin('https://studioflow-preview-templateapp67-oss-projects.vercel.app/'), false);
+
+  for (const action of ['create_order', 'verify_payment']) {
+    assert.equal(subscriptionModeRequestError({ action, gatewayMode: 'test', requestOrigin: preview }), null);
+    assert.equal(subscriptionModeRequestError({ action, gatewayMode: 'test', requestOrigin: 'https://nexorasalon.online' }), 'PRODUCTION_REQUIRES_LIVE_RAZORPAY');
+    assert.equal(subscriptionModeRequestError({ action, gatewayMode: 'test', requestOrigin: '' }), 'TEST_CHECKOUT_PREVIEW_ORIGIN_REQUIRED');
+    assert.equal(subscriptionModeRequestError({ action, gatewayMode: 'test', requestOrigin: 'https://untrusted.example' }), 'TEST_CHECKOUT_PREVIEW_ORIGIN_REQUIRED');
+    assert.equal(subscriptionModeRequestError({ action, gatewayMode: 'live', requestOrigin: 'https://nexorasalon.online' }), null);
+  }
+
+  // Webhooks are handled before owner actions and remain origin-less by design.
+  assert.equal(subscriptionModeRequestError({ action: 'webhook', gatewayMode: 'test', requestOrigin: '' }), null);
 });
 
 test('does not route Test Mode to the retired staging project', () => {

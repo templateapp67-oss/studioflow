@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isProductionSubscriptionOrigin, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
+import { isProductionSubscriptionOrigin, isScopedSubscriptionPreviewOrigin, subscriptionModeRequestError, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
 import { sanitizeRazorpayFailure } from '../supabase/functions/_shared/razorpayProviderDiagnostics.mjs';
 
 const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts', 'utf8');
@@ -77,6 +77,20 @@ assert.equal(target(prod, 'live', 'rzp_live_fixture', {requestOrigin:'https://ne
   'production browser requests require the Live API key');
 assert.equal(target(prod, 'test', 'rzp_test_fixture', {requestOrigin:'https://studioflow-preview-templateapp67-oss-projects.vercel.app'}).allowed, true,
   'scoped preview builds retain isolated Test Mode');
+const scopedPreviewOrigin = 'https://studioflow-preview-templateapp67-oss-projects.vercel.app';
+assert.equal(isScopedSubscriptionPreviewOrigin(scopedPreviewOrigin), true);
+for (const action of ['create_order', 'verify_payment']) {
+  assert.equal(subscriptionModeRequestError({action, gatewayMode:'test', requestOrigin:scopedPreviewOrigin}), null,
+    'scoped Preview must retain isolated Test Mode for order creation and verification');
+  assert.equal(subscriptionModeRequestError({action, gatewayMode:'test', requestOrigin:'https://nexorasalon.online'}), 'PRODUCTION_REQUIRES_LIVE_RAZORPAY',
+    'production checkout and verification must reject Test Mode');
+  assert.equal(subscriptionModeRequestError({action, gatewayMode:'test', requestOrigin:''}), 'TEST_CHECKOUT_PREVIEW_ORIGIN_REQUIRED',
+    'origin-less owner calls must not access Test checkout or verification');
+  assert.equal(subscriptionModeRequestError({action, gatewayMode:'live', requestOrigin:'https://nexorasalon.online'}), null,
+    'production Live order and verification requests remain available');
+}
+assert.equal(subscriptionModeRequestError({action:'webhook', gatewayMode:'test', requestOrigin:''}), null,
+  'signed Test webhooks are not rejected for lacking a browser Origin');
 assert.equal(target(retiredStaging, 'test', 'rzp_test_fixture').allowed, false, 'staging has no role in subscription checkout');
 for (const invalid of [
   target(prod, 'live', 'rzp_test_fixture'),
@@ -134,8 +148,10 @@ assert.match(edge, /"Access-Control-Max-Age": "600"/, 'browser preflight respons
 assert.match(edge, /ownerAuthorized[\s\S]{0,160}quotaError[\s\S]{0,50}Promise\.all/, 'owner authorization and per-user rate limiting run in parallel after MFA verification');
 assert.ok(edge.indexOf('if (user.factors?.some') < edge.indexOf('const [\n      { data: ownerAuthorized'), 'MFA is checked before parallel authorization and rate-limit work');
 assert.match(edge, /gatewayMode: mode,\s*gatewayKeyId: keyId,\s*requestOrigin,/, 'server mode, key and actual request origin must be checked by the database target guard');
-assert.match(edge, /isProductionSubscriptionOrigin\(requestOrigin\)[\s\S]{0,120}mode !== "live"/,
-  'production create_order must fail closed unless the server is configured for Live Mode');
+assert.match(edge, /subscriptionModeRequestError\(\{[\s\S]*?action: String\(body\.action \|\| ""\)[\s\S]*?gatewayMode: mode[\s\S]*?requestOrigin[\s\S]*?\}\)/,
+  'the Edge Function must enforce origin/mode rules before both checkout and payment verification');
+assert.match(edge, /subscriptionModeRequestError/,
+  'both create_order and verify_payment must use the shared Live/Preview mode contract');
 assert.match(edge, /PRODUCTION_REQUIRES_LIVE_RAZORPAY/, 'production Test Mode failures return an explicit safe error code');
 assert.match(edge, /const isTestMode = databaseTarget\.mode === "production-test"/, 'Test Mode must be explicitly isolated from Live Mode');
 assert.match(edge, /studioflow_create_subscription_test_order/, 'Test Mode must not call the live order-creation RPC');
