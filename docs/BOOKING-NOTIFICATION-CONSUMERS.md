@@ -1,0 +1,97 @@
+# Booking & payment alert consumers
+
+What the `/notifications` switch actually controls, who has to respect it, and how
+a new sender stays honest. Last audited: commit `0d2c8ba` (`feat/notification-toggle`).
+
+## The switch writes two places
+
+| Layer | Location | Written by | Read by |
+| --- | --- | --- | --- |
+| Device (instant) | `localStorage['booking_notifications_enabled']` (`'on'` / `'off'`) | `src/lib/notificationPreferences.ts` | the switch UI on this browser |
+| Account (synced) | `auth.users.raw_user_meta_data.booking_notifications_enabled` (boolean) | `supabase.auth.updateUser` via the same hook | Edge Functions / Postgres, through the shared guard |
+
+A device-local value is invisible to the server, so **the account value is the
+server-side source of truth**. Only an explicit `false` turns alerts off:
+`undefined`/missing means "the owner never expressed a choice", and the guard
+fails **open** there. The alternative — treating "unset" as off — would silently
+drop alerts for every owner who never opened the switch, which is the worst
+possible failure for a salon.
+
+## The one shared guard
+
+`supabase/functions/_shared/bookingNotificationPreference.ts`
+
+```ts
+import { ownerBookingAlertsEnabled, resolveOwnerBookingAlerts, suppressedReason }
+  from '../_shared/bookingNotificationPreference.ts';
+
+// From a user object (getUser(), a profile join, auth.users row):
+if (!ownerBookingAlertsEnabled(user)) return { sent: false, reason: suppressedReason('booking') };
+
+// From an owner id, with the service-role client:
+const { enabled } = await resolveOwnerBookingAlerts(service, booking.owner_id);
+if (!enabled) return { sent: false, reason: suppressedReason('payment') };
+```
+
+`parseBookingNotificationPreference` accepts booleans, the browser's `'on'`/`'off'`
+strings, `1`/`0` and `yes`/`no`, so both layers agree. Lookup errors fail open and
+report `explicit: false` so a caller can log that it could not confirm the choice.
+
+## Audit result — every sender in `supabase/functions`
+
+**Owner-facing alerts (must consult the guard): none currently exist.**
+
+- `nexora_create_notification_link()` mints a one-time device token consumed by the
+  external **Nexora device app**; the delivery itself is outside this repository.
+  `BusinessNotificationLink` is right not to gate the pairing action on the switch —
+  the token is a credential, and silencing alerts must not also disable pairing.
+- `public.in_app_notifications` (an owner inbox table with RLS) has **no writers**
+  in this repository. The first writer added must call the guard before inserting.
+
+**Customer-facing sends (must NOT be gated on the owner switch):**
+
+| Function | What it sends | Recipient |
+| --- | --- | --- |
+| `studioflow-booking-emails` | booking confirmation email | customer address on the booking |
+| `studioflow-payments` | payment receipt email | customer address on the booking |
+| `nexora-whatsapp-webhook` | WhatsApp replies + payment receipt | `booking.payload.clientPhone` |
+| `studioflow-customer-retention` | retention / recall WhatsApp reminder | customer conversation |
+| `studioflow-welcome-whatsapp`, `studioflow-campaign-whatsapp` | welcome / campaign WhatsApp | customer (own opt-in) |
+| `studioflow-whatsapp-booking` | WhatsApp booking test flow | customer |
+| `studioflow-email-retry` | transactional email retry | stored job recipient |
+| `studioflow-auth-email-hook` | account security email | the user taking the action |
+| `resend-webhook` | delivery-status ingest | none |
+
+**Non-sending functions** (intake, payments setup, media, snapshots, maps,
+subscriptions, support tokens) send no alerts and need no gate.
+
+Customer messages have their own consent surfaces (`whatsapp_notifications_enabled`,
+WhatsApp `optOut` flow state, campaign opt-ins). Gating them on the owner's device
+switch would silence receipts the owner never controlled — so the verifier asserts
+they do **not** import the guard.
+
+## Keeping it honest
+
+`scripts/verify-booking-notification-guard.mjs` (runs automatically in
+`node scripts/run-all-verifications.mjs`) enforces the contract:
+
+1. Runs `_shared/bookingNotificationPreference.test.ts` offline and checks the
+   parse/lookup/fail-open matrix.
+2. Requires every function in `supabase/functions/` to be **classified** in the
+   suite — owner alert (then it must import the guard and log `suppressedReason`)
+   or customer-facing / non-sending (then it must not import the guard).
+   A new sender therefore fails CI until someone decides which it is.
+3. Pins the metadata key in both `src/lib/notificationPreferences.ts` and the Edge
+   guard, so the browser and the server can never drift apart.
+
+When the first owner-alert sender lands, add it to `OWNER_ALERT_SENDERS` in the
+suite, import the guard, and log `suppressedReason('<booking|reminder|payment>')`
+when the send is skipped.
+
+## Browser delivery still matters
+
+The switch also keeps the owner's browser permission honest: turning it ON asks
+for `Notification.permission` when it is `'default'`, and a `'denied'` browser
+keeps the switch enabled while showing *"browser alerts are currently blocked in
+your browser settings"*. Those alerts are produced by the client/app, not by the
+Edge functions above.

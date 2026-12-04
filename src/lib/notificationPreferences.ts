@@ -18,6 +18,11 @@
  * `./supabase` is imported dynamically (inside the sync step, never at module
  * load) so this module can be imported by Node/SSR tests and the prerenderer,
  * where there is no browser session and no global `WebSocket`.
+ *
+ * Server-side consumers (Edge Functions that alert the owner) read the same
+ * metadata key through `supabase/functions/_shared/bookingNotificationPreference.ts`.
+ * Only an explicit `false` silences them, and the full sender audit lives in
+ * docs/BOOKING-NOTIFICATION-CONSUMERS.md.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
