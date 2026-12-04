@@ -41,6 +41,12 @@
 .why-card > svg { color: var(--why-accent); margin-bottom: .8rem; }
 .why-card > a, .why-note { font-size: .92rem; }
 .why-card > a { display: inline-flex; gap: .25rem; align-items: center; }
+.why-showcase-card { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.why-showcase-media { aspect-ratio: 8 / 5; background: var(--why-soft); border-bottom: 1px solid var(--why-border); }
+.why-showcase-media img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.why-showcase-copy { display: flex; flex: 1; flex-direction: column; padding: clamp(1rem, 3vw, 1.65rem); }
+.why-showcase-copy a { display: inline-flex; align-items: center; align-self: flex-start; gap: .25rem; margin-top: auto; font-size: .92rem; }
+
 .why-table-scroll { overflow: auto; border: 1px solid var(--why-border); border-radius: .9rem; background: #fff; }
 .why-table-scroll table { width: 100%; min-width: 48rem; border-collapse: collapse; }
 .why-table-scroll caption { text-align: left; padding: 1rem; color: var(--why-muted); }

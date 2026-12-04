@@ -32,12 +32,48 @@ const benefits = [
   [ShieldCheck, 'Plan for renewal', 'Free Forever provides an entry tier when a paid or trial term expires.'],
 ] as const;
 const showcase = [
-  ['Website templates', 'Preview real Nexora website layouts for different salon and wellness specialties.', '/#nexora-template-library'],
-  ['AI tools', 'Review the planned entitlement levels for offer creation, posters and the business assistant.', '/pricing#comparison'],
-  ['Smart Salon Resume Builder', 'See how the resume builder is described in the product comparison.', '/pricing#comparison'],
-  ['Local competition', 'See how salons can participate in the Jaipur awards program.', '/#jaipur-awards'],
-  ['Online booking', 'Review the salon booking workflow for services and appointment times.', '/salon-os#platform'],
-  ['Staff management', 'Compare team capacity and management tools by plan.', '/pricing#comparison'],
+  {
+    title: 'Website templates',
+    detail: 'Preview real Nexora website layouts for different salon and wellness specialties.',
+    href: '/#nexora-template-library',
+    image: 'templates',
+    alt: 'Nexora website template library showing salon categories and website previews',
+  },
+  {
+    title: 'AI tools',
+    detail: 'Review the planned entitlement levels for offer creation, posters and the business assistant.',
+    href: '/pricing#comparison',
+    image: 'ai',
+    alt: 'Nexora plan feature table showing the AI Offer Creator, AI Poster Creator and AI Business Assistant rows',
+  },
+  {
+    title: 'Smart Salon Resume Builder',
+    detail: 'Preview the Nexora resume editor and find it in the product comparison.',
+    href: '/pricing#comparison',
+    image: 'resume',
+    alt: 'Nexora Smart Resume Builder editor with a details form and a live resume preview',
+  },
+  {
+    title: 'Local competition',
+    detail: 'See how salons can participate in the Jaipur awards program.',
+    href: '/#jaipur-awards',
+    image: 'jaipur-awards',
+    alt: 'Official Nexora Top Salon Jaipur Awards artwork',
+  },
+  {
+    title: 'Online booking',
+    detail: 'Review the salon booking workflow for services and appointment times.',
+    href: '/salon-os#platform',
+    image: 'booking',
+    alt: 'Nexora booking form preview showing the service selection step',
+  },
+  {
+    title: 'Staff management',
+    detail: 'Compare team capacity and management tools by plan.',
+    href: '/pricing#comparison',
+    image: 'staff',
+    alt: 'Nexora staff profile form preview showing the team member details fields',
+  },
 ] as const;
 const faq = [
   ['What does 0% Nexora booking commission mean?', 'Lite, Grow, Standard and Premium charge zero Nexora booking commission. Subscription costs and any applicable payment-provider charges still apply.'],
@@ -222,7 +258,20 @@ export function NexoraWhyPage() {
       </Section>
 
       <Section id="showcase" title="Tools for running and growing your salon">
-        <ul className="why-grid why-grid-three">{showcase.map(([title, detail, href]) => <li className="why-card" key={title}><h3>{title}</h3><p>{detail}</p><a href={href}>Explore {title.toLowerCase()} <ArrowRight size={15} aria-hidden="true" /></a></li>)}</ul>
+        <ul className="why-grid why-grid-three">
+          {showcase.map(({ title, detail, href, image, alt }) => (
+            <li className="why-card why-showcase-card" key={title}>
+              <div className="why-showcase-media">
+                <img src={`/nexora-why/${image}.webp`} alt={alt} loading="lazy" decoding="async" />
+              </div>
+              <div className="why-showcase-copy">
+                <h3>{title}</h3>
+                <p>{detail}</p>
+                <a href={href}>Explore {title.toLowerCase()} <ArrowRight size={15} aria-hidden="true" /></a>
+              </div>
+            </li>
+          ))}
+        </ul>
       </Section>
 
       <Section id="marketplace-payment" title="Marketplace Partner payment distribution" soft>
