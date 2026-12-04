@@ -15,7 +15,7 @@ export type OrderPageFetcher = (skip: number, count: number) => Promise<OrderPag
 
 export async function findOrderByReceipt(
   fetchPage: OrderPageFetcher,
-  expected: { receipt: string; amountPaise: number; ownerId: string },
+  expected: { receipt: string; amountPaise: number; ownerId: string; purpose?: string },
   options: { pageSize?: number; maxPages?: number } = {},
 ): Promise<RazorpayOrder | null> {
   const pageSize = options.pageSize ?? 100;
@@ -40,7 +40,7 @@ export async function findOrderByReceipt(
       if (
         order.amount !== expected.amountPaise ||
         order.currency !== 'INR' ||
-        order.notes?.purpose !== 'nexora_subscription' ||
+        order.notes?.purpose !== (expected.purpose ?? 'nexora_subscription') ||
         order.notes?.subscription_order !== expected.receipt ||
         order.notes?.workspace_owner !== expected.ownerId
       ) {
