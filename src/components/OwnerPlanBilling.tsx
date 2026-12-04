@@ -169,6 +169,19 @@ function loadRazorpayCheckout(): Promise<void> {
   return razorpayLoader;
 }
 
+/** Warm the hosted Checkout SDK while the customer reviews the pricing page. */
+export function warmRazorpayCheckout(): void {
+  if (typeof window === 'undefined') return;
+  if (!document.head.querySelector('link[rel="preconnect"][href="https://checkout.razorpay.com"]')) {
+    const preconnect = document.createElement('link');
+    preconnect.rel = 'preconnect';
+    preconnect.href = 'https://checkout.razorpay.com';
+    preconnect.crossOrigin = 'anonymous';
+    document.head.appendChild(preconnect);
+  }
+  void loadRazorpayCheckout().catch(() => undefined);
+}
+
 function formatDate(value: string | null | undefined): string {
   if (!value) return '—';
   const date = new Date(value);
@@ -296,6 +309,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
   const [cancelMessage, setCancelMessage] = useState('');
   const [documentMessage, setDocumentMessage] = useState('');
   const checkoutRequestKey = useRef<string | null>(null);
+  const checkoutOwnerIdRef = useRef<string | null>(null);
   const attemptedDirectCheckout = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -305,12 +319,17 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
 
   const refresh = useCallback(() => setRefreshKey(value => value + 1), []);
 
+  useEffect(() => {
+    warmRazorpayCheckout();
+  }, []);
+
   const loadBilling = useCallback(async () => {
     setLoading(true);
     setBillingError('');
 
     const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
     if (sessionError || !sessionData.session?.user) {
+      checkoutOwnerIdRef.current = null;
       setSnapshot(null);
       setBillingError('Sign in with the salon owner account to view billing.');
       setLoading(false);
@@ -318,22 +337,25 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
       return;
     }
 
-    // Direct checkout needs only the authenticated gateway status. Skip the
-    // owner dashboard/profile RPC entirely so the Razorpay TEST modal can open
-    // without waiting for dashboard data or requiring a saved billing profile.
-    const billingRequest = autoStartCheckout
-      ? Promise.resolve(null)
-      : supabase.rpc('studioflow_owner_billing');
+    checkoutOwnerIdRef.current = sessionData.session.user.id;
+
+    // The direct path skips the separate status Edge Function call. create_order
+    // performs authoritative owner, TEST-mode, readiness, price and idempotency checks.
+    if (autoStartCheckout) {
+      setSnapshot(null);
+      setCheckoutMessage('Opening Razorpay TEST Checkout…');
+      setLoading(false);
+      return;
+    }
+
     const [billingResult, gatewayResult] = await Promise.all([
-      billingRequest,
+      supabase.rpc('studioflow_owner_billing'),
       supabase.functions.invoke('studioflow-subscriptions', {
         body: { action: 'status' },
       }),
     ]);
 
-    if (billingResult === null) {
-      setSnapshot(null);
-    } else if (billingResult.error || !billingResult.data || typeof billingResult.data !== 'object') {
+    if (billingResult.error || !billingResult.data || typeof billingResult.data !== 'object') {
       setSnapshot(null);
       setBillingError(
         billingResult.error?.message === 'WORKSPACE_ACCESS_DENIED'
@@ -383,7 +405,8 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
 
     void run();
 
-    const { data } = supabase.auth.onAuthStateChange(() => {
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      checkoutOwnerIdRef.current = session?.user?.id ?? null;
       // Schedule after Supabase finishes its internal auth state update.
       window.setTimeout(() => {
         if (active) void loadBilling();
@@ -450,13 +473,13 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
 
   const startCheckout = useCallback(async (plan: PricingPlanId) => {
     setCheckoutRetryable(false);
-    // This customer-facing subscription checkout is intentionally TEST-only.
-    // A Live or unknown mode must never create a Razorpay order from this UI.
-    if (gateway.mode !== 'test') {
+    // Direct pricing checkout is gated by the authenticated create_order response.
+    // The regular owner billing screen retains its TEST-mode status preflight.
+    if (!autoStartCheckout && gateway.mode !== 'test') {
       setCheckoutMessage('Razorpay TEST Mode is required here. Live checkout is disabled.');
       return;
     }
-    if (!checkoutReady) {
+    if (!autoStartCheckout && !checkoutReady) {
       setCheckoutMessage(gateway.error || 'Razorpay TEST Mode checkout is not ready. Please retry.');
       return;
     }
@@ -465,20 +488,33 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
     setCheckoutMessage('Preparing Razorpay TEST checkout…');
 
     try {
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) throw sessionError;
-      if (!session) {
-        onRequireSignIn();
-        return;
+      let ownerId = checkoutOwnerIdRef.current;
+      if (!ownerId) {
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (!session) {
+          onRequireSignIn();
+          return;
+        }
+        ownerId = session.user.id;
+        checkoutOwnerIdRef.current = ownerId;
       }
-      await loadRazorpayCheckout();
       const period = interval === 'annual' ? 'annual' : 'days_30';
-      const storageKey = `nexora:subscription-order:${session.user.id}:${plan}:${period}`;
+      const storageKey = `nexora:subscription-order:${ownerId}:${plan}:${period}`;
       let savedRequestKey: string | null = null;
       try { savedRequestKey = sessionStorage.getItem(storageKey); } catch { /* In-memory retries still work. */ }
       const requestKey = checkoutRequestKey.current ?? savedRequestKey ?? crypto.randomUUID();
       checkoutRequestKey.current = requestKey;
       try { sessionStorage.setItem(storageKey, requestKey); } catch { /* In-memory retries still work. */ }
+      // Start the hosted SDK and server-priced order request together.
+      let sdkLoadError: unknown = null;
+      const sdkReady = loadRazorpayCheckout().then(
+        () => true,
+        error => {
+          sdkLoadError = error;
+          return false;
+        },
+      );
       const { data: order, error } = await supabase.functions.invoke('studioflow-subscriptions', {
         body: {
           action: 'create_order',
@@ -497,6 +533,11 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
         setCheckoutRetryable(details.retryable);
         setCheckoutPlan(null);
         return;
+      }
+      if (!(await sdkReady)) {
+        throw sdkLoadError instanceof Error
+          ? sdkLoadError
+          : new Error('Razorpay Checkout could not be loaded. Please retry.');
       }
       if (order.mode !== 'test' || !String(order.key_id).startsWith('rzp_test_')) {
         throw new Error('The server did not return Razorpay TEST Mode credentials. Live checkout is blocked.');
@@ -568,23 +609,15 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
       setCheckoutRetryable(details.retryable);
       setCheckoutPlan(null);
     }
-  }, [checkoutReady, gateway.error, gateway.mode, interval, onRequireSignIn, refresh, selectedTotal]);
+  }, [autoStartCheckout, checkoutReady, gateway.error, gateway.mode, interval, onRequireSignIn, refresh, selectedTotal]);
 
   useEffect(() => {
-    if (!autoStartCheckout || loading || !gateway.checked || attemptedDirectCheckout.current) return;
+    if (!autoStartCheckout || loading || attemptedDirectCheckout.current) return;
 
     attemptedDirectCheckout.current = true;
-    if (gateway.mode !== 'test') {
-      setCheckoutMessage('Razorpay TEST Mode is required here. Live checkout is disabled.');
-      return;
-    }
-    if (!checkoutReady) {
-      setCheckoutMessage(gateway.error || 'Razorpay TEST Mode checkout is not ready. Please retry.');
-      return;
-    }
-
+    // The create_order response is the authoritative server-side readiness gate.
     void startCheckout(planId);
-  }, [autoStartCheckout, checkoutReady, gateway.checked, gateway.error, gateway.mode, loading, planId, startCheckout]);
+  }, [autoStartCheckout, loading, planId, startCheckout]);
 
   const requestCancellation = async () => {
     if (!currentTerm?.id) return;
@@ -620,35 +653,25 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
   };
 
   if (autoStartCheckout) {
-    const testCheckoutReady = gateway.checked && gateway.mode === 'test' && checkoutReady;
     return (
       <section className="sl-container sl-direct-test-checkout" aria-labelledby="direct-test-checkout-heading">
         <p className="sl-eyebrow">RAZORPAY TEST MODE</p>
         <h2 id="direct-test-checkout-heading">Opening secure test checkout</h2>
         <p>{selectedPlan?.name} · ₹{formatNexoraMoney(selectedTotal / 100)} {interval === 'annual' ? '/ year' : '/ month'} · GST inclusive</p>
 
-        {loading || !gateway.checked ? (
-          <p role="status">Connecting to Razorpay TEST Mode…</p>
-        ) : gateway.mode !== 'test' ? (
-          <p role="alert">Razorpay TEST Mode is not confirmed. Live checkout is disabled.</p>
-        ) : !checkoutReady ? (
-          <p role="alert">{gateway.error || 'Razorpay TEST checkout is not enabled. Please check the TEST credentials and retry.'}</p>
+        {loading ? (
+          <p role="status">Preparing your secure payment…</p>
         ) : checkoutPlan !== null ? (
-          <p role="status">Preparing Razorpay TEST Checkout…</p>
+          <p role="status">Opening Razorpay Checkout…</p>
         ) : checkoutMessage ? (
           <p role="status">{checkoutMessage}</p>
         ) : (
-          <p role="status">Razorpay TEST Checkout is ready.</p>
+          <p role="status">Opening Razorpay Checkout…</p>
         )}
 
-        {testCheckoutReady && checkoutRetryable && checkoutPlan === null ? (
+        {checkoutRetryable && checkoutPlan === null ? (
           <button type="button" className="primary-action" onClick={() => void startCheckout(planId)}>
             Retry checkout
-          </button>
-        ) : null}
-        {gateway.checked && !checkoutReady && checkoutPlan === null ? (
-          <button type="button" className="secondary-action" onClick={refresh}>
-            Retry connection
           </button>
         ) : null}
         <button type="button" className="secondary-action" disabled={checkoutPlan !== null} onClick={onBack}>
