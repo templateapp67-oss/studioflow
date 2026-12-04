@@ -132,6 +132,19 @@ try {
         await route.abort('blockedbyclient');
         return;
       }
+      if (method === 'GET'
+        && requestUrl.hostname === 'checkout.razorpay.com'
+        && requestUrl.pathname === '/v1/checkout.js') {
+        // Pricing-page SDK preloading is exercised without contacting Razorpay
+        // or creating an order/payment in this read-only preview smoke.
+        report.stubbedExternalRequests.push(safeEndpoint(req.url()));
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/javascript; charset=utf-8',
+          body: 'window.Razorpay = window.Razorpay || function RazorpayPreviewStub() {};',
+        });
+        return;
+      }
       if (method === 'POST' && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co') {
         const auraFixtures = {
           '/rest/v1/rpc/get_aura_template_sections': {},
