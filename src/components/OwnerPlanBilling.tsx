@@ -371,8 +371,8 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
       setCheckoutMessage('Razorpay checkout is not ready. Check the payment availability status above.');
       return;
     }
-    if (!snapshot?.billing_profile) {
-      setCheckoutMessage('Complete and save the billing details below before creating a payment order. No payment order has been created yet.');
+    if (gateway.mode !== 'test' && !snapshot?.billing_profile) {
+      setCheckoutMessage('Complete and save the billing details below before creating a Live payment order. No payment order has been created yet.');
       return;
     }
 
