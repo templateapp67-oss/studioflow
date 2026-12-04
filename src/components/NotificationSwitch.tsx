@@ -42,7 +42,7 @@ export interface NotificationSwitchProps {
 export function NotificationSwitch({ session, variant = 'compact', preference, className = '' }: NotificationSwitchProps) {
   const own = useNotificationPreference(preference ? null : session);
   const state = preference ?? own;
-  const { enabled, saving, syncError, storageBlocked, permissionError, status, retrySync, toggle } = state;
+  const { enabled, loading, saving, syncError, storageBlocked, permissionError, status, retrySync, toggle } = state;
   const page = variant === 'page';
 
   return (
@@ -55,8 +55,9 @@ export function NotificationSwitch({ session, variant = 'compact', preference, c
         role="switch"
         aria-checked={enabled}
         aria-label={notificationSwitchLabel(enabled)}
+        aria-busy={loading || saving}
         data-testid={NOTIFICATION_SWITCH_TESTID}
-        disabled={saving}
+        disabled={saving || loading}
         onClick={() => void toggle()}
         className={[
           'inline-flex min-h-11 items-center justify-between gap-3 rounded-xl border px-3 font-semibold transition-colors cursor-pointer',
@@ -84,7 +85,7 @@ export function NotificationSwitch({ session, variant = 'compact', preference, c
           </span>
         </span>
         <span aria-hidden="true" className="shrink-0 text-[0.65rem] font-bold uppercase tracking-wide opacity-60">
-          {saving ? 'Saving…' : ''}
+          {loading ? 'Loading…' : saving ? 'Saving…' : ''}
         </span>
       </button>
 
@@ -98,7 +99,7 @@ export function NotificationSwitch({ session, variant = 'compact', preference, c
           ? `text-sm ${enabled ? 'text-emerald-800' : 'text-slate-600'}`
           : 'max-w-[42ch] text-[0.7rem] leading-tight ' + (enabled ? 'text-emerald-800' : 'text-slate-600')}
       >
-        {status}
+        {loading ? 'Checking your saved preference…' : status}
       </p>
       {/* Permission is the one failure the owner must fix in browser settings,
           so it is guidance (not a red error) and it replaces the status line's

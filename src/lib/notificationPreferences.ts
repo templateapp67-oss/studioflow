@@ -238,6 +238,13 @@ export interface NotificationPreferenceState {
   permissionError: string;
   /** Current browser permission (`granted` / `denied` / `default` / `unsupported`). */
   permission: NotificationPermissionState;
+  /**
+   * True until the authoritative account value has been read. The switch still
+   * paints from localStorage (instant, works signed out), but a signed-in owner
+   * on a fresh device would otherwise see OFF flip to ON after the network
+   * round trip. While this is true the control is `aria-busy` and disabled.
+   */
+  loading: boolean;
   /** One-line status for a live region ("Notifications enabled" / "… turned off"). */
   status: string;
   /** Explained block when alerts are on but the browser denies them. */
@@ -258,6 +265,9 @@ export interface NotificationPreferenceState {
 export function useNotificationPreference(session?: Session | null): NotificationPreferenceState {
   const signedIn = Boolean(session?.user);
   const [enabled, setEnabledState] = useState<boolean>(() => readNotificationPreference());
+  // Signed-in owners start loading: the table decides what is on. A signed-out
+  // visitor has nothing to read, so the local value is final immediately.
+  const [loading, setLoading] = useState(signedIn);
   const [saving, setSaving] = useState(false);
   const [syncError, setSyncError] = useState('');
   const [storageBlocked, setStorageBlocked] = useState(false);
@@ -305,8 +315,9 @@ export function useNotificationPreference(session?: Session | null): Notificatio
   // charge. Failures are ignored on purpose — a blocked read must not blank the
   // switch the owner is looking at.
   useEffect(() => {
-    if (!signedIn) return;
+    if (!signedIn) { setLoading(false); return; }
     let cancelled = false;
+    setLoading(true);
     void (async () => {
       try {
         const { supabase } = await import('./supabase');
@@ -327,6 +338,11 @@ export function useNotificationPreference(session?: Session | null): Notificatio
         if (mounted.current) setEnabledState(remote);
       } catch {
         // Table not reachable yet (migration pending) — fall back to metadata.
+      } finally {
+        // Whatever happened, stop showing the control as loading: every early
+        // return above (no owner, read error, no row) still paints a usable
+        // switch from local state rather than spinning forever.
+        if (mounted.current && !cancelled) setLoading(false);
       }
     })();
     return () => { cancelled = true; };
@@ -433,15 +449,21 @@ export function useNotificationPreference(session?: Session | null): Notificatio
   }, [enabled, signedIn]);
 
   const status = (() => {
-    if (!enabled) return 'Notifications turned off. No booking or payment alerts will be sent to this device.';
+    if (!enabled) return 'Notifications turned off. No booking, reminder or payment alerts will be sent to you.';
     if (permission === 'denied') return NOTIFICATION_PERMISSION_DENIED_MESSAGE;
     if (permission === 'default') return NOTIFICATION_PERMISSION_PENDING_MESSAGE;
     if (permission === 'unsupported') return NOTIFICATION_UNSUPPORTED_MESSAGE;
-    return 'Notifications enabled. Booking, reminder and payment alerts will arrive on this device.';
+    // Accurate on purpose: the preference is saved and the sender contract
+    // gates on it, but this repository has no browser-push sender yet (see
+    // docs/BOOKING-NOTIFICATION-CONSUMERS.md, stored below). Promising that
+    // alerts "will arrive on this device" would be a claim the code does not
+    // keep, so the copy states what is actually true today.
+    return 'Notifications enabled. Booking, reminder and payment alerts are saved for your account.';
   })();
 
   return {
     enabled,
+    loading,
     saving,
     syncError,
     storageBlocked,

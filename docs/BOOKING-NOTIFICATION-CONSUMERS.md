@@ -55,6 +55,21 @@ explicit opt-out suppresses.
 
 **Owner-facing alerts (must consult the guard): none currently exist.**
 
+> **Known gap — no in-browser delivery path.** The switch saves a preference and
+> every future sender must consult the guard, but nothing in this repository
+> *delivers* an owner alert to a browser: there is no service-worker `push`
+> handler, no `PushSubscription` registration, no VAPID key and no
+> `notifications`-table dispatcher for salon bookings. The only web-push
+> infrastructure (`nexora_job_push_*`) belongs to the NEXORA job portal, and the
+> Nexora device app is the documented delivery path for pairing.
+>
+> The switch copy therefore says alerts are *"saved for your account"* rather
+> than promising they will arrive on the device — the latter would be a claim the
+> code does not keep. Closing this needs three pieces, in order:
+> 1. a `studioflow_push_subscriptions` table + `push` handler in a service worker,
+> 2. a sender that calls `resolveOwnerBookingAlerts` before dispatching,
+> 3. the switch's ON state requesting a `PushSubscription` and POSTing it.
+
 - `nexora_create_notification_link()` mints a one-time device token consumed by the
   external **Nexora device app**; the delivery itself is outside this repository.
   It is version-controlled by `20261204080000_nexora_notification_link_mint.sql`

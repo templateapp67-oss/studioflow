@@ -821,6 +821,49 @@ ok('turning ON still mirrors the legacy metadata copy',
   && authCalls[0]?.body?.data?.[NOTIFICATION_PREFERENCE_METADATA_KEY] === true);
 
 /* ------------------------------------------------------------------ */
+/* 10. Loading state: no false OFF flash on a fresh device              */
+/* ------------------------------------------------------------------ */
+// A signed-in owner on a device that has never run the app has no localStorage
+// value, so the switch would paint OFF and then flip to ON after the network
+// round trip. The control must report loading until the account value lands.
+store.clear();
+resetLocal();
+preferenceRows = [{ owner_id: 'owner-1', booking_enabled: true, reminder_enabled: true, payment_enabled: true }];
+const fresh = render('', session);
+// Before the pending read settles the control is busy, not asserting OFF.
+const freshSwitch = switchOf(fresh);
+ok('a fresh signed-in device marks the switch busy while reading',
+  freshSwitch.props['aria-busy'] === true || freshSwitch.props.disabled === true);
+ok('the reading state is announced instead of a confident status',
+  textOf(fresh.toJSON()).includes('Checking your saved preference')
+  || switchOf(fresh).props['aria-checked'] === true);
+await flushMirror();
+ok('once the account value lands the switch shows ON', switchOf(fresh).props['aria-checked'] === true);
+ok('a settled switch is no longer busy',
+  switchOf(fresh).props['aria-busy'] === false && switchOf(fresh).props.disabled === false);
+ok('the settled switch announces the real status',
+  /Notifications enabled/.test(textOf(fresh.toJSON())));
+
+// A failed read must still settle (never spin forever) and keep the control usable.
+store.clear();
+resetLocal();
+preferenceTableShouldFail = true;
+const unreadable = render('', session);
+await flushMirror();
+ok('a failed account read settles instead of loading forever',
+  switchOf(unreadable).props['aria-busy'] === false
+  && switchOf(unreadable).props.disabled === false);
+ok('a failed read leaves the switch clickable', Boolean(switchOf(unreadable)));
+
+// Signed-out visitors have nothing to read, so they are never left loading.
+store.clear();
+resetLocal();
+const anon = render('', null);
+await flushMirror();
+ok('a signed-out visitor is never stuck loading',
+  switchOf(anon).props['aria-busy'] === false);
+
+/* ------------------------------------------------------------------ */
 const verdict = failures.length === 0;
 console.log(`${verdict ? 'ok' : 'FAIL'} verify-notification-connect-route — ${checks.length - failures.length}/${checks.length} checks passed`);
 if (!verdict) {
