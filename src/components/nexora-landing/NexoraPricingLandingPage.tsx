@@ -238,6 +238,7 @@ export function NexoraPricingLandingPage() {
     const requestedInterval = isPricingPlanId(planId) ? params.get('billing_interval') : stored?.billingInterval;
     const resolvedInterval = isBillingInterval(requestedInterval) ? requestedInterval : 'annual';
     setBillingInterval(resolvedInterval);
+    setAutoStartCheckout(stored?.planId === resolvedPlanId && stored.billingInterval === resolvedInterval);
     setSelected(PRICING_PLANS.find((plan) => plan.id === resolvedPlanId) || null);
     clearPendingPricingSelection();
     if (params.has('resume_plan')) {
