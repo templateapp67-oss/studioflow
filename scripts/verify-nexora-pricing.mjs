@@ -26,6 +26,19 @@ assert.equal(pricing.MARKETPLACE_COMMISSION_MODEL.commissionBps, 1000);
 assert.ok(!pricing.PRICING_PLANS.some(plan => plan.id === pricing.MARKETPLACE_COMMISSION_MODEL.id));
 assert.ok(pricing.ENTRY_PLANS.every(plan => !('commissionBps' in plan)));
 for (const plan of pricing.PRICING_PLANS) assert.equal(Math.round(plan.monthlyPrice * 100), pricing.PLAN_PRICE_PAISE[plan.id].monthly);
+assert.deepEqual(
+  pricing.PRICING_PLANS.map(plan => {
+    const saving = pricing.getAnnualSavings(plan.id);
+    return [plan.id, saving.monthlyTotalPaise, saving.annualPricePaise, saving.savingsPaise, saving.discountPercent];
+  }),
+  [
+    ['lite', 998748, 799000, 199748, 20],
+    ['grow', 1998672, 1499000, 499672, 25],
+    ['standard', 3570000, 2499000, 1071000, 30],
+    ['premium', 8331672, 4999000, 3332672, 40],
+  ],
+  'All four plans expose exact annual savings from integer paise calculations',
+);
 assert.equal(pricing.PRICING_PLANS.find(plan => plan.popular)?.id, 'standard');
 assert.ok(pricing.PRICING_PLANS.every(plan => plan.annualMonthlyEquivalent === Math.round(plan.annualTotal / 12)));
 assert.deepEqual(
@@ -74,6 +87,7 @@ assert.equal(storage.has(pricing.PENDING_PRICING_SELECTION_KEY), false);
 const page = readFileSync('src/components/PricingPage.tsx', 'utf8');
 const hero = readFileSync('src/components/nexora-pricing/sections/Hero.tsx', 'utf8');
 const pricingGrid = readFileSync('src/components/nexora-pricing/sections/PricingGrid.tsx', 'utf8');
+const landingPricingSection = readFileSync('src/components/nexora-landing/sections/PricingSection.tsx', 'utf8');
 const selectionDialog = readFileSync('src/components/nexora-pricing/sections/SelectionDialog.tsx', 'utf8');
 const authPage = readFileSync('src/components/AuthPage.tsx', 'utf8');
 const landingPage = readFileSync('src/components/nexora-landing/NexoraSalonLandingPage.tsx', 'utf8');
@@ -96,6 +110,8 @@ assert.ok(page.includes("supabase.auth.getSession()"), 'Plan selection checks th
 assert.ok(hero.includes('aria-pressed={activeView===view}') && hero.includes('onClick={()=>setActiveView(view)}'), 'Dashboard preview section controls are keyboard-operable interactive buttons');
 assert.ok(hero.includes('no live salon data') && hero.includes('No live business data'), 'Illustrative preview does not imply real customer or sales metrics');
 assert.ok(selectionDialog.includes('No subscription payment is taken here.') && selectionDialog.includes('does not charge your payment method or activate a paid plan'), 'No false subscription payment success is shown');
+assert.ok(pricingGrid.includes('getAnnualSavings(plan.id)') && pricingGrid.includes('annualSavings.savingsPaise'), 'Alternate plan grid shows the exact annual savings on every plan');
+assert.ok(landingPricingSection.includes('getAnnualSavings(plan.id)') && landingPricingSection.includes('annualSavings.savingsPaise'), 'Salon landing pricing cards show the exact annual savings on every plan');
 assert.ok(pricingGrid.includes('Prices include GST and are billed once for the full year') && pricing.PRICING_FAQS.some(([question, answer]) => question === 'How does annual billing work?' && answer.includes('includes GST')), 'Approved annual totals communicate GST inclusion');
 assert.ok(!page.includes("invoke('studioflow-payments'"), 'Subscription selection must not reuse salon booking-deposit checkout');
 assert.ok(authPage.includes('pricingReturnPath') && authPage.includes('location.assign(pricingReturnPath)'), 'Authentication returns to the selected pricing summary');
