@@ -380,7 +380,6 @@ export function NexoraPricingLandingPage() {
           }}
           onDismissConfirmation={() => {
             setShowPostPaymentConfirmation(false);
-            setSelected(null);
             clearSubscriptionConfirmation();
             const params = new URLSearchParams(window.location.search);
             params.delete('subscription_confirmed');
