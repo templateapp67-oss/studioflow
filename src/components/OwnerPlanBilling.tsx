@@ -367,8 +367,12 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
   };
 
   const startCheckout = useCallback(async (plan: PricingPlanId) => {
-    if (!checkoutReady || !snapshot?.billing_profile) {
-      setCheckoutMessage('Checkout is disabled until the payment service is configured and approved for this environment.');
+    if (!checkoutReady) {
+      setCheckoutMessage('Razorpay checkout is not ready. Check the payment availability status above.');
+      return;
+    }
+    if (!snapshot?.billing_profile) {
+      setCheckoutMessage('Complete and save the billing details below before creating a payment order. No payment order has been created yet.');
       return;
     }
 
@@ -617,7 +621,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, autoStartCheckout =
         </button>
         {profileMessage && <p role="status" className="mt-2">{profileMessage}</p>}
         {snapshot && !snapshot.billing_profile && <p className="mt-3">Save billing details to continue to payment.</p>}
-        <button type="button" className="primary-action mt-3" disabled={!checkoutReady || !snapshot?.billing_profile || checkoutPlan !== null || loading || savingProfile} onClick={() => void startCheckout(planId)}>
+        <button type="button" className="primary-action mt-3" disabled={!checkoutReady || checkoutPlan !== null || loading || savingProfile} onClick={() => void startCheckout(planId)}>
           {checkoutPlan ? 'Checkout in progress…' : `Pay ₹${formatNexoraMoney(selectedTotal / 100)} with Razorpay`}
         </button>
         {checkoutMessage && <p role="status" className="mt-3">{checkoutMessage}</p>}
