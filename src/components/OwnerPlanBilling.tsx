@@ -906,7 +906,7 @@ export function OwnerPlanBilling({
                         <span>{limit.label}{limit.period ? ` · ${limit.period}` : ''}</span>
                         <strong>
                           {limit.maximum === null
-                            ? 'Unlimited'
+                            ? 'No maximum recorded'
                             : typeof limit.maximum === 'number'
                               ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
                               : 'Limit not specified'}
@@ -918,6 +918,12 @@ export function OwnerPlanBilling({
                 ) : (
                   <p className="muted">No additional numeric quotas are configured for this plan. Feature access above reflects the complete entitlement set returned by the server.</p>
                 )}
+              </div>
+              <div className="mt-5">
+                <h3>Workspace usage</h3>
+                <p>
+                  {snapshot?.usage?.active_staff ?? 0} of {snapshot?.usage?.staff_limit ?? 'Not specified'} staff seats currently in use.
+                </p>
               </div>
               {snapshot?.entitlements?.commission_bps === 0 ? (
                 <p className="mt-4">NEXORA subscription commission: 0%.</p>
@@ -1176,7 +1182,7 @@ export function OwnerPlanBilling({
                     <span>{limit.label}{limit.period ? ` · ${limit.period}` : ''}</span>
                     <strong>
                       {limit.maximum === null
-                        ? 'Unlimited'
+                        ? 'No maximum recorded'
                         : typeof limit.maximum === 'number'
                           ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
                           : 'Limit not specified'}
