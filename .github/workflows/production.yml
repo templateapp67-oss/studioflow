@@ -37,6 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       migrations_changed: ${{ steps.detect.outputs.migrations_changed }}
+      subscription_function_changed: ${{ steps.detect.outputs.subscription_function_changed }}
     steps:
       - name: Validate manual release mode
         if: github.event_name == 'workflow_dispatch'
@@ -69,11 +70,13 @@ jobs:
           set -euo pipefail
           if [[ -z "$BEFORE_SHA" ]]; then
             echo "migrations_changed=false" >> "$GITHUB_OUTPUT"
+            echo "subscription_function_changed=false" >> "$GITHUB_OUTPUT"
             echo "No push comparison is available; manual release mode controls migration handling."
             exit 0
           fi
           if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
             echo "migrations_changed=true" >> "$GITHUB_OUTPUT"
+            echo "subscription_function_changed=true" >> "$GITHUB_OUTPUT"
             echo "Initial push: require the Supabase migration safety job."
             exit 0
           fi
@@ -92,6 +95,15 @@ jobs:
           else
             echo "migrations_changed=false" >> "$GITHUB_OUTPUT"
             echo "No executable migration SQL or Supabase config changed; website deployment may proceed after CI and remote dry-run pass."
+          fi
+
+          subscription_function_files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- supabase/functions/studioflow-subscriptions/)"
+          if [[ -n "$subscription_function_files" ]]; then
+            echo "subscription_function_changed=true" >> "$GITHUB_OUTPUT"
+            echo "The subscription Edge Function source changed; deploy only studioflow-subscriptions after the read-only production checks pass."
+            printf '%s\n' "$subscription_function_files"
+          else
+            echo "subscription_function_changed=false" >> "$GITHUB_OUTPUT"
           fi
 
   migrate:
@@ -121,6 +133,7 @@ jobs:
     timeout-minutes: 20
     outputs:
       pending_migrations: ${{ steps.migration_history.outputs.pending_migrations }}
+      supabase_configured: ${{ steps.supabase_credentials.outputs.configured }}
     environment:
       name: production-db
     env:
@@ -420,14 +433,49 @@ jobs:
           studioflow-map-locations iron-ink-public snapshot-accounts studioflow-subscriptions
           --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 
+  deploy_subscription_function:
+    name: Deploy studioflow-subscriptions Edge Function
+    needs: [ci, changes, migrate]
+    if: >-
+      always() &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      needs.ci.result == 'success' &&
+      needs.changes.result == 'success' &&
+      needs.changes.outputs.subscription_function_changed == 'true' &&
+      needs.migrate.result == 'success' &&
+      needs.migrate.outputs.pending_migrations == '0' &&
+      needs.migrate.outputs.supabase_configured == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: production-db
+    env:
+      SUPABASE_PROJECT_REF: zilwgiuiygqqardzutxi
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Install Supabase CLI v3.0.0
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.0.0
+
+      - name: Deploy only the reviewed subscription Edge Function
+        run: supabase functions deploy studioflow-subscriptions --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+
+
   deploy:
     name: Deploy to Vercel (Windows PowerShell)
-    needs: [ci, changes, migrate]
+    needs: [ci, changes, migrate, deploy_subscription_function]
     if: >-
       always() &&
       github.ref == 'refs/heads/main' &&
       needs.ci.result == 'success' &&
       needs.changes.result == 'success' &&
+      (needs.deploy_subscription_function.result == 'success' || needs.deploy_subscription_function.result == 'skipped') &&
       (
         (github.event_name == 'push' &&
           needs.changes.outputs.migrations_changed == 'false' &&
