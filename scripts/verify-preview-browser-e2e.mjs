@@ -691,7 +691,7 @@ try {
     releaseVerificationResponse();
     await page.getByRole('heading', { name: 'Test payment verified', exact: true }).waitFor();
     await page.getByText('Your sandbox payment was verified and recorded in the isolated TEST ledger.', { exact: true }).waitFor();
-    await page.getByText(/did not activate a paid subscription.*did not unlock paid workspace entitlements/i).waitFor();
+    await page.getByText(/did not activate a paid subscription.*or unlock paid workspace entitlements/i).waitFor();
     await page.evaluate(() => window.__razorpayHandlerPromise);
     assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Verified sandbox payment leaves no stale closed banner');
 
