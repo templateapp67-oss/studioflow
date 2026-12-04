@@ -207,7 +207,7 @@ Deno.serve(async (request: Request) => {
 
   const mode = env(
     "SUBSCRIPTION_RAZORPAY_MODE"
-  );
+  ).toLowerCase();
 
   const checkoutEnabled =
     env("SUBSCRIPTION_CHECKOUT_ENABLED")

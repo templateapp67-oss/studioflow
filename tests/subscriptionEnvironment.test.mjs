@@ -115,3 +115,13 @@ test('blocks checkout when the database target is invalid even with Test API cre
     checkoutReady: false,
   });
 });
+
+test('normalizes Razorpay gateway mode casing and surrounding whitespace', () => {
+  const testResult = target(productionUrl, '  TEST  ', 'rzp_test_example');
+  assert.equal(testResult.allowed, true);
+  assert.equal(testResult.mode, 'production-test');
+
+  const liveResult = target(productionUrl, 'LIVE', 'rzp_live_example');
+  assert.equal(liveResult.allowed, true);
+  assert.equal(liveResult.mode, 'production-live');
+});
