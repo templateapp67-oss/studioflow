@@ -63,7 +63,7 @@ for (const override of [
   {supplierTaxReady:false},
   {webhookSecret:''},
   {keySecret:''},
-  {databaseTarget:target(prod,'test','rzp_test_fixture')},
+  {databaseTarget:target('https://unapproved-project.supabase.co','test','rzp_test_fixture')},
 ]) {
   assert.equal(resolveSubscriptionGatewayState({...settings,...override}).checkoutReady,false);
 }
