@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { CircleHelp, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { PLAN_PRICE_PAISE, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
 import { formatNexoraMoney as formatMoney } from '../../nexora-pricing/ui';
 
@@ -74,7 +74,7 @@ export function PlanSummaryDialog({
       if (event.target === event.currentTarget) onClose();
     }}>
       <section ref={dialogRef} className="sl-dialog" role="dialog" aria-modal="true"
-        aria-labelledby="sl-dialog-title" aria-describedby="sl-dialog-checkout-note" tabIndex={-1}>
+        aria-labelledby="sl-dialog-title" tabIndex={-1}>
         <button ref={closeRef} type="button" className="sl-dialog__close" aria-label="Close plan summary" onClick={onClose}>
           <X size={20} aria-hidden="true" />
         </button>
@@ -85,10 +85,6 @@ export function PlanSummaryDialog({
           <b>₹{formatMoney(PLAN_PRICE_PAISE[plan.id][interval] / 100)} / {yearly ? 'year' : 'month'}</b>
         </div>
         {yearly && <p className="sl-dialog__detail">Billed once per year. ₹{formatMoney(plan.annualMonthlyEquivalent)}/mo equivalent.</p>}
-        <div className="sl-dialog__alert">
-          <CircleHelp size={18} aria-hidden="true" />
-          <p id="sl-dialog-checkout-note">Review your billing details before paying. Selecting a plan does not charge or activate a subscription.</p>
-        </div>
         <button type="button" className="sl-btn sl-btn--primary sl-dialog__done" onClick={onContinue}>Continue to checkout</button>
         <button type="button" className="sl-btn sl-btn--secondary" onClick={onClose}>Back to plans</button>
       </section>

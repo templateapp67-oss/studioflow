@@ -36,8 +36,7 @@ export function PricingPlansSection({ interval, onIntervalChange, onSelect }: {
                   <p className="sl-compact-card__cycle">{yearly ? 'Billed annually · one payment per year' : 'Monthly plan'} · GST inclusive</p>
                   <p className="sl-compact-card__total">{yearly ? `₹${money(plan.annualMonthlyEquivalent)}/mo equivalent` : `Save ${PLAN_PRICE_PAISE[plan.id].discount}% with yearly billing`}</p>
                 </div>
-                <button type="button" className="sl-btn sl-btn--primary sl-compact-card__cta" onClick={() => onSelect(plan)}>{plan.cta}</button>
-                <p className="sl-compact-card__note">Continue to account setup with this plan selected. No subscription payment is taken here.</p>
+                <button type="button" className="sl-btn sl-btn--primary sl-compact-card__cta" onClick={() => onSelect(plan)}>Pay ₹{money(PLAN_PRICE_PAISE[plan.id][interval] / 100)} with Razorpay</button>
               </article>
             );
           })}
@@ -72,7 +71,6 @@ export function PricingPlansSection({ interval, onIntervalChange, onSelect }: {
           </table>
         </div>
         <p className="sl-annual-savings__note">Prices include GST. Monthly × 12 is shown for comparison.</p>
-        <p className="sl-compact-pricing__terms">Select a plan to review billing details and check payment availability. Selecting a plan does not charge or activate it.</p>
       </div>
     </section>
   );
