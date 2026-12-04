@@ -979,7 +979,6 @@ Deno.serve(async (request: Request) => {
         configured,
         gateway_configured: configured,
         database_safe: databaseSafe,
-        staging_safe: databaseTarget.mode === "isolated-staging",
         checkout_enabled: checkoutReady,
         auth_verified: true,
       });
