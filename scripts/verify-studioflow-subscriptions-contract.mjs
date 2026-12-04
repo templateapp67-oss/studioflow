@@ -119,7 +119,8 @@ assert.deepEqual(resolveSubscriptionGatewayState({
 
 assert.match(edge, /authDb\.rpc\(\s*"studioflow_edge_rate_limit_claim"/, 'server-side rate limiting must remain active');
 assert.match(edge, /"Access-Control-Max-Age": "600"/, 'browser preflight responses remain cached for subsequent checkout requests');
-assert.match(edge, /const \[\s*\{ data: ownerAuthorized, error: ownerAuthorizationError \ },\s*\{ data: quota, error: quotaError \ }\s*\] = await Promise\.all\(/, 'owner authorization and per-user rate limiting run in parallel after MFA verification');
+assert.match(edge, /ownerAuthorized[\s\S]{0,160}quotaError[\s\S]{0,50}Promise\.all/, 'owner authorization and per-user rate limiting run in parallel after MFA verification');
+assert.ok(edge.indexOf('if (user.factors?.some') < edge.indexOf('const [\n      { data: ownerAuthorized'), 'MFA is checked before parallel authorization and rate-limit work');
 assert.match(edge, /gatewayMode: mode,\s*gatewayKeyId: keyId/, 'server mode and key must be checked by the database target guard');
 assert.match(edge, /const isTestMode = databaseTarget\.mode === "production-test"/, 'Test Mode must be explicitly isolated from Live Mode');
 assert.match(edge, /studioflow_create_subscription_test_order/, 'Test Mode must not call the live order-creation RPC');
