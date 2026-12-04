@@ -108,6 +108,7 @@ const publicTableReadPaths = new Set([
   '/rest/v1/navigation_items',
   '/rest/v1/promotional_creatives',
   '/rest/v1/pricing_plans',
+  '/rest/v1/plan_features',
   '/rest/v1/feature_categories',
   '/rest/v1/testimonials',
 ]);
@@ -569,6 +570,11 @@ try {
     report.publicTableReadRequests.filter(endpoint => endpoint.endsWith('/rest/v1/pricing_plans')).length,
     2,
     'Public pricing-plan reads must use the anonymous role in both browser viewports',
+  );
+  assert.equal(
+    report.publicTableReadRequests.filter(endpoint => endpoint.endsWith('/rest/v1/plan_features')).length,
+    2,
+    'Public pricing-plan feature reads must use the anonymous role in both browser viewports',
   );
   assert.deepEqual(report.unexpectedCheckoutStatusRequests, [], 'Direct checkout must not request gateway status before creating the payment order');
   assert.equal(report.stubbedCheckoutRequests.length, 2, 'One mocked checkout order is created in each viewport');
