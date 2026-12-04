@@ -273,9 +273,11 @@ async function getCheckoutErrorDetails(error: unknown, fallback: string): Promis
     'RAZORPAY_PROVIDER_REJECTED',
     'SUBSCRIPTION_OPERATION_FAILED',
   ]);
-  const retryable = (status !== null && (status >= 500 || status === 408 || status === 409 || status === 429)) ||
-    retryableCodes.has(code) ||
-    (!httpResponse && (error instanceof TypeError || (error instanceof Error && /timeout|did not load|unavailable|network/i.test(error.message))));
+  const retryable = code === 'PRODUCTION_REQUIRES_LIVE_RAZORPAY'
+    ? false
+    : (status !== null && (status >= 500 || status === 408 || status === 409 || status === 429)) ||
+      retryableCodes.has(code) ||
+      (!httpResponse && (error instanceof TypeError || (error instanceof Error && /timeout|did not load|unavailable|network/i.test(error.message))));
   return { message: `${message}${suffix}`, retryable };
 }
 
