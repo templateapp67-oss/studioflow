@@ -6,7 +6,7 @@ const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts'
 const config = readFileSync('supabase/config.toml', 'utf8');
 const ownerBilling = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8');
 const pricing = readFileSync('src/lib/nexoraPricing.ts', 'utf8');
-const testLedger = readFileSync('supabase/migrations/20261204054514_studioflow_subscription_test_checkout_ledger.sql', 'utf8');
+const testLedger = readFileSync('supabase/migrations/20261204070000_studioflow_subscription_test_checkout_ledger.sql', 'utf8');
 
 assert.match(config, /\[functions\.studioflow-subscriptions\]\s*\nverify_jwt\s*=\s*false/m);
 assert.match(edge, /authDb\.auth\.getUser\(token\)/, 'owner bearer must be checked by the Auth project');
