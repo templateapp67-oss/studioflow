@@ -196,7 +196,7 @@ assert.match(pricingLanding, /readSubscriptionConfirmation\(\)[\s\S]*?subscripti
 assert.match(pricingLanding, /onSubscriptionActivated=\{\(\) => \{[\s\S]*?setShowPostPaymentConfirmation\(true\)/, 'successful paid activation transitions from checkout to the confirmation screen');
 
 assert.match(ownerBilling, /onRequireSignIn\(\)/, 'an expired owner session resumes through pricing sign-in');
-assert.match(pricingLanding, /if \(selected && autoStartCheckout\) \{[\s\S]*?sl-page--direct-test-checkout[\s\S]*?<OwnerPlanBilling/, 'selected direct checkout hides the marketing and dashboard page sections');
+assert.match(pricingLanding, /if \(selected && \(autoStartCheckout \|\| showPostPaymentConfirmation\)\) \{[\s\S]*?sl-page--direct-test-checkout[\s\S]*?<OwnerPlanBilling/, 'direct checkout and persisted plan confirmation hide unrelated marketing sections');
 assert.match(pricingLanding, /onRequireSignIn=\{\(\) => \{[\s\S]*?savePendingPricingSelection\(selection\)[\s\S]*?pricingAuthPath\(selection\)/, 'reauthentication preserves the selected plan and billing interval');
 assert.match(pricingLanding, /warmRazorpayCheckout\(\)/, 'the Razorpay Checkout SDK is preloaded while the customer reviews pricing');
 assert.match(testLedger, /billing_details := '\{\}'::jsonb/, 'sandbox order creation must not require live invoice details');
