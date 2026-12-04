@@ -177,6 +177,11 @@ assert.match(ownerBilling, /script\.setAttribute\('fetchpriority', 'high'\)/, 'R
 assert.doesNotMatch(ownerBilling, /await loadRazorpayCheckout\(\)/, 'the SDK is never awaited serially before the create_order request');
 assert.match(ownerBilling, /if \(autoStartCheckout\) \{[\s\S]*?RAZORPAY TEST MODE[\s\S]*?Retry checkout[\s\S]*?\n  \}/, 'direct checkout renders only a minimal Test Mode retry state');
 assert.match(ownerBilling, /getCheckoutErrorDetails/, 'the UI surfaces safe Edge Function and Razorpay diagnostics');
+assert.match(ownerBilling, /type CheckoutModalLifecycle = 'idle' \| 'open' \| 'payment-pending' \| 'completed' \| 'dismissed'/, 'checkout UI tracks modal and payment lifecycle explicitly');
+assert.match(ownerBilling, /if \(checkoutModalLifecycleRef\.current !== 'open'\) return;/, 'modal dismiss is ignored unless an active unpaid modal is open');
+assert.match(ownerBilling, /checkoutModalLifecycleRef\.current = 'payment-pending'/, 'payment callback wins over a later SDK dismiss event');
+assert.match(ownerBilling, /checkoutModalLifecycleRef\.current = 'completed'/, 'verified payment exits the active-modal lifecycle');
+assert.match(ownerBilling, /setCheckoutMessage\(''\)/, 'starting a retry clears a stale closed/error banner immediately');
 assert.match(ownerBilling, /checkoutRetryable && checkoutPlan === null/, 'retry appears only after a recoverable error or modal dismissal');
 assert.doesNotMatch(ownerBilling, /Open Razorpay TEST Checkout/, 'normal plan selection must not require a second manual open click');
 assert.match(ownerBilling, /onRequireSignIn\(\)/, 'an expired owner session resumes through pricing sign-in');

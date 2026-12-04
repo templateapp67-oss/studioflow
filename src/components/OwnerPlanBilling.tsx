@@ -121,6 +121,7 @@ type RazorpayCheckoutOptions = {
 };
 
 type RazorpayInstance = { open: () => void };
+type CheckoutModalLifecycle = 'idle' | 'open' | 'payment-pending' | 'completed' | 'dismissed';
 type RazorpayConstructor = new (options: RazorpayCheckoutOptions) => RazorpayInstance;
 
 declare global {
@@ -311,6 +312,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
   const [documentMessage, setDocumentMessage] = useState('');
   const checkoutRequestKey = useRef<string | null>(null);
   const checkoutOwnerIdRef = useRef<string | null>(null);
+  const checkoutModalLifecycleRef = useRef<CheckoutModalLifecycle>('idle');
   const attemptedDirectCheckout = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -473,7 +475,9 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
   };
 
   const startCheckout = useCallback(async (plan: PricingPlanId) => {
+    checkoutModalLifecycleRef.current = 'idle';
     setCheckoutRetryable(false);
+    setCheckoutMessage('');
     // Direct pricing checkout is gated by the authenticated create_order response.
     // The regular owner billing screen retains its TEST-mode status preflight.
     if (!autoStartCheckout && gateway.mode !== 'test') {
@@ -494,6 +498,8 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
         const { data: { session }, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) throw sessionError;
         if (!session) {
+          setCheckoutPlan(null);
+          setCheckoutMessage('Sign in with the salon owner account to continue checkout.');
           onRequireSignIn();
           return;
         }
@@ -560,6 +566,10 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
         name: 'NEXORA SalonOS',
         description: `${plan.toUpperCase()} ${period === 'annual' ? 'yearly' : 'monthly'} subscription${order.mode === 'test' ? ' (Test Mode)' : ''}`,
         handler: async result => {
+          // Payment verification takes precedence over any later SDK dismiss event.
+          checkoutModalLifecycleRef.current = 'payment-pending';
+          setCheckoutRetryable(false);
+          setCheckoutMessage('Verifying Razorpay TEST payment…');
           try {
             const { data: verified, error: verifyError } = await supabase.functions.invoke('studioflow-subscriptions', {
               body: {
@@ -586,9 +596,15 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
               setCheckoutMessage('Payment verified. Your subscription status is being refreshed.');
               refresh();
             }
+            checkoutModalLifecycleRef.current = 'completed';
+            setCheckoutRetryable(false);
             checkoutRequestKey.current = null;
             try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be unavailable. */ }
           } catch (error) {
+            // A received payment may still need reconciliation. Never relabel it
+            // as a dismissed modal or offer a duplicate checkout from this callback.
+            checkoutModalLifecycleRef.current = 'payment-pending';
+            setCheckoutRetryable(false);
             setCheckoutMessage(`Payment received but verification is pending: ${getErrorMessage(error, 'Please retry verification or contact support.')}`);
           } finally {
             setCheckoutPlan(null);
@@ -596,6 +612,10 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
         },
         modal: {
           ondismiss: () => {
+            // Razorpay may emit a dismiss after its payment callback. Only an
+            // active, unpaid modal dismissal may create the closed/retry state.
+            if (checkoutModalLifecycleRef.current !== 'open') return;
+            checkoutModalLifecycleRef.current = 'dismissed';
             setCheckoutPlan(null);
             setCheckoutMessage('Razorpay TEST Checkout was closed. You can retry without creating a duplicate test order.');
             setCheckoutRetryable(true);
@@ -604,7 +624,13 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
         theme: { color: '#db2777' },
       });
 
-      checkout.open();
+      checkoutModalLifecycleRef.current = 'open';
+      try {
+        checkout.open();
+      } catch (error) {
+        checkoutModalLifecycleRef.current = 'idle';
+        throw error;
+      }
     } catch (error) {
       const details = await getCheckoutErrorDetails(error, 'Checkout could not be started. Please retry.');
       setCheckoutMessage(details.message);
@@ -664,7 +690,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
         {loading ? (
           <p role="status">Preparing your secure payment…</p>
         ) : checkoutPlan !== null ? (
-          <p role="status">Opening Razorpay Checkout…</p>
+          <p role="status">{checkoutMessage || 'Opening Razorpay Checkout…'}</p>
         ) : checkoutMessage ? (
           <p role="status">{checkoutMessage}</p>
         ) : (
