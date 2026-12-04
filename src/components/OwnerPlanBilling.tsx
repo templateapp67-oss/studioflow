@@ -542,6 +542,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
       if (order.mode !== 'test' || !String(order.key_id).startsWith('rzp_test_')) {
         throw new Error('The server did not return Razorpay TEST Mode credentials. Live checkout is blocked.');
       }
+      const checkoutMode = order.mode;
 
       if (Number(order.amount) !== selectedTotal || order.currency !== 'INR') {
         throw new Error('Checkout price does not match the selected plan. Please contact support.');
@@ -571,7 +572,7 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
               const details = await getCheckoutErrorDetails(verifyError, 'Payment verification failed. Contact support before paying again.');
               throw new Error(details.message);
             }
-            if (gateway.mode === 'test') {
+            if (checkoutMode === 'test') {
               if (verified?.result?.test_payment_recorded !== true ||
                   verified?.result?.live_subscription_activated !== false ||
                   verified?.result?.live_invoice_issued !== false) {
