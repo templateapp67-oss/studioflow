@@ -1,5 +1,5 @@
 import { Scissors, Sparkles, Store, Crown } from 'lucide-react';
-import { getAnnualSavings, PRICING_PLANS, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
+import { getAnnualSavings, PLAN_PRICE_PAISE, PRICING_PLANS, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
 
 const icons = { lite: Scissors, grow: Sparkles, standard: Store, premium: Crown };
 const money = (value: number) => new Intl.NumberFormat('en-IN').format(value);
