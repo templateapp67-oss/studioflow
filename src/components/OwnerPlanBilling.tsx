@@ -74,7 +74,7 @@ type OwnerBillingSnapshot = {
   current_term: BillingTerm | null;
   entitlements: {
     features?: Record<string, boolean | string>;
-    limits?: Record<string, { maximum?: number | null; unit?: string; period?: string; used?: number | null }>;
+    limits?: Record<string, { configured?: boolean; maximum?: number | null; unit?: string; period?: string; used?: number | null }>;
     services?: string[] | Record<string, boolean | string>;
     commission_bps?: number;
   } | null;
@@ -498,6 +498,7 @@ export function OwnerPlanBilling({
     .map(([id, limit]) => ({
       id,
       label: humanizeEntitlementId(id),
+      configured: limit.configured !== false,
       maximum: limit.maximum,
       unit: typeof limit.unit === 'string' ? limit.unit : '',
       period: typeof limit.period === 'string' ? limit.period : '',
@@ -907,11 +908,13 @@ export function OwnerPlanBilling({
                       <div key={limit.id} className="flex justify-between gap-3 border-b py-2">
                         <span>{limit.label}{limit.period ? ` · ${limit.period}` : ''}</span>
                         <strong>
-                          {limit.maximum === null
-                            ? 'No maximum recorded'
-                            : typeof limit.maximum === 'number'
-                              ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
-                              : 'Limit not specified'}
+                          {!limit.configured
+                            ? 'Not configured'
+                            : limit.maximum === null
+                              ? 'No maximum recorded'
+                              : typeof limit.maximum === 'number'
+                                ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
+                                : 'Limit not specified'}
                           {limit.used !== null ? ` · ${limit.used} used` : ''}
                         </strong>
                       </div>
@@ -1183,11 +1186,13 @@ export function OwnerPlanBilling({
                   <div key={limit.id} className="flex justify-between gap-3 border-b py-2 text-sm">
                     <span>{limit.label}{limit.period ? ` · ${limit.period}` : ''}</span>
                     <strong>
-                      {limit.maximum === null
-                        ? 'No maximum recorded'
-                        : typeof limit.maximum === 'number'
-                          ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
-                          : 'Limit not specified'}
+                      {!limit.configured
+                        ? 'Not configured'
+                        : limit.maximum === null
+                          ? 'No maximum recorded'
+                          : typeof limit.maximum === 'number'
+                            ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
+                            : 'Limit not specified'}
                       {limit.used !== null ? ` · ${limit.used} used` : ''}
                     </strong>
                   </div>
