@@ -6,6 +6,7 @@ import { findOrderByReceipt } from "../_shared/razorpayOrderRecovery.ts";
 import { buildSubscriptionPdf } from "../_shared/subscriptionPdf.ts";
 import { calculateSubscriptionGst, formatPaise } from "../_shared/subscriptionTax.ts";
 import { isAllowedSubscriptionOrigin, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from "../_shared/subscriptionEnvironment.mjs";
+import { sendTransactionalEmail, subscriptionPaymentSuccessTemplate } from "../_shared/resendEmail.ts";
 
 const PLANS = [
   "lite",
@@ -391,6 +392,26 @@ Deno.serve(async (request: Request) => {
   }
 
   async function issueSubscriptionInvoiceIfEligible(paymentId: string) {
+    if (!db) return { issued: false, reason: "SUBSCRIPTION_DATABASE_REQUIRED" };
+    try {
+      const { data: existingInvoice, error: existingInvoiceError } = await db.rpc(
+        "get_subscription_invoice_email_document",
+        { p_provider_payment_id: paymentId },
+      );
+      if (existingInvoiceError) throw new Error("INVOICE_LOOKUP_FAILED");
+      if (existingInvoice?.id && existingInvoice?.pdf_storage_path) {
+        return {
+          issued: true,
+          already_issued: true,
+          invoice_id: existingInvoice.id,
+          invoice_number: existingInvoice.invoice_number,
+        };
+      }
+    } catch (error) {
+      safeLogger.error("Existing subscription invoice lookup pending", error instanceof Error ? error.name : "UnknownError");
+      return { issued: false, reason: "INVOICE_LOOKUP_FAILED" };
+    }
+
     if (
       env("SUBSCRIPTION_INVOICE_ISSUANCE_ENABLED") !== "true" ||
       env("SUBSCRIPTION_SUPPLIER_DETAILS_VERIFIED") !== "true" ||
@@ -545,6 +566,233 @@ Deno.serve(async (request: Request) => {
     }
   }
 
+
+  function bytesToBase64(bytes: Uint8Array): string {
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 0x6000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x6000));
+    }
+    return btoa(binary);
+  }
+
+  function formatSubscriptionDate(value: string): string {
+    return new Intl.DateTimeFormat("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Asia/Kolkata",
+    }).format(new Date(value)) + " IST";
+  }
+
+  async function finishSubscriptionPaymentSuccessEmailJob(
+    paymentId: string,
+    success: boolean,
+    retryable: boolean,
+    errorCode: string | null,
+    resendEmailId: string | null = null,
+  ): Promise<boolean> {
+    const { data, error } = await db.rpc("finish_subscription_payment_success_email_job", {
+      p_payment_id: paymentId,
+      p_success: success,
+      p_retryable: retryable,
+      p_error_code: errorCode,
+      p_resend_email_id: resendEmailId,
+    });
+    if (error || data !== true) {
+      safeLogger.error("Subscription payment email job state update pending", "PAYMENT_EMAIL_JOB_UPDATE_FAILED");
+      return false;
+    }
+    return true;
+  }
+
+  async function processSubscriptionPaymentSuccessEmail(
+    paymentId: string,
+    invoiceAttempt?: Record<string, unknown>,
+  ) {
+    if (isTestMode || !databaseSafe || !db) {
+      return { sent: false, pending: false, reason: "LIVE_SUBSCRIPTION_PAYMENT_REQUIRED" };
+    }
+
+    try {
+      const { data: job, error: jobError } = await db
+        .from("studioflow_subscription_payment_success_email_jobs")
+        .select("payment_id,status")
+        .eq("payment_id", paymentId)
+        .maybeSingle();
+      if (jobError || !job) throw new Error("PAYMENT_EMAIL_JOB_NOT_FOUND");
+      if (job.status !== "sending") {
+        return { sent: job.status === "sent", duplicate: true, pending: job.status !== "sent" };
+      }
+
+      const invoiceResult = invoiceAttempt ?? await issueSubscriptionInvoiceIfEligible(paymentId);
+      if (invoiceResult.issued !== true) {
+        const reason = String(invoiceResult.reason || "INVOICE_PENDING").slice(0, 80);
+        await finishSubscriptionPaymentSuccessEmailJob(paymentId, false, true, reason);
+        safeLogger.error("Subscription success email deferred until invoice is ready", reason);
+        return { sent: false, pending: true, reason };
+      }
+
+      const [
+        { data: context, error: contextError },
+        { data: invoice, error: invoiceError },
+      ] = await Promise.all([
+        db.rpc("get_subscription_payment_success_email_context", {
+          p_provider_payment_id: paymentId,
+        }),
+        db.rpc("get_subscription_invoice_email_document", {
+          p_provider_payment_id: paymentId,
+        }),
+      ]);
+      if (contextError || !context) throw new Error("PAYMENT_EMAIL_CONTEXT_UNAVAILABLE");
+      if (
+        invoiceError ||
+        invoice?.environment !== "live" ||
+        !invoice?.pdf_bucket ||
+        !invoice?.pdf_storage_path ||
+        !invoice?.invoice_number
+      ) {
+        throw new Error("LIVE_SUBSCRIPTION_INVOICE_DOCUMENT_UNAVAILABLE");
+      }
+
+      const recipientEmail = String(context.recipient_email || "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+        throw new Error("PAYMENT_EMAIL_RECIPIENT_UNAVAILABLE");
+      }
+      if (
+        context.provider_payment_id !== paymentId ||
+        typeof context.provider_order_id !== "string" ||
+        !ORDER_PATTERN.test(context.provider_order_id) ||
+        context.currency !== "INR" ||
+        !Number.isSafeInteger(Number(context.amount_paise)) ||
+        Number(context.amount_paise) <= 0
+      ) {
+        throw new Error("PAYMENT_EMAIL_CONTEXT_INVALID");
+      }
+
+      const startsAtMs = Date.parse(String(context.starts_at || ""));
+      const endsAtMs = Date.parse(String(context.ends_at || ""));
+      const paidAtMs = Date.parse(String(context.payment_at || ""));
+      if (
+        !Number.isFinite(startsAtMs) ||
+        !Number.isFinite(endsAtMs) ||
+        endsAtMs <= startsAtMs ||
+        !Number.isFinite(paidAtMs)
+      ) {
+        throw new Error("SUBSCRIPTION_TERM_DATES_INVALID");
+      }
+
+      const entitlements = context.entitlements && typeof context.entitlements === "object"
+        ? context.entitlements
+        : {};
+      const features = entitlements.features && typeof entitlements.features === "object"
+        ? entitlements.features
+        : {};
+      const includedFeatures = Object.entries(features)
+        .filter(([, enabled]) => enabled === true)
+        .map(([key]) => key.replace(/[-_]+/g, " ").replace(/\b[a-z]/g, letter => letter.toUpperCase()));
+      if (includedFeatures.length === 0) throw new Error("PLAN_FEATURE_SNAPSHOT_MISSING");
+
+      const limits = entitlements.limits && typeof entitlements.limits === "object"
+        ? entitlements.limits
+        : {};
+      const quotaDetails: string[] = [];
+      for (const [key, value] of Object.entries(limits)) {
+        if (!value || typeof value !== "object") continue;
+        const limit = value as Record<string, unknown>;
+        const label = key.replace(/[-_]+/g, " ").replace(/\b[a-z]/g, letter => letter.toUpperCase());
+        if (limit.configured === false) quotaDetails.push(label + ": not configured for this plan");
+        else if (typeof limit.maximum === "number" && Number.isFinite(limit.maximum)) quotaDetails.push(label + ": maximum " + String(limit.maximum));
+        else if (limit.maximum === null) quotaDetails.push(label + ": no maximum recorded");
+      }
+
+      const { data: invoiceFile, error: downloadError } = await db.storage
+        .from(String(invoice.pdf_bucket))
+        .download(String(invoice.pdf_storage_path));
+      if (downloadError || !invoiceFile) throw new Error("SUBSCRIPTION_INVOICE_DOWNLOAD_FAILED");
+      const pdfBytes = new Uint8Array(await invoiceFile.arrayBuffer());
+      if (
+        pdfBytes.length < 10 ||
+        pdfBytes.length > 5 * 1024 * 1024 ||
+        new TextDecoder().decode(pdfBytes.subarray(0, 5)) !== "%PDF-"
+      ) {
+        throw new Error("SUBSCRIPTION_INVOICE_PDF_INVALID");
+      }
+      if (await sha256Hex(pdfBytes) !== invoice.pdf_sha256) {
+        throw new Error("SUBSCRIPTION_INVOICE_HASH_MISMATCH");
+      }
+
+      const billingCycle = context.billing_period === "annual"
+        ? "Annual (12 months)"
+        : context.billing_period === "days_30"
+          ? "30-day"
+          : String(context.billing_period);
+      const actualDays = Math.round((endsAtMs - startsAtMs) / 86400000);
+      const duration = (context.billing_period === "annual" ? "12 months; " : "") +
+        actualDays + " calendar days";
+      const planName = String(context.plan_key || "Subscription")
+        .replace(/[-_]+/g, " ")
+        .replace(/\b[a-z]/g, letter => letter.toUpperCase());
+      const content = subscriptionPaymentSuccessTemplate({
+        recipientName: String(context.recipient_name || "there"),
+        planName,
+        billingCycle,
+        amountPaise: Number(context.amount_paise),
+        currency: "INR",
+        paymentId,
+        orderId: context.provider_order_id,
+        paymentDate: formatSubscriptionDate(String(context.payment_at)),
+        startsAt: formatSubscriptionDate(String(context.starts_at)),
+        endsAt: formatSubscriptionDate(String(context.ends_at)),
+        duration,
+        includedFeatures,
+        quotaDetails,
+        commissionBps: Number(entitlements.commission_bps ?? 0),
+        invoiceNumber: String(invoice.invoice_number),
+        invoiceIssuedAt: formatSubscriptionDate(String(invoice.issued_at)),
+      });
+      const fileName = "NEXORA-" + String(invoice.invoice_number).replace(/[^A-Za-z0-9._-]/g, "-") + ".pdf";
+      const result = await sendTransactionalEmail(db, {
+        eventKey: "subscription-payment-success/" + paymentId,
+        kind: "subscription_payment_success",
+        recipientEmail,
+        paymentId,
+        content,
+        attachments: [{
+          filename: fileName,
+          content: bytesToBase64(pdfBytes),
+          content_type: "application/pdf",
+        }],
+      });
+
+      if (result.accepted === true || result.success === true) {
+        const marked = await finishSubscriptionPaymentSuccessEmailJob(
+          paymentId,
+          true,
+          false,
+          null,
+          result.emailId || null,
+        );
+        return { sent: true, accepted: true, duplicate: Boolean(result.duplicate), trackingPending: !marked, emailId: result.emailId };
+      }
+
+      const retryable = !result.suppressed && (result.retryable ?? Boolean(result.error));
+      await finishSubscriptionPaymentSuccessEmailJob(
+        paymentId,
+        false,
+        retryable,
+        result.suppressed ? "recipient_suppressed" : "resend_send_failed",
+      );
+      safeLogger.error("Subscription payment success email deferred", result.suppressed ? "RECIPIENT_SUPPRESSED" : "RESEND_SEND_FAILED");
+      return { sent: false, pending: retryable, suppressed: Boolean(result.suppressed) };
+    } catch (error) {
+      const code = error instanceof Error && /^[A-Z][A-Z0-9_]{1,79}$/.test(error.message)
+        ? error.message
+        : "SUBSCRIPTION_PAYMENT_EMAIL_FAILED";
+      await finishSubscriptionPaymentSuccessEmailJob(paymentId, false, true, code);
+      safeLogger.error("Subscription payment success email processing failed", code);
+      return { sent: false, pending: true, reason: code };
+    }
+  }
+
   async function issueSubscriptionCreditNoteIfEligible(refund: {
     id: string;
     provider_refund_id: string;
@@ -684,8 +932,24 @@ Deno.serve(async (request: Request) => {
     );
     if (attemptError) safeLogger.error("Subscription captured-attempt ledger pending", "PAYMENT_ATTEMPT_LEDGER_FAILED");
 
-    const invoice = await issueSubscriptionInvoiceIfEligible(paymentId);
-    return { activation: data, invoice };
+    let invoice: Record<string, unknown> = { issued: false, reason: "SUBSCRIPTION_NOT_ACTIVATED" };
+    let email: Record<string, unknown> = { queued: false };
+    if (data?.success === true) {
+      invoice = await issueSubscriptionInvoiceIfEligible(paymentId);
+      const { data: jobClaim, error: jobClaimError } = await db.rpc(
+        "claim_subscription_payment_success_email_job",
+        { p_payment_id: paymentId },
+      );
+      if (jobClaimError) {
+        safeLogger.error("Subscription payment email queue claim pending", "PAYMENT_EMAIL_JOB_CLAIM_FAILED");
+        email = { queued: true, pending: true };
+      } else if (jobClaim?.claimed === true) {
+        email = await processSubscriptionPaymentSuccessEmail(paymentId, invoice);
+      } else {
+        email = { queued: true, pending: jobClaim?.status !== "sent", duplicate: true };
+      }
+    }
+    return { activation: data, invoice, email };
   }
 
   async function recordVerifiedTestPayment(
@@ -997,6 +1261,23 @@ Deno.serve(async (request: Request) => {
         });
         throw error;
       }
+    }
+
+    if (body.action === "retry_subscription_payment_success_email") {
+      const expectedToken = env("EMAIL_RETRY_WORKER_TOKEN");
+      const suppliedToken = request.headers.get("x-email-worker-token") || "";
+      let difference = expectedToken.length ^ suppliedToken.length;
+      for (let i = 0; i < Math.min(expectedToken.length, suppliedToken.length); i++) {
+        difference |= expectedToken.charCodeAt(i) ^ suppliedToken.charCodeAt(i);
+      }
+      if (!expectedToken || difference !== 0) return respond({ error: "UNAUTHORIZED" }, 401);
+      if (isTestMode) return respond({ error: "TEST_MODE_OPERATION_NOT_SUPPORTED" }, 403);
+      if (!databaseSafe || !db) return respond({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
+      if (typeof body.payment_id !== "string" || !PAYMENT_PATTERN.test(body.payment_id)) {
+        return respond({ error: "INVALID_PAYMENT_REFERENCE" }, 400);
+      }
+      const result = await processSubscriptionPaymentSuccessEmail(body.payment_id);
+      return respond({ success: result.sent === true, ...result }, result.pending ? 202 : 200);
     }
 
     // ======================================

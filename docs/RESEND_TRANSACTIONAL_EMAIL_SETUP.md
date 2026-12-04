@@ -128,12 +128,14 @@ The target project's migration history was read-only checked through `2026112713
 
 ## 6. Retry schedule
 
-The retry function is protected by `EMAIL_RETRY_WORKER_TOKEN` in the `x-email-worker-token` header. After it is deployed, configure a Supabase scheduled Edge Function invocation every 5 minutes:
+The retry function drains both the regular transactional-email outbox and the subscription payment-success queue (including invoice-pending jobs). Subscription jobs call the internal `studioflow-subscriptions` retry action using the same worker token. The retry function is protected by `EMAIL_RETRY_WORKER_TOKEN` in the `x-email-worker-token` header. After the required SQL migration and both updated Edge Functions are deployed, configure a Supabase scheduled Edge Function invocation every 5 minutes:
 
 - Method: POST
 - URL: `https://zilwgiuiygqqardzutxi.supabase.co/functions/v1/studioflow-email-retry`
 - Header: `x-email-worker-token: <the same EMAIL_RETRY_WORKER_TOKEN>`
 - Body: `{}`
+
+The live project review on 4 December 2026 found no active `studioflow-email-retry` cron job in `cron.job`. The existence of the Edge Function alone does not create a schedule. Add and verify this five-minute schedule before relying on automatic invoice/email retries. Keep the worker token in Supabase secrets only; never add it to Vercel public environment variables or browser code.
 
 Do not expose this token in browser code. Deploy the retry function with JWT verification disabled only because it authenticates using this independent server-only token.
 
