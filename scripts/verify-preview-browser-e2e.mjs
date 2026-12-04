@@ -716,7 +716,11 @@ try {
     await page.getByText('10 seats', { exact: true }).waitFor();
     await page.getByText('2 branches', { exact: true }).waitFor();
     await page.getByText('NEXORA subscription commission: 0%.', { exact: true }).waitFor();
-    assert.equal(await page.getByText('Priority Support', { exact: true }).count(), 0, 'Excluded capabilities must not be displayed as included');
+    const confirmationCard = page.locator('section[aria-labelledby="subscription-confirmation-heading"]');
+    assert.equal(await confirmationCard.getByText('Priority Support', { exact: true }).count(), 0, 'Excluded capabilities must not appear in the included benefits list');
+    const excludedFeature = page.locator('section[aria-label="Plan entitlements"]').getByText('Priority Support', { exact: true });
+    await excludedFeature.waitFor();
+    assert.match(await excludedFeature.locator('xpath=../..').innerText(), /Not included/, 'Excluded capabilities remain explicitly marked as not included in the access matrix');
     assert.ok(await page.getByText(/active.*account and workspace/i).isVisible(), 'The plan must be shown as live on this owner workspace');
     assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Reloaded confirmation has no stale checkout-closed banner');
     assert.ok(report.ownerBillingSnapshotRequests.length >= (viewport.width === 1440 ? 1 : 2), 'Reload resolves the active term and entitlements from the owner billing RPC');
