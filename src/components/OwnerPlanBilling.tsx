@@ -72,7 +72,7 @@ type OwnerBillingSnapshot = {
   current_term: BillingTerm | null;
   entitlements: {
     features?: Record<string, boolean | string>;
-    limits?: Record<string, { maximum?: number | null }>;
+    limits?: Record<string, { maximum?: number | null; unlimited?: boolean }>;
     commission_bps?: number;
   } | null;
   trial_eligible: boolean;
@@ -713,7 +713,9 @@ export function OwnerPlanBilling({ planId, interval, onBack, onRequireSignIn = (
 
             <div className="mt-4 rounded-xl border p-4">
               <h3>Staff usage</h3>
-              <p>{snapshot.usage?.active_staff ?? 0} of {snapshot.usage?.staff_limit ?? 0} additional staff seats used</p>
+              <p>{snapshot.entitlements?.limits?.active_staff?.unlimited
+                ? `${snapshot.usage?.active_staff ?? 0} additional staff seats used · Unlimited`
+                : `${snapshot.usage?.active_staff ?? 0} of ${snapshot.usage?.staff_limit ?? 0} additional staff seats used`}</p>
             </div>
 
             {snapshot.trial_eligible && (
