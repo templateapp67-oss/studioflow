@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  isProductionSubscriptionOrigin,
   resolveSubscriptionDatabaseTarget,
   resolveSubscriptionGatewayState,
 } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
@@ -10,8 +11,8 @@ const productionUrl = 'https://zilwgiuiygqqardzutxi.supabase.co';
 const retiredStagingUrl = 'https://nuwhwhlbhirzcrwzquzg.supabase.co';
 const serviceRoleKey = 'test-service-role-placeholder';
 
-const target = (authProjectUrl, gatewayMode, gatewayKeyId, authServiceKey = serviceRoleKey) =>
-  resolveSubscriptionDatabaseTarget({ authProjectUrl, authServiceKey, gatewayMode, gatewayKeyId });
+const target = (authProjectUrl, gatewayMode, gatewayKeyId, authServiceKey = serviceRoleKey, requestOrigin) =>
+  resolveSubscriptionDatabaseTarget({ authProjectUrl, authServiceKey, gatewayMode, gatewayKeyId, requestOrigin });
 
 test('allows production Live Mode only with a production URL and rzp_live_ key prefix', () => {
   const result = target(productionUrl, 'live', 'rzp_live_example');
@@ -27,6 +28,35 @@ test('allows production Test Mode only with rzp_test_ and returns a test-only ta
   assert.equal(result.mode, 'production-test');
   assert.equal(result.databaseUrl, productionUrl);
   assert.equal(result.serviceRoleKey, serviceRoleKey);
+});
+
+test('identifies only the exact production website origins', () => {
+  assert.equal(isProductionSubscriptionOrigin('https://nexorasalon.online'), true);
+  assert.equal(isProductionSubscriptionOrigin('https://www.nexorasalon.online'), true);
+  assert.equal(isProductionSubscriptionOrigin('https://studioflow-preview-templateapp67-oss-projects.vercel.app'), false);
+  assert.equal(isProductionSubscriptionOrigin('https://nexorasalon.online.evil.example'), false);
+  assert.equal(isProductionSubscriptionOrigin('http://nexorasalon.online'), false);
+  assert.equal(isProductionSubscriptionOrigin('https://nexorasalon.online/'), false);
+});
+
+test('blocks Test API keys when the request comes from the public production website', () => {
+  for (const origin of ['https://nexorasalon.online', 'https://www.nexorasalon.online']) {
+    const result = target(productionUrl, 'test', 'rzp_test_example', serviceRoleKey, origin);
+    assert.equal(result.allowed, false);
+    assert.equal(result.mode, 'blocked');
+    assert.equal(result.databaseUrl, '');
+    assert.equal(result.serviceRoleKey, '');
+  }
+});
+
+test('allows a Live API key from the public production website and keeps Test Mode on previews', () => {
+  const live = target(productionUrl, 'live', 'rzp_live_example', serviceRoleKey, 'https://nexorasalon.online');
+  assert.equal(live.allowed, true);
+  assert.equal(live.mode, 'production-live');
+
+  const preview = target(productionUrl, 'test', 'rzp_test_example', serviceRoleKey, 'https://studioflow-preview-templateapp67-oss-projects.vercel.app');
+  assert.equal(preview.allowed, true);
+  assert.equal(preview.mode, 'production-test');
 });
 
 test('does not route Test Mode to the retired staging project', () => {
