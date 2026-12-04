@@ -138,7 +138,9 @@ begin
   select to_jsonb(b) - 'owner_id' into billing_details
     from studioflow_commercial.billing_profiles b
    where b.owner_id = p_owner;
-  if billing_details is null then raise exception 'BILLING_PROFILE_REQUIRED'; end if;
+  -- TEST checkout does not issue a tax invoice or activate access, so it
+  -- deliberately does not require the owner to complete billing details.
+  if billing_details is null then billing_details := '{}'::jsonb; end if;
 
   insert into studioflow_commercial.subscription_test_orders(
     owner_id,plan_version_id,policy_version_id,request_key,
