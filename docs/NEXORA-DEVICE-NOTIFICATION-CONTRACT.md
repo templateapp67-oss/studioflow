@@ -129,26 +129,33 @@ Two gaps were found by replaying the production DDL. Both are now closed by
 version-controlled migrations and re-proven offline against a real PostgreSQL
 replay (`scripts/verify-notification-db-access.mjs`, 37 checks).
 
-### 7.1 Pairing-token mint — `20261204080000_nexora_notification_link_mint.sql`
+### 7.1 Pairing-token mint — live only, **not** in the migration chain
 
-`public.nexora_create_notification_link()` previously existed **only** in
-`backend/studioflow-android-foundation.sql`, which is not part of the ordered
-`supabase/migrations/` chain. A project built from the chain alone had no mint RPC
-and the "Create pairing link" button failed. The migration now owns both objects:
+`public.nexora_create_notification_link()` exists in production but **not** in
+`supabase/migrations/`. Nothing in this repository creates it, and it must not be
+assumed to match any file here.
 
-| Object | Contract |
+Production shape, read from the live database:
+
+| Object | Actual definition |
 | --- | --- |
-| `public.studioflow_notification_links` | `id`, `owner_id` (FK `auth.users`), `token` (unique), `created_at`, `used_at`; RLS on |
-| Read policy | `notification_links_read_own` — `select to authenticated using (owner_id = auth.uid())` |
-| Grants | `select (id, owner_id, token, created_at, used_at)` to `authenticated`; **no** insert/update/delete; `all` to `service_role` |
-| `public.nexora_create_notification_link()` | `security definer`, `set search_path = ''`, no arguments, raises `42501` ("Sign in required") when `auth.uid()` is null |
-| Token | `encode(extensions.gen_random_bytes(32), 'hex')` → 64 lowercase hex, one row per mint, `used_at` null until the device claims it |
-| EXECUTE | `authenticated`, `service_role` only — `revoke all … from public, anon, authenticated` first |
+| `public.nexora_create_notification_link()` | `security invoker` wrapper, no arguments, `set search_path = ''`, body is `select nexora_push_private.create_link()` |
+| EXECUTE | `postgres`, `service_role`, `authenticated` |
+| `nexora_push_private.create_link()` | `security definer`, mints the token and writes the pending pairing row |
+| `nexora_push_private.tickets` | `code_hash text`, `user_id uuid`, `expires_at timestamptz`; RLS on — the device redeems the code through `bridge()` |
+| `nexora_push_private.links` | `source_user_id uuid`, `site_user_id text`, `linked_at timestamptz` — a paired device |
 
-The owner is always taken from `auth.uid()`: the function takes no argument, so a
-caller cannot mint a token for somebody else. Minting never invalidates a
-previously issued token — reconnecting a second device leaves the first working
-until it is revoked.
+> **Discarded draft.** An earlier revision of this branch carried
+> `20261204080000_nexora_notification_link_mint.sql`, which **replaced** the
+> wrapper with an insert into a new `public.studioflow_notification_links`
+> table. That table does not exist in production, so applying it would have
+> broken the working "Create pairing link" button. The migration was deleted
+> unapplied and the button is untouched.
+
+The owner is always taken from `auth.uid()` inside `create_link()`, so a caller
+cannot mint a token for somebody else. Minting never invalidates a previously
+issued token — reconnecting a second device leaves the first working until it is
+replaced.
 
 ### 7.2 Owner in-app inbox — `20261204080001_in_app_notifications_owner_access.sql`
 

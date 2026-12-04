@@ -55,26 +55,47 @@ explicit opt-out suppresses.
 
 **Owner-facing alerts (must consult the guard): none currently exist.**
 
-> **Known gap — no in-browser delivery path.** The switch saves a preference and
-> every future sender must consult the guard, but nothing in this repository
-> *delivers* an owner alert to a browser: there is no service-worker `push`
-> handler, no `PushSubscription` registration, no VAPID key and no
-> `notifications`-table dispatcher for salon bookings. The only web-push
-> infrastructure (`nexora_job_push_*`) belongs to the NEXORA job portal, and the
-> Nexora device app is the documented delivery path for pairing.
+> **Corrected — a delivery path does exist, outside this repository.** An earlier
+> version of this note claimed there was no delivery path at all. That was wrong,
+> and it was wrong because it was derived from this repository only. Production
+> runs a push pipeline held entirely in the schema `nexora_push_private`, which no
+> file here records:
 >
-> The switch copy therefore says alerts are *"saved for your account"* rather
-> than promising they will arrive on the device — the latter would be a claim the
-> code does not keep. Closing this needs three pieces, in order:
-> 1. a `studioflow_push_subscriptions` table + `push` handler in a service worker,
-> 2. a sender that calls `resolveOwnerBookingAlerts` before dispatching,
-> 3. the switch's ON state requesting a `PushSubscription` and POSTing it.
+> | Piece | What it does |
+> | --- | --- |
+> | `nexora_push_private.enqueue()` | trigger `nexora_push_booking` on `public.studioflow_bookings`, after insert or update of `status`; writes `booking_created` (to `owner_id`) and `booking_confirmed` (to `customer_id`) rows into `outbox` |
+> | `nexora_push_private.outbox` | the queue: `event_key`, `kind`, `source_id`, `recipient_id`, `status_label`, lease/attempt columns |
+> | `nexora_push_private.kick()` | `security definer`, called every minute by cron job `nexora-beauty-business-push`; POSTs to the Nexora push bridge using a Vault secret |
+> | `nexora_push_private.event_current(e)` | re-validates each queued event against its source row immediately before sending |
+> | `nexora_push_private.bridge(p_secret, p_action, p_data)` | the device-side API — `redeem`, `connections`, `disconnect`, `health`, `claim`, `ack` |
+>
+> **The gap this leaves, and what closes it.** `enqueue()` never consulted any
+> preference, so before
+> `20261204080300_push_pipeline_preference_gate.sql` the switch was cosmetic: it
+> saved a row that the live path never read, and turning alerts off did not stop a
+> single push. That migration adds `nexora_push_private.owner_alerts_enabled()` and
+> splices it into both `enqueue()` and `event_current()`, so an owner-directed
+> `booking_created` is suppressed when `booking_enabled` is false — including when
+> the switch is flipped *after* the row was queued. Customer confirmations, rewards
+> and commissions stay ungated on purpose: the owner's alarm must not silence the
+> customer's receipt.
+>
+> The switch copy still says alerts are *"saved for your account"* rather than
+> promising device delivery, because browser delivery needs a service-worker
+> `push` handler and a `PushSubscription` that this repository does not yet have.
+> What changed is that the preference is now actually honoured by the sender that
+> exists today.
 
 - `nexora_create_notification_link()` mints a one-time device token consumed by the
   external **Nexora device app**; the delivery itself is outside this repository.
-  It is version-controlled by `20261204080000_nexora_notification_link_mint.sql`
-  together with its `public.studioflow_notification_links` table (32 random bytes
-  as 64 hex, owner-scoped RLS, `SECURITY DEFINER` with an empty `search_path`).
+  In production it is a thin wrapper over `nexora_push_private.create_link()`
+  (one-time tokens in `nexora_push_private.tickets`, `SECURITY DEFINER`, empty
+  `search_path`) and it has **no version-controlled migration** — the repository
+  never recorded that schema, so the function must be treated as live-only. A
+  draft migration that would have re-pointed it at a new
+  `public.studioflow_notification_links` table was **discarded** before ever
+  being applied: that table does not exist in production and the wrapper would
+  have started failing.
   `BusinessNotificationLink` is right not to gate the pairing action on the switch —
   the token is a credential, and silencing alerts must not also disable pairing.
   The device-side read rule (three-state, read-on-refresh, where to look up the

@@ -3,10 +3,6 @@
   "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
   "migrations": [
     {
-      "file": "20261204080000_nexora_notification_link_mint.sql",
-      "purpose": "Version-controls public.nexora_create_notification_link() and its public.studioflow_notification_links table, which existed only in backend/studioflow-android-foundation.sql and so were never created by the ordered migration chain. SECURITY DEFINER with empty search_path, owner-scoped RLS read policy, EXECUTE to authenticated/service_role only."
-    },
-    {
       "file": "20261204080001_in_app_notifications_owner_access.sql",
       "purpose": "Grants authenticated least-privilege access to public.in_app_notifications (select, insert own row, update is_read) and recreates the four owner policies scoped TO authenticated with a non-null owner_id insert check, so the owner inbox is reachable without cross-user access."
     },
@@ -17,6 +13,10 @@
     {
       "file": "20261204080200_notification_preferences_backfill.sql",
       "purpose": "Backfills public.notification_preferences from the stored booking_notifications_enabled metadata (booleans and 'on'/'off' strings) without overwriting existing rows, and adds public.owner_notification_preference(uuid), a service-role-only SECURITY DEFINER resolver with a pinned search_path that returns the table value and falls back to metadata."
+    },
+    {
+      "file": "20261204080300_push_pipeline_preference_gate.sql",
+      "purpose": "Closes the gap that made the notification switch cosmetic. Production already runs a push pipeline held in schema nexora_push_private (links/outbox/tickets, an enqueue() trigger on public.studioflow_bookings, bridge(), and a per-minute cron calling kick()) that no repository file recorded, and enqueue() queued a booking_created alert for the owner without ever consulting a preference. Adds nexora_push_private.owner_alerts_enabled(), splices it into enqueue() and event_current(), and recreates the nexora_push_booking trigger. Owner-directed booking_created events are now suppressed when booking_enabled is false and cancelled in flight if the switch is flipped after queueing; customer confirmations, rewards and commissions are deliberately ungated. Fail-open: a missing row or null owner still delivers."
     }
   ]
 }

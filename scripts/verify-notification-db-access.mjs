@@ -3,17 +3,23 @@
 // a regex over the SQL text.
 //
 // The gaps being closed were found by replaying the real DDL:
-//   * public.nexora_create_notification_link() was never in supabase/migrations/,
-//     so a fresh project had no mint RPC at all and "Create pairing link" failed.
 //   * public.in_app_notifications was created with RLS and four policies but no
 //     GRANT to `authenticated`, so the owner inbox answered `permission denied`.
+//   * public.notification_preferences did not exist, so the switch had nowhere
+//     to persist a choice.
+//   * the live push pipeline (schema nexora_push_private, which this repository
+//     never recorded) queued owner alerts without consulting any preference, so
+//     the switch was cosmetic.
+//
+// The pairing RPC is deliberately NOT covered here: production owns it as a
+// wrapper over nexora_push_private.create_link(), and the draft migration that
+// would have replaced it was deleted unapplied — see section 1.
 //
 // Run: node scripts/verify-notification-db-access.mjs
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createOfflineMigratedDb } from './lib/offline-migrated-db.mjs';
 
-const LINK_MIGRATION = 'supabase/migrations/20261204080000_nexora_notification_link_mint.sql';
 const INBOX_MIGRATION = 'supabase/migrations/20261204080001_in_app_notifications_owner_access.sql';
 
 const OWNER_A = '11111111-1111-4111-8111-1111111111a1';
@@ -75,148 +81,58 @@ async function denied(label, pattern, fn) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 1. The migration chain is the only version-controlled source        */
+/* 1. The pairing objects are deliberately NOT in the migration chain  */
 /* ------------------------------------------------------------------ */
-// backend/studioflow-android-foundation.sql defines the same objects, but it is
-// not part of the ordered supabase/migrations/ chain, so a fresh deploy never
-// runs it. These two migrations must be the sole source in that chain.
-const chain = readdirSync('supabase/migrations').filter(name => name.endsWith('.sql')).sort();
-const definesMint = chain.filter(name => {
+// Production's public.nexora_create_notification_link() is a thin wrapper over
+// nexora_push_private.create_link(), a schema no file in this repository
+// records. A draft migration (20261204080000) replaced that wrapper with an
+// insert into a public.studioflow_notification_links table that does not exist
+// in production; applying it would have broken the working "Create pairing
+// link" button, so it was deleted while still unapplied. This asserts the
+// deletion stuck.
+const chain = readdirSync('supabase/migrations').filter((name) => name.endsWith('.sql')).sort();
+const definesMint = chain.filter((name) => {
   const text = readFileSync(`supabase/migrations/${name}`, 'utf8');
   return /function\s+public\.nexora_create_notification_link\s*\(/i.test(text)
     || /create table if not exists public\.studioflow_notification_links/i.test(text);
 });
-assert.deepEqual(definesMint, ['20261204080000_nexora_notification_link_mint.sql'],
-  `exactly one migration must own the pairing objects, got ${JSON.stringify(definesMint)}`);
-ok('exactly one migration in the ordered chain owns the pairing table and RPC');
+assert.deepEqual(definesMint, [],
+  `no migration may claim the live-only pairing objects, got ${JSON.stringify(definesMint)}`);
+ok('no migration in the ordered chain claims the live-only pairing objects');
 
-// Reproduce a fresh deploy: neither object exists yet.
-await db.exec(`
-  drop function if exists public.nexora_create_notification_link();
-  drop table if exists public.studioflow_notification_links;
-`);
-const before = await asSuper(async () => {
-  const mint = await db.query(`select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-    where n.nspname='public' and p.proname='nexora_create_notification_link'`);
-  const table = await db.query(`select to_regclass('public.studioflow_notification_links') as t`);
-  const grants = await db.query(`select
-      has_table_privilege('authenticated','public.in_app_notifications','SELECT') as sel,
-      has_table_privilege('authenticated','public.in_app_notifications','INSERT') as ins,
-      has_table_privilege('authenticated','public.in_app_notifications','UPDATE') as upd,
-      has_table_privilege('authenticated','public.in_app_notifications','DELETE') as del`);
-  return { mint: mint.rows.length, table: table.rows[0].t, ...grants.rows[0] };
-});
-assert.equal(before.mint, 0, 'the mint RPC must be absent before the migration');
-assert.equal(before.table, null, 'the pairing table must be absent before the migration');
+// The inbox starts where production actually is: RLS on, four PUBLIC-scoped
+// policies written by the baseline, and zero grants to `authenticated`.
+const before = await asSuper(async () => (await db.query(`select
+    has_table_privilege('authenticated','public.in_app_notifications','SELECT') as sel,
+    has_table_privilege('authenticated','public.in_app_notifications','INSERT') as ins,
+    has_table_privilege('authenticated','public.in_app_notifications','UPDATE') as upd,
+    has_table_privilege('authenticated','public.in_app_notifications','DELETE') as del
+  from (select 1) x`)).rows[0]);
 assert.deepEqual(
   { sel: before.sel, ins: before.ins, upd: before.upd, del: before.del },
   { sel: false, ins: false, upd: false, del: false },
   'authenticated must hold zero privileges on the inbox before the migration',
 );
-ok('the pre-migration state reproduces both gaps (no pairing objects, no inbox privileges)');
+ok('the pre-migration state reproduces the missing-grant gap');
 
 /* ------------------------------------------------------------------ */
-/* 2. Apply both migrations, twice (idempotency)                       */
+/* 2. Apply the inbox migration, twice (idempotency)                   */
 /* ------------------------------------------------------------------ */
-const linkSql = readFileSync(LINK_MIGRATION, 'utf8');
 const inboxSql = readFileSync(INBOX_MIGRATION, 'utf8');
-await db.exec(linkSql);
 await db.exec(inboxSql);
-await db.exec(linkSql);
 await db.exec(inboxSql);
-ok('both migrations apply cleanly and re-apply without error');
+ok('the inbox migration applies cleanly and re-applies without error');
 
-/* ------------------------------------------------------------------ */
-/* 3. Function hardening                                               */
-/* ------------------------------------------------------------------ */
-const fn = (await db.query(`select p.prosecdef, p.proconfig, p.proacl::text as acl,
-    pg_get_function_identity_arguments(p.oid) as args, l.lanname
-  from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-  join pg_language l on l.oid=p.prolang
-  where n.nspname='public' and p.proname='nexora_create_notification_link'`)).rows[0];
-assert.ok(fn, 'nexora_create_notification_link() must exist after the migration');
-ok('the mint RPC is SECURITY DEFINER', fn.prosecdef === true);
-assert.deepEqual(fn.proconfig, ['search_path=""'], `search_path must be locked to empty, got ${JSON.stringify(fn.proconfig)}`);
-ok('the mint RPC pins search_path to the empty string');
-assert.equal(fn.args, '', 'the mint RPC must take no owner argument — the owner always comes from auth.uid()');
-ok('the mint RPC cannot be told whose token to mint');
-assert.equal(fn.lanname, 'plpgsql');
-
-const acl = String(fn.acl ?? '');
-assert.ok(acl.split(',').some(entry => entry.replace(/^\{/, '').startsWith('authenticated=X/')),
-  `authenticated must hold EXECUTE, got ${acl}`);
-ok('authenticated holds EXECUTE on the mint RPC');
-
-const anonExecute = (await db.query(`select has_function_privilege('anon',
-  'public.nexora_create_notification_link()', 'EXECUTE') as e`)).rows[0].e;
-assert.equal(anonExecute, false);
-ok('anon does not hold EXECUTE on the mint RPC');
-
-/* ------------------------------------------------------------------ */
-/* 4. Minting behaves for a real owner, and fails closed otherwise      */
-/* ------------------------------------------------------------------ */
-// Real auth.users rows, because both objects key on auth.users(id).
+// Real auth.users rows, because the inbox and the preference table both key on
+// auth.users(id).
 await asSuper(async () => {
   await db.query(`insert into auth.users (id, email) values ($1, $2), ($3, $4)
     on conflict (id) do nothing`, [OWNER_A, EMAIL_A, OWNER_B, EMAIL_B]);
 });
 ok('two owner accounts seeded (both FKs resolve)');
 
-await asOwnerA();
-const tokenA = (await db.query('select public.nexora_create_notification_link() as t')).rows[0].t;
-assert.match(tokenA, /^[a-f0-9]{64}$/, 'the token must be 64 lowercase hex characters (src/lib/notificationConnect.ts)');
-ok('an owner mints a 64-hex one-time token');
-
-const tokenA2 = (await db.query('select public.nexora_create_notification_link() as t')).rows[0].t;
-assert.notEqual(tokenA, tokenA2);
-ok('each mint produces a distinct token');
-
-const ownership = (await db.query(`select owner_id, token, used_at from public.studioflow_notification_links
-  where token = $1`, [tokenA])).rows[0];
-assert.equal(ownership.owner_id, OWNER_A);
-assert.equal(ownership.used_at, null);
-ok('the token is stored against the caller and starts unclaimed');
-
-await denied('a client cannot insert a pairing row directly (no insert grant)',
-  /permission denied/, async () => {
-    await asOwnerA();
-    await db.query(`insert into public.studioflow_notification_links (owner_id, token)
-      values ($1, $2)`, [OWNER_A, 'b'.repeat(64)]);
-  });
-
-await denied('a signed-out caller cannot mint a token',
-  /Sign in required|permission denied/, async () => {
-    await asAnon();
-    await db.query('select public.nexora_create_notification_link()');
-  });
-
-await denied('an authenticated caller without a JWT subject cannot mint a token',
-  /Sign in required/, async () => {
-    await session('authenticated', { role: 'authenticated' });
-    await db.query('select public.nexora_create_notification_link()');
-  });
-
 /* ------------------------------------------------------------------ */
-/* 5. Pairing rows are owner-scoped, cross-user reads return nothing    */
-/* ------------------------------------------------------------------ */
-await asOwnerA();
-const seenByA = (await db.query('select token from public.studioflow_notification_links')).rows.map(r => r.token);
-assert.ok(seenByA.includes(tokenA), 'the owner must see their own token');
-ok('the owner reads their own pairing token');
-
-await asOwnerB();
-const seenByB = (await db.query('select token from public.studioflow_notification_links')).rows.map(r => r.token);
-assert.equal(seenByB.length, 0, `owner B must not see owner A's tokens, saw ${seenByB.length}`);
-ok('a second owner sees zero pairing rows (RLS isolation)');
-
-await denied('a client cannot update a pairing row to steal or burn it',
-  /permission denied/, async () => {
-    await asOwnerA();
-    await db.query(`update public.studioflow_notification_links set owner_id = $1`, [OWNER_B]);
-  });
-
-/* ------------------------------------------------------------------ */
-/* 6. In-app inbox: reachable, owner-scoped, and narrowly writable      */
+/* 3. In-app inbox: reachable, owner-scoped, and narrowly writable      */
 /* ------------------------------------------------------------------ */
 const grants = await asSuper(async () => (await db.query(`select
     has_table_privilege('authenticated','public.in_app_notifications','SELECT') as sel,
@@ -345,7 +261,7 @@ await denied('anon cannot read the inbox',
   });
 
 /* ------------------------------------------------------------------ */
-/* 7. The web client's call site matches the deployed signature        */
+/* 4. The web client's call site matches the deployed signature        */
 /* ------------------------------------------------------------------ */
 const client = readFileSync('src/components/BusinessNotificationLink.tsx', 'utf8');
 assert.match(client, /\.rpc\(\s*'nexora_create_notification_link'\s*\)/,
@@ -353,7 +269,7 @@ assert.match(client, /\.rpc\(\s*'nexora_create_notification_link'\s*\)/,
 ok('the client calls the zero-argument RPC exactly as deployed');
 
 /* ------------------------------------------------------------------ */
-/* 8. Notification preference table (20261204080100 / ...0200)         */
+/* 5. Notification preference table (20261204080100 / ...0200)         */
 /* ------------------------------------------------------------------ */
 const PREF_TABLE_MIGRATION = 'supabase/migrations/20261204080100_notification_preferences_table.sql';
 const PREF_BACKFILL_MIGRATION = 'supabase/migrations/20261204080200_notification_preferences_backfill.sql';
@@ -375,7 +291,7 @@ await db.exec(prefSql);
 await db.exec(backfillSql);
 ok('both preference migrations apply cleanly and re-apply without error');
 
-// 8.1 Shape and defaults
+// 5.1 Shape and defaults
 const prefCols = (await asSuper(async () => (await db.query(`
   select column_name, data_type, is_nullable, column_default
     from information_schema.columns
@@ -398,7 +314,7 @@ const prefRls = await asSuper(async () => (await db.query(`
 assert.equal(prefRls, true);
 ok('RLS is enabled on the preference table');
 
-// 8.2 Policies: exactly three, all authenticated, all owner-scoped
+// 5.2 Policies: exactly three, all authenticated, all owner-scoped
 const prefPolicies = await asSuper(async () => (await db.query(`
   select policyname, cmd, roles::text as roles, qual, with_check
     from pg_policies where schemaname='public' and tablename='notification_preferences'
@@ -416,7 +332,7 @@ for (const policy of prefPolicies) {
 }
 ok('every policy targets authenticated and scopes on auth.uid()');
 
-// 8.3 Grants: column-scoped, no anon, no delete
+// 5.3 Grants: column-scoped, no anon, no delete
 const prefGrants = await asSuper(async () => (await db.query(`select
     has_table_privilege('authenticated','public.notification_preferences','SELECT') as sel,
     has_table_privilege('authenticated','public.notification_preferences','INSERT') as ins,
@@ -439,7 +355,7 @@ assert.equal(prefGrants.can_reassign, false, 'a client must not re-point owner_i
 assert.equal(prefGrants.can_touch_time, false, 'updated_at belongs to the trigger, not the client');
 ok('grants are column-scoped: flags only, no anon, no delete, no timestamp writes');
 
-// 8.4 Backfill migrated the stored metadata choices
+// 5.4 Backfill migrated the stored metadata choices
 const backfilled = await asSuper(async () => (await db.query(`
   select owner_id, booking_enabled, reminder_enabled, payment_enabled
     from public.notification_preferences order by owner_id`)).rows);
@@ -462,7 +378,7 @@ const afterRerun = await asSuper(async () => (await db.query(
 assert.equal(afterRerun, true, 'a re-run must not resurrect the stale metadata value');
 ok('re-running the backfill never overwrites a newer table choice');
 
-// 8.5 updated_at trigger
+// 5.5 updated_at trigger
 const updatedBefore = await asSuper(async () => (await db.query(
   'select updated_at from public.notification_preferences where owner_id = $1', [OWNER_A])).rows[0].updated_at);
 await new Promise((resolve) => setTimeout(resolve, 15));
@@ -474,7 +390,7 @@ assert.ok(new Date(updatedAfter).getTime() > new Date(updatedBefore).getTime(),
   `updated_at must advance on update (was ${updatedBefore}, now ${updatedAfter})`);
 ok('updated_at advances automatically on update via the shared trigger');
 
-// 8.6 Tenant isolation at the row level
+// 5.6 Tenant isolation at the row level
 await asOwnerA();
 const ownRow = (await db.query('select owner_id, booking_enabled from public.notification_preferences')).rows;
 assert.equal(ownRow.length, 1, `owner A must see exactly their own row, saw ${ownRow.length}`);
@@ -529,7 +445,7 @@ await denied('anon cannot write a preference row',
       values ($1, true)`, [OWNER_A]);
   });
 
-// 8.7 The server-side resolver the Edge senders use
+// 5.7 The server-side resolver the Edge senders use
 const resolveFor = async (ownerId) => asSuper(async () => (await db.query(
   'select public.owner_notification_preference($1) as r', [ownerId])).rows[0].r);
 
@@ -568,6 +484,224 @@ const resolverSec = await asSuper(async () => (await db.query(`
 assert.equal(resolverSec.prosecdef, true);
 assert.deepEqual(resolverSec.proconfig, ['search_path=""']);
 ok('the resolver is SECURITY DEFINER with a pinned search_path');
+
+/* ------------------------------------------------------------------ */
+/* 6. The live push pipeline honours the switch (20261204080300)        */
+/* ------------------------------------------------------------------ */
+// Production's push pipeline lives in schema nexora_push_private, which no file
+// in this repository recorded. The offline harness therefore has to stand in a
+// faithful copy of the pieces the gate touches. Reading the live database is the
+// only way this stays honest; the shapes below were read from production.
+const GATE_MIGRATION = 'supabase/migrations/20261204080300_push_pipeline_preference_gate.sql';
+
+await asSuper(async () => {
+  await db.exec(`
+    create schema if not exists nexora_push_private;
+    create table if not exists nexora_push_private.outbox (
+      id bigserial primary key,
+      event_key text unique,
+      kind text,
+      source_id uuid,
+      recipient_id uuid,
+      status_label text,
+      state text default 'pending'
+    );
+    create table if not exists public.studioflow_bookings (
+      id uuid primary key default gen_random_uuid(),
+      owner_id uuid references auth.users(id),
+      customer_id uuid references auth.users(id),
+      status text not null default 'pending'
+    );
+  `);
+  // The live enqueue(), before the gate existed: no preference is consulted.
+  await db.exec(`
+    create or replace function nexora_push_private.enqueue() returns trigger
+      language plpgsql security definer set search_path='' as $fn$
+    begin
+     if tg_table_name='studioflow_bookings' then
+      if tg_op='INSERT' then insert into nexora_push_private.outbox(event_key,kind,source_id,recipient_id,status_label) values('booking_created:'||new.id,'booking_created',new.id,new.owner_id,new.status) on conflict do nothing;end if;
+      if new.status='confirmed' and (tg_op='INSERT' or old.status is distinct from new.status) then insert into nexora_push_private.outbox(event_key,kind,source_id,recipient_id,status_label) values('booking_confirmed:'||new.id,'booking_confirmed',new.id,new.customer_id,'confirmed') on conflict do nothing;end if;
+     end if;
+     return new;
+    end $fn$;
+  `);
+  await db.exec(`
+    drop trigger if exists nexora_push_booking on public.studioflow_bookings;
+    create trigger nexora_push_booking after insert or update of status
+      on public.studioflow_bookings for each row
+      execute function nexora_push_private.enqueue();
+  `);
+  // This section is about push routing, not slot availability. The harness's
+  // studioflow_bookings carries real branch/slot guard triggers, so they are
+  // switched off here rather than inventing a salon, branch and stylist.
+  for (const t of ['studioflow_booking_branch_guard', 'studioflow_booking_conflict_guard',
+    'template15_mens_booking_guard', 'studioflow_guard_booking_identity']) {
+    await db.exec(`alter table public.studioflow_bookings disable trigger ${t};`);
+  }
+});
+ok('a faithful copy of the live push pipeline is in place');
+
+// The harness's studioflow_bookings is the real one, so it carries the columns
+// production requires. They are irrelevant to push routing but must be supplied.
+let bookingSeq = 0;
+async function insertBooking(ownerId, customerId) {
+  bookingSeq += 1;
+  const branchId = `00000000-0000-4000-8000-0000000000${String(bookingSeq).padStart(2, '0')}`;
+  await asSuper(async () => {
+    // owner_id and branch_id are FKs into studioflow_accounts / branches, so the
+    // minimum viable salon graph has to exist before a booking can.
+    await db.query(`insert into public.studioflow_accounts (user_id, draft, revision)
+      values ($1, '{}'::jsonb, 1) on conflict (user_id) do nothing`, [ownerId]);
+    await db.query(`insert into public.branches
+        (id, site_id, name, city, address, phone, is_active, operating_hours)
+      values ($1, $2, $3, 'Test', 'Test', '000', true, '[]'::jsonb)
+      on conflict (id) do nothing`, [branchId, ownerId, 'Branch ' + bookingSeq]);
+    await db.query(`insert into public.studioflow_bookings
+        (owner_id, customer_id, branch_id, stylist_id, starts_at, ends_at, status,
+         payload, total_amount, advance_paid, paid_amount, remaining_amount,
+         payment_status, web_receipt_whatsapp)
+      values ($1, $2, $3, $4, now() + ($5 || ' days')::interval,
+              now() + ($5 || ' days')::interval + interval '30 minutes',
+              'pending', '{}'::jsonb, 0, 0, 0, 0, 'unpaid', false)`,
+      [ownerId, customerId, branchId, `stylist-${bookingSeq}`, String(bookingSeq + 1)]);
+  });
+}
+
+// Prove the defect first: with alerts switched off, the pre-gate pipeline still
+// queues an owner alert. Without this, the test could pass for the wrong reason.
+await asSuper(async () => {
+  await db.query(`update public.notification_preferences
+     set booking_enabled = false where owner_id = $1`, [OWNER_A]);
+  await insertBooking(OWNER_A, OWNER_B);
+});
+const preGate = await asSuper(async () => (await db.query(
+  `select kind from nexora_push_private.outbox order by id`)).rows.map((r) => r.kind));
+assert.ok(preGate.includes('booking_created'),
+  'the pre-gate pipeline must reproduce the defect (owner alert queued while switched OFF)');
+ok('the defect reproduces: before the gate, a switched-off owner is still queued');
+
+await db.exec(readFileSync(GATE_MIGRATION, 'utf8'));
+await db.exec(readFileSync(GATE_MIGRATION, 'utf8'));
+ok('the gate migration applies cleanly and re-applies without error');
+
+// Now the switch is honoured.
+await asSuper(async () => {
+  await db.query('delete from nexora_push_private.outbox');
+});
+await asSuper(async () => {
+  await insertBooking(OWNER_A, OWNER_B);
+});
+const gated = await asSuper(async () => (await db.query(
+  `select kind from nexora_push_private.outbox order by id`)).rows.map((r) => r.kind));
+assert.deepEqual(gated, [],
+  `an owner with alerts OFF must be queued nothing, got ${JSON.stringify(gated)}`);
+ok('an owner with booking alerts OFF is not queued at all');
+
+// The customer's confirmation is a different consent and must survive.
+await asSuper(async () => {
+  // Only the booking created with alerts OFF: the pre-gate booking in the same
+  // owner's name is still pending and must not be swept up here.
+  await db.query(`update public.studioflow_bookings set status='confirmed'
+     where id = (select id from public.studioflow_bookings
+                  where owner_id = $1 and status = 'pending'
+                  order by created_at desc limit 1)`, [OWNER_A]);
+});
+const confirmed = await asSuper(async () => (await db.query(
+  `select kind from nexora_push_private.outbox order by id`)).rows.map((r) => r.kind));
+assert.deepEqual(confirmed, ['booking_confirmed'],
+  `the customer confirmation must still be queued, got ${JSON.stringify(confirmed)}`);
+ok("the owner's alarm does not silence the customer's confirmation");
+
+// Switching back on restores the owner alert.
+await asSuper(async () => {
+  await db.query('delete from nexora_push_private.outbox');
+  await db.query(`update public.notification_preferences
+     set booking_enabled = true where owner_id = $1`, [OWNER_A]);
+  await insertBooking(OWNER_A, OWNER_B);
+});
+const reEnabled = await asSuper(async () => (await db.query(
+  `select kind from nexora_push_private.outbox order by id`)).rows.map((r) => r.kind));
+assert.deepEqual(reEnabled, ['booking_created'],
+  `switching alerts back on must restore the owner alert, got ${JSON.stringify(reEnabled)}`);
+ok('switching alerts back on restores the owner alert');
+
+// Fail open: an owner with no preference row is still alerted.
+await asSuper(async () => {
+  await db.query('delete from nexora_push_private.outbox');
+  await db.query(`insert into auth.users (id, email) values ($1, $2) on conflict (id) do nothing`,
+    ['44444444-4444-4444-8444-4444444444d4', 'owner-d@example.test']);
+  await insertBooking('44444444-4444-4444-8444-4444444444d4', OWNER_B);
+});
+const failOpen = await asSuper(async () => (await db.query(
+  `select kind from nexora_push_private.outbox order by id`)).rows.map((r) => r.kind));
+assert.deepEqual(failOpen, ['booking_created'],
+  `an owner with no stored preference must still be alerted, got ${JSON.stringify(failOpen)}`);
+ok('an account with no preference row is still alerted (fail open)');
+
+// The gate must be closed to browser roles — it is internal plumbing.
+const gateAcl = await asSuper(async () => (await db.query(`select
+    has_function_privilege('authenticated','nexora_push_private.owner_alerts_enabled(uuid,text)','EXECUTE') as auth_exec,
+    has_function_privilege('anon','nexora_push_private.owner_alerts_enabled(uuid,text)','EXECUTE') as anon_exec,
+    has_function_privilege('service_role','nexora_push_private.owner_alerts_enabled(uuid,text)','EXECUTE') as svc_exec
+  from (select 1) x`)).rows[0]);
+assert.equal(gateAcl.auth_exec, false, 'browser roles must not call the gate');
+assert.equal(gateAcl.anon_exec, false, 'anon must not call the gate');
+assert.equal(gateAcl.svc_exec, true, 'the dispatcher runs as service_role and must be able to call the gate');
+ok('the gate is service-role only');
+
+const gateSec = await asSuper(async () => (await db.query(`
+  select p.prosecdef, p.proconfig from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+   where n.nspname='nexora_push_private' and p.proname='owner_alerts_enabled'`)).rows[0]);
+assert.equal(gateSec.prosecdef, true);
+assert.deepEqual(gateSec.proconfig, ['search_path=""']);
+ok('the gate is SECURITY DEFINER with a pinned search_path');
+
+// The trigger must survive the migration with its name and timing intact.
+const trigger = await asSuper(async () => (await db.query(`
+  select t.tgname, pg_get_triggerdef(t.oid) as def from pg_trigger t
+    join pg_class c on c.oid=t.tgrelid
+   where c.relname='studioflow_bookings' and t.tgname='nexora_push_booking'`)).rows);
+assert.equal(trigger.length, 1, `expected exactly one nexora_push_booking trigger, got ${trigger.length}`);
+assert.equal(trigger[0].tgname, 'nexora_push_booking');
+assert.match(String(trigger[0].def), /AFTER INSERT OR UPDATE OF status/i);
+ok('the booking push trigger keeps its name, timing and event list');
+
+// An alert already in flight must be cancelled if the owner mutes afterwards.
+// That is what makes the switch work on rows queued before the tap.
+await asSuper(async () => {
+  await db.query(`insert into nexora_push_private.outbox
+     (event_key, kind, source_id, recipient_id, status_label)
+     select 'booking_created:'||id, 'booking_created', id, owner_id, status
+       from public.studioflow_bookings where owner_id=$1 and status='pending'
+     on conflict do nothing`, ['44444444-4444-4444-8444-4444444444d4']);
+});
+const currentBefore = await asSuper(async () => (await db.query(`
+  select nexora_push_private.event_current(o) as c from nexora_push_private.outbox o
+   where o.kind='booking_created'`)).rows[0].c);
+assert.equal(currentBefore, true, 'a live booking for an unmuted owner must still deliver');
+await asSuper(async () => {
+  await db.query(`insert into public.notification_preferences (owner_id, booking_enabled)
+     values ($1, false)
+     on conflict (owner_id) do update set booking_enabled=false`,
+    ['44444444-4444-4444-8444-4444444444d4']);
+});
+const currentAfter = await asSuper(async () => (await db.query(`
+  select nexora_push_private.event_current(o) as c from nexora_push_private.outbox o
+   where o.kind='booking_created'`)).rows[0].c);
+assert.equal(currentAfter, false,
+  'muting after queueing must cancel the in-flight owner alert');
+ok('muting after an alert is queued cancels it in flight');
+
+// A deleted preference row must not strand queued alerts (fail open).
+await asSuper(async () => {
+  await db.query(`delete from public.notification_preferences where owner_id = $1`,
+    ['44444444-4444-4444-8444-4444444444d4']);
+});
+const currentRestored = await asSuper(async () => (await db.query(`
+  select nexora_push_private.event_current(o) as c from nexora_push_private.outbox o
+   where o.kind='booking_created'`)).rows[0].c);
+assert.equal(currentRestored, true, 'removing the preference row must fall back to delivering');
+ok('removing a preference row falls back to delivering');
 
 await db.exec('reset role');
 console.log(`\n${checks}/${checks} checks passed.`);
