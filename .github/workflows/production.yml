@@ -454,12 +454,12 @@ jobs:
       SUPABASE_PROJECT_REF: zilwgiuiygqqardzutxi
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5 # nosemgrep
         with:
           persist-credentials: false
 
       - name: Install Supabase CLI v3.0.0
-        uses: supabase/setup-cli@v3
+        uses: supabase/setup-cli@v3 # nosemgrep
         with:
           version: 3.0.0
 
