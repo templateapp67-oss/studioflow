@@ -150,6 +150,38 @@ export function readPendingPricingSelection(): PendingPricingSelection | null {
 export function clearPendingPricingSelection(): void {
   try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(PENDING_PRICING_SELECTION_KEY); } catch { /* Storage can be unavailable in privacy-restricted contexts. */ }
 }
+export const SUBSCRIPTION_CONFIRMATION_KEY = 'nexora_subscription_confirmation';
+export interface SubscriptionConfirmationSelection {
+  planId: PricingPlanId;
+  billingInterval: BillingInterval;
+  savedAt: number;
+}
+
+/** A return marker for the confirmation UI only; it never grants plan access. */
+export function saveSubscriptionConfirmation(selection: SubscriptionConfirmationSelection): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(SUBSCRIPTION_CONFIRMATION_KEY, JSON.stringify(selection));
+    }
+  } catch { /* The active plan remains available in the authenticated billing view. */ }
+}
+
+export function readSubscriptionConfirmation(): SubscriptionConfirmationSelection | null {
+  if (typeof sessionStorage === 'undefined') return null;
+  try {
+    const value = JSON.parse(sessionStorage.getItem(SUBSCRIPTION_CONFIRMATION_KEY) || 'null') as
+      Partial<SubscriptionConfirmationSelection> | null;
+    if (!value || !isPricingPlanId(value.planId) || !isBillingInterval(value.billingInterval) ||
+        !Number.isFinite(value.savedAt)) return null;
+    if (Date.now() - Number(value.savedAt) > 7 * 24 * 60 * 60 * 1000) return null;
+    return { planId: value.planId, billingInterval: value.billingInterval, savedAt: Number(value.savedAt) };
+  } catch { return null; }
+}
+
+export function clearSubscriptionConfirmation(): void {
+  try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(SUBSCRIPTION_CONFIRMATION_KEY); } catch { /* Storage can be unavailable. */ }
+}
+
 export function pricingAuthPath(selection: Pick<PendingPricingSelection, 'planId' | 'billingInterval'>): string {
   const params = new URLSearchParams({ auth: 'signup', pricing_plan: selection.planId, billing_interval: selection.billingInterval });
   return `/login?${params.toString()}`;
