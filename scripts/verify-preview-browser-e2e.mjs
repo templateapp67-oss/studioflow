@@ -494,17 +494,6 @@ try {
     }
     assert.ok(await cards.nth(2).getByText('Recommended', { exact: true }).isVisible());
 
-    // Measure the real UI hand-off with a deterministic local order/SDK fixture.
-    // No Razorpay order, payment or verification request reaches a backend.
-    await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
-    await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).click();
-    await page.waitForFunction(() => typeof window.__razorpayModalOpenedAt === 'number');
-    const checkoutLaunchMs = await page.evaluate(
-      () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
-    );
-    assert.ok(checkoutLaunchMs <= 3000, `Razorpay modal launch exceeded 3 seconds: ${checkoutLaunchMs.toFixed(1)}ms`);
-    report.checkoutLaunches.push({ width: viewport.width, elapsedMs: Math.round(checkoutLaunchMs) });
-
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const boxes = await cards.evaluateAll(nodes => nodes.map(node => {
       const { x, y, height } = node.getBoundingClientRect();
@@ -523,6 +512,17 @@ try {
     await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).waitFor();
     assert.ok(await cards.nth(2).getByText('SAVE 30%', { exact: true }).isVisible());
     report.pricingViewports.push({ width: viewport.width, yearly: true, monthly: true, layout: viewport.width === 1440 ? 'equal-height row' : 'stacked' });
+
+    // Measure the real UI hand-off with a deterministic local order/SDK fixture.
+    // No Razorpay order, payment or verification request reaches a backend.
+    await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
+    await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).click();
+    await page.waitForFunction(() => typeof window.__razorpayModalOpenedAt === 'number');
+    const checkoutLaunchMs = await page.evaluate(
+      () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
+    );
+    assert.ok(checkoutLaunchMs <= 3000, `Razorpay modal launch exceeded 3 seconds: ${checkoutLaunchMs.toFixed(1)}ms`);
+    report.checkoutLaunches.push({ width: viewport.width, elapsedMs: Math.round(checkoutLaunchMs) });
 
     await context.tracing.stop({ path: join(tracesDir, `preview-${viewport.width}.zip`) });
     await context.close();
