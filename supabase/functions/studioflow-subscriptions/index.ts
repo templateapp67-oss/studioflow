@@ -1,6 +1,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import { safeLogger } from "../_shared/safeLogger.ts";
+import { sanitizeRazorpayFailure } from "../_shared/razorpayProviderDiagnostics.mjs";
 import { findOrderByReceipt } from "../_shared/razorpayOrderRecovery.ts";
 import { buildSubscriptionPdf } from "../_shared/subscriptionPdf.ts";
 import { calculateSubscriptionGst, formatPaise } from "../_shared/subscriptionTax.ts";
@@ -20,6 +21,29 @@ const UUID_PATTERN =
 
 const ORDER_PATTERN = /^order_[A-Za-z0-9]+$/;
 const PAYMENT_PATTERN = /^pay_[A-Za-z0-9]+$/;
+
+type RazorpayProviderFailure = {
+  providerStatus: number | null;
+  providerCode: string;
+  providerRequestId: string | null;
+};
+
+class RazorpayProviderError extends Error {
+  constructor(readonly diagnostics: RazorpayProviderFailure) {
+    super("RAZORPAY_PROVIDER_REQUEST_FAILED");
+    this.name = "RazorpayProviderError";
+  }
+};
+
+function safeDatabaseErrorCode(error: unknown): string {
+  if (!error || typeof error !== "object" || !("code" in error)) {
+    return "DATABASE_RPC_FAILED";
+  }
+  const value = (error as { code?: unknown }).code;
+  return typeof value === "string" && /^[A-Z0-9_]{1,24}$/.test(value)
+    ? value
+    : "DATABASE_RPC_FAILED";
+}
 
 function env(name: string): string {
   return Deno.env.get(name)?.trim() || "";
@@ -99,6 +123,8 @@ async function signatureMatches(
 
 Deno.serve(async (request: Request) => {
 
+  const requestId = crypto.randomUUID();
+  let diagnosticStage = "request_validation";
   const origin =
     request.headers.get("origin");
 
@@ -127,6 +153,7 @@ Deno.serve(async (request: Request) => {
       "POST, OPTIONS",
 
     "Vary": "Origin",
+    "Access-Control-Expose-Headers": "X-Request-ID",
   };
 
   if (origin) {
@@ -148,6 +175,7 @@ Deno.serve(async (request: Request) => {
             "application/json",
           "Cache-Control":
             "no-store",
+          "X-Request-ID": requestId,
         },
       },
     );
@@ -239,37 +267,80 @@ Deno.serve(async (request: Request) => {
   async function provider(
     path: string,
     options: RequestInit = {},
+    stage = "razorpay_api",
   ) {
-
-    const response = await fetch(
-      `https://api.razorpay.com/v1/${path}`,
-      {
-        ...options,
-        headers: {
-          Authorization:
-            `Basic ${btoa(
-              `${keyId}:${keySecret}`
-            )}`,
-
-          "Content-Type":
-            "application/json",
+    let response: Response;
+    try {
+      response = await fetch(
+        `https://api.razorpay.com/v1/${path}`,
+        {
+          ...options,
+          headers: {
+            Authorization:
+              `Basic ${btoa(`${keyId}:${keySecret}`)}`,
+            "Content-Type": "application/json",
+          },
+          signal: AbortSignal.timeout(15000),
         },
-        signal:
-          AbortSignal.timeout(15000),
-      },
-    );
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        "RAZORPAY_REQUEST_FAILED"
       );
+    } catch (error) {
+      const timedOut = error instanceof Error &&
+        (error.name === "TimeoutError" || error.name === "AbortError");
+      const diagnostics: RazorpayProviderFailure = {
+        providerStatus: null,
+        providerCode: timedOut ? "RAZORPAY_TIMEOUT" : "RAZORPAY_NETWORK_ERROR",
+        providerRequestId: null,
+      };
+      safeLogger.error("Razorpay API transport failed", {
+        request_id: requestId,
+        stage,
+        provider_code: diagnostics.providerCode,
+      });
+      throw new RazorpayProviderError(diagnostics);
     }
 
-    return result;
-  }
+    let payload: unknown = null;
+    const raw = await response.text();
+    try {
+      payload = raw ? JSON.parse(raw) : null;
+    } catch {
+      payload = null;
+    }
+    const diagnostics = sanitizeRazorpayFailure(
+      response.status,
+      response.headers,
+      payload,
+    );
 
+    if (!response.ok) {
+      safeLogger.error("Razorpay API rejected request", {
+        request_id: requestId,
+        stage,
+        provider_status: diagnostics.providerStatus,
+        provider_code: diagnostics.providerCode,
+        provider_request_id: diagnostics.providerRequestId,
+      });
+      throw new RazorpayProviderError(diagnostics);
+    }
+
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      const invalidResponse: RazorpayProviderFailure = {
+        providerStatus: response.status,
+        providerCode: "RAZORPAY_INVALID_RESPONSE",
+        providerRequestId: diagnostics.providerRequestId,
+      };
+      safeLogger.error("Razorpay API returned an invalid response", {
+        request_id: requestId,
+        stage,
+        provider_status: invalidResponse.providerStatus,
+        provider_code: invalidResponse.providerCode,
+        provider_request_id: invalidResponse.providerRequestId,
+      });
+      throw new RazorpayProviderError(invalidResponse);
+    }
+
+    return payload as Record<string, any>;
+  }
   async function sha256Hex(bytes: Uint8Array): Promise<string> {
     const digest = await crypto.subtle.digest("SHA-256", bytes);
     return Array.from(new Uint8Array(digest))
