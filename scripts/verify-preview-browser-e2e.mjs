@@ -100,6 +100,12 @@ if (sparticuzChromium) {
 const browser = await chromium.launch(launchOptions);
 const safeEndpoint = (raw) => { try { const url = new URL(raw); return url.origin + url.pathname; } catch { return 'invalid-url'; } };
 const previewOrigin = new URL(previewUrl).origin;
+const previewHostname = new URL(previewUrl).hostname.toLowerCase();
+assert.match(
+  previewHostname,
+  /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\.vercel\.app$/i,
+  'subscription checkout E2E must run only on a scoped StudioFlow Vercel Preview origin',
+);
 const publicTableReadPaths = new Set([
   '/rest/v1/business_categories',
   '/rest/v1/features',
@@ -590,7 +596,7 @@ try {
     const preOpenStatusText = await preOpenStatus.innerText();
     assert.match(preOpenStatusText, /preparing|opening/i, 'The direct checkout screen must show a loading/opening status while create_order is pending');
     await page.screenshot({ path: join(screenshotsDir, `checkout-preopen-${viewport.width}.png`), fullPage: true });
-    const closedPrompt = 'Razorpay TEST Checkout was closed. You can retry without creating a duplicate test order.';
+    const closedPrompt = 'Razorpay Test Checkout was closed. You can retry without creating a duplicate order.';
     assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'The closed banner must stay hidden while create_order is pending and before Razorpay opens');
     releaseFirstCreateOrder();
     await page.waitForFunction(() => window.__razorpayModalOpenCount === 1);
@@ -633,7 +639,7 @@ try {
     });
     await verificationRequest;
     await page.waitForFunction(() =>
-      document.querySelector('.sl-direct-test-checkout [role="status"]')?.textContent?.includes('Verifying Razorpay TEST payment') === true
+      document.querySelector('.sl-direct-test-checkout [role="status"]')?.textContent?.includes('Verifying Razorpay Test payment') === true
     );
     await page.evaluate(() => window.__razorpayCheckoutInstances[1].options.modal.ondismiss());
     assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'A dismiss after payment verification starts must be ignored');
