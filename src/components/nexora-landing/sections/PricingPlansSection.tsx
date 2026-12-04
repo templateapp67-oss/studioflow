@@ -1,6 +1,5 @@
 import { Scissors, Sparkles, Store, Crown } from 'lucide-react';
-import { PLAN_PRICE_PAISE, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
-import { useLandingModel } from '../LandingContentProvider';
+import { getAnnualSavings, PRICING_PLANS, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
 
 const icons = { lite: Scissors, grow: Sparkles, standard: Store, premium: Crown };
 const money = (value: number) => new Intl.NumberFormat('en-IN').format(value);
@@ -12,7 +11,6 @@ export function PricingPlansSection({ interval, onIntervalChange, onSelect }: {
   onSelect: (plan: PricingPlan) => void;
 }) {
   const yearly = interval === 'annual';
-  const { plans } = useLandingModel();
   return (
     <section className="sl-section sl-compact-pricing" id="pricing" aria-label="Pricing plans">
       <span id="plans" className="sl-anchor-target" aria-hidden="true" />
@@ -23,8 +21,9 @@ export function PricingPlansSection({ interval, onIntervalChange, onSelect }: {
           <button type="button" aria-pressed={yearly} onClick={() => onIntervalChange('annual')}>Yearly</button>
         </div>
         <div className="sl-compact-pricing__grid">
-          {plans.map((plan) => {
+          {PRICING_PLANS.map((plan) => {
             const Icon = icons[plan.id];
+            const savings = getAnnualSavings(plan.id);
             return (
               <article className={`sl-compact-card${plan.popular ? ' is-recommended' : ''}`} key={plan.id}>
                 {plan.popular && <span className="sl-compact-card__ribbon">Recommended</span>}
@@ -34,7 +33,8 @@ export function PricingPlansSection({ interval, onIntervalChange, onSelect }: {
                 <div className="sl-compact-card__pricing">
                   <p className="sl-compact-card__price">₹{money(PLAN_PRICE_PAISE[plan.id][interval] / 100)} <small>/{yearly ? 'year' : 'month'}</small></p>
                   <p className="sl-compact-card__cycle">{yearly ? 'Billed annually · one payment per year' : 'Monthly plan'} · GST inclusive</p>
-                  <p className="sl-compact-card__total">{yearly ? `₹${money(plan.annualMonthlyEquivalent)}/mo equivalent` : `Save ${PLAN_PRICE_PAISE[plan.id].discount}% with yearly billing`}</p>
+                  <p className="sl-compact-card__total">{yearly ? `₹${money(plan.annualMonthlyEquivalent)}/mo equivalent` : 'Monthly plan'}</p>
+                  <p className="sl-compact-card__total">Save ₹{money(savings.savingsPaise / 100)} annually · {savings.discountPercent}% OFF vs monthly × 12</p>
                 </div>
                 <button type="button" className="sl-btn sl-btn--primary sl-compact-card__cta" onClick={() => onSelect(plan)}>Pay ₹{money(PLAN_PRICE_PAISE[plan.id][interval] / 100)} with Razorpay</button>
               </article>
@@ -54,16 +54,15 @@ export function PricingPlansSection({ interval, onIntervalChange, onSelect }: {
               </tr>
             </thead>
             <tbody>
-              {plans.map((plan) => {
-                const { monthly, annual, discount } = PLAN_PRICE_PAISE[plan.id];
-                const monthlyTotal = monthly * 12;
+              {PRICING_PLANS.map((plan) => {
+                const savings = getAnnualSavings(plan.id);
                 return (
                   <tr key={plan.id}>
                     <th scope="row">{plan.name}</th>
-                    <td>₹{money(monthlyTotal / 100)}</td>
-                    <td>₹{money(annual / 100)}</td>
-                    <td>₹{money((monthlyTotal - annual) / 100)}</td>
-                    <td>{discount}% OFF</td>
+                    <td>₹{money(savings.monthlyTotalPaise / 100)}</td>
+                    <td>₹{money(savings.annualPricePaise / 100)}</td>
+                    <td>₹{money(savings.savingsPaise / 100)}</td>
+                    <td>{savings.discountPercent}% OFF</td>
                   </tr>
                 );
               })}
