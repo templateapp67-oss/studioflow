@@ -6,6 +6,7 @@ const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts'
 const config = readFileSync('supabase/config.toml', 'utf8');
 const ownerBilling = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8');
 const pricing = readFileSync('src/lib/nexoraPricing.ts', 'utf8');
+const testLedger = readFileSync('supabase/migrations/20261204054514_studioflow_subscription_test_checkout_ledger.sql', 'utf8');
 
 assert.match(config, /\[functions\.studioflow-subscriptions\]\s*\nverify_jwt\s*=\s*false/m);
 assert.match(edge, /authDb\.auth\.getUser\(token\)/, 'owner bearer must be checked by the Auth project');
@@ -17,7 +18,7 @@ assert.match(edge, /const databaseTarget = resolveSubscriptionDatabaseTarget\(\{
 assert.match(edge, /const databaseSafe = databaseTarget\.allowed/);
 assert.match(edge, /const db = databaseSafe \? authDb : null/, 'commercial database must reuse the authenticated project');
 const prod = 'https://zilwgiuiygqqardzutxi.supabase.co';
-const stage = 'https://nuwhwhlbhirzcrwzquzg.supabase.co';
+const retiredStaging = 'https://nuwhwhlbhirzcrwzquzg.supabase.co';
 const target = (url, mode, id, extra = {}) => resolveSubscriptionDatabaseTarget({
   authProjectUrl: url, authServiceKey: 'fixture-service-key',
   gatewayMode: mode, gatewayKeyId: id, ...extra
@@ -27,41 +28,82 @@ assert.equal(live.allowed, true);
 assert.equal(live.mode, 'production-live');
 assert.equal(live.databaseUrl, prod);
 assert.equal(live.serviceRoleKey, 'fixture-service-key');
-const stagingTest = target(stage, 'test', 'rzp_test_fixture');
+const test = target(prod, 'test', 'rzp_test_fixture');
+assert.equal(test.allowed, true, 'production TEST keys must be supported');
+assert.equal(test.mode, 'production-test');
+assert.equal(test.databaseUrl, prod);
+assert.equal(target(retiredStaging, 'test', 'rzp_test_fixture').allowed, false, 'staging has no role in subscription checkout');
 for (const invalid of [
-  stagingTest,
-  target(prod, 'test', 'rzp_test_fixture'),
   target(prod, 'live', 'rzp_test_fixture'),
   target(prod, 'test', 'rzp_live_fixture'),
   target(prod, '', 'rzp_live_fixture'),
-  target(stage, 'live', 'rzp_live_fixture'),
-  target(stage, 'test', 'rzp_live_fixture'),
+  target(retiredStaging, 'live', 'rzp_live_fixture'),
   target('https://unknown.supabase.co', 'live', 'rzp_live_fixture'),
   target(prod + '/wrong', 'live', 'rzp_live_fixture'),
   target(prod, 'live', 'rzp_live_fixture', {authServiceKey: ''}),
-  target(prod, 'test', 'rzp_test_fixture', {stagingProjectUrl:stage,stagingServiceKey:'stage-key'}),
 ]) {
   assert.equal(invalid.allowed, false, 'mismatched or unknown targets must fail closed');
   assert.equal(invalid.databaseUrl, '');
   assert.equal(invalid.serviceRoleKey, '');
 }
-const ignored = target(prod,'live','rzp_live_fixture',{stagingProjectUrl:stage,stagingServiceKey:'stage-key'});
-assert.equal(ignored.databaseUrl,prod);
-assert.equal(ignored.serviceRoleKey,'fixture-service-key');
-const settings = { databaseTarget:live,keySecret:'fixture-secret',webhookSecret:'fixture-webhook',checkoutEnabled:true,liveReleaseApproved:true,supplierTaxReady:true };
-assert.deepEqual(resolveSubscriptionGatewayState(settings), {configured:true,checkoutReady:true});
-for (const override of [{checkoutEnabled:false},{liveReleaseApproved:false},{supplierTaxReady:false},{webhookSecret:''},{keySecret:''},{databaseTarget:target(prod,'test','rzp_test_fixture')}]) {
+const settings = {
+  databaseTarget: live,
+  keySecret: 'fixture-secret',
+  webhookSecret: 'fixture-webhook',
+  checkoutEnabled: true,
+  liveReleaseApproved: true,
+  supplierTaxReady: true,
+};
+assert.deepEqual(resolveSubscriptionGatewayState(settings), {
+  configured: true, webhookConfigured: true, checkoutReady: true,
+});
+for (const override of [
+  {checkoutEnabled:false},
+  {liveReleaseApproved:false},
+  {supplierTaxReady:false},
+  {webhookSecret:''},
+  {keySecret:''},
+  {databaseTarget:target(prod,'test','rzp_test_fixture')},
+]) {
   assert.equal(resolveSubscriptionGatewayState({...settings,...override}).checkoutReady,false);
 }
-assert.equal(resolveSubscriptionGatewayState({...settings,checkoutEnabled:false}).configured,true,'existing signed payment/refund events must remain processable with new checkout disabled');
-assert.deepEqual(resolveSubscriptionGatewayState({...settings,databaseTarget:stagingTest}), {configured:false,checkoutReady:false});
+const testState = resolveSubscriptionGatewayState({
+  databaseTarget: test,
+  keySecret: 'fixture-test-key-secret',
+  webhookSecret: '',
+  checkoutEnabled: false,
+  liveReleaseApproved: false,
+  supplierTaxReady: false,
+});
+assert.deepEqual(testState, {
+  configured: true, webhookConfigured: false, checkoutReady: true,
+}, 'TEST checkout must not depend on LIVE release or GST supplier approvals');
+assert.deepEqual(resolveSubscriptionGatewayState({
+  databaseTarget:target(retiredStaging,'test','rzp_test_fixture'),
+  keySecret:'fixture-test-key-secret',webhookSecret:'fixture-test-webhook',
+  checkoutEnabled:true,liveReleaseApproved:true,supplierTaxReady:true,
+}), {configured:false,webhookConfigured:true,checkoutReady:false});
 
 assert.match(edge, /authDb\.rpc\(\s*"studioflow_edge_rate_limit_claim"/, 'server-side rate limiting must remain active');
 assert.match(edge, /gatewayMode: mode,\s*gatewayKeyId: keyId/, 'server mode and key must be checked by the database target guard');
+assert.match(edge, /const isTestMode = databaseTarget\.mode === "production-test"/, 'Test Mode must be explicitly isolated from Live Mode');
+assert.match(edge, /studioflow_create_subscription_test_order/, 'Test Mode must not call the live order-creation RPC');
+assert.match(edge, /studioflow_claim_subscription_test_order/, 'Test Mode must have its own order-creation lease');
+assert.match(edge, /studioflow_bind_subscription_test_order/, 'Test Mode must bind orders in the test ledger');
+assert.match(edge, /claim_subscription_test_webhook_event/, 'Test Mode must use a separate idempotent webhook ledger');
+assert.match(edge, /finish_subscription_test_webhook_event/, 'Test Mode webhook completion must stay in the test ledger');
+assert.match(edge, /recordVerifiedTestPayment/, 'Test Mode callback must use the verified test-payment recorder');
+assert.match(edge, /nexora_subscription_test/, 'Razorpay Test orders must use a distinct provider purpose');
+const testPaymentBlock = edge.slice(edge.indexOf('async function recordVerifiedTestPayment'), edge.indexOf('\\n  try {', edge.indexOf('async function recordVerifiedTestPayment')));
+assert.ok(testPaymentBlock.length > 0, 'test-only payment verification function exists');
+assert.doesNotMatch(testPaymentBlock, /studioflow_activate_paid_subscription|issueSubscriptionInvoiceIfEligible/, 'test payment must never activate live terms or issue tax invoices');
+
 assert.match(edge, /payment\.status !== "captured"/, 'activation requires a captured provider payment');
 assert.match(edge, /payment\.captured/, 'webhook handling must recognize captured payments');
 assert.match(edge, /if \(!webhookSecret\)/, 'webhooks fail closed when their signing secret is not configured');
 assert.match(edge, /gateway_configured:\s*configured/, 'status reports gateway configuration separately from Auth');
+assert.match(edge, /webhook_configured:\s*webhookConfigured/, 'webhook configuration is reported separately from TEST checkout');
+
 assert.match(edge, /checkout_enabled: checkoutReady/, 'checkout status uses the guarded server decision');
 assert.match(edge, /if \(!checkoutReady\) return respond\(\{ error: "CHECKOUT_DISABLED"/, 'order creation cannot bypass the live release and tax gates');
 assert.match(edge, /SUBSCRIPTION_LIVE_RELEASE_APPROVED/, 'live checkout requires explicit release approval');
@@ -70,6 +112,14 @@ assert.ok(statusBlock.startsWith('if (body.action === "status")'), 'status actio
 assert.doesNotMatch(statusBlock, /GATEWAY_NOT_CONFIGURED/, 'billing status must not be blocked by missing gateway credentials');
 assert.match(edge, /if \(body\.action === "verify_payment"\)\s*\{/, 'payment verification must be explicitly dispatched');
 
+assert.match(testLedger, /create table studioflow_commercial\.subscription_test_orders/i);
+assert.match(testLedger, /create table studioflow_commercial\.subscription_test_payment_attempts/i);
+assert.match(testLedger, /create table studioflow_commercial\.subscription_test_webhook_events/i);
+assert.match(testLedger, /live_subscription_activated',false/);
+assert.match(testLedger, /live_invoice_issued',false/);
+assert.match(testLedger, /v_order\.owner_id <> p_owner/);
+assert.match(testLedger, /grant all on table[\s\S]*?to service_role/i);
+assert.doesNotMatch(testLedger, /grant all on table[\s\S]*?to authenticated/i);
 assert.match(ownerBilling, /supabase\.auth\.getSession\(\)/, 'owner UI must use the current Supabase session');
 assert.match(ownerBilling, /supabase\.rpc\('studioflow_owner_billing'\)/, 'owner dashboard must load live owner billing RPC data');
 assert.match(ownerBilling, /supabase\.rpc\('studioflow_activate_trial'/, 'trial activation must use the secured database RPC');
@@ -81,6 +131,8 @@ assert.match(ownerBilling, /gateway\.checkoutEnabled && gateway\.databaseSafe &&
 assert.match(ownerBilling, /if \(!checkoutReady \|\| !snapshot\?\.billing_profile\)/, 'checkout handler must reject unavailable gateway');
 assert.match(ownerBilling, /disabled=\{!checkoutReady \|\|/, 'checkout button must enforce all gateway conditions');
 assert.match(ownerBilling, /window\.Razorpay/, 'existing Razorpay Checkout SDK must be used');
+assert.match(ownerBilling, /test_payment_recorded !== true/, 'sandbox callback must confirm its isolated test-ledger write');
+assert.match(ownerBilling, /No live subscription was activated/, 'sandbox payment must be clearly identified as non-live');
 assert.doesNotMatch(ownerBilling, /YOUR_OWNER_ACCESS_TOKEN|localStorage.*access_token/i, 'no copied JWT or raw persisted token');
 assert.match(ownerBilling, /0% Nexora booking commission/);
 assert.match(ownerBilling, /Marketplace Partner is a separate model/);
