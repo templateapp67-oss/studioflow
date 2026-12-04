@@ -514,9 +514,11 @@ export function OwnerPlanBilling({
       .map(([id]) => id);
   }, [snapshot?.entitlements]);
 
+  const expectedBillingPeriod = interval === 'annual' ? 'annual' : 'days_30';
   const confirmedTerm = showPostPaymentConfirmation &&
     snapshot?.status === 'active' &&
-    currentTerm?.plan_key === planId
+    currentTerm?.plan_key === planId &&
+    currentTerm?.billing_period === expectedBillingPeriod
       ? currentTerm
       : null;
 
