@@ -20,6 +20,44 @@ import { NEXORA_HOME_JSONLD_ID, nexoraHomeSchema } from '../src/lib/nexoraHomeSc
 import { getAppBuildId } from './buildId';
 import { nexoraBreadcrumbListSchema, nexoraTemplateBreadcrumbs, type NexoraBreadcrumbItem } from '../src/lib/nexoraBreadcrumbs';
 
+/**
+ * Node v20 has no global `WebSocket` (it landed in Node 22). `@supabase/realtime-js`
+ * resolves its transport when a Supabase client is constructed and throws
+ * "Node.js detected but native WebSocket not found", which killed the prerender
+ * as soon as any public component reached the client module graph.
+ *
+ * These documents are static: nothing connects to Realtime while prerendering.
+ * A no-op stand-in keeps module initialisation side-effect free so the
+ * prerenderer only depends on the React tree, not on the Node version. The
+ * browser bundle is untouched — this file never ships to clients.
+ */
+if (typeof (globalThis as { WebSocket?: unknown }).WebSocket === 'undefined') {
+  class PrerenderWebSocketStub extends EventTarget {
+    static readonly CONNECTING = 0;
+    static readonly OPEN = 1;
+    static readonly CLOSING = 2;
+    static readonly CLOSED = 3;
+    readonly CONNECTING = 0;
+    readonly OPEN = 1;
+    readonly CLOSING = 2;
+    readonly CLOSED = 3;
+    readyState: number = PrerenderWebSocketStub.CLOSED;
+    url: string;
+    protocol = '';
+    onopen: ((event: Event) => void) | null = null;
+    onclose: ((event: Event) => void) | null = null;
+    onerror: ((event: Event) => void) | null = null;
+    onmessage: ((event: Event) => void) | null = null;
+    constructor(url: string) {
+      super();
+      this.url = String(url);
+    }
+    send(): void { /* no transport during prerender */ }
+    close(): void { this.readyState = PrerenderWebSocketStub.CLOSED; }
+  }
+  (globalThis as { WebSocket?: unknown }).WebSocket = PrerenderWebSocketStub;
+}
+
 const dist = join(process.cwd(), 'dist');
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
