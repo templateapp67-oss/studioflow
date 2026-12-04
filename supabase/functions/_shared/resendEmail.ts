@@ -247,7 +247,7 @@ export async function sendTransactionalEmail(
           ? "This recipient is suppressed or the previous message was rejected."
           : "This notification is already being processed or is waiting for retry.",
       error: completed || suppressed ? undefined : "The existing email attempt has not completed.",
-      retryable: !completed && !suppressed && claim?.retryable === true,
+      retryable: !completed && !suppressed && (["pending", "sending", "unknown"].includes(status) || claim?.retryable === true),
     };
   }
 
