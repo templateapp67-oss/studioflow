@@ -102,7 +102,7 @@ Deno.serve(async (req: Request) => {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || typeof result?.id !== "string") {
-        const retryable = response.status === 429 || response.status >= 500;
+        const retryable = response.status === 429 || response.status >= 500 || (response.status === 409 && result?.name === "concurrent_idempotent_requests");
         await db.rpc("studioflow_email_mark_failed", {
           p_event_key: eventKey,
           p_error_code: String(result?.name || `http_${response.status}`).slice(0, 80),

@@ -774,7 +774,7 @@ Deno.serve(async (request: Request) => {
         return { sent: true, accepted: true, duplicate: Boolean(result.duplicate), trackingPending: !marked, emailId: result.emailId };
       }
 
-      const retryable = !result.suppressed && Boolean(result.error);
+      const retryable = !result.suppressed && (result.retryable ?? Boolean(result.error));
       await finishSubscriptionPaymentSuccessEmailJob(
         paymentId,
         false,

@@ -33,6 +33,7 @@ type SendResult = {
   status?: string;
   notice?: string;
   error?: string;
+  retryable?: boolean;
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -246,6 +247,7 @@ export async function sendTransactionalEmail(
           ? "This recipient is suppressed or the previous message was rejected."
           : "This notification is already being processed or is waiting for retry.",
       error: completed || suppressed ? undefined : "The existing email attempt has not completed.",
+      retryable: !completed && !suppressed && claim?.retryable === true,
     };
   }
 
@@ -277,7 +279,7 @@ export async function sendTransactionalEmail(
       const code = safeCode(result?.name || result?.code || `http_${response.status}`);
       const retryable = response.status === 429 || response.status >= 500 || response.status === 0 || (response.status === 409 && result?.name === "concurrent_idempotent_requests");
       await saveFailure(db, input.eventKey, code, retryable);
-      return { success: false, delivered: false, error: retryable ? "Email provider is temporarily unavailable." : "Email provider rejected the message." };
+      return { success: false, delivered: false, retryable, error: retryable ? "Email provider is temporarily unavailable." : "Email provider rejected the message." };
     }
 
     const { error: updateError } = await db.rpc("studioflow_email_mark_sent", {
@@ -287,7 +289,7 @@ export async function sendTransactionalEmail(
     if (updateError) {
       // The provider may have accepted the email. A retry will reuse the same
       // idempotency key and retrieve the original provider result.
-      return { success: false, delivered: false, accepted: true, emailId: result.id, error: "Email was accepted, but delivery tracking could not be saved." };
+      return { success: false, delivered: false, accepted: true, retryable: true, emailId: result.id, error: "Email was accepted, but delivery tracking could not be saved." };
     }
     return { success: true, delivered: false, accepted: true, emailId: result.id };
   } catch {

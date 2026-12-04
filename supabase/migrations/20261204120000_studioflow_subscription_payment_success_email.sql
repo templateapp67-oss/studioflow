@@ -258,7 +258,7 @@ create or replace function public.studioflow_email_claim(
   p_booking_id uuid default null,p_payment_id text default null
 ) returns jsonb language plpgsql security definer set search_path=''
 as $function$
-declare v_id uuid; v_status text;
+declare v_id uuid; v_status text; v_retryable boolean;
 begin
   if p_event_key is null or length(btrim(p_event_key))<1 or length(p_event_key)>200
      or p_kind not in ('booking_confirmation','booking_reminder','payment_receipt','subscription_payment_success')
@@ -290,8 +290,14 @@ begin
   returning id into v_id;
 
   if v_id is not null then return jsonb_build_object('claimed',true,'id',v_id); end if;
-  select status into v_status from public.studioflow_transactional_email_outbox where event_key=btrim(p_event_key);
-  return jsonb_build_object('claimed',false,'duplicate',true,'status',coalesce(v_status,'unknown'));
+  select status,retryable into v_status,v_retryable
+    from public.studioflow_transactional_email_outbox
+   where event_key=btrim(p_event_key);
+  return jsonb_build_object(
+    'claimed',false,'duplicate',true,
+    'status',coalesce(v_status,'unknown'),
+    'retryable',coalesce(v_retryable,false)
+  );
 end;
 $function$;
 
