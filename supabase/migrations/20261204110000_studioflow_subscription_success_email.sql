@@ -35,7 +35,7 @@ begin
   if p_event_key is null or length(btrim(p_event_key)) < 1 or length(p_event_key) > 200
      or p_kind not in ('booking_confirmation', 'booking_reminder', 'payment_receipt', 'subscription_payment_success')
      or p_recipient_email is null
-     or lower(btrim(p_recipient_email)) !~ '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$'
+     or lower(btrim(p_recipient_email)) !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
      or jsonb_typeof(p_email_payload) <> 'object'
      or coalesce(length(p_email_payload->>'subject'), 0) < 1
      or coalesce(length(p_email_payload->>'html'), 0) < 1
