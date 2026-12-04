@@ -152,6 +152,8 @@ Deno.serve(async (request: Request) => {
     "Access-Control-Allow-Methods":
       "POST, OPTIONS",
 
+    // Reuse the safe preflight result for subsequent checkout/verification POSTs.
+    "Access-Control-Max-Age": "600",
     "Vary": "Origin",
     "Access-Control-Expose-Headers": "X-Request-ID",
   };
@@ -1053,23 +1055,8 @@ Deno.serve(async (request: Request) => {
       },
     );
 
-    const {
-      data: ownerAuthorized,
-      error: ownerAuthorizationError,
-    } = await ownerDb.rpc(
-      "studioflow_is_salon_owner",
-      { p_owner: user.id },
-    );
-
-    if (ownerAuthorizationError || ownerAuthorized !== true) {
-      return respond({
-        error: "WORKSPACE_ACCESS_DENIED",
-      }, 403);
-    }
-
-    // Enforce MFA for users with
-    // verified authentication factors.
-
+    // Enforce MFA for users with verified authentication factors before
+    // starting any checkout authorization or rate-limit work.
     if (
       user.factors?.some(
         factor =>
@@ -1077,47 +1064,40 @@ Deno.serve(async (request: Request) => {
       )
     ) {
       try {
-
         const encoded = token
           .split(".")[1]
           .replace(/-/g, "+")
           .replace(/_/g, "/");
-
-        const payload = JSON.parse(
-          atob(encoded)
-        );
+        const payload = JSON.parse(atob(encoded));
 
         if (payload.aal !== "aal2") {
-          return respond({
-            error: "MFA_REQUIRED",
-          }, 403);
+          return respond({ error: "MFA_REQUIRED" }, 403);
         }
-
       } catch {
-
-        return respond({
-          error: "MFA_REQUIRED",
-        }, 403);
-
+        return respond({ error: "MFA_REQUIRED" }, 403);
       }
     }
 
-    // Existing server-side rate limiter.
-
-    const {
-      data: quota,
-      error: quotaError,
-    } = await authDb.rpc(
-      "studioflow_edge_rate_limit_claim",
-      {
-        p_bucket_key:
-          `subscription-checkout:${user.id}`,
-
+    // Owner authorization must still execute with the verified user's JWT.
+    // The independent per-user rate-limit claim can run alongside it to avoid
+    // serial database round trips on the checkout critical path.
+    const [
+      { data: ownerAuthorized, error: ownerAuthorizationError },
+      { data: quota, error: quotaError },
+    ] = await Promise.all([
+      ownerDb.rpc("studioflow_is_salon_owner", { p_owner: user.id }),
+      authDb.rpc("studioflow_edge_rate_limit_claim", {
+        p_bucket_key: `subscription-checkout:${user.id}`,
         p_window_seconds: 600,
-
         p_max_attempts: 20,
-      },
-    );
+      }),
+    ]);
+
+    if (ownerAuthorizationError || ownerAuthorized !== true) {
+      return respond({ error: "WORKSPACE_ACCESS_DENIED" }, 403);
+    }
+
+    // Existing server-side rate limiter remains mandatory.
 
     if (
       quotaError ||
