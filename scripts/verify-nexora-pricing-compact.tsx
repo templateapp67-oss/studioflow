@@ -18,7 +18,7 @@ for (const banned of ['Start with the essentials and upgrade as your business gr
 const pricing = html.slice(html.indexOf('<section class="sl-section sl-compact-pricing"'), html.indexOf('<section class="sl-section sl-section--soft" id="comparison"'));
 assert.ok(pricing.includes('Yearly plans are billed in one payment') && pricing.includes('prices include GST'));
 assert.match(pricing, /aria-pressed="true"[^>]*>Yearly<\/button>/);
-assert.ok(pricing.includes('Selecting a plan does not charge or activate it.'));
+assert.ok(!pricing.includes('sl-compact-pricing__terms'));
 assert.ok(!/<ul\b|<li\b|sl-eyebrow|sl-billing/.test(pricing));
 const cards = [...pricing.matchAll(/<article class="sl-compact-card[^>]*>[\s\S]*?<\/article>/g)].map(x => x[0]);
 assert.equal(cards.length, 4);
@@ -82,6 +82,7 @@ const grow = PRICING_PLANS.find(plan => plan.id === 'grow')!;
 for (const [interval, price] of [['monthly', '₹1,665.56 / month'], ['annual', '₹14,990 / year']] as const) {
   const summary = renderToStaticMarkup(<PlanSummaryDialog plan={grow} interval={interval} onClose={() => {}} onContinue={() => {}} />);
   assert.ok(summary.includes(price));
+  assert.ok(!summary.includes('Review your billing details before paying.'));
   assert.ok(summary.includes('GST inclusive') && summary.includes('Back to plans') && summary.includes('Continue to checkout'));
 }
 const checkout = renderToStaticMarkup(<OwnerPlanBilling planId="standard" interval="monthly" onBack={() => {}} />);
