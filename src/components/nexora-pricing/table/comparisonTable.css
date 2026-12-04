@@ -45,7 +45,7 @@
 
 .nx-compare {
   width: 100%;
-  min-width: 720px;
+  min-width: 880px;
   border-collapse: separate;
   border-spacing: 0;
   background: var(--nx-table-bg);
@@ -55,11 +55,11 @@
 }
 
 .nx-compare__col-feature {
-  width: 38%;
+  width: 30%;
 }
 
 .nx-compare__col-plan {
-  width: 15.5%;
+  width: 14%;
 }
 
 /* ---- header -------------------------------------------------------------- */
@@ -337,7 +337,7 @@
 
 @media (max-width: 1024px) {
   .nx-compare__col-feature {
-    width: 40%;
+    width: 30%;
   }
 
   .nx-compare thead th,
@@ -348,14 +348,14 @@
 
 @media (max-width: 760px) {
   .nx-compare {
-    min-width: 640px;
+    min-width: 760px;
   }
 
   .nx-compare__col-feature {
-    width: 46%;
+    width: 28%;
   }
 
-  /* Let the four plan columns share the remaining width equally instead of
+  /* Let the plan columns share the remaining width equally instead of
      keeping the desktop percentage split. */
   .nx-compare__col-plan {
     width: auto;
@@ -408,11 +408,11 @@
 
 @media (max-width: 480px) {
   .nx-compare {
-    min-width: 560px;
+    min-width: 720px;
   }
 
   .nx-compare__col-feature {
-    width: 50%;
+    width: 27%;
   }
 
   .nx-compare__feature {
@@ -436,7 +436,7 @@
   background: linear-gradient(to right, var(--nx-table-bg) 0 69%, var(--nx-table-standard-bg) 69% 84.5%, var(--nx-table-bg) 84.5% 100%);
 }
 @media (max-width: 1024px) {
-  .nx-compare__col-plan { width: 15%; }
+  .nx-compare__col-plan { width: 14%; }
   .nx-compare tbody .nx-cat__cell { background: linear-gradient(to right, var(--nx-table-bg) 0 70%, var(--nx-table-standard-bg) 70% 85%, var(--nx-table-bg) 85% 100%); }
 }
 @media (max-width: 760px) {
