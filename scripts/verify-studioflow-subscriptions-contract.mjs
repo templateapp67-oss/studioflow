@@ -162,7 +162,7 @@ assert.match(ownerBilling, /action: 'create_order'/, 'paid checkout must request
 assert.match(ownerBilling, /action: 'verify_payment'/, 'paid checkout callback must verify through the server');
 assert.match(ownerBilling, /gateway\.checkoutEnabled && gateway\.databaseSafe && gateway\.configured/, 'client checkout requires backend confirmation');
 assert.match(ownerBilling, /if \(!autoStartCheckout && !checkoutReady\)/, 'regular billing checkout must reject an unavailable gateway; direct checkout relies on create_order server validation');
-assert.match(ownerBilling, /if \(gateway\.mode !== 'test'\)/, 'this pricing checkout must fail closed unless the gateway is TEST Mode');
+assert.match(ownerBilling, /if \(!autoStartCheckout && gateway\.mode !== 'test'\)/, 'the regular billing UI must fail closed unless gateway status confirms TEST Mode; direct checkout is validated by create_order');
 assert.match(ownerBilling, /order\.mode !== 'test' \|\| !String\(order\.key_id\)\.startsWith\('rzp_test_'\)/, 'the created order must also carry a Test Mode key');
 assert.match(ownerBilling, /if \(autoStartCheckout\) \{\s*setSnapshot\(null\);\s*setCheckoutMessage\('Opening Razorpay TEST Checkout…'\);\s*setLoading\(false\);\s*return;/, 'direct checkout skips both billing-profile and gateway-status preflight calls');
 assert.match(ownerBilling, /if \(!autoStartCheckout \|\| loading \|\| attemptedDirectCheckout\.current\) return;/, 'direct checkout starts immediately after the owner session is confirmed');
