@@ -173,6 +173,26 @@ function PricingLandingDocument({
     script.textContent = JSON.stringify(schema);
   }, [seo]);
 
+  if (selected && autoStartCheckout) {
+    return (
+      <div className="sl-page sl-page--direct-test-checkout">
+        <main id="sl-main">
+          <section id="pricing" className="sl-section sl-subscription-checkout" aria-label="Razorpay TEST checkout">
+            <div className="sl-container">
+              <OwnerPlanBilling
+                planId={selected.id}
+                interval={interval}
+                onBack={onBackToPlans}
+                autoStartCheckout
+              />
+            </div>
+          </section>
+          {selectionMessage ? <p className="sl-container sl-selection-message" role="status">{selectionMessage}</p> : null}
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="sl-page">
       <a className="sl-skip" href="#sl-main">
