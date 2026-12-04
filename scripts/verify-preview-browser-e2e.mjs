@@ -273,23 +273,25 @@ try {
             },
             entitlements: {
               features: {
-                'mini-website': 'included',
-                'online-booking': 'included',
-                'whatsapp-api': 'included',
-                'priority-support': 'excluded',
+                'mini-website': true,
+                'online-booking': true,
+                'service-billing': true,
+                'whatsapp-api': true,
+                'priority-support': false,
+                branches: false,
               },
               limits: {
-                staff: { maximum: 10, unit: 'seats' },
-                branches: { maximum: 2, unit: 'branches' },
+                ai_credits: { configured: false },
+                active_staff: { maximum: 8 },
+                whatsapp_credits: { configured: false },
               },
-              services: ['online-booking', 'whatsapp-api'],
               commission_bps: 0,
             },
             trial_eligible: false,
             history: [],
             payments: [],
             billing_profile: null,
-            usage: { active_staff: 3, staff_limit: 10 },
+            usage: { active_staff: 3, staff_limit: 8 },
             commission_bps: 0,
           }),
         });
@@ -712,15 +714,19 @@ try {
     await page.getByText('4 Dec 2027', { exact: true }).waitFor();
     await page.getByText('365 calendar days', { exact: true }).waitFor();
     await page.getByText('Mini Website', { exact: true }).waitFor();
+    await page.getByText('Online Booking', { exact: true }).waitFor();
+    await page.getByText('Service Billing', { exact: true }).waitFor();
     await page.getByText('WhatsApp API', { exact: true }).waitFor();
-    await page.getByText('10 seats', { exact: true }).waitFor();
-    await page.getByText('2 branches', { exact: true }).waitFor();
+    await page.getByText('8', { exact: true }).waitFor();
+    await page.getByText('8', { exact: true }).waitFor();
+    assert.equal(await confirmationCard.getByText('Not configured', { exact: true }).count(), 2, 'Unconfigured AI and WhatsApp quotas are not presented as unlimited');
     await page.getByText('NEXORA subscription commission: 0%.', { exact: true }).waitFor();
     const confirmationCard = page.locator('section[aria-labelledby="subscription-confirmation-heading"]');
     assert.equal(await confirmationCard.getByText('Priority Support', { exact: true }).count(), 0, 'Excluded capabilities must not appear in the included benefits list');
     const excludedFeature = page.locator('section[aria-label="Plan entitlements"]').getByText('Priority Support', { exact: true });
     await excludedFeature.waitFor();
     assert.match(await excludedFeature.locator('xpath=../..').innerText(), /Not included/, 'Excluded capabilities remain explicitly marked as not included in the access matrix');
+    assert.ok(await confirmationCard.getByText('3 of 8 staff seats currently in use.', { exact: true }).isVisible(), 'Workspace usage matches the server-provided staff quota');
     assert.ok(await page.getByText(/active.*account and workspace/i).isVisible(), 'The plan must be shown as live on this owner workspace');
     assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Reloaded confirmation has no stale checkout-closed banner');
     assert.ok(report.ownerBillingSnapshotRequests.length >= (viewport.width === 1440 ? 1 : 2), 'Reload resolves the active term and entitlements from the owner billing RPC');
