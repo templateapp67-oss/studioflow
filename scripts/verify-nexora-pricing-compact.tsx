@@ -21,6 +21,13 @@ assert.ok(!pricing.includes('sl-compact-pricing__terms'));
 assert.ok(!/<ul\b|<li\b|sl-eyebrow|sl-billing/.test(pricing));
 const cards = [...pricing.matchAll(/<article class="sl-compact-card[^>]*>[\s\S]*?<\/article>/g)].map(x => x[0]);
 assert.equal(cards.length, 4);
+assert.doesNotMatch(pricing, /<table\b|Annual plan savings/);
+const yearlyDetails = [
+  ['9,987.48', '7,990', '1,997.48', 20, '666'],
+  ['19,986.72', '14,990', '4,996.72', 25, '1,249'],
+  ['35,700', '24,990', '10,710', 30, '2,083'],
+  ['83,316.72', '49,990', '33,326.72', 40, '4,166'],
+];
 for (const [i, card] of cards.entries()) {
   assert.ok(card.includes(`>${PRICING_PLANS[i].name}</h2>`));
   assert.ok(card.includes('with Razorpay'));
@@ -28,7 +35,12 @@ for (const [i, card] of cards.entries()) {
   assert.ok(card.includes('GST inclusive') && card.includes('/mo equivalent'));
   assert.ok(!/<ul\b|<li\b|nx-compare|highlights/i.test(card));
   assert.equal((card.match(/<button\b/g) || []).length, 1);
-  assert.equal((card.match(/<p\b/g) || []).length, 4);
+  const [original, annual, saving, discount, equivalent] = yearlyDetails[i];
+  assert.ok(card.includes(`<s>₹${original}</s>`));
+  assert.ok(card.includes(`₹${annual} <small>/year</small>`));
+  assert.ok(card.includes(`SAVE ${discount}%`));
+  assert.ok(card.includes(`Save ₹${saving} · ${discount}% OFF`));
+  assert.ok(card.includes(`₹${equivalent}/mo equivalent`));
 }
 assert.ok(cards[2].includes('Recommended') && cards[2].includes('is-recommended'));
 const tableStart = html.indexOf('<table class="nx-compare"');
@@ -73,6 +85,7 @@ for (const term of ['supabase.auth.getSession()', 'savePendingPricingSelection(s
 const monthlyHtml = renderToStaticMarkup(
   <LandingContentProvider><PricingPlansSection interval="monthly" onIntervalChange={() => {}} onSelect={() => {}} /></LandingContentProvider>,
 );
+assert.doesNotMatch(monthlyHtml, /<s>|Monthly × 12|SAVE \d+%|\/mo equivalent/);
 for (const amount of ['832.29', '1,665.56', '2,975', '6,943.06']) {
   assert.ok(monthlyHtml.includes(`₹${amount} <small>/month</small>`));
 }

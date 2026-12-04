@@ -25,52 +25,32 @@ export function PricingPlansSection({ interval, onIntervalChange, onSelect }: {
         <div className="sl-compact-pricing__grid">
           {plans.map((plan) => {
             const Icon = icons[plan.id];
+            const prices = PLAN_PRICE_PAISE[plan.id];
+            const price = money(prices[interval] / 100);
+            const monthlyTotal = prices.monthly * 12;
             return (
               <article className={`sl-compact-card${plan.popular ? ' is-recommended' : ''}`} key={plan.id}>
                 {plan.popular && <span className="sl-compact-card__ribbon">Recommended</span>}
                 <Icon className="sl-compact-card__icon" size={24} aria-hidden="true" />
                 <h2>{plan.name}</h2>
                 <p className="sl-compact-card__description">{plan.description}</p>
-                <div className="sl-compact-card__pricing">
-                  <p className="sl-compact-card__price">₹{money(PLAN_PRICE_PAISE[plan.id][interval] / 100)} <small>/{yearly ? 'year' : 'month'}</small></p>
-                  <p className="sl-compact-card__cycle">{yearly ? 'Billed annually · one payment per year' : 'Monthly plan'} · GST inclusive</p>
-                  <p className="sl-compact-card__total">{yearly ? `₹${money(plan.annualMonthlyEquivalent)}/mo equivalent` : `Save ${PLAN_PRICE_PAISE[plan.id].discount}% with yearly billing`}</p>
+                <div className="sl-compact-card__pricing" key={interval}>
+                  {yearly && <div className="sl-compact-card__offer">
+                    <span className="sl-compact-card__discount">SAVE {prices.discount}%</span>
+                    <p className="sl-compact-card__original">Monthly × 12 <s>₹{money(monthlyTotal / 100)}</s></p>
+                  </div>}
+                  <p className="sl-compact-card__price">₹{price} <small>/{yearly ? 'year' : 'month'}</small></p>
+                  {yearly && <p className="sl-compact-card__saving">Save ₹{money((monthlyTotal - prices.annual) / 100)} · {prices.discount}% OFF</p>}
                 </div>
-                <button type="button" className="sl-btn sl-btn--primary sl-compact-card__cta" onClick={() => onSelect(plan)}>Pay ₹{money(PLAN_PRICE_PAISE[plan.id][interval] / 100)} with Razorpay</button>
+                <div className="sl-compact-card__footer">
+                  <p className="sl-compact-card__cycle">{yearly ? 'Billed annually · one payment per year' : 'Monthly plan'} · GST inclusive</p>
+                  {yearly && <p className="sl-compact-card__total">₹{money(plan.annualMonthlyEquivalent)}/mo equivalent</p>}
+                  <button type="button" className="sl-btn sl-btn--primary sl-compact-card__cta" onClick={() => onSelect(plan)}>Pay ₹{price} with Razorpay</button>
+                </div>
               </article>
             );
           })}
         </div>
-        <div className="sl-annual-savings" role="region" aria-label="Annual plan savings" tabIndex={0}>
-          <table>
-            <caption>Annual plan savings</caption>
-            <thead>
-              <tr>
-                <th scope="col">Plan</th>
-                <th scope="col">Monthly × 12</th>
-                <th scope="col">Yearly price</th>
-                <th scope="col">Annual saving</th>
-                <th scope="col">Discount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {plans.map((plan) => {
-                const { monthly, annual, discount } = PLAN_PRICE_PAISE[plan.id];
-                const monthlyTotal = monthly * 12;
-                return (
-                  <tr key={plan.id}>
-                    <th scope="row">{plan.name}</th>
-                    <td>₹{money(monthlyTotal / 100)}</td>
-                    <td>₹{money(annual / 100)}</td>
-                    <td>₹{money((monthlyTotal - annual) / 100)}</td>
-                    <td>{discount}% OFF</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <p className="sl-annual-savings__note">Prices include GST. Monthly × 12 is shown for comparison.</p>
       </div>
     </section>
   );

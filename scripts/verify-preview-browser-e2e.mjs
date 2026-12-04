@@ -19,11 +19,13 @@ const report = {
   previewUrl: previewUrl || null,
   blockedWriteRequests: [],
   stubbedExternalRequests: [],
+  stubbedAuraRpcRequests: [],
   allowedReadOnlyRpcRequests: [],
   failedRequests: [],
   consoleErrors: [],
   pageErrors: [],
   viewports: [],
+  pricingViewports: [],
   storefrontSsrProbe: null,
   storefrontDirectApiProbe: null,
   existingApiProbe: null,
@@ -91,12 +93,12 @@ if (sparticuzChromium) {
 }
 const browser = await chromium.launch(launchOptions);
 const safeEndpoint = (raw) => { try { const url = new URL(raw); return url.origin + url.pathname; } catch { return 'invalid-url'; } };
-const previewOrigin = previewUrl ? new URL(previewUrl).origin : '';
+const previewOrigin = new URL(previewUrl).origin;
 try {
   for (const viewport of [{ width: 1440, height: 960 }, { width: 390, height: 844 }]) {
     // Keep service-worker fetches visible to the route interceptor so the
     // deployment-protection bypass header reaches every Preview request.
-    const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
+    const context = await browser.newContext({ viewport, serviceWorkers: 'block', baseURL: previewOrigin });
     // A saved language preference must be applied after hydration, not while
     // React is producing the first client tree.
     await context.addInitScript(() => {
@@ -129,6 +131,19 @@ try {
         // without treating them as backend data mutations.
         await route.abort('blockedbyclient');
         return;
+      }
+      if (method === 'POST' && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co') {
+        const auraFixtures = {
+          '/rest/v1/rpc/get_aura_template_sections': {},
+          '/rest/v1/rpc/studioflow_aura_public_offers': { found: true, templateId: 'unisex_salon', offers: [] },
+        };
+        if (Object.hasOwn(auraFixtures, requestUrl.pathname)) {
+          // The optional Aura RPCs are outside this storefront smoke contract.
+          // In particular, the offers RPC can seed demo rows on a read.
+          report.stubbedAuraRpcRequests.push(safeEndpoint(req.url()));
+          await route.fulfill({ status: 200, json: auraFixtures[requestUrl.pathname] });
+          return;
+        }
       }
       const readOnlyPublicRpc = method === 'POST'
         && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
@@ -335,6 +350,48 @@ try {
         hydratedJsonLdCount,
       };
     }
+
+    const pricingResponse = await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
+    assert.ok(pricingResponse?.ok(), 'Pricing preview must load');
+    assert.equal(new URL(page.url()).origin, previewOrigin, 'Pricing must stay on the preview origin');
+    const pricing = page.getByRole('region', { name: 'Pricing plans' });
+    const cards = pricing.locator('article.sl-compact-card');
+    await cards.first().waitFor();
+    assert.equal(await cards.count(), 4);
+    assert.equal(await pricing.getByRole('table').count(), 0, 'Savings must appear inside the cards');
+    assert.equal(await pricing.getByRole('button', { name: 'Yearly', exact: true }).getAttribute('aria-pressed'), 'true');
+    const yearlyAmounts = ['7,990', '14,990', '24,990', '49,990'];
+    const originalAmounts = ['9,987.48', '19,986.72', '35,700', '83,316.72'];
+    const savings = ['1,997.48', '4,996.72', '10,710', '33,326.72'];
+    const equivalents = ['666', '1,249', '2,083', '4,166'];
+    const discounts = [20, 25, 30, 40];
+    for (const [i, amount] of yearlyAmounts.entries()) {
+      const card = cards.nth(i);
+      assert.equal(await card.locator('s').innerText(), '₹' + originalAmounts[i]);
+      assert.ok(await card.getByText('SAVE ' + discounts[i] + '%', { exact: true }).isVisible());
+      assert.ok(await card.getByText('Save ₹' + savings[i] + ' · ' + discounts[i] + '% OFF', { exact: true }).isVisible());
+      assert.ok(await card.getByText('₹' + equivalents[i] + '/mo equivalent', { exact: true }).isVisible());
+      assert.ok(await card.getByRole('button', { name: 'Pay ₹' + amount + ' with Razorpay', exact: true }).isVisible());
+    }
+    assert.ok(await cards.nth(2).getByText('Recommended', { exact: true }).isVisible());
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const boxes = await cards.evaluateAll(nodes => nodes.map(node => {
+      const { x, y, height } = node.getBoundingClientRect();
+      return { x, y, height };
+    }));
+    if (viewport.width === 1440) {
+      assert.ok(boxes.every(box => Math.abs(box.y - boxes[0].y) < 1 && Math.abs(box.height - boxes[0].height) < 1), 'Desktop cards must fill an equal-height row');
+    } else {
+      assert.ok(boxes.every((box, i) => Math.abs(box.x - boxes[0].x) < 1 && (!i || box.y >= boxes[i - 1].y + boxes[i - 1].height)), 'Mobile cards must stack without overlap');
+    }
+    await pricing.getByRole('button', { name: 'Monthly', exact: true }).click();
+    await pricing.getByRole('button', { name: 'Pay ₹2,975 with Razorpay', exact: true }).waitFor();
+    assert.equal(await pricing.locator('s, .sl-compact-card__discount, .sl-compact-card__saving').count(), 0);
+    assert.ok(await cards.nth(2).getByText('/month', { exact: true }).isVisible());
+    await pricing.getByRole('button', { name: 'Yearly', exact: true }).click();
+    await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).waitFor();
+    assert.ok(await cards.nth(2).getByText('SAVE 30%', { exact: true }).isVisible());
+    report.pricingViewports.push({ width: viewport.width, yearly: true, monthly: true, layout: viewport.width === 1440 ? 'equal-height row' : 'stacked' });
 
     await context.tracing.stop({ path: join(tracesDir, `preview-${viewport.width}.zip`) });
     await context.close();
