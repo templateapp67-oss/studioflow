@@ -224,7 +224,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     }
     if (active === 29) return profile.businessType==='hair_salon'?<div className="stack space-y-6"><ZiyaAdminPanel profile={profile} services={services} initialSubTab="loyalty"/></div>:<LoyaltyManagement clients={clients} setClients={setClients} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig} profile={profile} primaryAccentColor={accent} onNavigateToPreview={onOpenPreview}/>;
     if (active === 16) return <WebsiteContentManager services={services} showAbout={false} showGallery={false} profile={profile} setProfile={setProfile} gallery={extras.gallery} setGallery={gallery=>setExtras(prev=>({...prev,gallery}))}/>;
-    if (active === 31) return <SeoSettingsManager profile={profile} setProfile={setProfile}/>;
+    if (active === 31) return <SeoSettingsManager profile={profile} setProfile={setProfile} publishedSlug={published?.slug}/>;
     if(active===26)return <SalonCRM profile={profile}/>;
     if (active === 22) return <div className="stack"><PromoStudio profile={profile} setProfile={setProfile} services={services} onAdReady={setCampaignAd}/><OwnerCustomerContacts profile={profile} ad={campaignAd}/></div>;
     if (active === 1) return <section className="workspace-card"><p className="eyebrow">Secure owner access</p><h2>Signed in</h2><p className="muted">{sessionEmail}</p><p>Your profile and dashboard are saved to your Supabase account.</p></section>;
