@@ -930,9 +930,14 @@ export function OwnerPlanBilling({
               <h2 id="subscription-confirmation-heading">We’re confirming your plan activation</h2>
               <p role="status">Payment verification has completed, but the owner billing snapshot has not yet confirmed an active subscription for this plan. Paid benefits will appear here only after the server returns the active term and entitlements.</p>
               {billingError ? <p role="alert">{billingError}</p> : null}
-              <button type="button" className="primary-action mt-4" disabled={loading} onClick={refresh}>
-                {loading ? 'Refreshing…' : 'Refresh plan status'}
-              </button>
+              <div className="flex flex-wrap gap-3 mt-4">
+                <button type="button" className="primary-action" disabled={loading} onClick={refresh}>
+                  {loading ? 'Refreshing…' : 'Refresh plan status'}
+                </button>
+                <button type="button" className="secondary-action" onClick={onDismissConfirmation}>
+                  Back to billing dashboard
+                </button>
+              </div>
             </>
           )}
         </section>
