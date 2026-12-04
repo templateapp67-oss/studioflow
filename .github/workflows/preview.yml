@@ -596,7 +596,7 @@ jobs:
             slug: VERCEL_TEAM_SLUG,
           });
           async function getJson(url, label) {
-            const response = await fetch(url, { headers });
+            const response = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
             const raw = await response.text();
             let payload = {};
             try { payload = raw ? JSON.parse(raw) : {}; } catch {}
@@ -643,8 +643,12 @@ jobs:
           const deploymentId = deployment.uid || deployment.id;
           if (!deploymentId) throw new Error('Vercel Preview list entry returned no deployment ID.');
 
-          const logUrl = `https://api.vercel.com/v1/projects/${encodeURIComponent(VERCEL_PROJECT_ID)}/deployments/${encodeURIComponent(deploymentId)}/runtime-logs?${teamScope}`;
-          const response = await fetch(logUrl, { headers: { ...headers, Accept: 'application/stream+json' } });
+          const logQuery = new URLSearchParams({ ...Object.fromEntries(teamScope.entries()), limit: '100' });
+          const logUrl = `https://api.vercel.com/v1/projects/${encodeURIComponent(VERCEL_PROJECT_ID)}/deployments/${encodeURIComponent(deploymentId)}/runtime-logs?${logQuery}`;
+          const response = await fetch(logUrl, {
+            headers: { ...headers, Accept: 'application/stream+json' },
+            signal: AbortSignal.timeout(15_000),
+          });
           const rawLogs = await response.text();
           if (!response.ok) {
             let payload = {};
