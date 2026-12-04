@@ -23,6 +23,7 @@ const report = {
   stubbedCheckoutRequests: [],
   unexpectedCheckoutStatusRequests: [],
   checkoutLaunches: [],
+  checkoutLifecycleChecks: [],
   allowedReadOnlyRpcRequests: [],
   publicTableReadRequests: [],
   failedRequests: [],
@@ -128,6 +129,11 @@ try {
     });
     await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
     const page = await context.newPage();
+    let releaseFirstCreateOrder;
+    const firstCreateOrderGate = new Promise(resolve => { releaseFirstCreateOrder = resolve; });
+    let firstCreateOrderHeld = false;
+    let releaseVerificationResponse;
+    const verificationResponseGate = new Promise(resolve => { releaseVerificationResponse = resolve; });
     page.on('console', (msg) => { if (msg.type() === 'error') report.consoleErrors.push(msg.text()); });
     page.on('pageerror', (err) => report.pageErrors.push(err.message));
     page.on('requestfailed', (req) => {
@@ -159,7 +165,7 @@ try {
         await route.fulfill({
           status: 200,
           contentType: 'application/javascript; charset=utf-8',
-          body: 'window.Razorpay = window.Razorpay || function RazorpayPreviewStub() { this.open = function () { window.__razorpayModalOpenedAt = performance.now(); }; };',
+          body: `window.__razorpayCheckoutInstances = []; window.Razorpay = window.Razorpay || function RazorpayPreviewStub(options) { const instance = { options, open: function () { window.__razorpayModalOpenedAt = performance.now(); window.__razorpayModalOpenCount = (window.__razorpayModalOpenCount || 0) + 1; } }; window.__razorpayCheckoutInstances.push(instance); return instance; };`,
         });
         return;
       }
@@ -202,6 +208,10 @@ try {
               plan: payload.plan,
               period: payload.period,
             });
+            if (!firstCreateOrderHeld) {
+              firstCreateOrderHeld = true;
+              await firstCreateOrderGate;
+            }
             await route.fulfill({
               status: 200,
               contentType: 'application/json',
@@ -213,6 +223,24 @@ try {
                 order_id: 'order_preview_stub',
                 amount: 2499000,
                 currency: 'INR',
+              }),
+            });
+            return;
+          }
+          if (payload.action === 'verify_payment') {
+            report.stubbedCheckoutRequests.push({ action: payload.action });
+            await verificationResponseGate;
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              headers: { 'access-control-allow-origin': previewOrigin },
+              body: JSON.stringify({
+                success: true,
+                result: {
+                  test_payment_recorded: true,
+                  live_subscription_activated: false,
+                  live_invoice_issued: false,
+                },
               }),
             });
             return;
@@ -542,16 +570,74 @@ try {
     assert.ok(await cards.nth(2).getByText('SAVE 30%', { exact: true }).isVisible());
     report.pricingViewports.push({ width: viewport.width, yearly: true, monthly: true, layout: viewport.width === 1440 ? 'equal-height row' : 'stacked' });
 
-    // Measure the real UI hand-off with a deterministic local order/SDK fixture.
-    // No Razorpay order, payment or verification request reaches a backend.
+    // Hold the first mocked create_order response so the UI can be checked
+    // while checkout is preparing and the Razorpay modal has not opened yet.
+    const initialOrderRequest = page.waitForRequest(request => {
+      if (request.method() !== 'POST' || !request.url().includes('/functions/v1/studioflow-subscriptions')) return false;
+      try { return request.postDataJSON()?.action === 'create_order'; } catch { return false; }
+    });
     await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
     await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).click();
-    await page.waitForFunction(() => typeof window.__razorpayModalOpenedAt === 'number');
+    await initialOrderRequest;
+    await pricing.getByText('Preparing Razorpay TEST checkout…', { exact: true }).waitFor();
+    const closedPrompt = 'Razorpay TEST Checkout was closed. You can retry without creating a duplicate test order.';
+    assert.equal(await pricing.getByText(closedPrompt, { exact: true }).count(), 0, 'The closed banner must stay hidden while create_order is pending and before Razorpay opens');
+    releaseFirstCreateOrder();
+    await page.waitForFunction(() => window.__razorpayModalOpenCount === 1);
     const checkoutLaunchMs = await page.evaluate(
       () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
     );
     assert.ok(checkoutLaunchMs <= 3000, `Razorpay modal launch exceeded 3 seconds: ${checkoutLaunchMs.toFixed(1)}ms`);
-    report.checkoutLaunches.push({ width: viewport.width, elapsedMs: Math.round(checkoutLaunchMs) });
+    report.checkoutLaunches.push({ width: viewport.width, phase: 'initial', elapsedMs: Math.round(checkoutLaunchMs) });
+    assert.equal(await pricing.getByText(closedPrompt, { exact: true }).count(), 0, 'The closed banner must stay hidden while Razorpay is open');
+
+    // Only an explicit dismiss from the currently open unpaid modal may show
+    // the closed message and retry action.
+    await page.evaluate(() => window.__razorpayCheckoutInstances[0].options.modal.ondismiss());
+    await pricing.getByText(closedPrompt, { exact: true }).waitFor();
+    assert.ok(await pricing.getByRole('button', { name: 'Retry checkout', exact: true }).isVisible(), 'Explicit modal close offers retry');
+
+    // Retry clears stale state and opens a fresh Razorpay modal under 3 seconds.
+    await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
+    await pricing.getByRole('button', { name: 'Retry checkout', exact: true }).click();
+    await page.waitForFunction(() => window.__razorpayModalOpenCount === 2);
+    const retryLaunchMs = await page.evaluate(
+      () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
+    );
+    assert.ok(retryLaunchMs <= 3000, `Razorpay retry modal launch exceeded 3 seconds: ${retryLaunchMs.toFixed(1)}ms`);
+    report.checkoutLaunches.push({ width: viewport.width, phase: 'retry', elapsedMs: Math.round(retryLaunchMs) });
+    assert.equal(await pricing.getByText(closedPrompt, { exact: true }).count(), 0, 'Retry immediately clears the prior closed banner');
+
+    // Pause verification, then deliver a late SDK dismiss. Payment progress
+    // must win and the stale closed prompt must remain hidden.
+    const verificationRequest = page.waitForRequest(request => {
+      if (request.method() !== 'POST' || !request.url().includes('/functions/v1/studioflow-subscriptions')) return false;
+      try { return request.postDataJSON()?.action === 'verify_payment'; } catch { return false; }
+    });
+    await page.evaluate(() => {
+      window.__razorpayHandlerPromise = window.__razorpayCheckoutInstances[1].options.handler({
+        razorpay_order_id: 'order_preview_stub',
+        razorpay_payment_id: 'pay_preview_stub',
+        razorpay_signature: 'preview-only-signature',
+      });
+    });
+    await verificationRequest;
+    await pricing.getByText('Verifying Razorpay TEST payment…', { exact: true }).waitFor();
+    await page.evaluate(() => window.__razorpayCheckoutInstances[1].options.modal.ondismiss());
+    assert.equal(await pricing.getByText(closedPrompt, { exact: true }).count(), 0, 'A dismiss after payment verification starts must be ignored');
+    assert.equal(await pricing.getByRole('button', { name: 'Retry checkout', exact: true }).count(), 0, 'Payment verification must not offer a duplicate checkout');
+    releaseVerificationResponse();
+    await page.getByText('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.', { exact: true }).waitFor();
+    await page.evaluate(() => window.__razorpayHandlerPromise);
+    assert.equal(await pricing.getByText(closedPrompt, { exact: true }).count(), 0, 'Verified payment leaves no stale closed banner');
+    report.checkoutLifecycleChecks.push({
+      width: viewport.width,
+      preOpenBannerHidden: true,
+      explicitDismissShowsRetry: true,
+      retryClearsBanner: true,
+      lateDismissIgnoredDuringVerification: true,
+      verifiedPaymentClearsBanner: true,
+    });
 
     await context.tracing.stop({ path: join(tracesDir, `preview-${viewport.width}.zip`) });
     await context.close();
@@ -577,8 +663,10 @@ try {
     'Public pricing-plan feature reads must use the anonymous role in both browser viewports',
   );
   assert.deepEqual(report.unexpectedCheckoutStatusRequests, [], 'Direct checkout must not request gateway status before creating the payment order');
-  assert.equal(report.stubbedCheckoutRequests.length, 2, 'One mocked checkout order is created in each viewport');
-  assert.equal(report.checkoutLaunches.length, 2, 'Checkout launch latency is measured on desktop and mobile');
+  assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length, 4, 'Initial checkout and retry create one mocked order per viewport');
+  assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'verify_payment').length, 2, 'Payment verification callback is exercised in both viewports');
+  assert.equal(report.checkoutLaunches.length, 4, 'Initial and retry modal launch latency is measured in desktop and mobile');
+  assert.equal(report.checkoutLifecycleChecks.length, 2, 'Modal close/retry/payment lifecycle is verified in both viewports');
   assert.ok(report.checkoutLaunches.every(result => result.elapsedMs <= 3000), 'Every measured checkout modal launch must stay within three seconds');
   assert.deepEqual(report.failedRequests, [], `Browser network failures: ${JSON.stringify(report.failedRequests)}`);
   assert.deepEqual(report.pageErrors, [], `Browser page errors: ${report.pageErrors.join(' | ')}`);
