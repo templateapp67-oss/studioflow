@@ -32,6 +32,7 @@ import { patchOwnerCopy } from '../lib/copyProvenance';
 
 interface SaaSDashboardProps {
   ownerId?:string;
+  publishedSlug?: string;
   profile: SalonProfile;
   setProfile: React.Dispatch<React.SetStateAction<SalonProfile>>;
   services: SalonService[];
@@ -58,6 +59,7 @@ type TabType = 'ziya_studio' | 'aura_offers' | 'iron_ink' | 'contacts' | 'demo' 
 
 export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
   profile,
+  publishedSlug,
   setProfile,
   services,
   setServices,
@@ -237,7 +239,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                 </span>
               </div>
               <p className="text-xs text-gray-500 font-mono mt-0.5">
-                {profile?.subdomain ? websiteLink(profile.subdomain) : 'Website not published'} • {profile?.city || 'India'}
+                {publishedSlug ? websiteLink(publishedSlug) : 'Website not published'} • {profile?.city || 'India'}
               </p>
             </div>
           </div>
@@ -336,7 +338,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
             onCustomize={onCustomizeTemplate}
           />
         )}
-        {activeTab === 'seo' && <SeoSettingsManager profile={profile} setProfile={setProfile} />}
+        {activeTab === 'seo' && <SeoSettingsManager profile={profile} setProfile={setProfile} publishedSlug={publishedSlug} />}
         {activeTab==='website_sections'&&<WebsiteContentManager services={services} profile={profile} setProfile={setProfile} gallery={gallery} setGallery={setGallery}/>}
         {activeTab==='ziya_studio'&&profile.businessType==='hair_salon'&&<ZiyaAdminPanel profile={profile} services={services}/>}
         {activeTab==='aura_offers'&&profile.businessType==='unisex_salon'&&<AuraPromotionsAdmin profile={profile} services={services}/>}
