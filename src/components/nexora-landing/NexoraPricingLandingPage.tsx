@@ -52,7 +52,6 @@ import { TestimonialSection } from './sections/TestimonialSection';
 import { FaqSection } from './sections/FaqSection';
 import { FinalCtaSection } from './sections/FinalCtaSection';
 import { OwnerPlanBilling } from '../OwnerPlanBilling';
-import { PlanSummaryDialog } from './sections/PlanSummaryDialog';
 import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
 import './nexoraLanding.css';
 
@@ -114,20 +113,21 @@ function PricingLandingDocument({
   interval,
   selected,
   setBillingInterval,
-  setSelected,
+  onBackToPlans,
+  autoStartCheckout,
   selectPlan,
   selectionMessage,
 }: {
   interval: BillingInterval;
   selected: PricingPlan | null;
   setBillingInterval: (interval: BillingInterval) => void;
-  setSelected: (plan: PricingPlan | null) => void;
+  onBackToPlans: () => void;
+  autoStartCheckout: boolean;
   selectPlan: (plan: PricingPlan) => void;
   selectionMessage: string;
 }) {
   const model = useLandingModel();
   const { seo } = model;
-  const [checkoutPlan, setCheckoutPlan] = useState<PricingPlan | null>(null);
 
   useEffect(() => {
     const canonicalUrl = `${NEXORA_PUBLIC_ORIGIN}${NEXORA_PRICING_SEO.canonicalPath}`;
@@ -193,10 +193,10 @@ function PricingLandingDocument({
             <p className="sl-hero__cta-note">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
           </div>
         </section>
-        {checkoutPlan ? (
+        {selected ? (
           <section id="pricing" className="sl-section sl-subscription-checkout" aria-label="Subscription checkout">
             <div className="sl-container">
-              <OwnerPlanBilling planId={checkoutPlan.id} interval={interval} onBack={() => setCheckoutPlan(null)} />
+              <OwnerPlanBilling planId={selected.id} interval={interval} onBack={onBackToPlans} autoStartCheckout={autoStartCheckout} />
             </div>
           </section>
         ) : <PricingPlansSection interval={interval} onIntervalChange={setBillingInterval} onSelect={selectPlan} />}
@@ -209,15 +209,6 @@ function PricingLandingDocument({
         <FaqSection id="faq" />
       </main>
       <footer className="sl-footer"><div className="sl-container sl-footer__bottom"><p>© {new Date().getFullYear()} NEXORA SALONOS</p><a href="/privacy">Privacy notice</a></div></footer>
-      <PlanSummaryDialog
-        plan={selected}
-        interval={interval}
-        onClose={() => setSelected(null)}
-        onContinue={() => {
-          setCheckoutPlan(selected);
-          setSelected(null);
-        }}
-      />
     </div>
   );
 }
@@ -227,12 +218,13 @@ function PricingLandingDocument({
  *
  * It reuses the reviewed landing sections (same design tokens, same honest
  * content rules) and keeps the pricing route's verified behaviour: pending
- * plan selection, the sign-up hand-off, the resume path and the plan summary
+ * plan selection, the sign-up hand-off, the resume path and checkout
  * for signed-in visitors.
  */
 export function NexoraPricingLandingPage() {
   const [interval, setBillingInterval] = useState<BillingInterval>('annual');
   const [selected, setSelected] = useState<PricingPlan | null>(null);
+  const [autoStartCheckout, setAutoStartCheckout] = useState(false);
   const [isSelecting, setIsSelecting] = useState(false);
   const [selectionMessage, setSelectionMessage] = useState('');
 
@@ -262,8 +254,7 @@ export function NexoraPricingLandingPage() {
    * Plan selection hand-off.
    *
    * A visitor without a session keeps their choice and continues to sign-up
-   * with the plan attached. A signed-in visitor gets the plan summary, which
-   * shows the selected total before opening the checkout on this page.
+   * with the plan attached. A signed-in visitor opens checkout on this page.
    */
   const selectPlan = async (plan: PricingPlan) => {
     setSelectionMessage('');
@@ -283,6 +274,7 @@ export function NexoraPricingLandingPage() {
         window.location.assign(pricingAuthPath(selection));
         return;
       }
+      setAutoStartCheckout(true);
       setSelected(plan);
     } catch (error) {
       setSelectionMessage(
@@ -302,7 +294,11 @@ export function NexoraPricingLandingPage() {
           interval={interval}
           setBillingInterval={setBillingInterval}
           selected={selected}
-          setSelected={setSelected}
+          autoStartCheckout={autoStartCheckout}
+          onBackToPlans={() => {
+            setAutoStartCheckout(false);
+            setSelected(null);
+          }}
           selectPlan={(plan) => {
             if (isSelecting) return;
             void selectPlan(plan);
