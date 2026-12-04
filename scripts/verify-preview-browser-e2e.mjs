@@ -712,7 +712,8 @@ try {
       waitUntil: 'domcontentloaded',
     });
     await page.getByRole('heading', { name: 'Your Standard plan is active', exact: true }).waitFor();
-    await page.getByText('Annual', { exact: true }).waitFor();
+    const confirmationCard = page.locator('section[aria-labelledby="subscription-confirmation-heading"]');
+    await confirmationCard.getByText('Annual', { exact: true }).waitFor();
     await confirmationCard.getByText('4 Dec 2026', { exact: true }).waitFor();
     await confirmationCard.getByText('4 Dec 2027', { exact: true }).waitFor();
     await confirmationCard.getByText('365 calendar days', { exact: true }).waitFor();
@@ -723,7 +724,6 @@ try {
     await confirmationCard.getByText('8 seats', { exact: true }).waitFor();
     assert.equal(await confirmationCard.getByText('Not configured', { exact: true }).count(), 2, 'Unconfigured AI and WhatsApp quotas are not presented as unlimited');
     await confirmationCard.getByText('NEXORA subscription commission: 0%.', { exact: true }).waitFor();
-    const confirmationCard = page.locator('section[aria-labelledby="subscription-confirmation-heading"]');
     assert.equal(await confirmationCard.getByText('Priority Support', { exact: true }).count(), 0, 'Excluded capabilities must not appear in the included benefits list');
     const excludedFeature = page.locator('section[aria-label="Plan entitlements"]').getByText('Priority Support', { exact: true });
     await excludedFeature.waitFor();
