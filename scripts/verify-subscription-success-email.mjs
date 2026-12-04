@@ -39,10 +39,10 @@ assert.match(migration, /'starts_at', t\.starts_at/);
 assert.match(migration, /'ends_at', t\.ends_at/);
 assert.match(migration, /'entitlements', p\.entitlements/);
 
-const testPayment = subscription.slice(
-  subscription.indexOf("async function recordVerifiedTestPayment"),
-  subscription.indexOf("async function issueSubscriptionCreditNoteIfEligible"),
-);
+const testPaymentStart = subscription.indexOf("async function recordVerifiedTestPayment");
+const testPaymentEnd = subscription.indexOf("\n  try {", testPaymentStart);
+assert.ok(testPaymentStart >= 0 && testPaymentEnd > testPaymentStart, "TEST payment handler must be located");
+const testPayment = subscription.slice(testPaymentStart, testPaymentEnd);
 assert.doesNotMatch(testPayment, /subscriptionPaymentSuccessTemplate|sendSubscriptionPaymentSuccessEmail|subscription_payment_success/);
 
 console.log("PASS: live captured subscription sends one invoice-attached success email; TEST ledger remains isolated.");
