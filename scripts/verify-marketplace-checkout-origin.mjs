@@ -64,6 +64,28 @@ try {
   assert.deepEqual(await query('select platform_advance_paise::int as fee,owner_advance_paise::int as owner from studioflow_commercial.booking_snapshots'), [
     { fee: 10000, owner: 15000 },
   ]);
+  // Only a completed booking with a verified advance can accrue commission.
+  const accrue = () => query('select public.studioflow_accrue_marketplace_commissions(10) as posted');
+  assert.deepEqual(await accrue(), [{ posted: 0 }]);
+  await query("select public.studioflow_settle_payment('order_marketplacefixture','pay_marketplacefixture',25000)");
+  assert.deepEqual(await accrue(), [{ posted: 0 }]);
+  await query("update public.studioflow_bookings set status='completed' where id=$1", [market.id]);
+  assert.deepEqual(await accrue(), [{ posted: 1 }]);
+  assert.deepEqual(await accrue(), [{ posted: 0 }]);
+  await query("select set_config('request.jwt.claim.role','service_role',false)");
+  await db.exec('set role service_role');
+  await query(`
+    select public.studioflow_record_refund_event(
+      'order_marketplacefixture','pay_marketplacefixture','rfnd_marketplacefixture',20000,'processed',null
+    )
+  `);
+  const reverse = () => query('select public.studioflow_reconcile_marketplace_service_refunds(10) as reversed');
+  assert.deepEqual(await reverse(), [{ reversed: 1 }]);
+  assert.deepEqual(await reverse(), [{ reversed: 0 }]);
+  await db.exec('reset role');
+  assert.deepEqual(await query(`
+    select entry_kind,amount_paise::int as amount from studioflow_commercial.earnings_entries order by entry_kind
+  `), [{ entry_kind: 'allocation', amount: 10000 }, { entry_kind: 'reversal', amount: 2000 }]);
 } finally {
   await db.close();
 }
