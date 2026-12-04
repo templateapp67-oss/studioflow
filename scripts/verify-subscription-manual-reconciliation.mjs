@@ -13,11 +13,9 @@ assert.equal(live.allowed, true);
 assert.equal(live.mode, 'production-live');
 assert.equal(live.databaseUrl, prod);
 assert.equal(live.serviceRoleKey, 'fixture-service-key');
-const isolated = target(stage, 'test', 'rzp_test_fixture');
-assert.equal(isolated.allowed, true);
-assert.equal(isolated.databaseUrl, stage);
-assert.equal(isolated.mode, 'isolated-staging');
+const stagingTest = target(stage, 'test', 'rzp_test_fixture');
 for (const invalid of [
+  stagingTest,
   target(prod, 'test', 'rzp_test_fixture'),
   target(prod, 'live', 'rzp_test_fixture'),
   target(prod, 'test', 'rzp_live_fixture'),
@@ -42,7 +40,7 @@ for (const override of [{checkoutEnabled:false},{liveReleaseApproved:false},{sup
   assert.equal(resolveSubscriptionGatewayState({...settings,...override}).checkoutReady,false);
 }
 assert.equal(resolveSubscriptionGatewayState({...settings,checkoutEnabled:false}).configured,true,'existing signed payment/refund events must remain processable with new checkout disabled');
-assert.equal(resolveSubscriptionGatewayState({...settings,databaseTarget:isolated,liveReleaseApproved:false,supplierTaxReady:false}).checkoutReady,true);
+assert.deepEqual(resolveSubscriptionGatewayState({...settings,databaseTarget:stagingTest}), {configured:false,checkoutReady:false});
 
 const reconciliation = readFileSync('supabase/migrations/20261203093200_shared_schema_manual_reconciliation.sql', 'utf8');
 const manualSubscription = readFileSync('supabase/migrations/20261203093000_studioflow_subscription_manual_backfill.sql', 'utf8');
