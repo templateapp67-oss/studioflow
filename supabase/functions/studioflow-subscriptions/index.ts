@@ -411,6 +411,7 @@ Deno.serve(async (request: Request) => {
       env("SUBSCRIPTION_SUPPLIER_DETAILS_VERIFIED") !== "true" ||
       env("SUBSCRIPTION_TAX_CLASSIFICATION_VERIFIED") !== "true"
     ) {
+      safeLogger.error("Subscription invoice issuance deferred", "SUPPLIER_TAX_CONFIGURATION_UNVERIFIED");
       return { issued: false, reason: "SUPPLIER_TAX_CONFIGURATION_UNVERIFIED" };
     }
     try {
@@ -432,6 +433,7 @@ Deno.serve(async (request: Request) => {
         rateBps <= 0 ||
         rateBps > 10000
       ) {
+        safeLogger.error("Subscription invoice issuance deferred", "SUPPLIER_TAX_DETAILS_INVALID");
         return { issued: false, reason: "SUPPLIER_TAX_DETAILS_INVALID" };
       }
 
@@ -440,6 +442,7 @@ Deno.serve(async (request: Request) => {
         { p_provider_payment_id: paymentId },
       );
       if (contextError || !context?.payment_event_id || !context?.billing_profile) {
+        safeLogger.error("Subscription invoice issuance deferred", "INVOICE_CONTEXT_NOT_AVAILABLE");
         return { issued: false, reason: "INVOICE_CONTEXT_NOT_AVAILABLE" };
       }
 
@@ -447,9 +450,11 @@ Deno.serve(async (request: Request) => {
       const recipientState = String(profile.state_code || "");
       const recipientGstin = String(profile.gstin || "").toUpperCase();
       if (!/^\d{2}$/.test(recipientState)) {
+        safeLogger.error("Subscription invoice issuance deferred", "RECIPIENT_STATE_REQUIRED");
         return { issued: false, reason: "RECIPIENT_STATE_REQUIRED" };
       }
       if (recipientGstin && (!validGstin(recipientGstin) || recipientGstin.slice(0, 2) !== recipientState)) {
+        safeLogger.error("Subscription invoice issuance deferred", "RECIPIENT_GSTIN_INVALID");
         return { issued: false, reason: "RECIPIENT_GSTIN_INVALID" };
       }
 
@@ -562,7 +567,7 @@ Deno.serve(async (request: Request) => {
       }
       return { issued: true, invoice_number: invoice.invoice_number, invoice_id: invoice.id };
     } catch (error) {
-      safeLogger.error("Subscription invoice issuance pending", error instanceof Error ? error.name : "UnknownError");
+      safeLogger.error("Subscription invoice issuance pending", error instanceof Error ? error.message : "UnknownError");
       return { issued: false, reason: "INVOICE_ISSUANCE_FAILED" };
     }
   }
@@ -648,7 +653,7 @@ Deno.serve(async (request: Request) => {
     }
   }
 
-  async function sendSubscriptionPaymentSuccessEmail(paymentId: string, orderId: string) {
+  async function sendSubscriptionPaymentSuccessEmail(paymentId: string, orderId: string, payment: any) {
     if (!db) throw new Error("SUBSCRIPTION_DATABASE_REQUIRED");
 
     const { data: context, error: contextError } = await db.rpc(
@@ -712,6 +717,10 @@ Deno.serve(async (request: Request) => {
       ? context.entitlements
       : {};
     const invoiceFilename = String(invoiceDocument.invoice_number || invoice.invoice_number).replaceAll("/", "-") + ".pdf";
+    const capturedAtSeconds = Number(payment?.captured_at);
+    const paidAt = Number.isSafeInteger(capturedAtSeconds) && capturedAtSeconds > 0
+      ? new Date(capturedAtSeconds * 1000).toISOString()
+      : String(context.verified_at);
     const content = subscriptionPaymentSuccessTemplate({
       customerName,
       planKey: String(context.plan_key),
@@ -721,7 +730,7 @@ Deno.serve(async (request: Request) => {
       paymentId,
       orderId,
       paymentAmountPaise: Number(context.amount_paise),
-      paidAt: String(context.verified_at),
+      paidAt,
       features: entitlements.features && typeof entitlements.features === "object" ? entitlements.features : {},
       limits: entitlements.limits && typeof entitlements.limits === "object" ? entitlements.limits : {},
       commissionBps: Number(entitlements.commission_bps ?? 0),
@@ -832,7 +841,7 @@ Deno.serve(async (request: Request) => {
     if (!invoice.issued || !invoice.invoice_id) {
       throw new Error("SUBSCRIPTION_INVOICE_PENDING");
     }
-    const successEmail = await sendSubscriptionPaymentSuccessEmail(paymentId, orderId);
+    const successEmail = await sendSubscriptionPaymentSuccessEmail(paymentId, orderId, payment);
     return { activation: data, invoice, success_email: successEmail };
   }
 
