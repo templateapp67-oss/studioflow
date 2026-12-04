@@ -22,6 +22,9 @@
     },
     {
       "file": "20261204125100_nexora_payroll_action_access.sql"
+    },
+    {
+      "file": "20261204140000_nexora_public_commercial_catalog.sql"
     }
   ]
 }

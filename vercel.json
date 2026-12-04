@@ -94,6 +94,10 @@
       "destination": "/salon-os/index.html"
     },
     {
+      "source": "/why-nexora",
+      "destination": "/why-nexora/index.html"
+    },
+    {
       "source": "/pricing",
       "destination": "/pricing/index.html"
     },

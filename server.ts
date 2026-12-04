@@ -758,6 +758,9 @@ Return strictly valid JSON in this format:
     app.get(/^\/salon-os\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "salon-os", "index.html"));
     });
+    app.get(/^\/why-nexora\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "why-nexora", "index.html"));
+    });
     app.get(/^\/pricing\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "pricing", "index.html"));
     });

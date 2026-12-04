@@ -20,6 +20,7 @@ for (const name of [
   '20261204124000_nexora_promotion_action_access.sql',
   '20261204125000_nexora_marketplace_checkout_origin.sql',
   '20261204125100_nexora_payroll_action_access.sql',
+  '20261204140000_nexora_public_commercial_catalog.sql',
 ]) await db.exec(readFileSync(`supabase/migrations/${name}`, 'utf8'));
 const rpcs=clientRpc(src);
 const froms=[...src.matchAll(/\.from\(\s*['"`]([A-Za-z0-9_-]+)['"`]/g)].map(m=>m[1]);

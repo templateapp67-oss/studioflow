@@ -442,6 +442,16 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           </div>
         </section>
 
+        <section aria-labelledby="why-nexora-home-title" className="nx-section-tight nx-surface">
+          <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-4 px-4 sm:px-6 lg:flex-row lg:items-center lg:px-8">
+            <div>
+              <h2 id="why-nexora-home-title" className="nx-t-heading font-extrabold nx-ink">Why Nexora?</h2>
+              <p className="mt-2 nx-t-body nx-body-ink">Compare booking fees, annual savings and the tools your salon needs to grow.</p>
+            </div>
+            <a href="/why-nexora" className="nx-home-btn nx-home-btn--secondary">Compare Nexora <ArrowRight size={16} aria-hidden="true" /></a>
+          </div>
+        </section>
+
         {/* 8 · Closing action band. */}
         <section aria-labelledby="closing-title" className="nx-section-tight nx-surface">
           <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-4 px-4 sm:px-6 lg:flex-row lg:items-center lg:px-8">
@@ -476,6 +486,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
             <h2 className="nx-t-small font-bold nx-on-dark">Product</h2>
             <ul className="mt-3 grid gap-2 nx-t-small">
               {navigation.map((item) => <li key={item.href}><a href={item.href} className="hover:underline">{item.label}</a></li>)}
+              <li><a href="/why-nexora" className="hover:underline">Compare Nexora</a></li>
               <li><a href="/privacy" className="hover:underline">Privacy</a></li>
             </ul>
           </nav>
