@@ -3,6 +3,7 @@ import { SectionHeading } from '../ui';
 import { useDemoDialog } from '../../nexora-pricing/DemoProvider';
 import {
   getAnnualSavings,
+  PLAN_PRICE_PAISE,
   pricingAuthPath,
   type BillingInterval,
   type EntitlementState,
@@ -51,6 +52,8 @@ export function PlanCard({
   const inclusions = confirmedFeatures(plan.id, catalogue, entitlements);
   const isContactPlan = plan.id === 'premium';
   const annualSavings = getAnnualSavings(plan.id);
+  const annualPrice = PLAN_PRICE_PAISE[plan.id].annual / 100;
+  const annualMonthlyEquivalent = Math.round(annualPrice / 12);
   const signupPath = pricingAuthPath({ planId: plan.id, billingInterval: interval });
 
   return (
@@ -63,12 +66,12 @@ export function PlanCard({
       <div className="sl-plan__price">
         <p className="sl-plan__amount">
           <span>₹</span>
-          {formatINR(plan.annualMonthlyEquivalent)}
+          {formatINR(annualMonthlyEquivalent)}
           <small>/mo equivalent</small>
         </p>
         <p className="sl-plan__cycle">Annual price · billed once per year</p>
         <p className="sl-plan__total">
-          ₹{formatINR(plan.annualTotal)} <span>per year · GST inclusive · Save ₹{formatINR(annualSavings.savingsPaise / 100)} ({annualSavings.discountPercent}%) vs monthly × 12</span>
+          ₹{formatINR(annualPrice)} <span>per year · GST inclusive · Save ₹{formatINR(annualSavings.savingsPaise / 100)} ({annualSavings.discountPercent}%) vs monthly × 12</span>
         </p>
       </div>
 
