@@ -187,6 +187,7 @@ assert.match(ownerBilling, /checkoutRetryable && checkoutPlan === null/, 'retry 
 assert.doesNotMatch(ownerBilling, /Open Razorpay TEST Checkout/, 'normal plan selection must not require a second manual open click');
 assert.match(ownerBilling, /saveSubscriptionConfirmation\(\{/, 'verified live activation persists a non-authoritative confirmation return marker');
 assert.match(ownerBilling, /snapshot\?\.status === 'active' &&\s*currentTerm\?\.plan_key === planId/, 'the active confirmation screen is gated by the authenticated owner billing snapshot');
+assert.match(ownerBilling, /currentTerm\?\.billing_period === expectedBillingPeriod/, 'the active confirmation term must also match the purchased monthly or annual cycle');
 assert.match(ownerBilling, /FEATURE_CATEGORIES\.flatMap[\s\S]*?features/, 'feature names and descriptions are mapped to server-returned entitlement IDs');
 assert.match(ownerBilling, /formatTermDuration\(confirmedTerm\)/, 'confirmation displays exact validity duration from the recorded term dates');
 assert.match(ownerBilling, /Limits and quotas[\s\S]*?entitlementLimits/, 'confirmation includes all versioned server-side plan limits and quotas');
