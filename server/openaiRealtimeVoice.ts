@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { rateLimit } from './rateLimit.js';
 import { safeLogger } from './safeLogger.js';
 import { safeOutboundFetch } from './httpValidation.js';
-import { isVoiceProviderEnabled, isVoiceSurfaceEnabled } from './voiceSessionGuard.js';
+import { isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './voiceSessionGuard.js';
 
 type RequestLike = Pick<Request, 'method' | 'url' | 'originalUrl' | 'headers' | 'body' | 'ip' | 'socket'>;
 type ResponseLike = Pick<Response, 'status' | 'json' | 'setHeader'>;
@@ -41,7 +41,7 @@ export async function openAiRealtimeSessionHandler(req: RequestLike, res: Respon
     ? req.body as Record<string, unknown>
     : null;
   const slug = typeof body?.slug === 'string' ? body.slug.trim().toLowerCase() : '';
-  if (!SAFE_SLUG.test(slug)) {
+  if (!SAFE_SLUG.test(slug) || !isVoiceSalonAllowed(slug)) {
     sendError(res, 400, 'invalid_salon_slug', 'A valid published salon slug is required.');
     return;
   }
