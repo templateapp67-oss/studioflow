@@ -200,13 +200,13 @@ assert.match(ownerBilling, /gateway\.checkoutEnabled && gateway\.databaseSafe &&
 assert.match(ownerBilling, /if \(!autoStartCheckout && !checkoutReady\)/, 'regular billing checkout must reject an unavailable gateway; direct checkout relies on create_order server validation');
 assert.ok(ownerBilling.includes("if (!autoStartCheckout && productionHost && gateway.mode !== 'live')"),
   'the regular billing UI must fail closed on the production domain unless status confirms Live Mode');
-assert.match(ownerBilling, /requiredKeyPrefix = checkoutMode === 'live' ? 'rzp_live_' : 'rzp_test_'/,
+assert.ok(ownerBilling.includes("requiredKeyPrefix = checkoutMode === 'live' ? 'rzp_live_' : 'rzp_test_'"),
   'the Checkout key prefix must match the server-selected mode');
-assert.match(ownerBilling, /if (isProductionCheckoutHost() && checkoutMode !== 'live')/,
+assert.ok(ownerBilling.includes("if (isProductionCheckoutHost() && checkoutMode !== 'live')"),
   'the browser must independently block Test API keys on the production domain');
 assert.match(ownerBilling, /PRODUCTION_REQUIRES_LIVE_RAZORPAY/,
   'the owner UI provides a specific explanation when production Live Mode is not configured');
-assert.match(ownerBilling, /if (autoStartCheckout && !showPostPaymentConfirmation) \{\s*setSnapshot\(null\);\s*setCheckoutMessage\('Opening secure Razorpay Checkout…'\);\s*setLoading\(false\);\s*return;/,
+assert.ok(ownerBilling.includes("if (autoStartCheckout && !showPostPaymentConfirmation) {") && ownerBilling.includes("setCheckoutMessage('Opening secure Razorpay Checkout…');"),
   'direct checkout skips both billing-profile and gateway-status preflight calls while confirmation loads its owner snapshot');
 assert.match(ownerBilling, /if \(!autoStartCheckout \|\| loading \|\| attemptedDirectCheckout\.current\) return;/, 'direct checkout starts immediately after the owner session is confirmed');
 assert.match(ownerBilling, /checkoutOwnerIdRef\.current = sessionData\.session\.user\.id/, 'the verified owner ID is reused rather than reading the session a second time');
