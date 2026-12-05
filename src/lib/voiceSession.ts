@@ -140,3 +140,64 @@ export function createTestVoiceToolGateway(
 export function canStartVoiceSession(config: VoiceSessionConfig): boolean {
   return config.mode === 'test_only' && config.enabled === true;
 }
+
+
+export interface VoiceSessionController {
+  getSnapshot(): VoiceSessionSnapshot;
+  start(): Promise<VoiceSessionSnapshot>;
+  stop(): Promise<VoiceSessionSnapshot>;
+}
+
+export function createVoiceSessionController(
+  config: VoiceSessionConfig,
+  adapter: VoiceProviderAdapter,
+  gateway: VoiceToolGateway,
+  onChange: (snapshot: VoiceSessionSnapshot) => void = () => undefined,
+): VoiceSessionController {
+  let snapshot = INITIAL_VOICE_SESSION;
+  const dispatch = (event: VoiceSessionEvent) => {
+    snapshot = reduceVoiceSession(snapshot, event);
+    onChange(snapshot);
+  };
+
+  return {
+    getSnapshot: () => snapshot,
+    async start() {
+      if (!canStartVoiceSession(config) || adapter.provider !== config.provider) {
+        dispatch({ type: 'FAILED', code: 'voice_feature_disabled' });
+        return snapshot;
+      }
+      dispatch({ type: 'CONNECT' });
+      try {
+        const session = await adapter.start({
+          surface: config.surface,
+          mode: 'test_only',
+          onEvent: dispatch,
+          onToolCall: (request) => gateway.execute(request),
+        });
+        dispatch({ type: 'CONNECTED', sessionId: session.sessionId });
+      } catch (error) {
+        const code = error && typeof error === 'object' && 'code' in error
+          ? String((error as { code?: unknown }).code || 'provider_unavailable')
+          : 'provider_unavailable';
+        dispatch({ type: 'FAILED', code });
+      }
+      return snapshot;
+    },
+    async stop() {
+      const sessionId = snapshot.sessionId;
+      if (!sessionId) {
+        dispatch({ type: 'ENDED' });
+        return snapshot;
+      }
+      dispatch({ type: 'STOP' });
+      try {
+        await adapter.stop(sessionId);
+        dispatch({ type: 'ENDED' });
+      } catch {
+        dispatch({ type: 'FAILED', code: 'session_stop_failed' });
+      }
+      return snapshot;
+    },
+  };
+}
