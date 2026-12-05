@@ -61,6 +61,7 @@ import { sarvamApiHandler } from './server/sarvamVoice';
 import { openAiRealtimeSessionHandler } from './server/openaiRealtimeVoice';
 import { voiceConfigHandler } from './server/voiceConfig';
 import { voicePhoneFixtureHandler } from './server/voicePhoneFixture';
+import { openAiVoiceToolHandler } from './server/voiceToolGateway';
 
 /** Rejects huge or malformed bodies before they reach the AI provider. */
 function normalizeVedaDetails(input: any): VedaAiDetails | null {
@@ -190,6 +191,7 @@ async function startServer() {
   app.get('/api/voice/config', voiceConfigHandler);
   app.post('/api/voice/phone/fixture', voicePhoneFixtureHandler);
   app.post('/api/voice/openai/session', openAiRealtimeSessionHandler);
+  app.post('/api/voice/tools', openAiVoiceToolHandler);
 
   // Sarvam Voice Agent runtime proxy and server-to-server tools.
   app.use('/api/sarvam', sarvamApiHandler);
