@@ -3064,6 +3064,15 @@
       "observed_at": "2026-12-05",
       "evidence": "Production workflow run 47473354206, job 145528649905, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
       "purpose": "Closes the gap that made the notification switch cosmetic. Production already runs a push pipeline held in schema nexora_push_private (links/outbox/tickets, an enqueue() trigger on public.studioflow_bookings, bridge(), and a per-minute cron calling kick()) that no repository file recorded, and enqueue() queued a booking_created alert for the owner without ever consulting a preference. Adds nexora_push_private.owner_alerts_enabled(), splices it into enqueue() and event_current(), and recreates the nexora_push_booking trigger. Owner-directed booking_created events are now suppressed when booking_enabled is false and cancelled in flight if the switch is flipped after queueing; customer confirmations, rewards and commissions are deliberately ungated. Fail-open: a missing row or null owner still delivers."
+    },
+    {
+      "file": "20261204151000_studioflow_subscription_success_email.sql",
+      "version": "20261204151000",
+      "name": "studioflow_subscription_success_email",
+      "git_blob_sha": "247b3f3e97fe665bc89277ccaa188bb5e8b71b7b",
+      "observed_at": "2026-12-05",
+      "evidence": "Production run 47478007301, job 145543658637, lists this exact version in both the Local and Remote columns for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Adds the payment-reference-keyed subscription success notification and private GST invoice attachment flow."
     }
   ],
   "retimestamped_applied_migrations": [
