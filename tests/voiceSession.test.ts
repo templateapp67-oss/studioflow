@@ -10,6 +10,7 @@ import {
 import {
   isAnyVoiceSurfaceEnabled,
   isVoiceProviderEnabled,
+  isSarvamBrowserSdkReady,
   isVoiceSalonAllowed,
   isVoiceSurfaceEnabled,
   readVoiceFeatureFlags,
@@ -23,6 +24,8 @@ test('voice flags default closed and require explicit TEST mode plus surface/pro
   assert.equal(isVoiceSurfaceEnabled('phone', {}), false);
   assert.equal(isVoiceProviderEnabled('openai', {}), false);
   assert.equal(isVoiceProviderEnabled('sarvam', {}), false);
+  assert.equal(isSarvamBrowserSdkReady({}), false);
+  assert.equal(isSarvamBrowserSdkReady({ NEXORA_VOICE_SARVAM_BROWSER_SDK_READY: 'true' }), true);
   assert.equal(isVoiceSalonAllowed('demo-salon', {}), false);
   assert.equal(isVoiceSalonAllowed('demo-salon', { NEXORA_VOICE_TEST_SALON_SLUGS: 'demo-salon,other' }), true);
   assert.equal(isVoiceSalonAllowed('not-listed', { NEXORA_VOICE_TEST_SALON_SLUGS: 'demo-salon' }), false);
