@@ -57,6 +57,7 @@ import { optionalVerifiedUser, requireVerifiedUser } from "./server/supabaseAuth
 import { requirePromotionPlan } from "./server/promotionPlanAccess";
 import { makeSecurityCenterHandler } from './server/securityCenter.mjs';
 import { claimSecurityCenterUserBudget } from './server/securityCenterBudget';
+import { sarvamApiHandler } from './server/sarvamVoice';
 
 /** Rejects huge or malformed bodies before they reach the AI provider. */
 function normalizeVedaDetails(input: any): VedaAiDetails | null {
@@ -181,6 +182,9 @@ async function startServer() {
   }
 
   app.get("/sitemap.xml", sitemapHandler);
+
+  // Sarvam Voice Agent runtime proxy and server-to-server tools.
+  app.use('/api/sarvam', sarvamApiHandler);
 
   // Security Center API. Availability is derived from the deployment's Supabase
   // project identity (SECURITY_CENTER_ENABLED=false still turns it off), and the
