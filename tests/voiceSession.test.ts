@@ -408,7 +408,7 @@ test('OpenAI WebRTC start and stop clean up microphone and audio tracks', async 
 test('Sarvam adapter uses documented ConversationAgent/BrowseAudioInterface contract and stops on timeout', async () => {
   const originalFetch = globalThis.fetch;
   const previousMode = process.env.NEXORA_VOICE_TEST_MODE;
-  let capturedOptions: Record<string, unknown> | null = null;
+  const capturedOptions: { current?: Record<string, unknown> } = {};
   let stopCount = 0;
   try {
     globalThis.fetch = async () => new Response(JSON.stringify({
@@ -423,7 +423,7 @@ test('Sarvam adapter uses documented ConversationAgent/BrowseAudioInterface cont
     }), { status: 200 });
     process.env.NEXORA_VOICE_TEST_MODE = 'true';
     class MockConversationAgent {
-      constructor(options: Record<string, unknown>) { capturedOptions = options; }
+      constructor(options: Record<string, unknown>) { capturedOptions.current = options; }
       async start() {}
       async waitForConnect(seconds: number) { assert.equal(seconds, 10); return false; }
       async stop() { stopCount += 1; }
@@ -441,8 +441,8 @@ test('Sarvam adapter uses documented ConversationAgent/BrowseAudioInterface cont
       }),
       { code: 'sarvam_connect_timeout' },
     );
-    assert.equal(capturedOptions?.apiKey, '');
-    assert.equal(capturedOptions?.baseUrl, '/api/sarvam/');
+    assert.equal(capturedOptions.current?.apiKey, '');
+    assert.equal(capturedOptions.current?.baseUrl, '/api/sarvam/');
     assert.equal(stopCount, 1);
   } finally {
     globalThis.fetch = originalFetch;
