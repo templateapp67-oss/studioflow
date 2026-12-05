@@ -2,82 +2,70 @@
 
 ## Status and safety
 
-The server proxy and TEST-only tools are implemented. The browser adapter follows the documented sarvam-conv-ai-sdk/browser lifecycle, but the npm SDK package is not yet pinned or installed in this branch; the widget therefore keeps Sarvam unavailable until a reviewed SDK factory is supplied.
+The Sarvam server proxy, signed TEST tool bridge and documented browser SDK adapter lifecycle are represented on PR #274. The actual sarvam-conv-ai-sdk package is not yet pinned in package.json/package-lock.json; the browser provider remains unavailable until a reviewed install and lockfile update completes.
 
-- Catalogue and availability tools read the published salon catalogue and live calendar availability.
-- book-appointment writes only to studioflow_whatsapp_test_bookings.
-- A test request does not create a row in studioflow_bookings, reserve a calendar slot, create a Razorpay order, or send a reminder.
-- Reschedule, cancellation and reminder actions return 409 live_action_disabled.
-- No production Supabase migration or Razorpay mode change is required.
-- No live booking, phone call or production secret is enabled by this PR.
+- Catalogue and availability are read-only tools against StudioFlow.
+- TEST booking request writes only to studioflow_whatsapp_test_bookings.
+- No live appointment row, calendar reservation, Razorpay order, payment or reminder is created.
+- Reschedule, cancellation and reminder are not allow-listed and return 409 live_action_disabled.
+- No production secret, flag or deployment was changed.
 
-Do not tell a customer that an appointment is confirmed from a TEST result.
+## Default-off feature gates
 
-## Required TEST gates
-
-All voice endpoints are default-deny. In an isolated TEST service only, the Sarvam website path requires:
+All voice flags in .env.example default false. For Sarvam website voice on an isolated TEST service, each gate is required:
 
 - NEXORA_VOICE_TEST_MODE=true
 - NEXORA_VOICE_WEBSITE_ENABLED=true
 - NEXORA_VOICE_SARVAM_ENABLED=true
-- NEXORA_VOICE_TEST_SALON_SLUGS=<exact-test-salon-slug>
-- NEXORA_VOICE_SESSION_SIGNING_SECRET (32+ random characters)
-- server-only Sarvam credentials and the existing TEST booking Edge key
+- NEXORA_VOICE_SARVAM_BROWSER_SDK_READY=true — only after the package is pinned, installed and CI-verified
+- NEXORA_VOICE_TEST_SALON_SLUGS includes the exact dedicated test salon
+- NEXORA_VOICE_SESSION_SIGNING_SECRET is 32+ random characters
+- Sarvam server credentials, SARVAM_TOOL_API_KEY and existing TEST Edge booking key are present
 
-The phone flag is separate. Do not copy TEST flags to production. No deployment environment has been changed in this PR.
+The separate phone flag is independent. Do not copy any TEST values to production. No environment has been changed by this PR.
 
-## Server-only configuration
+## Server-only credentials
 
-Set these only in an isolated TEST environment when ready to perform a provider connection test:
-
+The optional isolated TEST deployment requires:
 - SARVAM_API_KEY
 - SARVAM_ORG_ID
 - SARVAM_WORKSPACE_ID
 - SARVAM_APP_ID
 - SARVAM_APP_VERSION (optional positive committed version)
-- SARVAM_TOOL_API_KEY (at least 32 random characters; used as the HTTP tool Bearer secret)
-- NEXORA_TAWK_BOOKING_API_KEY (existing secret for the isolated TEST Edge Function)
-- NEXORA_VOICE_SESSION_SIGNING_SECRET (at least 32 random characters)
+- SARVAM_TOOL_API_KEY (32+ random characters; HTTP tool Bearer secret)
+- NEXORA_TAWK_BOOKING_API_KEY (same existing value as isolated TEST Edge Function)
+- NEXORA_VOICE_SESSION_SIGNING_SECRET (32+ random characters)
 
-Never put these values in VITE_ variables, browser code, logs or public config. Do not create a new production secret for this PR.
+Keep all values server-side, never in VITE_ variables, browser bundles, logs or public config.
 
-## Documented browser SDK lifecycle
+## Browser SDK contract
 
-The adapter is designed around the official Web SDK API:
+The adapter follows the official sarvam-conv-ai-sdk/browser lifecycle:
 
 1. Construct BrowserAudioInterface.
-2. Construct ConversationAgent with apiKey: '', baseUrl: '/api/sarvam/', and the server-provided org_id, workspace_id, app_id, version, InteractionType.CALL, sample rates and agent_variables.
-3. Call agent.start() only after the visitor presses the widget's Start button.
-4. Await agent.waitForConnect(10); on false/timeout, call agent.stop() and offer the text-booking fallback.
-5. Call agent.stop() on user stop, route unmount or error.
+2. Construct ConversationAgent with apiKey: '', baseUrl: '/api/sarvam/', and server-provided org_id, workspace_id, app_id, optional version, user_identifier, InteractionType.CALL, sample rates and agent_variables.
+3. Call agent.start() only after the visitor explicitly presses Start.
+4. Await agent.waitForConnect(10). On false/timeout/error, call agent.stop() and present the text-booking fallback.
+5. Call agent.stop() on stop, error or route unmount.
 
-The server provides public, non-secret config from:
+Official Sarvam documentation describes this constructor and lifecycle. The current code defines an injectable factory so CI can mock the contract, but does not import the package yet. Keep NEXORA_VOICE_SARVAM_BROWSER_SDK_READY=false until package pin/install, lockfile generation, supply-chain review and full CI succeed.
 
-GET /api/sarvam/config?slug=<allow-listed-test-salon-slug>
+## Signed tenant scope and HTTP tools
 
-It injects a per-session HMAC-signed voice_scope_token into agent_variables. The long-lived Sarvam API key stays on the server and is injected by the proxy to the fixed Sarvam runtime host. The SDK package and its lockfile entry remain pending a reproducible dependency/supply-chain check; the widget must not be made visible until that dependency is pinned and installed.
+The server mints a 10-minute HMAC-signed voice_scope_token and injects it into Sarvam agent_variables. It is bound to provider=sarvam, surface=website and the explicit allowed salon slug. Tool endpoints require:
 
-## Server-side HTTP tools
+- POST
+- Authorization: Bearer <SARVAM_TOOL_API_KEY>
+- Content-Type: application/json
 
-Configure each Sarvam HTTP tool with:
+Use the agent variable @voice_scope_token in the HTTP tool JSON body. For each tool, map the other argument placeholders from the agent's defined tool schema.
 
-- Method: POST
-- URL: /api/sarvam/tools/catalogue, /api/sarvam/tools/availability, or /api/sarvam/tools/book-appointment
-- Header: Authorization: Bearer <SARVAM_TOOL_API_KEY>
-- Header: Content-Type: application/json
-
-Add a dynamic tool body variable named voice_scope_token whose value is the agent variable @voice_scope_token. The signed token is specific to the provider, website surface, allow-listed salon slug and ten-minute session. Do not ask the model to supply a slug, owner id, tenant id or branch owner id.
-
-Example catalogue body:
-
+Catalogue body:
 ```json
-{
-  "voice_scope_token": "@voice_scope_token"
-}
+{ "voice_scope_token": "@voice_scope_token" }
 ```
 
-Example availability body (map each @... to the matching agent/tool argument):
-
+Availability body:
 ```json
 {
   "voice_scope_token": "@voice_scope_token",
@@ -88,8 +76,7 @@ Example availability body (map each @... to the matching agent/tool argument):
 }
 ```
 
-Example TEST request body:
-
+TEST booking body:
 ```json
 {
   "voice_scope_token": "@voice_scope_token",
@@ -105,21 +92,25 @@ Example TEST request body:
 }
 ```
 
-The gateway rejects any model-supplied slug, salonSlug, ownerId or owner_id. It derives the salon from the signed token. The request ID is derived deterministically from the signed session and tool request/arguments for retries. The downstream Edge Function then enforces owner-scoped idempotency using (owner_id, request_id) and writes only to studioflow_whatsapp_test_bookings.
+Do not ask the model to provide slug, salonSlug, ownerId, owner_id or tenant ID. The gateway rejects those fields and derives the salon from the signed scope. Request IDs are deterministic for a repeated session/tool request, allowing the downstream Edge Function's (owner_id, request_id) idempotency contract to recognize retries.
 
-Only these tools are allow-listed:
+Only three tools exist:
+- get_salon_catalogue → catalogue (read only)
+- check_availability → availability (read only, no slot hold)
+- create_test_booking → test-booking (isolated TEST ledger only)
 
-| Tool | Backend action | Side effect |
-|---|---|---|
-| Get salon catalogue | catalogue | Read-only |
-| Check availability | availability | Read-only calendar query |
-| Create TEST booking request | test-booking | Isolated TEST ledger only |
+No reschedule, cancellation, reminder, payment, refund or live booking tool is registered.
 
-Reschedule, cancel, reminder, payment, refund and live booking tools are not registered and return a fail-closed response if requested.
+## Browser security and phone fixture
 
-## Current integration limitations
+Express changes Permissions-Policy/CSP only for an explicit TEST allow-listed storefront. The baseline still denies microphone. Vercel static headers remain microphone=() and were not relaxed in this PR; test the Render Express preview separately.
 
-- The documented SDK constructor/lifecycle is represented in the TypeScript adapter and mock tests.
-- The package sarvam-conv-ai-sdk is not yet included in package.json or package-lock.json. Do not enable the Sarvam widget until a pinned package has been installed and the lockfile/CI security review pass.
-- The Indus agent must be committed and its real IDs supplied to an isolated TEST service before an actual SDK connection can be verified.
-- No Sarvam real connection, phone call or live booking has been attempted.
+The phone fixture route requires NEXORA_VOICE_PHONE_FIXTURE_TOKEN, a synthetic fixture_ call ID, UUID eventId and an enabled TEST provider. Repeated same fixture event returns duplicate=true; eventId reused with different payload returns 409. This replay store is per-process/in-memory, intended for mock CI only and not suitable for multi-instance real webhook idempotency. It never dials and never creates a booking.
+
+## Remaining verification
+
+- Pin/install sarvam-conv-ai-sdk and update package-lock.
+- Verify the actual SDK package exports and TypeScript types against the documented ConversationAgent/BrowserAudioInterface contract.
+- Run BrowserAudioInterface permission, connect timeout, start/stop, transcript/error and network-failure tests.
+- Verify the Sarvam tool request body inserts agent_variables.voice_scope_token correctly.
+- Keep the SDK readiness flag false until those checks pass.
