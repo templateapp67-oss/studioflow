@@ -92,7 +92,7 @@ function validateArguments(
     return { ok: false, status: 400, code: 'customer_confirmation_required', message: 'Ask the customer to confirm the test request details first.' };
   }
   if (typeof time !== 'string' || !TIME.test(time)) return { ok: false, status: 400, code: 'invalid_time', message: 'Choose a valid available time.' };
-  if (!customerName || customerName.length < 2 || !customerPhone || !notes) {
+  if (!customerName || customerName.length < 2 || !customerPhone || notes === null) {
     return { ok: false, status: 400, code: 'invalid_customer_details', message: 'A valid customer name, phone and notes value are required.' };
   }
   if (!UUID.test(callId)) return { ok: false, status: 400, code: 'invalid_request_id', message: 'A valid idempotency request ID is required.' };
