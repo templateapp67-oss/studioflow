@@ -58,6 +58,7 @@ import { requirePromotionPlan } from "./server/promotionPlanAccess";
 import { makeSecurityCenterHandler } from './server/securityCenter.mjs';
 import { claimSecurityCenterUserBudget } from './server/securityCenterBudget';
 import { sarvamApiHandler } from './server/sarvamVoice';
+import { openAiRealtimeSessionHandler } from './server/openaiRealtimeVoice';
 
 /** Rejects huge or malformed bodies before they reach the AI provider. */
 function normalizeVedaDetails(input: any): VedaAiDetails | null {
@@ -182,6 +183,9 @@ async function startServer() {
   }
 
   app.get("/sitemap.xml", sitemapHandler);
+
+  // TEST-only provider endpoints. Every voice surface/provider flag defaults OFF.
+  app.post('/api/voice/openai/session', openAiRealtimeSessionHandler);
 
   // Sarvam Voice Agent runtime proxy and server-to-server tools.
   app.use('/api/sarvam', sarvamApiHandler);
