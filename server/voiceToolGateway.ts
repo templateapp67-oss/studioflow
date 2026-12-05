@@ -183,7 +183,7 @@ export async function executeScopedVoiceTool(input: {
 }): Promise<{ status: number; body: JsonObject }> {
   const requestId = deterministicRequestUuid(input.scope, input.name, input.requestId, input.arguments);
   const validated = validateArguments(input.name, input.arguments, requestId);
-  if (!validated.ok) {
+  if (validated.ok === false) {
     return { status: validated.status, body: { ok: false, mode: 'test_only', code: validated.code, error: validated.message } };
   }
 
