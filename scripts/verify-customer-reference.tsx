@@ -9,6 +9,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {act,create} from 'react-test-renderer';
 import assert from 'node:assert/strict';
 import {CustomerHome} from '../src/components/customer/Home';
+import {useCustomerCatalog} from '../src/components/customer/useCustomerCatalog';
 import {CustomerSalon} from '../src/components/customer/Salon';
 import {CustomerBookingFlow} from '../src/components/customer/BookingFlow';
 import {CustomerAppointments} from '../src/components/customer/Appointments';
@@ -251,6 +252,19 @@ await act(async()=>groupedHome.unmount());console.log('PASS: prominent Hair/Barb
 const spaKeyword=renderToStaticMarkup(<CustomerHome salons={[{...salon,content:{...salon.content,profile:{...salon.content.profile,businessName:'Wellness Studio',businessType:'ayurvedic_spa'}}}]} favorites={[]} query="spa" setQuery={()=>{}} open={()=>{}} book={()=>{}} save={()=>{}} refresh={()=>{}}/>);assert.equal((spaKeyword.match(/class="cr-salon-card"/g)||[]).length,1);console.log('PASS: category keywords such as spa find a published salon even when its name does not contain the category.');
 
 const templateMeta=Object.values(CATEGORY_TEMPLATES).map(t=>({id:t.id,title:t.title,shortName:t.shortName,displayName:nexoraTemplateMeta(t.id)!.displayName,tagline:t.tagline,coverImageUrl:t.coverImageUrl}));
+function CustomerHomeBeforeCatalogSync() {
+ const {salons,templates}=useCustomerCatalog(0);
+ assert.equal(templates.length,16);
+ assert.equal(salons.length,16);
+ assert.ok(salons.every(s=>s.demoTemplateId&&s.content.services?.length));
+ return <CustomerHome templates={templates} salons={salons} favorites={[]} query="" setQuery={()=>{}} open={()=>{}} book={()=>{}} save={()=>{}} refresh={()=>{}}/>;
+}
+const initialCustomerHome=renderToStaticMarkup(<CustomerHomeBeforeCatalogSync/>);
+assert.equal((initialCustomerHome.match(/class="cr-salon-card"/g)||[]).length,16);
+assert.match(initialCustomerHome,/TEMPLATE DEMO/);
+assert.doesNotMatch(initialCustomerHome,/Book Slot|Book Style/);
+console.log('PASS: the customer home can show all 16 labelled template demos before the remote catalog responds.');
+
 const demoCatalogue=withTemplateDemos([],templateMeta);
 assert.equal(demoCatalogue.length,16);
 for(const t of templateMeta){const s=demoCatalogue.find(s=>s.demoTemplateId===t.id)!;assert.ok(s);assert.ok(s.content.services?.length);assert.ok(s.content.profile.coverImageUrl);const detail=renderToStaticMarkup(<TemplateDemoSalon salon={s} back={()=>{}}/>);assert.ok(detail.includes('/?template='+t.id));assert.ok(detail.includes('SAMPLE CONTENT'));assert.ok(!detail.includes('Write Review'));assert.ok(!detail.includes('Book Appointment'));assert.ok(!detail.includes('tel:'));}

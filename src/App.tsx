@@ -68,6 +68,7 @@ import { checkOwnerSignupNames, normalizeOwnerSignupName, ownerSignupNameConflic
 import { ProfileCompletionGate } from './components/ProfileCompletionGate';
 import { authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from './lib/authRoutes';
 import { CustomerApp } from './components/CustomerApp';
+import { isCustomerAppPath } from './lib/customerApp';
 import { supabase, captureReferral } from './lib/supabase';
 import { applySeoMetadata } from './lib/useSeoMetadata';
 import { applyNoIndexMetadata, applyPublicSeoMetadata, hasNoIndexPathPrefix, hasNoIndexQueryParams, NEXORA_HOME_SEO, NEXORA_LOGIN_SEO } from './lib/publicSeo';
@@ -188,7 +189,7 @@ function Application() {
  const [skipReferral,setSkipReferral]=useState(false);
  const [recovery,setRecovery]=useState(()=>readRecoveryFlag()||new URLSearchParams(location.search).has('recovery')||new URLSearchParams(location.hash.slice(1)).get('type')==='recovery');
  const [inviteEntry]=useState(isCustomerInviteEntry);
- const customerApp=new URLSearchParams(location.search).has('app');
+ const customerApp=isCustomerAppPath(location.pathname)||new URLSearchParams(location.search).has('app');
  const customer=new URLSearchParams(location.search).has('customer');
  // `/sign-in` and `/sign-up` are aliases of the same auth document, so all
  // three land on `AuthPage` and keep their own mode — even on salon subdomains
