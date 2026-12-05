@@ -44,3 +44,11 @@ export function isVoiceSalonAllowed(slug: string, env: Environment = process.env
     .filter(Boolean);
   return /^[a-z0-9][a-z0-9-]{1,79}$/.test(slug) && allowed.includes(slug.toLowerCase());
 }
+
+/**
+ * Do not publish the Sarvam browser provider until its official package is
+ * pinned in package.json/package-lock.json and the SDK contract tests pass.
+ */
+export function isSarvamBrowserSdkReady(env: Environment = process.env): boolean {
+  return env.NEXORA_VOICE_SARVAM_BROWSER_SDK_READY === 'true';
+}
