@@ -61,6 +61,7 @@ import { sarvamApiHandler } from './server/sarvamVoice';
 import { openAiRealtimeSessionHandler } from './server/openaiRealtimeVoice';
 import { voiceConfigHandler } from './server/voiceConfig';
 import { voicePhoneFixtureHandler } from './server/voicePhoneFixture';
+import { isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './server/voiceSessionGuard';
 import { openAiVoiceToolHandler } from './server/voiceToolGateway';
 
 /** Rejects huge or malformed bodies before they reach the AI provider. */
@@ -142,8 +143,23 @@ async function startServer() {
   // static assets. vercel.json enforces the same values at the edge; the CSP
   // here omits `upgrade-insecure-requests` so plain-http localhost keeps working.
   app.use((req, res, next) => {
+    const requestUrl = new URL(req.originalUrl || '/', 'https://nexorasalon.online');
+    const hostHeader = Array.isArray(req.headers.host) ? req.headers.host[0] : (req.headers.host || '');
+    const hostname = hostHeader.toLowerCase().replace(/:\\d+$/, '');
+    const storefrontSlug = resolveStorefrontSlug(requestUrl, hostname);
+    const allowlistedTestStorefront = Boolean(
+      storefrontSlug
+      && isVoiceSurfaceEnabled('website')
+      && isVoiceSalonAllowed(storefrontSlug),
+    );
     const allowSameOriginFraming = isFrameableRootRequest(req.originalUrl, req.method);
-    for (const [name, value] of Object.entries(securityHeaders({ allowSameOriginFraming }))) {
+    const headerOptions = {
+      allowSameOriginFraming,
+      allowMicrophone: allowlistedTestStorefront,
+      allowOpenAIRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('openai'),
+      allowSarvamRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('sarvam'),
+    };
+    for (const [name, value] of Object.entries(securityHeaders(headerOptions))) {
       res.setHeader(name, value);
     }
     next();
