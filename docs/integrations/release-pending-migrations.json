@@ -1,5 +1,10 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
-  "migrations": []
+  "migrations": [
+    {
+      "file": "20261205090000_harden_public_trigger_function_acls.sql",
+      "purpose": "Revoke anonymous execution of trigger-only helpers and pin check_max_salon_social_videos to an empty search_path."
+    }
+  ]
 }
