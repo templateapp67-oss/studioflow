@@ -6,6 +6,7 @@ import {
   createTestVoiceToolGateway,
   isAllowedTestVoiceTool,
   reduceVoiceSession,
+  type VoiceSessionEvent,
 } from '../src/lib/voiceSession.ts';
 import {
   isAnyVoiceSurfaceEnabled,
