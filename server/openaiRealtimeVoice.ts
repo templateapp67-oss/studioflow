@@ -53,6 +53,13 @@ export async function openAiRealtimeSessionHandler(req: RequestLike, res: Respon
     return;
   }
 
+  const edgeToolKey = (process.env.NEXORA_TAWK_BOOKING_API_KEY || '').trim();
+  const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
+  if (edgeToolKey.length < 32 || !supabaseUrl) {
+    sendError(res, 503, 'test_booking_not_configured', 'The isolated TEST booking tool is not configured, so no paid voice session was started.');
+    return;
+  }
+
   const apiKey = (process.env.OPENAI_API_KEY || '').trim();
   if (apiKey.length < 24) {
     sendError(res, 503, 'openai_not_configured', 'OpenAI Realtime is not configured for this TEST environment.');
