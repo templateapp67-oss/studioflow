@@ -244,7 +244,7 @@ async function handleSarvamTool(req: RequestLike, res: ResponseLike, path: strin
   }
 
   const args = jsonBody(body.arguments) || Object.fromEntries(
-    Object.entries(body).filter(([key]) => !['voice_scope_token', 'scopeToken'].includes(key)),
+    Object.entries(body).filter(([key]) => !['voice_scope_token', 'scopeToken', 'requestId'].includes(key)),
   );
   const result = await executeSarvamVoiceTool(
     scopeToken,
