@@ -77,6 +77,52 @@ export async function openAiRealtimeSessionHandler(req: RequestLike, res: Respon
         output: { voice: 'marin' },
       },
       max_output_tokens: 512,
+      tools: [
+        {
+          type: 'function',
+          name: 'get_salon_catalogue',
+          description: 'Read this signed-in TEST salon session\'s published services, specialists and branches. No salon slug or owner ID is required.',
+          parameters: { type: 'object', properties: {}, additionalProperties: false },
+        },
+        {
+          type: 'function',
+          name: 'check_availability',
+          description: 'Read current availability for services on a date. This never reserves a slot.',
+          parameters: {
+            type: 'object',
+            properties: {
+              serviceIds: { type: 'array', items: { type: 'string', maxLength: 120 }, minItems: 1, maxItems: 10 },
+              date: { type: 'string', description: 'YYYY-MM-DD' },
+              stylistId: { type: 'string', maxLength: 120 },
+              branchId: { type: 'string', maxLength: 64 },
+            },
+            required: ['serviceIds', 'date'],
+            additionalProperties: false,
+          },
+        },
+        {
+          type: 'function',
+          name: 'create_test_booking',
+          description: 'After the customer explicitly confirms every detail, create a TEST request only. This is not an appointment and does not reserve a calendar slot or take payment.',
+          parameters: {
+            type: 'object',
+            properties: {
+              serviceIds: { type: 'array', items: { type: 'string', maxLength: 120 }, minItems: 1, maxItems: 10 },
+              date: { type: 'string', description: 'YYYY-MM-DD' },
+              time: { type: 'string', description: 'HH:mm' },
+              stylistId: { type: 'string', maxLength: 120 },
+              branchId: { type: 'string', maxLength: 64 },
+              customerName: { type: 'string', minLength: 2, maxLength: 100 },
+              customerPhone: { type: 'string', minLength: 10, maxLength: 32 },
+              notes: { type: 'string', maxLength: 500 },
+              customerConfirmed: { type: 'boolean' },
+            },
+            required: ['serviceIds', 'date', 'time', 'stylistId', 'customerName', 'customerPhone', 'customerConfirmed'],
+            additionalProperties: false,
+          },
+        },
+      ],
+      tool_choice: 'auto',
     },
   };
 
