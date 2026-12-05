@@ -81,7 +81,10 @@ for (const [index, plan] of PRICING_PLANS.entries()) {
 }
 await act(async () => { renderer!.unmount(); });
 const source = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
-for (const term of ['supabase.auth.getSession()', 'savePendingPricingSelection(selection)', 'pricingAuthPath(selection)', '<OwnerPlanBilling planId={selected.id} interval={interval}', 'setAutoStartCheckout(true)']) assert.ok(source.includes(term));
+for (const term of ['supabase.auth.getSession()', 'savePendingPricingSelection(selection)', 'pricingAuthPath(selection)', 'setAutoStartCheckout(true)']) assert.ok(source.includes(term));
+assert.match(source, /<OwnerPlanBilling\s+planId=\{selected\.id\}\s+interval=\{interval\}/, 'the direct checkout passes the selected plan and billing interval');
+assert.match(source, /setAutoStartCheckout=\{setAutoStartCheckout\}/, 'the checkout child receives the auto-start state setter');
+assert.match(source, /setShowPostPaymentConfirmation=\{setShowPostPaymentConfirmation\}/, 'the checkout child receives the confirmation state setter');
 
 const monthlyHtml = renderToStaticMarkup(
   <LandingContentProvider><PricingPlansSection interval="monthly" onIntervalChange={() => {}} onSelect={() => {}} /></LandingContentProvider>,

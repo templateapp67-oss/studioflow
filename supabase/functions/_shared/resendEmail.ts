@@ -38,6 +38,72 @@ type SendResult = {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 
+export type TransactionalEmailAttachmentReference = {
+  bucket: "subscription-invoices";
+  path: string;
+  filename: string;
+  contentType: "application/pdf";
+};
+
+export type ResendEmailAttachment = {
+  filename: string;
+  content: string;
+  content_type: "application/pdf";
+};
+
+export class EmailAttachmentUnavailable extends Error {
+  constructor() {
+    super("EMAIL_ATTACHMENT_UNAVAILABLE");
+    this.name = "EmailAttachmentUnavailable";
+  }
+}
+
+function base64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+export async function loadTransactionalEmailAttachments(
+  db: any,
+  references: unknown,
+): Promise<ResendEmailAttachment[]> {
+  if (references === undefined || references === null) return [];
+  if (!Array.isArray(references) || references.length > 2) {
+    throw new Error("INVALID_EMAIL_ATTACHMENT_REFERENCE");
+  }
+  const attachments: ResendEmailAttachment[] = [];
+  for (const reference of references) {
+    if (
+      !reference || typeof reference !== "object" ||
+      reference.bucket !== "subscription-invoices" ||
+      typeof reference.path !== "string" ||
+      !/^(?:live|test)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[A-Z0-9-]+\.pdf$/i.test(reference.path) ||
+      typeof reference.filename !== "string" ||
+      !/^[A-Z0-9._-]{1,120}\.pdf$/i.test(reference.filename) ||
+      reference.contentType !== "application/pdf"
+    ) {
+      throw new Error("INVALID_EMAIL_ATTACHMENT_REFERENCE");
+    }
+    const { data, error } = await db.storage.from("subscription-invoices").download(reference.path);
+    if (error || !data) throw new EmailAttachmentUnavailable();
+    if (data.size < 1 || data.size > 5 * 1024 * 1024) {
+      throw new Error("INVALID_EMAIL_ATTACHMENT_SIZE");
+    }
+    attachments.push({
+      filename: reference.filename,
+      content: base64(new Uint8Array(await data.arrayBuffer())),
+      content_type: "application/pdf",
+    });
+  }
+  return attachments;
+}
+
+
+
 export type PaymentReceiptData = {
   bookingId: string;
   paymentId: string;
@@ -96,29 +162,26 @@ function safeCode(value: unknown): string {
 }
 
 async function saveFailure(db: any, eventKey: string, code: string, retryable: boolean): Promise<void> {
-  await db.rpc("studioflow_email_mark_failed", {
+  const { error } = await db.rpc("studioflow_email_mark_failed", {
     p_event_key: eventKey,
     p_error_code: safeCode(code),
     p_retryable: retryable,
   });
+  if (error) throw new Error("EMAIL_OUTBOX_FAILURE_UPDATE_FAILED");
 }
 
 export async function sendTransactionalEmail(
   db: any,
   input: {
     eventKey: string;
-    kind: "booking_confirmation" | "booking_reminder" | "payment_receipt";
+    kind: "booking_confirmation" | "booking_reminder" | "payment_receipt" | "subscription_payment_success";
     recipientEmail: string;
     bookingId?: string;
     paymentId?: string;
     content: EmailPayload;
+    attachments?: TransactionalEmailAttachmentReference[];
   },
 ): Promise<SendResult> {
-  const apiKey = Deno.env.get("RESEND_API_KEY")?.trim();
-  const from = Deno.env.get("RESEND_FROM_EMAIL")?.trim();
-  const replyTo = Deno.env.get("RESEND_REPLY_TO")?.trim();
-  if (!apiKey || !from) return { success: false, delivered: false, error: "Resend sender is not configured." };
-
   const recipient = clean(input.recipientEmail, 254).toLowerCase();
   if (!EMAIL_RE.test(recipient)) return { success: false, delivered: false, error: "No valid customer email is available." };
   if (!input.eventKey || input.eventKey.length > 200) return { success: false, delivered: false, error: "Invalid email event key." };
@@ -131,10 +194,15 @@ export async function sendTransactionalEmail(
   if (suppressionError) return { success: false, delivered: false, error: "Email suppression check is unavailable." };
   if (suppression) return { success: false, delivered: false, suppressed: true, error: "This address is suppressed by a previous bounce or complaint." };
 
+  if (input.kind === "subscription_payment_success" && input.attachments?.length !== 1) {
+    return { success: false, delivered: false, error: "Subscription payment emails require one issued invoice PDF." };
+  }
+
   const payload = {
     subject: input.content.subject,
     html: input.content.html,
     text: input.content.text,
+    ...(input.attachments?.length ? { attachments: input.attachments } : {}),
   };
   const { data: claim, error: claimError } = await db.rpc("studioflow_email_claim", {
     p_event_key: input.eventKey,
@@ -153,7 +221,16 @@ export async function sendTransactionalEmail(
     };
   }
 
+  const apiKey = Deno.env.get("RESEND_API_KEY")?.trim();
+  const from = Deno.env.get("RESEND_FROM_EMAIL")?.trim();
+  const replyTo = Deno.env.get("RESEND_REPLY_TO")?.trim();
+  if (!apiKey || !from) {
+    await saveFailure(db, input.eventKey, "resend_not_configured", true);
+    return { success: false, delivered: false, accepted: true, error: "Email is queued until Resend is configured." };
+  }
+
   try {
+    const attachments = await loadTransactionalEmailAttachments(db, input.attachments);
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -168,6 +245,7 @@ export async function sendTransactionalEmail(
         subject: input.content.subject,
         html: input.content.html,
         text: input.content.text,
+        ...(attachments.length ? { attachments } : {}),
         tags: [
           { name: "application", value: "nexora-salonos" },
           { name: "email_kind", value: input.kind },
@@ -180,7 +258,7 @@ export async function sendTransactionalEmail(
       const code = safeCode(result?.name || result?.code || `http_${response.status}`);
       const retryable = response.status === 429 || response.status >= 500 || response.status === 0;
       await saveFailure(db, input.eventKey, code, retryable);
-      return { success: false, delivered: false, error: retryable ? "Email provider is temporarily unavailable." : "Email provider rejected the message." };
+      return { success: false, delivered: false, accepted: true, error: retryable ? "Email is queued for retry after a temporary provider failure." : "Email provider rejected the message; the outbox records the failure." };
     }
 
     const { error: updateError } = await db.rpc("studioflow_email_mark_sent", {
@@ -193,8 +271,23 @@ export async function sendTransactionalEmail(
       return { success: false, delivered: false, accepted: true, emailId: result.id, error: "Email was accepted, but delivery tracking could not be saved." };
     }
     return { success: true, delivered: false, accepted: true, emailId: result.id };
-  } catch {
-    await saveFailure(db, input.eventKey, "network_or_timeout", true);
-    return { success: false, delivered: false, error: "Email provider is temporarily unavailable." };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const attachmentUnavailable = error instanceof EmailAttachmentUnavailable;
+    const permanentAttachmentError = message === "INVALID_EMAIL_ATTACHMENT_REFERENCE" || message === "INVALID_EMAIL_ATTACHMENT_SIZE";
+    const retryable = attachmentUnavailable || !permanentAttachmentError;
+    const errorCode = attachmentUnavailable ? "invoice_attachment_unavailable" :
+      permanentAttachmentError ? message.toLowerCase() : "network_or_timeout";
+    await saveFailure(db, input.eventKey, errorCode, retryable);
+    return {
+      success: false,
+      delivered: false,
+      accepted: true,
+      error: attachmentUnavailable
+        ? "Invoice attachment is temporarily unavailable; email retry is queued."
+        : permanentAttachmentError
+          ? "The invoice attachment reference or file is invalid; the outbox records the failure."
+          : "Email provider is temporarily unavailable; retry is queued.",
+    };
   }
 }
