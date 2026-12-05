@@ -5,7 +5,7 @@ import { readServerEnvironment } from './nexoraEnv.js';
 import { rateLimit } from './rateLimit.js';
 import { safeLogger } from './safeLogger.js';
 import { safeOutboundFetch } from './httpValidation.js';
-import { isAnyVoiceSurfaceEnabled, isVoiceProviderEnabled, isVoiceSurfaceEnabled } from './voiceSessionGuard.js';
+import { isAnyVoiceSurfaceEnabled, isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './voiceSessionGuard.js';
 
 type JsonObject = Record<string, unknown>;
 type RequestLike = Pick<Request, 'method' | 'url' | 'originalUrl' | 'headers' | 'body' | 'ip' | 'socket'>;
@@ -323,7 +323,11 @@ export async function sarvamApiHandler(req: RequestLike, res: ResponseLike): Pro
     const url = new URL('http://studioflow.local' + (req.originalUrl || req.url || ''));
     const slug = (url.searchParams.get('slug') || '').trim().toLowerCase();
     const agentVariables: JsonObject = {};
-    if (SAFE_SLUG.test(slug)) agentVariables.salon_slug = slug;
+    if (SAFE_SLUG.test(slug) && isVoiceSalonAllowed(slug)) agentVariables.salon_slug = slug;
+    else {
+      res.status(200).json({ enabled: false, mode: 'test_only', toolingConfigured: config.toolingConfigured });
+      return;
+    }
 
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
