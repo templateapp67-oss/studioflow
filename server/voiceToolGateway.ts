@@ -96,7 +96,12 @@ function validateArguments(
   const time = args.time;
   const customerName = boundedText(args.customerName, 100);
   const customerPhone = boundedText(args.customerPhone, 32);
-  const notes = args.notes === undefined ? '' : boundedText(args.notes, 500);
+  const notes = args.notes === undefined || args.notes === ''
+    ? ''
+    : typeof args.notes === 'string' && args.notes.length <= 500
+      && !/[\\u0000-\\u001f\\u007f-\\u009f]/.test(args.notes)
+      ? args.notes.trim()
+      : null;
   if (args.customerConfirmed !== true) {
     return { ok: false, status: 400, code: 'customer_confirmation_required', message: 'Ask the customer to confirm the test request details first.' };
   }
