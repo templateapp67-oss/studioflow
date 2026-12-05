@@ -96,6 +96,26 @@ export class OpenAIRealtimeBrowserAdapter implements VoiceProviderAdapter {
       }
       const answerSdp = await answerResponse.text();
       await this.peer.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+      await new Promise<void>((resolve, reject) => {
+        const peer = this.peer!;
+        if (peer.connectionState === 'connected') return resolve();
+        const timeout = window.setTimeout(() => {
+          peer.removeEventListener('connectionstatechange', onStateChange);
+          reject(Object.assign(new Error('OpenAI WebRTC connection timed out.'), { code: 'openai_webrtc_timeout' }));
+        }, 15_000);
+        const onStateChange = () => {
+          if (peer.connectionState === 'connected') {
+            window.clearTimeout(timeout);
+            peer.removeEventListener('connectionstatechange', onStateChange);
+            resolve();
+          } else if (peer.connectionState === 'failed' || peer.connectionState === 'closed') {
+            window.clearTimeout(timeout);
+            peer.removeEventListener('connectionstatechange', onStateChange);
+            reject(Object.assign(new Error('OpenAI WebRTC connection failed.'), { code: 'openai_webrtc_connect_failed' }));
+          }
+        };
+        peer.addEventListener('connectionstatechange', onStateChange);
+      });
       const sessionId = 'openai-' + crypto.randomUUID();
       return { sessionId };
     } catch (error) {
