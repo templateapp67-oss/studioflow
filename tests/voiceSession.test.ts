@@ -470,3 +470,102 @@ test('microphone permission and provider origins remain deny-by-default and rout
   assert.match(allowedSarvam['Content-Security-Policy'], /wss:\/\/apps\.sarvam\.ai/);
   assert.doesNotMatch(allowedSarvam['Content-Security-Policy'], /https:\/\/api\.openai\.com/);
 });
+
+
+import { executeScopedVoiceTool } from '../server/voiceToolGateway.ts';
+
+test('server voice gateway derives salon from signed scope, rejects tenant overrides and writes TEST ledger only', async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = [
+    'SUPABASE_URL',
+    'NEXORA_TAWK_BOOKING_API_KEY',
+    'NEXORA_VOICE_SESSION_SIGNING_SECRET',
+    'NEXORA_VOICE_TEST_MODE',
+    'NEXORA_VOICE_WEBSITE_ENABLED',
+    'NEXORA_VOICE_OPENAI_ENABLED',
+    'NEXORA_VOICE_TEST_SALON_SLUGS',
+  ] as const;
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const calls: Array<{ url: string; init?: RequestInit; body?: Record<string, unknown> }> = [];
+  try {
+    process.env.SUPABASE_URL = 'https://zilwgiuiygqqardzutxi.supabase.co';
+    process.env.NEXORA_TAWK_BOOKING_API_KEY = 't'.repeat(48);
+    process.env.NEXORA_VOICE_SESSION_SIGNING_SECRET = 's'.repeat(48);
+    process.env.NEXORA_VOICE_TEST_MODE = 'true';
+    process.env.NEXORA_VOICE_WEBSITE_ENABLED = 'true';
+    process.env.NEXORA_VOICE_OPENAI_ENABLED = 'true';
+    process.env.NEXORA_VOICE_TEST_SALON_SLUGS = 'scope-salon';
+    const issued = issueVoiceScopeToken('openai', 'website', 'scope-salon');
+    assert.ok(issued);
+
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : undefined;
+      calls.push({ url: String(input), init, body });
+      return new Response(JSON.stringify({
+        ok: true,
+        mode: 'test_only',
+        testBooking: {
+          id: 'test-ledger-row',
+          payload: { serviceName: 'Haircut', date: '2027-02-01', time: '11:00', servicePriceINR: 500 },
+        },
+        idempotentRetry: false,
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+
+    const rejected = await executeScopedVoiceTool({
+      scope: issued.scope,
+      name: 'check_availability',
+      arguments: {
+        serviceIds: ['service-1'],
+        date: '2027-02-01',
+        stylistId: 'any',
+        slug: 'attacker-salon',
+      },
+    });
+    assert.equal(rejected.status, 400);
+    assert.equal(rejected.body.code, 'unknown_tool_field');
+    assert.equal(calls.length, 0);
+
+    const bookingArgs = {
+      serviceIds: ['service-1'],
+      date: '2027-02-01',
+      time: '11:00',
+      stylistId: 'any',
+      customerName: 'Test Customer',
+      customerPhone: '9876543210',
+      notes: '',
+      customerConfirmed: true,
+    };
+    const first = await executeScopedVoiceTool({
+      scope: issued.scope,
+      name: 'create_test_booking',
+      arguments: bookingArgs,
+    });
+    const retry = await executeScopedVoiceTool({
+      scope: issued.scope,
+      name: 'create_test_booking',
+      arguments: bookingArgs,
+    });
+
+    assert.equal(first.status, 200);
+    assert.equal(first.body.mode, 'test_only');
+    assert.equal(first.body.calendarReserved, false);
+    assert.equal(first.body.paymentCreated, false);
+    assert.equal(first.body.testBookingId, 'test-ledger-row');
+    assert.equal(calls.length, 2);
+    assert.match(calls[0].url, /studioflow-whatsapp-booking\/test-booking$/);
+    assert.equal(calls[0].body?.slug, 'scope-salon');
+    assert.equal(calls[1].body?.slug, 'scope-salon');
+    assert.equal(calls[0].body?.requestId, calls[1].body?.requestId);
+    assert.match(String(calls[0].body?.requestId), /^[0-9a-f-]{36}$/i);
+    assert.equal(first.body.calendarReserved, false);
+    assert.equal(retry.body.paymentCreated, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const key of keys) {
+      const value = previous[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
