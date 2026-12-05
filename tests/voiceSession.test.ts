@@ -10,6 +10,7 @@ import {
 import {
   isAnyVoiceSurfaceEnabled,
   isVoiceProviderEnabled,
+  isVoiceSalonAllowed,
   isVoiceSurfaceEnabled,
   readVoiceFeatureFlags,
 } from '../server/voiceSessionGuard.ts';
@@ -22,6 +23,9 @@ test('voice flags default closed and require explicit TEST mode plus surface/pro
   assert.equal(isVoiceSurfaceEnabled('phone', {}), false);
   assert.equal(isVoiceProviderEnabled('openai', {}), false);
   assert.equal(isVoiceProviderEnabled('sarvam', {}), false);
+  assert.equal(isVoiceSalonAllowed('demo-salon', {}), false);
+  assert.equal(isVoiceSalonAllowed('demo-salon', { NEXORA_VOICE_TEST_SALON_SLUGS: 'demo-salon,other' }), true);
+  assert.equal(isVoiceSalonAllowed('not-listed', { NEXORA_VOICE_TEST_SALON_SLUGS: 'demo-salon' }), false);
   const enabled = {
     NEXORA_VOICE_TEST_MODE: 'true',
     NEXORA_VOICE_WEBSITE_ENABLED: 'true',
