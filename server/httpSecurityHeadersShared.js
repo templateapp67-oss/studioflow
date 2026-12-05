@@ -76,6 +76,8 @@ export const HSTS_VALUE = 'max-age=63072000; includeSubDomains; preload';
 /** Build the single enforced CSP. Same-origin framing is opt-in per request. */
 export function contentSecurityPolicy(options = {}) {
   const allowSameOriginFraming = options.allowSameOriginFraming === true;
+  const allowOpenAIRealtime = options.allowOpenAIRealtime === true;
+  const allowSarvamRealtime = options.allowSarvamRealtime === true;
   const directives = [
     "default-src 'self'",
     "base-uri 'self'",
@@ -89,11 +91,16 @@ export function contentSecurityPolicy(options = {}) {
     "font-src 'self' data: https://fonts.gstatic.com https://unpkg.com https://embed.tawk.to/_s/v4/assets/fonts/",
     "img-src 'self' data: blob: https://*.supabase.co https://*.clarity.ms https://c.bing.com https://images.unsplash.com https://raw.githubusercontent.com https://*.pexels.com https://img.youtube.com https://i.ytimg.com https://*.fbcdn.net https://*.cdninstagram.com https://*.instagram.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://unpkg.com https://www.google.com https://maps.google.com https://*.tawk.to https://cdn.jsdelivr.net/emojione/assets/png/ https://tawk.link",
     "media-src 'self' data: blob: https://*.supabase.co https://*.fbcdn.net https://*.cdninstagram.com https://*.googlevideo.com https://www.youtube.com https://youtube.com https://player.vimeo.com https://*.vimeocdn.com",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.razorpay.com https://*.clarity.ms https://c.bing.com https://nominatim.openstreetmap.org https://images.unsplash.com https://raw.githubusercontent.com https://*.pexels.com https://img.youtube.com https://i.ytimg.com https://*.fbcdn.net https://*.cdninstagram.com https://www.clarity.ms https://*.clarity.ms https://*.tawk.to wss://*.tawk.to",
     "frame-src 'self' https://*.razorpay.com https://www.youtube.com https://www.youtube-nocookie.com https://www.facebook.com https://web.facebook.com https://staticxx.facebook.com https://www.instagram.com https://player.vimeo.com https://www.google.com https://maps.google.com https://www.openstreetmap.org https://*.tawk.to",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
   ];
+  const connectSrc = [
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.razorpay.com https://*.clarity.ms https://c.bing.com https://nominatim.openstreetmap.org https://images.unsplash.com https://raw.githubusercontent.com https://*.pexels.com https://img.youtube.com https://i.ytimg.com https://*.fbcdn.net https://*.cdninstagram.com https://www.clarity.ms https://*.clarity.ms https://*.tawk.to wss://*.tawk.to",
+  ];
+  if (allowOpenAIRealtime) connectSrc.push('https://api.openai.com');
+  if (allowSarvamRealtime) connectSrc.push('wss://apps.sarvam.ai');
+  directives.push(connectSrc.join(' '));
   if (options.upgradeInsecureRequests) directives.push('upgrade-insecure-requests');
   return directives.join('; ');
 }
@@ -101,12 +108,13 @@ export function contentSecurityPolicy(options = {}) {
 /** Header values enforced by Express and the Vercel root middleware. */
 export function securityHeaders(options = {}) {
   const allowSameOriginFraming = options.allowSameOriginFraming === true;
+  const allowMicrophone = options.allowMicrophone === true;
   return {
     'Strict-Transport-Security': HSTS_VALUE,
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': allowSameOriginFraming ? 'SAMEORIGIN' : 'DENY',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': PERMISSIONS_POLICY,
+    'Permissions-Policy': allowMicrophone ? PERMISSIONS_POLICY.replace('microphone=()', 'microphone=(self)') : PERMISSIONS_POLICY,
     'Content-Security-Policy': contentSecurityPolicy(options),
   };
 }
