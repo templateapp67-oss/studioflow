@@ -1,5 +1,14 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
-  "migrations": []
+  "migrations": [
+    {
+      "file": "20261204151000_studioflow_subscription_success_email.sql",
+      "reason": "Adds the payment-success notification, plan/term context and private GST-invoice outbox attachment reference. Retimestamped after production history through 20261204150300; pending owner approval."
+    },
+    {
+      "file": "20261204152000_studioflow_subscription_payment_success_email.sql",
+      "reason": "Adds a payment-reference-keyed durable success-email queue, private invoice context, bounded retries and service-role-only RPCs. Retimestamped after production history through 20261204150300; pending owner approval."
+    }
+  ]
 }
