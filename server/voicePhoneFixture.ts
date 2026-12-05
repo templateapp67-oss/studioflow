@@ -1,28 +1,69 @@
 import type { Request, Response } from 'express';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { safeOutboundFetch } from './httpValidation.js';
+import { resolveServiceRoleConfiguration } from './distributedRateLimit.js';
 import { rateLimit } from './rateLimit.js';
 import { isVoiceProviderEnabled, isVoiceSurfaceEnabled } from './voiceSessionGuard.js';
 
 type RequestLike = Pick<Request, 'method' | 'url' | 'originalUrl' | 'headers' | 'body' | 'ip' | 'socket'>;
 type ResponseLike = Pick<Response, 'status' | 'json' | 'setHeader'>;
 const FIXTURE_LIMIT = rateLimit({ name: 'voice-phone-fixture', windowMs: 60_000, max: 12 });
-const FIXTURE_IDEMPOTENCY_TTL_MS = 10 * 60_000;
-const FIXTURE_IDEMPOTENCY_MAX = 2_000;
-const fixtureEvents = new Map<string, { fingerprint: string; expiresAt: number }>();
+const FIXTURE_IDEMPOTENCY_TTL_SECONDS = 10 * 60;
+const HASH = /^[0-9a-f]{64}$/;
 
-function pruneFixtureEvents(now = Date.now()): void {
-  for (const [key, item] of fixtureEvents) {
-    if (item.expiresAt <= now) fixtureEvents.delete(key);
-  }
-  while (fixtureEvents.size > FIXTURE_IDEMPOTENCY_MAX) {
-    const oldest = fixtureEvents.keys().next().value;
-    if (oldest === undefined) break;
-    fixtureEvents.delete(oldest);
-  }
-}
+type FixtureClaimStatus = 'created' | 'duplicate' | 'conflict';
 
-export function resetVoicePhoneFixtureIdempotencyForTests(): void {
-  fixtureEvents.clear();
+async function claimSharedFixtureEvent(input: {
+  provider: 'openai' | 'sarvam';
+  callId: string;
+  eventId: string;
+  event: 'call.started' | 'call.ended';
+}): Promise<FixtureClaimStatus> {
+  const config = resolveServiceRoleConfiguration();
+  // Unlike the general request rate limiter, fixture idempotency must never
+  // degrade to a per-process Map. If shared storage is absent, fail closed.
+  if (!config.configured || config.serviceKey.length < 32) {
+    throw new Error('shared_fixture_store_unconfigured');
+  }
+
+  const keyHash = createHash('sha256')
+    .update('studioflow-voice-phone-fixture:' + input.provider + ':' + input.callId + ':' + input.eventId)
+    .digest('hex');
+  const fingerprint = createHash('sha256')
+    .update(JSON.stringify({
+      provider: input.provider,
+      callId: input.callId,
+      eventId: input.eventId,
+      event: input.event,
+    }))
+    .digest('hex');
+  if (!HASH.test(keyHash) || !HASH.test(fingerprint)) {
+    throw new Error('invalid_fixture_idempotency_hash');
+  }
+
+  const url = new URL('/rest/v1/rpc/studioflow_voice_phone_fixture_claim', config.url);
+  const response = await safeOutboundFetch(url, {
+    method: 'POST',
+    headers: {
+      apikey: config.serviceKey,
+      Authorization: 'Bearer ' + config.serviceKey,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      p_key_hash: keyHash,
+      p_fingerprint: fingerprint,
+      p_ttl_seconds: FIXTURE_IDEMPOTENCY_TTL_SECONDS,
+    }),
+    signal: AbortSignal.timeout(5_000),
+  });
+  if (!response.ok) throw new Error('shared_fixture_store_unavailable');
+
+  const data = await response.json().catch(() => null) as { status?: unknown } | null;
+  if (data?.status === 'created' || data?.status === 'duplicate' || data?.status === 'conflict') {
+    return data.status;
+  }
+  throw new Error('shared_fixture_store_invalid_response');
 }
 
 function matchesSecret(expected: string, supplied: string): boolean {
@@ -34,6 +75,10 @@ function matchesSecret(expected: string, supplied: string): boolean {
 /**
  * Fixture-only inbound phone webhook parser. It never contacts a SIP provider,
  * creates a call, or accepts non-fixture call identifiers.
+ *
+ * Event identity and fingerprint are stored as hashes in Supabase Postgres.
+ * The route refuses to acknowledge a fixture when the shared store is absent,
+ * so duplicate protection remains correct across Render instances/cold starts.
  */
 export async function voicePhoneFixtureHandler(req: RequestLike, res: ResponseLike): Promise<void> {
   if (String(req.method || '').toUpperCase() !== 'POST') {
@@ -73,28 +118,33 @@ export async function voicePhoneFixtureHandler(req: RequestLike, res: ResponseLi
     return;
   }
 
-  const now = Date.now();
-  pruneFixtureEvents(now);
-  const idempotencyKey = provider + ':' + callId + ':' + eventId;
-  const fingerprint = createHash('sha256')
-    .update(JSON.stringify({ provider, callId, event }))
-    .digest('hex');
-  const previous = fixtureEvents.get(idempotencyKey);
-  if (previous && previous.fingerprint !== fingerprint) {
+  let claim: FixtureClaimStatus;
+  try {
+    claim = await claimSharedFixtureEvent({
+      provider,
+      callId,
+      eventId,
+      event,
+    });
+  } catch {
+    res.setHeader('Retry-After', '30');
+    res.status(503).json({
+      ok: false,
+      mode: 'test_only',
+      code: 'fixture_idempotency_unavailable',
+      error: 'The shared TEST fixture ledger is unavailable. No event was acknowledged; retry later.',
+    });
+    return;
+  }
+
+  if (claim === 'conflict') {
     res.status(409).json({
       ok: false,
       mode: 'test_only',
       code: 'fixture_event_id_reused',
-      error: 'This fixture event ID was already used for different event data.',
+      error: 'This fixture event ID was already used with different event data.',
     });
     return;
-  }
-  if (!previous) {
-    fixtureEvents.set(idempotencyKey, {
-      fingerprint,
-      expiresAt: now + FIXTURE_IDEMPOTENCY_TTL_MS,
-    });
-    pruneFixtureEvents(now);
   }
 
   res.setHeader('Cache-Control', 'no-store');
@@ -105,7 +155,7 @@ export async function voicePhoneFixtureHandler(req: RequestLike, res: ResponseLi
     event,
     callId,
     eventId,
-    duplicate: Boolean(previous),
+    duplicate: claim === 'duplicate',
     dialed: false,
     liveCall: false,
     bookingCreated: false,
