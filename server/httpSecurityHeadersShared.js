@@ -100,7 +100,9 @@ export function contentSecurityPolicy(options = {}) {
   ];
   if (allowOpenAIRealtime) connectSrc.push('https://api.openai.com');
   if (allowSarvamRealtime) connectSrc.push('wss://apps.sarvam.ai');
-  directives.push(connectSrc.join(' '));
+  const frameSrcIndex = directives.findIndex((directive) => directive.startsWith('frame-src '));
+  if (frameSrcIndex >= 0) directives.splice(frameSrcIndex, 0, connectSrc.join(' '));
+  else directives.push(connectSrc.join(' '));
   if (options.upgradeInsecureRequests) directives.push('upgrade-insecure-requests');
   return directives.join('; ');
 }
