@@ -61,7 +61,7 @@ import { sarvamApiHandler } from './server/sarvamVoice';
 import { openAiRealtimeSessionHandler } from './server/openaiRealtimeVoice';
 import { voiceConfigHandler } from './server/voiceConfig';
 import { voicePhoneFixtureHandler } from './server/voicePhoneFixture';
-import { isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './server/voiceSessionGuard';
+import { isSarvamBrowserSdkReady, isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './server/voiceSessionGuard';
 import { openAiVoiceToolHandler } from './server/voiceToolGateway';
 
 /** Rejects huge or malformed bodies before they reach the AI provider. */
@@ -158,7 +158,7 @@ async function startServer() {
       allowSameOriginFraming,
       allowMicrophone: allowlistedTestStorefront,
       allowOpenAIRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('openai'),
-      allowSarvamRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('sarvam'),
+      allowSarvamRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('sarvam') && isSarvamBrowserSdkReady(),
     };
     for (const [name, value] of Object.entries(securityHeaders(headerOptions))) {
       res.setHeader(name, value);
