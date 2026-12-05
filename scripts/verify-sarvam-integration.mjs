@@ -19,11 +19,10 @@ assert.match(env, /SARVAM_TOOL_API_KEY=/);
 assert.doesNotMatch(env, /VITE_SARVAM_/);
 
 assert.match(handler, /https:\/\/apps\.sarvam\.ai\/api\/app-runtime\//);
-assert.match(handler, /'X-API-Key': config\.apiKey/);
-assert.match(handler, /'X-API-Key': config\\.apiKey/);
-assert.doesNotMatch(handler, /apiKey:\\s*config\\.apiKey/);
-assert.match(handler, /baseUrl: '\\/api\\/sarvam\\/'/i);
-assert.match(docs, /apiKey: ''/);
+assert.ok(handler.includes("'X-API-Key': config.apiKey"));
+assert.ok(!handler.includes("apiKey: config.apiKey"));
+assert.ok(handler.includes("baseUrl: '/api/sarvam/'"));
+assert.ok(docs.includes("apiKey: ''"));
 assert.match(handler, /SARVAM_TOOL_API_KEY/);
 assert.match(handler, /timingSafeEqual/);
 assert.match(handler, /redirect: 'manual'/);
