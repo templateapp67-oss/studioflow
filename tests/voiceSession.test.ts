@@ -186,3 +186,265 @@ test('phone surface requires explicit TEST mode and a separate phone flag', () =
   assert.equal(isVoiceSurfaceEnabled('website', env), false);
   assert.equal(isVoiceProviderEnabled('sarvam', env), true);
 });
+
+
+import { issueVoiceScopeToken, verifyVoiceScopeToken } from '../server/voiceScope.ts';
+import { voicePhoneFixtureHandler, resetVoicePhoneFixtureIdempotencyForTests } from '../server/voicePhoneFixture.ts';
+import {
+  OpenAIRealtimeBrowserAdapter,
+  SarvamBrowserAdapter,
+  waitForRealtimePeer,
+  type OpenAIRealtimeRuntime,
+} from '../src/lib/voiceProviders.ts';
+
+test('voice scope token binds one provider, surface and salon for at most ten minutes', () => {
+  const env = {
+    NEXORA_VOICE_SESSION_SIGNING_SECRET: 'v'.repeat(48),
+    NEXORA_VOICE_TEST_MODE: 'true',
+    NEXORA_VOICE_WEBSITE_ENABLED: 'true',
+    NEXORA_VOICE_OPENAI_ENABLED: 'true',
+    NEXORA_VOICE_SARVAM_ENABLED: 'true',
+    NEXORA_VOICE_TEST_SALON_SLUGS: 'scope-salon',
+  };
+  const issued = issueVoiceScopeToken('openai', 'website', 'scope-salon', env, 1_800_000_000_000);
+  assert.ok(issued);
+  assert.equal(issued.scope.salonSlug, 'scope-salon');
+  assert.equal(verifyVoiceScopeToken(issued.token, 'openai', 'website', env, 1_800_000_100_000)?.salonSlug, 'scope-salon');
+  assert.equal(verifyVoiceScopeToken(issued.token, 'sarvam', 'website', env, 1_800_000_100_000), null);
+  assert.equal(verifyVoiceScopeToken(issued.token, 'openai', 'phone', env, 1_800_000_100_000), null);
+  assert.equal(verifyVoiceScopeToken(issued.token, 'openai', 'website', env, 1_800_000_700_000), null);
+  assert.equal(verifyVoiceScopeToken(issued.token + 'x', 'openai', 'website', env, 1_800_000_100_000), null);
+  assert.equal(issueVoiceScopeToken('openai', 'website', 'not-allowed', env), null);
+});
+
+function fixtureResponse() {
+  return {
+    code: 200,
+    body: null as Record<string, unknown> | null,
+    headers: {} as Record<string, string>,
+    status(code: number) { this.code = code; return this; },
+    json(body: Record<string, unknown>) { this.body = body; return this; },
+    setHeader(name: string, value: string) { this.headers[name] = value; return this; },
+  };
+}
+
+function fixtureRequest(body: Record<string, unknown>, token = 'f'.repeat(40)) {
+  return {
+    method: 'POST',
+    url: '/api/voice/phone/fixture',
+    originalUrl: '/api/voice/phone/fixture',
+    headers: { 'x-nexora-voice-test-token': token },
+    body,
+    ip: '127.0.0.1',
+    socket: { remoteAddress: '127.0.0.1' },
+  } as never;
+}
+
+test('phone fixture requires a secret, TEST flags, fixture ID and is idempotent', async () => {
+  const keys = [
+    'NEXORA_VOICE_TEST_MODE',
+    'NEXORA_VOICE_PHONE_ENABLED',
+    'NEXORA_VOICE_OPENAI_ENABLED',
+    'NEXORA_VOICE_SARVAM_ENABLED',
+    'NEXORA_VOICE_PHONE_FIXTURE_TOKEN',
+  ] as const;
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  try {
+    process.env.NEXORA_VOICE_TEST_MODE = 'true';
+    process.env.NEXORA_VOICE_PHONE_ENABLED = 'true';
+    process.env.NEXORA_VOICE_OPENAI_ENABLED = 'true';
+    process.env.NEXORA_VOICE_SARVAM_ENABLED = 'false';
+    process.env.NEXORA_VOICE_PHONE_FIXTURE_TOKEN = 'f'.repeat(40);
+    resetVoicePhoneFixtureIdempotencyForTests();
+
+    const event = {
+      provider: 'openai',
+      callId: 'fixture_call_000001',
+      eventId: '11111111-1111-4111-8111-111111111111',
+      event: 'call.started',
+    };
+    const first = fixtureResponse();
+    await voicePhoneFixtureHandler(fixtureRequest(event), first as never);
+    assert.equal(first.code, 200);
+    assert.equal(first.body?.duplicate, false);
+    assert.equal(first.body?.dialed, false);
+    assert.equal(first.body?.bookingCreated, false);
+
+    const retry = fixtureResponse();
+    await voicePhoneFixtureHandler(fixtureRequest(event), retry as never);
+    assert.equal(retry.code, 200);
+    assert.equal(retry.body?.duplicate, true);
+
+    const reused = fixtureResponse();
+    await voicePhoneFixtureHandler(fixtureRequest({ ...event, event: 'call.ended' }), reused as never);
+    assert.equal(reused.code, 409);
+    assert.equal(reused.body?.code, 'fixture_event_id_reused');
+
+    const unauthorized = fixtureResponse();
+    await voicePhoneFixtureHandler(fixtureRequest({ ...event, eventId: '22222222-2222-4222-8222-222222222222' }, 'bad'), unauthorized as never);
+    assert.equal(unauthorized.code, 404);
+  } finally {
+    for (const key of keys) {
+      const value = previous[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    resetVoicePhoneFixtureIdempotencyForTests();
+  }
+});
+
+function makeMockOpenAIRuntime(options: {
+  permissionError?: Error;
+  connected?: boolean;
+  immediateTimeout?: boolean;
+} = {}) {
+  const stoppedTracks = { count: 0 };
+  const peerState = { closed: false, listeners: new Set<(event: Event) => void>() };
+  const channelState = { closed: false, messages: [] as string[], onmessage: null as ((event: MessageEvent) => void) | null };
+  const audioState = { paused: false, srcObject: null as MediaStream | null };
+  const fakePeer = {
+    connectionState: options.connected ? 'connected' : 'connecting',
+    ontrack: null as ((event: RTCTrackEvent) => void) | null,
+    addTrack() {},
+    createDataChannel() {
+      return {
+        readyState: 'open',
+        set onmessage(handler: ((event: MessageEvent) => void) | null) { channelState.onmessage = handler; },
+        send(value: string) { channelState.messages.push(value); },
+        close() { channelState.closed = true; },
+      } as unknown as RTCDataChannel;
+    },
+    async createOffer() { return { type: 'offer', sdp: 'offer-sdp' } as RTCSessionDescriptionInit; },
+    async setLocalDescription() {},
+    async setRemoteDescription() {},
+    addEventListener(_name: string, listener: EventListener) { peerState.listeners.add(listener as (event: Event) => void); },
+    removeEventListener(_name: string, listener: EventListener) { peerState.listeners.delete(listener as (event: Event) => void); },
+    close() { peerState.closed = true; },
+  } as unknown as RTCPeerConnection;
+  const runtime: OpenAIRealtimeRuntime = {
+    async getUserMedia() {
+      if (options.permissionError) throw options.permissionError;
+      return {
+        getTracks: () => [{ stop: () => { stoppedTracks.count += 1; } }],
+      } as unknown as MediaStream;
+    },
+    createPeer: () => fakePeer,
+    createAudio: () => ({
+      autoplay: false,
+      srcObject: null,
+      async play() {},
+      pause() { audioState.paused = true; },
+    } as unknown as HTMLAudioElement),
+    async fetcher(input) {
+      if (String(input).includes('/client')) {
+        return new Response(JSON.stringify({
+          ok: true, mode: 'test_only', clientSecret: 'short-lived-client-secret', scopeToken: 'signed-test-scope',
+        }), { status: 200 });
+      }
+      if (String(input).includes('/v1/realtime/calls')) return new Response('answer-sdp', { status: 200 });
+      throw new Error('Unexpected mock request');
+    },
+    randomUUID: () => 'mock-session-id',
+    setTimeout(callback) {
+      if (options.immediateTimeout) callback();
+      return 1;
+    },
+    clearTimeout() {},
+  };
+  return { runtime, fakePeer, peerState, channelState, audioState, stoppedTracks };
+}
+
+test('OpenAI browser adapter maps denied microphone permission to a safe fallback', async () => {
+  const denied = Object.assign(new Error('denied'), { name: 'NotAllowedError' });
+  const mocks = makeMockOpenAIRuntime({ permissionError: denied });
+  const adapter = new OpenAIRealtimeBrowserAdapter('scope-salon', mocks.runtime);
+  await assert.rejects(
+    adapter.start({
+      surface: 'website', mode: 'test_only',
+      onEvent() {},
+      async onToolCall() { throw new Error('not used'); },
+    }),
+    { code: 'microphone_permission_denied' },
+  );
+});
+
+test('OpenAI WebRTC timeout closes tracks, channel and peer and falls back', async () => {
+  const mocks = makeMockOpenAIRuntime({ immediateTimeout: true });
+  const adapter = new OpenAIRealtimeBrowserAdapter('scope-salon', mocks.runtime);
+  await assert.rejects(
+    adapter.start({
+      surface: 'website', mode: 'test_only',
+      onEvent() {},
+      async onToolCall() { throw new Error('not used'); },
+    }),
+    { code: 'openai_webrtc_timeout' },
+  );
+  assert.equal(mocks.stoppedTracks.count, 1);
+  assert.equal(mocks.peerState.closed, true);
+  assert.equal(mocks.channelState.closed, true);
+  assert.equal(mocks.audioState.paused, true);
+});
+
+test('OpenAI WebRTC start and stop clean up microphone and audio tracks', async () => {
+  const mocks = makeMockOpenAIRuntime({ connected: true });
+  const adapter = new OpenAIRealtimeBrowserAdapter('scope-salon', mocks.runtime);
+  const started = await adapter.start({
+    surface: 'website', mode: 'test_only',
+    onEvent() {},
+    async onToolCall() {
+      return { ok: true, mode: 'test_only', message: 'TEST only', calendarReserved: false, paymentCreated: false };
+    },
+  });
+  assert.equal(started.sessionId, 'openai-mock-session-id');
+  await adapter.stop();
+  assert.equal(mocks.stoppedTracks.count, 1);
+  assert.equal(mocks.peerState.closed, true);
+  assert.equal(mocks.channelState.closed, true);
+  assert.equal(mocks.audioState.paused, true);
+});
+
+test('Sarvam adapter uses documented ConversationAgent/BrowseAudioInterface contract and stops on timeout', async () => {
+  const originalFetch = globalThis.fetch;
+  const previousMode = process.env.NEXORA_VOICE_TEST_MODE;
+  let capturedOptions: Record<string, unknown> | null = null;
+  let stopCount = 0;
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      enabled: true,
+      mode: 'test_only',
+      org_id: 'org-test',
+      workspace_id: 'workspace-test',
+      app_id: 'app-test',
+      version: 1,
+      user_identifier: 'nexora-public-storefront',
+      agent_variables: { salon_slug: 'scope-salon', voice_scope_token: 'signed-scope' },
+    }), { status: 200 });
+    process.env.NEXORA_VOICE_TEST_MODE = 'true';
+    class MockConversationAgent {
+      constructor(options: Record<string, unknown>) { capturedOptions = options; }
+      async start() {}
+      async waitForConnect(seconds: number) { assert.equal(seconds, 10); return false; }
+      async stop() { stopCount += 1; }
+    }
+    const adapter = new SarvamBrowserAdapter('scope-salon', async () => ({
+      ConversationAgent: MockConversationAgent as never,
+      BrowserAudioInterface: class {},
+      InteractionType: { CALL: 'CALL' },
+    }));
+    await assert.rejects(
+      adapter.start({
+        surface: 'website', mode: 'test_only',
+        onEvent() {},
+        async onToolCall() { throw new Error('Sarvam uses its configured HTTP tool bridge'); },
+      }),
+      { code: 'sarvam_connect_timeout' },
+    );
+    assert.equal(capturedOptions?.apiKey, '');
+    assert.equal(capturedOptions?.baseUrl, '/api/sarvam/');
+    assert.equal(stopCount, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousMode === undefined) delete process.env.NEXORA_VOICE_TEST_MODE;
+    else process.env.NEXORA_VOICE_TEST_MODE = previousMode;
+  }
+});
