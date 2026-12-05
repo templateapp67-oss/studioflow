@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { rateLimit } from './rateLimit.js';
-import { isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './voiceSessionGuard.js';
+import { isSarvamBrowserSdkReady, isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './voiceSessionGuard.js';
 import { isVoiceScopeSigningConfigured } from './voiceScope.js';
 
 type RequestLike = Pick<Request, 'method' | 'url' | 'originalUrl' | 'headers' | 'ip' | 'socket'>;
@@ -22,7 +22,8 @@ export async function voiceConfigHandler(req: RequestLike, res: ResponseLike): P
   const enabled = isVoiceSurfaceEnabled('website')
     && isVoiceSalonAllowed(slug);
   const providers = enabled && isVoiceScopeSigningConfigured()
-    ? (['openai', 'sarvam'] as const).filter((provider) => isVoiceProviderEnabled(provider))
+    ? (['openai', 'sarvam'] as const).filter((provider) => isVoiceProviderEnabled(provider)
+      && (provider !== 'sarvam' || isSarvamBrowserSdkReady()))
     : [];
 
   res.setHeader('Cache-Control', 'no-store');
