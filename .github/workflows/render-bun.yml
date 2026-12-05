@@ -9,20 +9,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24.22.1'
       - name: Install Render Bun version
         run: npm install --global bun@1.4.5
-      - name: Regenerate lockfile candidate
-        run: |
-          bun install --lockfile-only
-          node -e 'const s=require("fs").readFileSync("bun.lock").toString("base64"); for(let i=0;i<s.length;i+=4096) console.log("LOCKCHUNK:"+s.slice(i,i+4096))'
       - name: Verify frozen installation
-        run: bun install --frozen-lockfile
+        run: |
+          bun install --frozen-lockfile
+          git diff --exit-code -- bun.lock
       - name: Verify Render build
         run: bun run build
         env:
