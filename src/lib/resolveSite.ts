@@ -70,19 +70,7 @@ export function resolveSiteSlug(
   if (hostname) {
     const lowerHost = hostname.toLowerCase();
 
-    if (
-      lowerHost === 'nexora.app' ||
-      lowerHost === 'www.nexora.app' ||
-      lowerHost === 'nexorasalon.online' ||
-      lowerHost === 'www.nexorasalon.online' ||
-      lowerHost === 'localhost' ||
-      lowerHost === '127.0.0.1' ||
-      lowerHost.endsWith('.e2b.app') ||
-      lowerHost.endsWith('.vercel.app') ||
-      lowerHost.endsWith('.chatgpt.site')
-    ) {
-      return null;
-    }
+    if (isPlatformRootHost({ hostname: lowerHost })) return null;
 
     const parts = lowerHost.split('.');
     // e.g. glow-studio.nexora.app -> length 4 ['glow-studio', 'nexora', 'app']
@@ -174,6 +162,7 @@ export function isPlatformRootHost(
   const host = hostname.toLowerCase().replace(/\.$/, '');
   return host === 'nexorasalon.online' || host === 'www.nexorasalon.online' ||
     host === 'nexora.app' || host === 'www.nexora.app' || host === 'localhost' ||
-    host === '127.0.0.1' || host.endsWith('.e2b.app') || host.endsWith('.vercel.app') ||
+    host === '127.0.0.1' || host === 'nexora-studioflow-preview.onrender.com' ||
+    host.endsWith('.e2b.app') || host.endsWith('.vercel.app') ||
     host.endsWith('.chatgpt.site');
 }
