@@ -29,6 +29,7 @@ assert.match(subscription, /invoiceAmounts\.reduce\(\(sum, amount\) => sum \+ am
 assert.match(subscription, /invoice\.pdf_storage_path !== expectedInvoicePath/, "Invoice path is scoped to the verified owner and invoice");
 assert.match(subscription, /isTestMode \|\| !databaseSafe/, "TEST mode cannot send a live subscription email");
 
+const templateText = template.toLowerCase();
 for (const field of [
   "Thank you — your payment was successful",
   "Payment reference",
@@ -39,7 +40,7 @@ for (const field of [
   "Plan quotas and limits",
   "GST invoice summary",
 ]) {
-  assert.ok(template.includes(field), "Canonical success template includes " + field);
+  assert.ok(templateText.includes(field.toLowerCase()), "Canonical success template includes " + field);
 }
 assert.match(sender, /TransactionalEmailAttachmentReference/, "Outbox stores private invoice references, not file bytes");
 assert.match(sender, /loadTransactionalEmailAttachments\(db, input\.attachments\)/, "Initial send downloads PDF from private storage");

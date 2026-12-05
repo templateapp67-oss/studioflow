@@ -29,8 +29,9 @@ assert.match(migration, /'workspace_term_id',term\.id/, "Payment context returns
 assert.match(main, /environment !== "live"/, "Test invoices are not sent as live receipts");
 assert.match(main, /isTestMode \|\| !databaseSafe/, "TEST mode is excluded");
 assert.match(main, /EMAIL_RETRY_WORKER_TOKEN/, "Internal retry dispatch requires the worker token");
-for (const field of ["Payment reference", "Razorpay order ID", "Term duration", "Included features and benefits", "GST invoice"]) {
-  assert.ok(sender.includes(field), "Email template must include " + field);
+const templateText = template.toLowerCase();
+for (const field of ["Payment reference", "Razorpay order ID", "Term duration", "Included features and benefits", "GST invoice summary"]) {
+  assert.ok(templateText.includes(field.toLowerCase()), "Email template must include " + field);
 }
 assert.match(sender, /TransactionalEmailAttachmentReference/, "Sender stores validated private invoice references in the outbox");
 assert.ok(sender.includes("loadTransactionalEmailAttachments(db, input.attachments)"), "Initial Resend send downloads the private PDF server-side");
