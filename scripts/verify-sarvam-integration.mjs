@@ -49,7 +49,7 @@ assert.match(gateway, /live_action_disabled/);
 assert.match(guard, /NEXORA_VOICE_TEST_MODE === 'true'/);
 assert.match(guard, /NEXORA_VOICE_SARVAM_BROWSER_SDK_READY === 'true'/);
 
-assert.match(docs, /TEST only/i);
+assert.match(docs, /TEST booking request/i);
 assert.match(docs, /studioflow_whatsapp_test_bookings/);
 assert.match(docs, /Reschedule, cancellation and reminder/);
 assert.match(docs, /voice_scope_token/);
