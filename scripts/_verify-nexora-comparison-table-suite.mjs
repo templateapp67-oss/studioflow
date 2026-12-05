@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { PRICING_COMPARISON_ROWS } from '../src/lib/nexoraComparisonMatrix.ts';
+import { commercialComparisonRows, PRICING_COMPARISON_ROWS } from '../src/lib/nexoraComparisonMatrix.ts';
 import { FeatureComparisonTable } from '../src/components/nexora-pricing/table/FeatureComparisonTable.tsx';
 
 const labels = PRICING_COMPARISON_ROWS.map(([label]) => label);
@@ -26,3 +26,29 @@ for (const label of ['Free Forever', 'Basic', 'Limited', 'Advanced', 'Add-on', '
 }
 assert.doesNotMatch(html, /Additional Staff Seats|Advanced Inventory Management/);
 console.log('PASS: 27 plan features, five plan columns, staff limits, access levels and Standard highlighting.');
+
+const publishedOptions = {
+  idPrefix: 'public-verification',
+  commercial: { catalog: [], interval: 'annual' },
+};
+const publicHtml = renderToStaticMarkup(React.createElement(FeatureComparisonTable, publishedOptions));
+assert.deepEqual(
+  [...publicHtml.matchAll(/id="public-verification-([^"]+)"/g)].map((match) => match[1]),
+  ['free', 'marketplace_partner', 'lite', 'grow', 'standard', 'premium'],
+);
+assert.match(publicHtml, /10% on eligible bookings/);
+assert.match(publicHtml, /Recommended/);
+assert.doesNotMatch(publicHtml, /month equivalent/);
+const option = { pricePaise: 0, commissionBps: 0, staffSeats: 1, features: {} };
+const catalog = [
+  { ...option, plan: 'free', period: 'legacy' },
+  { ...option, plan: 'marketplace_partner', period: 'partner', commissionBps: 1000, staffSeats: 2 },
+  ...['lite', 'grow', 'standard', 'premium'].map((plan, index) => ({
+    ...option, plan, period: 'annual', staffSeats: [5, 8, 15, null][index],
+    features: { 'white-label-website': index === 0 ? 'limited' : 'included' },
+  })),
+];
+const liveMatrix = Object.fromEntries(commercialComparisonRows(catalog, 'annual').map(([feature, ...plans]) => [feature, plans]));
+assert.deepEqual(liveMatrix['Staff Limit'], [1, 2, 5, 8, 15, 'Unlimited']);
+assert.deepEqual(liveMatrix['White-Label Website'], [null, null, 'Limited', 'Included', 'Included', 'Included']);
+console.log('PASS: six public pricing options and catalogue-driven feature access.');

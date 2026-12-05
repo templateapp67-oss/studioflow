@@ -8,7 +8,7 @@ export function FeatureMatrix() {
       <div className="np-section-heading">
         <span className="np-section-kicker">SIDE-BY-SIDE DETAILS</span>
         <h2>Compare all features.</h2>
-        <p>This is the planned feature allocation. Current access and staff limits are shown in your workspace.</p>
+        <p>Compare published features and team seats. Seats include the salon owner.</p>
       </div>
       <FeatureComparisonTable idPrefix="np-comparison" />
     </div>
