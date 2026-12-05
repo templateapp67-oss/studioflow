@@ -122,6 +122,7 @@ test('mock provider completes a session and routes TEST booking tools through th
       onToolCall: (request: import('../src/lib/voiceSession.ts').VoiceToolRequest) => Promise<import('../src/lib/voiceSession.ts').VoiceToolResult>;
     }) {
       capturedToolCall = input.onToolCall;
+      input.onPermissionGranted?.();
       return { sessionId: 'mock-provider-session' };
     },
     async stop(sessionId: string) {
@@ -336,7 +337,7 @@ function makeMockOpenAIRuntime(options: {
       pause() { audioState.paused = true; },
     } as unknown as HTMLAudioElement),
     async fetcher(input) {
-      if (String(input).includes('/client')) {
+      if (String(input).includes('/api/voice/openai/session')) {
         return new Response(JSON.stringify({
           ok: true, mode: 'test_only', clientSecret: 'short-lived-client-secret', scopeToken: 'signed-test-scope',
         }), { status: 200 });
