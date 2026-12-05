@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(path, 'utf8');
 const handler = read('server/sarvamVoice.ts');
+const gateway = read('server/voiceToolGateway.ts');
+const scope = read('server/voiceScope.ts');
+const guard = read('server/voiceSessionGuard.ts');
 const server = read('server.ts');
 const env = read('.env.example');
 const api = read('api/sarvam/[...path].ts');
@@ -16,6 +19,7 @@ assert.match(env, /SARVAM_ORG_ID=/);
 assert.match(env, /SARVAM_WORKSPACE_ID=/);
 assert.match(env, /SARVAM_APP_ID=/);
 assert.match(env, /SARVAM_TOOL_API_KEY=/);
+assert.match(env, /NEXORA_VOICE_SARVAM_BROWSER_SDK_READY=false/);
 assert.doesNotMatch(env, /VITE_SARVAM_/);
 
 assert.match(handler, /https:\/\/apps\.sarvam\.ai\/api\/app-runtime\//);
@@ -26,17 +30,29 @@ assert.ok(docs.includes("apiKey: ''"));
 assert.match(handler, /SARVAM_TOOL_API_KEY/);
 assert.match(handler, /timingSafeEqual/);
 assert.match(handler, /redirect: 'manual'/);
-assert.match(handler, /studioflow-whatsapp-booking\/\s*\+ action|studioflow-whatsapp-booking.*action/s);
-assert.match(handler, /calendarReserved: false/);
-assert.match(handler, /paymentCreated: false/);
+assert.match(handler, /executeSarvamVoiceTool/);
+assert.match(handler, /voice_scope_token/);
+assert.match(handler, /tenant_override_rejected/);
 assert.match(handler, /live_action_disabled/);
 assert.match(handler, /test-booking/);
 
-assert.match(docs, /TEST ONLY/);
-assert.match(docs, /does not create a row in `studioflow_bookings`/);
-assert.match(docs, /never embed a Sarvam API key|never embed a Sarvam API key/i);
-assert.match(docs, /Reschedule Appointment/);
-assert.match(docs, /Cancel Appointment/);
-assert.match(docs, /Send Reminder/);
+assert.match(scope, /createHmac\('sha256'/);
+assert.match(scope, /expiresAt: issuedAt \+ 600/);
+assert.match(scope, /isSarvamBrowserSdkReady/);
+assert.match(gateway, /studioflow-whatsapp-booking/);
+assert.match(gateway, /'catalogue' \| 'availability' \| 'test-booking'/);
+assert.match(gateway, /verifyVoiceScopeToken/);
+assert.match(gateway, /input\.scope\.salonSlug/);
+assert.match(gateway, /calendarReserved: false/);
+assert.match(gateway, /paymentCreated: false/);
+assert.match(gateway, /live_action_disabled/);
+assert.match(guard, /NEXORA_VOICE_TEST_MODE === 'true'/);
+assert.match(guard, /NEXORA_VOICE_SARVAM_BROWSER_SDK_READY === 'true'/);
 
-console.log('PASS: Sarvam adapter keeps keys server-side and limits booking to the isolated TEST ledger.');
+assert.match(docs, /TEST only/i);
+assert.match(docs, /studioflow_whatsapp_test_bookings/);
+assert.match(docs, /Reschedule, cancellation and reminder/);
+assert.match(docs, /voice_scope_token/);
+assert.match(docs, /sarvam-conv-ai-sdk/);
+
+console.log('PASS: Sarvam proxy uses server-only credentials and signed tenant-scoped TEST tools only.');
