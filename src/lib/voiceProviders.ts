@@ -394,8 +394,6 @@ export class SarvamBrowserAdapter implements VoiceProviderAdapter {
       input.onPermissionGranted?.();
       const connected = await agent.waitForConnect(10);
       if (!connected) {
-        await agent.stop();
-        this.active = null;
         throw Object.assign(new Error('Sarvam voice session did not connect in time.'), {
           code: 'sarvam_connect_timeout',
         });
