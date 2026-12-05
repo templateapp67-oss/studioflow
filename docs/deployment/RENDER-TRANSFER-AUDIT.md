@@ -15,7 +15,7 @@ Boundary: inspect-only; no Render service, domain, environment variable, secret,
 | Start command | npm start | Starts node dist/server.cjs |
 | Port binding | server.ts listens on process.env.PORT or 3000 and 0.0.0.0 | Compatible with Render-provided PORT |
 | Health endpoint | GET /api/health returns JSON status=ok | Candidate health check path |
-| Node version pin | No .nvmrc, .node-version, .tool-versions, or package.json engines found | Still needs an explicit supported Node major/pin decision |
+| Node version pin | Added .node-version = 22.23.5, matching the CI runner's Node 22 line | Repository build runtime is now reproducible; an existing Render Dashboard NODE_VERSION setting takes precedence and must be inspected before changing anything |
 | Render Blueprint | No render.yaml or render.yml found | No repository-managed Render Blueprint |
 | Docker / Procfile | No Dockerfile or Procfile found | Render should use its native Node runtime unless the existing service is configured differently |
 | Render workflow/docs | No Render workflow, Render deployment script or Render transfer guide found | No repository-managed Render deploy evidence |
@@ -39,6 +39,7 @@ For an existing Render Node Web Service, compare its current settings against th
 - Start command: npm start
 - Health check path: /api/health
 - Port: Render-provided PORT; server binds 0.0.0.0
+- Node runtime pin: .node-version specifies 22.23.5 (the CI runner version). Render Dashboard NODE_VERSION has higher precedence; verify the existing value before changing it.
 - No pre-deploy migration command is needed for this PR; no database migration was added.
 
 Compare and preserve any current region, plan, domains, environment variables, secrets, auto-deploy or scaling settings. Only report them once verified from the Render service itself.
