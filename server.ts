@@ -60,6 +60,7 @@ import { claimSecurityCenterUserBudget } from './server/securityCenterBudget';
 import { sarvamApiHandler } from './server/sarvamVoice';
 import { openAiRealtimeSessionHandler } from './server/openaiRealtimeVoice';
 import { voiceConfigHandler } from './server/voiceConfig';
+import { voicePhoneFixtureHandler } from './server/voicePhoneFixture';
 
 /** Rejects huge or malformed bodies before they reach the AI provider. */
 function normalizeVedaDetails(input: any): VedaAiDetails | null {
@@ -187,6 +188,7 @@ async function startServer() {
 
   // TEST-only provider endpoints. Every voice surface/provider flag defaults OFF.
   app.get('/api/voice/config', voiceConfigHandler);
+  app.post('/api/voice/phone/fixture', voicePhoneFixtureHandler);
   app.post('/api/voice/openai/session', openAiRealtimeSessionHandler);
 
   // Sarvam Voice Agent runtime proxy and server-to-server tools.
