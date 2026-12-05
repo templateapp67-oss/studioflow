@@ -63,6 +63,7 @@ export interface VoiceProviderAdapter {
     surface: VoiceSurface;
     mode: 'test_only';
     onEvent: (event: VoiceSessionEvent) => void;
+    onPermissionGranted?: () => void;
     onToolCall: (request: VoiceToolRequest) => Promise<VoiceToolResult>;
   }): Promise<{ sessionId: string }>;
   stop(sessionId: string): Promise<void>;
@@ -169,12 +170,13 @@ export function createVoiceSessionController(
         dispatch({ type: 'FAILED', code: 'voice_feature_disabled' });
         return snapshot;
       }
-      dispatch({ type: 'CONNECT' });
+      dispatch({ type: 'REQUEST_PERMISSION' });
       try {
         const session = await adapter.start({
           surface: config.surface,
           mode: 'test_only',
           onEvent: dispatch,
+          onPermissionGranted: () => dispatch({ type: 'CONNECT' }),
           onToolCall: (request) => gateway.execute(request),
         });
         dispatch({ type: 'CONNECTED', sessionId: session.sessionId });
