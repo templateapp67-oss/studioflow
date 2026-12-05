@@ -200,7 +200,7 @@ test('phone surface requires explicit TEST mode and a separate phone flag', () =
 
 import { issueVoiceScopeToken, verifyVoiceScopeToken } from '../server/voiceScope.ts';
 import { securityHeaders } from '../server/httpSecurityHeadersShared.js';
-import { voicePhoneFixtureHandler, resetVoicePhoneFixtureIdempotencyForTests } from '../server/voicePhoneFixture.ts';
+import { voicePhoneFixtureHandler } from '../server/voicePhoneFixture.ts';
 import {
   OpenAIRealtimeBrowserAdapter,
   SarvamBrowserAdapter,
@@ -251,22 +251,52 @@ function fixtureRequest(body: Record<string, unknown>, token = 'f'.repeat(40)) {
   } as never;
 }
 
-test('phone fixture requires a secret, TEST flags, fixture ID and is idempotent', async () => {
+test('phone fixture uses durable shared idempotency and fails closed without the store', async () => {
   const keys = [
     'NEXORA_VOICE_TEST_MODE',
     'NEXORA_VOICE_PHONE_ENABLED',
     'NEXORA_VOICE_OPENAI_ENABLED',
     'NEXORA_VOICE_SARVAM_ENABLED',
     'NEXORA_VOICE_PHONE_FIXTURE_TOKEN',
+    'SUPABASE_URL',
+    'SUPABASE_SERVICE_ROLE_KEY',
+    'SUPABASE_SECRET_KEY',
+    'STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT',
   ] as const;
   const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const originalFetch = globalThis.fetch;
+  const rpcStatuses = ['created', 'duplicate', 'conflict'];
+  const rpcCalls: Array<{ url: string; body: Record<string, unknown> }> = [];
   try {
     process.env.NEXORA_VOICE_TEST_MODE = 'true';
     process.env.NEXORA_VOICE_PHONE_ENABLED = 'true';
     process.env.NEXORA_VOICE_OPENAI_ENABLED = 'true';
     process.env.NEXORA_VOICE_SARVAM_ENABLED = 'false';
     process.env.NEXORA_VOICE_PHONE_FIXTURE_TOKEN = 'f'.repeat(40);
-    resetVoicePhoneFixtureIdempotencyForTests();
+    process.env.SUPABASE_URL = 'https://zilwgiuiygqqardzutxi.supabase.co';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 's'.repeat(48);
+    process.env.SUPABASE_SECRET_KEY = '';
+    // Keep this test focused on fixture idempotency, not the generic request
+    // limiter (which has its own shared-store integration and CI fallback).
+    process.env.STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT = '1';
+
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const body = typeof init?.body === 'string'
+        ? JSON.parse(init.body) as Record<string, unknown>
+        : {};
+      rpcCalls.push({ url, body });
+      assert.match(url, /studioflow_voice_phone_fixture_claim$/);
+      assert.match(String(body.p_key_hash), /^[0-9a-f]{64}$/);
+      assert.match(String(body.p_fingerprint), /^[0-9a-f]{64}$/);
+      assert.equal(body.p_ttl_seconds, 600);
+      assert.equal(JSON.stringify(body).includes('fixture_call_000001'), false);
+      const status = rpcStatuses.shift();
+      return new Response(JSON.stringify({ status }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    };
 
     const event = {
       provider: 'openai',
@@ -290,17 +320,34 @@ test('phone fixture requires a secret, TEST flags, fixture ID and is idempotent'
     await voicePhoneFixtureHandler(fixtureRequest({ ...event, event: 'call.ended' }), reused as never);
     assert.equal(reused.code, 409);
     assert.equal(reused.body?.code, 'fixture_event_id_reused');
+    assert.equal(rpcCalls.length, 3);
 
     const unauthorized = fixtureResponse();
-    await voicePhoneFixtureHandler(fixtureRequest({ ...event, eventId: '22222222-2222-4222-8222-222222222222' }, 'bad'), unauthorized as never);
+    await voicePhoneFixtureHandler(
+      fixtureRequest({ ...event, eventId: '22222222-2222-4222-8222-222222222222' }, 'bad'),
+      unauthorized as never,
+    );
     assert.equal(unauthorized.code, 404);
+    assert.equal(rpcCalls.length, 3);
+
+    // The shared store is mandatory: missing service credentials must not be
+    // papered over by a process-local Map or acknowledged as a valid event.
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const unavailable = fixtureResponse();
+    await voicePhoneFixtureHandler(
+      fixtureRequest({ ...event, eventId: '33333333-3333-4333-8333-333333333333' }),
+      unavailable as never,
+    );
+    assert.equal(unavailable.code, 503);
+    assert.equal(unavailable.body?.code, 'fixture_idempotency_unavailable');
+    assert.equal(rpcCalls.length, 3);
   } finally {
+    globalThis.fetch = originalFetch;
     for (const key of keys) {
       const value = previous[key];
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    resetVoicePhoneFixtureIdempotencyForTests();
   }
 });
 
