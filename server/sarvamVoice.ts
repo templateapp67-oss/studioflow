@@ -5,6 +5,7 @@ import { readServerEnvironment } from './nexoraEnv.js';
 import { rateLimit } from './rateLimit.js';
 import { safeLogger } from './safeLogger.js';
 import { safeOutboundFetch } from './httpValidation.js';
+import { isAnyVoiceSurfaceEnabled, isVoiceProviderEnabled, isVoiceSurfaceEnabled } from './voiceSessionGuard.js';
 
 type JsonObject = Record<string, unknown>;
 type RequestLike = Pick<Request, 'method' | 'url' | 'originalUrl' | 'headers' | 'body' | 'ip' | 'socket'>;
@@ -49,7 +50,8 @@ function getSarvamConfig() {
   const version = versionText ? Number(versionText) : undefined;
   const identifiersValid = [orgId, workspaceId, appId].every((value) => SAFE_ID.test(value));
   const versionValid = version === undefined || (Number.isSafeInteger(version) && version > 0);
-  const enabled = apiKey.length >= 24 && identifiersValid && versionValid;
+  const enabled = isVoiceSurfaceEnabled('website') && isVoiceProviderEnabled('sarvam')
+    && apiKey.length >= 24 && identifiersValid && versionValid;
 
   return {
     enabled,
@@ -345,6 +347,10 @@ export async function sarvamApiHandler(req: RequestLike, res: ResponseLike): Pro
   }
 
   if (pathname.startsWith('/tools/')) {
+    if (!isVoiceProviderEnabled('sarvam') || !isAnyVoiceSurfaceEnabled()) {
+      res.status(404).json({ ok: false, mode: 'test_only', code: 'voice_feature_disabled' });
+      return;
+    }
     if (!(await applyLimit(SARVAM_TOOL_LIMIT, req, res))) return;
     await handleSarvamTool(req, res, pathname);
     return;
