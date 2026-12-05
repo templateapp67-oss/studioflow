@@ -49,8 +49,10 @@ function getSarvamConfig() {
   const version = versionText ? Number(versionText) : undefined;
   const identifiersValid = [orgId, workspaceId, appId].every((value) => SAFE_ID.test(value));
   const versionValid = version === undefined || (Number.isSafeInteger(version) && version > 0);
+  const toolingConfigured = env('SARVAM_TOOL_API_KEY').length >= 32
+    && env('NEXORA_TAWK_BOOKING_API_KEY').length >= 32;
   const enabled = isVoiceSurfaceEnabled('website') && isVoiceProviderEnabled('sarvam')
-    && apiKey.length >= 24 && identifiersValid && versionValid;
+    && apiKey.length >= 24 && identifiersValid && versionValid && toolingConfigured;
 
   return {
     enabled,
@@ -59,8 +61,7 @@ function getSarvamConfig() {
     workspaceId,
     appId,
     version,
-    toolingConfigured: env('SARVAM_TOOL_API_KEY').length >= 32
-      && env('NEXORA_TAWK_BOOKING_API_KEY').length >= 32,
+    toolingConfigured,
     apiKey,
   };
 }
