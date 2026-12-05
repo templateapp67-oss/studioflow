@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { PUBLIC_PUBLISHABLE_KEY } from './publicProjectIdentity.js';
 import { readServerEnvironment } from './nexoraEnv.js';
@@ -22,6 +22,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const SLUG = /^[a-z0-9][a-z0-9-]{1,79}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+function deterministicRequestUuid(scope: VoiceTenantScope, name: ServerVoiceToolName, requestId: string | undefined, args: unknown): string {
+  const source = requestId || JSON.stringify(args ?? {});
+  const hex = createHash('sha256').update(scope.sessionId + ':' + name + ':' + source).digest('hex').slice(0, 32).split('');
+  hex[12] = '5';
+  hex[16] = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+  const value = hex.join('');
+  return value.slice(0, 8) + '-' + value.slice(8, 12) + '-' + value.slice(12, 16) + '-' + value.slice(16, 20) + '-' + value.slice(20);
+}
 
 function object(value: unknown): JsonObject | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : null;
@@ -168,7 +177,7 @@ export async function executeScopedVoiceTool(input: {
   arguments: unknown;
   requestId?: string;
 }): Promise<{ status: number; body: JsonObject }> {
-  const requestId = input.requestId || randomUUID();
+  const requestId = deterministicRequestUuid(input.scope, input.name, input.requestId, input.arguments);
   const validated = validateArguments(input.name, input.arguments, requestId);
   if (!validated.ok) {
     return { status: validated.status, body: { ok: false, mode: 'test_only', code: validated.code, error: validated.message } };
