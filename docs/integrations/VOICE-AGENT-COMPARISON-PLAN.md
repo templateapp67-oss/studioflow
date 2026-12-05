@@ -47,7 +47,7 @@ Required separation:
 
 ## 3. Website assistant — first implementation surface
 
-A floating, accessible microphone control is now mounted on published salon storefronts, but remains hidden unless server-side TEST mode, the website flag, a provider flag and the explicit `NEXORA_VOICE_TEST_SALON_SLUGS` allowlist all match. The OpenAI browser path uses a short-lived client secret and WebRTC. The Sarvam browser adapter is an injected SDK seam until the official browser SDK dependency is installed and contract-tested.
+A floating, accessible microphone control is now mounted on published salon storefronts, but remains hidden unless server-side TEST mode, the website flag, a provider flag and the explicit `NEXORA_VOICE_TEST_SALON_SLUGS` allowlist all match. The OpenAI browser path uses a short-lived client secret and WebRTC. The Sarvam browser adapter is an injected SDK seam until the official browser SDK dependency is installed and contract-tested. The website widget is mounted but remains invisible unless the explicit test-salon allowlist and all feature gates match.
 
 Acceptance requirements:
 
@@ -127,7 +127,7 @@ Do not select a provider based on a single demo. A provider must pass all safety
 1. Resolve the existing CI failure caused by Sarvam's raw outbound fetch calls; use the repository's SSRF-guarded outbound helper.
 2. Added provider-neutral voice contracts, default-off flags, an explicit test-salon allowlist, and mocked lifecycle/tool/error tests.
 3. Added the website widget behind the default-off TEST flag and allowlist. OpenAI WebRTC browser transport and Sarvam SDK injection seam are present; route-scoped CSP/Permissions-Policy changes remain deferred until provider origins are verified.
-4. Added an OpenAI Realtime ephemeral-session endpoint; it returns 503 when the server-only key is absent and does not make paid calls in CI. Tool execution remains mock-only pending the server-side gateway integration.
+4. Added an OpenAI Realtime ephemeral-session endpoint (`POST /api/voice/openai/session`) and browser WebRTC adapter; it returns 503 when the server-only key is absent and does not make paid calls in CI. Tool execution remains mock-only pending the server-side gateway integration.
 5. Added a Sarvam browser adapter injection seam. The official browser SDK package/factory and real connection contract are not yet wired; keep credentials unset unless separately supplied.
 6. Add phone adapter interfaces and fixture-based SIP/telephony tests; no real dialing.
 7. Run the provider benchmark manually with synthetic data and record observed costs/latency before recommending a provider or plan allowance.
@@ -135,9 +135,9 @@ Do not select a provider based on a single demo. A provider must pass all safety
 
 ## 9. Current blockers / external prerequisites
 
-- No OpenAI API key, Sarvam key/app identifiers, committed Sarvam agent metadata, or dedicated test phone number has been supplied for this implementation session.
+- No OpenAI API key, Sarvam key/app identifiers, committed Sarvam agent metadata, or dedicated test phone number has been supplied for this implementation session. The OpenAI session endpoint therefore stays unavailable until a TEST-only server key is supplied.
 - No approved SIP/telephony provider or inbound test number has been selected.
-- The current PR's Vercel preview deployment failed after the preview build; browser E2E is therefore not evidence of a deployed preview.
+- The current PR's Vercel preview deployment failed after the preview build; browser E2E is therefore not evidence of a deployed preview. The new provider/widget commits are still awaiting a fresh CI run.
 - The previous head's `verify-http-validation.mjs` failure was fixed by routing Sarvam outbound requests through `safeOutboundFetch`; CI passed on commit `9e2339e`. New voice contract/widget changes are awaiting their own CI run.
 
 These blockers do not prevent code-level interfaces, mocks, documentation and static security tests. They do prevent claiming a live provider connection or completed real-call comparison.
