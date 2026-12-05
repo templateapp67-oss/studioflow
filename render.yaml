@@ -13,12 +13,12 @@ services:
         value: production
       - key: STUDIOFLOW_RENDER_PREVIEW
         value: "1"
-      # Use inert endpoints until a separate staging project is connected.
+      # This customer preview shares the production StudioFlow backend.
       - key: VITE_SUPABASE_URL
-        value: https://studioflow-preview.invalid
+        value: https://zilwgiuiygqqardzutxi.supabase.co
       - key: SUPABASE_URL
-        value: https://studioflow-preview.invalid
+        value: https://zilwgiuiygqqardzutxi.supabase.co
       - key: VITE_SUPABASE_PUBLISHABLE_KEY
-        value: preview-placeholder
+        value: sb_publishable_Xck8H8PcTCCnEwkvBfiSLw_c973vJkH
       - key: SUPABASE_ANON_KEY
-        value: preview-placeholder
+        value: sb_publishable_Xck8H8PcTCCnEwkvBfiSLw_c973vJkH
