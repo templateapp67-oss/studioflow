@@ -36,3 +36,11 @@ export function isAnyVoiceSurfaceEnabled(env: Environment = process.env): boolea
   const flags = readVoiceFeatureFlags(env);
   return flags.testMode && (flags.websiteEnabled || flags.phoneEnabled);
 }
+
+export function isVoiceSalonAllowed(slug: string, env: Environment = process.env): boolean {
+  const allowed = (env.NEXORA_VOICE_TEST_SALON_SLUGS || '')
+    .split(',')
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+  return /^[a-z0-9][a-z0-9-]{1,79}$/.test(slug) && allowed.includes(slug.toLowerCase());
+}
