@@ -1,143 +1,105 @@
 # NEXORA SalonOS voice agent — TEST-only implementation and provider comparison
 
-**Decision:** build both customer surfaces (website voice assistant and phone calling agent), while comparing OpenAI and Sarvam before selecting a default provider.
+**Decision:** build both customer surfaces (website microphone and inbound phone calling agent), while comparing OpenAI and Sarvam before selecting a default provider.
 
-**Release boundary:** this document authorizes implementation and verification on the existing PR branch only. It does not authorize production activation, live phone calls, deployment, production secrets, live booking writes, payment actions, database migrations, or PR merge.
+**Release boundary:** this document authorizes code and verification on the existing PR branch only. It does not authorize production activation, live phone calls, deployment, production secrets, live booking writes, payment actions, database migrations or PR merge.
 
-## 1. Existing PR #274 baseline
+## 1. Current implementation on PR #274
 
-PR #274 already contains a Sarvam server adapter at `/api/sarvam/*`:
+- Provider-neutral voice session contract/controller for website and phone surfaces.
+- Independent feature flags for TEST mode, website, phone, OpenAI and Sarvam; all default OFF.
+- Explicit test salon allowlist and a 10-minute HMAC-signed capability bound to provider, surface and salon.
+- OpenAI Realtime endpoint issues a short-lived client credential and registers only three tools: catalogue, availability and TEST booking request.
+- OpenAI browser WebRTC adapter requests microphone only from the Start gesture, waits for connection, maps microphone errors and cleans up peer/audio/tracks on timeout or stop.
+- Server-only voice gateway verifies signed scope, rejects model-supplied tenant/owner IDs, validates strict tool arguments and calls only the existing TEST booking Edge Function actions: catalogue, availability and test-booking.
+- TEST booking writes only to the existing studioflow_whatsapp_test_bookings ledger. It does not create live appointments, reserve a calendar slot or create payment.
+- Sarvam server proxy uses a fixed upstream host and safeOutboundFetch. Sarvam HTTP tools require a server bearer secret plus the signed per-session scope token in agent_variables.
+- Sarvam browser adapter follows the documented ConversationAgent, BrowserAudioInterface, start, waitForConnect and stop lifecycle using an injected factory. However, sarvam-conv-ai-sdk is not yet in package.json/package-lock. NEXORA_VOICE_SARVAM_BROWSER_SDK_READY defaults OFF, so the public config does not offer Sarvam until the dependency is pinned and verified.
+- Phone fixture endpoint requires a secret, provider flag, fixture_ call ID and event UUID. It never dials. Duplicate events are idempotent within one process only.
+- Express applies microphone and provider CSP allowances only on allow-listed TEST salon storefront routes. Static Vercel security headers remain deny-by-default.
 
-- server-only Sarvam API key injection to the fixed Sarvam app-runtime host;
-- bearer-authenticated catalogue, availability and TEST-booking tools;
-- test requests written only to the isolated WhatsApp test ledger;
-- reschedule, cancellation and reminder actions fail closed in TEST mode;
-- no browser microphone widget yet.
+The booking Edge Function reads the salon's published data/availability, resolves the owner server-side from the slug, and stores only the TEST request ledger entry. It remains the source of truth. A transcript is never proof that an appointment is confirmed.
 
-The existing adapter must remain behind explicit TEST-only configuration. A public `/config` response is not an entitlement check and must never be treated as proof that a salon owner has enabled or paid for voice.
+## 2. Provider-neutral architecture
 
-## 2. Target architecture
+Website microphone or inbound phone fixture
+→ provider adapter (OpenAI or Sarvam)
+→ signed session capability
+→ server-side tool gateway
+→ existing TEST-only booking Edge Function
+→ isolated test-request ledger
 
-Keep salon business logic provider-neutral. The provider must never own booking truth.
+The model never owns tenant identity. The provider cannot select a salon slug, owner ID or branch owner ID. These values are derived and checked server-side from the signed capability and the existing booking Edge Function.
 
-```text
-Website microphone ─┐
-                    ├─ Voice session adapter (OpenAI | Sarvam)
-Inbound test call ──┘                 │
-                                      ▼
-                            Server-side tool gateway
-                                      │
-                     catalogue / availability / test-booking
-                                      │
-                                      ▼
-                       Existing TEST-only booking API
-                                      │
-                                      ▼
-                       Isolated test-request ledger
-```
+## 3. Website assistant
 
-Required separation:
+The widget is mounted on published salon sites but hidden unless TEST mode, website flag, a ready provider, HMAC signing secret and the explicit salon allowlist all match.
 
-- **Transport:** browser WebRTC/WebSocket or SIP/telephony; transport code must not contain booking rules.
-- **Provider adapter:** creates provider sessions, translates tool-call envelopes and normalizes errors/usage metadata.
-- **Tool gateway:** authenticates the provider, validates strict schemas, rate-limits, applies tenant/salon scope and invokes only the existing TEST API.
-- **Booking authority:** StudioFlow APIs remain the source of truth for services and availability. A voice transcript or model response is never proof of a confirmed booking.
-- **Tenant isolation:** every tool call must resolve the published salon slug to a verified tenant context server-side. Never trust a model-supplied owner id, salon id or branch id without server-side validation.
-- **Audit:** record provider, transport, opaque session id, tool name, outcome, duration and estimated/returned usage. Do not log raw audio, transcript, phone, customer name, API keys or bearer tokens by default.
+Acceptance checks:
+1. Request microphone permission only after explicit user gesture.
+2. Show listening/thinking/speaking/stopped and error states.
+3. Map permission denied, missing microphone, microphone busy, unsupported browser, timeout, provider failure and expired session into a text-booking fallback.
+4. Stop/cleanup audio tracks, peer, data channel and provider session on user stop, route unmount and failure.
+5. Clearly state TEST mode; never say an appointment is confirmed.
+6. Keep long-lived provider keys on the server.
+7. Keep route security policy scoped to the allow-listed TEST storefront. Vercel static headers are still restrictive; no global microphone/CSP relaxation has been made.
 
-## 3. Website assistant — first implementation surface
+OpenAI's browser path uses a short-lived client secret and WebRTC. The browser sends allowed tool calls to the signed-scope server gateway.
 
-A floating, accessible microphone control is now mounted on published salon storefronts, but remains hidden unless server-side TEST mode, the website flag, a provider flag and the explicit `NEXORA_VOICE_TEST_SALON_SLUGS` allowlist all match. The OpenAI browser path uses a short-lived client secret and WebRTC. The Sarvam browser adapter is an injected SDK seam until the official browser SDK dependency is installed and contract-tested. The website widget is mounted but remains invisible unless the explicit test-salon allowlist and all feature gates match.
+Sarvam's adapter maps the documented browser SDK lifecycle and public proxy config. Its npm package/lockfile is still pending a reproducible install and CI review. The separate SDK-readiness flag must stay false until that is complete.
 
-Acceptance requirements:
+## 4. Phone calling agent
 
-1. Ask for microphone permission only after an explicit user gesture.
-2. Provide visible listening/thinking/speaking/stopped states, mute/stop controls, keyboard access and reduced-motion support.
-3. Handle permission denial, unsupported browser, network failure, provider quota, timeout and session expiry without blocking normal booking UI.
-4. Provide text fallback and a clear handoff to the existing booking interface.
-5. Announce clearly that this is a TEST assistant; never claim a real appointment was booked.
-6. Keep provider API keys server-side. For OpenAI Realtime browser sessions, issue short-lived ephemeral client credentials from an authenticated/rate-limited server endpoint; never return the long-lived API key.
-7. Microphone permission is requested only after the visitor presses Start. The OpenAI adapter uses WebRTC; no broad CSP/Permissions-Policy changes have been made. Sarvam SDK origin policy remains pending until the SDK is installed and its documented endpoints are verified.
+Phone transport remains fixture-only. The fixture endpoint checks a server token, enabled phone/provider TEST flags, synthetic call ID and event ID. It returns explicit dialed=false and bookingCreated=false. Replayed event IDs return duplicate=true; reusing an event ID for a different payload returns 409.
 
-## 4. Phone calling agent — second implementation surface
+This idempotency map is in-memory and process-local. It is adequate for local/CI fixtures only, not for multi-instance webhook delivery. Before any real inbound telephony integration, persist replay/idempotency state in a durable shared store. No SIP provider, phone number, real inbound call or outbound dialling is configured.
 
-Implement phone transport behind a separate TEST flag and adapter. Start with inbound-only test calls; do not implement outbound campaigns, auto-dialling, reminders or customer re-engagement in this PR.
-
-- OpenAI path: Realtime session connected through a SIP trunk/telephony provider. A phone number, SIP provider configuration and carrier charges are separate dependencies.
-- Sarvam path: use the Voice Agents telephony capability only after the account, number and inbound routing are explicitly configured. Sarvam's per-minute voice-agent fee does not include telephony/number charges.
-- Before any real call, require a dedicated test number, written owner approval, call disclosure, consent/opt-out behavior, local calling-hour controls and a carrier/provider test.
-- Until those external prerequisites exist, verify SIP/webhook parsing with fixtures and mocked transport only. Do not place a real call.
-
-## 5. Provider comparison — facts and limits
+## 5. Provider comparison
 
 | Dimension | OpenAI Realtime | Sarvam Voice Agents |
 |---|---|---|
-| Website voice | Realtime speech-to-speech; browser WebRTC flow documented | Existing PR proxy is prepared for Sarvam browser SDK; widget is not implemented |
-| Tool use | Realtime supports server-side tools/function calling | Agent HTTP tools can call the existing TEST gateway |
-| Phone | SIP connection is supported; external SIP carrier/trunk is required | Voice Agents documents phone-number/telephony support; telephony is billed separately |
-| Language evaluation | Must test actual salon Hindi/Hinglish and code-mixing; do not assume quality | Documents Hindi plus 10 other Indian languages and code-mixed speech; still must test salon vocabulary |
-| Pricing model | Token-based Realtime audio/text usage; estimate from measured sessions and current model rates | Public Voice Agents rate is ₹3.50/min Pay-as-you-go, excluding GST; prepaid; telephony/number extra |
-| Cost comparability | Not directly comparable to a per-minute bundled agent rate | Includes agent platform and speech/language/voice models in the per-minute rate |
-| Main cost risk | Audio token usage, model choice, session duration, carrier/SIP costs | Billed conversation minutes, prepaid balance, telephony/number charges, GST |
+| Website voice | Browser WebRTC and short-lived credentials skeleton implemented | Documented ConversationAgent lifecycle represented; npm package not yet pinned/installed |
+| Tool use | Server-side allow-listed tools via signed scope | HTTP tools via signed scope in agent_variables |
+| Phone | Requires SIP trunk/carrier; fixture only here | Requires account/number/telephony setup; fixture only here |
+| Hindi/Hinglish | Must benchmark with same prompts and salon vocabulary | Must benchmark with same prompts and salon vocabulary |
+| Cost | Token/audio usage; measure actual provider usage | Per-minute platform pricing; telephony and GST are separate |
 
-Official references (recheck before commercial packaging because rates and product capabilities can change):
-
+Official references (verify again before any commercial packaging):
 - OpenAI Realtime guide: https://developers.openai.com/api/docs/guides/realtime
 - OpenAI Realtime model pricing: https://developers.openai.com/api/docs/models/gpt-realtime-2.1
 - OpenAI API pricing: https://developers.openai.com/api/docs/pricing
+- Sarvam browser SDK: https://docs.sarvam.ai/conversational-ai/web-sdk
 - Sarvam Voice Agents pricing: https://docs.sarvam.ai/voice-agents/pricing
-- Sarvam Voice Agents overview: https://docs.sarvam.ai/conversations/why-voice-agents
 
-**Important pricing rule:** do not convert OpenAI's token rates into a fabricated flat ₹/minute estimate. Run repeatable test sessions, capture actual usage fields, convert using a dated FX assumption only for internal comparison, and list telephony separately. Do not promise unlimited minutes or set customer plan allowances until observed per-session costs and tenant-level metering exist.
+Do not convert token pricing into an invented flat INR/minute estimate. Run identical synthetic scenarios, measure actual provider usage, latency, tool accuracy and failure recovery, and include telephony separately. Do not promise unlimited minutes or customer allowances until per-session usage and tenant metering have been measured.
 
-## 6. Fair comparison test protocol
+## 6. Automated tests added
 
-Run the same scripted salon scenarios against both providers using the same salon catalogue, availability fixtures, prompt, tool schema and network environment.
+- Default-off flags and allowlisted test salon scope.
+- Session lifecycle, mock provider start/stop, tool routing and provider failure fallback.
+- Signed scope expiry/provider/surface/tenant validation.
+- OpenAI microphone permission denial, WebRTC timeout, failure cleanup, success and stop cleanup.
+- Sarvam SDK constructor config, documented baseUrl/apiKey contract and stop after connection timeout.
+- Route-scoped microphone permission and provider CSP origins.
+- Phone fixture authentication, synthetic call ID/event ID validation, duplicate replay and event-ID collision rejection.
 
-Scenarios:
+The tests are included in npm run test:voice and the main npm test command. They have not yet been confirmed green on the latest PR head.
 
-- Hindi, English and natural Hinglish opening and language switching.
-- Service discovery, price, duration, working hours and branch clarification.
-- Availability lookup for a requested date, stylist and branch.
-- User correction / interruption while the assistant is speaking.
-- Background salon noise, short utterances, names and service vocabulary.
-- Ambiguous date/time, unavailable slot, closed day and missing customer detail.
-- User asks to book, confirms details, then receives an explicit TEST-only non-confirmation.
-- Tool timeout, invalid tool payload, expired session, provider quota and disconnect.
-- Phone transport fixture: inbound event authentication, duplicate webhook/idempotency, hang-up and handoff.
+## 7. Current verification and blockers
 
-Record per scenario: task completion, tool correctness, unsupported claims, language comprehension, first-audio latency, response latency, interruption recovery, failure recovery, actual provider usage/cost and operator effort. Keep a human-reviewed transcript with synthetic customer data only. No real customer data or real calls in the benchmark.
+- Previous head 9e2339e passed main CI, security scans, dependency audit and Supabase Preview after Sarvam outbound calls were switched to safeOutboundFetch.
+- A later CI run failed TypeScript at voiceToolGateway.ts and voiceProviders.ts. The discriminated-union guard and Sarvam adapter callback type have since been corrected, but the new head still needs a fresh full CI run.
+- Security scans, dependency audit and Supabase Preview were successful on the later run before the TypeScript fixes.
+- Vercel Preview can access the existing project, pull Preview environment and build. The deploy command fails with an other-or-unknown category; Browser E2E is skipped and no preview URL is verified.
+- Render account/dashboard state has not been accessible from the connected tools. The repository contains no Render Blueprint (render.yaml/render.yml), Render deployment workflow, Render-specific docs/scripts, Dockerfile/Procfile, or Node-version pin. Do not assume that no Render service exists; the already-configured Render service's domain, environment, health check, instance and deploy settings remain unverified. No Render configuration has been overwritten or created.
 
-Do not select a provider based on a single demo. A provider must pass all safety and booking-tool correctness cases before latency or price can make it the preferred option.
+## 8. Remaining work
 
-## 7. TEST-only controls and release gates
+1. Verify latest PR head and rerun full CI; fix all newly surfaced type/test/build/security failures.
+2. Pin and install the official sarvam-conv-ai-sdk package and update package-lock in a network-enabled, reviewed environment. Keep the readiness gate false until its exact SDK contract tests pass.
+3. Run OpenAI and Sarvam gateway tests with synthetic salon fixtures and prove there are no live booking tool registrations.
+4. Add persistent shared phone fixture idempotency before any multi-instance telephony webhook integration.
+5. Resolve Vercel Preview deployment and get browser E2E evidence; separately obtain Render dashboard/service evidence before making Render transfer claims.
+6. Run matched Hindi/English/Hinglish scenarios and record actual usage/latency before selecting a provider or proposing plan minute allowances.
 
-- All new flags default OFF; test environment only.
-- No live booking, calendar reservation, payment, reminder, cancellation, reschedule or refund tool is registered.
-- No Razorpay or subscription checkout changes.
-- No production Supabase migration, secret, Vercel environment or deployment change.
-- Do not expose long-lived provider credentials in frontend bundles, public config, logs or client storage.
-- Provider tool requests must use strict allow-listed schemas, tenant scoping, request-size caps, timeouts, rate limits and idempotency.
-- Phone test fixtures must not dial a real number.
-- Add automated checks proving default-off behavior, no secret exposure, no unguarded outbound fetch, no live booking route, and clear TEST non-confirmation.
-- Keep PR #274 as draft until CI, security checks, and browser/transport tests are green. Do not merge.
-
-## 8. Execution sequence
-
-1. Resolve the existing CI failure caused by Sarvam's raw outbound fetch calls; use the repository's SSRF-guarded outbound helper.
-2. Added provider-neutral voice contracts, default-off flags, an explicit test-salon allowlist, and mocked lifecycle/tool/error tests.
-3. Added the website widget behind the default-off TEST flag and allowlist. OpenAI WebRTC browser transport and Sarvam SDK injection seam are present; route-scoped CSP/Permissions-Policy changes remain deferred until provider origins are verified.
-4. Added an OpenAI Realtime ephemeral-session endpoint (`POST /api/voice/openai/session`) and browser WebRTC adapter; it returns 503 when the server-only key is absent and does not make paid calls in CI. Tool execution remains mock-only pending the server-side gateway integration.
-5. Added a Sarvam browser adapter injection seam. The official browser SDK package/factory and real connection contract are not yet wired; keep credentials unset unless separately supplied.
-6. Add phone adapter interfaces and fixture-based SIP/telephony tests; no real dialing.
-7. Run the provider benchmark manually with synthetic data and record observed costs/latency before recommending a provider or plan allowance.
-8. Re-run CI and update this PR's evidence. Keep the PR draft and unmerged.
-
-## 9. Current blockers / external prerequisites
-
-- No OpenAI API key, Sarvam key/app identifiers, committed Sarvam agent metadata, or dedicated test phone number has been supplied for this implementation session. The OpenAI session endpoint therefore stays unavailable until a TEST-only server key is supplied.
-- No approved SIP/telephony provider or inbound test number has been selected.
-- The current PR's Vercel preview deployment failed after the preview build; browser E2E is therefore not evidence of a deployed preview. The new provider/widget commits are still awaiting a fresh CI run.
-- The previous head's `verify-http-validation.mjs` failure was fixed by routing Sarvam outbound requests through `safeOutboundFetch`; CI passed on commit `9e2339e`. New voice contract/widget changes are awaiting their own CI run.
-
-These blockers do not prevent code-level interfaces, mocks, documentation and static security tests. They do prevent claiming a live provider connection or completed real-call comparison.
+No production secrets, migrations, deployments, live calls, live appointments or PR merge are authorized by this PR.
