@@ -1,64 +1,105 @@
 # Render transfer audit — PR #274 / StudioFlow
 
-Audit date: 2026-12-05
+Audit date: 2026-12-06
 Repository: templateapp67-oss/studioflow
-Branch: feat/sarvam-voice-assistant
-Boundary: inspect-only; no Render service, domain, environment variable, secret, build/start setting, or deployment was changed.
+PR branch: feat/sarvam-voice-assistant
+Boundary: read-only inspection only; no Render service, environment variable, secret, build/start setting, domain, deployment or Blueprint was changed.
 
-## What is verified in the repository
+## Existing Render service found
+
+The connected Render workspace exposes an existing web service:
+
+| Field | Read-only observed value |
+|---|---|
+| Service name | nexora-studioflow-preview |
+| Service ID | srv-dc9rmj6k1f9s73ftqbqg |
+| Repository | templateapp67-oss/studioflow |
+| Branch | deploy/render-free-preview |
+| Root directory | repository root |
+| Runtime | Node |
+| Region | Oregon |
+| Plan | Free |
+| Build command | npm ci --include=dev && npm run build |
+| Start command | npm start |
+| Health check path | /api/health |
+| Auto-deploy | Enabled, commit-triggered |
+| Pull request previews | Disabled |
+| Preview generation | Off |
+| Instances | 1 |
+| Service status | Not suspended; latest inspected deploy is live |
+| Service URL | https://nexora-studioflow-preview.onrender.com |
+
+The service is not tracking this PR branch. It tracks the dedicated `deploy/render-free-preview` branch, so merging PR #274 would not by itself move this Render service to the voice feature branch. Do not change its branch as part of this PR; establish a separately approved isolated preview flow first.
+
+## Environment-variable audit
+
+Render's read-only environment endpoint returns variable names only, never values. The following keys were present:
+
+- NODE_ENV
+- NODE_VERSION
+- STUDIOFLOW_RENDER_PREVIEW
+- SUPABASE_ANON_KEY
+- SUPABASE_URL
+- VITE_SUPABASE_PUBLISHABLE_KEY
+- VITE_SUPABASE_URL
+
+Important gaps/limits:
+
+- `NODE_VERSION` exists, but its value is not exposed by this read-only API. It may override the repository `.node-version` pin (22.23.5); inspect the actual value in the Render Dashboard before making any decision.
+- `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_SECRET_KEY` were not listed. Render logs confirm the general distributed rate limiter currently falls back to a per-process budget because its shared service-role store is unconfigured.
+- The latest deploy commit message says “Connect Render customer preview to approved production Supabase”. The exact SUPABASE_URL/project values were not exposed, so the actual target could not be confirmed. Treat the service as potentially connected to production data until the owner verifies the target in Render Dashboard. Do not run live booking, payment, migration or phone tests against this service.
+- No Sarvam/OpenAI voice secrets or phone fixture token were added or copied.
+
+## Latest deploy and logs
+
+Latest inspected deploy:
+- Deploy ID: dep-dca2enek1f9s738hqfig
+- Commit: 610959809f3d3fa73a48a7dd65dc689e43ead294
+- Commit message: Connect Render customer preview to approved production Supabase
+- Trigger: blueprint_sync
+- Status: live
+
+Logs from that build/deploy show:
+- `npm ci --include=dev && npm run build` completed successfully.
+- Vite emitted a chunk-size warning: SalonWebsitePreview bundle was approximately 1.10 MB after minification (over the default 500 kB warning threshold).
+- Server bundle was created and `npm start` launched `node dist/server.cjs`.
+- Server reported listening on `0.0.0.0:10000`; Render marked the service live.
+- Runtime emitted a shared rate-limit fallback warning because the service-role key was not configured.
+
+The service's configured health-check path is `/api/health`; an independent HTTP health response was not verified by this connector audit.
+
+## Repository compatibility
 
 | Item | Repository evidence | Render readiness |
 |---|---|---|
-| Runtime | Node.js + Express server | Suitable for a Render Web Service |
-| Build command | npm run build | Use after locked dependency install |
-| Suggested Render build command | npm ci && npm run build | Compatible with package scripts; not applied to the dashboard |
-| Start command | npm start | Starts node dist/server.cjs |
-| Port binding | server.ts listens on process.env.PORT or 3000 and 0.0.0.0 | Compatible with Render-provided PORT |
-| Health endpoint | GET /api/health returns JSON status=ok | Candidate health check path |
-| Node version pin | Added .node-version = 22.23.5, matching the CI runner's Node 22 line | Repository build runtime is now reproducible; an existing Render Dashboard NODE_VERSION setting takes precedence and must be inspected before changing anything |
-| Render Blueprint | No render.yaml or render.yml found | No repository-managed Render Blueprint |
-| Docker / Procfile | No Dockerfile or Procfile found | Render should use its native Node runtime unless the existing service is configured differently |
-| Render workflow/scripts | No Render deploy workflow or Render deployment script found; this inspect-only audit record is now in docs/deployment/RENDER-TRANSFER-AUDIT.md | No repository-managed Render deploy automation or Blueprint |
-| Vercel config | vercel.json exists and contains Vercel rewrites/headers | This is not Render configuration |
+| Runtime | Node.js + Express | Suitable for Render Node Web Service |
+| Build command | `npm ci && npm run build` | Existing Render command adds `--include=dev`, also compatible |
+| Start command | `npm start` starts `node dist/server.cjs` | Matches service |
+| Port binding | Server binds `0.0.0.0` and uses Render `PORT` | Matches service logs |
+| Health path | `GET /api/health` | Configured; external response not independently verified |
+| Node version | `.node-version = 22.23.5` | Dashboard `NODE_VERSION` value still needs owner-side check |
+| Blueprint | No `render.yaml` or `render.yml` found | No repository-managed Blueprint |
+| Docker / Procfile | None found | Existing service uses native Node runtime |
+| Render CI workflow | None found in repository | Service auto-deploy is dashboard-side |
 
-## What is not verified
+## Phone TEST idempotency requirement
 
-No Render account/dashboard connector or selected Render service context was available during this audit. The existing service name/ID, region, plan, linked Git repository and branch, root directory, auto-deploy, preview environment, custom domains, TLS, environment variables/secrets, health-check setting, instance count, scaling, build logs and latest successful deploy could not be verified.
+This PR now adds a Postgres-backed shared fixture claim RPC and migration:
+- `supabase/migrations/20261206002000_voice_phone_fixture_idempotency.sql`
+- `public.studioflow_voice_phone_fixture_claim(...)`
+- Event key and fingerprint are SHA-256 hashes only; no raw synthetic call or event IDs are stored.
+- The phone fixture handler fails closed with HTTP 503 when the service-role shared store is absent or unavailable. It no longer accepts an event based on process-local Map state.
+- The migration is committed to the PR only; it has not been applied to any Supabase project.
+- Existing Render service lacks both service-role key names, so this endpoint will remain unavailable there until a separately approved isolated TEST service is configured with the correct TEST project credential. Do not add the key to this existing service as part of the audit.
 
-Do not conclude that a Render service does not exist. Do not create a second Render service or replace an existing Blueprint based only on this repository audit.
+## Remaining transfer gaps / owner-side checks
 
-## Safe comparison baseline (do not apply without matching the existing service)
-
-For an existing Render Node Web Service, compare its current settings against these repository-compatible values:
-
-- Runtime: Node
-- Repository: templateapp67-oss/studioflow
-- Branch: feat/sarvam-voice-assistant only for an isolated preview/transfer environment; do not change the production service's branch as part of this PR
-- Root directory: repository root
-- Build command: npm ci && npm run build
-- Start command: npm start
-- Health check path: /api/health
-- Port: Render-provided PORT; server binds 0.0.0.0
-- Node runtime pin: .node-version specifies 22.23.5 (the CI runner version). Render Dashboard NODE_VERSION has higher precedence; verify the existing value before changing it.
-- No pre-deploy migration command is needed for this PR; no database migration was added.
-
-Compare and preserve any current region, plan, domains, environment variables, secrets, auto-deploy or scaling settings. Only report them once verified from the Render service itself.
-
-## Voice feature environment boundary
-
-All new voice feature flags in .env.example default false. The Sarvam browser SDK readiness gate also defaults false. This PR has not copied provider keys, HMAC secrets, test booking keys or phone fixture tokens into Render. Do not enable these on the existing production Render service.
-
-For an isolated test service, a later, separately approved configuration would require:
-- NEXORA_VOICE_TEST_MODE=true
-- Explicit website and provider flags
-- NEXORA_VOICE_TEST_SALON_SLUGS containing only a dedicated test salon
-- NEXORA_VOICE_SESSION_SIGNING_SECRET
-- Test-only booking Edge credentials
-- OpenAI or Sarvam test credentials, separately scoped
-- Phone fixture token only if exercising synthetic phone webhook tests
-
-Do not set NEXORA_VOICE_SARVAM_BROWSER_SDK_READY=true until the official SDK dependency is installed, lockfile is updated, and the SDK/browser contract tests pass.
+1. In Render Dashboard, inspect the actual `NODE_VERSION` value; it is hidden by the API.
+2. Verify which Supabase project the existing preview service points to. Its latest deploy message indicates production Supabase connectivity; treat it as non-isolated until proved otherwise.
+3. Decide whether to keep this dedicated Render branch or create a separate, explicitly approved TEST preview flow. PR previews are currently off and the service tracks `deploy/render-free-preview`.
+4. For the new phone fixture migration, use an isolated TEST Supabase project and configure the service-role credential only there; never copy production service-role credentials into this feature.
+5. Optionally reduce the large `SalonWebsitePreview` bundle if its performance impact is unacceptable; the build itself succeeded.
 
 ## Conclusion
 
-Repository compatibility for a Render Node Web Service is present. The external Render transfer/preview state remains unverified and unchanged. The next safe step is read-only inspection of the existing Render service settings and latest deploy logs, then a comparison against this document. No service creation, Blueprint replacement, secret edit, domain change, deployment or production action is authorized by this audit.
+A live, existing Render preview service is present and its current configuration/deploy was inspected read-only. It is not deployed from PR #274's branch; PR previews are disabled. Its current Supabase target and effective Node version remain hidden and require owner-side verification. The shared phone fixture storage code is now in the PR, but its migration remains unapplied and the existing service lacks the shared-store credential, so phone fixtures fail closed there. No Render settings, secrets, deployment, domain or Blueprint were changed.
