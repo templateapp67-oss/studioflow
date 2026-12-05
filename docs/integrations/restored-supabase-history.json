@@ -1210,6 +1210,34 @@
       "archived_file": "supabase/reconciled-migrations/20261127140100_iron_ink_availability_ist.sql",
       "sha256": "83ceff5450ae4aaf0460eadd3b0527ca23693f484338958fcd0798359cf92804",
       "reason": "The original pending version was absent from production when checkout receipts 20261127143000 had already been applied. Retimestamp the identical unapplied SQL after the booking repair, preserving order."
+    },
+    {
+      "old_file": "20261204080001_in_app_notifications_owner_access.sql",
+      "new_file": "20261204150001_in_app_notifications_owner_access.sql",
+      "sha256": "f6e0aae0a97075cee73fe1e0c67a22d42d2b958be68b0131a31d021634558d3d",
+      "archived_file": "supabase/reconciled-migrations/20261204080001_in_app_notifications_owner_access.sql",
+      "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
+    },
+    {
+      "old_file": "20261204080100_notification_preferences_table.sql",
+      "new_file": "20261204150100_notification_preferences_table.sql",
+      "sha256": "8097211c92a09be5defde608a42b043dc9059525f2af80b2fba6dcf05f1ccb35",
+      "archived_file": "supabase/reconciled-migrations/20261204080100_notification_preferences_table.sql",
+      "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
+    },
+    {
+      "old_file": "20261204080200_notification_preferences_backfill.sql",
+      "new_file": "20261204150200_notification_preferences_backfill.sql",
+      "sha256": "eb0f51d51849ea56be42480fefea8456a967ad5f026c06a970dc603ac7760126",
+      "archived_file": "supabase/reconciled-migrations/20261204080200_notification_preferences_backfill.sql",
+      "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
+    },
+    {
+      "old_file": "20261204080300_push_pipeline_preference_gate.sql",
+      "new_file": "20261204150300_push_pipeline_preference_gate.sql",
+      "sha256": "944f8c765c350427221cdf27156f1c8440821ec257d46dafe670179a7d2536ba",
+      "archived_file": "supabase/reconciled-migrations/20261204080300_push_pipeline_preference_gate.sql",
+      "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
     }
   ],
   "superseded_unapplied_migrations": [
