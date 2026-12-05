@@ -174,3 +174,15 @@ test('mock provider failures produce a recoverable fallback state without networ
   assert.equal(failed.errorCode, 'mock_provider_timeout');
   assert.equal(failed.fallbackAvailable, true);
 });
+
+
+test('phone surface requires explicit TEST mode and a separate phone flag', () => {
+  const env = {
+    NEXORA_VOICE_TEST_MODE: 'true',
+    NEXORA_VOICE_PHONE_ENABLED: 'true',
+    NEXORA_VOICE_SARVAM_ENABLED: 'true',
+  };
+  assert.equal(isVoiceSurfaceEnabled('phone', env), true);
+  assert.equal(isVoiceSurfaceEnabled('website', env), false);
+  assert.equal(isVoiceProviderEnabled('sarvam', env), true);
+});
