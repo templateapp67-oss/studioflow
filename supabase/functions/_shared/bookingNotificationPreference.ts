@@ -5,7 +5,7 @@
 //   * `localStorage['booking_notifications_enabled']` — this browser, instantly.
 //   * `public.notification_preferences` — the account: one typed row per owner
 //     with separate booking/reminder/payment flags, written by the browser
-//     (src/lib/notificationPreferences.ts). Added in 20261204080100.
+//     (src/lib/notificationPreferences.ts). Added in 20261204150100.
 //   * `auth.users.raw_user_meta_data.booking_notifications_enabled` — the legacy
 //     account copy, still mirrored by `supabase.auth.updateUser` for older
 //     consumers. Read only as a fallback when the table has no row.

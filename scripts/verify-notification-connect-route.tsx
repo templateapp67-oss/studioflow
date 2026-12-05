@@ -744,7 +744,7 @@ ok('the prerenderer guards a missing global WebSocket for Node v20',
   && /\.WebSocket = PrerenderWebSocketStub/.test(prerender));
 
 /* ------------------------------------------------------------------ */
-/* 9. Typed preference table (20261204080100)                          */
+/* 9. Typed preference table (20261204150100)                          */
 /* ------------------------------------------------------------------ */
 // The table is authoritative for what the server will act on, so a signed-in
 // owner must see its value even when this browser's localStorage says otherwise.

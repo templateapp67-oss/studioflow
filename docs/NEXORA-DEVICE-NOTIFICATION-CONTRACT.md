@@ -82,7 +82,7 @@ preference server-side — reading `user_metadata` from its own backend, not fro
 whatever it cached locally:
 
 ```
-# Authoritative: the typed preference table (20261204080100)
+# Authoritative: the typed preference table (20261204150100)
 GET /rest/v1/notification_preferences?owner_id=eq.{owner_id}   # service role
   → booking_enabled, reminder_enabled, payment_enabled   (booleans, NOT NULL)
 
@@ -157,7 +157,7 @@ cannot mint a token for somebody else. Minting never invalidates a previously
 issued token — reconnecting a second device leaves the first working until it is
 replaced.
 
-### 7.2 Owner in-app inbox — `20261204080001_in_app_notifications_owner_access.sql`
+### 7.2 Owner in-app inbox — `20261204150001_in_app_notifications_owner_access.sql`
 
 The baseline created `public.in_app_notifications` with RLS and four policies but
 issued **no `GRANT`**, so `authenticated` held zero privileges and an owner reading

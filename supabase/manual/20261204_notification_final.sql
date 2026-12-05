@@ -9,6 +9,10 @@
 --
 -- SAFE TO RE-RUN. Four independent transactions, in this order.
 --
+-- Versions were retimestamped to 20261204150001..150300 so they sort after
+-- production's newest recorded migration (20261204140000). The SQL itself is
+-- byte-identical to the original 2026120408xxxx drafts.
+--
 -- DO NOT RUN, and never paste a bare policy expression:
 --   * 20261204080000_nexora_notification_link_mint.sql  - DELETED from the
 --     branch. It re-pointed nexora_create_notification_link() at a table that
@@ -36,7 +40,7 @@
 
 -- #####################################################################
 -- STEP 1 of 4  -  In-app inbox: policies scoped to authenticated + the missing grants.
--- source: supabase/migrations/20261204080001_in_app_notifications_owner_access.sql
+-- source: supabase/migrations/20261204150001_in_app_notifications_owner_access.sql
 -- #####################################################################
 
 -- Make the owner in-app notification inbox reachable, and only by its owner.
@@ -133,7 +137,7 @@ commit;
 
 -- #####################################################################
 -- STEP 2 of 4  -  The preference table the switch writes to.
--- source: supabase/migrations/20261204080100_notification_preferences_table.sql
+-- source: supabase/migrations/20261204150100_notification_preferences_table.sql
 -- #####################################################################
 
 -- A durable, RLS-scoped home for the owner's notification preference.
@@ -257,7 +261,7 @@ commit;
 
 -- #####################################################################
 -- STEP 3 of 4  -  Backfill existing owners + a service-role resolver.
--- source: supabase/migrations/20261204080200_notification_preferences_backfill.sql
+-- source: supabase/migrations/20261204150200_notification_preferences_backfill.sql
 -- #####################################################################
 
 -- Make public.notification_preferences authoritative, without losing a single
@@ -391,7 +395,7 @@ commit;
 
 -- #####################################################################
 -- STEP 4 of 4  -  Make the live push pipeline honour the switch.
--- source: supabase/migrations/20261204080300_push_pipeline_preference_gate.sql
+-- source: supabase/migrations/20261204150300_push_pipeline_preference_gate.sql
 -- #####################################################################
 
 -- Make the notification switch actually silence the live push pipeline.

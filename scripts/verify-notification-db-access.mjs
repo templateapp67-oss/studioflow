@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createOfflineMigratedDb } from './lib/offline-migrated-db.mjs';
 
-const INBOX_MIGRATION = 'supabase/migrations/20261204080001_in_app_notifications_owner_access.sql';
+const INBOX_MIGRATION = 'supabase/migrations/20261204150001_in_app_notifications_owner_access.sql';
 
 const OWNER_A = '11111111-1111-4111-8111-1111111111a1';
 const OWNER_B = '22222222-2222-4222-8222-2222222222b2';
@@ -269,10 +269,10 @@ assert.match(client, /\.rpc\(\s*'nexora_create_notification_link'\s*\)/,
 ok('the client calls the zero-argument RPC exactly as deployed');
 
 /* ------------------------------------------------------------------ */
-/* 5. Notification preference table (20261204080100 / ...0200)         */
+/* 5. Notification preference table (20261204150100 / ...0200)         */
 /* ------------------------------------------------------------------ */
-const PREF_TABLE_MIGRATION = 'supabase/migrations/20261204080100_notification_preferences_table.sql';
-const PREF_BACKFILL_MIGRATION = 'supabase/migrations/20261204080200_notification_preferences_backfill.sql';
+const PREF_TABLE_MIGRATION = 'supabase/migrations/20261204150100_notification_preferences_table.sql';
+const PREF_BACKFILL_MIGRATION = 'supabase/migrations/20261204150200_notification_preferences_backfill.sql';
 const prefSql = readFileSync(PREF_TABLE_MIGRATION, 'utf8');
 const backfillSql = readFileSync(PREF_BACKFILL_MIGRATION, 'utf8');
 
@@ -486,13 +486,13 @@ assert.deepEqual(resolverSec.proconfig, ['search_path=""']);
 ok('the resolver is SECURITY DEFINER with a pinned search_path');
 
 /* ------------------------------------------------------------------ */
-/* 6. The live push pipeline honours the switch (20261204080300)        */
+/* 6. The live push pipeline honours the switch (20261204150300)        */
 /* ------------------------------------------------------------------ */
 // Production's push pipeline lives in schema nexora_push_private, which no file
 // in this repository recorded. The offline harness therefore has to stand in a
 // faithful copy of the pieces the gate touches. Reading the live database is the
 // only way this stays honest; the shapes below were read from production.
-const GATE_MIGRATION = 'supabase/migrations/20261204080300_push_pipeline_preference_gate.sql';
+const GATE_MIGRATION = 'supabase/migrations/20261204150300_push_pipeline_preference_gate.sql';
 
 await asSuper(async () => {
   await db.exec(`

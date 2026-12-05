@@ -71,7 +71,7 @@ explicit opt-out suppresses.
 >
 > **The gap this leaves, and what closes it.** `enqueue()` never consulted any
 > preference, so before
-> `20261204080300_push_pipeline_preference_gate.sql` the switch was cosmetic: it
+> `20261204150300_push_pipeline_preference_gate.sql` the switch was cosmetic: it
 > saved a row that the live path never read, and turning alerts off did not stop a
 > single push. That migration adds `nexora_push_private.owner_alerts_enabled()` and
 > splices it into both `enqueue()` and `event_current()`, so an owner-directed
@@ -105,7 +105,7 @@ explicit opt-out suppresses.
   worker in `20261203093100_studioflow_subscription_lifecycle_documents.sql`, which
   inserts the owner's notice. Any new sender must call the guard before inserting.
   Client access is now granted by
-  `20261204080001_in_app_notifications_owner_access.sql`: `authenticated` may
+  `20261204150001_in_app_notifications_owner_access.sql`: `authenticated` may
   `select`, insert its own row and update `is_read` only, under four
   owner-scoped policies. Before that migration the table was unreachable —
   the baseline issued no `GRANT` at all, so an owner reading their own row got

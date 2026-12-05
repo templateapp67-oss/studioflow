@@ -105,7 +105,7 @@ const lookupChecks = async () => {
 };
 
 /* ------------------------------------------------ typed preference table */
-// 20261204080100 moved the choice into public.notification_preferences. The
+// 20261204150100 moved the choice into public.notification_preferences. The
 // table is authoritative; metadata is the fallback for accounts without a row.
 const tableClient = (
   row: Record<string, unknown> | null,

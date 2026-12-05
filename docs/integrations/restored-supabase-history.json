@@ -1210,6 +1210,34 @@
       "archived_file": "supabase/reconciled-migrations/20261127140100_iron_ink_availability_ist.sql",
       "sha256": "83ceff5450ae4aaf0460eadd3b0527ca23693f484338958fcd0798359cf92804",
       "reason": "The original pending version was absent from production when checkout receipts 20261127143000 had already been applied. Retimestamp the identical unapplied SQL after the booking repair, preserving order."
+    },
+    {
+      "old_file": "20261204080001_in_app_notifications_owner_access.sql",
+      "new_file": "20261204150001_in_app_notifications_owner_access.sql",
+      "sha256": "f6e0aae0a97075cee73fe1e0c67a22d42d2b958be68b0131a31d021634558d3d",
+      "archived_file": "supabase/reconciled-migrations/20261204080001_in_app_notifications_owner_access.sql",
+      "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
+    },
+    {
+      "old_file": "20261204080100_notification_preferences_table.sql",
+      "new_file": "20261204150100_notification_preferences_table.sql",
+      "sha256": "8097211c92a09be5defde608a42b043dc9059525f2af80b2fba6dcf05f1ccb35",
+      "archived_file": "supabase/reconciled-migrations/20261204080100_notification_preferences_table.sql",
+      "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
+    },
+    {
+      "old_file": "20261204080200_notification_preferences_backfill.sql",
+      "new_file": "20261204150200_notification_preferences_backfill.sql",
+      "sha256": "eb0f51d51849ea56be42480fefea8456a967ad5f026c06a970dc603ac7760126",
+      "archived_file": "supabase/reconciled-migrations/20261204080200_notification_preferences_backfill.sql",
+      "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
+    },
+    {
+      "old_file": "20261204080300_push_pipeline_preference_gate.sql",
+      "new_file": "20261204150300_push_pipeline_preference_gate.sql",
+      "sha256": "944f8c765c350427221cdf27156f1c8440821ec257d46dafe670179a7d2536ba",
+      "archived_file": "supabase/reconciled-migrations/20261204080300_push_pipeline_preference_gate.sql",
+      "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
     }
   ],
   "superseded_unapplied_migrations": [
@@ -2928,6 +2956,78 @@
       "observed_at": "2026-12-04",
       "evidence": "Direct read-only query on production Supabase project zilwgiuiygqqardzutxi confirmed this exact version/name in supabase_migrations.schema_migrations on 2026-12-04. Read-only catalog checks also confirmed all three subscription_test_* tables and their TEST-only RPCs. TEST ledger counts were zero at verification time. This records observed migration history and objects only.",
       "purpose": "Adds isolated Razorpay TEST orders, payment attempts and webhook idempotency to the production project. Sandbox payment verification cannot activate a live subscription or issue a live tax invoice."
+    },
+    {
+      "file": "20261204120000_marketplace_partner_applications.sql",
+      "version": "20261204120000",
+      "name": "marketplace_partner_applications",
+      "git_blob_sha": "dae64e78ad502c2616207efb9babe860f7b38ca9",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Adds the Marketplace Partner application flow."
+    },
+    {
+      "file": "20261204121000_nexora_plan_access.sql",
+      "version": "20261204121000",
+      "name": "nexora_plan_access",
+      "git_blob_sha": "5f1e2508c970ca2afe8963259e1d135bee154345",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Adds Nexora plan access and entitlement definitions."
+    },
+    {
+      "file": "20261204122000_nexora_action_guards.sql",
+      "version": "20261204122000",
+      "name": "nexora_action_guards",
+      "git_blob_sha": "8e32a44e3d729259de32d0b47b5cbbb455a184f2",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Enforces Nexora action entitlements."
+    },
+    {
+      "file": "20261204123000_marketplace_booking_accounting.sql",
+      "version": "20261204123000",
+      "name": "marketplace_booking_accounting",
+      "git_blob_sha": "f837bba59d50407165a65311c4d33809ba904f37",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Records Marketplace booking attribution and commission accounting."
+    },
+    {
+      "file": "20261204124000_nexora_promotion_action_access.sql",
+      "version": "20261204124000",
+      "name": "nexora_promotion_action_access",
+      "git_blob_sha": "c30216244bdda3e186298bbaeba4100eeae3f78f",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Enforces access for owner promotion actions."
+    },
+    {
+      "file": "20261204125000_nexora_marketplace_checkout_origin.sql",
+      "version": "20261204125000",
+      "name": "nexora_marketplace_checkout_origin",
+      "git_blob_sha": "abc48a09e6f9da56d6dbe6bc3639bb2f120f7998",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Resolves Marketplace booking origin at checkout."
+    },
+    {
+      "file": "20261204125100_nexora_payroll_action_access.sql",
+      "version": "20261204125100",
+      "name": "nexora_payroll_action_access",
+      "git_blob_sha": "33879fe6cae95814355d788d1f7e141a7f5c8794",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Enforces plan access for payroll actions."
+    },
+    {
+      "file": "20261204140000_nexora_public_commercial_catalog.sql",
+      "version": "20261204140000",
+      "name": "nexora_public_commercial_catalog",
+      "git_blob_sha": "ba8ce885823d5c9ed10dddb962b34099629a6b41",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Publishes the read-only commercial catalogue used by Why Nexora."
     }
   ],
   "retimestamped_applied_migrations": [

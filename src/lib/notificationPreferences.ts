@@ -37,7 +37,7 @@ export const NOTIFICATION_PREFERENCE_KEY = 'booking_notifications_enabled';
 export const NOTIFICATION_PREFERENCE_METADATA_KEY = 'booking_notifications_enabled';
 
 /**
- * Typed preference table (20261204080100). One row per owner, separate
+ * Typed preference table (20261204150100). One row per owner, separate
  * booking/reminder/payment flags, RLS-scoped to `auth.uid()`.
  */
 export const NOTIFICATION_PREFERENCE_TABLE = 'notification_preferences';
