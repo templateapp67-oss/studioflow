@@ -150,6 +150,7 @@ async function startServer() {
     const allowlistedTestStorefront = Boolean(
       storefrontSlug
       && isVoiceSurfaceEnabled('website')
+      && (isVoiceProviderEnabled('openai') || isVoiceProviderEnabled('sarvam'))
       && isVoiceSalonAllowed(storefrontSlug),
     );
     const allowSameOriginFraming = isFrameableRootRequest(req.originalUrl, req.method);
