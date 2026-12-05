@@ -638,8 +638,13 @@ test('Sarvam successful mocked SDK session notifies permission, waits for connec
       agent_variables: { salon_slug: 'scope-salon', voice_scope_token: 'signed-scope' },
     }), { status: 200 });
     class MockConversationAgent {
-      constructor(_options: Record<string, unknown>) {}
-      async start() {}
+      constructor(private readonly options: Record<string, unknown>) {}
+      async start() {
+        const callback = this.options.startCallback;
+        if (typeof callback === 'function') {
+          await (callback as () => void | Promise<void>)();
+        }
+      }
       async waitForConnect(seconds: number) { assert.equal(seconds, 10); return true; }
       async stop() { stopCount += 1; }
     }
