@@ -45,7 +45,9 @@ export async function voicePhoneFixtureHandler(req: RequestLike, res: ResponseLi
     : null;
   const callId = typeof body?.callId === 'string' ? body.callId : '';
   const event = body?.event;
-  if (!/^fixture_[a-zA-Z0-9_-]{8,80}$/.test(callId)
+  const provider = body?.provider === 'sarvam' ? 'sarvam' : body?.provider === 'openai' ? 'openai' : null;
+  if (!provider || !isVoiceProviderEnabled(provider)
+    || !/^fixture_[a-zA-Z0-9_-]{8,80}$/.test(callId)
     || (event !== 'call.started' && event !== 'call.ended')) {
     res.status(400).json({ ok: false, mode: 'test_only', code: 'invalid_fixture_event' });
     return;
@@ -55,7 +57,7 @@ export async function voicePhoneFixtureHandler(req: RequestLike, res: ResponseLi
   res.status(200).json({
     ok: true,
     mode: 'test_only',
-    provider: body?.provider === 'sarvam' ? 'sarvam' : 'openai',
+    provider,
     event,
     callId,
     dialed: false,
