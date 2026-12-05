@@ -1,4 +1,8 @@
-import { NEXORA_PUBLIC_ORIGIN } from './publicSeo';
+import { NEXORA_PUBLIC_ORIGIN } from './publicSeo.js';
+import { NEXORA_BREADCRUMB_TRAILS, nexoraBreadcrumbListSchema } from './nexoraBreadcrumbs.js';
+import { nexoraOrganizationSchema, nexoraEditorialTeamSchema } from './nexoraOrganization.js';
+import { nexoraFaqPageSchema, nexoraSoftwareApplicationSchema } from './nexoraStructuredData.js';
+import { NEXORA_ABOUT_FAQS } from './nexoraAboutFaqs.js';
 
 /**
  * Public metadata for the three NEXORA SALONOS marketing routes that share the
@@ -16,6 +20,7 @@ import { NEXORA_PUBLIC_ORIGIN } from './publicSeo';
  * page, which states the programme conditions itself.
  */
 export type NexoraEcosystemPath =
+  | '/about'
   | '/salon-onboarding'
   | '/salon-growth'
   | '/growth-partner-rewards'
@@ -47,12 +52,18 @@ export interface NexoraEcosystemSeo {
 }
 
 export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEcosystemSeo>> = {
+  '/about': {
+    path: '/about', label: 'About NEXORA', title: 'About NEXORA SalonOS | Salon Software & Website Builder',
+    description: 'Learn about NEXORA SalonOS, the team behind the salon website builder and management software, plus 16 templates and the Android booking app.',
+    ogImagePath: '/nexora-homepage-og.jpg', ogImageAlt: 'NEXORA Salon OS platform and salon website templates',
+    themeColor: '#312347', contentMarker: 'NEXORA Editorial Team',
+  },
   '/salon-onboarding': {
     path: '/salon-onboarding',
     label: 'Salon Onboarding',
-    title: 'Salon Website Onboarding | Build Your Salon Brand with NEXORA SalonOS',
+    title: 'Salon Website Onboarding: Build & Publish | NEXORA SalonOS',
     description:
-      'Choose a salon website template, add your own branding, services, staff and contact details, then preview, publish and share your salon website with NEXORA SalonOS.',
+      'Choose a salon template, add your logo, services, staff and contact details, then preview and publish your salon website with NEXORA SalonOS.',
     ogImagePath: '/nexora-homepage-og.jpg',
     ogImageAlt: 'NEXORA SalonOS salon website templates and branding options',
     themeColor: '#312347',
@@ -61,9 +72,9 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
   '/salon-growth': {
     path: '/salon-growth',
     label: 'Salon Growth',
-    title: 'Salon Customer Growth & Retention | NEXORA SalonOS',
+    title: 'Salon Customer Retention & Growth Tools | NEXORA SalonOS',
     description:
-      'How NEXORA SalonOS supports organised customer records, booking workflows, recall and reporting for salons, with limits, consent and configuration dependencies stated plainly.',
+      'Organise salon customer records, booking history and recall with NEXORA SalonOS. Retention features depend on setup, plan and customer consent.',
     ogImagePath: '/nexora-homepage-og.jpg',
     ogImageAlt: 'NEXORA SalonOS salon customer and booking tools',
     themeColor: '#312347',
@@ -72,9 +83,9 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
   '/growth-partner-rewards': {
     path: '/growth-partner-rewards',
     label: 'Growth Partner Rewards',
-    title: 'NEXORA Growth Partner Programme — Reward Journey & Eligibility',
+    title: 'Growth Partner Rewards Programme for Salons | NEXORA SalonOS',
     description:
-      'NEXORA Growth Partner milestones from 25 to 1000+ eligible shops, with the verification, approval and fulfilment terms that apply. Eligibility follows the current programme policy.',
+      'Explore NEXORA Growth Partner milestones, with qualifying-shop verification, approval and reward fulfilment subject to programme terms.',
     ogImagePath: '/nexora-homepage-og.jpg',
     ogImageAlt: 'NEXORA Growth Partner reward programme',
     themeColor: '#312347',
@@ -83,10 +94,11 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
   '/partner-rewards': {
     path: '/partner-rewards',
     label: 'Partner Rewards & Recognition',
-    title: 'NEXORA Partner Rewards & Recognition | Top Salon Jaipur Awards',
+    title: 'NEXORA Partner Rewards | Top Salon Jaipur',
     description: 'Explore NEXORA salon partner rewards, a fixed 90-day Top Salon Jaipur competition, approved participant report cards and owner-controlled public salon profiles.',
-    ogImagePath: '/nexora-jaipur-awards/top-salon-jaipur-awards.svg',
-    ogImageAlt: 'NEXORA Top Salon Jaipur Awards and Partner Rewards',
+    // Use the raster social card: many social crawlers do not support SVG images.
+    ogImagePath: '/nexora-homepage-og.jpg',
+    ogImageAlt: 'NEXORA SALONOS salon management software',
     themeColor: '#24172d',
     contentMarker: 'Your Growth Deserves',
   },
@@ -94,6 +106,7 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
 
 /** Stable render order, shared by the prerenderer, the sitemap and the tests. */
 export const NEXORA_ECOSYSTEM_ROUTES: readonly NexoraEcosystemPath[] = [
+  '/about',
   '/salon-onboarding',
   '/salon-growth',
   '/growth-partner-rewards',
@@ -113,9 +126,13 @@ export function nexoraEcosystemCanonicalUrl(path: NexoraEcosystemPath): string {
 export function nexoraEcosystemSchema(path: NexoraEcosystemPath) {
   const seo = NEXORA_ECOSYSTEM_SEO[path];
   const url = nexoraEcosystemCanonicalUrl(path);
+  const about = path === '/about';
   return {
     '@context': 'https://schema.org',
     '@graph': [
+      nexoraOrganizationSchema(NEXORA_PUBLIC_ORIGIN),
+      ...(about ? [nexoraEditorialTeamSchema(NEXORA_PUBLIC_ORIGIN)] : []),
+      nexoraSoftwareApplicationSchema(NEXORA_PUBLIC_ORIGIN, { url, description: seo.description }),
       {
         '@type': 'WebPage',
         '@id': `${url}#webpage`,
@@ -127,35 +144,16 @@ export function nexoraEcosystemSchema(path: NexoraEcosystemPath) {
           name: 'NEXORA SalonOS',
           url: `${NEXORA_PUBLIC_ORIGIN}/`,
         },
-        about: {
-          '@type': 'SoftwareApplication',
-          name: 'NEXORA SalonOS',
-          applicationCategory: 'BusinessApplication',
-          operatingSystem: 'Web',
-        },
+        about: { '@id': `${url}#software` },
         primaryImageOfPage: {
           '@type': 'ImageObject',
           contentUrl: `${NEXORA_PUBLIC_ORIGIN}${seo.ogImagePath}`,
         },
+        publisher: { '@id': `${NEXORA_PUBLIC_ORIGIN}/#organization` },
+        ...(about ? { author: { '@id': `${NEXORA_PUBLIC_ORIGIN}/about#editorial-team` } } : {}),
       },
-      {
-        '@type': 'BreadcrumbList',
-        '@id': `${url}#breadcrumb`,
-        itemListElement: [
-          {
-            '@type': 'ListItem',
-            position: 1,
-            name: 'NEXORA SalonOS',
-            item: `${NEXORA_PUBLIC_ORIGIN}/`,
-          },
-          {
-            '@type': 'ListItem',
-            position: 2,
-            name: seo.label,
-            item: url,
-          },
-        ],
-      },
+      ...(about ? [nexoraFaqPageSchema(NEXORA_PUBLIC_ORIGIN, path, NEXORA_ABOUT_FAQS)] : []),
+      nexoraBreadcrumbListSchema(NEXORA_PUBLIC_ORIGIN, path, NEXORA_BREADCRUMB_TRAILS[path]),
     ],
   };
 }

@@ -14,12 +14,20 @@ const pricing = await import(dataUrl);
 
 assert.deepEqual(
   pricing.PRICING_PLANS.map(({ id, monthlyPrice, annualTotal }) => [id, monthlyPrice, annualTotal]),
-  [['lite', 799, 7990], ['grow', 1499, 14990], ['standard', 2499, 24990], ['premium', 4999, 49990]],
-  'Approved INR monthly and annual price pairs remain exact',
+  [['lite', 832.29, 7990], ['grow', 1665.56, 14990], ['standard', 2975, 24990], ['premium', 6943.06, 49990]],
+  'Approved INR monthly and annual totals remain exact',
 );
-assert.ok(pricing.PRICING_PLANS.every(plan => Number.isFinite(plan.monthlyPrice) && plan.monthlyPrice > 0), 'Every plan has an approved monthly price');
+assert.equal(pricing.TRIAL_POLICY.days, 14);
+assert.equal(pricing.TRIAL_POLICY.planId, 'standard');
+assert.deepEqual(pricing.TRIAL_POLICY.planIds, ['standard'], 'Only Standard is eligible for the approved 14-day trial');
+assert.deepEqual(pricing.ENTRY_PLANS.map(plan => plan.id), ['free']);
+assert.equal(pricing.SUBSCRIPTION_COMMISSION_BPS, 0);
+assert.equal(pricing.MARKETPLACE_COMMISSION_MODEL.commissionBps, 1000);
+assert.ok(!pricing.PRICING_PLANS.some(plan => plan.id === pricing.MARKETPLACE_COMMISSION_MODEL.id));
+assert.ok(pricing.ENTRY_PLANS.every(plan => !('commissionBps' in plan)));
+for (const plan of pricing.PRICING_PLANS) assert.equal(Math.round(plan.monthlyPrice * 100), pricing.PLAN_PRICE_PAISE[plan.id].monthly);
 assert.equal(pricing.PRICING_PLANS.find(plan => plan.popular)?.id, 'standard');
-assert.ok(pricing.PRICING_PLANS.every(plan => plan.annualMonthlyEquivalent * 12 === plan.annualTotal));
+assert.ok(pricing.PRICING_PLANS.every(plan => plan.annualMonthlyEquivalent === Math.round(plan.annualTotal / 12)));
 assert.deepEqual(
   pricing.FEATURE_CATEGORIES.map(category => category.id),
   ['presence', 'customers', 'billing', 'staff', 'automation', 'inventory', 'analytics', 'business'],
@@ -45,7 +53,7 @@ assert.ok(
   'Only approved add-on bundling is published',
 );
 assert.ok(pricing.PRICING_ADD_ONS.every(addOn => addOn.price === null && addOn.availability === 'unconfigured'));
-assert.equal(pricing.PRICING_FAQS.length, 15);
+assert.equal(pricing.PRICING_FAQS.length, 16);
 
 const storage = new Map();
 globalThis.sessionStorage = {
@@ -87,8 +95,8 @@ const content = readFileSync('src/lib/nexoraPricing.ts', 'utf8');
 assert.ok(page.includes("supabase.auth.getSession()"), 'Plan selection checks the current authentication session');
 assert.ok(hero.includes('aria-pressed={activeView===view}') && hero.includes('onClick={()=>setActiveView(view)}'), 'Dashboard preview section controls are keyboard-operable interactive buttons');
 assert.ok(hero.includes('no live salon data') && hero.includes('No live business data'), 'Illustrative preview does not imply real customer or sales metrics');
-assert.ok(selectionDialog.includes('Subscription checkout is not configured'), 'No false subscription payment success is shown');
-assert.ok(pricingGrid.includes('Approved annual prices are GST-inclusive') && pricing.PRICING_FAQS.some(([question, answer]) => question === 'How does annual billing work?' && answer.includes('include GST')), 'Approved annual totals communicate GST inclusion');
+assert.ok(selectionDialog.includes('No subscription payment is taken here.') && selectionDialog.includes('does not charge your payment method or activate a paid plan'), 'No false subscription payment success is shown');
+assert.ok(pricingGrid.includes('Prices include GST and are billed once for the full year') && pricing.PRICING_FAQS.some(([question, answer]) => question === 'How does annual billing work?' && answer.includes('includes GST')), 'Approved annual totals communicate GST inclusion');
 assert.ok(!page.includes("invoke('studioflow-payments'"), 'Subscription selection must not reuse salon booking-deposit checkout');
 assert.ok(authPage.includes('pricingReturnPath') && authPage.includes('location.assign(pricingReturnPath)'), 'Authentication returns to the selected pricing summary');
 assert.ok(page.includes('<DemoProvider>') && page.includes('<DemoSection/>') && page.includes('<FAQ/>') && page.includes('<PricingFooter/>'), 'Pricing page composes separate sections through the current Vite/React app');
@@ -96,15 +104,15 @@ const sectionSequence = ['<PriceHeader/>', '<Hero ', '<PricingGrid ', '<FeatureM
 const sectionPositions = sectionSequence.map(section => page.indexOf(section));
 assert.ok(sectionPositions.every(position => position >= 0) && sectionPositions.every((position, index) => index === 0 || position > sectionPositions[index - 1]), 'The ten pricing landing-page sections render in the documented order');
 assert.ok(appRouter.includes("publicPath === '/salon-os'") && landingPage.includes('<HeroSection />') && landingPage.includes('<FeatureSections aliasId="platform" />'), 'The SalonOS companion route stays an additive public route');
-const landingSequence = ['<SiteHeader />', '<HeroSection />', '<BusinessTypesSection aliasId="salon-categories" />', '<ProblemSolutionSection />', '<FeatureSections aliasId="platform" />', '<HowItWorksSection />', '<PricingSection aliasId="plans" />', '<PricingDetailPointer />', '<OperationsSection />', '<BenefitsSection />', '<TestimonialSection />', '<FaqSection />', '<FinalCtaSection />', '<SiteFooter />'];
+const landingSequence = ['<SiteHeader', '<HeroSection />', '<BusinessTypesSection aliasId="salon-categories" />', '<ProblemSolutionSection />', '<FeatureSections aliasId="platform" />', '<HowItWorksSection />', '<PricingSection aliasId="plans" />', '<PricingDetailPointer />', '<OperationsSection />', '<BenefitsSection />', '<TestimonialSection />', '<FaqSection />', '<FinalCtaSection />', '<SiteFooter />'];
 const landingPositions = landingSequence.map(section => landingPage.indexOf(section));
 assert.ok(landingPositions.every(position => position >= 0) && landingPositions.every((position, index) => index === 0 || position > landingPositions[index - 1]), 'The complete landing page composes the documented sections in order');
 assert.ok(landingContent.includes('NEXORA_TEMPLATE_META.length'), 'Landing content is derived from the verifiable template catalogue');
-assert.ok(landingContent.includes('No independently verified revenue-uplift') && landingContent.includes('No refund guarantee'), 'Sample ROI and guarantee claims are replaced with honest disclosures');
+assert.ok(landingContent.includes('No independently verified customer-count, revenue-uplift') && landingContent.includes('No free-trial, money-back or refund guarantee is offered'), 'Sample ROI and guarantee claims are replaced with honest disclosures');
 assert.ok(sitemap.includes('origin + "/salon-os"') && sitemap.includes('origin + "/pricing"') && sitemap.includes('origin + "/privacy"'), 'The public marketing routes are included in the sitemap');
 assert.ok(demoProvider.includes("postLeadToServerRoute('/api/nexora-demo-lead'") && demoProvider.includes('id={consentId} type="checkbox" required') && demoProvider.includes('checked={lead.consent}'), 'Demo dialog validates consent and posts to the server-side lead route');
 assert.ok(demoCta.includes('openDemo()'), 'Shared marketing CTAs open the demo dialog');
-assert.ok(server.includes('app.post("/api/nexora-demo-lead"') && demoLeadHandler.includes('NEXORA_CRM_LEAD_ENDPOINT') && demoLeadHandler.includes("protocol === 'https:'") && demoLeadHandler.includes('!parsed.password') && demoLeadHandler.includes('NEXORA_CRM_LEAD_TOKEN'), 'Demo lead forwarding requires server-side HTTPS CRM configuration');
+assert.ok(server.includes('app.post("/api/nexora-demo-lead"') && demoLeadHandler.includes('NEXORA_CRM_LEAD_ENDPOINT') && demoLeadHandler.includes('assertSafeOutboundUrl') && demoLeadHandler.includes('NEXORA_CRM_LEAD_TOKEN'), 'Demo lead forwarding requires server-side HTTPS CRM configuration');
 assert.ok(content.includes('SAMPLE_CONTENT = false') && !content.includes('Sample testimonial') && !content.includes('ROI metric'), 'No unverified testimonial, rating, partner or ROI claims are published');
 /* --- Comparison table redesign ------------------------------------------- */
 for (const [token, value] of [
@@ -120,13 +128,25 @@ for (const [token, value] of [
 assert.ok(featureStatus.includes('CircleCheck') && featureStatus.includes('CircleX'), 'Status rendering uses the outlined circular check and cross');
 assert.ok(!featureStatus.includes('CircleHelp') && !featureStatus.includes('HelpCircle'), 'No question-mark status icon exists');
 assert.ok(featureStatus.includes('Included in') && featureStatus.includes('Not included in'), 'Statuses expose "Included in <plan>" / "Not included in <plan>" labels');
+const hoverCardStyles = readFileSync('src/components/nexora-pricing/table/hoverCard.css', 'utf8');
 assert.ok(
-  featureInfoTooltip.includes('role="tooltip"') && featureInfoTooltip.includes("event.key === 'Escape'"),
-  'Feature descriptions open in a real, dismissible tooltip',
+  featureInfoTooltip.includes('export function HoverCard')
+    && featureInfoTooltip.includes('ArrowDown')
+    && featureInfoTooltip.includes("event.key !== 'Escape'")
+    && featureInfoTooltip.includes("window.addEventListener('scroll', onScroll, true)")
+    && featureInfoTooltip.includes("'aria-expanded': open")
+    && !featureInfoTooltip.includes('aria-describedby'),
+  'Hover cards expose expansion, support keyboard entry, dismiss on Escape/scroll, and do not flatten rich content into aria-describedby',
 );
 assert.ok(
-  comparisonTable.includes('NEXORA_COMPARISON_MATRIX') && comparisonTable.includes('data-feature-id'),
-  'The rendered table publishes rows from the approved 87-feature matrix source',
+  hoverCardStyles.includes('@media (prefers-reduced-motion: reduce)')
+    && hoverCardStyles.includes("data-appearance='dark'")
+    && hoverCardStyles.includes('calc(100vw - 24px)'),
+  'Hover cards respect reduced motion, dark appearance and viewport-constrained sizing',
+);
+assert.ok(
+  comparisonTable.includes('PRICING_COMPARISON_ROWS') && comparisonTable.includes('data-feature-count'),
+  'The rendered table publishes rows from the plan feature matrix source',
 );
 assert.ok(
   featureMatrix.includes('FeatureComparisonTable') && !featureMatrix.includes('CircleHelp') && !featureMatrix.includes('Minus'),

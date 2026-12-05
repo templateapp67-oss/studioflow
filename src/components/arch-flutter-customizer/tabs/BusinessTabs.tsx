@@ -245,7 +245,7 @@ export function BookingTab({ config, update, issues, onOpenPayments }: BusinessT
         <button
           type="button"
           className="afc-btn afc-btn-sm afc-btn-ghost"
-          onClick={() => set({ requireDeposit: false, depositPercentage: 30, payAtSalon: true, upiHandle: '', leadHours: 2, cancellationWindow: 24, showGstNote: true, gstin: '' })}
+          onClick={() => set({ requireDeposit: false, depositPercentage: 25, payAtSalon: true, upiHandle: '', leadHours: 2, cancellationWindow: 24, showGstNote: true, gstin: '' })}
         >
           <RotateCcw size={13} aria-hidden="true" /> Reset booking & payments
         </button>

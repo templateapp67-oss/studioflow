@@ -51,9 +51,11 @@
 }
 
 .nxh-nav__wordmark-suffix {
-  font-size: 9px;
+  /* 12px is the public type floor; 9px was below it. The lockup keeps its width
+     by trading the extra size for tighter tracking. */
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.26em;
+  letter-spacing: 0.12em;
   color: rgba(240, 233, 250, 0.5);
 }
 
@@ -113,6 +115,7 @@
   background:
     radial-gradient(120% 90% at 8% 0%, #241a38 0%, rgba(36, 26, 56, 0) 58%),
     linear-gradient(143deg, #1b1428 0%, #150f20 42%, #0d0b12 100%);
+  color: #eee9f8;
 }
 
 .nxh-hero__glow {
@@ -833,6 +836,79 @@
   box-shadow: 0 0 0 3px rgba(126, 224, 168, 0.18);
 }
 
+.nxh-hero--about .nxh-hero__inner {
+  row-gap: 20px;
+  padding-bottom: 68px;
+}
+
+.nxh-hero--about .nxh-hero__stage {
+  min-height: 0;
+}
+
+.nxh-hero--about .nxh-hero__title {
+  display: block;
+  font-size: clamp(2.125rem, 4.5vw, 3.625rem);
+  overflow-wrap: anywhere;
+}
+
+.nxh-hero--about .nxh-hero__lead {
+  color: #e6def1;
+}
+
+.nxh-hero--about .nxh-hero__actions {
+  margin-top: 24px;
+}
+
+.nxh-hero--about .nxh-about-artwork {
+  gap: 0;
+  width: 100%;
+  max-width: 540px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.17);
+  border-radius: 20px;
+  background: #241a38;
+  box-shadow: 0 22px 50px rgba(10, 6, 22, 0.32);
+}
+
+.nxh-about-artwork picture,
+.nxh-about-artwork img {
+  display: block;
+  width: 100%;
+}
+
+.nxh-about-artwork img {
+  height: auto;
+  aspect-ratio: 34 / 25;
+  object-fit: cover;
+  object-position: top;
+}
+
+.nxh-about-artwork figcaption {
+  justify-self: stretch;
+  padding: 12px 16px;
+  color: #e6def1;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (min-width: 1081px) {
+  .nxh-hero--about .nxh-hero__stage {
+    grid-column: 1;
+    align-self: end;
+  }
+
+  .nxh-hero--about .nxh-hero__copy {
+    align-self: start;
+  }
+
+  .nxh-hero--about .nxh-about-artwork {
+    grid-row: 1 / span 2;
+  }
+}
+
 /* ---- Responsive ---------------------------------------------------------- */
 
 @media (max-width: 1080px) {
@@ -851,6 +927,7 @@
   }
 
   .nxh-hero__visual {
+    grid-column: 1 / -1;
     min-height: 0;
     padding-bottom: 8px;
   }
@@ -867,6 +944,16 @@
 }
 
 @media (max-width: 640px) {
+  .nxh-hero--about .nxh-hero__title,
+  .nxh-hero--about .nxh-hero__lead {
+    font-family: system-ui, sans-serif;
+  }
+
+  .nxh-hero--about .nxh-about-artwork {
+    grid-template-columns: minmax(0, 44%) minmax(0, 1fr);
+    max-width: 380px;
+  }
+
   .nxh-nav__inner {
     padding: 18px 20px 14px;
   }
@@ -881,7 +968,18 @@
   }
 
   .nxh-hero__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    width: 100%;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
     font-size: clamp(2.1rem, 9vw, 2.9rem);
+  }
+
+  .nxh-hero__word-mask {
+    max-width: 100%;
   }
 
   .nxh-hero__lead {

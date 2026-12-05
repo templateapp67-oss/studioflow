@@ -1,0 +1,1221 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import {
+  FEATURE_CATEGORIES,
+  PLAN_PRICE_PAISE,
+  PRICING_PLANS,
+  TRIAL_POLICY,
+  saveSubscriptionConfirmation,
+  type BillingInterval,
+  type PricingPlanId,
+} from '../lib/nexoraPricing';
+import { formatNexoraMoney } from './nexora-pricing/ui';
+
+type BillingTerm = {
+  id: string;
+  plan_key: PricingPlanId | string;
+  version: number;
+  billing_period: 'trial' | 'days_30' | 'annual' | string;
+  price_paise: number;
+  currency: string;
+  starts_at: string;
+  ends_at: string | null;
+  remaining_days: number | null;
+};
+
+type PaymentRecord = {
+  id: string;
+  provider: string;
+  provider_reference: string;
+  entry_kind: 'capture' | 'refund';
+  amount_paise: number;
+  currency: string;
+  verified_at: string;
+  plan_key?: string;
+  billing_period?: string;
+};
+
+type SubscriptionNotification = {
+  id: string;
+  notice_type: string;
+  scheduled_for: string;
+  status: string;
+};
+
+type InvoiceRecord = {
+  id: string;
+  invoice_number: string;
+  invoice_type: 'b2b' | 'b2c';
+  environment: 'test' | 'live';
+  gross_paise: number;
+  currency: string;
+  issued_at: string;
+  pdf_available: boolean;
+};
+
+type CreditNoteRecord = {
+  id: string;
+  credit_note_number: string;
+  invoice_id: string;
+  gross_paise: number;
+  issued_at: string;
+};
+
+type RefundRecord = {
+  id: string;
+  provider_refund_id: string;
+  status: string;
+  amount_paise: number;
+  created_at: string;
+};
+
+type OwnerBillingSnapshot = {
+  status: 'trial' | 'active' | 'expired' | 'legacy' | string;
+  current_term: BillingTerm | null;
+  entitlements: {
+    features?: Record<string, boolean | string>;
+    limits?: Record<string, { configured?: boolean; maximum?: number | null; unlimited?: boolean; unit?: string; period?: string; used?: number | null }>;
+    commission_bps?: number;
+  } | null;
+  trial_eligible: boolean;
+  history: BillingTerm[];
+  payments: PaymentRecord[];
+  billing_profile: {
+    legal_name?: string;
+    gstin?: string | null;
+    billing_address?: string;
+    state_code?: string;
+    postal_code?: string;
+  } | null;
+  usage: { active_staff: number; staff_limit: number | null };
+  commission_bps: number | null;
+  cancellation?: { requested_at: string; effective_at: string; reason: string } | null;
+  upcoming_notifications?: SubscriptionNotification[];
+  invoices?: InvoiceRecord[];
+  credit_notes?: CreditNoteRecord[];
+  refunds?: RefundRecord[];
+};
+
+type GatewayState = {
+  checked: boolean;
+  configured: boolean;
+  webhookConfigured: boolean;
+  databaseSafe: boolean;
+  checkoutEnabled: boolean;
+  mode: string;
+  error?: string;
+};
+
+type RazorpayCheckoutOptions = {
+  key: string;
+  order_id: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  handler: (result: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) => void | Promise<void>;
+  modal?: { ondismiss?: () => void };
+  theme?: { color?: string };
+};
+
+const PRODUCTION_CHECKOUT_HOSTS = new Set(['nexorasalon.online', 'www.nexorasalon.online']);
+
+function isProductionCheckoutHost(): boolean {
+  return typeof window !== 'undefined' &&
+    PRODUCTION_CHECKOUT_HOSTS.has(window.location.hostname.toLowerCase());
+}
+
+type RazorpayInstance = { open: () => void };
+type CheckoutModalLifecycle = 'idle' | 'opening' | 'open' | 'payment-pending' | 'completed' | 'dismissed';
+type RazorpayConstructor = new (options: RazorpayCheckoutOptions) => RazorpayInstance;
+
+declare global {
+  interface Window {
+    Razorpay?: RazorpayConstructor;
+  }
+}
+
+let razorpayLoader: Promise<void> | undefined;
+
+function loadRazorpayCheckout(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.reject(new Error('Checkout is available only in a browser.'));
+  if (window.Razorpay) return Promise.resolve();
+  if (razorpayLoader) return razorpayLoader;
+
+  razorpayLoader = new Promise<void>((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.setAttribute('fetchpriority', 'high');
+
+    const timeout = window.setTimeout(() => {
+      script.remove();
+      razorpayLoader = undefined;
+      reject(new Error('Razorpay Checkout did not load. Check your connection and retry.'));
+    }, 15000);
+
+    script.onload = () => {
+      window.clearTimeout(timeout);
+      if (window.Razorpay) resolve();
+      else {
+        razorpayLoader = undefined;
+        reject(new Error('Razorpay Checkout loaded without its checkout client.'));
+      }
+    };
+
+    script.onerror = () => {
+      window.clearTimeout(timeout);
+      script.remove();
+      razorpayLoader = undefined;
+      reject(new Error('Razorpay Checkout is unavailable. Please retry.'));
+    };
+
+    document.head.appendChild(script);
+  });
+
+  return razorpayLoader;
+}
+
+/** Warm the hosted Checkout SDK while the customer reviews the pricing page. */
+export function warmRazorpayCheckout(): void {
+  if (typeof window === 'undefined') return;
+  if (!document.head.querySelector('link[rel="preconnect"][href="https://checkout.razorpay.com"]')) {
+    const preconnect = document.createElement('link');
+    preconnect.rel = 'preconnect';
+    preconnect.href = 'https://checkout.razorpay.com';
+    preconnect.crossOrigin = 'anonymous';
+    document.head.appendChild(preconnect);
+  }
+  void loadRazorpayCheckout().catch(() => undefined);
+}
+
+function formatDate(value: string | null | undefined): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? '—'
+    : new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' }).format(date);
+}
+
+function formatBillingPeriod(period: string): string {
+  if (period === 'annual') return 'Annual';
+  if (period === 'days_30') return 'Monthly (30-day term)';
+  if (period === 'trial') return 'Trial';
+  return period.replaceAll('_', ' ');
+}
+
+function formatTermDuration(term: BillingTerm): string {
+  if (!term.starts_at || !term.ends_at) return 'Not available';
+  const start = new Date(term.starts_at).getTime();
+  const end = new Date(term.ends_at).getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 'Not available';
+  const days = Math.round((end - start) / 86_400_000);
+  return `${days} calendar days`;
+}
+
+function humanizeEntitlementId(value: string): string {
+  return value.replaceAll(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+}
+
+function isIncludedEntitlement(value: boolean | string): boolean {
+  return value === true || value === 'included';
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message) return error.message;
+  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') return error.message;
+  return fallback;
+}
+
+type CheckoutErrorDetails = { message: string; retryable: boolean };
+
+async function getCheckoutErrorDetails(error: unknown, fallback: string): Promise<CheckoutErrorDetails> {
+  const response = error && typeof error === 'object' && 'context' in error ? error.context : null;
+  const httpResponse = response instanceof Response ? response : null;
+  const body: unknown = httpResponse ? await httpResponse.clone().json().catch(() => null) : null;
+  const details = body && typeof body === 'object' ? body as Record<string, unknown> : {};
+  const code = typeof details.error === 'string' ? details.error : '';
+  const providerCode = typeof details.provider_code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(details.provider_code)
+    ? details.provider_code
+    : '';
+  const providerStatus = Number.isInteger(details.provider_status) ? Number(details.provider_status) : null;
+  const requestIdValue = details.request_id ?? httpResponse?.headers.get('x-request-id');
+  const requestId = typeof requestIdValue === 'string' && /^[A-Za-z0-9._:-]{6,100}$/.test(requestIdValue)
+    ? requestIdValue
+    : '';
+  const providerRequestId = typeof details.provider_request_id === 'string' && /^[A-Za-z0-9._:-]{6,100}$/.test(details.provider_request_id)
+    ? details.provider_request_id
+    : '';
+  const status = httpResponse?.status ?? null;
+  const reference = [requestId ? `Request ID ${requestId}` : '', providerRequestId ? `Razorpay reference ${providerRequestId}` : '']
+    .filter(Boolean).join(' · ');
+  const suffix = reference ? ` (${reference})` : '';
+  const providerReason = providerStatus !== null
+    ? `Razorpay returned HTTP ${providerStatus}${providerCode ? ` (${providerCode})` : ''}.`
+    : providerCode ? `Razorpay returned ${providerCode}.` : '';
+
+  let message: string;
+  switch (code) {
+    case 'GATEWAY_NOT_CONFIGURED':
+    case 'CHECKOUT_DISABLED':
+      message = 'Razorpay checkout is unavailable. Please contact Nexora support.';
+      break;
+    case 'PRODUCTION_REQUIRES_LIVE_RAZORPAY':
+      message = 'Production checkout requires Razorpay Live Mode. Test-mode UPI/QR payments are disabled; ask support to configure and verify Live credentials before retrying.';
+      break;
+    case 'WORKSPACE_ACCESS_DENIED':
+      message = 'Sign in with a salon owner account to open checkout.';
+      break;
+    case 'ORDER_ALREADY_PROCESSED':
+      message = 'This payment order has already been processed. Do not create another payment for it; contact support.';
+      break;
+    case 'ORDER_RECONCILIATION_REQUIRED':
+    case 'ORDER_CLAIM_FAILED':
+      message = 'The payment order is still being reconciled. Wait briefly, then retry.';
+      break;
+    case 'ORDER_CREATION_FAILED':
+      message = `The Razorpay order could not be created${details.code ? ` (database code ${String(details.code).slice(0, 24)})` : ''}.`;
+      break;
+    case 'RAZORPAY_PROVIDER_REJECTED':
+      message = `Razorpay Orders API rejected the request. ${providerReason || 'Provider error details were not returned.'}`;
+      break;
+    case 'INVALID_PAYMENT_SIGNATURE':
+      message = 'Razorpay payment verification failed. Contact support before paying again.';
+      break;
+    default:
+      message = status === 401
+        ? 'Your salon owner session expired. Sign in again to continue checkout.'
+        : getErrorMessage(error, fallback);
+  }
+
+  const retryableCodes = new Set([
+    'ORDER_CREATION_FAILED',
+    'ORDER_CLAIM_FAILED',
+    'ORDER_RECONCILIATION_REQUIRED',
+    'RAZORPAY_PROVIDER_REJECTED',
+    'SUBSCRIPTION_OPERATION_FAILED',
+  ]);
+  const retryable = code === 'PRODUCTION_REQUIRES_LIVE_RAZORPAY'
+    ? false
+    : (status !== null && (status >= 500 || status === 408 || status === 409 || status === 429)) ||
+      retryableCodes.has(code) ||
+      (!httpResponse && (error instanceof TypeError || (error instanceof Error && /timeout|did not load|unavailable|network/i.test(error.message))));
+  return { message: `${message}${suffix}`, retryable };
+}
+
+/**
+ * Owner billing reads are provided by studioflow_owner_billing(), which checks
+ * auth.uid() and the existing studioflow_is_salon_owner() authorization RPC.
+ * The browser never reads commercial tables or chooses a price for an order.
+ */
+export function OwnerPlanBilling({
+  planId,
+  interval,
+  onBack,
+  onRequireSignIn = () => {},
+  autoStartCheckout = false,
+  showPostPaymentConfirmation = false,
+  onSubscriptionActivated = () => {},
+  onDismissConfirmation = () => {},
+}: {
+  planId: PricingPlanId;
+  interval: BillingInterval;
+  onBack: () => void;
+  onRequireSignIn?: () => void;
+  autoStartCheckout?: boolean;
+  showPostPaymentConfirmation?: boolean;
+  onSubscriptionActivated?: () => void;
+  onDismissConfirmation?: () => void;
+}) {
+  const selectedPlan = PRICING_PLANS.find(plan => plan.id === planId);
+  const selectedTotal = PLAN_PRICE_PAISE[planId][interval];
+  const [snapshot, setSnapshot] = useState<OwnerBillingSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [billingError, setBillingError] = useState('');
+  const [gateway, setGateway] = useState<GatewayState>({
+    checked: false,
+    configured: false,
+    webhookConfigured: false,
+    databaseSafe: false,
+    checkoutEnabled: false,
+    mode: 'unavailable',
+  });
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMessage, setProfileMessage] = useState('');
+  const [legalName, setLegalName] = useState('');
+  const [gstin, setGstin] = useState('');
+  const [billingAddress, setBillingAddress] = useState('');
+  const [stateCode, setStateCode] = useState('');
+  const [postalCode, setPostalCode] = useState('');
+  const [activatingTrial, setActivatingTrial] = useState(false);
+  const [trialMessage, setTrialMessage] = useState('');
+  const [checkoutPlan, setCheckoutPlan] = useState<PricingPlanId | null>(null);
+  const [checkoutMessage, setCheckoutMessage] = useState('');
+  const [checkoutRetryable, setCheckoutRetryable] = useState(false);
+  const [testPaymentRecorded, setTestPaymentRecorded] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelMessage, setCancelMessage] = useState('');
+  const [documentMessage, setDocumentMessage] = useState('');
+  const checkoutRequestKey = useRef<string | null>(null);
+  const checkoutOwnerIdRef = useRef<string | null>(null);
+  const checkoutModalLifecycleRef = useRef<CheckoutModalLifecycle>('idle');
+  const attemptedDirectCheckout = useRef(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
+
+  const refresh = useCallback(() => setRefreshKey(value => value + 1), []);
+
+  useEffect(() => {
+    warmRazorpayCheckout();
+  }, []);
+
+  const loadBilling = useCallback(async () => {
+    setLoading(true);
+    setBillingError('');
+
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !sessionData.session?.user) {
+      checkoutOwnerIdRef.current = null;
+      setSnapshot(null);
+      setBillingError('Sign in with the salon owner account to view billing.');
+      setLoading(false);
+      if (autoStartCheckout) onRequireSignIn();
+      return;
+    }
+
+    checkoutOwnerIdRef.current = sessionData.session.user.id;
+
+    // The direct path skips the separate status Edge Function call. create_order
+    // performs authoritative owner, mode, readiness, price and idempotency checks.
+    if (autoStartCheckout && !showPostPaymentConfirmation) {
+      setSnapshot(null);
+      setCheckoutMessage('Opening secure Razorpay Checkout…');
+      setLoading(false);
+      return;
+    }
+
+    const [billingResult, gatewayResult] = await Promise.all([
+      supabase.rpc('studioflow_owner_billing'),
+      showPostPaymentConfirmation
+        ? Promise.resolve(null)
+        : supabase.functions.invoke('studioflow-subscriptions', {
+          body: { action: 'status' },
+        }),
+    ]);
+
+    if (billingResult.error || !billingResult.data || typeof billingResult.data !== 'object') {
+      setSnapshot(null);
+      setBillingError(
+        billingResult.error?.message === 'WORKSPACE_ACCESS_DENIED'
+          ? 'Only the salon owner can manage this subscription.'
+          : getErrorMessage(billingResult.error, 'Could not load your billing information. Please retry.'),
+      );
+    } else {
+      const next = billingResult.data as OwnerBillingSnapshot;
+      setSnapshot(next);
+      setLegalName(next.billing_profile?.legal_name ?? '');
+      setGstin(next.billing_profile?.gstin ?? '');
+      setBillingAddress(next.billing_profile?.billing_address ?? '');
+      setStateCode(next.billing_profile?.state_code ?? '');
+      setPostalCode(next.billing_profile?.postal_code ?? '');
+    }
+
+    // The confirmation view needs only the authenticated owner snapshot. Skip
+    // gateway status so webhook/status reconciliation does not make another
+    // unnecessary Edge Function request after payment.
+    if (!gatewayResult) {
+      setLoading(false);
+      return;
+    }
+
+    if (gatewayResult.error || !gatewayResult.data?.success) {
+      setGateway({
+        checked: true,
+        configured: false,
+        webhookConfigured: false,
+        databaseSafe: false,
+        checkoutEnabled: false,
+        mode: 'unavailable',
+        error: getErrorMessage(gatewayResult.error, gatewayResult.data?.error || 'Subscription checkout service is unavailable.'),
+      });
+    } else {
+      const data = gatewayResult.data;
+      setGateway({
+        checked: true,
+        configured: data.gateway_configured === true || data.configured === true,
+        webhookConfigured: data.webhook_configured === true,
+        databaseSafe: data.database_safe === true,
+        checkoutEnabled: data.checkout_enabled === true,
+        mode: String(data.mode ?? 'unconfigured'),
+      });
+    }
+
+    setLoading(false);
+  }, [autoStartCheckout, onRequireSignIn, showPostPaymentConfirmation]);
+
+  useEffect(() => {
+    let active = true;
+    const run = async () => {
+      if (active) await loadBilling();
+    };
+
+    void run();
+
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      checkoutOwnerIdRef.current = session?.user?.id ?? null;
+      // Schedule after Supabase finishes its internal auth state update.
+      window.setTimeout(() => {
+        if (active) void loadBilling();
+      }, 0);
+    });
+
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
+  }, [loadBilling, refreshKey]);
+
+  const currentTerm = snapshot?.current_term ?? null;
+  const currentPlan = PRICING_PLANS.find(plan => plan.id === currentTerm?.plan_key);
+  const paymentHistory = snapshot?.payments ?? [];
+  const checkoutReady = gateway.checkoutEnabled && gateway.databaseSafe && gateway.configured;
+  const subscriptionHistory = snapshot?.history ?? [];
+
+  const entitlements = useMemo(() => {
+    const features = snapshot?.entitlements?.features ?? {};
+    const catalogue = new Map(FEATURE_CATEGORIES.flatMap(category => category.items).map(item => [item.id, item] as const));
+    return Object.entries(features)
+      .map(([id, value]) => {
+        const item = catalogue.get(id);
+        return {
+          id,
+          label: item?.label ?? humanizeEntitlementId(id),
+          description: item?.description ?? 'Included capability returned by the active server-side plan definition.',
+          included: isIncludedEntitlement(value),
+        };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [snapshot?.entitlements]);
+
+  const entitlementLimits = useMemo(() => Object.entries(snapshot?.entitlements?.limits ?? {})
+    .map(([id, limit]) => ({
+      id,
+      label: humanizeEntitlementId(id),
+      configured: limit.configured !== false,
+      maximum: limit.maximum,
+      unit: typeof limit.unit === 'string' ? limit.unit : id === 'active_staff' ? 'seats' : '',
+      period: typeof limit.period === 'string' ? limit.period : '',
+      used: typeof limit.used === 'number' ? limit.used : null,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label)), [snapshot?.entitlements]);
+
+  const expectedBillingPeriod = interval === 'annual' ? 'annual' : 'days_30';
+  const confirmedTerm = showPostPaymentConfirmation &&
+    snapshot?.status === 'active' &&
+    currentTerm?.plan_key === planId &&
+    currentTerm?.billing_period === expectedBillingPeriod
+      ? currentTerm
+      : null;
+
+  const saveBillingProfile = async () => {
+    setSavingProfile(true);
+    setProfileMessage('');
+    const { error } = await supabase.rpc('studioflow_save_billing_profile', {
+      p_legal_name: legalName.trim(),
+      p_gstin: gstin.trim() || null,
+      p_billing_address: billingAddress.trim(),
+      p_state_code: stateCode.trim(),
+      p_postal_code: postalCode.trim(),
+    });
+    setSavingProfile(false);
+
+    if (error) {
+      setProfileMessage(getErrorMessage(error, 'Could not save the billing profile.'));
+      return;
+    }
+
+    setProfileMessage('Billing details saved.');
+    refresh();
+  };
+
+  const activateTrial = async () => {
+    setActivatingTrial(true);
+    setTrialMessage('');
+
+    const { data, error } = await supabase.rpc('studioflow_activate_trial', {
+      p_plan: TRIAL_POLICY.planId,
+    });
+
+    setActivatingTrial(false);
+    if (error || !data) {
+      setTrialMessage(getErrorMessage(error, 'Trial could not be activated. Check eligibility and try again.'));
+      return;
+    }
+
+    setTrialMessage('Your 14-day trial is active. No card is stored and no automatic payment will be taken.');
+    refresh();
+  };
+
+  const startCheckout = useCallback(async (plan: PricingPlanId) => {
+    checkoutModalLifecycleRef.current = 'idle';
+    setCheckoutRetryable(false);
+    setTestPaymentRecorded(false);
+    setCheckoutMessage('');
+    // The server chooses the authoritative gateway mode. The production
+    // website must never display or accept sandbox credentials.
+    const productionHost = isProductionCheckoutHost();
+    if (!autoStartCheckout && productionHost && gateway.mode !== 'live') {
+      setCheckoutMessage('Production payments require Razorpay Live Mode. Test-mode UPI and QR payments are disabled.');
+      return;
+    }
+    if (!autoStartCheckout && gateway.mode !== 'test' && gateway.mode !== 'live') {
+      setCheckoutMessage(gateway.error || 'Razorpay checkout is not configured. Please retry later.');
+      return;
+    }
+    if (!autoStartCheckout && !checkoutReady) {
+      setCheckoutMessage(gateway.error || 'Razorpay checkout is not ready. Please retry.');
+      return;
+    }
+
+    setCheckoutPlan(plan);
+    setCheckoutMessage('Preparing secure Razorpay checkout…');
+
+    try {
+      let ownerId = checkoutOwnerIdRef.current;
+      if (!ownerId) {
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (!session) {
+          setCheckoutPlan(null);
+          setCheckoutMessage('Sign in with the salon owner account to continue checkout.');
+          onRequireSignIn();
+          return;
+        }
+        ownerId = session.user.id;
+        checkoutOwnerIdRef.current = ownerId;
+      }
+      const period = interval === 'annual' ? 'annual' : 'days_30';
+      const storageKey = `nexora:subscription-order:${ownerId}:${plan}:${period}`;
+      let savedRequestKey: string | null = null;
+      try { savedRequestKey = sessionStorage.getItem(storageKey); } catch { /* In-memory retries still work. */ }
+      const requestKey = checkoutRequestKey.current ?? savedRequestKey ?? crypto.randomUUID();
+      checkoutRequestKey.current = requestKey;
+      try { sessionStorage.setItem(storageKey, requestKey); } catch { /* In-memory retries still work. */ }
+      // Start the hosted SDK and server-priced order request together.
+      let sdkLoadError: unknown = null;
+      const sdkReady = loadRazorpayCheckout().then(
+        () => true,
+        error => {
+          sdkLoadError = error;
+          return false;
+        },
+      );
+      const { data: order, error } = await supabase.functions.invoke('studioflow-subscriptions', {
+        body: {
+          action: 'create_order',
+          plan,
+          period,
+          request_key: requestKey,
+        },
+      });
+
+      if (error || !order?.success || !order.order_id || !order.key_id) {
+        const details = await getCheckoutErrorDetails(
+          error || new Error(order?.error || 'Subscription order could not be created.'),
+          'Subscription order could not be created. Please retry.',
+        );
+        setCheckoutMessage(details.message);
+        setCheckoutRetryable(details.retryable);
+        setCheckoutPlan(null);
+        return;
+      }
+      if (!(await sdkReady)) {
+        throw sdkLoadError instanceof Error
+          ? sdkLoadError
+          : new Error('Razorpay Checkout could not be loaded. Please retry.');
+      }
+      const checkoutMode = String(order.mode ?? '').trim().toLowerCase();
+      if (checkoutMode !== 'test' && checkoutMode !== 'live') {
+        throw new Error('The server returned an unsupported Razorpay payment mode.');
+      }
+      const requiredKeyPrefix = checkoutMode === 'live' ? 'rzp_live_' : 'rzp_test_';
+      if (!String(order.key_id).startsWith(requiredKeyPrefix)) {
+        throw new Error('Razorpay key ID does not match the server-selected payment mode.');
+      }
+      if (isProductionCheckoutHost() && checkoutMode !== 'live') {
+        throw new Error('Production checkout requires Razorpay Live Mode. No test payment was started.');
+      }
+      const checkoutModeLabel = checkoutMode === 'live' ? 'Live' : 'Test';
+      setCheckoutMessage(`Opening secure Razorpay ${checkoutModeLabel} Checkout…`);
+
+      if (Number(order.amount) !== selectedTotal || order.currency !== 'INR') {
+        throw new Error('Checkout price does not match the selected plan. Please contact support.');
+      }
+
+      const Checkout = window.Razorpay;
+      if (!Checkout) throw new Error('Razorpay Checkout is unavailable. Please retry.');
+
+      const checkout = new Checkout({
+        key: order.key_id,
+        order_id: order.order_id,
+        amount: Number(order.amount),
+        currency: String(order.currency ?? 'INR'),
+        name: 'NEXORA SalonOS',
+        description: `${plan.toUpperCase()} ${period === 'annual' ? 'yearly' : 'monthly'} subscription${checkoutMode === 'test' ? ' (Test Mode)' : ''}`,
+        handler: async result => {
+          // Payment verification takes precedence over any later SDK dismiss event.
+          checkoutModalLifecycleRef.current = 'payment-pending';
+          setCheckoutRetryable(false);
+          setCheckoutMessage(checkoutMode === 'test'
+            ? 'Verifying Razorpay Test payment…'
+            : 'Verifying payment and checking subscription activation…');
+          if (checkoutMode !== 'test') {
+            // Persist intent before verification so a reload can recover while a
+            // server webhook/status reconciliation is still completing.
+            saveSubscriptionConfirmation({
+              planId: plan,
+              billingInterval: interval,
+              savedAt: Date.now(),
+            });
+            const confirmationUrl = new URL(window.location.href);
+            confirmationUrl.searchParams.set('subscription_confirmed', '1');
+            confirmationUrl.searchParams.set('confirmed_plan', plan);
+            confirmationUrl.searchParams.set('billing_interval', interval);
+            window.history.replaceState(
+              window.history.state,
+              '',
+              `${confirmationUrl.pathname}${confirmationUrl.search}${confirmationUrl.hash}`,
+            );
+          }
+          try {
+            const { data: verified, error: verifyError } = await supabase.functions.invoke('studioflow-subscriptions', {
+              body: {
+                action: 'verify_payment',
+                razorpay_order_id: result.razorpay_order_id,
+                razorpay_payment_id: result.razorpay_payment_id,
+                razorpay_signature: result.razorpay_signature,
+              },
+            });
+            if (verifyError) {
+              const details = await getCheckoutErrorDetails(verifyError, 'Payment verification failed. Contact support before paying again.');
+              throw new Error(details.message);
+            }
+            if (checkoutMode === 'test') {
+              if (verified?.result?.test_payment_recorded !== true ||
+                  verified?.result?.live_subscription_activated !== false ||
+                  verified?.result?.live_invoice_issued !== false) {
+                throw new Error(verified?.error || 'Sandbox payment was not recorded in the isolated test ledger.');
+              }
+              setTestPaymentRecorded(true);
+              setCheckoutMessage('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.');
+              setCheckoutRetryable(false);
+            } else {
+              if (verified?.result?.activation?.success !== true) throw new Error(verified?.error || 'Payment verification failed.');
+              setCheckoutMessage('Payment verified. Loading your activated plan and benefits…');
+              onSubscriptionActivated();
+            }
+            checkoutModalLifecycleRef.current = 'completed';
+            setCheckoutRetryable(false);
+            checkoutRequestKey.current = null;
+            try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be unavailable. */ }
+          } catch (error) {
+            // A received payment may still need reconciliation. Never relabel it
+            // as a dismissed modal or offer a duplicate checkout from this callback.
+            checkoutModalLifecycleRef.current = 'payment-pending';
+            setCheckoutRetryable(false);
+            setCheckoutMessage(`Payment received but verification is pending: ${getErrorMessage(error, 'Please retry verification or contact support.')}`);
+            if (checkoutMode !== 'test') onSubscriptionActivated();
+          } finally {
+            setCheckoutPlan(null);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            // Razorpay may emit a dismiss after its payment callback. Only an
+            // active, unpaid modal dismissal may create the closed/retry state.
+            if (checkoutModalLifecycleRef.current !== 'open') return;
+            checkoutModalLifecycleRef.current = 'dismissed';
+            setCheckoutPlan(null);
+            setCheckoutMessage(`Razorpay ${checkoutModeLabel} Checkout was closed. You can retry without creating a duplicate order.`);
+            setCheckoutRetryable(true);
+          },
+        },
+        theme: { color: '#db2777' },
+      });
+
+      // Treat the modal as active only after the SDK successfully returns from open().
+      // Any synchronous dismiss emitted while the SDK is still initializing is ignored.
+      checkoutModalLifecycleRef.current = 'opening';
+      try {
+        checkout.open();
+        if (checkoutModalLifecycleRef.current === 'opening') {
+          checkoutModalLifecycleRef.current = 'open';
+        }
+      } catch (error) {
+        checkoutModalLifecycleRef.current = 'idle';
+        throw error;
+      }
+    } catch (error) {
+      const details = await getCheckoutErrorDetails(error, 'Checkout could not be started. Please retry.');
+      setCheckoutMessage(details.message);
+      setCheckoutRetryable(details.retryable);
+      setCheckoutPlan(null);
+    }
+  }, [autoStartCheckout, checkoutReady, gateway.error, gateway.mode, interval, onRequireSignIn, onSubscriptionActivated, refresh, selectedTotal]);
+
+  useEffect(() => {
+    if (!autoStartCheckout || loading || attemptedDirectCheckout.current) return;
+
+    attemptedDirectCheckout.current = true;
+    // The create_order response is the authoritative server-side readiness gate.
+    void startCheckout(planId);
+  }, [autoStartCheckout, loading, planId, startCheckout]);
+
+  const requestCancellation = async () => {
+    if (!currentTerm?.id) return;
+    setCancelBusy(true);
+    setCancelMessage('');
+    const { data, error } = await supabase.rpc('studioflow_request_subscription_cancellation', {
+      p_term_id: currentTerm.id,
+      p_reason: 'owner_request',
+    });
+    setCancelBusy(false);
+    if (error || !data?.success) {
+      setCancelMessage(getErrorMessage(error, data?.error || 'Cancellation could not be scheduled.'));
+      return;
+    }
+    setCancelMessage(`Cancellation is scheduled for ${formatDate(data.effective_at)}. Your current access remains active until then; no automatic refund was requested.`);
+    refresh();
+  };
+
+  const downloadDocument = async (kind: 'invoice' | 'credit_note', id: string) => {
+    setDocumentMessage('');
+    const { data, error } = await supabase.functions.invoke('studioflow-subscriptions', {
+      body: {
+        action: kind === 'invoice' ? 'download_invoice' : 'download_credit_note',
+        document_id: id,
+      },
+    });
+    if (error || typeof data?.signed_url !== 'string') {
+      setDocumentMessage(getErrorMessage(error, data?.error || 'Document download is unavailable.'));
+      return;
+    }
+    // Navigation is intentionally same-tab so browser popup blocking cannot interrupt the signed URL.
+    window.location.assign(data.signed_url);
+  };
+
+  if (autoStartCheckout && testPaymentRecorded) {
+    return (
+      <section className="sl-container sl-direct-test-checkout" aria-labelledby="test-payment-recorded-heading">
+        <p className="sl-eyebrow">RAZORPAY TEST MODE</p>
+        <h2 id="test-payment-recorded-heading">Test payment verified</h2>
+        <p>{selectedPlan?.name} · {formatBillingPeriod(interval === 'annual' ? 'annual' : 'days_30')}</p>
+        <p role="status">Your sandbox payment was verified and recorded in the isolated TEST ledger.</p>
+        <p>This was a test transaction only. It did not activate a paid subscription, extend your plan validity, issue a live invoice, or unlock paid workspace entitlements.</p>
+        <button type="button" className="primary-action" onClick={onBack}>Back to plans</button>
+      </section>
+    );
+  }
+
+  if (autoStartCheckout) {
+    return (
+      <section className="sl-container sl-direct-test-checkout" aria-labelledby="direct-test-checkout-heading">
+        <p className="sl-eyebrow">SECURE RAZORPAY CHECKOUT</p>
+        <h2 id="direct-test-checkout-heading">Opening secure checkout</h2>
+        <p>{selectedPlan?.name} · ₹{formatNexoraMoney(selectedTotal / 100)} {interval === 'annual' ? '/ year' : '/ month'} · GST inclusive</p>
+
+        {loading ? (
+          <p role="status">Preparing your secure payment…</p>
+        ) : checkoutPlan !== null ? (
+          <p role="status">{checkoutMessage || 'Opening Razorpay Checkout…'}</p>
+        ) : checkoutMessage ? (
+          <p role="status">{checkoutMessage}</p>
+        ) : (
+          <p role="status">Opening Razorpay Checkout…</p>
+        )}
+
+        {checkoutRetryable && checkoutPlan === null ? (
+          <button type="button" className="primary-action" onClick={() => void startCheckout(planId)}>
+            Retry checkout
+          </button>
+        ) : null}
+        <button type="button" className="secondary-action" disabled={checkoutPlan !== null} onClick={onBack}>
+          Back to plans
+        </button>
+      </section>
+    );
+  }
+
+  return (
+    <div className="stack">
+      {showPostPaymentConfirmation ? (
+        <section className="workspace-card" aria-labelledby="subscription-confirmation-heading" aria-live="polite">
+          {confirmedTerm ? (
+            <>
+              <p className="sl-eyebrow">SUBSCRIPTION CONFIRMED</p>
+              <h2 id="subscription-confirmation-heading">Your {currentPlan?.name ?? humanizeEntitlementId(confirmedTerm.plan_key)} plan is active</h2>
+              <p role="status">Your subscription is active. The following server-confirmed benefits and limits are now applied to this salon-owner account and workspace.</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+                <article className="rounded-xl border p-4">
+                  <p className="text-xs muted">Activated plan</p>
+                  <strong>{currentPlan?.name ?? humanizeEntitlementId(confirmedTerm.plan_key)}</strong>
+                </article>
+                <article className="rounded-xl border p-4">
+                  <p className="text-xs muted">Billing cycle</p>
+                  <strong>{formatBillingPeriod(confirmedTerm.billing_period)}</strong>
+                </article>
+                <article className="rounded-xl border p-4">
+                  <p className="text-xs muted">Validity starts</p>
+                  <strong>{formatDate(confirmedTerm.starts_at)}</strong>
+                </article>
+                <article className="rounded-xl border p-4">
+                  <p className="text-xs muted">Validity ends</p>
+                  <strong>{formatDate(confirmedTerm.ends_at)}</strong>
+                </article>
+                <article className="rounded-xl border p-4">
+                  <p className="text-xs muted">Term duration</p>
+                  <strong>{formatTermDuration(confirmedTerm)}</strong>
+                </article>
+                <article className="rounded-xl border p-4">
+                  <p className="text-xs muted">Subscription amount</p>
+                  <strong>{confirmedTerm.currency || 'INR'} {formatNexoraMoney(Number(confirmedTerm.price_paise || 0) / 100)}</strong>
+                </article>
+              </div>
+
+              <div className="mt-5">
+                <h3>Included features and workspace services</h3>
+                <p className="muted">This list is built from the active, versioned entitlement snapshot returned by the server.</p>
+                {entitlements.some(feature => feature.included) ? (
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                    {entitlements.filter(feature => feature.included).map(feature => (
+                      <li key={feature.id} className="rounded-lg border p-3">
+                        <strong>{feature.label}</strong>
+                        <p className="muted text-sm mt-1">{feature.description}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted">The server has not returned any included feature entitlements for this term yet.</p>
+                )}
+              </div>
+
+              <div className="mt-5">
+                <h3>Limits and quotas</h3>
+                {entitlementLimits.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+                    {entitlementLimits.map(limit => (
+                      <div key={limit.id} className="flex justify-between gap-3 border-b py-2">
+                        <span>{limit.label}{limit.period ? ` · ${limit.period}` : ''}</span>
+                        <strong>
+                          {!limit.configured
+                            ? 'Not configured'
+                            : limit.maximum === null
+                              ? 'No maximum recorded'
+                              : typeof limit.maximum === 'number'
+                                ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
+                                : 'Limit not specified'}
+                          {limit.used !== null ? ` · ${limit.used} used` : ''}
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="muted">No additional numeric quotas are configured for this plan. Feature access above reflects the complete entitlement set returned by the server.</p>
+                )}
+              </div>
+              <div className="mt-5">
+                <h3>Workspace usage</h3>
+                <p>
+                  {snapshot?.usage?.active_staff ?? 0} of {snapshot?.usage?.staff_limit ?? 'Not specified'} staff seats currently in use.
+                </p>
+              </div>
+              {snapshot?.entitlements?.commission_bps === 0 ? (
+                <p className="mt-4">NEXORA subscription commission: 0%.</p>
+              ) : null}
+              <button type="button" className="primary-action mt-5" onClick={onDismissConfirmation}>Continue to billing dashboard</button>
+            </>
+          ) : (
+            <>
+              <p className="sl-eyebrow">PAYMENT CONFIRMATION</p>
+              <h2 id="subscription-confirmation-heading">We’re confirming your plan activation</h2>
+              <p role="status">Payment verification has completed, but the owner billing snapshot has not yet confirmed an active subscription for this plan. Paid benefits will appear here only after the server returns the active term and entitlements.</p>
+              {billingError ? <p role="alert">{billingError}</p> : null}
+              <div className="flex flex-wrap gap-3 mt-4">
+                <button type="button" className="primary-action" disabled={loading} onClick={refresh}>
+                  {loading ? 'Refreshing…' : 'Refresh plan status'}
+                </button>
+                <button type="button" className="secondary-action" onClick={onDismissConfirmation}>
+                  Back to billing dashboard
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      ) : null}
+      <section className="workspace-card" aria-labelledby="owner-billing-heading">
+        <button type="button" className="secondary-action" disabled={checkoutPlan !== null} onClick={onBack}>Back to plans</button>
+        <h2 id="owner-billing-heading" ref={headingRef} tabIndex={-1}>{selectedPlan?.name} plan checkout</h2>
+        <p className="text-xl font-bold">₹{formatNexoraMoney(selectedTotal / 100)} / {interval === 'annual' ? 'year' : 'month'} · GST inclusive</p>
+        <p>0% Nexora booking commission</p>
+
+        {loading && <p role="status">Loading your verified billing details…</p>}
+        {!loading && billingError && (
+          <div role="alert">
+            <p>{billingError}</p>
+            <button type="button" className="secondary-action" onClick={refresh}>Retry</button>
+          </div>
+        )}
+
+        {!loading && snapshot && (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <article className="rounded-xl border p-4">
+                <p className="text-xs muted">Current status</p>
+                <strong className="text-lg capitalize">{snapshot.status}</strong>
+              </article>
+              <article className="rounded-xl border p-4">
+                <p className="text-xs muted">Current plan</p>
+                <strong className="text-lg">{currentPlan?.name ?? currentTerm?.plan_key ?? 'NEXORA Free'}</strong>
+              </article>
+              <article className="rounded-xl border p-4">
+                <p className="text-xs muted">Remaining days</p>
+                <strong className="text-lg">{currentTerm?.remaining_days ?? '—'}</strong>
+              </article>
+            </div>
+
+            {currentTerm && (
+              <p className="muted mt-3">
+                Active from {formatDate(currentTerm.starts_at)} until {formatDate(currentTerm.ends_at)}
+                {currentTerm.billing_period === 'trial' ? ' · Trial — no automatic charge' : ''}
+              </p>
+            )}
+            {currentTerm && currentTerm.billing_period !== 'trial' && !snapshot.cancellation && (
+              <div className="mt-3">
+                <button type="button" className="secondary-action" disabled={cancelBusy} onClick={() => void requestCancellation()}>
+                  {cancelBusy ? 'Scheduling…' : 'Cancel at term end'}
+                </button>
+              </div>
+            )}
+            {snapshot.cancellation && (
+              <p className="mt-3" role="status">
+                Cancellation requested. Access remains available until {formatDate(snapshot.cancellation.effective_at)}.
+              </p>
+            )}
+            {cancelMessage && <p className="mt-2" role="status">{cancelMessage}</p>}
+
+            <div className="mt-4 rounded-xl border p-4">
+              <h3>Staff usage</h3>
+              <p>{snapshot.entitlements?.limits?.active_staff?.unlimited
+                ? `${snapshot.usage?.active_staff ?? 0} additional staff seats used · Unlimited`
+                : `${snapshot.usage?.active_staff ?? 0} of ${snapshot.usage?.staff_limit ?? 0} additional staff seats used`}</p>
+            </div>
+
+            {snapshot.trial_eligible && (
+              <div className="mt-4 rounded-xl border p-4">
+                <h3>Start your free trial</h3>
+                <p className="muted">14 days · no credit card · no automatic deduction · one trial per owner/workspace</p>
+                <div className="flex flex-wrap items-center gap-3 mt-3">
+                  <button type="button" className="primary-action" disabled={activatingTrial} onClick={activateTrial}>
+                    {activatingTrial ? 'Activating…' : 'Start 14-day Standard trial'}
+                  </button>
+                </div>
+                {trialMessage && <p role="status" className="mt-2">{trialMessage}</p>}
+              </div>
+            )}
+          </>
+        )}
+
+        {!showPostPaymentConfirmation && !gateway.checked && <p className="muted mt-3">Checking payment checkout availability…</p>}
+        {!showPostPaymentConfirmation && gateway.checked && (
+          <div className="mt-4 rounded-xl border p-4">
+            <h3>Payment checkout availability</h3>
+            <p>{!gateway.databaseSafe
+              ? 'Razorpay readiness is blocked because the gateway key and production Supabase project do not match.'
+              : gateway.configured
+                ? `Razorpay ${gateway.mode === 'live' ? 'Live' : 'Test'} Mode gateway is configured.`
+                : 'The Razorpay API key or secret is incomplete.'}</p>
+            <p>{gateway.mode === 'test'
+              ? 'Sandbox payments use a separate test ledger. They never activate a live subscription or create a live tax invoice.'
+              : gateway.databaseSafe
+                ? 'The live payment database target matches the production project.'
+                : 'The production project requires a Razorpay Live Mode key ID for Live checkout.'}</p>
+            <p>{gateway.checkoutEnabled
+              ? gateway.mode === 'test'
+                ? 'Razorpay sandbox checkout is enabled. No real charge will be made.'
+                : 'Live subscription checkout is enabled.'
+              : !gateway.databaseSafe
+                ? 'Subscription checkout is blocked by the production-project and gateway-mode safety check.'
+                : !gateway.configured
+                  ? 'Subscription checkout is blocked until the Razorpay API credentials are complete.'
+                  : 'Live subscription checkout remains disabled until platform release and supplier/tax approvals are complete.'}</p>
+            {gateway.mode === 'test' && !gateway.webhookConfigured && (
+              <p role="status">Test checkout can open and verify payment callbacks. Add the Razorpay Test webhook secret to enable automatic sandbox webhook reconciliation.</p>
+            )}
+            {gateway.error && <p role="status">{gateway.error}</p>}
+          </div>
+        )}
+
+        <a href="/pricing#comparison" className="secondary-action mt-4 inline-flex">Compare all features</a>
+      </section>
+
+      <section className="workspace-card" aria-label="Billing profile">
+        <h2>Billing details</h2>
+        <p className="muted">These details are saved to your owner billing profile for future invoices. Invoice issuance stays disabled until the supplier tax identity and classification are verified.</p>
+        <div className="form-grid mt-3">
+          <label><span className="field-label">Legal / billing name</span><input className="workspace-input" value={legalName} onChange={event => setLegalName(event.target.value)} maxLength={200}/></label>
+          <label><span className="field-label">GSTIN (optional)</span><input className="workspace-input" value={gstin} onChange={event => setGstin(event.target.value.toUpperCase())} maxLength={15}/></label>
+          <label><span className="field-label">Billing address</span><input className="workspace-input" value={billingAddress} onChange={event => setBillingAddress(event.target.value)} maxLength={500}/></label>
+          <label><span className="field-label">State code</span><input className="workspace-input" value={stateCode} onChange={event => setStateCode(event.target.value)} maxLength={2}/></label>
+          <label><span className="field-label">Pincode</span><input className="workspace-input" value={postalCode} onChange={event => setPostalCode(event.target.value)} maxLength={6}/></label>
+        </div>
+        <button type="button" className="secondary-action mt-3" disabled={savingProfile || loading || !legalName.trim() || !billingAddress.trim() || !stateCode.trim() || !postalCode.trim()} onClick={() => void saveBillingProfile()}>
+          {savingProfile ? 'Saving…' : 'Save billing details'}
+        </button>
+        {profileMessage && <p role="status" className="mt-2">{profileMessage}</p>}
+        {!showPostPaymentConfirmation && snapshot && !snapshot.billing_profile && <p className="mt-3">Save billing details to continue to payment.</p>}
+        {!showPostPaymentConfirmation ? (
+          <>
+            <button type="button" className="primary-action mt-3" disabled={!checkoutReady || checkoutPlan !== null || loading || savingProfile} onClick={() => void startCheckout(planId)}>
+              {checkoutPlan ? 'Checkout in progress…' : `Pay ₹${formatNexoraMoney(selectedTotal / 100)} with Razorpay`}
+            </button>
+            {checkoutMessage && <p role="status" className="mt-3">{checkoutMessage}</p>}
+          </>
+        ) : null}
+      </section>
+
+      <section className="workspace-card" aria-label="Billing history">
+        <h2>Billing history</h2>
+        <h3>Subscription history</h3>
+        {snapshot && subscriptionHistory.length === 0 && <p className="muted">No subscription terms are recorded yet.</p>}
+        {subscriptionHistory.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr><th className="text-left p-2">Plan</th><th className="text-left p-2">Period</th><th className="text-left p-2">Start</th><th className="text-left p-2">End</th><th className="text-right p-2">Amount</th></tr></thead>
+              <tbody>
+                {subscriptionHistory.map((term, index) => (
+                  <tr key={term.id ?? index} className="border-t">
+                    <td className="p-2 capitalize">{term.plan_key}</td>
+                    <td className="p-2">{term.billing_period === 'trial' ? 'Trial' : term.billing_period === 'annual' ? 'Yearly' : 'Monthly'}</td>
+                    <td className="p-2">{formatDate(term.starts_at)}</td>
+                    <td className="p-2">{formatDate(term.ends_at)}</td>
+                    <td className="p-2 text-right">₹{formatNexoraMoney(Number(term.price_paise || 0) / 100)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <h3 className="mt-5">Verified payments</h3>
+        {snapshot && paymentHistory.length === 0 && <p className="muted">No subscription payments are recorded yet.</p>}
+        {paymentHistory.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr><th className="text-left p-2">Reference</th><th className="text-left p-2">Type</th><th className="text-left p-2">Verified</th><th className="text-right p-2">Amount</th></tr></thead>
+              <tbody>
+                {paymentHistory.map(payment => (
+                  <tr key={payment.id} className="border-t">
+                    <td className="p-2">{payment.provider_reference}</td>
+                    <td className="p-2 capitalize">{payment.entry_kind}</td>
+                    <td className="p-2">{formatDate(payment.verified_at)}</td>
+                    <td className="p-2 text-right">₹{formatNexoraMoney(payment.amount_paise / 100)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <h3 className="mt-5">Invoices</h3>
+        {!snapshot && <p className="muted">Billing records are unavailable until your workspace information loads.</p>}
+        {snapshot && (snapshot.invoices ?? []).length === 0 && <p className="muted">No subscription invoice records exist yet.</p>}
+        {(snapshot?.invoices ?? []).map(invoice => (
+          <div key={invoice.id} className="flex flex-wrap justify-between items-center gap-2 border-b py-2 text-sm">
+            <div>
+              <strong>{invoice.invoice_number}</strong>
+              <p className="muted">{invoice.invoice_type.toUpperCase()} · {invoice.environment.toUpperCase()} · {formatDate(invoice.issued_at)} · ₹{formatNexoraMoney(invoice.gross_paise / 100)}</p>
+            </div>
+            {invoice.pdf_available && <button type="button" className="secondary-action" onClick={() => void downloadDocument('invoice', invoice.id)}>Download PDF</button>}
+          </div>
+        ))}
+        <h3 className="mt-5">Credit notes</h3>
+        {snapshot && (snapshot.credit_notes ?? []).length === 0 && <p className="muted">No refund credit notes have been issued.</p>}
+        {(snapshot?.credit_notes ?? []).map(note => (
+          <div key={note.id} className="flex flex-wrap justify-between items-center gap-2 border-b py-2 text-sm">
+            <div>
+              <strong>{note.credit_note_number}</strong>
+              <p className="muted">{formatDate(note.issued_at)} · ₹{formatNexoraMoney(note.gross_paise / 100)}</p>
+            </div>
+            <button type="button" className="secondary-action" onClick={() => void downloadDocument('credit_note', note.id)}>Download PDF</button>
+          </div>
+        ))}
+        <h3 className="mt-5">Refunds</h3>
+        {snapshot && (snapshot.refunds ?? []).length === 0 && <p className="muted">No subscription refunds are recorded.</p>}
+        {(snapshot?.refunds ?? []).map(refund => (
+          <div key={refund.id} className="flex justify-between gap-2 border-b py-2 text-sm">
+            <span>{refund.provider_refund_id} · {refund.status}</span>
+            <span>₹{formatNexoraMoney(refund.amount_paise / 100)}</span>
+          </div>
+        ))}
+        {documentMessage && <p role="status">{documentMessage}</p>}
+        <h3 className="mt-5">Upcoming notices</h3>
+        {snapshot && (snapshot.upcoming_notifications ?? []).length === 0 && <p className="muted">No upcoming expiry notices.</p>}
+        {(snapshot?.upcoming_notifications ?? []).map(notice => (
+          <p key={notice.id} className="text-sm border-b py-2">
+            {notice.notice_type.replaceAll('_', ' ')} · {formatDate(notice.scheduled_for)} · {notice.status}
+          </p>
+        ))}
+        <p className="text-xs muted mt-3">Tax document issuance remains disabled until supplier GST registration, legal address and service classification are independently verified.</p>
+      </section>
+
+      <section className="workspace-card" aria-label="Plan entitlements">
+        <h2>Current feature access</h2>
+        {!snapshot?.entitlements && <p className="muted">Feature access is resolved after the backend subscription snapshot loads. Your existing freemium and booking access is unchanged.</p>}
+        {snapshot?.entitlements && (
+          <>
+            <p className="muted">Feature availability comes from the server-side versioned entitlement resolution.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {entitlements.map(feature => (
+                <div key={feature.id} className="flex justify-between gap-3 border-b py-2">
+                  <div>
+                    <strong>{feature.label}</strong>
+                    <p className="muted text-sm">{feature.description}</p>
+                  </div>
+                  <strong>{feature.included ? 'Included' : 'Not included'}</strong>
+                </div>
+              ))}
+            </div>
+            {entitlementLimits.length > 0 ? (
+              <div className="mt-4">
+                <h3>Plan limits and quotas</h3>
+                {entitlementLimits.map(limit => (
+                  <div key={limit.id} className="flex justify-between gap-3 border-b py-2 text-sm">
+                    <span>{limit.label}{limit.period ? ` · ${limit.period}` : ''}</span>
+                    <strong>
+                      {!limit.configured
+                        ? 'Not configured'
+                        : limit.maximum === null
+                          ? 'No maximum recorded'
+                          : typeof limit.maximum === 'number'
+                            ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
+                            : 'Limit not specified'}
+                      {limit.used !== null ? ` · ${limit.used} used` : ''}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </>
+        )}
+        <p className="muted mt-3">Plan changes do not alter booking payment fees. Paid plans use 0% Nexora commission; Marketplace Partner is a separate model.</p>
+      </section>
+    </div>
+  );
+}

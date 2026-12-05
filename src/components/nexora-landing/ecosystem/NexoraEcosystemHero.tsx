@@ -1,6 +1,9 @@
 import type { CSSProperties } from 'react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { NEXORA_ABOUT_ARTWORK } from '../../../lib/nexoraAboutArtwork';
 import { NEXORA_ECOSYSTEM_SEO, type NexoraEcosystemPath } from '../../../lib/nexoraEcosystemSeo';
+import { SiteHeader } from '../sections/SiteHeader';
+import { NexoraBreadcrumbs } from '../sections/NexoraBreadcrumbs';
 import { NEXORA_TITLE_MOTION, useNexoraTitleDemote } from './useNexoraTitleDemote';
 import './nexoraEcosystemHero.css';
 
@@ -20,6 +23,7 @@ import './nexoraEcosystemHero.css';
  */
 
 const NAV_LINKS = [
+  { label: 'About NEXORA', href: '/about' },
   { label: 'Salon Onboarding', href: '/salon-onboarding' },
   { label: 'Salon Growth', href: '/salon-growth' },
   { label: 'Growth Partner Rewards', href: '/growth-partner-rewards' },
@@ -42,11 +46,26 @@ function splitTitle(heading: string) {
   return { words, trailing, keepWrapped };
 }
 
-export function NexoraEcosystemHeader() {
+export function NexoraEcosystemHeader({ currentPath }: { currentPath?: NexoraEcosystemPath } = {}) {
+  const resolvedCurrentPath = currentPath
+    ?? (typeof window !== 'undefined' ? window.location.pathname as NexoraEcosystemPath : '/salon-onboarding');
+
   return (
-    <header className="nxh-nav">
-      <div className="nxh-nav__inner">
-        <a className="nxh-nav__brand" href="/" aria-label="NEXORA SALON OS home">
+    <SiteHeader
+      currentPath={resolvedCurrentPath}
+      links={NAV_LINKS}
+      mobileLinks={NAV_LINKS}
+      primaryAction={{
+        label: 'Owner Workspace',
+        href: '/login',
+        icon: <ArrowUpRight size={14} strokeWidth={2.2} aria-hidden="true" />,
+      }}
+      showLogin={false}
+      showHelpCentre={false}
+      sticky={false}
+      appearance="ecosystem"
+      brand={(
+        <span className="nxh-nav__brand">
           <span className="nxh-nav__mark" aria-hidden="true">
             <svg width="15" height="15" viewBox="0 0 32 32" focusable="false">
               <path
@@ -62,19 +81,9 @@ export function NexoraEcosystemHeader() {
           <span className="nxh-nav__wordmark">
             NEXORA<span className="nxh-nav__wordmark-suffix">SALON OS</span>
           </span>
-        </a>
-        <nav className="nxh-nav__links" aria-label="Main navigation">
-          {NAV_LINKS.map((link) => (
-            <a key={link.href} className="nxh-nav__link" href={link.href}>
-              {link.label}
-            </a>
-          ))}
-        </nav>
-        <a className="nxh-nav__cta" href="/login">
-          Owner Workspace <ArrowUpRight size={14} strokeWidth={2.2} aria-hidden="true" />
-        </a>
-      </div>
-    </header>
+        </span>
+      )}
+    />
   );
 }
 
@@ -96,12 +105,13 @@ export function NexoraEcosystemHero({
 }) {
   const { label } = NEXORA_ECOSYSTEM_SEO[path];
   const { words, trailing, keepWrapped } = splitTitle(heading);
-  const { heroRef, copyRef, titleRef, stage } = useNexoraTitleDemote(words.length);
+  const isAbout = path === '/about';
+  const { heroRef, copyRef, titleRef, stage } = useNexoraTitleDemote(words.length, !isAbout);
 
   return (
     <section
       ref={heroRef}
-      className={`nxh-hero nxh-hero--${stage}`}
+      className={`nxh-hero nxh-hero--${stage}${isAbout ? ' nxh-hero--about' : ''}`}
       aria-labelledby="nxe-hero-title"
       /* One source for the timeline: CSS reads these, the hook schedules the
          stage changes from the same numbers. */
@@ -116,7 +126,7 @@ export function NexoraEcosystemHero({
         } as CSSProperties
       }
     >
-      <NexoraEcosystemHeader />
+      <NexoraEcosystemHeader currentPath={path} />
       <div className="nxh-hero__glow nxh-hero__glow--violet" aria-hidden="true" />
       <div className="nxh-hero__glow nxh-hero__glow--ember" aria-hidden="true" />
       <div className="nxh-hero__glow nxh-hero__glow--halo" aria-hidden="true" />
@@ -124,6 +134,7 @@ export function NexoraEcosystemHero({
 
       <div className="nxh-hero__inner">
         <div className="nxh-hero__stage">
+          <NexoraBreadcrumbs path={path} />
           <p className="nxh-hero__eyebrow">
             <span className="nxh-hero__eyebrow-dot" aria-hidden="true" />
             Nexora SalonOS
@@ -133,26 +144,41 @@ export function NexoraEcosystemHero({
             {label}
           </p>
 
-          <h1
-            className={`nxh-hero__title${keepWrapped ? ' nxh-hero__title--keep-wrap' : ''}`}
-            id="nxe-hero-title"
-            ref={titleRef}
-          >
-            <span className="nxh-hero__prefix" aria-hidden="true">
-              {tagNumber} /
-            </span>
-            {words.map((word, index) => (
-              <span className="nxh-hero__word-mask" key={`${word}-${index}`}>
-                <span
-                  className="nxh-hero__word"
-                  style={{ '--nxh-word-delay': Math.round(index * NEXORA_TITLE_MOTION.wordStagger) } as CSSProperties}
-                >
-                  {word}
-                </span>
+          {isAbout ? (
+            <h1 className="nxh-hero__title" id="nxe-hero-title" tabIndex={-1} ref={titleRef}>{heading}</h1>
+          ) : (
+            <h1
+              className={`nxh-hero__title${keepWrapped ? ' nxh-hero__title--keep-wrap' : ''}`}
+              id="nxe-hero-title"
+              tabIndex={-1}
+              ref={titleRef}
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'baseline',
+                justifyContent: 'flex-start',
+                width: '100%',
+                maxWidth: '100%',
+                whiteSpace: 'normal',
+                overflowWrap: 'anywhere',
+              }}
+            >
+              <span className="nxh-hero__prefix" aria-hidden="true">
+                {tagNumber} /
               </span>
-            ))}
-            {trailing ? <span className="nxh-hero__period">{trailing}</span> : null}
-          </h1>
+              {words.map((word, index) => (
+                <span className="nxh-hero__word-mask" key={`${word}-${index}`}>
+                  <span
+                    className="nxh-hero__word"
+                    style={{ '--nxh-word-delay': Math.round(index * NEXORA_TITLE_MOTION.wordStagger) } as CSSProperties}
+                  >
+                    {word}
+                  </span>
+                </span>
+              ))}
+              {trailing ? <span className="nxh-hero__period">{trailing}</span> : null}
+            </h1>
+          )}
         </div>
 
         <div className="nxh-hero__copy" ref={copyRef}>
@@ -163,94 +189,111 @@ export function NexoraEcosystemHero({
               {primaryLabel}
               <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
             </a>
-            <a className="nxh-btn nxh-btn--ghost" href="/">
-              Back to Nexora
+            <a className="nxh-btn nxh-btn--ghost" href={isAbout ? '#android-salon-booking-app' : '/'}>
+              {isAbout ? 'Explore the Android Booking App' : 'Back to Nexora'}
             </a>
           </div>
 
-          <p
+          {!isAbout && <p
             className="nxh-hero__footnote nxh-reveal"
             style={{ '--nxh-reveal-delay': 180 } as CSSProperties}
           >
             16 ready-made salon templates
             <span className="nxh-hero__footnote-dot" aria-hidden="true" />
             Edit, preview and publish
-          </p>
+          </p>}
         </div>
 
-        <div className="nxh-hero__visual nxh-reveal" style={{ '--nxh-reveal-delay': 270 } as CSSProperties}>
-          <div className="nxh-phone">
-            <div className="nxh-phone__glare" aria-hidden="true" />
-            <div className="nxh-phone__frame">
-              <div className="nxh-phone__notch" aria-hidden="true" />
-              <div className="nxh-phone__screen">
-                <div className="nxh-phone__status" aria-hidden="true">
-                  <span className="nxh-phone__time">9:41</span>
-                  <span className="nxh-phone__status-icons">
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                </div>
-
-                <div className="nxh-phone__bar">
-                  <span className="nxh-phone__logo">ZIYA</span>
-                  <span className="nxh-phone__menu" aria-hidden="true">
-                    <i />
-                    <i />
-                  </span>
-                </div>
-
-                <div className="nxh-phone__shot">
-                  <img
-                    src="/templates/luxury-editorial/hero-680.webp"
-                    srcSet="/templates/luxury-editorial/hero-480.webp 480w, /templates/luxury-editorial/hero-680.webp 680w"
-                    sizes="300px"
-                    width={680}
-                    height={850}
-                    alt="Ziya Women's Hair Studio template hero: a stylist finishing a layered haircut in a rose-ivory studio"
-                    loading="eager"
-                    decoding="async"
-                  />
-                  <div className="nxh-phone__shot-copy">
-                    <p className="nxh-phone__shot-kicker">Women&apos;s hair studio</p>
-                    <p className="nxh-phone__shot-title">Precision cuts, softly done</p>
+        {isAbout ? (
+          <figure className="nxh-hero__visual nxh-about-artwork">
+            <picture>
+              <source media={NEXORA_ABOUT_ARTWORK.mobileMedia} type="image/avif" srcSet={NEXORA_ABOUT_ARTWORK.mobile} />
+              <source media={NEXORA_ABOUT_ARTWORK.mobileMedia} type="image/webp" srcSet={NEXORA_ABOUT_ARTWORK.mobileFallback} />
+              <img
+                src={NEXORA_ABOUT_ARTWORK.desktop}
+                width={960}
+                height={960}
+                fetchPriority="high"
+                alt="NEXORA SalonOS illustration of a salon owner with an Android booking app and a salon website"
+              />
+            </picture>
+            <figcaption>16 free template previews. Website publishing follows SalonOS plan terms.</figcaption>
+          </figure>
+        ) : (
+          <div className="nxh-hero__visual nxh-reveal" style={{ '--nxh-reveal-delay': 270 } as CSSProperties}>
+            <div className="nxh-phone">
+              <div className="nxh-phone__glare" aria-hidden="true" />
+              <div className="nxh-phone__frame">
+                <div className="nxh-phone__notch" aria-hidden="true" />
+                <div className="nxh-phone__screen">
+                  <div className="nxh-phone__status" aria-hidden="true">
+                    <span className="nxh-phone__time">9:41</span>
+                    <span className="nxh-phone__status-icons">
+                      <i />
+                      <i />
+                      <i />
+                    </span>
                   </div>
-                </div>
 
-                <div className="nxh-phone__body">
-                  <div className="nxh-phone__cta">Book an appointment</div>
-                  <ul className="nxh-phone__services">
-                    {PREVIEW_SERVICES.map((service) => (
-                      <li key={service}>
-                        <span className="nxh-phone__service-name">{service}</span>
-                        <span className="nxh-phone__service-plus" aria-hidden="true">
-                          +
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="nxh-phone__tabs" aria-hidden="true">
-                    <i className="is-active" />
-                    <i />
-                    <i />
+                  <div className="nxh-phone__bar">
+                    <span className="nxh-phone__logo">ZIYA</span>
+                    <span className="nxh-phone__menu" aria-hidden="true">
+                      <i />
+                      <i />
+                    </span>
+                  </div>
+
+                  <div className="nxh-phone__shot">
+                    <img
+                      src="/templates/luxury-editorial/hero-680.webp"
+                      srcSet="/templates/luxury-editorial/hero-480.webp 480w, /templates/luxury-editorial/hero-680.webp 680w"
+                      sizes="(max-width: 640px) 212px, 248px"
+                      width={248}
+                      height={310}
+                      alt="Ziya Women's Hair Studio template hero: a stylist finishing a layered haircut in a rose-ivory studio"
+                      loading="eager"
+                      decoding="async"
+                    />
+                    <div className="nxh-phone__shot-copy">
+                      <p className="nxh-phone__shot-kicker">Women&apos;s hair studio</p>
+                      <p className="nxh-phone__shot-title">Precision cuts, softly done</p>
+                    </div>
+                  </div>
+
+                  <div className="nxh-phone__body">
+                    <div className="nxh-phone__cta">Book an appointment</div>
+                    <ul className="nxh-phone__services">
+                      {PREVIEW_SERVICES.map((service) => (
+                        <li key={service}>
+                          <span className="nxh-phone__service-name">{service}</span>
+                          <span className="nxh-phone__service-plus" aria-hidden="true">
+                            +
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="nxh-phone__tabs" aria-hidden="true">
+                      <i className="is-active" />
+                      <i />
+                      <i />
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <div className="nxh-glass-card nxh-reveal" style={{ '--nxh-reveal-delay': 360 } as CSSProperties}>
-            <span className="nxh-glass-card__badge">Template 01</span>
-            <p className="nxh-glass-card__name">Luxury Editorial</p>
-            <p className="nxh-glass-card__meta">Ziya Women&apos;s Hair Studio</p>
-          </div>
+            <div className="nxh-glass-card nxh-reveal" style={{ '--nxh-reveal-delay': 360 } as CSSProperties}>
+              <span className="nxh-glass-card__badge">Template 01</span>
+              <p className="nxh-glass-card__name">Luxury Editorial</p>
+              <p className="nxh-glass-card__meta">Ziya Women&apos;s Hair Studio</p>
+            </div>
 
-          <div className="nxh-glass-pill" aria-hidden="true">
-            <span className="nxh-glass-pill__dot" />
-            Live template preview
+            <div className="nxh-glass-pill" aria-hidden="true">
+              <span className="nxh-glass-pill__dot" />
+              Live template preview
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </section>
   );

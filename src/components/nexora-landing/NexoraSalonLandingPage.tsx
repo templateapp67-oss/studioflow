@@ -1,10 +1,16 @@
 import { useEffect } from 'react';
 import { DemoProvider } from '../nexora-pricing/DemoProvider';
-import { NEXORA_PUBLIC_ORIGIN } from '../../lib/publicSeo';
+import {
+  clearRouteJsonLd,
+  NEXORA_PUBLIC_ORIGIN,
+  setCanonicalLink,
+  setRobotsMeta,
+} from '../../lib/publicSeo';
 import { nexoraSalonLandingSchema } from '../../lib/nexoraLandingContent';
 import { LandingContentProvider, useLandingModel } from './LandingContentProvider';
 import { SiteHeader } from './sections/SiteHeader';
 import { HeroSection } from './sections/HeroSection';
+import { ProductProofStrip, BookingWorkflowProof, PricingDecisionProof } from './sections/NexoraDecisionProof';
 import { BusinessTypesSection } from './sections/BusinessTypesSection';
 import { ProblemSolutionSection } from './sections/ProblemSolutionSection';
 import { FeatureSections } from './sections/FeatureSections';
@@ -51,7 +57,7 @@ function LandingDocument() {
       node.content = content;
     };
     upsertMeta('meta[name="description"]', 'name', 'description', pageDescription);
-    upsertMeta('meta[name="robots"]', 'name', 'robots', 'index,follow');
+    setRobotsMeta('index,follow');
     upsertMeta('meta[property="og:type"]', 'property', 'og:type', 'website');
     upsertMeta('meta[property="og:site_name"]', 'property', 'og:site_name', 'NEXORA SALONOS');
     upsertMeta('meta[property="og:title"]', 'property', 'og:title', pageTitle);
@@ -64,14 +70,9 @@ function LandingDocument() {
     upsertMeta('meta[name="twitter:description"]', 'name', 'twitter:description', pageDescription);
     upsertMeta('meta[name="twitter:image"]', 'name', 'twitter:image', ogImage);
 
-    let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (!canonical) {
-      canonical = document.createElement('link');
-      canonical.rel = 'canonical';
-      document.head.appendChild(canonical);
-    }
-    canonical.href = canonicalUrl;
+    setCanonicalLink(canonicalUrl);
 
+    clearRouteJsonLd('nexora-salonos-jsonld');
     let script = document.getElementById('nexora-salonos-jsonld') as HTMLScriptElement | null;
     if (!script) {
       script = document.createElement('script');
@@ -94,13 +95,16 @@ function LandingDocument() {
       <a className="sl-skip" href="#sl-main">
         Skip to main content
       </a>
-      <SiteHeader />
+      <SiteHeader currentPath="/salon-os" />
       <main id="sl-main">
         <HeroSection />
+        <ProductProofStrip />
         <BusinessTypesSection aliasId="salon-categories" />
         <ProblemSolutionSection />
         <FeatureSections aliasId="platform" />
+        <BookingWorkflowProof />
         <HowItWorksSection />
+        <PricingDecisionProof />
         <PricingSection aliasId="plans" />
         <PricingDetailPointer />
         <OperationsSection />

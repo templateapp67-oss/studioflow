@@ -7,15 +7,23 @@ import {
   PRICING_FAQS,
   PRICING_PLANS,
   clearPendingPricingSelection,
+  clearSubscriptionConfirmation,
   isBillingInterval,
+  isEntryPlanId,
   isPricingPlanId,
   pricingAuthPath,
   readPendingPricingSelection,
+  readSubscriptionConfirmation,
   savePendingPricingSelection,
   type BillingInterval,
   type PricingPlan,
 } from '../../lib/nexoraPricing';
-import { NEXORA_PUBLIC_ORIGIN } from '../../lib/publicSeo';
+import {
+  clearRouteJsonLd,
+  NEXORA_PUBLIC_ORIGIN,
+  setCanonicalLink,
+  setRobotsMeta,
+} from '../../lib/publicSeo';
 import { NEXORA_PRICING_SEO, nexoraPricingSchema } from '../../lib/nexoraPricingSeo';
 import {
   NEXORA_LANDING_COMPARISON_GROUPS,
@@ -24,6 +32,7 @@ import {
 } from '../../lib/nexoraLandingContent';
 import { LandingContentProvider, useLandingModel } from './LandingContentProvider';
 import { SiteHeader } from './sections/SiteHeader';
+import { NexoraBreadcrumbs } from './sections/NexoraBreadcrumbs';
 import { BusinessTypesSection } from './sections/BusinessTypesSection';
 import { ProblemSolutionSection } from './sections/ProblemSolutionSection';
 import { PlatformOverviewSection } from './sections/PlatformOverviewSection';
@@ -31,6 +40,7 @@ import { FeatureSections } from './sections/FeatureSections';
 import { HowItWorksSection } from './sections/HowItWorksSection';
 import { PricingPlansSection } from './sections/PricingPlansSection';
 import { ComparisonSection } from './sections/ComparisonSection';
+import { EntryPricingSection } from './sections/EntryPricingSection';
 import { BenefitsSection } from './sections/BenefitsSection';
 import { CustomerAppExperienceSection } from './sections/CustomerAppExperienceSection';
 import { MultiDeviceExperienceSection } from './sections/MultiDeviceExperienceSection';
@@ -45,7 +55,8 @@ import { NearbyCustomerDiscoverySection } from './sections/NearbyCustomerDiscove
 import { TestimonialSection } from './sections/TestimonialSection';
 import { FaqSection } from './sections/FaqSection';
 import { FinalCtaSection } from './sections/FinalCtaSection';
-import { PlanSummaryDialog } from './sections/PlanSummaryDialog';
+import { OwnerPlanBilling, warmRazorpayCheckout } from '../OwnerPlanBilling';
+import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
 import './nexoraLanding.css';
 
 /** Navigation for this route. Every entry resolves to a rendered section. */
@@ -105,15 +116,27 @@ const pricingOverrides = {
 function PricingLandingDocument({
   interval,
   selected,
-  setInterval,
-  setSelected,
+  setBillingInterval,
+  onBackToPlans,
+  onRequireSignIn,
+  autoStartCheckout,
+  showPostPaymentConfirmation,
+  setAutoStartCheckout,
+  setShowPostPaymentConfirmation,
+  onDismissConfirmation,
   selectPlan,
   selectionMessage,
 }: {
   interval: BillingInterval;
   selected: PricingPlan | null;
-  setInterval: (interval: BillingInterval) => void;
-  setSelected: (plan: PricingPlan | null) => void;
+  setBillingInterval: (interval: BillingInterval) => void;
+  onBackToPlans: () => void;
+  onRequireSignIn: () => void;
+  autoStartCheckout: boolean;
+  showPostPaymentConfirmation: boolean;
+  setAutoStartCheckout: (value: boolean) => void;
+  setShowPostPaymentConfirmation: (value: boolean) => void;
+  onDismissConfirmation: () => void;
   selectPlan: (plan: PricingPlan) => void;
   selectionMessage: string;
 }) {
@@ -135,7 +158,7 @@ function PricingLandingDocument({
       node.setAttribute('content', content);
     };
     upsertMeta('name', 'description', NEXORA_PRICING_SEO.description);
-    upsertMeta('name', 'robots', 'index,follow');
+    setRobotsMeta('index,follow');
     upsertMeta('property', 'og:type', 'website');
     upsertMeta('property', 'og:site_name', 'NEXORA SALONOS');
     upsertMeta('property', 'og:title', NEXORA_PRICING_SEO.title);
@@ -150,15 +173,10 @@ function PricingLandingDocument({
     upsertMeta('name', 'twitter:description', NEXORA_PRICING_SEO.description);
     upsertMeta('name', 'twitter:image', ogImage);
 
-    let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (!canonical) {
-      canonical = document.createElement('link');
-      canonical.rel = 'canonical';
-      document.head.appendChild(canonical);
-    }
-    canonical.href = canonicalUrl;
+    setCanonicalLink(canonicalUrl);
 
     const schema = nexoraPricingSchema(NEXORA_PUBLIC_ORIGIN);
+    clearRouteJsonLd('nexora-pricing-faq-jsonld');
     let script = document.getElementById('nexora-pricing-faq-jsonld') as HTMLScriptElement | null;
     if (!script) {
       script = document.createElement('script');
@@ -169,32 +187,82 @@ function PricingLandingDocument({
     script.textContent = JSON.stringify(schema);
   }, [seo]);
 
+  if (selected && (autoStartCheckout || showPostPaymentConfirmation)) {
+    return (
+      <div className="sl-page sl-page--direct-test-checkout">
+        <main id="sl-main">
+          <section id="pricing" className="sl-section sl-subscription-checkout" aria-label={showPostPaymentConfirmation ? 'Activated subscription confirmation' : 'Razorpay TEST checkout'}>
+            <div className="sl-container">
+              <OwnerPlanBilling
+                planId={selected.id}
+                interval={interval}
+                onBack={onBackToPlans}
+                onRequireSignIn={onRequireSignIn}
+                autoStartCheckout={autoStartCheckout}
+                showPostPaymentConfirmation={showPostPaymentConfirmation}
+                onSubscriptionActivated={() => {
+                  setAutoStartCheckout(false);
+                  setShowPostPaymentConfirmation(true);
+                }}
+                onDismissConfirmation={onDismissConfirmation}
+              />
+            </div>
+          </section>
+          {selectionMessage ? <p className="sl-container sl-selection-message" role="status">{selectionMessage}</p> : null}
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="sl-page">
       <a className="sl-skip" href="#sl-main">
         Skip to main content
       </a>
-      <SiteHeader links={PRICING_NAV} mobileLinks={PRICING_NAV} demoLabel="Request a Demo" />
+      <SiteHeader links={PRICING_NAV} mobileLinks={PRICING_NAV} demoLabel="Request a Product Walkthrough" currentPath="/pricing" />
       <main id="sl-main">
         <section className="sl-section" aria-labelledby="sl-hero-title">
           <div className="sl-container">
+            <NexoraBreadcrumbs path="/pricing" />
             <p className="sl-eyebrow">NEXORA SALONOS · SUBSCRIPTION PRICING</p>
             <h1 id="sl-hero-title">Choose the right plan for your salon.</h1>
-            <p>Review subscription prices, billing terms and included features for Lite, Grow, Standard and Premium.</p>
-            <div className="sl-hero__actions"><a className="sl-btn sl-btn--primary" href="#pricing">View Plans</a><a className="sl-btn sl-btn--secondary" href="#comparison">Compare Features</a></div>
+            <p>Compare monthly and yearly prices, the planned feature allocation and the terms that apply before you continue.</p>
+            <div className="sl-hero__actions">
+              <a className="sl-btn sl-btn--primary" href="#pricing" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'view_annual_plans', placement: 'pricing_hero', destination: '#pricing' })}>View Plans</a>
+              <a className="sl-btn sl-btn--secondary" href="#comparison" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'compare_plan_features', placement: 'pricing_hero', destination: '#comparison' })}>Compare Features</a>
+            </div>
+            <p><a href="/why-nexora" className="sl-btn sl-btn--secondary">See Why Nexora Is Different</a></p>
+            <p className="sl-hero__cta-note">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
           </div>
         </section>
-        <PricingPlansSection interval={interval} onIntervalChange={setInterval} onSelect={selectPlan} />
+        {selected ? (
+          <section id="pricing" className="sl-section sl-subscription-checkout" aria-label="Subscription checkout">
+            <div className="sl-container">
+              <OwnerPlanBilling
+                planId={selected.id}
+                interval={interval}
+                onBack={onBackToPlans}
+                autoStartCheckout={autoStartCheckout}
+                showPostPaymentConfirmation={showPostPaymentConfirmation}
+                onSubscriptionActivated={() => {
+                  setAutoStartCheckout(false);
+                  setShowPostPaymentConfirmation(true);
+                }}
+                onDismissConfirmation={onDismissConfirmation}
+              />
+            </div>
+          </section>
+        ) : <PricingPlansSection interval={interval} onIntervalChange={setBillingInterval} onSelect={selectPlan} />}
         {selectionMessage ? (
           <p className="sl-container sl-selection-message" role="status">
             {selectionMessage}
           </p>
         ) : null}
         <ComparisonSection id="comparison" />
+        <EntryPricingSection />
         <FaqSection id="faq" />
       </main>
-      <footer className="sl-footer"><div className="sl-container sl-footer__bottom"><p>© {new Date().getFullYear()} NEXORA SALONOS</p><a href="/privacy">Privacy notice</a></div></footer>
-      <PlanSummaryDialog plan={selected} interval={interval} onClose={() => setSelected(null)} />
+      <footer className="sl-footer"><div className="sl-container sl-footer__bottom"><p>© {new Date().getFullYear()} NEXORA SALONOS</p><a href="/why-nexora">Compare Nexora</a><a href="/privacy">Privacy notice</a></div></footer>
     </div>
   );
 }
@@ -204,25 +272,55 @@ function PricingLandingDocument({
  *
  * It reuses the reviewed landing sections (same design tokens, same honest
  * content rules) and keeps the pricing route's verified behaviour: pending
- * plan selection, the sign-up hand-off, the resume path and the plan summary
+ * plan selection, the sign-up hand-off, the resume path and checkout
  * for signed-in visitors.
  */
 export function NexoraPricingLandingPage() {
-  const [interval, setInterval] = useState<BillingInterval>('annual');
+  useEffect(() => {
+    warmRazorpayCheckout();
+  }, []);
+
+  const [interval, setBillingInterval] = useState<BillingInterval>('annual');
   const [selected, setSelected] = useState<PricingPlan | null>(null);
+  const [autoStartCheckout, setAutoStartCheckout] = useState(false);
+  const [showPostPaymentConfirmation, setShowPostPaymentConfirmation] = useState(false);
   const [isSelecting, setIsSelecting] = useState(false);
   const [selectionMessage, setSelectionMessage] = useState('');
 
   // Restore a plan selection that was started before sign-in.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const confirmed = params.get('subscription_confirmed') === '1';
+    const confirmation = readSubscriptionConfirmation();
+    const confirmedPlan = params.get('confirmed_plan');
+    const confirmedInterval = params.get('billing_interval');
+    if (
+      confirmed &&
+      confirmation &&
+      confirmation.planId === confirmedPlan &&
+      confirmation.billingInterval === confirmedInterval
+    ) {
+      setBillingInterval(confirmation.billingInterval);
+      setSelected(PRICING_PLANS.find(plan => plan.id === confirmation.planId) || null);
+      setAutoStartCheckout(false);
+      setShowPostPaymentConfirmation(true);
+      return;
+    }
+
+    const entryPlan = params.get('entry_plan');
+    if (isEntryPlanId(entryPlan)) {
+      clearPendingPricingSelection();
+      document.getElementById(`entry-${entryPlan}`)?.focus();
+      return;
+    }
     const stored = readPendingPricingSelection();
     const planId = params.get('resume_plan');
     const resolvedPlanId = isPricingPlanId(planId) ? planId : stored?.planId;
     if (!resolvedPlanId) return;
-    const requestedInterval = params.get('billing_interval') || stored?.billingInterval;
+    const requestedInterval = isPricingPlanId(planId) ? params.get('billing_interval') : stored?.billingInterval;
     const resolvedInterval = isBillingInterval(requestedInterval) ? requestedInterval : 'annual';
-    setInterval(resolvedInterval);
+    setBillingInterval(resolvedInterval);
+    setAutoStartCheckout(stored?.planId === resolvedPlanId && stored.billingInterval === resolvedInterval);
     setSelected(PRICING_PLANS.find((plan) => plan.id === resolvedPlanId) || null);
     clearPendingPricingSelection();
     if (params.has('resume_plan')) {
@@ -239,14 +337,20 @@ export function NexoraPricingLandingPage() {
    * Plan selection hand-off.
    *
    * A visitor without a session keeps their choice and continues to sign-up
-   * with the plan attached. A signed-in visitor gets the plan summary, which
-   * repeats the approved figures and states that subscription checkout is not
-   * configured. Nothing here charges a card or activates a subscription.
+   * with the plan attached. A signed-in visitor opens checkout on this page.
    */
   const selectPlan = async (plan: PricingPlan) => {
     setSelectionMessage('');
+    setShowPostPaymentConfirmation(false);
+    clearSubscriptionConfirmation();
     setIsSelecting(true);
     const selection = { planId: plan.id, billingInterval: interval, savedAt: Date.now() };
+    trackNexoraFunnel('plan_selection', {
+      plan_id: plan.id,
+      plan_name: plan.name,
+      billing_period: interval,
+      next_step: 'account_setup_or_plan_summary',
+    });
     try {
       const { data, error } = await supabase.auth.getSession();
       if (error) throw error;
@@ -255,6 +359,7 @@ export function NexoraPricingLandingPage() {
         window.location.assign(pricingAuthPath(selection));
         return;
       }
+      setAutoStartCheckout(true);
       setSelected(plan);
     } catch (error) {
       setSelectionMessage(
@@ -272,9 +377,38 @@ export function NexoraPricingLandingPage() {
       <DemoProvider>
         <PricingLandingDocument
           interval={interval}
-          setInterval={setInterval}
+          setBillingInterval={setBillingInterval}
           selected={selected}
-          setSelected={setSelected}
+          autoStartCheckout={autoStartCheckout}
+          showPostPaymentConfirmation={showPostPaymentConfirmation}
+          setAutoStartCheckout={setAutoStartCheckout}
+          setShowPostPaymentConfirmation={setShowPostPaymentConfirmation}
+          onBackToPlans={() => {
+            setAutoStartCheckout(false);
+            setShowPostPaymentConfirmation(false);
+            setSelected(null);
+            clearSubscriptionConfirmation();
+            const params = new URLSearchParams(window.location.search);
+            params.delete('subscription_confirmed');
+            params.delete('confirmed_plan');
+            params.delete('billing_interval');
+            window.history.replaceState(window.history.state, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`);
+          }}
+          onDismissConfirmation={() => {
+            setShowPostPaymentConfirmation(false);
+            clearSubscriptionConfirmation();
+            const params = new URLSearchParams(window.location.search);
+            params.delete('subscription_confirmed');
+            params.delete('confirmed_plan');
+            params.delete('billing_interval');
+            window.history.replaceState(window.history.state, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`);
+          }}
+          onRequireSignIn={() => {
+            if (!selected) return;
+            const selection = { planId: selected.id, billingInterval: interval, savedAt: Date.now() };
+            savePendingPricingSelection(selection);
+            window.location.assign(pricingAuthPath(selection));
+          }}
           selectPlan={(plan) => {
             if (isSelecting) return;
             void selectPlan(plan);

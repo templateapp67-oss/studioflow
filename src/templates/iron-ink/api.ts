@@ -1,8 +1,12 @@
 import { z } from 'zod';
 import { supabase } from '../../lib/supabase';
+import { buildStorageFileName, validateUploadFile } from '../../utils/fileSignature';
 import { IRON_INK_CATEGORIES, ironInkDurationMinutes } from '../../lib/ironInk';
 import type { SalonProfile,SalonService,Stylist } from '../../types';
 import type { InkAvailableSlot,InkSitePayload } from './database.types';
+
+// Keep validation compatible with the production CSP, which disallows eval.
+z.config({ jitless: true });
 
 const phoneSchema=z.string().trim().min(10).max(24).refine(value=>value.replace(/\D/g,'').length>=10&&value.replace(/\D/g,'').length<=15,'Enter a valid phone number.');
 const emailSchema=z.string().trim().email().max(254).or(z.literal(''));
@@ -31,7 +35,9 @@ export async function getInkAvailableSlots(siteId:string,artistId:string,date:st
     ? supabase.rpc('get_branch_available_slots',{p_site_id:siteId,p_artist_id:artistId,p_date:date,p_duration_min:durationMin,p_branch_id:branchId})
     : supabase.rpc('get_available_slots',{p_site_id:siteId,p_artist_id:artistId,p_date:date,p_duration_min:durationMin}));
   if(error)throw error;
-  return (data||[]) as InkAvailableSlot[];
+  if(!Array.isArray(data))throw new Error('Available times could not load. Please retry.');
+  const time=/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
+  return data.filter((slot):slot is InkAvailableSlot=>Boolean(slot&&typeof slot.start_time==='string'&&typeof slot.end_time==='string'&&time.test(slot.start_time)&&time.test(slot.end_time)));
 }
 export async function createInkBooking(input:InkBookingInput){
   const value=inkBookingSchema.parse(input);
@@ -54,10 +60,12 @@ export async function submitInkEnquiry(input:InkEnquiryInput){
   return data as string;
 }
 export async function uploadInkReference(siteId:string,file:File){
-  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)throw new Error('Choose a JPG, PNG or WebP image under 5 MB.');
-  const extension=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
-  const path=`${siteId}/${crypto.randomUUID()}.${extension}`;
-  const {error}=await supabase.storage.from('ink-references').upload(path,file,{contentType:file.type,upsert:false});
+ // siteId becomes a storage path segment: bound it to a safe shape.
+ if(!/^[A-Za-z0-9_-]{4,80}$/.test(siteId))throw new Error('Could not verify the studio media folder.');
+ const check=await validateUploadFile(file,{maxBytes:5*1024*1024,allowed:['jpeg','png','webp']});
+ const path=buildStorageFileName(check.signature,siteId);
+ const contentType=check.signature==='jpeg'?'image/jpeg':`image/${check.signature}`;
+ const {error}=await supabase.storage.from('ink-references').upload(path,file,{contentType,upsert:false});
   if(error)throw error;
   return path;
 }

@@ -8,9 +8,9 @@ export function FeatureMatrix() {
       <div className="np-section-heading">
         <span className="np-section-kicker">SIDE-BY-SIDE DETAILS</span>
         <h2>Compare all features.</h2>
-        <p>Every row follows the approved plan specification. A green check means included; a red cross means not included.</p>
+        <p>This is the planned feature allocation. Current access and staff limits are shown in your workspace.</p>
       </div>
-      <FeatureComparisonTable caption="Feature comparison for the Lite, Grow, Standard and Premium Nexora SalonOS plans." idPrefix="np-comparison" />
+      <FeatureComparisonTable idPrefix="np-comparison" />
     </div>
   </section>;
 }

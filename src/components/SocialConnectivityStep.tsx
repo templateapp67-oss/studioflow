@@ -1,8 +1,9 @@
 import {shortVideoSource,socialVideoSource,secureMediaUrl,videoSource} from '../lib/socialVideoSource';
 import {createDemoVideos,showcaseVideos} from '../lib/showcaseVideos';
 import { socialUrl } from '../lib/websiteContent';
-import { uploadSalonImage } from '../lib/supabase';
+import { uploadSalonImage, websiteLink } from '../lib/supabase';
 import { SocialVideoCoverField, type SocialVideoCoverMode } from './SocialVideoCoverField';
+import { TawkConnectionPanel } from './TawkConnectionPanel';
 import React, { useEffect, useState } from 'react';
 import { SalonProfile, SocialVideo, SocialVideoFormat, VideoCategoryTag } from '../types';
 
@@ -484,7 +485,10 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
             </div>
           </div>
 
-          {/* SUB-SECTION 2: SHOW YOUR WORK */}
+          {/* SUB-SECTION 2: SALON LIVE CHAT */}
+          <TawkConnectionPanel />
+
+          {/* SUB-SECTION 3: SHOW YOUR WORK */}
           <div className="bg-gradient-to-r from-purple-900 via-indigo-900 to-slate-900 text-white border border-purple-800/40 rounded-2xl p-5 sm:p-6 shadow-md flex flex-col gap-4 relative overflow-hidden">
             <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
               <span className="material-symbols-outlined text-9xl text-white">movie</span>
@@ -677,7 +681,10 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
               <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-[11px] font-mono text-slate-400">
                 <span className="material-symbols-outlined text-xs text-emerald-400">lock</span>
                 <span className="truncate text-slate-300">
-                  final-new-app-templete.vercel.app/{profile.slug || 'pinky-nails-studio'}
+                  {/* Same address the rest of the product shares: this origin + ?site=<slug>.
+                      The previous hardcoded `final-new-app-templete.vercel.app/<slug>` was a
+                      retired preview deployment and the wrong URL shape. */}
+                  {websiteLink(profile.slug || 'pinky-nails-studio').replace(/^https?:\/\//, '')}
                 </span>
                 <span className="material-symbols-outlined text-xs text-slate-500 ml-auto">refresh</span>
               </div>
