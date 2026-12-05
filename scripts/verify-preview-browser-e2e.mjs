@@ -711,12 +711,12 @@ try {
         savedAt: Date.now(),
       }));
     });
-    await page.goto(new URL(
+    // Use a relative path so browser navigation cannot be redirected to an
+    // arbitrary origin through PREVIEW_URL or test data.
+    await page.goto(
       '/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual',
-      previewUrl,
-    ).toString(), {
-      waitUntil: 'domcontentloaded',
-    });
+      { waitUntil: 'domcontentloaded' },
+    );
     await page.getByRole('heading', { name: 'Your Standard plan is active', exact: true }).waitFor();
     const confirmationCard = page.locator('section[aria-labelledby="subscription-confirmation-heading"]');
     await confirmationCard.getByText('Annual', { exact: true }).waitFor();
