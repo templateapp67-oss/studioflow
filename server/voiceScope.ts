@@ -2,6 +2,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   isVoiceProviderEnabled,
   isVoiceSalonAllowed,
+  isSarvamBrowserSdkReady,
   isVoiceSurfaceEnabled,
   type VoiceProvider,
   type VoiceSurface,
