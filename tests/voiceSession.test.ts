@@ -569,3 +569,94 @@ test('server voice gateway derives salon from signed scope, rejects tenant overr
     }
   }
 });
+
+
+test('OpenAI Realtime tool events forward only signed scope and return TEST tool output', async () => {
+  const mocks = makeMockOpenAIRuntime({ connected: true });
+  const received: Array<Record<string, unknown>> = [];
+  const adapter = new OpenAIRealtimeBrowserAdapter('scope-salon', mocks.runtime);
+  await adapter.start({
+    surface: 'website',
+    mode: 'test_only',
+    onEvent() {},
+    async onToolCall(request) {
+      received.push(request as unknown as Record<string, unknown>);
+      return {
+        ok: true,
+        mode: 'test_only',
+        message: 'Saved as a test request only.',
+        calendarReserved: false,
+        paymentCreated: false,
+      };
+    },
+  });
+  assert.ok(mocks.channelState.onmessage);
+  mocks.channelState.onmessage!({
+    data: JSON.stringify({
+      type: 'response.function_call_arguments.done',
+      call_id: 'call_fixture_01',
+      name: 'create_test_booking',
+      arguments: JSON.stringify({ serviceIds: ['service-1'], date: '2027-02-01' }),
+    }),
+  } as MessageEvent);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(received.length, 1);
+  assert.equal(received[0].name, 'create_test_booking');
+  assert.equal(received[0].scopeToken, 'signed-test-scope');
+  assert.equal(received[0].requestId, 'call_fixture_01');
+  assert.equal(mocks.channelState.messages.length, 2);
+  const output = JSON.parse(mocks.channelState.messages[0]) as Record<string, unknown>;
+  assert.equal(output.type, 'conversation.item.create');
+  const item = output.item as Record<string, unknown>;
+  assert.equal(item.type, 'function_call_output');
+  const result = JSON.parse(String(item.output)) as Record<string, unknown>;
+  assert.equal(result.mode, 'test_only');
+  assert.equal(result.calendarReserved, false);
+  await adapter.stop();
+});
+
+test('Sarvam successful mocked SDK session notifies permission, waits for connect and stops once', async () => {
+  const originalFetch = globalThis.fetch;
+  let stopCount = 0;
+  let permissionCount = 0;
+  const callbacks: VoiceSessionEvent[] = [];
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      enabled: true,
+      mode: 'test_only',
+      org_id: 'org-test',
+      workspace_id: 'workspace-test',
+      app_id: 'app-test',
+      version: 1,
+      user_identifier: 'nexora-public-storefront',
+      agent_variables: { salon_slug: 'scope-salon', voice_scope_token: 'signed-scope' },
+    }), { status: 200 });
+    class MockConversationAgent {
+      constructor(_options: Record<string, unknown>) {}
+      async start() {}
+      async waitForConnect(seconds: number) { assert.equal(seconds, 10); return true; }
+      async stop() { stopCount += 1; }
+    }
+    const adapter = new SarvamBrowserAdapter('scope-salon', async () => ({
+      ConversationAgent: MockConversationAgent as never,
+      BrowserAudioInterface: class {},
+      InteractionType: { CALL: 'CALL' },
+    }));
+    const started = await adapter.start({
+      surface: 'website',
+      mode: 'test_only',
+      onEvent(event) { callbacks.push(event); },
+      onPermissionGranted() { permissionCount += 1; },
+      async onToolCall() {
+        throw new Error('Sarvam tool calls are performed server-side.');
+      },
+    });
+    assert.match(started.sessionId, /^sarvam-/);
+    assert.equal(permissionCount, 1);
+    await adapter.stop();
+    assert.equal(stopCount, 1);
+    assert.ok(callbacks.length >= 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
