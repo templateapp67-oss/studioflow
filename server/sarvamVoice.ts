@@ -1,11 +1,11 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
-import { PUBLIC_PUBLISHABLE_KEY } from './publicProjectIdentity.js';
-import { readServerEnvironment } from './nexoraEnv.js';
 import { rateLimit } from './rateLimit.js';
 import { safeLogger } from './safeLogger.js';
 import { safeOutboundFetch } from './httpValidation.js';
-import { isAnyVoiceSurfaceEnabled, isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './voiceSessionGuard.js';
+import { isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './voiceSessionGuard.js';
+import { issueVoiceScopeToken } from './voiceScope.js';
+import { applyVoiceToolLimit, executeSarvamVoiceTool } from './voiceToolGateway.js';
 
 type JsonObject = Record<string, unknown>;
 type RequestLike = Pick<Request, 'method' | 'url' | 'originalUrl' | 'headers' | 'body' | 'ip' | 'socket'>;
@@ -14,7 +14,6 @@ type ResponseLike = Pick<Response, 'status' | 'json' | 'send' | 'setHeader'>;
 const APP_RUNTIME_BASE = 'https://apps.sarvam.ai/api/app-runtime/';
 const SARVAM_CONFIG_LIMIT = rateLimit({ name: 'sarvam-config', windowMs: 60_000, max: 60 });
 const SARVAM_RUNTIME_LIMIT = rateLimit({ name: 'sarvam-runtime', windowMs: 10 * 60_000, max: 12 });
-const SARVAM_TOOL_LIMIT = rateLimit({ name: 'sarvam-tools', windowMs: 60_000, max: 180 });
 const SAFE_SLUG = /^[a-z0-9][a-z0-9-]{1,79}$/;
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
@@ -186,102 +185,30 @@ function authenticateToolRequest(req: RequestLike, res: ResponseLike): boolean {
   return true;
 }
 
-async function callTestBookingEdge(
-  action: 'catalogue' | 'availability' | 'test-booking',
-  body: JsonObject,
-  res: ResponseLike,
-) {
-  const config = readServerEnvironment(process.env, false);
-  const edgeKey = env('NEXORA_TAWK_BOOKING_API_KEY');
-  if (!config.supabaseUrl || edgeKey.length < 32) {
-    return res.status(503).json({
-      ok: false,
-      error: 'The TEST-ONLY booking tool is not configured.',
-      code: 'test_booking_not_configured',
-    });
-  }
-
-  const url = new URL('/functions/v1/studioflow-whatsapp-booking/' + action, config.supabaseUrl);
-  try {
-    const upstream = await safeOutboundFetch(url, {
-      method: 'POST',
-      headers: {
-        apikey: PUBLIC_PUBLISHABLE_KEY,
-        Authorization: 'Bearer ' + edgeKey,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(body),
-      redirect: 'manual',
-      signal: AbortSignal.timeout(15_000),
-    });
-    const data = jsonBody(await upstream.json().catch(() => null));
-    if (upstream.status >= 300 && upstream.status < 400) {
-      return res.status(502).json({
-        ok: false,
-        mode: 'test_only',
-        error: 'The test booking service returned an unexpected redirect.',
-        code: 'test_booking_redirect',
-      });
-    }
-    if (!upstream.ok || data?.ok !== true) {
-      const message = typeof data?.error === 'string'
-        ? data.error.slice(0, 240)
-        : 'The test booking service could not complete this request.';
-      return res.status(upstream.status >= 400 && upstream.status < 500 ? upstream.status : 502).json({
-        ok: false,
-        mode: 'test_only',
-        error: message,
-        code: typeof data?.code === 'string' ? data.code : 'test_booking_failed',
-      });
-    }
-
-    if (action === 'test-booking') {
-      const testBooking = jsonBody(data.testBooking);
-      const payload = jsonBody(testBooking?.payload);
-      return res.status(upstream.status).json({
-        ok: true,
-        mode: 'test_only',
-        testBookingId: typeof testBooking?.id === 'string' ? testBooking.id : null,
-        serviceName: typeof payload?.serviceName === 'string' ? payload.serviceName : null,
-        date: typeof payload?.date === 'string' ? payload.date : null,
-        time: typeof payload?.time === 'string' ? payload.time : null,
-        totalPriceINR: Number.isFinite(Number(payload?.servicePriceINR)) ? Number(payload?.servicePriceINR) : null,
-        calendarReserved: false,
-        paymentCreated: false,
-        customerMessage: 'This is a test request only. No real appointment was booked, no calendar slot was reserved and no payment was created.',
-      });
-    }
-
-    return res.status(upstream.status).json(data);
-  } catch (error) {
-    safeLogger.warn('[sarvam] test booking tool failed', error instanceof Error ? error.name : 'unknown');
-    return res.status(502).json({
-      ok: false,
-      mode: 'test_only',
-      error: 'The test booking service is temporarily unavailable.',
-      code: 'test_booking_upstream_unavailable',
-    });
-  }
-}
-
 async function handleSarvamTool(req: RequestLike, res: ResponseLike, path: string) {
   if (String(req.method || '').toUpperCase() !== 'POST') {
     res.setHeader('Allow', 'POST');
-    return res.status(405).json({ ok: false, error: 'POST required.' });
+    return res.status(405).json({ ok: false, mode: 'test_only', error: 'POST required.' });
   }
   if (!authenticateToolRequest(req, res)) return;
 
   const body = jsonBody(req.body);
   if (!body || Buffer.byteLength(JSON.stringify(body), 'utf8') > 24 * 1024) {
-    return res.status(400).json({ ok: false, error: 'A small JSON object is required.' });
+    return res.status(400).json({ ok: false, mode: 'test_only', error: 'A small JSON object is required.' });
   }
 
-  if (path === '/tools/catalogue') return callTestBookingEdge('catalogue', body, res);
-  if (path === '/tools/availability') return callTestBookingEdge('availability', body, res);
-  if (path === '/tools/book-appointment' || path === '/tools/test-booking') {
-    return callTestBookingEdge('test-booking', body, res);
+  const scopeToken = typeof body.voice_scope_token === 'string'
+    ? body.voice_scope_token
+    : typeof body.scopeToken === 'string' ? body.scopeToken : '';
+  if (!scopeToken) {
+    return res.status(401).json({
+      ok: false,
+      mode: 'test_only',
+      code: 'invalid_voice_scope',
+      error: 'The signed salon TEST session scope is required.',
+    });
   }
+
   if (path === '/tools/reschedule-appointment'
     || path === '/tools/cancel-appointment'
     || path === '/tools/send-reminder') {
@@ -289,11 +216,45 @@ async function handleSarvamTool(req: RequestLike, res: ResponseLike, path: strin
       ok: false,
       mode: 'test_only',
       code: 'live_action_disabled',
-      error: 'This action is disabled in TEST mode. Open the StudioFlow customer app or contact the salon team to manage an existing appointment.',
+      error: 'This action is disabled in TEST mode.',
     });
   }
 
-  return res.status(404).json({ ok: false, error: 'Unknown Sarvam tool.' });
+  const name = path === '/tools/catalogue'
+    ? 'get_salon_catalogue'
+    : path === '/tools/availability'
+      ? 'check_availability'
+      : path === '/tools/book-appointment' || path === '/tools/test-booking'
+        ? 'create_test_booking'
+        : null;
+  if (!name) return res.status(404).json({ ok: false, mode: 'test_only', error: 'Unknown Sarvam tool.' });
+
+  // The provider may not select or override its tenant. Tenant scope comes
+  // only from the HMAC-signed per-session capability injected by Sarvam.
+  if (Object.prototype.hasOwnProperty.call(body, 'slug')
+    || Object.prototype.hasOwnProperty.call(body, 'salonSlug')
+    || Object.prototype.hasOwnProperty.call(body, 'ownerId')
+    || Object.prototype.hasOwnProperty.call(body, 'owner_id')) {
+    return res.status(400).json({
+      ok: false,
+      mode: 'test_only',
+      code: 'tenant_override_rejected',
+      error: 'Salon and owner identifiers are bound to this TEST session and cannot be supplied by the model.',
+    });
+  }
+
+  const args = jsonBody(body.arguments) || Object.fromEntries(
+    Object.entries(body).filter(([key]) => !['voice_scope_token', 'scopeToken'].includes(key)),
+  );
+  const result = await executeSarvamVoiceTool(
+    scopeToken,
+    name,
+    args,
+    typeof body.requestId === 'string' ? body.requestId : undefined,
+  );
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.status(result.status).json(result.body);
 }
 
 /**
@@ -323,8 +284,13 @@ export async function sarvamApiHandler(req: RequestLike, res: ResponseLike): Pro
     const url = new URL('http://studioflow.local' + (req.originalUrl || req.url || ''));
     const slug = (url.searchParams.get('slug') || '').trim().toLowerCase();
     const agentVariables: JsonObject = {};
-    if (SAFE_SLUG.test(slug) && isVoiceSalonAllowed(slug)) agentVariables.salon_slug = slug;
-    else {
+    const capability = SAFE_SLUG.test(slug)
+      ? issueVoiceScopeToken('sarvam', 'website', slug)
+      : null;
+    if (capability && isVoiceSalonAllowed(slug)) {
+      agentVariables.salon_slug = slug;
+      agentVariables.voice_scope_token = capability.token;
+    } else {
       res.status(200).json({ enabled: false, mode: 'test_only', toolingConfigured: config.toolingConfigured });
       return;
     }
@@ -351,11 +317,11 @@ export async function sarvamApiHandler(req: RequestLike, res: ResponseLike): Pro
   }
 
   if (pathname.startsWith('/tools/')) {
-    if (!isVoiceProviderEnabled('sarvam') || !isAnyVoiceSurfaceEnabled()) {
+    if (!isVoiceProviderEnabled('sarvam') || !isVoiceSurfaceEnabled('website')) {
       res.status(404).json({ ok: false, mode: 'test_only', code: 'voice_feature_disabled' });
       return;
     }
-    if (!(await applyLimit(SARVAM_TOOL_LIMIT, req, res))) return;
+    if (!(await applyVoiceToolLimit(req, res))) return;
     await handleSarvamTool(req, res, pathname);
     return;
   }
