@@ -4,6 +4,7 @@ import { PUBLIC_PUBLISHABLE_KEY } from './publicProjectIdentity.js';
 import { readServerEnvironment } from './nexoraEnv.js';
 import { rateLimit } from './rateLimit.js';
 import { safeLogger } from './safeLogger.js';
+import { safeOutboundFetch } from './httpValidation.js';
 
 type JsonObject = Record<string, unknown>;
 type RequestLike = Pick<Request, 'method' | 'url' | 'originalUrl' | 'headers' | 'body' | 'ip' | 'socket'>;
@@ -147,7 +148,7 @@ async function proxySarvamRuntime(
   }
 
   try {
-    const upstream = await fetch(upstreamUrl, init);
+    const upstream = await safeOutboundFetch(upstreamUrl, init);
     const text = await upstream.text();
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -200,7 +201,7 @@ async function callTestBookingEdge(
 
   const url = new URL('/functions/v1/studioflow-whatsapp-booking/' + action, config.supabaseUrl);
   try {
-    const upstream = await fetch(url, {
+    const upstream = await safeOutboundFetch(url, {
       method: 'POST',
       headers: {
         apikey: PUBLIC_PUBLISHABLE_KEY,
