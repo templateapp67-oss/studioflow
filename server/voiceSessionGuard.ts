@@ -50,5 +50,7 @@ export function isVoiceSalonAllowed(slug: string, env: Environment = process.env
  * pinned in package.json/package-lock.json and the SDK contract tests pass.
  */
 export function isSarvamBrowserSdkReady(env: Environment = process.env): boolean {
-  return env.NEXORA_VOICE_SARVAM_BROWSER_SDK_READY === 'true';
+  return env.NEXORA_VOICE_TEST_MODE === 'true'
+    && env.NEXORA_VOICE_SARVAM_ENABLED === 'true'
+    && env.NEXORA_VOICE_SARVAM_BROWSER_SDK_READY === 'true';
 }
