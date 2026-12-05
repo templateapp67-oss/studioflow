@@ -1,0 +1,38 @@
+export type VoiceSurface = 'website' | 'phone';
+export type VoiceProvider = 'openai' | 'sarvam';
+
+export interface VoiceFeatureFlags {
+  testMode: boolean;
+  websiteEnabled: boolean;
+  phoneEnabled: boolean;
+  openaiEnabled: boolean;
+  sarvamEnabled: boolean;
+}
+
+type Environment = Record<string, string | undefined>;
+
+export function readVoiceFeatureFlags(env: Environment = process.env): VoiceFeatureFlags {
+  const testMode = env.NEXORA_VOICE_TEST_MODE === 'true';
+  return {
+    testMode,
+    websiteEnabled: testMode && env.NEXORA_VOICE_WEBSITE_ENABLED === 'true',
+    phoneEnabled: testMode && env.NEXORA_VOICE_PHONE_ENABLED === 'true',
+    openaiEnabled: testMode && env.NEXORA_VOICE_OPENAI_ENABLED === 'true',
+    sarvamEnabled: testMode && env.NEXORA_VOICE_SARVAM_ENABLED === 'true',
+  };
+}
+
+export function isVoiceSurfaceEnabled(surface: VoiceSurface, env: Environment = process.env): boolean {
+  const flags = readVoiceFeatureFlags(env);
+  return flags.testMode && (surface === 'website' ? flags.websiteEnabled : flags.phoneEnabled);
+}
+
+export function isVoiceProviderEnabled(provider: VoiceProvider, env: Environment = process.env): boolean {
+  const flags = readVoiceFeatureFlags(env);
+  return flags.testMode && (provider === 'openai' ? flags.openaiEnabled : flags.sarvamEnabled);
+}
+
+export function isAnyVoiceSurfaceEnabled(env: Environment = process.env): boolean {
+  const flags = readVoiceFeatureFlags(env);
+  return flags.testMode && (flags.websiteEnabled || flags.phoneEnabled);
+}
