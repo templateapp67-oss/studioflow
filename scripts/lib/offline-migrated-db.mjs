@@ -816,5 +816,25 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   await applySqlText(staffPayrollSql,staffPayrollFile);
   await applySqlText(staffPayrollSql,staffPayrollFile+' (second application)');
 
+  // Replay the live branch-scoped service catalogue and CRM read models.
+  // The reduced backend fixture above only creates the branch catalogue helper;
+  // these production migrations create the public RPCs called by SalonCRM and
+  // ServiceManagement, and establish their branch/RLS access boundaries.
+  // The old backend fixture can leave a wrapper with DEFAULT arguments;
+  // the released branch-catalogue migration intentionally publishes the
+  // no-default signature. Drop only these stale offline fixture functions so
+  // CREATE OR REPLACE is replayed against the current migration baseline.
+  await db.exec('drop function if exists public.studioflow_owner_set_service_branches(text,uuid[])');
+  await db.exec('drop function if exists studioflow_android_private.set_service_branches(text,uuid[])');
+  await db.exec('drop function if exists public.studioflow_android_book(text,jsonb,date,text,text,text,text,text,uuid)');
+  const assignedBranchFiles=[
+    'supabase/migrations/20261122063603_branch_service_catalogue_scope.sql',
+    'supabase/migrations/20261122063610_branch_scoped_manual_crm_contacts.sql',
+    'supabase/migrations/20261122063834_branch_assignment_read_models.sql',
+  ];
+  for (const file of assignedBranchFiles) {
+    await applySqlText(readFileSync(file,'utf8'),file);
+  }
+
   return {db, applied, applySqlText, applyFile, clientRpc, src};
 }
