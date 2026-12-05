@@ -198,7 +198,7 @@ assert.match(ownerBilling, /action: 'create_order'/, 'paid checkout must request
 assert.match(ownerBilling, /action: 'verify_payment'/, 'paid checkout callback must verify through the server');
 assert.match(ownerBilling, /gateway\.checkoutEnabled && gateway\.databaseSafe && gateway\.configured/, 'client checkout requires backend confirmation');
 assert.match(ownerBilling, /if \(!autoStartCheckout && !checkoutReady\)/, 'regular billing checkout must reject an unavailable gateway; direct checkout relies on create_order server validation');
-assert.match(ownerBilling, /if (!autoStartCheckout && productionHost && gateway\.mode !== 'live')/,
+assert.ok(ownerBilling.includes("if (!autoStartCheckout && productionHost && gateway.mode !== 'live')"),
   'the regular billing UI must fail closed on the production domain unless status confirms Live Mode');
 assert.match(ownerBilling, /requiredKeyPrefix = checkoutMode === 'live' ? 'rzp_live_' : 'rzp_test_'/,
   'the Checkout key prefix must match the server-selected mode');
