@@ -46,7 +46,8 @@ export function issueVoiceScopeToken(
   if (secret.length < 32
     || !isVoiceProviderEnabled(provider, env)
     || !isVoiceSurfaceEnabled(surface, env)
-    || !isVoiceSalonAllowed(normalizedSlug, env)) return null;
+    || !isVoiceSalonAllowed(normalizedSlug, env)
+    || (provider === 'sarvam' && surface === 'website' && !isSarvamBrowserSdkReady(env))) return null;
 
   const issuedAt = Math.floor(nowMs / 1000);
   const scope: VoiceTenantScope = {
@@ -99,7 +100,8 @@ export function verifyVoiceScopeToken(
     || (scope.expiresAt as number) - (scope.issuedAt as number) > 600
     || now - (scope.issuedAt as number) > 600
     || !isVoiceProviderEnabled(expectedProvider, env)
-    || !isVoiceSurfaceEnabled(expectedSurface, env)) return null;
+    || !isVoiceSurfaceEnabled(expectedSurface, env)
+    || (expectedProvider === 'sarvam' && expectedSurface === 'website' && !isSarvamBrowserSdkReady(env))) return null;
 
   return scope as VoiceTenantScope;
 }
