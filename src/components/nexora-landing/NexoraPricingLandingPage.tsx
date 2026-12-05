@@ -7,11 +7,13 @@ import {
   PRICING_FAQS,
   PRICING_PLANS,
   clearPendingPricingSelection,
+  clearSubscriptionConfirmation,
   isBillingInterval,
   isEntryPlanId,
   isPricingPlanId,
   pricingAuthPath,
   readPendingPricingSelection,
+  readSubscriptionConfirmation,
   savePendingPricingSelection,
   type BillingInterval,
   type PricingPlan,
@@ -118,6 +120,10 @@ function PricingLandingDocument({
   onBackToPlans,
   onRequireSignIn,
   autoStartCheckout,
+  showPostPaymentConfirmation,
+  setAutoStartCheckout,
+  setShowPostPaymentConfirmation,
+  onDismissConfirmation,
   selectPlan,
   selectionMessage,
 }: {
@@ -127,6 +133,10 @@ function PricingLandingDocument({
   onBackToPlans: () => void;
   onRequireSignIn: () => void;
   autoStartCheckout: boolean;
+  showPostPaymentConfirmation: boolean;
+  setAutoStartCheckout: (value: boolean) => void;
+  setShowPostPaymentConfirmation: (value: boolean) => void;
+  onDismissConfirmation: () => void;
   selectPlan: (plan: PricingPlan) => void;
   selectionMessage: string;
 }) {
@@ -177,18 +187,24 @@ function PricingLandingDocument({
     script.textContent = JSON.stringify(schema);
   }, [seo]);
 
-  if (selected && autoStartCheckout) {
+  if (selected && (autoStartCheckout || showPostPaymentConfirmation)) {
     return (
       <div className="sl-page sl-page--direct-test-checkout">
         <main id="sl-main">
-          <section id="pricing" className="sl-section sl-subscription-checkout" aria-label="Razorpay TEST checkout">
+          <section id="pricing" className="sl-section sl-subscription-checkout" aria-label={showPostPaymentConfirmation ? 'Activated subscription confirmation' : 'Razorpay TEST checkout'}>
             <div className="sl-container">
               <OwnerPlanBilling
                 planId={selected.id}
                 interval={interval}
                 onBack={onBackToPlans}
                 onRequireSignIn={onRequireSignIn}
-                autoStartCheckout
+                autoStartCheckout={autoStartCheckout}
+                showPostPaymentConfirmation={showPostPaymentConfirmation}
+                onSubscriptionActivated={() => {
+                  setAutoStartCheckout(false);
+                  setShowPostPaymentConfirmation(true);
+                }}
+                onDismissConfirmation={onDismissConfirmation}
               />
             </div>
           </section>
@@ -222,7 +238,18 @@ function PricingLandingDocument({
         {selected ? (
           <section id="pricing" className="sl-section sl-subscription-checkout" aria-label="Subscription checkout">
             <div className="sl-container">
-              <OwnerPlanBilling planId={selected.id} interval={interval} onBack={onBackToPlans} autoStartCheckout={autoStartCheckout} />
+              <OwnerPlanBilling
+                planId={selected.id}
+                interval={interval}
+                onBack={onBackToPlans}
+                autoStartCheckout={autoStartCheckout}
+                showPostPaymentConfirmation={showPostPaymentConfirmation}
+                onSubscriptionActivated={() => {
+                  setAutoStartCheckout(false);
+                  setShowPostPaymentConfirmation(true);
+                }}
+                onDismissConfirmation={onDismissConfirmation}
+              />
             </div>
           </section>
         ) : <PricingPlansSection interval={interval} onIntervalChange={setBillingInterval} onSelect={selectPlan} />}
@@ -256,12 +283,30 @@ export function NexoraPricingLandingPage() {
   const [interval, setBillingInterval] = useState<BillingInterval>('annual');
   const [selected, setSelected] = useState<PricingPlan | null>(null);
   const [autoStartCheckout, setAutoStartCheckout] = useState(false);
+  const [showPostPaymentConfirmation, setShowPostPaymentConfirmation] = useState(false);
   const [isSelecting, setIsSelecting] = useState(false);
   const [selectionMessage, setSelectionMessage] = useState('');
 
   // Restore a plan selection that was started before sign-in.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const confirmed = params.get('subscription_confirmed') === '1';
+    const confirmation = readSubscriptionConfirmation();
+    const confirmedPlan = params.get('confirmed_plan');
+    const confirmedInterval = params.get('billing_interval');
+    if (
+      confirmed &&
+      confirmation &&
+      confirmation.planId === confirmedPlan &&
+      confirmation.billingInterval === confirmedInterval
+    ) {
+      setBillingInterval(confirmation.billingInterval);
+      setSelected(PRICING_PLANS.find(plan => plan.id === confirmation.planId) || null);
+      setAutoStartCheckout(false);
+      setShowPostPaymentConfirmation(true);
+      return;
+    }
+
     const entryPlan = params.get('entry_plan');
     if (isEntryPlanId(entryPlan)) {
       clearPendingPricingSelection();
@@ -296,6 +341,8 @@ export function NexoraPricingLandingPage() {
    */
   const selectPlan = async (plan: PricingPlan) => {
     setSelectionMessage('');
+    setShowPostPaymentConfirmation(false);
+    clearSubscriptionConfirmation();
     setIsSelecting(true);
     const selection = { planId: plan.id, billingInterval: interval, savedAt: Date.now() };
     trackNexoraFunnel('plan_selection', {
@@ -333,9 +380,28 @@ export function NexoraPricingLandingPage() {
           setBillingInterval={setBillingInterval}
           selected={selected}
           autoStartCheckout={autoStartCheckout}
+          showPostPaymentConfirmation={showPostPaymentConfirmation}
+          setAutoStartCheckout={setAutoStartCheckout}
+          setShowPostPaymentConfirmation={setShowPostPaymentConfirmation}
           onBackToPlans={() => {
             setAutoStartCheckout(false);
+            setShowPostPaymentConfirmation(false);
             setSelected(null);
+            clearSubscriptionConfirmation();
+            const params = new URLSearchParams(window.location.search);
+            params.delete('subscription_confirmed');
+            params.delete('confirmed_plan');
+            params.delete('billing_interval');
+            window.history.replaceState(window.history.state, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`);
+          }}
+          onDismissConfirmation={() => {
+            setShowPostPaymentConfirmation(false);
+            clearSubscriptionConfirmation();
+            const params = new URLSearchParams(window.location.search);
+            params.delete('subscription_confirmed');
+            params.delete('confirmed_plan');
+            params.delete('billing_interval');
+            window.history.replaceState(window.history.state, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`);
           }}
           onRequireSignIn={() => {
             if (!selected) return;
