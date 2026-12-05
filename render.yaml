@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: nexora-studioflow-preview
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: STUDIOFLOW_RENDER_PREVIEW
+        value: "1"
+      # Use inert endpoints until a separate staging project is connected.
+      - key: VITE_SUPABASE_URL
+        value: https://studioflow-preview.invalid
+      - key: SUPABASE_URL
+        value: https://studioflow-preview.invalid
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        value: preview-placeholder
+      - key: SUPABASE_ANON_KEY
+        value: preview-placeholder
