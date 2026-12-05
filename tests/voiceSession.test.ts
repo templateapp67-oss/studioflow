@@ -103,3 +103,70 @@ test('session start is denied unless the explicit TEST gate is enabled', () => {
   assert.equal(canStartVoiceSession({ mode: 'test_only', surface: 'website', provider: 'openai', enabled: false }), false);
   assert.equal(canStartVoiceSession({ mode: 'test_only', surface: 'phone', provider: 'sarvam', enabled: true }), true);
 });
+
+
+test('mock provider completes a session and routes TEST booking tools through the gateway', async () => {
+  let capturedToolCall: ((request: import('../src/lib/voiceSession.ts').VoiceToolRequest) => Promise<import('../src/lib/voiceSession.ts').VoiceToolResult>) | null = null;
+  const { createVoiceSessionController } = await import('../src/lib/voiceSession.ts');
+  const { createTestVoiceToolGateway } = await import('../src/lib/voiceSession.ts');
+  const adapter = {
+    provider: 'openai' as const,
+    async start(input: {
+      surface: 'website' | 'phone';
+      mode: 'test_only';
+      onEvent: (event: import('../src/lib/voiceSession.ts').VoiceSessionEvent) => void;
+      onToolCall: (request: import('../src/lib/voiceSession.ts').VoiceToolRequest) => Promise<import('../src/lib/voiceSession.ts').VoiceToolResult>;
+    }) {
+      capturedToolCall = input.onToolCall;
+      return { sessionId: 'mock-provider-session' };
+    },
+    async stop(sessionId: string) {
+      assert.equal(sessionId, 'mock-provider-session');
+    },
+  };
+  const gateway = createTestVoiceToolGateway(async (request) => ({
+    ok: true, mode: 'test_only', message: 'Saved as a test request only.',
+    calendarReserved: false, paymentCreated: false,
+  }));
+  const controller = createVoiceSessionController(
+    { mode: 'test_only', surface: 'website', provider: 'openai', enabled: true },
+    adapter,
+    gateway,
+  );
+  const started = await controller.start();
+  assert.equal(started.status, 'listening');
+  assert.equal(started.sessionId, 'mock-provider-session');
+  assert.ok(capturedToolCall);
+  const toolResult = await capturedToolCall!({
+    name: 'create_test_booking', requestId: 'fixture-booking-1', arguments: { serviceId: 'fixture-service' },
+  });
+  assert.equal(toolResult.mode, 'test_only');
+  assert.equal(toolResult.calendarReserved, false);
+  const stopped = await controller.stop();
+  assert.equal(stopped.status, 'ended');
+  assert.equal(stopped.sessionId, null);
+});
+
+test('mock provider failures produce a recoverable fallback state without network access', async () => {
+  const { createVoiceSessionController } = await import('../src/lib/voiceSession.ts');
+  const adapter = {
+    provider: 'sarvam' as const,
+    async start() {
+      throw Object.assign(new Error('fixture failure'), { code: 'mock_provider_timeout' });
+    },
+    async stop() {},
+  };
+  const gateway = createTestVoiceToolGateway(async () => ({
+    ok: true, mode: 'test_only', message: 'unused',
+    calendarReserved: false, paymentCreated: false,
+  }));
+  const controller = createVoiceSessionController(
+    { mode: 'test_only', surface: 'phone', provider: 'sarvam', enabled: true },
+    adapter,
+    gateway,
+  );
+  const failed = await controller.start();
+  assert.equal(failed.status, 'error');
+  assert.equal(failed.errorCode, 'mock_provider_timeout');
+  assert.equal(failed.fallbackAvailable, true);
+});
