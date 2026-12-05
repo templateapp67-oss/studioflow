@@ -12,3 +12,20 @@ for(const request of [{method:'POST',mode:'navigate',url:'https://salon.test/?ap
 let response;events.fetch({request:{method:'GET',mode:'navigate',url:'https://salon.test/?app=1'},respondWith:p=>response=p});assert.equal(await response,offline);assert.equal(calls,1);
 context.fetch=async()=>({online:true});events.fetch({request:{method:'GET',mode:'navigate',url:'https://salon.test/?app=1'},respondWith:p=>response=p});assert.equal((await response).online,true);
 console.log('PASS: manifest launch route, standalone mode, PNG icon sizes; online-first navigation; offline fallback; no API/mutation interception.');
+
+const homepage = fs.readFileSync('dist/index.html', 'utf8');
+const appShell = fs.readFileSync('dist/customer-app/index.html', 'utf8');
+assert.match(homepage, /href="\/customer-app"[^>]*>Customer App<\/a>/);
+assert.match(homepage, /href="\/customer-app"[^>]*>.*?Open Customer App/s);
+assert.match(appShell, /<title>Nexora Customer App<\/title>/);
+assert.match(appShell, /name="robots" content="noindex, nofollow"/);
+assert.match(appShell, /rel="manifest" href="\/customer.webmanifest"/);
+assert.match(appShell, /<div id="root"><\/div>/);
+assert.doesNotMatch(appShell, /public-home-title|nexora-home-jsonld/);
+const vercel = JSON.parse(fs.readFileSync('vercel.json', 'utf8'));
+const entryIndex = vercel.rewrites.findIndex(({source}) => source === '/customer-app');
+const storefrontIndex = vercel.rewrites.findIndex(({destination}) => destination === '/api/storefront?path=/:path*');
+assert.ok(entryIndex >= 0 && entryIndex < storefrontIndex);
+assert.equal(vercel.rewrites[entryIndex].destination, '/customer-app/index.html');
+assert.equal(vercel.headers.find(({source}) => source === '/customer-app').headers[0].value, 'noindex, nofollow');
+console.log('PASS: Customer App navigation, separate app shell, PWA metadata and Vercel routing.');
