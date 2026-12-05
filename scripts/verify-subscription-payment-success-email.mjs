@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf8");
 const main = read("supabase/functions/studioflow-subscriptions/index.ts");
 const sender = read("supabase/functions/_shared/resendEmail.ts");
+const template = read("supabase/functions/_shared/subscriptionPaymentEmail.ts");
 const featureCatalog = read("supabase/functions/_shared/subscriptionFeatureCatalog.ts");
 const retry = read("supabase/functions/studioflow-email-retry/index.ts");
 const migration = read("supabase/migrations/20261204152000_studioflow_subscription_payment_success_email.sql");
