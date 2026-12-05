@@ -295,8 +295,8 @@ async function handleSarvamTool(req: RequestLike, res: ResponseLike, path: strin
 
 /**
  * Shared Express/Vercel handler mounted at /api/sarvam.
- * The proxy only contacts Sarvam's fixed app-runtime host and never returns the
- * Sarvam API key to the browser.
+ * The proxy only contacts Sarvam's fixed app-runtime host. SARVAM_API_KEY is
+ * injected into the upstream X-API-Key header and is never returned to callers.
  */
 export async function sarvamApiHandler(req: RequestLike, res: ResponseLike): Promise<void> {
   const { pathname, search } = requestPath(req);

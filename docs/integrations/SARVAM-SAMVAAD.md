@@ -69,7 +69,7 @@ Availability:
   "serviceIds": ["service-id"],
   "date": "2026-12-12",
   "stylistId": "any",
-  "branchId": "optional-branch-uuid"
+  "branchId": "123e4567-e89b-12d3-a456-426614174000"
 }
 ```
 
