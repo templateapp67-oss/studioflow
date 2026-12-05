@@ -129,6 +129,8 @@ function safeCatalogue(data: JsonObject): JsonObject {
   return {
     ok: true,
     mode: 'test_only',
+    calendarReserved: false,
+    paymentCreated: false,
     salon: { name: salon.name ?? null, city: salon.city ?? null },
     services,
     specialists,
@@ -141,6 +143,8 @@ function safeAvailability(data: JsonObject): JsonObject {
   return {
     ok: true,
     mode: 'test_only',
+    calendarReserved: false,
+    paymentCreated: false,
     salon: typeof data.salon === 'string' ? data.salon : null,
     date: typeof data.date === 'string' ? data.date : null,
     durationMinutes: data.durationMinutes ?? null,
