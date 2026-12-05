@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { register } from "tsx/esm/api";
 
-register();
+const unregister = register();
 
+try {
 const {
   EmailAttachmentUnavailable,
   loadTransactionalEmailAttachments,
@@ -97,3 +98,6 @@ assert.ok(template.text.includes("The GST invoice PDF is attached."));
 assert.ok(template.html.includes("scheduled to begin on"));
 
 console.log("PASS: private invoice attachment validation, bounded PDF downloads, retryable storage failure, subscription success template and HTML escaping.");
+} finally {
+  await unregister();
+}
