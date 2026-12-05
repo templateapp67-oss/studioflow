@@ -333,6 +333,7 @@ export class SarvamBrowserAdapter implements VoiceProviderAdapter {
     surface: 'website' | 'phone';
     mode: 'test_only';
     onEvent: (event: VoiceSessionEvent) => void;
+    onPermissionGranted?: () => void;
     onToolCall: (request: VoiceToolRequest) => Promise<VoiceToolResult>;
   }): Promise<{ sessionId: string }> {
     if (input.surface !== 'website' || input.mode !== 'test_only') {
