@@ -14,6 +14,8 @@ Do not tell a customer that an appointment is confirmed from a TEST result.
 
 ## Required Sarvam setup
 
+All voice endpoints are default-deny. Before the Sarvam website widget can appear in an isolated TEST deployment, set `NEXORA_VOICE_TEST_MODE=true`, `NEXORA_VOICE_WEBSITE_ENABLED=true`, `NEXORA_VOICE_SARVAM_ENABLED=true`, and add the exact published test salon slug to `NEXORA_VOICE_TEST_SALON_SLUGS`. These flags are not configured by this PR and must not be copied into production. The widget remains hidden unless every gate matches.
+
 1. In Indus → Samvaad, open the Aarti agent and **commit** the draft. The Web SDK requires a committed version.
 2. Copy the actual `org_id`, `workspace_id` and **app_id** from the Sarvam agent/workspace settings. Do not copy the dashboard route id as the app id.
 3. Configure the following server-only environment variables in the deployment:
