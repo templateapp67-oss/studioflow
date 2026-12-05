@@ -63,6 +63,7 @@ export default function VoiceAssistantWidget({ slug }: VoiceAssistantWidgetProps
 
   const provider: VoiceProvider = config.providers?.includes('openai') ? 'openai' : 'sarvam';
   const busy = ['requesting_permission', 'connecting', 'listening', 'thinking', 'speaking', 'stopping'].includes(snapshot.status);
+  const canStop = busy || (snapshot.status === 'error' && !!controller.current);
 
   const startSession = async () => {
     if (busy) return;
@@ -91,7 +92,7 @@ export default function VoiceAssistantWidget({ slug }: VoiceAssistantWidgetProps
   };
 
   return (
-    <aside className="fixed bottom-5 right-4 z-[90] w-[min(340px,calc(100vw-2rem))]" aria-label="NEXORA test voice assistant">
+    <aside className="fixed bottom-5 left-4 z-[90] w-[min(340px,calc(100vw-2rem))]" aria-label="NEXORA test voice assistant">
       {expanded && (
         <section className="mb-3 rounded-2xl border border-violet-200 bg-white p-4 shadow-xl text-slate-900">
           <div className="flex items-start justify-between gap-3">
@@ -113,7 +114,7 @@ export default function VoiceAssistantWidget({ slug }: VoiceAssistantWidgetProps
                 <Mic size={16} /> Start test session
               </button>
             )}
-            {busy && (
+            {canStop && (
               <button type="button" onClick={() => void stopSession()} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white">
                 <Square size={15} /> Stop
               </button>
