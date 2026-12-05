@@ -45,6 +45,8 @@ export interface VoiceToolRequest {
   name: VoiceToolName;
   arguments: Record<string, unknown>;
   requestId: string;
+  /** Short-lived HMAC capability; used only by the OpenAI server-side TEST tool bridge. */
+  scopeToken?: string;
 }
 
 export interface VoiceToolResult {
