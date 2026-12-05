@@ -7,6 +7,13 @@
  * the steps stay honest about that.
  */
 
+/** The public entry to the existing customer app. Older deep links still work. */
+export const CUSTOMER_APP_PUBLIC_PATH = '/customer-app';
+
+export function isCustomerAppPath(pathname: string): boolean {
+  return pathname.replace(/\/+$/, '').toLowerCase() === CUSTOMER_APP_PUBLIC_PATH;
+}
+
 /** Opens the customer app. */
 export const CUSTOMER_APP_ROUTE = '/?app=1';
 

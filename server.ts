@@ -761,6 +761,9 @@ Return strictly valid JSON in this format:
     app.get(/^\/notifications\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
+    app.get('/customer-app', (_req, res) => {
+      res.sendFile(path.join(distPath, 'customer-app', 'index.html'));
+    });
     // The SalonOS landing page ships as its own prerendered document.
     app.get(/^\/salon-os\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "salon-os", "index.html"));
