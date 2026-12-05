@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { rateLimit } from './rateLimit.js';
 import { isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './voiceSessionGuard.js';
+import { isVoiceScopeSigningConfigured } from './voiceScope.js';
 
 type RequestLike = Pick<Request, 'method' | 'url' | 'originalUrl' | 'headers' | 'ip' | 'socket'>;
 type ResponseLike = Pick<Response, 'status' | 'json' | 'setHeader'>;
@@ -20,7 +21,7 @@ export async function voiceConfigHandler(req: RequestLike, res: ResponseLike): P
   const slug = (url.searchParams.get('slug') || '').trim().toLowerCase();
   const enabled = isVoiceSurfaceEnabled('website')
     && isVoiceSalonAllowed(slug);
-  const providers = enabled
+  const providers = enabled && isVoiceScopeSigningConfigured()
     ? (['openai', 'sarvam'] as const).filter((provider) => isVoiceProviderEnabled(provider))
     : [];
 
