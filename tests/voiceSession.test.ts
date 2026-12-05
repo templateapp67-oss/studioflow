@@ -190,6 +190,7 @@ test('phone surface requires explicit TEST mode and a separate phone flag', () =
 
 
 import { issueVoiceScopeToken, verifyVoiceScopeToken } from '../server/voiceScope.ts';
+import { securityHeaders } from '../server/httpSecurityHeadersShared.js';
 import { voicePhoneFixtureHandler, resetVoicePhoneFixtureIdempotencyForTests } from '../server/voicePhoneFixture.ts';
 import {
   OpenAIRealtimeBrowserAdapter,
@@ -448,4 +449,21 @@ test('Sarvam adapter uses documented ConversationAgent/BrowseAudioInterface cont
     if (previousMode === undefined) delete process.env.NEXORA_VOICE_TEST_MODE;
     else process.env.NEXORA_VOICE_TEST_MODE = previousMode;
   }
+});
+
+
+test('microphone permission and provider origins remain deny-by-default and route-scoped', () => {
+  const denied = securityHeaders({});
+  assert.match(denied['Permissions-Policy'], /microphone=\(\)/);
+  assert.doesNotMatch(denied['Content-Security-Policy'], /api\.openai\.com|apps\.sarvam\.ai/);
+
+  const allowedOpenAI = securityHeaders({ allowMicrophone: true, allowOpenAIRealtime: true });
+  assert.match(allowedOpenAI['Permissions-Policy'], /microphone=\(self\)/);
+  assert.match(allowedOpenAI['Content-Security-Policy'], /https:\/\/api\.openai\.com/);
+  assert.doesNotMatch(allowedOpenAI['Content-Security-Policy'], /wss:\/\/apps\.sarvam\.ai/);
+
+  const allowedSarvam = securityHeaders({ allowMicrophone: true, allowSarvamRealtime: true });
+  assert.match(allowedSarvam['Permissions-Policy'], /microphone=\(self\)/);
+  assert.match(allowedSarvam['Content-Security-Policy'], /wss:\/\/apps\.sarvam\.ai/);
+  assert.doesNotMatch(allowedSarvam['Content-Security-Policy'], /https:\/\/api\.openai\.com/);
 });
