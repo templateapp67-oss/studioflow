@@ -145,7 +145,7 @@ async function startServer() {
   app.use((req, res, next) => {
     const requestUrl = new URL(req.originalUrl || '/', 'https://nexorasalon.online');
     const hostHeader = Array.isArray(req.headers.host) ? req.headers.host[0] : (req.headers.host || '');
-    const hostname = hostHeader.toLowerCase().replace(/:\\d+$/, '');
+    const hostname = hostHeader.toLowerCase().replace(/:\d+$/, '');
     const storefrontSlug = resolveStorefrontSlug(requestUrl, hostname);
     const allowlistedTestStorefront = Boolean(
       storefrontSlug
