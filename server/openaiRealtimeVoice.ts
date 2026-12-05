@@ -3,6 +3,7 @@ import { rateLimit } from './rateLimit.js';
 import { safeLogger } from './safeLogger.js';
 import { safeOutboundFetch } from './httpValidation.js';
 import { isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './voiceSessionGuard.js';
+import { issueVoiceScopeToken } from './voiceScope.js';
 
 type RequestLike = Pick<Request, 'method' | 'url' | 'originalUrl' | 'headers' | 'body' | 'ip' | 'socket'>;
 type ResponseLike = Pick<Response, 'status' | 'json' | 'setHeader'>;
@@ -46,13 +47,19 @@ export async function openAiRealtimeSessionHandler(req: RequestLike, res: Respon
     return;
   }
 
+  const capability = issueVoiceScopeToken('openai', 'website', slug);
+  if (!capability) {
+    sendError(res, 503, 'voice_scope_not_configured', 'A TEST-only salon scope could not be issued. Use the normal booking flow.');
+    return;
+  }
+
   const apiKey = (process.env.OPENAI_API_KEY || '').trim();
   if (apiKey.length < 24) {
     sendError(res, 503, 'openai_not_configured', 'OpenAI Realtime is not configured for this TEST environment.');
     return;
   }
 
-  const model = (process.env.OPENAI_REALTIME_MODEL || 'gpt-realtime').trim();
+  const model = (process.env.OPENAI_REALTIME_MODEL || 'gpt-realtime-2.1').trim();
   const payload = {
     expires_after: { anchor: 'created_at', seconds: 600 },
     session: {
@@ -106,7 +113,8 @@ export async function openAiRealtimeSessionHandler(req: RequestLike, res: Respon
       provider: 'openai',
       clientSecret: data.value,
       expiresAt: data.expires_at,
-      sessionId: typeof session.id === 'string' ? session.id : null,
+      sessionId: typeof session.id === 'string' ? session.id : capability.scope.sessionId,
+      scopeToken: capability.token,
       message: 'TEST session only. No real appointment or payment can be created.',
     });
   } catch (error) {
