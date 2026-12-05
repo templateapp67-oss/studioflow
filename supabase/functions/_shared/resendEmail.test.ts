@@ -88,7 +88,7 @@ Deno.test("payment receipt contains payment reference, INR and advance summary",
 });
 
 
-Deno.test("subscription payment success email contains correct scheduled activation, validity, feature descriptions and GST invoice summary", () => {
+Deno.test("subscription payment success email contains activation, validity, feature descriptions and GST invoice summary", () => {
   const mail = subscriptionPaymentSuccessTemplate({
     customerName: "<owner>",
     planKey: "standard",
