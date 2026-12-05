@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import { rateLimit } from './rateLimit.js';
 import { safeLogger } from './safeLogger.js';
 import { safeOutboundFetch } from './httpValidation.js';
-import { isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './voiceSessionGuard.js';
+import { isSarvamBrowserSdkReady, isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './voiceSessionGuard.js';
 import { issueVoiceScopeToken } from './voiceScope.js';
 import { applyVoiceToolLimit, executeSarvamVoiceTool } from './voiceToolGateway.js';
 
@@ -51,7 +51,7 @@ function getSarvamConfig() {
   const versionValid = version === undefined || (Number.isSafeInteger(version) && version > 0);
   const toolingConfigured = env('SARVAM_TOOL_API_KEY').length >= 32
     && env('NEXORA_TAWK_BOOKING_API_KEY').length >= 32;
-  const enabled = isVoiceSurfaceEnabled('website') && isVoiceProviderEnabled('sarvam')
+  const enabled = isSarvamBrowserSdkReady() && isVoiceSurfaceEnabled('website') && isVoiceProviderEnabled('sarvam')
     && apiKey.length >= 24 && identifiersValid && versionValid && toolingConfigured;
 
   return {
