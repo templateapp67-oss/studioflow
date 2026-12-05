@@ -100,6 +100,7 @@ export class OpenAIRealtimeBrowserAdapter implements VoiceProviderAdapter {
     surface: 'website' | 'phone';
     mode: 'test_only';
     onEvent: (event: VoiceSessionEvent) => void;
+    onPermissionGranted?: () => void;
     onToolCall: (request: VoiceToolRequest) => Promise<VoiceToolResult>;
   }): Promise<{ sessionId: string }> {
     if (input.surface !== 'website' || input.mode !== 'test_only') {
@@ -112,6 +113,7 @@ export class OpenAIRealtimeBrowserAdapter implements VoiceProviderAdapter {
       try {
         // Invoked only from the visible Start button's user gesture.
         this.stream = await this.runtime.getUserMedia();
+        input.onPermissionGranted?.();
       } catch (error) {
         throw microphoneError(error);
       }
@@ -389,6 +391,7 @@ export class SarvamBrowserAdapter implements VoiceProviderAdapter {
       });
       this.active = agent;
       await agent.start();
+      input.onPermissionGranted?.();
       const connected = await agent.waitForConnect(10);
       if (!connected) {
         await agent.stop();
@@ -403,6 +406,12 @@ export class SarvamBrowserAdapter implements VoiceProviderAdapter {
       if (agent) await agent.stop().catch(() => undefined);
       this.active = null;
       this.sessionId = null;
+      const name = error && typeof error === 'object' && 'name' in error
+        ? String((error as { name?: unknown }).name || '')
+        : '';
+      if (name === 'NotAllowedError' || name === 'NotFoundError' || name === 'NotReadableError' || name === 'SecurityError') {
+        throw microphoneError(error);
+      }
       throw error;
     }
   }
