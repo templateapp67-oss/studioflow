@@ -99,7 +99,7 @@ function validateArguments(
   const notes = args.notes === undefined || args.notes === ''
     ? ''
     : typeof args.notes === 'string' && args.notes.length <= 500
-      && !/[\\u0000-\\u001f\\u007f-\\u009f]/.test(args.notes)
+      && !/[\u0000-\u001f\u007f-\u009f]/.test(args.notes)
       ? args.notes.trim()
       : null;
   if (args.customerConfirmed !== true) {
