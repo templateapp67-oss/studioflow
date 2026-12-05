@@ -70,10 +70,37 @@ export default function VoiceAssistantWidget({ slug }: VoiceAssistantWidgetProps
     const adapter = provider === 'openai'
       ? new OpenAIRealtimeBrowserAdapter(slug)
       : new SarvamBrowserAdapter(slug);
-    const gateway = createTestVoiceToolGateway(async () => {
-      throw Object.assign(new Error('Voice tool gateway is not yet connected.'), {
-        code: 'voice_tool_gateway_not_ready',
+    const gateway = createTestVoiceToolGateway(async (request) => {
+      if (provider !== 'openai' || !request.scopeToken) {
+        throw Object.assign(new Error('This provider tool call is not available through the website client.'), {
+          code: 'voice_tool_scope_missing',
+        });
+      }
+      const response = await fetch('/api/voice/tools', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          scopeToken: request.scopeToken,
+          name: request.name,
+          arguments: request.arguments,
+          requestId: request.requestId,
+        }),
       });
+      const data = await response.json().catch(() => null) as Record<string, unknown> | null;
+      return {
+        ok: response.ok && data?.ok === true,
+        mode: 'test_only',
+        message: typeof data?.customerMessage === 'string'
+          ? data.customerMessage
+          : typeof data?.notice === 'string'
+            ? data.notice
+            : typeof data?.error === 'string'
+              ? data.error
+              : 'TEST tool completed. No real booking or payment was made.',
+        calendarReserved: false,
+        paymentCreated: false,
+      };
     });
     const next = createVoiceSessionController(
       { mode: 'test_only', surface: 'website', provider, enabled: true },
