@@ -18,7 +18,7 @@ Boundary: inspect-only; no Render service, domain, environment variable, secret,
 | Node version pin | Added .node-version = 22.23.5, matching the CI runner's Node 22 line | Repository build runtime is now reproducible; an existing Render Dashboard NODE_VERSION setting takes precedence and must be inspected before changing anything |
 | Render Blueprint | No render.yaml or render.yml found | No repository-managed Render Blueprint |
 | Docker / Procfile | No Dockerfile or Procfile found | Render should use its native Node runtime unless the existing service is configured differently |
-| Render workflow/docs | No Render workflow, Render deployment script or Render transfer guide found | No repository-managed Render deploy evidence |
+| Render workflow/scripts | No Render deploy workflow or Render deployment script found; this inspect-only audit record is now in docs/deployment/RENDER-TRANSFER-AUDIT.md | No repository-managed Render deploy automation or Blueprint |
 | Vercel config | vercel.json exists and contains Vercel rewrites/headers | This is not Render configuration |
 
 ## What is not verified
