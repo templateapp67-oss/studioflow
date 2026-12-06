@@ -22,7 +22,10 @@ jobs:
           bun install --frozen-lockfile
           git diff --exit-code -- bun.lock
       - name: Verify Render build
-        run: bun run build
+        run: |
+          bun run build
+          test -s dist/index.html
+          git diff --exit-code -- bun.lock
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
