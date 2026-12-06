@@ -57,6 +57,7 @@ import { optionalVerifiedUser, requireVerifiedUser } from "./server/supabaseAuth
 import { requirePromotionPlan } from "./server/promotionPlanAccess";
 import { makeSecurityCenterHandler } from './server/securityCenter.mjs';
 import { claimSecurityCenterUserBudget } from './server/securityCenterBudget';
+import { aartiConfigHandler, aartiRuntimeProxyHandler, aartiToolsHandler } from './server/aartiSarvam';
 
 /** Rejects huge or malformed bodies before they reach the AI provider. */
 function normalizeVedaDetails(input: any): VedaAiDetails | null {
@@ -181,6 +182,13 @@ async function startServer() {
   }
 
   app.get("/sitemap.xml", sitemapHandler);
+
+  // Existing Aarti Sarvam voice agent — server-side TEST adapter only.
+  // Every route remains inert until a separate TEST Supabase project, agent,
+  // SDK adapter and explicit feature flags are configured.
+  app.get('/api/aarti/config', aartiConfigHandler);
+  app.all('/api/aarti/runtime/*', aartiRuntimeProxyHandler);
+  app.post('/api/aarti/tools/:action', aartiToolsHandler);
 
   // Security Center API. Availability is derived from the deployment's Supabase
   // project identity (SECURITY_CENTER_ENABLED=false still turns it off), and the
