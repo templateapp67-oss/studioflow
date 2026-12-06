@@ -678,7 +678,6 @@ export function OwnerPlanBilling({
           setCheckoutRetryable(false);
           setCheckoutMessage(checkoutMode === 'test'
             ? 'Verifying Razorpay TEST payment…'
-            ? 'Verifying Razorpay Test payment…'
             : 'Verifying payment and checking subscription activation…');
           if (checkoutMode !== 'test') {
             // Persist intent before verification so a reload can recover while a
