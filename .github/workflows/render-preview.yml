@@ -1,0 +1,73 @@
+name: Render Preview CI
+on:
+  push:
+    branches: [fix/render-auth-verification]
+  pull_request:
+    branches: [main, fix/render-auth-verification]
+permissions:
+  contents: read
+concurrency:
+  group: render-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    name: Render required build and regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24.22.1'
+      - run: npm install --global bun@1.4.5
+      - run: bun install --frozen-lockfile && git diff --exit-code -- bun.lock
+      - run: npm test
+      - run: node scripts/verify-render-auth-alias.mjs
+      - name: Verify offline database publish
+        run: node scripts/verify-publish-e2e.mjs
+  live:
+    name: Render exact-commit live browser and health
+    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/render-auth-verification'
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      PREVIEW_URL: https://studioflow-6mhh.onrender.com
+      PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-render
+      STUDIOFLOW_RENDER_AUDIT: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24.22.1'
+      - name: Wait for exact Render deployment and health
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          for(let i=0;i<60;i++){
+            try {
+              const r=await fetch(process.env.PREVIEW_URL+'/api/health',{redirect:'error',signal:AbortSignal.timeout(15000)});
+              const h=await r.json();
+              assert.equal(r.status,200);
+              assert.equal(h.status,'ok');
+              assert.equal(h.commit,process.env.GITHUB_SHA);
+              console.log('Verified live commit '+h.commit);
+              process.exit(0);
+            } catch { await new Promise(r=>setTimeout(r,10000)); }
+          }
+          throw Error('Exact commit not healthy on Render; refusing to test a stale deployment');
+          NODE
+      - name: Install pinned browser
+        run: |
+          mkdir -p /tmp/pw-render
+          echo '{"private":true}' > /tmp/pw-render/package.json
+          npm install --prefix /tmp/pw-render --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
+          /tmp/pw-render/node_modules/.bin/playwright install chromium --with-deps
+      - name: Audit live public and auth routes
+        run: node scripts/audit-render-live.mjs
+      - name: Verify 16 templates and synthetic booking
+        run: node scripts/verify-booking-preview-browser.mjs
