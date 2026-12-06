@@ -18,6 +18,8 @@ export interface NexoraTawkSalonContext {
 }
 
 type TawkWidgetApi = {
+  maximize?: () => void;
+  customStyle?: { visibility: Record<string, { position: string; xOffset: string; yOffset: string }> };
   onBeforeLoad?: () => void;
   onLoad?: () => void;
   onChatMaximized?: () => void;
@@ -78,17 +80,6 @@ export function NexoraTawkWidget({
   const businessType = salonContext?.businessType || '';
   const city = salonContext?.city || '';
   const whatsapp = salonContext?.whatsapp || '';
-  maximize?: () => void;
-  hideWidget?: () => void;
-  showWidget?: () => void;
-};
-type TawkWidgetWindow = Window & { Tawk_API?: TawkWidgetApi; Tawk_LoadStart?: Date };
-
-/**
- * Shared public-page support disclosure. The third-party launcher stays hidden;
- * Tawk is loaded only when a visitor asks to open Live Chat.
- */
-export function NexoraTawkWidget() {
   const [openChatRequested, setOpenChatRequested] = useState(false);
   const [chatError, setChatError] = useState('');
   const openChatRequestedRef = useRef(false);
@@ -137,17 +128,6 @@ export function NexoraTawkWidget() {
         });
       }
     };
-    tawkApi.onLoad = () => {
-      applyVisitorContext();
-      if (pageIsActive) tawkApi.showWidget?.();
-      else tawkApi.hideWidget?.();
-    };
-
-    const existingScript = document.getElementById(NEXORA_TAWK_WIDGET_SCRIPT_ID);
-    if (existingScript) {
-      applyVisitorContext();
-      tawkApi.showWidget?.();
-    } else {
     tawkApiRef.current = tawkApi;
 
     let isMounted = true;
@@ -157,6 +137,7 @@ export function NexoraTawkWidget() {
     // The second call is a fallback for widget versions that skip onBeforeLoad.
     tawkApi.onBeforeLoad = hideDefaultLauncher;
     tawkApi.onLoad = () => {
+      applyVisitorContext();
       hideDefaultLauncher();
 
       if (!isMounted || !openChatRequestedRef.current || typeof tawkApi.maximize !== 'function') return;
@@ -204,15 +185,17 @@ export function NexoraTawkWidget() {
     }
 
     loadWidgetRef.current = loadWidget;
+    if (document.getElementById(NEXORA_TAWK_WIDGET_SCRIPT_ID)) applyVisitorContext();
     hideDefaultLauncher();
 
     return () => {
       isMounted = false;
+      pageIsActive = false;
       hideDefaultLauncher();
       if (tawkApiRef.current === tawkApi) tawkApiRef.current = null;
       loadWidgetRef.current = () => undefined;
     };
-  }, []);
+  }, [salonSlug, salonName, businessType, city, whatsapp]);
 
   const openLiveChat = useCallback(() => {
     setChatError('');
@@ -231,7 +214,9 @@ export function NexoraTawkWidget() {
       loadWidgetRef.current();
     }
 
-    return () => {
+  }, []);
+
+  return () => {
       pageIsActive = false;
       tawkApi.hideWidget?.();
     };
