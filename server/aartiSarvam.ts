@@ -118,10 +118,7 @@ export function verifyAartiScopeToken(
   return scope as AartiScope;
 }
 
-function hasSupabaseFunctionConfig(env: AartiEnvironment): boolean {
-  const url = readEnv(env, 'SUPABASE_URL');
-  const expectedRef = readEnv(env, 'NEXORA_AARTI_TEST_SUPABASE_PROJECT_REF');
-  const edgeKey = readEnv(env, 'NEXORA_TAWK_BOOKING_API_KEY');
+export function isAartiIsolatedSupabaseUrl(url: string, expectedRef: string): boolean {
   try {
     const parsed = new URL(url);
     const actualRef = parsed.hostname.endsWith('.supabase.co')
@@ -134,11 +131,17 @@ function hasSupabaseFunctionConfig(env: AartiEnvironment): boolean {
       && !parsed.password
       && /^[a-z0-9]{20}$/.test(expectedRef)
       && actualRef === expectedRef
-      && actualRef !== 'zilwgiuiygqqardzutxi'
-      && edgeKey.length >= HASH_SECRET_MIN;
+      && actualRef !== 'zilwgiuiygqqardzutxi';
   } catch {
     return false;
   }
+}
+
+function hasSupabaseFunctionConfig(env: AartiEnvironment): boolean {
+  const url = readEnv(env, 'SUPABASE_URL');
+  const expectedRef = readEnv(env, 'NEXORA_AARTI_TEST_SUPABASE_PROJECT_REF');
+  const edgeKey = readEnv(env, 'NEXORA_TAWK_BOOKING_API_KEY');
+  return isAartiIsolatedSupabaseUrl(url, expectedRef) && edgeKey.length >= HASH_SECRET_MIN;
 }
 
 function hasAartiToolConfig(env: AartiEnvironment): boolean {
