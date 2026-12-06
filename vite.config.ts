@@ -19,6 +19,23 @@ export default defineConfig({
         main: resolve(__dirname, 'index.html'),
         login: resolve(__dirname, 'login.html'),
       },
+      output: {
+        // Explicit chunks preserve synchronous storefront SSR imports while
+        // separating independently cacheable browser libraries and templates.
+        manualChunks(id) {
+          const path = id.replace(/\\/g, '/');
+          if (path.includes('/node_modules/')) {
+            if (/\/node_modules\/(react|react-dom|scheduler)\//.test(path)) return 'vendor-react';
+            if (path.includes('/node_modules/@supabase/')) return 'vendor-supabase';
+            if (/\/node_modules\/(motion|framer-motion|motion-dom|motion-utils)\//.test(path)) return 'vendor-motion';
+          }
+          // Keep shared helpers in Rollup's automatic chunks; only isolate
+          // the independent storefront component modules.
+          const template = path.match(/\/src\/components\/(?:veda-sanjeevani\/|keshkraft\/|aurelia\/)?(KeshKraft|AureliaBeauty|VogueNoir|HairSpa|Dermacure|BodhiTree|PrismChroma|ShringaarRoyal|IronInk|ArchFlutter|VedaSanjeevani|LuxuryEditorial|AuraUnisex)Website\.tsx$/);
+          if (template) return 'storefront-' + template[1].toLowerCase();
+        },
+        onlyExplicitManualChunks: true,
+      },
       onwarn(warning, warn) {
         if (
           warning.code === 'MODULE_LEVEL_DIRECTIVE' ||
