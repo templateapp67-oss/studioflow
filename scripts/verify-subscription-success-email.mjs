@@ -6,7 +6,6 @@ const subscription = read("supabase/functions/studioflow-subscriptions/index.ts"
 const template = read("supabase/functions/_shared/subscriptionPaymentEmail.ts");
 const resend = read("supabase/functions/_shared/resendEmail.ts");
 const retry = read("supabase/functions/studioflow-email-retry/index.ts");
-const migration = read("supabase/migrations/20261204110000_studioflow_subscription_success_email.sql");
 const migration = read("supabase/migrations/20261204151000_studioflow_subscription_success_email.sql");
 
 assert.match(subscription, /get_subscription_invoice_for_payment[\s\S]*?existingInvoice\?\.id[\s\S]*?reserve_subscription_invoice_number/);
