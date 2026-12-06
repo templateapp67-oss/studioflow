@@ -79,6 +79,7 @@ export function resolveSiteSlug(
       lowerHost === '127.0.0.1' ||
       lowerHost.endsWith('.e2b.app') ||
       lowerHost.endsWith('.vercel.app') ||
+      lowerHost.endsWith('.onrender.com') ||
       lowerHost.endsWith('.chatgpt.site')
     ) {
       return null;
@@ -175,5 +176,5 @@ export function isPlatformRootHost(
   return host === 'nexorasalon.online' || host === 'www.nexorasalon.online' ||
     host === 'nexora.app' || host === 'www.nexora.app' || host === 'localhost' ||
     host === '127.0.0.1' || host.endsWith('.e2b.app') || host.endsWith('.vercel.app') ||
-    host.endsWith('.chatgpt.site');
+    host.endsWith('.chatgpt.site') || host.endsWith('.onrender.com');
 }
