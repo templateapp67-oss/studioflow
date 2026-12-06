@@ -120,13 +120,21 @@ export function verifyAartiScopeToken(
 
 function hasSupabaseFunctionConfig(env: AartiEnvironment): boolean {
   const url = readEnv(env, 'SUPABASE_URL');
+  const expectedRef = readEnv(env, 'NEXORA_AARTI_TEST_SUPABASE_PROJECT_REF');
   const edgeKey = readEnv(env, 'NEXORA_TAWK_BOOKING_API_KEY');
   try {
     const parsed = new URL(url);
+    const actualRef = parsed.hostname.endsWith('.supabase.co')
+      ? parsed.hostname.slice(0, -'.supabase.co'.length)
+      : '';
+    // Never allow the Aarti TEST adapter to use the current production project.
+    // A separately-created TEST Supabase project/branch must be explicitly named.
     return parsed.protocol === 'https:'
       && !parsed.username
       && !parsed.password
-      && parsed.hostname.endsWith('.supabase.co')
+      && /^[a-z0-9]{20}$/.test(expectedRef)
+      && actualRef === expectedRef
+      && actualRef !== 'zilwgiuiygqqardzutxi'
       && edgeKey.length >= HASH_SECRET_MIN;
   } catch {
     return false;
