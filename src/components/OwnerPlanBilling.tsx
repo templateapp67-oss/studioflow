@@ -74,7 +74,6 @@ type OwnerBillingSnapshot = {
   current_term: BillingTerm | null;
   entitlements: {
     features?: Record<string, boolean | string>;
-    limits?: Record<string, { configured?: boolean; maximum?: number | null; unit?: string; period?: string; used?: number | null }>;
     limits?: Record<string, { configured?: boolean; maximum?: number | null; unlimited?: boolean; unit?: string; period?: string; used?: number | null }>;
     commission_bps?: number;
   } | null;
