@@ -158,8 +158,9 @@ export const AartiVoiceAssistantWidget: React.FC<{
         },
         onTranscript: (message) => {
           if (!mountedRef.current || !message?.content) return;
+          const role: AartiMessage['role'] = message.role === 'user' ? 'user' : 'assistant';
           setMessages((current) => [...current, {
-            role: message.role === 'user' ? 'user' : 'assistant',
+            role,
             content: String(message.content).slice(0, 1000),
           }].slice(-16));
         },
