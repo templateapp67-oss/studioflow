@@ -164,11 +164,21 @@ export const AartiVoiceAssistantWidget: React.FC<{
           }].slice(-16));
         },
       });
+      // The page may have unmounted while the SDK adapter was initializing.
+      // Stop the newly-created session rather than leaking microphone/audio resources.
+      if (!mountedRef.current) {
+        await session.stop().catch(() => {});
+        return;
+      }
       sessionRef.current = session;
       await session.start();
       const connected = session.waitForConnect ? await session.waitForConnect(10) : true;
       if (!connected) throw new Error('Aarti did not connect in time.');
       if (mountedRef.current) setState('connected');
+      else {
+        sessionRef.current = null;
+        await session.stop().catch(() => {});
+      }
     } catch {
       const current = sessionRef.current;
       sessionRef.current = null;
