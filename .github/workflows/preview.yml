@@ -150,7 +150,7 @@ jobs:
     continue-on-error: ${{ github.head_ref == 'fix/render-auth-verification' }}
     name: Deploy preview
     needs: [prepare-assets]
-    if: ${{ !cancelled() && needs.prepare-assets.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ !cancelled() && github.head_ref != 'fix/render-auth-verification' && needs.prepare-assets.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
