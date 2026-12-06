@@ -34,8 +34,9 @@ Official documentation:
 - Sarvam Voice Agents: https://docs.sarvam.ai/voice-agents/overview
 - BYOT / telephony connections: https://docs.sarvam.ai/voice-agents/deploy/telephony
 - Inbound deployments: https://docs.sarvam.ai/voice-agents/deploy/inbound
-- Call transfer: https://docs.sarvam.ai/voice-agents/deploy/call-transfer
-- Outbound campaigns: https://docs.sarvam.ai/voice-agents/deploy/outbound-campaigns
+- Inbound deployment API: https://docs.sarvam.ai/voice-agents/api/deployments/create
+- Call transfer: https://docs.sarvam.ai/voice-agents/build/tools/call-transfer
+- Outbound campaigns: https://docs.sarvam.ai/voice-agents/deploy/campaigns/create-campaign
 - Analytics / interactions: https://docs.sarvam.ai/voice-agents/analytics/overview
 - Sarvam pricing: https://www.sarvam.ai/pricing
 
@@ -72,7 +73,7 @@ Every outbound job has a purpose, customer eligibility, a permitted time window,
 | 45-day rebooking | 45 days after last completed appointment | Marketing-purpose consent, opt-out and eligibility checks |
 | Customer feedback | Completed appointment / approved survey window | Disclose purpose and provide a human fallback |
 
-A booking or service relationship alone is not treated as blanket consent for marketing calls. The current UI previews workflows but does not queue or dial them. Before any India launch, confirm the latest TRAI/TCCCPR and carrier requirements for caller identity, consent evidence, calling category, time window, DND/opt-out, number registration and complaint handling with the telecom provider and legal/compliance owner.
+A booking or service relationship alone is not treated as blanket consent for marketing calls. The current UI previews workflows but does not queue or dial them. Before any India launch, confirm the latest TRAI/TCCCPR and carrier requirements for caller identity, sender/telemarketer registration, consent evidence, service-vs-promotional calling category, calling window, DND/opt-out, number registration and complaint handling with the telecom provider and legal/compliance owner. TRAI's current telemarketer guidance says commercial communications must use the appropriate registered sender/header arrangements and distinguishes service calls from promotional calls; do not assume a booking automatically permits a later promotional call. Official guidance: https://www.trai.gov.in/advice-telemarketers and https://www.trai.gov.in/telecom-commercial-communications-customer-preference-regulations
 
 ## Human handover
 
