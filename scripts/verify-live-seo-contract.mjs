@@ -16,7 +16,7 @@ let bypassLeaked = false;
 let bypassReceived = false;
 const redirectServer = createServer((req, res) => {
   if (req.headers['x-vercel-protection-bypass']) bypassLeaked = true;
-  res.writeHead(mode === 'redirect' ? 301 : 308, { Location: `${origin}${req.url}` });
+  res.writeHead(mode === 'redirect' ? 302 : mode === 'redirect-301' ? 301 : 308, { Location: `${origin}${req.url}` });
   res.end();
 });
 const server = createServer((req, res) => {
@@ -83,7 +83,8 @@ try {
   redirectPort = redirectServer.address().port;
   const scenarios = {
     pass: null,
-    redirect: /must return HTTP 308/,
+    redirect: /must return HTTP 301 or 308/,
+    'redirect-301': null,
     'missing-stylesheet': /Homepage stylesheet .* returned HTTP 404/,
     'stylesheet-mime': /Homepage stylesheet .* must serve text\/css \(got text\/plain\)/,
     'external-redirect': /refused a cross-origin redirect/,
@@ -117,11 +118,12 @@ try {
     });
     const rawReport = readFileSync(reportPath, 'utf8');
     const report = JSON.parse(rawReport);
-    assert.equal(result.code === 0, mode === 'pass', `${mode}: ${result.stderr}`);
-    assert.equal(report.overallStatus, mode === 'pass' ? 'PASS' : 'FAIL', `${mode} report status`);
+    const expectedPass = expectedError === null;
+    assert.equal(result.code === 0, expectedPass, `${mode}: ${result.stderr}`);
+    assert.equal(report.overallStatus, expectedPass ? 'PASS' : 'FAIL', `${mode} report status`);
     if (expectedError) assert.match(report.error, expectedError, `${mode} must fail for the intended reason`);
     if (mode === 'credential') assert(!`${rawReport}\n${result.stderr}`.includes('private-sentinel'), 'invalid sitemap credentials must not leak');
-    if (mode === 'pass') {
+    if (expectedPass) {
       assert.deepEqual(report.homepageStylesheets, [
         { path: '/assets/main-fixture.css', status: 200, contentType: 'text/css; charset=utf-8' },
       ]);
