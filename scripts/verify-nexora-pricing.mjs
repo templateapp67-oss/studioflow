@@ -145,8 +145,8 @@ assert.ok(
   'Hover cards respect reduced motion, dark appearance and viewport-constrained sizing',
 );
 assert.ok(
-  comparisonTable.includes('NEXORA_COMPARISON_MATRIX') && comparisonTable.includes('data-feature-id'),
-  'The rendered table publishes rows from the approved 87-feature matrix source',
+  comparisonTable.includes('PRICING_COMPARISON_ROWS') && comparisonTable.includes('data-feature-count'),
+  'The rendered table publishes rows from the plan feature matrix source',
 );
 assert.ok(
   featureMatrix.includes('FeatureComparisonTable') && !featureMatrix.includes('CircleHelp') && !featureMatrix.includes('Minus'),

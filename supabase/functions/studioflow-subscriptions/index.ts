@@ -8,6 +8,9 @@ import { calculateSubscriptionGst, formatPaise } from "../_shared/subscriptionTa
 import { sendTransactionalEmail } from "../_shared/resendEmail.ts";
 import { subscriptionPaymentSuccessTemplate } from "../_shared/subscriptionPaymentEmail.ts";
 import { isAllowedSubscriptionOrigin, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from "../_shared/subscriptionEnvironment.mjs";
+import { isAllowedSubscriptionOrigin, subscriptionModeRequestError, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from "../_shared/subscriptionEnvironment.mjs";
+import { sendTransactionalEmail } from "../_shared/resendEmail.ts";
+import { subscriptionPaymentSuccessTemplate } from "../_shared/subscriptionPaymentEmail.ts";
 
 const PLANS = [
   "lite",
@@ -211,7 +214,9 @@ Deno.serve(async (request: Request) => {
 
   const mode = env(
     "SUBSCRIPTION_RAZORPAY_MODE"
-  ).toLowerCase();
+  ).trim().toLowerCase();
+
+  const requestOrigin = request.headers.get("origin") || "";
 
   const checkoutEnabled =
     env("SUBSCRIPTION_CHECKOUT_ENABLED")
@@ -225,6 +230,7 @@ Deno.serve(async (request: Request) => {
     authServiceKey,
     gatewayMode: mode,
     gatewayKeyId: keyId,
+    requestOrigin,
   });
   const databaseSafe = databaseTarget.allowed;
   const supplierTaxReady =
@@ -1290,6 +1296,16 @@ Deno.serve(async (request: Request) => {
         checkout_enabled: checkoutReady,
         auth_verified: true,
       });
+    }
+
+    const modeRequestError = subscriptionModeRequestError({
+      action: String(body.action || ""),
+      gatewayMode: mode,
+      requestOrigin,
+    });
+    if (modeRequestError) {
+      return respond({ error: modeRequestError },
+        modeRequestError === "PRODUCTION_REQUIRES_LIVE_RAZORPAY" ? 503 : 403);
     }
 
     if (!databaseSafe || !db) {

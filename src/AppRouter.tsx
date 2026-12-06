@@ -16,6 +16,9 @@ import { hasPersistedAuthSession } from './lib/authStorage';
 const NexoraSalonLandingPage = lazy(() =>
   loadScreen(() => import('./components/nexora-landing/NexoraSalonLandingPage').then((module) => ({ default: module.NexoraSalonLandingPage }))),
 );
+const NexoraWhyPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraWhyPage').then((module) => ({ default: module.NexoraWhyPage }))),
+);
 const NexoraPricingLandingPage = lazy(() =>
   loadScreen(() => import('./components/nexora-landing/NexoraPricingLandingPage').then((module) => ({ default: module.NexoraPricingLandingPage }))),
 );
@@ -148,6 +151,7 @@ export function AppRouter() {
   if (publicPath === '/staff') return withApplicationLoading(<StaffWorkspacePage />);
 
   if (publicPath === '/salon-os') return withNexoraPublicSupport(<NexoraSalonLandingPage />);
+  if (publicPath === '/why-nexora') return withNexoraPublicSupport(<NexoraWhyPage />);
   if (publicPath === '/pricing') return withNexoraPublicSupport(<NexoraPricingLandingPage />);
   if (publicPath === '/privacy') return withNexoraPublicSupport(<NexoraPrivacyNoticePage />);
   if (publicPath === '/partner-rewards') return withNexoraPublicSupport(<NexoraPartnerRewardsPage />);

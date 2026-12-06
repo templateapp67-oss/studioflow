@@ -191,6 +191,20 @@ export function pricingResumePath(selection: Pick<PendingPricingSelection, 'plan
   return `/pricing?${params.toString()}`;
 }
 
+export type EntryPlanId = 'free' | 'marketplace_partner' | 'trial';
+
+export function isEntryPlanId(value: string | null): value is EntryPlanId {
+  return value === 'free' || value === 'marketplace_partner' || value === 'trial';
+}
+
+export function entryPlanResumePath(plan: EntryPlanId): string {
+  return `/pricing?entry_plan=${plan}`;
+}
+
+export function entryPlanAuthPath(plan: EntryPlanId): string {
+  return `/login?auth=signup&pricing_entry=${plan}`;
+}
+
 export type AddOn = { id: string; name: string; description: string; price: number | null; availability: 'unconfigured' | 'available'; includedPlanIds: PricingPlanId[]; };
 export const PRICING_ADD_ONS: AddOn[] = [
   // Bundling is derived from the approved entitlement matrix so an add-on can

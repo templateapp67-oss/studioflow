@@ -8,7 +8,7 @@ import { LandingContentProvider } from '../src/components/nexora-landing/Landing
 import { OwnerPlanBilling } from '../src/components/OwnerPlanBilling';
 import { PricingPlansSection } from '../src/components/nexora-landing/sections/PricingPlansSection';
 import { FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS } from '../src/lib/nexoraPricing';
-import { NEXORA_COMPARISON_MATRIX } from '../src/lib/nexoraComparisonMatrix';
+import { PRICING_COMPARISON_ROWS } from '../src/lib/nexoraComparisonMatrix';
 
 const html = renderToStaticMarkup(<NexoraPricingLandingPage />);
 for (const banned of ['Start with the essentials and upgrade as your business grows.', 'Confirmed plan highlights', 'Billing period', 'Annual plans are billed once for the full year', 'Compare every feature', 'sl-plan__includes', 'sl-plan__positioning', 'sl-billing__text']) {
@@ -45,10 +45,11 @@ for (const [i, card] of cards.entries()) {
 assert.ok(cards[2].includes('Recommended') && cards[2].includes('is-recommended'));
 const tableStart = html.indexOf('<table class="nx-compare"');
 const table = html.slice(tableStart, html.indexOf('</table>', tableStart) + 8);
-const categories = [...table.matchAll(/data-category="([^"]+)"/g)].map(x => x[1]);
-assert.deepEqual(categories, NEXORA_COMPARISON_MATRIX.map(category => category.id));
-assert.equal((table.match(/data-feature-id=/g) || []).length, 87);
-assert.equal((table.match(/class="nx-compare__cell is-recommended"/g) || []).length, 87);
+assert.equal((table.match(/class="nx-compare__row"/g) || []).length, PRICING_COMPARISON_ROWS.length);
+assert.equal((table.match(/class="nx-compare__cell is-recommended"/g) || []).length, PRICING_COMPARISON_ROWS.length);
+for (const label of ['Free Forever', '14-day Standard trial', 'Nexora Marketplace Partner', '₹900', 'Continue with Free Forever', 'Start 14-day Standard trial', 'Apply for Marketplace Partner']) {
+  assert.ok(html.includes(label), `Missing entry-plan copy: ${label}`);
+}
 for (const [featureId, entitlement] of Object.entries(FEATURE_PLAN_ENTITLEMENTS)) {
   // Approved catalogue labels and exact matrix are checked in the shared table suite.
   assert.ok(PRICING_PLANS.every(plan => entitlement[plan.id] === 'included' || entitlement[plan.id] === 'excluded'), featureId);

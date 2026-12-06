@@ -3,11 +3,25 @@
 // The harness itself lives in scripts/lib/offline-migrated-db.mjs and is
 // shared with scripts/verify-bola-and-rls.mjs.
 import {createOfflineMigratedDb} from './lib/offline-migrated-db.mjs';
-import {readdirSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
 const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb({includeSubscriptions: true});
 console.log(`PASS: all ${applied.length} backend migrations apply in dependency order.`);
+// Include the plan release in the browser RPC and schema audit.
+for (const name of [
+  '20261203093300_subscription_staff_quota_enforcement.sql',
+  '20261203111354_studioflow_free_forever_plan_fallback.sql',
+  '20261203120000_phase03_standard_only_trial.sql',
+  '20261204120000_marketplace_partner_applications.sql',
+  '20261204121000_nexora_plan_access.sql',
+  '20261204122000_nexora_action_guards.sql',
+  '20261204123000_marketplace_booking_accounting.sql',
+  '20261204124000_nexora_promotion_action_access.sql',
+  '20261204125000_nexora_marketplace_checkout_origin.sql',
+  '20261204125100_nexora_payroll_action_access.sql',
+  '20261204140000_nexora_public_commercial_catalog.sql',
+]) await db.exec(readFileSync(`supabase/migrations/${name}`, 'utf8'));
 const rpcs=clientRpc(src);
 const froms=[...src.matchAll(/\.from\(\s*['"`]([A-Za-z0-9_-]+)['"`]/g)].map(m=>m[1]);
 const tables=froms.filter(n=>!n.includes('-'));
