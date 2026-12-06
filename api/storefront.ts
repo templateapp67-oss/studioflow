@@ -125,7 +125,8 @@ export function resolveStorefrontSlug(url: URL, hostname: string): string | null
   if (explicit) return validSlug(explicit);
 
   if (!PLATFORM_HOSTS.has(hostname) && !hostname.endsWith('.vercel.app') &&
-      !hostname.endsWith('.e2b.app') && !hostname.endsWith('.chatgpt.site')) {
+      !hostname.endsWith('.e2b.app') && !hostname.endsWith('.chatgpt.site') &&
+      !hostname.endsWith('.onrender.com')) {
     const labels = hostname.split('.');
     const candidate = labels.length >= 3 ? labels[0] : '';
     if (candidate && !['www', 'app', 'studioflow', 'ais-dev', 'ais-pre'].includes(candidate)) {
