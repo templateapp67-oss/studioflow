@@ -216,15 +216,6 @@ export function NexoraTawkWidget({
 
   }, []);
 
-  return () => {
-      pageIsActive = false;
-      tawkApi.hideWidget?.();
-    };
-  }, [salonSlug, salonName, businessType, city, whatsapp]);
-
-  return null;
-  }, []);
-
   return (
     <details ref={supportDetailsRef} className="nexora-support">
       <summary
