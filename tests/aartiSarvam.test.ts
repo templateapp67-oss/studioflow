@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { issueAartiScopeToken, verifyAartiScopeToken } from '../server/aartiSarvam.js';
+import { issueAartiScopeToken, isAartiIsolatedSupabaseUrl, verifyAartiScopeToken } from '../server/aartiSarvam.js';
 
 const baseEnv = {
   NEXORA_AARTI_SCOPE_SIGNING_SECRET: 'test-only-aarti-scope-signing-secret-32-bytes-minimum',
@@ -57,4 +57,28 @@ test('re-checks the salon allowlist when a tool scope is consumed', () => {
     NEXORA_AARTI_ALLOWED_SALON_SLUGS: 'second-test-salon',
   };
   assert.equal(verifyAartiScopeToken(issued.token, revokedEnv, 1_800_000_001_000), null);
+});
+
+test('Aarti tools accept only an explicitly named isolated Supabase project', () => {
+  const testRef = 'abcdefghijklmnopqrst';
+  assert.equal(
+    isAartiIsolatedSupabaseUrl('https://' + testRef + '.supabase.co', testRef),
+    true,
+  );
+  assert.equal(
+    isAartiIsolatedSupabaseUrl('https://zilwgiuiygqqardzutxi.supabase.co', 'zilwgiuiygqqardzutxi'),
+    false,
+  );
+  assert.equal(
+    isAartiIsolatedSupabaseUrl('https://otherproject.supabase.co', testRef),
+    false,
+  );
+  assert.equal(
+    isAartiIsolatedSupabaseUrl('http://' + testRef + '.supabase.co', testRef),
+    false,
+  );
+  assert.equal(
+    isAartiIsolatedSupabaseUrl('https://user:pass@' + testRef + '.supabase.co', testRef),
+    false,
+  );
 });
