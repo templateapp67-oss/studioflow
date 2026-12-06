@@ -202,7 +202,9 @@ async function startServer() {
 
   // API Routes
   app.get("/api/health", (_req, res) => {
-    res.json({ status: "ok", app: "StudioFlow White-label Salon OS" });
+    res.setHeader("Cache-Control", "no-store");
+    const revision = process.env.RENDER_GIT_COMMIT || "";
+    res.json({ status: "ok", app: "StudioFlow White-label Salon OS", commit: /^[a-f0-9]{40}$/i.test(revision) ? revision : null });
   });
 
   // Structured client error reporting (src/lib/reportError.ts). Accepts only
