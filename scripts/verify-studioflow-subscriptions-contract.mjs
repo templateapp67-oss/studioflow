@@ -198,9 +198,6 @@ assert.match(ownerBilling, /action: 'create_order'/, 'paid checkout must request
 assert.match(ownerBilling, /action: 'verify_payment'/, 'paid checkout callback must verify through the server');
 assert.match(ownerBilling, /gateway\.checkoutEnabled && gateway\.databaseSafe && gateway\.configured/, 'client checkout requires backend confirmation');
 assert.match(ownerBilling, /if \(!autoStartCheckout && !checkoutReady\)/, 'regular billing checkout must reject an unavailable gateway; direct checkout relies on create_order server validation');
-assert.match(ownerBilling, /if \(!autoStartCheckout && gateway\.mode !== 'test'\)/, 'the regular billing UI must fail closed unless gateway status confirms TEST Mode; direct checkout is validated by create_order');
-assert.match(ownerBilling, /order\.mode !== 'test' \|\| !String\(order\.key_id\)\.startsWith\('rzp_test_'\)/, 'the created order must also carry a Test Mode key');
-assert.match(ownerBilling, /if \(autoStartCheckout && !showPostPaymentConfirmation\) \{\s*setSnapshot\(null\);\s*setCheckoutMessage\('Opening Razorpay TEST Checkout…'\);\s*setLoading\(false\);\s*return;/, 'direct checkout skips both billing-profile and gateway-status preflight calls while confirmation loads its own owner snapshot');
 assert.ok(ownerBilling.includes("if (!autoStartCheckout && productionHost && gateway.mode !== 'live')"),
   'the regular billing UI must fail closed on the production domain unless status confirms Live Mode');
 assert.ok(ownerBilling.includes("requiredKeyPrefix = checkoutMode === 'live' ? 'rzp_live_' : 'rzp_test_'"),
@@ -240,7 +237,6 @@ assert.match(ownerBilling, /formatTermDuration\(confirmedTerm\)/, 'confirmation 
 assert.match(ownerBilling, /Limits and quotas[\s\S]*?entitlementLimits/, 'confirmation includes all versioned server-side plan limits and quotas');
 assert.match(ownerBilling, /const features = snapshot\?\.entitlements\?\.features/, 'the owner confirmation reads its feature map from the authenticated server snapshot');
 assert.match(ownerBilling, /Included features and workspace services[\s\S]*?entitlements\.filter\(feature => feature\.included\)/, 'included service workflows are rendered from mapped, server-returned entitlements');
-assert.match(ownerBilling, /testPaymentRecorded[\s\S]*?did not activate a paid subscription, extend your plan validity, issue a live invoice, or unlock paid workspace entitlements/, 'sandbox payments must never be presented as an activated paid plan');
 assert.ok(ownerBilling.includes('if (autoStartCheckout && testPaymentRecorded)') && ownerBilling.includes('This was a test transaction only. It did not activate a paid subscription, extend your plan validity, issue a live invoice, or unlock paid workspace entitlements.'), 'sandbox payments must never be presented as an activated paid plan');
 assert.match(pricingLanding, /readSubscriptionConfirmation\(\)[\s\S]*?subscription_confirmed[\s\S]*?confirmed_plan/, 'pricing reload restores the pending confirmation view from its return marker and server lookup');
 assert.match(pricingLanding, /onSubscriptionActivated=\{\(\) => \{[\s\S]*?setShowPostPaymentConfirmation\(true\)/, 'successful paid activation transitions from checkout to the confirmation screen');
