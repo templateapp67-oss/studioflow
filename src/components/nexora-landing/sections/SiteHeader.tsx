@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, ChevronDown, Menu, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, Menu, Smartphone, X } from 'lucide-react';
 import { NexoraMark } from '../ui';
 import { useOptionalLandingModel } from '../LandingContentProvider';
 import type { LandingNavLink } from '../../../lib/nexoraLandingContent';
 import { useOptionalDemoDialog } from '../../nexora-pricing/demoDialogContext';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../../../lib/nexoraSupport';
 import { trackNexoraFunnel } from '../../../lib/nexoraFunnelTracking';
+import { CUSTOMER_APP_PUBLIC_PATH } from '../../../lib/customerApp';
 import './siteHeader.css';
 
 type HeaderAppearance = 'landing' | 'homepage' | 'ecosystem' | 'rewards' | 'partner';
@@ -84,8 +85,15 @@ function sectionIds(links: LandingNavLink[], currentPath: string): string[] {
  */
 const WHY_NEXORA_LINK: LandingNavLink = { label: 'Why Nexora?', href: '/why-nexora' };
 
-function withWhyNexora(links: LandingNavLink[]) {
-  return links.some(({ href }) => href === WHY_NEXORA_LINK.href) ? links : [...links, WHY_NEXORA_LINK];
+const CUSTOMER_APP_LINK: LandingNavLink = { label: 'Customer App', href: CUSTOMER_APP_PUBLIC_PATH };
+
+function withPublicDestinations(links: LandingNavLink[]): LandingNavLink[] {
+  const withCustomerApp = links.some(({ href }) => href === CUSTOMER_APP_PUBLIC_PATH)
+    ? links
+    : [CUSTOMER_APP_LINK, ...links];
+  return withCustomerApp.some(({ href }) => href === WHY_NEXORA_LINK.href)
+    ? withCustomerApp
+    : [...withCustomerApp, WHY_NEXORA_LINK];
 }
 
 export function SiteHeader({
@@ -144,18 +152,21 @@ export function SiteHeader({
   );
   const baseLinks = links ?? landingModel?.nav ?? EMPTY_NAV_LINKS;
   const nav = useMemo(
-    () => withWhyNexora(showHelpCentre ? withHelpCentre(baseLinks) : baseLinks),
+    () => withPublicDestinations(showHelpCentre ? withHelpCentre(baseLinks) : baseLinks),
     [baseLinks, showHelpCentre],
   );
   const baseMobileLinks = mobileLinks ?? links ?? landingModel?.mobileNav ?? baseLinks;
   const mobileNav = useMemo(
-    () => withWhyNexora(showHelpCentre ? withHelpCentre(baseMobileLinks) : baseMobileLinks),
+    () => withPublicDestinations(showHelpCentre ? withHelpCentre(baseMobileLinks) : baseMobileLinks),
     [baseMobileLinks, showHelpCentre],
   );
   const defaultAction: HeaderAction = authenticated
     ? { label: 'Open Workspace', href: '/login' }
     : { label: 'Create My Salon Website', href: landingModel?.cta.signup ?? '/login?auth=signup' };
   const action = primaryAction ?? defaultAction;
+  const prioritizeCustomerApp = appearance === 'homepage';
+  const compactAction = prioritizeCustomerApp ? CUSTOMER_APP_LINK : action;
+  const showCompactAction = prioritizeCustomerApp || showPrimaryAction;
   const resolvedLoginHref = loginHref ?? landingModel?.cta.login ?? '/login';
   const resolvedLoginLabel = loginLabel ?? (authenticated ? 'Owner Workspace' : 'Login');
   const showDemo = Boolean(openDemo);
@@ -312,7 +323,7 @@ export function SiteHeader({
         || toggle.getBoundingClientRect().width;
       const compactActionWidth = brandWidth + measuredCompactAction.getBoundingClientRect().width + toggleWidth + (2 * compactGap);
       setCompact(requiredWidth > availableWidth + 0.5);
-      setCompactActionVisible(showPrimaryAction && compactActionWidth <= availableWidth + 0.5);
+      setCompactActionVisible(showCompactAction && compactActionWidth <= availableWidth + 0.5);
       setLayoutMeasured(true);
     };
 
@@ -330,14 +341,17 @@ export function SiteHeader({
       resizeObserver?.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [nav, mobileNav, overflowLinks, overflowLabel, secondaryAction, demoLabel, action.label, action.href, action.icon, resolvedLoginHref, resolvedLoginLabel, showLogin, showPrimaryAction, showDemo, appearance]);
+  }, [nav, mobileNav, overflowLinks, overflowLabel, secondaryAction, demoLabel, action.label, action.href, action.icon, resolvedLoginHref, resolvedLoginLabel, showLogin, showPrimaryAction, showDemo, appearance, showCompactAction]);
 
   const currentFor = (href: string) => currentValueForLink(href, resolvedCurrentPath, activeSection);
   const handleLinkClick = () => {
     setMoreOpen(false);
     if (compact && menuOpen) closeMenu(true);
   };
-  const currentNav = compact ? mobileNav : nav;
+  const customerAppInCompactRow = prioritizeCustomerApp && compact && compactActionVisible;
+  const currentNav = !compact ? nav : customerAppInCompactRow
+    ? mobileNav.filter(({ href }) => href !== CUSTOMER_APP_PUBLIC_PATH)
+    : mobileNav;
   const secondaryActionAttributes: Record<string, string> = secondaryAction?.dataAttribute
     ? {
         [secondaryAction.dataAttribute.name]: compact
@@ -345,7 +359,7 @@ export function SiteHeader({
           : secondaryAction.dataAttribute.desktopValue,
       }
     : {};
-  const showPrimaryInActions = showPrimaryAction && (!compact || !compactActionVisible);
+  const showPrimaryInActions = showPrimaryAction && (!compact || !compactActionVisible || customerAppInCompactRow);
   const showActions = Boolean(secondaryAction || showLogin || openDemo || showPrimaryInActions);
   const renderLinks = (items: HeaderNavLink[]) => items.map((link) => (
     <li key={`${link.href}-${link.label}`}>
@@ -419,13 +433,13 @@ export function SiteHeader({
           {brand ?? <NexoraMark />}
         </a>
 
-        {showPrimaryAction && compact && compactActionVisible && (
-          <a className="nexora-site-header__compact-primary nexora-site-header__primary" href={action.href}
+        {showCompactAction && compact && compactActionVisible && (
+          <a className="nexora-site-header__compact-primary nexora-site-header__primary" href={compactAction.href}
             onClick={() => {
-              trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'header_compact', destination: action.href });
+              trackNexoraFunnel('cta_click', { cta_id: prioritizeCustomerApp ? 'open_customer_app' : 'create_salon_website', placement: 'header_compact', destination: compactAction.href });
               handleLinkClick();
             }}>
-            {action.label} {action.icon ?? <ArrowRight size={16} aria-hidden="true" />}
+            {compactAction.label} {prioritizeCustomerApp ? <Smartphone size={16} aria-hidden="true" /> : action.icon ?? <ArrowRight size={16} aria-hidden="true" />}
           </a>
         )}
 
@@ -520,7 +534,7 @@ export function SiteHeader({
         </div>
         <div className="nexora-site-header__measure" aria-hidden="true">
           <span ref={compactActionMeasureRef} className="nexora-site-header__primary nexora-site-header__compact-primary">
-            {action.label} <ArrowRight size={16} aria-hidden="true" />
+            {compactAction.label} {prioritizeCustomerApp ? <Smartphone size={16} aria-hidden="true" /> : action.icon ?? <ArrowRight size={16} aria-hidden="true" />}
           </span>
         </div>
       </div>

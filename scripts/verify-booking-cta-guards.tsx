@@ -98,7 +98,7 @@ await act(async()=>directory.unmount());
 await act(async()=>{directory=create(<CustomerBookingFlow {...restoredProps}/>)});
 await act(async()=>{resolveSlot({data:[],error:null});await Promise.resolve();});
 assert.match(text(directory.toJSON()),/selected slot is no longer available/i,'a stale restored slot returns to selection');
-assert.equal(buttons(directory.root,'Confirm Booking')[0].props.disabled,true);
+assert.equal(buttons(directory.root,'Review booking')[0].props.disabled,true);
 await act(async()=>directory.unmount());
 
 // The merged full-payment checkout must keep the same guard: a live restored

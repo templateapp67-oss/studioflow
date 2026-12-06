@@ -1,0 +1,160 @@
+.cr-zip-ui .cr-home-directory {
+  background: linear-gradient(115deg, #f9efff, #fff9f6 78%);
+  border-color: #ecdbf6;
+  padding: clamp(18px, 4vw, 34px);
+}
+
+.cr-zip-ui .cr-home-directory h1 {
+  color: #2a1741;
+  font-size: clamp(1.75rem, 4vw, 2.6rem);
+  line-height: 1.1;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+
+.cr-zip-ui .cr-booking-home .cr-main-categories h2,
+.cr-zip-ui .cr-booking-home .cr-discover h2 {
+  color: #2a1741;
+  font-size: 1.16rem;
+  text-transform: none;
+  letter-spacing: -.025em;
+}
+
+.cr-zip-ui .cr-booking-home .cr-category-grid button {
+  border-radius: 16px;
+  font-weight: 650;
+}
+
+.cr-quick-booking .cr-quick-selection {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px;
+  border-radius: 14px;
+  background: #f5edf9;
+  color: #2a1741;
+}
+
+.cr-quick-selection small {
+  display: block;
+  margin-top: 4px;
+}
+
+.cr-quick-booking .cr-specialist-picker,
+.cr-quick-booking .cr-booking-notes {
+  margin-block: 12px;
+  border: 1px solid #e7ddec;
+  border-radius: 12px;
+  padding-inline: 12px;
+  background: white;
+}
+
+.cr-quick-booking summary {
+  cursor: pointer;
+  padding-block: 12px;
+  color: #3e2855;
+  font-weight: 650;
+}
+
+.cr-zip-ui .cr-quick-booking .cr-slot-grid button {
+  min-height: 50px;
+}
+
+.cr-zip-ui .cr-quick-booking .cr-slot-grid button.active {
+  border-color: #632aa2;
+  background: #ede1ff;
+  color: #311057;
+}
+
+.cr-email-signin {
+  max-width: 29rem;
+  margin: 0 auto;
+  padding: clamp(10px, 3vw, 24px);
+  color: #2a1741;
+  overflow-wrap: anywhere;
+}
+
+.cr-email-signin > svg { color: #6627a1; }
+
+.cr-email-signin > h3 {
+  margin: 8px 0;
+  font-size: 1.375rem;
+  font-weight: 750;
+}
+
+.cr-email-signin > p { margin-bottom: 14px; }
+
+.cr-email-signin form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 650;
+}
+
+.cr-email-signin form input {
+  min-height: 48px;
+  width: 100%;
+  border: 1px solid #a799b8;
+  border-radius: 10px;
+  padding: 9px 12px;
+  background: white;
+  font-size: 1rem;
+}
+
+.cr-email-signin form input[autocomplete="one-time-code"] {
+  letter-spacing: .38em;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.4rem;
+}
+
+.cr-email-signin form input:focus-visible,
+.cr-quick-booking summary:focus-visible {
+  outline: 2px solid #632aa2;
+  outline-offset: 2px;
+}
+
+.cr-email-signin form button { margin-top: 14px; }
+.cr-email-signin .cr-email-error { margin-top: 8px; color: #992135; }
+
+.cr-email-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.cr-email-actions button { min-height: 44px; }
+
+@media (max-width: 520px) {
+  .cr-zip-ui .cr-quick-booking .cr-slot-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+}
+
+.cr-zip-ui.cr-dark .cr-home-directory {
+  background: linear-gradient(115deg, #302444, #25202f 78%);
+  border-color: var(--cr-border);
+}
+
+.cr-dark .cr-home-directory h1,
+.cr-dark .cr-booking-home .cr-main-categories h2,
+.cr-dark .cr-booking-home .cr-discover h2,
+.cr-dark .cr-quick-booking summary,
+.cr-dark .cr-quick-booking .cr-quick-selection,
+.cr-dark .cr-email-signin {
+  color: var(--cr-ink);
+}
+
+.cr-dark .cr-quick-booking .cr-quick-selection,
+.cr-dark .cr-quick-booking .cr-specialist-picker,
+.cr-dark .cr-quick-booking .cr-booking-notes,
+.cr-dark .cr-email-signin form input {
+  background: var(--cr-soft);
+  border-color: var(--cr-border);
+  color: var(--cr-ink);
+}
+
+.cr-dark .cr-email-signin > svg { color: #cda9ff; }
+.cr-dark .cr-email-signin .cr-email-error { color: #ff9caf; }
