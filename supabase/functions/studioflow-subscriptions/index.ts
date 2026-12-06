@@ -5,9 +5,6 @@ import { sanitizeRazorpayFailure } from "../_shared/razorpayProviderDiagnostics.
 import { findOrderByReceipt } from "../_shared/razorpayOrderRecovery.ts";
 import { buildSubscriptionPdf } from "../_shared/subscriptionPdf.ts";
 import { calculateSubscriptionGst, formatPaise } from "../_shared/subscriptionTax.ts";
-import { sendTransactionalEmail } from "../_shared/resendEmail.ts";
-import { subscriptionPaymentSuccessTemplate } from "../_shared/subscriptionPaymentEmail.ts";
-import { isAllowedSubscriptionOrigin, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from "../_shared/subscriptionEnvironment.mjs";
 import { isAllowedSubscriptionOrigin, subscriptionModeRequestError, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from "../_shared/subscriptionEnvironment.mjs";
 import { sendTransactionalEmail } from "../_shared/resendEmail.ts";
 import { subscriptionPaymentSuccessTemplate } from "../_shared/subscriptionPaymentEmail.ts";
