@@ -57,6 +57,7 @@ import { sortTemplatesByPriority, nexoraTemplateMeta } from '../lib/nexoraTempla
 import { SyncIndicator } from './SyncIndicator';
 import { NexoraWhatsAppPanel } from './NexoraWhatsAppPanel';
 import { formatPublishingError, isPublishingReady, normalizeWebsiteSlug } from '../lib/publishing';
+import PhoneReceptionistPanel from './PhoneReceptionistPanel';
 
 type Props = {
   profile: SalonProfile;
@@ -207,6 +208,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
 
 
   const renderContent = () => {
+    if (active === 36 && actorRole === 'owner') return <PhoneReceptionistPanel profile={profile} publishedSlug={published?.slug || profile.subdomain} />;
     if (active === 35 && actorRole === 'owner') return <StaffPayroll />;
     if (active === 34) return <NexoraWhatsAppPanel onBookingsChanged={onRefreshBookings}/>;
     if (active === 33) return profile.businessType === 'unisex_salon'
