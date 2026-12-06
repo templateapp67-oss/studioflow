@@ -61,9 +61,20 @@ try {
   assert.equal(health.status(),200);
   assert.equal((await health.json()).status,'ok');
   const api = await context.request.get(base+'/api/storefront?path=%2F',{maxRedirects:0});
-  assert.equal(api.status(),200);
-  assert.doesNotMatch(await api.text(),/Salon website not found|This deployment is temporarily paused/i);
-  rows.push('| /api/storefront | 200 | PASS |');
+  try {
+    assert.equal(api.status(),200);
+    assert.equal(api.headers()['x-nexora-ssr-stage'],'platform-shell');
+    assert.doesNotMatch(await api.text(),/Salon website not found|This deployment is temporarily paused/i);
+    rows.push('| /api/storefront | 200 | PASS |');
+    const missing = await context.request.get(base+'/api/storefront?path=%2F&site=nexora-render-qa-probe-unpublished-20261206',{maxRedirects:0});
+    assert.equal(missing.status(),404);
+    assert.equal(missing.headers()['x-nexora-ssr-stage'],'unpublished');
+    rows.push('| /api/storefront (unpublished salon) | 404 | PASS |');
+  } catch (e) {
+    failed++;
+    rows.push('| /api/storefront | '+api.status()+' | FAIL |');
+    console.error('Storefront API assertion failed:',e.message);
+  }
 } finally {
   await browser.close();
   const report=rows.join('\n')+'\n';
