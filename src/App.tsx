@@ -2,7 +2,7 @@ import {TemplateBookingPreview} from './lib/templateBookingPreview';
 import { OwnerDraftBookingPreview } from './lib/ownerBookingPreview';
 import { AuthMfaChallenge } from './components/AuthMfa';
 import './app.css';
-import {KeshKraftEditor,type MensWorkspace} from './components/keshkraft/KeshKraftEditor';
+import type { MensWorkspace } from './components/keshkraft/KeshKraftEditor';
 import {MENS_LOYALTY,MENS_STAFF} from './lib/keshkraft';
 import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import type { Session } from '@supabase/supabase-js';
@@ -30,7 +30,7 @@ import { applyCustomizerConfig, isArchFlutterTemplate, type ArchFlutterCustomize
 import { isVedaTemplate } from './lib/vedaSanjeevaniCustomizer';
 import { developmentTemplateForSiteSlug, requestedTemplate, templateDraft } from './lib/templateEntry';
 import { BusinessNotificationLink } from './components/BusinessNotificationLink';
-import { NotificationConnectPage } from './components/NotificationConnectPage';
+
 import { isNotificationConnectPath } from './lib/notificationConnect';
 import { SalonBookingsDialog } from './components/SalonBookingsDialog';
 import { TawkPublicWidget } from './components/TawkPublicWidget';
@@ -39,8 +39,8 @@ import { loadScreen } from './lib/loadScreen';
 import { ensureTemplate12Seeded, syncIronInkWorkspace } from './templates/iron-ink/api';
 import { useTemplate12Sync } from './hooks/useTemplate12Sync';
 import { SyncStatusBanner } from './components/SyncStatusBanner';
-import { WebsitePublishPanel } from './components/WebsitePublishPanel';
-import { WebsiteDeviceFrame } from './components/WebsiteDeviceFrame';
+
+
 import { Rocket, Sliders } from 'lucide-react';
 import { UnifiedTemplateActionButton, type TemplateAction } from './components/template-preview/TemplatePreviewChrome';
 import { servicesForTemplate, withPairedServiceImages } from './lib/serviceCatalogue';
@@ -58,9 +58,9 @@ import { Header } from './components/Header';
 import { DEFAULT_EXTRAS } from './lib/workspaceDefaults';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { AuthPage } from './components/AuthPage';
-import { CustomerBookings } from './components/CustomerBookings';
+
 import { useCustomerWelcomeDelivery } from './components/CustomerWelcomeDelivery';
-import { CustomerInvitePage } from './components/CustomerInvitePage';
+
 import { isCustomerInviteEntry, clearCustomerReferral } from './lib/customerReferral';
 import { CustomerReferralBridge } from './components/CustomerReferralBridge';
 import { readGoogleOAuthIntent, clearGoogleOAuthIntent, isNewGoogleAccount, type GoogleOAuthIntent } from './lib/googleOAuth';
@@ -68,7 +68,7 @@ import { cleanGoogleSignupValues, googleSignupWhatsApp, missingGoogleSignupField
 import { checkOwnerSignupNames, normalizeOwnerSignupName, ownerSignupNameConflict, OwnerSignupNameConflict } from './lib/ownerSignupNames';
 import { ProfileCompletionGate } from './components/ProfileCompletionGate';
 import { authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from './lib/authRoutes';
-import { CustomerApp } from './components/CustomerApp';
+
 import { supabase, captureReferral } from './lib/supabase';
 import { applySeoMetadata } from './lib/useSeoMetadata';
 import { applyNoIndexMetadata, applyPublicSeoMetadata, hasNoIndexPathPrefix, hasNoIndexQueryParams, NEXORA_HOME_SEO, NEXORA_LOGIN_SEO } from './lib/publicSeo';
@@ -76,6 +76,16 @@ import { loadApplicationFonts } from './lib/loadApplicationFonts';
 import type { SalonWebsitePreviewProps } from './components/SalonWebsitePreview';
 
 type Template12WorkspaceDraft = { profile: SalonProfile; services: SalonService[]; stylists: Stylist[]; galleryUrls: string[] };
+
+// Secondary owner/customer views use the existing App Suspense boundary.
+// Keep PublishedWebsite's synchronous hydration dependencies unchanged.
+const KeshKraftEditor = lazy(() => loadScreen(() => import('./components/keshkraft/KeshKraftEditor').then(m => ({ default: m.KeshKraftEditor }))));
+const NotificationConnectPage = lazy(() => loadScreen(() => import('./components/NotificationConnectPage').then(m => ({ default: m.NotificationConnectPage }))));
+const CustomerBookings = lazy(() => loadScreen(() => import('./components/CustomerBookings').then(m => ({ default: m.CustomerBookings }))));
+const CustomerInvitePage = lazy(() => loadScreen(() => import('./components/CustomerInvitePage').then(m => ({ default: m.CustomerInvitePage }))));
+const CustomerApp = lazy(() => loadScreen(() => import('./components/CustomerApp').then(m => ({ default: m.CustomerApp }))));
+const WebsitePublishPanel = lazy(() => loadScreen(() => import('./components/WebsitePublishPanel').then(m => ({ default: m.WebsitePublishPanel }))));
+const WebsiteDeviceFrame = lazy(() => loadScreen(() => import('./components/WebsiteDeviceFrame').then(m => ({ default: m.WebsiteDeviceFrame }))));
 
 const WebsiteCustomerAccount = lazy(() => import('./components/WebsiteCustomerAccount').then(m => ({ default: m.WebsiteCustomerAccount })));
 const LandingPage = lazy(() => loadScreen(() => import('./components/LandingPage').then(m => ({ default: m.LandingPage ?? (m as unknown as { default: typeof m.LandingPage }).default }))));

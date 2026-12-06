@@ -19,7 +19,7 @@ if (local) {
 } else {
   assert.equal(origin.protocol, 'https:', 'browser audit requires an HTTPS Preview deployment');
   assert.equal(origin.port, '', 'hosted Preview must use the default HTTPS port');
-  assert.match(origin.hostname, /(?:^|\.)vercel\.app$/i, 'browser audit is restricted to a Vercel Preview host');
+  assert.ok(/(?:^|\.)vercel\.app$/i.test(origin.hostname) || (process.env.STUDIOFLOW_RENDER_AUDIT === '1' && origin.hostname === 'studioflow-6mhh.onrender.com'), 'browser audit is restricted to approved preview hosts');
 }
 const base = origin.origin;
 const require = createRequire(resolve(toolsRoot, 'package.json'));

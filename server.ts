@@ -63,6 +63,7 @@ import { voiceConfigHandler } from './server/voiceConfig';
 import { voicePhoneFixtureHandler } from './server/voicePhoneFixture';
 import { isSarvamBrowserSdkReady, isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './server/voiceSessionGuard';
 import { openAiVoiceToolHandler } from './server/voiceToolGateway';
+import { aartiConfigHandler, aartiRuntimeProxyHandler, aartiToolsHandler } from './server/aartiSarvam';
 
 /** Rejects huge or malformed bodies before they reach the AI provider. */
 function normalizeVedaDetails(input: any): VedaAiDetails | null {
@@ -212,6 +213,12 @@ async function startServer() {
 
   // Sarvam Voice Agent runtime proxy and server-to-server tools.
   app.use('/api/sarvam', sarvamApiHandler);
+  // Existing Aarti Sarvam voice agent — server-side TEST adapter only.
+  // Every route remains inert until a separate TEST Supabase project, agent,
+  // SDK adapter and explicit feature flags are configured.
+  app.get('/api/aarti/config', aartiConfigHandler);
+  app.all('/api/aarti/runtime/*', aartiRuntimeProxyHandler);
+  app.post('/api/aarti/tools/:action', aartiToolsHandler);
 
   // Security Center API. Availability is derived from the deployment's Supabase
   // project identity (SECURITY_CENTER_ENABLED=false still turns it off), and the
@@ -233,7 +240,9 @@ async function startServer() {
 
   // API Routes
   app.get("/api/health", (_req, res) => {
-    res.json({ status: "ok", app: "StudioFlow White-label Salon OS" });
+    res.setHeader("Cache-Control", "no-store");
+    const revision = process.env.RENDER_GIT_COMMIT || "";
+    res.json({ status: "ok", app: "StudioFlow White-label Salon OS", commit: /^[a-f0-9]{40}$/i.test(revision) ? revision : null });
   });
 
   // Structured client error reporting (src/lib/reportError.ts). Accepts only
@@ -723,7 +732,7 @@ Return strictly valid JSON in this format:
     });
     // Serve route-owned login metadata while preserving auth/template query
     // state. `/sign-in` and `/sign-up` are aliases of the same document.
-    app.get(/^\/(?:login|sign-in|sign-up)\/?$/, (req, _res, next) => {
+    app.get(/^\/(?:login|sign-in|sign-up|signup)\/?$/, (req, _res, next) => {
       const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
       req.url = '/login.html' + query;
       next();
@@ -767,11 +776,15 @@ Return strictly valid JSON in this format:
     // slash-free URLs. Without it `express.static` answers `/pricing` with a
     // 301 to `/pricing/`, which contradicts the canonical link in the
     // document and differs from the Vercel rewrite.
+    // Explicit SSR API parity with Vercel; must precede the unknown API catch-all.
+    app.all("/api/storefront", (req, res, next) => {
+      void storefrontHandler(req, res).catch(next);
+    });
     app.use(express.static(distPath, { redirect: false }));
     app.all("/api/*", (_req, res) => {
       res.status(404).json({error:'Unknown API endpoint'});
     });
-    app.get(/^\/(?:login|sign-in|sign-up)\/?$/, (_req, res) => {
+    app.get(/^\/(?:login|sign-in|sign-up|signup)\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "login.html"));
     });
     // `/staff/accept`, `/staff/login` and `/staff` are app-shell routes: the
