@@ -705,10 +705,7 @@ try {
         savedAt: Date.now(),
       }));
     });
-    await page.goto(new URL(
-      '/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual',
-      previewUrl,
-    ).toString(), {
+    await page.goto('/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual', {
       waitUntil: 'domcontentloaded',
     });
     await page.getByRole('heading', { name: 'Your Standard plan is active', exact: true }).waitFor();
