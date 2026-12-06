@@ -738,6 +738,10 @@ Return strictly valid JSON in this format:
     // slash-free URLs. Without it `express.static` answers `/pricing` with a
     // 301 to `/pricing/`, which contradicts the canonical link in the
     // document and differs from the Vercel rewrite.
+    // Explicit SSR API parity with Vercel; must precede the unknown API catch-all.
+    app.all("/api/storefront", (req, res, next) => {
+      void storefrontHandler(req, res).catch(next);
+    });
     app.use(express.static(distPath, { redirect: false }));
     app.all("/api/*", (_req, res) => {
       res.status(404).json({error:'Unknown API endpoint'});
