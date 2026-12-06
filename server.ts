@@ -692,7 +692,7 @@ Return strictly valid JSON in this format:
     });
     // Serve route-owned login metadata while preserving auth/template query
     // state. `/sign-in` and `/sign-up` are aliases of the same document.
-    app.get(/^\/(?:login|sign-in|sign-up)\/?$/, (req, _res, next) => {
+    app.get(/^\/(?:login|sign-in|sign-up|signup)\/?$/, (req, _res, next) => {
       const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
       req.url = '/login.html' + query;
       next();
@@ -740,7 +740,7 @@ Return strictly valid JSON in this format:
     app.all("/api/*", (_req, res) => {
       res.status(404).json({error:'Unknown API endpoint'});
     });
-    app.get(/^\/(?:login|sign-in|sign-up)\/?$/, (_req, res) => {
+    app.get(/^\/(?:login|sign-in|sign-up|signup)\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "login.html"));
     });
     // `/staff/accept`, `/staff/login` and `/staff` are app-shell routes: the
