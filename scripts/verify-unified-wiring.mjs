@@ -39,6 +39,7 @@ const pkg = JSON.parse(read('package.json'));
 // ------------------------------------------------------- 1. auth route aliases
 assert.match(authRoutes, /'\/sign-in':\s*'signin'/, 'authRoutes must map /sign-in to the sign-in mode');
 assert.match(authRoutes, /'\/sign-up':\s*'signup'/, 'authRoutes must map /sign-up to the sign-up mode');
+assert.match(authRoutes, /'\/signup':\s*'signup'/, 'authRoutes must map /signup to signup mode');
 assert.match(router, /isAuthEntryPath\(location\.pathname\)/, 'the router must boot the app for every auth alias');
 assert.match(app, /isAuthEntryPath\(location\.pathname\)/, 'App must treat every auth alias as the login route');
 assert.match(app, /<AuthPage initialMode=\{authModeForPath\(location\.pathname\)\|\|undefined\} \/>/, 'the alias path must select the AuthPage mode');
@@ -54,7 +55,7 @@ assert.equal(rewrite('/login')?.destination, '/login.html', 'the canonical /logi
 
 // The login document is served for `/login` and both aliases, in dev and in
 // production, while keeping the requested path for client-side routing.
-assert.equal(server.split('(?:login|sign-in|sign-up)').length - 1, 2, 'the dev and production servers must alias the auth paths');
+assert.equal(server.split('(?:login|sign-in|sign-up|signup)').length - 1, 2, 'the dev and production servers must alias the auth paths');
 
 // ------------------------------------------- 2. ProfileCompletionGate wiring
 assert.match(gate, /export function ProfileCompletionGate/, 'the gate component must be exported');
