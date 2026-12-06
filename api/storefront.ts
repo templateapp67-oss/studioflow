@@ -84,11 +84,11 @@ async function getRenderer(): Promise<Renderer> {
 const RESERVED_PATHS = new Set([
   'about', 'admin', 'api', 'app', 'assets', 'customer-app', 'fonts', 'growth-partner-rewards', 'index.html',
   'invite', 'login', 'partner-rewards', 'pricing', 'privacy', 'salon-growth',
-  'salon-onboarding', 'salon-os', 'sign-in', 'sign-up', 'staff', 'template-pages',
+  'salon-onboarding', 'salon-os', 'sign-in', 'sign-up', 'signup', 'staff', 'template-pages',
   'templates',
 ]);
 const PLATFORM_HOSTS = new Set([
-  'nexorasalon.online', 'www.nexorasalon.online', 'nexora.app', 'www.nexora.app',
+  'nexorasalon.online', 'www.nexorasalon.online', 'nexora-studioflow-preview.onrender.com', 'studioflow-6mhh.onrender.com', 'nexora.app', 'www.nexora.app',
   'localhost', '127.0.0.1',
 ]);
 
@@ -125,7 +125,8 @@ export function resolveStorefrontSlug(url: URL, hostname: string): string | null
   if (explicit) return validSlug(explicit);
 
   if (!PLATFORM_HOSTS.has(hostname) && !hostname.endsWith('.vercel.app') &&
-      !hostname.endsWith('.e2b.app') && !hostname.endsWith('.chatgpt.site')) {
+      !hostname.endsWith('.e2b.app') && !hostname.endsWith('.chatgpt.site') &&
+      !hostname.endsWith('.onrender.com')) {
     const labels = hostname.split('.');
     const candidate = labels.length >= 3 ? labels[0] : '';
     if (candidate && !['www', 'app', 'studioflow', 'ais-dev', 'ais-pre'].includes(candidate)) {

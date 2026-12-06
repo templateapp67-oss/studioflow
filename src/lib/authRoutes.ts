@@ -16,6 +16,7 @@ export type AuthEntryMode = 'signin' | 'signup';
 const AUTH_ALIAS_ROUTES: Readonly<Record<string, AuthEntryMode>> = {
   '/sign-in': 'signin',
   '/sign-up': 'signup',
+  '/signup': 'signup',
 };
 
 /** The one auth document that owns metadata, canonical URL and prerendering. */

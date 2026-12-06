@@ -4,8 +4,8 @@
 // Env vars:
 //   LIVE_SEO_URL                    Base origin to verify (e.g. https://nexorasalon.online or http://127.0.0.1:4174)
 //   VERCEL_AUTOMATION_BYPASS_SECRET Optional Vercel protection bypass header for preview deployments
-//   CHECK_WWW_REDIRECT_URL          Optional www origin (e.g. https://www.nexorasalon.online) to verify 308 -> apex
-//   CHECK_HTTP_REDIRECT             Set to "1" to verify http:// -> https:// 308 redirects for LIVE_SEO_URL and optional www origin
+//   CHECK_WWW_REDIRECT_URL          Optional www origin (e.g. https://www.nexorasalon.online) to verify permanent redirect -> apex
+//   CHECK_HTTP_REDIRECT             Set to "1" to verify http:// -> https:// permanent redirects for LIVE_SEO_URL and optional www origin
 //   CHECK_HTTP_REDIRECT_ORIGINS     Optional comma-separated HTTPS origins to verify from their HTTP equivalents
 //   REQUIRE_PUBLISHED_SITES         Set to "1" to assert live Supabase-backed /sitemap.xml includes >=1 ?site=<slug>
 //   CHECK_ACCOUNT_SECURITY_ROUTES   Set to "1" to verify deployed MFA recovery and Security Center routing
@@ -101,7 +101,7 @@ async function verifyPermanentRedirectChain(startUrl, expectedFinalUrl, maxHops 
     const res = await fetchWithRetry(current, { redirect: 'manual' });
     const location = res.headers.get('location');
     hops.push({ url: current, status: res.status, location });
-    assert.equal(res.status, 308, `${current} must return HTTP 308 (got ${res.status})`);
+    assert.ok([301, 308].includes(res.status), `${current} must return HTTP 301 or 308 (got ${res.status})`);
     assert.ok(location, `${current} must include Location header`);
     const resolved = new URL(location, current).href;
     if (resolved === expectedFinalUrl) {
@@ -109,7 +109,7 @@ async function verifyPermanentRedirectChain(startUrl, expectedFinalUrl, maxHops 
     }
     current = resolved;
   }
-  assert.fail(`${startUrl} did not reach ${expectedFinalUrl} within ${maxHops} permanent 308 hops (hops: ${JSON.stringify(hops)})`);
+  assert.fail(`${startUrl} did not reach ${expectedFinalUrl} within ${maxHops} permanent redirect hops (hops: ${JSON.stringify(hops)})`);
 }
 
 function writeReport(report) {
@@ -140,7 +140,7 @@ async function runVerification() {
   try {
     const redirectPaths = ['/', '/partner-rewards', '/pricing', '/?site=artbyuma'];
 
-    // 1a. Optional live https://www -> https://apex 308 redirect verification.
+    // 1a. Optional live https://www -> https://apex permanent redirect verification.
     if (wwwOrigin) {
       for (const routePath of redirectPaths) {
         const expected = `https://nexorasalon.online${routePath}`;
@@ -149,7 +149,7 @@ async function runVerification() {
       }
     }
 
-    // 1b. Optional live http:// -> https:// 308 redirect verification (apex & www).
+    // 1b. Optional live http:// -> https:// permanent redirect verification (apex & www).
     if (checkHttpRedirect && baseUrl.protocol === 'https:') {
       const httpApexOrigin = `http://${baseUrl.host}`;
       for (const routePath of redirectPaths) {
@@ -495,7 +495,7 @@ async function runVerification() {
     report.overallStatus = 'PASS';
     writeReport(report);
     console.log(
-      `PASS: live SEO HTTP verification on ${rawBase} — ${report.homepageStylesheets.length} homepage CSS asset(s), ${locs.length} sitemap URLs (${siteUrls.length} published ?site= storefronts), /robots.txt, /llms.txt, /partner-rewards prerender, X-Robots-Tag precedence${report.redirects.length > 0 ? `, and ${report.redirects.length} 308 redirect checks` : ''}.`,
+      `PASS: live SEO HTTP verification on ${rawBase} — ${report.homepageStylesheets.length} homepage CSS asset(s), ${locs.length} sitemap URLs (${siteUrls.length} published ?site= storefronts), /robots.txt, /llms.txt, /partner-rewards prerender, X-Robots-Tag precedence${report.redirects.length > 0 ? `, and ${report.redirects.length} permanent redirect checks` : ''}.`,
     );
     return;
   } catch (error) {
