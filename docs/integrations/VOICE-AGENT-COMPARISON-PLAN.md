@@ -15,7 +15,7 @@
 - TEST booking writes only to the existing studioflow_whatsapp_test_bookings ledger. It does not create live appointments, reserve a calendar slot or create payment.
 - Sarvam server proxy uses a fixed upstream host and safeOutboundFetch. Sarvam HTTP tools require a server bearer secret plus the signed per-session scope token in agent_variables.
 - Sarvam browser adapter follows the documented ConversationAgent, BrowserAudioInterface, start, waitForConnect and stop lifecycle using an injected factory. However, sarvam-conv-ai-sdk is not yet in package.json/package-lock. NEXORA_VOICE_SARVAM_BROWSER_SDK_READY defaults OFF, so the public config does not offer Sarvam until the dependency is pinned and verified.
-- Phone fixture endpoint requires a secret, provider flag, fixture_ call ID and event UUID. It never dials. Duplicate events are idempotent within one process only.
+- Phone fixture endpoint requires a server-only secret, provider flag, synthetic `fixture_` call ID and event UUID. It never dials. Event identity and payload fingerprints are SHA-256 hashes stored through the shared Postgres RPC `public.studioflow_voice_phone_fixture_claim`; duplicate retries return `duplicate=true`, reusing an event ID with a changed payload returns 409, and an unavailable/unconfigured shared store fails closed with 503.
 - Express applies microphone and provider CSP allowances only on allow-listed TEST salon storefront routes. Static Vercel security headers remain deny-by-default.
 
 The booking Edge Function reads the salon's published data/availability, resolves the owner server-side from the slug, and stores only the TEST request ledger entry. It remains the source of truth. A transcript is never proof that an appointment is confirmed.
@@ -52,7 +52,7 @@ Sarvam's adapter maps the documented browser SDK lifecycle and public proxy conf
 
 Phone transport remains fixture-only. The fixture endpoint checks a server token, enabled phone/provider TEST flags, synthetic call ID and event ID. It returns explicit dialed=false and bookingCreated=false. Replayed event IDs return duplicate=true; reusing an event ID for a different payload returns 409.
 
-This idempotency map is in-memory and process-local. It is adequate for local/CI fixtures only, not for multi-instance webhook delivery. Before any real inbound telephony integration, persist replay/idempotency state in a durable shared store. No SIP provider, phone number, real inbound call or outbound dialling is configured.
+The shared idempotency ledger is defined in `supabase/migrations/20261206002000_voice_phone_fixture_idempotency.sql`. That migration is listed as `pending_owner_review` and has not been applied to any Supabase environment. Until an owner approves it for an isolated TEST Supabase project and the TEST service has its own server-only service-role credential, the fixture endpoint correctly returns 503 rather than falling back to an in-memory map. Once the isolated TEST migration is applied, the RPC provides cross-instance replay protection. No SIP provider, phone number, real inbound call or outbound dialling is configured.
 
 ## 5. Provider comparison
 
@@ -98,7 +98,7 @@ The tests are included in npm run test:voice and the main npm test command. They
 1. Verify latest PR head and rerun full CI; fix all newly surfaced type/test/build/security failures.
 2. Pin and install the official sarvam-conv-ai-sdk package and update package-lock in a network-enabled, reviewed environment. Keep the readiness gate false until its exact SDK contract tests pass.
 3. Run OpenAI and Sarvam gateway tests with synthetic salon fixtures and prove there are no live booking tool registrations.
-4. Add persistent shared phone fixture idempotency before any multi-instance telephony webhook integration.
+4. Obtain owner approval and apply the pending phone-fixture idempotency migration only to an isolated TEST Supabase project; verify the TEST-only server credential and duplicate/replay contract there. Never apply this migration to production as part of this PR.
 5. Resolve Vercel Preview deployment and get browser E2E evidence; separately obtain Render dashboard/service evidence before making Render transfer claims.
 6. Run matched Hindi/English/Hinglish scenarios and record actual usage/latency before selecting a provider or proposing plan minute allowances.
 
