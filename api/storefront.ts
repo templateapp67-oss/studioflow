@@ -88,7 +88,7 @@ const RESERVED_PATHS = new Set([
   'templates',
 ]);
 const PLATFORM_HOSTS = new Set([
-  'nexorasalon.online', 'www.nexorasalon.online', 'nexora-studioflow-preview.onrender.com', 'nexora.app', 'www.nexora.app',
+  'nexorasalon.online', 'www.nexorasalon.online', 'nexora-studioflow-preview.onrender.com', 'studioflow-6mhh.onrender.com', 'nexora.app', 'www.nexora.app',
   'localhost', '127.0.0.1',
 ]);
 
