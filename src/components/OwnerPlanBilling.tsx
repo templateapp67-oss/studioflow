@@ -394,7 +394,6 @@ export function OwnerPlanBilling({
     checkoutOwnerIdRef.current = sessionData.session.user.id;
 
     // The direct path skips the separate status Edge Function call. create_order
-    // performs authoritative owner, TEST-mode, readiness, price and idempotency checks.
     // performs authoritative owner, mode, readiness, price and idempotency checks.
     if (autoStartCheckout && !showPostPaymentConfirmation) {
       setSnapshot(null);
@@ -676,7 +675,7 @@ export function OwnerPlanBilling({
           checkoutModalLifecycleRef.current = 'payment-pending';
           setCheckoutRetryable(false);
           setCheckoutMessage(checkoutMode === 'test'
-            ? 'Verifying Razorpay TEST payment…'
+            ? 'Verifying Razorpay Test payment…'
             : 'Verifying payment and checking subscription activation…');
           if (checkoutMode !== 'test') {
             // Persist intent before verification so a reload can recover while a
