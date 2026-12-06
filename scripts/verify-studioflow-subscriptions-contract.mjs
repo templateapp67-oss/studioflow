@@ -195,7 +195,7 @@ assert.match(ownerBilling, /formatTermDuration\(confirmedTerm\)/, 'confirmation 
 assert.match(ownerBilling, /Limits and quotas[\s\S]*?entitlementLimits/, 'confirmation includes all versioned server-side plan limits and quotas');
 assert.match(ownerBilling, /const features = snapshot\?\.entitlements\?\.features/, 'the owner confirmation reads its feature map from the authenticated server snapshot');
 assert.match(ownerBilling, /Included features and workspace services[\s\S]*?entitlements\.filter\(feature => feature\.included\)/, 'included service workflows are rendered from mapped, server-returned entitlements');
-assert.match(ownerBilling, /testPaymentRecorded[\s\S]*?did not activate a paid subscription[\s\S]*?did not[\s\S]*?unlock paid workspace entitlements/, 'sandbox payments must never be presented as an activated paid plan');
+assert.match(ownerBilling, /testPaymentRecorded[\s\S]*?did not activate a paid subscription, extend your plan validity, issue a live invoice, or unlock paid workspace entitlements/, 'sandbox payments must never be presented as an activated paid plan');
 assert.match(pricingLanding, /readSubscriptionConfirmation\(\)[\s\S]*?subscription_confirmed[\s\S]*?confirmed_plan/, 'pricing reload restores the pending confirmation view from its return marker and server lookup');
 assert.match(pricingLanding, /onSubscriptionActivated=\{\(\) => \{[\s\S]*?setShowPostPaymentConfirmation\(true\)/, 'successful paid activation transitions from checkout to the confirmation screen');
 
