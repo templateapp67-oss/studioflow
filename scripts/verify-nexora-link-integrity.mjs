@@ -111,6 +111,11 @@ for (const document of DOCUMENTS) {
 // contract without the marketing-page navigation and privacy-link requirements.
 const customerAppShell = 'dist' + CUSTOMER_APP_PUBLIC_PATH + '/index.html';
 assert.ok(existsSync(customerAppShell), 'The Customer App entry has a built document');
+const customerAppHtml = readFileSync(customerAppShell, 'utf8');
+assert.match(customerAppHtml, /<title>Nexora Customer App<\/title>/, 'Customer entry must serve its own app shell');
+assert.match(customerAppHtml, /<div id="root"><\/div>/, 'Customer entry must expose the application mount');
+assert.match(customerAppHtml, /<link rel="manifest" href="\/customer\.webmanifest"\s*\/?>/, 'Customer entry must use its dedicated PWA manifest');
+assert.ok(existsSync('dist/customer.webmanifest'), 'Customer PWA manifest must exist in build output');
 assert.ok(
   linksOf(readFileSync('dist/index.html', 'utf8')).includes(CUSTOMER_APP_PUBLIC_PATH),
   'The Customer App can be reached from the homepage',
