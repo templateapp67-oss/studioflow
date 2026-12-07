@@ -320,7 +320,7 @@ async function issueDocument(db: any, ownerId: string, context: any, type: 'prof
   return { id: recorded.id, document_number: recorded.document_number, already_issued: !!recorded.already_issued };
 }
 
-async function signedDocumentUrl(db: any, ownerId: string, context: any, documentId: string) {
+async function signedDocumentUrl(db: any, ownerId: string, context: any, documentId: string, asDownload = false) {
   if (!UUID_RE.test(documentId)) throw new Error('INVALID_DOCUMENT_ID');
   const document = (context.documents || []).find((item: any) => item.id === documentId);
   if (!document || document.environment !== 'test' || document.pdf_bucket !== BUCKET ||
@@ -328,7 +328,7 @@ async function signedDocumentUrl(db: any, ownerId: string, context: any, documen
       !document.pdf_storage_path.startsWith(`test/${ownerId}/`)) {
     throw new Error('DOCUMENT_NOT_FOUND');
   }
-  const { data, error } = await db.storage.from(BUCKET).createSignedUrl(document.pdf_storage_path, 900);
+  const { data, error } = await db.storage.from(BUCKET).createSignedUrl(document.pdf_storage_path, 900, asDownload ? { download: true } : {});
   if (error || !data?.signedUrl) throw new Error('DOCUMENT_DOWNLOAD_UNAVAILABLE');
   return { document, signed_url: data.signedUrl, expires_in: 900 };
 }
@@ -513,7 +513,7 @@ Deno.serve(async (request: Request) => {
     }
 
     if (action === 'download' || action === 'preview' || action === 'share_whatsapp') {
-      const result = await signedDocumentUrl(db, ownerId, context, String(body.document_id || ''));
+      const result = await signedDocumentUrl(db, ownerId, context, String(body.document_id || ''), action === 'download');
       if (action === 'share_whatsapp') {
         const phone = toWhatsappNumber(customerPayload(context.booking).clientPhone || customerPayload(context.booking).customerPhone);
         const title = result.document.document_type === 'tax_invoice' ? 'Tax invoice' : 'Proforma / estimate';
