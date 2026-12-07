@@ -83,12 +83,13 @@ as $function$
 declare v_booking record;
 begin
   if new.tax_details_confirmed is distinct from true then return new; end if;
-  if tg_op='UPDATE'
-     and old.tax_details_confirmed is true
-     and old.tax_rate_bps is not distinct from new.tax_rate_bps
-     and old.sac_code is not distinct from new.sac_code
-     and old.tax_details_confirmed is not distinct from new.tax_details_confirmed then
-    return new;
+  if tg_op='UPDATE' then
+    if old.tax_details_confirmed is true
+       and old.tax_rate_bps is not distinct from new.tax_rate_bps
+       and old.sac_code is not distinct from new.sac_code
+       and old.tax_details_confirmed is not distinct from new.tax_details_confirmed then
+      return new;
+    end if;
   end if;
 
   for v_booking in
