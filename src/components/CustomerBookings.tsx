@@ -1,5 +1,5 @@
 import {BusinessNotificationLink} from './BusinessNotificationLink';
-import {BookingReceiptActions} from './customer/BookingReceiptActions';
+import {BookingIdentifiers,BookingReceiptActions} from './customer/BookingReceiptActions';
 import {bookingRemainingAmount,bookingRemainingDue,isPartialAdvancePaid,partialAdvanceBadgeText,payBookingDeposit,reconcileBookingPayment} from '../lib/platformPayments';
 import {normalizeBookingIdentifiers} from '../lib/bookingIdentifiers';
 import React, { useCallback, useEffect, useState, useRef } from 'react';
@@ -77,6 +77,7 @@ export function CustomerBookings({ session,embedded=false,onClose }: { key?:Reac
       <div className="flex justify-between gap-3"><h2 className="font-bold text-base text-slate-900">{b.serviceName}</h2><span className="capitalize font-semibold text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">{status}</span></div>
       {partialPaid && <p className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">{partialAdvanceBadgeText(due)}</p>}
       <p className="text-sm text-slate-600 mt-1">{b.date} · {b.time} IST · Specialist: {b.stylistName}</p><p className="text-sm font-medium text-slate-800 mt-0.5">Total: ₹{b.servicePrice} · 25% Advance Paid: ₹{b.amountPaid || 0} · Balance Due at Salon: ₹{bookingRemainingAmount(b.servicePrice, b.amountPaid || 0)}</p>
+      {!(status==='confirmed'&&web_checkout_method)&&<BookingIdentifiers bookingReference={row.bookingReference} slotPassCode={row.slotPassCode} status={status} slotRevision={row.slot_revision} className="mt-3"/>}
       {status==='confirmed'&&web_checkout_method&&<BookingReceiptActions booking={{...b,id,bookingReference:row.bookingReference,slotPassCode:row.slotPassCode,status}}/>}
       {emailFeedback[id] && (
         <div className="mt-2.5 p-2 bg-indigo-50 border border-indigo-100 text-indigo-900 text-xs rounded-lg flex items-center gap-1.5">
