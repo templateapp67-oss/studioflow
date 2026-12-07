@@ -29,7 +29,7 @@ assert.throws(() => rupeesToPaise(-1), /invalid rupee amount/);
 const pdf = buildBookingInvoicePdf([
   'TEST SALON',
   'PROFORMA / ESTIMATE - NOT A TAX INVOICE',
-  'Document number: EST/2026-27/000001',
+  'Document number: E26-27/000001',
   'Service: Haircut',
   'CGST: INR 7.50',
   'SGST: INR 7.50',
@@ -51,6 +51,8 @@ const queueMigration = readFileSync('supabase/migrations/20261207143200_booking_
 const paymentWorker = readFileSync('supabase/functions/studioflow-payments/index.ts', 'utf8');
 
 assert.match(migration, /environment text not null check \(environment = 'test'\)/);
+assert.match(migration, /document_number text not null unique check \(char_length\(document_number\) between 1 and 16\)/);
+assert.match(migration, /return v_prefix\|\|substr\(v_fy,3\)\|\|/);
 assert.match(migration, /booking_invoice_documents_immutable_row/);
 assert.match(migration, /booking_invoice_documents_immutable_truncate/);
 assert.match(migration, /grant all on studioflow_commercial\.%I to service_role/);
