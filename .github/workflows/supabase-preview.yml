@@ -1,18 +1,13 @@
 name: Supabase Preview
 
-# This optional check validates a separately configured preview database.
-# Supabase's GitHub App manages automatic per-PR branches independently.
-# When hosted validation is disabled or incompletely configured, this check
-# skips with a warning instead of failing; the required CI still checks
-# migrations against its offline database.
-#
-# To enable real preview validation, set SUPABASE_PREVIEW_ENABLED=true and
-# provide the preview project ref, access token and DB password as
-# SUPABASE_PREVIEW_* repository secrets.
+# Offline migrations and Edge Function contracts are required on every PR.
+# Hosted database dry-run is an additional check that is enabled only when a
+# separate non-production Supabase preview project and credentials are set.
+# Supabase's GitHub App automatic per-PR branches are managed independently.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
   push:
     branches:
@@ -30,14 +25,24 @@ jobs:
   supabase-preview:
     name: Supabase Preview
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
-      - name: Evaluate Supabase preview availability
+      - name: Verify offline migration and Edge Function contracts
+        run: |
+          set -euo pipefail
+          node scripts/verify-supabase-migration-history.mjs
+          node scripts/verify-whatsapp-release-plan.mjs
+          node scripts/verify-edge-functions.mjs
+          node scripts/verify-sql-migrations.mjs
+          node scripts/verify-publish-e2e.mjs
+          echo "Required offline migration and Edge Function checks passed." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Evaluate optional hosted Supabase preview
         id: availability
         env:
           SUPABASE_PREVIEW_ENABLED: ${{ vars.SUPABASE_PREVIEW_ENABLED }}
@@ -46,49 +51,45 @@ jobs:
           SUPABASE_PREVIEW_DB_PASSWORD: ${{ secrets.SUPABASE_PREVIEW_DB_PASSWORD }}
         run: |
           set -euo pipefail
-          # Preview validation is optional: any missing or invalid preview
-          # configuration skips the hosted steps with a warning instead of
-          # failing the job, so this check stays green on repositories
-          # without a preview database. A fully configured preview still
-          # runs the migration dry-run below and fails on real errors.
           skip_preview() {
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Supabase preview skipped: $1"
+            echo "::warning::Hosted Supabase migration dry-run not configured: $1"
             {
-              echo "## Supabase Preview — skipped"
+              echo "## Hosted Supabase dry-run — not configured"
               echo ""
               echo "$1"
               echo ""
-              echo "Branch-preview validation needs repository variable **SUPABASE_PREVIEW_ENABLED**"
-              echo "set to \`true\` plus preview-scoped secrets **SUPABASE_PREVIEW_PROJECT_REF**,"
-              echo "**SUPABASE_PREVIEW_ACCESS_TOKEN** and **SUPABASE_PREVIEW_DB_PASSWORD**"
-              echo "pointing at a non-production preview project."
-              echo ""
-              echo "Migration, ledger, publish E2E and Edge Function contracts are still"
-              echo "validated offline by the CI **Supabase Free Plan migration validation** job."
+              echo "The required offline migration, SQL, publish and Edge Function checks"
+              echo "have already run and passed in this job."
+              echo "To add a remote dry-run, configure repository variable **SUPABASE_PREVIEW_ENABLED=true**"
+              echo "and secrets **SUPABASE_PREVIEW_PROJECT_REF**, **SUPABASE_PREVIEW_ACCESS_TOKEN**"
+              echo "and **SUPABASE_PREVIEW_DB_PASSWORD** for an isolated non-production project."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           }
+
           if [[ "${SUPABASE_PREVIEW_ENABLED:-false}" != "true" ]]; then
-            skip_preview "Supabase preview is not enabled (repo variable SUPABASE_PREVIEW_ENABLED is not 'true')."
+            skip_preview "Repository variable SUPABASE_PREVIEW_ENABLED is not 'true'."
           fi
+
           missing=()
           for name in SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD; do
-            if [[ -z "${!name:-}" ]]; then
-              missing+=("$name")
-            fi
+            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
           done
           if (( ${#missing[@]} > 0 )); then
-            skip_preview "Hosted Supabase Preview is enabled but missing configuration: ${missing[*]}."
+            skip_preview "Missing preview configuration: ${missing[*]}."
           fi
+
           if [[ ! "$SUPABASE_PREVIEW_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]]; then
-            skip_preview "Provide a preview project reference, without a URL or whitespace."
+            skip_preview "Project reference must be a 20-character Supabase ref."
           fi
+
           case "$SUPABASE_PREVIEW_PROJECT_REF" in
             zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg)
-              skip_preview "The configured project is excluded from preview validation."
+              skip_preview "Production project references are explicitly excluded."
               ;;
           esac
+
           echo "enabled=true" >> "$GITHUB_OUTPUT"
           echo "Hosted Supabase Preview configuration is present."
 
@@ -108,15 +109,7 @@ jobs:
         with:
           version: 3.0.0
 
-      - name: Verify migration and Edge Function source contracts
-        if: steps.availability.outputs.enabled == 'true'
-        run: |
-          set -euo pipefail
-          node scripts/verify-supabase-migration-history.mjs
-          node scripts/verify-whatsapp-release-plan.mjs
-          node scripts/verify-edge-functions.mjs
-
-      - name: Dry-run migrations against the preview database
+      - name: Dry-run migrations against isolated preview database
         if: steps.availability.outputs.enabled == 'true'
         env:
           SUPABASE_PREVIEW_PROJECT_REF: ${{ secrets.SUPABASE_PREVIEW_PROJECT_REF }}
