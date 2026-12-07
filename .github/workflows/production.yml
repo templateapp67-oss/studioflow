@@ -97,7 +97,9 @@ jobs:
             echo "No executable migration SQL or Supabase config changed; website deployment may proceed after CI and remote dry-run pass."
           fi
 
-          subscription_function_files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- supabase/functions/studioflow-subscriptions/)"
+          subscription_function_files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- \
+            supabase/functions/studioflow-subscriptions/ \
+            supabase/functions/_shared/subscriptionEnvironment.mjs)"
           if [[ -n "$subscription_function_files" ]]; then
             echo "subscription_function_changed=true" >> "$GITHUB_OUTPUT"
             echo "The subscription Edge Function source changed; deploy only studioflow-subscriptions after the read-only production checks pass."
