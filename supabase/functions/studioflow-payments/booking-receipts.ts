@@ -66,7 +66,7 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
     }
 
     const total = amount(details.total);
-    const paid = amount(details.advancePaid ?? details.paid);
+    const paid = amount(details.paid ?? details.advancePaid);
     const remaining = details.remainingBalance !== undefined && details.remainingBalance !== null
       ? amount(details.remainingBalance)
       : Math.max(0, Math.round((total - paid) * 100) / 100);
@@ -120,7 +120,12 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
           method,
           transaction: cleanText(details.transaction, 120) || null,
         }, job);
-    if (!request) return review(whatsapp ? 'whatsapp_provider_not_configured' : 'email_provider_not_configured');
+    if (!request) {
+      if (whatsapp) return review('whatsapp_provider_not_configured');
+      if (!(env('RESEND_API_KEY').trim() || env('EMAIL_API_KEY').trim())) return review('resend_api_key_missing');
+      if (!env('RESEND_FROM_EMAIL').trim()) return review('resend_sender_missing');
+      return review('email_provider_not_configured');
+    }
 
     let response: Response;
     try {
@@ -136,16 +141,22 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
     }
 
     if (!response.ok) {
+      // Persist only an allowlisted provider error identifier, never a raw body
+      // (provider error messages can contain recipient addresses or credentials).
+      const errorBody = await response.json().catch(() => null);
+      const providerError = !whatsapp && typeof errorBody?.name === 'string'
+        && /^[a-z][a-z0-9_]{0,63}$/.test(errorBody.name) ? errorBody.name : '';
+      const resendCode = `resend_http_${response.status}${providerError ? '_' + providerError : ''}`;
       if (whatsapp && response.status >= 500) {
         return review(`ambiguous_whatsapp_http_${response.status}`);
       }
       if (!whatsapp && (response.status === 429 || response.status >= 500)) {
-        return retry(`resend_http_${response.status}`);
+        return retry(resendCode);
       }
       if (whatsapp && response.status === 429) {
         return retry('whatsapp_rate_limited');
       }
-      return review(`${whatsapp ? 'whatsapp' : 'resend'}_http_${response.status}`);
+      return review(whatsapp ? `whatsapp_http_${response.status}` : resendCode);
     }
 
     const result = await response.json().catch(() => null);
@@ -175,15 +186,15 @@ function emailRequest(
   },
   job: Receipt,
 ) {
-  const token = env('EMAIL_API_KEY') || env('RESEND_API_KEY');
-  const from = env('RESEND_FROM_EMAIL');
+  const token = env('RESEND_API_KEY').trim() || env('EMAIL_API_KEY').trim();
+  const from = env('RESEND_FROM_EMAIL').trim();
   if (!token || !from || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return null;
   const entries: Array<[string, string]> = [
     ['Booking ID', summary.bookingId],
     ['Service', summary.service],
     ['Appointment', summary.appointment],
     ['Total service amount', `INR ${summary.total.toFixed(2)}`],
-    ['25% advance paid', `INR ${summary.paid.toFixed(2)}`],
+    ['Amount paid', `INR ${summary.paid.toFixed(2)}`],
     ['Balance due at salon', `INR ${summary.remaining.toFixed(2)}`],
     [
       'Transaction / payment method',
