@@ -222,6 +222,8 @@ async function issueDocument(db: any, ownerId: string, context: any, type: 'prof
   const paymentStatus = String(booking.payment_status || '');
 
   const providerOrder = context.provider_order;
+  if (type === 'proforma' && paymentStatus === 'paid_full') throw new Error('PROFORMA_ONLY_WHILE_UNPAID');
+
   if (type === 'tax_invoice') {
     if (paymentStatus !== 'paid_full' || Number(booking.remaining_amount || 0) !== 0 || paidPaise < totalPaise) {
       throw new Error('FULL_PAYMENT_REQUIRED_FOR_FINAL_TAX_INVOICE');
@@ -488,7 +490,7 @@ Deno.serve(async (request: Request) => {
         } catch (error) {
           const code = error instanceof Error ? error.message : 'INVOICE_JOB_FAILED';
           const permanent = new Set([
-            'BOOKING_NOT_FOUND','BOOKING_NOT_INVOICE_ELIGIBLE','POSITIVE_BOOKING_TOTAL_REQUIRED',
+            'BOOKING_NOT_FOUND','BOOKING_NOT_INVOICE_ELIGIBLE','POSITIVE_BOOKING_TOTAL_REQUIRED','PROFORMA_ONLY_WHILE_UNPAID',
             'FULL_PAYMENT_REQUIRED_FOR_FINAL_TAX_INVOICE','PAYMENT_REFUND_STATE_BLOCKS_TAX_INVOICE',
             'VERIFIED_GST_BILLING_PROFILE_REQUIRED','TAX_CONFIGURATION_INCOMPLETE_OR_UNSUPPORTED',
             'TAX_DETAILS_NOT_CONFIRMED','PLACE_OF_SUPPLY_REQUIRED','CUSTOMER_GSTIN_INVALID',
@@ -607,7 +609,7 @@ Deno.serve(async (request: Request) => {
     safeLogger.error('Booking invoice request failed', { code: code.slice(0, 80) });
     const clientError = new Set([
       'BOOKING_NOT_FOUND','INVALID_BOOKING_ID','INVALID_DOCUMENT_ID','DOCUMENT_NOT_FOUND',
-      'BOOKING_NOT_INVOICE_ELIGIBLE','POSITIVE_BOOKING_TOTAL_REQUIRED','FULL_PAYMENT_REQUIRED_FOR_FINAL_TAX_INVOICE',
+      'BOOKING_NOT_INVOICE_ELIGIBLE','POSITIVE_BOOKING_TOTAL_REQUIRED','PROFORMA_ONLY_WHILE_UNPAID','FULL_PAYMENT_REQUIRED_FOR_FINAL_TAX_INVOICE',
       'PAYMENT_REFUND_STATE_BLOCKS_TAX_INVOICE','VERIFIED_GST_BILLING_PROFILE_REQUIRED',
       'TAX_CONFIGURATION_INCOMPLETE_OR_UNSUPPORTED','TAX_DETAILS_NOT_CONFIRMED','PLACE_OF_SUPPLY_REQUIRED','CUSTOMER_GSTIN_INVALID',
       'CUSTOMER_WHATSAPP_NUMBER_UNAVAILABLE','CUSTOMER_EMAIL_UNAVAILABLE','INVOICE_EMAIL_PROVIDER_NOT_CONFIGURED',
