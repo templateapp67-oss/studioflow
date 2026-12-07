@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const sql=readFileSync('supabase/migrations/20261208010000_marketplace_route_preparation.sql','utf8');
+const edge=readFileSync('supabase/functions/studioflow-payments/index.ts','utf8');
+assert.match(sql,/primary key\(owner_id,environment\)/);
+assert.match(sql,/idempotency_key text not null unique/);
+assert.match(sql,/on conflict\(booking_id\) do nothing/);
+assert.match(sql,/s.owner_id=auth.uid\(\)/);
+assert.match(sql,/status='review_required'/);
+assert.match(sql,/Asia\/Kolkata/);
+assert.match(edge,/creds.mode==='test' && env\('ENABLE_LIVE_RAZORPAY_ROUTE'\)!=='true'/);
+console.log('PASS: static Route preparation safety contracts (not provider integration).');
