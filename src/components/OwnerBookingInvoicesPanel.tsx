@@ -79,7 +79,7 @@ function errorMessage(error: any, data?: any): string {
     RECIPIENT_DETAILS_REQUIRED: 'Add the customer service address, state code and six-digit PIN code before issuing the Final Tax Invoice.',
     INVALID_BOOKING_INVOICE_RECIPIENT: 'Enter a customer name, full service address, two-digit state code and six-digit PIN. An optional GSTIN must match that state code.',
     RECIPIENT_DETAILS_SAVE_FAILED: 'Customer invoice details could not be saved. Check the fields and retry.',
-    FINAL_TAX_INVOICE_ALREADY_ISSUED: 'Final Tax Invoices are immutable. Use a Credit Note for a later adjustment.'
+    FINAL_TAX_INVOICE_ALREADY_ISSUED: 'Final Tax Invoices are immutable. Use a Credit Note for a later adjustment.',
     INVOICE_EMAIL_PROVIDER_NOT_CONFIGURED: 'Email delivery is unavailable because the transactional email provider is not configured.',
     CUSTOMER_EMAIL_UNAVAILABLE: 'This booking does not have a valid customer email address.',
     CUSTOMER_WHATSAPP_NUMBER_UNAVAILABLE: 'This booking does not have a valid customer phone number.',
