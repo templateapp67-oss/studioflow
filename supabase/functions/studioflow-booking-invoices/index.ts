@@ -419,7 +419,7 @@ Deno.serve(async (request: Request) => {
       status: 403, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
     });
   }
-  const cors = browserCorsHeaders(origin, 'authorization,apikey,content-type,x-client-info', 'GET,POST,OPTIONS');
+  const cors = browserCorsHeaders(origin, 'authorization,apikey,content-type,x-client-info,x-worker-token', 'GET,POST,OPTIONS');
   const respond = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
     status,
     headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
@@ -432,8 +432,7 @@ Deno.serve(async (request: Request) => {
   if (!url || !serviceKey) return respond({ error: 'INVOICE_SERVICE_NOT_CONFIGURED' }, 503);
 
   const authHeader = request.headers.get('authorization') || '';
-  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-  if (!token) return respond({ error: 'AUTH_REQUIRED' }, 401);
+  const token = authHeader.replace(/^Bearer\\s+/i, '').trim();
 
   try {
     const raw = new Uint8Array(await request.arrayBuffer());
@@ -442,31 +441,80 @@ Deno.serve(async (request: Request) => {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return respond({ error: 'INVALID_REQUEST' }, 400);
 
     const db = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: authData, error: authError } = await db.auth.getUser(token);
-    if (authError || !authData?.user?.id) return respond({ error: 'AUTH_INVALID' }, 401);
-    const ownerId = authData.user.id;
     const action = String(body.action || '');
-
-    const getSettings = async () => {
+    const getSettings = async (ownerId: string) => {
       const { data, error } = await db.rpc('studioflow_get_booking_invoice_settings', { p_owner_id: ownerId });
       if (error || !data) throw new Error('INVOICE_SETTINGS_UNAVAILABLE');
       return data;
     };
-    const getContext = async (bookingId: string) => {
+    const getContext = async (ownerId: string, bookingId: string) => {
       if (!UUID_RE.test(bookingId)) throw new Error('INVALID_BOOKING_ID');
       const { data, error } = await db.rpc('studioflow_get_booking_invoice_context', {
         p_owner_id: ownerId,
         p_booking_id: bookingId,
       });
-      if (error || !data?.booking) throw new Error('BOOKING_NOT_FOUND');
-      if (data.booking.owner_id !== ownerId) throw new Error('BOOKING_NOT_FOUND');
+      if (error || !data?.booking || data.booking.owner_id !== ownerId) throw new Error('BOOKING_NOT_FOUND');
       return data;
     };
+
+    if (action === 'worker_process_queue') {
+      const workerToken = request.headers.get('x-worker-token') || '';
+      const { data: workerValid, error: workerError } = await db.rpc('studioflow_payments_verify_worker', {
+        p_token: workerToken,
+      });
+      if (!workerToken || workerError || workerValid !== true) return respond({ error: 'WORKER_UNAUTHORIZED' }, 401);
+      const enabled = env('BOOKING_INVOICE_ISSUANCE_ENABLED') === 'true' && env('BOOKING_INVOICE_MODE') === 'test';
+      if (!enabled) return respond({ success: true, processed: 0, issuance_enabled: false });
+      const { data: jobs, error: claimError } = await db.rpc('studioflow_claim_booking_invoice_jobs', { p_limit: 10 });
+      if (claimError) throw new Error('INVOICE_JOB_CLAIM_FAILED');
+      const results: Array<Record<string, unknown>> = [];
+      for (const job of Array.isArray(jobs) ? jobs : []) {
+        try {
+          const context = await getContext(String(job.owner_id), String(job.booking_id));
+          if (context.preference?.auto_enabled !== true) {
+            await db.rpc('studioflow_finish_booking_invoice_job', {
+              p_job_id: job.id, p_status: 'skipped', p_document_id: null, p_error_code: 'AUTO_INVOICE_DISABLED',
+            });
+            results.push({ job_id: job.id, status: 'skipped' });
+            continue;
+          }
+          const type = job.document_type === 'tax_invoice' ? 'tax_invoice' : 'proforma';
+          const issued = await issueDocument(db, String(job.owner_id), context, type);
+          const { error: finishError } = await db.rpc('studioflow_finish_booking_invoice_job', {
+            p_job_id: job.id, p_status: 'issued', p_document_id: issued.id, p_error_code: null,
+          });
+          if (finishError) throw new Error('INVOICE_JOB_FINISH_FAILED');
+          results.push({ job_id: job.id, status: 'issued', document_number: issued.document_number });
+        } catch (error) {
+          const code = error instanceof Error ? error.message : 'INVOICE_JOB_FAILED';
+          const permanent = new Set([
+            'BOOKING_NOT_FOUND','BOOKING_NOT_INVOICE_ELIGIBLE','POSITIVE_BOOKING_TOTAL_REQUIRED',
+            'FULL_PAYMENT_REQUIRED_FOR_FINAL_TAX_INVOICE','PAYMENT_REFUND_STATE_BLOCKS_TAX_INVOICE',
+            'VERIFIED_GST_BILLING_PROFILE_REQUIRED','TAX_CONFIGURATION_INCOMPLETE_OR_UNSUPPORTED',
+            'TAX_DETAILS_NOT_CONFIRMED','PLACE_OF_SUPPLY_REQUIRED','CUSTOMER_GSTIN_INVALID',
+          ]).has(code);
+          await db.rpc('studioflow_finish_booking_invoice_job', {
+            p_job_id: job.id,
+            p_status: permanent ? 'skipped' : 'failed',
+            p_document_id: null,
+            p_error_code: code,
+          });
+          safeLogger.error('Booking invoice worker job failed', { code: code.slice(0, 80) });
+          results.push({ job_id: job.id, status: permanent ? 'skipped' : 'retry_scheduled' });
+        }
+      }
+      return respond({ success: true, processed: results.length, results });
+    }
+
+    if (!token) return respond({ error: 'AUTH_REQUIRED' }, 401);
+    const { data: authData, error: authError } = await db.auth.getUser(token);
+    if (authError || !authData?.user?.id) return respond({ error: 'AUTH_INVALID' }, 401);
+    const ownerId = authData.user.id;
 
     if (action === 'get_settings') {
       return respond({
         success: true,
-        settings: await getSettings(),
+        settings: await getSettings(ownerId),
         issuance_enabled: env('BOOKING_INVOICE_ISSUANCE_ENABLED') === 'true' && env('BOOKING_INVOICE_MODE') === 'test',
       });
     }
@@ -475,6 +523,7 @@ Deno.serve(async (request: Request) => {
       const rateText = safeText(body.tax_rate_percent, 20);
       const rate = rateText ? Number(rateText) : NaN;
       const rateBps = Number.isFinite(rate) ? Math.round(rate * 100) : null;
+      const { data, error } = await db.rpc('studioflow_save_booking_invoice_settings', {
         p_owner_id: ownerId,
         p_legal_name: safeText(body.legal_name, 200),
         p_gstin: safeText(body.gstin, 15).toUpperCase() || null,
@@ -502,7 +551,7 @@ Deno.serve(async (request: Request) => {
     }
 
     const bookingId = String(body.booking_id || '');
-    const context = await getContext(bookingId);
+    const context = await getContext(ownerId, bookingId);
 
     if (action === 'list') {
       return respond({ success: true, documents: context.documents || [], preference: context.preference || null });
