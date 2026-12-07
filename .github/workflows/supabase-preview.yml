@@ -1,10 +1,8 @@
 name: Supabase Preview
 
-# Offline migrations and Edge Function contracts are required on every PR.
-# Hosted migration dry-run uses the existing GitHub Actions Environment that
-# already stores the preview secrets. SUPABASE_PREVIEW_ENVIRONMENT is the
-# Environment's name in repository variables; do not re-add any secrets.
-# Production project refs are rejected before invoking the Supabase CLI.
+# PRs run offline contract checks and apply the complete migration chain to a disposable local Supabase Postgres instance.
+# The Supabase GitHub App's managed PR branches require the paid Branching feature, so this workflow does not depend on it.
+# Hosted dry-run is kept in a separate manual workflow and refuses production or unrelated project refs.
 
 on:
   pull_request:
@@ -12,7 +10,6 @@ on:
     branches: [main]
   push:
     branches:
-      - 'arena/**'
   workflow_dispatch:
 
 concurrency:
@@ -24,7 +21,7 @@ permissions:
 
 jobs:
   supabase-preview:
-    name: Supabase Preview
+    name: Supabase offline migration contracts
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -51,148 +48,52 @@ jobs:
           node scripts/verify-publish-e2e.mjs
           echo "Required offline migration and Edge Function checks passed." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Explain hosted credential discovery
-        if: ${{ vars.SUPABASE_PREVIEW_ENABLED == 'true' && vars.SUPABASE_PREVIEW_ENVIRONMENT == '' }}
+      - name: Report local-only PR database boundary
+        if: ${{ github.event_name == 'pull_request' }}
         run: |
           {
-            echo "## Hosted Supabase credential discovery"
-            echo ""
-            echo "The next job first checks the existing repository-level secrets without printing their values."
-            echo "If those are not configured, no remote database operation is started."
-            echo "Environment-scoped secrets remain supported through SUPABASE_PREVIEW_ENVIRONMENT."
-            echo "Do not re-add or copy any existing secrets."
+            echo "## Supabase PR database validation"
+            echo "The next job applies all migrations to a disposable local Supabase Postgres instance."
+            echo "This PR workflow does not connect to a remote Supabase project or production database."
+            echo "Hosted migration dry-run is available separately through the manual Supabase Hosted Migration Dry Run workflow."
           } >> "$GITHUB_STEP_SUMMARY"
-
-  supabase-hosted-repo-preview:
-    name: Supabase hosted migration dry-run (repository secrets)
+supabase-local-postgres:
+    name: Supabase local Postgres migration validation
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     needs: [supabase-preview]
-    if: >-
-      ${{ needs.supabase-preview.result == 'success' &&
-          vars.SUPABASE_PREVIEW_ENABLED == 'true' &&
-          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-    outputs:
-      configured: ${{ steps.repository-availability.outputs.configured }}
+    if: ${{ needs.supabase-preview.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    env:
+      SUPABASE_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
 
-      - name: Check existing repository-level preview secrets
-        id: repository-availability
-        env:
-          SUPABASE_PREVIEW_PROJECT_REF: ${{ secrets.SUPABASE_PREVIEW_PROJECT_REF }}
-          SUPABASE_PREVIEW_ACCESS_TOKEN: ${{ secrets.SUPABASE_PREVIEW_ACCESS_TOKEN }}
-          SUPABASE_PREVIEW_DB_PASSWORD: ${{ secrets.SUPABASE_PREVIEW_DB_PASSWORD }}
-        run: |
-          set -euo pipefail
-          missing=()
-          for name in SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD; do
-            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
-          done
-          if (( ${#missing[@]} > 0 )); then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            {
-              echo "## Repository-level preview credentials not available"
-              echo ""
-              echo "No complete repository-level SUPABASE_PREVIEW_* secret set was exposed to this workflow."
-              echo "No remote Supabase operation was attempted. Existing secrets were not changed or re-created."
-              echo "For environment-scoped credentials, the existing Environment name must be selected through SUPABASE_PREVIEW_ENVIRONMENT."
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::notice::Repository-level preview credentials are not all available; no hosted migration dry-run was attempted."
-            exit 0
-          fi
-          if [[ ! "$SUPABASE_PREVIEW_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]]; then
-            echo "::error::The preview project reference is invalid; it must be a 20-character Supabase ref."
-            exit 1
-          fi
-          case "$SUPABASE_PREVIEW_PROJECT_REF" in
-            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg|gsahfgwhhpjwtpmhozkm)
-              echo "::error::This Supabase project reference is forbidden for the NEXORA preview workflow."
-              exit 1
-              ;;
-          esac
-          echo "configured=true" >> "$GITHUB_OUTPUT"
-          echo "Repository-level preview secret scope validated without printing credential values." >> "$GITHUB_STEP_SUMMARY"
-
       - name: Install Supabase CLI v3.0.0
-        if: steps.repository-availability.outputs.configured == 'true'
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: 3.0.0
 
-      - name: Dry-run migrations against isolated repository-configured preview database
-        if: steps.repository-availability.outputs.configured == 'true'
-        env:
-          SUPABASE_PREVIEW_PROJECT_REF: ${{ secrets.SUPABASE_PREVIEW_PROJECT_REF }}
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PREVIEW_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PREVIEW_DB_PASSWORD }}
+      - name: Verify local-only CLI command support
         run: |
           set -euo pipefail
-          supabase db push --dry-run --remote="$SUPABASE_PREVIEW_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
-          echo "Hosted preview migration dry-run passed using existing repository-level secrets." >> "$GITHUB_STEP_SUMMARY"
+          supabase --version
+          supabase start --help
+          supabase db reset --help
+          supabase migration list --help
 
-  supabase-hosted-preview:
-    name: Supabase hosted migration dry-run
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    needs: [supabase-preview, supabase-hosted-repo-preview]
-    if: >-
-      ${{ needs.supabase-preview.result == 'success' &&
-          needs.supabase-hosted-repo-preview.outputs.configured != 'true' &&
-          vars.SUPABASE_PREVIEW_ENABLED == 'true' &&
-          vars.SUPABASE_PREVIEW_ENVIRONMENT != '' &&
-          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-    environment:
-      name: ${{ vars.SUPABASE_PREVIEW_ENVIRONMENT }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-
-      - name: Validate existing preview Environment secret scope and non-production project
-        id: availability
-        env:
-          SUPABASE_PREVIEW_PROJECT_REF: ${{ secrets.SUPABASE_PREVIEW_PROJECT_REF }}
-          SUPABASE_PREVIEW_ACCESS_TOKEN: ${{ secrets.SUPABASE_PREVIEW_ACCESS_TOKEN }}
-          SUPABASE_PREVIEW_DB_PASSWORD: ${{ secrets.SUPABASE_PREVIEW_DB_PASSWORD }}
+      - name: Start disposable local Postgres only
         run: |
           set -euo pipefail
-          missing=()
-          for name in SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD; do
-            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
-          done
-          if (( ${#missing[@]} > 0 )); then
-            echo "::error::The selected GitHub Actions Environment does not expose the already-configured preview secret(s): ${missing[*]}. Check the Environment name/scope; do not re-create or re-add secrets."
-            exit 1
-          fi
-          if [[ ! "$SUPABASE_PREVIEW_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]]; then
-            echo "::error::The preview project reference is invalid; it must be a 20-character Supabase ref."
-            exit 1
-          fi
-          case "$SUPABASE_PREVIEW_PROJECT_REF" in
-            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg|gsahfgwhhpjwtpmhozkm)
-              echo "::error::Production and unrelated Supabase project references are forbidden for this preview workflow."
-              exit 1
-              ;;
-          esac
-          echo "configured=true" >> "$GITHUB_OUTPUT"
-          echo "Existing preview secret scope validated without printing secret values." >> "$GITHUB_STEP_SUMMARY"
+          supabase start -x gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
-      - name: Install Supabase CLI v3.0.0
-        if: steps.availability.outputs.configured == 'true'
-        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
-        with:
-          version: 3.0.0
+      - name: Apply the complete migration chain to local Postgres
+        run: supabase db reset --local --no-seed
 
-      - name: Dry-run migrations against isolated preview database
-        if: steps.availability.outputs.configured == 'true'
-        env:
-          SUPABASE_PREVIEW_PROJECT_REF: ${{ secrets.SUPABASE_PREVIEW_PROJECT_REF }}
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PREVIEW_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PREVIEW_DB_PASSWORD }}
-        run: |
-          set -euo pipefail
-          supabase db push --dry-run --remote="$SUPABASE_PREVIEW_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
-          echo "Hosted preview migration dry-run passed." >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify local migration history
+        run: supabase migration list --local
+
+      - name: Stop and remove the disposable local stack
+        if: ${{ always() }}
+        run: supabase stop --no-backup || true
