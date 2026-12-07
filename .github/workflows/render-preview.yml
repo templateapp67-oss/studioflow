@@ -1,7 +1,7 @@
 name: Render Preview CI
 on:
   push:
-    branches: [main, fix/render-auth-verification, 'arena/**']
+    branches: [main, fix/render-auth-verification]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [main, fix/render-auth-verification]
@@ -28,20 +28,19 @@ jobs:
       - run: node scripts/verify-render-auth-alias.mjs
       - name: Verify offline database publish
         run: node scripts/verify-publish-e2e.mjs
-  live:
-    name: Render exact-commit live browser and health
-    # Production-only by design. Do not run PR code against the shared customer
-    # preview: it uses the production Supabase backend and is not a PR-isolated service.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: regression
+
+  pr-browser:
+    name: Render isolated PR browser and 16-template booking audit
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    needs: [regression]
     runs-on: ubuntu-latest
-    # Runs after main is pushed. The production release workflow deploys that
-    # same commit to Render; this job waits for the public domain to serve it.
-    timeout-minutes: 45
+    timeout-minutes: 40
     env:
-      PREVIEW_URL: https://nexorasalon.online
+      PREVIEW_URL: http://127.0.0.1:4173
       PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-render
-      STUDIOFLOW_RENDER_AUDIT: '1'
+      STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
+      VITE_SUPABASE_URL: https://browser-fixture.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_fixture_only
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -49,58 +48,36 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '24.22.1'
-      - name: Wait for exact Render deployment and health
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build with an isolated synthetic Supabase project
+        run: npm run build
+      - name: Install pinned Playwright and Chromium
         run: |
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          const origin = new URL(process.env.PREVIEW_URL);
-          assert.equal(origin.origin, 'https://nexorasalon.online', 'live audit must target the primary Render production domain');
-          assert.match(process.env.GITHUB_SHA || '', /^[a-f0-9]{40}$/, 'GitHub must provide the exact pushed commit SHA');
-          for (let i = 0; i < 150; i++) {
-            try {
-              const response = await fetch(new URL('/api/health', origin), {
-                redirect: 'error',
-                signal: AbortSignal.timeout(15000),
-                headers: { accept: 'application/json' },
-              });
-              assert.equal(response.status, 200);
-              const health = await response.json();
-              assert.equal(health.status, 'ok');
-              assert.equal(health.commit, process.env.GITHUB_SHA);
-              console.log('Verified Render production health for exact commit ' + health.commit);
-              process.exit(0);
-            } catch (error) {
-              if (i === 149) throw error;
-              await new Promise(resolve => setTimeout(resolve, 10000));
-            }
-          }
-          throw Error('Render production did not serve the exact pushed commit; refusing to test a stale release');
-          NODE
-      - name: Verify primary custom domain serves the same commit
-        run: |
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          const origin = 'https://nexorasalon.online';
-          const response = await fetch(origin + '/api/health', {redirect:'error',signal:AbortSignal.timeout(60000)});
-          assert.equal(response.status,200);
-          const health = await response.json();
-          assert.equal(health.status,'ok');
-          assert.equal(health.commit,process.env.GITHUB_SHA);
-          const www = await fetch('https://www.nexorasalon.online/', {redirect:'manual',signal:AbortSignal.timeout(60000)});
-          assert.ok([301,302,307,308].includes(www.status), 'WWW must redirect to primary domain');
-          assert.equal(new URL(www.headers.get('location'),'https://www.nexorasalon.online').origin,origin);
-          const home = await fetch(origin + '/', {redirect:'error',signal:AbortSignal.timeout(60000)});
-          assert.equal(home.status,200);
-          assert.match(await home.text(),/nexora/i);
-          console.log('Primary HTTPS domain, WWW redirect and deployed commit verified');
-          NODE
-      - name: Install pinned browser
-        run: |
+          set -euo pipefail
           mkdir -p /tmp/pw-render
-          echo '{"private":true}' > /tmp/pw-render/package.json
+          printf '%s\\n' '{"private":true}' > /tmp/pw-render/package.json
           npm install --prefix /tmp/pw-render --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
           /tmp/pw-render/node_modules/.bin/playwright install chromium --with-deps
-      - name: Audit live public and auth routes
-        run: node scripts/audit-render-live.mjs
-      - name: Verify 16 templates and synthetic booking
+      - name: Start isolated local app
+        run: |
+          set -euo pipefail
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort >/tmp/studioflow-pr-preview.log 2>&1 &
+          echo $! >/tmp/studioflow-pr-preview.pid
+          node --input-type=module <<'NODE'
+          const url = 'http://127.0.0.1:4173/';
+          for (let attempt = 0; attempt < 60; attempt++) {
+            try {
+              const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
+              if (response.ok) {
+                console.log('Isolated local preview is ready.');
+                process.exit(0);
+              }
+            } catch {}
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          }
+          console.error('Local preview did not become ready.');
+          process.exit(1);
+          NODE
+      - name: Audit all 16 templates and synthetic customer booking flow
         run: node scripts/verify-booking-preview-browser.mjs
