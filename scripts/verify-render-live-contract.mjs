@@ -5,7 +5,7 @@ const workflow = readFileSync('.github/workflows/render-preview.yml', 'utf8');
 const liveAudit = readFileSync('scripts/audit-render-live.mjs', 'utf8');
 const bookingAudit = readFileSync('scripts/verify-booking-preview-browser.mjs', 'utf8');
 
-assert.match(workflow, /push:\s*\n\s*branches: \[main, fix\/render-auth-verification\]/,
+assert.match(workflow, /push:\s*\n\s*branches: \[main, fix\/render-auth-verification, 'arena\/\*\*'\]/,
   'Render live verification must be triggered for main pushes');
 assert.match(workflow, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/,
   'exact-commit browser and health audit must run on main pushes, not only the legacy feature branch');

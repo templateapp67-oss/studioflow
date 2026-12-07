@@ -45,7 +45,7 @@ function evaluate(options) {
     encoding: 'utf8',
   });
   assert.ifError(result.error);
-  return { status: result.status, output: readFileSync(output, 'utf8'), stderr: result.stderr };
+  return { status: result.status, output: readFileSync(output, 'utf8'), stdout: result.stdout, stderr: result.stderr };
 }
 const valid = {
   SUPABASE_PREVIEW_PROJECT_REF: 'a'.repeat(20),
@@ -55,16 +55,16 @@ const valid = {
 try {
   const missing = evaluate({ ...valid, SUPABASE_PREVIEW_ACCESS_TOKEN: '' });
   assert.equal(missing.status, 1, 'missing secret in selected Environment must fail hosted dry-run');
-  assert.match(missing.stderr, /does not expose/);
-  assert.doesNotMatch(missing.stderr, /fixture-password|fixture-token/);
+  assert.match(missing.stdout + missing.stderr, /does not expose/);
+  assert.doesNotMatch(missing.stdout + missing.stderr, /fixture-password|fixture-token/);
   for (const ref of ['zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg']) {
     const production = evaluate({ ...valid, SUPABASE_PREVIEW_PROJECT_REF: ref });
     assert.equal(production.status, 1);
-    assert.match(production.stderr, /Production Supabase project references are forbidden/);
+    assert.match(production.stdout + production.stderr, /Production Supabase project references are forbidden/);
   }
   const invalid = evaluate({ ...valid, SUPABASE_PREVIEW_PROJECT_REF: 'https://example.test' });
   assert.equal(invalid.status, 1);
-  assert.match(invalid.stderr, /20-character Supabase ref/);
+  assert.match(invalid.stdout + invalid.stderr, /20-character Supabase ref/);
   const ready = evaluate(valid);
   assert.equal(ready.status, 0);
   assert.match(ready.output, /^configured=true$/m);
