@@ -39,6 +39,7 @@ function errorMessage(error: any, data?: any): string {
   const code = data?.error || error?.message || 'Please try again.';
   const messages: Record<string, string> = {
     TEST_ISSUANCE_NOT_ENABLED: 'Test invoice issuance is currently disabled. The feature has not been enabled in this environment.',
+    PROFORMA_ONLY_WHILE_UNPAID: 'This booking is already fully paid. Use the Final Tax Invoice after confirming the tax details.',
     FULL_PAYMENT_REQUIRED_FOR_FINAL_TAX_INVOICE: 'Final Tax Invoice can be issued only after the booking is fully paid.',
     PAYMENT_REFUND_STATE_BLOCKS_TAX_INVOICE: 'A refund is pending or recorded. Resolve the refund before issuing the Final Tax Invoice.',
     VERIFIED_GST_BILLING_PROFILE_REQUIRED: 'Complete and verify the salon legal name, address, GSTIN, state and PIN code first.',
@@ -341,7 +342,7 @@ export function OwnerBookingInvoicesPanel({
                 <span>Auto Invoice for this booking</span>
               </label>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className="secondary-action text-xs" disabled={!!busy || isCancelled || !!proforma || !issuanceEnabled}
+                <button type="button" className="secondary-action text-xs" disabled={!!busy || isPaid || isCancelled || !!proforma || !issuanceEnabled}
                   onClick={() => void issue(booking.id, 'proforma')}>Generate Proforma / Estimate</button>
                 <button type="button" className="primary-action text-xs" disabled={!!busy || !isPaid || isCancelled || !!finalInvoice || !issuanceEnabled}
                   onClick={() => void issue(booking.id, 'tax_invoice')}>Generate Final Tax Invoice</button>
