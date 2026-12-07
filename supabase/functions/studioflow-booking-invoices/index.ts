@@ -3,6 +3,7 @@ import { browserCorsHeaders, isAllowedBrowserOrigin } from '../_shared/browserCo
 import { safeLogger } from '../_shared/safeLogger.ts';
 import { buildBookingInvoicePdf } from '../_shared/bookingInvoicePdf.ts';
 import { calculateBookingInvoiceGst, formatBookingPaise, rupeesToPaise } from '../_shared/bookingInvoiceTax.ts';
+import { buildBookingInvoiceLineItems } from '../_shared/bookingInvoiceLineItems.ts';
 
 const BUCKET = 'studioflow-booking-invoices';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -57,54 +58,6 @@ function bookingTotalPaise(booking: any, payload: Record<string, any>): number {
 function bookingPaidPaise(booking: any, payload: Record<string, any>): number {
   const value = booking.paid_amount ?? payload.paidAmount ?? payload.amountPaid ?? payload.advancePaid ?? 0;
   return rupeesToPaise(value);
-}
-
-function buildLineItems(payload: Record<string, any>, totalPaise: number): { items: any[]; discountPaise: number } {
-  const source = Array.isArray(payload.serviceItems) ? payload.serviceItems
-    : Array.isArray(payload.lineItems) ? payload.lineItems
-      : Array.isArray(payload.items) ? payload.items
-        : Array.isArray(payload.services) ? payload.services : [];
-  const items = source.slice(0, 12).map((item: any) => {
-    const quantityRaw = Number(item?.quantity ?? item?.qty ?? 1);
-    const quantity = Number.isFinite(quantityRaw) ? Math.max(1, Math.min(20, Math.floor(quantityRaw))) : 1;
-    const hasLineTotal = item?.total !== undefined || item?.amount !== undefined;
-    const amountValue = item?.total ?? item?.amount ?? item?.price ?? item?.servicePrice ?? 0;
-    const amountPaise = rupeesToPaise(amountValue) * (hasLineTotal ? 1 : quantity);
-    return {
-      description: safeText(item?.name ?? item?.serviceName ?? item?.title ?? item?.description, 120) || 'Salon service',
-      quantity,
-      amount_paise: amountPaise,
-    };
-  }).filter((item: any) => item.amount_paise > 0);
-
-  const sum = items.reduce((total: number, item: any) => total + item.amount_paise, 0);
-  if (items.length) {
-    if (sum > totalPaise) {
-      const discountPaise = sum - totalPaise;
-      return {
-        items: [...items, {
-          description: safeText(payload.couponCode ? 'Discount / coupon ' + payload.couponCode : 'Booking discount'),
-          quantity: 1,
-          amount_paise: -discountPaise,
-        }],
-        discountPaise,
-      };
-    }
-    if (sum < totalPaise) {
-      return {
-        items: [...items, {
-          description: 'Additional booking charges / add-ons',
-          quantity: 1,
-          amount_paise: totalPaise - sum,
-        }],
-        discountPaise: 0,
-      };
-    }
-    return { items, discountPaise: 0 };
-  }
-
-  const description = safeText(payload.serviceName ?? payload.service_name ?? 'Salon service', 160) || 'Salon service';
-  return { items: [{ description, quantity: 1, amount_paise: totalPaise }], discountPaise: 0 };
 }
 
 function issuerFor(context: any, requireTax: boolean): Record<string, any> {
@@ -243,7 +196,7 @@ async function issueDocument(db: any, ownerId: string, context: any, type: 'prof
   const settings = context.invoice_settings || {};
   const issuer = issuerFor(context, type === 'tax_invoice');
   const recipient = recipientFor(payload);
-  const items = buildLineItems(payload, totalPaise);
+  const items = buildBookingInvoiceLineItems(payload, totalPaise);
   const issuedAt = new Date().toISOString();
   let taxablePaise = totalPaise;
   let cgstPaise = 0;
