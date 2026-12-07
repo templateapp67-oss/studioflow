@@ -67,7 +67,6 @@ import { cleanGoogleSignupValues, googleSignupWhatsApp, missingGoogleSignupField
 import { checkOwnerSignupNames, normalizeOwnerSignupName, ownerSignupNameConflict, OwnerSignupNameConflict } from './lib/ownerSignupNames';
 import { ProfileCompletionGate } from './components/ProfileCompletionGate';
 import { authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from './lib/authRoutes';
-import { CustomerApp } from './components/CustomerApp';
 import { isCustomerAppPath } from './lib/customerApp';
 
 import { supabase, captureReferral } from './lib/supabase';
