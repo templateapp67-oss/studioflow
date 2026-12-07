@@ -353,19 +353,19 @@ try {
   const errorStart = pageErrors.length;
   const directory = await openPreview('/customer-app');
   assert.equal(directory?.status(), 200, 'customer directory loads');
-  const customerAppShell = await page.evaluate(() => ({
+  const captureCustomerAppShell = () => page.evaluate(() => ({
     url: location.href,
     title: document.title,
     rootExists: Boolean(document.getElementById('root')),
     rootText: document.getElementById('root')?.innerText?.slice(0, 1800) || '',
     bodyText: document.body.innerText.slice(0, 2400),
-    rootHtml: document.getElementById('root')?.innerHTML?.slice(0, 1800) || '',
+    scripts: Array.from(document.querySelectorAll('script[type="module"]')).map(script => new URL(script.src, location.href).pathname),
   }));
   try {
     await page.getByRole('heading', { name: 'Book your next salon visit' }).waitFor({ state: 'visible' });
   } catch (error) {
     console.error('CUSTOMER_APP_RENDER_DIAGNOSTICS', JSON.stringify({
-      responseStatus: directory?.status(), customerAppShell, pageErrors, consoleErrors, failedRequests,
+      responseStatus: directory?.status(), customerAppShell: await captureCustomerAppShell(), pageErrors: pageErrors.slice(errorStart), consoleErrors: [...new Set(consoleErrors)].slice(-20), failedRequests: failedRequests.filter(item => item.includes(base + '/assets/')).slice(-20),
     }));
     throw error;
   }
