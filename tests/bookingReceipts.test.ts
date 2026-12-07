@@ -9,7 +9,7 @@ type Job = {
   details?: Record<string, unknown> | null;
 };
 
-function serviceFor(jobs: Job[]) {
+function serviceFor(jobs: Job[], failWrite = false) {
   const updates: Array<Record<string, unknown>> = [];
   const service = {
     rpc: async (name: string) => {
@@ -25,7 +25,7 @@ function serviceFor(jobs: Job[]) {
         },
         eq() { return builder; },
         then(resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) {
-          return Promise.resolve({ error: null }).then(resolve, reject);
+          return Promise.resolve({ error: failWrite ? { code: 'XX000' } : null }).then(resolve, reject);
         },
       };
       return builder;
@@ -204,5 +204,15 @@ test('provider rejection records only a safe error identifier', async () => {
     assert.equal(updates[0].status, 'review');
     assert.equal(updates[0].last_error_code, 'resend_http_403_validation_error');
     assert.ok(!JSON.stringify(updates).includes('customer@example.com'));
+  } finally { globalThis.fetch = previousFetch; }
+});
+
+test('receipt persistence failure is surfaced after the batch settles', async () => {
+  const { service, updates } = serviceFor([emailJob()], true);
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ id: 're_accepted_but_not_recorded' }), { status: 200 })) as typeof fetch;
+  try {
+    await assert.rejects(sendBookingReceipts(service, liveEmailEnv), /could not persist their state/);
+    assert.equal(updates.length, 1);
   } finally { globalThis.fetch = previousFetch; }
 });

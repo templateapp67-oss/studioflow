@@ -39,7 +39,7 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
   if (error) throw new Error('Booking receipt queue unavailable');
 
   const jobs = (Array.isArray(data) ? data : []) as Receipt[];
-  await Promise.allSettled(jobs.map(async (job) => {
+  const results = await Promise.allSettled(jobs.map(async (job) => {
     const update = async (
       status: 'pending' | 'accepted' | 'review',
       providerId?: string,
@@ -168,6 +168,9 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
     return update('accepted', providerId);
   }));
 
+  if (results.some(result => result.status === 'rejected')) {
+    throw new Error('One or more booking receipt jobs could not persist their state');
+  }
   return jobs.length;
 }
 
@@ -200,7 +203,7 @@ function emailRequest(
       'Transaction / payment method',
       summary.method === 'venue'
         ? `Pay INR ${summary.total.toFixed(2)} at salon`
-        : summary.transaction ?? 'Online Razorpay 25% advance',
+        : summary.transaction ?? 'Online Razorpay payment',
     ],
   ];
   const rows = entries.map(([label, value]) =>
