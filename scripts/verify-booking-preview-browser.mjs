@@ -19,7 +19,7 @@ if (local) {
 } else {
   assert.equal(origin.protocol, 'https:', 'browser audit requires an HTTPS Preview deployment');
   assert.equal(origin.port, '', 'hosted Preview must use the default HTTPS port');
-  assert.ok(/(?:^|\.)vercel\.app$/i.test(origin.hostname) || (process.env.STUDIOFLOW_RENDER_AUDIT === '1' && origin.hostname === 'studioflow-6mhh.onrender.com'), 'browser audit is restricted to approved preview hosts');
+  assert.ok(/(?:^|\.)vercel\.app$/i.test(origin.hostname) || (process.env.STUDIOFLOW_RENDER_AUDIT === '1' && origin.hostname === 'nexorasalon.online'), 'browser audit is restricted to approved preview hosts');
 }
 const base = origin.origin;
 const require = createRequire(resolve(toolsRoot, 'package.json'));
