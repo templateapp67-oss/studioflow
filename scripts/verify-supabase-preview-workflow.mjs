@@ -14,7 +14,13 @@ assert.ok(workflow.includes('name: Verify offline migration and Edge Function co
 assert.ok(workflow.includes('environment:\n      name: ' + '$' + '{{ vars.SUPABASE_PREVIEW_ENVIRONMENT }}'),
   'hosted dry-run must bind the Environment that already contains preview secrets');
 assert.ok(workflow.includes("vars.SUPABASE_PREVIEW_ENVIRONMENT != ''"),
-  'hosted dry-run is gated until an existing Environment name is provided');
+  'Environment-scoped hosted dry-run uses the selected existing Environment');
+assert.ok(workflow.includes('name: Supabase hosted migration dry-run (repository secrets)'),
+  'hosted dry-run also attempts the existing repository-level secrets');
+assert.ok(workflow.includes("vars.SUPABASE_PREVIEW_ENVIRONMENT == ''"),
+  'repository-level secrets are attempted when no Environment selector is configured');
+assert.ok(workflow.includes('id: repository-availability'),
+  'repository-level credential scope is checked without printing secret values');
 assert.doesNotMatch(workflow, /environment:\n      name: production-db/,
   'preview credentials must not be read from production-db by assumption');
 assert.doesNotMatch(workflow, /secrets\.SUPABASE_ACCESS_TOKEN|secrets\.SUPABASE_DB_PASSWORD|secrets\.SUPABASE_PROJECT_REF/,
@@ -31,9 +37,13 @@ for (const script of [
 }
 assert.match(workflow, /supabase db push --dry-run --remote="\$SUPABASE_PREVIEW_PROJECT_REF"/);
 assert.match(guard, /SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD/);
-assert.match(guard, /zilwgiuiygqqardzutxi\|ckgrgnokgxgjxzfeoigg/);
+assert.match(guard, /zilwgiuiygqqardzutxi\|ckgrgnokgxgjxzfeoigg\|gsahfgwhhpjwtpmhozkm/);
 assert.match(guard, /echo "::error::/);
 
+const repositoryGuard = workflow.match(/id: repository-availability[\\s\\S]*?run: \\|\\n((?: {10}[^\\n]*\\n|\\n)+)/)?.[1];
+assert.ok(repositoryGuard, 'repository-level preview secret guard shell body exists');
+assert.match(repositoryGuard, /SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD/);
+assert.match(repositoryGuard, /zilwgiuiygqqardzutxi\\|ckgrgnokgxgjxzfeoigg\\|gsahfgwhhpjwtpmhozkm/);
 const directory = mkdtempSync(join(tmpdir(), 'studioflow-preview-'));
 const output = join(directory, 'output');
 const summary = join(directory, 'summary');
@@ -68,7 +78,30 @@ try {
   const ready = evaluate(valid);
   assert.equal(ready.status, 0);
   assert.match(ready.output, /^configured=true$/m);
-  console.log('PASS: hosted dry-run reads existing secrets from the selected Environment, rejects production refs and does not print credential values.');
+
+  function evaluateRepository(options) {
+    writeFileSync(output, '');
+    writeFileSync(summary, '');
+    const result = spawnSync('bash', ['-c', repositoryGuard.replace(/^ {10}/gm, '')], {
+      env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, ...options },
+      encoding: 'utf8',
+    });
+    assert.ifError(result.error);
+    return { status: result.status, output: readFileSync(output, 'utf8'), stdout: result.stdout, stderr: result.stderr, summary: readFileSync(summary, 'utf8') };
+  }
+  const noRepositorySecrets = evaluateRepository({});
+  assert.equal(noRepositorySecrets.status, 0, 'missing repository-level secrets leave the environment fallback available');
+  assert.match(noRepositorySecrets.output, /^configured=false$/m);
+  assert.match(noRepositorySecrets.summary, /No complete repository-level/);
+  const repositoryReady = evaluateRepository(valid);
+  assert.equal(repositoryReady.status, 0);
+  assert.match(repositoryReady.output, /^configured=true$/m);
+  for (const ref of ['zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg', 'gsahfgwhhpjwtpmhozkm']) {
+    const forbidden = evaluateRepository({ ...valid, SUPABASE_PREVIEW_PROJECT_REF: ref });
+    assert.equal(forbidden.status, 1);
+    assert.match(forbidden.stdout + forbidden.stderr, /forbidden for the NEXORA preview workflow/);
+  }
+  console.log('PASS: hosted dry-run supports repository or selected Environment secrets, rejects protected project refs and never prints credential values.');
 } finally {
   rmSync(directory, { force: true, recursive: true });
 }
