@@ -74,5 +74,5 @@ try {
   Date.now = originalNow;
   await act(async () => tree.unmount());
 }
-clearCustomerReferral();saved.set('nexora_customer_referral',JSON.stringify({code:'OLDCODE',expires:Date.now()-1}));assert.equal(captureCustomerReferral(),'','Expired invitations cannot be attached');
+clearCustomerReferral();const browserLocation=(globalThis as any).location;delete (globalThis as any).location;assert.equal(isCustomerInviteEntry(),false,'SSR without a location is not treated as an invitation');assert.equal(captureCustomerReferral(),'','SSR without a location has no pending referral');(globalThis as any).location=browserLocation;saved.set('nexora_customer_referral',JSON.stringify({code:'OLDCODE',expires:Date.now()-1}));assert.equal(captureCustomerReferral(),'','Expired invitations cannot be attached');
 console.log('PASS: navigable referral URL, website persistence, partner separation, authenticated claim, sign-out cleanup, customer signup validator, edited metadata/confirmation attribution, and expiry.');
