@@ -4,6 +4,28 @@ import { supabase } from '../lib/supabase';
 
 type ProcessedRefundRow = { provider_refund_id: string; amount_paise: number; processed_at: string };
 
+type BookingRecipientDetails = {
+  legal_name: string;
+  gstin: string;
+  address: string;
+  state_code: string;
+  postal_code: string;
+  email: string;
+  phone: string;
+};
+
+function defaultBookingRecipient(booking: Appointment): BookingRecipientDetails {
+  return {
+    legal_name: booking.clientName || '',
+    gstin: '',
+    address: '',
+    state_code: '',
+    postal_code: '',
+    email: booking.clientEmail || '',
+    phone: booking.clientPhone || '',
+  };
+}
+
 type DocumentRow = {
   id: string;
   document_type: 'proforma' | 'tax_invoice' | 'credit_note';
@@ -53,7 +75,11 @@ function errorMessage(error: any, data?: any): string {
     VERIFIED_GST_BILLING_PROFILE_REQUIRED: 'Complete and verify the salon legal name, address, GSTIN, state and PIN code first.',
     TAX_CONFIGURATION_INCOMPLETE_OR_UNSUPPORTED: 'Add the SAC code and GST rate, and confirm the tax details have been checked. This release requires booking prices to include GST.',
     TAX_DETAILS_NOT_CONFIRMED: 'Confirm that the GSTIN, SAC, rate and registered business details have been verified before issuing a Final Tax Invoice.',
-    PLACE_OF_SUPPLY_REQUIRED: 'The place-of-supply state is missing. Add the customer state to the booking before issuing the tax invoice.',
+    PLACE_OF_SUPPLY_REQUIRED: 'Save the customer service-address state code in the booking tax details before issuing the Final Tax Invoice.',
+    RECIPIENT_DETAILS_REQUIRED: 'Add the customer service address, state code and six-digit PIN code before issuing the Final Tax Invoice.',
+    INVALID_BOOKING_INVOICE_RECIPIENT: 'Enter a customer name, full service address, two-digit state code and six-digit PIN. An optional GSTIN must match that state code.',
+    RECIPIENT_DETAILS_SAVE_FAILED: 'Customer invoice details could not be saved. Check the fields and retry.',
+    FINAL_TAX_INVOICE_ALREADY_ISSUED: 'Final Tax Invoices are immutable. Use a Credit Note for a later adjustment.'
     INVOICE_EMAIL_PROVIDER_NOT_CONFIGURED: 'Email delivery is unavailable because the transactional email provider is not configured.',
     CUSTOMER_EMAIL_UNAVAILABLE: 'This booking does not have a valid customer email address.',
     CUSTOMER_WHATSAPP_NUMBER_UNAVAILABLE: 'This booking does not have a valid customer phone number.',
@@ -78,6 +104,7 @@ export function OwnerBookingInvoicesPanel({
   const [autoByBooking, setAutoByBooking] = useState<Record<string, boolean>>({});
   const [processedRefunds, setProcessedRefunds] = useState<Record<string, ProcessedRefundRow[]>>({});
   const [creditReasons, setCreditReasons] = useState<Record<string, string>>({});
+  const [recipientByBooking, setRecipientByBooking] = useState<Record<string, BookingRecipientDetails>>({});
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [issuanceEnabled, setIssuanceEnabled] = useState(false);
   const [busy, setBusy] = useState('');
@@ -127,6 +154,21 @@ export function OwnerBookingInvoicesPanel({
     setDocuments(previous => ({ ...previous, [bookingId]: rows }));
     const refunds = Array.isArray(result.processed_refunds) ? result.processed_refunds : [];
     setProcessedRefunds(previous => ({ ...previous, [bookingId]: refunds }));
+    const preference = result.preference || {};
+    if (preference.recipient_legal_name || preference.recipient_address || preference.recipient_state_code) {
+      setRecipientByBooking(previous => ({
+        ...previous,
+        [bookingId]: {
+          legal_name: preference.recipient_legal_name || previous[bookingId]?.legal_name || '',
+          gstin: preference.recipient_gstin || previous[bookingId]?.gstin || '',
+          address: preference.recipient_address || previous[bookingId]?.address || '',
+          state_code: preference.recipient_state_code || previous[bookingId]?.state_code || '',
+          postal_code: preference.recipient_postal_code || previous[bookingId]?.postal_code || '',
+          email: preference.recipient_email || previous[bookingId]?.email || '',
+          phone: preference.recipient_phone || previous[bookingId]?.phone || '',
+        },
+      }));
+    }
     const enabled = result.preference && typeof result.preference.auto_enabled === 'boolean'
       ? result.preference.auto_enabled
       : false;
@@ -195,6 +237,33 @@ export function OwnerBookingInvoicesPanel({
       await loadSettings();
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Invoice settings could not be saved.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function saveRecipient(booking: Appointment, details: BookingRecipientDetails) {
+    setBusy('recipient:' + booking.id);
+    setError('');
+    setNotice('');
+    try {
+      const result = await invoke('save_recipient', {
+        booking_id: booking.id,
+        legal_name: details.legal_name,
+        gstin: details.gstin,
+        address: details.address,
+        state_code: details.state_code,
+        postal_code: details.postal_code,
+        email: details.email,
+        phone: details.phone,
+      });
+      setRecipientByBooking(previous => ({ ...previous, [booking.id]: details }));
+      setNotice(result.final_invoice_queued
+        ? 'Customer invoice details saved. The Final Tax Invoice has been queued for automatic generation.'
+        : 'Customer invoice details saved. Final Tax Invoice generation will still require full payment and verified tax setup.');
+      await loadBookingDocuments(booking.id);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Customer invoice details could not be saved.');
     } finally {
       setBusy('');
     }
@@ -358,6 +427,7 @@ export function OwnerBookingInvoicesPanel({
           const finalInvoice = rows.find(item => item.document_type === 'tax_invoice');
           const isPaid = booking.payment_status === 'paid_full' || booking.paymentStatus === 'paid_full';
           const isCancelled = booking.status === 'cancelled';
+          const recipient = recipientByBooking[booking.id] || defaultBookingRecipient(booking);
           return (
             <article key={booking.id} className="rounded-xl border border-slate-200 p-3 space-y-3">
               <div className="flex flex-wrap justify-between gap-2">
@@ -373,6 +443,48 @@ export function OwnerBookingInvoicesPanel({
                   onChange={event => void toggleAuto(booking.id, event.target.checked)} disabled={busy === 'auto:' + booking.id}/>
                 <span>Auto Invoice for this booking</span>
               </label>
+              <details className="rounded-lg border border-slate-200 p-3">
+                <summary className="cursor-pointer text-sm font-semibold">Customer tax details · required for Final Tax Invoice</summary>
+                <form className="mt-3 space-y-3" onSubmit={event => { event.preventDefault(); void saveRecipient(booking, recipient); }}>
+                  <fieldset disabled={!!finalInvoice || busy === 'recipient:' + booking.id} className="space-y-3">
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <label className="block text-xs">Customer / recipient legal name
+                        <input required minLength={2} maxLength={180} className="workspace-input mt-1" value={recipient.legal_name}
+                          onChange={event => setRecipientByBooking(previous => ({ ...previous, [booking.id]: { ...recipient, legal_name: event.target.value } }))}/>
+                      </label>
+                      <label className="block text-xs">Customer GSTIN (optional for B2C)
+                        <input maxLength={15} className="workspace-input mt-1 uppercase" placeholder="15-character GSTIN" value={recipient.gstin}
+                          onChange={event => setRecipientByBooking(previous => ({ ...previous, [booking.id]: { ...recipient, gstin: event.target.value.toUpperCase() } }))}/>
+                      </label>
+                      <label className="block text-xs md:col-span-2">Customer service / billing address
+                        <textarea required minLength={5} maxLength={500} className="workspace-input mt-1 min-h-16" value={recipient.address}
+                          onChange={event => setRecipientByBooking(previous => ({ ...previous, [booking.id]: { ...recipient, address: event.target.value } }))}/>
+                      </label>
+                      <label className="block text-xs">Customer place-of-supply state code
+                        <input required pattern="[0-9]{2}" maxLength={2} inputMode="numeric" className="workspace-input mt-1" placeholder="e.g. 08" value={recipient.state_code}
+                          onChange={event => setRecipientByBooking(previous => ({ ...previous, [booking.id]: { ...recipient, state_code: event.target.value } }))}/>
+                      </label>
+                      <label className="block text-xs">Customer PIN code
+                        <input required pattern="[1-9][0-9]{5}" maxLength={6} inputMode="numeric" className="workspace-input mt-1" value={recipient.postal_code}
+                          onChange={event => setRecipientByBooking(previous => ({ ...previous, [booking.id]: { ...recipient, postal_code: event.target.value } }))}/>
+                      </label>
+                      <label className="block text-xs">Invoice email
+                        <input type="email" maxLength={254} className="workspace-input mt-1" value={recipient.email}
+                          onChange={event => setRecipientByBooking(previous => ({ ...previous, [booking.id]: { ...recipient, email: event.target.value } }))}/>
+                      </label>
+                      <label className="block text-xs">WhatsApp / phone
+                        <input type="tel" maxLength={20} className="workspace-input mt-1" value={recipient.phone}
+                          onChange={event => setRecipientByBooking(previous => ({ ...previous, [booking.id]: { ...recipient, phone: event.target.value } }))}/>
+                      </label>
+                    </div>
+                    <p className="text-xs text-slate-600">Use the customer’s actual service location for place of supply; do not copy the salon state unless it is correct. GSTIN is optional for an unregistered/B2C customer.</p>
+                    <button type="submit" className="secondary-action text-xs" disabled={busy === 'recipient:' + booking.id}>
+                      {busy === 'recipient:' + booking.id ? 'Saving customer details…' : 'Save customer invoice details'}
+                    </button>
+                  </fieldset>
+                  {finalInvoice && <p className="text-xs text-slate-500">Recipient details are locked because the Final Tax Invoice is immutable. Use a Credit Note for later adjustments.</p>}
+                </form>
+              </details>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="secondary-action text-xs" disabled={!!busy || isPaid || isCancelled || !!proforma || !issuanceEnabled}
                   onClick={() => void issue(booking.id, 'proforma')}>Generate Proforma / Estimate</button>
