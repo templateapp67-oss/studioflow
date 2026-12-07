@@ -26,7 +26,7 @@ let onAuth:any;let signedUp:any;const calls:any[]=[];
 (supabase.auth as any).onAuthStateChange=(fn:any)=>{onAuth=fn;return {data:{subscription:{unsubscribe(){}}}}};
 (supabase.auth as any).signUp=async(args:any)=>{signedUp=args;return {data:{session:null},error:null}};
 (supabase as any).rpc=async(name:string,args:any)=>{calls.push([name,args]);return {data:name==='studioflow_android_referral'?'MYOWNCODE':name==='studioflow_customer_claim_ref'?'saved':true,error:null}};
-let tree:any;await act(async()=>{tree=create(<CustomerReferralBridge/>);await new Promise(r=>setImmediate(r))});assert.ok(JSON.stringify(tree.toJSON()).includes('Invitation ready'));
+let tree:any;go('https://salon.test/?site=actual-salon&customer_ref=FRIENDCODE');await act(async()=>{tree=create(<CustomerReferralBridge/>);await new Promise(r=>setImmediate(r))});assert.ok(JSON.stringify(tree.toJSON()).includes('Invitation ready'));
 await act(async()=>{onAuth('SIGNED_IN',{user:{id:'new-customer'}});await new Promise(r=>setImmediate(r))});assert.ok(calls.some(c=>c[0]==='studioflow_customer_claim_ref'&&c[1].p_code==='FRIENDCODE'));assert.equal(captureCustomerReferral(),'','Successful attribution clears pending invitation');await act(async()=>{onAuth('SIGNED_OUT',null);await new Promise(r=>setImmediate(r))});assert.equal(tree.toJSON(),null,'Signed-out browser does not retain another customer referral banner');await act(async()=>tree.unmount());
 go('https://salon.test/?app=1&auth=signup&customer_ref=FRIENDCODE');await act(async()=>{tree=create(<AuthPage compact customerMode/>)});
 assert.ok(validCustomerBirthDate('2000-02-29','2026-10-17'));assert.equal(validCustomerBirthDate('2001-02-29','2026-10-17'),false);assert.equal(validCustomerBirthDate('2999-01-01','2026-10-17'),false);
@@ -46,7 +46,7 @@ await act(async()=>{await tree.root.findByType('form').props.onSubmit({preventDe
 assert.deepEqual(authOrder,[],'Empty mandatory fields do not sign out the current account');
 await act(async()=>tree.root.findByProps({'data-testid':'auth-email'}).props.onChange({target:{value:'invitee@example.test'}}));
 await act(async()=>tree.root.findAllByType('input').find((i:any)=>i.props.type==='password').props.onChange({target:{value:'Referral-test-123!'}}));
-await act(async()=>tree.root.findAllByType('input').find((i:any)=>i.props.type==='date').props.onChange({target:{value:'1995-04-20'}}));await act(async()=>tree.root.findAllByType('input').find((i:any)=>i.props.type==='tel').props.onChange({target:{value:'9876543210'}}));await act(async()=>{await tree.root.findByType('form').props.onSubmit({preventDefault(){}})});assert.deepEqual(authOrder,['signout','signup']);assert.equal(signedUp.options.data.customer_referral_code,'MYOWNCODE');assert.equal(signedUp.options.emailRedirectTo,'https://salon.test/?app=1&tab=rewards','Email confirmation returns to rewards, without reopening signup');const otp = () => tree.root.findByProps({'data-testid':'auth-email-otp'});
+await act(async()=>tree.root.findAllByType('input').find((i:any)=>i.props.type==='date').props.onChange({target:{value:'1995-04-20'}}));await act(async()=>tree.root.findAllByType('input').find((i:any)=>i.props.type==='tel').props.onChange({target:{value:'9876543210'}}));await act(async()=>{await tree.root.findByType('form').props.onSubmit({preventDefault(){}})});assert.deepEqual(authOrder,['signout','signup']);assert.equal(signedUp.options.data.customer_referral_code,'MYOWNCODE');assert.equal(signedUp.options.emailRedirectTo,'https://salon.test/customer-app?tab=rewards','Email confirmation returns to rewards, without reopening signup');const otp = () => tree.root.findByProps({'data-testid':'auth-email-otp'});
 const authButton = (label: string) => tree.root.findAllByType('button').find((button: any) => button.props.children === label);
 assert.equal(otp().props.autoComplete, 'one-time-code');
 assert.equal(otp().props.autoFocus, true);
@@ -60,7 +60,7 @@ try {
   let resendRequest: unknown;
   (supabase.auth as any).resend = async (args: unknown) => { resendRequest = args; return { error: null }; };
   await act(async () => resendButton.props.onClick());
-  assert.deepEqual(resendRequest, { type: 'signup', email: 'invitee@example.test', options: { emailRedirectTo: 'https://salon.test/?app=1&tab=rewards' } });
+  assert.deepEqual(resendRequest, { type: 'signup', email: 'invitee@example.test', options: { emailRedirectTo: 'https://salon.test/customer-app?tab=rewards' } });
   assert.equal(authButton('Resend in 60s').props.disabled, true);
   await act(async () => otp().props.onPaste({ preventDefault() {}, clipboardData: { getData: () => '012 345' } }));
   assert.equal(otp().props.value, '012345', 'Pasting preserves a leading zero');
