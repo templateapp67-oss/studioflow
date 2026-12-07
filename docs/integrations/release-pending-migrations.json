@@ -1,5 +1,11 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
-  "migrations": []
+  "migrations": [
+    {
+      "file": "20261207120000_nexora_booking_reference_slot_pass.sql",
+      "purpose": "Persist stable booking references and active/history slot passes on canonical StudioFlow bookings, with confirmed-only issuance, cancellation/reschedule invalidation and ownership RLS.",
+      "reason": "Phase 02 migration is implemented and locally verified; production application requires explicit owner review and approval."
+    }
+  ]
 }

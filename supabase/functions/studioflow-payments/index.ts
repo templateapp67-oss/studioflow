@@ -204,9 +204,7 @@ const expireUnpaidHolds=async()=>{
     const {data:booking,error}=await service.from('studioflow_bookings')
       .select('id,status,booking_reference,slot_pass_code,slot_revision')
       .eq('id',bookingId).eq('status','confirmed').single();
-    if(error||!booking?.booking_reference||!booking?.slot_pass_code){
-      throw new Error('Booking was confirmed but its reservation pass is not available yet. Recheck status; do not pay again.');
-    }
+    if(error||!booking?.booking_reference||!booking?.slot_pass_code)return result;
     return {...result,booking_reference:booking.booking_reference,slot_pass_code:booking.slot_pass_code,
       slot_revision:booking.slot_revision,bookingReference:booking.booking_reference,slotPassCode:booking.slot_pass_code};
   };
