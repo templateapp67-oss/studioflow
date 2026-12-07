@@ -846,14 +846,19 @@ const expireUnpaidHolds=async()=>{
       }
       if(body.action==='paymentHealth')return respond(await paymentHealth());
       if(body.action==='bookingReceipts')return respond({processed:await sendBookingReceipts(service,env)});
-      const receipts=await sendBookingReceipts(service,env).catch(()=>0);
+      let receiptProcessingFailed=false;
+      const receipts=await sendBookingReceipts(service,env).catch(()=>{
+        receiptProcessingFailed=true;
+        safeLogger.error('Booking receipt worker could not complete; inspect queue and retry state.');
+        return 0;
+      });
       const tick=body.action==='workerTick';
       const bookingInvoices=tick&&worker
         ? await dispatchBookingInvoiceJobs(worker)
         : undefined;
       // Health/alerting and invoice jobs continue even when Razorpay is
       // unconfigured. Invoice issuance itself remains test-flag gated.
-      if(!creds.configured)return respond({refundsConfigured:false,receipts,
+      if(!creds.configured)return respond({refundsConfigured:false,receipts,receiptProcessingFailed,
         ...(bookingInvoices?{bookingInvoices}:{}),health:await paymentHealth()});
       // workerTick = the scheduled 1-minute entry point. Discovery must run
       // before hold expiry: a lost/late webhook may correspond to a provider
@@ -888,7 +893,7 @@ const expireUnpaidHolds=async()=>{
       }
       const health=await paymentHealth()
         .catch(()=>({error:'Payment health unavailable'}));
-      return respond({...refunds,receipts,...(bookingInvoices?{bookingInvoices}:{}),...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,health});
+      return respond({...refunds,receipts,receiptProcessingFailed,...(bookingInvoices?{bookingInvoices}:{}),...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,health});
     }
 
     if(!token)return respond({error:'Sign in before checkout'},401);

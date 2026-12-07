@@ -695,6 +695,12 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   const webAdvanceDepositFile='supabase/migrations/20261128120000_studioflow_web_checkout_advance_deposit.sql';
   await applySqlText(readFileSync(webAdvanceDepositFile,'utf8'),webAdvanceDepositFile);
   await applySqlText(readFileSync(webAdvanceDepositFile,'utf8'),webAdvanceDepositFile+' (second application)');
+  // Booking confirmation receipt coverage follows the real web-checkout
+  // schema and is replayed twice to prove its triggers, grants and RPC are safe
+  // under the same offline catalog used by client-RPC/RLS verification.
+  const bookingConfirmationFile='supabase/migrations/20261207120000_studioflow_booking_confirmation_coverage.sql';
+  await applySqlText(readFileSync(bookingConfirmationFile,'utf8'),bookingConfirmationFile);
+  await applySqlText(readFileSync(bookingConfirmationFile,'utf8'),bookingConfirmationFile+' (second application)');
   // Payment worker wiring recorded as applied by production under two connector
   // versions (20261129055123 and 20261129120000). Both sources are restored to
   // the active directory and replayed here so the offline chain exercises what

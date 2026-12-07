@@ -5,7 +5,7 @@ import {X,ArrowLeft,CalendarDays,Clock,User,Phone,Mail,Scissors,MapPin,Pencil} f
 import {supabase} from '../../lib/supabase';
 import {parseBookingSlots,type BookingSlot} from '../../lib/bookingSlots';
 import {indiaDate} from '../../lib/bookingDates';
-import {bookingEmailValid,bookingMobileValid,bookingRemainingAmount,payBookingDeposit,prepareWebCheckout,reconcileBookingPayment,webCheckoutStatus,type WebPaymentMethod} from '../../lib/platformPayments';
+import {bookingEmailValid,bookingMobileValid,bookingRemainingAmount,payBookingDeposit,prepareWebCheckout,saveBookingReceiptPreferences,reconcileBookingPayment,webCheckoutStatus,type WebPaymentMethod} from '../../lib/platformPayments';
 import type {Appointment} from '../../types';
 import {BookingPaymentOptions,BookingReceiptActions} from './BookingReceiptActions';
 import {clearPendingBookingFlow,savePendingBookingFlow} from '../../lib/authEntry';
@@ -32,7 +32,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
  const [ids,setIds]=useState(initialIds.length?valid:services.slice(0,1).map(s=>s.id)),[stylist,setStylist]=useState(initialStylist),[date,setDate]=useState(initialDate||istDate()),[slots,setSlots]=useState<Slot[]>([]),[slot,setSlot]=useState<Slot|null>(initialSlot||null),[slotLoading,setSlotLoading]=useState(false),[retry,setRetry]=useState(0),[slotError,setSlotError]=useState(''),[name,setName]=useState(customerProfile?.full_name||(typeof session?.user.user_metadata?.full_name==='string'?session.user.user_metadata.full_name:'')),[phone,setPhone]=useState(customerProfile?.phone||''),[notes,setNotes]=useState(initialNotes||''),[stage,setStage]=useState<'select'|'summary'|'payment'|'confirmed'>(existing?'payment':initialStage==='summary'&&initialSlot?'summary':'select'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[auth,setAuth]=useState(false),[reserved,setReserved]=useState<Booking|null>(existing||null),[qr,setQr]=useState<any>(null),[now,setNow]=useState(Date.now());
  const [email,setEmail]=useState(existing?.payload?.clientEmail||session?.user.email||'');
  const [method,setMethod]=useState<WebPaymentMethod>('online');
- const [whatsappConsent,setWhatsappConsent]=useState(true);
+ const [whatsappConsent,setWhatsappConsent]=useState(false);
  const [checkout,setCheckout]=useState<{online:boolean;venue:boolean;mode:string;onlineReason?:string;onlineMessage?:string}|null>(null);
  const [confirmation,setConfirmation]=useState<Appointment|null>(null);
  const inFlight=useRef(false);
@@ -259,6 +259,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
    }
 
    if(existing&&!existing.web_checkout_method){
+    if(booking.status==='pending')await saveBookingReceiptPreferences(booking.id,email,whatsappConsent);
     const mode=await qrRequest('mode',booking.id);
     if(mode.mode==='qr'){
      const result=await qrRequest('create',booking.id);
@@ -283,6 +284,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
   setBusy(true);setError('');
   try{
    if(existing&&!existing.web_checkout_method){
+    if(reserved.status==='pending')await saveBookingReceiptPreferences(reserved.id,email,whatsappConsent);
     const mode=await qrRequest('mode',reserved.id);
     if(mode.mode==='qr'){
      const result=await qrRequest('reconcile',reserved.id);

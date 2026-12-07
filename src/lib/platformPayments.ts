@@ -159,6 +159,15 @@ export async function prepareWebCheckout(bookingId: string, email: string, metho
   return result.booking;
 }
 
+export async function saveBookingReceiptPreferences(bookingId: string, email: string, whatsapp: boolean): Promise<void> {
+  const { error } = await supabase.rpc('studioflow_save_booking_receipt_preferences', {
+    p_booking: bookingId,
+    p_email: email.trim() || null,
+    p_whatsapp: whatsapp,
+  });
+  if (error) throw new Error(error.message || 'Could not save your receipt preferences. Please retry.');
+}
+
 export function bookingReceipt(booking: Appointment) {
   const money = (value: number) => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
   const total = Math.max(0, Number(booking.totalAmount ?? booking.servicePrice ?? 0));

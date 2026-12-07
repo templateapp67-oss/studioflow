@@ -3,6 +3,10 @@
   "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
   "migrations": [
     {
+      "file": "20261207120000_studioflow_booking_confirmation_coverage.sql",
+      "reason": "Additive booking receipt and retry coverage; pending owner approval before any production migration apply."
+    },
+    {
       "file": "20261207143000_studioflow_booking_invoice_documents.sql",
       "reason": "New booking invoice feature migration. Pending isolated code review, offline SQL validation, staging acceptance and explicit owner approval; not applied to any Supabase environment."
     },
