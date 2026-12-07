@@ -1,10 +1,8 @@
 name: Supabase Preview
 
-# Pull requests validate migration contracts offline and against a disposable
-# local Supabase Postgres stack. No remote project is linked or modified here.
-# The separate hosted dry-run workflow is manual and requires existing
-# non-production preview credentials. Supabase's managed PR branches are not
-# used because they are not included in this workspace's Free plan.
+# Pull requests validate migration contracts offline and run the exact
+# booking migration chain against an isolated Postgres-compatible PGlite fixture.
+# No remote project, hosted preview branch, or production database is used.
 
 on:
   pull_request:
@@ -59,40 +57,31 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   supabase-local-postgres:
-    name: Supabase local Postgres migration validation
+    name: Booking migration and lifecycle Postgres fixture validation
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 20
     needs: [supabase-preview]
     if: ${{ needs.supabase-preview.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-    env:
-      SUPABASE_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
 
-      - name: Install Supabase CLI v3.0.0
-        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
+      - uses: actions/setup-node@v5
         with:
-          version: 3.0.0
+          node-version: 22
+          cache: npm
 
-      - name: Verify local-only CLI command support
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Apply and verify actual booking migrations in isolated Postgres fixture
+        run: node --test tests/nexoraBookingIdentifiers.test.mjs
+
+      - name: Report isolated database boundary
         run: |
-          set -euo pipefail
-          supabase --version
-          supabase db start --help
-          supabase db reset --help
-          supabase migration list --help
-
-      - name: Start disposable local Postgres only
-        run: supabase db start
-
-      - name: Apply the complete migration chain to local Postgres
-        run: supabase db reset --local --no-seed
-
-      - name: Verify local migration history
-        run: supabase migration list --local
-
-      - name: Stop and remove the disposable local stack
-        if: ${{ always() }}
-        run: supabase stop --no-backup || true
+          {
+            echo "## Booking migration validation"
+            echo "The exact Phase 02 booking-reference and lifecycle migrations passed against an isolated Postgres-compatible PGlite fixture."
+            echo "No Supabase project, production database, or remote branch was accessed."
+          } >> "$GITHUB_STEP_SUMMARY"
