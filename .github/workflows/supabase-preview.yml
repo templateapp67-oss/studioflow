@@ -80,14 +80,12 @@ jobs:
         run: |
           set -euo pipefail
           supabase --version
-          supabase start --help
+          supabase db start --help
           supabase db reset --help
           supabase migration list --help
 
       - name: Start disposable local Postgres only
-        run: |
-          set -euo pipefail
-          supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+        run: supabase db start
 
       - name: Apply the complete migration chain to local Postgres
         run: supabase db reset --local --no-seed
