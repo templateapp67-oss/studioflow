@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { appendFileSync } from 'node:fs';
-const base = 'https://studioflow-6mhh.onrender.com';
+const base = 'https://nexorasalon.online';
 assert.equal(process.env.PREVIEW_URL, base);
 const { chromium } = createRequire(resolve(process.env.PLAYWRIGHT_PACKAGE_ROOT, 'package.json'))('playwright');
 const browser = await chromium.launch({headless:true});
@@ -59,7 +59,9 @@ try {
   }
   const health = await context.request.get(base+'/api/health',{maxRedirects:0});
   assert.equal(health.status(),200);
-  assert.equal((await health.json()).status,'ok');
+  const healthBody = await health.json();
+  assert.equal(healthBody.status,'ok');
+  assert.equal(healthBody.commit,process.env.GITHUB_SHA,'live browser audit must verify the exact pushed commit');
   const api = await context.request.get(base+'/api/storefront?path=%2F',{maxRedirects:0});
   try {
     assert.equal(api.status(),200);
