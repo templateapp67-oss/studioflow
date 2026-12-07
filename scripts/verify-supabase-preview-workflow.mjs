@@ -7,9 +7,9 @@ import { join } from 'node:path';
 const workflow = readFileSync('.github/workflows/supabase-preview.yml', 'utf8');
 const availability = workflow.match(/id: availability[\s\S]*?run: \|\n((?: {10}[^\n]*\n|\n)+)/)?.[1];
 assert.ok(availability, 'preview configuration step has a shell body');
-assert.match(workflow, /pull_request:[\\s\\S]*types: \\[opened, synchronize, reopened, ready_for_review\\]/,
+assert.ok(workflow.includes('types: [opened, synchronize, reopened, ready_for_review]'),
   'the required Supabase Preview workflow must run when a PR is opened, updated, reopened or marked ready');
-assert.match(workflow, /name: Verify offline migration and Edge Function contracts\\n        run: \\|/,
+assert.ok(workflow.includes('name: Verify offline migration and Edge Function contracts'),
   'offline Supabase validation must run even when hosted preview credentials are unavailable');
 for (const script of [
   'verify-supabase-migration-history.mjs',
