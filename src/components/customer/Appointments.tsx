@@ -6,19 +6,10 @@ import {supabase} from '../../lib/supabase';
 import {Booking,Salon,Slot,menu,staff,rupees,directions,dateLabel,istDate,message,findSalonForBooking} from './model';
 import {Photo,Notice,Empty} from './Parts';
 import {useCustomerDialog} from './BookingFlow';
+import {isBookingWithin24Hours} from '../../lib/bookingDates';
 
 export function isUpcomingWithin24Hours(booking:Booking, now:number = Date.now()): boolean {
- if (booking.status !== 'confirmed') return false;
- const payload = booking.payload || {};
- const dateStr = payload.date; // e.g. "2026-10-19"
- const timeStr = payload.time; // e.g. "11:00"
- if (!dateStr) return false;
- const timePart = timeStr && /^\d{2}:\d{2}$/.test(timeStr) ? timeStr : '09:00';
- const appointmentTimestamp = Date.parse(`${dateStr}T${timePart}:00Z`);
- if (Number.isNaN(appointmentTimestamp)) return false;
- const diff = appointmentTimestamp - now;
- // Between 0 and 24 hours (86400000 ms)
- return diff > 0 && diff <= 24 * 60 * 60 * 1000;
+ return booking.status === 'confirmed' && isBookingWithin24Hours(booking.starts_at, booking.payload?.date, booking.payload?.time, now);
 }
 
 export function refundNotice(payload:any){

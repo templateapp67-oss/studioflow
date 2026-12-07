@@ -45,3 +45,33 @@ Status: IMPLEMENTATION IN PROGRESS / gate not passed. Baseline commit 506d007f1c
 
 ## Gate and limitations
 Tree lists 269 migration files. Targeted booking, QR, payment-link, push-preference and mail-worker paths were traced; the complete owner/staff action map, reminder scheduler, all alternate confirmation paths and end-to-end RLS audit remain open. Regression tests were added for accepted Resend delivery, malformed queue payloads, non-allowlisted test recipients, ambiguous WhatsApp timeout isolation, and retryable 429 handling; CI is the required execution evidence. No real provider delivery has been exercised. Phase 01 gate remains open, Phase 02 is not declared complete, PR stays draft, and no production migration/deploy or secret change is authorized.
+
+## Phase 01 follow-up — source audit at 085598b55d33081808370214bf7c70d43c41a972
+
+| Surface | Inspected source and evidence | Finding |
+|---|---|---|
+| Template modal | src/components/BookingModal.tsx: 351–357, 678–717, 1576 | Single/multi-service, mens and branch slot RPCs, manual confirmation/reminder email and receipt UI; coordinate manual and automatic sends. |
+| Customer account | src/components/CustomerBookings.tsx: 19–79; src/components/CustomerApp.tsx: 46–61,98 | Customer-ID filtered records, cancellation RPC, email actions, tab=bookings and realtime refresh; booking-specific authenticated deep link not yet implemented. |
+| Customer details | src/components/customer/Appointments.tsx: 11–62; bookingExports.ts; BookingReceiptActions.tsx | Existing calendar and receipt export, reschedule RPC; reminder filter erroneously treated IST as UTC and invented 09:00 when time absent. This tranche corrects the filter and adds boundary tests. |
+| Owner | src/components/SaaSDashboard.tsx: 135–136,212,465; SalonBookingsDialog.tsx | Existing appointment calendar and status/email actions; owner path must preserve existing authorization. |
+| Initial booking RLS | 20261010012441_studioflow_secure_workspace_backend.sql: 21–42 | Authenticated owner/customer select policy. 20261121120000_domain_tables_fail_closed_rls.sql adds branch-scoped staff writes/inserts; do not broaden grants. |
+| Android/mobile | 20261015150903_studioflow_native_customer_app.sql: 134,180–187,196–197; 20261122065342_branch_scope_private_booking_guards.sql | Existing booking RPC, customer request deduplication, push queue and reschedule ownership. |
+| Web advance / venue / zero coupon | 20261128120000_studioflow_web_checkout_advance_deposit.sql: 115–196,285–371 | BEFORE UPDATE confirmation verifies captured 25% advance, or zero coupon / venue; queues existing receipt channels atomically. This supersedes original full-payment trigger body. |
+| Capture / QR | 20261203092000_studioflow_capture_time_settlement.sql: 16–117; nexora-mobile-qr/index.ts | Service-only settlement locks order and booking, verifies amount and hold at capture time, checks conflicts, marks refund_required instead of confirming invalid reservations. |
+| Payment link | 20261203091000_studioflow_payment_link_capture_recovery.sql: 15–156 | Service-only link settlement and confirmation; existing WhatsApp-origin receipt path must be deduplicated. |
+| Marketplace | 20261204125000_nexora_marketplace_checkout_origin.sql: 14–88 | Authenticated marketplace reservation; service-only attribution; do not change commercial logic. |
+| Cancellation | 20261203090000_studioflow_cancellation_refund_queue.sql: 15–108 | Owner/customer/staff guards, captured refund queuing and status transition; no new refund system. |
+| Reminder worker | 20261024030349_studioflow_customer_engagement.sql: 99–106; 20261024030527_studioflow_reminder_subscription_account_scope.sql | Existing cron dispatches web push at 60/1440 minutes; subscription/customer scope and confirmed status checked. Not evidence of automatic reminder email/WhatsApp. |
+| Email delivery | 20261127140000_studioflow_resend_transactional_email.sql: 8,42,54,304,429–452 | Separate transactional outbox, webhook events, suppressions, service-only event RPC; receipt acceptance still not linked to final delivery. |
+| Retention | 20261201121000_studioflow_customer_retention_automation.sql | Separate retention scheduler and delivery ledger; do not repurpose as appointment confirmation queue. |
+
+### Provider / production observations (operator supplied, not independently queried)
+- Tawk.to WhatsApp Business connection shown connected; six Utility templates submitted, last observed In Review. Workflow action exists; signed trigger contract and delivery remain unverified.
+- Resend domain verified, OTPs delivered, signed webhook replay returned HTTP 200 after operator configured RESEND_WEBHOOK_SECRET. This does not prove a booking receipt was delivered.
+- Operator SQL showed three receipt jobs (admin_email, customer_email, whatsapp), seven attempts each, no accepted provider IDs. Cron jobs 6 and 8 succeeded. BOOKING_ADMIN_EMAIL subsequently configured. Latest retry result unknown.
+- Connected production SQL API rejected access on both available account links; no production mutations performed by assistant.
+
+### Reproducible feature baseline
+GitHub Actions CI run 47808835258 on 085598b: Linux lint/typecheck/test/build plus built Customer App and 16 template flows, disposable PostgreSQL concurrency, Windows build and offline SQL migration validation all succeeded. npm test includes lint, lint:edge, build, run-all-verifications and bookingReceipts.test.ts. Render Bun run 47808835269, security 47808835185, dependency 47808835225, Render preview 47808835305, Supabase Preview 47808835275 and Jaipur CI 47808835238 succeeded at workflow level. Hosted preview and main-only live steps are not claimed as executed. New reminder regression requires fresh CI after this commit.
+
+Phase gate remains PARTIAL: concrete mapping and baseline expanded; exhaustive migration inventory/owner path verification and current production catalog are not independently verified. No Phase 02 or provider live-delivery PASS claimed. No new migration in this follow-up; existing pending coverage migration remains unapproved.

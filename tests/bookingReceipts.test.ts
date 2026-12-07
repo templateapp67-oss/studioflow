@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isBookingWithin24Hours } from '../src/lib/bookingDates.ts';
 import { sendBookingReceipts } from '../supabase/functions/studioflow-payments/booking-receipts.ts';
 
 type Job = {
@@ -215,4 +216,15 @@ test('receipt persistence failure is surfaced after the batch settles', async ()
     await assert.rejects(sendBookingReceipts(service, liveEmailEnv), /could not persist their state/);
     assert.equal(updates.length, 1);
   } finally { globalThis.fetch = previousFetch; }
+});
+
+test('booking reminder window uses authoritative instant and IST legacy dates', () => {
+  const now = Date.parse('2026-12-07T11:00:00Z');
+  assert.equal(isBookingWithin24Hours('2026-12-08T11:00:00Z', null, null, now), true);
+  assert.equal(isBookingWithin24Hours('2026-12-08T11:00:01Z', null, null, now), false);
+  assert.equal(isBookingWithin24Hours(undefined, '2026-12-08', '16:30', now), true);
+  assert.equal(isBookingWithin24Hours(undefined, '2026-12-08', '16:31', now), false);
+  assert.equal(isBookingWithin24Hours(undefined, '2026-12-08', undefined, now), false);
+  assert.equal(isBookingWithin24Hours('invalid', '2026-12-08', '10:00', now), false);
+  assert.equal(isBookingWithin24Hours('2026-12-07T10:59:59Z', null, null, now), false);
 });
