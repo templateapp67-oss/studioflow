@@ -41,6 +41,14 @@ assert.equal(vercel.rewrites[entryIndex].destination, '/customer-app/index.html'
 assert.equal(vercel.headers.find(({source}) => source === '/customer-app').headers[0].value, 'noindex, nofollow');
 console.log('PASS: Customer App navigation, separate app shell, PWA metadata and Vercel routing.');
 
+const salonWebsite = fs.readFileSync('src/App.tsx', 'utf8');
+const templateWebsite = fs.readFileSync('src/components/SalonWebsitePreview.tsx', 'utf8');
+assert.match(salonWebsite, /CUSTOMER_APP_PUBLIC_PATH\+'\?site='/, 'published salon header opens the dedicated Customer App for that salon');
+assert.match(salonWebsite, /CUSTOMER_APP_PUBLIC_PATH\+'\?tab=bookings'/, 'published salon My Bookings uses the dedicated app');
+assert.match(templateWebsite, /CUSTOMER_APP_PUBLIC_PATH\}\?auth=signin&site=/, 'template customer login fallback uses the dedicated app');
+assert.match(templateWebsite, /CUSTOMER_APP_PUBLIC_PATH\}\?auth=signup&site=/, 'template customer signup fallback uses the dedicated app');
+assert.match(templateWebsite, /CUSTOMER_APP_PUBLIC_PATH\}\?tab=bookings/, 'template My Bookings fallback uses the dedicated app');
+console.log('PASS: published salon and template headers use the dedicated customer route for salon, sign-in, sign-up and booking links.');
 const appRouter = fs.readFileSync('src/AppRouter.tsx', 'utf8');
 const customerRoute = fs.readFileSync('src/components/CustomerAppRoute.tsx', 'utf8');
 assert.match(appRouter, /import\(['"]\.\/components\/CustomerAppRoute['"]\)/);
