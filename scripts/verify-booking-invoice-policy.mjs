@@ -66,6 +66,8 @@ assert.match(edge, /BOOKING_INVOICE_ISSUANCE_ENABLED/);
 assert.match(edge, /BOOKING_INVOICE_MODE\) === 'test'/);
 assert.match(edge, /db\.auth\.getUser\(token\)/);
 assert.match(edge, /paymentStatus !== 'paid_full'/);
+assert.match(edge, /PROFORMA_ONLY_WHILE_UNPAID/);
+assert.match(migration, /v_booking_row.payment_status='paid_full'/);
 assert.match(edge, /context\.preference\?\.auto_enabled === true/);
 assert.doesNotMatch(edge, /settings\.auto_issue_enabled === true/);
 assert.match(edge, /settings\.tax_details_confirmed !== true/);
