@@ -20,6 +20,7 @@ go('https://salon.test/?site=actual-salon');assert.equal(captureCustomerReferral
 assert.equal(customerReferralLink('FRIENDCODE'),'https://salon.test/customer-app?auth=signup&customer_ref=FRIENDCODE');
 go('https://salon.test/customer-app?auth=signup&customer_ref=FRIENDCODE');assert.equal(isCustomerInviteEntry(),true,'dedicated Customer App recognizes a direct referral signup link');
 go('https://salon.test/?app=1&auth=signup&customer_ref=FRIENDCODE');assert.equal(isCustomerInviteEntry(),true,'legacy customer invite links remain supported');
+go('https://salon.test/customer-app?ref=FRIENDCODE');assert.equal(captureCustomerReferral(),'FRIENDCODE','dedicated app also captures legacy invitation code parameter');clearCustomerReferral();
 let onAuth:any;let signedUp:any;const calls:any[]=[];
 (supabase.auth as any).getSession=async()=>({data:{session:null},error:null});
 (supabase.auth as any).onAuthStateChange=(fn:any)=>{onAuth=fn;return {data:{subscription:{unsubscribe(){}}}}};
