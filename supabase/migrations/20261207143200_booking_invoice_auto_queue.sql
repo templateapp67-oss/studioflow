@@ -76,6 +76,46 @@ begin
 end;
 $function$;
 
+create or replace function studioflow_commercial.queue_verified_booking_tax_invoices()
+returns trigger
+language plpgsql security definer set search_path to ''
+as $function$
+declare v_booking record;
+begin
+  if new.tax_details_confirmed is distinct from true then return new; end if;
+  if tg_op='UPDATE'
+     and old.tax_details_confirmed is true
+     and old.tax_rate_bps is not distinct from new.tax_rate_bps
+     and old.sac_code is not distinct from new.sac_code
+     and old.tax_details_confirmed is not distinct from new.tax_details_confirmed then
+    return new;
+  end if;
+
+  for v_booking in
+    select b.id
+      from public.studioflow_bookings b
+      join studioflow_commercial.booking_invoice_preferences p
+        on p.owner_id=b.owner_id and p.booking_id=b.id and p.auto_enabled=true
+     where b.owner_id=new.owner_id and b.payment_status='paid_full'
+       and b.status<>'cancelled'
+       and not exists (
+         select 1 from studioflow_commercial.booking_invoice_documents d
+          where d.owner_id=b.owner_id and d.booking_id=b.id and d.document_type='tax_invoice'
+       )
+  loop
+    perform studioflow_commercial.enqueue_booking_invoice_job(new.owner_id,v_booking.id,'tax_invoice');
+  end loop;
+  return new;
+end;
+$function$;
+
+drop trigger if exists studioflow_queue_verified_booking_tax_invoices
+  on studioflow_commercial.booking_invoice_settings;
+create trigger studioflow_queue_verified_booking_tax_invoices
+after insert or update of tax_details_confirmed,tax_rate_bps,sac_code
+on studioflow_commercial.booking_invoice_settings
+for each row execute function studioflow_commercial.queue_verified_booking_tax_invoices();
+
 create or replace function studioflow_commercial.queue_paid_booking_invoice()
 returns trigger
 language plpgsql security definer set search_path to ''
@@ -220,6 +260,7 @@ as $function$ select studioflow_commercial.finish_booking_invoice_job(p_job_id,p
 revoke all on function studioflow_commercial.enqueue_booking_invoice_job(uuid,uuid,text) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.seed_booking_invoice_preference() from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.queue_paid_booking_invoice() from public,anon,authenticated,service_role;
+revoke all on function studioflow_commercial.queue_verified_booking_tax_invoices() from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.sync_booking_invoice_global_setting() from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.set_booking_invoice_auto(uuid,uuid,boolean) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.claim_booking_invoice_jobs(integer) from public,anon,authenticated,service_role;
