@@ -7,7 +7,6 @@ on:
     branches: [main, fix/render-auth-verification]
 permissions:
   contents: read
-  deployments: read
 concurrency:
   group: render-preview-${{ github.ref }}
   cancel-in-progress: true
@@ -29,57 +28,35 @@ jobs:
       - run: node scripts/verify-render-auth-alias.mjs
       - name: Verify offline database publish
         run: node scripts/verify-publish-e2e.mjs
-
   live:
     name: Render exact-commit live browser and health
-    if: >-
-      ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-          (github.event_name == 'pull_request' &&
-           github.event.pull_request.head.repo.full_name == github.repository) }}
+    # Production-only by design. Do not run PR code against the shared customer
+    # preview: it uses the production Supabase backend and is not a PR-isolated service.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: regression
     runs-on: ubuntu-latest
+    # Runs after main is pushed. The production release workflow deploys that
+    # same commit to Render; this job waits for the public domain to serve it.
     timeout-minutes: 45
     env:
+      PREVIEW_URL: https://nexorasalon.online
       PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-render
       STUDIOFLOW_RENDER_AUDIT: '1'
-      RENDER_PR_PREVIEW: ${{ github.event_name == 'pull_request' && '1' || '0' }}
-      EXPECTED_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '24.22.1'
-      - name: Resolve Render deployment for this exact commit
-        id: resolve-preview
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          GITHUB_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: node scripts/resolve-render-pr-preview.mjs
       - name: Wait for exact Render deployment and health
-        env:
-          PREVIEW_URL: ${{ steps.resolve-preview.outputs.url }}
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-
-          const origin = new URL(process.env.PREVIEW_URL || '');
-          const expected = process.env.EXPECTED_COMMIT_SHA || '';
-          const isPrPreview = process.env.RENDER_PR_PREVIEW === '1';
-          assert.equal(origin.protocol, 'https:');
-          assert.match(expected, /^[a-f0-9]{40}$/);
-          if (isPrPreview) {
-            assert.match(origin.hostname, /(?:^|\\.)onrender\\.com$/i,
-              'pull-request audits must use a Render service preview, never the production domain');
-          } else {
-            assert.equal(origin.origin, 'https://nexorasalon.online',
-              'main-push audit must use the primary Render production domain');
-          }
-
-          for (let attempt = 0; attempt < 120; attempt++) {
+          const origin = new URL(process.env.PREVIEW_URL);
+          assert.equal(origin.origin, 'https://nexorasalon.online', 'live audit must target the primary Render production domain');
+          assert.match(process.env.GITHUB_SHA || '', /^[a-f0-9]{40}$/, 'GitHub must provide the exact pushed commit SHA');
+          for (let i = 0; i < 150; i++) {
             try {
               const response = await fetch(new URL('/api/health', origin), {
                 redirect: 'error',
@@ -89,31 +66,26 @@ jobs:
               assert.equal(response.status, 200);
               const health = await response.json();
               assert.equal(health.status, 'ok');
-              assert.equal(health.commit, expected,
-                'Render must be serving the exact PR head commit (or pushed main commit)');
-              console.log('Verified Render health for exact commit ' + health.commit + ' at ' + origin.origin);
+              assert.equal(health.commit, process.env.GITHUB_SHA);
+              console.log('Verified Render production health for exact commit ' + health.commit);
               process.exit(0);
             } catch (error) {
-              if (attempt === 119) throw error;
+              if (i === 149) throw error;
               await new Promise(resolve => setTimeout(resolve, 10000));
             }
           }
-          throw Error('Render did not serve the exact requested commit; refusing to test a stale deployment');
+          throw Error('Render production did not serve the exact pushed commit; refusing to test a stale release');
           NODE
       - name: Verify primary custom domain serves the same commit
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          PREVIEW_URL: ${{ steps.resolve-preview.outputs.url }}
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-          const origin = process.env.PREVIEW_URL;
-          const expected = process.env.EXPECTED_COMMIT_SHA;
+          const origin = 'https://nexorasalon.online';
           const response = await fetch(origin + '/api/health', {redirect:'error',signal:AbortSignal.timeout(60000)});
           assert.equal(response.status,200);
           const health = await response.json();
           assert.equal(health.status,'ok');
-          assert.equal(health.commit,expected);
+          assert.equal(health.commit,process.env.GITHUB_SHA);
           const www = await fetch('https://www.nexorasalon.online/', {redirect:'manual',signal:AbortSignal.timeout(60000)});
           assert.ok([301,302,307,308].includes(www.status), 'WWW must redirect to primary domain');
           assert.equal(new URL(www.headers.get('location'),'https://www.nexorasalon.online').origin,origin);
@@ -129,10 +101,6 @@ jobs:
           npm install --prefix /tmp/pw-render --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
           /tmp/pw-render/node_modules/.bin/playwright install chromium --with-deps
       - name: Audit live public and auth routes
-        env:
-          PREVIEW_URL: ${{ steps.resolve-preview.outputs.url }}
         run: node scripts/audit-render-live.mjs
       - name: Verify 16 templates and synthetic booking
-        env:
-          PREVIEW_URL: ${{ steps.resolve-preview.outputs.url }}
         run: node scripts/verify-booking-preview-browser.mjs
