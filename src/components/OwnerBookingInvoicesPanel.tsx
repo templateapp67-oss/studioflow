@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Appointment, SalonProfile } from '../types';
 import { supabase } from '../lib/supabase';
 
+type ProcessedRefundRow = { provider_refund_id: string; amount_paise: number; processed_at: string };
+
 type DocumentRow = {
   id: string;
   document_type: 'proforma' | 'tax_invoice' | 'credit_note';
@@ -74,6 +76,7 @@ export function OwnerBookingInvoicesPanel({
   const [settings, setSettings] = useState<InvoiceSettings>(EMPTY_SETTINGS);
   const [documents, setDocuments] = useState<Record<string, DocumentRow[]>>({});
   const [autoByBooking, setAutoByBooking] = useState<Record<string, boolean>>({});
+  const [processedRefunds, setProcessedRefunds] = useState<Record<string, ProcessedRefundRow[]>>({});
   const [creditReasons, setCreditReasons] = useState<Record<string, string>>({});
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [issuanceEnabled, setIssuanceEnabled] = useState(false);
@@ -122,11 +125,13 @@ export function OwnerBookingInvoicesPanel({
     const result = await invoke('list', { booking_id: bookingId });
     const rows = Array.isArray(result.documents) ? result.documents : [];
     setDocuments(previous => ({ ...previous, [bookingId]: rows }));
+    const refunds = Array.isArray(result.processed_refunds) ? result.processed_refunds : [];
+    setProcessedRefunds(previous => ({ ...previous, [bookingId]: refunds }));
     const enabled = result.preference && typeof result.preference.auto_enabled === 'boolean'
       ? result.preference.auto_enabled
       : false;
     setAutoByBooking(previous => ({ ...previous, [bookingId]: enabled }));
-    return { rows, enabled };
+    return { rows, enabled, refunds };
   }, [invoke]);
 
   useEffect(() => {
@@ -375,22 +380,33 @@ export function OwnerBookingInvoicesPanel({
                   onClick={() => void issue(booking.id, 'tax_invoice')}>Generate Final Tax Invoice</button>
                 {!isPaid && <span className="self-center text-xs text-slate-500">Final Tax Invoice unlocks after full payment.</span>}
               </div>
-              {finalInvoice && booking.refundId && Number(booking.refundedAmountPaise || 0) > 0 &&
-                ['processed','partial'].includes(String(booking.refundStatus || '')) &&
-                !rows.some(item => item.document_type === 'credit_note' && item.refund_provider_id === booking.refundId) && (
-                  <div className="flex flex-wrap items-end gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
-                    <label className="min-w-0 flex-1 text-xs">Credit note reason
-                      <input maxLength={300} className="workspace-input mt-1" value={creditReasons[booking.id] || ''}
-                        onChange={event => setCreditReasons(previous => ({ ...previous, [booking.id]: event.target.value }))}/>
-                    </label>
-                    <button type="button" className="secondary-action text-xs"
-                      disabled={!!busy || !issuanceEnabled || (creditReasons[booking.id] || '').trim().length < 3}
-                      onClick={() => void issueCreditNote(booking.id, booking.refundId!, creditReasons[booking.id] || '')}>
-                      Generate Credit Note
-                    </button>
-                    <p className="w-full text-xs text-slate-600">Only a processed provider refund linked to this booking and the original Final Tax Invoice is accepted.</p>
+              {finalInvoice && (processedRefunds[booking.id] || []).map(refund => {
+                const reasonKey = booking.id + ':' + refund.provider_refund_id;
+                const alreadyCredited = rows.some(item =>
+                  item.document_type === 'credit_note' && item.refund_provider_id === refund.provider_refund_id
+                );
+                return (
+                  <div key={refund.provider_refund_id} className="flex flex-wrap items-end gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    <div className="min-w-0 flex-1 text-xs">
+                      <strong>Processed refund · {money(Number(refund.amount_paise))}</strong>
+                      <p className="text-slate-600">Refund reference {refund.provider_refund_id}</p>
+                      {alreadyCredited && <p className="text-emerald-700">Credit Note already recorded for this refund.</p>}
+                    </div>
+                    {!alreadyCredited && <>
+                      <label className="min-w-0 flex-1 text-xs">Credit note reason
+                        <input maxLength={300} className="workspace-input mt-1" value={creditReasons[reasonKey] || ''}
+                          onChange={event => setCreditReasons(previous => ({ ...previous, [reasonKey]: event.target.value }))}/>
+                      </label>
+                      <button type="button" className="secondary-action text-xs"
+                        disabled={!!busy || !issuanceEnabled || (creditReasons[reasonKey] || '').trim().length < 3}
+                        onClick={() => void issueCreditNote(booking.id, refund.provider_refund_id, creditReasons[reasonKey] || '')}>
+                        Generate Credit Note
+                      </button>
+                    </>}
+                    <p className="w-full text-xs text-slate-600">Only the matching processed payment-provider refund and original Final Tax Invoice are accepted.</p>
                   </div>
-              )}
+                );
+              })}
               {!!rows.length && <div className="space-y-2 border-t border-slate-100 pt-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Invoice history</p>
                 {rows.map(document => (
