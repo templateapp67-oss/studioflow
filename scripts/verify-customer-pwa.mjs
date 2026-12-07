@@ -29,3 +29,17 @@ assert.ok(entryIndex >= 0 && entryIndex < storefrontIndex);
 assert.equal(vercel.rewrites[entryIndex].destination, '/customer-app/index.html');
 assert.equal(vercel.headers.find(({source}) => source === '/customer-app').headers[0].value, 'noindex, nofollow');
 console.log('PASS: Customer App navigation, separate app shell, PWA metadata and Vercel routing.');
+
+const appRouter = fs.readFileSync('src/AppRouter.tsx', 'utf8');
+const customerRoute = fs.readFileSync('src/components/CustomerAppRoute.tsx', 'utf8');
+assert.match(appRouter, /import\(['"]\.\/components\/CustomerAppRoute['"]\)/);
+assert.match(customerRoute, /import \{ useAuthSession \} from ['"]\.\.\/lib\/useAuthSession['"]/);
+assert.match(customerRoute, /import \{ CustomerApp \} from ['"]\.\/CustomerApp['"]/);
+assert.match(customerRoute, /useAuthSession\(\)[\s\S]*?NexoraCustomerApp|CustomerApp session=\{session\}/);
+const dedicatedEntry = appRouter.indexOf("if (publicPath === '/customer-app') return withApplicationLoading(<NexoraCustomerAppRoute />);");
+const legacyApplicationFallback = appRouter.indexOf('if (!showApplication) return withNexoraPublicSupport');
+assert.ok(dedicatedEntry >= 0 && dedicatedEntry < legacyApplicationFallback, 'The dedicated Customer App path resolves before the generic app fallback');
+assert.ok(appRouter.includes("'app'"), 'Legacy /?app=1 routing remains available');
+assert.doesNotMatch(appRouter, /from ['"]\.\/lib\/useAuthSession['"]/, 'Public router does not statically import customer auth/session machinery');
+console.log('PASS: /customer-app lazy-loads a customer-only session route before the owner workspace fallback; public marketing routes remain free of the customer auth chunk and legacy /?app=1 remains supported.');
+

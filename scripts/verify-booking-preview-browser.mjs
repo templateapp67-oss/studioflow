@@ -161,7 +161,11 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   const pageErrors = [];
+  const consoleErrors = [];
+  const failedRequests = [];
   page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+  page.on('requestfailed', request => failedRequests.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText || 'request failed'}`));
   const allowedPaths = new Set(['/', '/?app=1', '/customer-app', ...expectedIds.map(id => `/?template=${encodeURIComponent(id)}`)]);
   async function openPreview(path) {
     assert.ok(allowedPaths.has(path), 'only the fixed preview test paths are allowed');
@@ -349,7 +353,22 @@ try {
   const errorStart = pageErrors.length;
   const directory = await openPreview('/customer-app');
   assert.equal(directory?.status(), 200, 'customer directory loads');
-  await page.getByRole('heading', { name: 'Book your next salon visit' }).waitFor({ state: 'visible' });
+  const customerAppShell = await page.evaluate(() => ({
+    url: location.href,
+    title: document.title,
+    rootExists: Boolean(document.getElementById('root')),
+    rootText: document.getElementById('root')?.innerText?.slice(0, 1800) || '',
+    bodyText: document.body.innerText.slice(0, 2400),
+    rootHtml: document.getElementById('root')?.innerHTML?.slice(0, 1800) || '',
+  }));
+  try {
+    await page.getByRole('heading', { name: 'Book your next salon visit' }).waitFor({ state: 'visible' });
+  } catch (error) {
+    console.error('CUSTOMER_APP_RENDER_DIAGNOSTICS', JSON.stringify({
+      responseStatus: directory?.status(), customerAppShell, pageErrors, consoleErrors, failedRequests,
+    }));
+    throw error;
+  }
   await page.getByRole('heading', { name: 'Browse by service' }).waitFor({ state: 'visible' });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Customer home fits a 390px viewport');
   await page.getByText('Synthetic Published Salon', { exact: true }).first().waitFor({ state: 'visible' });
