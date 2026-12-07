@@ -424,6 +424,7 @@ begin
        ) then
       raise exception 'FULL_PAYMENT_AND_NO_REFUND_REQUIRED' using errcode = '23514';
     end if;
+
     select s.tax_rate_bps,s.sac_code,s.tax_details_confirmed,s.prices_include_tax
       into v_rate_bps,v_config_sac,v_tax_confirmed,v_prices_include_tax
       from studioflow_commercial.booking_invoice_settings s where s.owner_id=v_owner;
@@ -436,7 +437,45 @@ begin
        or v_tax_confirmed is distinct from true
        or v_prices_include_tax is distinct from true
        or v_rate_bps is null or v_rate_bps <= 0 or v_rate_bps > 10000
-       or v_config_sac is null or v_config_sac !~ '^[0-9]{6}
+       or v_config_sac is null or v_config_sac !~ '^[0-9]{6}$'
+       or p_document->'tax_snapshot'->>'sac_code' is distinct from v_config_sac
+       or p_document->'tax_snapshot'->>'rate_bps' is distinct from v_rate_bps::text
+       or p_document->'issuer_snapshot'->>'gstin' is distinct from v_supplier_gstin
+       or p_document->'issuer_snapshot'->>'state_code' is distinct from v_supplier_state
+       or p_document->'recipient_snapshot'->>'state_code' is distinct from v_customer_state
+       or v_customer_state is null or v_customer_state !~ '^[0-9]{2}$'
+       or length(btrim(coalesce(p_document->'recipient_snapshot'->>'address',''))) < 5
+       or p_document->'recipient_snapshot'->>'postal_code' !~ '^[1-9][0-9]{5}$'
+       or (
+         nullif(p_document->'recipient_snapshot'->>'gstin','') is not null
+         and (
+           p_document->'recipient_snapshot'->>'gstin' !~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'
+           or left(p_document->'recipient_snapshot'->>'gstin',2) <> v_customer_state
+         )
+       )
+       or p_document->'tax_snapshot'->>'place_of_supply_state_code' is distinct from v_customer_state
+       or v_supply_kind is distinct from case when v_customer_state=v_supplier_state then 'intra_state' else 'inter_state' end then
+      raise exception 'VERIFIED_GST_PROFILE_REQUIRED' using errcode = '23514';
+    end if;
+
+    v_expected_taxable := round((v_gross::numeric * 10000) / (10000 + v_rate_bps))::bigint;
+    v_expected_tax := v_gross - v_expected_taxable;
+    if v_taxable <> v_expected_taxable then
+      raise exception 'INVOICE_TAXABLE_AMOUNT_MISMATCH' using errcode = '23514';
+    end if;
+    if v_supply_kind='intra_state' then
+      if v_igst <> 0 or v_cgst <> floor(v_expected_tax::numeric/2)::bigint
+         or v_sgst <> (v_expected_tax-floor(v_expected_tax::numeric/2)::bigint) then
+        raise exception 'INVOICE_GST_SPLIT_MISMATCH' using errcode = '23514';
+      end if;
+    elsif v_supply_kind='inter_state' then
+      if v_cgst <> 0 or v_sgst <> 0 or v_igst <> v_expected_tax then
+        raise exception 'INVOICE_GST_SPLIT_MISMATCH' using errcode = '23514';
+      end if;
+    else
+      raise exception 'INVALID_SUPPLY_KIND' using errcode = '23514';
+    end if;
+
   elsif v_type='proforma' then
     if v_booking_row.total_amount <= 0 then
       raise exception 'POSITIVE_BOOKING_TOTAL_REQUIRED' using errcode = '23514';
