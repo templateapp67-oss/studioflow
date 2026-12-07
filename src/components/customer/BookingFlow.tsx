@@ -259,7 +259,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
    }
 
    if(existing&&!existing.web_checkout_method){
-    await saveBookingReceiptPreferences(booking.id,email,whatsappConsent);
+    if(booking.status==='pending')await saveBookingReceiptPreferences(booking.id,email,whatsappConsent);
     const mode=await qrRequest('mode',booking.id);
     if(mode.mode==='qr'){
      const result=await qrRequest('create',booking.id);
@@ -284,7 +284,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
   setBusy(true);setError('');
   try{
    if(existing&&!existing.web_checkout_method){
-    await saveBookingReceiptPreferences(reserved.id,email,whatsappConsent);
+    if(reserved.status==='pending')await saveBookingReceiptPreferences(reserved.id,email,whatsappConsent);
     const mode=await qrRequest('mode',reserved.id);
     if(mode.mode==='qr'){
      const result=await qrRequest('reconcile',reserved.id);
