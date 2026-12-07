@@ -133,7 +133,7 @@ assert.match(ownerUi, /Generate Credit Note/);
 assert.match(edge, /'required','pending','partial','processed','failed'/);
 assert.match(edge, /buildBookingInvoiceLineItems\(payload, totalPaise\)/);
 assert.match(edge, /BOOKING_INVOICE_ISSUANCE_ENABLED/);
-assert.match(edge, /BOOKING_INVOICE_MODE\) === 'test'/);
+assert.match(edge, /env\('BOOKING_INVOICE_MODE'\) === 'test'/);
 assert.match(edge, /db\.auth\.getUser\(token\)/);
 assert.match(edge, /paymentStatus !== 'paid_full'/);
 assert.match(edge, /PROFORMA_ONLY_WHILE_UNPAID/);
