@@ -1,15 +1,15 @@
 name: Supabase Preview
 
-# PRs run offline contract checks and apply the complete migration chain to a disposable local Supabase Postgres instance.
-# The Supabase GitHub App's managed PR branches require the paid Branching feature, so this workflow does not depend on it.
-# Hosted dry-run is kept in a separate manual workflow and refuses production or unrelated project refs.
+# Pull requests validate migration contracts offline and against a disposable
+# local Supabase Postgres stack. No remote project is linked or modified here.
+# The separate hosted dry-run workflow is manual and requires existing
+# non-production preview credentials. Supabase's managed PR branches are not
+# used because they are not included in this workspace's Free plan.
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
-  push:
-    branches:
   workflow_dispatch:
 
 concurrency:
@@ -53,11 +53,12 @@ jobs:
         run: |
           {
             echo "## Supabase PR database validation"
-            echo "The next job applies all migrations to a disposable local Supabase Postgres instance."
-            echo "This PR workflow does not connect to a remote Supabase project or production database."
-            echo "Hosted migration dry-run is available separately through the manual Supabase Hosted Migration Dry Run workflow."
+            echo "The next job applies migrations to a disposable local Supabase Postgres instance."
+            echo "No remote Supabase project or production database is used."
+            echo "Hosted migration dry-run is separately available through the manual Supabase Hosted Migration Dry Run workflow."
           } >> "$GITHUB_STEP_SUMMARY"
-supabase-local-postgres:
+
+  supabase-local-postgres:
     name: Supabase local Postgres migration validation
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -86,7 +87,7 @@ supabase-local-postgres:
       - name: Start disposable local Postgres only
         run: |
           set -euo pipefail
-          supabase start -x gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
       - name: Apply the complete migration chain to local Postgres
         run: supabase db reset --local --no-seed
