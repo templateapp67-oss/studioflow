@@ -217,14 +217,13 @@ try {
 
     const appLinks = frame.locator('.app-install__actions > a');
     assert.equal(await appLinks.count(), 2, `${id}: customer app install and open links render`);
-    for (const [index, expectedQuery] of [[0, 'install=1'], [1, 'app=1']]) {
+    for (const [index, expectedInstall] of [[0, true], [1, false]]) {
       const link = appLinks.nth(index);
       const href = new URL(await link.getAttribute('href'), base);
       assert.equal(href.origin, base, `${id}: app link stays on the current Preview origin`);
-      assert.equal(href.searchParams.get('app'), '1', `${id}: app link uses the customer app route`);
-      if (expectedQuery === 'install=1') {
-        assert.equal(href.searchParams.get('install'), '1', `${id}: install CTA opens the install guide`);
-      }
+      assert.equal(href.pathname, '/customer-app', `${id}: app link uses the dedicated Customer App document`);
+      assert.equal(href.searchParams.has('app'), false, `${id}: new links do not depend on the legacy query alias`);
+      assert.equal(href.searchParams.get('install'), expectedInstall ? '1' : null, `${id}: install CTA alone opens the install guide`);
       assert.equal(await link.getAttribute('target'), '_blank', `${id}: app link must not navigate the template iframe`);
       assert.match(await link.getAttribute('rel') || '', /noopener/, `${id}: app link uses noopener`);
       assert.match(await link.getAttribute('rel') || '', /noreferrer/, `${id}: app link uses noreferrer`);
@@ -247,8 +246,9 @@ try {
       await appTab.waitForLoadState('domcontentloaded');
       const appUrl = new URL(appTab.url());
       assert.equal(appUrl.origin, base, 'app install opens a new first-party tab');
-      assert.equal(appUrl.searchParams.get('app'), '1', 'app install opens the customer app');
+      assert.equal(appUrl.pathname, '/customer-app', 'app install uses the dedicated Customer App document');
       assert.equal(appUrl.searchParams.get('install'), '1', 'app install opens the install guide');
+      await appTab.locator('[aria-label="Customer app navigation"]').waitFor({ state: 'visible' });
       await appTab.close();
 
       const customerLogin = frame.locator('[data-testid="site-customer-login"]');
@@ -261,8 +261,9 @@ try {
         await accountTab.waitForLoadState('domcontentloaded');
         const accountUrl = new URL(accountTab.url());
         assert.equal(accountUrl.origin, base, 'customer login opens a new first-party tab');
-        assert.equal(accountUrl.searchParams.get('customer'), '1', 'customer login uses the protected auth route');
+        assert.equal(accountUrl.pathname, '/customer-app', 'customer login uses the dedicated Customer App document');
         assert.equal(accountUrl.searchParams.get('auth'), 'signin', 'customer login opens sign-in');
+        await accountTab.locator('[aria-label="Customer account"]').waitFor({ state: 'visible' });
         await accountTab.close();
       }
       directoryPhase = false;
@@ -383,7 +384,7 @@ try {
   assert.match(await flow.innerText(), /Final payable amount/);
   await flow.getByText('Payment options').waitFor({ state: 'visible' });
   const razorpayOption = flow.getByRole('radio', { name: /Online payment.*Razorpay/ });
-  assert.equal(await razorpayOption.isDisabled(), false, 'server-ready Razorpay option renders enabled in /?app=1 checkout');
+  assert.equal(await razorpayOption.isDisabled(), false, 'server-ready Razorpay option renders enabled in /customer-app checkout');
   assert.ok(supabaseCalls.slice(requestStart).includes('GET /functions/v1/studioflow-payments'), 'customer flow checks server-side Razorpay readiness');
   await flow.getByRole('button', { name: 'Sign in to continue' }).click();
   assert.match(await flow.innerText(), /Sign in with email/i, 'a guest must authenticate before reservation');

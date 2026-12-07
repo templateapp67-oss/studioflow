@@ -11,7 +11,7 @@ self.addEventListener('notificationclick',event=>{
  if(event.notification.data?.type!=='nexora-update')return;
  event.notification.close();
  event.waitUntil((async()=>{
-  const target=new URL(event.notification.data.url||'/?app=1',self.location.origin);
+  const target=new URL(event.notification.data.url||'/customer-app',self.location.origin);
   if(target.origin!==self.location.origin)return;
   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
   const existing=windows.find(client=>new URL(client.url).origin===self.location.origin);
