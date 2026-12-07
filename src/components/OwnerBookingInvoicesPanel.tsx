@@ -8,6 +8,8 @@ type DocumentRow = {
   document_number: string;
   environment: 'test';
   gross_paise: number;
+  refund_provider_id?: string | null;
+  original_document_id?: string | null;
   issued_at: string;
 };
 
@@ -39,6 +41,10 @@ function errorMessage(error: any, data?: any): string {
   const code = data?.error || error?.message || 'Please try again.';
   const messages: Record<string, string> = {
     TEST_ISSUANCE_NOT_ENABLED: 'Test invoice issuance is currently disabled. The feature has not been enabled in this environment.',
+    PROCESSED_REFUND_EVENT_REQUIRED: 'A credit note requires a provider refund that is marked processed in the payment ledger.',
+    REFUND_DOES_NOT_MATCH_BOOKING_PAYMENT: 'The refund reference does not match this booking’s payment ledger.',
+    ORIGINAL_TAX_INVOICE_NOT_FOUND: 'Generate or locate the original Final Tax Invoice before issuing a credit note.',
+    CREDIT_NOTE_REASON_REQUIRED: 'Enter a reason for the credit note.',
     PROFORMA_ONLY_WHILE_UNPAID: 'This booking is already fully paid. Use the Final Tax Invoice after confirming the tax details.',
     FULL_PAYMENT_REQUIRED_FOR_FINAL_TAX_INVOICE: 'Final Tax Invoice can be issued only after the booking is fully paid.',
     PAYMENT_REFUND_STATE_BLOCKS_TAX_INVOICE: 'A refund is pending or recorded. Resolve the refund before issuing the Final Tax Invoice.',
@@ -68,6 +74,7 @@ export function OwnerBookingInvoicesPanel({
   const [settings, setSettings] = useState<InvoiceSettings>(EMPTY_SETTINGS);
   const [documents, setDocuments] = useState<Record<string, DocumentRow[]>>({});
   const [autoByBooking, setAutoByBooking] = useState<Record<string, boolean>>({});
+  const [creditReasons, setCreditReasons] = useState<Record<string, string>>({});
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [issuanceEnabled, setIssuanceEnabled] = useState(false);
   const [busy, setBusy] = useState('');
@@ -243,6 +250,26 @@ export function OwnerBookingInvoicesPanel({
     }
   }
 
+  async function issueCreditNote(bookingId: string, refundProviderId: string, reason: string) {
+    setBusy('credit:' + bookingId);
+    setError('');
+    setNotice('');
+    try {
+      const result = await invoke('issue_credit_note', {
+        booking_id: bookingId,
+        refund_provider_id: refundProviderId,
+        adjustment_reason: reason,
+      });
+      setNotice('Credit Note ' + result.document.document_number +
+        (result.document.already_issued ? ' is already on file.' : ' created for the processed refund.'));
+      await loadBookingDocuments(bookingId);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Credit Note could not be generated.');
+    } finally {
+      setBusy('');
+    }
+  }
+
   async function emailDocument(bookingId: string, document: DocumentRow) {
     setBusy('email:' + document.id);
     setError('');
@@ -348,6 +375,22 @@ export function OwnerBookingInvoicesPanel({
                   onClick={() => void issue(booking.id, 'tax_invoice')}>Generate Final Tax Invoice</button>
                 {!isPaid && <span className="self-center text-xs text-slate-500">Final Tax Invoice unlocks after full payment.</span>}
               </div>
+              {finalInvoice && booking.refundId && Number(booking.refundedAmountPaise || 0) > 0 &&
+                ['processed','partial'].includes(String(booking.refundStatus || '')) &&
+                !rows.some(item => item.document_type === 'credit_note' && item.refund_provider_id === booking.refundId) && (
+                  <div className="flex flex-wrap items-end gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    <label className="min-w-0 flex-1 text-xs">Credit note reason
+                      <input maxLength={300} className="workspace-input mt-1" value={creditReasons[booking.id] || ''}
+                        onChange={event => setCreditReasons(previous => ({ ...previous, [booking.id]: event.target.value }))}/>
+                    </label>
+                    <button type="button" className="secondary-action text-xs"
+                      disabled={!!busy || !issuanceEnabled || (creditReasons[booking.id] || '').trim().length < 3}
+                      onClick={() => void issueCreditNote(booking.id, booking.refundId!, creditReasons[booking.id] || '')}>
+                      Generate Credit Note
+                    </button>
+                    <p className="w-full text-xs text-slate-600">Only a processed provider refund linked to this booking and the original Final Tax Invoice is accepted.</p>
+                  </div>
+              )}
               {!!rows.length && <div className="space-y-2 border-t border-slate-100 pt-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Invoice history</p>
                 {rows.map(document => (
