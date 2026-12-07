@@ -9,8 +9,8 @@ import { BookingIdentifiers } from '../src/components/customer/BookingReceiptAct
 import { bookingReceipt } from '../src/lib/platformPayments.ts';
 
 const migrations = await Promise.all([
-  readFile(new URL('../supabase/migrations/20261207120000_nexora_booking_reference_slot_pass.sql', import.meta.url), 'utf8'),
-  readFile(new URL('../supabase/migrations/20261207130000_studioflow_booking_lifecycle_notifications.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../supabase/migrations/20261207180000_nexora_booking_reference_slot_pass.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../supabase/migrations/20261207180100_studioflow_booking_lifecycle_notifications.sql', import.meta.url), 'utf8'),
 ]);
 const ownerId = '00000000-0000-0000-0000-000000000001';
 const customerId = '00000000-0000-0000-0000-000000000002';
