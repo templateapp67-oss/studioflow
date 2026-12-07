@@ -13,6 +13,10 @@
     {
       "file": "20261207143200_booking_invoice_auto_queue.sql",
       "reason": "New booking invoice feature migration. Pending isolated code review, offline SQL validation, staging acceptance and explicit owner approval; not applied to any Supabase environment."
+    },
+    {
+      "file": "20261207143300_booking_invoice_recipient_details.sql",
+      "reason": "Add owner-managed booking recipient state/address/GSTIN details and safe retry of auto tax-invoice jobs. Pending offline validation, staging acceptance and explicit owner approval; not applied to any Supabase environment."
     }
   ]
 }
