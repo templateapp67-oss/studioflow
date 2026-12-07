@@ -7,7 +7,6 @@ import { AUTH_CALLBACK_QUERY_KEYS, hasAuthCallbackFragment } from './lib/authEnt
 import { isAuthEntryPath } from './lib/authRoutes';
 import { inviteTokenFrom, isStaffRoute } from './lib/staffRoutes';
 import { resolveSiteSlug } from './lib/resolveSite';
-import { useAuthSession } from './lib/useAuthSession';
 import { hasPersistedAuthSession } from './lib/authStorage';
 
 // Marketing routes other than the homepage are split out of the entry chunk.
@@ -51,8 +50,8 @@ const StudioFlowSecurityCenterRoute = lazy(() =>
   loadScreen(() => import('./components/security/StudioFlowSecurityCenterRoute').then((module) => ({ default: module.StudioFlowSecurityCenterRoute }))),
 );
 
-const NexoraCustomerApp = lazy(() =>
-  loadScreen(() => import('./components/CustomerApp').then((module) => ({ default: module.CustomerApp }))),
+const NexoraCustomerAppRoute = lazy(() =>
+  loadScreen(() => import('./components/CustomerAppRoute').then((module) => ({ default: module.CustomerAppRoute }))),
 );
 
 const FullApplication = lazy(() =>
@@ -121,17 +120,6 @@ function withApplicationLoading(content: React.ReactNode) {
   );
 }
 
-/** Dedicated customer entry: authenticate the customer session without booting the owner workspace router. */
-function CustomerAppEntry() {
-  const { session, ready } = useAuthSession();
-  return (
-    <Suspense fallback={<main className="grid min-h-screen place-items-center bg-white px-6 text-center text-sm font-semibold text-slate-700" role="status">Opening Nexora…</main>}>
-      {ready
-        ? <NexoraCustomerApp session={session} />
-        : <main className="grid min-h-screen place-items-center bg-white px-6 text-center text-sm font-semibold text-slate-700" role="status">Opening Nexora…</main>}
-    </Suspense>
-  );
-}
 
 export function AppRouter() {
   const [, setLocationTick] = useState(0);
@@ -181,7 +169,7 @@ export function AppRouter() {
   if (publicPath === '/admin/demo-leads') return withApplicationLoading(<NexoraDemoLeadsAdmin />);
   // /customer-app is a first-class customer surface. Do not boot the owner
   // workspace bundle just to select CustomerApp from its legacy query router.
-  if (publicPath === '/customer-app') return <CustomerAppEntry />;
+  if (publicPath === '/customer-app') return withApplicationLoading(<NexoraCustomerAppRoute />);
   if (!showApplication) return withNexoraPublicSupport(<PublicHomepage authenticated={authenticated} />);
 
   return withApplicationLoading(<FullApplication />);
