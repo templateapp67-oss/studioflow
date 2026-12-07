@@ -120,8 +120,6 @@ create table if not exists public.growth_partners (
   user_id uuid primary key references auth.users(id) on delete cascade,
   referral_code text not null,
   is_active boolean not null default true,
-  banned_at timestamptz,
-  deleted_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
