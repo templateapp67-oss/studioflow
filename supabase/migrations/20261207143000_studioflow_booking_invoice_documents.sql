@@ -379,6 +379,7 @@ begin
          select 1 from public.studioflow_payment_orders o
           where o.booking_id=v_booking and (
             o.status in ('refund_required','refunding','refund_failed','refunded')
+            or o.refund_status in ('required','pending','partial','processed','failed')
             or o.refunded_amount_paise > 0
           )
        ) then
