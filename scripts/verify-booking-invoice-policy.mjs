@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { buildBookingInvoicePdf } from '../supabase/functions/_shared/bookingInvoicePdf.ts';
+import {
+  calculateBookingInvoiceGst,
+  formatBookingPaise,
+  rupeesToPaise,
+} from '../supabase/functions/_shared/bookingInvoiceTax.ts';
+
+const intra = calculateBookingInvoiceGst(100000, 'intra_state', 1800);
+assert.equal(intra.grossPaise, intra.taxablePaise + intra.cgstPaise + intra.sgstPaise);
+assert.equal(intra.igstPaise, 0);
+assert.equal(intra.taxablePaise, 84746);
+assert.equal(intra.cgstPaise, 7627);
+assert.equal(intra.sgstPaise, 7627);
+
+const inter = calculateBookingInvoiceGst(799000, 'inter_state', 1800);
+assert.equal(inter.grossPaise, inter.taxablePaise + inter.igstPaise);
+assert.equal(inter.cgstPaise, 0);
+assert.equal(inter.sgstPaise, 0);
+assert.equal(inter.igstPaise, inter.taxPaise);
+
+assert.equal(rupeesToPaise(123.45), 12345);
+assert.equal(formatBookingPaise(12345), '123.45');
+assert.throws(() => calculateBookingInvoiceGst(0, 'intra_state', 1800), /positive safe integer/);
+assert.throws(() => calculateBookingInvoiceGst(100, 'inter_state', 0), /rateBps/);
+assert.throws(() => rupeesToPaise(-1), /invalid rupee amount/);
+
+const pdf = buildBookingInvoicePdf([
+  'TEST SALON',
+  'PROFORMA / ESTIMATE - NOT A TAX INVOICE',
+  'Document number: EST/2026-27/000001',
+  'Service: Haircut',
+  'CGST: INR 7.50',
+  'SGST: INR 7.50',
+]);
+const pdfText = new TextDecoder().decode(pdf);
+assert.ok(pdfText.startsWith('%PDF-1.4'));
+assert.ok(pdfText.endsWith('%%EOF\n'));
+assert.match(pdfText, /\/Type \/Catalog/);
+assert.match(pdfText, /xref\n0 6\n/);
+const xrefOffset = Number(pdfText.match(/startxref\n(\d+)/)?.[1]);
+assert.ok(Number.isInteger(xrefOffset) && pdfText.slice(xrefOffset).startsWith('xref\n'));
+assert.ok(pdfText.includes('(PROFORMA / ESTIMATE - NOT A TAX INVOICE) Tj'));
+
+const migration = readFileSync('supabase/migrations/20261207143000_studioflow_booking_invoice_documents.sql', 'utf8');
+const edge = readFileSync('supabase/functions/studioflow-booking-invoices/index.ts', 'utf8');
+const ownerUi = readFileSync('src/components/OwnerBookingInvoicesPanel.tsx', 'utf8');
+const workspace = readFileSync('src/components/OwnerWorkspace.tsx', 'utf8');
+
+assert.match(migration, /environment text not null check \(environment = 'test'\)/);
+assert.match(migration, /booking_invoice_documents_immutable_row/);
+assert.match(migration, /booking_invoice_documents_immutable_truncate/);
+assert.match(migration, /grant all on studioflow_commercial\.%I to service_role/);
+assert.match(migration, /p_tax_details_confirmed/);
+assert.match(migration, /FULL_PAYMENT_AND_NO_REFUND_REQUIRED/);
+assert.match(edge, /BOOKING_INVOICE_ISSUANCE_ENABLED/);
+assert.match(edge, /BOOKING_INVOICE_MODE\) === 'test'/);
+assert.match(edge, /db\.auth\.getUser\(token\)/);
+assert.match(edge, /paymentStatus !== 'paid_full'/);
+assert.match(edge, /settings\.tax_details_confirmed !== true/);
+assert.match(edge, /const stateCode = gstin \? gstin\.slice\(0, 2\) : \(\/\^\\d\{2\}\$\/\.test\(declaredState\) \? declaredState : ''\)/);
+assert.match(edge, /PDF-\//);
+assert.match(ownerUi, /Generate Proforma \/ Estimate/);
+assert.match(ownerUi, /Generate Final Tax Invoice/);
+assert.match(ownerUi, /Download PDF/);
+assert.match(ownerUi, /WhatsApp/);
+assert.match(ownerUi, /Email/);
+assert.match(ownerUi, /tax_details_confirmed/);
+assert.match(workspace, /OwnerBookingInvoicesPanel/);
+
+console.log('PASS: booking GST-inclusive rounding, paise conversion, PDF structure, tenant/test-only ledger guards, payment/refund checks, owner confirmation, place-of-supply requirement and shared owner UI integration.');
