@@ -122,13 +122,6 @@ type RazorpayCheckoutOptions = {
   theme?: { color?: string };
 };
 
-const PRODUCTION_CHECKOUT_HOSTS = new Set(['nexorasalon.online', 'www.nexorasalon.online']);
-
-function isProductionCheckoutHost(): boolean {
-  return typeof window !== 'undefined' &&
-    PRODUCTION_CHECKOUT_HOSTS.has(window.location.hostname.toLowerCase());
-}
-
 type RazorpayInstance = { open: () => void };
 type CheckoutModalLifecycle = 'idle' | 'opening' | 'open' | 'payment-pending' | 'completed' | 'dismissed';
 type RazorpayConstructor = new (options: RazorpayCheckoutOptions) => RazorpayInstance;
@@ -265,7 +258,10 @@ async function getCheckoutErrorDetails(error: unknown, fallback: string): Promis
       message = 'Razorpay checkout is unavailable. Please contact Nexora support.';
       break;
     case 'PRODUCTION_REQUIRES_LIVE_RAZORPAY':
-      message = 'Production checkout requires Razorpay Live Mode. Test-mode UPI/QR payments are disabled; ask support to configure and verify Live credentials before retrying.';
+      message = 'The production checkout gateway mode is missing or unsupported. Ask Nexora support to verify the configured Razorpay credentials.';
+      break;
+    case 'TEST_CHECKOUT_PREVIEW_ORIGIN_REQUIRED':
+      message = 'Razorpay Test checkout is available only from the approved NEXORA production site or StudioFlow preview.';
       break;
     case 'WORKSPACE_ACCESS_DENIED':
       message = 'Sign in with a salon owner account to open checkout.';
@@ -569,13 +565,8 @@ export function OwnerPlanBilling({
     setCheckoutRetryable(false);
     setTestPaymentRecorded(false);
     setCheckoutMessage('');
-    // The server chooses the authoritative gateway mode. The production
-    // website must never display or accept sandbox credentials.
-    const productionHost = isProductionCheckoutHost();
-    if (!autoStartCheckout && productionHost && gateway.mode !== 'live') {
-      setCheckoutMessage('Production payments require Razorpay Live Mode. Test-mode UPI and QR payments are disabled.');
-      return;
-    }
+    // The server chooses the authoritative gateway mode. Test payments are
+    // recorded only in the isolated test ledger and never activate live access.
     if (!autoStartCheckout && gateway.mode !== 'test' && gateway.mode !== 'live') {
       setCheckoutMessage(gateway.error || 'Razorpay checkout is not configured. Please retry later.');
       return;
@@ -649,9 +640,6 @@ export function OwnerPlanBilling({
       const requiredKeyPrefix = checkoutMode === 'live' ? 'rzp_live_' : 'rzp_test_';
       if (!String(order.key_id).startsWith(requiredKeyPrefix)) {
         throw new Error('Razorpay key ID does not match the server-selected payment mode.');
-      }
-      if (isProductionCheckoutHost() && checkoutMode !== 'live') {
-        throw new Error('Production checkout requires Razorpay Live Mode. No test payment was started.');
       }
       const checkoutModeLabel = checkoutMode === 'live' ? 'Live' : 'Test';
       setCheckoutMessage(`Opening secure Razorpay ${checkoutModeLabel} Checkout…`);
