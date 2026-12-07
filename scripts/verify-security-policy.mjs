@@ -206,6 +206,10 @@ assert.equal(wwwRedirect.destination, 'https://nexorasalon.online/$1', 'the cano
 for (const [sampleUrl, expectedFrame] of [
   ['/?app=1', 'DENY'],
   ['/?app=1&install=1', 'DENY'],
+  ['/customer-app', 'DENY'],
+  ['/customer-app?auth=signup', 'DENY'],
+  ['/customer-app?install=1', 'DENY'],
+
   ['/?site=salon-preview-01', 'SAMEORIGIN'],
   ['/?site=salon-preview-01&auth=signup', 'DENY'],
   ['/?site=salon-preview-01&admin=1', 'DENY'],
@@ -310,6 +314,10 @@ for (const [sampleUrl, expectedRobots] of [
   ['/sign-up', 'noindex, follow'],
   ['/sign-up/', 'noindex, follow'],
   ['/login?app=1', 'noindex, nofollow'],
+  ['/customer-app', 'noindex, nofollow'],
+  ['/customer-app?auth=signup', 'noindex, nofollow'],
+  ['/customer-app?install=1', 'noindex, nofollow'],
+
   ['/login?auth=signup&template=hair_salon&create=1', 'noindex, nofollow'],
   ['/?app=1', 'noindex, nofollow'],
   ['/?site=glow&app=1', 'noindex, nofollow'],
