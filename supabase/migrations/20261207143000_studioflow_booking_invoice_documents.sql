@@ -64,7 +64,7 @@ create table if not exists studioflow_commercial.booking_invoice_documents (
   owner_id uuid not null references public.studioflow_accounts(user_id),
   booking_id uuid not null references public.studioflow_bookings(id),
   document_type text not null check (document_type in ('proforma','tax_invoice','credit_note')),
-  document_number text not null unique check (char_length(document_number) between 1 and 16),
+  document_number text not null check (char_length(document_number) between 1 and 16),
   revision integer not null default 1 check (revision > 0),
   environment text not null check (environment = 'test'),
   original_document_id uuid references studioflow_commercial.booking_invoice_documents(id),
@@ -98,6 +98,9 @@ create table if not exists studioflow_commercial.booking_invoice_documents (
       or (document_type <> 'credit_note' and original_document_id is null and refund_provider_id is null)
     )
 );
+
+alter table studioflow_commercial.booking_invoice_documents
+  add constraint booking_invoice_owner_document_number_unique unique (owner_id,document_number);
 
 create index if not exists booking_invoice_documents_owner_idx
   on studioflow_commercial.booking_invoice_documents(owner_id, issued_at desc);
