@@ -486,7 +486,6 @@ Deno.serve(async (request: Request) => {
         p_prices_include_tax: body.prices_include_tax === true,
         p_auto_issue_enabled: body.auto_issue_enabled === true,
         p_tax_details_confirmed: body.tax_details_confirmed === true,
-        p_tax_details_confirmed: body.tax_details_confirmed === true,
       });
       if (error || !data?.saved) return respond({ error: 'INVOICE_SETTINGS_SAVE_FAILED' }, 400);
       return respond({ success: true, settings: await getSettings() });
