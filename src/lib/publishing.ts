@@ -1,8 +1,15 @@
-import { SalonProfile, SalonService } from '../types';
+import { SalonProfile, SalonService, Stylist } from '../types';
 
 type PublishReadyProfile = Pick<SalonProfile, 'businessName' | 'serviceCatalogueInitialized'>;
 
 export type PublishedWebsite = { slug: string; published: true; published_at: string };
+
+/** Local first-publish check; persisted branch shifts are verified by the server. */
+export function hasRealPublishingStaff(stylists: Stylist[]) {
+  return stylists.some(s => Boolean(s.id?.trim() && s.name?.trim() && s.role?.trim())
+    && (s.status ?? 'Available') === 'Available'
+    && (s.isTemplateSeed === false || (s.isTemplateSeed === undefined && s.id.startsWith('staff-'))));
+}
 
 export function publishingReadiness(profile: PublishReadyProfile, services: SalonService[]) {
   return {

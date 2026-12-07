@@ -457,7 +457,7 @@ await act(async()=>{
       setProfile={()=>{}}
       services={[{id:'1',name:'Bridal Blowout',price:1499,durationMinutes:60,category:'Styling',description:'Gloss finish',icon:'auto_awesome',imageUrl:serviceImageUrl,imagePath:serviceImagePath}]}
       setServices={()=>{}}
-      stylists={[]}
+      stylists={[{id:'staff-publish-test',name:'Verified Professional',role:'Hairdresser',avatarUrl:'',rating:0,specialties:[],status:'Available',isTemplateSeed:false}]}
       setStylists={()=>{}}
       appointments={[]}
       setAppointments={()=>{}}
@@ -583,7 +583,7 @@ await db.query(`delete from public.studioflow_websites where owner_id=$1`,[owner
 const {rows:[latestAccount]}=await db.query(`select draft, revision from public.studioflow_accounts where user_id=$1`,[ownerA]);
 
 const sessionStub={user:{id:ownerA,email:'owner-a@example.com',user_metadata:{full_name:'Owner A',salon_name:'Glow & Shine Salon'}}} as any;
-const accountStub={user_id:ownerA,revision:latestAccount.revision,draft:latestAccount.draft,identity:{full_name:'Owner A',salon_name:'Glow & Shine Salon'}};
+const accountStub={user_id:ownerA,revision:latestAccount.revision,draft:{...latestAccount.draft,stylists:(latestAccount.draft.stylists||[]).map((s:any)=>({...s,isTemplateSeed:false}))},identity:{full_name:'Owner A',salon_name:'Glow & Shine Salon'}};
 const templatesStub=Object.values(CATEGORY_TEMPLATES);
 
 let mountedWorkspace:any;
