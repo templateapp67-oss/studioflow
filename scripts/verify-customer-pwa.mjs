@@ -43,6 +43,17 @@ console.log('PASS: Customer App navigation, separate app shell, PWA metadata and
 
 const salonWebsite = fs.readFileSync('src/App.tsx', 'utf8');
 const templateWebsite = fs.readFileSync('src/components/SalonWebsitePreview.tsx', 'utf8');
+const customerHeader = fs.readFileSync('src/components/CustomerWebsiteHeader.tsx', 'utf8');
+const customerModel = fs.readFileSync('src/components/customer/model.ts', 'utf8');
+const customerApp = fs.readFileSync('src/components/CustomerApp.tsx', 'utf8');
+const customerWorker = fs.readFileSync('public/customer-sw.js', 'utf8');
+assert.match(customerHeader, /import \{CUSTOMER_APP_INSTALL_ROUTE\} from ['"]\.\.\/lib\/customerApp['"]/);
+assert.equal((customerHeader.match(/href=\{CUSTOMER_APP_INSTALL_ROUTE\}/g) || []).length, 4, 'all four mobile salon headers use the shared dedicated install route');
+assert.doesNotMatch(customerHeader, /href=["']\/\?app=1&install=1["']/, 'mobile salon headers must not default to the legacy alias');
+assert.match(customerModel, /salonLink=\(slug:string\)=>[^;]*CUSTOMER_APP_PUBLIC_PATH/, 'shared salon app links use the dedicated route');
+assert.match(customerApp, /cr-demo-banner[\s\S]*?href=["']\/customer-app["']/, 'demo exit returns to the dedicated app');
+assert.match(customerWorker, /notification\.data\.url\|\|['"]\/customer-app['"]/, 'notification clicks default to the dedicated app');
+
 assert.match(salonWebsite, /CUSTOMER_APP_PUBLIC_PATH\+'\?site='/, 'published salon header opens the dedicated Customer App for that salon');
 assert.match(salonWebsite, /CUSTOMER_APP_PUBLIC_PATH\+'\?tab=bookings'/, 'published salon My Bookings uses the dedicated app');
 assert.match(templateWebsite, /CUSTOMER_APP_PUBLIC_PATH\}\?auth=signin&site=/, 'template customer login fallback uses the dedicated app');
