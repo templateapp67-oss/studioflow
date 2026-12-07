@@ -215,7 +215,7 @@
     {
       "version": "20260930070818",
       "name": "owner_workspace_empty_staff_drafts",
-      "file_sha256": "14c328d595efc410770ee7364bd6fb1d07e32ce043366d858aa35e875cd8de01",
+      "file_sha256": "02b74d990e2e886191bd4069f55fb2e41c2322742bb3e3fc21d44ca543811e3c",
       "statement_count": 1
     },
     {
@@ -2852,16 +2852,16 @@
     },
     {
       "file": "20261203093700_owner_workspace_rpc_service_grant.sql",
-      "reason": "Matches the recovered owner-workspace SECURITY DEFINER RPC grants to production (authenticated and service_role; not PUBLIC/anon), retaining auth.uid() enforcement. Staging ACL verification required; production rollout remains approval-gated. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
+      "reason": "Matches the recovered owner-workspace SECURITY DEFINER RPC grants to production (authenticated and service_role; not PUBLIC/anon), retaining auth.uid() enforcement. Staging ACL verification required; production rollout remains approval-gated. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay. A guarded compatibility clause now makes the recorded grant a no-op on clean-reset installs where the legacy RPC is absent; existing production application is unchanged.",
       "original_file": "20261202127000_owner_workspace_rpc_service_grant.sql",
       "archived_file": "supabase/reconciled-migrations/20261202127000_owner_workspace_rpc_service_grant.sql",
-      "git_blob_sha": "1f6ede753aff156f52c0bc45acedd0730264d165",
+      "git_blob_sha": "6cfe48c818cd0131d028f93c0f77184b814f5c43",
       "version": "20261203093700",
       "name": "owner_workspace_rpc_service_grant",
       "observed_at": "2026-12-03",
       "evidence": "Production #191, https://github.com/templateapp67-oss/studioflow/actions/runs/47139864184/job/144375669731: reviewed production target credentials confirmed; migration list reports this version in both Local and Remote. This records observed remote history only, not proof of SQL effects, Edge deployment or payment acceptance.",
-      "purpose": "Matches the recovered owner-workspace SECURITY DEFINER RPC grants to production (authenticated and service_role; not PUBLIC/anon), retaining auth.uid() enforcement. Staging ACL verification required; production rollout remains approval-gated. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay.",
-      "normalized_git_blob_sha": "1f6ede753aff156f52c0bc45acedd0730264d165"
+      "purpose": "Matches the recovered owner-workspace SECURITY DEFINER RPC grants to production (authenticated and service_role; not PUBLIC/anon), retaining auth.uid() enforcement. Staging ACL verification required; production rollout remains approval-gated. Production version retimestamped after the recorded 20261203092000 booking migration; SQL content unchanged. Existing staging migration history must be reconciled by source identity before any staged replay. The replay-safe source guard does not alter an existing RPC's grants and skips only when the legacy RPC is absent.",
+      "normalized_git_blob_sha": "6cfe48c818cd0131d028f93c0f77184b814f5c43"
     },
     {
       "file": "20261203111354_studioflow_free_forever_plan_fallback.sql",
