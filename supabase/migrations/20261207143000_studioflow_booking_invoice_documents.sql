@@ -180,7 +180,7 @@ begin
      or p_sac_code !~ '^[0-9]{6}$'
      or p_tax_rate_bps is null or p_tax_rate_bps not between 1 and 10000
      or p_prices_include_tax is distinct from true
-     or (p_tax_details_confirmed is true and (v_gstin is null or v_gstin !~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z] '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'
+     or (p_tax_details_confirmed is true and (v_gstin is null or v_gstin !~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'
          or left(v_gstin,2) <> p_state_code)) then
     raise exception 'INVALID_BOOKING_INVOICE_SETTINGS' using errcode = '22023';
   end if;
@@ -362,7 +362,7 @@ returns jsonb language sql security invoker set search_path to ''
 as $function$ select studioflow_commercial.get_booking_invoice_context(p_owner_id,p_booking_id) $function$;
 create or replace function public.studioflow_save_booking_invoice_settings(
   p_owner_id uuid,p_legal_name text,p_gstin text,p_billing_address text,p_state_code text,
-  p_postal_code text,p_sac_code text,p_tax_rate_bps integer,p_prices_include_tax boolean,p_auto_issue_enabled boolean
+  p_postal_code text,p_sac_code text,p_tax_rate_bps integer,p_prices_include_tax boolean,p_auto_issue_enabled boolean,p_tax_details_confirmed boolean
 ) returns jsonb language sql security invoker set search_path to ''
 as $function$ select studioflow_commercial.save_booking_invoice_settings(
   p_owner_id,p_legal_name,p_gstin,p_billing_address,p_state_code,p_postal_code,
@@ -401,7 +401,7 @@ revoke all on function studioflow_commercial.set_booking_invoice_auto(uuid,uuid,
 revoke all on function studioflow_commercial.reserve_booking_invoice_number(uuid,text) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.record_booking_invoice(jsonb) from public,anon,authenticated,service_role;
 grant execute on function studioflow_commercial.get_booking_invoice_context(uuid,uuid) to service_role;
-grant execute on function studioflow_commercial.save_booking_invoice_settings(uuid,text,text,text,text,text,text,integer,boolean,boolean) to service_role;
+grant execute on function studioflow_commercial.save_booking_invoice_settings(uuid,text,text,text,text,text,text,integer,boolean,boolean,boolean) to service_role;
 grant execute on function studioflow_commercial.set_booking_invoice_auto(uuid,uuid,boolean) to service_role;
 grant execute on function studioflow_commercial.reserve_booking_invoice_number(uuid,text) to service_role;
 grant execute on function studioflow_commercial.record_booking_invoice(jsonb) to service_role;
@@ -412,245 +412,7 @@ revoke all on function public.studioflow_set_booking_invoice_auto(uuid,uuid,bool
 revoke all on function public.studioflow_reserve_booking_invoice_number(uuid,text) from public,anon,authenticated;
 revoke all on function public.studioflow_record_booking_invoice(jsonb) from public,anon,authenticated;
 grant execute on function public.studioflow_get_booking_invoice_context(uuid,uuid) to service_role;
-grant execute on function public.studioflow_save_booking_invoice_settings(uuid,text,text,text,text,text,text,integer,boolean,boolean) to service_role;
-grant execute on function public.studioflow_set_booking_invoice_auto(uuid,uuid,boolean) to service_role;
-grant execute on function public.studioflow_reserve_booking_invoice_number(uuid,text) to service_role;
-grant execute on function public.studioflow_record_booking_invoice(jsonb) to service_role;
-
-commit;
- or left(v_gstin,2) <> p_state_code))
-     or (v_gstin is not null and (v_gstin !~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'
-         or left(v_gstin,2) <> p_state_code)) then
-    raise exception 'INVALID_BOOKING_INVOICE_SETTINGS' using errcode = '22023';
-  end if;
-
-  insert into studioflow_commercial.billing_profiles(
-    owner_id,legal_name,gstin,billing_address,state_code,postal_code,updated_at
-  ) values (
-    p_owner_id,btrim(p_legal_name),v_gstin,btrim(p_billing_address),p_state_code,p_postal_code,now()
-  )
-  on conflict (owner_id) do update set
-    legal_name=excluded.legal_name,gstin=excluded.gstin,
-    billing_address=excluded.billing_address,state_code=excluded.state_code,
-    postal_code=excluded.postal_code,updated_at=now();
-
-  insert into studioflow_commercial.booking_invoice_settings(
-    owner_id,sac_code,tax_rate_bps,prices_include_tax,auto_issue_enabled,updated_at
-  ) values (
-    p_owner_id,p_sac_code,p_tax_rate_bps,p_prices_include_tax,coalesce(p_auto_issue_enabled,false),now()
-  )
-  on conflict (owner_id) do update set
-    sac_code=excluded.sac_code,tax_rate_bps=excluded.tax_rate_bps,
-    prices_include_tax=excluded.prices_include_tax,
-    auto_issue_enabled=excluded.auto_issue_enabled,updated_at=now();
-
-  return jsonb_build_object('saved',true);
-end;
-$function$;
-
-create or replace function studioflow_commercial.set_booking_invoice_auto(
-  p_owner_id uuid, p_booking_id uuid, p_enabled boolean
-) returns boolean
-language plpgsql security definer set search_path to ''
-as $function$
-begin
-  if auth.role() is distinct from 'service_role' then
-    raise exception 'SERVICE_ROLE_REQUIRED' using errcode = '42501';
-  end if;
-  if not exists(select 1 from public.studioflow_bookings where id=p_booking_id and owner_id=p_owner_id) then
-    raise exception 'BOOKING_NOT_FOUND' using errcode = 'P0002';
-  end if;
-  insert into studioflow_commercial.booking_invoice_preferences(owner_id,booking_id,auto_enabled,updated_at)
-  values(p_owner_id,p_booking_id,p_enabled,now())
-  on conflict(owner_id,booking_id) do update set auto_enabled=excluded.auto_enabled,updated_at=now();
-  return true;
-end;
-$function$;
-
-create or replace function studioflow_commercial.reserve_booking_invoice_number(
-  p_owner_id uuid, p_document_type text
-) returns text
-language plpgsql security definer set search_path to ''
-as $function$
-declare
-  v_prefix text;
-  v_fy text;
-  v_counter bigint;
-begin
-  if auth.role() is distinct from 'service_role' then
-    raise exception 'SERVICE_ROLE_REQUIRED' using errcode = '42501';
-  end if;
-  v_prefix := case p_document_type when 'proforma' then 'EST' when 'tax_invoice' then 'INV' when 'credit_note' then 'CN' else null end;
-  if v_prefix is null then raise exception 'INVALID_BOOKING_DOCUMENT_TYPE' using errcode = '22023'; end if;
-  v_fy := case when extract(month from (now() at time zone 'Asia/Kolkata')) >= 4
-    then to_char(now() at time zone 'Asia/Kolkata','YYYY') || '-' ||
-         right((extract(year from (now() at time zone 'Asia/Kolkata'))::integer + 1)::text,2)
-    else (extract(year from (now() at time zone 'Asia/Kolkata'))::integer - 1)::text || '-' ||
-         right(extract(year from (now() at time zone 'Asia/Kolkata'))::integer::text,2) end;
-  insert into studioflow_commercial.booking_invoice_counters(owner_id,document_prefix,financial_year,last_number)
-  values(p_owner_id,v_prefix,v_fy,1)
-  on conflict(owner_id,document_prefix,financial_year) do update set
-    last_number=studioflow_commercial.booking_invoice_counters.last_number+1,updated_at=now()
-  returning last_number into v_counter;
-  return v_prefix||'/'||v_fy||'/'||lpad(v_counter::text,6,'0');
-end;
-$function$;
-
-create or replace function studioflow_commercial.record_booking_invoice(
-  p_document jsonb
-) returns jsonb
-language plpgsql security definer set search_path to ''
-as $function$
-declare
-  v_owner uuid := (p_document->>'owner_id')::uuid;
-  v_booking uuid := (p_document->>'booking_id')::uuid;
-  v_type text := p_document->>'document_type';
-  v_booking_row public.studioflow_bookings%rowtype;
-  v_row studioflow_commercial.booking_invoice_documents%rowtype;
-  v_existing studioflow_commercial.booking_invoice_documents%rowtype;
-  v_gross bigint := (p_document->>'gross_paise')::bigint;
-  v_taxable bigint := (p_document->>'taxable_paise')::bigint;
-  v_cgst bigint := coalesce((p_document->>'cgst_paise')::bigint,0);
-  v_sgst bigint := coalesce((p_document->>'sgst_paise')::bigint,0);
-  v_igst bigint := coalesce((p_document->>'igst_paise')::bigint,0);
-begin
-  if auth.role() is distinct from 'service_role' then
-    raise exception 'SERVICE_ROLE_REQUIRED' using errcode = '42501';
-  end if;
-  if v_owner is null or v_booking is null
-     or v_type not in ('proforma','tax_invoice','credit_note')
-     or p_document->>'environment' <> 'test'
-     or p_document->>'pdf_bucket' <> 'studioflow-booking-invoices'
-     or p_document->>'pdf_storage_path' !~ ('^test/'||v_owner::text||'/[A-Z0-9-]+\.pdf$')
-     or p_document->>'pdf_sha256' !~ '^[0-9a-f]{64}$'
-     or jsonb_typeof(p_document->'issuer_snapshot') <> 'object'
-     or jsonb_typeof(p_document->'recipient_snapshot') <> 'object'
-     or jsonb_typeof(p_document->'line_items') <> 'array'
-     or jsonb_typeof(p_document->'tax_snapshot') <> 'object'
-     or jsonb_typeof(p_document->'payment_snapshot') <> 'object'
-     or v_gross is null or v_gross <= 0 or v_taxable is null or v_taxable < 0
-     or v_cgst < 0 or v_sgst < 0 or v_igst < 0
-     or v_taxable+v_cgst+v_sgst+v_igst <> v_gross then
-    raise exception 'INVALID_BOOKING_INVOICE_DOCUMENT' using errcode = '22023';
-  end if;
-
-  select * into v_booking_row from public.studioflow_bookings
-   where id=v_booking and owner_id=v_owner for update;
-  if not found or coalesce(v_booking_row.payload->>'demo','false')='true'
-     or v_booking_row.status='cancelled' then
-    raise exception 'BOOKING_NOT_INVOICE_ELIGIBLE' using errcode = '42501';
-  end if;
-
-  select * into v_existing from studioflow_commercial.booking_invoice_documents
-   where owner_id=v_owner and booking_id=v_booking and document_type=v_type;
-  if found then
-    return jsonb_build_object('id',v_existing.id,'document_number',v_existing.document_number,'already_issued',true);
-  end if;
-
-  if v_type='tax_invoice' then
-    if v_booking_row.payment_status <> 'paid_full'
-       or v_booking_row.remaining_amount <> 0
-       or v_booking_row.paid_amount < v_booking_row.total_amount
-       or (v_booking_row.payload->>'refundedAmountPaise') ~ '^[1-9][0-9]*$'
-       or exists (
-         select 1 from public.studioflow_payment_orders o
-          where o.booking_id=v_booking and (
-            o.status in ('refund_required','refunding','refund_failed','refunded')
-            or o.refunded_amount_paise > 0
-          )
-       ) then
-      raise exception 'FULL_PAYMENT_AND_NO_REFUND_REQUIRED' using errcode = '23514';
-    end if;
-    if v_cgst+v_sgst+v_igst=0
-       or p_document->'issuer_snapshot'->>'gstin' is null
-       or p_document->'tax_snapshot'->>'sac_code' is null then
-      raise exception 'VERIFIED_GST_PROFILE_REQUIRED' using errcode = '23514';
-    end if;
-  elsif v_type='proforma' then
-    if v_booking_row.total_amount <= 0 then
-      raise exception 'POSITIVE_BOOKING_TOTAL_REQUIRED' using errcode = '23514';
-    end if;
-  end if;
-
-  insert into studioflow_commercial.booking_invoice_documents(
-    owner_id,booking_id,document_type,document_number,revision,environment,
-    issuer_snapshot,recipient_snapshot,line_items,tax_snapshot,payment_snapshot,
-    taxable_paise,cgst_paise,sgst_paise,igst_paise,gross_paise,
-    pdf_bucket,pdf_storage_path,pdf_sha256,original_document_id,refund_provider_id,adjustment_reason
-  ) values (
-    v_owner,v_booking,v_type,p_document->>'document_number',
-    coalesce((p_document->>'revision')::integer,1),'test',
-    p_document->'issuer_snapshot',p_document->'recipient_snapshot',
-    p_document->'line_items',p_document->'tax_snapshot',p_document->'payment_snapshot',
-    v_taxable,v_cgst,v_sgst,v_igst,v_gross,
-    'studioflow-booking-invoices',p_document->>'pdf_storage_path',
-    p_document->>'pdf_sha256',
-    nullif(p_document->>'original_document_id','')::uuid,
-    nullif(p_document->>'refund_provider_id',''),
-    nullif(left(btrim(coalesce(p_document->>'adjustment_reason','')),300),'')
-  ) returning * into v_row;
-  return jsonb_build_object('id',v_row.id,'document_number',v_row.document_number,'issued_at',v_row.issued_at,'already_issued',false);
-end;
-$function$;
-
--- PostgREST wrappers are exposed in public but can only be executed by the
--- service-role Edge Function after it validates the caller's JWT and tenant.
-create or replace function public.studioflow_get_booking_invoice_context(p_owner_id uuid,p_booking_id uuid)
-returns jsonb language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.get_booking_invoice_context(p_owner_id,p_booking_id) $function$;
-create or replace function public.studioflow_save_booking_invoice_settings(
-  p_owner_id uuid,p_legal_name text,p_gstin text,p_billing_address text,p_state_code text,
-  p_postal_code text,p_sac_code text,p_tax_rate_bps integer,p_prices_include_tax boolean,p_auto_issue_enabled boolean
-) returns jsonb language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.save_booking_invoice_settings(
-  p_owner_id,p_legal_name,p_gstin,p_billing_address,p_state_code,p_postal_code,
-  p_sac_code,p_tax_rate_bps,p_prices_include_tax,p_auto_issue_enabled) $function$;
-create or replace function public.studioflow_set_booking_invoice_auto(p_owner_id uuid,p_booking_id uuid,p_enabled boolean)
-returns boolean language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.set_booking_invoice_auto(p_owner_id,p_booking_id,p_enabled) $function$;
-create or replace function public.studioflow_reserve_booking_invoice_number(p_owner_id uuid,p_document_type text)
-returns text language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.reserve_booking_invoice_number(p_owner_id,p_document_type) $function$;
-create or replace function public.studioflow_record_booking_invoice(p_document jsonb)
-returns jsonb language sql security invoker set search_path to ''
-as $function$ select studioflow_commercial.record_booking_invoice(p_document) $function$;
-
-alter table studioflow_commercial.booking_invoice_settings enable row level security;
-alter table studioflow_commercial.booking_invoice_preferences enable row level security;
-alter table studioflow_commercial.booking_invoice_counters enable row level security;
-alter table studioflow_commercial.booking_invoice_documents enable row level security;
-
-do $$
-declare t text;
-begin
-  foreach t in array array[
-    'booking_invoice_settings','booking_invoice_preferences','booking_invoice_counters','booking_invoice_documents'
-  ] loop
-    execute format('revoke all on studioflow_commercial.%I from public,anon,authenticated,service_role',t);
-    execute format('grant all on studioflow_commercial.%I to service_role',t);
-    execute format('create policy booking_invoice_service_access on studioflow_commercial.%I for all to service_role using (true) with check (true)',t);
-  end loop;
-end;
-$$;
-
-revoke all on function studioflow_commercial.get_booking_invoice_context(uuid,uuid) from public,anon,authenticated,service_role;
-revoke all on function studioflow_commercial.save_booking_invoice_settings(uuid,text,text,text,text,text,text,integer,boolean,boolean) from public,anon,authenticated,service_role;
-revoke all on function studioflow_commercial.set_booking_invoice_auto(uuid,uuid,boolean) from public,anon,authenticated,service_role;
-revoke all on function studioflow_commercial.reserve_booking_invoice_number(uuid,text) from public,anon,authenticated,service_role;
-revoke all on function studioflow_commercial.record_booking_invoice(jsonb) from public,anon,authenticated,service_role;
-grant execute on function studioflow_commercial.get_booking_invoice_context(uuid,uuid) to service_role;
-grant execute on function studioflow_commercial.save_booking_invoice_settings(uuid,text,text,text,text,text,text,integer,boolean,boolean) to service_role;
-grant execute on function studioflow_commercial.set_booking_invoice_auto(uuid,uuid,boolean) to service_role;
-grant execute on function studioflow_commercial.reserve_booking_invoice_number(uuid,text) to service_role;
-grant execute on function studioflow_commercial.record_booking_invoice(jsonb) to service_role;
-
-revoke all on function public.studioflow_get_booking_invoice_context(uuid,uuid) from public,anon,authenticated;
-revoke all on function public.studioflow_save_booking_invoice_settings(uuid,text,text,text,text,text,text,integer,boolean,boolean) from public,anon,authenticated;
-revoke all on function public.studioflow_set_booking_invoice_auto(uuid,uuid,boolean) from public,anon,authenticated;
-revoke all on function public.studioflow_reserve_booking_invoice_number(uuid,text) from public,anon,authenticated;
-revoke all on function public.studioflow_record_booking_invoice(jsonb) from public,anon,authenticated;
-grant execute on function public.studioflow_get_booking_invoice_context(uuid,uuid) to service_role;
-grant execute on function public.studioflow_save_booking_invoice_settings(uuid,text,text,text,text,text,text,integer,boolean,boolean) to service_role;
+grant execute on function public.studioflow_save_booking_invoice_settings(uuid,text,text,text,text,text,text,integer,boolean,boolean,boolean) to service_role;
 grant execute on function public.studioflow_set_booking_invoice_auto(uuid,uuid,boolean) to service_role;
 grant execute on function public.studioflow_reserve_booking_invoice_number(uuid,text) to service_role;
 grant execute on function public.studioflow_record_booking_invoice(jsonb) to service_role;
