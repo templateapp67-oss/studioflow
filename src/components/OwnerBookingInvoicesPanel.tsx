@@ -19,6 +19,7 @@ type InvoiceSettings = {
   postal_code: string;
   sac_code: string;
   tax_rate_percent: string;
+  tax_details_confirmed: boolean;
   auto_issue_enabled: boolean;
 };
 
@@ -30,6 +31,7 @@ const EMPTY_SETTINGS: InvoiceSettings = {
   postal_code: '',
   sac_code: '',
   tax_rate_percent: '',
+  tax_details_confirmed: false,
   auto_issue_enabled: false,
 };
 
@@ -92,6 +94,7 @@ export function OwnerBookingInvoicesPanel({
       postal_code: profileData.postal_code || profile.postalCode || '',
       sac_code: invoiceData.sac_code || '',
       tax_rate_percent: invoiceData.tax_rate_bps ? String(Number(invoiceData.tax_rate_bps) / 100) : '',
+      tax_details_confirmed: invoiceData.tax_details_confirmed === true,
       auto_issue_enabled: invoiceData.auto_issue_enabled === true,
     });
     setIssuanceEnabled(result.issuance_enabled === true);
@@ -157,6 +160,7 @@ export function OwnerBookingInvoicesPanel({
         postal_code: settings.postal_code,
         sac_code: settings.sac_code,
         tax_rate_percent: settings.tax_rate_percent,
+        tax_details_confirmed: settings.tax_details_confirmed,
         prices_include_tax: true,
         auto_issue_enabled: settings.auto_issue_enabled,
       });
@@ -275,14 +279,18 @@ export function OwnerBookingInvoicesPanel({
           <label className="block text-sm">PIN code
             <input required pattern="[1-9][0-9]{5}" maxLength={6} inputMode="numeric" className="workspace-input mt-1" value={settings.postal_code} onChange={event => setSettings(s => ({ ...s, postal_code: event.target.value }))}/>
           </label>
-          <label className="block text-sm">SAC code
-            <input required pattern="[0-9]{6}" maxLength={6} inputMode="numeric" className="workspace-input mt-1" value={settings.sac_code} onChange={event => setSettings(s => ({ ...s, sac_code: event.target.value }))}/>
+          <label className="block text-sm">SAC code (required for Final Tax Invoice)
+            <input pattern="[0-9]{6}" maxLength={6} inputMode="numeric" className="workspace-input mt-1" value={settings.sac_code} onChange={event => setSettings(s => ({ ...s, sac_code: event.target.value }))}/>
           </label>
-          <label className="block text-sm">GST rate (%)
-            <input required type="number" min="0.01" max="100" step="0.01" className="workspace-input mt-1" value={settings.tax_rate_percent} onChange={event => setSettings(s => ({ ...s, tax_rate_percent: event.target.value }))}/>
+          <label className="block text-sm">GST rate (%) (required for Final Tax Invoice)
+            <input type="number" min="0.01" max="100" step="0.01" className="workspace-input mt-1" value={settings.tax_rate_percent} onChange={event => setSettings(s => ({ ...s, tax_rate_percent: event.target.value }))}/>
           </label>
         </div>
-        <p className="text-xs text-slate-600">This release treats the booking price as GST-inclusive. Do not enable tax invoicing until the business GSTIN, SAC and applicable rate are verified. Proforma / Estimate remains available without GST registration.</p>
+        <p className="text-xs text-slate-600">This release treats the booking price as GST-inclusive. Proforma / Estimate can be generated without GST registration. A Final Tax Invoice stays blocked until the owner confirms verified tax details and a valid customer place-of-supply state is present on the booking.</p>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" checked={settings.tax_details_confirmed} onChange={event => setSettings(s => ({ ...s, tax_details_confirmed: event.target.checked }))} className="mt-1"/>
+          <span><strong>I confirm the GSTIN, SAC code, GST rate, registered address and place-of-supply setup have been verified by the business.</strong><small className="block text-slate-500">This is the owner’s confirmation, not an independent GST portal verification. Leave unchecked until every tax detail is verified.</small></span>
+        </label>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked disabled className="mt-1"/>
           <span>Booking prices include GST (required by the current payment-ledger integration).</span>
