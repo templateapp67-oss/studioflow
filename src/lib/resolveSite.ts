@@ -177,10 +177,6 @@ export function isPlatformRootHost(
   }
   const host = hostname.toLowerCase().replace(/\.$/, '');
   return host === 'nexorasalon.online' || host === 'www.nexorasalon.online' ||
-    host === 'nexora.app' || host === 'www.nexora.app' || host === 'localhost' ||
-    host === '127.0.0.1' || host === 'nexora-studioflow-preview.onrender.com' ||
-    host.endsWith('.e2b.app') || host.endsWith('.vercel.app') ||
-    host.endsWith('.chatgpt.site');
     host === 'nexora-studioflow-preview.onrender.com' || host === 'studioflow-6mhh.onrender.com' || host === 'nexora.app' || host === 'www.nexora.app' || host === 'localhost' ||
     host === '127.0.0.1' || host.endsWith('.e2b.app') || host.endsWith('.vercel.app') ||
     host.endsWith('.chatgpt.site') || host.endsWith('.onrender.com');
