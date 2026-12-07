@@ -275,6 +275,16 @@ declare
   v_cgst bigint := coalesce((p_document->>'cgst_paise')::bigint,0);
   v_sgst bigint := coalesce((p_document->>'sgst_paise')::bigint,0);
   v_igst bigint := coalesce((p_document->>'igst_paise')::bigint,0);
+  v_rate_bps integer;
+  v_config_sac text;
+  v_tax_confirmed boolean;
+  v_prices_include_tax boolean;
+  v_supplier_state text;
+  v_supplier_gstin text;
+  v_customer_state text;
+  v_supply_kind text;
+  v_expected_taxable bigint;
+  v_expected_tax bigint;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'SERVICE_ROLE_REQUIRED' using errcode = '42501';
