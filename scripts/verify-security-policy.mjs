@@ -376,9 +376,10 @@ const announcementSource = readFileSync('src/components/PromotionalBanner.tsx', 
 assert.ok(announcementSource.includes('customerAppRoute'), 'the app announcement action must not navigate the template preview iframe');
 assert.ok(announcementSource.includes("rel: 'noopener noreferrer'"), 'new-tab promotional actions must use noopener noreferrer');
 const customerWebsiteSource = readFileSync('src/components/CustomerSalonWebsite.tsx', 'utf8');
-assert.ok(customerWebsiteSource.includes('navigateCustomerAccount(`/?customer=1&auth=${mode}'), 'customer sign-in/signup routes must leave the embedded preview');
+assert.ok(customerWebsiteSource.includes('navigateCustomerAccount(`/customer-app?auth=${mode}&site='), 'customer sign-in/signup routes must leave the embedded preview through the dedicated app');
 const salonPreviewSource = readFileSync('src/components/SalonWebsitePreview.tsx', 'utf8');
-assert.ok(salonPreviewSource.includes('navigateCustomerAccount(`/?customer=1&return='), 'read-only preview account buttons must leave the embedded frame');
+assert.ok(salonPreviewSource.includes('navigateCustomerAccount(`${CUSTOMER_APP_PUBLIC_PATH}?auth=signin&site='), 'read-only preview sign-in must use the dedicated app route');
+assert.ok(salonPreviewSource.includes('navigateCustomerAccount(`${CUSTOMER_APP_PUBLIC_PATH}?auth=signup&site='), 'read-only preview sign-up must use the dedicated app route');
 const customerHeaderSource = readFileSync('src/components/CustomerWebsiteHeader.tsx', 'utf8');
 assert.ok(customerHeaderSource.includes("window.self !== window.top"), 'embedded customer headers must detect preview frames');
 assert.equal((customerHeaderSource.match(/\.\.\.appInstallLinkProps/g) || []).length, 4, 'all four template mobile app links must use the frame-safe target');
