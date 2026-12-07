@@ -375,6 +375,9 @@ begin
     if v_booking_row.total_amount <= 0 then
       raise exception 'POSITIVE_BOOKING_TOTAL_REQUIRED' using errcode = '23514';
     end if;
+    if v_booking_row.payment_status='paid_full' then
+      raise exception 'PROFORMA_ONLY_WHILE_UNPAID' using errcode = '23514';
+    end if;
   end if;
 
   insert into studioflow_commercial.booking_invoice_documents(
