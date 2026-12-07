@@ -3,6 +3,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import type {Session} from '@supabase/supabase-js';
 import {X,ArrowLeft,CalendarDays,Clock,User,Phone,Mail,Scissors,MapPin,Pencil} from 'lucide-react';
 import {supabase} from '../../lib/supabase';
+import {normalizeBookingIdentifiers} from '../../lib/bookingIdentifiers';
 import {parseBookingSlots,type BookingSlot} from '../../lib/bookingSlots';
 import {indiaDate} from '../../lib/bookingDates';
 import {bookingEmailValid,bookingMobileValid,bookingRemainingAmount,payBookingDeposit,prepareWebCheckout,reconcileBookingPayment,webCheckoutStatus,type WebPaymentMethod} from '../../lib/platformPayments';
@@ -202,7 +203,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
  function summary(){setError('');if(branchChoices.filter((b:any)=>b.isActive!==false).length>1&&!branchId){setError('Choose a location before selecting your specialist and time.');return;}if(!ids.length){setError('Choose at least one service.');return;}if(!slotVerified){setError('Choose an available appointment slot.');return;}setStage('summary');}
  function showConfirmation(booking:Appointment){
   if(booking.status!=='confirmed')throw new Error('Payment is being verified. Recheck its status shortly.');
-  setConfirmation(booking);
+  setConfirmation(normalizeBookingIdentifiers(booking));
   setStage('confirmed');
   onCreated();
  }
@@ -251,7 +252,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
         :branchId?supabase.rpc('studioflow_branch_android_book',{...fields,p_branch:branchId})
         :supabase.rpc('studioflow_android_book',fields));
     if(error)throw error;
-    booking=data as Booking;
+    booking=normalizeBookingIdentifiers(data as Record<string,unknown>) as Booking;
     if(!booking?.id)throw new Error('Reservation could not be created. Please retry.');
     setReserved(booking);
     onCreated();

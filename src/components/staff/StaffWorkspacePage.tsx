@@ -1,6 +1,7 @@
 import { AuthMfaChallenge } from '../AuthMfa';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { normalizeBookingIdentifiers } from '../../lib/bookingIdentifiers';
 import { useAuthSession } from '../../lib/useAuthSession';
 import {
   loadMyStaffContext,
@@ -45,6 +46,8 @@ type Booking = {
   paid_amount?: number;
   total_amount?: number;
   branchId: string;
+  bookingReference?: string;
+  slotPassCode?: string;
 };
 
 /** Panels are derived from the shared permission matrix, never from the route. */
@@ -115,7 +118,8 @@ export function StaffWorkspacePage() {
         .order('starts_at', { ascending: false })
         .limit(200);
       if (bookingError) throw new Error(bookingError.message);
-      const rows = (data || []).map((row: any) => {
+      const rows = (data || []).map((raw: any) => {
+        const row = normalizeBookingIdentifiers(raw);
         const payload = row.payload || {};
         return {
           id: row.id,
@@ -135,6 +139,8 @@ export function StaffWorkspacePage() {
           paid_amount: row.paid_amount !== undefined ? Number(row.paid_amount) : undefined,
           total_amount: row.total_amount !== undefined ? Number(row.total_amount) : undefined,
           branchId: payload.branchId || '',
+          bookingReference: row.bookingReference,
+          slotPassCode: row.slotPassCode,
         } as Booking;
       });
       setBookings(rows);

@@ -14,6 +14,8 @@ export function BookingReceiptActions({ booking }: { booking: Appointment }) {
   return (
     <section aria-label="Booking receipt" className="rounded-xl border border-slate-200 bg-white p-4 text-slate-900">
       <dl className="mb-4 space-y-2 text-sm">
+        {booking.bookingReference && <div><dt className="font-semibold">Booking reference</dt><dd>{booking.bookingReference}</dd></div>}
+        {booking.status === 'confirmed' && booking.slotPassCode && <div><dt className="font-semibold">Slot pass</dt><dd>{booking.slotPassCode}</dd></div>}
         <div><dt className="font-semibold">Booking ID</dt><dd className="break-all">{booking.id}</dd></div>
         <div><dt className="font-semibold">Service</dt><dd>{booking.serviceName}</dd></div>
         <div><dt className="font-semibold">Appointment</dt><dd>{booking.date} · {booking.time} IST</dd></div>

@@ -1,5 +1,6 @@
 import {supabase} from './supabase';
 import type { Appointment } from '../types';
+import { normalizeBookingIdentifiers } from './bookingIdentifiers';
 
 type Order = {
   keyId: string;
@@ -120,7 +121,7 @@ export async function collectBookingBalance(
     p_amount: amount ?? null,
   });
   if (error) throw new Error(error.message || 'Could not mark the remaining salon balance as paid.');
-  return data as Appointment;
+  return normalizeBookingIdentifiers(data as Record<string, unknown>) as unknown as Appointment;
 }
 
 export async function paymentRequest(action: string, data: Record<string, unknown> = {}) {
@@ -156,7 +157,7 @@ export async function webCheckoutStatus(): Promise<WebCheckoutStatus> {
 
 export async function prepareWebCheckout(bookingId: string, email: string, method: WebPaymentMethod, whatsapp: boolean): Promise<Appointment> {
   const result = await paymentRequest('prepareWebCheckout', { bookingId, email: email.trim(), method, whatsapp });
-  return result.booking;
+  return normalizeBookingIdentifiers(result.booking as Record<string, unknown>) as unknown as Appointment;
 }
 
 export function bookingReceipt(booking: Appointment) {
@@ -172,8 +173,12 @@ export function bookingReceipt(booking: Appointment) {
     : booking.remainingAmount !== undefined && Number.isFinite(Number(booking.remainingAmount))
       ? Math.max(0, Number(booking.remainingAmount))
       : bookingRemainingAmount(total, paid);
+  const bookingReference = booking.bookingReference ?? booking.booking_reference;
+  const slotPassCode = booking.status === 'confirmed' ? (booking.slotPassCode ?? booking.slot_pass_code) : undefined;
   const text = [
     'Nexora booking confirmed',
+    ...(bookingReference ? [`Booking reference: ${bookingReference}`] : []),
+    ...(slotPassCode ? [`Slot pass: ${slotPassCode}`] : []),
     `Booking ID: ${booking.id}`,
     `Service: ${booking.serviceName}`,
     `Appointment: ${booking.date} ${booking.time} IST`,
@@ -245,7 +250,7 @@ export async function payBookingDeposit(booking: Appointment): Promise<Appointme
                 : 'Payment received after the reservation expired. A refund has been requested; check your original payment method shortly.',
             );
           }
-          resolve(result.booking);
+          resolve(normalizeBookingIdentifiers(result.booking as Record<string, unknown>) as unknown as Appointment);
         } catch (error) {
           reject(error);
         }
@@ -274,7 +279,7 @@ export async function reconcileBookingPayment(id: string): Promise<Appointment> 
         : 'Payment after expiry is being refunded to the original method. Do not pay again.',
     );
   }
-  return result.booking;
+  return normalizeBookingIdentifiers(result.booking as Record<string, unknown>) as unknown as Appointment;
 }
 
 export async function refundBookingPayment(id: string) {

@@ -435,8 +435,11 @@ export interface Appointment {
   serviceIds?: string[];
   /** Stable public-facing booking reference; the UUID id remains the internal key. */
   bookingReference?: string;
+  /** Raw database aliases accepted at legacy integration boundaries. */
+  booking_reference?: string;
   /** Server-issued active reservation pass (never generated in the browser). */
   slotPassCode?: string;
+  slot_pass_code?: string;
   durationMinutes?: number;
   branchId?: string;
   branchName?: string;
