@@ -10,8 +10,9 @@
 /** The public entry to the existing customer app. Older deep links still work. */
 export const CUSTOMER_APP_PUBLIC_PATH = '/customer-app';
 
-export function isCustomerAppPath(pathname: string): boolean {
-  return pathname.replace(/\/+$/, '').toLowerCase() === CUSTOMER_APP_PUBLIC_PATH;
+export function isCustomerAppPath(pathname: string | null | undefined): boolean {
+  return typeof pathname === 'string'
+    && pathname.replace(/\/+$/, '').toLowerCase() === CUSTOMER_APP_PUBLIC_PATH;
 }
 
 /** Opens the dedicated customer app document. */
