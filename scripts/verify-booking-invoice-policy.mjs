@@ -51,7 +51,9 @@ const queueMigration = readFileSync('supabase/migrations/20261207143200_booking_
 const paymentWorker = readFileSync('supabase/functions/studioflow-payments/index.ts', 'utf8');
 
 assert.match(migration, /environment text not null check \(environment = 'test'\)/);
-assert.match(migration, /document_number text not null unique check \(char_length\(document_number\) between 1 and 16\)/);
+assert.match(migration, /document_number text not null check \(char_length\(document_number\) between 1 and 16\)/);
+assert.match(migration, /unique \(owner_id,document_number\)/);
+assert.doesNotMatch(migration, /document_number text not null unique/);
 assert.match(migration, /return v_prefix\|\|substr\(v_fy,3\)\|\|/);
 assert.match(migration, /booking_invoice_documents_immutable_row/);
 assert.match(migration, /booking_invoice_documents_immutable_truncate/);
