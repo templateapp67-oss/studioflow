@@ -82,12 +82,14 @@ async function getRenderer(): Promise<Renderer> {
 }
 
 const RESERVED_PATHS = new Set([
-  'about', 'admin', 'api', 'app', 'assets', 'fonts', 'growth-partner-rewards', 'index.html',
+  'about', 'admin', 'api', 'app', 'assets', 'customer-app', 'fonts', 'growth-partner-rewards', 'index.html',
   'invite', 'login', 'partner-rewards', 'pricing', 'privacy', 'salon-growth',
   'salon-onboarding', 'salon-os', 'sign-in', 'sign-up', 'signup', 'staff', 'template-pages',
   'templates',
 ]);
 const PLATFORM_HOSTS = new Set([
+  'nexorasalon.online', 'www.nexorasalon.online', 'nexora.app', 'www.nexora.app',
+  'localhost', '127.0.0.1', 'nexora-studioflow-preview.onrender.com',
   'nexorasalon.online', 'www.nexorasalon.online', 'nexora-studioflow-preview.onrender.com', 'studioflow-6mhh.onrender.com', 'nexora.app', 'www.nexora.app',
   'localhost', '127.0.0.1',
 ]);

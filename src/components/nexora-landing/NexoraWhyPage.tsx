@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, CalendarDays, ChartNoAxesCombined, CirclePercent, Globe2, HeartHandshake, LayoutTemplate, ShieldCheck, Users, LockKeyhole, RefreshCw, Layers3 } from 'lucide-react';
 import { SiteHeader } from './sections/SiteHeader';
-import { supabase } from '../../lib/supabase';
+import { usePublicCommercialCatalog } from '../../lib/usePublicCommercialCatalog';
 import { NEXORA_PUBLIC_ORIGIN, setCanonicalLink, setRobotsMeta } from '../../lib/publicSeo';
 import { PRICING_PLANS, type BillingInterval, type PricingPlanId } from '../../lib/nexoraPricing';
 import {
-  calculateNexoraCosts, isCommercialOption, paidOptions, PAID_PLANS, REQUIREMENTS,
+  calculateNexoraCosts, paidOptions, PAID_PLANS, REQUIREMENTS,
   WHY_DESCRIPTION, WHY_PATH, WHY_PLAN_NAMES, WHY_TITLE, type CommercialOption,
 } from '../../lib/nexoraWhy';
 import './nexoraWhy.css';
@@ -15,6 +15,14 @@ const competitors = [
   { name: 'Salonist', url: 'https://salonist.io/pricing', fee: 15, scope: 'One-time acquisition fee on a new marketplace client’s first visit.' },
   { name: 'MioSalon', url: 'https://www.miosalon.com/pricing/', fee: 0, scope: 'Publishes zero booking commission for new and existing clients on Standard and Premium.' },
 ] as const;
+
+const additionalProviders = [
+  { name: 'Easy Salon', url: 'https://easysalon.in/', detail: 'Salon management, WhatsApp reminders and a WhatsApp AI receptionist with a handoff to the salon team.' },
+  { name: 'Invoay', url: 'https://invoay.com/Pricing/', detail: 'Public salon plans cover billing and operations. Its published Indian prices exclude GST.' },
+  { name: 'MioSalon', url: 'https://www.miosalon.com/pricing/', detail: 'Standard and Premium include online booking tools. MioSalon publishes a trial without a credit card.' },
+  { name: 'Zenoti', url: 'https://answers.zenoti.com/help/v2/web-store/webstore-overview.html', detail: 'Its Webstore can list services, accept online bookings and sell gift cards and memberships.' },
+] as const;
+
 const comparison = [
   ['Entry option', 'Free Forever and Marketplace Partner', '7-day trial', 'Free marketplace listing, 50 appointments per month', 'Free trial'],
   ['Subscription pricing', 'Four paid plans, monthly or yearly in INR', 'US$19.95/month Independent or US$14.95/bookable team member/month', 'Essential US$590/year on the yearly tab', 'Standard and Premium. Confirm local pricing with MioSalon.'],
@@ -22,13 +30,13 @@ const comparison = [
   ['Appointment and staff tools', 'Appointment booking and plan-based staff seats', 'Calendar and appointment scheduling', 'Calendar and staff shift management', 'Appointment calendar and staff management'],
 ] as const;
 const benefits = [
-  [Globe2, 'Publish under your brand', 'Put your services, opening hours and contact details on a salon website.'],
-  [CalendarDays, 'Take bookings online', 'Share a booking link and publish service availability.'],
+  [Globe2, 'Build your salon website without code', 'Add your branding, prices, services, gallery and staff profiles in the website builder. The table on Pricing shows which plans include it.'],
+  [CalendarDays, 'Take bookings online', 'Customers can view available appointment times and request a booking through your salon site.'],
   [Users, 'Run your team’s calendar', 'Manage staff access and schedules according to the plan you choose.'],
-  [HeartHandshake, 'Build repeat business', 'Use customer profiles, reviews and eligible follow-up tools.'],
+  [HeartHandshake, 'Review WhatsApp updates before sending', 'Click-to-Chat opens a prepared message in WhatsApp for your team to review and send.'],
   [CirclePercent, 'Keep paid-plan commission at 0%', 'Paid Nexora subscriptions charge zero Nexora booking commission.'],
   [ChartNoAxesCombined, 'Compare costs before committing', 'See what Marketplace Partner and a subscription would cost at your booking volume.'],
-  [LayoutTemplate, 'Choose a design that fits', 'Preview website templates for beauty, barber, nail and wellness businesses.'],
+  [LayoutTemplate, 'Preview 16 templates before signing up', 'Explore designs for 15 salon and wellness categories, including bridal makeup, barber shops and nail studios.'],
   [ShieldCheck, 'Plan for renewal', 'Free Forever provides an entry tier when a paid or trial term expires.'],
 ] as const;
 const showcase = [
@@ -41,7 +49,7 @@ const showcase = [
   },
   {
     title: 'AI tools',
-    detail: 'Review the planned entitlement levels for offer creation, posters and the business assistant.',
+    detail: 'Compare access to AI offer creation, poster design and the business assistant by plan.',
     href: '/pricing#comparison',
     image: 'ai',
     alt: 'Nexora plan feature table showing the AI Offer Creator, AI Poster Creator and AI Business Assistant rows',
@@ -55,8 +63,8 @@ const showcase = [
   },
   {
     title: 'Local competition',
-    detail: 'See how salons can participate in the Jaipur awards program.',
-    href: '/#jaipur-awards',
+    detail: 'Explore the Top Salon Jaipur Awards and the Growth Partner Rewards program.',
+    href: '/partner-rewards',
     image: 'jaipur-awards',
     alt: 'Official Nexora Top Salon Jaipur Awards artwork',
   },
@@ -191,33 +199,14 @@ function Calculator({ rows, live, partnerRate }: { rows: CommercialOption[]; liv
 }
 
 export function NexoraWhyPage() {
-  const [catalog, setCatalog] = useState<CommercialOption[]>([]);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
-  const [attempt, setAttempt] = useState(0);
+  const { catalog, status, retry } = usePublicCommercialCatalog();
   useEffect(() => {
     document.title = WHY_TITLE;
     document.querySelector('meta[name="description"]')?.setAttribute('content', WHY_DESCRIPTION);
     setCanonicalLink(`${NEXORA_PUBLIC_ORIGIN}${WHY_PATH}`);
     setRobotsMeta('index,follow');
   }, []);
-  useEffect(() => {
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        const { data, error } = await supabase.rpc('studioflow_public_commercial_catalog').abortSignal(controller.signal);
-        if (controller.signal.aborted) return;
-        if (error || !Array.isArray(data) || !data.every(isCommercialOption)) throw new Error('Catalogue unavailable');
-        const monthly = paidOptions(data, 'monthly');
-        const annual = paidOptions(data, 'annual');
-        if (monthly.length !== 4 || annual.length !== 4 || !data.some((row) => row.plan === 'free' && row.period === 'legacy')) throw new Error('Catalogue incomplete');
-        setCatalog(data);
-        setStatus('ready');
-      } catch {
-        if (!controller.signal.aborted) setStatus('unavailable');
-      }
-    })();
-    return () => controller.abort();
-  }, [attempt]);
+
 
   const monthly = paidOptions(catalog, 'monthly');
   const prices = planPrices(catalog);
@@ -234,7 +223,7 @@ export function NexoraWhyPage() {
         <div className="why-hero-copy">
           <p className="why-kicker">Nexora SalonOS</p>
           <h1 id="why-title">Your salon.<br />Your brand.<br /><em>Your growth.</em></h1>
-          <p>Build a branded salon website, take appointments online and choose a plan that fits your business.</p>
+          <p>Build your own salon website without code, accept bookings and manage customers, staff and billing from the same workspace.</p>
           <div className="why-actions">
             <a className="why-button" href="#calculator">Calculate savings <ArrowRight size={17} aria-hidden="true" /></a>
             <a className="why-button why-button-outline" href="#plans">Explore all six plans</a>
@@ -270,6 +259,15 @@ export function NexoraWhyPage() {
           </table>
         </div>
         <p className="why-note">Competitor prices use the currency shown on the linked official pages. Local prices, taxes, trials and payment processing terms may vary by market.</p>
+        <div className="why-faq">
+          <details>
+            <summary>Also comparing Easy Salon, Invoay, MioSalon or Zenoti?</summary>
+            <p>Check the features your salon needs in each provider’s official documentation. Reviewed <time dateTime="2026-12-05">5 December 2026</time>.</p>
+            <ul>
+              {additionalProviders.map(({ name, url, detail }) => <li key={name}>{detail} <a href={url}>{name} official site</a></li>)}
+            </ul>
+          </details>
+        </div>
       </Section>
 
       <Section id="fees" title="When each booking fee applies">
@@ -296,7 +294,7 @@ export function NexoraWhyPage() {
         <p className="why-intro">Compare Marketplace Partner fees with a paid subscription at your monthly booking volume.</p>
         {!livePricing && <div className="why-price-status" role="status">
           <span>{status === 'loading' ? 'Showing estimates from published prices while live terms load.' : 'Showing estimates from published prices. Live terms and feature matching are currently unavailable.'}</span>
-          {status !== 'loading' && <button className="why-button why-button-outline" type="button" onClick={() => { setStatus('loading'); setAttempt(attempt + 1); }}>Retry live terms</button>}
+          {status !== 'loading' && <button className="why-button why-button-outline" type="button" onClick={retry}>Retry live terms</button>}
         </div>}
         <Calculator rows={catalog} live={livePricing} partnerRate={partnerRate} />
       </Section>
@@ -387,8 +385,8 @@ export function NexoraWhyPage() {
 
       <section className="why-final" aria-labelledby="why-final-title"><div className="why-wrap">
         <h2 id="why-final-title">Choose the plan that fits your salon.</h2>
-        <p>Review plan features and current entry options before you sign up.</p>
-        <div className="why-actions"><a className="why-button" href="/pricing">See Plans & Pricing <ArrowRight size={17} aria-hidden="true" /></a><a className="why-button why-button-outline" href="/#nexora-template-library">Browse Website Templates</a></div>
+        <p>Explore the plan comparison or check eligibility for a 14-day Standard trial without a card.</p>
+        <div className="why-actions"><a className="why-button" href="/pricing#comparison">Compare plan features <ArrowRight size={17} aria-hidden="true" /></a><a className="why-button why-button-outline" href="/#nexora-template-library">Browse Website Templates</a><a className="why-button why-button-outline" href="/pricing#entry-trial">See Standard trial</a></div>
       </div></section>
     </main>
     <footer className="why-footer"><div className="why-wrap"><a href="/">Nexora SalonOS</a><a href="#comparison">Compare Nexora</a><a href="/privacy">Privacy notice</a></div></footer>

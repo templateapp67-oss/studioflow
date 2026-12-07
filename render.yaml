@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: nexora-studioflow-preview
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: STUDIOFLOW_RENDER_PREVIEW
+        value: "1"
+      # This customer preview shares the production StudioFlow backend.
+      - key: VITE_SUPABASE_URL
+        value: https://zilwgiuiygqqardzutxi.supabase.co
+      - key: SUPABASE_URL
+        value: https://zilwgiuiygqqardzutxi.supabase.co
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        value: sb_publishable_Xck8H8PcTCCnEwkvBfiSLw_c973vJkH
+      - key: SUPABASE_ANON_KEY
+        value: sb_publishable_Xck8H8PcTCCnEwkvBfiSLw_c973vJkH

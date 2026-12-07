@@ -9,8 +9,9 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
  * every same-page anchor must resolve to a rendered element id.
  */
 
-const ROUTES = new Set(['/', '/about', '/pricing', '/why-nexora', '/salon-os', '/privacy', '/admin/demo-leads', '/login', '/index.html', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards']);
+const ROUTES = new Set(['/customer-app', '/', '/about', '/pricing', '/why-nexora', '/salon-os', '/privacy', '/admin/demo-leads', '/login', '/index.html', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards']);
 
+assert.ok(existsSync('dist/customer-app/index.html'), 'Customer App entry document must exist');
 const DOCUMENTS = [
   { path: '/', file: 'dist/index.html' },
   { path: '/pricing', file: 'dist/pricing/index.html' },
