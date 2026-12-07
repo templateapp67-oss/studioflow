@@ -25,8 +25,7 @@ for (const name of [
 }
 assert.match(prWorkflow, /name: Supabase local Postgres migration validation/,
   'disposable local Postgres validation job exists');
-assert.match(prWorkflow, /supabase start --exclude /,
-  'only the local database service is started');
+assert.match(prWorkflow, /supabase db start/,\n  'only the local Postgres database service is started');
 assert.match(prWorkflow, /supabase db reset --local --no-seed/,
   'all migrations are applied to the disposable local database');
 assert.match(prWorkflow, /supabase migration list --local/,
