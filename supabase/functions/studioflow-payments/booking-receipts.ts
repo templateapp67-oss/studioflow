@@ -26,7 +26,7 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character =>
 
 const cleanText = (value: unknown, max = 350): string =>
   typeof value === 'string'
-    ? value.replace(/[\\u0000-\\u001f\\u007f]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, max)
+    ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
     : '';
 
 const amount = (value: unknown): number => {
@@ -90,11 +90,11 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
 
     const whatsapp = job.channel === 'whatsapp';
     const recipient = whatsapp
-      ? cleanText(details.phone, 32).replace(/\\D/g, '')
+      ? cleanText(details.phone, 32).replace(/\D/g, '')
       : job.channel === 'admin_email'
         ? cleanText(env('BOOKING_ADMIN_EMAIL'), 254).toLowerCase()
         : cleanText(details.email, 254).toLowerCase();
-    if (whatsapp ? !/^91[6-9]\\d{9}$/.test(recipient) : !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient)) {
+    if (whatsapp ? !/^91[6-9]\d{9}$/.test(recipient) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
       return review('invalid_or_missing_recipient');
     }
 
