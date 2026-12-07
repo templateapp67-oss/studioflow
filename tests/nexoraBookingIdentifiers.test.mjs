@@ -8,7 +8,10 @@ import { normalizeBookingIdentifiers } from '../src/lib/bookingIdentifiers.ts';
 import { BookingIdentifiers } from '../src/components/customer/BookingReceiptActions.tsx';
 import { bookingReceipt } from '../src/lib/platformPayments.ts';
 
-const migration = await readFile(new URL('../supabase/migrations/20261207120000_nexora_booking_reference_slot_pass.sql', import.meta.url), 'utf8');
+const migrations = await Promise.all([
+  readFile(new URL('../supabase/migrations/20261207120000_nexora_booking_reference_slot_pass.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../supabase/migrations/20261207130000_studioflow_booking_lifecycle_notifications.sql', import.meta.url), 'utf8'),
+]);
 const ownerId = '00000000-0000-0000-0000-000000000001';
 const customerId = '00000000-0000-0000-0000-000000000002';
 const confirmedId = '10000000-0000-0000-0000-000000000001';
@@ -43,13 +46,27 @@ before(async () => {
     create function auth.role() returns text language sql stable as $$
       select coalesce(nullif(current_setting('request.jwt.claim.role',true),''),current_user) $$;
     create table public.studioflow_accounts(user_id uuid primary key);
+    create table public.studioflow_customer_marketing_preferences(
+      customer_id uuid not null,owner_id uuid not null,whatsapp_opt_in boolean not null default false,
+      primary key(customer_id,owner_id));
+    create table public.studioflow_owner_contact_notes(
+      customer_id uuid not null,owner_id uuid not null,do_not_contact boolean not null default false,
+      primary key(owner_id,customer_id));
+    create table public.studioflow_booking_receipts(
+      booking_id uuid not null,details jsonb not null,channel text not null,
+      status text not null default 'pending' check(status in ('pending','sending','accepted','review')),
+      attempts integer not null default 0,next_attempt_at timestamptz not null default now(),
+      created_at timestamptz not null default now(),provider_message_id text,
+      primary key(booking_id,channel));
     create table public.studioflow_bookings(
       id uuid primary key default gen_random_uuid(), owner_id uuid not null, customer_id uuid not null,
       stylist_id text not null, branch_id uuid, starts_at timestamptz not null, ends_at timestamptz not null,
       status text not null check(status in ('pending','confirmed','completed','cancelled')),
       payload jsonb not null, created_at timestamptz not null default now(),
       booking_reference text, slot_pass_code text, slot_revision integer not null default 1,
-      payment_status text not null default 'pending'
+      payment_status text not null default 'pending', web_checkout_method text,
+      total_amount numeric not null default 0, paid_amount numeric not null default 0,
+      remaining_amount numeric not null default 0, web_receipt_whatsapp boolean not null default false
     );
     alter table public.studioflow_bookings enable row level security;
     create policy bookings_customer_owner_select on public.studioflow_bookings
@@ -59,17 +76,17 @@ before(async () => {
     insert into auth.users values('${customerId}');
     insert into public.studioflow_bookings(id,owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,booking_reference,payment_status)
     values
-      ('${confirmedId}','${ownerId}','${customerId}','stylist-a','2027-03-01 10:00Z','2027-03-01 11:00Z','confirmed','{"paymentStatus":"paid_deposit"}','000000000000','partial_paid'),
-      ('${pendingId}','${ownerId}','${customerId}','stylist-a','2027-03-02 10:00Z','2027-03-02 11:00Z','pending','{"paymentStatus":"pending"}',null,'pending'),
-      ('${failedId}','${ownerId}','${customerId}','stylist-a','2027-03-03 10:00Z','2027-03-03 11:00Z','pending','{"paymentStatus":"failed"}',null,'pending');
+      ('${confirmedId}','${ownerId}','${customerId}','stylist-a','2027-03-01 10:00Z','2027-03-01 11:00Z','confirmed','{"paymentStatus":"paid_deposit","clientEmail":"confirmed@example.invalid","clientPhone":"+919876543210","clientName":"Test Customer","serviceName":"Haircut","date":"2027-03-01","time":"10:00"}','000000000000','partial_paid'),
+      ('${pendingId}','${ownerId}','${customerId}','stylist-a','2027-03-02 10:00Z','2027-03-02 11:00Z','pending','{"paymentStatus":"pending","clientEmail":"pending@example.invalid","clientPhone":"+919876543210","clientName":"Test Customer","serviceName":"Haircut","date":"2027-03-02","time":"10:00"}',null,'pending'),
+      ('${failedId}','${ownerId}','${customerId}','stylist-a','2027-03-03 10:00Z','2027-03-03 11:00Z','pending','{"paymentStatus":"failed","clientEmail":"failed@example.invalid","clientPhone":"+919876543210","clientName":"Test Customer","serviceName":"Haircut","date":"2027-03-03","time":"10:00"}',null,'pending');
   `);
-  await db.exec(migration);
+  for (const migration of migrations) await db.exec(migration);
 });
 
 after(async () => { await db?.close(); });
 
 test('canonical database migration backfills unique references and confirmed passes idempotently', async () => {
-  await db.exec(migration);
+  for (const migration of migrations) await db.exec(migration);
   const result = await db.query(`
     select count(*)::int as total, count(booking_reference)::int as references_count,
       count(distinct booking_reference)::int as unique_references,
@@ -139,10 +156,42 @@ test('concurrent trusted issuance calls return one stable active pass', async ()
   assert.equal(active.rows[0].n,1);
 });
 
+test('confirmation, reschedule and cancellation produce lifecycle-specific notification outbox events', async () => {
+  const id='10000000-0000-0000-0000-000000000004';
+  await db.exec(`insert into public.studioflow_bookings(id,owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload)
+    values('${id}','${ownerId}','${customerId}','stylist-a','2027-04-01 10:00Z','2027-04-01 11:00Z','pending',
+      '{"clientEmail":"events@example.invalid","clientPhone":"+919876543210","clientName":"Event Customer","serviceName":"Haircut","date":"2027-04-01","time":"10:00"}')`);
+  await db.exec(`update public.studioflow_bookings set status='confirmed' where id='${id}'`);
+  const confirmed=await db.query(`select details->>'slotPassCode' pass from public.studioflow_booking_receipts where booking_id='${id}' and event_kind='booking_confirmation' and channel='customer_email'`);
+  assert.match(confirmed.rows[0].pass,/^NX-\d{6}$/);
+  await db.exec(`update public.studioflow_bookings set starts_at=starts_at+interval '1 day',ends_at=ends_at+interval '1 day' where id='${id}'`);
+  await db.exec(`update public.studioflow_bookings set status='cancelled' where id='${id}'`);
+  const events=await db.query(`select event_kind,slot_revision,details->>'slotPassCode' pass from public.studioflow_booking_receipts where booking_id='${id}' and channel='customer_email' order by event_kind`);
+  assert.deepEqual(events.rows.map(row=>row.event_kind),['booking_cancellation','booking_confirmation','booking_reschedule']);
+  const rescheduled=events.rows.find(row=>row.event_kind==='booking_reschedule');
+  assert.equal(rescheduled.slot_revision,2);
+  assert.match(rescheduled.pass,/^NX-\d{6}$/);
+  assert.equal(events.rows.find(row=>row.event_kind==='booking_cancellation').pass,null);
+});
+
+test('24-hour reminder dispatcher queues one email per confirmed slot revision', async () => {
+  const id='10000000-0000-0000-0000-000000000005';
+  await db.exec(`insert into public.studioflow_bookings(id,owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload)
+    values('${id}','${ownerId}','${customerId}','stylist-a',now()+interval '23 hours 30 minutes',now()+interval '24 hours 30 minutes','confirmed',
+      '{"clientEmail":"reminder@example.invalid","clientPhone":"+919876543210","clientName":"Reminder Customer","serviceName":"Haircut","date":"tomorrow","time":"10:00"}')`);
+  await db.exec(`select set_config('request.jwt.claim.role','service_role',false)`);
+  await db.query(`select * from public.studioflow_claim_booking_receipts(null)`);
+  const reminders=await db.query(`select count(*)::int n from public.studioflow_booking_receipts where booking_id='${id}' and event_kind='booking_reminder' and channel='customer_email'`);
+  assert.equal(reminders.rows[0].n,1);
+  await db.query(`select * from public.studioflow_claim_booking_receipts(null)`);
+  const stillOne=await db.query(`select count(*)::int n from public.studioflow_booking_receipts where booking_id='${id}' and event_kind='booking_reminder'`);
+  assert.equal(stillOne.rows[0].n,1);
+});
+
 test('RLS limits slot pass reads to the booking customer/workspace owner', async () => {
   await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub','${customerId}',false);`);
   const own = await db.query(`select count(*)::int n from public.studioflow_slot_passes where invalidated_at is null`);
-  assert.equal(own.rows[0].n, 2);
+  assert.equal(own.rows[0].n, 3);
   await db.exec(`select set_config('request.jwt.claim.sub','ffffffff-ffff-ffff-ffff-ffffffffffff',false);`);
   const other = await db.query(`select count(*)::int n from public.studioflow_slot_passes`);
   assert.equal(other.rows[0].n, 0);

@@ -190,11 +190,14 @@ try {
       return { data: (await db.query('select * from public.studioflow_claim_booking_receipts($1)', [p_booking])).rows };
     },
     from(table) {
-      assert.equal(table, 'studioflow_booking_receipts');
+      assert.ok(['studioflow_booking_receipts', 'studioflow_bookings', 'studioflow_customer_marketing_preferences', 'studioflow_owner_contact_notes'].includes(table));
       let values;
       const ids = {};
+      let operation = 'update';
       const chain = {
-        update(value) { values = value; return chain; },
+        select() { operation = 'select'; return chain; },
+        maybeSingle() { return Promise.resolve({ data: table === 'studioflow_bookings' ? { status: 'confirmed', slot_revision: 1, slot_pass_code: 'NX-123456', starts_at: '2099-01-01T10:00:00Z', web_receipt_whatsapp: true, owner_id: 'owner', customer_id: 'customer' } : { whatsapp_opt_in: true, do_not_contact: false }, error: null }); },
+        update(value) { values = value; operation = 'update'; return chain; },
         eq(name, value) { ids[name] = value; return chain; },
         async then(resolve) {
           await db.query(`update public.studioflow_booking_receipts set status=$1, provider_message_id=$2, next_attempt_at=$3

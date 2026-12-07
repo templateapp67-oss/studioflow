@@ -6,6 +6,11 @@
       "file": "20261207120000_nexora_booking_reference_slot_pass.sql",
       "purpose": "Persist stable booking references and active/history slot passes on canonical StudioFlow bookings, with confirmed-only issuance, cancellation/reschedule invalidation and ownership RLS.",
       "reason": "Phase 02 migration is implemented and locally verified; production application requires explicit owner review and approval."
+    },
+    {
+      "file": "20261207130000_studioflow_booking_lifecycle_notifications.sql",
+      "purpose": "Queue idempotent booking confirmation, cancellation, reschedule and 24-hour reminder email/WhatsApp notifications for the existing server-side receipt worker.",
+      "reason": "Lifecycle notification migration awaits local CI and explicit owner review before production application."
     }
   ]
 }

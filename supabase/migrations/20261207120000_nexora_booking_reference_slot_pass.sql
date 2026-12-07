@@ -206,7 +206,8 @@ create trigger studioflow_booking_slot_pass_lifecycle
 before update of status, starts_at, ends_at, stylist_id, branch_id on public.studioflow_bookings
 for each row execute function studioflow_private.booking_slot_pass_lifecycle();
 drop trigger if exists studioflow_issue_confirmed_slot_pass on public.studioflow_bookings;
-create trigger studioflow_issue_confirmed_slot_pass
+drop trigger if exists studioflow_a_issue_confirmed_slot_pass on public.studioflow_bookings;
+create trigger studioflow_a_issue_confirmed_slot_pass
 after insert or update of status, starts_at, ends_at, stylist_id, branch_id on public.studioflow_bookings
 for each row execute function studioflow_private.issue_confirmed_booking_slot_pass();
 
