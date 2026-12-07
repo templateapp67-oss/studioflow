@@ -20,7 +20,7 @@ try {
     create function studioflow_private.service_catalogue_available_at_branch(uuid,jsonb,uuid) returns boolean language sql stable as $$select true$$;
     create function studioflow_private.booking_staff_can_perform(jsonb,jsonb,jsonb) returns boolean language sql immutable as $$select ($1->'assignedServices') @> $2$$;
     create function studioflow_private.booking_staff_window(uuid,uuid,date,text) returns table(opens_at time,closes_at time) language sql stable as $$
-      select '09:00'::time,('09:00'::time + minutes*interval '1 minute') from test_windows
+      select '09:00'::time,('09:00'::time + minutes*interval '1 minute') from public.test_windows
       where owner_id=$1 and branch_id=$2 and staff_id=$4
       and exists(select 1 from public.studioflow_websites where owner_id=$1)
     $$;
