@@ -79,6 +79,7 @@ const edge = readFileSync('supabase/functions/studioflow-booking-invoices/index.
 const ownerUi = readFileSync('src/components/OwnerBookingInvoicesPanel.tsx', 'utf8');
 const workspace = readFileSync('src/components/OwnerWorkspace.tsx', 'utf8');
 const queueMigration = readFileSync('supabase/migrations/20261207143200_booking_invoice_auto_queue.sql', 'utf8');
+const recipientMigration = readFileSync('supabase/migrations/20261207143300_booking_invoice_recipient_details.sql', 'utf8');
 const paymentWorker = readFileSync('supabase/functions/studioflow-payments/index.ts', 'utf8');
 
 assert.match(migration, /environment text not null check \(environment = 'test'\)/);
@@ -100,6 +101,14 @@ assert.match(migration, /INVOICE_PAYMENT_SNAPSHOT_MISMATCH/);
 assert.match(migration, /CREDIT_NOTE_DATA_DOES_NOT_MATCH_REFUND_ORIGINAL/);
 assert.match(migration, /v_booking_row.status='cancelled' and v_type<>'credit_note'/);
 assert.match(queueMigration, /queue_verified_booking_tax_invoices/);
+assert.match(recipientMigration, /studioflow_save_booking_invoice_recipient/);
+assert.match(recipientMigration, /FINAL_TAX_INVOICE_ALREADY_ISSUED/);
+assert.match(recipientMigration, /final_invoice_queued/);
+assert.match(edge, /action === 'save_recipient'/);
+assert.match(edge, /recipientFor\(payload, context\.preference \|\| null\)/);
+assert.match(edge, /RECIPIENT_DETAILS_REQUIRED/);
+assert.match(ownerUi, /Customer tax details · required for Final Tax Invoice/);
+assert.match(ownerUi, /Save customer invoice details/);
 assert.match(migration, /o\.refund_status in \('required','pending','partial','processed','failed'\)/);
 assert.match(migration, /PROCESSED_REFUND_EVENT_REQUIRED/);
 assert.match(migration, /CREDIT_NOTE_DATA_DOES_NOT_MATCH_REFUND_ORIGINAL/);
