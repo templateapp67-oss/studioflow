@@ -1,0 +1,174 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { sendBookingReceipts } from '../supabase/functions/studioflow-payments/booking-receipts.ts';
+
+type Job = {
+  booking_id: string;
+  channel: 'customer_email' | 'admin_email' | 'whatsapp';
+  attempts: number;
+  details?: Record<string, unknown> | null;
+};
+
+function serviceFor(jobs: Job[]) {
+  const updates: Array<Record<string, unknown>> = [];
+  const service = {
+    rpc: async (name: string) => {
+      assert.equal(name, 'studioflow_claim_booking_receipts');
+      return { data: jobs, error: null };
+    },
+    from: (table: string) => {
+      assert.equal(table, 'studioflow_booking_receipts');
+      const builder: any = {
+        update(values: Record<string, unknown>) {
+          updates.push(values);
+          return builder;
+        },
+        eq() { return builder; },
+        then(resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) {
+          return Promise.resolve({ error: null }).then(resolve, reject);
+        },
+      };
+      return builder;
+    },
+  };
+  return { service: service as any, updates };
+}
+
+const emailJob = (overrides: Partial<Job> = {}): Job => ({
+  booking_id: 'booking-123',
+  channel: 'customer_email',
+  attempts: 1,
+  details: {
+    method: 'online',
+    email: 'customer@example.com',
+    phone: '919876543210',
+    service: 'Haircut',
+    date: '2026-12-08',
+    time: '11:30',
+    paid: 250,
+    total: 1000,
+    remainingBalance: 750,
+    transaction: 'pay_test123',
+  },
+  ...overrides,
+});
+
+const liveEmailEnv = (name: string) => ({
+  BOOKING_RAZORPAY_MODE: 'live',
+  RESEND_API_KEY: 'resend_test_key',
+  RESEND_FROM_EMAIL: 'receipts@example.com',
+}[name] ?? '');
+
+test('booking confirmation email records provider acceptance', async () => {
+  const { service, updates } = serviceFor([emailJob()]);
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = (async (_input: RequestInfo | URL) =>
+    new Response(JSON.stringify({ id: 're_accepted_123' }), { status: 200 })) as typeof fetch;
+  try {
+    assert.equal(await sendBookingReceipts(service, liveEmailEnv), 1);
+    assert.equal(updates.length, 1);
+    assert.equal(updates[0].status, 'accepted');
+    assert.equal(updates[0].provider_message_id, 're_accepted_123');
+    assert.equal(typeof updates[0].accepted_at, 'string');
+    assert.equal(updates[0].last_error_code, null);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test('missing appointment details are moved to review instead of crashing the worker', async () => {
+  const { service, updates } = serviceFor([emailJob({
+    details: { email: 'customer@example.com', service: 'Haircut' },
+  })]);
+  let fetchCalled = false;
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    fetchCalled = true;
+    return new Response('{}', { status: 200 });
+  }) as typeof fetch;
+  try {
+    assert.equal(await sendBookingReceipts(service, liveEmailEnv), 1);
+    assert.equal(fetchCalled, false);
+    assert.equal(updates[0].status, 'review');
+    assert.equal(updates[0].last_error_code, 'missing_appointment_datetime');
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test('test-mode recipients outside the explicit allowlist are not sent', async () => {
+  const { service, updates } = serviceFor([emailJob()]);
+  const env = (name: string) => ({
+    BOOKING_RAZORPAY_MODE: 'test',
+    RESEND_API_KEY: 'resend_test_key',
+    RESEND_FROM_EMAIL: 'receipts@example.com',
+  }[name] ?? '');
+  let fetchCalled = false;
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    fetchCalled = true;
+    return new Response(JSON.stringify({ id: 'unexpected' }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    await sendBookingReceipts(service, env);
+    assert.equal(fetchCalled, false);
+    assert.equal(updates[0].status, 'review');
+    assert.equal(updates[0].last_error_code, 'test_recipient_not_allowlisted');
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test('ambiguous WhatsApp timeout is not retried and does not block other receipts', async () => {
+  const whatsappJob: Job = {
+    booking_id: 'booking-456',
+    channel: 'whatsapp',
+    attempts: 1,
+    details: {
+      method: 'online',
+      phone: '919876543210',
+      service: 'Haircut',
+      date: '2026-12-08',
+      time: '11:30',
+      paid: 250,
+      total: 1000,
+      remainingBalance: 750,
+    },
+  };
+  const { service, updates } = serviceFor([whatsappJob, emailJob({ booking_id: 'booking-789' })]);
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    if (String(input).includes('graph.facebook.com')) throw new Error('network timeout');
+    return new Response(JSON.stringify({ id: 're_second_email' }), { status: 200 });
+  }) as typeof fetch;
+  const env = (name: string) => ({
+    BOOKING_RAZORPAY_MODE: 'live',
+    RESEND_API_KEY: 'resend_test_key',
+    RESEND_FROM_EMAIL: 'receipts@example.com',
+    WHATSAPP_API_TOKEN: 'test-token',
+    BOOKING_WHATSAPP_PHONE_NUMBER_ID: '123456789',
+    BOOKING_WHATSAPP_GRAPH_VERSION: 'v27.0',
+    BOOKING_WHATSAPP_TEMPLATE: 'booking_confirmation',
+  }[name] ?? '');
+  try {
+    assert.equal(await sendBookingReceipts(service, env), 2);
+    assert.equal(updates.length, 2);
+    assert.ok(updates.some(update => update.status === 'review' && update.last_error_code === 'ambiguous_whatsapp_send'));
+    assert.ok(updates.some(update => update.status === 'accepted' && update.provider_message_id === 're_second_email'));
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test('retryable Resend failures remain queued with a bounded retry count', async () => {
+  const { service, updates } = serviceFor([emailJob({ attempts: 2 })]);
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ name: 'rate_limit' }), { status: 429 })) as typeof fetch;
+  try {
+    await sendBookingReceipts(service, liveEmailEnv);
+    assert.equal(updates[0].status, 'pending');
+    assert.equal(updates[0].last_error_code, 'resend_http_429');
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
