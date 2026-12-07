@@ -560,9 +560,7 @@ Deno.serve(async (request: Request) => {
     const enabled = env('BOOKING_INVOICE_ISSUANCE_ENABLED') === 'true' && env('BOOKING_INVOICE_MODE') === 'test';
     if (action === 'auto_process') {
       const settings = context.invoice_settings || {};
-      const autoEnabled = context.preference && typeof context.preference.auto_enabled === 'boolean'
-        ? context.preference.auto_enabled
-        : settings.auto_issue_enabled === true;
+      const autoEnabled = context.preference?.auto_enabled === true;
       if (!autoEnabled) return respond({ success: true, skipped: true, reason: 'AUTO_INVOICE_DISABLED' });
       if (!enabled) return respond({ success: true, skipped: true, reason: 'TEST_ISSUANCE_NOT_ENABLED' });
       const paid = context.booking.payment_status === 'paid_full';
