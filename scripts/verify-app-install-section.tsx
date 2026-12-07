@@ -328,7 +328,7 @@ for (const id of ALL_TEMPLATE_IDS.filter(id=>id!=='mens_hair_studio')) {
   check(strip?.attribs?.['aria-label'] === 'Nexora app announcement',
     `${id}: strip aria-label is "${strip?.attribs?.['aria-label']}"`);
   const stripLink = strip ? findOne(strip, (el) => isTag(el, 'a')) : null;
-  check(stripLink?.attribs?.href === '/?app=1&install=1',
+  check(stripLink?.attribs?.href === '/customer-app?install=1',
     `${id}: strip link href is "${stripLink?.attribs?.href}"`);
   for (const [device, width] of DEVICES) {
     const cascade = new Cascade({ rules, elements, width });
