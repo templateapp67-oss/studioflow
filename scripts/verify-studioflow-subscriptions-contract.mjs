@@ -279,6 +279,8 @@ const edgeDeployJob = productionRelease.slice(
   productionRelease.indexOf('\n  deploy:', productionRelease.indexOf('deploy_subscription_function:')),
 );
 assert.match(productionRelease, /subscription_function_changed: \$\{\{ steps\.detect\.outputs\.subscription_function_changed \}\}/, 'production change detection scopes the subscription function');
+assert.match(productionRelease, /supabase\/functions\/_shared\/subscriptionEnvironment\.mjs/,
+  'changes to the shared production/test origin guard trigger the subscription Edge Function deploy');
 assert.match(edgeDeployJob, /supabase functions deploy studioflow-subscriptions/, 'production workflow deploys only the subscription Edge Function');
 assert.match(edgeDeployJob, /pending_migrations == '0'/, 'Edge Function deploy waits for the clean remote migration dry-run');
 assert.doesNotMatch(edgeDeployJob, /db push/, 'the Edge Function deploy job never applies SQL migrations');
