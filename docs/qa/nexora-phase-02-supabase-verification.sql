@@ -1,5 +1,5 @@
 -- Read-only Phase 02 checks for Supabase SQL Editor.
--- Run after migration 20261207120000_nexora_booking_reference_slot_pass.sql.
+-- Run after migration 20261207180000_nexora_booking_reference_slot_pass.sql.
 
 -- A. No blank or duplicate references should remain.
 select
