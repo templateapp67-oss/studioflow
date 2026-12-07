@@ -26,6 +26,11 @@ jobs:
     name: Supabase Preview
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Existing Supabase preview credentials are stored in this repository's
+    # production-db Actions Environment. Bind that scope so these three
+    # SUPABASE_PREVIEW_* secrets resolve; do not reference production secret keys.
+    environment:
+      name: production-db
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - uses: actions/checkout@v5
