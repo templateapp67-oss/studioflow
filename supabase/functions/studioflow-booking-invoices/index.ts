@@ -88,21 +88,25 @@ function issuerFor(context: any, requireTax: boolean): Record<string, any> {
   };
 }
 
-function recipientFor(payload: Record<string, any>): Record<string, any> {
-  const gstin = safeText(payload.customerGstin || payload.customer_gstin, 15).toUpperCase();
-  const declaredState = safeText(payload.customerStateCode || payload.customer_state_code || payload.stateCode, 2);
+function recipientFor(payload: Record<string, any>, preference: Record<string, any> | null): Record<string, any> {
+  const saved = preference || {};
+  const gstin = safeText(saved.recipient_gstin || payload.customerGstin || payload.customer_gstin, 15).toUpperCase();
+  const declaredState = safeText(
+    saved.recipient_state_code || payload.customerStateCode || payload.customer_state_code || payload.stateCode,
+    2,
+  );
   const stateCode = gstin ? gstin.slice(0, 2) : (/^\d{2}$/.test(declaredState) ? declaredState : '');
   if (gstin && (!GSTIN_RE.test(gstin) || gstin.slice(0, 2) !== stateCode)) {
     throw new Error('CUSTOMER_GSTIN_INVALID');
   }
   return {
-    legal_name: safeText(payload.customerBusinessName || payload.customerName || payload.clientName || 'Customer', 180),
+    legal_name: safeText(saved.recipient_legal_name || payload.customerBusinessName || payload.customerName || payload.clientName || 'Customer', 180),
     gstin: gstin || null,
-    address: safeText(payload.customerAddress || payload.clientAddress || payload.address, 300) || null,
+    address: safeText(saved.recipient_address || payload.customerAddress || payload.clientAddress || payload.address, 300) || null,
     state_code: stateCode || null,
-    postal_code: safeText(payload.customerPostalCode || payload.postalCode, 6) || null,
-    email: safeText(payload.clientEmail || payload.customerEmail || payload.email, 254) || null,
-    phone: safeText(payload.clientPhone || payload.customerPhone || payload.phone, 20) || null,
+    postal_code: safeText(saved.recipient_postal_code || payload.customerPostalCode || payload.postalCode, 6) || null,
+    email: safeText(saved.recipient_email || payload.clientEmail || payload.customerEmail || payload.email, 254) || null,
+    phone: safeText(saved.recipient_phone || payload.clientPhone || payload.customerPhone || payload.phone, 20) || null,
   };
 }
 
@@ -123,7 +127,9 @@ function documentLines(document: any): string[] {
     'GSTIN: ' + (issuer.gstin || 'Not supplied'),
     'Customer: ' + recipient.legal_name,
     'Customer address: ' + (recipient.address || 'Not supplied'),
+    'Customer state / PIN: ' + safeText(recipient.state_code || '', 2) + ' / ' + safeText(recipient.postal_code || '', 6),
     'Customer GSTIN: ' + (recipient.gstin || 'B2C'),
+    'Customer email: ' + safeText(recipient.email || 'Not supplied', 100),
     'Booking: ' + document.booking_id,
     '',
     'DESCRIPTION / QTY / AMOUNT',
@@ -195,7 +201,7 @@ async function issueDocument(db: any, ownerId: string, context: any, type: 'prof
 
   const settings = context.invoice_settings || {};
   const issuer = issuerFor(context, type === 'tax_invoice');
-  const recipient = recipientFor(payload);
+  const recipient = recipientFor(payload, context.preference || null);
   const items = buildBookingInvoiceLineItems(payload, totalPaise);
   const issuedAt = new Date().toISOString();
   let taxablePaise = totalPaise;
@@ -220,6 +226,9 @@ async function issueDocument(db: any, ownerId: string, context: any, type: 'prof
     }
     const recipientState = recipient.state_code;
     if (!/^\d{2}$/.test(String(recipientState || ''))) throw new Error('PLACE_OF_SUPPLY_REQUIRED');
+    if (!recipient.address || !/^[1-9][0-9]{5}$/.test(String(recipient.postal_code || ''))) {
+      throw new Error('RECIPIENT_DETAILS_REQUIRED');
+    }
     const supplyKind = recipientState === issuer.state_code ? 'intra_state' : 'inter_state';
     const breakdown = calculateBookingInvoiceGst(totalPaise, supplyKind, rateBps);
     taxablePaise = breakdown.taxablePaise;
@@ -458,7 +467,7 @@ function toWhatsappNumber(value: unknown): string {
 async function sendInvoiceEmail(db: any, context: any, ownerId: string, documentId: string) {
   const result = await signedDocumentUrl(db, ownerId, context, documentId);
   const payload = customerPayload(context.booking);
-  const recipient = safeText(payload.clientEmail || payload.customerEmail || payload.email, 254).toLowerCase();
+  const recipient = safeText(context.preference?.recipient_email || payload.clientEmail || payload.customerEmail || payload.email, 254).toLowerCase();
   if (!EMAIL_RE.test(recipient)) throw new Error('CUSTOMER_EMAIL_UNAVAILABLE');
   const apiKey = env('RESEND_API_KEY');
   const from = env('RESEND_FROM_EMAIL');
@@ -585,7 +594,7 @@ Deno.serve(async (request: Request) => {
             'BOOKING_NOT_FOUND','BOOKING_NOT_INVOICE_ELIGIBLE','POSITIVE_BOOKING_TOTAL_REQUIRED','PROFORMA_ONLY_WHILE_UNPAID',
             'FULL_PAYMENT_REQUIRED_FOR_FINAL_TAX_INVOICE','PAYMENT_REFUND_STATE_BLOCKS_TAX_INVOICE',
             'VERIFIED_GST_BILLING_PROFILE_REQUIRED','TAX_CONFIGURATION_INCOMPLETE_OR_UNSUPPORTED',
-            'TAX_DETAILS_NOT_CONFIRMED','PLACE_OF_SUPPLY_REQUIRED','CUSTOMER_GSTIN_INVALID',
+            'TAX_DETAILS_NOT_CONFIRMED','PLACE_OF_SUPPLY_REQUIRED','RECIPIENT_DETAILS_REQUIRED','CUSTOMER_GSTIN_INVALID',
           ]).has(code);
           await db.rpc('studioflow_finish_booking_invoice_job', {
             p_job_id: job.id,
@@ -632,6 +641,29 @@ Deno.serve(async (request: Request) => {
       });
       if (error || !data?.saved) return respond({ error: 'INVOICE_SETTINGS_SAVE_FAILED' }, 400);
       return respond({ success: true, settings: await getSettings(ownerId) });
+    }
+
+    if (action === 'save_recipient') {
+      const bookingId = String(body.booking_id || '');
+      if (!UUID_RE.test(bookingId)) return respond({ error: 'INVALID_BOOKING_ID' }, 400);
+      const context = await getContext(ownerId, bookingId);
+      const { data, error } = await db.rpc('studioflow_save_booking_invoice_recipient', {
+        p_owner_id: ownerId,
+        p_booking_id: bookingId,
+        p_legal_name: safeText(body.legal_name, 180),
+        p_gstin: safeText(body.gstin, 15).toUpperCase() || null,
+        p_address: safeText(body.address, 500),
+        p_state_code: safeText(body.state_code, 2),
+        p_postal_code: safeText(body.postal_code, 6),
+        p_email: safeText(body.email, 254) || null,
+        p_phone: safeText(body.phone, 20) || null,
+      });
+      if (error || !data?.saved) {
+        const message = String(error?.message || '');
+        if (message.includes('FINAL_TAX_INVOICE_ALREADY_ISSUED')) return respond({ error: 'FINAL_TAX_INVOICE_ALREADY_ISSUED' }, 409);
+        return respond({ error: message.includes('INVALID_BOOKING_INVOICE_RECIPIENT') ? 'INVALID_BOOKING_INVOICE_RECIPIENT' : 'RECIPIENT_DETAILS_SAVE_FAILED' }, 400);
+      }
+      return respond({ success: true, final_invoice_queued: data.final_invoice_queued === true });
     }
 
     if (action === 'set_auto') {
@@ -689,7 +721,7 @@ Deno.serve(async (request: Request) => {
     if (action === 'download' || action === 'preview' || action === 'share_whatsapp') {
       const result = await signedDocumentUrl(db, ownerId, context, String(body.document_id || ''), action === 'download');
       if (action === 'share_whatsapp') {
-        const phone = toWhatsappNumber(customerPayload(context.booking).clientPhone || customerPayload(context.booking).customerPhone);
+        const phone = toWhatsappNumber(context.preference?.recipient_phone || customerPayload(context.booking).clientPhone || customerPayload(context.booking).customerPhone);
         const title = result.document.document_type === 'tax_invoice' ? 'Tax invoice' : result.document.document_type === 'credit_note' ? 'Credit note' : 'Proforma / estimate';
         const message = `${title} ${result.document.document_number} for your salon booking. Open the PDF within the next 15 minutes: ${result.signed_url}`;
         return respond({
@@ -714,8 +746,9 @@ Deno.serve(async (request: Request) => {
       'BOOKING_NOT_FOUND','INVALID_BOOKING_ID','INVALID_DOCUMENT_ID','DOCUMENT_NOT_FOUND','INVALID_REFUND_REFERENCE',
       'BOOKING_NOT_INVOICE_ELIGIBLE','POSITIVE_BOOKING_TOTAL_REQUIRED','PROFORMA_ONLY_WHILE_UNPAID','FULL_PAYMENT_REQUIRED_FOR_FINAL_TAX_INVOICE',
       'PAYMENT_REFUND_STATE_BLOCKS_TAX_INVOICE','VERIFIED_GST_BILLING_PROFILE_REQUIRED',
-      'TAX_CONFIGURATION_INCOMPLETE_OR_UNSUPPORTED','TAX_DETAILS_NOT_CONFIRMED','PLACE_OF_SUPPLY_REQUIRED','CUSTOMER_GSTIN_INVALID',
+      'TAX_CONFIGURATION_INCOMPLETE_OR_UNSUPPORTED','TAX_DETAILS_NOT_CONFIRMED','PLACE_OF_SUPPLY_REQUIRED','RECIPIENT_DETAILS_REQUIRED','CUSTOMER_GSTIN_INVALID',
       'CUSTOMER_WHATSAPP_NUMBER_UNAVAILABLE','CUSTOMER_EMAIL_UNAVAILABLE','INVOICE_EMAIL_PROVIDER_NOT_CONFIGURED',
+      'INVALID_BOOKING_INVOICE_RECIPIENT','RECIPIENT_DETAILS_SAVE_FAILED','FINAL_TAX_INVOICE_ALREADY_ISSUED',
       'DOCUMENT_PDF_DOWNLOAD_FAILED','DOCUMENT_PDF_INVALID','INVOICE_EMAIL_SEND_FAILED',
       'ORIGINAL_TAX_INVOICE_NOT_FOUND','PROCESSED_REFUND_EVENT_REQUIRED','REFUND_DOES_NOT_MATCH_BOOKING_PAYMENT',
       'ORIGINAL_INVOICE_TAX_SNAPSHOT_INVALID','CREDIT_NOTE_REASON_REQUIRED','CREDIT_NOTE_DATA_DOES_NOT_MATCH_REFUND_ORIGINAL',
