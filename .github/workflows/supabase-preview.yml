@@ -93,13 +93,11 @@ jobs:
           echo "Hosted Supabase Preview configuration is present."
 
       - uses: actions/setup-node@v5
-        if: steps.availability.outputs.enabled == 'true'
         with:
           node-version: 22
           cache: npm
 
       - name: Install locked dependencies
-        if: steps.availability.outputs.enabled == 'true'
         run: npm ci
 
       - name: Install Supabase CLI v3.0.0
@@ -108,13 +106,20 @@ jobs:
         with:
           version: 3.0.0
 
-      - name: Verify migration and Edge Function source contracts
-        if: steps.availability.outputs.enabled == 'true'
+      - name: Verify migration and Edge Function source contracts offline
         run: |
           set -euo pipefail
           node scripts/verify-supabase-migration-history.mjs
           node scripts/verify-whatsapp-release-plan.mjs
           node scripts/verify-edge-functions.mjs
+          node scripts/verify-sql-migrations.mjs
+
+      - name: Report isolated-preview availability
+        if: steps.availability.outputs.enabled != 'true'
+        run: |
+          echo "## Offline-only Supabase validation passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "No isolated non-production Supabase project is configured; the production project was not contacted." >> "$GITHUB_STEP_SUMMARY"
+          echo "Migration and SQL behaviour were checked locally with PGlite instead." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Dry-run migrations against the preview database
         if: steps.availability.outputs.enabled == 'true'

@@ -56,7 +56,7 @@ const EMPTY_SETTINGS: InvoiceSettings = {
   state_code: '',
   postal_code: '',
   sac_code: '',
-  tax_rate_percent: '',
+  tax_rate_percent: '5',
   tax_details_confirmed: false,
   auto_issue_enabled: false,
 };
@@ -140,8 +140,10 @@ export function OwnerBookingInvoicesPanel({
       state_code: profileData.state_code || '',
       postal_code: profileData.postal_code || profile.postalCode || '',
       sac_code: invoiceData.sac_code || '',
-      tax_rate_percent: invoiceData.tax_rate_bps ? String(Number(invoiceData.tax_rate_bps) / 100) : '',
-      tax_details_confirmed: invoiceData.tax_details_confirmed === true,
+      tax_rate_percent: '5',
+      tax_details_confirmed: invoiceData.tax_details_confirmed === true
+        && Number(invoiceData.tax_rate_bps) === 500
+        && /^99972[0-9]$/.test(String(invoiceData.sac_code || '')),
       auto_issue_enabled: invoiceData.auto_issue_enabled === true,
     });
     setIssuanceEnabled(result.issuance_enabled === true);
@@ -396,16 +398,16 @@ export function OwnerBookingInvoicesPanel({
             <input required pattern="[1-9][0-9]{5}" maxLength={6} inputMode="numeric" className="workspace-input mt-1" value={settings.postal_code} onChange={event => setSettings(s => ({ ...s, postal_code: event.target.value }))}/>
           </label>
           <label className="block text-sm">SAC code (required for Final Tax Invoice)
-            <input pattern="[0-9]{6}" maxLength={6} inputMode="numeric" className="workspace-input mt-1" value={settings.sac_code} onChange={event => setSettings(s => ({ ...s, sac_code: event.target.value }))}/>
+            <input pattern="99972[0-9]" maxLength={6} inputMode="numeric" className="workspace-input mt-1" value={settings.sac_code} onChange={event => setSettings(s => ({ ...s, sac_code: event.target.value }))} placeholder="e.g. 999721"/>
           </label>
-          <label className="block text-sm">GST rate (%) (required for Final Tax Invoice)
-            <input type="number" min="0.01" max="100" step="0.01" className="workspace-input mt-1" value={settings.tax_rate_percent} onChange={event => setSettings(s => ({ ...s, tax_rate_percent: event.target.value }))}/>
+          <label className="block text-sm">GST rate for eligible salon services
+            <input type="number" min="5" max="5" step="0.01" readOnly aria-readonly="true" className="workspace-input mt-1" value="5"/>
           </label>
         </div>
-        <p className="text-xs text-slate-600">This release treats the booking price as GST-inclusive. Proforma / Estimate can be generated without GST registration. A Final Tax Invoice stays blocked until the owner confirms verified tax details and a valid customer place-of-supply state is present on the booking.</p>
+        <p className="text-xs text-slate-600">This invoice flow covers eligible beauty and physical well-being services in SAC Group 99972 at 5% GST from 22 September 2025. The 5% entry is conditional on not claiming input tax credit. Intra-state supply is split into 2.5% CGST + 2.5% SGST; inter-state supply uses 5% IGST. Booking totals are GST-inclusive. Product sales and services outside Group 99972 are not covered by this invoice flow.</p>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked={settings.tax_details_confirmed} onChange={event => setSettings(s => ({ ...s, tax_details_confirmed: event.target.checked }))} className="mt-1"/>
-          <span><strong>I confirm the GSTIN, SAC code, GST rate, registered address and place-of-supply setup have been verified by the business.</strong><small className="block text-slate-500">This is the owner’s confirmation, not an independent GST portal verification. Leave unchecked until every tax detail is verified.</small></span>
+          <span><strong>I confirm this booking is an eligible service under SAC Group 99972, the mandatory 5% rate applies, and input tax credit is not claimed on inputs used for this supply. I have verified the GSTIN, registered address and customer place of supply.</strong><small className="block text-slate-500">This is the owner’s attestation, not an independent GST portal verification. Do not confirm until these conditions are checked for the actual supply.</small></span>
         </label>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked disabled className="mt-1"/>

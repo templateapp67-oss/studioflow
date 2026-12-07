@@ -12,7 +12,7 @@ create table if not exists studioflow_commercial.booking_invoice_settings (
   auto_issue_enabled boolean not null default false,
   updated_at timestamptz not null default now(),
   check (sac_code is null or sac_code ~ '^[0-9]{6}$'),
-  check (tax_rate_bps is null or tax_rate_bps between 1 and 10000)
+  check (tax_rate_bps is null or tax_rate_bps = 500)
 );
 
 create table if not exists studioflow_commercial.booking_invoice_preferences (
@@ -238,11 +238,11 @@ begin
      or length(btrim(coalesce(p_billing_address,''))) < 5
      or p_state_code !~ '^[0-9]{2}$'
      or p_postal_code !~ '^[1-9][0-9]{5}$'
-     or (nullif(p_sac_code,'') is not null and p_sac_code !~ '^[0-9]{6}$')
-     or (p_tax_rate_bps is not null and p_tax_rate_bps not between 1 and 10000)
+     or (nullif(p_sac_code,'') is not null and p_sac_code !~ '^99972[0-9]$')
+     or (p_tax_rate_bps is not null and p_tax_rate_bps <> 500)
      or p_prices_include_tax is distinct from true
      or (p_tax_details_confirmed is true and (v_gstin is null or v_gstin !~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'
-         or left(v_gstin,2) <> p_state_code or nullif(p_sac_code,'') is null or p_tax_rate_bps is null)) then
+         or left(v_gstin,2) <> p_state_code or coalesce(p_sac_code,'') !~ '^99972[0-9]$' or p_tax_rate_bps is distinct from 500)) then
     raise exception 'INVALID_BOOKING_INVOICE_SETTINGS' using errcode = '22023';
   end if;
 
@@ -436,8 +436,9 @@ begin
     if v_cgst+v_sgst+v_igst=0
        or v_tax_confirmed is distinct from true
        or v_prices_include_tax is distinct from true
-       or v_rate_bps is null or v_rate_bps <= 0 or v_rate_bps > 10000
-       or v_config_sac is null or v_config_sac !~ '^[0-9]{6}$'
+       or v_rate_bps is distinct from 500
+       or v_config_sac is null or v_config_sac !~ '^99972[0-9]$'
+       or p_document->'tax_snapshot'->>'input_tax_credit_claimed' is distinct from 'false'
        or p_document->'tax_snapshot'->>'sac_code' is distinct from v_config_sac
        or p_document->'tax_snapshot'->>'rate_bps' is distinct from v_rate_bps::text
        or p_document->'issuer_snapshot'->>'gstin' is distinct from v_supplier_gstin

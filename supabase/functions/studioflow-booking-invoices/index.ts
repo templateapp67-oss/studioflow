@@ -9,7 +9,7 @@ const BUCKET = 'studioflow-booking-invoices';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const SAC_RE = /^[0-9]{6}$/;
+const SAC_RE = /^99972[0-9]$/;
 
 function env(name: string): string {
   return (Deno.env.get(name) || '').trim().replace(/^['"]|['"]$/g, '');
@@ -156,6 +156,7 @@ function documentLines(document: any): string[] {
     lines.push(
       'SAC: ' + safeText(tax.sac_code, 20),
       'GST rate: ' + String(Number(tax.rate_bps || 0) / 100) + '%',
+      'Input tax credit: Not availed (5% service-rate condition)',
       'Place of supply: ' + safeText(tax.place_of_supply_state_code, 2),
       'Supply: ' + safeText(tax.supply_kind, 20),
     );
@@ -220,7 +221,7 @@ async function issueDocument(db: any, ownerId: string, context: any, type: 'prof
     const rateBps = Number(settings.tax_rate_bps);
     const sacCode = safeText(settings.sac_code, 6);
     if (!GSTIN_RE.test(String(issuer.gstin || '')) || !SAC_RE.test(sacCode) ||
-        !Number.isSafeInteger(rateBps) || rateBps <= 0 || rateBps > 10000 ||
+        !Number.isSafeInteger(rateBps) || rateBps !== 500 ||
         settings.prices_include_tax !== true || settings.tax_details_confirmed !== true) {
       throw new Error('TAX_CONFIGURATION_INCOMPLETE_OR_UNSUPPORTED');
     }
@@ -239,6 +240,7 @@ async function issueDocument(db: any, ownerId: string, context: any, type: 'prof
       sac_code: sacCode,
       rate_bps: rateBps,
       price_includes_tax: true,
+      input_tax_credit_claimed: false,
       supply_kind: supplyKind,
       place_of_supply_state_code: recipientState,
     };

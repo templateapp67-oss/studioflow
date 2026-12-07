@@ -8,22 +8,24 @@ import {
   rupeesToPaise,
 } from '../supabase/functions/_shared/bookingInvoiceTax.ts';
 
-const intra = calculateBookingInvoiceGst(100000, 'intra_state', 1800);
+const intra = calculateBookingInvoiceGst(100000, 'intra_state', 500);
 assert.equal(intra.grossPaise, intra.taxablePaise + intra.cgstPaise + intra.sgstPaise);
 assert.equal(intra.igstPaise, 0);
-assert.equal(intra.taxablePaise, 84746);
-assert.equal(intra.cgstPaise, 7627);
-assert.equal(intra.sgstPaise, 7627);
+assert.equal(intra.taxablePaise, 95238);
+assert.equal(intra.cgstPaise, 2381);
+assert.equal(intra.sgstPaise, 2381);
 
-const inter = calculateBookingInvoiceGst(799000, 'inter_state', 1800);
+const inter = calculateBookingInvoiceGst(799000, 'inter_state', 500);
 assert.equal(inter.grossPaise, inter.taxablePaise + inter.igstPaise);
 assert.equal(inter.cgstPaise, 0);
 assert.equal(inter.sgstPaise, 0);
+assert.equal(inter.taxablePaise, 760952);
+assert.equal(inter.igstPaise, 38048);
 assert.equal(inter.igstPaise, inter.taxPaise);
 
 assert.equal(rupeesToPaise(123.45), 12345);
 assert.equal(formatBookingPaise(12345), '123.45');
-assert.throws(() => calculateBookingInvoiceGst(0, 'intra_state', 1800), /positive safe integer/);
+assert.throws(() => calculateBookingInvoiceGst(0, 'intra_state', 500), /positive safe integer/);
 assert.throws(() => calculateBookingInvoiceGst(100, 'inter_state', 0), /rateBps/);
 assert.throws(() => rupeesToPaise(-1), /invalid rupee amount/);
 
@@ -98,6 +100,13 @@ assert.match(queueMigration, /FOR UPDATE SKIP LOCKED/i);
 assert.match(queueMigration, /after update of payment_status/);
 assert.match(paymentWorker, /functions.invoke\('studioflow-booking-invoices'/);
 assert.match(migration, /FULL_PAYMENT_AND_NO_REFUND_REQUIRED/);
+assert.match(migration, /p_tax_rate_bps <> 500/);
+assert.match(migration, /v_rate_bps is distinct from 500/);
+assert.match(migration, /99972\[0-9\]/);
+assert.match(edge, /rateBps !== 500/);
+assert.match(edge, /const SAC_RE = \/\^99972\[0-9\]\$\//);
+assert.match(ownerUi, /tax_rate_percent: '5'/);
+assert.match(ownerUi, /input tax credit is not claimed/);
 assert.match(migration, /INVOICE_LINE_ITEM_TOTAL_MISMATCH/);
 assert.match(migration, /INVOICE_PAYMENT_SNAPSHOT_MISMATCH/);
 assert.match(migration, /CREDIT_NOTE_DATA_DOES_NOT_MATCH_REFUND_ORIGINAL/);
@@ -105,7 +114,7 @@ assert.match(migration, /v_booking_row.status='cancelled' and v_type<>'credit_no
 assert.match(queueMigration, /queue_verified_booking_tax_invoices/);
 assert.match(recipientMigration, /studioflow_save_booking_invoice_recipient/);
 assert.match(recipientMigration, /recipient_state_code/);
-assert.match(recipientMigration, /booking_invoice_jobs/);
+assert.match(recipientMigration, /enqueue_booking_invoice_job/);
 assert.equal((recipientMigration.match(/^commit;$/gm) || []).length, 1);
 assert.match(recipientMigration, /FINAL_TAX_INVOICE_ALREADY_ISSUED/);
 assert.match(recipientMigration, /final_invoice_queued/);
@@ -143,4 +152,4 @@ assert.match(ownerUi, /Email/);
 assert.match(ownerUi, /tax_details_confirmed/);
 assert.match(workspace, /OwnerBookingInvoicesPanel/);
 
-console.log('PASS: booking GST-inclusive rounding, paise conversion, PDF structure, tenant/test-only ledger guards, payment/refund checks, owner confirmation, place-of-supply requirement and shared owner UI integration.');
+console.log('PASS: 5% salon GST inclusive rounding, no-ITC condition, eligible SAC group, PDF structure, tenant/test-only ledger guards, payment/refund checks, owner confirmation, place-of-supply requirement and shared owner UI integration.');
