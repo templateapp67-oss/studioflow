@@ -646,7 +646,7 @@ Deno.serve(async (request: Request) => {
     if (action === 'save_recipient') {
       const bookingId = String(body.booking_id || '');
       if (!UUID_RE.test(bookingId)) return respond({ error: 'INVALID_BOOKING_ID' }, 400);
-      const context = await getContext(ownerId, bookingId);
+      await getContext(ownerId, bookingId);
       const { data, error } = await db.rpc('studioflow_save_booking_invoice_recipient', {
         p_owner_id: ownerId,
         p_booking_id: bookingId,
