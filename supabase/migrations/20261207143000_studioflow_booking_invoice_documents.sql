@@ -52,7 +52,7 @@ for each row execute function studioflow_commercial.seed_booking_invoice_prefere
 
 create table if not exists studioflow_commercial.booking_invoice_counters (
   owner_id uuid not null references public.studioflow_accounts(user_id) on delete cascade,
-  document_prefix text not null check (document_prefix in ('EST','INV','CN')),
+  document_prefix text not null check (document_prefix in ('E','I','C')),
   financial_year text not null check (financial_year ~ '^[0-9]{4}-[0-9]{2}$'),
   last_number bigint not null default 0 check (last_number >= 0),
   updated_at timestamptz not null default now(),
@@ -64,7 +64,7 @@ create table if not exists studioflow_commercial.booking_invoice_documents (
   owner_id uuid not null references public.studioflow_accounts(user_id),
   booking_id uuid not null references public.studioflow_bookings(id),
   document_type text not null check (document_type in ('proforma','tax_invoice','credit_note')),
-  document_number text not null unique,
+  document_number text not null unique check (char_length(document_number) between 1 and 16),
   revision integer not null default 1 check (revision > 0),
   environment text not null check (environment = 'test'),
   original_document_id uuid references studioflow_commercial.booking_invoice_documents(id),
@@ -275,7 +275,7 @@ begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'SERVICE_ROLE_REQUIRED' using errcode = '42501';
   end if;
-  v_prefix := case p_document_type when 'proforma' then 'EST' when 'tax_invoice' then 'INV' when 'credit_note' then 'CN' else null end;
+  v_prefix := case p_document_type when 'proforma' then 'E' when 'tax_invoice' then 'I' when 'credit_note' then 'C' else null end;
   if v_prefix is null then raise exception 'INVALID_BOOKING_DOCUMENT_TYPE' using errcode = '22023'; end if;
   v_fy := case when extract(month from (now() at time zone 'Asia/Kolkata')) >= 4
     then to_char(now() at time zone 'Asia/Kolkata','YYYY') || '-' ||
@@ -287,7 +287,7 @@ begin
   on conflict(owner_id,document_prefix,financial_year) do update set
     last_number=studioflow_commercial.booking_invoice_counters.last_number+1,updated_at=now()
   returning last_number into v_counter;
-  return v_prefix||'/'||v_fy||'/'||lpad(v_counter::text,6,'0');
+  return v_prefix||substr(v_fy,3)||'/'||lpad(v_counter::text,6,'0');
 end;
 $function$;
 
