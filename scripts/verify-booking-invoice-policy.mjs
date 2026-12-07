@@ -60,7 +60,7 @@ assert.match(migration, /booking_invoice_documents_immutable_truncate/);
 assert.match(migration, /grant all on studioflow_commercial\.%I to service_role/);
 assert.match(migration, /p_tax_details_confirmed/);
 assert.match(queueMigration, /booking_invoice_jobs/);
-assert.match(queueMigration, /FOR UPDATE SKIP LOCKED/);
+assert.match(queueMigration, /FOR UPDATE SKIP LOCKED/i);
 assert.match(queueMigration, /after update of payment_status/);
 assert.match(paymentWorker, /functions.invoke\('studioflow-booking-invoices'/);
 assert.match(migration, /FULL_PAYMENT_AND_NO_REFUND_REQUIRED/);
