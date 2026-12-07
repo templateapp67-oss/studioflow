@@ -107,10 +107,10 @@ export function OwnerBookingInvoicesPanel({
     setDocuments(previous => ({ ...previous, [bookingId]: rows }));
     const enabled = result.preference && typeof result.preference.auto_enabled === 'boolean'
       ? result.preference.auto_enabled
-      : settings.auto_issue_enabled;
+      : false;
     setAutoByBooking(previous => ({ ...previous, [bookingId]: enabled }));
     return { rows, enabled };
-  }, [invoke, settings.auto_issue_enabled]);
+  }, [invoke]);
 
   useEffect(() => {
     let active = true;
@@ -164,7 +164,12 @@ export function OwnerBookingInvoicesPanel({
         prices_include_tax: true,
         auto_issue_enabled: settings.auto_issue_enabled,
       });
-      setNotice('Invoice settings saved. Automatic generation is ' + (settings.auto_issue_enabled ? 'on.' : 'off.'));
+      setNotice(settings.auto_issue_enabled
+        ? 'Invoice settings saved. Auto is enabled for new bookings; existing bookings need their own Auto Invoice toggle.'
+        : 'Invoice settings saved. Auto Invoice has been disabled for existing and future bookings.');
+      if (!settings.auto_issue_enabled) {
+        setAutoByBooking(Object.fromEntries(appointments.map(booking => [booking.id, false])));
+      }
       await loadSettings();
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Invoice settings could not be saved.');
@@ -297,7 +302,7 @@ export function OwnerBookingInvoicesPanel({
         </label>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked={settings.auto_issue_enabled} onChange={event => setSettings(s => ({ ...s, auto_issue_enabled: event.target.checked }))} className="mt-1"/>
-          <span><strong>Auto-generate booking documents</strong><small className="block text-slate-500">Proforma for unpaid bookings; Final Tax Invoice after full payment and verified tax setup. This does not automatically email or WhatsApp customers.</small></span>
+          <span><strong>Auto-generate booking documents</strong><small className="block text-slate-500">Applies automatically to bookings created after you enable it: Proforma while unpaid, Final Tax Invoice after full payment and verified tax setup. Existing bookings require their own toggle. Documents are generated when the owner workspace refreshes booking data; email and WhatsApp remain manual.</small></span>
         </label>
         <button type="submit" disabled={busy === 'settings'} className="primary-action">{busy === 'settings' ? 'Saving…' : 'Save invoice settings'}</button>
       </form>
@@ -322,7 +327,7 @@ export function OwnerBookingInvoicesPanel({
                 <span className="text-xs font-semibold">{isPaid ? 'Fully paid' : 'Payment pending / partial'}</span>
               </div>
               <label className="flex items-start gap-2 text-sm">
-                <input type="checkbox" className="mt-1" checked={autoByBooking[booking.id] ?? settings.auto_issue_enabled}
+                <input type="checkbox" className="mt-1" checked={autoByBooking[booking.id] ?? false}
                   onChange={event => void toggleAuto(booking.id, event.target.checked)} disabled={busy === 'auto:' + booking.id}/>
                 <span>Auto Invoice for this booking</span>
               </label>
