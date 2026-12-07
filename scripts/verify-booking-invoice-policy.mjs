@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildBookingInvoicePdf } from '../supabase/functions/_shared/bookingInvoicePdf.ts';
+import { buildBookingInvoiceLineItems } from '../supabase/functions/_shared/bookingInvoiceLineItems.ts';
 import {
   calculateBookingInvoiceGst,
   formatBookingPaise,
@@ -25,6 +26,36 @@ assert.equal(formatBookingPaise(12345), '123.45');
 assert.throws(() => calculateBookingInvoiceGst(0, 'intra_state', 1800), /positive safe integer/);
 assert.throws(() => calculateBookingInvoiceGst(100, 'inter_state', 0), /rateBps/);
 assert.throws(() => rupeesToPaise(-1), /invalid rupee amount/);
+
+const multiService = buildBookingInvoiceLineItems({
+  serviceItems: [
+    { id: 'cut', name: 'Hair cut', price: 500, durationMinutes: 30 },
+    { id: 'colour', name: 'Hair colour', price: 1000, durationMinutes: 60 },
+  ],
+  couponCode: 'SAVE-10',
+}, 135000);
+assert.deepEqual(multiService.items.map(item => item.description), [
+  'Hair cut',
+  'Hair colour',
+  'Discount / coupon SAVE-10',
+]);
+assert.deepEqual(multiService.items.map(item => item.amount_paise), [50000, 100000, -15000]);
+assert.equal(multiService.items.reduce((sum, item) => sum + item.amount_paise, 0), 135000);
+assert.equal(multiService.discountPaise, 15000);
+
+const noDiscount = buildBookingInvoiceLineItems({
+  serviceItems: [{ id: 'spa', name: 'Head spa', price: 799 }],
+}, 79900);
+assert.equal(noDiscount.items.length, 1);
+assert.equal(noDiscount.items[0].amount_paise, 79900);
+assert.equal(noDiscount.discountPaise, 0);
+
+const legacyBooking = buildBookingInvoiceLineItems({ serviceName: 'Legacy booking service' }, 25000);
+assert.deepEqual(legacyBooking.items, [{
+  description: 'Legacy booking service',
+  quantity: 1,
+  amount_paise: 25000,
+}]);
 
 const pdf = buildBookingInvoicePdf([
   'TEST SALON',
@@ -77,6 +108,7 @@ assert.match(edge, /from\('studioflow_refund_events'\)/);
 assert.match(edge, /action === 'issue_credit_note'/);
 assert.match(ownerUi, /Generate Credit Note/);
 assert.match(edge, /'required','pending','partial','processed','failed'/);
+assert.match(edge, /buildBookingInvoiceLineItems\(payload, totalPaise\)/);
 assert.match(edge, /BOOKING_INVOICE_ISSUANCE_ENABLED/);
 assert.match(edge, /BOOKING_INVOICE_MODE\) === 'test'/);
 assert.match(edge, /db\.auth\.getUser\(token\)/);
