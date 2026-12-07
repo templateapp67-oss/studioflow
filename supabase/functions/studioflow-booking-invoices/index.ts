@@ -159,9 +159,10 @@ function documentLines(document: any): string[] {
   const payment = document.payment_snapshot;
   const tax = document.tax_snapshot;
   const isTaxInvoice = document.document_type === 'tax_invoice';
+  const isCreditNote = document.document_type === 'credit_note';
   const lines = [
     safeText(issuer.brand_name || issuer.legal_name, 80),
-    isTaxInvoice ? 'TAX INVOICE' : 'PROFORMA / ESTIMATE - NOT A TAX INVOICE',
+    isTaxInvoice ? 'TAX INVOICE' : isCreditNote ? 'CREDIT NOTE' : 'PROFORMA / ESTIMATE - NOT A TAX INVOICE',
     'Document number: ' + document.document_number,
     'Issued: ' + document.issued_at,
     'Business: ' + issuer.legal_name,
@@ -201,7 +202,13 @@ function documentLines(document: any): string[] {
       'Supply: ' + safeText(tax.supply_kind, 20),
     );
   }
-  lines.push('', isTaxInvoice ? 'This is a tax invoice.' : 'This is a proforma / estimate only and is not a tax invoice.');
+  if (isCreditNote) {
+    lines.push('Original Tax Invoice: ' + safeText(document.original_document_number, 40));
+    lines.push('Refund reference: ' + safeText(document.refund_provider_id, 80));
+    lines.push('Adjustment reason: ' + safeText(document.adjustment_reason, 180));
+    lines.push('CREDIT AMOUNT: ' + money(Number(document.gross_paise)));
+  }
+  lines.push('', isTaxInvoice ? 'This is a tax invoice.' : isCreditNote ? 'This credit note refers to the original tax invoice and the processed refund shown above.' : 'This is a proforma / estimate only and is not a tax invoice.');
   return lines;
 }
 
@@ -339,6 +346,139 @@ async function issueDocument(db: any, ownerId: string, context: any, type: 'prof
     const raced = (latest?.documents || []).find((item: any) => item.document_type === type);
     if (raced?.id) return { id: raced.id, document_number: raced.document_number, already_issued: true };
     throw new Error('DOCUMENT_LEDGER_WRITE_FAILED');
+  }
+  return { id: recorded.id, document_number: recorded.document_number, already_issued: !!recorded.already_issued };
+}
+
+async function issueCreditNote(
+  db: any,
+  ownerId: string,
+  context: any,
+  refundProviderId: string,
+  adjustmentReason: string,
+) {
+  if (!refundProviderId || refundProviderId.length > 120) throw new Error('INVALID_REFUND_REFERENCE');
+  const reason = safeText(adjustmentReason, 300);
+  if (reason.length < 3) throw new Error('CREDIT_NOTE_REASON_REQUIRED');
+  const booking = context.booking;
+  if (!booking || booking.owner_id !== ownerId || booking.status === 'cancelled') {
+    throw new Error('BOOKING_NOT_INVOICE_ELIGIBLE');
+  }
+  const { data: original, error: originalError } = await db.rpc('studioflow_get_booking_invoice_original', {
+    p_owner_id: ownerId,
+    p_booking_id: booking.id,
+  });
+  if (originalError || !original?.id || original.document_type !== 'tax_invoice') {
+    throw new Error('ORIGINAL_TAX_INVOICE_NOT_FOUND');
+  }
+
+  const { data: refund, error: refundError } = await db
+    .from('studioflow_refund_events')
+    .select('provider_refund_id,order_id,payment_id,amount_paise,status')
+    .eq('provider_refund_id', refundProviderId)
+    .eq('status', 'processed')
+    .maybeSingle();
+  if (refundError || !refund || refund.status !== 'processed') throw new Error('PROCESSED_REFUND_EVENT_REQUIRED');
+
+  const { data: order, error: orderError } = await db
+    .from('studioflow_payment_orders')
+    .select('booking_id,order_id,payment_id,refunded_amount_paise')
+    .eq('booking_id', booking.id)
+    .eq('order_id', refund.order_id)
+    .eq('payment_id', refund.payment_id)
+    .maybeSingle();
+  const refundAmount = Number(refund.amount_paise);
+  if (orderError || !order || order.booking_id !== booking.id ||
+      !Number.isSafeInteger(refundAmount) || refundAmount <= 0 ||
+      Number(order.refunded_amount_paise || 0) < refundAmount) {
+    throw new Error('REFUND_DOES_NOT_MATCH_BOOKING_PAYMENT');
+  }
+
+  const existing = (context.documents || []).find((document: any) =>
+    document.document_type === 'credit_note' && document.refund_provider_id === refundProviderId
+  );
+  if (existing) {
+    return { id: existing.id, document_number: existing.document_number, already_issued: true };
+  }
+
+  const supplyKind = original.tax_snapshot?.supply_kind;
+  if (supplyKind !== 'intra_state' && supplyKind !== 'inter_state') throw new Error('ORIGINAL_INVOICE_TAX_SNAPSHOT_INVALID');
+  const rateBps = Number(original.tax_snapshot?.rate_bps);
+  const tax = calculateBookingInvoiceGst(refundAmount, supplyKind, rateBps);
+  const totalPaise = bookingTotalPaise(booking, customerPayload(booking));
+  const paidPaise = bookingPaidPaise(booking, customerPayload(booking));
+  const paymentSnapshot = {
+    total_paise: totalPaise,
+    paid_paise: paidPaise,
+    balance_paise: Math.max(0, totalPaise - paidPaise),
+    payment_status: String(booking.payment_status || 'pending'),
+    payment_method: safeText(customerPayload(booking).balanceMethod || customerPayload(booking).posMethod || customerPayload(booking).paymentMethod, 40) || null,
+    provider_order_status: 'refund_processed',
+    provider_verified_at: null,
+  };
+
+  const { data: number, error: numberError } = await db.rpc('studioflow_reserve_booking_invoice_number', {
+    p_owner_id: ownerId,
+    p_document_type: 'credit_note',
+  });
+  if (numberError || typeof number !== 'string') throw new Error('DOCUMENT_NUMBER_RESERVATION_FAILED');
+
+  const document = {
+    owner_id: ownerId,
+    booking_id: booking.id,
+    document_type: 'credit_note',
+    document_number: number,
+    revision: 1,
+    environment: 'test',
+    issuer_snapshot: original.issuer_snapshot,
+    recipient_snapshot: original.recipient_snapshot,
+    line_items: [{
+      description: 'Refund against ' + safeText(original.document_number, 40) + ': ' + reason,
+      quantity: 1,
+      amount_paise: refundAmount,
+    }],
+    tax_snapshot: original.tax_snapshot,
+    payment_snapshot: paymentSnapshot,
+    taxable_paise: tax.taxablePaise,
+    cgst_paise: tax.cgstPaise,
+    sgst_paise: tax.sgstPaise,
+    igst_paise: tax.igstPaise,
+    gross_paise: refundAmount,
+    pdf_bucket: BUCKET,
+    issued_at: new Date().toISOString(),
+    original_document_id: original.id,
+    original_document_number: original.document_number,
+    refund_provider_id: refundProviderId,
+    adjustment_reason: reason,
+  };
+  const pdf = buildBookingInvoicePdf(documentLines(document));
+  const pdfHash = await sha256Hex(pdf);
+  const storagePath = `test/${ownerId}/${number.replaceAll('/', '-')}.pdf`;
+  const { error: uploadError } = await db.storage.from(BUCKET).upload(storagePath, pdf, {
+    contentType: 'application/pdf',
+    upsert: false,
+    cacheControl: 'no-store',
+  });
+  if (uploadError) throw new Error('DOCUMENT_PDF_UPLOAD_FAILED');
+
+  const { data: recorded, error: recordError } = await db.rpc('studioflow_record_booking_invoice', {
+    p_document: {
+      ...document,
+      pdf_storage_path: storagePath,
+      pdf_sha256: pdfHash,
+    },
+  });
+  if (recordError || !recorded?.id) {
+    await db.storage.from(BUCKET).remove([storagePath]);
+    const { data: latest } = await db.rpc('studioflow_get_booking_invoice_context', {
+      p_owner_id: ownerId,
+      p_booking_id: booking.id,
+    });
+    const raced = (latest?.documents || []).find((item: any) =>
+      item.document_type === 'credit_note' && item.refund_provider_id === refundProviderId
+    );
+    if (raced?.id) return { id: raced.id, document_number: raced.document_number, already_issued: true };
+    throw new Error('CREDIT_NOTE_LEDGER_WRITE_FAILED');
   }
   return { id: recorded.id, document_number: recorded.document_number, already_issued: !!recorded.already_issued };
 }
@@ -577,6 +717,18 @@ Deno.serve(async (request: Request) => {
       return respond({ success: true, skipped: true, reason: 'DOCUMENT_ALREADY_EXISTS_OR_FINAL_NOT_DUE' });
     }
 
+    if (action === 'issue_credit_note') {
+      if (!enabled) return respond({ error: 'TEST_ISSUANCE_NOT_ENABLED' }, 503);
+      const result = await issueCreditNote(
+        db,
+        ownerId,
+        context,
+        safeText(body.refund_provider_id, 120),
+        safeText(body.adjustment_reason, 300),
+      );
+      return respond({ success: true, document: result });
+    }
+
     if (action === 'issue_proforma' || action === 'issue_final') {
       if (!enabled) return respond({ error: 'TEST_ISSUANCE_NOT_ENABLED' }, 503);
       const result = await issueDocument(db, ownerId, context, action === 'issue_final' ? 'tax_invoice' : 'proforma');
@@ -608,12 +760,14 @@ Deno.serve(async (request: Request) => {
     const code = error instanceof Error ? error.message : 'INVOICE_REQUEST_FAILED';
     safeLogger.error('Booking invoice request failed', { code: code.slice(0, 80) });
     const clientError = new Set([
-      'BOOKING_NOT_FOUND','INVALID_BOOKING_ID','INVALID_DOCUMENT_ID','DOCUMENT_NOT_FOUND',
+      'BOOKING_NOT_FOUND','INVALID_BOOKING_ID','INVALID_DOCUMENT_ID','DOCUMENT_NOT_FOUND','INVALID_REFUND_REFERENCE',
       'BOOKING_NOT_INVOICE_ELIGIBLE','POSITIVE_BOOKING_TOTAL_REQUIRED','PROFORMA_ONLY_WHILE_UNPAID','FULL_PAYMENT_REQUIRED_FOR_FINAL_TAX_INVOICE',
       'PAYMENT_REFUND_STATE_BLOCKS_TAX_INVOICE','VERIFIED_GST_BILLING_PROFILE_REQUIRED',
       'TAX_CONFIGURATION_INCOMPLETE_OR_UNSUPPORTED','TAX_DETAILS_NOT_CONFIRMED','PLACE_OF_SUPPLY_REQUIRED','CUSTOMER_GSTIN_INVALID',
       'CUSTOMER_WHATSAPP_NUMBER_UNAVAILABLE','CUSTOMER_EMAIL_UNAVAILABLE','INVOICE_EMAIL_PROVIDER_NOT_CONFIGURED',
       'DOCUMENT_PDF_DOWNLOAD_FAILED','DOCUMENT_PDF_INVALID','INVOICE_EMAIL_SEND_FAILED',
+      'ORIGINAL_TAX_INVOICE_NOT_FOUND','PROCESSED_REFUND_EVENT_REQUIRED','REFUND_DOES_NOT_MATCH_BOOKING_PAYMENT',
+      'ORIGINAL_INVOICE_TAX_SNAPSHOT_INVALID','CREDIT_NOTE_REASON_REQUIRED','CREDIT_NOTE_DATA_DOES_NOT_MATCH_REFUND_ORIGINAL',
     ]);
     return respond({ error: clientError.has(code) ? code : 'INVOICE_REQUEST_FAILED' }, 400);
   }
