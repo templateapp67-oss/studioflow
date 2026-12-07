@@ -181,7 +181,6 @@ function documentLines(document: any): string[] {
       (Number(item.amount_paise) < 0 ? ' (discount)' : '')
     );
   }
-  if (document.discount_paise > 0) lines.push('Discount: ' + money(document.discount_paise));
   lines.push(
     '',
     'Taxable amount: ' + money(Number(document.taxable_paise)),
