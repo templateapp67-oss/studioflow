@@ -432,7 +432,7 @@ Deno.serve(async (request: Request) => {
   if (!url || !serviceKey) return respond({ error: 'INVOICE_SERVICE_NOT_CONFIGURED' }, 503);
 
   const authHeader = request.headers.get('authorization') || '';
-  const token = authHeader.replace(/^Bearer\\s+/i, '').trim();
+  const token = authHeader.replace(/^Bearer\s+/i, '').trim();
 
   try {
     const raw = new Uint8Array(await request.arrayBuffer());
@@ -537,7 +537,7 @@ Deno.serve(async (request: Request) => {
         p_tax_details_confirmed: body.tax_details_confirmed === true,
       });
       if (error || !data?.saved) return respond({ error: 'INVOICE_SETTINGS_SAVE_FAILED' }, 400);
-      return respond({ success: true, settings: await getSettings() });
+      return respond({ success: true, settings: await getSettings(ownerId) });
     }
 
     if (action === 'set_auto') {
