@@ -69,12 +69,12 @@ assert.equal(isProductionSubscriptionOrigin('https://nexorasalon.online'), true)
 assert.equal(isProductionSubscriptionOrigin('https://www.nexorasalon.online'), true);
 assert.equal(isProductionSubscriptionOrigin('https://studioflow-preview-templateapp67-oss-projects.vercel.app'), false);
 assert.equal(isProductionSubscriptionOrigin('https://nexorasalon.online.attacker.example'), false);
-assert.equal(target(prod, 'test', 'rzp_test_fixture', {requestOrigin:'https://nexorasalon.online'}).allowed, false,
-  'production browser requests must never use Test API credentials');
-assert.equal(target(prod, 'test', 'rzp_test_fixture', {requestOrigin:'https://www.nexorasalon.online'}).allowed, false,
-  'www production browser requests must never use Test API credentials');
+assert.equal(target(prod, 'test', 'rzp_test_fixture', {requestOrigin:'https://nexorasalon.online'}).allowed, true,
+  'the exact production origin may use Test Mode through the isolated test ledger');
+assert.equal(target(prod, 'test', 'rzp_test_fixture', {requestOrigin:'https://www.nexorasalon.online'}).allowed, true,
+  'the www production origin may use Test Mode through the isolated test ledger');
 assert.equal(target(prod, 'live', 'rzp_live_fixture', {requestOrigin:'https://nexorasalon.online'}).allowed, true,
-  'production browser requests require the Live API key');
+  'production Live Mode remains bound to the Live API key');
 assert.equal(target(prod, 'test', 'rzp_test_fixture', {requestOrigin:'https://studioflow-preview-templateapp67-oss-projects.vercel.app'}).allowed, true,
   'scoped preview builds retain isolated Test Mode');
 const scopedPreviewOrigin = 'https://studioflow-preview-templateapp67-oss-projects.vercel.app';
@@ -82,8 +82,10 @@ assert.equal(isScopedSubscriptionPreviewOrigin(scopedPreviewOrigin), true);
 for (const action of ['create_order', 'verify_payment']) {
   assert.equal(subscriptionModeRequestError({action, gatewayMode:'test', requestOrigin:scopedPreviewOrigin}), null,
     'scoped Preview must retain isolated Test Mode for order creation and verification');
-  assert.equal(subscriptionModeRequestError({action, gatewayMode:'test', requestOrigin:'https://nexorasalon.online'}), 'PRODUCTION_REQUIRES_LIVE_RAZORPAY',
-    'production checkout and verification must reject Test Mode');
+  assert.equal(subscriptionModeRequestError({action, gatewayMode:'test', requestOrigin:'https://nexorasalon.online'}), null,
+    'the exact production origin may use Test checkout and verification in the isolated Test ledger');
+  assert.equal(subscriptionModeRequestError({action, gatewayMode:'test', requestOrigin:'https://www.nexorasalon.online'}), null,
+    'the exact www production origin may use Test checkout and verification in the isolated Test ledger');
   assert.equal(subscriptionModeRequestError({action, gatewayMode:'test', requestOrigin:''}), 'TEST_CHECKOUT_PREVIEW_ORIGIN_REQUIRED',
     'origin-less owner calls must not access Test checkout or verification');
   assert.equal(subscriptionModeRequestError({action, gatewayMode:'live', requestOrigin:'https://nexorasalon.online'}), null,
@@ -151,8 +153,8 @@ assert.match(edge, /gatewayMode: mode,\s*gatewayKeyId: keyId,\s*requestOrigin,/,
 assert.match(edge, /subscriptionModeRequestError\(\{[\s\S]*?action: String\(body\.action \|\| ""\)[\s\S]*?gatewayMode: mode[\s\S]*?requestOrigin[\s\S]*?\}\)/,
   'the Edge Function must enforce origin/mode rules before both checkout and payment verification');
 assert.match(edge, /subscriptionModeRequestError/,
-  'both create_order and verify_payment must use the shared Live/Preview mode contract');
-assert.match(edge, /subscriptionModeRequestError/, 'the Edge Function delegates production Live-only and scoped Preview Test rules to the shared mode guard');
+  'both create_order and verify_payment must use the shared exact-origin Live/Test mode contract');
+assert.match(edge, /subscriptionModeRequestError/, 'the Edge Function delegates exact production/preview Test origin rules to the shared mode guard');
 assert.match(edge, /const isTestMode = databaseTarget\.mode === "production-test"/, 'Test Mode must be explicitly isolated from Live Mode');
 assert.match(edge, /studioflow_create_subscription_test_order/, 'Test Mode must not call the live order-creation RPC');
 assert.match(edge, /studioflow_claim_subscription_test_order/, 'Test Mode must have its own order-creation lease');
@@ -198,12 +200,12 @@ assert.match(ownerBilling, /action: 'create_order'/, 'paid checkout must request
 assert.match(ownerBilling, /action: 'verify_payment'/, 'paid checkout callback must verify through the server');
 assert.match(ownerBilling, /gateway\.checkoutEnabled && gateway\.databaseSafe && gateway\.configured/, 'client checkout requires backend confirmation');
 assert.match(ownerBilling, /if \(!autoStartCheckout && !checkoutReady\)/, 'regular billing checkout must reject an unavailable gateway; direct checkout relies on create_order server validation');
-assert.ok(ownerBilling.includes("if (!autoStartCheckout && productionHost && gateway.mode !== 'live')"),
-  'the regular billing UI must fail closed on the production domain unless status confirms Live Mode');
+assert.doesNotMatch(ownerBilling, /productionHost && gateway\.mode !== 'live'/,
+  'the browser must not block server-authorized Test Mode on the exact production domain');
 assert.ok(ownerBilling.includes("requiredKeyPrefix = checkoutMode === 'live' ? 'rzp_live_' : 'rzp_test_'"),
   'the Checkout key prefix must match the server-selected mode');
-assert.ok(ownerBilling.includes("if (isProductionCheckoutHost() && checkoutMode !== 'live')"),
-  'the browser must independently block Test API keys on the production domain');
+assert.doesNotMatch(ownerBilling, /isProductionCheckoutHost\(\).*checkoutMode !== 'live'/,
+  'the browser must not override a server-authorized Test checkout mode');
 assert.match(ownerBilling, /PRODUCTION_REQUIRES_LIVE_RAZORPAY/,
   'the owner UI provides a specific explanation when production Live Mode is not configured');
 assert.ok(ownerBilling.includes("if (autoStartCheckout && !showPostPaymentConfirmation) {") && ownerBilling.includes("setCheckoutMessage('Opening secure Razorpay Checkout…');"),
@@ -282,4 +284,4 @@ assert.match(edgeDeployJob, /pending_migrations == '0'/, 'Edge Function deploy w
 assert.doesNotMatch(edgeDeployJob, /db push/, 'the Edge Function deploy job never applies SQL migrations');
 assert.match(productionRelease, /needs\.deploy_subscription_function\.result == 'success' \|\| needs\.deploy_subscription_function\.result == 'skipped'/, 'Vercel production deploy waits for any required Edge Function deploy');
 
-console.log('PASS: owner session, Live-only production checkout, preview-only Test ledger, Standard Checkout order integrity, UPI/QR placeholder guard, sanitized provider diagnostics, and safe production Edge Function release.');
+console.log('PASS: owner session, exact-origin production Live/Test checkout, isolated Test ledger, Standard Checkout order integrity, UPI/QR placeholder guard, sanitized provider diagnostics, and safe production Edge Function release.');
