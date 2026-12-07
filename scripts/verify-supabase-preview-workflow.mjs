@@ -43,7 +43,7 @@ assert.match(guard, /echo "::error::/);
 const repositoryGuard = workflow.match(/id: repository-availability[\s\S]*?run: \|\n((?: {10}[^\n]*\n|\n)+)/)?.[1];
 assert.ok(repositoryGuard, 'repository-level preview secret guard shell body exists');
 assert.match(repositoryGuard, /SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD/);
-assert.match(repositoryGuard, /zilwgiuiygqqardzutxi\\|ckgrgnokgxgjxzfeoigg\\|gsahfgwhhpjwtpmhozkm/);
+assert.match(repositoryGuard, /zilwgiuiygqqardzutxi\|ckgrgnokgxgjxzfeoigg\|gsahfgwhhpjwtpmhozkm/);
 const directory = mkdtempSync(join(tmpdir(), 'studioflow-preview-'));
 const output = join(directory, 'output');
 const summary = join(directory, 'summary');
