@@ -14,6 +14,12 @@ function env(name: string): string {
   return (Deno.env.get(name) || '').trim().replace(/^['"]|['"]$/g, '');
 }
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[character] ?? character);
+}
+
 function safeText(value: unknown, max = 180): string {
   return String(value ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }
@@ -61,8 +67,9 @@ function buildLineItems(payload: Record<string, any>, totalPaise: number): { ite
   const items = source.slice(0, 12).map((item: any) => {
     const quantityRaw = Number(item?.quantity ?? item?.qty ?? 1);
     const quantity = Number.isFinite(quantityRaw) ? Math.max(1, Math.min(20, Math.floor(quantityRaw))) : 1;
+    const hasLineTotal = item?.total !== undefined || item?.amount !== undefined;
     const amountValue = item?.total ?? item?.amount ?? item?.price ?? item?.servicePrice ?? 0;
-    const amountPaise = rupeesToPaise(amountValue) * (item?.total !== undefined || item?.amount !== undefined ? 1 : quantity);
+    const amountPaise = rupeesToPaise(amountValue) * (hasLineTotal ? 1 : quantity);
     return {
       description: safeText(item?.name ?? item?.serviceName ?? item?.title ?? item?.description, 120) || 'Salon service',
       quantity,
@@ -71,19 +78,33 @@ function buildLineItems(payload: Record<string, any>, totalPaise: number): { ite
   }).filter((item: any) => item.amount_paise > 0);
 
   const sum = items.reduce((total: number, item: any) => total + item.amount_paise, 0);
-  if (items.length && sum >= totalPaise) {
-    const discountPaise = sum - totalPaise;
-    const finalItems = discountPaise > 0
-      ? [...items, { description: safeText(payload.couponCode ? 'Discount / coupon ' + payload.couponCode : 'Discount'), quantity: 1, amount_paise: -discountPaise }]
-      : items;
-    return { items: finalItems, discountPaise };
+  if (items.length) {
+    if (sum > totalPaise) {
+      const discountPaise = sum - totalPaise;
+      return {
+        items: [...items, {
+          description: safeText(payload.couponCode ? 'Discount / coupon ' + payload.couponCode : 'Booking discount'),
+          quantity: 1,
+          amount_paise: -discountPaise,
+        }],
+        discountPaise,
+      };
+    }
+    if (sum < totalPaise) {
+      return {
+        items: [...items, {
+          description: 'Additional booking charges / add-ons',
+          quantity: 1,
+          amount_paise: totalPaise - sum,
+        }],
+        discountPaise: 0,
+      };
+    }
+    return { items, discountPaise: 0 };
   }
 
   const description = safeText(payload.serviceName ?? payload.service_name ?? 'Salon service', 160) || 'Salon service';
-  return {
-    items: [{ description, quantity: 1, amount_paise: totalPaise }],
-    discountPaise: 0,
-  };
+  return { items: [{ description, quantity: 1, amount_paise: totalPaise }], discountPaise: 0 };
 }
 
 function issuerFor(context: any, requireTax: boolean): Record<string, any> {
@@ -114,7 +135,7 @@ function issuerFor(context: any, requireTax: boolean): Record<string, any> {
   };
 }
 
-function recipientFor(payload: Record<string, any>, supplierState: string | null): Record<string, any> {
+function recipientFor(payload: Record<string, any>): Record<string, any> {
   const gstin = safeText(payload.customerGstin || payload.customer_gstin, 15).toUpperCase();
   const declaredState = safeText(payload.customerStateCode || payload.customer_state_code || payload.stateCode, 2);
   const stateCode = gstin ? gstin.slice(0, 2) : (/^\d{2}$/.test(declaredState) ? declaredState : supplierState || '');
@@ -213,7 +234,7 @@ async function issueDocument(db: any, ownerId: string, context: any, type: 'prof
 
   const settings = context.invoice_settings || {};
   const issuer = issuerFor(context, type === 'tax_invoice');
-  const recipient = recipientFor(payload, issuer.state_code);
+  const recipient = recipientFor(payload);
   const items = buildLineItems(payload, totalPaise);
   const issuedAt = new Date().toISOString();
   let taxablePaise = totalPaise;
@@ -233,7 +254,7 @@ async function issueDocument(db: any, ownerId: string, context: any, type: 'prof
     const sacCode = safeText(settings.sac_code, 6);
     if (!GSTIN_RE.test(String(issuer.gstin || '')) || !SAC_RE.test(sacCode) ||
         !Number.isSafeInteger(rateBps) || rateBps <= 0 || rateBps > 10000 ||
-        settings.prices_include_tax !== true) {
+        settings.prices_include_tax !== true || settings.tax_details_confirmed !== true) {
       throw new Error('TAX_CONFIGURATION_INCOMPLETE_OR_UNSUPPORTED');
     }
     const recipientState = recipient.state_code || issuer.state_code;
@@ -359,9 +380,9 @@ async function sendInvoiceEmail(db: any, context: any, ownerId: string, document
   }
 
   const title = result.document.document_type === 'tax_invoice' ? 'Tax invoice' : 'Proforma / estimate';
-  const html = `<p>Namaste ${safeText(payload.clientName || payload.customerName || 'there', 80)},</p>
-    <p>Please find your ${title.toLowerCase()} from ${safeText(context.workspace_draft?.profile?.businessName || 'the salon', 100)} attached as a PDF.</p>
-    <p>Document number: <strong>${safeText(result.document.document_number, 60)}</strong></p>
+  const html = `<p>Namaste ${escapeHtml(safeText(payload.clientName || payload.customerName || 'there', 80))},</p>
+    <p>Please find your ${escapeHtml(title.toLowerCase())} from ${escapeHtml(safeText(context.workspace_draft?.profile?.businessName || 'the salon', 100))} attached as a PDF.</p>
+    <p>Document number: <strong>${escapeHtml(safeText(result.document.document_number, 60))}</strong></p>
     <p>This message contains a booking document. A proforma / estimate is not a tax invoice.</p>`;
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -464,6 +485,7 @@ Deno.serve(async (request: Request) => {
         p_tax_rate_bps: rateBps,
         p_prices_include_tax: body.prices_include_tax === true,
         p_auto_issue_enabled: body.auto_issue_enabled === true,
+        p_tax_details_confirmed: body.tax_details_confirmed === true,
       });
       if (error || !data?.saved) return respond({ error: 'INVOICE_SETTINGS_SAVE_FAILED' }, 400);
       return respond({ success: true, settings: await getSettings() });
