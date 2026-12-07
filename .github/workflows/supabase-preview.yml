@@ -1,9 +1,10 @@
 name: Supabase Preview
 
 # Offline migrations and Edge Function contracts are required on every PR.
-# Hosted database dry-run is an additional check that is enabled only when a
-# separate non-production Supabase preview project and credentials are set.
-# Supabase's GitHub App automatic per-PR branches are managed independently.
+# Hosted migration dry-run uses the existing GitHub Actions Environment that
+# already stores the preview secrets. SUPABASE_PREVIEW_ENVIRONMENT is the
+# Environment's name in repository variables; do not re-add any secrets.
+# Production project refs are rejected before invoking the Supabase CLI.
 
 on:
   pull_request:
@@ -26,11 +27,6 @@ jobs:
     name: Supabase Preview
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Existing Supabase preview credentials are stored in this repository's
-    # production-db Actions Environment. Bind that scope so these three
-    # SUPABASE_PREVIEW_* secrets resolve; do not reference production secret keys.
-    environment:
-      name: production-db
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - uses: actions/checkout@v5
@@ -55,65 +51,72 @@ jobs:
           node scripts/verify-publish-e2e.mjs
           echo "Required offline migration and Edge Function checks passed." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Evaluate optional hosted Supabase preview
+      - name: Report missing Environment selector without requesting secrets again
+        if: ${{ vars.SUPABASE_PREVIEW_ENABLED == 'true' && vars.SUPABASE_PREVIEW_ENVIRONMENT == '' }}
+        run: |
+          {
+            echo "## Hosted Supabase dry-run not started"
+            echo ""
+            echo "The existing preview secrets are not being re-added."
+            echo "Set repository variable **SUPABASE_PREVIEW_ENVIRONMENT** to the exact name of the GitHub Actions Environment that already stores the three SUPABASE_PREVIEW_* secrets."
+            echo "The hosted migration dry-run will then use those existing Environment secrets."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice::Set SUPABASE_PREVIEW_ENVIRONMENT to the existing Environment name; do not re-add the three secrets."
+
+  supabase-hosted-preview:
+    name: Supabase hosted migration dry-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [supabase-preview]
+    if: >-
+      ${{ needs.supabase-preview.result == 'success' &&
+          vars.SUPABASE_PREVIEW_ENABLED == 'true' &&
+          vars.SUPABASE_PREVIEW_ENVIRONMENT != '' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    environment:
+      name: ${{ vars.SUPABASE_PREVIEW_ENVIRONMENT }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Validate existing preview Environment secret scope and non-production project
         id: availability
         env:
-          SUPABASE_PREVIEW_ENABLED: ${{ vars.SUPABASE_PREVIEW_ENABLED }}
           SUPABASE_PREVIEW_PROJECT_REF: ${{ secrets.SUPABASE_PREVIEW_PROJECT_REF }}
           SUPABASE_PREVIEW_ACCESS_TOKEN: ${{ secrets.SUPABASE_PREVIEW_ACCESS_TOKEN }}
           SUPABASE_PREVIEW_DB_PASSWORD: ${{ secrets.SUPABASE_PREVIEW_DB_PASSWORD }}
         run: |
           set -euo pipefail
-          skip_preview() {
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Hosted Supabase migration dry-run not configured: $1"
-            {
-              echo "## Hosted Supabase dry-run — not configured"
-              echo ""
-              echo "$1"
-              echo ""
-              echo "The required offline migration, SQL, publish and Edge Function checks"
-              echo "have already run and passed in this job."
-              echo "To add a remote dry-run, configure repository variable **SUPABASE_PREVIEW_ENABLED=true**"
-              echo "and secrets **SUPABASE_PREVIEW_PROJECT_REF**, **SUPABASE_PREVIEW_ACCESS_TOKEN**"
-              echo "and **SUPABASE_PREVIEW_DB_PASSWORD** for an isolated non-production project."
-            } >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          }
-
-          if [[ "${SUPABASE_PREVIEW_ENABLED:-false}" != "true" ]]; then
-            skip_preview "Repository variable SUPABASE_PREVIEW_ENABLED is not 'true'."
-          fi
-
           missing=()
           for name in SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD; do
             if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
           done
           if (( ${#missing[@]} > 0 )); then
-            skip_preview "Missing preview configuration: ${missing[*]}."
+            echo "::error::The selected GitHub Actions Environment does not expose the already-configured preview secret(s): ${missing[*]}. Check the Environment name/scope; do not re-create or re-add secrets."
+            exit 1
           fi
-
           if [[ ! "$SUPABASE_PREVIEW_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]]; then
-            skip_preview "Project reference must be a 20-character Supabase ref."
+            echo "::error::The preview project reference is invalid; it must be a 20-character Supabase ref."
+            exit 1
           fi
-
           case "$SUPABASE_PREVIEW_PROJECT_REF" in
             zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg)
-              skip_preview "Production project references are explicitly excluded."
+              echo "::error::Production Supabase project references are forbidden for this preview workflow."
+              exit 1
               ;;
           esac
-
-          echo "enabled=true" >> "$GITHUB_OUTPUT"
-          echo "Hosted Supabase Preview configuration is present."
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          echo "Existing preview secret scope validated without printing secret values." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install Supabase CLI v3.0.0
-        if: steps.availability.outputs.enabled == 'true'
+        if: steps.availability.outputs.configured == 'true'
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: 3.0.0
 
       - name: Dry-run migrations against isolated preview database
-        if: steps.availability.outputs.enabled == 'true'
+        if: steps.availability.outputs.configured == 'true'
         env:
           SUPABASE_PREVIEW_PROJECT_REF: ${{ secrets.SUPABASE_PREVIEW_PROJECT_REF }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PREVIEW_ACCESS_TOKEN }}

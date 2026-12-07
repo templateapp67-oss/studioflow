@@ -1,6 +1,9 @@
 name: NEXORA Jaipur Competition CI
 
 on:
+  push:
+    branches:
+      - 'arena/**'
   pull_request:
     branches:
       - main

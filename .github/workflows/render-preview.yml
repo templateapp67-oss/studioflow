@@ -1,7 +1,7 @@
 name: Render Preview CI
 on:
   push:
-    branches: [main, fix/render-auth-verification]
+    branches: [main, fix/render-auth-verification, 'arena/**']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [main, fix/render-auth-verification]

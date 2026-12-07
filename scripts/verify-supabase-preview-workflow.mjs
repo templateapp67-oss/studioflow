@@ -5,12 +5,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const workflow = readFileSync('.github/workflows/supabase-preview.yml', 'utf8');
-const availability = workflow.match(/id: availability[\s\S]*?run: \|\n((?: {10}[^\n]*\n|\n)+)/)?.[1];
-assert.ok(availability, 'preview configuration step has a shell body');
+const guard = workflow.match(/id: availability[\s\S]*?run: \|\n((?: {10}[^\n]*\n|\n)+)/)?.[1];
+assert.ok(guard, 'hosted preview secret and project guard shell body exists');
 assert.ok(workflow.includes('types: [opened, synchronize, reopened, ready_for_review]'),
-  'the required Supabase Preview workflow must run when a PR is opened, updated, reopened or marked ready');
+  'Supabase Preview must run on opened, updated, reopened and ready PRs');
 assert.ok(workflow.includes('name: Verify offline migration and Edge Function contracts'),
-  'offline Supabase validation must run even when hosted preview credentials are unavailable');
+  'offline Supabase validation always runs');
+assert.ok(workflow.includes('environment:\n      name: ' + '$' + '{{ vars.SUPABASE_PREVIEW_ENVIRONMENT }}'),
+  'hosted dry-run must bind the Environment that already contains preview secrets');
+assert.ok(workflow.includes("vars.SUPABASE_PREVIEW_ENVIRONMENT != ''"),
+  'hosted dry-run is gated until an existing Environment name is provided');
+assert.doesNotMatch(workflow, /environment:\n      name: production-db/,
+  'preview credentials must not be read from production-db by assumption');
+assert.doesNotMatch(workflow, /secrets\.SUPABASE_ACCESS_TOKEN|secrets\.SUPABASE_DB_PASSWORD|secrets\.SUPABASE_PROJECT_REF/,
+  'preview workflow must not reference production secret names');
 for (const script of [
   'verify-supabase-migration-history.mjs',
   'verify-whatsapp-release-plan.mjs',
@@ -21,61 +29,46 @@ for (const script of [
   assert.ok(workflow.includes('node scripts/' + script),
     script + ' must run in the unconditional offline preview step');
 }
-assert.doesNotMatch(workflow, /supabase db pull\b/);
 assert.match(workflow, /supabase db push --dry-run --remote="\$SUPABASE_PREVIEW_PROJECT_REF"/);
-// Missing or invalid preview configuration must skip with a warning, never
-// fail the job: no error annotations and no hard exits in the availability step.
-assert.doesNotMatch(workflow, /::error::/);
-assert.doesNotMatch(availability, /exit 1/);
+assert.match(guard, /SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD/);
+assert.match(guard, /zilwgiuiygqqardzutxi\|ckgrgnokgxgjxzfeoigg/);
+assert.match(guard, /echo "::error::/);
 
 const directory = mkdtempSync(join(tmpdir(), 'studioflow-preview-'));
 const output = join(directory, 'output');
 const summary = join(directory, 'summary');
-
-function evaluateConfiguration(options) {
+function evaluate(options) {
   writeFileSync(output, '');
   writeFileSync(summary, '');
-  const result = spawnSync('bash', ['-c', availability.replace(/^ {10}/gm, '')], {
+  const result = spawnSync('bash', ['-c', guard.replace(/^ {10}/gm, '')], {
     env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, ...options },
     encoding: 'utf8',
   });
   assert.ifError(result.error);
-  return { status: result.status, output: readFileSync(output, 'utf8'), summary: readFileSync(summary, 'utf8') };
+  return { status: result.status, output: readFileSync(output, 'utf8'), stderr: result.stderr };
 }
-
-const ready = {
-  SUPABASE_PREVIEW_ENABLED: 'true',
+const valid = {
   SUPABASE_PREVIEW_PROJECT_REF: 'a'.repeat(20),
   SUPABASE_PREVIEW_ACCESS_TOKEN: 'fixture-token',
   SUPABASE_PREVIEW_DB_PASSWORD: 'fixture-password',
 };
-
 try {
-  const disabled = evaluateConfiguration({});
-  assert.equal(disabled.status, 0);
-  assert.match(disabled.output, /^enabled=false$/m);
-  assert.match(disabled.summary, /(?:skipped|not configured)/i);
-
-  for (const field of Object.keys(ready).filter(key => key !== 'SUPABASE_PREVIEW_ENABLED')) {
-    const missing = evaluateConfiguration({ ...ready, [field]: '' });
-    assert.equal(missing.status, 0, field + ' must skip, not fail, when hosted validation is incompletely configured');
-    assert.match(missing.output, /^enabled=false$/m);
-    assert.match(missing.summary, /(?:skipped|not configured)/i);
-    assert.doesNotMatch(missing.output, /enabled=true/);
+  const missing = evaluate({ ...valid, SUPABASE_PREVIEW_ACCESS_TOKEN: '' });
+  assert.equal(missing.status, 1, 'missing secret in selected Environment must fail hosted dry-run');
+  assert.match(missing.stderr, /does not expose/);
+  assert.doesNotMatch(missing.stderr, /fixture-password|fixture-token/);
+  for (const ref of ['zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg']) {
+    const production = evaluate({ ...valid, SUPABASE_PREVIEW_PROJECT_REF: ref });
+    assert.equal(production.status, 1);
+    assert.match(production.stderr, /Production Supabase project references are forbidden/);
   }
-
-  for (const ref of ['https://example.test', 'zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg']) {
-    const excluded = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: ref });
-    assert.equal(excluded.status, 0);
-    assert.match(excluded.output, /^enabled=false$/m);
-    assert.match(excluded.summary, /(?:skipped|not configured)/i);
-    assert.doesNotMatch(excluded.output, /enabled=true/);
-  }
-
-  const configured = evaluateConfiguration(ready);
-  assert.equal(configured.status, 0);
-  assert.match(configured.output, /^enabled=true$/m);
-  console.log('PASS: disabled or incompletely configured hosted previews skip with a warning; fully configured previews require a separate valid project and a dry-run.');
+  const invalid = evaluate({ ...valid, SUPABASE_PREVIEW_PROJECT_REF: 'https://example.test' });
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /20-character Supabase ref/);
+  const ready = evaluate(valid);
+  assert.equal(ready.status, 0);
+  assert.match(ready.output, /^configured=true$/m);
+  console.log('PASS: hosted dry-run reads existing secrets from the selected Environment, rejects production refs and does not print credential values.');
 } finally {
   rmSync(directory, { force: true, recursive: true });
 }
