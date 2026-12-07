@@ -400,7 +400,8 @@ begin
   end if;
 
   select * into v_existing from studioflow_commercial.booking_invoice_documents
-   where owner_id=v_owner and booking_id=v_booking and document_type=v_type;
+   where owner_id=v_owner and booking_id=v_booking and document_type=v_type
+     and (v_type<>'credit_note' or refund_provider_id=p_document->>'refund_provider_id');
   if found then
     return jsonb_build_object('id',v_existing.id,'document_number',v_existing.document_number,'already_issued',true);
   end if;
