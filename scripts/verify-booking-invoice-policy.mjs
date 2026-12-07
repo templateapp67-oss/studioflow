@@ -62,6 +62,8 @@ assert.match(queueMigration, /FOR UPDATE SKIP LOCKED/);
 assert.match(queueMigration, /after update of payment_status/);
 assert.match(paymentWorker, /functions.invoke\('studioflow-booking-invoices'/);
 assert.match(migration, /FULL_PAYMENT_AND_NO_REFUND_REQUIRED/);
+assert.match(migration, /o\.refund_status in \('required','pending','partial','processed','failed'\)/);
+assert.match(edge, /'required','pending','partial','processed','failed'/);
 assert.match(edge, /BOOKING_INVOICE_ISSUANCE_ENABLED/);
 assert.match(edge, /BOOKING_INVOICE_MODE\) === 'test'/);
 assert.match(edge, /db\.auth\.getUser\(token\)/);
