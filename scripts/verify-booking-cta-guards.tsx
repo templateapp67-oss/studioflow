@@ -52,7 +52,7 @@ const offer=demoSalonOffers('lash_brow')[0];
 const eligible={...offer,id:'eligible',title:'Eligible offer',applicableServices:[lash[0].id,lash[1].id],validFrom:'',validTo:'',isDemo:false};
 const missing={...eligible,id:'missing',title:'Missing offer',applicableServices:['not-in-this-menu']};
 const archived={...lash[2],id:'archived-service',status:'archived'};
-const salon:any={slug:'directory-test',content:{profile:{...INITIAL_SALON_PROFILE,businessType:'lash_brow',businessName:'Directory Test',promoOffers:[eligible,missing]},services:[lash[0],lash[1],archived],stylists:[],gallery:[]}};
+const salon:any={slug:'directory-test',content:{profile:{...INITIAL_SALON_PROFILE,businessType:'lash_brow',businessName:'Directory Test',promoOffers:[eligible,missing]},services:[lash[0],lash[1],archived],stylists:[{id:'artist',name:'Test Artist',status:'Available',assignedServices:[lash[0].id]}],gallery:[]}};
 assert.deepEqual(menu(salon).map((service:any)=>service.id),[lash[0].id,lash[1].id]);
 const bookings:any[]=[];let directory:any;
 await act(async()=>{directory=create(<CustomerSalon salon={salon} salons={[salon]} saved={false} savedSlugs={[]} back={()=>{}} save={()=>{}} open={()=>{}} book={(_salon,ids)=>bookings.push(ids)} signedIn={false} onSignIn={()=>{}}/>)});
@@ -87,6 +87,7 @@ await act(async()=>{directory=create(<CustomerBookingFlow {...restoredProps}/>)}
 assert.equal(buttons(directory.root,'Confirm Demo Booking')[0].props.disabled,true,'restored slot is disabled while its request is pending');
 await act(async()=>buttons(directory.root,'Confirm Demo Booking')[0].props.onClick());
 assert.equal(writes,0,'even an invoked handler cannot write before revalidation');
+assert.equal(typeof resolveSlot,'function','Restored published professional must trigger slot verification');
 await act(async()=>{resolveSlot({data:null,error:{message:'Availability unavailable'}});await Promise.resolve();});
 assert.equal(buttons(directory.root,'Confirm Demo Booking')[0].props.disabled,true);
 assert.match(text(directory.toJSON()),/Availability unavailable/);

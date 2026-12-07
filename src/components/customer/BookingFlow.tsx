@@ -18,6 +18,8 @@ function readAppointmentSlots(slug:string,ids:string[],date:string,stylist:strin
  return branchId?supabase.rpc('studioflow_branch_android_slots',{...args,p_branch:branchId}):supabase.rpc('studioflow_android_slots',args);
 }
 
+// The dated slot RPC validates the full bundle, branch, real shifts and conflicts.
+// The undated specialist RPC is a picker hint, not an availability authority.
 function eligibleAppointmentSlots(data:unknown[],ids:string[],stylist:string,branchId:string){
  return parseBookingSlots(data).filter((s):s is BookingSlot&{stylistId:string}=>
   s.available&&typeof s.stylistId==='string'&&ids.includes(s.stylistId)
@@ -68,10 +70,9 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
  const staffQueryKey=JSON.stringify([salon.slug,serviceKey,branchId]);
  const currentStaff=eligibleStaff?.key===staffQueryKey?eligibleStaff:null;
  const selectableStaff=locationReady&&currentStaff&&!currentStaff.error
-  ?stylists.filter(s=>currentStaff.ids.includes(s.id)):[];
- const canCheckSlots=locationReady&&currentStaff&&!currentStaff.error&&currentStaff.ids.length>0
-  &&(stylist==='any'||currentStaff.ids.includes(stylist));
- const availabilityError=locationCheck?.error||currentStaff?.error||slotError;
+  ?stylists.filter(s=>currentStaff.ids.includes(s.id)||s.id===stylist):stylists.filter(s=>s.id===stylist);
+ const canCheckSlots=locationReady&&ids.length>0&&(stylist==='any'||stylists.some(s=>s.id===stylist));
+ const availabilityError=locationCheck?.error||slotError;
  const slotQueryKey=JSON.stringify([salon.slug,serviceKey,stylist,date,branchId,demo]);
  const nextDateRequest=useRef(0);
  const [nextDate,setNextDate]=useState<{checking?:boolean;date?:string;message?:string}>({});
@@ -122,7 +123,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
     );
     const servicesWithStaff=ids.filter((_,index)=>results[index].data.specialistIds.some((id:unknown)=>typeof id==='string'));
     setEligibleStaff({key:staffQueryKey,ids:matching,servicesWithStaff});
-    setStylist(current=>current==='any'||matching.includes(current)?current:'any');
+    // Do not reset a selected professional based on the rolling seven-day hint.
    }).catch(()=>{
     if(active)setEligibleStaff({key:staffQueryKey,ids:[],error:'Could not verify the professionals for this service. Please retry.'});
    });
@@ -141,7 +142,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
    setSlotLoading(false);
    if(error||!Array.isArray(data)){setSlots([]);setSlot(null);setSlotError(error?message(error):'Could not load availability. Please retry.')}
    else {
-    const rows=eligibleAppointmentSlots(data,currentStaff!.ids,stylist,branchId);
+    const rows=eligibleAppointmentSlots(data,stylists.map(s=>s.id),stylist,branchId);
     setSlots(rows);setValidatedSlotQueryKey(slotQueryKey);
     if(!initialSlotApplied.current){
      initialSlotApplied.current=true;
@@ -152,9 +153,9 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
    }
   },error=>{if(active){setSlotLoading(false);setSlots([]);setSlot(null);setSlotError(message(error));}});
   return()=>{active=false}
- },[salon.slug,serviceKey,stylist,date,retry,reserved?.id,branchId,demo,slotQueryKey,canCheckSlots,currentStaff]);
+ },[salon.slug,serviceKey,stylist,date,retry,reserved?.id,branchId,demo,slotQueryKey,canCheckSlots]);
  async function findNextAvailableDate(){
-  if(!canCheckSlots||!currentStaff||nextDate.checking)return;
+  if(!canCheckSlots||nextDate.checking)return;
   const selectedDay=new Date(`${date}T12:00:00+05:30`);
   if(!Number.isFinite(selectedDay.getTime()))return;
   const ticket=++nextDateRequest.current;
@@ -168,7 +169,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
     const {data,error}=await readAppointmentSlots(salon.slug,ids,candidate,stylist,branchId);
     if(ticket!==nextDateRequest.current)return;
     if(error||!Array.isArray(data))throw new Error('Could not check the next dates.');
-    if(eligibleAppointmentSlots(data,currentStaff.ids,stylist,branchId).length){
+    if(eligibleAppointmentSlots(data,stylists.map(s=>s.id),stylist,branchId).length){
      setNextDate({date:candidate});return;
     }
    }
@@ -303,8 +304,9 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
  <div className="cr-zip-booking-progress cr-reference-booking-progress" aria-label="Booking progress">{['Services','Date & time','Review',demo?'₹0 Demo':'Payment'].map((label,index)=><span key={label} aria-current={(stage==='select'?selectStep:stage==='summary'?3:4)===index+1?'step':undefined}>{index+1} · {label}</span>)}</div><div className="cr-dialog-content" ref={content}>{demo&&<Notice>₹0 DEMO — no payment, no real appointment, no staff slot blocked.</Notice>}{error&&<Notice>{error}</Notice>}{auth&&!session?<><CustomerEmailSignIn/><button className="cr-outline" onClick={()=>{clearPendingBookingFlow();setAuth(false);}}>Back to booking</button></>:stage==='select'?<><section className="cr-selection-panel" hidden={selectStep!==1}><div className="cr-booking-salon"><strong>{p.businessName}</strong><small><MapPin size={10}/>{[branch?.address||p.address,branch?.city||p.city].filter(Boolean).join(' · ')}</small></div>{branchChoices.filter((b:any)=>b.isActive!==false).length>0&&<label className="cr-branch-select"><MapPin size={14}/> Choose location<select value={branchId} onChange={e=>{setBranchId(e.target.value);setStylist('any');setSlot(null);setError('');setSelectStep(1)}}>{branchChoices.filter((b:any)=>b.isActive!==false).length>1&&<option key="branch-placeholder" value="">Select a location first</option>}{branchChoices.filter((b:any)=>b.isActive!==false).map((b:any)=><option value={b.id} key={b.id}>{b.name}{b.city?` · ${b.city}`:''}</option>)}</select>{branch&&<small>{branch.address}{branch.city?` · ${branch.city}`:''}{branch.phone?` · ${branch.phone}`:''}</small>}</label>}<div className="cr-step-title"><h3><span>1</span> Select Services</h3><small>Multiple selection enabled</small></div><div className="cr-pills" aria-label="Booking service categories"><button className={serviceCategory==='all'?'active':''} onClick={()=>setServiceCategory('all')}>All Menu</button>{[...new Set(services.map(s=>s.category).filter(Boolean))].map(category=><button key={category} className={serviceCategory===category?'active':''} onClick={()=>setServiceCategory(category!)}>{category}</button>)}</div>{services.filter(s=>serviceCategory==='all'||s.category===serviceCategory).map(s=><ServiceCard key={s.id} service={s} selected={ids.includes(s.id)} onSelect={()=>{setError('');setIds(list=>list.includes(s.id)?list.filter(id=>id!==s.id):list.length<10?[...list,s.id]:list)}}/>)}{services.length===0&&<Notice>This salon has not published its services yet.</Notice>}
  </section><section className="cr-selection-panel" hidden={selectStep!==2}><div className="cr-quick-selection"><div><strong>{p.businessName}</strong><small>{chosen.map(service=>service.name).join(', ')} · {minutes} min · {rupees(total)}</small></div><button type="button" className="cr-text-button" onClick={()=>setSelectStep(1)}>Edit services</button></div>
  <details className="cr-specialist-picker"><summary>{stylist==='any'?'Any available professional':actual?.name||'Choose a professional'}</summary><div className="cr-stylist-select"><button className={stylist==='any'?'active':''} disabled={!canCheckSlots} onClick={()=>setStylist('any')}><span className="cr-avatar-placeholder"><User size={19}/></span><strong>Any Available</strong><small>First available professional</small></button>{selectableStaff.map(s=><button className={s.id===stylist?'active':''} key={s.id} onClick={()=>setStylist(s.id)}><Photo src={s.avatarUrl} alt="" className="cr-avatar-photo"/><strong>{s.name}</strong><small>{s.role}</small></button>)}</div></details>
- <div className="cr-step-title"><h3>Choose a date and time</h3></div><div className="cr-day-select"><button className={date===istDate()?'active':''} aria-pressed={date===istDate()} onClick={()=>setDate(istDate())}>Today<small>{dateLabel(istDate())}</small></button><button className={date===istDate(1)?'active':''} aria-pressed={date===istDate(1)} onClick={()=>setDate(istDate(1))}>Tomorrow<small>{dateLabel(istDate(1))}</small></button><label><CalendarDays size={12}/> Calendar<input aria-label="Appointment date" type="date" min={istDate()} max={istDate(90)} value={date} onChange={e=>{if(e.target.value)setDate(e.target.value);}}/></label></div><div className="cr-row cr-slot-heading"><span><Clock size={12}/> Available Time Slots</span><small>{slots.length} slots available</small></div>{availabilityError?<><Notice>{availabilityError}</Notice><button className="cr-outline" onClick={()=>setRetry(x=>x+1)}>Retry availability</button></>:(!locationReady||!currentStaff||slotLoading)?<p role="status" className="cr-muted">Checking salon availability…</p>:!currentStaff.ids.length?<><Notice>{ids.length>1?'No scheduled professional can perform this combination at this location.':'No professional with a booking schedule is available for this service at this location. Contact the salon to check its staff schedule.'}</Notice>
- {ids.length>1&&chosen.filter(service=>currentStaff.servicesWithStaff?.includes(service.id)).map(service=><button key={service.id} type="button" className="cr-outline" onClick={()=>{setIds([service.id]);setSlot(null);setStylist('any');setError('');}}>Continue with {service.name} only</button>)}</>:slots.length?<div className="cr-slot-grid">{slots.map(s=><button className={slot?.time===s.time&&slot?.stylistId===s.stylistId?'active':''} key={s.time+s.stylistId} onClick={()=>setSlot(s)} aria-pressed={slot?.time===s.time&&slot?.stylistId===s.stylistId}><strong>{s.label||s.time}</strong><small>{rupees(total)}</small></button>)}</div>:<><Notice>{ids.length?'No slots are available on this date for this selection.':'Choose your services to see available slots.'}</Notice>
+ <div className="cr-step-title"><h3>Choose a date and time</h3></div><div className="cr-day-select"><button className={date===istDate()?'active':''} aria-pressed={date===istDate()} onClick={()=>setDate(istDate())}>Today<small>{dateLabel(istDate())}</small></button><button className={date===istDate(1)?'active':''} aria-pressed={date===istDate(1)} onClick={()=>setDate(istDate(1))}>Tomorrow<small>{dateLabel(istDate(1))}</small></button><label><CalendarDays size={12}/> Calendar<input aria-label="Appointment date" type="date" min={istDate()} max={istDate(90)} value={date} onChange={e=>{if(e.target.value)setDate(e.target.value);}}/></label></div><div className="cr-row cr-slot-heading"><span><Clock size={12}/> Available Time Slots</span><small>{slots.length} slots available</small></div>{availabilityError?<><Notice>{availabilityError}</Notice><button className="cr-outline" onClick={()=>setRetry(x=>x+1)}>Retry availability</button></>:(!locationReady||slotLoading||validatedSlotQueryKey!==slotQueryKey&&ids.length>0)?<p role="status" className="cr-muted">Checking salon availability…</p>:slots.length?<div className="cr-slot-grid">{slots.map(s=><button className={slot?.time===s.time&&slot?.stylistId===s.stylistId?'active':''} key={s.time+s.stylistId} onClick={()=>setSlot(s)} aria-pressed={slot?.time===s.time&&slot?.stylistId===s.stylistId}><strong>{s.label||s.time}</strong><small>{rupees(total)}</small></button>)}</div>:<><Notice>{ids.length?'No slots are available on this date for this selection.':'Choose your services to see available slots.'}</Notice>
+ {ids.length>0&&currentStaff&&!currentStaff.error&&!currentStaff.ids.length&&<Notice>{ids.length>1?'No scheduled professional can perform this combination at this location in the current staff listing. Try an individual service or another date.':'No professional with a booking schedule is listed for this service at this location. Try another date or ask the salon to verify service assignments and working shifts.'}</Notice>}
+ {ids.length>1&&chosen.filter(service=>currentStaff?.servicesWithStaff?.includes(service.id)).map(service=><button key={service.id} type="button" className="cr-outline" onClick={()=>{setIds([service.id]);setSlot(null);setStylist('any');setError('');}}>Continue with {service.name} only</button>)}
  {canCheckSlots&&<>{nextDate.date
   ?<button type="button" className="cr-outline" onClick={()=>{setSlot(null);setDate(nextDate.date!);}}>Show slots for {dateLabel(nextDate.date)}</button>
   :<button type="button" className="cr-outline" disabled={nextDate.checking} onClick={()=>void findNextAvailableDate()}>{nextDate.checking?'Checking next dates…':'Find next available date'}</button>}
