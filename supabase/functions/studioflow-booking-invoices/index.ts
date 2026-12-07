@@ -138,7 +138,7 @@ function issuerFor(context: any, requireTax: boolean): Record<string, any> {
 function recipientFor(payload: Record<string, any>): Record<string, any> {
   const gstin = safeText(payload.customerGstin || payload.customer_gstin, 15).toUpperCase();
   const declaredState = safeText(payload.customerStateCode || payload.customer_state_code || payload.stateCode, 2);
-  const stateCode = gstin ? gstin.slice(0, 2) : (/^\d{2}$/.test(declaredState) ? declaredState : supplierState || '');
+  const stateCode = gstin ? gstin.slice(0, 2) : (/^\d{2}$/.test(declaredState) ? declaredState : '');
   if (gstin && (!GSTIN_RE.test(gstin) || gstin.slice(0, 2) !== stateCode)) {
     throw new Error('CUSTOMER_GSTIN_INVALID');
   }
@@ -257,7 +257,7 @@ async function issueDocument(db: any, ownerId: string, context: any, type: 'prof
         settings.prices_include_tax !== true || settings.tax_details_confirmed !== true) {
       throw new Error('TAX_CONFIGURATION_INCOMPLETE_OR_UNSUPPORTED');
     }
-    const recipientState = recipient.state_code || issuer.state_code;
+    const recipientState = recipient.state_code;
     if (!/^\d{2}$/.test(String(recipientState || ''))) throw new Error('PLACE_OF_SUPPLY_REQUIRED');
     const supplyKind = recipientState === issuer.state_code ? 'intra_state' : 'inter_state';
     const breakdown = calculateBookingInvoiceGst(totalPaise, supplyKind, rateBps);
@@ -486,6 +486,7 @@ Deno.serve(async (request: Request) => {
         p_prices_include_tax: body.prices_include_tax === true,
         p_auto_issue_enabled: body.auto_issue_enabled === true,
         p_tax_details_confirmed: body.tax_details_confirmed === true,
+        p_tax_details_confirmed: body.tax_details_confirmed === true,
       });
       if (error || !data?.saved) return respond({ error: 'INVOICE_SETTINGS_SAVE_FAILED' }, 400);
       return respond({ success: true, settings: await getSettings() });
@@ -562,7 +563,7 @@ Deno.serve(async (request: Request) => {
       'BOOKING_NOT_FOUND','INVALID_BOOKING_ID','INVALID_DOCUMENT_ID','DOCUMENT_NOT_FOUND',
       'BOOKING_NOT_INVOICE_ELIGIBLE','POSITIVE_BOOKING_TOTAL_REQUIRED','FULL_PAYMENT_REQUIRED_FOR_FINAL_TAX_INVOICE',
       'PAYMENT_REFUND_STATE_BLOCKS_TAX_INVOICE','VERIFIED_GST_BILLING_PROFILE_REQUIRED',
-      'TAX_CONFIGURATION_INCOMPLETE_OR_UNSUPPORTED','PLACE_OF_SUPPLY_REQUIRED','CUSTOMER_GSTIN_INVALID',
+      'TAX_CONFIGURATION_INCOMPLETE_OR_UNSUPPORTED','TAX_DETAILS_NOT_CONFIRMED','PLACE_OF_SUPPLY_REQUIRED','CUSTOMER_GSTIN_INVALID',
       'CUSTOMER_WHATSAPP_NUMBER_UNAVAILABLE','CUSTOMER_EMAIL_UNAVAILABLE','INVOICE_EMAIL_PROVIDER_NOT_CONFIGURED',
       'DOCUMENT_PDF_DOWNLOAD_FAILED','DOCUMENT_PDF_INVALID','INVOICE_EMAIL_SEND_FAILED',
     ]);
