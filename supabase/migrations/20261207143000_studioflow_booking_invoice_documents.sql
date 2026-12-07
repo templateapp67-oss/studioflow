@@ -177,11 +177,11 @@ begin
      or length(btrim(coalesce(p_billing_address,''))) < 5
      or p_state_code !~ '^[0-9]{2}$'
      or p_postal_code !~ '^[1-9][0-9]{5}$'
-     or p_sac_code !~ '^[0-9]{6}$'
-     or p_tax_rate_bps is null or p_tax_rate_bps not between 1 and 10000
+     or (nullif(p_sac_code,'') is not null and p_sac_code !~ '^[0-9]{6}$')
+     or (p_tax_rate_bps is not null and p_tax_rate_bps not between 1 and 10000)
      or p_prices_include_tax is distinct from true
      or (p_tax_details_confirmed is true and (v_gstin is null or v_gstin !~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'
-         or left(v_gstin,2) <> p_state_code)) then
+         or left(v_gstin,2) <> p_state_code or nullif(p_sac_code,'') is null or p_tax_rate_bps is null)) then
     raise exception 'INVALID_BOOKING_INVOICE_SETTINGS' using errcode = '22023';
   end if;
 
@@ -196,7 +196,7 @@ begin
     postal_code=excluded.postal_code,updated_at=now();
 
   insert into studioflow_commercial.booking_invoice_settings(
-    owner_id,sac_code,tax_rate_bps,prices_include_tax,tax_details_confirmed,auto_issue_enabled,updated_at
+    p_owner_id,nullif(p_sac_code,''),p_tax_rate_bps,p_prices_include_tax,coalesce(p_tax_details_confirmed,false),coalesce(p_auto_issue_enabled,false),now()
   ) values (
     p_owner_id,p_sac_code,p_tax_rate_bps,p_prices_include_tax,coalesce(p_tax_details_confirmed,false),coalesce(p_auto_issue_enabled,false),now()
   )
