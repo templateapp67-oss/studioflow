@@ -42,7 +42,8 @@
       "version": "20260928011846",
       "name": "nexora_growth_partner_onboarding_baseline_20260928",
       "file_sha256": "d679bfd1e93132ea0f31087f98c975dc2898c20a576550aad62771907ac8c27f",
-      "statement_count": 1
+      "statement_count": 1,
+      "git_blob_sha": "8ed3577278b3bc87573bcdcac0c2c169e83be5e9"
     },
     {
       "version": "20260928012033",
