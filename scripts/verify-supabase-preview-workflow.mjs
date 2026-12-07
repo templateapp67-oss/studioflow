@@ -61,12 +61,14 @@ function extractRunBody(source, stepName) {
   const lines = rest.split('\n');
   const body = [];
   for (const line of lines) {
-    if (line.startsWith('      - ')) break;
-    if (line.trim() === '') body.push('');
-    else {
-      assert.ok(line.startsWith('          '), 'unexpected YAML indentation in ' + stepName + ': ' + line);
-      body.push(line.slice(10));
+    if (line.trim() === '') {
+      body.push('');
+      continue;
     }
+    // Stop at the next YAML sibling (including the next job), not only at
+    // another list item. This also supports a final step in a job.
+    if (!line.startsWith('          ')) break;
+    body.push(line.slice(10));
   }
   return body.join('\n');
 }
