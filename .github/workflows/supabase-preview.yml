@@ -71,7 +71,6 @@ jobs:
     if: >-
       ${{ needs.supabase-preview.result == 'success' &&
           vars.SUPABASE_PREVIEW_ENABLED == 'true' &&
-          vars.SUPABASE_PREVIEW_ENVIRONMENT == '' &&
           (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     outputs:
       configured: ${{ steps.repository-availability.outputs.configured }}
@@ -109,7 +108,7 @@ jobs:
             exit 1
           fi
           case "$SUPABASE_PREVIEW_PROJECT_REF" in
-            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg|gsahfgwhhpjwtpmhozkm|gsahfgwhhpjwtpmhozkm)
+            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg|gsahfgwhhpjwtpmhozkm)
               echo "::error::This Supabase project reference is forbidden for the NEXORA preview workflow."
               exit 1
               ;;
@@ -138,9 +137,10 @@ jobs:
     name: Supabase hosted migration dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [supabase-preview]
+    needs: [supabase-preview, supabase-hosted-repo-preview]
     if: >-
       ${{ needs.supabase-preview.result == 'success' &&
+          needs.supabase-hosted-repo-preview.outputs.configured != 'true' &&
           vars.SUPABASE_PREVIEW_ENABLED == 'true' &&
           vars.SUPABASE_PREVIEW_ENVIRONMENT != '' &&
           (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
@@ -172,8 +172,8 @@ jobs:
             exit 1
           fi
           case "$SUPABASE_PREVIEW_PROJECT_REF" in
-            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg)
-              echo "::error::Production Supabase project references are forbidden for this preview workflow."
+            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg|gsahfgwhhpjwtpmhozkm)
+              echo "::error::Production and unrelated Supabase project references are forbidden for this preview workflow."
               exit 1
               ;;
           esac
