@@ -377,7 +377,7 @@ begin
   select * into v_booking_row from public.studioflow_bookings
    where id=v_booking and owner_id=v_owner for update;
   if not found or coalesce(v_booking_row.payload->>'demo','false')='true'
-     or v_booking_row.status='cancelled' then
+     or (v_booking_row.status='cancelled' and v_type<>'credit_note') then
     raise exception 'BOOKING_NOT_INVOICE_ELIGIBLE' using errcode = '42501';
   end if;
 
