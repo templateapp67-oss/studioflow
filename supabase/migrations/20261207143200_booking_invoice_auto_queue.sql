@@ -23,6 +23,7 @@ create index if not exists booking_invoice_jobs_claim_idx
 alter table studioflow_commercial.booking_invoice_jobs enable row level security;
 revoke all on studioflow_commercial.booking_invoice_jobs from public,anon,authenticated,service_role;
 grant all on studioflow_commercial.booking_invoice_jobs to service_role;
+drop policy if exists booking_invoice_jobs_service_access on studioflow_commercial.booking_invoice_jobs;
 create policy booking_invoice_jobs_service_access
   on studioflow_commercial.booking_invoice_jobs
   for all to service_role using (true) with check (true);
