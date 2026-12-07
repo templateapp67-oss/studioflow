@@ -199,6 +199,17 @@ const expireUnpaidHolds=async()=>{
     });
     if(!receipt.ok)throw new Error('Payment is recorded but WhatsApp receipt delivery must be retried.');
   };
+  const withBookingConfirmation=async(result:any,bookingId:string)=>{
+    if(result?.status!=='confirmed')return result;
+    const {data:booking,error}=await service.from('studioflow_bookings')
+      .select('id,status,booking_reference,slot_pass_code,slot_revision')
+      .eq('id',bookingId).eq('status','confirmed').single();
+    if(error||!booking?.booking_reference||!booking?.slot_pass_code){
+      throw new Error('Booking was confirmed but its reservation pass is not available yet. Recheck status; do not pay again.');
+    }
+    return {...result,booking_reference:booking.booking_reference,slot_pass_code:booking.slot_pass_code,
+      slot_revision:booking.slot_revision,bookingReference:booking.booking_reference,slotPassCode:booking.slot_pass_code};
+  };
   const settlePaymentLink=async(order:any,payment:any,liveLink:any,paymentId:string)=>{
     verifiedLinkPaymentId(liveLink,order,paymentId);
     verifyLinkPayment(payment,liveLink,order,paymentId);
@@ -218,7 +229,7 @@ const expireUnpaidHolds=async()=>{
       await dispatchReceipts(order.booking_id);
     }
     await queuePaymentReceipt(order,payment,result.data);
-    return result.data;
+    return withBookingConfirmation(result.data,order.booking_id);
   };
   // Scheduled reconciliation for captures whose webhook never arrived and
   // orders abandoned mid-checkout. Safe to run concurrently/every minute:
@@ -528,7 +539,7 @@ const expireUnpaidHolds=async()=>{
       // Receipt is queued only after the database confirms the captured payment
       // and booking. The stable payment ID is the idempotency key for split/replayed flows.
       await queuePaymentReceipt(order,payment,result.data);
-      return result.data;
+      return withBookingConfirmation(result.data,order.booking_id);
     };
 
     if(webhookSignature!==null){
@@ -983,7 +994,7 @@ const expireUnpaidHolds=async()=>{
       return respond({booking:await settle(order.order_id,body.paymentId)});
     }
     if(body.action==='reconcile'){
-      if(order.status==='captured'){if(booking.web_checkout_method==='online')await dispatchReceipts(booking.id);return respond({booking:booking.payload});}
+      if(order.status==='captured'){if(booking.web_checkout_method==='online')await dispatchReceipts(booking.id);return respond({booking:await withBookingConfirmation(booking.payload,booking.id)});}
       if(order.status==='refunded'||booking.payload?.refund_required)return respond({booking:{...booking.payload,refund_required:true},refunded:order.status==='refunded'});
       const payments=await provider(`orders/${encodeURIComponent(order.order_id)}/payments`);
       const payment=payments.items?.find((p:any)=>p.status==='captured');
