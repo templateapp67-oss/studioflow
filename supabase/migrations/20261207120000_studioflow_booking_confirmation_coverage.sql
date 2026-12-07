@@ -44,10 +44,11 @@ begin
   if b.id is null then
     raise exception 'Booking not found for this account' using errcode = '42501';
   end if;
-  if b.status <> 'pending'
-     or b.hold_expires_at is null
-     or b.hold_expires_at <= now() then
-    raise exception 'Reservation expired. Choose another slot.' using errcode = '22023';
+  -- Receipt preferences do not extend or reserve the appointment slot. Keep
+  -- this writable while a late-captured QR payment is being reconciled after
+  -- the hold expiry; the capture-time settlement RPC still decides payment validity.
+  if b.status <> 'pending' then
+    raise exception 'Receipt preferences can only be changed before confirmation' using errcode = '22023';
   end if;
 
   update public.studioflow_bookings
@@ -126,6 +127,7 @@ begin
     when new.web_checkout_method = 'venue'
       or new.payment_status = 'pay_at_salon'
       or new.payload->>'paymentStatus' = 'pay_at_salon'
+      or (v_paid = 0 and v_total > 0)
     then 'venue'
     else 'online'
   end;
