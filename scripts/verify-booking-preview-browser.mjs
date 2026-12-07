@@ -247,8 +247,9 @@ try {
       await appTab.waitForLoadState('domcontentloaded');
       const appUrl = new URL(appTab.url());
       assert.equal(appUrl.origin, base, 'app install opens a new first-party tab');
-      assert.equal(appUrl.searchParams.get('app'), '1', 'app install opens the customer app');
+      assert.equal(appUrl.pathname, '/customer-app', 'app install uses the dedicated Customer App document');
       assert.equal(appUrl.searchParams.get('install'), '1', 'app install opens the install guide');
+      await appTab.locator('[aria-label="Customer app navigation"]').waitFor({ state: 'visible' });
       await appTab.close();
 
       const customerLogin = frame.locator('[data-testid="site-customer-login"]');
@@ -261,8 +262,9 @@ try {
         await accountTab.waitForLoadState('domcontentloaded');
         const accountUrl = new URL(accountTab.url());
         assert.equal(accountUrl.origin, base, 'customer login opens a new first-party tab');
-        assert.equal(accountUrl.searchParams.get('customer'), '1', 'customer login uses the protected auth route');
+        assert.equal(accountUrl.pathname, '/customer-app', 'customer login uses the dedicated Customer App document');
         assert.equal(accountUrl.searchParams.get('auth'), 'signin', 'customer login opens sign-in');
+        await accountTab.locator('[aria-label="Customer account"]').waitFor({ state: 'visible' });
         await accountTab.close();
       }
       directoryPhase = false;
