@@ -196,9 +196,9 @@ begin
     postal_code=excluded.postal_code,updated_at=now();
 
   insert into studioflow_commercial.booking_invoice_settings(
-    p_owner_id,nullif(p_sac_code,''),p_tax_rate_bps,p_prices_include_tax,coalesce(p_tax_details_confirmed,false),coalesce(p_auto_issue_enabled,false),now()
+    owner_id,sac_code,tax_rate_bps,prices_include_tax,tax_details_confirmed,auto_issue_enabled,updated_at
   ) values (
-    p_owner_id,p_sac_code,p_tax_rate_bps,p_prices_include_tax,coalesce(p_tax_details_confirmed,false),coalesce(p_auto_issue_enabled,false),now()
+    p_owner_id,nullif(p_sac_code,''),p_tax_rate_bps,p_prices_include_tax,coalesce(p_tax_details_confirmed,false),coalesce(p_auto_issue_enabled,false),now()
   )
   on conflict (owner_id) do update set
     sac_code=excluded.sac_code,tax_rate_bps=excluded.tax_rate_bps,
