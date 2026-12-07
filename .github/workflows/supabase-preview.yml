@@ -51,7 +51,7 @@ jobs:
         run: |
           {
             echo "## Supabase PR database validation"
-            echo "The next job applies migrations to a disposable local Supabase Postgres instance."
+            echo "The next job applies the exact Phase 02 booking migrations to an isolated Postgres-compatible PGlite fixture."
             echo "No remote Supabase project or production database is used."
             echo "Hosted migration dry-run is separately available through the manual Supabase Hosted Migration Dry Run workflow."
           } >> "$GITHUB_STEP_SUMMARY"
