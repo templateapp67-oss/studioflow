@@ -194,7 +194,7 @@ function documentLines(document: any): string[] {
     'Payment status: ' + safeText(payment.payment_status, 40),
     'Payment method: ' + safeText(payment.payment_method || 'Not recorded', 40),
   );
-  if (isTaxInvoice) {
+  if (isTaxInvoice || isCreditNote) {
     lines.push(
       'SAC: ' + safeText(tax.sac_code, 20),
       'GST rate: ' + String(Number(tax.rate_bps || 0) / 100) + '%',
@@ -696,7 +696,7 @@ Deno.serve(async (request: Request) => {
     const context = await getContext(ownerId, bookingId);
 
     if (action === 'list') {
-      return respond({ success: true, documents: context.documents || [], preference: context.preference || null });
+      return respond({ success: true, documents: context.documents || [], preference: context.preference || null, processed_refunds: context.processed_refunds || [] });
     }
 
     const enabled = env('BOOKING_INVOICE_ISSUANCE_ENABLED') === 'true' && env('BOOKING_INVOICE_MODE') === 'test';
