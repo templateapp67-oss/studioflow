@@ -229,7 +229,7 @@ async function issueDocument(db: any, ownerId: string, context: any, type: 'prof
       throw new Error('FULL_PAYMENT_REQUIRED_FOR_FINAL_TAX_INVOICE');
     }
     if (providerOrder && (providerOrder.status !== 'captured' || Number(providerOrder.refunded_amount_paise || 0) > 0 ||
-        ['refund_required','refunding','refund_failed','refunded'].includes(providerOrder.refund_status))) {
+        ['required','pending','partial','processed','failed','refund_required','refunding','refund_failed','refunded'].includes(providerOrder.refund_status))) {
       throw new Error('PAYMENT_REFUND_STATE_BLOCKS_TAX_INVOICE');
     }
   }
