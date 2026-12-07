@@ -4,8 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import { NEXORA_CATEGORIES, NEXORA_TEMPLATE_META, nexoraTemplatePagePath } from '../src/lib/nexoraTemplateCatalogue';
-import { NEXORA_PUBLIC_ORIGIN, NOINDEX_ROBOTS } from '../src/lib/publicSeo';
-import { CUSTOMER_APP_PUBLIC_PATH } from '../src/lib/customerApp';
+import { NEXORA_PUBLIC_ORIGIN } from '../src/lib/publicSeo';
 import { NEXORA_ABOUT_ARTWORK } from '../src/lib/nexoraAboutArtwork';
 import { normalizeSeoDescription, normalizeSeoTitle } from '../src/lib/seoText';
 import { NEXORA_PUBLIC_TEMPLATES_BY_ID } from '../src/lib/nexoraPublicTemplates';
@@ -195,30 +194,7 @@ const clarityScript = indexHtml.match(/<script async src="\/clarity\.js"><\/scri
 const stylesheet = indexHtml.match(/<link rel="stylesheet"[^>]*>/)?.[0] ?? '';
 if (!moduleScript || !clarityScript || !stylesheet) throw new Error('Expected the built entry script, async Clarity loader and stylesheet in dist/index.html.');
 
-// Dedicated app shell. It shares the Vite entry and PWA manifest without
-// serving homepage marketing markup or metadata at the customer route.
-const customerAppDirectory = join(dist, CUSTOMER_APP_PUBLIC_PATH.slice(1));
-await mkdir(customerAppDirectory, { recursive: true });
-await writeFile(join(customerAppDirectory, 'index.html'), `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Nexora Customer App</title>
-<meta name="description" content="Find salons, book appointments and manage your bookings with Nexora." />
-<meta name="robots" content="${NOINDEX_ROBOTS}" />
-<meta name="theme-color" content="#5841e8" />
-<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
-<link rel="apple-touch-icon" href="/customer-icon-192.png" />
-<link rel="manifest" href="/customer.webmanifest" />
-${moduleScript}
-${stylesheet}
-</head>
-<body>
-<div id="root"></div>
-</body>
-</html>`);
-
+// The customer app has its own Vite HTML entry; never overwrite its built module graph.
 
 /**
  * Extra stylesheets a prerendered page needs before JavaScript runs.
