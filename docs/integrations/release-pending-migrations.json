@@ -3,15 +3,15 @@
   "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
   "migrations": [
     {
-      "file": "supabase/migrations/20261207143000_studioflow_booking_invoice_documents.sql",
+      "file": "20261207143000_studioflow_booking_invoice_documents.sql",
       "reason": "New booking invoice feature migration. Pending isolated code review, offline SQL validation, staging acceptance and explicit owner approval; not applied to any Supabase environment."
     },
     {
-      "file": "supabase/migrations/20261207143100_booking_invoice_owner_settings_rpc.sql",
+      "file": "20261207143100_booking_invoice_owner_settings_rpc.sql",
       "reason": "New booking invoice feature migration. Pending isolated code review, offline SQL validation, staging acceptance and explicit owner approval; not applied to any Supabase environment."
     },
     {
-      "file": "supabase/migrations/20261207143200_booking_invoice_auto_queue.sql",
+      "file": "20261207143200_booking_invoice_auto_queue.sql",
       "reason": "New booking invoice feature migration. Pending isolated code review, offline SQL validation, staging acceptance and explicit owner approval; not applied to any Supabase environment."
     }
   ]
