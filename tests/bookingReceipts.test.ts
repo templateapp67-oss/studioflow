@@ -228,3 +228,16 @@ test('booking reminder window uses authoritative instant and IST legacy dates', 
   assert.equal(isBookingWithin24Hours('invalid', '2026-12-08', '10:00', now), false);
   assert.equal(isBookingWithin24Hours('2026-12-07T10:59:59Z', null, null, now), false);
 });
+
+import { requestedBookingId, resolveOwnedBooking } from '../src/lib/bookingDeepLink.ts';
+
+test('booking links only accept a single full UUID in the authenticated booking route', () => {
+  const id='11111111-1111-4111-8111-111111111111';
+  assert.equal(requestedBookingId('?tab=bookings&booking='+id),id);
+  for(const search of ['?booking='+id,'?tab=bookings&booking=11111111','?tab=bookings&demo=1&booking='+id,'?tab=bookings&booking='+id+'&booking='+id]) assert.equal(requestedBookingId(search),'');
+  const row={id,payload:{demo:false}};
+  assert.equal(resolveOwnedBooking([row],id,true),row);
+  assert.equal(resolveOwnedBooking([row],id,false),undefined);
+  assert.equal(resolveOwnedBooking([],id,true),undefined);
+  assert.equal(resolveOwnedBooking([{id,payload:{demo:true}}],id,true),undefined);
+});
