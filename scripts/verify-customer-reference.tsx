@@ -206,6 +206,7 @@ const replacedBranchSalon = {
 };
 let hasProfessional = false;
 let nextDayOnly = false;
+let futureOnly = false;
 const slotDates:string[] = [];
 functionPrototype.invoke=async()=>({data:{webCheckout:{online:false,venue:false,mode:'test'}},error:null});
 (supabase as any).rpc=async(name:string,args:any)=>{
@@ -217,10 +218,10 @@ functionPrototype.invoke=async()=>({data:{webCheckout:{online:false,venue:false,
  assert.equal(name,'studioflow_branch_android_slots');
  assert.equal(args.p_branch,'branch-two');
  slotDates.push(args.p_date);
- if(nextDayOnly&&args.p_date!==istDate(2))return{data:[],error:null};
+ if(args.p_services.includes('spa')||(!hasProfessional&&!futureOnly)||(futureOnly&&args.p_date!==istDate(30))||(nextDayOnly&&args.p_date!==istDate(2)))return{data:[],error:null};
  return{data:[
   {time:'11:00',label:'11:00 AM',available:true,stylistId:'stylist'},
-  {time:'12:00',label:'12:00 PM',available:true,stylistId:'foreign-staff'},
+  {time:'12:00',label:'12:00 PM',available:true,stylistId:'foreign-staff',branchId:'wrong-branch'},
  ],error:null};
 };
 let locationBooking:any;
@@ -231,10 +232,18 @@ const openLocationBooking=async(initialIds=['cut'])=>{
  await act(async()=>buttons().find((b:any)=>b.props.children?.[0]==='Tomorrow').props.onClick());
 };
 await openLocationBooking();
-assert.equal(slotDates.length,0,'no slot lookup without an eligible professional');
+assert.ok(slotDates.length>0,'dated authoritative slots are queried even when the rolling staff hint is empty');
 assert.match(JSON.stringify(locationBooking.toJSON()),/No professional with a booking schedule/);
 assert.doesNotMatch(JSON.stringify(locationBooking.toJSON()),/Unassigned Tattoo Artist/);
 await act(async()=>locationBooking.unmount());
+futureOnly=true;
+await openLocationBooking();
+await act(async()=>locationBooking.root.findByProps({'aria-label':'Appointment date'}).props.onChange({target:{value:istDate(30)}}));
+assert.equal(slotDates.at(-1),istDate(30));
+assert.match(JSON.stringify(locationBooking.toJSON()),/11:00 AM/,'a real day-30 slot survives an empty seven-day staff hint');
+assert.doesNotMatch(JSON.stringify(locationBooking.toJSON()),/12:00 PM/,'wrong branch is rejected');
+await act(async()=>locationBooking.unmount());
+futureOnly=false;
 hasProfessional=true;
 await openLocationBooking();
 assert.equal(slotDates.at(-1),istDate(1),'Tomorrow requests the next IST date');
@@ -245,7 +254,7 @@ nextDayOnly=true;
 slotDates.length=0;
 await openLocationBooking(['cut','spa']);
 assert.match(JSON.stringify(locationBooking.toJSON()),/No scheduled professional can perform this combination/);
-assert.equal(slotDates.length,0);
+assert.ok(slotDates.length>0,'the complete bundle is checked by the authoritative RPC');
 const findLocationButton=(lead:string)=>locationBooking.root.findAllByType('button').find((b:any)=>
  (Array.isArray(b.props.children)?b.props.children.join(''):String(b.props.children)).startsWith(lead));
 assert.equal(findLocationButton('Continue with Published Spa'),undefined);
