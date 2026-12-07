@@ -17,8 +17,8 @@ assert.ok(workflow.includes("vars.SUPABASE_PREVIEW_ENVIRONMENT != ''"),
   'Environment-scoped hosted dry-run uses the selected existing Environment');
 assert.ok(workflow.includes('name: Supabase hosted migration dry-run (repository secrets)'),
   'hosted dry-run also attempts the existing repository-level secrets');
-assert.ok(workflow.includes("vars.SUPABASE_PREVIEW_ENVIRONMENT == ''"),
-  'repository-level secrets are attempted when no Environment selector is configured');
+assert.ok(workflow.includes("needs.supabase-hosted-repo-preview.outputs.configured != 'true'"),
+  'Environment-scoped fallback runs only when repository secrets are unavailable');
 assert.ok(workflow.includes('id: repository-availability'),
   'repository-level credential scope is checked without printing secret values');
 assert.doesNotMatch(workflow, /environment:\n      name: production-db/,
@@ -40,7 +40,7 @@ assert.match(guard, /SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN 
 assert.match(guard, /zilwgiuiygqqardzutxi\|ckgrgnokgxgjxzfeoigg\|gsahfgwhhpjwtpmhozkm/);
 assert.match(guard, /echo "::error::/);
 
-const repositoryGuard = workflow.match(/id: repository-availability[\\s\\S]*?run: \\|\\n((?: {10}[^\\n]*\\n|\\n)+)/)?.[1];
+const repositoryGuard = workflow.match(/id: repository-availability[\s\S]*?run: \|\n((?: {10}[^\n]*\n|\n)+)/)?.[1];
 assert.ok(repositoryGuard, 'repository-level preview secret guard shell body exists');
 assert.match(repositoryGuard, /SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD/);
 assert.match(repositoryGuard, /zilwgiuiygqqardzutxi\\|ckgrgnokgxgjxzfeoigg\\|gsahfgwhhpjwtpmhozkm/);
@@ -67,10 +67,10 @@ try {
   assert.equal(missing.status, 1, 'missing secret in selected Environment must fail hosted dry-run');
   assert.match(missing.stdout + missing.stderr, /does not expose/);
   assert.doesNotMatch(missing.stdout + missing.stderr, /fixture-password|fixture-token/);
-  for (const ref of ['zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg']) {
+  for (const ref of ['zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg', 'gsahfgwhhpjwtpmhozkm']) {
     const production = evaluate({ ...valid, SUPABASE_PREVIEW_PROJECT_REF: ref });
     assert.equal(production.status, 1);
-    assert.match(production.stdout + production.stderr, /Production Supabase project references are forbidden/);
+    assert.match(production.stdout + production.stderr, /Production and unrelated Supabase project references are forbidden/);
   }
   const invalid = evaluate({ ...valid, SUPABASE_PREVIEW_PROJECT_REF: 'https://example.test' });
   assert.equal(invalid.status, 1);
