@@ -70,6 +70,7 @@ export function resolveSiteSlug(
   if (hostname) {
     const lowerHost = hostname.toLowerCase();
 
+    if (isPlatformRootHost({ hostname: lowerHost })) return null;
     if (
       lowerHost === 'nexora.app' ||
       lowerHost === 'www.nexora.app' ||

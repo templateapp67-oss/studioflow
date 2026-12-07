@@ -124,16 +124,18 @@ Deploying a function with either existing name replaces the live version immedia
 - Preserve the existing Razorpay credentials, WhatsApp integrations, payment webhooks, booking records and current email behavior until the cutover is approved.
 - The source changes are on the feature branch only; no merge or live deployment has occurred.
 
-The target project's migration history was read-only checked through `20261127130400`; the proposed migration version `20261127140000` sorts after it. The three proposed email tables were absent at the time of that check. Recheck migration history and table existence immediately before applying the SQL.
+Production migration history was subsequently reconciled through `20261204150300`. The subscription-success flow has two ordered, owner-review-pending migrations: `20261204151000_studioflow_subscription_success_email.sql`, then `20261204152000_studioflow_subscription_payment_success_email.sql`. Re-run the protected remote migration dry-run and confirm both appear only as pending, in that order, immediately before any approved apply. Neither migration is applied by this code change.
 
 ## 6. Retry schedule
 
-The retry function is protected by `EMAIL_RETRY_WORKER_TOKEN` in the `x-email-worker-token` header. After it is deployed, configure a Supabase scheduled Edge Function invocation every 5 minutes:
+The retry function drains both the regular transactional-email outbox and the subscription payment-success queue (including invoice-pending jobs). Subscription jobs call the internal `studioflow-subscriptions` retry action using the same worker token. The retry function is protected by `EMAIL_RETRY_WORKER_TOKEN` in the `x-email-worker-token` header. After the required SQL migration and both updated Edge Functions are deployed, configure a Supabase scheduled Edge Function invocation every 5 minutes:
 
 - Method: POST
 - URL: `https://zilwgiuiygqqardzutxi.supabase.co/functions/v1/studioflow-email-retry`
 - Header: `x-email-worker-token: <the same EMAIL_RETRY_WORKER_TOKEN>`
 - Body: `{}`
+
+The live project review on 4 December 2026 found no active `studioflow-email-retry` cron job in `cron.job`. The existence of the Edge Function alone does not create a schedule. Add and verify this five-minute schedule before relying on automatic invoice/email retries. Keep the worker token in Supabase secrets only; never add it to Vercel public environment variables or browser code.
 
 Do not expose this token in browser code. Deploy the retry function with JWT verification disabled only because it authenticates using this independent server-only token.
 
@@ -155,3 +157,13 @@ The current payment schema supports the existing booking advance/payment order. 
 ## 8. Production cutover
 
 The configured project `zilwgiuiygqqardzutxi` is the live application project. The SQL migration and deployment will affect it. Do not merge, apply the SQL, replace an active Edge Function, enable the Auth hook, or change webhooks until the owner explicitly approves the production cutover. Preserve existing data, payment credentials, WhatsApp integrations and active functions.
+
+
+## 9. Stacked PR merge order
+
+The subscription payment-success implementation is stacked on StudioFlow PR #266 (post-payment plan confirmation and the first ordered SQL migration). Merge PR #266 into `main` first. Only then synchronize/rebase this branch onto the updated `main`, rerun the full required CI and Preview checks, and merge this email/retry layer second. Do not merge this PR ahead of #266. Both SQL migrations remain pending owner approval and must be applied in timestamp order only after the production remote-history dry-run.
+
+
+## Subscription email retry policy
+
+The payment-success job queue may remain pending for up to 12 attempts over 14 days while invoice/tax prerequisites are completed. Once a Resend send attempt is recorded in the transactional-email outbox, retries are limited to 12 attempts within 23 hours (below Resend's 24-hour idempotency-key retention), with exponential backoff capped at six hours. Existing booking-email kinds retain their original 5-attempt / 20-hour policy.
