@@ -143,6 +143,7 @@ declare
   v_preference jsonb;
   v_documents jsonb;
   v_order jsonb;
+  v_refunds jsonb;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'SERVICE_ROLE_REQUIRED' using errcode = '42501';
@@ -175,6 +176,17 @@ begin
   ) end into v_order
     from public.studioflow_payment_orders o where o.booking_id = p_booking_id;
 
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'provider_refund_id',r.provider_refund_id,
+    'amount_paise',r.amount_paise,
+    'processed_at',r.updated_at
+  ) order by r.updated_at desc),'[]'::jsonb)
+    into v_refunds
+    from public.studioflow_refund_events r
+    join public.studioflow_payment_orders o
+      on o.order_id=r.order_id and o.payment_id=r.payment_id
+   where o.booking_id=p_booking_id and r.status='processed';
+
   return jsonb_build_object(
     'booking',to_jsonb(v_booking),
     'workspace_draft',coalesce(v_draft,'{}'::jsonb),
@@ -182,7 +194,8 @@ begin
     'invoice_settings',v_settings,
     'preference',v_preference,
     'documents',v_documents,
-    'provider_order',v_order
+    'provider_order',v_order,
+    'processed_refunds',coalesce(v_refunds,'[]'::jsonb)
   );
 end;
 $function$;
