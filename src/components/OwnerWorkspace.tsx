@@ -270,7 +270,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
   const stepCountLabel=visibleStepIndex>=0?`Step ${visibleStepIndex+1} / ${visibleSteps.length}`:'Business tools';
   const firstAllowedModule=defaultModuleFor(actorRole);
   // Publishing the live website is a Manager-level action.
-  const canPublish=can(actorRole==='owner'?'Manager (Full Access)':actorRole,'publish_website') && isPublishingReady(profile, services);
+  const canPublish=can(actorRole==='owner'?'Manager (Full Access)':actorRole,'publish_website') && isPublishingReady(profile, services) && (Boolean(published) || hasRealPublishingStaff(stylists));
 
   return <>
   <main className="min-h-screen bg-slate-50 text-slate-900 flex flex-col antialiased">
