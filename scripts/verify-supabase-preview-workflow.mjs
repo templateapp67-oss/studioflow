@@ -23,16 +23,14 @@ for (const name of [
 ]) {
   assert.ok(prWorkflow.includes('node scripts/' + name), name + ' runs in the PR workflow');
 }
-assert.match(prWorkflow, /name: Supabase local Postgres migration validation/,
-  'disposable local Postgres validation job exists');
-assert.match(prWorkflow, /supabase db start/,
-  'only the local Postgres database service is started');
-assert.match(prWorkflow, /supabase db reset --local --no-seed/,
-  'all migrations are applied to the disposable local database');
-assert.match(prWorkflow, /supabase migration list --local/,
-  'local migration history is verified');
-assert.match(prWorkflow, /supabase stop --no-backup/,
-  'disposable local stack is cleaned up');
+assert.match(prWorkflow, /name: Booking migration and lifecycle Postgres fixture validation/,
+  'isolated booking migration validation job exists');
+assert.match(prWorkflow, /node --import tsx --test tests\/nexoraBookingIdentifiers\.test\.mjs/,
+  'the exact Phase 02 migrations and lifecycle are exercised against the isolated Postgres-compatible fixture');
+assert.match(prWorkflow, /Postgres-compatible PGlite fixture/,
+  'the validation summary accurately identifies the isolated database engine');
+assert.doesNotMatch(prWorkflow, /supabase db (?:start|reset)|supabase migration list --local/,
+  'PR validation does not replay unrelated legacy migrations against an incomplete reset baseline');
 assert.doesNotMatch(prWorkflow, /supabase db push --dry-run --remote=/,
   'PR workflow never connects to a remote project');
 assert.doesNotMatch(prWorkflow, /secrets\.SUPABASE_(?:PREVIEW_)?(?:ACCESS_TOKEN|DB_PASSWORD|PROJECT_REF)/,
