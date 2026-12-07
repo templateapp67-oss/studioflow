@@ -457,7 +457,7 @@ await act(async()=>{
       setProfile={()=>{}}
       services={[{id:'1',name:'Bridal Blowout',price:1499,durationMinutes:60,category:'Styling',description:'Gloss finish',icon:'auto_awesome',imageUrl:serviceImageUrl,imagePath:serviceImagePath}]}
       setServices={()=>{}}
-      stylists={[]}
+      stylists={[{id:'staff-publish-test',name:'Verified Professional',role:'Hairdresser',avatarUrl:'',rating:0,specialties:[],status:'Available',isTemplateSeed:false}]}
       setStylists={()=>{}}
       appointments={[]}
       setAppointments={()=>{}}
