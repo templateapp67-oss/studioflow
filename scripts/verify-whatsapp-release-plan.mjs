@@ -14,14 +14,11 @@ assert.equal(new Set(history.applied_versions).size,history.applied_versions.len
 for(const record of history.restored){
   const file=record.version+'_'+record.name+'.sql';
   assert(active.includes(file),`Restored applied migration source is missing: ${file}`);
-  const restoredSql=Buffer.from(readFileSync('supabase/migrations/'+file,'utf8').replace(/\r\n?/g,'\n'));
-  if(record.git_blob_sha){
-    const gitBlobSha=createHash('sha1').update(Buffer.concat([Buffer.from('blob '+restoredSql.length),Buffer.from([0]),restoredSql])).digest('hex');
-    assert.equal(gitBlobSha,record.git_blob_sha,`Restored migration Git blob changed: ${file}`);
-  }else{
-    assert.equal(createHash('sha256').update(restoredSql).digest('hex'),record.file_sha256,
-      `Restored migration source checksum changed: ${file}`);
-  }
+  assert.equal(
+    createHash('sha256').update(readFileSync('supabase/migrations/'+file,'utf8').replace(/\r\n?/g,'\n')).digest('hex'),
+    record.file_sha256,
+    `Restored migration source checksum changed: ${file}`
+  );
 }
 for(const record of postExportApplied){
   assert(!historicalApplied.has(record.version),`Post-export migration already exists in export baseline: ${record.version}`);
