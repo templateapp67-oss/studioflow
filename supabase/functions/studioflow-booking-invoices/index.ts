@@ -472,16 +472,16 @@ Deno.serve(async (request: Request) => {
     }
 
     if (action === 'save_settings') {
-      const rate = Number(body.tax_rate_percent);
-      const rateBps = Number.isFinite(rate) ? Math.round(rate * 100) : NaN;
-      const { data, error } = await db.rpc('studioflow_save_booking_invoice_settings', {
+      const rateText = safeText(body.tax_rate_percent, 20);
+      const rate = rateText ? Number(rateText) : NaN;
+      const rateBps = Number.isFinite(rate) ? Math.round(rate * 100) : null;
         p_owner_id: ownerId,
         p_legal_name: safeText(body.legal_name, 200),
         p_gstin: safeText(body.gstin, 15).toUpperCase() || null,
         p_billing_address: safeText(body.billing_address, 1000),
         p_state_code: safeText(body.state_code, 2),
         p_postal_code: safeText(body.postal_code, 6),
-        p_sac_code: safeText(body.sac_code, 6),
+        p_sac_code: safeText(body.sac_code, 6) || null,
         p_tax_rate_bps: rateBps,
         p_prices_include_tax: body.prices_include_tax === true,
         p_auto_issue_enabled: body.auto_issue_enabled === true,
