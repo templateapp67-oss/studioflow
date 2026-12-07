@@ -1,0 +1,351 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Appointment, SalonProfile } from '../types';
+import { supabase } from '../lib/supabase';
+
+type DocumentRow = {
+  id: string;
+  document_type: 'proforma' | 'tax_invoice' | 'credit_note';
+  document_number: string;
+  environment: 'test';
+  gross_paise: number;
+  issued_at: string;
+};
+
+type InvoiceSettings = {
+  legal_name: string;
+  gstin: string;
+  billing_address: string;
+  state_code: string;
+  postal_code: string;
+  sac_code: string;
+  tax_rate_percent: string;
+  auto_issue_enabled: boolean;
+};
+
+const EMPTY_SETTINGS: InvoiceSettings = {
+  legal_name: '',
+  gstin: '',
+  billing_address: '',
+  state_code: '',
+  postal_code: '',
+  sac_code: '',
+  tax_rate_percent: '',
+  auto_issue_enabled: false,
+};
+
+function errorMessage(error: any, data?: any): string {
+  const code = data?.error || error?.message || 'Please try again.';
+  const messages: Record<string, string> = {
+    TEST_ISSUANCE_NOT_ENABLED: 'Test invoice issuance is currently disabled. The feature has not been enabled in this environment.',
+    FULL_PAYMENT_REQUIRED_FOR_FINAL_TAX_INVOICE: 'Final Tax Invoice can be issued only after the booking is fully paid.',
+    PAYMENT_REFUND_STATE_BLOCKS_TAX_INVOICE: 'A refund is pending or recorded. Resolve the refund before issuing the Final Tax Invoice.',
+    VERIFIED_GST_BILLING_PROFILE_REQUIRED: 'Complete and verify the salon legal name, address, GSTIN, state and PIN code first.',
+    TAX_CONFIGURATION_INCOMPLETE_OR_UNSUPPORTED: 'Add the SAC code and GST rate. This release requires booking prices to include GST.',
+    PLACE_OF_SUPPLY_REQUIRED: 'The place-of-supply state is missing. Add the customer state to the booking before issuing the tax invoice.',
+    INVOICE_EMAIL_PROVIDER_NOT_CONFIGURED: 'Email delivery is unavailable because the transactional email provider is not configured.',
+    CUSTOMER_EMAIL_UNAVAILABLE: 'This booking does not have a valid customer email address.',
+    CUSTOMER_WHATSAPP_NUMBER_UNAVAILABLE: 'This booking does not have a valid customer phone number.',
+  };
+  return messages[code] || String(code).replaceAll('_', ' ').toLowerCase();
+}
+
+function money(paise: number): string {
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 })
+    .format(Math.max(0, Number(paise || 0)) / 100);
+}
+
+export function OwnerBookingInvoicesPanel({
+  appointments,
+  profile,
+}: {
+  appointments: Appointment[];
+  profile: SalonProfile;
+}) {
+  const [settings, setSettings] = useState<InvoiceSettings>(EMPTY_SETTINGS);
+  const [documents, setDocuments] = useState<Record<string, DocumentRow[]>>({});
+  const [autoByBooking, setAutoByBooking] = useState<Record<string, boolean>>({});
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [issuanceEnabled, setIssuanceEnabled] = useState(false);
+  const [busy, setBusy] = useState('');
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const autoTried = useRef(new Set<string>());
+  const appointmentIds = useMemo(() => appointments.slice(0, 40).map(item => item.id).join('|'), [appointments]);
+
+  const invoke = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
+    const { data, error } = await supabase.functions.invoke('studioflow-booking-invoices', {
+      body: { action, ...extra },
+    });
+    if (error || data?.error) throw new Error(errorMessage(error, data));
+    return data;
+  }, []);
+
+  const loadSettings = useCallback(async () => {
+    const result = await invoke('get_settings');
+    const profileData = result.settings?.billing_profile || {};
+    const invoiceData = result.settings?.invoice_settings || {};
+    setSettings({
+      legal_name: profileData.legal_name || profile.businessName || '',
+      gstin: profileData.gstin || '',
+      billing_address: profileData.billing_address || profile.address || '',
+      state_code: profileData.state_code || '',
+      postal_code: profileData.postal_code || profile.postalCode || '',
+      sac_code: invoiceData.sac_code || '',
+      tax_rate_percent: invoiceData.tax_rate_bps ? String(Number(invoiceData.tax_rate_bps) / 100) : '',
+      auto_issue_enabled: invoiceData.auto_issue_enabled === true,
+    });
+    setIssuanceEnabled(result.issuance_enabled === true);
+    setSettingsLoaded(true);
+  }, [invoke, profile.address, profile.businessName, profile.postalCode]);
+
+  const loadBookingDocuments = useCallback(async (bookingId: string) => {
+    const result = await invoke('list', { booking_id: bookingId });
+    const rows = Array.isArray(result.documents) ? result.documents : [];
+    setDocuments(previous => ({ ...previous, [bookingId]: rows }));
+    const enabled = result.preference && typeof result.preference.auto_enabled === 'boolean'
+      ? result.preference.auto_enabled
+      : settings.auto_issue_enabled;
+    setAutoByBooking(previous => ({ ...previous, [bookingId]: enabled }));
+    return { rows, enabled };
+  }, [invoke, settings.auto_issue_enabled]);
+
+  useEffect(() => {
+    let active = true;
+    void loadSettings().catch(error => {
+      if (active) setError(error instanceof Error ? error.message : 'Invoice settings could not be loaded.');
+    });
+    return () => { active = false; };
+  }, [loadSettings]);
+
+  useEffect(() => {
+    if (!settingsLoaded || !appointmentIds) return;
+    let active = true;
+    const ids = appointmentIds.split('|').filter(Boolean);
+    void (async () => {
+      for (const id of ids) {
+        if (!active) return;
+        try {
+          const result = await loadBookingDocuments(id);
+          if (result.enabled) {
+            const apt = appointments.find(item => item.id === id);
+            const autoKey = apt ? id + ':' + (apt.payment_status || apt.paymentStatus) + ':' + apt.paidAmount : id;
+            if (apt && !autoTried.current.has(autoKey)) {
+              autoTried.current.add(autoKey);
+              const generated = await invoke('auto_process', { booking_id: id });
+              if (generated.generated) await loadBookingDocuments(id);
+            }
+          }
+        } catch {
+          // An unavailable invoice edge function must not block the booking list.
+        }
+      }
+    })();
+    return () => { active = false; };
+  }, [appointmentIds, appointments, settingsLoaded, loadBookingDocuments, invoke]);
+
+  async function saveSettings(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy('settings');
+    setError('');
+    setNotice('');
+    try {
+      await invoke('save_settings', {
+        legal_name: settings.legal_name,
+        gstin: settings.gstin,
+        billing_address: settings.billing_address,
+        state_code: settings.state_code,
+        postal_code: settings.postal_code,
+        sac_code: settings.sac_code,
+        tax_rate_percent: settings.tax_rate_percent,
+        prices_include_tax: true,
+        auto_issue_enabled: settings.auto_issue_enabled,
+      });
+      setNotice('Invoice settings saved. Automatic generation is ' + (settings.auto_issue_enabled ? 'on.' : 'off.'));
+      await loadSettings();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Invoice settings could not be saved.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function toggleAuto(bookingId: string, enabled: boolean) {
+    setBusy('auto:' + bookingId);
+    setError('');
+    try {
+      await invoke('set_auto', { booking_id: bookingId, enabled });
+      setAutoByBooking(previous => ({ ...previous, [bookingId]: enabled }));
+      if (enabled) {
+        const result = await invoke('auto_process', { booking_id: bookingId });
+        if (result.generated) {
+          setNotice(result.generated === 'tax_invoice' ? 'Final Tax Invoice generated automatically.' : 'Proforma / Estimate generated automatically.');
+          await loadBookingDocuments(bookingId);
+        }
+      }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Automatic invoice setting could not be updated.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function issue(bookingId: string, type: 'proforma' | 'tax_invoice') {
+    setBusy(type + ':' + bookingId);
+    setError('');
+    setNotice('');
+    try {
+      const result = await invoke(type === 'proforma' ? 'issue_proforma' : 'issue_final', { booking_id: bookingId });
+      setNotice((type === 'proforma' ? 'Proforma / Estimate' : 'Final Tax Invoice') +
+        ' ' + result.document.document_number + (result.document.already_issued ? ' is already on file.' : ' created.'));
+      await loadBookingDocuments(bookingId);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Document could not be generated.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function openDocument(bookingId: string, document: DocumentRow, action: 'download' | 'preview' | 'share_whatsapp') {
+    const target = action === 'share_whatsapp' ? window.open('about:blank', '_blank') : window.open('about:blank', '_blank');
+    setBusy(action + ':' + document.id);
+    setError('');
+    try {
+      const result = await invoke(action, { booking_id: bookingId, document_id: document.id });
+      const destination = action === 'share_whatsapp' ? result.whatsapp_url : result.signed_url;
+      if (!destination) throw new Error('Document link is unavailable.');
+      if (target) target.location.href = destination;
+      else window.location.assign(destination);
+      if (action === 'share_whatsapp') setNotice('WhatsApp opened with a 15-minute private PDF link.');
+    } catch (error) {
+      target?.close();
+      setError(error instanceof Error ? error.message : 'Document link could not be opened.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function emailDocument(bookingId: string, document: DocumentRow) {
+    setBusy('email:' + document.id);
+    setError('');
+    setNotice('');
+    try {
+      await invoke('send_email', { booking_id: bookingId, document_id: document.id });
+      setNotice('Invoice PDF accepted by the email provider.');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Invoice email could not be sent.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  return (
+    <section className="workspace-card rounded-2xl border border-gray-200 bg-white p-5 space-y-4" aria-label="Booking invoices">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="eyebrow">Finance · Bookings</p>
+          <h2>Booking invoices</h2>
+          <p className="muted text-sm">Unpaid bookings use a Proforma / Estimate. A Final Tax Invoice is available only after full payment is verified.</p>
+        </div>
+        <span className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold">
+          {issuanceEnabled ? 'Test issuance enabled' : 'Issuance disabled'}
+        </span>
+      </div>
+
+      {!issuanceEnabled && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        Document issuance is disabled in this environment. Settings can be prepared, but no live or production invoice can be issued.
+      </p>}
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
+
+      <form onSubmit={saveSettings} className="space-y-3 rounded-xl border border-slate-200 p-4">
+        <h3 className="font-semibold">Business tax details</h3>
+        <div className="grid gap-3 md:grid-cols-2">
+          <label className="block text-sm">Legal business name
+            <input required minLength={2} maxLength={200} className="workspace-input mt-1" value={settings.legal_name} onChange={event => setSettings(s => ({ ...s, legal_name: event.target.value }))}/>
+          </label>
+          <label className="block text-sm">GSTIN
+            <input maxLength={15} className="workspace-input mt-1 uppercase" value={settings.gstin} onChange={event => setSettings(s => ({ ...s, gstin: event.target.value.toUpperCase() }))} placeholder="15-character GSTIN"/>
+          </label>
+          <label className="block text-sm md:col-span-2">Registered billing address
+            <textarea required minLength={5} maxLength={1000} className="workspace-input mt-1 min-h-20" value={settings.billing_address} onChange={event => setSettings(s => ({ ...s, billing_address: event.target.value }))}/>
+          </label>
+          <label className="block text-sm">GST state code
+            <input required pattern="[0-9]{2}" maxLength={2} inputMode="numeric" className="workspace-input mt-1" value={settings.state_code} onChange={event => setSettings(s => ({ ...s, state_code: event.target.value }))} placeholder="e.g. 08"/>
+          </label>
+          <label className="block text-sm">PIN code
+            <input required pattern="[1-9][0-9]{5}" maxLength={6} inputMode="numeric" className="workspace-input mt-1" value={settings.postal_code} onChange={event => setSettings(s => ({ ...s, postal_code: event.target.value }))}/>
+          </label>
+          <label className="block text-sm">SAC code
+            <input required pattern="[0-9]{6}" maxLength={6} inputMode="numeric" className="workspace-input mt-1" value={settings.sac_code} onChange={event => setSettings(s => ({ ...s, sac_code: event.target.value }))}/>
+          </label>
+          <label className="block text-sm">GST rate (%)
+            <input required type="number" min="0.01" max="100" step="0.01" className="workspace-input mt-1" value={settings.tax_rate_percent} onChange={event => setSettings(s => ({ ...s, tax_rate_percent: event.target.value }))}/>
+          </label>
+        </div>
+        <p className="text-xs text-slate-600">This release treats the booking price as GST-inclusive. Do not enable tax invoicing until the business GSTIN, SAC and applicable rate are verified. Proforma / Estimate remains available without GST registration.</p>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" checked disabled className="mt-1"/>
+          <span>Booking prices include GST (required by the current payment-ledger integration).</span>
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" checked={settings.auto_issue_enabled} onChange={event => setSettings(s => ({ ...s, auto_issue_enabled: event.target.checked }))} className="mt-1"/>
+          <span><strong>Auto-generate booking documents</strong><small className="block text-slate-500">Proforma for unpaid bookings; Final Tax Invoice after full payment and verified tax setup. This does not automatically email or WhatsApp customers.</small></span>
+        </label>
+        <button type="submit" disabled={busy === 'settings'} className="primary-action">{busy === 'settings' ? 'Saving…' : 'Save invoice settings'}</button>
+      </form>
+
+      <div className="space-y-3">
+        <h3 className="font-semibold">Booking document controls</h3>
+        {!appointments.length && <p className="muted text-sm">Bookings will appear here when customers make reservations.</p>}
+        {appointments.slice(0, 40).map(booking => {
+          const rows = documents[booking.id] || [];
+          const proforma = rows.find(item => item.document_type === 'proforma');
+          const finalInvoice = rows.find(item => item.document_type === 'tax_invoice');
+          const isPaid = booking.payment_status === 'paid_full' || booking.paymentStatus === 'paid_full';
+          const isCancelled = booking.status === 'cancelled';
+          return (
+            <article key={booking.id} className="rounded-xl border border-slate-200 p-3 space-y-3">
+              <div className="flex flex-wrap justify-between gap-2">
+                <div>
+                  <strong>{booking.clientName || 'Customer'}</strong>
+                  <p className="text-xs text-slate-600">{booking.serviceName} · {booking.date} {booking.time}</p>
+                  <p className="text-xs text-slate-600">Booking {booking.id.slice(0, 8)} · Total {money(Math.round(Number(booking.totalAmount ?? booking.servicePrice ?? 0) * 100))}</p>
+                </div>
+                <span className="text-xs font-semibold">{isPaid ? 'Fully paid' : 'Payment pending / partial'}</span>
+              </div>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={autoByBooking[booking.id] ?? settings.auto_issue_enabled}
+                  onChange={event => void toggleAuto(booking.id, event.target.checked)} disabled={busy === 'auto:' + booking.id}/>
+                <span>Auto Invoice for this booking</span>
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="secondary-action text-xs" disabled={!!busy || isCancelled || !!proforma || !issuanceEnabled}
+                  onClick={() => void issue(booking.id, 'proforma')}>Generate Proforma / Estimate</button>
+                <button type="button" className="primary-action text-xs" disabled={!!busy || !isPaid || isCancelled || !!finalInvoice || !issuanceEnabled}
+                  onClick={() => void issue(booking.id, 'tax_invoice')}>Generate Final Tax Invoice</button>
+                {!isPaid && <span className="self-center text-xs text-slate-500">Final Tax Invoice unlocks after full payment.</span>}
+              </div>
+              {!!rows.length && <div className="space-y-2 border-t border-slate-100 pt-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Invoice history</p>
+                {rows.map(document => (
+                  <div key={document.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <div>
+                      <strong>{document.document_type === 'tax_invoice' ? 'Final Tax Invoice' : document.document_type === 'credit_note' ? 'Credit Note' : 'Proforma / Estimate'}</strong>
+                      <p className="text-xs text-slate-500">{document.document_number} · {money(Number(document.gross_paise))}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" className="text-xs underline" disabled={!!busy} onClick={() => void openDocument(booking.id, document, 'preview')}>Preview</button>
+                      <button type="button" className="text-xs underline" disabled={!!busy} onClick={() => void openDocument(booking.id, document, 'download')}>Download PDF</button>
+                      <button type="button" className="text-xs underline" disabled={!!busy} onClick={() => void openDocument(booking.id, document, 'share_whatsapp')}>WhatsApp</button>
+                      <button type="button" className="text-xs underline" disabled={!!busy} onClick={() => void emailDocument(booking.id, document)}>Email</button>
+                    </div>
+                  </div>
+                ))}
+              </div>}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
