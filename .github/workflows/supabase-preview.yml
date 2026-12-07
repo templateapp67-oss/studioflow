@@ -76,7 +76,7 @@ jobs:
         run: npm ci
 
       - name: Apply and verify actual booking migrations in isolated Postgres fixture
-        run: node --test tests/nexoraBookingIdentifiers.test.mjs
+        run: node --import tsx --test tests/nexoraBookingIdentifiers.test.mjs
 
       - name: Report isolated database boundary
         run: |
