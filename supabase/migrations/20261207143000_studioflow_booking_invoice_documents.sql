@@ -445,7 +445,201 @@ begin
        or p_document->'recipient_snapshot'->>'state_code' is distinct from v_customer_state
        or v_customer_state is null or v_customer_state !~ '^[0-9]{2}$'
        or length(btrim(coalesce(p_document->'recipient_snapshot'->>'address',''))) < 5
-       or p_document->'recipient_snapshot'->>'postal_code' !~ '^[1-9][0-9]{5}$'
+       or coalesce(p_document->'recipient_snapshot'->>'postal_code','') !~ '^[1-9][0-9]{5}
+       or (
+         nullif(p_document->'recipient_snapshot'->>'gstin','') is not null
+         and (
+           p_document->'recipient_snapshot'->>'gstin' !~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$'
+           or left(p_document->'recipient_snapshot'->>'gstin',2) <> v_customer_state
+         )
+       )
+       or p_document->'tax_snapshot'->>'place_of_supply_state_code' is distinct from v_customer_state
+       or v_supply_kind is distinct from case when v_customer_state=v_supplier_state then 'intra_state' else 'inter_state' end then
+      raise exception 'VERIFIED_GST_PROFILE_REQUIRED' using errcode = '23514';
+    end if;
+
+    v_expected_taxable := round((v_gross::numeric * 10000) / (10000 + v_rate_bps))::bigint;
+    v_expected_tax := v_gross - v_expected_taxable;
+    if v_taxable <> v_expected_taxable then
+      raise exception 'INVOICE_TAXABLE_AMOUNT_MISMATCH' using errcode = '23514';
+    end if;
+    if v_supply_kind='intra_state' then
+      if v_igst <> 0 or v_cgst <> floor(v_expected_tax::numeric/2)::bigint
+         or v_sgst <> (v_expected_tax-floor(v_expected_tax::numeric/2)::bigint) then
+        raise exception 'INVOICE_GST_SPLIT_MISMATCH' using errcode = '23514';
+      end if;
+    elsif v_supply_kind='inter_state' then
+      if v_cgst <> 0 or v_sgst <> 0 or v_igst <> v_expected_tax then
+        raise exception 'INVOICE_GST_SPLIT_MISMATCH' using errcode = '23514';
+      end if;
+    else
+      raise exception 'INVALID_SUPPLY_KIND' using errcode = '23514';
+    end if;
+
+  elsif v_type='proforma' then
+    if v_booking_row.total_amount <= 0 then
+      raise exception 'POSITIVE_BOOKING_TOTAL_REQUIRED' using errcode = '23514';
+    end if;
+    if v_booking_row.payment_status='paid_full' then
+      raise exception 'PROFORMA_ONLY_WHILE_UNPAID' using errcode = '23514';
+    end if;
+  elsif v_type='credit_note' then
+    select * into v_original
+      from studioflow_commercial.booking_invoice_documents
+     where id=nullif(p_document->>'original_document_id','')::uuid
+       and owner_id=v_owner and booking_id=v_booking and document_type='tax_invoice'
+     for update;
+    if not found then
+      raise exception 'ORIGINAL_TAX_INVOICE_NOT_FOUND' using errcode = '23514';
+    end if;
+
+    select * into v_refund
+      from public.studioflow_refund_events
+     where provider_refund_id=p_document->>'refund_provider_id'
+       and status='processed';
+    if not found then
+      raise exception 'PROCESSED_REFUND_EVENT_REQUIRED' using errcode = '23514';
+    end if;
+
+    select * into v_refund_order
+      from public.studioflow_payment_orders
+     where booking_id=v_booking
+       and order_id=v_refund.order_id
+       and payment_id=v_refund.payment_id
+     for update;
+    if not found or coalesce(v_refund_order.refunded_amount_paise,0)<v_refund.amount_paise then
+      raise exception 'REFUND_DOES_NOT_MATCH_BOOKING_PAYMENT' using errcode = '23514';
+    end if;
+
+    select coalesce(sum(d.gross_paise),0) into v_credit_notes_before
+      from studioflow_commercial.booking_invoice_documents d
+     where d.owner_id=v_owner and d.booking_id=v_booking
+       and d.document_type='credit_note' and d.original_document_id=v_original.id;
+
+    if length(btrim(coalesce(p_document->>'adjustment_reason',''))) < 3
+       or v_gross <> v_refund.amount_paise
+       or v_credit_notes_before+v_gross > v_original.gross_paise
+       or p_document->'issuer_snapshot' <> v_original.issuer_snapshot
+       or p_document->'recipient_snapshot' <> v_original.recipient_snapshot
+       or p_document->'tax_snapshot'->>'sac_code' is distinct from v_original.tax_snapshot->>'sac_code'
+       or p_document->'tax_snapshot'->>'rate_bps' is distinct from v_original.tax_snapshot->>'rate_bps'
+       or p_document->'tax_snapshot'->>'supply_kind' is distinct from v_original.tax_snapshot->>'supply_kind'
+       or p_document->'tax_snapshot'->>'place_of_supply_state_code' is distinct from v_original.tax_snapshot->>'place_of_supply_state_code' then
+      raise exception 'CREDIT_NOTE_DATA_DOES_NOT_MATCH_REFUND_ORIGINAL' using errcode = '23514';
+    end if;
+
+    v_rate_bps := (v_original.tax_snapshot->>'rate_bps')::integer;
+    v_expected_taxable := round((v_gross::numeric*10000)/(10000+v_rate_bps))::bigint;
+    v_expected_tax := v_gross-v_expected_taxable;
+    if v_taxable <> v_expected_taxable then
+      raise exception 'CREDIT_NOTE_TAXABLE_AMOUNT_MISMATCH' using errcode='23514';
+    end if;
+    if v_original.tax_snapshot->>'supply_kind'='intra_state' then
+      if v_igst<>0 or v_cgst<>floor(v_expected_tax::numeric/2)::bigint
+         or v_sgst<>(v_expected_tax-floor(v_expected_tax::numeric/2)::bigint) then
+        raise exception 'CREDIT_NOTE_GST_SPLIT_MISMATCH' using errcode='23514';
+      end if;
+    elsif v_original.tax_snapshot->>'supply_kind'='inter_state' then
+      if v_cgst<>0 or v_sgst<>0 or v_igst<>v_expected_tax then
+        raise exception 'CREDIT_NOTE_GST_SPLIT_MISMATCH' using errcode='23514';
+      end if;
+    else
+      raise exception 'CREDIT_NOTE_SUPPLY_KIND_INVALID' using errcode='23514';
+    end if;
+  end if;
+
+  insert into studioflow_commercial.booking_invoice_documents(
+    owner_id,booking_id,document_type,document_number,revision,environment,
+    issuer_snapshot,recipient_snapshot,line_items,tax_snapshot,payment_snapshot,
+    taxable_paise,cgst_paise,sgst_paise,igst_paise,gross_paise,
+    pdf_bucket,pdf_storage_path,pdf_sha256,original_document_id,refund_provider_id,adjustment_reason
+  ) values (
+    v_owner,v_booking,v_type,p_document->>'document_number',
+    coalesce((p_document->>'revision')::integer,1),'test',
+    p_document->'issuer_snapshot',p_document->'recipient_snapshot',
+    p_document->'line_items',p_document->'tax_snapshot',p_document->'payment_snapshot',
+    v_taxable,v_cgst,v_sgst,v_igst,v_gross,
+    'studioflow-booking-invoices',p_document->>'pdf_storage_path',
+    p_document->>'pdf_sha256',
+    nullif(p_document->>'original_document_id','')::uuid,
+    nullif(p_document->>'refund_provider_id',''),
+    nullif(left(btrim(coalesce(p_document->>'adjustment_reason','')),300),'')
+  ) returning * into v_row;
+  return jsonb_build_object('id',v_row.id,'document_number',v_row.document_number,'issued_at',v_row.issued_at,'already_issued',false);
+end;
+$function$;
+
+-- PostgREST wrappers are exposed in public but can only be executed by the
+-- service-role Edge Function after it validates the caller's JWT and tenant.
+create or replace function public.studioflow_get_booking_invoice_context(p_owner_id uuid,p_booking_id uuid)
+returns jsonb language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.get_booking_invoice_context(p_owner_id,p_booking_id) $function$;
+create or replace function public.studioflow_get_booking_invoice_original(p_owner_id uuid,p_booking_id uuid)
+returns jsonb language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.get_booking_invoice_original(p_owner_id,p_booking_id) $function$;
+create or replace function public.studioflow_save_booking_invoice_settings(
+  p_owner_id uuid,p_legal_name text,p_gstin text,p_billing_address text,p_state_code text,
+  p_postal_code text,p_sac_code text,p_tax_rate_bps integer,p_prices_include_tax boolean,p_auto_issue_enabled boolean,p_tax_details_confirmed boolean
+) returns jsonb language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.save_booking_invoice_settings(
+  p_owner_id,p_legal_name,p_gstin,p_billing_address,p_state_code,p_postal_code,
+  p_sac_code,p_tax_rate_bps,p_prices_include_tax,p_auto_issue_enabled,p_tax_details_confirmed) $function$;
+create or replace function public.studioflow_set_booking_invoice_auto(p_owner_id uuid,p_booking_id uuid,p_enabled boolean)
+returns boolean language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.set_booking_invoice_auto(p_owner_id,p_booking_id,p_enabled) $function$;
+create or replace function public.studioflow_reserve_booking_invoice_number(p_owner_id uuid,p_document_type text)
+returns text language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.reserve_booking_invoice_number(p_owner_id,p_document_type) $function$;
+create or replace function public.studioflow_record_booking_invoice(p_document jsonb)
+returns jsonb language sql security invoker set search_path to ''
+as $function$ select studioflow_commercial.record_booking_invoice(p_document) $function$;
+
+alter table studioflow_commercial.booking_invoice_settings enable row level security;
+alter table studioflow_commercial.booking_invoice_preferences enable row level security;
+alter table studioflow_commercial.booking_invoice_counters enable row level security;
+alter table studioflow_commercial.booking_invoice_documents enable row level security;
+
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'booking_invoice_settings','booking_invoice_preferences','booking_invoice_counters','booking_invoice_documents'
+  ] loop
+    execute format('revoke all on studioflow_commercial.%I from public,anon,authenticated,service_role',t);
+    execute format('grant all on studioflow_commercial.%I to service_role',t);
+    execute format('create policy booking_invoice_service_access on studioflow_commercial.%I for all to service_role using (true) with check (true)',t);
+  end loop;
+end;
+$$;
+
+revoke all on function studioflow_commercial.get_booking_invoice_context(uuid,uuid) from public,anon,authenticated,service_role;
+revoke all on function studioflow_commercial.get_booking_invoice_original(uuid,uuid) from public,anon,authenticated,service_role;
+revoke all on function studioflow_commercial.save_booking_invoice_settings(uuid,text,text,text,text,text,text,integer,boolean,boolean,boolean) from public,anon,authenticated,service_role;
+revoke all on function studioflow_commercial.set_booking_invoice_auto(uuid,uuid,boolean) from public,anon,authenticated,service_role;
+revoke all on function studioflow_commercial.reserve_booking_invoice_number(uuid,text) from public,anon,authenticated,service_role;
+revoke all on function studioflow_commercial.record_booking_invoice(jsonb) from public,anon,authenticated,service_role;
+grant execute on function studioflow_commercial.get_booking_invoice_context(uuid,uuid) to service_role;
+grant execute on function studioflow_commercial.get_booking_invoice_original(uuid,uuid) to service_role;
+grant execute on function studioflow_commercial.save_booking_invoice_settings(uuid,text,text,text,text,text,text,integer,boolean,boolean,boolean) to service_role;
+grant execute on function studioflow_commercial.set_booking_invoice_auto(uuid,uuid,boolean) to service_role;
+grant execute on function studioflow_commercial.reserve_booking_invoice_number(uuid,text) to service_role;
+grant execute on function studioflow_commercial.record_booking_invoice(jsonb) to service_role;
+
+revoke all on function public.studioflow_get_booking_invoice_context(uuid,uuid) from public,anon,authenticated;
+revoke all on function public.studioflow_get_booking_invoice_original(uuid,uuid) from public,anon,authenticated;
+revoke all on function public.studioflow_save_booking_invoice_settings(uuid,text,text,text,text,text,text,integer,boolean,boolean,boolean) from public,anon,authenticated;
+revoke all on function public.studioflow_set_booking_invoice_auto(uuid,uuid,boolean) from public,anon,authenticated;
+revoke all on function public.studioflow_reserve_booking_invoice_number(uuid,text) from public,anon,authenticated;
+revoke all on function public.studioflow_record_booking_invoice(jsonb) from public,anon,authenticated;
+grant execute on function public.studioflow_get_booking_invoice_context(uuid,uuid) to service_role;
+grant execute on function public.studioflow_get_booking_invoice_original(uuid,uuid) to service_role;
+grant execute on function public.studioflow_save_booking_invoice_settings(uuid,text,text,text,text,text,text,integer,boolean,boolean,boolean) to service_role;
+grant execute on function public.studioflow_set_booking_invoice_auto(uuid,uuid,boolean) to service_role;
+grant execute on function public.studioflow_reserve_booking_invoice_number(uuid,text) to service_role;
+grant execute on function public.studioflow_record_booking_invoice(jsonb) to service_role;
+
+commit;
+
        or (
          nullif(p_document->'recipient_snapshot'->>'gstin','') is not null
          and (
