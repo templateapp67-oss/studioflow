@@ -23,6 +23,33 @@ create table if not exists studioflow_commercial.booking_invoice_preferences (
   primary key (owner_id, booking_id)
 );
 
+create or replace function studioflow_commercial.seed_booking_invoice_preference()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_enabled boolean := false;
+begin
+  select coalesce(s.auto_issue_enabled,false) into v_enabled
+    from studioflow_commercial.booking_invoice_settings s
+   where s.owner_id = new.owner_id;
+  if coalesce(v_enabled,false) then
+    insert into studioflow_commercial.booking_invoice_preferences(owner_id,booking_id,auto_enabled)
+    values(new.owner_id,new.id,true)
+    on conflict(owner_id,booking_id) do nothing;
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function studioflow_commercial.seed_booking_invoice_preference() from public,anon,authenticated,service_role;
+drop trigger if exists studioflow_seed_booking_invoice_preference on public.studioflow_bookings;
+create trigger studioflow_seed_booking_invoice_preference
+after insert on public.studioflow_bookings
+for each row execute function studioflow_commercial.seed_booking_invoice_preference();
+
 create table if not exists studioflow_commercial.booking_invoice_counters (
   owner_id uuid not null references public.studioflow_accounts(user_id) on delete cascade,
   document_prefix text not null check (document_prefix in ('EST','INV','CN')),
@@ -205,6 +232,12 @@ begin
     prices_include_tax=excluded.prices_include_tax,
     tax_details_confirmed=excluded.tax_details_confirmed,
     auto_issue_enabled=excluded.auto_issue_enabled,updated_at=now();
+
+  if p_auto_issue_enabled is distinct from true then
+    update studioflow_commercial.booking_invoice_preferences
+       set auto_enabled=false,updated_at=now()
+     where owner_id=p_owner_id and auto_enabled=true;
+  end if;
 
   return jsonb_build_object('saved',true);
 end;
