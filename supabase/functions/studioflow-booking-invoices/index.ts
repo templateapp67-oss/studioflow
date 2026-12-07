@@ -361,7 +361,7 @@ async function issueCreditNote(
   const reason = safeText(adjustmentReason, 300);
   if (reason.length < 3) throw new Error('CREDIT_NOTE_REASON_REQUIRED');
   const booking = context.booking;
-  if (!booking || booking.owner_id !== ownerId || booking.status === 'cancelled') {
+  if (!booking || booking.owner_id !== ownerId) {
     throw new Error('BOOKING_NOT_INVOICE_ELIGIBLE');
   }
   const { data: original, error: originalError } = await db.rpc('studioflow_get_booking_invoice_original', {
@@ -521,7 +521,7 @@ async function sendInvoiceEmail(db: any, context: any, ownerId: string, document
     throw new Error('DOCUMENT_PDF_INVALID');
   }
 
-  const title = result.document.document_type === 'tax_invoice' ? 'Tax invoice' : 'Proforma / estimate';
+  const title = result.document.document_type === 'tax_invoice' ? 'Tax invoice' : result.document.document_type === 'credit_note' ? 'Credit note' : 'Proforma / estimate';
   const html = `<p>Namaste ${escapeHtml(safeText(payload.clientName || payload.customerName || 'there', 80))},</p>
     <p>Please find your ${escapeHtml(title.toLowerCase())} from ${escapeHtml(safeText(context.workspace_draft?.profile?.businessName || 'the salon', 100))} attached as a PDF.</p>
     <p>Document number: <strong>${escapeHtml(safeText(result.document.document_number, 60))}</strong></p>
@@ -739,7 +739,7 @@ Deno.serve(async (request: Request) => {
       const result = await signedDocumentUrl(db, ownerId, context, String(body.document_id || ''), action === 'download');
       if (action === 'share_whatsapp') {
         const phone = toWhatsappNumber(customerPayload(context.booking).clientPhone || customerPayload(context.booking).customerPhone);
-        const title = result.document.document_type === 'tax_invoice' ? 'Tax invoice' : 'Proforma / estimate';
+        const title = result.document.document_type === 'tax_invoice' ? 'Tax invoice' : result.document.document_type === 'credit_note' ? 'Credit note' : 'Proforma / estimate';
         const message = `${title} ${result.document.document_number} for your salon booking. Open the PDF within the next 15 minutes: ${result.signed_url}`;
         return respond({
           success: true,
