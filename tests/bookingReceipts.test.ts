@@ -167,8 +167,42 @@ test('retryable Resend failures remain queued with a bounded retry count', async
   try {
     await sendBookingReceipts(service, liveEmailEnv);
     assert.equal(updates[0].status, 'pending');
-    assert.equal(updates[0].last_error_code, 'resend_http_429');
+    assert.equal(updates[0].last_error_code, 'resend_http_429_rate_limit');
   } finally {
     globalThis.fetch = previousFetch;
   }
+});
+
+test('canonical Resend key takes precedence and actual paid amount is retained', async () => {
+  const job = emailJob();
+  job.details = { ...job.details, advancePaid: 250, paid: 1000, remainingBalance: 0 };
+  const { service, updates } = serviceFor([job]);
+  const previousFetch = globalThis.fetch;
+  let authorization = '';
+  let payload = '';
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    authorization = new Headers(init?.headers).get('Authorization') || '';
+    payload = String(init?.body);
+    return new Response(JSON.stringify({ id: 're_paid' }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    await sendBookingReceipts(service, name => name === 'EMAIL_API_KEY' ? 'legacy_key' : liveEmailEnv(name));
+    assert.equal(authorization, 'Bearer resend_test_key');
+    assert.match(JSON.parse(payload).text, /Amount paid: INR 1000\.00/);
+    assert.equal(updates[0].status, 'accepted');
+  } finally { globalThis.fetch = previousFetch; }
+});
+
+test('provider rejection records only a safe error identifier', async () => {
+  const { service, updates } = serviceFor([emailJob()]);
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({
+    name: 'validation_error', message: 'private recipient customer@example.com',
+  }), { status: 403 })) as typeof fetch;
+  try {
+    await sendBookingReceipts(service, liveEmailEnv);
+    assert.equal(updates[0].status, 'review');
+    assert.equal(updates[0].last_error_code, 'resend_http_403_validation_error');
+    assert.ok(!JSON.stringify(updates).includes('customer@example.com'));
+  } finally { globalThis.fetch = previousFetch; }
 });
