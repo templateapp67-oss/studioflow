@@ -194,6 +194,8 @@ const clarityScript = indexHtml.match(/<script async src="\/clarity\.js"><\/scri
 const stylesheet = indexHtml.match(/<link rel="stylesheet"[^>]*>/)?.[0] ?? '';
 if (!moduleScript || !clarityScript || !stylesheet) throw new Error('Expected the built entry script, async Clarity loader and stylesheet in dist/index.html.');
 
+// The customer app has its own Vite HTML entry; never overwrite its built module graph.
+
 /**
  * Extra stylesheets a prerendered page needs before JavaScript runs.
  *

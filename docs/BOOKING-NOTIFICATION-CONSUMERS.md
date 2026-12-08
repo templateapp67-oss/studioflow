@@ -116,7 +116,7 @@ explicit opt-out suppresses.
 | Function | What it sends | Recipient |
 | --- | --- | --- |
 | `studioflow-booking-emails` | booking confirmation email | customer address on the booking |
-| `studioflow-payments` | payment receipt email | customer address on the booking |
+| `studioflow-payments` | payment receipt + automatic booking confirmation email | customer address on the booking |
 | `nexora-whatsapp-webhook` | WhatsApp replies + payment receipt | `booking.payload.clientPhone` |
 | `studioflow-customer-retention` | retention / recall WhatsApp reminder | customer conversation |
 | `studioflow-welcome-whatsapp`, `studioflow-campaign-whatsapp` | welcome / campaign WhatsApp | customer (own opt-in) |
@@ -172,3 +172,50 @@ for `Notification.permission` when it is `'default'`, and a `'denied'` browser
 keeps the switch enabled while showing *"browser alerts are currently blocked in
 your browser settings"*. Those alerts are produced by the client/app, not by the
 Edge functions above.
+
+## Phase 05 — automatic customer confirmation email
+
+Confirmed bookings now send their customer confirmation without anyone clicking
+send, in two steps that share one queue:
+
+1. **Enqueue.** Web checkout already queued `customer_email`/`admin_email`/`whatsapp`
+   receipts in `studioflow_booking_receipts` from `studioflow_complete_web_checkout`.
+   Migration `20261208040000_studioflow_auto_booking_confirmation_email.sql` (pending
+   owner review) adds an `AFTER INSERT OR UPDATE OF status` trigger for bookings
+   **without** a `web_checkout_method` — owner dashboard, android app, walk-ins —
+   which enqueues the `customer_email` row only. Demo bookings and re-confirms of
+   an already confirmed booking are not enqueued; the web and non-web paths cannot
+   double-enqueue because of the `(booking_id, channel)` primary key.
+2. **Receipt drain.** The `studioflow-payment-worker` cron calls `sendBookingReceipts`
+   (`studioflow-payments/booking-receipts.ts`). The `customer_email` branch renders
+   the Phase 05 template (`_shared/bookingConfirmationEmail.ts`) and submits through
+   the shared transactional outbox (`sendTransactionalEmail`, kind
+   `booking_confirmation`, event key `booking-confirmation:<booking uuid>` — the
+   same key `studioflow-booking-emails` uses, so the browser click and automatic
+   drain deduplicate). Admin email and WhatsApp receipts keep their existing direct
+   paths. Before the scheduled drain, the worker runs a bounded reconciliation for
+   recent confirmed non-web bookings that have no customer-email receipt row; this
+   repairs the trigger's intentionally non-fatal enqueue failure without sending
+   old bookings or duplicating existing rows.
+3. **Outbox retry drain.** `studioflow-email-retry` is a separate Edge Function and
+   must have its own authenticated five-minute schedule using
+   `EMAIL_RETRY_WORKER_TOKEN`. The payment-worker cron does not invoke this function
+   and does not drain the transactional-email retry queue. Without that separate
+   schedule, transient Resend failures can remain queued after the initial attempt.
+
+**Consent stance:** confirmations are transactional messages the customer
+requested by booking. They are **not** gated on `booking_notifications_enabled`
+(that switch governs owner push/device alerts), and only an explicit opt-out
+suppresses — here that means the Resent outbox suppression list. A missing or
+invalid address never falls back to a global recipient; every dead end is
+recorded as `status='skipped'` with a `skip_reason` instead of retrying:
+
+| `skip_reason` | Meaning |
+| --- | --- |
+| `missing_or_invalid_recipient` | no usable address in payload, enqueue snapshot, or the customer's account |
+| `guest_recipient` | `…@guest.in` placeholder — never sends |
+| `recipient_suppressed` | recipient is on the suppression list |
+| `test_recipient_not_allowlisted` | test-mode key and address not allowlisted |
+| `demo_booking` | isolated demo booking (also not enqueued) |
+| `booking_not_confirmed` | booking left `confirmed` before the drain ran |
+| `invalid_recipient` | outbox rejected the address as invalid |

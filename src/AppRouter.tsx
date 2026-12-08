@@ -50,6 +50,10 @@ const StudioFlowSecurityCenterRoute = lazy(() =>
   loadScreen(() => import('./components/security/StudioFlowSecurityCenterRoute').then((module) => ({ default: module.StudioFlowSecurityCenterRoute }))),
 );
 
+const NexoraCustomerAppRoute = lazy(() =>
+  loadScreen(() => import('./components/CustomerAppRoute').then((module) => ({ default: module.CustomerAppRoute }))),
+);
+
 const FullApplication = lazy(() =>
   loadScreen(() => import('./App').then((module) => ({ default: module.default }))),
 );
@@ -116,6 +120,7 @@ function withApplicationLoading(content: React.ReactNode) {
   );
 }
 
+
 export function AppRouter() {
   const [, setLocationTick] = useState(0);
   // Keep the first client render identical to the prerendered public homepage.
@@ -162,6 +167,9 @@ export function AppRouter() {
   if (publicPath === '/admin/security-center') return withApplicationLoading(<StudioFlowSecurityCenterRoute mode="admin" />);
 
   if (publicPath === '/admin/demo-leads') return withApplicationLoading(<NexoraDemoLeadsAdmin />);
+  // /customer-app is a first-class customer surface. Do not boot the owner
+  // workspace bundle just to select CustomerApp from its legacy query router.
+  if (publicPath === '/customer-app') return withApplicationLoading(<NexoraCustomerAppRoute />);
   if (!showApplication) return withNexoraPublicSupport(<PublicHomepage authenticated={authenticated} />);
 
   return withApplicationLoading(<FullApplication />);

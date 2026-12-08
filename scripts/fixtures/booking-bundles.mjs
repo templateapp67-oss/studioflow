@@ -36,6 +36,42 @@ export async function verifyBookingBundles(db) {
  const booked=await book();
  assert.equal(booked.servicePrice,1200);assert.equal(booked.durationMinutes,75);assert.equal(booked.stylistId,'b-both');assert.equal(booked.serviceItems.length,2);assert.deepEqual(booked.serviceIds,['cut','beard']);
  assert.equal(Math.ceil(booked.servicePrice*25)/100,300);
+ // Receipt preferences are customer-scoped and WhatsApp is explicit opt-in.
+ await db.query("select set_config('request.jwt.claim.sub',$1,false)",[owner]);
+ await assert.rejects(
+  () => db.query('select public.studioflow_save_booking_receipt_preferences($1,$2,$3)',[booked.id,'other@example.test',true]),
+  /Booking not found for this account/
+ );
+ await db.query("select set_config('request.jwt.claim.sub',$1,false)",[customer]);
+ const preference=(await db.query(
+  'select public.studioflow_save_booking_receipt_preferences($1,$2,$3) result',
+  [booked.id,'bundle-customer@example.test',true]
+ )).rows[0].result;
+ assert.equal(preference.clientEmail,'bundle-customer@example.test');
+ const bookingBeforeConfirm=(await db.query(
+  'select web_checkout_method,web_receipt_whatsapp from public.studioflow_bookings where id=$1',
+  [booked.id]
+ )).rows[0];
+ assert.equal(bookingBeforeConfirm.web_checkout_method,null,'legacy branch booking stays outside web checkout');
+ assert.equal(bookingBeforeConfirm.web_receipt_whatsapp,true,'WhatsApp is stored only after explicit opt-in');
+ await db.query("update public.studioflow_bookings set status='confirmed',hold_expires_at=null where id=$1",[booked.id]);
+ const queued=(await db.query(
+  'select channel,status,details from public.studioflow_booking_receipts where booking_id=$1 order by channel',
+  [booked.id]
+ )).rows;
+ assert.deepEqual(queued.map(row=>row.channel),['admin_email','customer_email','whatsapp']);
+ assert.ok(queued.every(row=>row.status==='pending'));
+ const customerReceipt=queued.find(row=>row.channel==='customer_email');
+ assert.equal(customerReceipt.details.email,'bundle-customer@example.test');
+ const whatsappReceipt=queued.find(row=>row.channel==='whatsapp');
+ assert.equal(whatsappReceipt.details.phone,'919876543210');
+ assert.equal(whatsappReceipt.details.method,'venue','unpaid owner/legacy bookings are labelled pay-at-salon');
+ await db.query("update public.studioflow_bookings set status='confirmed' where id=$1",[booked.id]);
+ const receiptCount=(await db.query(
+  'select count(*)::int as count from public.studioflow_booking_receipts where booking_id=$1',
+  [booked.id]
+ )).rows[0].count;
+ assert.equal(receiptCount,3,'a repeated confirmed update must not duplicate receipt jobs');
  assert.equal((await book()).id,booked.id,'retry returns same reservation');
  await assert.rejects(()=>rpc('select public.studioflow_branch_book($1,$2) result',['bundle-qa',{...request,requestId:crypto.randomUUID()}]),/slot|booked/i);
  await assert.rejects(()=>rpc('select public.studioflow_branch_book($1,$2) result',['bundle-qa',{...request,time:'13:00'}]),/Request changed/i);

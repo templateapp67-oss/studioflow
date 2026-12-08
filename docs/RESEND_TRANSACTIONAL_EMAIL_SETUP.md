@@ -124,16 +124,18 @@ Deploying a function with either existing name replaces the live version immedia
 - Preserve the existing Razorpay credentials, WhatsApp integrations, payment webhooks, booking records and current email behavior until the cutover is approved.
 - The source changes are on the feature branch only; no merge or live deployment has occurred.
 
-The target project's migration history was read-only checked through `20261127130400`; the proposed migration version `20261127140000` sorts after it. The three proposed email tables were absent at the time of that check. Recheck migration history and table existence immediately before applying the SQL.
+Production migration history was subsequently reconciled through `20261204150300`. The subscription-success flow has two ordered, owner-review-pending migrations: `20261204151000_studioflow_subscription_success_email.sql`, then `20261204152000_studioflow_subscription_payment_success_email.sql`. Re-run the protected remote migration dry-run and confirm both appear only as pending, in that order, immediately before any approved apply. Neither migration is applied by this code change.
 
 ## 6. Retry schedule
 
-The retry function is protected by `EMAIL_RETRY_WORKER_TOKEN` in the `x-email-worker-token` header. After it is deployed, configure a Supabase scheduled Edge Function invocation every 5 minutes:
+The retry function drains both the regular transactional-email outbox and the subscription payment-success queue (including invoice-pending jobs). Subscription jobs call the internal `studioflow-subscriptions` retry action using the same worker token. The retry function is protected by `EMAIL_RETRY_WORKER_TOKEN` in the `x-email-worker-token` header. After the required SQL migration and both updated Edge Functions are deployed, configure a Supabase scheduled Edge Function invocation every 5 minutes:
 
 - Method: POST
 - URL: `https://zilwgiuiygqqardzutxi.supabase.co/functions/v1/studioflow-email-retry`
 - Header: `x-email-worker-token: <the same EMAIL_RETRY_WORKER_TOKEN>`
 - Body: `{}`
+
+The live project reviews on 4 December and 8 December 2026 found no active `studioflow-email-retry` cron job in `cron.job`; the 8 December read-only recheck confirmed that only `studioflow-payment-worker` is scheduled. The Edge Function being ACTIVE does not create a schedule. Add and verify this five-minute schedule before relying on automatic invoice/email retries. Keep the worker token in Supabase secrets only; never add it to Vercel public environment variables or browser code.
 
 Do not expose this token in browser code. Deploy the retry function with JWT verification disabled only because it authenticates using this independent server-only token.
 
@@ -155,3 +157,80 @@ The current payment schema supports the existing booking advance/payment order. 
 ## 8. Production cutover
 
 The configured project `zilwgiuiygqqardzutxi` is the live application project. The SQL migration and deployment will affect it. Do not merge, apply the SQL, replace an active Edge Function, enable the Auth hook, or change webhooks until the owner explicitly approves the production cutover. Preserve existing data, payment credentials, WhatsApp integrations and active functions.
+
+
+## 9. Stacked PR merge order
+
+The subscription payment-success implementation is stacked on StudioFlow PR #266 (post-payment plan confirmation and the first ordered SQL migration). Merge PR #266 into `main` first. Only then synchronize/rebase this branch onto the updated `main`, rerun the full required CI and Preview checks, and merge this email/retry layer second. Do not merge this PR ahead of #266. Both SQL migrations remain pending owner approval and must be applied in timestamp order only after the production remote-history dry-run.
+
+
+## Phase 05 — automatic booking confirmation email
+
+Confirmed bookings now send their customer confirmation automatically through the
+same transactional email outbox this document describes — no new secrets and no
+new sender:
+
+- **Transport:** `sendTransactionalEmail` in `supabase/functions/_shared/resendEmail.ts`,
+  called by the `customer_email` branch of `studioflow-payments/booking-receipts.ts`
+  (receipt rows drained by the existing `studioflow-payment-worker` cron). The
+  separate `studioflow-email-retry` function drains failed transactional outbox
+  sends and subscription email jobs; it is not invoked by the payment worker.
+- **Kind / event key:** `booking_confirmation` / `booking-confirmation:<booking uuid>`.
+  The browser-triggered send in `studioflow-booking-emails` uses the same event key,
+  so whichever reaches the outbox first wins and the other observes the stored
+  outcome instead of re-sending. The `Idempotency-Key` header is
+  `nexora/booking-confirmation:<booking uuid>`.
+- **Secrets:** the payment function uses the existing `RESEND_API_KEY`,
+  `RESEND_FROM_EMAIL` (`NEXORA SalonOS <notifications@mail.nexorasalon.online>`,
+  unchanged) and `APP_BASE_URL` for the manage-booking link. The separate retry
+  function additionally requires `EMAIL_RETRY_WORKER_TOKEN`; its five-minute
+  schedule must be configured independently as described in §6.
+- **SQL:** `20261208040000_studioflow_auto_booking_confirmation_email.sql` adds the
+  non-web enqueue trigger and the receipts `skip_reason`/`skipped` state. It is
+  registered in `docs/integrations/release-pending-migrations.json` as
+  `pending_owner_review` and must pass the protected remote-history dry-run before
+  it is applied, in timestamp order after `20261207163500`.
+- **Offline proof:** `node scripts/verify-booking-confirmation-email.mjs` (template
+  unit suite + PGlite dispatch: happy path, duplicate suppression, provider-outage
+  retry, lost-enqueue reconciliation, every skip reason, webhook lifecycle →
+  suppression, migration double-apply idempotency) and the reworked
+  `node scripts/verify-web-booking-receipts.mjs`. These are deterministic and
+  fully mocked — `fetch` is replaced with a fixture and no secret is read, so
+  `npm test` never touches `api.resend.com` and never needs a real key.
+
+### Live verification checklist (target Supabase project only)
+
+Nothing below can run in the offline sandbox; each step needs the target
+project's own secrets, entered only through the Supabase Dashboard (never in
+this repository, chat, SQL, or `VITE_*` variables):
+
+1. Run the protected remote-history dry-run and confirm
+   `20261208040000_studioflow_auto_booking_confirmation_email.sql` is the single
+   pending migration, newest after `20261207163500`; apply it with owner approval.
+2. Confirm the §3 secrets exist on the project (`RESEND_API_KEY`,
+   `RESEND_FROM_EMAIL`, `APP_BASE_URL`) plus `RESEND_WEBHOOK_SECRET` (§5) so
+   delivery callbacks verify.
+3. Deploy `studioflow-payments` with the Phase 05 receipt worker and confirm the
+   `studioflow-payment-worker` cron is active; it drains `studioflow_booking_receipts`.
+4. Separately deploy `studioflow-email-retry`, verify `EMAIL_RETRY_WORKER_TOKEN`,
+   `RESEND_API_KEY` and `RESEND_FROM_EMAIL`, then confirm its own five-minute
+   scheduled invocation is active. This worker drains transactional outbox retries
+   and subscription payment-success email jobs. The payment worker does not call it.
+5. Confirm a booking outside web checkout (owner dashboard or android app) →
+   a `studioflow_booking_receipts` row reaches `accepted` with a
+   `provider_message_id`, and the matching outbox row reaches `sent` with the
+   same `resend_email_id`.
+6. In the Resend dashboard, confirm delivery of
+   `Booking Confirmed — <salon> | <booking id>` from
+   `NEXORA SalonOS <notifications@mail.nexorasalon.online>`, then confirm the
+   webhook flips the outbox row to `delivered` (or `bounced` + suppression for a
+   hard bounce — a later booking for that address must skip with
+   `recipient_suppressed`).
+7. Replay/duplicate check: the browser "Send confirmation" click and the
+   automatic drain share `booking-confirmation:<uuid>` — exactly one provider
+   send per booking (one Resend message, one `Idempotency-Key`
+   `nexora/booking-confirmation:<uuid>`).
+
+## Subscription email retry policy
+
+The payment-success job queue may remain pending for up to 12 attempts over 14 days while invoice/tax prerequisites are completed. Once a Resend send attempt is recorded in the transactional-email outbox, retries are limited to 12 attempts within 23 hours (below Resend's 24-hour idempotency-key retention), with exponential backoff capped at six hours. Existing booking-email kinds retain their original 5-attempt / 20-hour policy.

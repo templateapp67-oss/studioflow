@@ -286,6 +286,8 @@ assert(run('migrate','workflow_dispatch','dry_run',false));
 assert(!run('deploy','workflow_dispatch','dry_run',false));
 assert(run('migrate','workflow_dispatch','apply_and_deploy',false));
 assert(run('deploy','workflow_dispatch','apply_and_deploy',false));
+assert(!run('deploy','workflow_dispatch','apply_and_deploy',false,'success','success','success','refs/heads/main','0','skipped',false,'false'), 'Render release must refuse unconfigured Supabase credentials');
+assert(!run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',false,'false'), 'Render automatic release must refuse unconfigured Supabase credentials');
 assert(!run('deploy','workflow_dispatch','apply_and_deploy',false,'failure'));
 assert(!run('deploy','workflow_dispatch','apply_and_deploy',false,'success','failure'));
 assert(run('migrate','workflow_dispatch','deploy_only',false));
@@ -312,9 +314,9 @@ assert(!run('deploy_subscription_function','push',undefined,false,'success','suc
 assert(!run('deploy_subscription_function','workflow_dispatch','apply_and_deploy',false,'success','success','success','refs/heads/main','0','skipped',true,'true'),
   'manual all-function release remains on its existing protected path');
 assert(run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','success',true,'true'),
-  'Vercel Production waits for a changed subscription function to deploy first');
+  'Render Production waits for a changed subscription function to deploy first');
 assert(!run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','failure',true,'true'),
-  'Vercel Production is blocked when the required Edge Function deployment fails');
+  'Render Production is blocked when the required Edge Function deployment fails');
 assert(run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',false,'true'),
   'website-only releases do not require an unchanged Edge Function deployment');
 assert(run('migrate','push',undefined,false,'success','failure'),

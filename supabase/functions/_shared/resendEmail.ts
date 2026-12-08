@@ -33,6 +33,7 @@ type SendResult = {
   status?: string;
   notice?: string;
   error?: string;
+  retryable?: boolean;
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -157,6 +158,7 @@ export function paymentReceiptTemplate(p: PaymentReceiptData): EmailPayload {
   return { subject, html, text };
 }
 
+
 function safeCode(value: unknown): string {
   return clean(value, 80).toLowerCase().replace(/[^a-z0-9_.-]/g, "_") || "send_failed";
 }
@@ -214,10 +216,23 @@ export async function sendTransactionalEmail(
   });
   if (claimError) return { success: false, delivered: false, error: "Email outbox is unavailable." };
   if (claim?.claimed !== true) {
+    const status = String(claim?.status || "unknown");
+    const completed = ["sent", "delivered"].includes(status);
+    const suppressed = ["bounced", "complained", "suppressed"].includes(status);
     return {
-      success: true, delivered: false, accepted: true, duplicate: true,
-      status: String(claim?.status || "already_processed"),
-      notice: "This notification has already been queued or sent.",
+      success: completed,
+      delivered: false,
+      accepted: completed,
+      duplicate: true,
+      suppressed,
+      status,
+      notice: completed
+        ? "This notification was already accepted by the email provider."
+        : suppressed
+          ? "This recipient is suppressed or the previous message was rejected."
+          : "This notification is already being processed or is waiting for retry.",
+      error: completed || suppressed ? undefined : "The existing email attempt has not completed.",
+      retryable: !completed && !suppressed && (["pending", "sending", "unknown"].includes(status) || claim?.retryable === true),
     };
   }
 
@@ -256,9 +271,9 @@ export async function sendTransactionalEmail(
     const result = await response.json().catch(() => ({}));
     if (!response.ok || typeof result?.id !== "string") {
       const code = safeCode(result?.name || result?.code || `http_${response.status}`);
-      const retryable = response.status === 429 || response.status >= 500 || response.status === 0;
+      const retryable = response.status === 429 || response.status >= 500 || response.status === 0 || (response.status === 409 && result?.name === "concurrent_idempotent_requests");
       await saveFailure(db, input.eventKey, code, retryable);
-      return { success: false, delivered: false, accepted: true, error: retryable ? "Email is queued for retry after a temporary provider failure." : "Email provider rejected the message; the outbox records the failure." };
+      return { success: false, delivered: false, accepted: retryable, retryable, error: retryable ? "Email is queued for retry after a temporary provider failure." : "Email provider rejected the message; the outbox records the failure." };
     }
 
     const { error: updateError } = await db.rpc("studioflow_email_mark_sent", {
@@ -268,7 +283,7 @@ export async function sendTransactionalEmail(
     if (updateError) {
       // The provider may have accepted the email. A retry will reuse the same
       // idempotency key and retrieve the original provider result.
-      return { success: false, delivered: false, accepted: true, emailId: result.id, error: "Email was accepted, but delivery tracking could not be saved." };
+      return { success: false, delivered: false, accepted: true, retryable: true, emailId: result.id, error: "Email was accepted, but delivery tracking could not be saved." };
     }
     return { success: true, delivered: false, accepted: true, emailId: result.id };
   } catch (error) {

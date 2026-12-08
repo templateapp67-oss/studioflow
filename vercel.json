@@ -82,6 +82,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/customer-app",
+      "destination": "/customer-app/index.html"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
     },
@@ -349,6 +353,15 @@
     },
     {
       "source": "/notifications",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/customer-app",
       "headers": [
         {
           "key": "X-Robots-Tag",

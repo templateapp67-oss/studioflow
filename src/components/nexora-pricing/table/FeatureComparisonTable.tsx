@@ -1,26 +1,34 @@
 import { ArrowRight } from 'lucide-react';
-import { PRICING_COMPARISON_ROWS } from '../../../lib/nexoraComparisonMatrix';
-import { ENTRY_PLANS, PRICING_PLANS } from '../../../lib/nexoraPricing';
+import { commercialComparisonRows, PRICING_COMPARISON_ROWS } from '../../../lib/nexoraComparisonMatrix';
+import { ENTRY_PLANS, MARKETPLACE_COMMISSION_MODEL, PRICING_PLANS, type BillingInterval } from '../../../lib/nexoraPricing';
+import type { CommercialOption } from '../../../lib/nexoraWhy';
 import { FeatureStatus } from './FeatureStatus';
 import { PlanColumnHeader } from './PlanColumnHeader';
 
 const free = ENTRY_PLANS[0];
-const plans = [free, ...PRICING_PLANS];
+const partner = MARKETPLACE_COMMISSION_MODEL;
 
 /** Shared renderer for the plan comparison on both pricing surfaces. */
 export function FeatureComparisonTable({
-  caption = 'Feature comparison for the Free Forever, Lite, Grow, Standard and Premium Nexora SalonOS plans.',
+  caption = 'Feature comparison for Nexora SalonOS commercial options.',
   idPrefix = 'nx-comparison',
   scrollLabel = 'Feature comparison by plan. Scroll horizontally on small screens.',
+  commercial,
 }: {
   caption?: string;
   idPrefix?: string;
   scrollLabel?: string;
+  commercial?: { catalog: CommercialOption[]; interval: BillingInterval };
 }) {
+  const plans = commercial ? [free, partner, ...PRICING_PLANS] : [free, ...PRICING_PLANS];
+  const rows: ReturnType<typeof commercialComparisonRows> = commercial ? commercialComparisonRows(commercial.catalog, commercial.interval) : PRICING_COMPARISON_ROWS;
+  const livePartner = commercial?.catalog.find((row) => row.plan === partner.id && row.period === 'partner');
+  const partnerRate = (livePartner?.commissionBps ?? partner.commissionBps) / 100;
+
   return (
     <>
-      <div className="nx-compare__wrap" role="region" aria-label={scrollLabel} tabIndex={0}>
-        <table className="nx-compare" data-feature-count={PRICING_COMPARISON_ROWS.length}>
+      <div className={commercial ? "nx-compare__wrap nx-compare__wrap--commercial" : "nx-compare__wrap"} role="region" aria-label={scrollLabel} tabIndex={0}>
+        <table className="nx-compare" data-feature-count={rows.length}>
           <caption className="nx-visually-hidden">{caption}</caption>
           <colgroup>
             <col className="nx-compare__col-feature" />
@@ -33,11 +41,16 @@ export function FeatureComparisonTable({
                 <span className="nx-planhead__name">{free.name}</span>
                 <span className="nx-planhead__price">₹{free.fixedPricePaise / 100}</span>
               </th>
-              {PRICING_PLANS.map((plan) => <PlanColumnHeader key={plan.id} plan={plan} idPrefix={idPrefix} />)}
+              {commercial && <th scope="col" className="nx-planhead" id={`${idPrefix}-${partner.id}`}>
+                <span className="nx-planhead__name">{partner.name}</span>
+                <span className="nx-planhead__price">₹{(livePartner?.pricePaise ?? partner.fixedPricePaise) / 100} fixed</span>
+                <span className="nx-planhead__equivalent">{partnerRate}% on eligible bookings</span>
+              </th>}
+              {PRICING_PLANS.map((plan) => <PlanColumnHeader key={plan.id} plan={plan} idPrefix={idPrefix} showPrice={!commercial} />)}
             </tr>
           </thead>
           <tbody>
-            {PRICING_COMPARISON_ROWS.map(([feature, ...values]) => (
+            {rows.map(([feature, ...values]) => (
               <tr key={feature} className="nx-compare__row">
                 <th scope="row" className="nx-compare__feature"><span className="nx-compare__feature-label">{feature}</span></th>
                 {plans.map((plan, index) => {
