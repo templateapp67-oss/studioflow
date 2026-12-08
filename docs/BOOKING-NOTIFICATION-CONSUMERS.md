@@ -205,14 +205,14 @@ send, in two steps that share one queue:
    `EMAIL_RETRY_WORKER_TOKEN`. The payment-worker cron does not invoke this function
    and does not drain the transactional-email retry queue. Without that separate
    schedule, transient Resend failures can remain queued after the initial attempt.
-   The schedule is now codified in pending migration
-   `20261208170000_studioflow_email_retry_schedule.sql` (PR #290; Vault-gated
-   dispatch, no-op until the owner provisions the `studioflow_email_retry_worker`
-   Vault secret and the migration is applied). PR #290 also fixes the
+   The schedule is codified in migration
+   `20261208170000_studioflow_email_retry_schedule.sql` (PR #290, applied on
+   production 2026-12-08; Vault-gated dispatch, no-op until the owner
+   provisions the `studioflow_email_retry_worker` Vault secret). PR #290 also fixes the
    receipt/outbox composition: while a retryable outbox attempt is pending,
    the receipt requeues as `awaiting_outbox_retry` without burning one of its
    eight attempts, so it cannot exhaust itself before the retry worker sends.
-   The same pending migration also drops the superseded 08040000 enqueue
+   The same migration also drops the superseded 08040000 enqueue
    trigger (the hardened coverage trigger becomes the single enqueue path;
    the reconciliation RPC remains as backfill) and harmonizes the outbox
    failure horizon to the documented 5-attempt / 20-hour booking policy.

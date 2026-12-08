@@ -3118,6 +3118,15 @@
       "observed_at": "2026-12-08",
       "evidence": "Production workflow run 48131362604, job 147713230838, lists this version in both Local and Remote columns for the reviewed production project. Remote ledger presence only; not independent schema or live functionality verification.",
       "purpose": "Customer-owned booking pass and notification status read model; pending production approval."
+    },
+    {
+      "file": "20261208170000_studioflow_email_retry_schedule.sql",
+      "version": "20261208170000",
+      "name": "studioflow_email_retry_schedule",
+      "git_blob_sha": "386b2f05e24009151fe6cabf4e89cd0e9cf0bebd",
+      "observed_at": "2026-12-08",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for the reviewed production project zilwgiuiygqqardzutxi on 2026-12-08: 273 versions with newest 20261208170000 (studioflow_email_retry_schedule), corroborated by cron.job studioflow-email-retry */5 * * * * active and Edge studioflow-payments v139 / studioflow-email-retry v33 deployed after main merge 0e264736 (PR #290). Production push runs 48175389877 and 48175579043 failed the remote-history check because this ledger still listed the version as pending while remote already recorded it applied. Remote ledger presence plus cron/function observation only; the Vault-gated dispatch remains a no-op until the owner provisions vault secret studioflow_email_retry_worker, and no live booking-confirmation E2E row had been observed at reconciliation time.",
+      "purpose": "Phase 05 rollout completion: declarative five-minute studioflow-email-retry schedule (Vault-gated dispatch), non-web enqueue hardening, single authoritative enqueue trigger, and mark_failed horizon harmonized to the 5-attempt/20-hour booking-kind policy."
     }
   ],
   "retimestamped_applied_migrations": [
