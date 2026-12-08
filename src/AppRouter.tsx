@@ -3,10 +3,8 @@ import { PublicHomepage } from './components/PublicHomepage';
 import { NexoraTawkWidget } from './components/NexoraTawkWidget';
 import { loadScreen } from './lib/loadScreen';
 import { capturePublicReferral } from './lib/publicReferral';
-import { AUTH_CALLBACK_QUERY_KEYS, hasAuthCallbackFragment } from './lib/authEntry';
-import { isAuthEntryPath } from './lib/authRoutes';
-import { inviteTokenFrom, isStaffRoute } from './lib/staffRoutes';
-import { resolveSiteSlug } from './lib/resolveSite';
+import { inviteTokenFrom } from './lib/staffRoutes';
+export { requiresFullApplication } from './lib/publicRoutePolicy';
 import { hasPersistedAuthSession } from './lib/authStorage';
 
 // Marketing routes other than the homepage are split out of the entry chunk.
@@ -95,40 +93,6 @@ const NexoraCustomerAppRoute = lazy(() =>
 const FullApplication = lazy(() =>
   loadScreen(() => import('./App').then((module) => ({ default: module.default }))),
 );
-
-const APP_QUERY_KEYS = [
-  'site', 's', 'subdomain', 'app', 'customer', 'customer_ref', 'create',
-  'owner', 'panel', 'template', 'category', 'module',
-  ...AUTH_CALLBACK_QUERY_KEYS,
-];
-
-/**
- * Public marketing routes that ship their own prerendered document. They stay
- * outside the owner application so the landing page can be indexed and
- * hydrated without booting the workspace bundle.
- */
-const PUBLIC_MARKETING_ROUTES = new Set(['/about', '/why-nexora', '/salon-os', '/pricing', '/privacy', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards']);
-
-export function requiresFullApplication(location: Pick<Location, 'pathname' | 'search' | 'hash' | 'hostname'>): boolean {
-  // Staff routes own their own screens: /staff/accept works signed out (invite
-  // validation only), /staff/login and /staff need a session.
-  if (isStaffRoute(location.pathname)) return true;
-  if (resolveSiteSlug(location)) return true;
-
-  // `/login`, `/sign-in` and `/sign-up` must always boot the auth bundle even
-  // though only `/login` has a prerendered marketing document.
-  if (isAuthEntryPath(location.pathname)) return true;
-
-  const query = new URLSearchParams(location.search);
-  if (APP_QUERY_KEYS.some((key) => query.has(key))) return true;
-  if (hasAuthCallbackFragment(location.hash)) return true;
-
-  const normalisedPath = location.pathname.replace(/\/+$/, '') || '/';
-  if (PUBLIC_MARKETING_ROUTES.has(normalisedPath)) return false;
-  if (location.pathname !== '/' && location.pathname !== '/index.html') return true;
-
-  return false;
-}
 
 // Session tokens live in sessionStorage now; the helper migrates any legacy
 // localStorage copy before reporting, and never throws.
