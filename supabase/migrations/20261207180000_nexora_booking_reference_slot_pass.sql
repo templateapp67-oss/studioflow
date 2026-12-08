@@ -167,8 +167,8 @@ begin
     new.slot_revision := greatest(coalesce(old.slot_revision,1),1) + 1;
   end if;
 
-  if tg_op = 'UPDATE' and new.status = 'cancelled' and old.status is distinct from new.status then
-    update public.studioflow_slot_passes set invalidated_at = now(), invalidation_reason = 'cancelled'
+  if tg_op = 'UPDATE' and new.status <> 'confirmed' and old.status = 'confirmed' then
+    update public.studioflow_slot_passes set invalidated_at = now(), invalidation_reason = case when new.status = 'cancelled' then 'cancelled' else 'replaced' end
       where booking_id = old.id and invalidated_at is null;
     new.slot_pass_code := null;
     return new;
@@ -194,7 +194,7 @@ returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   if new.status = 'confirmed' and (tg_op = 'INSERT' or old.status is distinct from 'confirmed'
     or new.starts_at is distinct from old.starts_at or new.ends_at is distinct from old.ends_at
-    or new.stylist_id is distinct from old.stylist_id) then
+    or new.stylist_id is distinct from old.stylist_id or new.branch_id is distinct from old.branch_id) then
     perform studioflow_private.issue_booking_slot_pass(new.id);
   end if;
   return new;
@@ -237,7 +237,7 @@ set invalidated_at = now(),
     invalidation_reason = case when b.status = 'cancelled' then 'cancelled' else 'rescheduled' end
 from public.studioflow_bookings b
 where b.id = p.booking_id and p.invalidated_at is null
-  and (b.status = 'cancelled' or p.slot_revision <> greatest(b.slot_revision,1));
+  and (b.status <> 'confirmed' or p.slot_revision <> greatest(b.slot_revision,1));
 update public.studioflow_bookings b set slot_pass_code = null
 where b.status <> 'confirmed' and b.slot_pass_code is not null;
 

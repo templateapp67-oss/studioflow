@@ -239,3 +239,24 @@ test('receipt component shows copyable pass only for confirmed status and expose
   assert.match(receiptComponent,/booking\.bookingReference\?\?booking\.booking_reference/);
   assert.match(receiptComponent,/booking\.slotPassCode\?\?booking\.slot_pass_code/);
 });
+
+test('branch-only reschedule and completed status maintain active pass invariants', async () => {
+ const id='10000000-0000-0000-0000-000000000006';
+ await db.exec(`insert into public.studioflow_bookings(id,owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload)
+ values('${id}','${ownerId}','${customerId}','stylist-a','2027-05-01 10:00Z','2027-05-01 11:00Z','confirmed','{}')`);
+ const old=(await db.query(`select slot_revision from public.studioflow_bookings where id='${id}'`)).rows[0];
+ await db.exec(`update public.studioflow_bookings set branch_id='20000000-0000-0000-0000-000000000001' where id='${id}'`);
+ const current=(await db.query(`select slot_revision,slot_pass_code from public.studioflow_bookings where id='${id}'`)).rows[0];
+ assert.equal(current.slot_revision,old.slot_revision+1);
+ assert.match(current.slot_pass_code,/^NX-\d{6}$/);
+ await db.exec(`update public.studioflow_bookings set status='completed' where id='${id}'`);
+ const final=(await db.query(`select slot_pass_code from public.studioflow_bookings where id='${id}'`)).rows[0];
+ assert.equal(final.slot_pass_code,null);
+ assert.equal((await db.query(`select count(*)::int n from public.studioflow_slot_passes where booking_id='${id}' and invalidated_at is null`)).rows[0].n,0);
+});
+test('repeated identifier backfill does not enqueue historical notifications', async () => {
+ const before=(await db.query('select count(*)::int n from public.studioflow_booking_receipts')).rows[0].n;
+ await db.exec(migrations[0]);
+ const after=(await db.query('select count(*)::int n from public.studioflow_booking_receipts')).rows[0].n;
+ assert.equal(after,before);
+});
