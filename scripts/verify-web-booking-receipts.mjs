@@ -34,7 +34,8 @@ try {
     create table public.studioflow_websites (id uuid primary key, owner_id uuid, content jsonb);
     create table public.studioflow_bookings (
       id uuid primary key, owner_id uuid, customer_id uuid, stylist_id text, status text,
-      branch_id uuid, starts_at timestamptz, ends_at timestamptz, hold_expires_at timestamptz, payload jsonb
+      branch_id uuid, starts_at timestamptz, ends_at timestamptz, hold_expires_at timestamptz,
+      created_at timestamptz not null default now(), payload jsonb
     );
   `);
   await db.exec(await sql('backend/studioflow-payments-realtime.sql'));
@@ -229,6 +230,12 @@ try {
     // outbox claim/mark functions return a single jsonb result column.
     async rpc(name, args) {
       try {
+        if (name === 'studioflow_reconcile_booking_confirmation_receipts') {
+          const { rows } = await db.query(
+            'select public.studioflow_reconcile_booking_confirmation_receipts($1) as result',
+            [args.p_limit ?? 100]);
+          return { data: rows[0]?.result ?? 0, error: null };
+        }
         if (name === 'studioflow_claim_booking_receipts') {
           const { rows } = await db.query(
             'select * from public.studioflow_claim_booking_receipts($1)', [args.p_booking ?? null]);
