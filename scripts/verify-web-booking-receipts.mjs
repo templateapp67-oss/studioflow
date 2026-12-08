@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { transform } from 'esbuild';
+import { build } from 'esbuild';
 
 const sql = path => readFile(path, 'utf8');
 const db = new PGlite();
@@ -31,15 +31,33 @@ try {
     create schema studioflow_private;
     create publication supabase_realtime;
     create table public.studioflow_accounts (id uuid primary key);
-    create table public.studioflow_websites (id uuid primary key);
+    create table public.studioflow_websites (id uuid primary key, owner_id uuid, content jsonb);
     create table public.studioflow_bookings (
       id uuid primary key, owner_id uuid, customer_id uuid, stylist_id text, status text,
-      branch_id uuid, starts_at timestamptz, ends_at timestamptz, hold_expires_at timestamptz, payload jsonb
+      branch_id uuid, starts_at timestamptz, ends_at timestamptz, hold_expires_at timestamptz,
+      created_at timestamptz not null default now(), payload jsonb
     );
   `);
   await db.exec(await sql('backend/studioflow-payments-realtime.sql'));
   await db.exec(await sql('supabase/migrations/20261127143000_studioflow_web_checkout_receipts.sql'));
   await db.exec(await sql('supabase/migrations/20261128120000_studioflow_web_checkout_advance_deposit.sql'));
+  // Phase 05: transactional outbox (sendTransactionalEmail) + skip_reason /
+  // skipped receipts state and the non-web confirmation enqueue trigger.
+  await db.exec(await sql('supabase/migrations/20261127140000_studioflow_resend_transactional_email.sql'));
+  await db.exec(await sql('supabase/migrations/20261208040000_studioflow_auto_booking_confirmation_email.sql'));
+  // Bounded-retry delivery states written by the receipt worker (accepted_at,
+  // last_error_code, last_attempt_at) from the additive coverage migration.
+  await db.exec("alter table public.studioflow_booking_receipts add column if not exists last_attempt_at timestamptz, add column if not exists accepted_at timestamptz, add column if not exists last_error_code text");
+  // Published salon content the Phase 05 template renders (name, address,
+  // cancellation policy, support contact).
+  await db.query(
+    `insert into public.studioflow_websites (id, owner_id, content) values ($1, $2, $3)`,
+    ['20000000-0000-4000-8000-000000000001', owner, JSON.stringify({
+      profile: { businessName: 'Glow Studio', address: '12 Park Street', city: 'Jaipur', phone: '+91 98765 43210' },
+      policies: { cancellation: 'Free cancellation up to 24 hours before the appointment.' },
+      branding: { supportEmail: 'support@glow.example' },
+    })],
+  );
 
   for (const [id, stylist, price] of [
     [online, 'one', 1080.25],
@@ -180,30 +198,135 @@ try {
   assert.equal((await settle('order_late', 'pay_late', 27007)).refund_required, true);
   await row("select public.studioflow_register_payment($1,'order_legacy',27007) as result", [legacy]);
   assert.equal((await settle('order_legacy', 'pay_legacy', 27007)).paymentStatus, 'paid_deposit');
-  assert.equal(await row('select count(*)::int as result from public.studioflow_booking_receipts'), 9);
+  // Phase 05: the four web-checkout bookings keep their 9 web receipts, and the
+  // legacy booking (no web_checkout_method) now enqueues one customer_email row.
+  assert.equal(await row('select count(*)::int as result from public.studioflow_booking_receipts'), 10);
+  const { rows: [legacyReceipt] } = await db.query(
+    "select channel, status from public.studioflow_booking_receipts where booking_id=$1", [legacy]);
+  assert.deepEqual(legacyReceipt, { channel: 'customer_email', status: 'pending' });
+  assert.equal(
+    await row("select count(*)::int as result from public.studioflow_booking_receipts where booking_id=$1 and channel<>'customer_email'", [legacy]),
+    0,
+    'non-web bookings enqueue the customer confirmation only',
+  );
 
-  const source = await sql('supabase/functions/studioflow-payments/booking-receipts.ts');
-  const { code } = await transform(source, { loader: 'ts', format: 'esm' });
-  const { sendBookingReceipts } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+  // Phase 05: the receipts worker now imports the shared outbox + confirmation
+  // template modules through relative .ts paths, so the harness bundles the
+  // entry (esbuild resolves the whole graph) instead of transforming one file.
+  const bundle = await build({
+    stdin: {
+      contents: "export { sendBookingReceipts } from './supabase/functions/studioflow-payments/booking-receipts.ts';",
+      resolveDir: '.',
+      loader: 'ts',
+      sourcefile: 'booking-receipts-harness.ts',
+    },
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    write: false,
+  });
+  const { sendBookingReceipts } = await import(
+    'data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64')
+  );
   const facade = {
-    async rpc(_name, { p_booking }) {
-      return { data: (await db.query('select * from public.studioflow_claim_booking_receipts($1)', [p_booking])).rows };
+    // Route by function name: the receipts claim returns rows, the transactional
+    // outbox claim/mark functions return a single jsonb result column.
+    async rpc(name, args) {
+      try {
+        if (name === 'studioflow_reconcile_booking_confirmation_receipts') {
+          const { rows } = await db.query(
+            'select public.studioflow_reconcile_booking_confirmation_receipts($1) as result',
+            [args.p_limit ?? 100]);
+          return { data: rows[0]?.result ?? 0, error: null };
+        }
+        if (name === 'studioflow_claim_booking_receipts') {
+          const { rows } = await db.query(
+            'select * from public.studioflow_claim_booking_receipts($1)', [args.p_booking ?? null]);
+          return { data: rows, error: null };
+        }
+        if (name === 'studioflow_email_claim') {
+          const { rows } = await db.query(
+            'select public.studioflow_email_claim($1,$2,$3,$4,$5,$6) as result',
+            [args.p_event_key, args.p_kind, args.p_recipient_email,
+              JSON.stringify(args.p_email_payload ?? {}), args.p_booking_id ?? null,
+              args.p_payment_id ?? null]);
+          return { data: rows[0]?.result ?? null, error: null };
+        }
+        if (name === 'studioflow_email_mark_sent') {
+          const { rows } = await db.query(
+            'select public.studioflow_email_mark_sent($1,$2) as result',
+            [args.p_event_key, args.p_resend_email_id ?? null]);
+          return { data: rows[0]?.result ?? null, error: null };
+        }
+        if (name === 'studioflow_email_mark_failed') {
+          const { rows } = await db.query(
+            'select public.studioflow_email_mark_failed($1,$2,$3) as result',
+            [args.p_event_key, args.p_error_code ?? null, args.p_retryable ?? false]);
+          return { data: rows[0]?.result ?? null, error: null };
+        }
+        throw new Error(`Unexpected rpc ${name}`);
+      } catch (error) {
+        return { data: null, error: { message: error.message } };
+      }
     },
     from(table) {
-      assert.equal(table, 'studioflow_booking_receipts');
-      let values;
-      const ids = {};
+      assert.ok(
+        ['studioflow_booking_receipts', 'studioflow_bookings', 'studioflow_websites', 'branches',
+          'studioflow_transactional_email_outbox', 'studioflow_email_suppressions'].includes(table),
+        `unexpected table ${table}`,
+      );
+      const state = { mode: 'select', columns: '*', values: null, filters: [] };
+      const where = () => state.filters.map(([name], index) => `${name}=$${index + 1}`).join(' and ');
+      const params = () => state.filters.map(([, value]) => value);
       const chain = {
-        update(value) { values = value; return chain; },
-        eq(name, value) { ids[name] = value; return chain; },
-        async then(resolve) {
-          await db.query(`update public.studioflow_booking_receipts set status=$1, provider_message_id=$2, next_attempt_at=$3
-            where booking_id=$4 and channel=$5 and status=$6 and attempts=$7`,
-          [values.status, values.provider_message_id, values.next_attempt_at, ids.booking_id, ids.channel, ids.status, ids.attempts]);
-          resolve({ error: null });
+        select(columns = '*') {
+          assert.match(columns, /^[a-z_,\s]+$/i, `unexpected select columns ${columns}`);
+          state.columns = columns;
+          return chain;
+        },
+        update(values) { state.mode = 'update'; state.values = values; return chain; },
+        eq(name, value) {
+          assert.match(name, /^[a-z_][a-z0-9_]*$/i, `unexpected filter ${name}`);
+          state.filters.push([name, value]);
+          return chain;
+        },
+        async maybeSingle() {
+          assert.equal(state.mode, 'select');
+          const { rows } = await db.query(
+            `select ${state.columns} from public.${table} where ${where()} limit 1`, params());
+          return { data: rows[0] ?? null, error: null };
+        },
+        async then(resolve, reject) {
+          try {
+            if (state.mode === 'update') {
+              const names = Object.keys(state.values);
+              for (const name of names) assert.match(name, /^[a-z_][a-z0-9_]*$/i, `unexpected set ${name}`);
+              const sets = names.map((name, index) => `${name}=$${index + 1}`).join(', ');
+              const filters = state.filters.map(([name], index) => `${name}=$${names.length + index + 1}`);
+              const { rows } = await db.query(
+                `update public.${table} set ${sets} where ${filters.join(' and ')} returning 1`,
+                [...Object.values(state.values), ...params()]);
+              resolve({ data: rows, error: null });
+              return;
+            }
+            const { rows } = await db.query(
+              `select ${state.columns} from public.${table} where ${where()}`, params());
+            resolve({ data: rows, error: null });
+          } catch (error) {
+            resolve({ data: null, error: { message: error.message } });
+          }
         },
       };
       return chain;
+    },
+    // Legacy bookings fall back to the customer's account email; the fixture
+    // has no auth user, so the fallback resolves to nothing here.
+    auth: {
+      admin: {
+        async getUserById() {
+          return { data: { user: null }, error: null };
+        },
+      },
     },
   };
   const deliveries = [];
@@ -215,28 +338,68 @@ try {
     BOOKING_RAZORPAY_MODE: 'test', BOOKING_ADMIN_EMAIL: 'admin@example.invalid',
     BOOKING_TEST_EMAIL_RECIPIENTS: 'customer@example.invalid,admin@example.invalid', BOOKING_TEST_WHATSAPP_RECIPIENTS: '919876543210',
     EMAIL_API_KEY: 'fixture', RESEND_FROM_EMAIL: 'Nexora <booking@example.invalid>',
+    RESEND_API_KEY: 'fixture',
+    APP_BASE_URL: 'https://nexorasalon.online',
     WHATSAPP_API_TOKEN: 'fixture', BOOKING_WHATSAPP_PHONE_NUMBER_ID: '12345',
     BOOKING_WHATSAPP_GRAPH_VERSION: 'v25.0', BOOKING_WHATSAPP_TEMPLATE: 'fixture_receipt',
   };
+  // The transactional outbox transport reads its secrets through Deno.env;
+  // the harness shims the Deno global with the fixture settings.
+  globalThis.Deno = { env: { get: key => settings[key] } };
   await sendBookingReceipts(facade, key => settings[key] ?? '', online);
   await sendBookingReceipts(facade, key => settings[key] ?? '', online);
   assert.equal(deliveries.length, 3);
   const emails = deliveries.filter(item => item.url.includes('resend'));
-  assert.deepEqual(emails.map(item => item.body.to).sort(), ['admin@example.invalid', 'customer@example.invalid']);
-  assert.ok(emails.every(item =>
-    item.body.html.includes('&lt;Hair &amp; Spa&gt;') &&
-    item.body.html.includes('INR 1080.25') &&
-    item.body.html.includes('INR 270.07') &&
-    item.body.html.includes('INR 810.18') &&
-    item.body.html.includes('pay_qa')));
-  assert.equal(new Set(emails.map(item => item.headers['Idempotency-Key'])).size, 2);
+  const toOf = item => Array.isArray(item.body.to) ? item.body.to[0] : item.body.to;
+  const idempotencyOf = item =>
+    item.headers && typeof item.headers.get === 'function'
+      ? item.headers.get('Idempotency-Key')
+      : item.headers?.['Idempotency-Key'];
+  assert.deepEqual(emails.map(toOf).sort(), ['admin@example.invalid', 'customer@example.invalid']);
+  const adminMail = emails.find(item => toOf(item) === 'admin@example.invalid');
+  const customerMail = emails.find(item => toOf(item) === 'customer@example.invalid');
+  // Admin receipt keeps its original direct-send contract.
+  assert.ok(adminMail.body.html.includes('&lt;Hair &amp; Spa&gt;'));
+  assert.ok(adminMail.body.html.includes('INR 1080.25'));
+  assert.ok(adminMail.body.html.includes('INR 270.07'));
+  assert.ok(adminMail.body.html.includes('INR 810.18'));
+  assert.ok(adminMail.body.html.includes('pay_qa'));
+  // Phase 05 customer confirmation: outbox subject, ₹ amounts, slot code block,
+  // salon content and the authenticated manage link.
+  assert.equal(customerMail.body.subject, 'Booking Confirmed — Glow Studio | 10000000-0000-4000-8000-000000000003');
+  assert.ok(customerMail.body.html.includes('&lt;Hair &amp; Spa&gt;'));
+  assert.ok(customerMail.body.html.includes('₹1,080.25'));
+  assert.ok(customerMail.body.html.includes('₹270.07'));
+  assert.ok(customerMail.body.html.includes('₹810.18'));
+  assert.ok(customerMail.body.html.includes('pay_qa'));
+  assert.ok(customerMail.body.html.includes('>10000000<'), 'slot code block renders the short booking id');
+  assert.ok(customerMail.body.html.includes('Glow Studio'));
+  assert.ok(customerMail.body.html.includes('12 Park Street'));
+  assert.ok(customerMail.body.html.includes('Free cancellation up to 24 hours'));
+  assert.ok(customerMail.body.text.includes('NEXORA — BOOKING CONFIRMED'));
+  assert.ok(customerMail.body.text.includes('Slot Pass: 10000000'));
+  assert.ok(customerMail.body.text.includes('Booking ID: 10000000-0000-4000-8000-000000000003'));
+  assert.ok(customerMail.body.text.includes('https://nexorasalon.online/customer-app?app=1&tab=bookings'));
+  assert.equal(
+    idempotencyOf(customerMail),
+    'nexora/booking-confirmation:10000000-0000-4000-8000-000000000003',
+    'customer confirmation shares the browser event key for dedupe',
+  );
+  assert.equal(idempotencyOf(adminMail), 'studioflow-receipt/10000000-0000-4000-8000-000000000003/admin_email');
+  assert.equal(new Set(emails.map(idempotencyOf)).size, 2);
+  const { rows: [outboxRow] } = await db.query(
+    "select event_key, status, kind, resend_email_id is not null as has_provider_id from public.studioflow_transactional_email_outbox");
+  assert.equal(outboxRow.event_key, 'booking-confirmation:10000000-0000-4000-8000-000000000003');
+  assert.equal(outboxRow.kind, 'booking_confirmation');
+  assert.equal(outboxRow.status, 'sent');
+  assert.equal(outboxRow.has_provider_id, true);
   const whatsapp = deliveries.find(item => item.url.includes('facebook.com'));
   assert.equal(whatsapp.body.to, '919876543210');
   assert.equal(whatsapp.body.template.components[0].parameters.length, 5);
   assert.match(whatsapp.body.template.components[0].parameters[3].text, /INR 270\.07.*INR 1080\.25/);
   assert.match(whatsapp.body.template.components[0].parameters[4].text, /pay_qa.*Balance due at salon: INR 810\.18/);
   assert.equal(await row("select count(*)::int as result from public.studioflow_booking_receipts where status='accepted' and provider_message_id is not null"), 3);
-  console.log('PASS: isolated PostgreSQL 25% advance deposit, ₹600 -> ₹150/₹450 partial_paid breakdown, duplicate settlement, checkout access guards, venue, expired hold, legacy advance, and three mocked receipt deliveries.');
+  console.log('PASS: isolated PostgreSQL 25% advance deposit, ₹600 -> ₹150/₹450 partial_paid breakdown, duplicate settlement, checkout access guards, venue, expired hold, legacy advance, non-web confirmation enqueue, and three mocked receipt deliveries (Phase 05 transactional customer confirmation).');
 } finally {
   await db.close();
 }

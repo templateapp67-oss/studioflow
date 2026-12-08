@@ -5,6 +5,27 @@
     {
       "file": "20261208010000_marketplace_route_preparation.sql",
       "purpose": "Private verified linked-account mapping, test-only simulation queue and owner-scoped settlement history. No live transfers."
+  "purpose": "Executable migrations awaiting production approval; held drafts remain pending and must not be applied or retimestamped until owner review is complete. Applied history is recorded separately in restored-supabase-history.json. Reconciled 2026-12-08: 20261208040000, 20261208160000 and 20261208160100 were observed already applied on the reviewed production project and are recorded under post_export_applied_versions there (main PR #292; independently confirmed with identical git blob SHAs on this branch). 20261208170000 (added 2026-12-08, PR #290) codifies the missing studioflow-email-retry cron schedule (Vault-gated dispatch, no-op until the owner provisions the Vault secret), hardens the non-web receipt enqueue, drops the superseded 20261208040000 enqueue trigger, and harmonizes the outbox failure horizon; it stays pending_owner_review until the protected dry-run and explicit owner approval precede an apply. Any future entry added here must likewise remain pending_owner_review until then.",
+  "migrations": [
+    {
+      "version": "20261208170000",
+      "file": "20261208170000_studioflow_email_retry_schedule.sql",
+      "name": "studioflow_email_retry_schedule",
+      "sha256": "1f2081d9915e55bc5542513c752243bf35d668485505852d1bbd1a0747d5e2eb",
+      "purpose": "Phase 05 rollout completion: declarative five-minute studioflow-email-retry schedule (Vault-gated dispatch), non-web enqueue hardening (numeric-guarded amountPaid parse, never-fail-booking guard), single authoritative enqueue trigger (superseded 20261208040000 trigger dropped, reconciliation RPC retained), and mark_failed horizon harmonized to the documented 5-attempt/20-hour booking-kind policy."
+    }
+  ],
+  "deferred_owner_review": [
+    {
+      "file": "20261205090000_harden_public_trigger_function_acls.sql",
+      "purpose": "Revoke anonymous execution of trigger-only helpers and pin check_max_salon_social_videos to an empty search_path.",
+      "sequence_review_hold": {
+        "through_applied_version": "20261207163500",
+        "reason": "Preserve this migration's original filename and timestamp while it remains pending_owner_review. Do not apply or retimestamp it in this PR. Revisit the hold when recorded production history advances beyond 20261207163500."
+      },
+      "path": "supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql",
+      "git_blob_sha": "ddd469064e9c2a673a6f38187515d4afe10c760b",
+      "reason": "Original ACL migration preserved byte-for-byte outside executable migrations because production history advanced beyond its reviewed ceiling. Do not apply or retimestamp until separately reviewed against the current database."
     }
   ]
 }
