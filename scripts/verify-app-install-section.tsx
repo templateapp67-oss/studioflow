@@ -330,6 +330,12 @@ for (const id of ALL_TEMPLATE_IDS.filter(id=>id!=='mens_hair_studio')) {
   const stripLink = strip ? findOne(strip, (el) => isTag(el, 'a')) : null;
   check(stripLink?.attribs?.href === '/customer-app?install=1',
     `${id}: strip link href is "${stripLink?.attribs?.href}"`);
+  check(stripLink?.attribs?.target === '_blank',
+    `${id}: announcement CTA must open the customer app outside an embedded preview`);
+  check(/noopener/.test(stripLink?.attribs?.rel || ''),
+    `${id}: announcement CTA must protect the opener`);
+  check(/noreferrer/.test(stripLink?.attribs?.rel || ''),
+    `${id}: announcement CTA must suppress referrer leakage`);
   for (const [device, width] of DEVICES) {
     const cascade = new Cascade({ rules, elements, width });
     if (!strip) break;
