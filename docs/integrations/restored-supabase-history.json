@@ -2096,7 +2096,7 @@
   },
   "release_pending_migrations": [
     {
-      "file": "20261208090000_staff_attendance_biometric.sql",
+      "file": "20261209090000_staff_attendance_biometric.sql",
       "purpose": "NEXORA staff attendance, shifts, breaks, leave, reports, historical checkout correction, WebAuthn platform biometrics and biometric-device push integration. Offline validation only; NOT applied to production. Requires explicit owner approval."
     }
   ],

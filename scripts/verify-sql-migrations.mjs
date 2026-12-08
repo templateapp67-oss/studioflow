@@ -23,7 +23,7 @@ for (const name of [
   '20261204140000_nexora_public_commercial_catalog.sql',
 ]) await db.exec(readFileSync(`supabase/migrations/${name}`, 'utf8'));
 
-const attendanceMigrationFile='supabase/migrations/20261208090000_staff_attendance_biometric.sql';
+const attendanceMigrationFile='supabase/migrations/20261209090000_staff_attendance_biometric.sql';
 const attendanceMigrationSql=readFileSync(attendanceMigrationFile,'utf8');
 // This feature migration is newer than the currently recorded production head.
 // It is replayed only in disposable PGlite CI, twice, to prove idempotency.
