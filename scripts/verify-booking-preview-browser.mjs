@@ -19,7 +19,7 @@ if (local) {
 } else {
   assert.equal(origin.protocol, 'https:', 'browser audit requires an HTTPS Preview deployment');
   assert.equal(origin.port, '', 'hosted Preview must use the default HTTPS port');
-  assert.match(origin.hostname, /(?:^|\.)vercel\.app$/i, 'browser audit is restricted to a Vercel Preview host');
+  assert.ok(/(?:^|\.)vercel\.app$/i.test(origin.hostname) || (process.env.STUDIOFLOW_RENDER_AUDIT === '1' && origin.hostname === 'nexorasalon.online'), 'browser audit is restricted to approved preview hosts');
 }
 const base = origin.origin;
 const require = createRequire(resolve(toolsRoot, 'package.json'));
@@ -161,8 +161,12 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   const pageErrors = [];
+  const consoleErrors = [];
+  const failedRequests = [];
   page.on('pageerror', error => pageErrors.push(error.message));
-  const allowedPaths = new Set(['/', '/?app=1', ...expectedIds.map(id => `/?template=${encodeURIComponent(id)}`)]);
+  page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+  page.on('requestfailed', request => failedRequests.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText || 'request failed'}`));
+  const allowedPaths = new Set(['/', '/?app=1', '/customer-app', ...expectedIds.map(id => `/?template=${encodeURIComponent(id)}`)]);
   async function openPreview(path) {
     assert.ok(allowedPaths.has(path), 'only the fixed preview test paths are allowed');
     const target = new URL(path, base);
@@ -234,6 +238,7 @@ try {
 
     if (id === 'hair_salon') {
       directoryPhase = true;
+  await page.setViewportSize({ width: 390, height: 844 });
       const [appTab] = await Promise.all([
         context.waitForEvent('page'),
         appLinks.first().click(),
@@ -342,19 +347,38 @@ try {
   // The directory is a separate path from the template preview. Its live-salon
   // flow is exercised only against the exact synthetic catalogue/slot fixtures.
   directoryPhase = true;
+  await page.setViewportSize({ width: 390, height: 844 });
   const writeStart = deniedWrites.length;
   const requestStart = supabaseCalls.length;
   const errorStart = pageErrors.length;
-  const directory = await openPreview('/?app=1');
+  const directory = await openPreview('/customer-app');
   assert.equal(directory?.status(), 200, 'customer directory loads');
+  const captureCustomerAppShell = () => page.evaluate(() => ({
+    url: location.href,
+    title: document.title,
+    rootExists: Boolean(document.getElementById('root')),
+    rootText: document.getElementById('root')?.innerText?.slice(0, 1800) || '',
+    bodyText: document.body.innerText.slice(0, 2400),
+    scripts: Array.from(document.querySelectorAll('script[type="module"]')).map(script => new URL(script.src, location.href).pathname),
+  }));
+  try {
+    await page.getByRole('heading', { name: 'Book your next salon visit' }).waitFor({ state: 'visible' });
+  } catch (error) {
+    console.error('CUSTOMER_APP_RENDER_DIAGNOSTICS', JSON.stringify({
+      responseStatus: directory?.status(), customerAppShell: await captureCustomerAppShell(), pageErrors: pageErrors.slice(errorStart), consoleErrors: [...new Set(consoleErrors)].slice(-20), failedRequests: failedRequests.filter(item => item.includes(base + '/assets/')).slice(-20),
+    }));
+    throw error;
+  }
+  await page.getByRole('heading', { name: 'Browse by service' }).waitFor({ state: 'visible' });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Customer home fits a 390px viewport');
   await page.getByText('Synthetic Published Salon', { exact: true }).first().waitFor({ state: 'visible' });
   await page.getByRole('button', { name: 'Book Style' }).first().click();
   const flow = page.getByRole('dialog');
   await flow.waitFor({ state: 'visible' });
   assert.match(await flow.innerText(), /Synthetic Haircut/, 'directory selects the synthetic service');
-  await flow.getByRole('button', { name: 'Continue to Specialist & Slot' }).click();
+  await flow.getByRole('heading', { name: 'Choose a date and time' }).waitFor({ state: 'visible' });
   await flow.getByRole('button', { name: /11:00 AM/ }).click();
-  await flow.getByRole('button', { name: 'Confirm Booking' }).click();
+  await flow.getByRole('button', { name: 'Review booking' }).click();
   assert.match(await flow.innerText(), /Synthetic Haircut/);
   assert.match(await flow.innerText(), /Final payable amount/);
   await flow.getByText('Payment options').waitFor({ state: 'visible' });
@@ -362,12 +386,12 @@ try {
   assert.equal(await razorpayOption.isDisabled(), false, 'server-ready Razorpay option renders enabled in /?app=1 checkout');
   assert.ok(supabaseCalls.slice(requestStart).includes('GET /functions/v1/studioflow-payments'), 'customer flow checks server-side Razorpay readiness');
   await flow.getByRole('button', { name: 'Sign in to continue' }).click();
-  assert.match(await flow.innerText(), /Welcome back/i, 'a guest must authenticate before reservation');
+  assert.match(await flow.innerText(), /Sign in with email/i, 'a guest must authenticate before reservation');
   assert.ok(supabaseCalls.slice(requestStart).includes('POST /rest/v1/rpc/studioflow_android_slots'), 'directory used the synthetic availability fixture');
   assert.deepEqual(deniedWrites.slice(writeStart), [], 'directory guest path attempted no write');
   assert.deepEqual(pageErrors.slice(errorStart), [], 'directory reports no unhandled browser errors');
   assert.deepEqual(deniedWrites, []);
-  console.log('PASS /?app=1: synthetic salon → validated slot → checkout summary → guest sign-in; no reservation or payment');
+  console.log('PASS /customer-app on mobile: synthetic salon → validated slot → checkout summary → guest sign-in; no reservation or payment');
   console.log('PASS: all 16 direct templates and the customer directory checked with isolated browser fixtures; no real bookings or payments.');
 } finally {
   await browser.close();

@@ -103,7 +103,7 @@ export function EntryPricingSection() {
             <p>Commission applies to eligible completed marketplace bookings. Direct bookings on paid subscription plans carry 0% Nexora commission.</p>
             <ul>
               <li>No fixed subscription</li>
-              <li>Salon website</li>
+              <li>Business profile and marketplace listing</li>
               <li>Marketplace bookings</li>
               <li>Online payments</li>
               <li>Essential salon management</li>

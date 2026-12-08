@@ -49,6 +49,9 @@ assert.equal(authModeForPath('/sign-in/extra'), null, 'nested paths are not auth
 assert.equal(isAuthEntryPath('/login'), true);
 assert.equal(isAuthEntryPath('/sign-in/'), true);
 assert.equal(isAuthEntryPath('/sign-up'), true);
+assert.equal(isAuthEntryPath('/signup'), true);
+assert.equal(authModeForPath('/signup/'), 'signup');
+assert.equal(authCallbackPath('/signup', '?role=customer'), '/login?role=customer&auth=signup');
 assert.equal(isAuthEntryPath('/pricing'), false, 'marketing routes stay outside the auth bundle');
 assert.equal(isAuthEntryPath('/'), false);
 assert.equal(authCallbackPath('/login', ''), '/login', 'a /login entry returns to /login unchanged');
@@ -56,7 +59,7 @@ assert.equal(authCallbackPath('/login', '?template=barber'), '/login?template=ba
 assert.equal(authCallbackPath('/sign-up', ''), '/login?auth=signup', 'alias sign-up returns to the canonical login document');
 assert.equal(authCallbackPath('/sign-in', ''), '/login?auth=signin', 'alias sign-in returns to the canonical login document');
 assert.equal(authCallbackPath('/sign-up', '?pricing_plan=grow'), '/login?pricing_plan=grow&auth=signup', 'pricing intent survives the alias');
-assert.deepEqual([...AUTH_DOCUMENT_PATHS], ['/login', '/sign-in', '/sign-up'], 'server/Vercel rewrites cover exactly the auth paths');
+assert.deepEqual([...AUTH_DOCUMENT_PATHS], ['/login', '/sign-in', '/sign-up', '/signup'], 'shared auth document paths include the Render signup alias');
 assert.equal(AUTH_DOCUMENT_PATH, '/login');
 assert.equal(isPlainOwnerAuthLocation('/login', ''), true);
 assert.equal(isPlainOwnerAuthLocation('/sign-in/', '?auth=signin'), true);
@@ -303,7 +306,7 @@ assert.equal(
   null,
   'the canonical origin serves normally',
 );
-for (const host of ['studioflow.vercel.app', 'abc123.e2b.app', 'localhost:3000', '127.0.0.1', '10.0.0.4']) {
+for (const host of ['studioflow-6mhh.onrender.com', 'studioflow.vercel.app', 'abc123.e2b.app', 'localhost:3000', '127.0.0.1', '10.0.0.4']) {
   assert.equal(
     canonicalRedirectTarget({ host, method: 'GET', path: '/pricing' }),
     null,

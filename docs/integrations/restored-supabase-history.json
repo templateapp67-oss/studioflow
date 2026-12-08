@@ -3073,6 +3073,24 @@
       "observed_at": "2026-12-05",
       "evidence": "Production run 47478007301, job 145543658637, lists this exact version in both the Local and Remote columns for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
       "purpose": "Adds the payment-reference-keyed subscription success notification and private GST invoice attachment flow."
+    },
+    {
+      "file": "20261204152000_studioflow_subscription_payment_success_email.sql",
+      "version": "20261204152000",
+      "name": "studioflow_subscription_payment_success_email",
+      "git_blob_sha": "518f3d1b76558974f4e41c487f5746d0005cc1a2",
+      "observed_at": "2026-12-06",
+      "evidence": "Production workflow run 47690513464, job 146222866402, lists this exact version in both Local and Remote for reviewed project zilwgiuiygqqardzutxi. This records remote ledger presence only, not independent schema or approval verification.",
+      "purpose": "Durable payment-reference-keyed subscription success email queue, private invoice context and bounded retries."
+    },
+    {
+      "file": "20261207163500_first_publish_booking_readiness.sql",
+      "version": "20261207163500",
+      "name": "first_publish_booking_readiness",
+      "git_blob_sha": "624cbd26b5c0f20beb37193d9db364a6e608ee4d",
+      "observed_at": "2026-12-07",
+      "evidence": "Production workflow run 47883376355, job 146857328223, lists 20261207163500 in both Local and Remote columns for the reviewed production project zilwgiuiygqqardzutxi. This establishes migration ledger presence only, not independent schema or live booking verification.",
+      "purpose": "Require real active professionals, service assignment, active branch and sufficient working schedule before first website publication."
     }
   ],
   "retimestamped_applied_migrations": [

@@ -49,6 +49,20 @@ try {
   assert.equal(httpApexRes.status, 308, 'plain HTTP apex request returns HTTP 308');
   assert.equal(httpApexRes.headers.location, 'https://nexorasalon.online/partner-rewards');
 
+  // Render preview hostname belongs to the StudioFlow platform, not a salon
+  // vanity subdomain. Root must serve the app shell and /login must serve the
+  // dedicated authentication document on this origin.
+  for (const renderHostname of ['nexora-studioflow-preview.onrender.com', 'studioflow-6mhh.onrender.com']) {
+    const renderPreviewHome = await rawGet('/', { Host: renderHostname });
+    assert.equal(renderPreviewHome.status, 200, 'Render preview root serves the platform shell');
+    assert.equal(renderPreviewHome.headers['x-nexora-ssr-handler'], undefined, 'Render preview root must not enter the salon storefront SSR handler');
+    assert.equal(renderPreviewHome.headers['x-nexora-ssr-slug'], undefined, 'Render preview hostname must not be interpreted as a salon slug');
+    assert.ok(renderPreviewHome.body.includes('public-home-title'), 'Render preview root renders the platform homepage');
+    const renderPreviewLogin = await rawGet('/login', { Host: renderHostname });
+    assert.equal(renderPreviewLogin.status, 200, 'Render preview /login route serves successfully');
+    assert.ok(renderPreviewLogin.body.includes('Sign in to NEXORA'), 'Render preview /login serves the auth document');
+  }
+
   const vercelConfig = JSON.parse(readFileSync('vercel.json', 'utf8'));
   const baselineRule = vercelConfig.headers.find(({ source }) => source === '/:path(.+)');
   assert.ok(baselineRule, 'Vercel strict static headers must cover every non-root path');

@@ -94,8 +94,13 @@ export function subscriptionPaymentSuccessTemplate(
   const paidLabel = dateTime(data.paidAt);
   const amount = formatINR(data.paymentAmountPaise / 100);
   const includedFeatures = Object.entries(data.features)
-    .filter(([, enabled]) => enabled === true)
-    .map(([key]) => humanize(key))
+    .filter(([, enabled]) => enabled === true || (enabled && typeof enabled === "object"))
+    .map(([key, enabled]) => {
+      const details = enabled && typeof enabled === "object" ? enabled as Record<string, unknown> : {};
+      const label = typeof details.label === "string" ? cleanEmailText(details.label, 100) : humanize(key);
+      const description = typeof details.description === "string" ? cleanEmailText(details.description, 180) : "";
+      return description ? label + " — " + description : label;
+    })
     .sort((a, b) => a.localeCompare(b));
   const limits = limitLines(data.limits);
   const invoice = data.invoice;
