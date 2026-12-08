@@ -160,6 +160,7 @@ $$;
 create or replace function studioflow_private.booking_slot_pass_lifecycle()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
+  if current_setting('studioflow.android_temporary_move',true) = 'yes' then return new; end if;
   if tg_op = 'UPDATE' and (
     new.starts_at is distinct from old.starts_at or new.ends_at is distinct from old.ends_at
     or new.stylist_id is distinct from old.stylist_id or new.branch_id is distinct from old.branch_id
@@ -192,6 +193,7 @@ $$;
 create or replace function studioflow_private.issue_confirmed_booking_slot_pass()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
+  if current_setting('studioflow.android_temporary_move',true) = 'yes' then return new; end if;
   if new.status = 'confirmed' and (tg_op = 'INSERT' or old.status is distinct from 'confirmed'
     or new.starts_at is distinct from old.starts_at or new.ends_at is distinct from old.ends_at
     or new.stylist_id is distinct from old.stylist_id or new.branch_id is distinct from old.branch_id) then

@@ -15,3 +15,6 @@ Remaining: bounded historical backfill (existing migration loops through all con
 
 ## Release
 No merge, production migration, deployment, external provider send or real payment action in this follow-up. Keep Phase 03 closed until missing Phase 01/02 evidence is resolved.
+
+## Follow-up
+See docs/qa/nexora-phase-01-owner-staff-rls-audit.md for live catalog findings and temporary reschedule regression. Gate remains partial.

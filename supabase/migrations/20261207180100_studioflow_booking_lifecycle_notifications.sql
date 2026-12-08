@@ -40,13 +40,18 @@ declare current_booking public.studioflow_bookings%rowtype;
         kind text; channels text[] := array[]::text[]; detail jsonb;
         phone text; email text;
 begin
+  if current_setting('studioflow.android_temporary_move',true) = 'yes' then return new; end if;
   if tg_op='INSERT' then
     if new.status <> 'confirmed' then return new; end if;
     kind := 'booking_confirmation';
   elsif new.status='cancelled' and old.status is distinct from 'cancelled' then
     kind := 'booking_cancellation';
   elsif new.status='confirmed' and old.status is distinct from 'confirmed' then
-    kind := 'booking_confirmation';
+    if old.status='cancelled' and new.slot_revision > old.slot_revision then
+      kind := 'booking_reschedule';
+    else
+      kind := 'booking_confirmation';
+    end if;
   elsif new.status='confirmed' and old.status='confirmed' and (
     new.starts_at is distinct from old.starts_at or new.ends_at is distinct from old.ends_at
     or new.stylist_id is distinct from old.stylist_id or new.branch_id is distinct from old.branch_id

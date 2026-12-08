@@ -260,3 +260,15 @@ test('repeated identifier backfill does not enqueue historical notifications', a
  const after=(await db.query('select count(*)::int n from public.studioflow_booking_receipts')).rows[0].n;
  assert.equal(after,before);
 });
+
+test('temporary Android reschedule cancellation does not emit a cancellation notice', async () => {
+ const id='10000000-0000-0000-0000-000000000007';
+ await db.exec(`insert into public.studioflow_bookings(id,owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload)
+ values('${id}','${ownerId}','${customerId}','stylist-a','2027-06-01 10:00Z','2027-06-01 11:00Z','confirmed','{"clientEmail":"move@example.invalid"}')`);
+ await db.exec(`begin; select set_config('studioflow.android_temporary_move','yes',true);
+ update public.studioflow_bookings set status='cancelled' where id='${id}';
+ select set_config('studioflow.android_temporary_move','no',true);
+ update public.studioflow_bookings set status='confirmed',starts_at=starts_at+interval '1 day',ends_at=ends_at+interval '1 day' where id='${id}'; commit;`);
+ const events=(await db.query(`select event_kind from public.studioflow_booking_receipts where booking_id='${id}' order by event_kind`)).rows;
+ assert.deepEqual(events.map(e=>e.event_kind),['booking_confirmation','booking_reschedule']);
+});
