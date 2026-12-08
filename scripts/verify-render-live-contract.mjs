@@ -10,6 +10,11 @@ assert.match(previewWorkflow, /pull_request:\s*\n\s*branches: \[main, fix\/rende
   'Render Preview CI must continue to run for pull requests targeting main');
 assert.doesNotMatch(previewWorkflow, /^  live:\s*$/m,
   'the PR preview workflow must not declare a production live-audit job that becomes skipped on pull_request');
+assert.match(previewWorkflow, /^  local_browser:\s*\n\s*name: Render exact-commit local browser and health\s*\n\s*if: github\.event_name == 'pull_request'/m);
+assert.match(previewWorkflow, /PREVIEW_URL: http:\/\/127\.0\.0\.1:4179/);
+assert.match(previewWorkflow, /test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"/);
+assert.match(previewWorkflow, /STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'/);
+assert.match(previewWorkflow, /scripts\/verify-booking-preview-browser\.mjs/);
 assert.doesNotMatch(previewWorkflow, /https:\/\/nexorasalon\.online/,
   'the PR preview workflow must never target the production domain');
 
@@ -38,4 +43,4 @@ assert.match(bookingAudit, /origin\.hostname === 'nexorasalon\.online'/,
   'the synthetic booking browser audit must allow only the reviewed production host in Render audit mode');
 assert.doesNotMatch(productionWorkflow + liveAudit + bookingAudit, /studioflow-6mhh\.onrender\.com/,
   'the retired Render hostname must not remain in the exact-commit audit path');
-console.log('PASS: PR Render checks exclude production live audit; main-only production workflow verifies exact commit and read-only browser routes.');
+console.log('PASS: PR Render checks retain local browser audit and exclude production live audit; main-only production workflow verifies exact commit and read-only browser routes.');
