@@ -193,7 +193,10 @@ send, in two steps that share one queue:
    `booking_confirmation`, event key `booking-confirmation:<booking uuid>` — the
    same key `studioflow-booking-emails` uses, so the browser click and automatic
    drain deduplicate). Admin email and WhatsApp receipts keep their existing direct
-   paths.
+   paths. Before the scheduled drain, the worker runs a bounded reconciliation for
+   recent confirmed non-web bookings that have no customer-email receipt row; this
+   repairs the trigger's intentionally non-fatal enqueue failure without sending
+   old bookings or duplicating existing rows.
 3. **Outbox retry drain.** `studioflow-email-retry` is a separate Edge Function and
    must have its own authenticated five-minute schedule using
    `EMAIL_RETRY_WORKER_TOKEN`. The payment-worker cron does not invoke this function
