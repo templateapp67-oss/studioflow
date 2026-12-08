@@ -820,7 +820,8 @@ try {
   report.reason = error instanceof Error ? error.message : String(error);
   let browserState = null;
   try {
-    browserState = await activePage?.evaluate(() => ({
+    browserState = await Promise.race([
+      activePage?.evaluate(() => ({
       pathname: window.location.pathname,
       readyState: document.readyState,
       rootChildren: document.getElementById('root')?.childElementCount ?? 0,
@@ -829,7 +830,9 @@ try {
       razorpayScriptCount: document.querySelectorAll('script[src*="checkout.razorpay.com"]').length,
       directCheckoutPresent: Boolean(document.querySelector('.sl-direct-test-checkout')),
       pageErrorCount: 0,
-    }));
+      })),
+      new Promise((resolve) => setTimeout(() => resolve({ timedOut: true }), 2500)),
+    ]);
   } catch {
     browserState = { unavailable: true };
   }
