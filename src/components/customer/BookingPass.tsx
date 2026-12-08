@@ -2,7 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {supabase} from '../../lib/supabase';
 
 type Pass = {reference:string;slotPass:string|null;status:string;startsAt:string|null;endsAt:string|null;emailStatus:string;whatsappStatus:string};
-const label=(status:string)=>({pending:'Pending',sending:'Sending',accepted:'Accepted by provider (delivery not verified)',review:'Needs review',not_queued:'Not queued'} as Record<string,string>)[status]||'Unknown';
+const label=(status:string)=>({pending:'Pending',sending:'Sending',accepted:'Accepted by provider (delivery not verified)',review:'Needs review',not_queued:'Not queued',skipped:'Not sent (skipped)'} as Record<string,string>)[status]||'Unknown';
 const dateTime=(value:string|null)=>{if(!value)return 'Unavailable';const d=new Date(value);return Number.isFinite(d.getTime())?d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST':'Unavailable';};
 export function BookingPass({id,status,demo=false}:{id:string;status:string;demo?:boolean}){
  const [pass,setPass]=useState<Pass|null>(null),[feedback,setFeedback]=useState(''),[unavailable,setUnavailable]=useState(false);
