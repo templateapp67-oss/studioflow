@@ -37,6 +37,19 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Verify migration and Edge Function source contracts
+        run: |
+          set -euo pipefail
+          node scripts/verify-supabase-migration-history.mjs
+          node scripts/verify-whatsapp-release-plan.mjs
+          node scripts/verify-edge-functions.mjs
+
+      - name: Install Supabase CLI v3.0.0
+        if: steps.availability.outputs.enabled == 'true'
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
+        with:
+          version: 3.0.0
+
       - name: Evaluate Supabase preview availability
         id: availability
         env:
@@ -99,28 +112,22 @@ jobs:
           echo "Hosted Supabase Preview configuration is present."
 
       - uses: actions/setup-node@v5
-        if: steps.availability.outputs.enabled == 'true'
         with:
           node-version: 22
           cache: npm
 
-      - name: Install locked dependencies
-        if: steps.availability.outputs.enabled == 'true'
-        run: npm ci
+      - name: Verify migration and Edge Function source contracts
+        run: |
+          set -euo pipefail
+          node scripts/verify-supabase-migration-history.mjs
+          node scripts/verify-whatsapp-release-plan.mjs
+          node scripts/verify-edge-functions.mjs
 
       - name: Install Supabase CLI v3.0.0
         if: steps.availability.outputs.enabled == 'true'
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: 3.0.0
-
-      - name: Verify migration and Edge Function source contracts
-        if: steps.availability.outputs.enabled == 'true'
-        run: |
-          set -euo pipefail
-          node scripts/verify-supabase-migration-history.mjs
-          node scripts/verify-whatsapp-release-plan.mjs
-          node scripts/verify-edge-functions.mjs
 
       - name: Dry-run migrations against the preview database
         if: steps.availability.outputs.enabled == 'true'
