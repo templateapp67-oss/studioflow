@@ -106,7 +106,7 @@ const share=ui.root.findAllByType('a').find((node:any)=>String(node.props.href).
 assert.equal(new URL(share.props.href).pathname,'/919876543210');
 const sharedReceiptText=new URL(share.props.href).searchParams.get('text')||'';
 assert.match(sharedReceiptText,/Total Amount: ₹1,080/);
-assert.match(sharedReceiptText,/25% Advance Paid: ₹270/);
+assert.match(sharedReceiptText,/Amount Paid: ₹270/);
 assert.match(sharedReceiptText,/Balance Due at Salon: ₹810/);
 assert.match(sharedReceiptText,/pay_qa/);
 assert.deepEqual(paymentCalls,['prepareWebCheckout','create','prepareWebCheckout','create','verify']);

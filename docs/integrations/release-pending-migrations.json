@@ -3,7 +3,7 @@
   "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
   "migrations": [
     {
-      "file": "20261207120000_studioflow_booking_confirmation_coverage.sql",
+      "file": "20261208160000_studioflow_booking_confirmation_coverage.sql",
       "reason": "Additive booking receipt and retry coverage; pending owner approval before any production migration apply."
     }
   ]
