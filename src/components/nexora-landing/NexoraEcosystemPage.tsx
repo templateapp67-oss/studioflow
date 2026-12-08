@@ -2,6 +2,7 @@ import { NEXORA_PUBLIC_TEMPLATES } from '../../lib/nexoraPublicTemplates';
 import { nexoraTemplatePagePath, NEXORA_TEMPLATE_META } from '../../lib/nexoraTemplateCatalogue';
 import { NexoraEcosystemSeoHead } from './NexoraEcosystemSeoHead';
 import { NexoraEcosystemHeader, NexoraEcosystemHero } from './ecosystem/NexoraEcosystemHero';
+import { NexoraBreadcrumbs } from './sections/NexoraBreadcrumbs';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../../lib/nexoraSupport';
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../../lib/whatsappContact';
 import { NexoraAboutContent } from './NexoraAboutContent';
@@ -71,6 +72,7 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
         <NexoraEcosystemHeader currentPath={path} />
         <main>
           <a className="nexora-site-skip" href="#nxe-hero-title">Skip to main content</a>
+          <NexoraBreadcrumbs path={path} />
           <OnboardingLanding />
         </main>
         <footer className="border-t border-[#eee] px-5 py-8">
