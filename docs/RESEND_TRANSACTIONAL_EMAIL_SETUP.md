@@ -164,6 +164,35 @@ The configured project `zilwgiuiygqqardzutxi` is the live application project. T
 The subscription payment-success implementation is stacked on StudioFlow PR #266 (post-payment plan confirmation and the first ordered SQL migration). Merge PR #266 into `main` first. Only then synchronize/rebase this branch onto the updated `main`, rerun the full required CI and Preview checks, and merge this email/retry layer second. Do not merge this PR ahead of #266. Both SQL migrations remain pending owner approval and must be applied in timestamp order only after the production remote-history dry-run.
 
 
+## Phase 05 — automatic booking confirmation email
+
+Confirmed bookings now send their customer confirmation automatically through the
+same transactional email outbox this document describes — no new secrets and no
+new sender:
+
+- **Transport:** `sendTransactionalEmail` in `supabase/functions/_shared/resendEmail.ts`,
+  called by the `customer_email` branch of `studioflow-payments/booking-receipts.ts`
+  (drained by the existing `studioflow-payment-worker` cron).
+- **Kind / event key:** `booking_confirmation` / `booking-confirmation:<booking uuid>`.
+  The browser-triggered send in `studioflow-booking-emails` uses the same event key,
+  so whichever reaches the outbox first wins and the other observes the stored
+  outcome instead of re-sending. The `Idempotency-Key` header is
+  `nexora/booking-confirmation:<booking uuid>`.
+- **Secrets:** exactly the §3 table — `RESEND_API_KEY`, `RESEND_FROM_EMAIL`
+  (`NEXORA SalonOS <notifications@mail.nexorasalon.online>`, unchanged) and
+  `APP_BASE_URL` for the manage-booking link. Nothing else needs to be added for
+  the payment worker.
+- **SQL:** `20261208040000_studioflow_booking_confirmation_email.sql` adds the
+  non-web enqueue trigger and the receipts `skip_reason`/`skipped` state. It is
+  registered in `docs/integrations/release-pending-migrations.json` as
+  `pending_owner_review` and must pass the protected remote-history dry-run before
+  it is applied, in timestamp order after `20261207163500`.
+- **Offline proof:** `node scripts/verify-booking-confirmation-email.mjs` (template
+  unit suite + PGlite dispatch: happy path, duplicate suppression, provider-outage
+  retry, every skip reason) and the reworked
+  `node scripts/verify-web-booking-receipts.mjs`. Real delivery is not exercised
+  in tests; it requires the live secrets above on the target project.
+
 ## Subscription email retry policy
 
 The payment-success job queue may remain pending for up to 12 attempts over 14 days while invoice/tax prerequisites are completed. Once a Resend send attempt is recorded in the transactional-email outbox, retries are limited to 12 attempts within 23 hours (below Resend's 24-hour idempotency-key retention), with exponential backoff capped at six hours. Existing booking-email kinds retain their original 5-attempt / 20-hour policy.

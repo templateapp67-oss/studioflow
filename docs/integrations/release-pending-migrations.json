@@ -1,5 +1,13 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
-  "migrations": []
+  "migrations": [
+    {
+      "version": "20261208040000",
+      "file": "20261208040000_studioflow_booking_confirmation_email.sql",
+      "name": "studioflow_booking_confirmation_email",
+      "sha256": "11e4ce49f4a2403da11486c3eb6818a4b2517c1c5b040cb6103f3ac609abf84f",
+      "purpose": "Phase 05: receipts queue gains skip_reason + skipped status, and non-web confirmed bookings enqueue their customer confirmation email."
+    }
+  ]
 }
