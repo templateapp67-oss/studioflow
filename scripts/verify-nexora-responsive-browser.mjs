@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { collectBrowserDiagnostics, writeBrowserDiagnostics } from './browser-failure-details.mjs';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -61,6 +62,7 @@ const pageErrors = [];
 const hydrationErrors = [];
 let activeRoute = '';
 let auditPage;
+let detailedEvents = [];
 
 function headerMeasurementDetails(waitForMatch = false) {
   const header = document.querySelector('.nexora-site-header');
@@ -112,6 +114,7 @@ try {
     reducedMotion: 'reduce',
   });
   const page = auditPage;
+  detailedEvents = collectBrowserDiagnostics(page);
   await page.route('**/*', routeToPreview);
   page.on('pageerror', (error) => pageErrors.push(`${activeRoute}: ${error.message}`));
   page.on('console', (message) => {
@@ -1337,6 +1340,7 @@ try {
     pageErrorCount: pageErrors.length,
     hydrationErrorCount: hydrationErrors.length,
   });
+  writeBrowserDiagnostics('test-results/header-network-details.json', detailedEvents, 'Header browser request and console details');
   throw error;
 } finally {
   await browser.close();

@@ -96,6 +96,16 @@ jobs:
           console.log('PASS: local production SSR health identifies exact PR commit ' + health.commit);
           NODE
           npm test
+      - name: Upload sanitized browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ci-browser-failure-details
+          path: |
+            test-results/local-preview-browser/network-details.json
+            test-results/header-network-details.json
+          retention-days: 7
+          if-no-files-found: warn
 
   postgres-booking-concurrency:
     name: PostgreSQL booking concurrency

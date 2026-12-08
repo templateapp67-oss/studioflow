@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { collectBrowserDiagnostics, writeBrowserDiagnostics } from './browser-failure-details.mjs';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -104,6 +105,7 @@ const safeEndpoint = (raw) => { try { const url = new URL(raw); return url.origi
 const previewOrigin = new URL(previewUrl).origin;
 let activeStage = 'startup';
 let activePage;
+const detailedEvents = [];
 const previewOriginUrl = new URL(previewUrl);
 const previewHostname = previewOriginUrl.hostname.toLowerCase();
 const localAudit = process.env.STUDIOFLOW_LOCAL_AUDIT === '1';
@@ -149,6 +151,7 @@ try {
     await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
     const page = await context.newPage();
     activePage = page;
+    detailedEvents.push(collectBrowserDiagnostics(page));
     let releaseFirstCreateOrder;
     const firstCreateOrderGate = new Promise(resolve => { releaseFirstCreateOrder = resolve; });
     let firstCreateOrderHeld = false;
@@ -854,5 +857,6 @@ try {
 } finally {
   await browser.close();
   saveReport();
+  writeBrowserDiagnostics(join(artifactsDir, 'network-details.json'), detailedEvents.flat(), 'Preview Browser E2E request and console details');
 }
 if (report.overallStatus !== 'PASS') process.exitCode = 1;

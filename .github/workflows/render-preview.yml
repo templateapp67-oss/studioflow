@@ -89,6 +89,16 @@ jobs:
             echo "- Required browser/SEO/attendance suites: status is listed individually by the verification runner above."
             echo "- Production-domain exact-deployment check: **NOT RUN on this PR**; it remains restricted to a push on main."
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload sanitized browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: render-browser-failure-details
+          path: |
+            test-results/local-preview-browser/network-details.json
+            test-results/header-network-details.json
+          retention-days: 7
+          if-no-files-found: warn
   live:
     name: Render production exact-commit browser and health (main push only)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
