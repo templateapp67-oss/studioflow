@@ -4,7 +4,8 @@ import { NexoraTawkWidget } from './components/NexoraTawkWidget';
 import { loadScreen } from './lib/loadScreen';
 import { capturePublicReferral } from './lib/publicReferral';
 import { inviteTokenFrom } from './lib/staffRoutes';
-export { requiresFullApplication } from './lib/publicRoutePolicy';
+import { requiresFullApplication } from './lib/publicRoutePolicy';
+export { requiresFullApplication };
 import { hasPersistedAuthSession } from './lib/authStorage';
 
 // Marketing routes other than the homepage are split out of the entry chunk.
