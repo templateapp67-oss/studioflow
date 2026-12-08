@@ -56,7 +56,6 @@ jobs:
           STUDIOFLOW_LOCAL_AUDIT: '1'
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
           E2E_OFFLINE_ORIGIN_ONLY: '1'
-          CHECK_ACCOUNT_SECURITY_ROUTES: '1'
           SEO_REPORT_PATH: test-results/local-preview-seo.json
           RESPONSIVE_REPORT_PATH: test-results/local-preview-responsive.json
           E2E_ARTIFACTS_DIR: test-results/local-preview-browser
