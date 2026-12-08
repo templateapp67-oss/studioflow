@@ -902,8 +902,8 @@ try{
     'recording verified remote history must restore the release gate: '+(reconciledResult.stderr||''));
   assert.equal(
     readFileSync(join(historyFixtureDirectory,'output'),'utf8'),
-    'pending_migrations='+((supplementalPending.migrations||[]).length)+'\n',
-    'reconciliation must remove stale payment entries but preserve legitimate Phase 02 pending migrations',
+    'pending_migrations='+legitimatePendingVersions.length+'\n',
+    'reconciliation must remove stale payment entries while preserving every reviewed pending migration',
   );
 } finally {
   rmSync(historyFixtureDirectory,{recursive:true,force:true});
