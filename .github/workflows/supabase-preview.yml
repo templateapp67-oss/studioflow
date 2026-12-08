@@ -59,7 +59,7 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "::warning::Hosted Supabase database dry-run unavailable: $1"
             {
-              echo "## Supabase Preview — offline contracts passed; hosted DB dry-run unavailable"
+              echo "## Supabase Preview — offline contracts passed; hosted DB dry-run skipped (configuration unavailable)"
               echo ""
               echo "$1"
               echo ""
