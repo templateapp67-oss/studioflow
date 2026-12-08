@@ -108,3 +108,66 @@ create trigger studioflow_enqueue_booking_confirmation_receipt
 -- the trigger function itself must not be executable by browser roles either.
 revoke all on function studioflow_private.enqueue_booking_confirmation_receipt()
   from public, anon, authenticated;
+
+-- Repair the only intentionally non-fatal enqueue failure mode. The trigger
+-- must not make a salon booking fail if the receipt table is temporarily
+-- unavailable; the scheduled receipt worker therefore reconciles recent
+-- confirmed non-web bookings before claiming pending receipts.
+create or replace function public.studioflow_reconcile_booking_confirmation_receipts(p_limit integer default 100)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  inserted_count integer := 0;
+  batch_limit integer := greatest(1, least(coalesce(p_limit, 100), 500));
+begin
+  with candidates as (
+    select b.id, b.payload, b.starts_at
+      from public.studioflow_bookings b
+     where b.status = 'confirmed'
+       and b.web_checkout_method is null
+       and coalesce(b.payload ->> 'demo', 'false') <> 'true'
+       and b.created_at >= now() - interval '23 hours'
+       and not exists (
+         select 1
+           from public.studioflow_booking_receipts r
+          where r.booking_id = b.id
+            and r.channel = 'customer_email'
+       )
+     order by b.created_at asc
+     limit batch_limit
+  )
+  insert into public.studioflow_booking_receipts (booking_id, channel, details)
+  select
+    c.id,
+    'customer_email',
+    jsonb_build_object(
+      'method',
+        case when coalesce(c.payload ->> 'paymentStatus', 'pay_at_salon') = 'pay_at_salon'
+             then 'venue' else 'online' end,
+      'email', c.payload ->> 'clientEmail',
+      'phone', coalesce(c.payload ->> 'clientPhone', ''),
+      'service', coalesce(c.payload ->> 'serviceName', ''),
+      'date', coalesce(c.payload ->> 'date',
+                        to_char(c.starts_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD')),
+      'time', coalesce(c.payload ->> 'time',
+                        to_char(c.starts_at at time zone 'Asia/Kolkata', 'HH24:MI')),
+      'paid', coalesce(c.payload -> 'amountPaid', '0'::jsonb),
+      'total', coalesce(c.payload -> 'servicePrice', '0'::jsonb),
+      'paymentStatus', coalesce(c.payload ->> 'paymentStatus', 'pay_at_salon'),
+      'transaction', c.payload ->> 'paymentId'
+    )
+  from candidates c
+  on conflict (booking_id, channel) do nothing;
+
+  get diagnostics inserted_count = row_count;
+  return inserted_count;
+end;
+$;
+
+revoke all on function public.studioflow_reconcile_booking_confirmation_receipts(integer)
+  from public, anon, authenticated;
+grant execute on function public.studioflow_reconcile_booking_confirmation_receipts(integer)
+  to service_role;
