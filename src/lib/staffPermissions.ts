@@ -276,6 +276,7 @@ export const MODULE_PERMISSIONS: Record<number, StaffPermission | 'owner_only'> 
   33: 'manage_settings', // Template 03 Content Management
   34: 'manage_settings', // WhatsApp Booking & Payments
   35: 'owner_only', // Staff Commission & Payroll
+  36: 'owner_only', // Attendance & Biometric
 };
 
 /**
