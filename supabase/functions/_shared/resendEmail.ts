@@ -193,7 +193,7 @@ export async function sendTransactionalEmail(
     .select("email_address")
     .eq("email_address", recipient)
     .maybeSingle();
-  if (suppressionError) return { success: false, delivered: false, error: "Email suppression check is unavailable." };
+  if (suppressionError) return { success: false, delivered: false, retryable: true, error: "Email suppression check is unavailable." };
   if (suppression) return { success: false, delivered: false, suppressed: true, error: "This address is suppressed by a previous bounce or complaint." };
 
   if (input.kind === "subscription_payment_success" && input.attachments?.length !== 1) {
@@ -214,11 +214,23 @@ export async function sendTransactionalEmail(
     p_booking_id: input.bookingId ?? null,
     p_payment_id: input.paymentId ?? null,
   });
-  if (claimError) return { success: false, delivered: false, error: "Email outbox is unavailable." };
+  if (claimError) return { success: false, delivered: false, retryable: true, error: "Email outbox is unavailable." };
   if (claim?.claimed !== true) {
     const status = String(claim?.status || "unknown");
     const completed = ["sent", "delivered"].includes(status);
     const suppressed = ["bounced", "complained", "suppressed"].includes(status);
+    // Older claim definitions do not return the row's retryable flag, so a
+    // failed-but-retryable outbox row would be misread as terminal. Read the
+    // row's own flag on this duplicate path only.
+    let existingRetryable = claim?.retryable === true;
+    if (!completed && !suppressed && !existingRetryable && status === "failed") {
+      const { data: existing } = await db
+        .from("studioflow_transactional_email_outbox")
+        .select("status,retryable")
+        .eq("event_key", input.eventKey)
+        .maybeSingle();
+      existingRetryable = existing?.retryable === true;
+    }
     return {
       success: completed,
       delivered: false,
@@ -232,7 +244,7 @@ export async function sendTransactionalEmail(
           ? "This recipient is suppressed or the previous message was rejected."
           : "This notification is already being processed or is waiting for retry.",
       error: completed || suppressed ? undefined : "The existing email attempt has not completed.",
-      retryable: !completed && !suppressed && (["pending", "sending", "unknown"].includes(status) || claim?.retryable === true),
+      retryable: !completed && !suppressed && (existingRetryable || ["pending", "sending", "unknown"].includes(status)),
     };
   }
 

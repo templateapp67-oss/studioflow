@@ -40,17 +40,25 @@ jobs:
       - name: Scan application code for new findings
         env:
           EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_REF: ${{ github.base_ref }}
           PUSH_BASE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            BASELINE_COMMIT="$PR_BASE_SHA"
+            # Pull-request event payloads can retain the base SHA from when a
+            # long-lived PR was opened. Fetch the current target branch so
+            # findings already present on main are not reported as PR findings.
+            if [ -z "$PR_BASE_REF" ] || ! git check-ref-format --branch "$PR_BASE_REF" >/dev/null; then
+              echo "Invalid or missing pull request base ref." >&2
+              exit 2
+            fi
+            git fetch --no-tags origin "+refs/heads/$PR_BASE_REF:refs/remotes/origin/$PR_BASE_REF"
+            BASELINE_COMMIT="$(git rev-parse "refs/remotes/origin/$PR_BASE_REF")"
           else
             BASELINE_COMMIT="$PUSH_BASE_SHA"
-          fi
-          if [ -z "$BASELINE_COMMIT" ] || [[ "$BASELINE_COMMIT" =~ ^0+$ ]]; then
-            BASELINE_COMMIT="$(git rev-parse HEAD^)"
+            if [ -z "$BASELINE_COMMIT" ] || [[ "$BASELINE_COMMIT" =~ ^0+$ ]]; then
+              BASELINE_COMMIT="$(git rev-parse HEAD^)"
+            fi
           fi
           git cat-file -e "${BASELINE_COMMIT}^{commit}"
           # Keep Semgrep's exit status authoritative while surfacing its findings
