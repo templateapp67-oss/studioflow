@@ -485,12 +485,11 @@ try {
         report.vanityAppProbes.push({ flag, status: response.status() });
       }
 
-      // Prove the positive path too: read one already-published public salon
-      // from the production App database. This is GET-only and does not edit
-      // customer or salon data. The slug can be overridden by CI if the
-      // designated smoke salon is ever intentionally unpublished.
-      const publishedSlug = (process.env.SSR_TEST_PUBLISHED_SLUG || 'vijaysalojaipur').trim();
-      assert.match(publishedSlug, /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/, 'SSR published test slug must be a valid public slug');
+      // Prove the positive path too: read the designated published public
+      // salon from the production App database. The fixed slug is a reviewed
+      // test fixture, not input from a request, environment variable or user.
+      // This GET-only probe does not edit customer or salon data.
+      const publishedSlug = 'vijaysalojaipur';
       const publishedUrl = new URL('/?site=' + encodeURIComponent(publishedSlug), previewUrl).toString();
       // A published storefront can continue read-only background refreshes after its
       // document is ready. `networkidle` is therefore not a reliable navigation
