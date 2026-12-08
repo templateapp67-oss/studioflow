@@ -118,7 +118,7 @@ returns integer
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $reconcile$
 declare
   inserted_count integer := 0;
   batch_limit integer := greatest(1, least(coalesce(p_limit, 100), 500));
@@ -165,7 +165,7 @@ begin
   get diagnostics inserted_count = row_count;
   return inserted_count;
 end;
-$;
+$reconcile$;
 
 revoke all on function public.studioflow_reconcile_booking_confirmation_receipts(integer)
   from public, anon, authenticated;
