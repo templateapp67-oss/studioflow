@@ -808,6 +808,10 @@ try {
     'non-web enqueue parses amountPaid only behind a numeric-pattern guard');
   assert.ok(rolloutMigration.includes("raise warning 'non-web booking receipt enqueue failed"),
     'non-web enqueue never aborts the booking write over a queue failure');
+  assert.ok(rolloutMigration.includes('drop trigger if exists studioflow_enqueue_booking_confirmation_receipt'),
+    'superseded 20261208040000 enqueue trigger is dropped so the coverage trigger is authoritative');
+  assert.ok(rolloutMigration.includes("kind<>'subscription_payment_success' and attempts<5\n            and created_at>now()-interval '20 hours'"),
+    'mark_failed non-subscription horizon matches the documented 20-hour policy');
 
   // No real network: every provider call in this run went through the mock.
   assert.ok(deliveries.every(item => item.url === 'https://api.resend.com/emails'));

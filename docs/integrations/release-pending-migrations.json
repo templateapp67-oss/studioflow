@@ -6,8 +6,8 @@
       "version": "20261208170000",
       "file": "20261208170000_studioflow_email_retry_schedule.sql",
       "name": "studioflow_email_retry_schedule",
-      "sha256": "9f11c4b0c8facea2cac544c37f1e02273638a659d71759d111be49e29eb6dd02",
-      "purpose": "Phase 05 rollout completion: declarative five-minute studioflow-email-retry schedule (Vault-gated dispatch) and non-web enqueue hardening (numeric-guarded amountPaid parse, never-fail-booking guard)."
+      "sha256": "1f2081d9915e55bc5542513c752243bf35d668485505852d1bbd1a0747d5e2eb",
+      "purpose": "Phase 05 rollout completion: declarative five-minute studioflow-email-retry schedule (Vault-gated dispatch), non-web enqueue hardening (numeric-guarded amountPaid parse, never-fail-booking guard), single authoritative enqueue trigger (superseded 20261208040000 trigger dropped, reconciliation RPC retained), and mark_failed horizon harmonized to the documented 5-attempt/20-hour booking-kind policy."
     }
   ]
 }

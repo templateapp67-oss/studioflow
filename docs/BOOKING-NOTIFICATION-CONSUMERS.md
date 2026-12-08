@@ -212,6 +212,10 @@ send, in two steps that share one queue:
    receipt/outbox composition: while a retryable outbox attempt is pending,
    the receipt requeues as `awaiting_outbox_retry` without burning one of its
    eight attempts, so it cannot exhaust itself before the retry worker sends.
+   The same pending migration also drops the superseded 08040000 enqueue
+   trigger (the hardened coverage trigger becomes the single enqueue path;
+   the reconciliation RPC remains as backfill) and harmonizes the outbox
+   failure horizon to the documented 5-attempt / 20-hour booking policy.
 
 **Consent stance:** confirmations are transactional messages the customer
 requested by booking. They are **not** gated on `booking_notifications_enabled`

@@ -847,5 +847,9 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
     'email retry dispatch is a no-op again once the Vault token is removed');
   assert.equal((await db.query("select count(*)::int as n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='studioflow_private' and p.proname='enqueue_non_web_booking_receipts'")).rows[0].n,1,
     'hardened non-web enqueue function is installed by the rollout migration');
+  assert.equal((await db.query("select count(*)::int as n from pg_trigger where tgname='studioflow_enqueue_booking_confirmation_receipt' and not tgisinternal")).rows[0].n,0,
+    'superseded 20261208040000 enqueue trigger is dropped by the rollout migration');
+  assert.equal((await db.query("select count(*)::int as n from pg_trigger where tgname='studioflow_enqueue_non_web_booking_receipts' and not tgisinternal")).rows[0].n,1,
+    'coverage enqueue trigger remains the single authoritative enqueue path');
   return {db, applied, applySqlText, applyFile, clientRpc, src};
 }

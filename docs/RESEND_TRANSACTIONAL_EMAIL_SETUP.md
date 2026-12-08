@@ -386,19 +386,27 @@ deploy, the migration on the next approved apply):
    (payment-worker pattern; no-op until the Vault secret is provisioned).
    Registered `pending_owner_review` in
    `docs/integrations/release-pending-migrations.json` (sha256
-   `9f11c4b0…`); remote-mode history check passes 273 local = 272 remote,
+   `1f2081d9…`); remote-mode history check passes 273 local = 272 remote,
    1 pending.
+7. **Dual enqueue triggers with the wrong winner.** The 08040000 and 160000
+   triggers both fire on confirmed non-web bookings; PostgreSQL fires in
+   name order, so the older trigger's payload-only `customer_email` row
+   always won the `(booking_id, channel)` primary key and the coverage
+   trigger's richer row (auth-fallback email, column totals) was discarded
+   (the worker's payload/auth recipient resolution masked this). Fix in the
+   same pending migration: drop the superseded trigger; the hardened
+   coverage trigger is the single enqueue path, and the 08040000
+   reconciliation RPC is retained as the backfill.
+8. **Retry horizon mismatch.** `studioflow_email_mark_failed` used 23 h for
+   booking kinds while `studioflow_email_claim_due` only claims up to 20 h,
+   stranding 20–23 h rows as retryable-but-unclaimed. Fix in the same
+   migration: non-subscription horizon harmonized to the documented
+   5-attempt / 20-hour policy (subscription stays 12 / 23 h).
 
-Checked and intentionally unchanged: the 08040000 and 160000 enqueue
-triggers coexist — the `(booking_id, channel)` primary key makes the second
-insert a no-op and the worker resolves recipients from payload/auth, so
-dropping the older trigger is left as a separate reviewed change;
-`studioflow_email_mark_failed` uses a 23 h horizon for booking kinds while
-`studioflow_email_claim_due` uses 20 h (rows aged 20–23 h can still be
-reclaimed by the receipt drain's 23 h claim window, all inside Resend's
-24 h idempotency retention); the retry worker's catch-all error code name
-is cosmetic only. Webhook handling (signature verification, duplicate
-event-id suppression, hard-bounce/complaint → suppression) audited clean.
+Checked and intentionally unchanged: the retry worker's catch-all error
+code name is cosmetic only. Webhook handling (signature verification,
+duplicate event-id suppression, hard-bounce/complaint → suppression)
+audited clean.
 
 Remaining owner actions, in order: (1) merge PR #290 so the protected
 production dry-run goes green (272 remote = 272 of 273 local, 1 listed

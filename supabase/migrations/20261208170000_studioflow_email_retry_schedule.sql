@@ -23,10 +23,35 @@
 --      * The receipt inserts are wrapped so a queue failure logs a WARNING
 --        instead of aborting the booking write — restoring the never-fail-
 --        a-booking contract of 20261208040000. The scheduled receipt
---        worker's reconciliation RPC repairs a missed enqueue.
---    Every statement is idempotent (CREATE OR REPLACE FUNCTION, guarded
---    unschedule + schedule), so applying twice is a no-op. No booking,
---    payment, auth/OTP, or receipt rows are mutated by this migration.
+--    worker's reconciliation RPC repairs a missed enqueue.
+--
+-- 3) Drop the superseded 20261208040000 enqueue trigger
+--    (studioflow_enqueue_booking_confirmation_receipt). Both triggers
+--    currently fire on confirmed non-web bookings; PostgreSQL fires them
+--    in name order, so the older trigger's customer_email row (payload-only
+--    details) always won the (booking_id, channel) primary key and the
+--    coverage trigger's richer row (auth-fallback email, column totals)
+--    was discarded. The coverage trigger (20261208160000, hardened above)
+--    becomes the single authoritative enqueue path for customer_email,
+--    admin_email and opted-in WhatsApp. The 20261208040000 reconciliation
+--    RPC is retained unchanged and still backfills a customer_email row
+--    for any recent confirmed non-web booking the trigger missed
+--    (including bookings with no resolvable address, which the worker then
+--    records as skipped/missing_or_invalid_recipient).
+--
+-- 4) Harmonize studioflow_email_mark_failed() with the documented policy:
+--    subscription_payment_success keeps 12 attempts / 23 hours, all other
+--    kinds keep 5 attempts / 20 hours. The 20261204152000 definition used
+--    23 hours for non-subscription kinds in mark_failed while
+--    studioflow_email_claim_due (the retry drain) only claims rows up to
+--    20 hours, stranding 20-23h rows as retryable-but-unclaimed. This
+--    recreates the function identical except the non-subscription horizon.
+--
+--    Every statement is idempotent (CREATE OR REPLACE FUNCTION,
+--    DROP TRIGGER IF EXISTS, guarded unschedule + schedule), so applying
+--    twice is a no-op. No booking, payment, auth/OTP, or receipt rows are
+--    mutated by this migration (the trigger drop affects future writes
+--    only; existing receipt rows are untouched).
 
 begin;
 
@@ -183,6 +208,49 @@ $function$;
 revoke all on function studioflow_private.enqueue_non_web_booking_receipts()
   from public, anon, authenticated;
 grant execute on function studioflow_private.enqueue_non_web_booking_receipts()
+  to service_role;
+
+-- Single authoritative enqueue trigger (see header item 3). The older
+-- trigger function and the reconciliation RPC from 20261208040000 remain;
+-- only the duplicate trigger is dropped.
+drop trigger if exists studioflow_enqueue_booking_confirmation_receipt
+  on public.studioflow_bookings;
+
+-- Identical to the 20261204152000 definition except the non-subscription
+-- retry horizon is 20 hours (was 23), matching studioflow_email_claim_due
+-- and the documented 5-attempt / 20-hour booking-kind policy.
+create or replace function public.studioflow_email_mark_failed(
+  p_event_key text,p_error_code text,p_retryable boolean
+) returns boolean
+language plpgsql security definer set search_path=''
+as $function$
+begin
+  update public.studioflow_transactional_email_outbox
+     set status='failed',
+         retryable=coalesce(p_retryable,false) and (
+           (kind='subscription_payment_success' and attempts<12
+            and created_at>now()-interval '23 hours')
+           or (kind<>'subscription_payment_success' and attempts<5
+            and created_at>now()-interval '20 hours')
+         ),
+         next_attempt_at=case
+           when coalesce(p_retryable,false) and kind='subscription_payment_success'
+             and attempts<12 and created_at>now()-interval '23 hours'
+           then now()+make_interval(secs=>least(21600,(60*power(2,greatest(attempts-1,0)))::integer))
+           when coalesce(p_retryable,false) and kind<>'subscription_payment_success'
+             and attempts<5 and created_at>now()-interval '20 hours'
+           then now()+make_interval(secs=>least(3600,(60*power(2,greatest(attempts-1,0)))::integer))
+           else null end,
+         last_error_code=left(coalesce(nullif(p_error_code,''),'send_failed'),80),
+         updated_at=now()
+   where event_key=btrim(p_event_key) and status='sending';
+  return found;
+end;
+$function$;
+
+revoke all on function public.studioflow_email_mark_failed(text,text,boolean)
+  from public, anon, authenticated;
+grant execute on function public.studioflow_email_mark_failed(text,text,boolean)
   to service_role;
 
 commit;
