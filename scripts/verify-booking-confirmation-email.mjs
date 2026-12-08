@@ -308,6 +308,12 @@ try {
   const facade = {
     async rpc(name, args) {
       try {
+        if (name === 'studioflow_reconcile_booking_confirmation_receipts') {
+          const { rows } = await db.query(
+            'select public.studioflow_reconcile_booking_confirmation_receipts($1) as result',
+            [args.p_limit ?? 100]);
+          return { data: rows[0]?.result ?? 0, error: null };
+        }
         if (name === 'studioflow_claim_booking_receipts') {
           const { rows } = await db.query(
             'select * from public.studioflow_claim_booking_receipts($1)', [args.p_booking ?? null]);
@@ -541,6 +547,27 @@ try {
     "select provider_message_id from public.studioflow_booking_receipts where booking_id=$1", [b2]);
   assert.equal(b2Accepted.rows[0].provider_message_id, 'email_preseeded',
     'accepted receipt carries the stored provider id');
+
+  // --- S2b: recovery sweep repairs a trigger enqueue that was lost. ----------
+  const b22 = booking('22');
+  await insertBooking(b22, {
+    clientName: 'Recovered', clientEmail: 'recovered@example.invalid',
+    serviceName: 'Haircut', servicePrice: 500, date: '2026-11-28', time: '16:30',
+    paymentStatus: 'pay_at_salon', amountPaid: 0,
+  });
+  await confirm(b22);
+  await db.query(
+    "delete from public.studioflow_booking_receipts where booking_id=$1 and channel='customer_email'",
+    [b22]);
+  assert.equal((await receiptCounts(b22)).total, 0, 'fixture simulates a non-fatal trigger enqueue failure');
+  const before22 = deliveries.length;
+  assert.equal(await sendBookingReceipts(facade, key => settings[key] ?? ''), 1,
+    'scheduled worker reconciliation recreates and drains the missing confirmation');
+  assert.equal(deliveries.length, before22 + 1);
+  assert.deepEqual(await receiptsFor(b22), [
+    { channel: 'customer_email', status: 'accepted', skip_reason: null, attempts: 1 },
+  ]);
+  assert.equal((await outboxFor(`booking-confirmation:${b22}`)).status, 'sent');
 
   // --- S3: provider 500 → pending retry; outbox failed/retryable; fast
   // forward both clocks → second attempt succeeds. --------------------------
