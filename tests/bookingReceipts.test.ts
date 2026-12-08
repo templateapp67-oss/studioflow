@@ -14,6 +14,7 @@ function serviceFor(jobs: Job[], failWrite = false) {
   const updates: Array<Record<string, unknown>> = [];
   const service = {
     rpc: async (name: string) => {
+      if (name === 'studioflow_reconcile_booking_confirmation_receipts') return { data: 0, error: null };
       assert.equal(name, 'studioflow_claim_booking_receipts');
       return { data: jobs, error: null };
     },
@@ -37,7 +38,7 @@ function serviceFor(jobs: Job[], failWrite = false) {
 
 const emailJob = (overrides: Partial<Job> = {}): Job => ({
   booking_id: 'booking-123',
-  channel: 'customer_email',
+  channel: 'admin_email',
   attempts: 1,
   details: {
     method: 'online',
@@ -56,11 +57,12 @@ const emailJob = (overrides: Partial<Job> = {}): Job => ({
 
 const liveEmailEnv = (name: string) => ({
   BOOKING_RAZORPAY_MODE: 'live',
+  BOOKING_ADMIN_EMAIL: 'admin@example.com',
   RESEND_API_KEY: 'resend_test_key',
   RESEND_FROM_EMAIL: 'receipts@example.com',
 }[name] ?? '');
 
-test('booking confirmation email records provider acceptance', async () => {
+test('admin receipt email records provider acceptance', async () => {
   const { service, updates } = serviceFor([emailJob()]);
   const previousFetch = globalThis.fetch;
   globalThis.fetch = (async (_input: RequestInfo | URL) =>
@@ -101,6 +103,7 @@ test('test-mode recipients outside the explicit allowlist are not sent', async (
   const { service, updates } = serviceFor([emailJob()]);
   const env = (name: string) => ({
     BOOKING_RAZORPAY_MODE: 'test',
+    BOOKING_ADMIN_EMAIL: 'admin@example.com',
     RESEND_API_KEY: 'resend_test_key',
     RESEND_FROM_EMAIL: 'receipts@example.com',
   }[name] ?? '');
@@ -144,6 +147,7 @@ test('ambiguous WhatsApp timeout is not retried and does not block other receipt
   }) as typeof fetch;
   const env = (name: string) => ({
     BOOKING_RAZORPAY_MODE: 'live',
+  BOOKING_ADMIN_EMAIL: 'admin@example.com',
     RESEND_API_KEY: 'resend_test_key',
     RESEND_FROM_EMAIL: 'receipts@example.com',
     WHATSAPP_API_TOKEN: 'test-token',

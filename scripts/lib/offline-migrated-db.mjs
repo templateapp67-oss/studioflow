@@ -824,6 +824,9 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   await applySqlText(staffPayrollSql,staffPayrollFile);
   await applySqlText(staffPayrollSql,staffPayrollFile+' (second application)');
 
+  const autoConfirmationFile='supabase/migrations/20261208040000_studioflow_auto_booking_confirmation_email.sql';
+  await applySqlText(readFileSync(autoConfirmationFile,'utf8'),autoConfirmationFile);
+  await applySqlText(readFileSync(autoConfirmationFile,'utf8'),autoConfirmationFile+' (second application)');
   const customerPassFile='supabase/migrations/20261208160100_studioflow_customer_booking_pass.sql';
   await applySqlText(readFileSync(customerPassFile,'utf8'),customerPassFile);
   await applySqlText(readFileSync(customerPassFile,'utf8'),customerPassFile+' (second application)');
