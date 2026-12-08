@@ -172,16 +172,19 @@ new sender:
 
 - **Transport:** `sendTransactionalEmail` in `supabase/functions/_shared/resendEmail.ts`,
   called by the `customer_email` branch of `studioflow-payments/booking-receipts.ts`
-  (drained by the existing `studioflow-payment-worker` cron).
+  (receipt rows drained by the existing `studioflow-payment-worker` cron). The
+  separate `studioflow-email-retry` function drains failed transactional outbox
+  sends and subscription email jobs; it is not invoked by the payment worker.
 - **Kind / event key:** `booking_confirmation` / `booking-confirmation:<booking uuid>`.
   The browser-triggered send in `studioflow-booking-emails` uses the same event key,
   so whichever reaches the outbox first wins and the other observes the stored
   outcome instead of re-sending. The `Idempotency-Key` header is
   `nexora/booking-confirmation:<booking uuid>`.
-- **Secrets:** exactly the §3 table — `RESEND_API_KEY`, `RESEND_FROM_EMAIL`
-  (`NEXORA SalonOS <notifications@mail.nexorasalon.online>`, unchanged) and
-  `APP_BASE_URL` for the manage-booking link. Nothing else needs to be added for
-  the payment worker.
+- **Secrets:** the payment function uses the existing `RESEND_API_KEY`,
+  `RESEND_FROM_EMAIL` (`NEXORA SalonOS <notifications@mail.nexorasalon.online>`,
+  unchanged) and `APP_BASE_URL` for the manage-booking link. The separate retry
+  function additionally requires `EMAIL_RETRY_WORKER_TOKEN`; its five-minute
+  schedule must be configured independently as described in §6.
 - **SQL:** `20261208040000_studioflow_auto_booking_confirmation_email.sql` adds the
   non-web enqueue trigger and the receipts `skip_reason`/`skipped` state. It is
   registered in `docs/integrations/release-pending-migrations.json` as
@@ -207,20 +210,23 @@ this repository, chat, SQL, or `VITE_*` variables):
 2. Confirm the §3 secrets exist on the project (`RESEND_API_KEY`,
    `RESEND_FROM_EMAIL`, `APP_BASE_URL`) plus `RESEND_WEBHOOK_SECRET` (§5) so
    delivery callbacks verify.
-3. Deploy `studioflow-payments` with the Phase 05 worker and confirm the
-   `studioflow-payment-worker` cron is active (it drains both the receipts queue
-   and, via `studioflow-email-retry`, any outbox retries).
-4. Confirm a booking outside web checkout (owner dashboard or android app) →
+3. Deploy `studioflow-payments` with the Phase 05 receipt worker and confirm the
+   `studioflow-payment-worker` cron is active; it drains `studioflow_booking_receipts`.
+4. Separately deploy `studioflow-email-retry`, verify `EMAIL_RETRY_WORKER_TOKEN`,
+   `RESEND_API_KEY` and `RESEND_FROM_EMAIL`, then confirm its own five-minute
+   scheduled invocation is active. This worker drains transactional outbox retries
+   and subscription payment-success email jobs. The payment worker does not call it.
+5. Confirm a booking outside web checkout (owner dashboard or android app) →
    a `studioflow_booking_receipts` row reaches `accepted` with a
    `provider_message_id`, and the matching outbox row reaches `sent` with the
    same `resend_email_id`.
-5. In the Resend dashboard, confirm delivery of
+6. In the Resend dashboard, confirm delivery of
    `Booking Confirmed — <salon> | <booking id>` from
    `NEXORA SalonOS <notifications@mail.nexorasalon.online>`, then confirm the
    webhook flips the outbox row to `delivered` (or `bounced` + suppression for a
    hard bounce — a later booking for that address must skip with
    `recipient_suppressed`).
-6. Replay/duplicate check: the browser "Send confirmation" click and the
+7. Replay/duplicate check: the browser "Send confirmation" click and the
    automatic drain share `booking-confirmation:<uuid>` — exactly one provider
    send per booking (one Resend message, one `Idempotency-Key`
    `nexora/booking-confirmation:<uuid>`).
