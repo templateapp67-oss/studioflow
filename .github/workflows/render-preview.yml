@@ -27,8 +27,6 @@ jobs:
       - run: node scripts/verify-render-auth-alias.mjs
       - name: Verify offline database publish
         run: node scripts/verify-publish-e2e.mjs
-      - name: Verify production audit is isolated to main pushes
-        run: node scripts/verify-render-live-contract.mjs
       - name: Verify production live audit is main-only and exact-commit
         run: node scripts/verify-render-live-contract.mjs
 
