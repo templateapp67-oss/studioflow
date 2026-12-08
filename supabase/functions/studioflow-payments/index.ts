@@ -871,8 +871,16 @@ const expireUnpaidHolds=async()=>{
           safeLogger.error('Marketplace Partner refund reconciliation failed; the next worker tick can retry.');
         }
       }
+      let routeSimulated: number | undefined;
+      // Simulation is opt-in, TEST credentials only. No provider transfer is sent.
+      if(tick && creds.mode==='test' && env('ENABLE_LIVE_RAZORPAY_ROUTE')!=='true' && env('ENABLE_RAZORPAY_ROUTE_SIMULATION')==='true'){
+        const simulation=await service.rpc('studioflow_prepare_route_simulation',{p_limit:10});
+        if(simulation.error)safeLogger.error('Route simulation unavailable.');
+        else routeSimulated=Number(simulation.data);
+      }
       const health=await paymentHealth()
         .catch(()=>({error:'Payment health unavailable'}));
+      return respond({...refunds,receipts,...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,routeSimulated,health});
       return respond({...refunds,receipts,receiptProcessingFailed,...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,health});
     }
 

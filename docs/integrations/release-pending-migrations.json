@@ -8,6 +8,11 @@
       "name": "studioflow_email_retry_schedule",
       "sha256": "1f2081d9915e55bc5542513c752243bf35d668485505852d1bbd1a0747d5e2eb",
       "purpose": "Phase 05 rollout completion: declarative five-minute studioflow-email-retry schedule (Vault-gated dispatch), non-web enqueue hardening (numeric-guarded amountPaid parse, never-fail-booking guard), single authoritative enqueue trigger (superseded 20261208040000 trigger dropped, reconciliation RPC retained), and mark_failed horizon harmonized to the documented 5-attempt/20-hour booking-kind policy."
+    },
+    {
+      "file": "20261208180000_marketplace_route_preparation.sql",
+      "purpose": "Private verified linked-account mapping, test-only simulation queue and owner-scoped settlement history. No live transfers.",
+      "reason": "Retimestamp unapplied Route preparation after recorded production history and existing email retry migration; original SQL unchanged. Pending owner review."
     }
   ],
   "deferred_owner_review": [

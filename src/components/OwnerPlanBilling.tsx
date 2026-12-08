@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { OwnerRouteSettlements } from './OwnerRouteSettlements';
 import {
   FEATURE_CATEGORIES,
   PLAN_PRICE_PAISE,
@@ -1163,6 +1164,7 @@ export function OwnerPlanBilling({
         <p className="text-xs muted mt-3">Tax document issuance remains disabled until supplier GST registration, legal address and service classification are independently verified.</p>
       </section>
 
+      <OwnerRouteSettlements />
       <section className="workspace-card" aria-label="Plan entitlements">
         <h2>Current feature access</h2>
         {!snapshot?.entitlements && <p className="muted">Feature access is resolved after the backend subscription snapshot loads. Your existing freemium and booking access is unchanged.</p>}
