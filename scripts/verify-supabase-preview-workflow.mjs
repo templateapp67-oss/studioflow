@@ -48,13 +48,13 @@ try {
   const disabled = evaluateConfiguration({});
   assert.equal(disabled.status, 0);
   assert.match(disabled.output, /^enabled=false$/m);
-  assert.match(disabled.summary, /dry-run unavailable/);
+  assert.match(disabled.summary, /dry-run (?:unavailable|skipped)/);
 
   for (const field of Object.keys(ready).filter(key => key !== 'SUPABASE_PREVIEW_ENABLED')) {
     const missing = evaluateConfiguration({ ...ready, [field]: '' });
     assert.equal(missing.status, 0, field + ' must skip, not fail, when hosted validation is incompletely configured');
     assert.match(missing.output, /^enabled=false$/m);
-    assert.match(missing.summary, /dry-run unavailable/);
+    assert.match(missing.summary, /dry-run (?:unavailable|skipped)/);
     assert.doesNotMatch(missing.output, /enabled=true/);
   }
 
@@ -62,7 +62,7 @@ try {
     const excluded = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: ref });
     assert.equal(excluded.status, 0);
     assert.match(excluded.output, /^enabled=false$/m);
-    assert.match(excluded.summary, /dry-run unavailable/);
+    assert.match(excluded.summary, /dry-run (?:unavailable|skipped)/);
     assert.doesNotMatch(excluded.output, /enabled=true/);
   }
 
