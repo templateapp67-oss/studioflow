@@ -64,27 +64,10 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
   }
   const { data, error } = await service.rpc('studioflow_claim_booking_receipts', { p_booking: bookingId ?? null });
   if (error) throw new Error('Booking receipt queue unavailable');
-  const jobs = (data ?? []) as Receipt[];
-  await Promise.all(jobs.map(async (job) => {
-    const update = async (status: string, providerId?: string, skipReason?: string) => {
-      const { error: writeError } = await service.from('studioflow_booking_receipts').update({
-        status, provider_message_id: providerId ?? null,
-        ...(skipReason ? { skip_reason: skipReason } : {}),
-        next_attempt_at: new Date(Date.now() + Math.min(60, 2 ** job.attempts) * 60_000).toISOString(),
-      }).eq('booking_id', job.booking_id).eq('channel', job.channel).eq('status', 'sending').eq('attempts', job.attempts);
-      if (writeError) throw new Error('Could not update booking receipt status');
-    };
-    const retry = () => update(job.attempts < 8 ? 'pending' : 'review');
-    if (job.channel === 'customer_email') {
-      // Phase 05: transactional path — idempotent by event key, recipient
-      // resolved authoritatively, every dead end recorded as skipped + reason.
-      return sendCustomerConfirmation(service, env, job, update, retry);
-    }
-
   const jobs = (Array.isArray(data) ? data : []) as Receipt[];
   const results = await Promise.allSettled(jobs.map(async (job) => {
     const update = async (
-      status: 'pending' | 'accepted' | 'review',
+      status: 'pending' | 'accepted' | 'review' | 'skipped',
       providerId?: string,
       errorCode?: string,
     ) => {
@@ -96,12 +79,17 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
         last_attempt_at: now,
         accepted_at: status === 'accepted' ? now : null,
         last_error_code: errorCode ?? null,
+        skip_reason: status === 'skipped' ? errorCode ?? null : null,
       }).eq('booking_id', job.booking_id).eq('channel', job.channel)
         .eq('status', 'sending').eq('attempts', job.attempts);
       if (writeError) throw new Error('Could not update booking receipt status');
     };
     const retry = (code: string) => update(job.attempts < 8 ? 'pending' : 'review', undefined, code);
     const review = (code: string) => update('review', undefined, code);
+
+    if (job.channel === 'customer_email') {
+      return sendCustomerConfirmation(service, env, job, update, () => retry('transactional_email_retry'));
+    }
 
     const details = job.details;
     if (!details || typeof details !== 'object' || !job.booking_id) {
@@ -134,9 +122,7 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
     const whatsapp = job.channel === 'whatsapp';
     const recipient = whatsapp
       ? cleanText(details.phone, 32).replace(/\D/g, '')
-      : job.channel === 'admin_email'
-        ? cleanText(env('BOOKING_ADMIN_EMAIL'), 254).toLowerCase()
-        : cleanText(details.email, 254).toLowerCase();
+      : cleanText(env('BOOKING_ADMIN_EMAIL'), 254).toLowerCase();
     if (whatsapp ? !/^91[6-9]\d{9}$/.test(recipient) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
       return review('invalid_or_missing_recipient');
     }
@@ -294,10 +280,10 @@ async function sendCustomerConfirmation(
   service: SupabaseClient,
   env: Env,
   job: Receipt,
-  update: (status: string, providerId?: string, skipReason?: string) => Promise<void>,
+  update: (status: 'pending' | 'accepted' | 'review' | 'skipped', providerId?: string, skipReason?: string) => Promise<void>,
   retry: () => Promise<void>,
 ) {
-  const details = job.details;
+  const details = job.details ?? {};
   const skip = (reason: string) => update('skipped', undefined, reason);
 
   const { data: booking, error: bookingError } = await service
@@ -407,7 +393,7 @@ async function sendCustomerConfirmation(
     return Number.isFinite(numeric) && numeric >= 0 ? Math.round(numeric * 100) / 100 : 0;
   };
   const total = toAmount(details.total ?? payload.totalAmount ?? payload.servicePrice);
-  const paid = toAmount(details.advancePaid ?? details.paid ?? payload.paidAmount ?? payload.amountPaid);
+  const paid = toAmount(details.paid ?? payload.paidAmount ?? payload.amountPaid ?? details.advancePaid);
   const remaining = details.remainingBalance !== undefined && details.remainingBalance !== null
     && Number.isFinite(Number(details.remainingBalance))
     ? toAmount(details.remainingBalance)

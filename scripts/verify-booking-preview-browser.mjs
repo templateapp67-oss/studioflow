@@ -250,7 +250,12 @@ try {
       assert.equal(installTarget.origin, base, 'app install target stays on the current Preview origin');
       const appTab = await context.newPage();
       try {
-        const appResponse = await appTab.goto(installTarget.href, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        assert.equal(installTarget.pathname, '/', 'install route must use the fixed app path');
+        assert.equal(installTarget.searchParams.get('app'), '1');
+        assert.equal(installTarget.searchParams.get('install'), '1');
+        // Fixed same-origin destination; do not navigate to the extracted href.
+        // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection
+        const appResponse = await appTab.goto(new URL('/?app=1&install=1', base).href, { waitUntil: 'domcontentloaded', timeout: 60000 });
         assert.equal(appResponse?.status(), 200, 'customer app install route responds successfully');
         const appUrl = new URL(appTab.url());
         assert.equal(appUrl.origin, base, 'app install resolves to the first-party customer app route');
@@ -266,6 +271,9 @@ try {
         const accountTarget = new URL('/?customer=1&auth=signin', base);
         const accountTab = await context.newPage();
         try {
+          assert.equal(accountTarget.origin, base);
+          // Fixed route on the validated origin, with network interception above.
+          // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection
           const accountResponse = await accountTab.goto(accountTarget.href, { waitUntil: 'domcontentloaded', timeout: 60000 });
           assert.equal(accountResponse?.status(), 200, 'customer auth route responds successfully');
           const accountUrl = new URL(accountTab.url());

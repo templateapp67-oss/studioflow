@@ -237,6 +237,7 @@ try {
   await db.exec(await sql('supabase/migrations/20261128120000_studioflow_web_checkout_advance_deposit.sql'));
   await db.exec(await sql('supabase/migrations/20261127140000_studioflow_resend_transactional_email.sql'));
   await db.exec(await sql('supabase/migrations/20261208040000_studioflow_auto_booking_confirmation_email.sql'));
+  await db.exec("alter table public.studioflow_booking_receipts add column if not exists last_attempt_at timestamptz, add column if not exists accepted_at timestamptz, add column if not exists last_error_code text");
   // Idempotency: the protected-history apply can be re-run after a partial
   // failure — every statement must be a safe no-op the second time.
   await db.exec(await sql('supabase/migrations/20261208040000_studioflow_auto_booking_confirmation_email.sql'));
