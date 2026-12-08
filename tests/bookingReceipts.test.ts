@@ -232,3 +232,11 @@ test('booking reminder window uses authoritative instant and IST legacy dates', 
   assert.equal(isBookingWithin24Hours('invalid', '2026-12-08', '10:00', now), false);
   assert.equal(isBookingWithin24Hours('2026-12-07T10:59:59Z', null, null, now), false);
 });
+
+import {bookingCalendar,bookingReceipt as customerReceipt,bookingDirections,activeBookingPass,bookingShareUrl} from '../src/components/customer/bookingExports.ts';
+import type {Booking,Salon} from '../src/components/customer/model.ts';
+test('phase 07 exports share the persisted active pass and booked branch, not HQ',()=>{
+ const b:Booking={id:'ref-1',owner_id:'owner',status:'confirmed',slot_pass_code:'NX-PERSISTED',branch_id:'branch-b',starts_at:'2099-01-01T10:00:00Z',ends_at:'2099-01-01T10:45:00Z',total_amount:1000,paid_amount:250,remaining_amount:750,payload:{serviceName:'Haircut',stylistName:'Stylist'}};
+ const s:Salon={slug:'salon',content:{profile:{businessName:'Salon',address:'HQ',city:'Jaipur',branches:[{id:'branch-b',name:'Branch B',address:'Branch Street',city:'Jaipur'}]}}};
+ assert.equal(activeBookingPass(b),'NX-PERSISTED');assert.match(customerReceipt(b,s),/Slot Pass: NX-PERSISTED/);assert.match(customerReceipt(b,s),/Amount Paid: INR 250.00/);assert.match(bookingCalendar(b,s),/LOCATION:Branch Street/);assert.ok(decodeURIComponent(bookingDirections(b,s)).includes('Branch Street'));assert.ok(!bookingDirections(b,{...s,content:{profile:{address:'HQ'}}}));assert.ok(decodeURIComponent(bookingShareUrl(b,s)).includes('NX-PERSISTED'));assert.equal(activeBookingPass({...b,status:'cancelled'}),null);assert.equal(activeBookingPass(b,Date.parse('2100-01-01')),null);assert.throws(()=>bookingCalendar({...b,status:'cancelled'},s));
+});
