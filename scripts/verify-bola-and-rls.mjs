@@ -148,23 +148,23 @@ await asSuper(async () => {
   // BOOKING_A_PENDING sits on a different week so the payment overbooking
   // guard (same stylist, overlapping window) never fires for it.
   const bookings = [
-    [BOOKING_A, OWNER_A, CUSTOMER_A, 'sty-a-1', 'confirmed', { servicePrice: 1200, clientName: 'Ava A', clientEmail: 'customer-a@example.test', clientPhone: '911111111111', branchId: BRANCH_A, serviceName: 'Signature Cut', stylistName: 'Anita Sharma' }],
+    [BOOKING_A, OWNER_A, CUSTOMER_A, 'sty-a-1', BRANCH_A, 'confirmed', { servicePrice: 1200, clientName: 'Ava A', clientEmail: 'customer-a@example.test', clientPhone: '911111111111', branchId: BRANCH_A, serviceName: 'Signature Cut', stylistName: 'Anita Sharma' }],
     // BOOKING_A_OTHER_STYLIST belongs to Tenant A on both axes (owner and
     // customer) so the owner-contacts probes can use CUSTOMER_B as a truly
     // foreign customer; stylist sty-a-2 keeps it out of sty-a-1's scope.
-    [BOOKING_A_OTHER_STYLIST, OWNER_A, CUSTOMER_A, 'sty-a-2', 'confirmed', { servicePrice: 800, clientName: 'Ava A', clientEmail: 'customer-a@example.test', clientPhone: '911111111111', branchId: BRANCH_A, serviceName: 'Signature Cut', stylistName: 'Rahul Verma' }],
-    [BOOKING_B, OWNER_B, CUSTOMER_B, 'sty-b-1', 'confirmed', { servicePrice: 1500, clientName: 'Bhavi B', clientEmail: 'customer-b@example.test', clientPhone: '922222222222', branchId: BRANCH_B, serviceName: 'Beta Facial', stylistName: 'Bhavya Nair' }],
-    [BOOKING_A_PENDING, OWNER_A, CUSTOMER_A, 'sty-a-2', 'pending', { servicePrice: 1000, clientName: 'Ava A', clientEmail: 'customer-a@example.test', clientPhone: '911111111111', branchId: BRANCH_A, serviceName: 'Signature Cut', stylistName: 'Rahul Verma' }],
+    [BOOKING_A_OTHER_STYLIST, OWNER_A, CUSTOMER_A, 'sty-a-2', BRANCH_A, 'confirmed', { servicePrice: 800, clientName: 'Ava A', clientEmail: 'customer-a@example.test', clientPhone: '911111111111', branchId: BRANCH_A, serviceName: 'Signature Cut', stylistName: 'Rahul Verma' }],
+    [BOOKING_B, OWNER_B, CUSTOMER_B, 'sty-b-1', BRANCH_B, 'confirmed', { servicePrice: 1500, clientName: 'Bhavi B', clientEmail: 'customer-b@example.test', clientPhone: '922222222222', branchId: BRANCH_B, serviceName: 'Beta Facial', stylistName: 'Bhavya Nair' }],
+    [BOOKING_A_PENDING, OWNER_A, CUSTOMER_A, 'sty-a-2', BRANCH_A, 'pending', { servicePrice: 1000, clientName: 'Ava A', clientEmail: 'customer-a@example.test', clientPhone: '911111111111', branchId: BRANCH_A, serviceName: 'Signature Cut', stylistName: 'Rahul Verma' }],
   ];
   const bookingWindows = new Map([
     [BOOKING_A, [7, 1]], [BOOKING_A_OTHER_STYLIST, [7, 1]], [BOOKING_B, [8, 1]], [BOOKING_A_PENDING, [21, 1]],
   ]);
-  for (const [id, owner, customer, stylist, status, payload] of bookings) {
+  for (const [id, owner, customer, stylist, branchId, status, payload] of bookings) {
     const [startDays, durationHours] = bookingWindows.get(id);
     await db.query(
-      `insert into public.studioflow_bookings(id,owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,hold_expires_at)
-       values($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)`,
-      [id, owner, customer, stylist, future(startDays), future(startDays, durationHours), status, JSON.stringify(payload),
+      `insert into public.studioflow_bookings(id,owner_id,customer_id,stylist_id,branch_id,starts_at,ends_at,status,payload,hold_expires_at)
+       values($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)`,
+      [id, owner, customer, stylist, branchId, future(startDays), future(startDays, durationHours), status, JSON.stringify(payload),
        status === 'pending' ? future(0, 1) : null]);
   }
   await db.exec('alter table public.studioflow_bookings enable trigger studioflow_booking_branch_guard');
