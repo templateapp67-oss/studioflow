@@ -490,7 +490,7 @@ export function SalonCRM({ profile }: { profile: SalonProfile }) {
               {refreshing ? 'Refreshing…' : 'Refresh CRM'}
             </button>
             <button type="button" className="secondary-action" disabled={!filtered.length || loading} onClick={exportCustomers}>
-              Export Clients CSV
+              Export customer CSV
             </button>
             <button type="button" className="primary-action" disabled={saving} onClick={() => setShowNewContactForm((open) => !open)}>
               {showNewContactForm ? 'Close add form' : 'Add customer'}

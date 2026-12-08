@@ -97,7 +97,9 @@ jobs:
             echo "No executable migration SQL or Supabase config changed; website deployment may proceed after CI and remote dry-run pass."
           fi
 
-          subscription_function_files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- supabase/functions/studioflow-subscriptions/)"
+          subscription_function_files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- \
+            supabase/functions/studioflow-subscriptions/ \
+            supabase/functions/_shared/subscriptionEnvironment.mjs)"
           if [[ -n "$subscription_function_files" ]]; then
             echo "subscription_function_changed=true" >> "$GITHUB_OUTPUT"
             echo "The subscription Edge Function source changed; deploy only studioflow-subscriptions after the read-only production checks pass."
@@ -430,7 +432,7 @@ jobs:
           resend-webhook studioflow-auth-email-hook studioflow-email-retry
           nexora-mobile-qr studioflow-service-ai-images studioflow-campaign-whatsapp studioflow-customer-retention
           studioflow-welcome-whatsapp studioflow-tawk-connect
-          studioflow-map-locations iron-ink-public snapshot-accounts studioflow-subscriptions
+          studioflow-map-locations iron-ink-public snapshot-accounts studioflow-subscriptions staff-attendance-biometric
           --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 
   deploy_subscription_function:
@@ -468,13 +470,14 @@ jobs:
 
 
   deploy:
-    name: Deploy to Vercel (Windows PowerShell)
+    name: Deploy to Render
     needs: [ci, changes, migrate, deploy_subscription_function]
     if: >-
       always() &&
       github.ref == 'refs/heads/main' &&
       needs.ci.result == 'success' &&
       needs.changes.result == 'success' &&
+      needs.migrate.outputs.supabase_configured == 'true' &&
       (needs.deploy_subscription_function.result == 'success' || needs.deploy_subscription_function.result == 'skipped') &&
       (
         (github.event_name == 'push' &&
@@ -489,50 +492,37 @@ jobs:
           needs.migrate.result == 'success' &&
           needs.migrate.outputs.pending_migrations == '0')
       )
-    runs-on: windows-latest
-    timeout-minutes: 35
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     permissions:
       contents: read
       checks: write
     environment:
       name: production
-      url: ${{ steps.deploy.outputs.url }}
-    env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      url: https://nexorasalon.online
     steps:
       - uses: actions/checkout@v5 # nosemgrep
         with:
           persist-credentials: false
-
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-
       - name: Install locked dependencies
-        shell: pwsh
-        run: npm.cmd ci
-
-      - name: Install pinned Vercel CLI
-        shell: pwsh
-        run: npm.cmd install --global vercel@65.14.0
-
-      - name: Run production deployment with native Windows PowerShell
-        id: deploy
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $result = & .\scripts\deploy-production.ps1
-          if (-not $result -or [string]::IsNullOrWhiteSpace($result.DeploymentUrl)) {
-            throw 'PowerShell production deploy did not return a verified production URL.'
-          }
-          [System.IO.File]::AppendAllText(
-            $env:GITHUB_OUTPUT,
-            ('url=' + $result.DeploymentUrl + [Environment]::NewLine),
-            (New-Object System.Text.UTF8Encoding($false))
-          )
+        run: npm ci
+      - name: Deploy reviewed commit to Render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: srv-dca65kmk1f9s738tlij0
+        run: node scripts/deploy-render-production.mjs
+      - name: Verify production live SEO and HTTP redirects
+        env:
+          LIVE_SEO_URL: https://nexorasalon.online
+          CHECK_WWW_REDIRECT_URL: https://www.nexorasalon.online
+          CHECK_HTTP_REDIRECT: '1'
+          REQUIRE_PUBLISHED_SITES: '1'
+          SEO_REPORT_PATH: test-results/production-live-seo-report.json
+        run: node scripts/verify-live-seo-http.mjs
 
       - name: Publish Production Live SEO Check Run summary
         uses: actions/github-script@v8

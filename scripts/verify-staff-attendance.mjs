@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(path, 'utf8');
-const migration = read('supabase/migrations/20261119150000_staff_attendance_biometric.sql');
+const migration = read('supabase/migrations/20261208090000_staff_attendance_biometric.sql');
 const panel = read('src/components/StaffAttendancePanel.tsx');
 const edge = read('supabase/functions/staff-attendance-biometric/index.ts');
 const owner = read('src/components/OwnerWorkspace.tsx');

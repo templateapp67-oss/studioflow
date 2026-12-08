@@ -1210,6 +1210,34 @@
       "archived_file": "supabase/reconciled-migrations/20261127140100_iron_ink_availability_ist.sql",
       "sha256": "83ceff5450ae4aaf0460eadd3b0527ca23693f484338958fcd0798359cf92804",
       "reason": "The original pending version was absent from production when checkout receipts 20261127143000 had already been applied. Retimestamp the identical unapplied SQL after the booking repair, preserving order."
+    },
+    {
+      "old_file": "20261204080001_in_app_notifications_owner_access.sql",
+      "new_file": "20261204150001_in_app_notifications_owner_access.sql",
+      "sha256": "f6e0aae0a97075cee73fe1e0c67a22d42d2b958be68b0131a31d021634558d3d",
+      "archived_file": "supabase/reconciled-migrations/20261204080001_in_app_notifications_owner_access.sql",
+      "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
+    },
+    {
+      "old_file": "20261204080100_notification_preferences_table.sql",
+      "new_file": "20261204150100_notification_preferences_table.sql",
+      "sha256": "8097211c92a09be5defde608a42b043dc9059525f2af80b2fba6dcf05f1ccb35",
+      "archived_file": "supabase/reconciled-migrations/20261204080100_notification_preferences_table.sql",
+      "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
+    },
+    {
+      "old_file": "20261204080200_notification_preferences_backfill.sql",
+      "new_file": "20261204150200_notification_preferences_backfill.sql",
+      "sha256": "eb0f51d51849ea56be42480fefea8456a967ad5f026c06a970dc603ac7760126",
+      "archived_file": "supabase/reconciled-migrations/20261204080200_notification_preferences_backfill.sql",
+      "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
+    },
+    {
+      "old_file": "20261204080300_push_pipeline_preference_gate.sql",
+      "new_file": "20261204150300_push_pipeline_preference_gate.sql",
+      "sha256": "944f8c765c350427221cdf27156f1c8440821ec257d46dafe670179a7d2536ba",
+      "archived_file": "supabase/reconciled-migrations/20261204080300_push_pipeline_preference_gate.sql",
+      "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
     }
   ],
   "superseded_unapplied_migrations": [
@@ -2068,8 +2096,8 @@
   },
   "release_pending_migrations": [
     {
-      "file": "20261119150000_staff_attendance_biometric.sql",
-      "purpose": "Feature-branch-only NEXORA staff attendance and biometric module. Offline PGlite validation passed, but this migration has NOT been applied to production. Apply only after explicit owner release approval."
+      "file": "20261208090000_staff_attendance_biometric.sql",
+      "purpose": "NEXORA staff attendance, shifts, breaks, leave, reports, historical checkout correction, WebAuthn platform biometrics and biometric-device push integration. Offline validation only; NOT applied to production. Requires explicit owner approval."
     }
   ],
   "reviewed_feature_migrations": [
@@ -2183,9 +2211,6 @@
       "file": "20261119070000_unified_salon_crm.sql",
       "name": "unified_salon_crm",
       "observed_at": "2026-11-19",
-      "evidence": "Confirmed in the live Supabase migration history for project zilwgiuiygqqardzutxi by list_migrations on 2026-11-19.",
-      "purpose": "Unified salon CRM tables, owner RLS, dashboard and customer interaction/follow-up RPCs.",
-      "git_blob_sha": "7534812d812d8f127bd84dbd7a604546c3128e6f"
       "evidence": "Confirmed against the live supabase_migrations.schema_migrations history (top of list) for project zilwgiuiygqqardzutxi; local SQL source already exists in the repo.",
       "purpose": "Additive unified salon CRM tables (crm_tasks, crm_contacts, crm_activities) in studioflow_android_private, owner-only RLS, with the owner CRM RPCs consumed by src.",
       "git_blob_sha": "7534812d812d8f127bd84dbd7a604546c3128e6f"
@@ -2936,6 +2961,141 @@
       "observed_at": "2026-12-04",
       "evidence": "Direct read-only query on production Supabase project zilwgiuiygqqardzutxi confirmed this exact version/name in supabase_migrations.schema_migrations on 2026-12-04. Read-only catalog checks also confirmed all three subscription_test_* tables and their TEST-only RPCs. TEST ledger counts were zero at verification time. This records observed migration history and objects only.",
       "purpose": "Adds isolated Razorpay TEST orders, payment attempts and webhook idempotency to the production project. Sandbox payment verification cannot activate a live subscription or issue a live tax invoice."
+    },
+    {
+      "file": "20261204120000_marketplace_partner_applications.sql",
+      "version": "20261204120000",
+      "name": "marketplace_partner_applications",
+      "git_blob_sha": "dae64e78ad502c2616207efb9babe860f7b38ca9",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Adds the Marketplace Partner application flow."
+    },
+    {
+      "file": "20261204121000_nexora_plan_access.sql",
+      "version": "20261204121000",
+      "name": "nexora_plan_access",
+      "git_blob_sha": "5f1e2508c970ca2afe8963259e1d135bee154345",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Adds Nexora plan access and entitlement definitions."
+    },
+    {
+      "file": "20261204122000_nexora_action_guards.sql",
+      "version": "20261204122000",
+      "name": "nexora_action_guards",
+      "git_blob_sha": "8e32a44e3d729259de32d0b47b5cbbb455a184f2",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Enforces Nexora action entitlements."
+    },
+    {
+      "file": "20261204123000_marketplace_booking_accounting.sql",
+      "version": "20261204123000",
+      "name": "marketplace_booking_accounting",
+      "git_blob_sha": "f837bba59d50407165a65311c4d33809ba904f37",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Records Marketplace booking attribution and commission accounting."
+    },
+    {
+      "file": "20261204124000_nexora_promotion_action_access.sql",
+      "version": "20261204124000",
+      "name": "nexora_promotion_action_access",
+      "git_blob_sha": "c30216244bdda3e186298bbaeba4100eeae3f78f",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Enforces access for owner promotion actions."
+    },
+    {
+      "file": "20261204125000_nexora_marketplace_checkout_origin.sql",
+      "version": "20261204125000",
+      "name": "nexora_marketplace_checkout_origin",
+      "git_blob_sha": "abc48a09e6f9da56d6dbe6bc3639bb2f120f7998",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Resolves Marketplace booking origin at checkout."
+    },
+    {
+      "file": "20261204125100_nexora_payroll_action_access.sql",
+      "version": "20261204125100",
+      "name": "nexora_payroll_action_access",
+      "git_blob_sha": "33879fe6cae95814355d788d1f7e141a7f5c8794",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Enforces plan access for payroll actions."
+    },
+    {
+      "file": "20261204140000_nexora_public_commercial_catalog.sql",
+      "version": "20261204140000",
+      "name": "nexora_public_commercial_catalog",
+      "git_blob_sha": "ba8ce885823d5c9ed10dddb962b34099629a6b41",
+      "observed_at": "2026-12-04",
+      "evidence": "Production workflow run 47406815288, job 145301991164, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Publishes the read-only commercial catalogue used by Why Nexora."
+    },
+    {
+      "file": "20261204150001_in_app_notifications_owner_access.sql",
+      "version": "20261204150001",
+      "name": "in_app_notifications_owner_access",
+      "git_blob_sha": "df4292e7baa5ee700f2de3e886b6cc59e05986bb",
+      "observed_at": "2026-12-05",
+      "evidence": "Production workflow run 47473354206, job 145528649905, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Grants authenticated least-privilege access to public.in_app_notifications (select, insert own row, update is_read) and recreates the four owner policies scoped TO authenticated with a non-null owner_id insert check, so the owner inbox is reachable without cross-user access."
+    },
+    {
+      "file": "20261204150100_notification_preferences_table.sql",
+      "version": "20261204150100",
+      "name": "notification_preferences_table",
+      "git_blob_sha": "2a4a9e6bb132852a32330bc1423f401cad40c77f",
+      "observed_at": "2026-12-05",
+      "evidence": "Production workflow run 47473354206, job 145528649905, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Adds public.notification_preferences: one typed, RLS-scoped row per owner with booking/reminder/payment flags, NOT NULL defaulting to enabled, created_at/updated_at with the shared set_updated_at() trigger, owner-only select/insert/update policies and column-scoped insert/update grants. Purely additive; the client keeps writing auth metadata during the transition."
+    },
+    {
+      "file": "20261204150200_notification_preferences_backfill.sql",
+      "version": "20261204150200",
+      "name": "notification_preferences_backfill",
+      "git_blob_sha": "65288d64c6144f869961bea2bd6e63b0eaf8233c",
+      "observed_at": "2026-12-05",
+      "evidence": "Production workflow run 47473354206, job 145528649905, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Backfills public.notification_preferences from the stored booking_notifications_enabled metadata (booleans and 'on'/'off' strings) without overwriting existing rows, and adds public.owner_notification_preference(uuid), a service-role-only SECURITY DEFINER resolver with a pinned search_path that returns the table value and falls back to metadata."
+    },
+    {
+      "file": "20261204150300_push_pipeline_preference_gate.sql",
+      "version": "20261204150300",
+      "name": "push_pipeline_preference_gate",
+      "git_blob_sha": "b1e33f579d8eda98963dfa2f49c4f26697f3ba1a",
+      "observed_at": "2026-12-05",
+      "evidence": "Production workflow run 47473354206, job 145528649905, lists this version in both Local and Remote for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Closes the gap that made the notification switch cosmetic. Production already runs a push pipeline held in schema nexora_push_private (links/outbox/tickets, an enqueue() trigger on public.studioflow_bookings, bridge(), and a per-minute cron calling kick()) that no repository file recorded, and enqueue() queued a booking_created alert for the owner without ever consulting a preference. Adds nexora_push_private.owner_alerts_enabled(), splices it into enqueue() and event_current(), and recreates the nexora_push_booking trigger. Owner-directed booking_created events are now suppressed when booking_enabled is false and cancelled in flight if the switch is flipped after queueing; customer confirmations, rewards and commissions are deliberately ungated. Fail-open: a missing row or null owner still delivers."
+    },
+    {
+      "file": "20261204151000_studioflow_subscription_success_email.sql",
+      "version": "20261204151000",
+      "name": "studioflow_subscription_success_email",
+      "git_blob_sha": "247b3f3e97fe665bc89277ccaa188bb5e8b71b7b",
+      "observed_at": "2026-12-05",
+      "evidence": "Production run 47478007301, job 145543658637, lists this exact version in both the Local and Remote columns for the reviewed StudioFlow production project zilwgiuiygqqardzutxi. This records remote ledger presence only.",
+      "purpose": "Adds the payment-reference-keyed subscription success notification and private GST invoice attachment flow."
+    },
+    {
+      "file": "20261204152000_studioflow_subscription_payment_success_email.sql",
+      "version": "20261204152000",
+      "name": "studioflow_subscription_payment_success_email",
+      "git_blob_sha": "518f3d1b76558974f4e41c487f5746d0005cc1a2",
+      "observed_at": "2026-12-06",
+      "evidence": "Production workflow run 47690513464, job 146222866402, lists this exact version in both Local and Remote for reviewed project zilwgiuiygqqardzutxi. This records remote ledger presence only, not independent schema or approval verification.",
+      "purpose": "Durable payment-reference-keyed subscription success email queue, private invoice context and bounded retries."
+    },
+    {
+      "file": "20261207163500_first_publish_booking_readiness.sql",
+      "version": "20261207163500",
+      "name": "first_publish_booking_readiness",
+      "git_blob_sha": "624cbd26b5c0f20beb37193d9db364a6e608ee4d",
+      "observed_at": "2026-12-07",
+      "evidence": "Production workflow run 47883376355, job 146857328223, lists 20261207163500 in both Local and Remote columns for the reviewed production project zilwgiuiygqqardzutxi. This establishes migration ledger presence only, not independent schema or live booking verification.",
+      "purpose": "Require real active professionals, service assignment, active branch and sufficient working schedule before first website publication."
     }
   ],
   "retimestamped_applied_migrations": [

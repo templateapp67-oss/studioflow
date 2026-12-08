@@ -54,8 +54,10 @@ import { robotsHeaderMiddleware, robotsTagForRequest } from "./server/robotsHead
 import storefrontHandler, { resolveStorefrontSlug } from "./api/storefront";
 import { bookingDepositHandler } from "./server/bookingDeposit";
 import { optionalVerifiedUser, requireVerifiedUser } from "./server/supabaseAuth";
+import { requirePromotionPlan } from "./server/promotionPlanAccess";
 import { makeSecurityCenterHandler } from './server/securityCenter.mjs';
 import { claimSecurityCenterUserBudget } from './server/securityCenterBudget';
+import { aartiConfigHandler, aartiRuntimeProxyHandler, aartiToolsHandler } from './server/aartiSarvam';
 
 /** Rejects huge or malformed bodies before they reach the AI provider. */
 function normalizeVedaDetails(input: any): VedaAiDetails | null {
@@ -131,7 +133,14 @@ async function startServer() {
   // path, matching the `redirects` rule in vercel.json. Preview/ephemeral hosts
   // (`.vercel.app`, `.e2b.app`, localhost, IPs) are never redirected.
   app.use(canonicalHostRedirect());
-  app.use(robotsHeaderMiddleware());
+  if (process.env.STUDIOFLOW_RENDER_PREVIEW === '1') {
+    app.use((_req, res, next) => {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      next();
+    });
+  } else {
+    app.use(robotsHeaderMiddleware());
+  }
   // Baseline security headers on every response — API JSON, prerendered HTML,
   // static assets. vercel.json enforces the same values at the edge; the CSP
   // here omits `upgrade-insecure-requests` so plain-http localhost keeps working.
@@ -181,6 +190,13 @@ async function startServer() {
 
   app.get("/sitemap.xml", sitemapHandler);
 
+  // Existing Aarti Sarvam voice agent — server-side TEST adapter only.
+  // Every route remains inert until a separate TEST Supabase project, agent,
+  // SDK adapter and explicit feature flags are configured.
+  app.get('/api/aarti/config', aartiConfigHandler);
+  app.all('/api/aarti/runtime/*', aartiRuntimeProxyHandler);
+  app.post('/api/aarti/tools/:action', aartiToolsHandler);
+
   // Security Center API. Availability is derived from the deployment's Supabase
   // project identity (SECURITY_CENTER_ENABLED=false still turns it off), and the
   // handler validates the Supabase bearer session, AAL2 and tenant scope on
@@ -201,7 +217,9 @@ async function startServer() {
 
   // API Routes
   app.get("/api/health", (_req, res) => {
-    res.json({ status: "ok", app: "StudioFlow White-label Salon OS" });
+    res.setHeader("Cache-Control", "no-store");
+    const revision = process.env.RENDER_GIT_COMMIT || "";
+    res.json({ status: "ok", app: "StudioFlow White-label Salon OS", commit: /^[a-f0-9]{40}$/i.test(revision) ? revision : null });
   });
 
   // Structured client error reporting (src/lib/reportError.ts). Accepts only
@@ -316,7 +334,7 @@ Return strictly valid JSON in this format:
   }));
 
   // Promotional Image Generation Endpoint with Gemini
-  app.post("/api/generate-promo-image", strictBody(GENERATE_PROMO_IMAGE_SCHEMA, { maxBytes: 16 * 1024 }), requireSignedIn, aiLimiters.promoImage, asyncHandler(async (req, res) => {
+  app.post("/api/generate-promo-image", strictBody(GENERATE_PROMO_IMAGE_SCHEMA, { maxBytes: 16 * 1024 }), requireSignedIn, aiLimiters.promoImage, requirePromotionPlan("ai-poster"), asyncHandler(async (req, res) => {
     const input = asObject(req.body);
     const prompt = asString(input.prompt, 1200);
     const serviceName = asString(input.serviceName, 120);
@@ -396,7 +414,7 @@ Return strictly valid JSON in this format:
   }));
 
   // Promotional Copy and Caption Generation Endpoint
-  app.post("/api/generate-promo-copy", strictBody(GENERATE_PROMO_COPY_SCHEMA, { maxBytes: 16 * 1024 }), requireSignedIn, aiLimiters.promoCopy, asyncHandler(async (req, res) => {
+  app.post("/api/generate-promo-copy", strictBody(GENERATE_PROMO_COPY_SCHEMA, { maxBytes: 16 * 1024 }), requireSignedIn, aiLimiters.promoCopy, requirePromotionPlan("ai-offer"), asyncHandler(async (req, res) => {
     // `offer` used to be interpolated with truthiness checks and then
     // `.toUpperCase()`-d in the fallback: a truthy non-string threw inside the
     // catch block and took the process down. It is a bounded string now.
@@ -691,7 +709,7 @@ Return strictly valid JSON in this format:
     });
     // Serve route-owned login metadata while preserving auth/template query
     // state. `/sign-in` and `/sign-up` are aliases of the same document.
-    app.get(/^\/(?:login|sign-in|sign-up)\/?$/, (req, _res, next) => {
+    app.get(/^\/(?:login|sign-in|sign-up|signup)\/?$/, (req, _res, next) => {
       const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
       req.url = '/login.html' + query;
       next();
@@ -735,11 +753,15 @@ Return strictly valid JSON in this format:
     // slash-free URLs. Without it `express.static` answers `/pricing` with a
     // 301 to `/pricing/`, which contradicts the canonical link in the
     // document and differs from the Vercel rewrite.
+    // Explicit SSR API parity with Vercel; must precede the unknown API catch-all.
+    app.all("/api/storefront", (req, res, next) => {
+      void storefrontHandler(req, res).catch(next);
+    });
     app.use(express.static(distPath, { redirect: false }));
     app.all("/api/*", (_req, res) => {
       res.status(404).json({error:'Unknown API endpoint'});
     });
-    app.get(/^\/(?:login|sign-in|sign-up)\/?$/, (_req, res) => {
+    app.get(/^\/(?:login|sign-in|sign-up|signup)\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "login.html"));
     });
     // `/staff/accept`, `/staff/login` and `/staff` are app-shell routes: the
@@ -753,9 +775,15 @@ Return strictly valid JSON in this format:
     app.get(/^\/notifications\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
+    app.get('/customer-app', (_req, res) => {
+      res.sendFile(path.join(distPath, 'customer-app', 'index.html'));
+    });
     // The SalonOS landing page ships as its own prerendered document.
     app.get(/^\/salon-os\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "salon-os", "index.html"));
+    });
+    app.get(/^\/why-nexora\/?$/, (_req, res) => {
+      res.sendFile(path.join(distPath, "why-nexora", "index.html"));
     });
     app.get(/^\/pricing\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "pricing", "index.html"));

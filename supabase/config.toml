@@ -55,11 +55,12 @@ verify_jwt = false
 [functions.studioflow-tawk-connect]
 verify_jwt = false
 
-# Validates the salon owner JWT in the handler and also accepts device-key authenticated machine push events.
-[functions.staff-attendance-biometric]
-verify_jwt = false
 # Keep gateway JWT verification for these signed-in endpoints. Each
 # handler also verifies the authenticated user and enforces its own scope.
+# Validates owner JWTs in the handler and device-key-authenticated machine push events.
+[functions.staff-attendance-biometric]
+verify_jwt = false
+
 [functions.nexora-mobile-qr]
 verify_jwt = true
 

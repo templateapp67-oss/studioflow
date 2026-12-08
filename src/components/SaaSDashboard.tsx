@@ -56,7 +56,7 @@ interface SaaSDashboardProps {
   onCustomizeTemplate?:(id:BusinessTypeId)=>void;
 }
 
-type TabType = 'attendance' | 'ziya_studio' | 'aura_offers' | 'iron_ink' | 'contacts' | 'demo' | 'website_sections' | 'overview' | 'calendar' | 'services' | 'team' | 'clients' | 'loyalty' | 'marketing' | 'social_connectivity' | 'seo' | 'appearance' | 'website' | 'colour_studio' | 'templates';
+type TabType = 'ziya_studio' | 'aura_offers' | 'iron_ink' | 'contacts' | 'demo' | 'website_sections' | 'overview' | 'calendar' | 'services' | 'team' | 'attendance' | 'clients' | 'loyalty' | 'marketing' | 'social_connectivity' | 'seo' | 'appearance' | 'website' | 'colour_studio' | 'templates';
 
 export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
   profile,

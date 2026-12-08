@@ -16,6 +16,9 @@ import { hasPersistedAuthSession } from './lib/authStorage';
 const NexoraSalonLandingPage = lazy(() =>
   loadScreen(() => import('./components/nexora-landing/NexoraSalonLandingPage').then((module) => ({ default: module.NexoraSalonLandingPage }))),
 );
+const NexoraWhyPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraWhyPage').then((module) => ({ default: module.NexoraWhyPage }))),
+);
 const NexoraPricingLandingPage = lazy(() =>
   loadScreen(() => import('./components/nexora-landing/NexoraPricingLandingPage').then((module) => ({ default: module.NexoraPricingLandingPage }))),
 );
@@ -45,6 +48,10 @@ const StaffWorkspacePage = lazy(() =>
 );
 const StudioFlowSecurityCenterRoute = lazy(() =>
   loadScreen(() => import('./components/security/StudioFlowSecurityCenterRoute').then((module) => ({ default: module.StudioFlowSecurityCenterRoute }))),
+);
+
+const NexoraCustomerAppRoute = lazy(() =>
+  loadScreen(() => import('./components/CustomerAppRoute').then((module) => ({ default: module.CustomerAppRoute }))),
 );
 
 const FullApplication = lazy(() =>
@@ -113,6 +120,7 @@ function withApplicationLoading(content: React.ReactNode) {
   );
 }
 
+
 export function AppRouter() {
   const [, setLocationTick] = useState(0);
   // Keep the first client render identical to the prerendered public homepage.
@@ -148,6 +156,7 @@ export function AppRouter() {
   if (publicPath === '/staff') return withApplicationLoading(<StaffWorkspacePage />);
 
   if (publicPath === '/salon-os') return withNexoraPublicSupport(<NexoraSalonLandingPage />);
+  if (publicPath === '/why-nexora') return withNexoraPublicSupport(<NexoraWhyPage />);
   if (publicPath === '/pricing') return withNexoraPublicSupport(<NexoraPricingLandingPage />);
   if (publicPath === '/privacy') return withNexoraPublicSupport(<NexoraPrivacyNoticePage />);
   if (publicPath === '/partner-rewards') return withNexoraPublicSupport(<NexoraPartnerRewardsPage />);
@@ -158,6 +167,9 @@ export function AppRouter() {
   if (publicPath === '/admin/security-center') return withApplicationLoading(<StudioFlowSecurityCenterRoute mode="admin" />);
 
   if (publicPath === '/admin/demo-leads') return withApplicationLoading(<NexoraDemoLeadsAdmin />);
+  // /customer-app is a first-class customer surface. Do not boot the owner
+  // workspace bundle just to select CustomerApp from its legacy query router.
+  if (publicPath === '/customer-app') return withApplicationLoading(<NexoraCustomerAppRoute />);
   if (!showApplication) return withNexoraPublicSupport(<PublicHomepage authenticated={authenticated} />);
 
   return withApplicationLoading(<FullApplication />);

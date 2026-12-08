@@ -150,6 +150,38 @@ export function readPendingPricingSelection(): PendingPricingSelection | null {
 export function clearPendingPricingSelection(): void {
   try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(PENDING_PRICING_SELECTION_KEY); } catch { /* Storage can be unavailable in privacy-restricted contexts. */ }
 }
+export const SUBSCRIPTION_CONFIRMATION_KEY = 'nexora_subscription_confirmation';
+export interface SubscriptionConfirmationSelection {
+  planId: PricingPlanId;
+  billingInterval: BillingInterval;
+  savedAt: number;
+}
+
+/** A return marker for the confirmation UI only; it never grants plan access. */
+export function saveSubscriptionConfirmation(selection: SubscriptionConfirmationSelection): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(SUBSCRIPTION_CONFIRMATION_KEY, JSON.stringify(selection));
+    }
+  } catch { /* The active plan remains available in the authenticated billing view. */ }
+}
+
+export function readSubscriptionConfirmation(): SubscriptionConfirmationSelection | null {
+  if (typeof sessionStorage === 'undefined') return null;
+  try {
+    const value = JSON.parse(sessionStorage.getItem(SUBSCRIPTION_CONFIRMATION_KEY) || 'null') as
+      Partial<SubscriptionConfirmationSelection> | null;
+    if (!value || !isPricingPlanId(value.planId) || !isBillingInterval(value.billingInterval) ||
+        !Number.isFinite(value.savedAt)) return null;
+    if (Date.now() - Number(value.savedAt) > 7 * 24 * 60 * 60 * 1000) return null;
+    return { planId: value.planId, billingInterval: value.billingInterval, savedAt: Number(value.savedAt) };
+  } catch { return null; }
+}
+
+export function clearSubscriptionConfirmation(): void {
+  try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(SUBSCRIPTION_CONFIRMATION_KEY); } catch { /* Storage can be unavailable. */ }
+}
+
 export function pricingAuthPath(selection: Pick<PendingPricingSelection, 'planId' | 'billingInterval'>): string {
   const params = new URLSearchParams({ auth: 'signup', pricing_plan: selection.planId, billing_interval: selection.billingInterval });
   return `/login?${params.toString()}`;
@@ -157,6 +189,20 @@ export function pricingAuthPath(selection: Pick<PendingPricingSelection, 'planId
 export function pricingResumePath(selection: Pick<PendingPricingSelection, 'planId' | 'billingInterval'>): string {
   const params = new URLSearchParams({ resume_plan: selection.planId, billing_interval: selection.billingInterval });
   return `/pricing?${params.toString()}`;
+}
+
+export type EntryPlanId = 'free' | 'marketplace_partner' | 'trial';
+
+export function isEntryPlanId(value: string | null): value is EntryPlanId {
+  return value === 'free' || value === 'marketplace_partner' || value === 'trial';
+}
+
+export function entryPlanResumePath(plan: EntryPlanId): string {
+  return `/pricing?entry_plan=${plan}`;
+}
+
+export function entryPlanAuthPath(plan: EntryPlanId): string {
+  return `/login?auth=signup&pricing_entry=${plan}`;
 }
 
 export type AddOn = { id: string; name: string; description: string; price: number | null; availability: 'unconfigured' | 'available'; includedPlanIds: PricingPlanId[]; };
@@ -181,9 +227,9 @@ export const PRICING_FAQS = [
   ['How does annual billing work?', 'The annual price is billed once for the full year and includes GST. Lite is ₹7,990/year (₹666/month equivalent), Grow is ₹14,990/year (₹1,249/month equivalent), Standard is ₹24,990/year (₹2,083/month equivalent) and Premium is ₹49,990/year (₹4,166/month equivalent). Selecting a plan does not charge you or activate a subscription.'],
   ['Can I cancel or request a refund?', 'Selecting a plan does not charge you. Contact Nexora for the applicable cancellation, renewal and refund terms before paying.'],
   ['Is WhatsApp API included?', 'The approved plan entitlements include the official WhatsApp Business API from the Standard plan onward, at no separate add-on charge. Lite and Grow do not include it. API credentials, delivery setup and subscription checkout are separate platform configuration and are not activated by this pricing page.'],
-  ['Does Nexora provide a mini website?', 'Yes. A mini website for the store is included in every plan, Lite through Premium, built from Nexora\u2019s existing salon templates.'],
+  ['Which plans include a branded website?', 'Lite, Grow, Standard and Premium include the no-code website builder and 16 salon template choices. Custom domain connection starts with Grow.'],
   ['Can customers book appointments online?', 'Yes. Online booking, booking availability and owner-side booking management are included in every plan, Lite through Premium.'],
-  ['Can I manage multiple staff members?', 'Grow, Standard and Premium include staff profiles, staff access, scheduling and staff management. Lite is a single-operator plan for independent professionals and does not include team management.'],
+  ['Can I manage multiple staff members?', 'Team seats include the salon owner. See the Staff Limit row to compare capacity and the Multi-Staff Services row to compare service assignment tools.'],
   ['Does Nexora support salon billing and POS?', 'Yes. Owner-side POS billing, service billing, invoices, payment tracking and day-level sales reports are included in every plan. Expense management and revenue reporting start from Grow.'],
   ['Is inventory management available?', 'Inventory tracking, stock management, low-stock alerts and product sales are included from the Grow plan onward. Inventory reports start from Standard. Lite does not include inventory management.'],
   ['Can I collect payments through my own salon QR code?', 'Salon QR payment collection is included in every plan, and it stays separate from Nexora subscription payments. QR collection is not a subscription payment method.'],

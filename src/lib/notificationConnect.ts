@@ -8,8 +8,13 @@
  * without a browser.
  */
 
-/** Path segment of the pairing screen. `/notifications/` and `/notifications` both match. */
-export const NOTIFICATION_CONNECT_PATH = '/notifications/';
+/**
+ * Path segment of the pairing screen. `/notifications/` and `/notifications`
+ * both match. `BusinessNotificationLink` is the single declaration site (the
+ * wiring suite pins it there); Vite serves one module graph, so the App route
+ * and the parser simply read the same string.
+ */
+export { NOTIFICATION_CONNECT_PATH } from '../components/BusinessNotificationLink';
 
 /**
  * One-time token minted by `nexora_create_notification_link()`: 64 hex

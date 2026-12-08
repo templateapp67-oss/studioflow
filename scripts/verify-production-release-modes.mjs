@@ -286,6 +286,8 @@ assert(run('migrate','workflow_dispatch','dry_run',false));
 assert(!run('deploy','workflow_dispatch','dry_run',false));
 assert(run('migrate','workflow_dispatch','apply_and_deploy',false));
 assert(run('deploy','workflow_dispatch','apply_and_deploy',false));
+assert(!run('deploy','workflow_dispatch','apply_and_deploy',false,'success','success','success','refs/heads/main','0','skipped',false,'false'), 'Render release must refuse unconfigured Supabase credentials');
+assert(!run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',false,'false'), 'Render automatic release must refuse unconfigured Supabase credentials');
 assert(!run('deploy','workflow_dispatch','apply_and_deploy',false,'failure'));
 assert(!run('deploy','workflow_dispatch','apply_and_deploy',false,'success','failure'));
 assert(run('migrate','workflow_dispatch','deploy_only',false));
@@ -312,9 +314,9 @@ assert(!run('deploy_subscription_function','push',undefined,false,'success','suc
 assert(!run('deploy_subscription_function','workflow_dispatch','apply_and_deploy',false,'success','success','success','refs/heads/main','0','skipped',true,'true'),
   'manual all-function release remains on its existing protected path');
 assert(run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','success',true,'true'),
-  'Vercel Production waits for a changed subscription function to deploy first');
+  'Render Production waits for a changed subscription function to deploy first');
 assert(!run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','failure',true,'true'),
-  'Vercel Production is blocked when the required Edge Function deployment fails');
+  'Render Production is blocked when the required Edge Function deployment fails');
 assert(run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',false,'true'),
   'website-only releases do not require an unchanged Edge Function deployment');
 assert(run('migrate','push',undefined,false,'success','failure'),
@@ -591,8 +593,6 @@ if(argv[0] === 'migration' && argv[1] === 'list'){
     .filter(name => /^\\d{14}_.+\\.sql$/.test(name))
     .map(name => name.slice(0,14))
     .sort();
-  const pendingVersions = new Set(JSON.parse(fs.readFileSync('docs/integrations/restored-supabase-history.json','utf8'))
-    .release_pending_migrations.map(record => record.file.split('_',1)[0]));
   const history = JSON.parse(fs.readFileSync('docs/integrations/restored-supabase-history.json', 'utf8'));
   const supplementalPending = JSON.parse(fs.readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
   const pending = new Set([
@@ -604,8 +604,6 @@ if(argv[0] === 'migration' && argv[1] === 'list'){
     '------|--------|----------',
     ...versions.map(version => {
       const tick = String.fromCharCode(96);
-      const remote = pendingVersions.has(version) ? '' : tick+version+tick;
-      return tick+version+tick+' | '+remote+' | '+tick+'2026-11-19 00:00:00'+tick;
       const migration = tick + version + tick;
       const remote = pending.has(version) ? '' : migration;
       const appliedAt = pending.has(version) ? '' : tick + '2026-11-19 00:00:00' + tick;
@@ -705,6 +703,7 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
       'nexora-mobile-qr','studioflow-service-ai-images','studioflow-campaign-whatsapp','studioflow-customer-retention',
       'studioflow-welcome-whatsapp','studioflow-tawk-connect',
       'studioflow-map-locations','iron-ink-public','snapshot-accounts','studioflow-subscriptions',
+      'staff-attendance-biometric',
       `--remote=${EXPECTED_REF}`,'--use-api','--yes',
     ]);
   } finally {
@@ -714,25 +713,6 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
   console.log('NOTE: skipped live bash sub-checks on local Windows because no working bash.exe was found (install Git for Windows / Git Bash or set GIT_BASH to run them locally; Linux CI always executes them).');
 }
 
-  // Exercise the production history parser against a remote-only timestamp row.
-  const localVersions=readdirSync('supabase/migrations')
-    .filter(name=>/^\d{14}_.+\.sql$/.test(name))
-    .map(name=>name.slice(0,14)).sort();
-  const pendingVersions = new Set(JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json','utf8'))
-    .release_pending_migrations.map(record => record.file.split('_',1)[0]));
-  const baseMigrationList=[
-    'LOCAL | REMOTE | TIME (UTC)',
-    '------|--------|----------',
-    ...localVersions.map(version => {
-      const remote = pendingVersions.has(version) ? '' : '`'+version+'`';
-      return '`'+version+'` | '+remote+' | `2026-11-19 00:00:00`';
-    })
-  ].join('\n');
-  const remoteOnlyResult=spawnSync('node',['scripts/verify-supabase-migration-history.mjs'],{
-    env:{
-      ...process.env,
-      SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList+'\n              | `20990101000000` | `2099-01-01 00:00:00`',
-    },
 // Exercise the production history parser against remote-only and duplicate timestamp rows.
 const localVersions=readdirSync('supabase/migrations')
   .filter(name=>/^\d{14}_.+\.sql$/.test(name))

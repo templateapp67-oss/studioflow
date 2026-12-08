@@ -1,55 +1,70 @@
 import { ArrowRight } from 'lucide-react';
-import { NEXORA_COMPARISON_MATRIX, NEXORA_COMPARISON_PLANS, type ComparisonFeature } from '../../../lib/nexoraComparisonMatrix';
-import { PRICING_PLANS } from '../../../lib/nexoraPricing';
+import { commercialComparisonRows, PRICING_COMPARISON_ROWS } from '../../../lib/nexoraComparisonMatrix';
+import { ENTRY_PLANS, MARKETPLACE_COMMISSION_MODEL, PRICING_PLANS, type BillingInterval } from '../../../lib/nexoraPricing';
+import type { CommercialOption } from '../../../lib/nexoraWhy';
 import { FeatureStatus } from './FeatureStatus';
-import { FeatureCategoryRow } from './FeatureCategoryRow';
 import { PlanColumnHeader } from './PlanColumnHeader';
 
-/** Shared, data-driven renderer for the approved Nexora comparison matrix. */
+const free = ENTRY_PLANS[0];
+const partner = MARKETPLACE_COMMISSION_MODEL;
+
+/** Shared renderer for the plan comparison on both pricing surfaces. */
 export function FeatureComparisonTable({
-  caption = 'Feature comparison for the Lite, Grow, Standard and Premium Nexora SalonOS plans.',
+  caption = 'Feature comparison for Nexora SalonOS commercial options.',
   idPrefix = 'nx-comparison',
   scrollLabel = 'Feature comparison by plan. Scroll horizontally on small screens.',
+  commercial,
 }: {
   caption?: string;
   idPrefix?: string;
   scrollLabel?: string;
+  commercial?: { catalog: CommercialOption[]; interval: BillingInterval };
 }) {
-  const plans = NEXORA_COMPARISON_PLANS.map((planId) => {
-    const plan = PRICING_PLANS.find((candidate) => candidate.id === planId);
-    if (!plan) throw new Error(`Missing approved Nexora pricing plan: ${planId}`);
-    return plan;
-  });
+  const plans = commercial ? [free, partner, ...PRICING_PLANS] : [free, ...PRICING_PLANS];
+  const rows: ReturnType<typeof commercialComparisonRows> = commercial ? commercialComparisonRows(commercial.catalog, commercial.interval) : PRICING_COMPARISON_ROWS;
+  const livePartner = commercial?.catalog.find((row) => row.plan === partner.id && row.period === 'partner');
+  const partnerRate = (livePartner?.commissionBps ?? partner.commissionBps) / 100;
 
   return (
     <>
-      <div
-        className="nx-compare__wrap"
-        role="region"
-        aria-label={scrollLabel}
-        tabIndex={0}
-        style={{
-          width: '100%',
-          maxWidth: '100%',
-          minWidth: 0,
-          boxSizing: 'border-box',
-          overflowX: 'auto',
-          overscrollBehaviorX: 'contain',
-          WebkitOverflowScrolling: 'touch',
-        }}
-      >
-        <table className="nx-compare" data-feature-count="87" data-category-count="9">
+      <div className={commercial ? "nx-compare__wrap nx-compare__wrap--commercial" : "nx-compare__wrap"} role="region" aria-label={scrollLabel} tabIndex={0}>
+        <table className="nx-compare" data-feature-count={rows.length}>
           <caption className="nx-visually-hidden">{caption}</caption>
           <colgroup>
             <col className="nx-compare__col-feature" />
-            {plans.map((plan) => <col key={plan.id} className={`nx-compare__col-plan${plan.popular ? ' is-recommended' : ''}`} />)}
+            {plans.map((plan) => <col key={plan.id} className="nx-compare__col-plan" />)}
           </colgroup>
-          <thead><tr>
-            <th scope="col" className="nx-compare__feature-head">Features</th>
-            {plans.map((plan) => <PlanColumnHeader key={plan.id} plan={plan} idPrefix={idPrefix} />)}
-          </tr></thead>
+          <thead>
+            <tr>
+              <th scope="col" className="nx-compare__feature-head">Features</th>
+              <th scope="col" className="nx-planhead" id={`${idPrefix}-free`}>
+                <span className="nx-planhead__name">{free.name}</span>
+                <span className="nx-planhead__price">₹{free.fixedPricePaise / 100}</span>
+              </th>
+              {commercial && <th scope="col" className="nx-planhead" id={`${idPrefix}-${partner.id}`}>
+                <span className="nx-planhead__name">{partner.name}</span>
+                <span className="nx-planhead__price">₹{(livePartner?.pricePaise ?? partner.fixedPricePaise) / 100} fixed</span>
+                <span className="nx-planhead__equivalent">{partnerRate}% on eligible bookings</span>
+              </th>}
+              {PRICING_PLANS.map((plan) => <PlanColumnHeader key={plan.id} plan={plan} idPrefix={idPrefix} showPrice={!commercial} />)}
+            </tr>
+          </thead>
           <tbody>
-            {NEXORA_COMPARISON_MATRIX.map((category) => <CategoryRows key={category.id} categoryId={category.id} categoryName={category.name} features={category.features} plans={plans} />)}
+            {rows.map(([feature, ...values]) => (
+              <tr key={feature} className="nx-compare__row">
+                <th scope="row" className="nx-compare__feature"><span className="nx-compare__feature-label">{feature}</span></th>
+                {plans.map((plan, index) => {
+                  const value = values[index];
+                  return (
+                    <td key={plan.id} data-plan={plan.id} className={`nx-compare__cell${plan.id === 'standard' ? ' is-recommended' : ''}`}>
+                      {value === 'Included' || value === null
+                        ? <FeatureStatus state={value === 'Included' ? 'included' : 'excluded'} planName={plan.name} featureLabel={feature} />
+                        : <span className="nx-compare__numeric">{value}</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -60,35 +75,4 @@ export function FeatureComparisonTable({
       </ul>
     </>
   );
-}
-
-function CategoryRows({
-  categoryId,
-  categoryName,
-  features,
-  plans,
-}: {
-  categoryId: string;
-  categoryName: string;
-  features: ComparisonFeature[];
-  plans: typeof PRICING_PLANS;
-}) {
-  return <>
-    <FeatureCategoryRow category={{ id: categoryId, label: categoryName }} planCount={plans.length} featureCount={features.length} />
-    {features.map((feature) => <FeatureRow key={feature.id} feature={feature} plans={plans} />)}
-  </>;
-}
-
-function FeatureRow({ feature, plans }: { feature: ComparisonFeature; plans: typeof PRICING_PLANS }) {
-  return <tr className="nx-compare__row" data-feature-id={feature.id} data-feature-type={feature.type}>
-    <th scope="row" className="nx-compare__feature"><span className="nx-compare__feature-label">{feature.label}</span></th>
-    {plans.map((plan) => {
-      const value = feature.values[plan.id];
-      return <td key={plan.id} className={`nx-compare__cell${plan.id === 'standard' ? ' is-recommended' : ''}`} data-plan={plan.id}>
-        {typeof value === 'boolean'
-          ? <FeatureStatus state={value ? 'included' : 'excluded'} planName={plan.name} featureLabel={feature.label} />
-          : <span className="nx-compare__numeric" aria-label={`${feature.label}: ${value} in ${plan.name}`}>{value}</span>}
-      </td>;
-    })}
-  </tr>;
 }

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
 const migration = await readFile(
-  'supabase/migrations/20261119150000_staff_attendance_biometric.sql',
+  'supabase/migrations/20261208090000_staff_attendance_biometric.sql',
   'utf8',
 );
 
@@ -53,6 +53,8 @@ try {
     grant select on public.studioflow_accounts to authenticated;
   `);
 
+  await db.exec(migration);
+  // Prove DDL, policies, indexes and triggers can be safely replayed.
   await db.exec(migration);
 
   await db.query('insert into auth.users(id) values ($1),($2)', [ownerA, ownerB]);

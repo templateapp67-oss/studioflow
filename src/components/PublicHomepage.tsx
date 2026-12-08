@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Check, Clock3, MessageCircle, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, Clock3, MessageCircle, Smartphone, Sparkles } from 'lucide-react';
 import { NEXORA_PUBLIC_TEMPLATES, NEXORA_PUBLIC_TEMPLATES_BY_ID } from '../lib/nexoraPublicTemplates';
 import { applyPublicSeoMetadata, NEXORA_HOME_SEO } from '../lib/publicSeo';
 import { nexoraDisplayName, sortTemplatesByPriority } from '../lib/nexoraTemplateCatalogue';
@@ -20,6 +20,7 @@ import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../lib/whatsappContact';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../lib/nexoraSupport';
 import { LUXURY_EDITORIAL_IMAGES } from '../lib/luxuryEditorial';
 import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
+import { CUSTOMER_APP_PUBLIC_PATH } from '../lib/customerApp';
 import './publicHomepage.css';
 
 const TemplatePreviewModal = lazy(() => import('./TemplatePreviewModal').then((module) => ({ default: module.TemplatePreviewModal })));
@@ -242,6 +243,16 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 <MessageCircle size={17} aria-hidden="true" />
                 Questions? Chat with NEXORA on WhatsApp
               </a>
+              <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border nx-border nx-surface px-4 py-3">
+                <div className="min-w-0 flex-1 basis-40">
+                  <p className="nx-t-small font-bold nx-ink">Looking for a salon?</p>
+                  <p className="mt-1 nx-t-small nx-body-ink">Find salons, book appointments and see your bookings.</p>
+                </div>
+                <a href={CUSTOMER_APP_PUBLIC_PATH} className="nx-home-btn nx-home-btn--secondary"
+                  onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'open_customer_app', placement: 'homepage_hero', destination: CUSTOMER_APP_PUBLIC_PATH })}>
+                  <Smartphone size={17} aria-hidden="true" /> Open Customer App
+                </a>
+              </div>
               <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 nx-t-small font-semibold nx-body-ink" aria-label="What the homepage offers">
                 <li className="inline-flex items-center gap-1.5"><Check size={14} className="nx-success" aria-hidden="true" /> 16 ready-made designs</li>
                 <li className="inline-flex items-center gap-1.5"><Check size={14} className="nx-success" aria-hidden="true" /> Free preview, no signup</li>
@@ -442,6 +453,16 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           </div>
         </section>
 
+        <section aria-labelledby="why-nexora-home-title" className="nx-section-tight nx-surface">
+          <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-4 px-4 sm:px-6 lg:flex-row lg:items-center lg:px-8">
+            <div>
+              <h2 id="why-nexora-home-title" className="nx-t-heading font-extrabold nx-ink">Why Nexora?</h2>
+              <p className="mt-2 nx-t-body nx-body-ink">Compare booking fees, annual savings and the tools your salon needs to grow.</p>
+            </div>
+            <a href="/why-nexora" className="nx-home-btn nx-home-btn--secondary">Compare Nexora <ArrowRight size={16} aria-hidden="true" /></a>
+          </div>
+        </section>
+
         {/* 8 · Closing action band. */}
         <section aria-labelledby="closing-title" className="nx-section-tight nx-surface">
           <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-4 px-4 sm:px-6 lg:flex-row lg:items-center lg:px-8">
@@ -476,6 +497,8 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
             <h2 className="nx-t-small font-bold nx-on-dark">Product</h2>
             <ul className="mt-3 grid gap-2 nx-t-small">
               {navigation.map((item) => <li key={item.href}><a href={item.href} className="hover:underline">{item.label}</a></li>)}
+              <li><a href={CUSTOMER_APP_PUBLIC_PATH} className="hover:underline">Customer App</a></li>
+              <li><a href="/why-nexora" className="hover:underline">Compare Nexora</a></li>
               <li><a href="/privacy" className="hover:underline">Privacy</a></li>
             </ul>
           </nav>
