@@ -148,23 +148,23 @@ await asSuper(async () => {
   // BOOKING_A_PENDING sits on a different week so the payment overbooking
   // guard (same stylist, overlapping window) never fires for it.
   const bookings = [
-    [BOOKING_A, OWNER_A, CUSTOMER_A, 'sty-a-1', 'confirmed', { servicePrice: 1200, clientName: 'Ava A', clientEmail: 'customer-a@example.test', clientPhone: '911111111111', branchId: BRANCH_A, serviceName: 'Signature Cut', stylistName: 'Anita Sharma' }],
+    [BOOKING_A, OWNER_A, CUSTOMER_A, 'sty-a-1', BRANCH_A, 'confirmed', { servicePrice: 1200, clientName: 'Ava A', clientEmail: 'customer-a@example.test', clientPhone: '911111111111', branchId: BRANCH_A, serviceName: 'Signature Cut', stylistName: 'Anita Sharma' }],
     // BOOKING_A_OTHER_STYLIST belongs to Tenant A on both axes (owner and
     // customer) so the owner-contacts probes can use CUSTOMER_B as a truly
     // foreign customer; stylist sty-a-2 keeps it out of sty-a-1's scope.
-    [BOOKING_A_OTHER_STYLIST, OWNER_A, CUSTOMER_A, 'sty-a-2', 'confirmed', { servicePrice: 800, clientName: 'Ava A', clientEmail: 'customer-a@example.test', clientPhone: '911111111111', branchId: BRANCH_A, serviceName: 'Signature Cut', stylistName: 'Rahul Verma' }],
-    [BOOKING_B, OWNER_B, CUSTOMER_B, 'sty-b-1', 'confirmed', { servicePrice: 1500, clientName: 'Bhavi B', clientEmail: 'customer-b@example.test', clientPhone: '922222222222', branchId: BRANCH_B, serviceName: 'Beta Facial', stylistName: 'Bhavya Nair' }],
-    [BOOKING_A_PENDING, OWNER_A, CUSTOMER_A, 'sty-a-2', 'pending', { servicePrice: 1000, clientName: 'Ava A', clientEmail: 'customer-a@example.test', clientPhone: '911111111111', branchId: BRANCH_A, serviceName: 'Signature Cut', stylistName: 'Rahul Verma' }],
+    [BOOKING_A_OTHER_STYLIST, OWNER_A, CUSTOMER_A, 'sty-a-2', BRANCH_A, 'confirmed', { servicePrice: 800, clientName: 'Ava A', clientEmail: 'customer-a@example.test', clientPhone: '911111111111', branchId: BRANCH_A, serviceName: 'Signature Cut', stylistName: 'Rahul Verma' }],
+    [BOOKING_B, OWNER_B, CUSTOMER_B, 'sty-b-1', BRANCH_B, 'confirmed', { servicePrice: 1500, clientName: 'Bhavi B', clientEmail: 'customer-b@example.test', clientPhone: '922222222222', branchId: BRANCH_B, serviceName: 'Beta Facial', stylistName: 'Bhavya Nair' }],
+    [BOOKING_A_PENDING, OWNER_A, CUSTOMER_A, 'sty-a-2', BRANCH_A, 'pending', { servicePrice: 1000, clientName: 'Ava A', clientEmail: 'customer-a@example.test', clientPhone: '911111111111', branchId: BRANCH_A, serviceName: 'Signature Cut', stylistName: 'Rahul Verma' }],
   ];
   const bookingWindows = new Map([
     [BOOKING_A, [7, 1]], [BOOKING_A_OTHER_STYLIST, [7, 1]], [BOOKING_B, [8, 1]], [BOOKING_A_PENDING, [21, 1]],
   ]);
-  for (const [id, owner, customer, stylist, status, payload] of bookings) {
+  for (const [id, owner, customer, stylist, branchId, status, payload] of bookings) {
     const [startDays, durationHours] = bookingWindows.get(id);
     await db.query(
-      `insert into public.studioflow_bookings(id,owner_id,customer_id,stylist_id,starts_at,ends_at,status,payload,hold_expires_at)
-       values($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)`,
-      [id, owner, customer, stylist, future(startDays), future(startDays, durationHours), status, JSON.stringify(payload),
+      `insert into public.studioflow_bookings(id,owner_id,customer_id,stylist_id,branch_id,starts_at,ends_at,status,payload,hold_expires_at)
+       values($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)`,
+      [id, owner, customer, stylist, branchId, future(startDays), future(startDays, durationHours), status, JSON.stringify(payload),
        status === 'pending' ? future(0, 1) : null]);
   }
   await db.exec('alter table public.studioflow_bookings enable trigger studioflow_booking_branch_guard');
@@ -204,12 +204,12 @@ await asSuper(async () => {
      values($1,$2,'vip','Prefers evenings',false)`,
     [OWNER_A, CUSTOMER_A]);
   // Staff identities: STAFF_A serves Tenant A (BRANCH_A), STAFF_B serves
-  // Tenant B (BRANCH_B), MANAGER_A manages Tenant A on every branch.
+  // Tenant B (BRANCH_B), and MANAGER_A has Manager permissions scoped to BRANCH_A.
   await db.query(
     `insert into public.studioflow_staff_members(owner_id,user_id,staff_id,role,branch_ids,all_branches,is_active)
      values($1,$2,'sty-a-1','Service Provider (Assigned)',$7::text[],false,true),
             ($3,$4,'sty-b-1','Service Provider (Assigned)',$8::text[],false,true),
-            ($5,$6,'sty-a-2','Manager (Full Access)','{}',true,true)`,
+            ($5,$6,'sty-a-2','Manager (Full Access)',$7::text[],false,true)`,
     [OWNER_A, STAFF_A, OWNER_B, STAFF_B, OWNER_A, MANAGER_A, [BRANCH_A], [BRANCH_B]]);
   // Service catalogue is trigger-synced from the account drafts.
   // WhatsApp tenant rows (secrets stay server-side; clients are revoked).
@@ -548,8 +548,12 @@ const dobLeak = (Array.isArray(contactsA) ? contactsA : []).find((c) => c.id ===
 assert.equal(dobLeak?.dateOfBirth ?? null, dobLeak?.birthdayShared ? dobLeak.dateOfBirth : null, 'DOB is gated by birthday permission');
 ok('owner contacts keeps DOB behind birthday permission');
 await asManagerA();
-await denied('staff manager cannot call owner contacts RPC', /owner access required|42501/i, () =>
-  db.query('select public.studioflow_owner_contacts()'));
+const managerContactsA = (await db.query('select public.studioflow_owner_contacts() as result')).rows[0].result;
+const managerContactIdsA = new Set((Array.isArray(managerContactsA) ? managerContactsA : []).map((contact) => contact.id));
+assert.ok(managerContactIdsA.has(CUSTOMER_A), 'Manager can read customers from their assigned Tenant A branch');
+assert.ok(!managerContactIdsA.has(CUSTOMER_B), 'Manager CRM read never crosses into Tenant B');
+assert.deepEqual([...managerContactIdsA], [CUSTOMER_A], 'Manager receives only customers represented in the assigned branch scope');
+ok('staff Manager CRM RPC returns assigned-branch contacts without cross-tenant access');
 await asAnon();
 await denied('anon cannot call owner contacts RPC', /permission denied/i, () =>
   db.query('select public.studioflow_owner_contacts()'));
@@ -707,12 +711,12 @@ const rpcMatrix = [
   ['anon', 'public.studioflow_settle_payment(text,text,bigint)', false],
   ['anon', 'public.studioflow_android_profile()', false],
   ['anon', 'public.studioflow_staff_invite_accept(text)', false],
-  // Browser (authenticated) may call business RPCs but never money/certifying ones
-  // or owner-privileged definer functions without the owner check inside them.
+  // Browser (authenticated) may call scoped business RPCs but never money/certifying ones.
+  // CRM contact reads enforce owner-or-assigned-staff scope inside the definer RPC.
   ['authenticated', 'public.studioflow_register_payment(uuid,text,bigint)', false],
   ['authenticated', 'public.studioflow_settle_payment(text,text,bigint)', false],
   ['authenticated', 'public.studioflow_staff_invite_create(text,text,text[],text,text,integer,boolean)', true],
-  ['authenticated', 'public.studioflow_owner_contacts()', true], // owner check happens inside
+  ['authenticated', 'public.studioflow_owner_contacts()', true], // owner / assigned-staff scope is checked inside
   ['authenticated', 'public.studioflow_owner_prepare_campaign(text,text,uuid[])', true], // owner check inside
   ['authenticated', 'public.studioflow_staff_invite_lookup(text)', true],
   ['service_role', 'public.studioflow_register_payment(uuid,text,bigint)', true],

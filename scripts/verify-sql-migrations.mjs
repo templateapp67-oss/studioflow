@@ -32,6 +32,17 @@ for(const r of rpcs){
   if(!hit.rows.length)missingRpc.push(r);
 }
 assert.deepEqual(missingRpc,[],'Client RPCs missing from live catalog');
+
+// Branch assignment read models are deliberately authenticated-only. They
+// expose owner/staff-scoped options; anonymous browser clients must not execute.
+for (const name of ['studioflow_owner_crm_branch_options','studioflow_owner_service_branch_map']) {
+  assert.ok(rpcs.includes(name),'browser source must call '+name);
+  const privileges=await db.query(
+    `select has_function_privilege('anon','public.${name}()','EXECUTE') as anon_execute,
+            has_function_privilege('authenticated','public.${name}()','EXECUTE') as authenticated_execute`);
+  assert.deepEqual(privileges.rows[0],{anon_execute:false,authenticated_execute:true},
+    name+' must be callable only by authenticated clients');
+}
 const receiptRpcSecurity=(await db.query(`
   select
     has_function_privilege('authenticated','public.studioflow_save_booking_receipt_preferences(uuid,text,boolean)','execute') as customer_execute,
