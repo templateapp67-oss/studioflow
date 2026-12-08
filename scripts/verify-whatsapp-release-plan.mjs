@@ -66,21 +66,40 @@ for(const record of history.reviewed_feature_migrations||[]){
     `Reviewed feature migration was never recorded as applied or pending: ${record.file}`);
 }
 // New pending migrations must be newer than every migration already recorded as applied
-// (except pre-existing main entry explicitly marked legacy_pre_hotfix).
-const pendingMeta=new Map((history.release_pending_migrations||[]).map(r=>[r.file,r]));
+// except a narrowly identified owner-review hold whose SQL filename and timestamp
+// must remain unchanged. The hold is explicit in the supplemental pending ledger.
+const supplementalPendingMeta=new Map((supplementalPending.migrations||[]).map(r=>[r.file,r]));
+const pendingMeta=new Map([
+  ...(history.release_pending_migrations||[]),
+  ...(supplementalPending.migrations||[]),
+].map(r=>[r.file,r]));
 if(pending.includes(bookingOrder[2])) assert.match(pendingMeta.get(bookingOrder[2])?.sha256||'',/^[0-9a-f]{64}$/,
   'The pending cross-ledger repair must carry its reviewed source checksum');
 const latest=[...applied].sort().at(-1);
+const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
+const holdRecords=(supplementalPending.migrations||[]).filter(r=>r.sequence_review_hold);
+assert.deepEqual(holdRecords.map(r=>r.file),[heldFile],
+  'Only the ACL hardening migration may use the explicit pending owner-review sequence hold.');
+const heldMeta=supplementalPendingMeta.get(heldFile);
+const hold=heldMeta?.sequence_review_hold;
+assert(heldMeta && supplementalPending.status==='pending_owner_review' && hold,
+  'The ACL hardening migration must remain explicitly pending owner review.');
+assert.match(hold.reason,/do not apply|not apply/i,
+  'The ACL sequence hold must prohibit applying or retimestamping the pending SQL.');
+assert.match(hold.through_applied_version,/^[0-9]{14}$/,
+  'The ACL sequence hold must pin a reviewed migration-history ceiling.');
+assert(latest<=hold.through_applied_version,
+  'Recorded applied history advanced beyond the ACL review hold; obtain owner review before proceeding.');
 for(const file of pending){
   const meta=pendingMeta.get(file);
-  if(!meta?.legacy_pre_hotfix){
+  if(file!==heldFile && !meta?.legacy_pre_hotfix){
     assert(file.split('_',1)[0]>latest,`Pending migration predates recorded live history: ${file}`);
   }
   const sql=readFileSync('supabase/migrations/'+file,'utf8');
-  assert(!/drop\s+(?:schema|database|table)\b/i.test(sql),`Destructive pending SQL: ${file}`);
+  assert(!/drop\\s+(?:schema|database|table)\\b/i.test(sql),`Destructive pending SQL: ${file}`);
   if(meta?.sha256){
     assert.match(meta.sha256,/^[0-9a-f]{64}$/,`Invalid pending migration checksum: ${file}`);
-    assert.equal(createHash('sha256').update(sql.replace(/\r\n?/g,'\n')).digest('hex'),meta.sha256,
+    assert.equal(createHash('sha256').update(sql.replace(/\\r\\n?/g,'\\n')).digest('hex'),meta.sha256,
       `Pending migration source checksum changed: ${file}`);
   }
 }
