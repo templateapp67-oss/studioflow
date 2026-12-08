@@ -403,10 +403,21 @@ deploy, the migration on the next approved apply):
    migration: non-subscription horizon harmonized to the documented
    5-attempt / 20-hour policy (subscription stays 12 / 23 h).
 
-Checked and intentionally unchanged: the retry worker's catch-all error
-code name is cosmetic only. Webhook handling (signature verification,
-duplicate event-id suppression, hard-bounce/complaint → suppression)
-audited clean.
+9. **Retry-worker failure codes mislabelled booking-kind failures.** Every
+   network/attachment error was recorded as
+   `invoice_attachment_or_network_unavailable`, including
+   `booking_confirmation` jobs that never carry attachments, and provider
+   error names were stored unsanitized. Fix: kind-aware codes
+   (`network_or_timeout` for non-subscription kinds) and safe-code
+   sanitization matching `resendEmail.ts`.
+
+Webhook handling (signature verification, duplicate event-id suppression,
+hard-bounce/complaint → suppression) audited clean. The browser-triggered
+confirmation (`studioflow-booking-emails`, event key
+`booking-confirmation:<booking uuid>`) and the automatic drain share the
+same outbox event key and provider `Idempotency-Key`; the only direct
+Resend sends outside the outbox are the auth OTP hook (unchanged, separate
+flow) and the pre-existing admin-email receipt path.
 
 Remaining owner actions, in order: (1) merge PR #290 so the protected
 production dry-run goes green (272 remote = 272 of 273 local, 1 listed

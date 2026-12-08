@@ -779,6 +779,8 @@ try {
     'retry worker reuses the provider Idempotency-Key nexora/<eventKey>');
   assert.ok(retrySource.includes('Idempotency-Key'),
     'retry worker sends the Idempotency-Key header');
+  assert.ok(retrySource.includes('"network_or_timeout"') && retrySource.includes('job.kind === "subscription_payment_success"'),
+    'retry worker records kind-accurate failure codes (invoice codes only for subscription jobs)');
   const webhookSource = await sql('supabase/functions/resend-webhook/index.ts');
   assert.ok(webhookSource.includes('svix-signature') && webhookSource.includes('verifier.verify'),
     'resend-webhook verifies the signed callback before writing state');
