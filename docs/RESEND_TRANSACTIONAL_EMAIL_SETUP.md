@@ -192,8 +192,8 @@ new sender:
   it is applied, in timestamp order after `20261207163500`.
 - **Offline proof:** `node scripts/verify-booking-confirmation-email.mjs` (template
   unit suite + PGlite dispatch: happy path, duplicate suppression, provider-outage
-  retry, every skip reason, webhook lifecycle → suppression, migration
-  double-apply idempotency) and the reworked
+  retry, lost-enqueue reconciliation, every skip reason, webhook lifecycle →
+  suppression, migration double-apply idempotency) and the reworked
   `node scripts/verify-web-booking-receipts.mjs`. These are deterministic and
   fully mocked — `fetch` is replaced with a fixture and no secret is read, so
   `npm test` never touches `api.resend.com` and never needs a real key.
