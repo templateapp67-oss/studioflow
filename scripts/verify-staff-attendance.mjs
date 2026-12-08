@@ -163,7 +163,7 @@ assert.ok(owner.includes("import { StaffAttendancePanel } from './StaffAttendanc
 assert.ok(owner.includes('<StaffAttendancePanel profile={profile} stylists={stylists}/>'));
 assert.ok(dashboard.includes("import { StaffAttendancePanel } from './StaffAttendancePanel';"));
 assert.ok(dashboard.includes("activeTab === 'attendance'"));
-assert.ok(navigation.includes("{id:35,label:'Attendance & Biometric',icon:'fingerprint'}"));
+assert.ok(navigation.includes("{id:36,label:'Attendance & Biometric',icon:'fingerprint'}"));
 assert.ok(config.includes('[functions.staff-attendance-biometric]'));
 assert.ok(config.includes('verify_jwt = false'));
 
