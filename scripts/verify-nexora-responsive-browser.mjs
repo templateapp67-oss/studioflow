@@ -1290,7 +1290,8 @@ try {
 } catch (error) {
   let browserState = null;
   try {
-    browserState = await auditPage?.evaluate(() => {
+    browserState = await Promise.race([
+      auditPage?.evaluate(() => {
       const header = document.querySelector('.nexora-site-header');
       const inner = header?.querySelector('.nexora-site-header__inner');
       const measure = header?.querySelector('.nexora-site-header__measure');
@@ -1313,7 +1314,9 @@ try {
         scriptCount: document.scripts.length,
         moduleScriptCount: document.querySelectorAll('script[type="module"]').length,
       };
-    });
+      }),
+      new Promise((resolve) => setTimeout(() => resolve({ timedOut: true }), 2500)),
+    ]);
   } catch {
     browserState = { unavailable: true };
   }
