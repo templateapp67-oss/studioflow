@@ -872,8 +872,10 @@ try{
   assert.notEqual(staleResult.status,0,
     'a release that lists remotely-applied migrations as pending must fail closed');
   const staleOutput=`${staleResult.stdout||''}\n${staleResult.stderr||''}`;
-  const legitimatePendingVersions=(supplementalPending.migrations||[])
-    .map(record=>record.file.split('_',1)[0]).sort();
+  const legitimatePendingVersions=[
+    ...(liveHistory.release_pending_migrations||[]),
+    ...(supplementalPending.migrations||[]),
+  ].map(record=>record.file.split('_',1)[0]).sort();
   assert(staleOutput.includes('Local-only (pending) versions: '+(legitimatePendingVersions.join(', ')||'(none)')),
     'the failure must preserve the legitimate Phase 02 pending set while identifying stale payment entries: '+staleOutput);
   for(const version of reconciledReleaseVersions){
