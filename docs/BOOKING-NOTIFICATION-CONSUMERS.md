@@ -180,7 +180,7 @@ send, in two steps that share one queue:
 
 1. **Enqueue.** Web checkout already queued `customer_email`/`admin_email`/`whatsapp`
    receipts in `studioflow_booking_receipts` from `studioflow_complete_web_checkout`.
-   Migration `20261208040000_studioflow_booking_confirmation_email.sql` (pending
+   Migration `20261208040000_studioflow_auto_booking_confirmation_email.sql` (pending
    owner review) adds an `AFTER INSERT OR UPDATE OF status` trigger for bookings
    **without** a `web_checkout_method` — owner dashboard, android app, walk-ins —
    which enqueues the `customer_email` row only. Demo bookings and re-confirms of

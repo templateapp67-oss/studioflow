@@ -135,7 +135,75 @@ assert.ok(minimal.html.includes(template.NEUTRAL_CANCELLATION_POLICY),
   'no published policy falls back to a neutral contact-the-salon notice');
 assert.ok(minimal.html.includes('contact the salon'), 'fallback never invents a notice period');
 
-console.log('UNIT: booking confirmation template (subject, escaping, mobile, text fallback, urls, calendar, policy)');
+// Graceful slot-pass fallback: an empty code renders the booking reference.
+const noSlot = template.bookingConfirmationEmail({
+  bookingId: 'b-ref', bookingReference: 'REF-FALLBACK', slotCode: '',
+  totalAmount: 0, paidAmount: 0, remainingAmount: 0,
+});
+assert.ok(noSlot.html.includes('>REF-FALLBACK<'), 'missing slot code falls back to the booking reference');
+assert.ok(noSlot.text.includes('Slot Pass: REF-FALLBACK'));
+
+// Every anchor in the html is https-only; an http manage link is dropped.
+const withLinks = template.bookingConfirmationEmail({
+  bookingId: 'b-links', bookingReference: 'R1', slotCode: 'S1',
+  manageUrl: 'https://app.example.com/account',
+  calendarUrl: template.googleCalendarUrl({
+    title: 'x', startIso: '2026-11-28T14:30:00Z', endIso: '2026-11-28T15:15:00Z',
+  }),
+  totalAmount: 0, paidAmount: 0, remainingAmount: 0,
+});
+const hrefs = [...withLinks.html.matchAll(/href="([^"]+)"/g)].map(match => match[1]);
+assert.equal(hrefs.length, 2, 'both action links render');
+for (const href of hrefs) assert.ok(href.startsWith('https://'), `non-https href: ${href}`);
+const insecure = template.bookingConfirmationEmail({
+  bookingId: 'b-http', bookingReference: 'R2', slotCode: 'S2',
+  manageUrl: 'http://evil.example.com/steal',
+  totalAmount: 0, paidAmount: 0, remainingAmount: 0,
+});
+assert.ok(!insecure.html.includes('href="http://'), 'http manage link never reaches an anchor');
+
+// Rendered output can never carry configuration secrets.
+const renderedAll = [minimal, hostile, withLinks, noSlot]
+  .map(part => part.html + part.text).join('\n');
+assert.ok(!/whsec_|rzp_live_|rzp_test_|RESEND_API_KEY|SUPABASE_SERVICE_ROLE|Bearer /i.test(renderedAll),
+  'no secrets or credentials leak into the email');
+
+// Full row coverage: id, customer, salon + branch address, date, start/end IST,
+// staff, every service, duration, total, verified paid, remaining due,
+// transaction reference, policy and support details.
+const rich = template.bookingConfirmationEmail({
+  bookingId: 'b-rich', bookingReference: 'NX-JPR-4821', slotCode: 'NX-JPR-4821',
+  customerName: 'Priya', salonName: 'Glow Studio',
+  addressLines: ['Park Street Studio', '12 Park Street', 'Jaipur'],
+  dateLabel: 'Sat, 28 Nov 2026', startLabel: '2:30 pm', endLabel: '3:15 pm',
+  stylistName: 'Aarav', servicesLabel: 'Haircut + Facial', durationMinutes: 45,
+  totalAmount: 1080.25, paidAmount: 270.07, remainingAmount: 810.18,
+  paymentStatus: 'paid_deposit', transactionRef: 'pay_abc123',
+  policyText: 'Reschedule at least 3 hours ahead.',
+  supportPhone: '+91 98765 43210', supportEmail: 'help@glow.example',
+});
+for (const needle of [
+  'NX-JPR-4821', 'Priya', 'Glow Studio', 'Park Street Studio', '12 Park Street', 'Jaipur',
+  'Sat, 28 Nov 2026', '2:30 pm – 3:15 pm IST', 'Aarav', 'Haircut + Facial', '45 min',
+  '₹1,080.25', '₹270.07 · verified', '₹810.18', 'pay_abc123',
+  'Reschedule at least 3 hours ahead.', '+91 98765 43210 · help@glow.example',
+]) assert.ok(rich.html.includes(needle), `html row missing: ${needle}`);
+assert.ok(!rich.html.includes('· due at salon'),
+  'verified deposit keeps the plain remaining-due row (no pay-at-salon suffix)');
+for (const needle of [
+  'Slot Pass: NX-JPR-4821', 'Haircut + Facial', '₹1,080.25', '₹270.07 · verified',
+  'Reschedule at least 3 hours ahead.', 'help@glow.example', 'Time: 2:30 pm – 3:15 pm IST',
+]) assert.ok(rich.text.includes(needle), `text fallback missing: ${needle}`);
+
+// Venue with a balance: pay-at-salon labels on both money rows.
+const venueDue = template.bookingConfirmationEmail({
+  bookingId: 'b-venue', bookingReference: 'R3', slotCode: 'S3',
+  totalAmount: 500, paidAmount: 0, remainingAmount: 500, paymentStatus: 'pay_at_salon',
+});
+assert.ok(venueDue.html.includes('₹0.00 · pay at salon'));
+assert.ok(venueDue.html.includes('₹500.00 · due at salon'));
+
+console.log('UNIT: booking confirmation template (subject, escaping, mobile, text fallback, urls, calendar, policy, slot fallback, https-only anchors, no secret leak, full row coverage)');
 
 // ---------------------------------------------------------------------------
 // Layer 2 — dispatch against isolated PostgreSQL.
@@ -166,7 +234,10 @@ try {
   await db.exec(await sql('supabase/migrations/20261127143000_studioflow_web_checkout_receipts.sql'));
   await db.exec(await sql('supabase/migrations/20261128120000_studioflow_web_checkout_advance_deposit.sql'));
   await db.exec(await sql('supabase/migrations/20261127140000_studioflow_resend_transactional_email.sql'));
-  await db.exec(await sql('supabase/migrations/20261208040000_studioflow_booking_confirmation_email.sql'));
+  await db.exec(await sql('supabase/migrations/20261208040000_studioflow_auto_booking_confirmation_email.sql'));
+  // Idempotency: the protected-history apply can be re-run after a partial
+  // failure — every statement must be a safe no-op the second time.
+  await db.exec(await sql('supabase/migrations/20261208040000_studioflow_auto_booking_confirmation_email.sql'));
 
   await db.query(
     `insert into public.studioflow_websites (id, owner_id, content) values ($1, $2, $3)`,
@@ -352,6 +423,15 @@ try {
     stylistName: 'Aarav', servicePrice: 1000, date: '2026-11-28', time: '14:30',
     paymentStatus: 'pay_at_salon', amountPaid: 0,
   });
+  const emptyCounts = { total: 0, customer: 0, admin: 0, whatsapp: 0 };
+  assert.deepEqual(await receiptCounts(b1), emptyCounts,
+    'a pending booking enqueues nothing on insert');
+  // Payload-only writes never fire the status trigger.
+  await db.query(
+    "update public.studioflow_bookings set payload = payload || jsonb_build_object('touched', true) where id=$1",
+    [b1]);
+  assert.deepEqual(await receiptCounts(b1), emptyCounts,
+    'payload-only updates enqueue nothing');
   await confirm(b1);
   const b1Counts = await receiptCounts(b1);
   assert.deepEqual(b1Counts, { total: 1, customer: 1, admin: 0, whatsapp: 0 },
@@ -390,6 +470,49 @@ try {
   // Second drain: nothing left to claim, no provider call.
   assert.equal(await drain(b1), 0);
   assert.equal(deliveries.length, before1 + 1);
+
+  // --- S1b: resend-webhook lifecycle wiring. The receipts row and the outbox
+  // row reference the same provider id; the signed callback's SQL function
+  // (studioflow_resend_process_event, called by resend-webhook) flips the
+  // outbox to delivered/bounced idempotently and a hard bounce suppresses the
+  // recipient for every later confirmation. -----------------------------------
+  const b1ProviderId = (await outboxFor(`booking-confirmation:${b1}`)).resend_email_id;
+  const b1ReceiptId = (await db.query(
+    'select provider_message_id from public.studioflow_booking_receipts where booking_id=$1', [b1])).rows[0];
+  assert.equal(b1ReceiptId.provider_message_id, b1ProviderId,
+    'receipts.provider_message_id mirrors outbox.resend_email_id');
+  const processEvent = (eventId, type, emailId, recipient, hard) => row(
+    'select public.studioflow_resend_process_event($1,$2,$3,$4,$5,$6) as result',
+    [eventId, type, emailId, recipient, hard, '{}']);
+  assert.equal(await processEvent('evt_b1_delivered', 'email.delivered', b1ProviderId, 'priya@example.invalid', false),
+    'processed');
+  const b1Delivered = await outboxFor(`booking-confirmation:${b1}`);
+  assert.equal(b1Delivered.status, 'delivered', 'webhook delivered event reaches the outbox row');
+  assert.equal(await processEvent('evt_b1_delivered', 'email.delivered', b1ProviderId, 'priya@example.invalid', false),
+    'duplicate', 'replayed webhook events are idempotent by event id');
+  assert.equal(await processEvent('evt_b1_bounced', 'email.bounced', b1ProviderId, 'priya@example.invalid', true),
+    'processed');
+  assert.equal((await outboxFor(`booking-confirmation:${b1}`)).status, 'bounced');
+  const suppressed = (await db.query(
+    'select reason from public.studioflow_email_suppressions where email_address=$1',
+    ['priya@example.invalid'])).rows[0];
+  assert.equal(suppressed.reason, 'hard_bounce', 'hard bounce records a suppression');
+  // A later confirmation for the suppressed recipient is skipped, pre-claim.
+  const b21 = booking('21');
+  await insertBooking(b21, {
+    clientName: 'Priya Again', clientEmail: 'priya@example.invalid',
+    serviceName: 'Haircut', servicePrice: 500, date: '2026-11-28', time: '19:00',
+    paymentStatus: 'pay_at_salon', amountPaid: 0,
+  }, { startsAt: '2026-11-28T19:00:00Z', endsAt: '2026-11-28T19:45:00Z' });
+  await confirm(b21);
+  const before21 = deliveries.length;
+  assert.equal(await drain(b21), 1);
+  assert.equal(deliveries.length, before21, 'suppressed recipient never reaches the provider');
+  assert.deepEqual(await receiptsFor(b21), [
+    { channel: 'customer_email', status: 'skipped', skip_reason: 'recipient_suppressed', attempts: 1 },
+  ]);
+  assert.equal(await outboxFor(`booking-confirmation:${b21}`), null,
+    'the pre-claim suppression check leaves no outbox row behind');
 
   // --- S2: a pre-seeded outbox row (browser already sent) deduplicates. -----
   const b2 = booking('02');
@@ -575,10 +698,27 @@ try {
   assert.ok(resendDoc.includes('mail.nexorasalon.online'),
     'Resend setup doc documents the verified domain');
 
+  // Outbox worker + webhook wiring: the retry cron drains the same queue with
+  // the same provider idempotency key, and the webhook verifies the signed
+  // callback before persisting lifecycle through studioflow_resend_process_event.
+  // (Auth OTP hooks are untouched by this phase and are not part of this flow.)
+  const retrySource = await sql('supabase/functions/studioflow-email-retry/index.ts');
+  assert.ok(retrySource.includes('studioflow_email_claim_due'),
+    'retry worker drains the shared transactional outbox queue (kind-agnostic)');
+  assert.ok(retrySource.includes('nexora/${eventKey}'),
+    'retry worker reuses the provider Idempotency-Key nexora/<eventKey>');
+  assert.ok(retrySource.includes('Idempotency-Key'),
+    'retry worker sends the Idempotency-Key header');
+  const webhookSource = await sql('supabase/functions/resend-webhook/index.ts');
+  assert.ok(webhookSource.includes('svix-signature') && webhookSource.includes('verifier.verify'),
+    'resend-webhook verifies the signed callback before writing state');
+  assert.ok(webhookSource.includes('studioflow_resend_process_event'),
+    'resend-webhook persists delivery lifecycle through the shared SQL function');
+
   // No real network: every provider call in this run went through the mock.
   assert.ok(deliveries.every(item => item.url === 'https://api.resend.com/emails'));
 
-  console.log('PASS: Phase 05 booking confirmation — template unit suite, non-web enqueue trigger, transactional outbox dispatch (event key, idempotency, duplicate suppression, outage retry), all skip reasons, auth fallback, branch content, web coexistence, sender contract.');
+  console.log('PASS: Phase 05 booking confirmation — template unit suite (escaping, mobile, text fallback, https-only, no secret leak, full rows), non-web enqueue trigger (idempotent double-apply), transactional outbox dispatch (event key, duplicate suppression, outage retry), webhook lifecycle + suppression wiring, all skip reasons, auth fallback, branch content, web coexistence, retry/webhook contract, sender contract.');
 } finally {
   await db.close();
 }

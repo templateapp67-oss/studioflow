@@ -182,16 +182,48 @@ new sender:
   (`NEXORA SalonOS <notifications@mail.nexorasalon.online>`, unchanged) and
   `APP_BASE_URL` for the manage-booking link. Nothing else needs to be added for
   the payment worker.
-- **SQL:** `20261208040000_studioflow_booking_confirmation_email.sql` adds the
+- **SQL:** `20261208040000_studioflow_auto_booking_confirmation_email.sql` adds the
   non-web enqueue trigger and the receipts `skip_reason`/`skipped` state. It is
   registered in `docs/integrations/release-pending-migrations.json` as
   `pending_owner_review` and must pass the protected remote-history dry-run before
   it is applied, in timestamp order after `20261207163500`.
 - **Offline proof:** `node scripts/verify-booking-confirmation-email.mjs` (template
   unit suite + PGlite dispatch: happy path, duplicate suppression, provider-outage
-  retry, every skip reason) and the reworked
-  `node scripts/verify-web-booking-receipts.mjs`. Real delivery is not exercised
-  in tests; it requires the live secrets above on the target project.
+  retry, every skip reason, webhook lifecycle → suppression, migration
+  double-apply idempotency) and the reworked
+  `node scripts/verify-web-booking-receipts.mjs`. These are deterministic and
+  fully mocked — `fetch` is replaced with a fixture and no secret is read, so
+  `npm test` never touches `api.resend.com` and never needs a real key.
+
+### Live verification checklist (target Supabase project only)
+
+Nothing below can run in the offline sandbox; each step needs the target
+project's own secrets, entered only through the Supabase Dashboard (never in
+this repository, chat, SQL, or `VITE_*` variables):
+
+1. Run the protected remote-history dry-run and confirm
+   `20261208040000_studioflow_auto_booking_confirmation_email.sql` is the single
+   pending migration, newest after `20261207163500`; apply it with owner approval.
+2. Confirm the §3 secrets exist on the project (`RESEND_API_KEY`,
+   `RESEND_FROM_EMAIL`, `APP_BASE_URL`) plus `RESEND_WEBHOOK_SECRET` (§5) so
+   delivery callbacks verify.
+3. Deploy `studioflow-payments` with the Phase 05 worker and confirm the
+   `studioflow-payment-worker` cron is active (it drains both the receipts queue
+   and, via `studioflow-email-retry`, any outbox retries).
+4. Confirm a booking outside web checkout (owner dashboard or android app) →
+   a `studioflow_booking_receipts` row reaches `accepted` with a
+   `provider_message_id`, and the matching outbox row reaches `sent` with the
+   same `resend_email_id`.
+5. In the Resend dashboard, confirm delivery of
+   `Booking Confirmed — <salon> | <booking id>` from
+   `NEXORA SalonOS <notifications@mail.nexorasalon.online>`, then confirm the
+   webhook flips the outbox row to `delivered` (or `bounced` + suppression for a
+   hard bounce — a later booking for that address must skip with
+   `recipient_suppressed`).
+6. Replay/duplicate check: the browser "Send confirmation" click and the
+   automatic drain share `booking-confirmation:<uuid>` — exactly one provider
+   send per booking (one Resend message, one `Idempotency-Key`
+   `nexora/booking-confirmation:<uuid>`).
 
 ## Subscription email retry policy
 

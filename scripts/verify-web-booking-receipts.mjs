@@ -43,7 +43,7 @@ try {
   // Phase 05: transactional outbox (sendTransactionalEmail) + skip_reason /
   // skipped receipts state and the non-web confirmation enqueue trigger.
   await db.exec(await sql('supabase/migrations/20261127140000_studioflow_resend_transactional_email.sql'));
-  await db.exec(await sql('supabase/migrations/20261208040000_studioflow_booking_confirmation_email.sql'));
+  await db.exec(await sql('supabase/migrations/20261208040000_studioflow_auto_booking_confirmation_email.sql'));
   // Published salon content the Phase 05 template renders (name, address,
   // cancellation policy, support contact).
   await db.query(
