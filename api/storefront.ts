@@ -143,6 +143,25 @@ export function resolveStorefrontSlug(url: URL, hostname: string): string | null
   return validSlug(firstSegment);
 }
 
+/**
+ * Mirrors the public Vercel storefront rewrite for the Node SSR server.
+ * Vanity URLs carrying app/customer flags still need to enter the SSR handler:
+ * it preserves those flags and returns the non-indexable platform shell rather
+ * than incorrectly treating the path segment as a published salon slug.
+ */
+export function shouldUseStorefrontSsr(url: URL, hostname: string): boolean {
+  if (resolveStorefrontSlug(url, hostname)) return true;
+
+  const isPlatformAppFlow = ['app', 'customer', 'customer_ref']
+    .some((key) => url.searchParams.has(key));
+  if (!isPlatformAppFlow) return false;
+
+  const cleanPath = (url.searchParams.get('path') || url.pathname || '/')
+    .replace(/^\\/+|\\/+$/g, '');
+  const firstSegment = cleanPath.split('/')[0]?.toLowerCase() || '';
+  return !firstSegment || (!RESERVED_PATHS.has(firstSegment) && !firstSegment.includes('.'));
+}
+
 function escapeHtml(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
