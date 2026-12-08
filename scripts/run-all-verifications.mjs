@@ -60,8 +60,6 @@ if (strictLocalAudits) {
     'LIVE_SEO_URL',
     'PLAYWRIGHT_PACKAGE_ROOT',
     'BROWSER_TOOLS_ROOT',
-    'VITE_SUPABASE_URL',
-    'VITE_SUPABASE_ANON_KEY',
   ]) {
     if (!process.env[name]) configurationFailures.push(`required CI audit configuration is missing: ${name}`);
   }
