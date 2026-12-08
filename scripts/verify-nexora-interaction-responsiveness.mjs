@@ -7,7 +7,15 @@ const previewUrl = (process.env.PREVIEW_URL || '').trim();
 if (!toolsRoot) throw new Error('PLAYWRIGHT_PACKAGE_ROOT must point to the pinned Playwright installation.');
 if (!previewUrl) throw new Error('PREVIEW_URL is required; this audit must run against a Vercel Preview deployment.');
 const origin = new URL(previewUrl);
-assert.match(origin.hostname, /vercel\.app$/i, 'interaction audit is restricted to a Vercel Preview host');
+const localAudit = process.env.STUDIOFLOW_LOCAL_AUDIT === '1';
+if (localAudit) {
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname),
+    'local interaction audit is restricted to loopback hosts');
+  assert.ok(['http:', 'https:'].includes(origin.protocol),
+    'local interaction audit requires HTTP or HTTPS');
+} else {
+  assert.match(origin.hostname, /vercel\.app$/i, 'interaction audit is restricted to a Vercel Preview host');
+}
 
 const require = createRequire(resolve(toolsRoot, 'package.json'));
 const { chromium } = require('playwright');
