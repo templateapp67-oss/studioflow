@@ -23,12 +23,75 @@ jobs:
           node-version: '24.22.1'
       - run: npm install --global bun@1.4.5
       - run: bun install --frozen-lockfile && git diff --exit-code -- bun.lock
-      - run: npm test
-      - run: node scripts/verify-render-auth-alias.mjs
-      - name: Verify offline database publish
-        run: node scripts/verify-publish-e2e.mjs
+      - name: Install pinned Chromium for local preview audits
+        run: |
+          mkdir -p /tmp/pw-render-pr
+          echo '{"private":true}' > /tmp/pw-render-pr/package.json
+          npm install --prefix /tmp/pw-render-pr --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
+          /tmp/pw-render-pr/node_modules/.bin/playwright install chromium --with-deps
+      - name: Build and run strict regression against exact-commit local SSR preview
+        env:
+          PREVIEW_URL: http://127.0.0.1:4180
+          LIVE_SEO_URL: http://127.0.0.1:4180
+          PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-render-pr
+          BROWSER_TOOLS_ROOT: /tmp/pw-render-pr
+          STUDIOFLOW_REQUIRE_BROWSER_AUDITS: '1'
+          STUDIOFLOW_LOCAL_AUDIT: '1'
+          STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
+          E2E_OFFLINE_ORIGIN_ONLY: '1'
+          CHECK_ACCOUNT_SECURITY_ROUTES: '1'
+          SEO_REPORT_PATH: test-results/local-preview-seo.json
+          RESPONSIVE_REPORT_PATH: test-results/local-preview-responsive.json
+          E2E_ARTIFACTS_DIR: test-results/local-preview-browser
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p test-results
+          npm run build
+          nohup env NODE_ENV=production PORT=4180 RENDER_GIT_COMMIT="$GITHUB_SHA" node dist/server.cjs \
+            >/tmp/studioflow-render-pr-preview.log 2>&1 </dev/null &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4180/api/health >/dev/null; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              cat /tmp/studioflow-render-pr-preview.log
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/studioflow-render-pr-preview.log
+            echo "Local SSR preview failed to become healthy." >&2
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const response = await fetch('http://127.0.0.1:4180/api/health');
+          assert.equal(response.status, 200);
+          const health = await response.json();
+          assert.equal(health.status, 'ok');
+          assert.equal(health.commit, process.env.GITHUB_SHA,
+            'local SSR preview must serve the exact PR commit under test');
+          console.log('PASS: Render local SSR preview health identifies exact PR commit ' + health.commit);
+          NODE
+          npm test
+          node scripts/verify-render-auth-alias.mjs
+          node scripts/verify-publish-e2e.mjs
+          {
+            echo "## Render PR local preview verification"
+            echo ""
+            echo "- Build and local SSR health: **EXECUTED & PASSED** for the exact PR commit."
+            echo "- Required browser/SEO/attendance suites: status is listed individually by the verification runner above."
+            echo "- Production-domain exact-deployment check: **NOT RUN on this PR**; it remains restricted to a push on main."
+          } >> "$GITHUB_STEP_SUMMARY"
   live:
-    name: Render exact-commit live browser and health
+    name: Render production exact-commit browser and health (main push only)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: regression
     runs-on: ubuntu-latest
