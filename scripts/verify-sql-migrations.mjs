@@ -23,6 +23,10 @@ for (const name of [
   '20261204140000_nexora_public_commercial_catalog.sql',
   '20261208010000_marketplace_route_preparation.sql',
 ]) await db.exec(readFileSync(`supabase/migrations/${name}`, 'utf8'));
+// Validate the closed enrollment gate against the actual migrated catalog.
+await db.exec('set role authenticated');
+await assert.rejects(db.query('select public.studioflow_request_marketplace_partner()'), /WORKSPACE_ACCESS_DENIED|MARKETPLACE_PARTNER_COMING_SOON/);
+await db.exec('reset role');
 const rpcs=clientRpc(src);
 const froms=[...src.matchAll(/\.from\(\s*['"`]([A-Za-z0-9_-]+)['"`]/g)].map(m=>m[1]);
 const tables=froms.filter(n=>!n.includes('-'));

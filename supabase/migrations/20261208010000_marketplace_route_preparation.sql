@@ -66,4 +66,16 @@ returns jsonb language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function public.studioflow_owner_route_history() from public,anon;
 grant execute on function public.studioflow_owner_route_history() to authenticated;
+-- Public enrollment remains closed until a reviewed release explicitly reopens it.
+create or replace function public.studioflow_request_marketplace_partner()
+returns jsonb language plpgsql security definer set search_path='' as $
+begin
+ if auth.uid() is null or public.studioflow_is_salon_owner(auth.uid()) is not true then
+   raise exception 'WORKSPACE_ACCESS_DENIED' using errcode='42501';
+ end if;
+ raise exception 'MARKETPLACE_PARTNER_COMING_SOON';
+end $;
+revoke all on function public.studioflow_request_marketplace_partner() from public,anon,authenticated;
+grant execute on function public.studioflow_request_marketplace_partner() to authenticated;
+
 commit;

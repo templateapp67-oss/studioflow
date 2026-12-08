@@ -25,7 +25,7 @@ export function EntryPricingSection() {
   const [feedback, setFeedback] = useState<{ plan: EntryPlanId; message: string } | null>(null);
 
   async function continueWith(plan: EntryPlanId) {
-    if (pending) return;
+    if (pending || plan === 'marketplace_partner') return;
     setPending(plan);
     setFeedback(null);
     try {
@@ -43,15 +43,12 @@ export function EntryPricingSection() {
         return;
       }
 
-      const result = plan === 'trial'
-        ? await supabase.rpc('studioflow_activate_trial', { p_plan: TRIAL_POLICY.planId })
-        : await supabase.rpc('studioflow_request_marketplace_partner');
+      const result = await supabase.rpc('studioflow_activate_trial', { p_plan: TRIAL_POLICY.planId });
 
       if (result.error) throw result.error;
       if (plan === 'trial' && result.data?.success === true) {
         setFeedback({ plan, message: 'Your 14-day Standard trial is active. No automatic charge applies.' });
-      } else if (plan === 'marketplace_partner' && result.data?.status === 'pending_review') {
-        setFeedback({ plan, message: 'Your Marketplace Partner application is pending review. Booking commission starts only after activation.' });
+
       } else {
         throw new Error('Unexpected plan response');
       }
@@ -98,9 +95,9 @@ export function EntryPricingSection() {
             {action('free', 'Continue with Free Forever')}
           </article>
           <article className="sl-entry-pricing__card" id="entry-marketplace_partner" tabIndex={-1}>
-            <h3>Nexora {partner.name}</h3>
+            <h3>Nexora {partner.name} — Coming Soon</h3>
             <p className="sl-entry-pricing__price">₹{partner.fixedPricePaise / 100} subscription + {commission}% commission</p>
-            <p>Commission applies to eligible completed marketplace bookings. Direct bookings on paid subscription plans carry 0% Nexora commission.</p>
+            <p>Planned commission applies to eligible completed marketplace bookings. Direct bookings on paid subscription plans carry 0% Nexora commission.</p>
             <ul>
               <li>No fixed subscription</li>
               <li>Business profile and marketplace listing</li>
@@ -111,7 +108,7 @@ export function EntryPricingSection() {
             <details>
               <summary>Payment example and plan rules</summary>
               <h4>₹1,000 booking example</h4>
-              <p>The ₹250 advance splits into ₹100 Nexora commission and ₹150 for the salon. The remaining service payment is ₹750.</p>
+              <p>When approved and launched, the ₹250 advance will split into ₹100 Nexora commission and ₹150 for the salon. The remaining service payment is ₹750.</p>
               <p><strong>Salon earnings: ₹900</strong> before applicable processing charges and taxes.</p>
               <dl className="sl-entry-pricing__rules">
                 {paymentRules.map(([rule, value]) => (
@@ -120,8 +117,8 @@ export function EntryPricingSection() {
               </dl>
               <p>Any applicable marketplace acquisition fees are disclosed separately.</p>
             </details>
-            <p>Applications are reviewed before any booking commission is activated.</p>
-            {action('marketplace_partner', 'Apply for Marketplace Partner')}
+            <p>Coming Soon — enrollment, commission collection, transfers and withdrawals are not available.</p>
+            <button type="button" className="sl-btn sl-btn--primary" disabled>Coming Soon</button>
           </article>
           <article className="sl-entry-pricing__card" id="entry-trial" tabIndex={-1}>
             <h3>{TRIAL_POLICY.days}-day Standard trial</h3>

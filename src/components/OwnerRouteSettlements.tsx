@@ -10,8 +10,9 @@ export function OwnerRouteSettlements(){
  void supabase.rpc('studioflow_owner_route_history').then(({data,error})=>{if(!active)return;if(error||!Array.isArray(data)){setStatus('Settlement records unavailable. Retry.');return;}setRows(data as Entry[]);setStatus(data.length?'':'No eligible marketplace booking allocations yet.');});
  return()=>{active=false;};},[refresh]);
  return <section className="workspace-card" aria-label="Earnings and settlements">
- <h2>Earnings &amp; Settlements</h2><p className="muted">Marketplace Partner only. Allocations are not bank credits. TEST simulations are not settlements.</p>
+ <h2>Earnings &amp; Settlements</h2><p className="muted">Marketplace Partner — Coming Soon. Live transfers and withdrawals are disabled. Allocations are not bank credits. TEST simulations are not settlements.</p>
  <button type="button" className="secondary-action" onClick={()=>setRefresh(v=>v+1)}>Refresh</button>
+ <button type="button" disabled>Request withdrawal — Coming Soon</button>
  {status&&<p role="status">{status}</p>}
  {rows.map(row=><div key={row.booking_id} className="border-b py-2 text-sm">
  <strong>{row.booking_id.slice(0,8).toUpperCase()}</strong> · {row.booking_status} · {row.payment_status}
