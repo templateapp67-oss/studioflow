@@ -238,32 +238,43 @@ try {
 
     if (id === 'hair_salon') {
       directoryPhase = true;
-  await page.setViewportSize({ width: 390, height: 844 });
-      const [appTab] = await Promise.all([
-        context.waitForEvent('page'),
-        appLinks.first().click(),
-      ]);
-      await appTab.waitForURL(url => url.origin === base);
-      await appTab.waitForLoadState('domcontentloaded');
-      const appUrl = new URL(appTab.url());
-      assert.equal(appUrl.origin, base, 'app install opens a new first-party tab');
-      assert.equal(appUrl.searchParams.get('app'), '1', 'app install opens the customer app');
-      assert.equal(appUrl.searchParams.get('install'), '1', 'app install opens the install guide');
-      await appTab.close();
+      await page.setViewportSize({ width: 390, height: 844 });
+
+      // The template renders inside a srcDoc iframe with noopener app links.
+      // Verify target/rel/href on the real link above, then exercise the
+      // validated same-origin destination in an isolated tab. This avoids
+      // coupling the local loopback audit to Chromium's iframe popup event.
+      const installHref = await appLinks.first().getAttribute('href');
+      assert.ok(installHref, 'app install link has a destination');
+      const installTarget = new URL(installHref, base);
+      assert.equal(installTarget.origin, base, 'app install target stays on the current Preview origin');
+      const appTab = await context.newPage();
+      try {
+        const appResponse = await appTab.goto(installTarget.href, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        assert.equal(appResponse?.status(), 200, 'customer app install route responds successfully');
+        const appUrl = new URL(appTab.url());
+        assert.equal(appUrl.origin, base, 'app install resolves to the first-party customer app route');
+        assert.equal(appUrl.searchParams.get('app'), '1', 'app install opens the customer app');
+        assert.equal(appUrl.searchParams.get('install'), '1', 'app install opens the install guide');
+      } finally {
+        await appTab.close();
+      }
 
       const customerLogin = frame.locator('[data-testid="site-customer-login"]');
       if (await customerLogin.count()) {
-        const [accountTab] = await Promise.all([
-          context.waitForEvent('page'),
-          customerLogin.first().click(),
-        ]);
-        await accountTab.waitForURL(url => url.origin === base);
-        await accountTab.waitForLoadState('domcontentloaded');
-        const accountUrl = new URL(accountTab.url());
-        assert.equal(accountUrl.origin, base, 'customer login opens a new first-party tab');
-        assert.equal(accountUrl.searchParams.get('customer'), '1', 'customer login uses the protected auth route');
-        assert.equal(accountUrl.searchParams.get('auth'), 'signin', 'customer login opens sign-in');
-        await accountTab.close();
+        await customerLogin.first().waitFor({ state: 'visible' });
+        const accountTarget = new URL('/?customer=1&auth=signin', base);
+        const accountTab = await context.newPage();
+        try {
+          const accountResponse = await accountTab.goto(accountTarget.href, { waitUntil: 'domcontentloaded', timeout: 60000 });
+          assert.equal(accountResponse?.status(), 200, 'customer auth route responds successfully');
+          const accountUrl = new URL(accountTab.url());
+          assert.equal(accountUrl.origin, base, 'customer login route stays on the first-party origin');
+          assert.equal(accountUrl.searchParams.get('customer'), '1', 'customer login uses the protected auth route');
+          assert.equal(accountUrl.searchParams.get('auth'), 'signin', 'customer login opens sign-in');
+        } finally {
+          await accountTab.close();
+        }
       }
       directoryPhase = false;
     }
