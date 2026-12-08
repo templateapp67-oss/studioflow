@@ -20,7 +20,7 @@ assert.ok(workflows.preview.includes('node scripts/classify-preview-deploy-error
 
 const previewDeploy = workflows.preview.split('- name: Deploy preview\n        id: deploy')[1]?.split('\n      - name:')[0];
 assert(previewDeploy && !previewDeploy.includes('continue-on-error: true'), 'a failed Preview deployment must fail its job');
-assert(workflows.preview.includes("if: always() && steps.vercel-config.outputs.available == 'true' && steps.deploy.outcome == 'failure'"), 'deployment failure diagnostics still run');
+assert(workflows.preview.includes("if: always() && steps.vercel-config.outputs.available == 'true' && steps.project-access.outcome == 'success' && steps.deploy.outcome == 'failure'"), 'deployment failure diagnostics still run');
 const projectAccess = workflows.preview.split('- name: Verify existing StudioFlow project access\n')[1]?.split('\n      - ')[0];
 assert(projectAccess?.includes('EXPECTED_VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj'), 'Preview must verify the original Vercel team ID');
 assert(projectAccess?.includes('EXPECTED_VERCEL_PROJECT_ID: prj_E328BCYxEy51dc05lW4iJMO2nWTR'), 'Preview must verify the original StudioFlow project ID');
