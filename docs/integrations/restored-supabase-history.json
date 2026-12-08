@@ -3127,6 +3127,15 @@
       "observed_at": "2026-12-08",
       "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for the reviewed production project zilwgiuiygqqardzutxi on 2026-12-08: 273 versions with newest 20261208170000 (studioflow_email_retry_schedule), corroborated by cron.job studioflow-email-retry */5 * * * * active and Edge studioflow-payments v139 / studioflow-email-retry v33 deployed after main merge 0e264736 (PR #290). Production push runs 48175389877 and 48175579043 failed the remote-history check because this ledger still listed the version as pending while remote already recorded it applied. Remote ledger presence plus cron/function observation only; the Vault-gated dispatch remains a no-op until the owner provisions vault secret studioflow_email_retry_worker, and no live booking-confirmation E2E row had been observed at reconciliation time.",
       "purpose": "Phase 05 rollout completion: declarative five-minute studioflow-email-retry schedule (Vault-gated dispatch), non-web enqueue hardening, single authoritative enqueue trigger, and mark_failed horizon harmonized to the 5-attempt/20-hour booking-kind policy."
+    },
+    {
+      "file": "20261208180000_marketplace_route_preparation.sql",
+      "version": "20261208180000",
+      "name": "marketplace_route_preparation",
+      "git_blob_sha": "056d843f391484024ed00d54d2a09286d6d9c4ae",
+      "observed_at": "2026-12-08",
+      "evidence": "Production workflow run 48184674203, job 147900536614, lists 20261208180000 in both Local and Remote columns for the reviewed production project zilwgiuiygqqardzutxi. This records remote migration-ledger presence only; it does not independently verify schema objects, route settlement operation, linked-account activation, or authorization for live transfers. No production migration was applied by this reconciliation.",
+      "purpose": "Private verified linked-account mapping, test-only simulation queue and owner-scoped settlement history. No live transfers."
     }
   ],
   "retimestamped_applied_migrations": [
