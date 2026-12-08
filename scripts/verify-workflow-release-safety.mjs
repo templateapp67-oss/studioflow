@@ -20,11 +20,22 @@ assert.ok(workflows.preview.includes('node scripts/classify-preview-deploy-error
 
 const previewDeploy = workflows.preview.split('- name: Deploy preview\n        id: deploy')[1]?.split('\n      - name:')[0];
 assert(previewDeploy && !previewDeploy.includes('continue-on-error: true'), 'a failed Preview deployment must fail its job');
-assert(workflows.preview.includes("if: always() && steps.vercel-config.outputs.available == 'true' && steps.deploy.outcome == 'failure'"), 'deployment failure diagnostics still run');
+assert(workflows.preview.includes("if: always() && steps.vercel-config.outputs.available == 'true' && steps.project-access.outcome == 'success' && steps.deploy.outcome == 'failure'"), 'deployment failure diagnostics still run');
 const projectAccess = workflows.preview.split('- name: Verify existing StudioFlow project access\n')[1]?.split('\n      - ')[0];
 assert(projectAccess?.includes('EXPECTED_VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj'), 'Preview must verify the original Vercel team ID');
 assert(projectAccess?.includes('EXPECTED_VERCEL_PROJECT_ID: prj_E328BCYxEy51dc05lW4iJMO2nWTR'), 'Preview must verify the original StudioFlow project ID');
 assert(projectAccess?.includes('https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID'), 'Preview must check API access to the existing Vercel project before pulling settings');
+assert(projectAccess?.includes('continue-on-error: true'), 'blocked Vercel account access must not fail the preview workflow');
+const previewJob = workflows.preview.split('\n  preview:\n')[1]?.split('\n  browser-e2e:\n')[0] || '';
+const vercelGate = "steps.vercel-config.outputs.available == 'true' && steps.project-access.outcome == 'success'";
+const vercelSetupNode = previewJob.split('- uses: actions/setup-node@v5  # nosemgrep\n')[1]?.split('\n      - ')[0];
+assert(vercelSetupNode?.includes(vercelGate), 'Vercel CLI setup must be skipped when project access is blocked');
+for (const name of ['Install locked dependencies', 'Install stable Vercel CLI', 'Pull Vercel environment (preview)', 'Verify linked Vercel project', 'Build preview', 'Deploy preview', 'Comment preview URL on PR', 'Report preview URL in workflow summary']) {
+  const block = previewJob.split('- name: ' + name + '\n')[1]?.split('\n      - ')[0];
+  assert(block?.includes(vercelGate), name + ' must be gated on successful Vercel project access');
+}
+const blockedSummary = previewJob.split('- name: Report unavailable Vercel preview access\n')[1]?.split('\n      - ')[0];
+assert(blockedSummary?.includes("steps.project-access.outcome == 'failure'"), 'blocked Vercel access must be reported without failing offline checks');
 const browserJobHeader = workflows.preview.match(/\n  browser-e2e:\n([\s\S]*?)\n    runs-on:/)?.[1] || '';
 assert(browserJobHeader.includes("needs.preview.outputs.preview_url != ''") && browserJobHeader.includes("inputs.preview_url != ''"),
   'Preview browser audits must only run when a fresh or explicitly supplied Preview URL exists');

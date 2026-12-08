@@ -33,20 +33,20 @@ console.log('PASS: owner POS walk-in, partial_paid badge, Mark Balance Paid (₹
 // Refunded receipts must present net paid money, never the gross advance record.
 const refundedApt:any={id:'b-refund',clientName:'A',clientPhone:'9876543210',clientEmail:'',serviceId:'s',serviceName:'Cut',servicePrice:1000,stylistId:'t',stylistName:'T',date:'2026-10-28',time:'11:00',status:'cancelled',paymentStatus:'refunded',amountPaid:0,paidAmount:0,advancePaid:250,refundedAmountPaise:25000,remainingAmount:1000,createdAt:''};
 const webReceiptText=bookingReceipt(refundedApt).text;
-assert.ok(webReceiptText.includes('25% Advance Paid: ₹0'),'refunded web receipt must show net zero advance');
+assert.ok(webReceiptText.includes('Amount Paid: ₹0'),'refunded web receipt must show net zero advance');
 assert.ok(webReceiptText.includes('Refunded to Original Method: ₹250'),'refunded web receipt must itemize the refund');
 assert.ok(webReceiptText.includes('Balance Due at Salon: ₹0'),'cancelled web receipt has no balance due');
-assert.ok(!webReceiptText.includes('25% Advance Paid: ₹250'),'gross advance must not appear as paid after refund');
+assert.ok(!webReceiptText.includes('Amount Paid: ₹250'),'gross advance must not appear as paid after refund');
 const exportText=exportReceipt({id:'b-refund',status:'cancelled',payload:refundedApt} as any);
-assert.ok(exportText.includes('25% Advance Paid: INR 0.00'),'refunded export receipt shows net zero');
+assert.ok(exportText.includes('Amount Paid: INR 0.00'),'refunded export receipt shows net zero');
 assert.ok(exportText.includes('Refunded to Original Method: INR 250.00'),'export receipt itemizes the refund');
 assert.ok(exportText.includes('Balance Due at Salon: INR 0.00'),'cancelled export booking has no balance due');
 const partialApt:any={...refundedApt,status:'confirmed',paymentStatus:'partially_refunded',amountPaid:150,paidAmount:150,refundedAmountPaise:10000,remainingAmount:850};
 const partialText=bookingReceipt(partialApt).text;
-assert.ok(partialText.includes('25% Advance Paid: ₹150'),'partial refund shows the net advance');
+assert.ok(partialText.includes('Amount Paid: ₹150'),'partial refund shows the net advance');
 assert.ok(partialText.includes('Refunded to Original Method: ₹100'),'partial refund is itemized');
 const normalApt:any={...refundedApt,status:'confirmed',paymentStatus:'paid_deposit',amountPaid:250,paidAmount:250,advancePaid:250,refundedAmountPaise:0,remainingAmount:750};
 const normalText=bookingReceipt(normalApt).text;
-assert.ok(normalText.includes('25% Advance Paid: ₹250'),'normal receipt keeps the gross advance');
+assert.ok(normalText.includes('Amount Paid: ₹250'),'normal receipt keeps the gross advance');
 assert.ok(!normalText.includes('Refunded to Original Method'),'no refund line on a non-refunded receipt');
-console.log('PASS: refunded/partial receipts present net paid money, itemize refunds and cancel balances; normal receipts unchanged.');
+console.log('PASS: refunded/partial receipts present net paid money, itemize refunds and cancel balances; normal receipts retain the actual collected amount.');

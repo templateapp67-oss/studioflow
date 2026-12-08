@@ -19,3 +19,19 @@ export function indiaDateYearsAgo(years: number, now = new Date()): string {
   const [year, month, day] = indiaDate(0, now).split('-').map(Number);
   return new Date(Date.UTC(year - years, month - 1, day)).toISOString().slice(0, 10);
 }
+
+/** Prefer the authoritative server timestamp; legacy payload times are IST. */
+export function isBookingWithin24Hours(startsAt: unknown, date: unknown, time: unknown, now: number = Date.now()): boolean {
+  let timestamp: number;
+  if (typeof startsAt === 'string' && startsAt.trim()) {
+    // Reject ambiguous timezone-less timestamps rather than using browser time.
+    if (!/(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(startsAt) || !startsAt.includes('T')) return false;
+    timestamp = Date.parse(startsAt);
+  } else {
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)
+      || typeof time !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) return false;
+    timestamp = Date.parse(`${date}T${time}:00+05:30`);
+  }
+  const diff = timestamp - now;
+  return Number.isFinite(diff) && diff > 0 && diff <= 86_400_000;
+}

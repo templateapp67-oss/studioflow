@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read=path=>readFileSync(path,'utf8');
+const context=read('supabase/migrations/20261122052119_staff_salon_context_and_booking_completion.sql'),inventory=read('supabase/migrations/20261122052400_staff_inventory_membership_access.sql'),memberships=read('supabase/migrations/20261119120000_staff_invites_and_staff_login.sql'),invites=read('src/lib/staffInvites.ts'),workspace=read('src/components/staff/StaffWorkspacePage.tsx'),panel=read('src/components/BranchManagementPanel.tsx'),booking=read('src/components/customer/BookingFlow.tsx'),types=read('src/types.ts'),payment=read('supabase/functions/studioflow-payments/index.ts');
+for(const text of ['staff_active_contexts','studioflow_set_active_staff_salon','studioflow_active_staff_owner','crm_effective_owner','update_booking'])assert.ok(context.includes(text),text);
+assert.match(memberships,/studioflow_my_staff_memberships/);assert.match(invites,/rpc\('studioflow_my_staff_memberships'\)/);assert.match(invites,/studioflow_set_active_staff_salon/);
+for(const text of ['AuthMfaChallenge','loadMyStaffMemberships','Choose your salon','Select salon workspace','collectBookingBalance'])assert.ok(workspace.includes(text),text);
+for(const text of ['studioflow_staff_members','updateStaffMemberAccess','studioflow_set_branch_inventory_quantity'])assert.ok(panel.includes(text),text);
+assert.doesNotMatch(panel,/studioflow_branch_staff_members/);assert.match(inventory,/studioflow_branch_inventory/);assert.match(booking,/studioflow_branch_android_slots/);assert.match(types,/branchIds\??\s*:\s*string\[\]/);
+for(const text of ['studioflow_prepare_refund_request','studioflow_record_refund_event','studioflow_claim_refunds','studioflow_note_refund_worker_failure','X-Refund-Idempotency'])assert.ok(payment.includes(text),text);
+assert.doesNotMatch(payment,/requeueForReconciliation|retryQueued:queued|studioflow_complete_refund/);
+console.log('PASS: staff branch isolation, multi-salon context, inventory CAS and current payment worker.');

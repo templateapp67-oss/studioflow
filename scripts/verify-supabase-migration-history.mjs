@@ -42,15 +42,17 @@ assert.deepEqual(localNotApplied,listedPending,
 assert.deepEqual(appliedWithoutSource,[],
   'Migration ledger contains applied versions without local SQL source.');
 
-// Every pending migration must sort after the newest recorded applied version,
-// so the protected push never proposes an older migration than production has
-// already run. The only exceptions are pending sources explicitly recorded in
-// the reviewed ledger as a retimestamp of an earlier-authored, still-unapplied
-// file (supabase/reconciled-migrations/ holds the archived original). A new
-// out-of-order draft still fails here.
+// An expired owner-review hold is quarantined outside the executable chain.
 const retimestampedPending=new Map(
   (history.retimestamped_applied_migrations||[]).map(record=>[record.new_file,record]));
 const newestApplied=[...appliedVersions].sort().at(-1)||'';
+const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
+const deferred=(supplementalReleasePending.deferred_owner_review||[]).find(record=>record.file===heldFile);
+assert(deferred && deferred.path==='supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql','Preserve original ACL draft in quarantine');
+assert.match(deferred.reason,/do not apply/i);
+assert(!localFiles.includes(heldFile),'Deferred ACL migration must not be executable');
+assert(!appliedVersions.has(heldFile.slice(0,14)),'Deferred ACL migration unexpectedly recorded applied');
+assert(!(supplementalReleasePending.migrations||[]).some(record=>record.sequence_review_hold),'Expired sequence holds must not appear in executable migrations');
 for(const file of pendingInReleaseOrder){
   const retimestamp=retimestampedPending.get(file);
   if(retimestamp){

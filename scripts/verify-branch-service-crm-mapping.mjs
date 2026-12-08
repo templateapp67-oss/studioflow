@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const read=path=>readFileSync(path,'utf8');
+const files=['20261114115141_studioflow_branch_android_slots.sql','20261122063603_branch_service_catalogue_scope.sql','20261122063610_branch_scoped_manual_crm_contacts.sql','20261122063834_branch_assignment_read_models.sql','20261122064427_branch_crm_contact_update_duplicate_fix.sql','20261122064912_branch_service_android_wrapper_grants.sql','20261122065342_branch_scope_private_booking_guards.sql','20261122065816_branch_manual_crm_email_read_projection.sql','20261122070326_branch_mapping_redundant_index_cleanup.sql','20261122070445_public_branch_list_published_guard.sql','20261122072714_android_request_insert_explicit_columns.sql','20261122072823_correct_android_request_fingerprint_builder.sql'];
+const sql=files.map(f=>read('supabase/migrations/'+f)).join('\n');
+const crm=read('src/components/SalonCRM.tsx'),services=read('src/components/ServiceManagement.tsx'),booking=read('src/components/customer/BookingFlow.tsx'),types=read('src/types.ts');
+for(const text of ['studioflow_owner_service_branch_map','studioflow_branch_android_slots','studioflow_owner_crm_branch_options','studioflow_owner_crm_update_contact','studioflow_active_staff_owner','studioflow_public_branches'])assert.ok(sql.includes(text),text);
+assert.match(sql,/add column if not exists branch_ids uuid\[\]/i,'service branch mappings are stored on canonical service rows');
+assert.match(sql,/studioflow_services_branch_scope_guard/,'staff reads are narrowed by the assigned-branch guard');
+assert.match(sql,/studioflow_private\.service_catalogue_available_at_branch/,'booking validation enforces the selected branch service catalogue');
+assert.match(crm,/studioflow_owner_crm_branch_options/);assert.match(crm,/p_branch_id/);assert.match(crm,/Assign to branch/);
+assert.match(services,/studioflow_owner_service_branch_map/);assert.match(services,/Branch availability/);assert.match(services,/branchIds/);
+assert.match(booking,/branchChoices/);assert.match(booking,/studioflow_branch_android_slots/);assert.match(booking,/branchId/);
+assert.match(types,/branchIds\??\s*:\s*string\[\]/);
+console.log('PASS: branch service/CRM SQL and client branch assignment contract.');

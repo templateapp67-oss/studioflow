@@ -830,10 +830,15 @@ const expireUnpaidHolds=async()=>{
       }
       if(body.action==='paymentHealth')return respond(await paymentHealth());
       if(body.action==='bookingReceipts')return respond({processed:await sendBookingReceipts(service,env)});
-      const receipts=await sendBookingReceipts(service,env).catch(()=>0);
+      let receiptProcessingFailed=false;
+      const receipts=await sendBookingReceipts(service,env).catch(()=>{
+        receiptProcessingFailed=true;
+        safeLogger.error('Booking receipt worker could not complete; inspect queue and retry state.');
+        return 0;
+      });
       // Health/alerting must run even when Razorpay is unconfigured — that is
       // exactly when aged created/refund rows most need operator visibility.
-      if(!creds.configured)return respond({refundsConfigured:false,receipts,health:await paymentHealth()});
+      if(!creds.configured)return respond({refundsConfigured:false,receipts,receiptProcessingFailed,health:await paymentHealth()});
       // workerTick = the scheduled 1-minute entry point. Discovery must run
       // before hold expiry: a lost/late webhook may correspond to a provider
       // capture that is already final, and expiring the hold first turns that
@@ -866,9 +871,17 @@ const expireUnpaidHolds=async()=>{
           safeLogger.error('Marketplace Partner refund reconciliation failed; the next worker tick can retry.');
         }
       }
+      let routeSimulated: number | undefined;
+      // Simulation is opt-in, TEST credentials only. No provider transfer is sent.
+      if(tick && creds.mode==='test' && env('ENABLE_LIVE_RAZORPAY_ROUTE')!=='true' && env('ENABLE_RAZORPAY_ROUTE_SIMULATION')==='true'){
+        const simulation=await service.rpc('studioflow_prepare_route_simulation',{p_limit:10});
+        if(simulation.error)safeLogger.error('Route simulation unavailable.');
+        else routeSimulated=Number(simulation.data);
+      }
       const health=await paymentHealth()
         .catch(()=>({error:'Payment health unavailable'}));
-      return respond({...refunds,receipts,...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,health});
+      return respond({...refunds,receipts,...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,routeSimulated,health});
+      return respond({...refunds,receipts,receiptProcessingFailed,...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,health});
     }
 
     if(!token)return respond({error:'Sign in before checkout'},401);

@@ -1,17 +1,18 @@
 import React, { useRef, useState } from 'react';
 import { websiteLink } from '../lib/supabase';
-import { formatPublishingError, isPublishingReady } from '../lib/publishing';
-import { SalonProfile, SalonService } from '../types';
+import { formatPublishingError, isPublishingReady, hasRealPublishingStaff } from '../lib/publishing';
+import { SalonProfile, SalonService, Stylist } from '../types';
 import { PublishingStatusIndicator } from './PublishingStatusIndicator';
 
 export type PublishedWebsite = { slug: string; published_at: string };
 
-export function WebsitePublishPanel({ published, onPublish, onPublished, profile, services }: {
+export function WebsitePublishPanel({ published, onPublish, onPublished, profile, services, stylists }: {
   published: PublishedWebsite | null;
   onPublish?: () => Promise<void>;
   onPublished?: () => void;
   profile?: SalonProfile;
   services?: SalonService[];
+  stylists?: Stylist[];
 }) {
   const busy = useRef(false);
   const [publishing, setPublishing] = useState(false);
@@ -21,7 +22,7 @@ export function WebsitePublishPanel({ published, onPublish, onPublished, profile
   // Readiness is only enforced when the panel is given the salon data. Callers
   // that omit profile/services (e.g. the publish-link contract) still get a
   // working button, so a click never silently does nothing.
-  const isReady = Boolean(profile && services && isPublishingReady(profile, services));
+  const isReady = Boolean(profile && services && isPublishingReady(profile, services)) && (Boolean(published) || stylists === undefined || hasRealPublishingStaff(stylists));
 
   async function publish() {
     if (!onPublish || busy.current || !isReady) return;
@@ -43,7 +44,7 @@ export function WebsitePublishPanel({ published, onPublish, onPublished, profile
     catch { setStatus('Copy the live website address shown above.'); }
   }
   return <section className="workspace-card" aria-label="Publish and share website">
-    {profile && services && <PublishingStatusIndicator profile={profile} services={services} />}
+    {profile && services && <PublishingStatusIndicator profile={profile} services={services} stylists={published ? undefined : stylists} />}
     <p className="eyebrow">{published ? 'Published website' : 'Publish your salon'}</p>
     <h2>{published ? 'Your salon is live' : 'Ready to go live?'}</h2>
     <p className="muted">{published ? 'Saved edits update this same live address. Open it to check the customer experience.' : 'Finish editing, then publish to create your customer-facing website link.'}</p>

@@ -29,3 +29,73 @@ jobs:
         run: node scripts/verify-publish-e2e.mjs
       - name: Verify production audit is isolated to main pushes
         run: node scripts/verify-render-live-contract.mjs
+      - name: Verify production live audit is main-only and exact-commit
+        run: node scripts/verify-render-live-contract.mjs
+
+  local_browser:
+    name: Render exact-commit local browser and health
+    if: github.event_name == 'pull_request'
+    needs: regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PREVIEW_URL: http://127.0.0.1:4179
+      PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-render
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '24.22.1'
+
+      - name: Install dependencies and build exact PR commit
+        if: github.event_name == 'pull_request'
+        env:
+          STUDIOFLOW_SKIP_HOSTED_BROWSER_AUDITS: '1'
+          # Mirror ci.yml: bake the reviewed production project URL and
+          # publishable key into the client bundle for the browser audit.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          npm install --global bun@1.4.5
+          bun install --frozen-lockfile
+          git diff --exit-code -- bun.lock
+          npm test
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Start exact-commit local app and verify health
+        if: github.event_name == 'pull_request'
+        run: |
+          NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
+          server_pid=$!
+          echo "$server_pid" > /tmp/render-pr-server.pid
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4179/api/health >/dev/null; then break; fi
+            sleep 1
+          done
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const response = await fetch('http://127.0.0.1:4179/api/health', {signal: AbortSignal.timeout(10000)});
+          assert.equal(response.status, 200);
+          const health = await response.json();
+          assert.equal(health.status, 'ok');
+          console.log('Verified local PR build health for exact checked-out commit ' + process.env.GITHUB_SHA);
+          NODE
+
+      - name: Install pinned browser
+        run: |
+          mkdir -p /tmp/pw-render
+          echo '{"private":true}' > /tmp/pw-render/package.json
+          npm install --prefix /tmp/pw-render --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
+          /tmp/pw-render/node_modules/.bin/playwright install chromium --with-deps
+
+      - name: Verify 16 templates and synthetic booking
+        env:
+          STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
+        run: node scripts/verify-booking-preview-browser.mjs
+
+      - name: Stop local PR app
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          if [ -f /tmp/render-pr-server.pid ]; then kill "$(cat /tmp/render-pr-server.pid)" 2>/dev/null || true; fi
