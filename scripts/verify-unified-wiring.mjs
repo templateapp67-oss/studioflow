@@ -26,6 +26,7 @@ const readCode = (path) => read(path)
 
 const app = read('src/App.tsx');
 const router = read('src/AppRouter.tsx');
+const routePolicy = read('src/lib/publicRoutePolicy.ts');
 const authPage = read('src/components/AuthPage.tsx');
 const gate = read('src/components/ProfileCompletionGate.tsx');
 const authRoutes = read('src/lib/authRoutes.ts');
@@ -40,7 +41,7 @@ const pkg = JSON.parse(read('package.json'));
 assert.match(authRoutes, /'\/sign-in':\s*'signin'/, 'authRoutes must map /sign-in to the sign-in mode');
 assert.match(authRoutes, /'\/sign-up':\s*'signup'/, 'authRoutes must map /sign-up to the sign-up mode');
 assert.match(authRoutes, /'\/signup':\s*'signup'/, 'authRoutes must map /signup to signup mode');
-assert.match(router, /isAuthEntryPath\(location\.pathname\)/, 'the router must boot the app for every auth alias');
+assert.match(routePolicy, /isAuthEntryPath\(location\.pathname\)/, 'the route policy must boot the app for every auth alias');
 assert.match(app, /isAuthEntryPath\(location\.pathname\)/, 'App must treat every auth alias as the login route');
 assert.match(app, /<AuthPage initialMode=\{authModeForPath\(location\.pathname\)\|\|undefined\} \/>/, 'the alias path must select the AuthPage mode');
 assert.match(authPage, /const pathAuthMode = authModeForPath\(safePathname\)/, 'AuthPage must derive its mode from an alias path too');
