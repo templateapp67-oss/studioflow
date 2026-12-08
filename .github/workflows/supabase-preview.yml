@@ -1,8 +1,5 @@
 name: Supabase Preview
 
-# Pull requests validate migration contracts offline and run the exact
-# booking migration chain against an isolated Postgres-compatible PGlite fixture.
-# No remote project, hosted preview branch, or production database is used.
 # Required offline validation works without hosted credentials.
 # An optional hosted dry-run is additional evidence, never a substitute.
 # To enable it, set SUPABASE_PREVIEW_ENABLED=true and supply all three
@@ -12,6 +9,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
+  push:
+    branches:
+      - 'arena/**'
   workflow_dispatch:
 
 concurrency:
@@ -23,9 +23,8 @@ permissions:
 
 jobs:
   supabase-preview:
-    name: Supabase offline migration contracts
+    name: Supabase Preview
     runs-on: ubuntu-latest
-    timeout-minutes: 30
     timeout-minutes: 40
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
@@ -33,7 +32,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
       - name: Evaluate Supabase preview availability
         id: availability
         env:
@@ -86,19 +84,13 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
-      - name: Verify offline migration and Edge Function contracts
       - name: Verify migration and Edge Function source contracts
         run: |
           set -euo pipefail
           node scripts/verify-supabase-migration-history.mjs
           node scripts/verify-whatsapp-release-plan.mjs
           node scripts/verify-edge-functions.mjs
-          node scripts/verify-sql-migrations.mjs
-          node scripts/verify-publish-e2e.mjs
-          echo "Required offline migration and Edge Function checks passed." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Report local-only PR database boundary
-        if: ${{ github.event_name == 'pull_request' }}
       - name: Verify offline SQL migrations and database integration
         run: |
           set -euo pipefail
@@ -144,39 +136,6 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PREVIEW_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PREVIEW_DB_PASSWORD }}
         run: |
-          {
-            echo "## Supabase PR database validation"
-            echo "The next job applies the exact Phase 02 booking migrations to an isolated Postgres-compatible PGlite fixture."
-            echo "No remote Supabase project or production database is used."
-            echo "Hosted migration dry-run is separately available through the manual Supabase Hosted Migration Dry Run workflow."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  supabase-local-postgres:
-    name: Booking migration and lifecycle Postgres fixture validation
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    needs: [supabase-preview]
-    if: ${{ needs.supabase-preview.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install locked dependencies
-        run: npm ci
-
-      - name: Apply and verify actual booking migrations in isolated Postgres fixture
-        run: node --import tsx --test tests/nexoraBookingIdentifiers.test.mjs
-
-      - name: Report isolated database boundary
-        run: |
-          {
-            echo "## Booking migration validation"
-            echo "The exact Phase 02 booking-reference and lifecycle migrations passed against an isolated Postgres-compatible PGlite fixture."
-            echo "No Supabase project, production database, or remote branch was accessed."
-          } >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          supabase db push --dry-run --remote="$SUPABASE_PREVIEW_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          echo "Hosted preview migration dry-run passed." >> "$GITHUB_STEP_SUMMARY"

@@ -70,7 +70,6 @@ import { authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from './li
 import { isCustomerAppPath } from './lib/customerApp';
 
 import { supabase, captureReferral } from './lib/supabase';
-import { normalizeBookingIdentifiers } from './lib/bookingIdentifiers';
 import { applySeoMetadata } from './lib/useSeoMetadata';
 import { applyNoIndexMetadata, applyPublicSeoMetadata, hasNoIndexPathPrefix, hasNoIndexQueryParams, NEXORA_HOME_SEO, NEXORA_LOGIN_SEO } from './lib/publicSeo';
 import { loadApplicationFonts } from './lib/loadApplicationFonts';
@@ -618,13 +617,9 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
         setSyncError(error.message);
         return;
       }
-      setAppointments((data||[]).map((row:any)=>{
-        const r=normalizeBookingIdentifiers(row);
-        return {
+      setAppointments((data||[]).map((r:any)=>({
         ...r.payload,
         id:r.id||r.payload?.id,
-        bookingReference:r.bookingReference,
-        slotPassCode:r.slotPassCode,
         branchId:r.payload?.branchId||r.payload?.branch_id,
         status:r.status,
         total_amount:r.total_amount,
@@ -632,7 +627,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
         paid_amount:r.paid_amount,
         remaining_amount:r.remaining_amount,
         payment_status:r.payment_status,
-      };}));
+      })));
     } catch(err) {
       setSyncError(err instanceof Error ? err.message : 'Could not refresh bookings.');
     }
@@ -704,7 +699,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
     throw error;
   }
 };
- const book=async(apt:Appointment)=>{await flush();if(!published)throw new Error('Publish your salon website before accepting bookings.');const isAura=profile.businessType==='unisex_salon';const isMens=profile.businessType==='mens_hair_studio';const rpc=isMens?'studioflow_mens_book':apt.branchId?(apt.couponCode?'studioflow_branch_coupon_book':'studioflow_branch_book'):(apt.couponCode?(isAura?'studioflow_aura_coupon_book':'studioflow_coupon_book'):'studioflow_book');const {data,error}=await supabase.rpc(rpc,{p_slug:published.slug,p_request:apt});if(error)throw error;await refreshBookings();return normalizeBookingIdentifiers((data?.payload||data) as Record<string,unknown>) as unknown as Appointment;};
+ const book=async(apt:Appointment)=>{await flush();if(!published)throw new Error('Publish your salon website before accepting bookings.');const isAura=profile.businessType==='unisex_salon';const isMens=profile.businessType==='mens_hair_studio';const rpc=isMens?'studioflow_mens_book':apt.branchId?(apt.couponCode?'studioflow_branch_coupon_book':'studioflow_branch_book'):(apt.couponCode?(isAura?'studioflow_aura_coupon_book':'studioflow_coupon_book'):'studioflow_book');const {data,error}=await supabase.rpc(rpc,{p_slug:published.slug,p_request:apt});if(error)throw error;await refreshBookings();return (data?.payload||data) as Appointment;};
  const updateAppointments:React.Dispatch<React.SetStateAction<Appointment[]>>=next=>{
   const updated=typeof next==='function'?next(appointments):next;
   const changes=updated.filter(apt=>appointments.some(old=>old.id===apt.id&&old.status!==apt.status));

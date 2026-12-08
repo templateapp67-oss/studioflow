@@ -270,20 +270,6 @@ try {
       }
     },
     from(table) {
-      assert.ok(['studioflow_booking_receipts', 'studioflow_bookings', 'studioflow_customer_marketing_preferences', 'studioflow_owner_contact_notes'].includes(table));
-      let values;
-      const ids = {};
-      let operation = 'update';
-      const chain = {
-        select() { operation = 'select'; return chain; },
-        maybeSingle() { return Promise.resolve({ data: table === 'studioflow_bookings' ? { status: 'confirmed', slot_revision: 1, slot_pass_code: 'NX-123456', starts_at: '2099-01-01T10:00:00Z', web_receipt_whatsapp: true, owner_id: 'owner', customer_id: 'customer' } : { whatsapp_opt_in: true, do_not_contact: false }, error: null }); },
-        update(value) { values = value; operation = 'update'; return chain; },
-        eq(name, value) { ids[name] = value; return chain; },
-        async then(resolve) {
-          await db.query(`update public.studioflow_booking_receipts set status=$1, provider_message_id=$2, next_attempt_at=$3
-            where booking_id=$4 and channel=$5 and status=$6 and attempts=$7`,
-          [values.status, values.provider_message_id, values.next_attempt_at, ids.booking_id, ids.channel, ids.status, ids.attempts]);
-          resolve({ error: null });
       assert.ok(
         ['studioflow_booking_receipts', 'studioflow_bookings', 'studioflow_websites', 'branches',
           'studioflow_transactional_email_outbox', 'studioflow_email_suppressions'].includes(table),

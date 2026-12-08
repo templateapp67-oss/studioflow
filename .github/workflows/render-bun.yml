@@ -1,7 +1,5 @@
 name: Render Bun verification
 on:
-  push:
-    branches: ['arena/**']
   pull_request:
     branches: [main]
 permissions:

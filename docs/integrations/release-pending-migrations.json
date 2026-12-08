@@ -3,14 +3,6 @@
   "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
   "migrations": [
     {
-      "file": "20261207180000_nexora_booking_reference_slot_pass.sql",
-      "purpose": "Persist stable booking references and active/history slot passes on canonical StudioFlow bookings, with confirmed-only issuance, cancellation/reschedule invalidation and ownership RLS.",
-      "reason": "Retimestamped after main recorded 20261207163500_first_publish_booking_readiness.sql; SQL is byte-identical to the archived original. Remains pending owner review and has not been applied."
-    },
-    {
-      "file": "20261207180100_studioflow_booking_lifecycle_notifications.sql",
-      "purpose": "Queue idempotent booking confirmation, cancellation, reschedule and 24-hour reminder email/WhatsApp notifications for the existing server-side receipt worker.",
-      "reason": "Retimestamped after main recorded 20261207163500_first_publish_booking_readiness.sql, preserving Phase 02 migration order; SQL is byte-identical to the archived original. Remains pending owner review and has not been applied."
       "version": "20261208040000",
       "file": "20261208040000_studioflow_auto_booking_confirmation_email.sql",
       "name": "studioflow_auto_booking_confirmation_email",
@@ -24,6 +16,10 @@
     {
       "file": "20261208160100_studioflow_customer_booking_pass.sql",
       "reason": "Customer-owned booking pass and notification status read model; pending production approval."
+    },
+    {
+      "file": "20261209000100_studioflow_booking_reference_reconciliation.sql",
+      "reason": "Reconciled Phase 02 stable reference using canonical Phase 07 pass; pending owner review."
     }
   ]
 }
