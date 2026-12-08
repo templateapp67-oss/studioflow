@@ -102,12 +102,21 @@ if (sparticuzChromium) {
 const browser = await chromium.launch(launchOptions);
 const safeEndpoint = (raw) => { try { const url = new URL(raw); return url.origin + url.pathname; } catch { return 'invalid-url'; } };
 const previewOrigin = new URL(previewUrl).origin;
-const previewHostname = new URL(previewUrl).hostname.toLowerCase();
-assert.match(
-  previewHostname,
-  /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\.vercel\.app$/i,
-  'subscription checkout E2E must run only on a scoped StudioFlow Vercel Preview origin',
-);
+const previewOriginUrl = new URL(previewUrl);
+const previewHostname = previewOriginUrl.hostname.toLowerCase();
+const localAudit = process.env.STUDIOFLOW_LOCAL_AUDIT === '1';
+if (localAudit) {
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(previewHostname),
+    'local subscription checkout E2E is restricted to loopback hosts');
+  assert.equal(previewOriginUrl.protocol, 'http:',
+    'local subscription checkout E2E must use the local HTTP preview server');
+} else {
+  assert.match(
+    previewHostname,
+    /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\.vercel\.app$/i,
+    'subscription checkout E2E must run only on a scoped StudioFlow Vercel Preview origin',
+  );
+}
 const publicTableReadPaths = new Set([
   '/rest/v1/business_categories',
   '/rest/v1/features',
