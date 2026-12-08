@@ -33,9 +33,18 @@ const allSuites = readdirSync('scripts')
   .filter((name) => name.startsWith('verify-') && name.endsWith('.mjs') && !SKIP.has(name))
   .sort();
 
+const HOSTED_BROWSER_AUDITS = new Set([
+  'verify-preview-browser-e2e.mjs',
+  'verify-nexora-interaction-responsiveness.mjs',
+]);
 const runnable = [];
 const skipped = [];
 for (const suite of allSuites) {
+  if (process.env.STUDIOFLOW_SKIP_HOSTED_BROWSER_AUDITS === '1' && HOSTED_BROWSER_AUDITS.has(suite)) {
+    skipped.push(suite);
+    console.log(`skip ${suite} (hosted-only browser audit disabled for local PR verification)`);
+    continue;
+  }
   const missing = (OPTIONAL_ENV.get(suite) ?? []).filter((name) => !process.env[name]);
   if (missing.length) {
     skipped.push(suite);
