@@ -50,14 +50,10 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
     title: 'Salon Website Builder & Onboarding for India | NEXORA SalonOS',
     description:
       'Create a salon website with NEXORA SalonOS. Explore salon website templates for hair salons, barber shops, beauty parlours and nail studios. Add your brand, services, team and booking details, then preview and publish.',
-    title: 'Salon Website Onboarding: Build & Publish | NEXORA SalonOS',
-    description:
-      'Choose a salon template, add your logo, services, staff and contact details, then preview and publish your salon website with NEXORA SalonOS.',
     ogImagePath: '/nexora-homepage-og.jpg',
     ogImageAlt: 'NEXORA SalonOS salon website builder, salon templates and brand setup',
     themeColor: '#312347',
     contentMarker: 'Your Salon Deserves a',
-    contentMarker: 'Choose a website design, add your own salon branding',
   },
   '/salon-growth': {
     path: '/salon-growth',
@@ -110,39 +106,30 @@ export function nexoraEcosystemCanonicalUrl(path: NexoraEcosystemPath): string {
 export function nexoraEcosystemSchema(path: NexoraEcosystemPath) {
   const seo = NEXORA_ECOSYSTEM_SEO[path];
   const url = nexoraEcosystemCanonicalUrl(path);
-  const graph: Record<string, unknown>[] = [
+  const about = path === '/about';
+  const onboardingFaqs = [
     {
-      '@type': 'WebPage',
-      '@id': `${url}#webpage`,
-      url,
-      name: seo.title,
-      description: seo.description,
-      isPartOf: { '@type': 'WebSite', name: 'NEXORA SalonOS', url: `${NEXORA_PUBLIC_ORIGIN}/` },
-      about: { '@type': 'SoftwareApplication', name: 'NEXORA SalonOS', applicationCategory: 'BusinessApplication', operatingSystem: 'Web' },
-      primaryImageOfPage: { '@type': 'ImageObject', contentUrl: `${NEXORA_PUBLIC_ORIGIN}${seo.ogImagePath}` },
+      question: 'Can I create a website for my beauty parlour or salon?',
+      answer: 'Yes. Choose a salon category and a suitable NEXORA website template, then add your salon details, services, images and contact information.',
     },
     {
-      '@type': 'BreadcrumbList',
-      '@id': `${url}#breadcrumb`,
-      itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'NEXORA SalonOS', item: `${NEXORA_PUBLIC_ORIGIN}/` },
-        { '@type': 'ListItem', position: 2, name: seo.label, item: url },
-      ],
+      question: 'Can I use this for a barber shop or nail studio?',
+      answer: 'Yes. NEXORA includes different salon business categories and website templates, including hair salons, barber shops, beauty parlours, nail studios and other supported salon types.',
+    },
+    {
+      question: 'Can I add my own salon photos and logo?',
+      answer: 'Yes. Add your own brand details and suitable photos while setting up your salon website. Use images you own or have permission to publish.',
+    },
+    {
+      question: 'Will customers be able to book appointments online?',
+      answer: 'Booking options depend on your account setup, staff schedules, services and enabled features. Review the booking flow before publishing your website.',
+    },
+    {
+      question: 'Can I preview my website before it goes live?',
+      answer: 'Yes. Review your website design and content, check the desktop and mobile layouts, and make changes before you publish and share it.',
     },
   ];
-  if (path === '/salon-onboarding') {
-    graph.push({
-      '@type': 'FAQPage',
-      '@id': `${url}#faq`,
-      mainEntity: [
-        { '@type': 'Question', name: 'Can I create a website for my beauty parlour or salon?', acceptedAnswer: { '@type': 'Answer', text: 'Yes. Choose a salon category and a suitable NEXORA website template, then add your salon details, services, images and contact information.' } },
-        { '@type': 'Question', name: 'Can I use this for a barber shop or nail studio?', acceptedAnswer: { '@type': 'Answer', text: 'Yes. NEXORA includes different salon business categories and website templates, including hair salons, barber shops, beauty parlours, nail studios and other supported salon types.' } },
-        { '@type': 'Question', name: 'Can I preview my website before it goes live?', acceptedAnswer: { '@type': 'Answer', text: 'Yes. Review your website design and content, check the desktop and mobile layouts, and make changes before you publish and share it.' } },
-      ],
-    });
-  }
-  return { '@context': 'https://schema.org', '@graph': graph };
-  const about = path === '/about';
+
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -169,6 +156,17 @@ export function nexoraEcosystemSchema(path: NexoraEcosystemPath) {
         ...(about ? { author: { '@id': `${NEXORA_PUBLIC_ORIGIN}/about#editorial-team` } } : {}),
       },
       ...(about ? [nexoraFaqPageSchema(NEXORA_PUBLIC_ORIGIN, path, NEXORA_ABOUT_FAQS)] : []),
+      ...(path === '/salon-onboarding'
+        ? [{
+            '@type': 'FAQPage',
+            '@id': `${url}#faq`,
+            mainEntity: onboardingFaqs.map(({ question, answer }) => ({
+              '@type': 'Question',
+              name: question,
+              acceptedAnswer: { '@type': 'Answer', text: answer },
+            })),
+          }]
+        : []),
       nexoraBreadcrumbListSchema(NEXORA_PUBLIC_ORIGIN, path, NEXORA_BREADCRUMB_TRAILS[path]),
     ],
   };
