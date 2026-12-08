@@ -27,6 +27,11 @@ const OPTIONAL_ENV = new Map([
 const SERIAL_SUITES = new Set([
   'verify-edge-history-boundary.mjs',
   'verify-template15-media.mjs',
+  // Headless browser suites run serially to avoid Chromium memory contention.
+  'verify-nexora-interaction-responsiveness.mjs',
+  'verify-nexora-responsive-browser.mjs',
+  'verify-preview-browser-e2e.mjs',
+  'verify-booking-preview-browser.mjs',
 ]);
 
 const allSuites = readdirSync('scripts')
