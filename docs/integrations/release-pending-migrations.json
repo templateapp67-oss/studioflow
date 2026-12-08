@@ -5,6 +5,10 @@
     {
       "file": "20261208160000_studioflow_booking_confirmation_coverage.sql",
       "reason": "Additive booking receipt and retry coverage; pending owner approval before any production migration apply."
+    },
+    {
+      "file": "20261208160100_studioflow_customer_booking_pass.sql",
+      "reason": "Customer-owned booking pass and notification status read model; pending production approval."
     }
   ]
 }

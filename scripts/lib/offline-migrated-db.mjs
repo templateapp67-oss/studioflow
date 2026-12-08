@@ -824,5 +824,9 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   await applySqlText(staffPayrollSql,staffPayrollFile);
   await applySqlText(staffPayrollSql,staffPayrollFile+' (second application)');
 
+  const customerPassFile='supabase/migrations/20261208160100_studioflow_customer_booking_pass.sql';
+  await applySqlText(readFileSync(customerPassFile,'utf8'),customerPassFile);
+  await applySqlText(readFileSync(customerPassFile,'utf8'),customerPassFile+' (second application)');
+  assert.equal((await db.query("select has_function_privilege('anon','public.studioflow_customer_booking_pass(uuid)','execute') allowed")).rows[0].allowed,false);
   return {db, applied, applySqlText, applyFile, clientRpc, src};
 }
