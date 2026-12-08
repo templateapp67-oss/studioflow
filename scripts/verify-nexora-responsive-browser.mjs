@@ -146,6 +146,13 @@ try {
     }
     await page.waitForSelector('.nexora-site-header[role="banner"]');
     await page.evaluate(() => document.fonts?.ready);
+    // The header switches between full and compact navigation after hydration
+    // and a ResizeObserver measurement. Do not inspect the pre-measurement
+    // desktop DOM (which temporarily contains the full nav) on slower routes.
+    await page.locator('.nexora-site-header.has-measured-layout').waitFor({
+      state: 'attached',
+      timeout: 15000,
+    });
     await page.waitForTimeout(80);
 
     const desktop = await page.evaluate(() => {
@@ -176,7 +183,7 @@ try {
     assert.equal(await skipLink.count(), 1, `${routePath} provides one keyboard skip link`);
     const skipTarget = await skipLink.getAttribute('href');
     assert.ok(skipTarget?.startsWith('#') && await page.locator(skipTarget).count() === 1, `${routePath} skip link resolves to a real content target`);
-    assert.ok(desktop.innerScrollWidth <= desktop.innerWidth + 1, `${routePath} desktop header has no horizontal overflow`);
+    assert.ok(desktop.innerScrollWidth <= desktop.innerWidth + 1, `${routePath} desktop header has no horizontal overflow: ${JSON.stringify(desktop)}`);
     assert.ok(desktop.documentWidth <= desktop.viewportWidth + 1, `${routePath} desktop document has no horizontal overflow`);
     assert.ok(desktop.crumbRight <= desktop.viewportWidth + 1, `${routePath} desktop breadcrumb stays inside the viewport`);
 
