@@ -102,6 +102,8 @@ if (sparticuzChromium) {
 const browser = await chromium.launch(launchOptions);
 const safeEndpoint = (raw) => { try { const url = new URL(raw); return url.origin + url.pathname; } catch { return 'invalid-url'; } };
 const previewOrigin = new URL(previewUrl).origin;
+let activeStage = 'startup';
+let activePage;
 const previewOriginUrl = new URL(previewUrl);
 const previewHostname = previewOriginUrl.hostname.toLowerCase();
 const localAudit = process.env.STUDIOFLOW_LOCAL_AUDIT === '1';
@@ -146,6 +148,7 @@ try {
     });
     await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
     const page = await context.newPage();
+    activePage = page;
     let releaseFirstCreateOrder;
     const firstCreateOrderGate = new Promise(resolve => { releaseFirstCreateOrder = resolve; });
     let firstCreateOrderHeld = false;
@@ -376,6 +379,7 @@ try {
       await route.continue({ headers });
     });
     const smokeUrl = new URL('/sign-in', previewUrl).toString();
+    activeStage = 'sign-in-document';
     const response = await page.goto(smokeUrl, { waitUntil: 'networkidle', timeout: 60000 });
     assert.ok(response && response.ok(), `Preview returned ${response?.status() ?? 'no response'} at ${viewport.width}px`);
     assert.equal(new URL(page.url()).origin, new URL(previewUrl).origin, 'Preview redirected away from its deployment URL (possibly a protection/login page)');
@@ -490,6 +494,7 @@ try {
       // test fixture, not input from a request, environment variable or user.
       // This GET-only probe does not edit customer or salon data.
       const publishedSlug = 'vijaysalojaipur';
+      activeStage = 'published-storefront-ssr-document';
       // The browser context's baseURL is the validated preview origin, so keep
       // navigation a fixed relative path rather than composing a URL from env data.
       // A published storefront can continue read-only background refreshes after its
@@ -527,6 +532,7 @@ try {
       assert.ok(publishedHtml.includes(businessName), 'Raw HTTP HTML must contain the published salon business name before client JavaScript');
       assert.match(publishedHtml, /<meta name="robots" content="index,follow">/, 'Published salon HTML must be indexable');
       assert.match(publishedHtml, /<link rel="canonical" href="/, 'Published salon HTML must contain a canonical URL');
+      activeStage = 'published-storefront-client-jsonld-hydration';
       const hydratedJsonLd = page.locator('script#studioflow-seo-jsonld[type="application/ld+json"]');
       await hydratedJsonLd.waitFor({ state: 'attached', timeout: 10000 });
       const hydratedJsonLdCount = await hydratedJsonLd.count();
@@ -586,12 +592,14 @@ try {
       window.sessionStorage.setItem('studioflow_supabase_session', JSON.stringify(session));
     });
 
+    activeStage = 'pricing-document-hydration';
     const pricingResponse = await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
     assert.ok(pricingResponse?.ok(), 'Pricing preview must load');
     assert.equal(new URL(page.url()).origin, previewOrigin, 'Pricing must stay on the preview origin');
     const pricing = page.getByRole('region', { name: 'Pricing plans' });
     const cards = pricing.locator('article.sl-compact-card');
     await cards.first().waitFor();
+    activeStage = 'razorpay-checkout-sdk-preload';
     await page.waitForFunction(() => typeof window.Razorpay === 'function');
     assert.equal(
       await page.locator('script[src="https://checkout.razorpay.com/v1/checkout.js"]').getAttribute('fetchpriority'),
@@ -663,6 +671,7 @@ try {
     const closedPrompt = 'Razorpay Test Checkout was closed. You can retry without creating a duplicate order.';
     assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'The closed banner must stay hidden while create_order is pending and before Razorpay opens');
     releaseFirstCreateOrder();
+    activeStage = 'razorpay-first-modal-open';
     await page.waitForFunction(() => window.__razorpayModalOpenCount === 1);
     const checkoutLaunchMs = await page.evaluate(
       () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
@@ -680,6 +689,7 @@ try {
     // Retry clears stale state and opens a fresh Razorpay modal under 3 seconds.
     await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
     await page.getByRole('button', { name: 'Retry checkout', exact: true }).click();
+    activeStage = 'razorpay-retry-modal-open';
     await page.waitForFunction(() => window.__razorpayModalOpenCount === 2);
     const retryLaunchMs = await page.evaluate(
       () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
@@ -702,6 +712,7 @@ try {
       });
     });
     await verificationRequest;
+    activeStage = 'razorpay-payment-verification-status';
     await page.waitForFunction(() =>
       document.querySelector('.sl-direct-test-checkout [role="status"]')?.textContent?.includes('Verifying Razorpay Test payment') === true
     );
@@ -807,6 +818,35 @@ try {
   report.overallStatus = 'PASS';
 } catch (error) {
   report.reason = error instanceof Error ? error.message : String(error);
+  let browserState = null;
+  try {
+    browserState = await activePage?.evaluate(() => ({
+      pathname: window.location.pathname,
+      readyState: document.readyState,
+      rootChildren: document.getElementById('root')?.childElementCount ?? 0,
+      headerClassName: document.querySelector('.nexora-site-header')?.className ?? '',
+      razorpayGlobal: typeof window.Razorpay,
+      razorpayScriptCount: document.querySelectorAll('script[src*="checkout.razorpay.com"]').length,
+      directCheckoutPresent: Boolean(document.querySelector('.sl-direct-test-checkout')),
+      pageErrorCount: 0,
+    }));
+  } catch {
+    browserState = { unavailable: true };
+  }
+  console.error('[PREVIEW_BROWSER_DIAGNOSTIC]', JSON.stringify({
+    stage: activeStage,
+    errorName: error instanceof Error ? error.name : 'unknown',
+    errorMessage: report.reason.slice(0, 240),
+    errorStack: String(error?.stack || '').split('\\n').slice(0, 5).join(' | '),
+    browserState,
+    pageErrors: report.pageErrors.slice(0, 8),
+    consoleErrors: report.consoleErrors.slice(0, 8),
+    failedRequests: report.failedRequests.slice(0, 8),
+    viewports: report.viewports,
+    storefrontPublishedProbe: report.storefrontPublishedProbe
+      ? { status: report.storefrontPublishedProbe.status, handler: report.storefrontPublishedProbe.handler, stage: report.storefrontPublishedProbe.stage }
+      : null,
+  }));
   console.error('Preview browser smoke failed:', report.reason);
 } finally {
   await browser.close();
