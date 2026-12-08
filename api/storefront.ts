@@ -157,7 +157,7 @@ export function shouldUseStorefrontSsr(url: URL, hostname: string): boolean {
   if (!isPlatformAppFlow) return false;
 
   const cleanPath = (url.searchParams.get('path') || url.pathname || '/')
-    .replace(/^\\/+|\\/+$/g, '');
+    .replace(/^\/+|\/+$/g, '');
   const firstSegment = cleanPath.split('/')[0]?.toLowerCase() || '';
   return !firstSegment || (!RESERVED_PATHS.has(firstSegment) && !firstSegment.includes('.'));
 }
