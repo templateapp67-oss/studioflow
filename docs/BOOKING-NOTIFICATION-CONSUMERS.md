@@ -186,14 +186,19 @@ send, in two steps that share one queue:
    which enqueues the `customer_email` row only. Demo bookings and re-confirms of
    an already confirmed booking are not enqueued; the web and non-web paths cannot
    double-enqueue because of the `(booking_id, channel)` primary key.
-2. **Drain.** The `studioflow-payment-worker` cron calls `sendBookingReceipts`
+2. **Receipt drain.** The `studioflow-payment-worker` cron calls `sendBookingReceipts`
    (`studioflow-payments/booking-receipts.ts`). The `customer_email` branch renders
-   the Phase 05 template (`_shared/bookingConfirmationEmail.ts`) and sends through
+   the Phase 05 template (`_shared/bookingConfirmationEmail.ts`) and submits through
    the shared transactional outbox (`sendTransactionalEmail`, kind
    `booking_confirmation`, event key `booking-confirmation:<booking uuid>` — the
-   same key `studioflow-booking-emails` uses, so the browser click and the
-   automatic drain deduplicate). Admin email and WhatsApp receipts keep their
-   existing direct paths.
+   same key `studioflow-booking-emails` uses, so the browser click and automatic
+   drain deduplicate). Admin email and WhatsApp receipts keep their existing direct
+   paths.
+3. **Outbox retry drain.** `studioflow-email-retry` is a separate Edge Function and
+   must have its own authenticated five-minute schedule using
+   `EMAIL_RETRY_WORKER_TOKEN`. The payment-worker cron does not invoke this function
+   and does not drain the transactional-email retry queue. Without that separate
+   schedule, transient Resend failures can remain queued after the initial attempt.
 
 **Consent stance:** confirmations are transactional messages the customer
 requested by booking. They are **not** gated on `booking_notifications_enabled`
