@@ -1,12 +1,5 @@
 name: Supabase Preview
 
-# Source and migration-ledger contracts always run offline. The hosted database
-# dry-run is a separate optional stage and requires a dedicated non-production
-# Supabase project; never substitute a production project for a missing preview.
-#
-# To enable hosted validation, set SUPABASE_PREVIEW_ENABLED=true and provide
-# SUPABASE_PREVIEW_PROJECT_REF, SUPABASE_PREVIEW_ACCESS_TOKEN and
-# SUPABASE_PREVIEW_DB_PASSWORD as repository-scoped configuration.
 # Required offline validation works without hosted credentials.
 # An optional hosted dry-run is additional evidence, never a substitute.
 # To enable it, set SUPABASE_PREVIEW_ENABLED=true and supply all three
@@ -35,20 +28,9 @@ jobs:
     timeout-minutes: 40
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 22
-
-      - name: Verify migration and Edge Function source contracts
-        run: |
-          set -euo pipefail
-          node scripts/verify-supabase-migration-history.mjs
-          node scripts/verify-whatsapp-release-plan.mjs
-          node scripts/verify-edge-functions.mjs
 
       - name: Evaluate Supabase preview availability
         id: availability
@@ -59,18 +41,6 @@ jobs:
           SUPABASE_PREVIEW_DB_PASSWORD: ${{ secrets.SUPABASE_PREVIEW_DB_PASSWORD }}
         run: |
           set -euo pipefail
-          skip_preview() {
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Hosted Supabase database dry-run unavailable: $1"
-            {
-              echo "## Supabase Preview — offline contracts passed; hosted DB dry-run skipped (configuration unavailable)"
-              echo ""
-              echo "$1"
-              echo ""
-              echo "To run the remote dry-run, configure SUPABASE_PREVIEW_ENABLED=true and the three SUPABASE_PREVIEW_* secrets for a dedicated non-production project."
-              echo "Production project refs are explicitly prohibited."
-              echo ""
-              echo "Migration history, release ledger and Edge Function source contracts have already been verified in this job; required CI also runs offline database migration tests."
           offline_only() {
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Hosted Supabase Preview not configured: $1. Required offline validation will run."
@@ -83,27 +53,15 @@ jobs:
             exit 0
           }
           if [[ "${SUPABASE_PREVIEW_ENABLED:-false}" != "true" ]]; then
-            skip_preview "Repository variable SUPABASE_PREVIEW_ENABLED is not true."
             offline_only "repository variable SUPABASE_PREVIEW_ENABLED is not true"
           fi
           missing=()
           for name in SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD; do
-            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
+            if [[ -z "${!name:-}" ]]; then
+              missing+=("$name")
+            fi
           done
           if (( ${#missing[@]} > 0 )); then
-            skip_preview "Hosted preview configuration is missing: ${missing[*]}."
-          fi
-          if [[ ! "$SUPABASE_PREVIEW_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]]; then
-            skip_preview "The preview project ref must be a 20-character Supabase project reference."
-          fi
-          case "$SUPABASE_PREVIEW_PROJECT_REF" in
-            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg|nkcjuspxzuhfohghvoqx)
-              skip_preview "The configured project is production or otherwise excluded from preview validation."
-              ;;
-          esac
-          echo "enabled=true" >> "$GITHUB_OUTPUT"
-          echo "Dedicated hosted Supabase preview configuration is present."
-
             offline_only "missing ${missing[*]}"
           fi
           if [[ ! "$SUPABASE_PREVIEW_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]]; then
@@ -111,7 +69,7 @@ jobs:
             exit 1
           fi
           case "$SUPABASE_PREVIEW_PROJECT_REF" in
-            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg)
+            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg|nkcjuspxzuhfohghvoqx)
               echo "::error::The configured project is excluded from preview validation"
               exit 1
               ;;
