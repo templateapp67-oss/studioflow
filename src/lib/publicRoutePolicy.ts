@@ -38,7 +38,7 @@ export function requiresFullApplication(
   if (APP_QUERY_KEYS.some((key) => query.has(key))) return true;
   if (hasAuthCallbackFragment(location.hash)) return true;
 
-  const normalisedPath = location.pathname.replace(/\\/+$/, '') || '/';
+  const normalisedPath = location.pathname.replace(/\/+$/, '') || '/';
 
   // A reserved marketing path on a known platform host is not a salon slug.
   // Check this before resolveSiteSlug's generic path fallback; otherwise paths
