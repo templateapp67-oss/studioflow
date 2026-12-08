@@ -110,8 +110,17 @@ try {
     const reportPath = join(dir, `${mode}.json`);
     const result = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, ['scripts/verify-live-seo-http.mjs'], {
-        env: { ...process.env, LIVE_SEO_URL: `http://127.0.0.1:${port}`, CHECK_WWW_REDIRECT_URL: `http://127.0.0.1:${redirectPort}`, CHECK_HTTP_REDIRECT: '0',
-          REQUIRE_PUBLISHED_SITES: '1', SEO_WAIT_RETRY_ATTEMPTS: '1', SEO_REPORT_PATH: reportPath, VERCEL_AUTOMATION_BYPASS_SECRET: bypassSentinel },
+        env: {
+          ...process.env,
+          LIVE_SEO_URL: `http://127.0.0.1:${port}`,
+          CHECK_WWW_REDIRECT_URL: `http://127.0.0.1:${redirectPort}`,
+          CHECK_HTTP_REDIRECT: '0',
+          CHECK_ACCOUNT_SECURITY_ROUTES: '0',
+          REQUIRE_PUBLISHED_SITES: '1',
+          SEO_WAIT_RETRY_ATTEMPTS: '1',
+          SEO_REPORT_PATH: reportPath,
+          VERCEL_AUTOMATION_BYPASS_SECRET: bypassSentinel,
+        },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let stderr = '';
