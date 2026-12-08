@@ -49,7 +49,7 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
     label: 'Salon Onboarding',
     title: 'Salon Website & Onboarding in India | NEXORA SalonOS',
     description:
-      'Create a salon website with NEXORA SalonOS. Explore salon website templates for hair salons, barber shops, beauty parlours and nail studios. Add your brand, services, team and booking details, then preview and publish.',
+      'Build a salon website with NEXORA SalonOS. Explore hair salon, barber and beauty parlour templates; add your brand and services, then preview and publish.',
     ogImagePath: '/nexora-homepage-og.jpg',
     ogImageAlt: 'NEXORA SalonOS salon website builder, salon templates and brand setup',
     themeColor: '#312347',
