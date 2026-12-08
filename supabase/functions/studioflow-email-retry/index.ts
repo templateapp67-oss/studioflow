@@ -114,7 +114,7 @@ Deno.serve(async (req: Request) => {
         const retryable = response.status === 429 || response.status >= 500;
         await db.rpc("studioflow_email_mark_failed", {
           p_event_key: eventKey,
-          p_error_code: String(result?.name || `http_${response.status}`).slice(0, 80),
+          p_error_code: String(result?.name || `http_${response.status}`).toLowerCase().replace(/[^a-z0-9_.-]/g, "_").slice(0, 80) || "send_failed",
           p_retryable: retryable,
         });
         deferred++;
@@ -130,13 +130,17 @@ Deno.serve(async (req: Request) => {
       }
       sent++;
     } catch (error) {
+      // Invoice attachment failures can only occur on subscription jobs
+      // (the only kind carrying attachments); other kinds record the
+      // generic network/timeout code so outbox diagnostics stay truthful.
       const errorCode = error instanceof Error && error.message === "INVALID_EMAIL_ATTACHMENT_REFERENCE"
         ? "invalid_invoice_attachment_reference"
         : error instanceof Error && error.message === "INVALID_EMAIL_ATTACHMENT_SIZE"
           ? "invalid_invoice_attachment_size"
-          : "invoice_attachment_or_network_unavailable";
+          : job.kind === "subscription_payment_success" ? "invoice_attachment_or_network_unavailable" : "network_or_timeout";
       await db.rpc("studioflow_email_mark_failed", {
-        p_event_key: eventKey, p_error_code: errorCode, p_retryable: errorCode === "invoice_attachment_or_network_unavailable",
+        p_event_key: eventKey, p_error_code: errorCode,
+        p_retryable: errorCode === "invoice_attachment_or_network_unavailable" || errorCode === "network_or_timeout",
       });
       safeLogger.error("Transactional email send deferred", errorCode);
       deferred++;

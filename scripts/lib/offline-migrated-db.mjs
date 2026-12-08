@@ -55,7 +55,7 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   create publication supabase_realtime;
   create schema vault;
   create table vault.secrets(id uuid primary key default gen_random_uuid(),secret text,name text,description text);
-  create view vault.decrypted_secrets as select id,secret as decrypted_secret from vault.secrets;
+  create view vault.decrypted_secrets as select id,secret as decrypted_secret,name from vault.secrets;
   create function vault.create_secret(secret text,name text,description text) returns uuid language sql as $$insert into vault.secrets(secret,name,description) values(secret,name,description) returning id$$;
   create schema cron;
   create function cron.schedule(job text,schedule text,command text) returns bigint language sql as $$select 0::bigint$$;
@@ -860,5 +860,25 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   await applySqlText(readFileSync(customerPassFile,'utf8'),customerPassFile);
   await applySqlText(readFileSync(customerPassFile,'utf8'),customerPassFile+' (second application)');
   assert.equal((await db.query("select has_function_privilege('anon','public.studioflow_customer_booking_pass(uuid)','execute') allowed")).rows[0].allowed,false);
+  // Phase 05 rollout completion: the email-retry cron schedule must be
+  // declarative and idempotent, and its dispatch must stay a no-op until the
+  // owner provisions the Vault secret (same pattern as the payment worker).
+  const emailRetryScheduleFile='supabase/migrations/20261208170000_studioflow_email_retry_schedule.sql';
+  await applySqlText(readFileSync(emailRetryScheduleFile,'utf8'),emailRetryScheduleFile);
+  await applySqlText(readFileSync(emailRetryScheduleFile,'utf8'),emailRetryScheduleFile+' (second application)');
+  assert.equal((await db.query('select studioflow_private.dispatch_email_retry() as id')).rows[0].id,null,
+    'email retry dispatch never posts without the provisioned Vault token');
+  await db.exec("insert into vault.secrets(secret,name,description) values('offline-fixture-token','studioflow_email_retry_worker','offline harness fixture')");
+  assert.notEqual((await db.query('select studioflow_private.dispatch_email_retry() as id')).rows[0].id,null,
+    'email retry dispatch posts with the provisioned Vault token');
+  await db.exec('delete from vault.secrets where name = $$studioflow_email_retry_worker$$');
+  assert.equal((await db.query('select studioflow_private.dispatch_email_retry() as id')).rows[0].id,null,
+    'email retry dispatch is a no-op again once the Vault token is removed');
+  assert.equal((await db.query("select count(*)::int as n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='studioflow_private' and p.proname='enqueue_non_web_booking_receipts'")).rows[0].n,1,
+    'hardened non-web enqueue function is installed by the rollout migration');
+  assert.equal((await db.query("select count(*)::int as n from pg_trigger where tgname='studioflow_enqueue_booking_confirmation_receipt' and not tgisinternal")).rows[0].n,0,
+    'superseded 20261208040000 enqueue trigger is dropped by the rollout migration');
+  assert.equal((await db.query("select count(*)::int as n from pg_trigger where tgname='studioflow_enqueue_non_web_booking_receipts' and not tgisinternal")).rows[0].n,1,
+    'coverage enqueue trigger remains the single authoritative enqueue path');
   return {db, applied, applySqlText, applyFile, clientRpc, src};
 }

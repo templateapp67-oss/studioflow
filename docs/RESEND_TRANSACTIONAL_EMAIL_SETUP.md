@@ -135,7 +135,7 @@ The retry function drains both the regular transactional-email outbox and the su
 - Header: `x-email-worker-token: <the same EMAIL_RETRY_WORKER_TOKEN>`
 - Body: `{}`
 
-The live project reviews on 4 December and 8 December 2026 found no active `studioflow-email-retry` cron job in `cron.job`; the 8 December read-only recheck confirmed that only `studioflow-payment-worker` is scheduled. The Edge Function being ACTIVE does not create a schedule. Add and verify this five-minute schedule before relying on automatic invoice/email retries. Keep the worker token in Supabase secrets only; never add it to Vercel public environment variables or browser code.
+The live project reviews on 4 December and 8 December 2026 found no active `studioflow-email-retry` cron job in `cron.job`; the 8 December read-only recheck confirmed that only `studioflow-payment-worker` is scheduled. The Edge Function being ACTIVE does not create a schedule. Add and verify this five-minute schedule before relying on automatic invoice/email retries. Keep the worker token in Supabase secrets only; never add it to Vercel public environment variables or browser code. As of PR #290 the schedule is also codified declaratively in pending migration `20261208170000_studioflow_email_retry_schedule.sql` (Vault-gated dispatch, no-op until the owner adds the `studioflow_email_retry_worker` Vault secret) — see the gaps analysis in the Phase 05 live record.
 
 Do not expose this token in browser code. Deploy the retry function with JWT verification disabled only because it authenticates using this independent server-only token.
 
@@ -186,10 +186,19 @@ new sender:
   function additionally requires `EMAIL_RETRY_WORKER_TOKEN`; its five-minute
   schedule must be configured independently as described in §6.
 - **SQL:** `20261208040000_studioflow_auto_booking_confirmation_email.sql` adds the
-  non-web enqueue trigger and the receipts `skip_reason`/`skipped` state. It is
-  registered in `docs/integrations/release-pending-migrations.json` as
-  `pending_owner_review` and must pass the protected remote-history dry-run before
-  it is applied, in timestamp order after `20261207163500`.
+  non-web enqueue trigger and the receipts `skip_reason`/`skipped` state.
+  **Applied state (observed 8 Dec 2026):** the read-only live recheck below found
+  `20261208040000` — and, after it in timestamp order, `20261208160000` and
+  `20261208160100` — already present in the production project's
+  `supabase_migrations.schema_migrations`, with their objects live (see the
+  live-verification record). They are therefore recorded as applied in
+  `docs/integrations/restored-supabase-history.json`
+  (`post_export_applied_versions`) and `release-pending-migrations.json` no
+  longer lists them. This reconciles the ledger: Production run 48123195431
+  failed its remote-history step precisely because the ledger still called
+  these remotely-applied versions pending. Future migrations still require
+  the protected remote-history dry-run and explicit owner approval before
+  any apply, in timestamp order.
 - **Offline proof:** `node scripts/verify-booking-confirmation-email.mjs` (template
   unit suite + PGlite dispatch: happy path, duplicate suppression, provider-outage
   retry, lost-enqueue reconciliation, every skip reason, webhook lifecycle →
@@ -202,34 +211,231 @@ new sender:
 
 Nothing below can run in the offline sandbox; each step needs the target
 project's own secrets, entered only through the Supabase Dashboard (never in
-this repository, chat, SQL, or `VITE_*` variables):
+this repository, chat, SQL, or `VITE_*` variables). Status tags below are from
+the **8 December 2026 read-only recheck** recorded after this list; steps
+marked pending still need the owner (dashboard credentials, a controlled
+test window, or a Resend-dashboard check) and must not be read as done.
 
-1. Run the protected remote-history dry-run and confirm
+1. ~~Run the protected remote-history dry-run and confirm
    `20261208040000_studioflow_auto_booking_confirmation_email.sql` is the single
-   pending migration, newest after `20261207163500`; apply it with owner approval.
+   pending migration, newest after `20261207163500`; apply it with owner approval.~~
+   **Done differently — observed already applied.** The recheck found all three
+   pending migrations (`20261208040000`, `20261208160000`, `20261208160100`)
+   already in remote history with their objects live, so no apply was run from
+   the sandbox. The ledger now records them as applied (see §Phase 05 SQL
+   above). The protected GitHub dry-run remains the required gate for any
+   *future* migration; after this reconciliation merges, its remote-history
+   step should report 272 local = 272 remote, 0 pending.
 2. Confirm the §3 secrets exist on the project (`RESEND_API_KEY`,
    `RESEND_FROM_EMAIL`, `APP_BASE_URL`) plus `RESEND_WEBHOOK_SECRET` (§5) so
-   delivery callbacks verify.
+   delivery callbacks verify. — **Names present (8 Dec recheck):** all of the
+   above plus `EMAIL_RETRY_WORKER_TOKEN` and `RESEND_REPLY_TO` exist on the
+   project. Presence by name was verified through the Management API secret
+   listing (values are never read into chat, docs, or SQL); whether each
+   value still matches the Resend account/domain can only be confirmed by a
+   live send (step 5).
 3. Deploy `studioflow-payments` with the Phase 05 receipt worker and confirm the
    `studioflow-payment-worker` cron is active; it drains `studioflow_booking_receipts`.
+   — **Deployed and scheduled:** `studioflow-payments` v138 (updated
+   2026-12-08T17:51Z, shortly after PR #289 merged) bundles
+   `booking-receipts.ts` and `_shared/bookingConfirmationEmail.ts`, and
+   `studioflow-payment-worker` is active in `cron.job` every minute.
 4. Separately deploy `studioflow-email-retry`, verify `EMAIL_RETRY_WORKER_TOKEN`,
    `RESEND_API_KEY` and `RESEND_FROM_EMAIL`, then confirm its own five-minute
    scheduled invocation is active. This worker drains transactional outbox retries
    and subscription payment-success email jobs. The payment worker does not call it.
+   — **Function deployed, schedule codified but not yet applied (blocker):**
+   `studioflow-email-retry` v32 is ACTIVE (updated 2026-12-06) and
+   `resend-webhook` v32 is ACTIVE (updated 2026-12-04); PR #289 changed neither
+   function's source. The 8 Dec `cron.job` listing (9 active jobs) contains
+   **no `studioflow-email-retry` schedule**. The follow-up fix in PR #290
+   codifies it declaratively in pending migration
+   `20261208170000_studioflow_email_retry_schedule.sql` (five-minute
+   `studioflow_private.dispatch_email_retry()`, Vault-gated and a no-op until
+   provisioned — see the gaps analysis below). Owner activation: (a) in
+   Dashboard → Vault add secret `studioflow_email_retry_worker` with the same
+   value as the Edge Function secret `EMAIL_RETRY_WORKER_TOKEN`; (b) merge
+   PR #290 and apply the migration through the protected production workflow;
+   (c) confirm `cron.job` lists `studioflow-email-retry` at `*/5 * * * *`.
+   Until then, failed outbox sends drain only when the receipt worker
+   reclaims them. The same PR also carries receipt/outbox composition fixes
+   (below) that go live only when the functions are redeployed through the
+   protected `apply_and_deploy` workflow — required before the E2E window so
+   the deployed bundles are provably identical to `main`.
 5. Confirm a booking outside web checkout (owner dashboard or android app) →
    a `studioflow_booking_receipts` row reaches `accepted` with a
    `provider_message_id`, and the matching outbox row reaches `sent` with the
    same `resend_email_id`.
+   — **Not yet observed (needs owner test window):** at recheck time the
+   receipts table held only 12 rows, all `status='review'` from 7 Dec
+   (pre-deploy); zero `customer_email` rows were `accepted`/`skipped`, and the
+   outbox held zero `booking_confirmation` rows (only `payment_receipt`:
+   3 delivered, 1 sent). Per §7, do not create test bookings on the live
+   project until the owner approves a controlled window with a test account
+   whose inbox the owner controls. Suggested read-only SQL for that window is
+   in the record below.
 6. In the Resend dashboard, confirm delivery of
    `Booking Confirmed — <salon> | <booking id>` from
    `NEXORA SalonOS <notifications@mail.nexorasalon.online>`, then confirm the
    webhook flips the outbox row to `delivered` (or `bounced` + suppression for a
    hard bounce — a later booking for that address must skip with
    `recipient_suppressed`).
+   — **Webhook pipeline proven for `delivered` only; bounce path not yet
+   exercised live:** `studioflow_resend_webhook_events` holds 53 events, all
+   `email.delivered` (1–7 Dec) and all processed, and the domain was verified
+   in the 30 Nov recheck above. No `bounced`/`complained`/`failed` event, no
+   `booking_confirmation` delivery, and no suppression row (0) exist yet.
+   The Resend-side webhook subscription (endpoint + the four events in §5)
+   cannot be inspected from Supabase; the owner must confirm it in the Resend
+   dashboard. The bounce → suppression → `recipient_suppressed` chain and the
+   provider-429 → retry-drain-same-Idempotency-Key path remain covered by the
+   offline suite only until a controlled live test exercises them.
 7. Replay/duplicate check: the browser "Send confirmation" click and the
    automatic drain share `booking-confirmation:<uuid>` — exactly one provider
    send per booking (one Resend message, one `Idempotency-Key`
    `nexora/booking-confirmation:<uuid>`).
+   — **Offline only so far** (see Offline proof above); confirm live during
+   the same owner test window as step 5 by counting Resend messages for the
+   test booking.
+
+### Live verification record — 8 December 2026 (read-only recheck)
+
+Scope: target production project `zilwgiuiygqqardzutxi` only, via the Supabase
+Management API connector. **No production mutation was made by this recheck**
+(no migration apply, no function deploy, no secret writes, no test bookings);
+the three migrations and the payments deploy predate it. Secret *values* were
+never read into this record — only secret names and update timestamps.
+Recipient addresses were never selected.
+
+Commands/queries run (read-only):
+
+- `list_projects` — target project ACTIVE_HEALTHY.
+- `list_migrations` + `SELECT version,name FROM supabase_migrations.schema_migrations ORDER BY version DESC LIMIT 12`
+  — newest are `20261208160100`, `20261208160000`, `20261208040000`, then
+  `20261207163500`. Remote count 272; `md5(string_agg(version,',' ORDER BY version))`
+  over remote history equals the same fingerprint computed over the 272 local
+  migration files, i.e. the version sets are identical.
+- Object checks (`information_schema` / `pg_trigger` / `pg_proc`):
+  `studioflow_booking_receipts.skip_reason` (+ `last_attempt_at`, `accepted_at`,
+  `last_error_code`), trigger `studioflow_enqueue_non_web_booking_receipts`,
+  `studioflow_private.enqueue_booking_confirmation_receipt()`,
+  `public.studioflow_reconcile_booking_confirmation_receipts(integer)`,
+  `public.studioflow_save_booking_receipt_preferences(uuid,text,boolean)`,
+  `public.studioflow_bookings.slot_pass_code`,
+  `public.studioflow_customer_booking_pass(uuid)`,
+  `public.studioflow_resend_process_event`, and tables
+  `studioflow_transactional_email_outbox`, `studioflow_resend_webhook_events`,
+  `studioflow_email_suppressions`, `studioflow_booking_receipts` — all present.
+- `SELECT jobname,schedule,active FROM cron.job` — `studioflow-payment-worker`
+  active every minute; **no `studioflow-email-retry` job**.
+- Aggregate counts (no addresses/IDs selected): receipts by channel/status =
+  12 rows all `review` (7 Dec); outbox by kind/status = `payment_receipt`
+  3 delivered + 1 sent, `booking_confirmation` 0; suppressions = 0; webhook
+  events = 53 × `email.delivered`, all processed (1–7 Dec).
+- `list_edge_functions` / `get_edge_function(studioflow-payments)` —
+  payments v138 bundles `booking-receipts.ts` + `bookingConfirmationEmail.ts`;
+  `studioflow-email-retry` v32 ACTIVE; `resend-webhook` v32 ACTIVE.
+- `list_secrets` (names only) — `RESEND_API_KEY`, `RESEND_FROM_EMAIL`,
+  `APP_BASE_URL`, `RESEND_REPLY_TO`, `EMAIL_RETRY_WORKER_TOKEN`,
+  `RESEND_WEBHOOK_SECRET` all present.
+- Offline gates (see PR): `verify-supabase-migration-history`,
+  `verify-whatsapp-release-plan`, `verify-sql-migrations`,
+  `verify-booking-confirmation-email`, `verify-web-booking-receipts`,
+  `verify-production-release-modes`, full `npm test`. Before the ledger
+  reconciliation, the history script in remote mode failed with
+  "Local-only (pending) versions: (none) / Listed pending: 20261208040000,
+  20261208160000, 20261208160100" — the same step that failed in Production
+  run 48123195431. After reconciliation it passes: 272 local = 272 remote,
+  0 pending.
+
+### Gaps analysis & fixes — 8 December 2026 follow-up (PR #290)
+
+End-to-end audit of enqueue → claim → outbox → retry → webhook → suppression.
+Fixed in PR #290 (repo-side; function fixes go live on the next protected
+deploy, the migration on the next approved apply):
+
+1. **Receipt attempts burned while the outbox owned the retry.** A
+   provider 429/5xx left the outbox `failed`/retryable, but each receipt
+   drain re-claim burned one of the receipt's 8 attempts (backoff capped at
+   60 min ≈ 3 h to exhaustion), after which the receipt was silently
+   abandoned even if the retry worker later sent the email. Fix:
+   `booking-receipts.ts` now requeues as `awaiting_outbox_retry` (attempts
+   unchanged, +5 min) when `sendTransactionalEmail` reports a duplicate
+   retryable attempt. Pinned by scenario S3b in
+   `verify-booking-confirmation-email.mjs`.
+2. **Older `studioflow_email_claim` lacks a `retryable` field**, so a
+   failed-but-retryable outbox row was misread as terminal. Fix:
+   `resendEmail.ts` reads the outbox row's own `retryable` flag on the
+   duplicate path.
+3. **Transient unavailability became terminal review with no reason.**
+   Suppression-check and outbox-claim errors returned non-retryable results,
+   and the receipt fallthrough wrote `review` with a null error code (the
+   shape of the 7 Dec live rows). Fix: both errors are now `retryable: true`;
+   the fallthrough records `transactional_email_failed`.
+4. **A throw from failure-marking rejected the whole drain**, stranding the
+   receipt in `sending` until its claim lease expired. Fix: the receipt
+   worker catches transport throws and requeues that receipt.
+5. **Non-web enqueue could abort the booking write.**
+   `enqueue_non_web_booking_receipts()` (20261208160000) cast
+   `payload.amountPaid` unguarded (non-numeric text raised whenever
+   `paid_amount` was null) and had no exception guard. Fix in pending
+   migration `20261208170000`: numeric-pattern-guarded cast + WARNING guard
+   restoring the never-fail-a-booking contract.
+6. **No `studioflow-email-retry` schedule existed anywhere.** Fix: pending
+   migration `20261208170000` codifies the five-minute Vault-gated dispatch
+   (payment-worker pattern; no-op until the Vault secret is provisioned).
+   Registered `pending_owner_review` in
+   `docs/integrations/release-pending-migrations.json` (sha256
+   `1f2081d9…`); remote-mode history check passes 273 local = 272 remote,
+   1 pending.
+7. **Dual enqueue triggers with the wrong winner.** The 08040000 and 160000
+   triggers both fire on confirmed non-web bookings; PostgreSQL fires in
+   name order, so the older trigger's payload-only `customer_email` row
+   always won the `(booking_id, channel)` primary key and the coverage
+   trigger's richer row (auth-fallback email, column totals) was discarded
+   (the worker's payload/auth recipient resolution masked this). Fix in the
+   same pending migration: drop the superseded trigger; the hardened
+   coverage trigger is the single enqueue path, and the 08040000
+   reconciliation RPC is retained as the backfill.
+8. **Retry horizon mismatch.** `studioflow_email_mark_failed` used 23 h for
+   booking kinds while `studioflow_email_claim_due` only claims up to 20 h,
+   stranding 20–23 h rows as retryable-but-unclaimed. Fix in the same
+   migration: non-subscription horizon harmonized to the documented
+   5-attempt / 20-hour policy (subscription stays 12 / 23 h).
+
+9. **Retry-worker failure codes mislabelled booking-kind failures.** Every
+   network/attachment error was recorded as
+   `invoice_attachment_or_network_unavailable`, including
+   `booking_confirmation` jobs that never carry attachments, and provider
+   error names were stored unsanitized. Fix: kind-aware codes
+   (`network_or_timeout` for non-subscription kinds) and safe-code
+   sanitization matching `resendEmail.ts`.
+
+Webhook handling (signature verification, duplicate event-id suppression,
+hard-bounce/complaint → suppression) audited clean. The browser-triggered
+confirmation (`studioflow-booking-emails`, event key
+`booking-confirmation:<booking uuid>`) and the automatic drain share the
+same outbox event key and provider `Idempotency-Key`; the only direct
+Resend sends outside the outbox are the auth OTP hook (unchanged, separate
+flow) and the pre-existing admin-email receipt path.
+
+Remaining owner actions, in order: (1) merge PR #290 so the protected
+production dry-run goes green (272 remote = 272 of 273 local, 1 listed
+pending); (2) provision Vault secret `studioflow_email_retry_worker`
+(same value as the Edge `EMAIL_RETRY_WORKER_TOKEN`), apply
+`20261208170000` and redeploy `studioflow-payments`, `studioflow-email-retry`,
+`resend-webhook` via the protected `apply_and_deploy` workflow, and confirm
+the Resend webhook subscription in the Resend dashboard (§5);
+(3) run one controlled non-web test booking in an owner-approved window and
+verify, with aggregate/no-PII SQL such as
+`SELECT channel,status,skip_reason,count(*) FROM studioflow_booking_receipts GROUP BY 1,2,3`
+and the equivalent outbox grouping by `kind,status`, the chain:
+receipt `accepted` → outbox `booking_confirmation` `sent` with matching
+`resend_email_id`/`provider_message_id` → webhook `delivered`; then the
+bounce, duplicate-click, 429-retry (same
+`Idempotency-Key: nexora/booking-confirmation:<booking uuid>`), and every
+`skip_reason` path. Until (4) runs, live E2E for Phase 05 is **not** complete,
+however green the offline suite is.
 
 ## Subscription email retry policy
 
