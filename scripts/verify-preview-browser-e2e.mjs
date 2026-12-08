@@ -492,7 +492,10 @@ try {
       const publishedSlug = (process.env.SSR_TEST_PUBLISHED_SLUG || 'vijaysalojaipur').trim();
       assert.match(publishedSlug, /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/, 'SSR published test slug must be a valid public slug');
       const publishedUrl = new URL('/?site=' + encodeURIComponent(publishedSlug), previewUrl).toString();
-      const publishedResponse = await page.goto(publishedUrl, { waitUntil: 'networkidle', timeout: 60000 });
+      // A published storefront can continue read-only background refreshes after its
+      // document is ready. `networkidle` is therefore not a reliable navigation
+      // boundary; the assertions below explicitly verify SSR HTML and hydration.
+      const publishedResponse = await page.goto(publishedUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
       const publishedHtml = publishedResponse ? await publishedResponse.text() : '';
       const publishedHeaders = publishedResponse ? {
         handler: publishedResponse.headers()['x-nexora-ssr-handler'] || '',
