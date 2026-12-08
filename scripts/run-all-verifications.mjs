@@ -34,6 +34,7 @@ const allSuites = readdirSync('scripts')
   .sort();
 
 const HOSTED_BROWSER_AUDITS = new Set([
+  'verify-booking-preview-browser.mjs',
   'verify-preview-browser-e2e.mjs',
   'verify-nexora-interaction-responsiveness.mjs',
 ]);
