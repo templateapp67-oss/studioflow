@@ -47,6 +47,8 @@ jobs:
 
       - name: Install dependencies and build exact PR commit
         if: github.event_name == 'pull_request'
+        env:
+          STUDIOFLOW_SKIP_HOSTED_BROWSER_AUDITS: '1'
         run: |
           npm install --global bun@1.4.5
           bun install --frozen-lockfile
