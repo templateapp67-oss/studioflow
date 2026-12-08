@@ -93,7 +93,10 @@ if (strictLocalAudits) {
 }
 
 const runnable = [];
-const skipped = [];
+const skipped = [...SKIP].map((suite) =>
+  `${suite} (excluded: live integration requires a separately configured non-production Supabase test project)`,
+);
+for (const reason of skipped) console.log(`SKIPPED: ${reason}`);
 for (const suite of allSuites) {
   const missing = (OPTIONAL_ENV.get(suite) ?? []).filter((name) => !process.env[name]);
   if (missing.length) {
