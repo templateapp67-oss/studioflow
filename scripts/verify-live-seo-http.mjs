@@ -23,6 +23,12 @@ if (!rawBase) {
 }
 const baseUrl = new URL(rawBase);
 const isVercelPreviewHost = baseUrl.hostname.toLowerCase().endsWith('.vercel.app');
+const localAudit = process.env.STUDIOFLOW_LOCAL_AUDIT === '1';
+if (localAudit) {
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(baseUrl.hostname),
+    'local SEO audit is restricted to loopback hosts');
+  assert.equal(baseUrl.protocol, 'http:', 'local SEO audit must use the local HTTP preview server');
+}
 const bypassSecret = (process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '').trim();
 const wwwOrigin = (process.env.CHECK_WWW_REDIRECT_URL || '').trim().replace(/\/+$/, '');
 const checkHttpRedirect = process.env.CHECK_HTTP_REDIRECT === '1';
