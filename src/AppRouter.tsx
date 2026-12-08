@@ -9,14 +9,28 @@ import { inviteTokenFrom, isStaffRoute } from './lib/staffRoutes';
 import { resolveSiteSlug } from './lib/resolveSite';
 import { hasPersistedAuthSession } from './lib/authStorage';
 
-// Prerendered marketing routes must render synchronously on the first hydration.
-// A lazy component without a matching server Suspense boundary can leave static HTML inert.
-import { NexoraSalonLandingPage } from './components/nexora-landing/NexoraSalonLandingPage';
-import { NexoraWhyPage } from './components/nexora-landing/NexoraWhyPage';
-import { NexoraPricingLandingPage } from './components/nexora-landing/NexoraPricingLandingPage';
-import { NexoraPrivacyNoticePage } from './components/nexora-landing/NexoraPrivacyNoticePage';
-import { NexoraEcosystemPage } from './components/nexora-landing/NexoraEcosystemPage';
-import { NexoraPartnerRewardsPage } from './components/nexora-landing/NexoraPartnerRewardsPage';
+// Marketing routes other than the homepage are split out of the entry chunk.
+// They are prerendered documents, so the visitor never waits on their JavaScript
+// to read the page — and keeping them out of `main` keeps supabase-js, the pricing
+// tables and the ecosystem artwork off the homepage critical path.
+const NexoraSalonLandingPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraSalonLandingPage').then((module) => ({ default: module.NexoraSalonLandingPage }))),
+);
+const NexoraWhyPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraWhyPage').then((module) => ({ default: module.NexoraWhyPage }))),
+);
+const NexoraPricingLandingPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraPricingLandingPage').then((module) => ({ default: module.NexoraPricingLandingPage }))),
+);
+const NexoraPrivacyNoticePage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraPrivacyNoticePage').then((module) => ({ default: module.NexoraPrivacyNoticePage }))),
+);
+const NexoraEcosystemPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraEcosystemPage').then((module) => ({ default: module.NexoraEcosystemPage }))),
+);
+const NexoraPartnerRewardsPage = lazy(() =>
+  loadScreen(() => import('./components/nexora-landing/NexoraPartnerRewardsPage').then((module) => ({ default: module.NexoraPartnerRewardsPage }))),
+);
 
 const AccountSecurityPage = lazy(() => import('./components/AccountSecurityPage').then(module => ({ default: module.AccountSecurityPage })));
 
