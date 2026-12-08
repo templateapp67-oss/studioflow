@@ -60,6 +60,7 @@ async function routeToPreview(route) {
 const pageErrors = [];
 const hydrationErrors = [];
 let activeRoute = '';
+let auditPage;
 
 function headerMeasurementDetails(waitForMatch = false) {
   const header = document.querySelector('.nexora-site-header');
@@ -106,10 +107,11 @@ function headerMeasurementDetails(waitForMatch = false) {
 }
 
 try {
-  const page = await browser.newPage({
+  auditPage = await browser.newPage({
     viewport: { width: 1440, height: 1000 },
     reducedMotion: 'reduce',
   });
+  const page = auditPage;
   await page.route('**/*', routeToPreview);
   page.on('pageerror', (error) => pageErrors.push(`${activeRoute}: ${error.message}`));
   page.on('console', (message) => {
@@ -1286,7 +1288,52 @@ try {
   writeResponsiveReport(process.env.RESPONSIVE_REPORT_PATH, { status: 'PASS' });
   console.log(`PASS: headless preview — ${marketingRoutes.length} public marketing routes, responsive header/breadcrumb bounds and contrast, keyboard skip links, hover-card delay/bridge/Escape/scroll/focus behavior, touch suppression, phone/tablet/desktop viewport fit and dark appearance, direct-hash current-state hydration, signed-in hydration and update polling, owner/storefront isolation, mobile-menu accessibility/behavior, WhatsApp safety/tracking, native disclosure, script-free fallback and real-browser SPA SEO meta/canonical/JSON-LD hygiene.`);
 } catch (error) {
-  writeResponsiveReport(process.env.RESPONSIVE_REPORT_PATH, responsiveDiagnostic(error, activeRoute));
+  let browserState = null;
+  try {
+    browserState = await auditPage?.evaluate(() => {
+      const header = document.querySelector('.nexora-site-header');
+      const inner = header?.querySelector('.nexora-site-header__inner');
+      const measure = header?.querySelector('.nexora-site-header__measure');
+      const brand = header?.querySelector('.nexora-site-header__brand');
+      const toggle = header?.querySelector('.nexora-site-header__toggle');
+      const compactMeasure = header?.querySelector('.nexora-site-header__compact-primary');
+      return {
+        readyState: document.readyState,
+        rootChildren: document.getElementById('root')?.childElementCount ?? 0,
+        headerCount: document.querySelectorAll('.nexora-site-header').length,
+        headerClassName: header?.className ?? '',
+        innerClientWidth: inner?.clientWidth ?? 0,
+        innerRectWidth: inner?.getBoundingClientRect().width ?? 0,
+        measureWidth: measure?.getBoundingClientRect().width ?? 0,
+        hasBrand: Boolean(brand),
+        hasToggle: Boolean(toggle),
+        hasCompactMeasure: Boolean(compactMeasure),
+        resizeObserverAvailable: typeof ResizeObserver !== 'undefined',
+        fontsStatus: document.fonts?.status ?? 'unavailable',
+        scriptCount: document.scripts.length,
+        moduleScriptCount: document.querySelectorAll('script[type="module"]').length,
+      };
+    });
+  } catch {
+    browserState = { unavailable: true };
+  }
+  const diagnostic = {
+    route: activeRoute,
+    errorName: error instanceof Error ? error.name : 'unknown',
+    errorMessage: error instanceof Error ? error.message.slice(0, 240) : String(error).slice(0, 240),
+    errorLocation: String(error?.stack || '').match(/verify-nexora-responsive-browser\.mjs:(\d+):\d+/)?.[1] ?? null,
+    pageErrors: pageErrors.slice(0, 8),
+    hydrationErrors: hydrationErrors.slice(0, 8),
+    browserState,
+  };
+  console.error('[RESPONSIVE_BROWSER_DIAGNOSTIC]', JSON.stringify(diagnostic));
+  writeResponsiveReport(process.env.RESPONSIVE_REPORT_PATH, {
+    ...responsiveDiagnostic(error, activeRoute),
+    route: activeRoute,
+    browserState,
+    pageErrorCount: pageErrors.length,
+    hydrationErrorCount: hydrationErrors.length,
+  });
   throw error;
 } finally {
   await browser.close();
