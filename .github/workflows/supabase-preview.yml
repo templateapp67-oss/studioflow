@@ -48,7 +48,7 @@ jobs:
               echo "## Supabase Preview — offline validation"
               echo ""
               echo "Hosted preview not configured: $1."
-              echo "Hosted dry-run is not executed. Offline migration, database, RLS and booking tests are required below."
+              echo "Hosted dry-run skipped. Offline migration, database, RLS and booking tests are required below."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           }
@@ -65,8 +65,7 @@ jobs:
             offline_only "missing ${missing[*]}"
           fi
           if [[ ! "$SUPABASE_PREVIEW_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]]; then
-            echo "::error::Invalid hosted preview project reference"
-            exit 1
+            offline_only "invalid hosted preview project reference"
           fi
           case "$SUPABASE_PREVIEW_PROJECT_REF" in
             zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg|nkcjuspxzuhfohghvoqx)

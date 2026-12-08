@@ -45,6 +45,9 @@ try {
   // skipped receipts state and the non-web confirmation enqueue trigger.
   await db.exec(await sql('supabase/migrations/20261127140000_studioflow_resend_transactional_email.sql'));
   await db.exec(await sql('supabase/migrations/20261208040000_studioflow_auto_booking_confirmation_email.sql'));
+  // Bounded-retry delivery states written by the receipt worker (accepted_at,
+  // last_error_code, last_attempt_at) from the additive coverage migration.
+  await db.exec("alter table public.studioflow_booking_receipts add column if not exists last_attempt_at timestamptz, add column if not exists accepted_at timestamptz, add column if not exists last_error_code text");
   // Published salon content the Phase 05 template renders (name, address,
   // cancellation policy, support contact).
   await db.query(

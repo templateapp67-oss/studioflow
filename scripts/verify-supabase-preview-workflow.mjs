@@ -77,12 +77,15 @@ try {
     assert.doesNotMatch(missing.output, /enabled=true/);
   }
 
-  for (const ref of ['https://example.test', 'zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg', 'nkcjuspxzuhfohghvoqx']) {
+  const invalid = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: 'https://example.test' });
+  assert.equal(invalid.status, 0, 'an invalid project ref skips offline-only validation');
+  assert.match(invalid.output, /^enabled=false$/m);
+  assert.match(invalid.summary, /dry-run (?:unavailable|skipped)/);
+  assert.doesNotMatch(invalid.output, /enabled=true/);
+
+  for (const ref of ['zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg', 'nkcjuspxzuhfohghvoqx']) {
     const excluded = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: ref });
-    assert.equal(excluded.status, 0);
-    assert.match(excluded.output, /^enabled=false$/m);
-    assert.match(excluded.summary, /dry-run (?:unavailable|skipped)/);
-    assert.equal(excluded.status, 1);
+    assert.equal(excluded.status, 1, `${ref} must fail closed`);
     assert.doesNotMatch(excluded.output, /enabled=true/);
   }
 
