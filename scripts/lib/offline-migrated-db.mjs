@@ -817,11 +817,10 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   await applySqlText(staffPayrollSql,staffPayrollFile+' (second application)');
 
   // Replay the complete released branch-scoped service, CRM and booking-wrapper
-  // migration sequence in timestamp order. The reduced backend fixture above
-  // only creates the initial catalogue helper; later migrations harden the
-  // private booking implementation and publish the final invoker-facing RPCs.
-  // Omitting those later migrations leaves an obsolete wrapper calling the
-  // private catalogue checker as authenticated and diverges from production.
+  // migration sequence in timestamp order, including the later Android
+  // idempotency fixes that make the request insert independent of physical
+  // column order. The reduced backend fixture above only creates the initial
+  // catalogue helper; omitting these migrations diverges from production.
   // The old backend fixture can leave a wrapper with DEFAULT arguments;
   // the released branch-catalogue migration intentionally publishes the
   // no-default signature. Drop only these stale offline fixture functions so
@@ -839,6 +838,8 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
     'supabase/migrations/20261122065816_branch_manual_crm_email_read_projection.sql',
     'supabase/migrations/20261122070326_branch_mapping_redundant_index_cleanup.sql',
     'supabase/migrations/20261122070445_public_branch_list_published_guard.sql',
+    'supabase/migrations/20261122072714_android_request_insert_explicit_columns.sql',
+    'supabase/migrations/20261122072823_correct_android_request_fingerprint_builder.sql',
   ];
   for (const file of assignedBranchFiles) {
     await applySqlText(readFileSync(file,'utf8'),file);
