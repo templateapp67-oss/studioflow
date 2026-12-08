@@ -60,7 +60,7 @@ assert.equal(supplementalReleasePending.status,'pending_owner_review',
   'The held ACL migration must remain pending owner review.');
 assert.match(sequenceReviewHold.reason,/do not apply|not apply/i,
   'The sequence hold must explicitly prohibit applying the migration.');
-assert.match(sequenceReviewHold.through_applied_version,/^\\d{14}$/,
+assert.match(sequenceReviewHold.through_applied_version,/^[0-9]{14}$/,
   'The sequence hold must pin the latest reviewed applied version.');
 assert(newestApplied<=sequenceReviewHold.through_applied_version,
   'Recorded applied history advanced beyond the ACL review hold; revisit the pending migration before proceeding.');
