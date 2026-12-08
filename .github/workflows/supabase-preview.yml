@@ -1,14 +1,12 @@
 name: Supabase Preview
 
-# This optional check validates a separately configured preview database.
-# Supabase's GitHub App manages automatic per-PR branches independently.
-# When hosted validation is disabled or incompletely configured, this check
-# skips with a warning instead of failing; the required CI still checks
-# migrations against its offline database.
+# Source and migration-ledger contracts always run offline. The hosted database
+# dry-run is a separate optional stage and requires a dedicated non-production
+# Supabase project; never substitute a production project for a missing preview.
 #
-# To enable real preview validation, set SUPABASE_PREVIEW_ENABLED=true and
-# provide the preview project ref, access token and DB password as
-# SUPABASE_PREVIEW_* repository secrets.
+# To enable hosted validation, set SUPABASE_PREVIEW_ENABLED=true and provide
+# SUPABASE_PREVIEW_PROJECT_REF, SUPABASE_PREVIEW_ACCESS_TOKEN and
+# SUPABASE_PREVIEW_DB_PASSWORD as repository-scoped configuration.
 
 on:
   pull_request:
@@ -37,18 +35,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
       - name: Verify migration and Edge Function source contracts
         run: |
           set -euo pipefail
           node scripts/verify-supabase-migration-history.mjs
           node scripts/verify-whatsapp-release-plan.mjs
           node scripts/verify-edge-functions.mjs
-
-      - name: Install Supabase CLI v3.0.0
-        if: steps.availability.outputs.enabled == 'true'
-        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
-        with:
-          version: 3.0.0
 
       - name: Evaluate Supabase preview availability
         id: availability
@@ -59,69 +55,41 @@ jobs:
           SUPABASE_PREVIEW_DB_PASSWORD: ${{ secrets.SUPABASE_PREVIEW_DB_PASSWORD }}
         run: |
           set -euo pipefail
-          # Preview validation is optional: any missing or invalid preview
-          # configuration skips the hosted steps with a warning instead of
-          # failing the job, so this check stays green on repositories
-          # without a preview database. A fully configured preview still
-          # runs the migration dry-run below and fails on real errors.
           skip_preview() {
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Supabase preview skipped: $1"
+            echo "::warning::Hosted Supabase database dry-run unavailable: $1"
             {
-              echo "## Supabase Preview — skipped"
+              echo "## Supabase Preview — offline contracts passed; hosted DB dry-run unavailable"
               echo ""
               echo "$1"
               echo ""
-              echo "Branch-preview validation needs repository variable **SUPABASE_PREVIEW_ENABLED**"
-              echo "set to \`true\` plus preview-scoped secrets **SUPABASE_PREVIEW_PROJECT_REF**,"
-              echo "**SUPABASE_PREVIEW_ACCESS_TOKEN** and **SUPABASE_PREVIEW_DB_PASSWORD**"
-              echo "pointing at a non-production preview project."
+              echo "To run the remote dry-run, configure SUPABASE_PREVIEW_ENABLED=true and the three SUPABASE_PREVIEW_* secrets for a dedicated non-production project."
+              echo "Production project refs are explicitly prohibited."
               echo ""
-              echo "Migration, ledger, publish E2E and Edge Function contracts are still"
-              echo "validated offline by the CI **Supabase Free Plan migration validation** job."
+              echo "Migration history, release ledger and Edge Function source contracts have already been verified in this job; required CI also runs offline database migration tests."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           }
           if [[ "${SUPABASE_PREVIEW_ENABLED:-false}" != "true" ]]; then
-            skip_preview "Supabase preview is not enabled (repo variable SUPABASE_PREVIEW_ENABLED is not 'true')."
+            skip_preview "Repository variable SUPABASE_PREVIEW_ENABLED is not true."
           fi
           missing=()
           for name in SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD; do
-            if [[ -z "${!name:-}" ]]; then
-              missing+=("$name")
-            fi
+            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
           done
           if (( ${#missing[@]} > 0 )); then
-            skip_preview "Hosted Supabase Preview is enabled but missing configuration: ${missing[*]}."
+            skip_preview "Hosted preview configuration is missing: ${missing[*]}."
           fi
           if [[ ! "$SUPABASE_PREVIEW_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]]; then
-            skip_preview "Provide a preview project reference, without a URL or whitespace."
+            skip_preview "The preview project ref must be a 20-character Supabase project reference."
           fi
-          # Never dry-run against these refs — excluded by policy:
-          #   zilwgiuiygqqardzutxi, ckgrgnokgxgjxzfeoigg = NEXORA production
-          #   nkcjuspxzuhfohghvoqx                      = not authorized as a preview target
-          # Hosted preview therefore requires a separate authorized project;
-          # until one exists, PRs rely on the offline PGlite job
-          # "Supabase Free Plan migration validation" (ci.yml).
           case "$SUPABASE_PREVIEW_PROJECT_REF" in
             zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg|nkcjuspxzuhfohghvoqx)
-              skip_preview "The configured project is excluded from preview validation."
+              skip_preview "The configured project is production or otherwise excluded from preview validation."
               ;;
           esac
           echo "enabled=true" >> "$GITHUB_OUTPUT"
-          echo "Hosted Supabase Preview configuration is present."
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Verify migration and Edge Function source contracts
-        run: |
-          set -euo pipefail
-          node scripts/verify-supabase-migration-history.mjs
-          node scripts/verify-whatsapp-release-plan.mjs
-          node scripts/verify-edge-functions.mjs
+          echo "Dedicated hosted Supabase preview configuration is present."
 
       - name: Install Supabase CLI v3.0.0
         if: steps.availability.outputs.enabled == 'true'
