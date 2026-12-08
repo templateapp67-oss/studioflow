@@ -92,9 +92,8 @@ const hostile = template.bookingConfirmationEmail({
   paymentStatus: 'paid_deposit',
 });
 assert.ok(hostile.html.includes('&lt;script&gt;'), 'customer name is escaped');
-// nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag
-// (fixture asserts the renderer escaped the tag; `hostile` is test-local, not user input)
-assert.ok(!hostile.html.includes('<script>alert'), 'raw script tag never reaches html');
+// The fixture proves the renderer escapes the tag; `hostile` is test-local, not user input.
+assert.ok(!hostile.html.includes('<script>alert'), 'raw script tag never reaches html'); // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag
 assert.ok(hostile.html.includes('Hair &amp; Spa'), 'services are escaped');
 assert.ok(hostile.html.includes('₹1,080.25') && hostile.html.includes('₹270.07') && hostile.html.includes('₹810.18'));
 assert.ok(hostile.html.includes('· verified'), 'verified payment suffix for paid_deposit');
