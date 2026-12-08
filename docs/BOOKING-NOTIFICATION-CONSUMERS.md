@@ -205,6 +205,13 @@ send, in two steps that share one queue:
    `EMAIL_RETRY_WORKER_TOKEN`. The payment-worker cron does not invoke this function
    and does not drain the transactional-email retry queue. Without that separate
    schedule, transient Resend failures can remain queued after the initial attempt.
+   The schedule is now codified in pending migration
+   `20261208170000_studioflow_email_retry_schedule.sql` (PR #290; Vault-gated
+   dispatch, no-op until the owner provisions the `studioflow_email_retry_worker`
+   Vault secret and the migration is applied). PR #290 also fixes the
+   receipt/outbox composition: while a retryable outbox attempt is pending,
+   the receipt requeues as `awaiting_outbox_retry` without burning one of its
+   eight attempts, so it cannot exhaust itself before the retry worker sends.
 
 **Consent stance:** confirmations are transactional messages the customer
 requested by booking. They are **not** gated on `booking_notifications_enabled`
@@ -230,8 +237,11 @@ RPC all exist on the production project; `studioflow-payments` v138 with the
 unified receipt worker is deployed and its `studioflow-payment-worker` cron is
 active every minute. Two gaps keep live E2E incomplete: (1) there is still no
 `studioflow-email-retry` schedule in `cron.job`, so the outbox retry drain in
-step 3 above does not run on a timer — the owner must add the five-minute
-scheduled invocation (token entered only in the Supabase Dashboard); and
+step 3 above does not run on a timer — PR #290 codifies it in pending
+migration `20261208170000` (owner: add the `studioflow_email_retry_worker`
+Vault secret matching the Edge token, then apply via the protected workflow);
+the same PR's receipt/outbox composition fixes also need a protected function
+redeploy to go live; and
 (2) no `booking_confirmation` outbox row, `accepted`/`skipped` customer-email
 receipt, bounce, or suppression has been observed yet (receipts: 12 rows all
 `review` from 7 Dec; suppressions: 0; webhook events: 53 × `email.delivered`,
