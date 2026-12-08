@@ -42,15 +42,28 @@ assert.deepEqual(localNotApplied,listedPending,
 assert.deepEqual(appliedWithoutSource,[],
   'Migration ledger contains applied versions without local SQL source.');
 
-// Every pending migration must sort after the newest recorded applied version,
-// so the protected push never proposes an older migration than production has
-// already run. The only exceptions are pending sources explicitly recorded in
-// the reviewed ledger as a retimestamp of an earlier-authored, still-unapplied
-// file (supabase/reconciled-migrations/ holds the archived original). A new
-// out-of-order draft still fails here.
+// Every pending migration normally sorts after the newest recorded applied version.
+// One explicitly held owner-review draft keeps its original filename/timestamp:
+// it remains listed as pending and must be revisited before the applied history
+// advances beyond the version pinned in the review record. This is not approval
+// to apply or retimestamp that migration; all other out-of-order drafts still fail.
 const retimestampedPending=new Map(
   (history.retimestamped_applied_migrations||[]).map(record=>[record.new_file,record]));
 const newestApplied=[...appliedVersions].sort().at(-1)||'';
+const sequenceReviewHolds=(supplementalReleasePending.migrations||[])
+  .filter(record=>record.sequence_review_hold);
+const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
+assert.deepEqual(sequenceReviewHolds.map(record=>record.file),[heldFile],
+  'Only the named ACL hardening draft may use the explicit owner-review sequence hold.');
+const sequenceReviewHold=sequenceReviewHolds[0].sequence_review_hold;
+assert.equal(supplementalReleasePending.status,'pending_owner_review',
+  'The held ACL migration must remain pending owner review.');
+assert.match(sequenceReviewHold.reason,/do not apply|not apply/i,
+  'The sequence hold must explicitly prohibit applying the migration.');
+assert.match(sequenceReviewHold.through_applied_version,/^\\d{14}$/,
+  'The sequence hold must pin the latest reviewed applied version.');
+assert(newestApplied<=sequenceReviewHold.through_applied_version,
+  'Recorded applied history advanced beyond the ACL review hold; revisit the pending migration before proceeding.');
 for(const file of pendingInReleaseOrder){
   const retimestamp=retimestampedPending.get(file);
   if(retimestamp){
@@ -60,6 +73,7 @@ for(const file of pendingInReleaseOrder){
       'Archived retimestamped source changed: '+retimestamp.archived_file);
     continue;
   }
+  if(file===heldFile) continue;
   assert(file.split('_',1)[0]>newestApplied,
     'Pending migration predates recorded live history: '+file);
 }

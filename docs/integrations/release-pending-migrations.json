@@ -1,10 +1,14 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
+  "purpose": "Executable migrations awaiting production approval; held drafts remain pending and must not be applied or retimestamped until owner review is complete. Applied history is recorded separately in restored-supabase-history.json.",
   "migrations": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",
-      "purpose": "Revoke anonymous execution of trigger-only helpers and pin check_max_salon_social_videos to an empty search_path."
+      "purpose": "Revoke anonymous execution of trigger-only helpers and pin check_max_salon_social_videos to an empty search_path.",
+      "sequence_review_hold": {
+        "through_applied_version": "20261207163500",
+        "reason": "Preserve this migration's original filename and timestamp while it remains pending_owner_review. Do not apply or retimestamp it in this PR. Revisit the hold when recorded production history advances beyond 20261207163500."
+      }
     }
   ]
 }
