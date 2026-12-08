@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { usePromotionClock } from "../lib/promotionStatus";
+import { isCustomerAppPath } from "../lib/customerApp";
 export type PromotionalBannerProps = {
   id: string;
   text: string;
@@ -45,7 +46,8 @@ export function PromotionalBanner({
         ? window.location.origin
         : 'https://nexorasalon.online';
       const resolved = new URL(safeHref, currentOrigin);
-      const customerAppRoute = resolved.pathname === '/' && resolved.searchParams.get('app') === '1';
+      const customerAppRoute = isCustomerAppPath(resolved.pathname)
+        || (resolved.pathname === '/' && resolved.searchParams.get('app') === '1');
       return resolved.origin !== currentOrigin || customerAppRoute
         ? { target: '_blank' as const, rel: 'noopener noreferrer' }
         : {};
