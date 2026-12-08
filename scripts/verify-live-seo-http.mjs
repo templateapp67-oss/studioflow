@@ -501,7 +501,7 @@ async function runVerification() {
     report.overallStatus = 'PASS';
     writeReport(report);
     console.log(
-      `PASS: live SEO HTTP verification on ${rawBase} — ${report.homepageStylesheets.length} homepage CSS asset(s), ${locs.length} sitemap URLs (${siteUrls.length} published ?site= storefronts), /robots.txt, /llms.txt, /partner-rewards prerender, X-Robots-Tag precedence${report.redirects.length > 0 ? `, and ${report.redirects.length} permanent redirect checks` : ''}.`,
+      `PASS: SEO HTTP verification on ${rawBase} — ${report.homepageStylesheets.length} homepage CSS asset(s), ${locs.length} sitemap URLs (${siteUrls.length} published ?site= storefronts), /robots.txt, /llms.txt, /partner-rewards prerender, X-Robots-Tag precedence${report.redirects.length > 0 ? `, and ${report.redirects.length} permanent redirect checks` : ''}.`,
     );
     return;
   } catch (error) {
