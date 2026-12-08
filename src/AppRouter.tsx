@@ -109,7 +109,9 @@ function hasPersistedOwnerSession(): boolean {
 function withNexoraPublicSupport(content: React.ReactNode) {
   return (
     <>
-      {content}
+      <Suspense fallback={<main className="grid min-h-screen place-items-center bg-white px-6 text-center text-sm font-semibold text-slate-700" role="status">Loading NEXORA…</main>}>
+        {content}
+      </Suspense>
       <NexoraTawkWidget />
     </>
   );
