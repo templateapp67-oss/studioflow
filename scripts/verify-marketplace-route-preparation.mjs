@@ -16,3 +16,6 @@ const entry=readFileSync('src/components/nexora-landing/sections/EntryPricingSec
 assert.match(entry,/disabled>Coming Soon/);
 assert.doesNotMatch(entry,/studioflow_request_marketplace_partner/);
 assert.match(sql,/MARKETPLACE_PARTNER_COMING_SOON/);
+
+assert.match(sql,/as \$route_enrollment\$\n/);
+assert.match(sql,/end \$route_enrollment\$;/);

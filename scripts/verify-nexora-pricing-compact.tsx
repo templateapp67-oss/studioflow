@@ -47,9 +47,13 @@ const tableStart = html.indexOf('<table class="nx-compare"');
 const table = html.slice(tableStart, html.indexOf('</table>', tableStart) + 8);
 assert.equal((table.match(/class="nx-compare__row"/g) || []).length, PRICING_COMPARISON_ROWS.length);
 assert.equal((table.match(/class="nx-compare__cell is-recommended"/g) || []).length, PRICING_COMPARISON_ROWS.length);
-for (const label of ['Free Forever', '14-day Standard trial', 'Nexora Marketplace Partner', '₹900', 'Continue with Free Forever', 'Start 14-day Standard trial', 'Apply for Marketplace Partner']) {
+for (const label of ['Free Forever', '14-day Standard trial', 'Nexora Marketplace Partner', '₹900', 'Continue with Free Forever', 'Start 14-day Standard trial', 'Coming Soon']) {
   assert.ok(html.includes(label), `Missing entry-plan copy: ${label}`);
 }
+const partnerCard = html.match(/<article[^>]*id="entry-marketplace_partner"[^>]*>[\s\S]*?<\/article>/)?.[0];
+assert.ok(partnerCard, 'Marketplace Partner card is rendered');
+assert.match(partnerCard, /<button[^>]*disabled=""[^>]*>Coming Soon<\/button>/);
+assert.doesNotMatch(partnerCard, /Apply for Marketplace Partner/);
 for (const [featureId, entitlement] of Object.entries(FEATURE_PLAN_ENTITLEMENTS)) {
   // Approved catalogue labels and exact matrix are checked in the shared table suite.
   assert.ok(PRICING_PLANS.every(plan => entitlement[plan.id] === 'included' || entitlement[plan.id] === 'excluded'), featureId);

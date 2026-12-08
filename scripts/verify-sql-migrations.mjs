@@ -23,10 +23,21 @@ for (const name of [
   '20261204140000_nexora_public_commercial_catalog.sql',
   '20261208010000_marketplace_route_preparation.sql',
 ]) await db.exec(readFileSync(`supabase/migrations/${name}`, 'utf8'));
-// Validate the closed enrollment gate against the actual migrated catalog.
+// Verify both unauthorized and legitimate owner enrollment calls are closed.
 await db.exec('set role authenticated');
-await assert.rejects(db.query('select public.studioflow_request_marketplace_partner()'), /WORKSPACE_ACCESS_DENIED|MARKETPLACE_PARTNER_COMING_SOON/);
+await assert.rejects(db.query('select public.studioflow_request_marketplace_partner()'), /WORKSPACE_ACCESS_DENIED/);
 await db.exec('reset role');
+const routeOwner='e08a0000-0000-4000-8000-000000000001';
+await db.query('insert into auth.users(id) values ($1)', [routeOwner]);
+await db.query('insert into public.studioflow_accounts(user_id) values ($1) on conflict do nothing', [routeOwner]);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[routeOwner]);
+await db.exec('set role authenticated');
+await assert.rejects(db.query('select public.studioflow_request_marketplace_partner()'), /MARKETPLACE_PARTNER_COMING_SOON/);
+assert.deepEqual((await db.query('select public.studioflow_owner_route_history() as history')).rows[0].history,[]);
+await assert.rejects(db.query('select public.studioflow_prepare_route_simulation(10)'), {code:'42501'});
+await db.exec('reset role');
+await db.query("select set_config('request.jwt.claim.sub','',false)");
+console.log('PASS: Route enrollment closed for actual owner; owner history scoped; worker denied to browser role.');
 const rpcs=clientRpc(src);
 const froms=[...src.matchAll(/\.from\(\s*['"`]([A-Za-z0-9_-]+)['"`]/g)].map(m=>m[1]);
 const tables=froms.filter(n=>!n.includes('-'));
