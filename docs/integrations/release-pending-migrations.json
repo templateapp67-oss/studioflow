@@ -6,7 +6,7 @@
       "version": "20261208040000",
       "file": "20261208040000_studioflow_auto_booking_confirmation_email.sql",
       "name": "studioflow_auto_booking_confirmation_email",
-      "sha256": "e3d157714b9d4c971caab36acd56f9c17ed4e3186b7da8b3842b05ed584f8c91",
+      "sha256": "d12e2c0c84f06fec95e853b090ece6e3b6159c165fa0fb0b3e25333e2f8be1d7",
       "purpose": "Phase 05: receipts queue gains skip_reason + skipped status, and non-web confirmed bookings enqueue their customer confirmation email."
     }
   ]
