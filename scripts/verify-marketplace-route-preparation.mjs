@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-const sql=readFileSync('supabase/migrations/20261208010000_marketplace_route_preparation.sql','utf8');
+const sql=readFileSync('supabase/migrations/20261208180000_marketplace_route_preparation.sql','utf8');
 const edge=readFileSync('supabase/functions/studioflow-payments/index.ts','utf8');
 assert.match(sql,/primary key\(owner_id,environment\)/);
 assert.match(sql,/idempotency_key text not null unique/);

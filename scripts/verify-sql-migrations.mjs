@@ -21,7 +21,7 @@ for (const name of [
   '20261204125000_nexora_marketplace_checkout_origin.sql',
   '20261204125100_nexora_payroll_action_access.sql',
   '20261204140000_nexora_public_commercial_catalog.sql',
-  '20261208010000_marketplace_route_preparation.sql',
+  '20261208180000_marketplace_route_preparation.sql',
 ]) await db.exec(readFileSync(`supabase/migrations/${name}`, 'utf8'));
 // Verify both unauthorized and legitimate owner enrollment calls are closed.
 await db.exec('set role authenticated');
