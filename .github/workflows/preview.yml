@@ -146,6 +146,8 @@ jobs:
 
   preview:
     name: Deploy preview
+    # Vercel is optional while account access is unavailable; keep self-contained PR verification authoritative.
+    continue-on-error: true
     needs: [prepare-assets]
     if: ${{ !cancelled() && needs.prepare-assets.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
