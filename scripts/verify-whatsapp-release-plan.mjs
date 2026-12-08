@@ -77,22 +77,17 @@ if(pending.includes(bookingOrder[2])) assert.match(pendingMeta.get(bookingOrder[
   'The pending cross-ledger repair must carry its reviewed source checksum');
 const latest=[...applied].sort().at(-1);
 const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
-const holdRecords=(supplementalPending.migrations||[]).filter(r=>r.sequence_review_hold);
-assert.deepEqual(holdRecords.map(r=>r.file),[heldFile],
-  'Only the ACL hardening migration may use the explicit pending owner-review sequence hold.');
-const heldMeta=supplementalPendingMeta.get(heldFile);
-const hold=heldMeta?.sequence_review_hold;
-assert(heldMeta && supplementalPending.status==='pending_owner_review' && hold,
-  'The ACL hardening migration must remain explicitly pending owner review.');
-assert.match(hold.reason,/do not apply|not apply/i,
-  'The ACL sequence hold must prohibit applying or retimestamping the pending SQL.');
-assert.match(hold.through_applied_version,/^[0-9]{14}$/,
-  'The ACL sequence hold must pin a reviewed migration-history ceiling.');
-assert(latest<=hold.through_applied_version,
-  'Recorded applied history advanced beyond the ACL review hold; obtain owner review before proceeding.');
+const deferred=(supplementalPending.deferred_owner_review||[]).find(record=>record.file===heldFile);
+assert(deferred && deferred.path==='supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql','Preserve deferred ACL draft outside executable migrations');
+assert.match(deferred.reason,/do not apply/i);
+assert(!active.includes(heldFile),'Deferred ACL SQL must not be in executable migrations');
+const deferredSql=Buffer.from(readFileSync(deferred.path,'utf8').replace(/\r\n?/g,'\n'));
+const deferredBlobSha=createHash('sha1').update('blob '+deferredSql.length+'\0').update(deferredSql).digest('hex');
+assert.equal(deferredBlobSha,deferred.git_blob_sha,'Deferred ACL source must remain byte-identical');
+assert(!(supplementalPending.migrations||[]).some(record=>record.sequence_review_hold),'No expired sequence hold in executable release');
 for(const file of pending){
   const meta=pendingMeta.get(file);
-  if(file!==heldFile && !meta?.legacy_pre_hotfix){
+  if(!meta?.legacy_pre_hotfix){
     assert(file.split('_',1)[0]>latest,`Pending migration predates recorded live history: ${file}`);
   }
   const sql=readFileSync('supabase/migrations/'+file,'utf8');

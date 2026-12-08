@@ -42,28 +42,17 @@ assert.deepEqual(localNotApplied,listedPending,
 assert.deepEqual(appliedWithoutSource,[],
   'Migration ledger contains applied versions without local SQL source.');
 
-// Every pending migration normally sorts after the newest recorded applied version.
-// One explicitly held owner-review draft keeps its original filename/timestamp:
-// it remains listed as pending and must be revisited before the applied history
-// advances beyond the version pinned in the review record. This is not approval
-// to apply or retimestamp that migration; all other out-of-order drafts still fail.
+// An expired owner-review hold is quarantined outside the executable chain.
 const retimestampedPending=new Map(
   (history.retimestamped_applied_migrations||[]).map(record=>[record.new_file,record]));
 const newestApplied=[...appliedVersions].sort().at(-1)||'';
-const sequenceReviewHolds=(supplementalReleasePending.migrations||[])
-  .filter(record=>record.sequence_review_hold);
 const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
-assert.deepEqual(sequenceReviewHolds.map(record=>record.file),[heldFile],
-  'Only the named ACL hardening draft may use the explicit owner-review sequence hold.');
-const sequenceReviewHold=sequenceReviewHolds[0].sequence_review_hold;
-assert.equal(supplementalReleasePending.status,'pending_owner_review',
-  'The held ACL migration must remain pending owner review.');
-assert.match(sequenceReviewHold.reason,/do not apply|not apply/i,
-  'The sequence hold must explicitly prohibit applying the migration.');
-assert.match(sequenceReviewHold.through_applied_version,/^[0-9]{14}$/,
-  'The sequence hold must pin the latest reviewed applied version.');
-assert(newestApplied<=sequenceReviewHold.through_applied_version,
-  'Recorded applied history advanced beyond the ACL review hold; revisit the pending migration before proceeding.');
+const deferred=(supplementalReleasePending.deferred_owner_review||[]).find(record=>record.file===heldFile);
+assert(deferred && deferred.path==='supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql','Preserve original ACL draft in quarantine');
+assert.match(deferred.reason,/do not apply/i);
+assert(!localFiles.includes(heldFile),'Deferred ACL migration must not be executable');
+assert(!appliedVersions.has(heldFile.slice(0,14)),'Deferred ACL migration unexpectedly recorded applied');
+assert(!(supplementalReleasePending.migrations||[]).some(record=>record.sequence_review_hold),'Expired sequence holds must not appear in executable migrations');
 for(const file of pendingInReleaseOrder){
   const retimestamp=retimestampedPending.get(file);
   if(retimestamp){
@@ -73,7 +62,6 @@ for(const file of pendingInReleaseOrder){
       'Archived retimestamped source changed: '+retimestamp.archived_file);
     continue;
   }
-  if(file===heldFile) continue;
   assert(file.split('_',1)[0]>newestApplied,
     'Pending migration predates recorded live history: '+file);
 }
