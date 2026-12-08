@@ -695,6 +695,14 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   const webAdvanceDepositFile='supabase/migrations/20261128120000_studioflow_web_checkout_advance_deposit.sql';
   await applySqlText(readFileSync(webAdvanceDepositFile,'utf8'),webAdvanceDepositFile);
   await applySqlText(readFileSync(webAdvanceDepositFile,'utf8'),webAdvanceDepositFile+' (second application)');
+  // Booking confirmation receipt coverage follows the real web-checkout
+  // schema and is replayed twice to prove its triggers, grants and RPC are safe
+  // under the same offline catalog used by client-RPC/RLS verification.
+  const bookingConfirmationSources=readdirSync('supabase/migrations').filter(name=>/^\d{14}_studioflow_booking_confirmation_coverage\.sql$/.test(name));
+  assert.equal(bookingConfirmationSources.length,1,'Expected exactly one booking confirmation coverage migration');
+  const bookingConfirmationFile='supabase/migrations/'+bookingConfirmationSources[0];
+  await applySqlText(readFileSync(bookingConfirmationFile,'utf8'),bookingConfirmationFile);
+  await applySqlText(readFileSync(bookingConfirmationFile,'utf8'),bookingConfirmationFile+' (second application)');
   // Payment worker wiring recorded as applied by production under two connector
   // versions (20261129055123 and 20261129120000). Both sources are restored to
   // the active directory and replayed here so the offline chain exercises what
@@ -816,5 +824,12 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   await applySqlText(staffPayrollSql,staffPayrollFile);
   await applySqlText(staffPayrollSql,staffPayrollFile+' (second application)');
 
+  const autoConfirmationFile='supabase/migrations/20261208040000_studioflow_auto_booking_confirmation_email.sql';
+  await applySqlText(readFileSync(autoConfirmationFile,'utf8'),autoConfirmationFile);
+  await applySqlText(readFileSync(autoConfirmationFile,'utf8'),autoConfirmationFile+' (second application)');
+  const customerPassFile='supabase/migrations/20261208160100_studioflow_customer_booking_pass.sql';
+  await applySqlText(readFileSync(customerPassFile,'utf8'),customerPassFile);
+  await applySqlText(readFileSync(customerPassFile,'utf8'),customerPassFile+' (second application)');
+  assert.equal((await db.query("select has_function_privilege('anon','public.studioflow_customer_booking_pass(uuid)','execute') allowed")).rows[0].allowed,false);
   return {db, applied, applySqlText, applyFile, clientRpc, src};
 }

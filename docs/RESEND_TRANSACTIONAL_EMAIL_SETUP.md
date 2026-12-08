@@ -135,7 +135,7 @@ The retry function drains both the regular transactional-email outbox and the su
 - Header: `x-email-worker-token: <the same EMAIL_RETRY_WORKER_TOKEN>`
 - Body: `{}`
 
-The live project review on 4 December 2026 found no active `studioflow-email-retry` cron job in `cron.job`. The existence of the Edge Function alone does not create a schedule. Add and verify this five-minute schedule before relying on automatic invoice/email retries. Keep the worker token in Supabase secrets only; never add it to Vercel public environment variables or browser code.
+The live project reviews on 4 December and 8 December 2026 found no active `studioflow-email-retry` cron job in `cron.job`; the 8 December read-only recheck confirmed that only `studioflow-payment-worker` is scheduled. The Edge Function being ACTIVE does not create a schedule. Add and verify this five-minute schedule before relying on automatic invoice/email retries. Keep the worker token in Supabase secrets only; never add it to Vercel public environment variables or browser code.
 
 Do not expose this token in browser code. Deploy the retry function with JWT verification disabled only because it authenticates using this independent server-only token.
 
@@ -163,6 +163,73 @@ The configured project `zilwgiuiygqqardzutxi` is the live application project. T
 
 The subscription payment-success implementation is stacked on StudioFlow PR #266 (post-payment plan confirmation and the first ordered SQL migration). Merge PR #266 into `main` first. Only then synchronize/rebase this branch onto the updated `main`, rerun the full required CI and Preview checks, and merge this email/retry layer second. Do not merge this PR ahead of #266. Both SQL migrations remain pending owner approval and must be applied in timestamp order only after the production remote-history dry-run.
 
+
+## Phase 05 — automatic booking confirmation email
+
+Confirmed bookings now send their customer confirmation automatically through the
+same transactional email outbox this document describes — no new secrets and no
+new sender:
+
+- **Transport:** `sendTransactionalEmail` in `supabase/functions/_shared/resendEmail.ts`,
+  called by the `customer_email` branch of `studioflow-payments/booking-receipts.ts`
+  (receipt rows drained by the existing `studioflow-payment-worker` cron). The
+  separate `studioflow-email-retry` function drains failed transactional outbox
+  sends and subscription email jobs; it is not invoked by the payment worker.
+- **Kind / event key:** `booking_confirmation` / `booking-confirmation:<booking uuid>`.
+  The browser-triggered send in `studioflow-booking-emails` uses the same event key,
+  so whichever reaches the outbox first wins and the other observes the stored
+  outcome instead of re-sending. The `Idempotency-Key` header is
+  `nexora/booking-confirmation:<booking uuid>`.
+- **Secrets:** the payment function uses the existing `RESEND_API_KEY`,
+  `RESEND_FROM_EMAIL` (`NEXORA SalonOS <notifications@mail.nexorasalon.online>`,
+  unchanged) and `APP_BASE_URL` for the manage-booking link. The separate retry
+  function additionally requires `EMAIL_RETRY_WORKER_TOKEN`; its five-minute
+  schedule must be configured independently as described in §6.
+- **SQL:** `20261208040000_studioflow_auto_booking_confirmation_email.sql` adds the
+  non-web enqueue trigger and the receipts `skip_reason`/`skipped` state. It is
+  registered in `docs/integrations/release-pending-migrations.json` as
+  `pending_owner_review` and must pass the protected remote-history dry-run before
+  it is applied, in timestamp order after `20261207163500`.
+- **Offline proof:** `node scripts/verify-booking-confirmation-email.mjs` (template
+  unit suite + PGlite dispatch: happy path, duplicate suppression, provider-outage
+  retry, lost-enqueue reconciliation, every skip reason, webhook lifecycle →
+  suppression, migration double-apply idempotency) and the reworked
+  `node scripts/verify-web-booking-receipts.mjs`. These are deterministic and
+  fully mocked — `fetch` is replaced with a fixture and no secret is read, so
+  `npm test` never touches `api.resend.com` and never needs a real key.
+
+### Live verification checklist (target Supabase project only)
+
+Nothing below can run in the offline sandbox; each step needs the target
+project's own secrets, entered only through the Supabase Dashboard (never in
+this repository, chat, SQL, or `VITE_*` variables):
+
+1. Run the protected remote-history dry-run and confirm
+   `20261208040000_studioflow_auto_booking_confirmation_email.sql` is the single
+   pending migration, newest after `20261207163500`; apply it with owner approval.
+2. Confirm the §3 secrets exist on the project (`RESEND_API_KEY`,
+   `RESEND_FROM_EMAIL`, `APP_BASE_URL`) plus `RESEND_WEBHOOK_SECRET` (§5) so
+   delivery callbacks verify.
+3. Deploy `studioflow-payments` with the Phase 05 receipt worker and confirm the
+   `studioflow-payment-worker` cron is active; it drains `studioflow_booking_receipts`.
+4. Separately deploy `studioflow-email-retry`, verify `EMAIL_RETRY_WORKER_TOKEN`,
+   `RESEND_API_KEY` and `RESEND_FROM_EMAIL`, then confirm its own five-minute
+   scheduled invocation is active. This worker drains transactional outbox retries
+   and subscription payment-success email jobs. The payment worker does not call it.
+5. Confirm a booking outside web checkout (owner dashboard or android app) →
+   a `studioflow_booking_receipts` row reaches `accepted` with a
+   `provider_message_id`, and the matching outbox row reaches `sent` with the
+   same `resend_email_id`.
+6. In the Resend dashboard, confirm delivery of
+   `Booking Confirmed — <salon> | <booking id>` from
+   `NEXORA SalonOS <notifications@mail.nexorasalon.online>`, then confirm the
+   webhook flips the outbox row to `delivered` (or `bounced` + suppression for a
+   hard bounce — a later booking for that address must skip with
+   `recipient_suppressed`).
+7. Replay/duplicate check: the browser "Send confirmation" click and the
+   automatic drain share `booking-confirmation:<uuid>` — exactly one provider
+   send per booking (one Resend message, one `Idempotency-Key`
+   `nexora/booking-confirmation:<uuid>`).
 
 ## Subscription email retry policy
 

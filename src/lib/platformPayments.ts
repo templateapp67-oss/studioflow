@@ -160,15 +160,24 @@ export async function prepareWebCheckout(bookingId: string, email: string, metho
   return normalizeBookingIdentifiers(result.booking as Record<string, unknown>) as unknown as Appointment;
 }
 
+export async function saveBookingReceiptPreferences(bookingId: string, email: string, whatsapp: boolean): Promise<void> {
+  const { error } = await supabase.rpc('studioflow_save_booking_receipt_preferences', {
+    p_booking: bookingId,
+    p_email: email.trim() || null,
+    p_whatsapp: whatsapp,
+  });
+  if (error) throw new Error(error.message || 'Could not save your receipt preferences. Please retry.');
+}
+
 export function bookingReceipt(booking: Appointment) {
   const money = (value: number) => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-  const total = Math.max(0, Number(booking.totalAmount ?? booking.servicePrice ?? 0));
+  const total = bookingTotalAmount(booking);
   const refundedPaise = Math.max(0, Number(booking.refundedAmountPaise ?? 0));
   // Once a refund is processed the net paid fields are authoritative; the gross
   // advancePaid record must not present refunded money as still collected.
   const paid = Math.max(0, Number(refundedPaise > 0
     ? (booking.paidAmount ?? booking.amountPaid ?? 0)
-    : (booking.advancePaid ?? booking.paidAmount ?? booking.amountPaid ?? 0)));
+    : (booking.paidAmount ?? booking.amountPaid ?? booking.advancePaid ?? 0)));
   const balance = booking.status === 'cancelled' ? 0
     : booking.remainingAmount !== undefined && Number.isFinite(Number(booking.remainingAmount))
       ? Math.max(0, Number(booking.remainingAmount))
@@ -179,16 +188,17 @@ export function bookingReceipt(booking: Appointment) {
     'Nexora booking confirmed',
     ...(bookingReference ? [`Booking reference: ${bookingReference}`] : []),
     ...(slotPassCode ? [`Slot pass: ${slotPassCode}`] : []),
+    `Nexora booking receipt — ${booking.status || 'status unavailable'}`,
     `Booking ID: ${booking.id}`,
     `Service: ${booking.serviceName}`,
     `Appointment: ${booking.date} ${booking.time} IST`,
     `Total Amount: ${money(total)}`,
-    `25% Advance Paid: ${money(paid)}`,
+    `Amount Paid: ${money(paid)}`,
     ...(refundedPaise > 0 ? [`Refunded to Original Method: ${money(refundedPaise / 100)}`] : []),
     `Balance Due at Salon: ${money(balance)}`,
     booking.paymentId ? `Transaction ID: ${booking.paymentId}` : `Pay at Salon: ${money(balance)}`,
   ].join('\n');
-  const phone = booking.clientPhone.replace(/\D/g, '');
+  const phone = String(booking.clientPhone || '').replace(/\D/g, '');
   return { text, whatsappUrl: bookingMobileValid(phone) ? `https://wa.me/91${phone.slice(-10)}?text=${encodeURIComponent(text)}` : '' };
 }
 

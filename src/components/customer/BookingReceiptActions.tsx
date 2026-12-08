@@ -1,6 +1,6 @@
 import React,{useState} from 'react';
 import type { Appointment } from '../../types';
-import { bookingReceipt, bookingRemainingAmount, downloadBookingReceipt } from '../../lib/platformPayments';
+import { bookingReceipt, bookingRemainingDue, bookingPaidAmount, bookingTotalAmount, downloadBookingReceipt } from '../../lib/platformPayments';
 
 type IdentifierProps={bookingReference?:string|null;slotPassCode?:string|null;status:string;slotRevision?:number|null;className?:string};
 
@@ -40,11 +40,9 @@ export function BookingIdentifiers({bookingReference,slotPassCode,status,slotRev
 
 export function BookingReceiptActions({ booking }: { booking: Appointment }) {
   const receipt = bookingReceipt(booking);
-  const total = Math.max(0, Number(booking.totalAmount ?? booking.servicePrice ?? 0));
-  const paid = Math.max(0, Number(booking.advancePaid ?? booking.paidAmount ?? booking.amountPaid ?? 0));
-  const balance = booking.remainingAmount !== undefined && Number.isFinite(Number(booking.remainingAmount))
-    ? Math.max(0, Number(booking.remainingAmount))
-    : bookingRemainingAmount(total, paid);
+  const total = bookingTotalAmount(booking);
+  const paid = bookingPaidAmount(booking);
+  const balance = booking.status === 'cancelled' ? 0 : bookingRemainingDue(booking);
   const money = (value: number) => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
   const bookingReference=booking.bookingReference??booking.booking_reference;
   const slotPassCode=booking.status==='confirmed'?(booking.slotPassCode??booking.slot_pass_code):undefined;
@@ -54,10 +52,11 @@ export function BookingReceiptActions({ booking }: { booking: Appointment }) {
       <BookingIdentifiers bookingReference={bookingReference} slotPassCode={slotPassCode} status={booking.status} slotRevision={(booking as Appointment & {slot_revision?:number}).slot_revision}/>
       <dl className="mb-4 mt-4 space-y-2 text-sm">
         <div><dt className="font-semibold">Booking ID</dt><dd className="break-all">{booking.id}</dd></div>
+        <div><dt className="font-semibold">Status</dt><dd>{booking.status}</dd></div>
         <div><dt className="font-semibold">Service</dt><dd>{booking.serviceName}</dd></div>
         <div><dt className="font-semibold">Appointment</dt><dd>{booking.date} · {booking.time} IST</dd></div>
         <div><dt className="font-semibold">Total Amount</dt><dd>{money(total)}</dd></div>
-        <div><dt className="font-semibold">25% Advance Paid</dt><dd>{money(paid)}</dd></div>
+        <div><dt className="font-semibold">Amount Paid</dt><dd>{money(paid)}</dd></div>
         <div><dt className="font-semibold">Balance Due at Salon</dt><dd>{money(balance)}</dd></div>
         {booking.paymentId && <div><dt className="font-semibold">Transaction ID</dt><dd className="break-all">{booking.paymentId}</dd></div>}
       </dl>

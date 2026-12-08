@@ -3,6 +3,10 @@ name: Supabase Preview
 # Pull requests validate migration contracts offline and run the exact
 # booking migration chain against an isolated Postgres-compatible PGlite fixture.
 # No remote project, hosted preview branch, or production database is used.
+# Required offline validation works without hosted credentials.
+# An optional hosted dry-run is additional evidence, never a substitute.
+# To enable it, set SUPABASE_PREVIEW_ENABLED=true and supply all three
+# SUPABASE_PREVIEW_* secrets for a separate non-production project.
 
 on:
   pull_request:
@@ -22,6 +26,7 @@ jobs:
     name: Supabase offline migration contracts
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    timeout-minutes: 40
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -29,6 +34,51 @@ jobs:
           persist-credentials: false
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - name: Evaluate Supabase preview availability
+        id: availability
+        env:
+          SUPABASE_PREVIEW_ENABLED: ${{ vars.SUPABASE_PREVIEW_ENABLED }}
+          SUPABASE_PREVIEW_PROJECT_REF: ${{ secrets.SUPABASE_PREVIEW_PROJECT_REF }}
+          SUPABASE_PREVIEW_ACCESS_TOKEN: ${{ secrets.SUPABASE_PREVIEW_ACCESS_TOKEN }}
+          SUPABASE_PREVIEW_DB_PASSWORD: ${{ secrets.SUPABASE_PREVIEW_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          offline_only() {
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Hosted Supabase Preview not configured: $1. Required offline validation will run."
+            {
+              echo "## Supabase Preview — offline validation"
+              echo ""
+              echo "Hosted preview not configured: $1."
+              echo "Hosted dry-run skipped. Offline migration, database, RLS and booking tests are required below."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          if [[ "${SUPABASE_PREVIEW_ENABLED:-false}" != "true" ]]; then
+            offline_only "repository variable SUPABASE_PREVIEW_ENABLED is not true"
+          fi
+          missing=()
+          for name in SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              missing+=("$name")
+            fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            offline_only "missing ${missing[*]}"
+          fi
+          if [[ ! "$SUPABASE_PREVIEW_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]]; then
+            offline_only "invalid hosted preview project reference"
+          fi
+          case "$SUPABASE_PREVIEW_PROJECT_REF" in
+            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg|nkcjuspxzuhfohghvoqx)
+              echo "::error::The configured project is excluded from preview validation"
+              exit 1
+              ;;
+          esac
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "Hosted Supabase Preview configuration is present."
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 22
           cache: npm
@@ -37,6 +87,7 @@ jobs:
         run: npm ci
 
       - name: Verify offline migration and Edge Function contracts
+      - name: Verify migration and Edge Function source contracts
         run: |
           set -euo pipefail
           node scripts/verify-supabase-migration-history.mjs
@@ -48,6 +99,50 @@ jobs:
 
       - name: Report local-only PR database boundary
         if: ${{ github.event_name == 'pull_request' }}
+      - name: Verify offline SQL migrations and database integration
+        run: |
+          set -euo pipefail
+          node scripts/verify-sql-migrations.mjs
+          node scripts/verify-publish-e2e.mjs
+          node --test tests/database.test.mjs
+
+      - name: Verify offline RLS and cross-tenant security
+        run: |
+          set -euo pipefail
+          node scripts/verify-domain-rls.mjs
+          node scripts/verify-bola-and-rls.mjs
+
+      - name: Verify offline booking payments and notifications
+        run: |
+          set -euo pipefail
+          node scripts/verify-whatsapp-booking-api.mjs
+          node scripts/verify-web-booking-receipts.mjs
+          node scripts/verify-payment-reliability.mjs
+          node scripts/verify-booking-notification-guard.mjs
+          node scripts/verify-booking-email-security.mjs
+          node --import tsx --test tests/bookingReceipts.test.ts
+
+      - name: Verify Edge Function types and preview workflow contract
+        run: |
+          set -euo pipefail
+          npm run lint:edge
+          node scripts/verify-supabase-preview-workflow.mjs
+
+      - name: Record successful offline validation
+        run: echo "Required offline Supabase migration, database, RLS, booking and Edge Function checks passed." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install Supabase CLI v3.0.0
+        if: steps.availability.outputs.enabled == 'true'
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
+        with:
+          version: 3.0.0
+
+      - name: Dry-run migrations against the preview database
+        if: steps.availability.outputs.enabled == 'true'
+        env:
+          SUPABASE_PREVIEW_PROJECT_REF: ${{ secrets.SUPABASE_PREVIEW_PROJECT_REF }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PREVIEW_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PREVIEW_DB_PASSWORD }}
         run: |
           {
             echo "## Supabase PR database validation"
