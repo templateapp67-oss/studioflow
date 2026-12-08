@@ -81,6 +81,22 @@ for(const r of rpcs){
   if(!hit.rows.length)missingRpc.push(r);
 }
 assert.deepEqual(missingRpc,[],'Client RPCs missing from live catalog');
+const receiptRpcSecurity=(await db.query(`
+  select
+    has_function_privilege('authenticated','public.studioflow_save_booking_receipt_preferences(uuid,text,boolean)','execute') as customer_execute,
+    has_function_privilege('anon','public.studioflow_save_booking_receipt_preferences(uuid,text,boolean)','execute') as anon_execute,
+    has_function_privilege('service_role','public.studioflow_claim_booking_receipts(uuid)','execute') as worker_execute,
+    has_function_privilege('anon','public.studioflow_claim_booking_receipts(uuid)','execute') as anon_worker_execute,
+    exists(select 1 from pg_trigger where tgrelid='public.studioflow_bookings'::regclass
+      and tgname='studioflow_enqueue_non_web_booking_receipts' and not tgisinternal) as confirmation_trigger
+`)).rows[0];
+assert.deepEqual(receiptRpcSecurity,{
+  customer_execute:true,
+  anon_execute:false,
+  worker_execute:true,
+  anon_worker_execute:false,
+  confirmation_trigger:true,
+},'booking receipt preference and worker RPCs must remain scoped to the right roles');
 // Every client-referenced relation must exist and be closed by default.
 // A VIEW cannot carry RLS at all, so for views the equivalent guarantee is
 // asserted instead: it is a view, it is explicitly granted to the intended

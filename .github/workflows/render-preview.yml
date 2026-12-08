@@ -102,15 +102,20 @@ jobs:
   live:
     name: Render production exact-commit browser and health (main push only)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - run: npm test
+      - run: node scripts/verify-render-auth-alias.mjs
+      - name: Verify offline database publish
+        run: node scripts/verify-publish-e2e.mjs
+
+  live:
+    name: Render exact-commit live browser and health
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request'
     needs: regression
     runs-on: ubuntu-latest
-    # Runs after main is pushed. The production release workflow deploys that
-    # same commit to Render; this job waits for the public domain to serve it.
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
-      PREVIEW_URL: https://nexorasalon.online
+      PREVIEW_URL: ${{ github.event_name == 'pull_request' && 'http://127.0.0.1:4179' || 'https://nexorasalon.online' }}
       PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-render
-      STUDIOFLOW_RENDER_AUDIT: '1'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -118,7 +123,46 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '24.22.1'
+
+      - name: Install dependencies and build exact PR commit
+        if: github.event_name == 'pull_request'
+        env:
+          STUDIOFLOW_SKIP_HOSTED_BROWSER_AUDITS: '1'
+          # Mirror ci.yml: bake the reviewed production project URL and
+          # publishable key into the client bundle for the browser audit.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          npm install --global bun@1.4.5
+          bun install --frozen-lockfile
+          git diff --exit-code -- bun.lock
+          npm test
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Start exact-commit local app and verify health
+        if: github.event_name == 'pull_request'
+        run: |
+          NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
+          server_pid=$!
+          echo "$server_pid" > /tmp/render-pr-server.pid
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4179/api/health >/dev/null; then break; fi
+            sleep 1
+          done
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const response = await fetch('http://127.0.0.1:4179/api/health', {signal: AbortSignal.timeout(10000)});
+          assert.equal(response.status, 200);
+          const health = await response.json();
+          assert.equal(health.status, 'ok');
+          console.log('Verified local PR build health for exact checked-out commit ' + process.env.GITHUB_SHA);
+          NODE
+
       - name: Wait for exact Render deployment and health
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          PREVIEW_URL: https://nexorasalon.online
+          STUDIOFLOW_RENDER_AUDIT: '1'
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
@@ -145,7 +189,9 @@ jobs:
           }
           throw Error('Render production did not serve the exact pushed commit; refusing to test a stale release');
           NODE
+
       - name: Verify primary custom domain serves the same commit
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
@@ -163,13 +209,28 @@ jobs:
           assert.match(await home.text(),/nexora/i);
           console.log('Primary HTTPS domain, WWW redirect and deployed commit verified');
           NODE
+
       - name: Install pinned browser
         run: |
           mkdir -p /tmp/pw-render
           echo '{"private":true}' > /tmp/pw-render/package.json
           npm install --prefix /tmp/pw-render --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
           /tmp/pw-render/node_modules/.bin/playwright install chromium --with-deps
+
       - name: Audit live public and auth routes
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          PREVIEW_URL: https://nexorasalon.online
+          STUDIOFLOW_RENDER_AUDIT: '1'
         run: node scripts/audit-render-live.mjs
+
       - name: Verify 16 templates and synthetic booking
+        env:
+          STUDIOFLOW_BOOKING_BROWSER_LOCAL: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+          STUDIOFLOW_RENDER_AUDIT: ${{ github.event_name == 'push' && '1' || '0' }}
         run: node scripts/verify-booking-preview-browser.mjs
+
+      - name: Stop local PR app
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          if [ -f /tmp/render-pr-server.pid ]; then kill "$(cat /tmp/render-pr-server.pid)" 2>/dev/null || true; fi

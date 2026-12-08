@@ -90,12 +90,22 @@ if (strictLocalAudits) {
   }
 }
 
+const HOSTED_BROWSER_AUDITS = new Set([
+  'verify-booking-preview-browser.mjs',
+  'verify-preview-browser-e2e.mjs',
+  'verify-nexora-interaction-responsiveness.mjs',
+]);
 const runnable = [];
 const skipped = [...SKIP].map((suite) =>
   `${suite} (excluded: live integration requires a separately configured non-production Supabase test project)`,
 );
 for (const reason of skipped) console.log(`SKIPPED: ${reason}`);
 for (const suite of allSuites) {
+  if (process.env.STUDIOFLOW_SKIP_HOSTED_BROWSER_AUDITS === '1' && HOSTED_BROWSER_AUDITS.has(suite)) {
+    skipped.push(suite);
+    console.log(`skip ${suite} (hosted-only browser audit disabled for local PR verification)`);
+    continue;
+  }
   const missing = (OPTIONAL_ENV.get(suite) ?? []).filter((name) => !process.env[name]);
   if (missing.length) {
     const reason = `${suite} (missing ${missing.join(', ')})`;

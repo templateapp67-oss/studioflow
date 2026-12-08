@@ -1,18 +1,13 @@
 name: Supabase Preview
 
-# This optional check validates a separately configured preview database.
-# Supabase's GitHub App manages automatic per-PR branches independently.
-# When hosted validation is disabled or incompletely configured, this check
-# skips with a warning instead of failing; the required CI still checks
-# migrations against its offline database.
-#
-# To enable real preview validation, set SUPABASE_PREVIEW_ENABLED=true and
-# provide the preview project ref, access token and DB password as
-# SUPABASE_PREVIEW_* repository secrets.
+# Required offline validation works without hosted credentials.
+# An optional hosted dry-run is additional evidence, never a substitute.
+# To enable it, set SUPABASE_PREVIEW_ENABLED=true and supply all three
+# SUPABASE_PREVIEW_* secrets for a separate non-production project.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main]
   push:
     branches:
@@ -30,10 +25,10 @@ jobs:
   supabase-preview:
     name: Supabase Preview
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
 
@@ -46,14 +41,9 @@ jobs:
           SUPABASE_PREVIEW_DB_PASSWORD: ${{ secrets.SUPABASE_PREVIEW_DB_PASSWORD }}
         run: |
           set -euo pipefail
-          # Preview validation is optional: any missing or invalid preview
-          # configuration skips the hosted steps with a warning instead of
-          # failing the job, so this check stays green on repositories
-          # without a preview database. A fully configured preview still
-          # runs the migration dry-run below and fails on real errors.
-          skip_preview() {
+          offline_only() {
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Supabase preview skipped: $1"
+            echo "::notice::Hosted Supabase Preview not configured: $1. Required offline validation will run."
             {
               echo "## Hosted Supabase Preview — SKIPPED (NOT PASSED)"
               echo ""
@@ -74,11 +64,15 @@ jobs:
               echo "executes the complete tracked SQL migration chain offline with PGlite,"
               echo "including the pending attendance migration, and runs Edge Function,"
               echo "attendance UI, biometric API contract and owner-scoped RLS verification."
+              echo "## Supabase Preview — offline validation"
+              echo ""
+              echo "Hosted preview not configured: $1."
+              echo "Hosted dry-run skipped. Offline migration, database, RLS and booking tests are required below."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           }
           if [[ "${SUPABASE_PREVIEW_ENABLED:-false}" != "true" ]]; then
-            skip_preview "Supabase preview is not enabled (repo variable SUPABASE_PREVIEW_ENABLED is not 'true')."
+            offline_only "repository variable SUPABASE_PREVIEW_ENABLED is not true"
           fi
           missing=()
           for name in SUPABASE_PREVIEW_PROJECT_REF SUPABASE_PREVIEW_ACCESS_TOKEN SUPABASE_PREVIEW_DB_PASSWORD; do
@@ -87,42 +81,72 @@ jobs:
             fi
           done
           if (( ${#missing[@]} > 0 )); then
-            skip_preview "Hosted Supabase Preview is enabled but missing configuration: ${missing[*]}."
+            offline_only "missing ${missing[*]}"
           fi
           if [[ ! "$SUPABASE_PREVIEW_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]]; then
-            skip_preview "Provide a preview project reference, without a URL or whitespace."
+            offline_only "invalid hosted preview project reference"
           fi
           case "$SUPABASE_PREVIEW_PROJECT_REF" in
-            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg)
-              skip_preview "The configured project is excluded from preview validation."
+            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg|nkcjuspxzuhfohghvoqx)
+              echo "::error::The configured project is excluded from preview validation"
+              exit 1
               ;;
           esac
           echo "enabled=true" >> "$GITHUB_OUTPUT"
           echo "Hosted Supabase Preview configuration is present."
 
-      - uses: actions/setup-node@v5
-        if: steps.availability.outputs.enabled == 'true'
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 22
           cache: npm
 
       - name: Install locked dependencies
-        if: steps.availability.outputs.enabled == 'true'
         run: npm ci
+
+      - name: Verify migration and Edge Function source contracts
+        run: |
+          set -euo pipefail
+          node scripts/verify-supabase-migration-history.mjs
+          node scripts/verify-whatsapp-release-plan.mjs
+          node scripts/verify-edge-functions.mjs
+
+      - name: Verify offline SQL migrations and database integration
+        run: |
+          set -euo pipefail
+          node scripts/verify-sql-migrations.mjs
+          node scripts/verify-publish-e2e.mjs
+          node --test tests/database.test.mjs
+
+      - name: Verify offline RLS and cross-tenant security
+        run: |
+          set -euo pipefail
+          node scripts/verify-domain-rls.mjs
+          node scripts/verify-bola-and-rls.mjs
+
+      - name: Verify offline booking payments and notifications
+        run: |
+          set -euo pipefail
+          node scripts/verify-whatsapp-booking-api.mjs
+          node scripts/verify-web-booking-receipts.mjs
+          node scripts/verify-payment-reliability.mjs
+          node scripts/verify-booking-notification-guard.mjs
+          node scripts/verify-booking-email-security.mjs
+          node --import tsx --test tests/bookingReceipts.test.ts
+
+      - name: Verify Edge Function types and preview workflow contract
+        run: |
+          set -euo pipefail
+          npm run lint:edge
+          node scripts/verify-supabase-preview-workflow.mjs
+
+      - name: Record successful offline validation
+        run: echo "Required offline Supabase migration, database, RLS, booking and Edge Function checks passed." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install Supabase CLI v3.0.0
         if: steps.availability.outputs.enabled == 'true'
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: 3.0.0
-
-      - name: Verify migration and Edge Function source contracts
-        if: steps.availability.outputs.enabled == 'true'
-        run: |
-          set -euo pipefail
-          node scripts/verify-supabase-migration-history.mjs
-          node scripts/verify-whatsapp-release-plan.mjs
-          node scripts/verify-edge-functions.mjs
 
       - name: Dry-run migrations against the preview database
         if: steps.availability.outputs.enabled == 'true'
