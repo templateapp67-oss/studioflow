@@ -9,10 +9,27 @@ const availability = workflow.match(/id: availability[\s\S]*?run: \|\n((?: {10}[
 assert.ok(availability, 'preview configuration step has a shell body');
 assert.doesNotMatch(workflow, /supabase db pull\b/);
 assert.match(workflow, /supabase db push --dry-run --remote="\$SUPABASE_PREVIEW_PROJECT_REF"/);
-// Missing or invalid preview configuration must skip with a warning, never
-// fail the job: no error annotations and no hard exits in the availability step.
-assert.doesNotMatch(workflow, /::error::/);
-assert.doesNotMatch(availability, /exit 1/);
+// Missing credentials select offline validation. Complete but unsafe
+// hosted configuration must fail closed, and hosted tests stay conditional.
+const requiredSteps = [
+  'Install locked dependencies',
+  'Verify migration and Edge Function source contracts',
+  'Verify offline SQL migrations and database integration',
+  'Verify offline RLS and cross-tenant security',
+  'Verify offline booking payments and notifications',
+  'Verify Edge Function types and preview workflow contract',
+  'Record successful offline validation',
+];
+for (const name of requiredSteps) {
+  const step = workflow.split('      - name: ' + name + '\n')[1]?.split('\n      - ')[0];
+  assert.ok(step, name + ' must exist');
+  assert.doesNotMatch(step, /^\s*if:|continue-on-error:|\|\| true/m, name + ' must run and fail normally');
+}
+for (const script of ['verify-sql-migrations.mjs', 'verify-publish-e2e.mjs', 'verify-domain-rls.mjs', 'verify-bola-and-rls.mjs', 'verify-web-booking-receipts.mjs', 'verify-payment-reliability.mjs', 'verify-booking-notification-guard.mjs', 'verify-booking-email-security.mjs', 'verify-edge-functions.mjs', 'tests/bookingReceipts.test.ts']) {
+  assert.ok(workflow.includes(script), script + ' must run in offline validation');
+}
+const hosted = workflow.split('      - name: Dry-run migrations against the preview database\n')[1];
+assert.match(hosted, /if: steps\.availability\.outputs\.enabled == 'true'/);
 
 // Offline source contracts (migration history, release ledger, Edge Function
 // boundaries) must always run, never gated on hosted preview availability.
@@ -49,12 +66,14 @@ try {
   assert.equal(disabled.status, 0);
   assert.match(disabled.output, /^enabled=false$/m);
   assert.match(disabled.summary, /dry-run (?:unavailable|skipped)/);
+  assert.match(disabled.summary, /offline validation/);
 
   for (const field of Object.keys(ready).filter(key => key !== 'SUPABASE_PREVIEW_ENABLED')) {
     const missing = evaluateConfiguration({ ...ready, [field]: '' });
     assert.equal(missing.status, 0, field + ' must skip, not fail, when hosted validation is incompletely configured');
     assert.match(missing.output, /^enabled=false$/m);
     assert.match(missing.summary, /dry-run (?:unavailable|skipped)/);
+    assert.match(missing.summary, /offline validation/);
     assert.doesNotMatch(missing.output, /enabled=true/);
   }
 
@@ -63,13 +82,14 @@ try {
     assert.equal(excluded.status, 0);
     assert.match(excluded.output, /^enabled=false$/m);
     assert.match(excluded.summary, /dry-run (?:unavailable|skipped)/);
+    assert.equal(excluded.status, 1);
     assert.doesNotMatch(excluded.output, /enabled=true/);
   }
 
   const configured = evaluateConfiguration(ready);
   assert.equal(configured.status, 0);
   assert.match(configured.output, /^enabled=true$/m);
-  console.log('PASS: disabled or incompletely configured hosted previews skip with a warning; fully configured previews require a separate valid project and a dry-run.');
+  console.log('PASS: missing credentials select required offline validation; unsafe hosted configuration fails closed; valid hosted credentials enable only an additional dry-run.');
 } finally {
   rmSync(directory, { force: true, recursive: true });
 }

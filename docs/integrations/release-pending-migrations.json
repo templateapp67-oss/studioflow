@@ -8,6 +8,12 @@
       "name": "studioflow_auto_booking_confirmation_email",
       "sha256": "61e718a3a942185bcce6f1a3802c9ca35305902f78d8d4ff8fd505bf3a78d5b7",
       "purpose": "Phase 05: skipped receipt diagnostics, non-web confirmation enqueue, and bounded reconciliation of recent bookings whose non-fatal enqueue was missed."
+      "file": "20261208160000_studioflow_booking_confirmation_coverage.sql",
+      "reason": "Additive booking receipt and retry coverage; pending owner approval before any production migration apply."
+    },
+    {
+      "file": "20261208160100_studioflow_customer_booking_pass.sql",
+      "reason": "Customer-owned booking pass and notification status read model; pending production approval."
     }
   ]
 }
