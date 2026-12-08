@@ -228,7 +228,8 @@ try {
     );
     create table public.studioflow_bookings (
       id uuid primary key, owner_id uuid, customer_id uuid, stylist_id text, status text,
-      branch_id uuid, starts_at timestamptz, ends_at timestamptz, hold_expires_at timestamptz, payload jsonb
+      branch_id uuid, starts_at timestamptz, ends_at timestamptz, hold_expires_at timestamptz,
+      created_at timestamptz not null default now(), payload jsonb
     );
   `);
   await db.exec(await sql('backend/studioflow-payments-realtime.sql'));
