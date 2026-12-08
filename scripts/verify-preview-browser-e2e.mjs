@@ -490,11 +490,14 @@ try {
       // test fixture, not input from a request, environment variable or user.
       // This GET-only probe does not edit customer or salon data.
       const publishedSlug = 'vijaysalojaipur';
-      const publishedUrl = new URL('/?site=' + encodeURIComponent(publishedSlug), previewUrl).toString();
+      // The browser context's baseURL is the validated preview origin, so keep
+      // navigation a fixed relative path rather than composing a URL from env data.
       // A published storefront can continue read-only background refreshes after its
-      // document is ready. `networkidle` is therefore not a reliable navigation
-      // boundary; the assertions below explicitly verify SSR HTML and hydration.
-      const publishedResponse = await page.goto(publishedUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      // document is ready; the assertions below verify SSR HTML and hydration.
+      const publishedResponse = await page.goto('/?site=vijaysalojaipur', {
+        waitUntil: 'domcontentloaded',
+        timeout: 60000,
+      });
       const publishedHtml = publishedResponse ? await publishedResponse.text() : '';
       const publishedHeaders = publishedResponse ? {
         handler: publishedResponse.headers()['x-nexora-ssr-handler'] || '',
