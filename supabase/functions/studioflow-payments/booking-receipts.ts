@@ -44,6 +44,14 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const GUEST_IN_RE = /@guest\.in$/i;
 
 export async function sendBookingReceipts(service: SupabaseClient, env: Env, bookingId?: string) {
+  // Repair any recent confirmed non-web booking whose trigger enqueue failed.
+  // Keep targeted/manual drains scoped to their requested booking.
+  if (!bookingId) {
+    const { error: reconcileError } = await service.rpc('studioflow_reconcile_booking_confirmation_receipts', {
+      p_limit: 100,
+    });
+    if (reconcileError) throw new Error('Booking confirmation reconciliation unavailable');
+  }
   const { data, error } = await service.rpc('studioflow_claim_booking_receipts', { p_booking: bookingId ?? null });
   if (error) throw new Error('Booking receipt queue unavailable');
   const jobs = (data ?? []) as Receipt[];
