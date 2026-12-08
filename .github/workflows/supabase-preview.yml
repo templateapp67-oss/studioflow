@@ -84,8 +84,14 @@ jobs:
           if [[ ! "$SUPABASE_PREVIEW_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]]; then
             skip_preview "Provide a preview project reference, without a URL or whitespace."
           fi
+          # Never dry-run against these refs — excluded by policy:
+          #   zilwgiuiygqqardzutxi, ckgrgnokgxgjxzfeoigg = NEXORA production
+          #   nkcjuspxzuhfohghvoqx                      = not authorized as a preview target
+          # Hosted preview therefore requires a separate authorized project;
+          # until one exists, PRs rely on the offline PGlite job
+          # "Supabase Free Plan migration validation" (ci.yml).
           case "$SUPABASE_PREVIEW_PROJECT_REF" in
-            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg)
+            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg|nkcjuspxzuhfohghvoqx)
               skip_preview "The configured project is excluded from preview validation."
               ;;
           esac

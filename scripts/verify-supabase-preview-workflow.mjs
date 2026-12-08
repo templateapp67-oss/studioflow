@@ -50,7 +50,7 @@ try {
     assert.doesNotMatch(missing.output, /enabled=true/);
   }
 
-  for (const ref of ['https://example.test', 'zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg']) {
+  for (const ref of ['https://example.test', 'zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg', 'nkcjuspxzuhfohghvoqx']) {
     const excluded = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: ref });
     assert.equal(excluded.status, 0);
     assert.match(excluded.output, /^enabled=false$/m);
