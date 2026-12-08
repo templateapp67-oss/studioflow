@@ -180,8 +180,11 @@ send, in two steps that share one queue:
 
 1. **Enqueue.** Web checkout already queued `customer_email`/`admin_email`/`whatsapp`
    receipts in `studioflow_booking_receipts` from `studioflow_complete_web_checkout`.
-   Migration `20261208040000_studioflow_auto_booking_confirmation_email.sql` (pending
-   owner review) adds an `AFTER INSERT OR UPDATE OF status` trigger for bookings
+   Migration `20261208040000_studioflow_auto_booking_confirmation_email.sql`
+   (observed already applied on the production project at the 8 Dec 2026
+   read-only recheck and now recorded under `post_export_applied_versions` in
+   `docs/integrations/restored-supabase-history.json`; see the live record in
+   `docs/RESEND_TRANSACTIONAL_EMAIL_SETUP.md`) adds an `AFTER INSERT OR UPDATE OF status` trigger for bookings
    **without** a `web_checkout_method` — owner dashboard, android app, walk-ins —
    which enqueues the `customer_email` row only. Demo bookings and re-confirms of
    an already confirmed booking are not enqueued; the web and non-web paths cannot
@@ -206,7 +209,7 @@ send, in two steps that share one queue:
 **Consent stance:** confirmations are transactional messages the customer
 requested by booking. They are **not** gated on `booking_notifications_enabled`
 (that switch governs owner push/device alerts), and only an explicit opt-out
-suppresses — here that means the Resent outbox suppression list. A missing or
+suppresses — here that means the Resend outbox suppression list. A missing or
 invalid address never falls back to a global recipient; every dead end is
 recorded as `status='skipped'` with a `skip_reason` instead of retrying:
 
@@ -219,3 +222,24 @@ recorded as `status='skipped'` with a `skip_reason` instead of retrying:
 | `demo_booking` | isolated demo booking (also not enqueued) |
 | `booking_not_confirmed` | booking left `confirmed` before the drain ran |
 | `invalid_recipient` | outbox rejected the address as invalid |
+
+**Live status (8 Dec 2026 read-only recheck; full record in
+`docs/RESEND_TRANSACTIONAL_EMAIL_SETUP.md`):** the enqueue trigger, the
+`skip_reason`/`skipped` receipt state, the reconciliation RPC and the webhook
+RPC all exist on the production project; `studioflow-payments` v138 with the
+unified receipt worker is deployed and its `studioflow-payment-worker` cron is
+active every minute. Two gaps keep live E2E incomplete: (1) there is still no
+`studioflow-email-retry` schedule in `cron.job`, so the outbox retry drain in
+step 3 above does not run on a timer — the owner must add the five-minute
+scheduled invocation (token entered only in the Supabase Dashboard); and
+(2) no `booking_confirmation` outbox row, `accepted`/`skipped` customer-email
+receipt, bounce, or suppression has been observed yet (receipts: 12 rows all
+`review` from 7 Dec; suppressions: 0; webhook events: 53 × `email.delivered`,
+all processed). The happy path, duplicate suppression, 429 retry with the
+same idempotency key, webhook lifecycle → suppression, and every
+`skip_reason` above are therefore proven by the offline suites
+(`verify-booking-confirmation-email.mjs`, `verify-web-booking-receipts.mjs`)
+only, pending one owner-approved controlled test booking on a non-web path.
+This doc's guard contract is unchanged: customer confirmations must not be
+gated on the owner notification switch, and the verifier still asserts the
+customer-facing senders do not import the owner guard.

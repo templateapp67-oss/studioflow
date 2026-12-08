@@ -3091,6 +3091,33 @@
       "observed_at": "2026-12-07",
       "evidence": "Production workflow run 47883376355, job 146857328223, lists 20261207163500 in both Local and Remote columns for the reviewed production project zilwgiuiygqqardzutxi. This establishes migration ledger presence only, not independent schema or live booking verification.",
       "purpose": "Require real active professionals, service assignment, active branch and sufficient working schedule before first website publication."
+    },
+    {
+      "file": "20261208040000_studioflow_auto_booking_confirmation_email.sql",
+      "version": "20261208040000",
+      "name": "studioflow_auto_booking_confirmation_email",
+      "git_blob_sha": "0b9ad9927de2b0ab78f85273d611552f78bbb8f2",
+      "observed_at": "2026-12-08",
+      "evidence": "Read-only live recheck on 2026-12-08 for reviewed project zilwgiuiygqqardzutxi: list_migrations and a SELECT on supabase_migrations.schema_migrations both list 20261208040000, newest after 20261207163500, and the 272-version remote set fingerprint equals the 272 local migration files. information_schema/pg_trigger/pg_proc checks confirm public.studioflow_booking_receipts.skip_reason, trigger studioflow_enqueue_non_web_booking_receipts, studioflow_private.enqueue_booking_confirmation_receipt() and public.studioflow_reconcile_booking_confirmation_receipts(integer) exist. Production run 48123195431 failed its remote-history step because this ledger still listed the version as pending; this reconciliation records the observed applied state, not the approval path.",
+      "purpose": "Phase 05: skipped receipt diagnostics (skip_reason/skipped state), non-web confirmation enqueue trigger, and bounded reconciliation of recent bookings whose non-fatal enqueue was missed."
+    },
+    {
+      "file": "20261208160000_studioflow_booking_confirmation_coverage.sql",
+      "version": "20261208160000",
+      "name": "studioflow_booking_confirmation_coverage",
+      "git_blob_sha": "f60e7479a5df3b1032fa0b5ac07343c7119b1201",
+      "observed_at": "2026-12-08",
+      "evidence": "Read-only live recheck on 2026-12-08 for reviewed project zilwgiuiygqqardzutxi: list_migrations and a SELECT on supabase_migrations.schema_migrations both list 20261208160000 immediately after 20261208040000. Live catalog checks confirm the receipt attempt columns (last_attempt_at, accepted_at, last_error_code) and public.studioflow_save_booking_receipt_preferences(uuid,text,boolean) exist. This records observed applied state only; how or when the owner applied it is not established by this recheck.",
+      "purpose": "Additive booking receipt and retry coverage for non-web settlement paths: receipt attempt diagnostics and the customer receipt-preference RPC."
+    },
+    {
+      "file": "20261208160100_studioflow_customer_booking_pass.sql",
+      "version": "20261208160100",
+      "name": "studioflow_customer_booking_pass",
+      "git_blob_sha": "fec0c6fa23b00b195e353a46d990e7a7d8b6d670",
+      "observed_at": "2026-12-08",
+      "evidence": "Read-only live recheck on 2026-12-08 for reviewed project zilwgiuiygqqardzutxi: list_migrations and a SELECT on supabase_migrations.schema_migrations both list 20261208160100 as the newest applied version. Live catalog checks confirm public.studioflow_bookings.slot_pass_code and public.studioflow_customer_booking_pass(uuid) exist. This records observed applied state only; how or when the owner applied it is not established by this recheck.",
+      "purpose": "Customer-owned booking pass (slot_pass_code reference) and notification status read model."
     }
   ],
   "retimestamped_applied_migrations": [

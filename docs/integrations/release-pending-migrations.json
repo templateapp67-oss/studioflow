@@ -1,21 +1,5 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
-  "migrations": [
-    {
-      "version": "20261208040000",
-      "file": "20261208040000_studioflow_auto_booking_confirmation_email.sql",
-      "name": "studioflow_auto_booking_confirmation_email",
-      "sha256": "61e718a3a942185bcce6f1a3802c9ca35305902f78d8d4ff8fd505bf3a78d5b7",
-      "purpose": "Phase 05: skipped receipt diagnostics, non-web confirmation enqueue, and bounded reconciliation of recent bookings whose non-fatal enqueue was missed."
-    },
-    {
-      "file": "20261208160000_studioflow_booking_confirmation_coverage.sql",
-      "reason": "Additive booking receipt and retry coverage; pending owner approval before any production migration apply."
-    },
-    {
-      "file": "20261208160100_studioflow_customer_booking_pass.sql",
-      "reason": "Customer-owned booking pass and notification status read model; pending production approval."
-    }
-  ]
+  "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json. Reconciled 2026-12-08: 20261208040000, 20261208160000 and 20261208160100 were observed already applied on the reviewed production project (list_migrations + supabase_migrations.schema_migrations, 272 remote versions matching the 272 local files) and are now recorded under post_export_applied_versions there, so this list is empty. Any future entry added here must remain pending_owner_review until a protected dry-run and explicit owner approval precede an apply.",
+  "migrations": []
 }
