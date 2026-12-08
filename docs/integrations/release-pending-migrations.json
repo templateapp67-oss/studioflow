@@ -1,7 +1,13 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Executable migrations awaiting production approval; held drafts remain pending and must not be applied or retimestamped until owner review is complete. Applied history is recorded separately in restored-supabase-history.json. Reconciled 2026-12-08: 20261208040000, 20261208160000 and 20261208160100 were observed already applied on the reviewed production project and are recorded under post_export_applied_versions there (main PR #292; independently confirmed with identical git blob SHAs on this branch). 20261208170000 (added 2026-12-08, PR #290) codified the missing studioflow-email-retry cron schedule (Vault-gated dispatch, no-op until the owner provisions the Vault secret), hardened the non-web receipt enqueue, dropped the superseded 20261208040000 enqueue trigger, and harmonized the outbox failure horizon; it was observed applied on production on 2026-12-08 (273 remote versions, newest 20261208170000; cron studioflow-email-retry */5 * * * * active) and is now recorded under post_export_applied_versions there, leaving no executable migrations pending. Any future entry added here must remain pending_owner_review until the protected dry-run and explicit owner approval precede an apply.",
-  "migrations": [],
+  "purpose": "Executable migrations awaiting production approval; held drafts remain pending and must not be applied or retimestamped until owner review is complete. Applied history is recorded separately in restored-supabase-history.json. Reconciled 2026-12-08: 20261208040000, 20261208160000 and 20261208160100 were observed already applied on the reviewed production project and are recorded under post_export_applied_versions there (main PR #292; independently confirmed with identical git blob SHAs on this branch). 20261208170000 (added 2026-12-08, PR #290) codified the missing studioflow-email-retry cron schedule (Vault-gated dispatch, no-op until the owner provisions the Vault secret), hardened the non-web receipt enqueue, dropped the superseded 20261208040000 enqueue trigger, and harmonized the outbox failure horizon; it was observed applied on production on 2026-12-08 (273 remote versions, newest at observation 20261208170000; cron studioflow-email-retry */5 * * * * active) and is recorded under post_export_applied_versions there. 20261208180000 (main PR #288) remains pending_owner_review. Any future entry added here must likewise remain pending_owner_review until the protected dry-run and explicit owner approval precede an apply.",
+  "migrations": [
+    {
+      "file": "20261208180000_marketplace_route_preparation.sql",
+      "purpose": "Private verified linked-account mapping, test-only simulation queue and owner-scoped settlement history. No live transfers.",
+      "reason": "Retimestamp unapplied Route preparation after recorded production history and existing email retry migration; original SQL unchanged. Pending owner review."
+    }
+  ],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",
