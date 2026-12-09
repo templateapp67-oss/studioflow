@@ -79,7 +79,7 @@ const routes = [
     file: 'dist/salon-onboarding/index.html',
     meta: NEXORA_ECOSYSTEM_SEO['/salon-onboarding'],
     canonical: `${origin}/salon-onboarding`,
-    faq: false,
+    faq: true,
   },
   {
     path: '/pricing',
@@ -191,7 +191,7 @@ for (const route of routes) {
   }
 }
 
-assert.equal(faqRoutes, 4, 'FAQPage is published on /, /salon-os, /pricing and /about — every route with visible Q&A');
+assert.equal(faqRoutes, 5, 'FAQPage is published on /, /salon-os, /salon-onboarding, /pricing and /about — every route with visible Q&A');
 
 /* 6. The published site_settings row must carry the same /salon-os head, because
    the page re-applies it from Supabase after hydration. */
