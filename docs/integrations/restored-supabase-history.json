@@ -3117,7 +3117,7 @@
       "git_blob_sha": "fec0c6fa23b00b195e353a46d990e7a7d8b6d670",
       "observed_at": "2026-12-08",
       "evidence": "Production workflow run 48131362604, job 147713230838, lists this version in both Local and Remote columns for the reviewed production project. Remote ledger presence only; not independent schema or live functionality verification.",
-      "purpose": "Customer-owned booking pass and notification status read model; pending production approval."
+      "purpose": "Customer-owned booking pass and notification status read model; production workflow observed this migration in both Local and Remote migration ledgers. This is migration-history evidence only, not independent verification of runtime schema or pass issuance."
     },
     {
       "file": "20261208170000_studioflow_email_retry_schedule.sql",
@@ -3134,7 +3134,6 @@
       "name": "marketplace_route_preparation",
       "git_blob_sha": "056d843f391484024ed00d54d2a09286d6d9c4ae",
       "observed_at": "2026-12-08",
-      "evidence": "Production workflow run 48184674203, job 147900536614, lists 20261208180000 in both Local and Remote columns for the reviewed production project zilwgiuiygqqardzutxi. This records remote migration-ledger presence only; it does not independently verify schema objects, route settlement operation, linked-account activation, or authorization for live transfers. No production migration was applied by this reconciliation.",
       "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for the reviewed production project zilwgiuiygqqardzutxi on 2026-12-08: 274 versions with newest 20261208180000 (marketplace_route_preparation). The production push run for merge 4b30570c (48184674203) failed the remote-history check because this ledger still listed the version as pending (main PR #288) while remote already recorded it applied, exactly as with 20261208170000 before it. Remote ledger presence only; not independent schema or live functionality verification.",
       "purpose": "Private verified linked-account mapping, test-only simulation queue and owner-scoped settlement history. No live transfers."
     }

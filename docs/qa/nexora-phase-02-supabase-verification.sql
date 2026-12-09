@@ -1,5 +1,5 @@
 -- Read-only Phase 02 checks for Supabase SQL Editor.
--- Run after migration 20261207180000_nexora_booking_reference_slot_pass.sql.
+-- Run after migration 20261209000100_studioflow_booking_reference_reconciliation.sql.
 
 -- A. No blank or duplicate references should remain.
 select
@@ -17,10 +17,21 @@ select b.id, b.status, b.slot_pass_code,
 from public.studioflow_bookings b
 left join public.studioflow_slot_passes p on p.booking_id = b.id
 group by b.id, b.status, b.slot_pass_code
-having (b.status = 'confirmed' and count(p.id) filter (where p.invalidated_at is null) <> 1)
-    or (b.status <> 'confirmed' and count(p.id) filter (where p.invalidated_at is null) <> 0)
-    or (b.status = 'confirmed' and b.slot_pass_code is distinct from
-        max(p.pass_code) filter (where p.invalidated_at is null));
+having (
+      b.status = 'confirmed'
+      and coalesce(b.payload->>'demo','false') <> 'true'
+      and count(p.id) filter (where p.invalidated_at is null) <> 1
+    )
+    or (
+      (b.status <> 'confirmed' or coalesce(b.payload->>'demo','false') = 'true')
+      and count(p.id) filter (where p.invalidated_at is null) <> 0
+    )
+    or (
+      b.status = 'confirmed'
+      and coalesce(b.payload->>'demo','false') <> 'true'
+      and b.slot_pass_code is distinct from
+        max(p.pass_code) filter (where p.invalidated_at is null)
+    );
 
 -- C. No duplicate active pass code or duplicate active pass per booking.
 select 'duplicate active code' as issue, pass_code as key, count(*) as rows
@@ -38,11 +49,12 @@ join public.studioflow_bookings b on b.id = p.booking_id
 where p.invalidated_at is null
   and (b.status <> 'confirmed' or p.slot_revision <> greatest(b.slot_revision, 1));
 
--- E. Confirm the service-only issuer is not executable by browser roles, and RLS
--- is enabled. Expected: both execute flags false, RLS true.
+-- E. Confirm the issuer is service-role-only and customer lookup is authenticated-only.
 select
   has_function_privilege('anon', 'public.studioflow_issue_booking_slot_pass(uuid)', 'EXECUTE') as anon_can_issue,
   has_function_privilege('authenticated', 'public.studioflow_issue_booking_slot_pass(uuid)', 'EXECUTE') as authenticated_can_issue,
+  has_function_privilege('service_role', 'public.studioflow_issue_booking_slot_pass(uuid)', 'EXECUTE') as service_role_can_issue,
+  has_function_privilege('authenticated', 'public.studioflow_customer_booking_pass(uuid)', 'EXECUTE') as customer_can_read_pass,
   c.relrowsecurity as slot_pass_rls_enabled
 from pg_class c
 join pg_namespace n on n.oid = c.relnamespace

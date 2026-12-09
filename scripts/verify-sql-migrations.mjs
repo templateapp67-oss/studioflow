@@ -3,10 +3,12 @@
 // The harness itself lives in scripts/lib/offline-migrated-db.mjs and is
 // shared with scripts/verify-bola-and-rls.mjs.
 import {createOfflineMigratedDb} from './lib/offline-migrated-db.mjs';
+import {verifyPhase02BookingSlotPass} from './fixtures/booking-slot-pass-phase02.mjs';
 import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
 const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb({includeSubscriptions: true});
+await verifyPhase02BookingSlotPass(db);
 console.log(`PASS: all ${applied.length} backend migrations apply in dependency order.`);
 // Include the plan release in the browser RPC and schema audit.
 for (const name of [

@@ -1,10 +1,10 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Executable migrations awaiting production approval; applied history remains in restored-supabase-history.json. Four invoice migrations and one booking reference migration pending owner review.",
+  "purpose": "Executable migrations awaiting production approval; Phase 02 booking-reference/slot-pass reconciliation and four booking-invoice migrations remain pending owner review. No production apply is authorized.",
   "migrations": [
     {
       "file": "20261209000100_studioflow_booking_reference_reconciliation.sql",
-      "reason": "Reconciled Phase 02 stable reference using canonical Phase 07 pass; pending owner review."
+      "reason": "Immutable customer reference, confirmed-only six-digit server-issued pass history, active uniqueness, lifecycle invalidation, retention-safe ownership snapshots, and owner/customer RLS; pending owner review."
     },
     {
       "file": "20261209010000_studioflow_booking_invoice_documents.sql",
