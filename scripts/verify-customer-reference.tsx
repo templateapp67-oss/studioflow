@@ -9,6 +9,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {act,create} from 'react-test-renderer';
 import assert from 'node:assert/strict';
 import {CustomerHome} from '../src/components/customer/Home';
+import {useCustomerCatalog} from '../src/components/customer/useCustomerCatalog';
 import {CustomerSalon} from '../src/components/customer/Salon';
 import {CustomerBookingFlow} from '../src/components/customer/BookingFlow';
 import {CustomerAppointments} from '../src/components/customer/Appointments';
@@ -34,13 +35,47 @@ let booking:any;await act(async()=>{booking=create(<CustomerBookingFlow salon={s
 assert.deepEqual(calls.find(x=>x.name==='studioflow_android_slots').args.p_services,['cut','spa']);
 await act(async()=>booking.root.findAllByType('button').find((b:any)=>b.props.children==='Continue to Specialist & Slot').props.onClick());
 const slot=booking.root.findAllByType('button').find((b:any)=>b.props.children?.[0]?.props?.children==='11:00 AM');assert.ok(slot);await act(async()=>slot.props.onClick());
-const confirm=booking.root.findAllByType('button').find((b:any)=>b.props.children==='Confirm Booking');assert.equal(confirm.props.disabled,false);await act(async()=>confirm.props.onClick());
-const rendered=JSON.stringify(booking.toJSON());for(const text of ['BOOKING SUMMARY','SALON & VENUE','SELECTED SERVICES','ASSIGNED PROFESSIONAL','DATE & APPOINTMENT WINDOW','CONTACT FOR THIS APPOINTMENT','SPECIAL INSTRUCTIONS','PAYMENT','Online payment · UPI, cards or netbanking via Razorpay','Total Service Amount','Advance Payable Now (25%)','Remaining Balance (Pay at Salon)','Final payable amount'])assert.ok(rendered.includes(text),text);
+const confirm=booking.root.findAllByType('button').find((b:any)=>b.props.children==='Review booking');assert.equal(confirm.props.disabled,false);await act(async()=>confirm.props.onClick());
+const rendered=JSON.stringify(booking.toJSON());for(const text of ['BOOKING SUMMARY','SALON & VENUE','SELECTED SERVICES','ASSIGNED PROFESSIONAL','DATE & APPOINTMENT WINDOW','Special instructions (optional)','PAYMENT','Online payment · UPI, cards or netbanking via Razorpay','Total Service Amount','Advance Payable Now (25%)','Remaining Balance (Pay at Salon)','Final payable amount'])assert.ok(rendered.includes(text),text);
 assert.ok(rendered.includes('₹448'),'The full service total is displayed');
 assert.ok(rendered.includes('₹112'),'The 25% advance payable now is displayed');
 assert.ok(rendered.includes('₹336'),'The 75% remaining salon balance is displayed');
 assert.ok(rendered.includes('Pay 25% now to confirm your slot. Remaining 75% is payable directly at the salon.'),'Checkout 25%/75% micro-copy is displayed');
-const signIn=booking.root.findAllByType('button').find((b:any)=>b.props.children==='Sign in to continue');await act(async()=>signIn.props.onClick());assert.equal(calls.some(x=>x.name==='studioflow_android_book'),false,'No anonymous booking reservation');assert.ok(JSON.stringify(booking.toJSON()).includes('Welcome back'));await act(async()=>booking.unmount());
+assert.ok(!rendered.includes('CONTACT FOR THIS APPOINTMENT'),'Guests enter contact details after sign-in');
+const signIn=booking.root.findAllByType('button').find((b:any)=>b.props.children==='Sign in to continue');
+await act(async()=>signIn.props.onClick());
+assert.equal(calls.some(x=>x.name==='studioflow_android_book'),false,'No anonymous booking reservation');
+assert.ok(JSON.stringify(booking.toJSON()).includes('Sign in with email'));
+await act(async()=>booking.update(<CustomerBookingFlow salon={salon} initialIds={['cut','spa']} session={{user:{id:'verified-member',email:'member@example.test'}} as any} close={()=>{}} onCreated={()=>{}} onConfirmed={()=>{}}/>));
+assert.equal(booking.root.findByProps({autoComplete:'email'}).props.value,'member@example.test','The reviewed booking uses the verified email');
+assert.match(JSON.stringify(booking.toJSON()),/11:00 AM/,'The selected time survives sign-in');
+assert.equal(calls.some(x=>x.name==='studioflow_android_book'),false,'Sign-in does not reserve or charge');
+await act(async()=>booking.unmount());
+// Exercise the same email-code form used inside the guest booking modal.
+const {CustomerEmailSignIn}=await import('../src/components/customer/EmailSignIn');
+Object.assign(window,{setInterval,clearInterval});
+const authCalls:unknown[]=[];
+supabase.auth.signInWithOtp=async credentials=>{
+ authCalls.push(credentials);
+ return {data:{user:null,session:null},error:null};
+};
+supabase.auth.verifyOtp=async credentials=>{
+ authCalls.push(credentials);
+ return {data:{user:null,session:null},error:null};
+};
+let emailSignIn:any;
+await act(async()=>{emailSignIn=create(<CustomerEmailSignIn/>);});
+const submitEmail=()=>act(async()=>{emailSignIn.root.findByType('form').props.onSubmit({preventDefault(){}});});
+await act(async()=>emailSignIn.root.findByProps({autoComplete:'email'}).props.onChange({target:{value:'Member@Example.test'}}));
+await submitEmail();
+assert.deepEqual(authCalls[0],{email:'member@example.test',options:{shouldCreateUser:false}});
+assert.ok(emailSignIn.root.findAllByType('button').some((button:any)=>button.props.disabled&&String(button.props.children).includes('Resend in')));
+await act(async()=>emailSignIn.root.findByProps({autoComplete:'one-time-code'}).props.onChange({target:{value:'123 456'}}));
+await submitEmail();
+assert.deepEqual(authCalls[1],{email:'member@example.test',token:'123456',type:'email'});
+assert.match(emailSignIn.root.findByProps({role:'alert'}).props.children,/invalid or expired/);
+await act(async()=>emailSignIn.unmount());
+console.log('PASS: customer email code request, resend cooldown, pasted six-digit code, and verification error handling.');
 let salonTree:any;await act(async()=>{salonTree=create(<CustomerSalon salon={salon} salons={[salon]} saved={false} savedSlugs={[]} back={()=>{}} save={()=>{}} open={()=>{}} book={()=>{}} signedIn={false} onSignIn={()=>{}}/>)});
 for(const tab of ['Services','Stylists','Packages','Reviews','About'])assert.ok(salonTree.root.findAllByProps({role:'tab'}).some((n:any)=>n.props.children===tab));
 const reviews=salonTree.root.findAllByProps({role:'tab'}).find((b:any)=>b.props.children==='Reviews');await act(async()=>reviews.props.onClick());assert.ok(JSON.stringify(salonTree.toJSON()).includes('No customer reviews yet'));await act(async()=>salonTree.unmount());
@@ -74,7 +109,7 @@ async function openCheckout(){
  await act(async()=>{checkout=create(<CustomerBookingFlow salon={salon} initialIds={['cut','spa']} session={member} close={()=>{}} onCreated={()=>{}} onConfirmed={()=>{confirmed++}}/>)});
  await act(async()=>checkout.root.findAllByType('button').find((b:any)=>b.props.children==='Continue to Specialist & Slot').props.onClick());
  await act(async()=>checkout.root.findAllByType('button').find((b:any)=>b.props.children?.[0]?.props?.children==='11:00 AM').props.onClick());
- await act(async()=>checkout.root.findAllByType('button').find((b:any)=>b.props.children==='Confirm Booking').props.onClick());
+ await act(async()=>checkout.root.findAllByType('button').find((b:any)=>b.props.children==='Review booking').props.onClick());
  await act(async()=>checkout.root.findByProps({autoComplete:'tel'}).props.onChange({target:{value:'9000000000'}}));
 }
 const payButton=()=>checkout.root.findAllByType('button').find((b:any)=>typeof b.props.children==='string'&&b.props.children.startsWith('Pay ₹'));
@@ -125,9 +160,9 @@ let demoCreated=0;confirmed=0;
 functionPrototype.invoke=async()=>{throw new Error('Demo must never invoke payments')};
 (supabase as any).rpc=async(name:string,args:any)=>{if(name==='studioflow_public_branches')return{data:[],error:null};if(name==='studioflow_booking_specialists')return{data:{published:true,specialistIds:['stylist']},error:null};if(name==='studioflow_android_slots')return{data:[{time:'11:00',label:'11:00 AM',available:true,stylistId:'stylist'}],error:null};assert.equal(name,'studioflow_demo_book');assert.deepEqual(args.p_services,['cut']);demoCreated++;return{data:{id:'demo',payload:{demo:true,servicePrice:0}},error:null}};
 let demoFlow:any;await act(async()=>{demoFlow=create(<CustomerBookingFlow demo salon={salon} initialIds={['cut']} session={member} customerProfile={{full_name:'Demo Member',phone:'9876543210'}} close={()=>{}} onCreated={()=>{}} onConfirmed={()=>confirmed++}/>)});
-await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Continue to Specialist & Slot').props.onClick());
+assert.equal(demoFlow.root.findAllByProps({className:'cr-selection-panel'})[1].props.hidden,false,'A preselected service opens on date and time');
 await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children?.[0]?.props?.children==='11:00 AM').props.onClick());
-await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Confirm Booking').props.onClick());
+await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Review booking').props.onClick());
 assert.ok(JSON.stringify(demoFlow.toJSON()).includes('DEMO — NO PAYMENT'));
 assert.ok(!JSON.stringify(demoFlow.toJSON()).includes('Nexora QR Payment'));
 await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Confirm Demo Booking — ₹0').props.onClick());
@@ -154,7 +189,7 @@ await act(async()=>demoFlow.root.findByType('select').props.onChange({target:{va
 assert.ok(branchSlotQueries>0);
 await act(async()=>branchContinue().props.onClick());
 await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children?.[0]?.props?.children==='11:00 AM').props.onClick());
-await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Confirm Booking').props.onClick());
+await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Review booking').props.onClick());
 await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Confirm Demo Booking — ₹0').props.onClick());
 assert.ok(branchDemo);assert.equal(confirmed,2);await act(async()=>demoFlow.unmount());
 const demoCard=renderToStaticMarkup(<CustomerAppointments bookings={[{id:'demo-1',owner_id:'owner',status:'confirmed',payload:{demo:true,serviceName:'Demo haircut',servicePrice:0,amountPaid:0}}]} salons={[salon]} loading={false} error="" refresh={()=>{}} rebook={()=>{}} pay={()=>{throw new Error('Demo cannot pay')}} signIn={()=>{}} signedIn/>);
@@ -171,6 +206,7 @@ const replacedBranchSalon = {
 };
 let hasProfessional = false;
 let nextDayOnly = false;
+let futureOnly = false;
 const slotDates:string[] = [];
 functionPrototype.invoke=async()=>({data:{webCheckout:{online:false,venue:false,mode:'test'}},error:null});
 (supabase as any).rpc=async(name:string,args:any)=>{
@@ -182,24 +218,32 @@ functionPrototype.invoke=async()=>({data:{webCheckout:{online:false,venue:false,
  assert.equal(name,'studioflow_branch_android_slots');
  assert.equal(args.p_branch,'branch-two');
  slotDates.push(args.p_date);
- if(nextDayOnly&&args.p_date!==istDate(2))return{data:[],error:null};
+ if(args.p_services.includes('spa')||(!hasProfessional&&!futureOnly)||(futureOnly&&args.p_date!==istDate(30))||(nextDayOnly&&args.p_date!==istDate(2)))return{data:[],error:null};
  return{data:[
   {time:'11:00',label:'11:00 AM',available:true,stylistId:'stylist'},
-  {time:'12:00',label:'12:00 PM',available:true,stylistId:'foreign-staff'},
+  {time:'12:00',label:'12:00 PM',available:true,stylistId:'foreign-staff',branchId:'wrong-branch'},
  ],error:null};
 };
 let locationBooking:any;
 const openLocationBooking=async(initialIds=['cut'])=>{
  await act(async()=>{locationBooking=create(<CustomerBookingFlow salon={replacedBranchSalon} initialIds={initialIds} session={null} close={()=>{}} onCreated={()=>{}} onConfirmed={()=>{}}/>)});
  const buttons=()=>locationBooking.root.findAllByType('button');
- await act(async()=>buttons().find((b:any)=>b.props.children==='Continue to Specialist & Slot').props.onClick());
+ if(initialIds.length>1)await act(async()=>buttons().find((b:any)=>b.props.children==='Continue to Specialist & Slot').props.onClick());
  await act(async()=>buttons().find((b:any)=>b.props.children?.[0]==='Tomorrow').props.onClick());
 };
 await openLocationBooking();
-assert.equal(slotDates.length,0,'no slot lookup without an eligible professional');
+assert.ok(slotDates.length>0,'dated authoritative slots are queried even when the rolling staff hint is empty');
 assert.match(JSON.stringify(locationBooking.toJSON()),/No professional with a booking schedule/);
 assert.doesNotMatch(JSON.stringify(locationBooking.toJSON()),/Unassigned Tattoo Artist/);
 await act(async()=>locationBooking.unmount());
+futureOnly=true;
+await openLocationBooking();
+await act(async()=>locationBooking.root.findByProps({'aria-label':'Appointment date'}).props.onChange({target:{value:istDate(30)}}));
+assert.equal(slotDates.at(-1),istDate(30));
+assert.match(JSON.stringify(locationBooking.toJSON()),/11:00 AM/,'a real day-30 slot survives an empty seven-day staff hint');
+assert.doesNotMatch(JSON.stringify(locationBooking.toJSON()),/12:00 PM/,'wrong branch is rejected');
+await act(async()=>locationBooking.unmount());
+futureOnly=false;
 hasProfessional=true;
 await openLocationBooking();
 assert.equal(slotDates.at(-1),istDate(1),'Tomorrow requests the next IST date');
@@ -210,7 +254,7 @@ nextDayOnly=true;
 slotDates.length=0;
 await openLocationBooking(['cut','spa']);
 assert.match(JSON.stringify(locationBooking.toJSON()),/No scheduled professional can perform this combination/);
-assert.equal(slotDates.length,0);
+assert.ok(slotDates.length>0,'the complete bundle is checked by the authoritative RPC');
 const findLocationButton=(lead:string)=>locationBooking.root.findAllByType('button').find((b:any)=>
  (Array.isArray(b.props.children)?b.props.children.join(''):String(b.props.children)).startsWith(lead));
 assert.equal(findLocationButton('Continue with Published Spa'),undefined);
@@ -251,6 +295,19 @@ await act(async()=>groupedHome.unmount());console.log('PASS: prominent Hair/Barb
 const spaKeyword=renderToStaticMarkup(<CustomerHome salons={[{...salon,content:{...salon.content,profile:{...salon.content.profile,businessName:'Wellness Studio',businessType:'ayurvedic_spa'}}}]} favorites={[]} query="spa" setQuery={()=>{}} open={()=>{}} book={()=>{}} save={()=>{}} refresh={()=>{}}/>);assert.equal((spaKeyword.match(/class="cr-salon-card"/g)||[]).length,1);console.log('PASS: category keywords such as spa find a published salon even when its name does not contain the category.');
 
 const templateMeta=Object.values(CATEGORY_TEMPLATES).map(t=>({id:t.id,title:t.title,shortName:t.shortName,displayName:nexoraTemplateMeta(t.id)!.displayName,tagline:t.tagline,coverImageUrl:t.coverImageUrl}));
+function CustomerHomeBeforeCatalogSync() {
+ const {salons,templates}=useCustomerCatalog(0);
+ assert.equal(templates.length,16);
+ assert.equal(salons.length,16);
+ assert.ok(salons.every(s=>s.demoTemplateId&&s.content.services?.length));
+ return <CustomerHome templates={templates} salons={salons} favorites={[]} query="" setQuery={()=>{}} open={()=>{}} book={()=>{}} save={()=>{}} refresh={()=>{}}/>;
+}
+const initialCustomerHome=renderToStaticMarkup(<CustomerHomeBeforeCatalogSync/>);
+assert.equal((initialCustomerHome.match(/class="cr-salon-card"/g)||[]).length,16);
+assert.match(initialCustomerHome,/TEMPLATE DEMO/);
+assert.doesNotMatch(initialCustomerHome,/Book Slot|Book Style/);
+console.log('PASS: the customer home can show all 16 labelled template demos before the remote catalog responds.');
+
 const demoCatalogue=withTemplateDemos([],templateMeta);
 assert.equal(demoCatalogue.length,16);
 for(const t of templateMeta){const s=demoCatalogue.find(s=>s.demoTemplateId===t.id)!;assert.ok(s);assert.ok(s.content.services?.length);assert.ok(s.content.profile.coverImageUrl);const detail=renderToStaticMarkup(<TemplateDemoSalon salon={s} back={()=>{}}/>);assert.ok(detail.includes('/?template='+t.id));assert.ok(detail.includes('SAMPLE CONTENT'));assert.ok(!detail.includes('Write Review'));assert.ok(!detail.includes('Book Appointment'));assert.ok(!detail.includes('tel:'));}

@@ -139,7 +139,14 @@ async function startServer() {
   // path, matching the `redirects` rule in vercel.json. Preview/ephemeral hosts
   // (`.vercel.app`, `.e2b.app`, localhost, IPs) are never redirected.
   app.use(canonicalHostRedirect());
-  app.use(robotsHeaderMiddleware());
+  if (process.env.STUDIOFLOW_RENDER_PREVIEW === '1') {
+    app.use((_req, res, next) => {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      next();
+    });
+  } else {
+    app.use(robotsHeaderMiddleware());
+  }
   // Baseline security headers on every response — API JSON, prerendered HTML,
   // static assets. vercel.json enforces the same values at the edge; the CSP
   // here omits `upgrade-insecure-requests` so plain-http localhost keeps working.
@@ -797,6 +804,9 @@ Return strictly valid JSON in this format:
     // it must never fall through to the SSR storefront lookup below.
     app.get(/^\/notifications\/?$/, (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
+    });
+    app.get('/customer-app', (_req, res) => {
+      res.sendFile(path.join(distPath, 'customer-app', 'index.html'));
     });
     // The SalonOS landing page ships as its own prerendered document.
     app.get(/^\/salon-os\/?$/, (_req, res) => {

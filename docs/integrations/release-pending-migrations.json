@@ -5,6 +5,40 @@
     {
       "file": "20261206002000_voice_phone_fixture_idempotency.sql",
       "purpose": "Shared TEST-only idempotency ledger for synthetic phone fixture events; service_role RPC; unapplied and awaiting owner review."
+  "purpose": "Executable migrations awaiting production approval; applied history remains in restored-supabase-history.json. Four invoice migrations and one booking reference migration pending owner review.",
+  "migrations": [
+    {
+      "file": "20261209000100_studioflow_booking_reference_reconciliation.sql",
+      "reason": "Reconciled Phase 02 stable reference using canonical Phase 07 pass; pending owner review."
+    },
+    {
+      "file": "20261209010000_studioflow_booking_invoice_documents.sql",
+      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
+    },
+    {
+      "file": "20261209010100_booking_invoice_owner_settings_rpc.sql",
+      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
+    },
+    {
+      "file": "20261209010200_booking_invoice_auto_queue.sql",
+      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
+    },
+    {
+      "file": "20261209010300_booking_invoice_recipient_details.sql",
+      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
+    }
+  ],
+  "deferred_owner_review": [
+    {
+      "file": "20261205090000_harden_public_trigger_function_acls.sql",
+      "purpose": "Revoke anonymous execution of trigger-only helpers and pin check_max_salon_social_videos to an empty search_path.",
+      "sequence_review_hold": {
+        "through_applied_version": "20261207163500",
+        "reason": "Preserve this migration's original filename and timestamp while it remains pending_owner_review. Do not apply or retimestamp it in this PR. Revisit the hold when recorded production history advances beyond 20261207163500."
+      },
+      "path": "supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql",
+      "git_blob_sha": "ddd469064e9c2a673a6f38187515d4afe10c760b",
+      "reason": "Original ACL migration preserved byte-for-byte outside executable migrations because production history advanced beyond its reviewed ceiling. Do not apply or retimestamp until separately reviewed against the current database."
     }
   ]
 }

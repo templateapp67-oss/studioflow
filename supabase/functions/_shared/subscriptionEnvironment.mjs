@@ -49,9 +49,9 @@ export function isScopedSubscriptionPreviewOrigin(value) {
 /**
  * Only owner checkout actions are origin-restricted here. Signed Razorpay
  * webhooks are handled earlier and may legitimately have no browser Origin.
- * Test orders and test verification are available only to this project's
- * scoped Vercel Preview deployments, never the public production website or
- * origin-less direct calls.
+ * Test orders and verification are allowed only from the exact public NEXORA
+ * origins or this project's scoped Vercel Preview deployments; origin-less
+ * and unrelated origins remain blocked for owner checkout actions.
  */
 export function subscriptionModeRequestError({ action, gatewayMode, requestOrigin }) {
   const normalizedAction = typeof action === "string" ? action : "";
@@ -59,10 +59,12 @@ export function subscriptionModeRequestError({ action, gatewayMode, requestOrigi
     return null;
   }
   const mode = typeof gatewayMode === "string" ? gatewayMode.trim().toLowerCase() : "";
-  if (isProductionSubscriptionOrigin(requestOrigin) && mode !== "live") {
+  const productionOrigin = isProductionSubscriptionOrigin(requestOrigin);
+  const scopedPreviewOrigin = isScopedSubscriptionPreviewOrigin(requestOrigin);
+  if (productionOrigin && mode !== "live" && mode !== "test") {
     return "PRODUCTION_REQUIRES_LIVE_RAZORPAY";
   }
-  if (mode === "test" && !isScopedSubscriptionPreviewOrigin(requestOrigin)) {
+  if (mode === "test" && !productionOrigin && !scopedPreviewOrigin) {
     return "TEST_CHECKOUT_PREVIEW_ORIGIN_REQUIRED";
   }
   return null;
@@ -125,10 +127,14 @@ export function resolveSubscriptionDatabaseTarget({
   const blocked = { allowed: false, mode: "blocked", databaseUrl: "", serviceRoleKey: "" };
   if (!origin || !key) return blocked;
 
-  // The public production site must never issue a sandbox payment. Test Mode
-  // remains available only from scoped preview/dev origins; webhooks without a
-  // browser Origin can still reconcile existing Test ledger events.
-  if (isProductionSubscriptionOrigin(requestOrigin) && normalizedGatewayMode !== "live") {
+  // Both gateway modes use this exact production project. The selected key
+  // prefix below binds Live and Test to separate server-side ledger paths;
+  // the request-origin guard above limits who can initiate owner Test actions.
+  if (
+    isProductionSubscriptionOrigin(requestOrigin) &&
+    normalizedGatewayMode !== "live" &&
+    normalizedGatewayMode !== "test"
+  ) {
     return blocked;
   }
 

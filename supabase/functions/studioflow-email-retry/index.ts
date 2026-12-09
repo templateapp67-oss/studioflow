@@ -114,7 +114,7 @@ Deno.serve(async (req: Request) => {
         const retryable = response.status === 429 || response.status >= 500;
         await db.rpc("studioflow_email_mark_failed", {
           p_event_key: eventKey,
-          p_error_code: String(result?.name || `http_${response.status}`).slice(0, 80),
+          p_error_code: String(result?.name || `http_${response.status}`).toLowerCase().replace(/[^a-z0-9_.-]/g, "_").slice(0, 80) || "send_failed",
           p_retryable: retryable,
         });
         deferred++;
@@ -130,18 +130,95 @@ Deno.serve(async (req: Request) => {
       }
       sent++;
     } catch (error) {
+      // Invoice attachment failures can only occur on subscription jobs
+      // (the only kind carrying attachments); other kinds record the
+      // generic network/timeout code so outbox diagnostics stay truthful.
       const errorCode = error instanceof Error && error.message === "INVALID_EMAIL_ATTACHMENT_REFERENCE"
         ? "invalid_invoice_attachment_reference"
         : error instanceof Error && error.message === "INVALID_EMAIL_ATTACHMENT_SIZE"
           ? "invalid_invoice_attachment_size"
-          : "invoice_attachment_or_network_unavailable";
+          : job.kind === "subscription_payment_success" ? "invoice_attachment_or_network_unavailable" : "network_or_timeout";
       await db.rpc("studioflow_email_mark_failed", {
-        p_event_key: eventKey, p_error_code: errorCode, p_retryable: errorCode === "invoice_attachment_or_network_unavailable",
+        p_event_key: eventKey, p_error_code: errorCode,
+        p_retryable: errorCode === "invoice_attachment_or_network_unavailable" || errorCode === "network_or_timeout",
       });
       safeLogger.error("Transactional email send deferred", errorCode);
       deferred++;
     }
   }
 
-  return Response.json({ processed: sent + deferred, accepted: sent, deferred });
+  const { data: paymentJobs, error: paymentJobsError } = await db.rpc(
+    "claim_subscription_payment_success_email_jobs",
+    { p_limit: 10 },
+  );
+  if (paymentJobsError) {
+    return Response.json({ processed: sent + deferred, accepted: sent, deferred, subscriptionEmailQueueError: true }, { status: 500 });
+  }
+
+  let subscriptionAccepted = 0;
+  let subscriptionDeferred = 0;
+  for (const paymentJob of Array.isArray(paymentJobs) ? paymentJobs : []) {
+    const paymentId = String(paymentJob.payment_id || "");
+    if (!/^pay_[A-Za-z0-9]+$/.test(paymentId)) {
+      await db.rpc("finish_subscription_payment_success_email_job", {
+        p_payment_id: paymentId,
+        p_success: false,
+        p_retryable: false,
+        p_error_code: "invalid_payment_job",
+        p_resend_email_id: null,
+      });
+      subscriptionDeferred++;
+      continue;
+    }
+
+    try {
+      const response = await fetch(
+        url.replace(/\/+$/, "") + "/functions/v1/studioflow-subscriptions",
+        {
+          method: "POST",
+          headers: {
+            apikey: key,
+            Authorization: "Bearer " + key,
+            "Content-Type": "application/json",
+            "x-email-worker-token": workerToken,
+          },
+          body: JSON.stringify({
+            action: "retry_subscription_payment_success_email",
+            payment_id: paymentId,
+          }),
+          signal: AbortSignal.timeout(25000),
+        },
+      );
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        await db.rpc("finish_subscription_payment_success_email_job", {
+          p_payment_id: paymentId,
+          p_success: false,
+          p_retryable: response.status === 429 || response.status >= 500,
+          p_error_code: "subscription_email_dispatch_http_" + response.status,
+          p_resend_email_id: null,
+        });
+        subscriptionDeferred++;
+        continue;
+      }
+      if (result?.sent === true || result?.success === true) subscriptionAccepted++;
+      else subscriptionDeferred++;
+    } catch {
+      await db.rpc("finish_subscription_payment_success_email_job", {
+        p_payment_id: paymentId,
+        p_success: false,
+        p_retryable: true,
+        p_error_code: "subscription_email_dispatch_unavailable",
+        p_resend_email_id: null,
+      });
+      subscriptionDeferred++;
+    }
+  }
+
+  return Response.json({
+    processed: sent + deferred + subscriptionAccepted + subscriptionDeferred,
+    accepted: sent + subscriptionAccepted,
+    deferred: deferred + subscriptionDeferred,
+    subscriptionEmailJobs: subscriptionAccepted + subscriptionDeferred,
+  });
 });

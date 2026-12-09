@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 const auth = readFileSync('src/components/AuthPage.tsx', 'utf8');
 const app = readFileSync('src/App.tsx', 'utf8');
 const customer = readFileSync('src/components/CustomerApp.tsx', 'utf8');
+const emailSignIn = readFileSync('src/components/customer/EmailSignIn.tsx', 'utf8');
 const helper = readFileSync('src/lib/googleOAuth.ts', 'utf8');
 
 assert.match(auth, /signInWithOAuth\(\{[\s\S]*provider:\s*'google'/, 'Google OAuth must use Supabase Google provider');
@@ -13,8 +14,9 @@ assert.match(auth, /saveGoogleOAuthIntent\(/, 'OAuth must persist short-lived ow
 assert.ok(auth.includes("!recovery && mode !== 'forgot' && !signup"), 'Google sign-in must be visible in the existing sign-in mode');
 assert.ok(auth.includes("!recovery && mode !== 'forgot' && signup"), 'Google sign-up must be visible in the signup mode');
 assert.match(auth, /const customerAppReturn=loginParams\.has\('app'\)/, 'Customer App login must preserve its app route across OAuth');
-assert.match(auth, /const redirectTo = location\.origin \+ \(invitationMode \? '\/\?app=1&tab=rewards' : authReturnPath\)/, 'Customer invitation OAuth must return to the Rewards tab');
-assert.match(customer, /<AuthPage compact customerMode/, 'The Customer App login modal must use customer-mode authentication');
+assert.match(auth, /const redirectTo = location\.origin \+ \(invitationMode \? `\$\{CUSTOMER_APP_PATH\}\?tab=rewards` : authReturnPath\)/, 'Customer invitation OAuth must return to the dedicated app Rewards tab');
+assert.match(customer, /<CustomerEmailSignIn initialAccountForm=\{accountForm\}/, 'The Customer App modal delegates to its email sign-in component');
+assert.match(emailSignIn, /<AuthPage\b[^>]*\bcompact\b[^>]*\bcustomerMode\b/, 'The delegated account form must use customer-mode authentication');
 assert.match(app, /if\(customerApp\)return <CustomerApp session=\{session\}\/?>/, 'The app=1 OAuth callback must render the Customer App, not the owner website');
 assert.match(auth, /const authReturnPath = pricingReturnPath \|\| \(selectedTemplate \? redirectPath : preserveOwnerAuthEntry/, 'Google signup must resume selected pricing/template journeys before preserving a generic auth entry');
 

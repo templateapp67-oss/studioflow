@@ -16,6 +16,7 @@
     "test:voice": "node --import tsx --test tests/voiceSession.test.ts",
     "test:phone-receptionist": "node --import tsx --test tests/phoneReceptionist.test.ts",
     "test": "npm run lint && npm run lint:edge && npm run build && node scripts/run-all-verifications.mjs && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti",
+    "test": "npm run lint && npm run lint:edge && npm run build && node scripts/run-all-verifications.mjs && node --import tsx --test tests/bookingReceipts.test.ts && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti",
     "test:address": "node scripts/verify-address-stability.mjs",
     "test:wiring": "node scripts/verify-website-wiring.mjs",
     "test:unified": "node scripts/verify-unified-wiring.mjs",

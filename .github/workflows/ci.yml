@@ -38,6 +38,31 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
 
+      - name: Install pinned customer browser
+        run: |
+          mkdir -p /tmp/pw-customer
+          echo '{"private":true}' > /tmp/pw-customer/package.json
+          npm install --prefix /tmp/pw-customer --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
+          /tmp/pw-customer/node_modules/.bin/playwright install chromium --with-deps
+
+      - name: Verify built Customer App and 16 template booking flows on loopback
+        env:
+          NODE_ENV: production
+          PORT: '4179'
+          PREVIEW_URL: http://127.0.0.1:4179
+          PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-customer
+          STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
+        run: |
+          node dist/server.cjs >/tmp/customer-browser-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:4179/api/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:4179/api/health >/dev/null
+          node scripts/verify-booking-preview-browser.mjs
+
   postgres-booking-concurrency:
     name: PostgreSQL booking concurrency
     runs-on: ubuntu-latest

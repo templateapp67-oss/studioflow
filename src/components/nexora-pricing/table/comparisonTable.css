@@ -446,3 +446,20 @@
 @media (max-width: 480px) {
   .nx-compare tbody .nx-cat__cell { background: linear-gradient(to right, var(--nx-table-bg) 0 75%, var(--nx-table-standard-bg) 75% 87.5%, var(--nx-table-bg) 87.5% 100%); }
 }
+
+.nx-compare__wrap--commercial .nx-compare {
+  min-width: 980px;
+}
+
+.nx-compare__wrap--commercial .nx-compare__col-feature {
+  width: 24%;
+}
+
+.nx-compare__wrap--commercial .nx-compare__col-plan {
+  width: calc(76% / 6);
+}
+
+.nx-compare__wrap--commercial .nx-planhead__name,
+.nx-compare__wrap--commercial .nx-planhead__equivalent {
+  white-space: normal;
+}

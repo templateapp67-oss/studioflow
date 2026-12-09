@@ -19,7 +19,7 @@ if (local) {
 } else {
   assert.equal(origin.protocol, 'https:', 'browser audit requires an HTTPS Preview deployment');
   assert.equal(origin.port, '', 'hosted Preview must use the default HTTPS port');
-  assert.ok(/(?:^|\.)vercel\.app$/i.test(origin.hostname) || (process.env.STUDIOFLOW_RENDER_AUDIT === '1' && origin.hostname === 'studioflow-6mhh.onrender.com'), 'browser audit is restricted to approved preview hosts');
+  assert.ok(/(?:^|\.)vercel\.app$/i.test(origin.hostname) || (process.env.STUDIOFLOW_RENDER_AUDIT === '1' && origin.hostname === 'nexorasalon.online'), 'browser audit is restricted to approved preview hosts');
 }
 const base = origin.origin;
 const require = createRequire(resolve(toolsRoot, 'package.json'));
@@ -161,8 +161,12 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   const pageErrors = [];
+  const consoleErrors = [];
+  const failedRequests = [];
   page.on('pageerror', error => pageErrors.push(error.message));
-  const allowedPaths = new Set(['/', '/?app=1', ...expectedIds.map(id => `/?template=${encodeURIComponent(id)}`)]);
+  page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+  page.on('requestfailed', request => failedRequests.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText || 'request failed'}`));
+  const allowedPaths = new Set(['/', '/?app=1', '/customer-app', ...expectedIds.map(id => `/?template=${encodeURIComponent(id)}`)]);
   async function openPreview(path) {
     assert.ok(allowedPaths.has(path), 'only the fixed preview test paths are allowed');
     const target = new URL(path, base);
@@ -213,14 +217,13 @@ try {
 
     const appLinks = frame.locator('.app-install__actions > a');
     assert.equal(await appLinks.count(), 2, `${id}: customer app install and open links render`);
-    for (const [index, expectedQuery] of [[0, 'install=1'], [1, 'app=1']]) {
+    for (const [index, expectedInstall] of [[0, true], [1, false]]) {
       const link = appLinks.nth(index);
       const href = new URL(await link.getAttribute('href'), base);
       assert.equal(href.origin, base, `${id}: app link stays on the current Preview origin`);
-      assert.equal(href.searchParams.get('app'), '1', `${id}: app link uses the customer app route`);
-      if (expectedQuery === 'install=1') {
-        assert.equal(href.searchParams.get('install'), '1', `${id}: install CTA opens the install guide`);
-      }
+      assert.equal(href.pathname, '/customer-app', `${id}: app link uses the dedicated Customer App document`);
+      assert.equal(href.searchParams.has('app'), false, `${id}: new links do not depend on the legacy query alias`);
+      assert.equal(href.searchParams.get('install'), expectedInstall ? '1' : null, `${id}: install CTA alone opens the install guide`);
       assert.equal(await link.getAttribute('target'), '_blank', `${id}: app link must not navigate the template iframe`);
       assert.match(await link.getAttribute('rel') || '', /noopener/, `${id}: app link uses noopener`);
       assert.match(await link.getAttribute('rel') || '', /noreferrer/, `${id}: app link uses noreferrer`);
@@ -234,31 +237,57 @@ try {
 
     if (id === 'hair_salon') {
       directoryPhase = true;
-      const [appTab] = await Promise.all([
-        context.waitForEvent('page'),
-        appLinks.first().click(),
-      ]);
-      await appTab.waitForURL(url => url.origin === base);
-      await appTab.waitForLoadState('domcontentloaded');
-      const appUrl = new URL(appTab.url());
-      assert.equal(appUrl.origin, base, 'app install opens a new first-party tab');
-      assert.equal(appUrl.searchParams.get('app'), '1', 'app install opens the customer app');
-      assert.equal(appUrl.searchParams.get('install'), '1', 'app install opens the install guide');
-      await appTab.close();
+      await page.setViewportSize({ width: 390, height: 844 });
+
+      // The template renders inside a srcDoc iframe with noopener app links.
+      // Verify target/rel/href on the real link above, then exercise the
+      // validated same-origin destination in an isolated tab. This avoids
+      // coupling the local loopback audit to Chromium's iframe popup event.
+      const installHref = await appLinks.first().getAttribute('href');
+      assert.ok(installHref, 'app install link has a destination');
+      const installTarget = new URL(installHref, base);
+      assert.equal(installTarget.origin, base, 'app install target stays on the current Preview origin');
+      const appTab = await context.newPage();
+      try {
+        assert.equal(installTarget.pathname, '/customer-app', 'install route must use the dedicated app path');
+        assert.equal(installTarget.searchParams.has('app'), false);
+        assert.equal(installTarget.searchParams.get('install'), '1');
+        // Fixed same-origin destination; do not navigate to the extracted href.
+        // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection
+        const appResponse = await appTab.goto(new URL('/customer-app?install=1', base).href, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        assert.equal(appResponse?.status(), 200, 'customer app install route responds successfully');
+        const appUrl = new URL(appTab.url());
+        assert.equal(appUrl.origin, base, 'app install resolves to the first-party customer app route');
+        assert.equal(appUrl.pathname, '/customer-app', 'app install opens the dedicated customer app');
+        await appTab.locator('[aria-label="Customer app navigation"]').waitFor({ state: 'visible' });
+        assert.equal(appUrl.searchParams.get('install'), '1', 'app install opens the install guide');
+      } finally {
+        await appTab.close();
+      }
 
       const customerLogin = frame.locator('[data-testid="site-customer-login"]');
       if (await customerLogin.count()) {
-        const [accountTab] = await Promise.all([
-          context.waitForEvent('page'),
-          customerLogin.first().click(),
-        ]);
-        await accountTab.waitForURL(url => url.origin === base);
-        await accountTab.waitForLoadState('domcontentloaded');
-        const accountUrl = new URL(accountTab.url());
-        assert.equal(accountUrl.origin, base, 'customer login opens a new first-party tab');
-        assert.equal(accountUrl.searchParams.get('customer'), '1', 'customer login uses the protected auth route');
-        assert.equal(accountUrl.searchParams.get('auth'), 'signin', 'customer login opens sign-in');
-        await accountTab.close();
+        await customerLogin.first().waitFor({ state: 'visible' });
+        const accountHref = new URL(await customerLogin.first().getAttribute('href'), base);
+        assert.equal(accountHref.origin, base);
+        assert.equal(accountHref.pathname, '/customer-app');
+        assert.equal(accountHref.searchParams.get('auth'), 'signin');
+        const accountTarget = new URL('/customer-app?auth=signin', base);
+        const accountTab = await context.newPage();
+        try {
+          assert.equal(accountTarget.origin, base);
+          // Fixed route on the validated origin, with network interception above.
+          // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection
+          const accountResponse = await accountTab.goto(accountTarget.href, { waitUntil: 'domcontentloaded', timeout: 60000 });
+          assert.equal(accountResponse?.status(), 200, 'customer auth route responds successfully');
+          const accountUrl = new URL(accountTab.url());
+          assert.equal(accountUrl.origin, base, 'customer login route stays on the first-party origin');
+          assert.equal(accountUrl.pathname, '/customer-app', 'customer login uses the dedicated route');
+          await accountTab.locator('[aria-label="Customer account"]').waitFor({ state: 'visible' });
+          assert.equal(accountUrl.searchParams.get('auth'), 'signin', 'customer login opens sign-in');
+        } finally {
+          await accountTab.close();
+        }
       }
       directoryPhase = false;
     }
@@ -342,32 +371,51 @@ try {
   // The directory is a separate path from the template preview. Its live-salon
   // flow is exercised only against the exact synthetic catalogue/slot fixtures.
   directoryPhase = true;
+  await page.setViewportSize({ width: 390, height: 844 });
   const writeStart = deniedWrites.length;
   const requestStart = supabaseCalls.length;
   const errorStart = pageErrors.length;
-  const directory = await openPreview('/?app=1');
+  const directory = await openPreview('/customer-app');
   assert.equal(directory?.status(), 200, 'customer directory loads');
+  const captureCustomerAppShell = () => page.evaluate(() => ({
+    url: location.href,
+    title: document.title,
+    rootExists: Boolean(document.getElementById('root')),
+    rootText: document.getElementById('root')?.innerText?.slice(0, 1800) || '',
+    bodyText: document.body.innerText.slice(0, 2400),
+    scripts: Array.from(document.querySelectorAll('script[type="module"]')).map(script => new URL(script.src, location.href).pathname),
+  }));
+  try {
+    await page.getByRole('heading', { name: 'Book your next salon visit' }).waitFor({ state: 'visible' });
+  } catch (error) {
+    console.error('CUSTOMER_APP_RENDER_DIAGNOSTICS', JSON.stringify({
+      responseStatus: directory?.status(), customerAppShell: await captureCustomerAppShell(), pageErrors: pageErrors.slice(errorStart), consoleErrors: [...new Set(consoleErrors)].slice(-20), failedRequests: failedRequests.filter(item => item.includes(base + '/assets/')).slice(-20),
+    }));
+    throw error;
+  }
+  await page.getByRole('heading', { name: 'Browse by service' }).waitFor({ state: 'visible' });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Customer home fits a 390px viewport');
   await page.getByText('Synthetic Published Salon', { exact: true }).first().waitFor({ state: 'visible' });
   await page.getByRole('button', { name: 'Book Style' }).first().click();
   const flow = page.getByRole('dialog');
   await flow.waitFor({ state: 'visible' });
   assert.match(await flow.innerText(), /Synthetic Haircut/, 'directory selects the synthetic service');
-  await flow.getByRole('button', { name: 'Continue to Specialist & Slot' }).click();
+  await flow.getByRole('heading', { name: 'Choose a date and time' }).waitFor({ state: 'visible' });
   await flow.getByRole('button', { name: /11:00 AM/ }).click();
-  await flow.getByRole('button', { name: 'Confirm Booking' }).click();
+  await flow.getByRole('button', { name: 'Review booking' }).click();
   assert.match(await flow.innerText(), /Synthetic Haircut/);
   assert.match(await flow.innerText(), /Final payable amount/);
   await flow.getByText('Payment options').waitFor({ state: 'visible' });
   const razorpayOption = flow.getByRole('radio', { name: /Online payment.*Razorpay/ });
-  assert.equal(await razorpayOption.isDisabled(), false, 'server-ready Razorpay option renders enabled in /?app=1 checkout');
+  assert.equal(await razorpayOption.isDisabled(), false, 'server-ready Razorpay option renders enabled in /customer-app checkout');
   assert.ok(supabaseCalls.slice(requestStart).includes('GET /functions/v1/studioflow-payments'), 'customer flow checks server-side Razorpay readiness');
   await flow.getByRole('button', { name: 'Sign in to continue' }).click();
-  assert.match(await flow.innerText(), /Welcome back/i, 'a guest must authenticate before reservation');
+  assert.match(await flow.innerText(), /Sign in with email/i, 'a guest must authenticate before reservation');
   assert.ok(supabaseCalls.slice(requestStart).includes('POST /rest/v1/rpc/studioflow_android_slots'), 'directory used the synthetic availability fixture');
   assert.deepEqual(deniedWrites.slice(writeStart), [], 'directory guest path attempted no write');
   assert.deepEqual(pageErrors.slice(errorStart), [], 'directory reports no unhandled browser errors');
   assert.deepEqual(deniedWrites, []);
-  console.log('PASS /?app=1: synthetic salon → validated slot → checkout summary → guest sign-in; no reservation or payment');
+  console.log('PASS /customer-app on mobile: synthetic salon → validated slot → checkout summary → guest sign-in; no reservation or payment');
   console.log('PASS: all 16 direct templates and the customer directory checked with isolated browser fixtures; no real bookings or payments.');
 } finally {
   await browser.close();

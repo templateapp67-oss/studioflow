@@ -226,7 +226,7 @@ function PricingLandingDocument({
             <NexoraBreadcrumbs path="/pricing" />
             <p className="sl-eyebrow">NEXORA SALONOS · SUBSCRIPTION PRICING</p>
             <h1 id="sl-hero-title">Choose the right plan for your salon.</h1>
-            <p>Compare monthly and yearly prices, the planned feature allocation and the terms that apply before you continue.</p>
+            <p>Compare GST-inclusive monthly and yearly prices, included tools and team seats before you choose.</p>
             <div className="sl-hero__actions">
               <a className="sl-btn sl-btn--primary" href="#pricing" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'view_annual_plans', placement: 'pricing_hero', destination: '#pricing' })}>View Plans</a>
               <a className="sl-btn sl-btn--secondary" href="#comparison" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'compare_plan_features', placement: 'pricing_hero', destination: '#comparison' })}>Compare Features</a>
@@ -258,7 +258,7 @@ function PricingLandingDocument({
             {selectionMessage}
           </p>
         ) : null}
-        <ComparisonSection id="comparison" />
+        <ComparisonSection id="comparison" interval={interval} />
         <EntryPricingSection />
         <FaqSection id="faq" />
       </main>

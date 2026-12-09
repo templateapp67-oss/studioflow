@@ -169,7 +169,7 @@ assert.equal(ownerDestination(siteState(null, null)), OWNER_DASHBOARD_PATH,
 assert.equal(ownerDestination(null), OWNER_DASHBOARD_PATH, 'no state at all keeps the workspace');
 assert.equal(ownerDestination(undefined), OWNER_DASHBOARD_PATH, 'an absent state keeps the workspace');
 assert.equal(OWNER_ONBOARDING_PATH, '/?create=1');
-assert.equal(CUSTOMER_APP_PATH, '/?app=1');
+assert.equal(CUSTOMER_APP_PATH, '/customer-app');
 
 assert.equal(metadataRole({ role: 'customer' }), 'customer', 'the stored role is read back');
 assert.equal(metadataRole({ role: 'reseller' }), null, 'an unknown stored role is ignored');
@@ -334,7 +334,7 @@ const render = async () => {
   const banner = byTestId(view.root, 'auth-customer-banner')[0];
   assert.ok(banner, 'the top banner renders above the plain login form');
   assert.match(textOf(banner), /Looking for a salon appointment\?/, 'the banner keeps its question');
-  const customerAppLink = banner.findAllByType('a').find((a: any) => a.props.href === '/?app=1');
+  const customerAppLink = banner.findAllByType('a').find((a: any) => a.props.href === '/customer-app');
   assert.ok(customerAppLink, 'the banner keeps the customer app link');
 
   await act(async () => { byTestId(view.root, 'auth-customer-banner-switch')[0].props.onClick(); });
@@ -354,7 +354,7 @@ const render = async () => {
     assert.equal(cards.length, 2, `${path} renders both role cards`);
     const banner = byTestId(view.root, 'auth-customer-banner')[0];
     assert.ok(banner, `${path} renders the customer banner`);
-    assert.equal(banner.findAllByType('a').filter((a: any) => a.props.href === '/?app=1').length, 1,
+    assert.equal(banner.findAllByType('a').filter((a: any) => a.props.href === '/customer-app').length, 1,
       `${path} points the banner at the same customer app the customer card opens`);
     assert.equal(byTestId(view.root, 'auth-role-owner')[0].props['data-selected'], 'true', `${path} starts on the owner card`);
     const pageText = textOf(view.root);

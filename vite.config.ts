@@ -18,6 +18,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         login: resolve(__dirname, 'login.html'),
+        customer: resolve(__dirname, 'customer-app/index.html'),
       },
       output: {
         // Explicit chunks preserve synchronous storefront SSR imports while
