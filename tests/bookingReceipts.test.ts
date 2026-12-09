@@ -240,3 +240,17 @@ test('phase 07 exports share the persisted active pass and booked branch, not HQ
  const s:Salon={slug:'salon',content:{profile:{businessName:'Salon',address:'HQ',city:'Jaipur',branches:[{id:'branch-b',name:'Branch B',address:'Branch Street',city:'Jaipur'}]}}};
  assert.equal(activeBookingPass(b),'NX-PERSISTED');assert.match(customerReceipt(b,s),/Slot Pass: NX-PERSISTED/);assert.match(customerReceipt(b,s),/Amount Paid: INR 250.00/);assert.match(bookingCalendar(b,s),/LOCATION:Branch Street/);assert.ok(decodeURIComponent(bookingDirections(b,s)).includes('Branch Street'));assert.ok(!bookingDirections(b,{...s,content:{profile:{address:'HQ'}}}));assert.ok(decodeURIComponent(bookingShareUrl(b,s)).includes('NX-PERSISTED'));assert.equal(activeBookingPass({...b,status:'cancelled'}),null);assert.equal(activeBookingPass(b,Date.parse('2100-01-01')),null);assert.throws(()=>bookingCalendar({...b,status:'cancelled'},s));
 });
+
+import { requestedBookingId, resolveOwnedBooking } from '../src/lib/bookingDeepLink.ts';
+
+test('booking links only accept a single full UUID in the authenticated booking route', () => {
+  const id='11111111-1111-4111-8111-111111111111';
+  assert.equal(requestedBookingId('?tab=bookings&booking='+id),id);
+  for(const search of ['?booking='+id,'?tab=bookings&booking=11111111','?tab=bookings&demo=1&booking='+id,'?tab=bookings&booking='+id+'&booking='+id]) assert.equal(requestedBookingId(search),'');
+  const row={id,payload:{demo:false}};
+  assert.equal(resolveOwnedBooking([row],id,true),row);
+  assert.equal(resolveOwnedBooking([row],id,false),undefined);
+  assert.equal(resolveOwnedBooking([],id,true),undefined);
+  assert.equal(resolveOwnedBooking([{id,payload:{demo:true}}],id,true),undefined);
+
+});

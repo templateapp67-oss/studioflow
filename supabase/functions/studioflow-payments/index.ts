@@ -410,6 +410,22 @@ const expireUnpaidHolds=async()=>{
       try{await sendBookingReceipts(service,env,bookingId);}
       catch{safeLogger.error('Booking receipt dispatch failed; queued receipts remain available to the worker.');}
     };
+    const dispatchBookingInvoiceJobs=async(workerToken:string)=>{
+      try{
+        const {data,error}=await service.functions.invoke('studioflow-booking-invoices',{
+          body:{action:'worker_process_queue'},
+          headers:{'x-worker-token':workerToken}
+        });
+        if(error){
+          safeLogger.error('Booking invoice worker dispatch failed; queued jobs remain available for retry.');
+          return {error:'Invoice worker dispatch unavailable'};
+        }
+        return data||{processed:0};
+      }catch{
+        safeLogger.error('Booking invoice worker dispatch failed; queued jobs remain available for retry.');
+        return {error:'Invoice worker dispatch unavailable'};
+      }
+    };
     const queuePaymentReceipt=async(order:any,payment:any,settledBookingPayload:any)=>{
       const paymentId=String(payment?.id||order?.payment_id||'');
       if(!paymentId)return;
@@ -836,15 +852,21 @@ const expireUnpaidHolds=async()=>{
         safeLogger.error('Booking receipt worker could not complete; inspect queue and retry state.');
         return 0;
       });
+      const tick=body.action==='workerTick';
+      const bookingInvoices=tick&&worker
+        ? await dispatchBookingInvoiceJobs(worker)
+        : undefined;
+      // Health/alerting and invoice jobs continue even when Razorpay is
+      // unconfigured. Invoice issuance itself remains test-flag gated.
+      if(!creds.configured)return respond({refundsConfigured:false,receipts,receiptProcessingFailed,
+        ...(bookingInvoices?{bookingInvoices}:{}),health:await paymentHealth()});
       // Health/alerting must run even when Razorpay is unconfigured — that is
       // exactly when aged created/refund rows most need operator visibility.
-      if(!creds.configured)return respond({refundsConfigured:false,receipts,receiptProcessingFailed,health:await paymentHealth()});
       // workerTick = the scheduled 1-minute entry point. Discovery must run
       // before hold expiry: a lost/late webhook may correspond to a provider
       // capture that is already final, and expiring the hold first turns that
       // capture into a refund. Isolated phases keep a queue or provider failure
       // from suppressing later reconciliation and health checks.
-      const tick=body.action==='workerTick';
       const stale=tick
         ? await reconcileStaleOrders().catch(()=>({error:'Reconciliation could not complete'}))
         : undefined;
@@ -880,8 +902,7 @@ const expireUnpaidHolds=async()=>{
       }
       const health=await paymentHealth()
         .catch(()=>({error:'Payment health unavailable'}));
-      return respond({...refunds,receipts,...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,routeSimulated,health});
-      return respond({...refunds,receipts,receiptProcessingFailed,...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,health});
+      return respond({...refunds,receipts,receiptProcessingFailed,...(bookingInvoices?{bookingInvoices}:{}),...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,routeSimulated,health});
     }
 
     if(!token)return respond({error:'Sign in before checkout'},401);
