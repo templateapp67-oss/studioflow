@@ -257,7 +257,8 @@ duplicate suppression, 429 retry with the same idempotency key, webhook
 lifecycle → suppression, and every `skip_reason` above are therefore proven by
 the offline suites (`verify-booking-confirmation-email.mjs`,
 `verify-web-booking-receipts.mjs`) only, pending one owner-approved controlled
-test booking on a non-web path.
+test booking on a non-web path (see detailed no-PII SQL runbook in
+`docs/RESEND_TRANSACTIONAL_EMAIL_SETUP.md#safe-controlled-non-web-test-booking-runbook-no-pii-sql`).
 This doc's guard contract is unchanged: customer confirmations must not be
 gated on the owner notification switch, and the verifier still asserts the
 customer-facing senders do not import the owner guard.
