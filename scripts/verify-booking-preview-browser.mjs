@@ -237,34 +237,6 @@ try {
 
     if (id === 'hair_salon') {
       directoryPhase = true;
-  await page.setViewportSize({ width: 390, height: 844 });
-      const [appTab] = await Promise.all([
-        context.waitForEvent('page'),
-        appLinks.first().click(),
-      ]);
-      await appTab.waitForURL(url => url.origin === base);
-      await appTab.waitForLoadState('domcontentloaded');
-      const appUrl = new URL(appTab.url());
-      assert.equal(appUrl.origin, base, 'app install opens a new first-party tab');
-      assert.equal(appUrl.pathname, '/customer-app', 'app install uses the dedicated Customer App document');
-      assert.equal(appUrl.searchParams.get('install'), '1', 'app install opens the install guide');
-      await appTab.locator('[aria-label="Customer app navigation"]').waitFor({ state: 'visible' });
-      await appTab.close();
-
-      const customerLogin = frame.locator('[data-testid="site-customer-login"]');
-      if (await customerLogin.count()) {
-        const [accountTab] = await Promise.all([
-          context.waitForEvent('page'),
-          customerLogin.first().click(),
-        ]);
-        await accountTab.waitForURL(url => url.origin === base);
-        await accountTab.waitForLoadState('domcontentloaded');
-        const accountUrl = new URL(accountTab.url());
-        assert.equal(accountUrl.origin, base, 'customer login opens a new first-party tab');
-        assert.equal(accountUrl.pathname, '/customer-app', 'customer login uses the dedicated Customer App document');
-        assert.equal(accountUrl.searchParams.get('auth'), 'signin', 'customer login opens sign-in');
-        await accountTab.locator('[aria-label="Customer account"]').waitFor({ state: 'visible' });
-        await accountTab.close();
       await page.setViewportSize({ width: 390, height: 844 });
 
       // The template renders inside a srcDoc iframe with noopener app links.
@@ -277,16 +249,17 @@ try {
       assert.equal(installTarget.origin, base, 'app install target stays on the current Preview origin');
       const appTab = await context.newPage();
       try {
-        assert.equal(installTarget.pathname, '/', 'install route must use the fixed app path');
-        assert.equal(installTarget.searchParams.get('app'), '1');
+        assert.equal(installTarget.pathname, '/customer-app', 'install route must use the dedicated app path');
+        assert.equal(installTarget.searchParams.has('app'), false);
         assert.equal(installTarget.searchParams.get('install'), '1');
         // Fixed same-origin destination; do not navigate to the extracted href.
         // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection
-        const appResponse = await appTab.goto(new URL('/?app=1&install=1', base).href, { waitUntil: 'domcontentloaded', timeout: 60000 });
+        const appResponse = await appTab.goto(new URL('/customer-app?install=1', base).href, { waitUntil: 'domcontentloaded', timeout: 60000 });
         assert.equal(appResponse?.status(), 200, 'customer app install route responds successfully');
         const appUrl = new URL(appTab.url());
         assert.equal(appUrl.origin, base, 'app install resolves to the first-party customer app route');
-        assert.equal(appUrl.searchParams.get('app'), '1', 'app install opens the customer app');
+        assert.equal(appUrl.pathname, '/customer-app', 'app install opens the dedicated customer app');
+        await appTab.locator('[aria-label="Customer app navigation"]').waitFor({ state: 'visible' });
         assert.equal(appUrl.searchParams.get('install'), '1', 'app install opens the install guide');
       } finally {
         await appTab.close();
@@ -295,7 +268,11 @@ try {
       const customerLogin = frame.locator('[data-testid="site-customer-login"]');
       if (await customerLogin.count()) {
         await customerLogin.first().waitFor({ state: 'visible' });
-        const accountTarget = new URL('/?customer=1&auth=signin', base);
+        const accountHref = new URL(await customerLogin.first().getAttribute('href'), base);
+        assert.equal(accountHref.origin, base);
+        assert.equal(accountHref.pathname, '/customer-app');
+        assert.equal(accountHref.searchParams.get('auth'), 'signin');
+        const accountTarget = new URL('/customer-app?auth=signin', base);
         const accountTab = await context.newPage();
         try {
           assert.equal(accountTarget.origin, base);
@@ -305,7 +282,8 @@ try {
           assert.equal(accountResponse?.status(), 200, 'customer auth route responds successfully');
           const accountUrl = new URL(accountTab.url());
           assert.equal(accountUrl.origin, base, 'customer login route stays on the first-party origin');
-          assert.equal(accountUrl.searchParams.get('customer'), '1', 'customer login uses the protected auth route');
+          assert.equal(accountUrl.pathname, '/customer-app', 'customer login uses the dedicated route');
+          await accountTab.locator('[aria-label="Customer account"]').waitFor({ state: 'visible' });
           assert.equal(accountUrl.searchParams.get('auth'), 'signin', 'customer login opens sign-in');
         } finally {
           await accountTab.close();
