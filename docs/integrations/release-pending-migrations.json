@@ -1,28 +1,7 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Executable migrations awaiting production approval; applied history remains in restored-supabase-history.json. Four invoice migrations and one booking reference migration pending owner review.",
-  "migrations": [
-    {
-      "file": "20261209000100_studioflow_booking_reference_reconciliation.sql",
-      "reason": "Reconciled Phase 02 stable reference using canonical Phase 07 pass; pending owner review."
-    },
-    {
-      "file": "20261209010000_studioflow_booking_invoice_documents.sql",
-      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
-    },
-    {
-      "file": "20261209010100_booking_invoice_owner_settings_rpc.sql",
-      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
-    },
-    {
-      "file": "20261209010200_booking_invoice_auto_queue.sql",
-      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
-    },
-    {
-      "file": "20261209010300_booking_invoice_recipient_details.sql",
-      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
-    }
-  ],
+  "purpose": "Executable migrations awaiting production approval; five booking reference and invoice versions observed remotely applied on 2026-12-09. Deferred ACL review remains separate.",
+  "migrations": [],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",
