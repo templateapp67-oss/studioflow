@@ -78,7 +78,7 @@ if (rootElement) {
         }
       });
   } else if (canHydrate) {
-    void preparePublicRoute(window.location.pathname, rootElement.dataset.nexoraRouteModule).then(() => {
+    void preparePublicRoute(window.location.pathname, document.querySelector<HTMLMetaElement>('meta[name="nexora-route-module"]')?.content).then(() => {
       hydrateRoot(rootElement, content, {
         onRecoverableError(error) {
           console.error('[NEXORA] Recoverable public route hydration error', error);

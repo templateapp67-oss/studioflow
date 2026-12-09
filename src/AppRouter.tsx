@@ -64,14 +64,22 @@ export async function preparePublicRoute(pathname: string, prerenderedModule?: s
   const nativeModule = prerenderedModule && /^\/assets\/[a-zA-Z0-9_.-]+\.js$/.test(prerenderedModule)
     ? () => import(/* @vite-ignore */ prerenderedModule)
     : undefined;
+  // Use Vite's statically analysed loader if the native chunk lacks the named export.
+  const resolveRoute = async <T, K extends keyof T>(loader: () => Promise<T>, name: K): Promise<T[K]> => {
+    if (nativeModule) {
+      const module = await nativeModule();
+      if (typeof module[String(name)] === 'function') return module[String(name)] as T[K];
+    }
+    return (await loader())[name];
+  };
   switch (path) {
-    case '/salon-os': ReadyNexoraSalonLandingPage = (await (nativeModule ? nativeModule() : loadNexoraSalonLandingPage())).NexoraSalonLandingPage; break;
-    case '/why-nexora': ReadyNexoraWhyPage = (await (nativeModule ? nativeModule() : loadNexoraWhyPage())).NexoraWhyPage; break;
-    case '/pricing': ReadyNexoraPricingLandingPage = (await (nativeModule ? nativeModule() : loadNexoraPricingLandingPage())).NexoraPricingLandingPage; break;
-    case '/privacy': ReadyNexoraPrivacyNoticePage = (await (nativeModule ? nativeModule() : loadNexoraPrivacyNoticePage())).NexoraPrivacyNoticePage; break;
-    case '/partner-rewards': ReadyNexoraPartnerRewardsPage = (await (nativeModule ? nativeModule() : loadNexoraPartnerRewardsPage())).NexoraPartnerRewardsPage; break;
+    case '/salon-os': ReadyNexoraSalonLandingPage = await resolveRoute(loadNexoraSalonLandingPage, 'NexoraSalonLandingPage'); break;
+    case '/why-nexora': ReadyNexoraWhyPage = await resolveRoute(loadNexoraWhyPage, 'NexoraWhyPage'); break;
+    case '/pricing': ReadyNexoraPricingLandingPage = await resolveRoute(loadNexoraPricingLandingPage, 'NexoraPricingLandingPage'); break;
+    case '/privacy': ReadyNexoraPrivacyNoticePage = await resolveRoute(loadNexoraPrivacyNoticePage, 'NexoraPrivacyNoticePage'); break;
+    case '/partner-rewards': ReadyNexoraPartnerRewardsPage = await resolveRoute(loadNexoraPartnerRewardsPage, 'NexoraPartnerRewardsPage'); break;
     case '/about': case '/salon-onboarding': case '/salon-growth': case '/growth-partner-rewards':
-      ReadyNexoraEcosystemPage = (await (nativeModule ? nativeModule() : loadNexoraEcosystemPage())).NexoraEcosystemPage; break;
+      ReadyNexoraEcosystemPage = await resolveRoute(loadNexoraEcosystemPage, 'NexoraEcosystemPage'); break;
   }
 }
 

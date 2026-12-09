@@ -285,9 +285,10 @@ ${moduleScript}
 ${stylesheet}
 ${LANDING_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
+<meta name="nexora-route-module" content="${escapeHtml(routeModule('src/components/nexora-landing/NexoraSalonLandingPage.tsx'))}" />
 </head>
 <body>
-<div id="root" data-nexora-route-module="${escapeHtml(routeModule('src/components/nexora-landing/NexoraSalonLandingPage.tsx'))}">${renderedLanding}</div>
+<div id="root">${renderedLanding}</div>
 </body>
 </html>`;
 await mkdir(join(dist, 'salon-os'), { recursive: true });
@@ -332,9 +333,10 @@ ${moduleScript}
 ${stylesheet}
 ${PRICING_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
+<meta name="nexora-route-module" content="${escapeHtml(routeModule('src/components/nexora-landing/NexoraPricingLandingPage.tsx'))}" />
 </head>
 <body>
-<div id="root" data-nexora-route-module="${escapeHtml(routeModule('src/components/nexora-landing/NexoraPricingLandingPage.tsx'))}">${renderedPricing}</div>
+<div id="root">${renderedPricing}</div>
 </body>
 </html>`;
 await mkdir(join(dist, 'pricing'), { recursive: true });
@@ -364,9 +366,10 @@ ${moduleScript}
 ${stylesheet}
 ${routeStylesheets('src/components/nexora-landing/NexoraWhyPage.tsx')}
 ${NO_SCRIPT_HEADER_FALLBACK}
+<meta name="nexora-route-module" content="${escapeHtml(routeModule('src/components/nexora-landing/NexoraWhyPage.tsx'))}" />
 </head>
 <body>
-<div id="root" data-nexora-route-module="${escapeHtml(routeModule('src/components/nexora-landing/NexoraWhyPage.tsx'))}">${renderedWhy}</div>
+<div id="root">${renderedWhy}</div>
 </body>
 </html>`;
 await mkdir(join(dist, WHY_PATH.slice(1)), { recursive: true });
@@ -412,9 +415,10 @@ ${moduleScript}
 ${stylesheet}
 ${PRIVACY_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
+<meta name="nexora-route-module" content="${escapeHtml(routeModule('src/components/nexora-landing/NexoraPrivacyNoticePage.tsx'))}" />
 </head>
 <body>
-<div id="root" data-nexora-route-module="${escapeHtml(routeModule('src/components/nexora-landing/NexoraPrivacyNoticePage.tsx'))}">${renderedPrivacy}</div>
+<div id="root">${renderedPrivacy}</div>
 </body>
 </html>`;
 await mkdir(join(dist, 'privacy'), { recursive: true });
@@ -473,9 +477,10 @@ ${moduleScript}
 ${stylesheet}
 ${path === '/partner-rewards' ? PARTNER_REWARDS_CSS : ECOSYSTEM_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
+<meta name="nexora-route-module" content="${escapeHtml(routeModule(path === '/partner-rewards' ? 'src/components/nexora-landing/NexoraPartnerRewardsPage.tsx' : 'src/components/nexora-landing/NexoraEcosystemPage.tsx'))}" />
 </head>
 <body>
-<div id="root" data-nexora-route-module="${escapeHtml(routeModule(path === '/partner-rewards' ? 'src/components/nexora-landing/NexoraPartnerRewardsPage.tsx' : 'src/components/nexora-landing/NexoraEcosystemPage.tsx'))}">${rendered}</div>
+<div id="root">${rendered}</div>
 </body>
 </html>`;
   const directory = join(dist, path.slice(1));
