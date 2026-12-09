@@ -16,43 +16,43 @@ const loadNexoraSalonLandingPage = () => loadScreen(() => import('./components/n
 let ReadyNexoraSalonLandingPage: typeof import('./components/nexora-landing/NexoraSalonLandingPage').NexoraSalonLandingPage | undefined;
 const LazyNexoraSalonLandingPage = lazy(() => loadNexoraSalonLandingPage().then((module) => ({ default: module.NexoraSalonLandingPage })));
 const NexoraSalonLandingPage: typeof import('./components/nexora-landing/NexoraSalonLandingPage').NexoraSalonLandingPage = () => {
-  const Component = ReadyNexoraSalonLandingPage ?? LazyNexoraSalonLandingPage;
-  return <Component />;
+  const Component = ReadyNexoraSalonLandingPage;
+  return Component ? <Component /> : withApplicationLoading(<LazyNexoraSalonLandingPage />);
 };
 const loadNexoraWhyPage = () => loadScreen(() => import('./components/nexora-landing/NexoraWhyPage'));
 let ReadyNexoraWhyPage: typeof import('./components/nexora-landing/NexoraWhyPage').NexoraWhyPage | undefined;
 const LazyNexoraWhyPage = lazy(() => loadNexoraWhyPage().then((module) => ({ default: module.NexoraWhyPage })));
 const NexoraWhyPage: typeof import('./components/nexora-landing/NexoraWhyPage').NexoraWhyPage = () => {
-  const Component = ReadyNexoraWhyPage ?? LazyNexoraWhyPage;
-  return <Component />;
+  const Component = ReadyNexoraWhyPage;
+  return Component ? <Component /> : withApplicationLoading(<LazyNexoraWhyPage />);
 };
 const loadNexoraPricingLandingPage = () => loadScreen(() => import('./components/nexora-landing/NexoraPricingLandingPage'));
 let ReadyNexoraPricingLandingPage: typeof import('./components/nexora-landing/NexoraPricingLandingPage').NexoraPricingLandingPage | undefined;
 const LazyNexoraPricingLandingPage = lazy(() => loadNexoraPricingLandingPage().then((module) => ({ default: module.NexoraPricingLandingPage })));
 const NexoraPricingLandingPage: typeof import('./components/nexora-landing/NexoraPricingLandingPage').NexoraPricingLandingPage = () => {
-  const Component = ReadyNexoraPricingLandingPage ?? LazyNexoraPricingLandingPage;
-  return <Component />;
+  const Component = ReadyNexoraPricingLandingPage;
+  return Component ? <Component /> : withApplicationLoading(<LazyNexoraPricingLandingPage />);
 };
 const loadNexoraPrivacyNoticePage = () => loadScreen(() => import('./components/nexora-landing/NexoraPrivacyNoticePage'));
 let ReadyNexoraPrivacyNoticePage: typeof import('./components/nexora-landing/NexoraPrivacyNoticePage').NexoraPrivacyNoticePage | undefined;
 const LazyNexoraPrivacyNoticePage = lazy(() => loadNexoraPrivacyNoticePage().then((module) => ({ default: module.NexoraPrivacyNoticePage })));
 const NexoraPrivacyNoticePage: typeof import('./components/nexora-landing/NexoraPrivacyNoticePage').NexoraPrivacyNoticePage = () => {
-  const Component = ReadyNexoraPrivacyNoticePage ?? LazyNexoraPrivacyNoticePage;
-  return <Component />;
+  const Component = ReadyNexoraPrivacyNoticePage;
+  return Component ? <Component /> : withApplicationLoading(<LazyNexoraPrivacyNoticePage />);
 };
 const loadNexoraEcosystemPage = () => loadScreen(() => import('./components/nexora-landing/NexoraEcosystemPage'));
 let ReadyNexoraEcosystemPage: typeof import('./components/nexora-landing/NexoraEcosystemPage').NexoraEcosystemPage | undefined;
 const LazyNexoraEcosystemPage = lazy(() => loadNexoraEcosystemPage().then((module) => ({ default: module.NexoraEcosystemPage })));
 const NexoraEcosystemPage: typeof import('./components/nexora-landing/NexoraEcosystemPage').NexoraEcosystemPage = (props) => {
-  const Component = ReadyNexoraEcosystemPage ?? LazyNexoraEcosystemPage;
-  return <Component {...props} />;
+  const Component = ReadyNexoraEcosystemPage;
+  return Component ? <Component {...props} /> : withApplicationLoading(<LazyNexoraEcosystemPage {...props} />);
 };
 const loadNexoraPartnerRewardsPage = () => loadScreen(() => import('./components/nexora-landing/NexoraPartnerRewardsPage'));
 let ReadyNexoraPartnerRewardsPage: typeof import('./components/nexora-landing/NexoraPartnerRewardsPage').NexoraPartnerRewardsPage | undefined;
 const LazyNexoraPartnerRewardsPage = lazy(() => loadNexoraPartnerRewardsPage().then((module) => ({ default: module.NexoraPartnerRewardsPage })));
 const NexoraPartnerRewardsPage: typeof import('./components/nexora-landing/NexoraPartnerRewardsPage').NexoraPartnerRewardsPage = () => {
-  const Component = ReadyNexoraPartnerRewardsPage ?? LazyNexoraPartnerRewardsPage;
-  return <Component />;
+  const Component = ReadyNexoraPartnerRewardsPage;
+  return Component ? <Component /> : withApplicationLoading(<LazyNexoraPartnerRewardsPage />);
 };
 
 // Resolve the route chunk before hydrating its already-rendered HTML.
@@ -109,9 +109,7 @@ function hasPersistedOwnerSession(): boolean {
 function withNexoraPublicSupport(content: React.ReactNode) {
   return (
     <>
-      <Suspense fallback={<main className="grid min-h-screen place-items-center bg-white px-6 text-center text-sm font-semibold text-slate-700" role="status">Loading NEXORA…</main>}>
-        {content}
-      </Suspense>
+      {content}
       <NexoraTawkWidget />
     </>
   );

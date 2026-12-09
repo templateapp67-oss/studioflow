@@ -144,20 +144,7 @@ try {
   const withPublicSupport = (content: React.ReactNode) => React.createElement(
     React.Fragment,
     null,
-    React.createElement(
-      React.Suspense,
-      {
-        fallback: React.createElement(
-          'main',
-          {
-            className: 'grid min-h-screen place-items-center bg-white px-6 text-center text-sm font-semibold text-slate-700',
-            role: 'status',
-          },
-          'Loading NEXORA…',
-        ),
-      },
-      content,
-    ),
+    content,
     React.createElement(supportWidget.NexoraTawkWidget),
   );
   const homepage = await vite.ssrLoadModule('/src/components/PublicHomepage.tsx');
