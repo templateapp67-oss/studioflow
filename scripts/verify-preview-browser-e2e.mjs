@@ -340,6 +340,19 @@ try {
       if (readOnlyPublicRpc) {
         // Supabase RPC uses POST even for read-only STABLE functions. These
         // two public functions only fetch customer reviews/Tawk display config.
+        if (offlineOriginOnly) {
+          // CI runs offline-origin-only: answer these two read-only public RPCs
+          // with deterministic fixtures instead of calling the live backend.
+          // A live call can be cancelled mid-flight when the test navigates or
+          // closes its context, which Chromium reports as net::ERR_ABORTED.
+          const offlineRpcFixtures = {
+            '/rest/v1/rpc/studioflow_list_reviews': { reviews: [], ownReview: null, canReview: false },
+            '/rest/v1/rpc/studioflow_tawk_public_config': {},
+          };
+          report.stubbedExternalRequests.push(safeEndpoint(req.url()));
+          await route.fulfill({ status: 200, json: offlineRpcFixtures[requestUrl.pathname] });
+          return;
+        }
         report.allowedReadOnlyRpcRequests.push({ method, endpoint: safeEndpoint(req.url()) });
         const headers = { ...req.headers() };
         if (vercelBypassSecret && requestUrl.origin === previewOrigin) {
