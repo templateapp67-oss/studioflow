@@ -209,6 +209,11 @@ if (!moduleScript || !clarityScript || !stylesheet) throw new Error('Expected th
 const manifestFile = join(dist, '.vite', 'manifest.json');
 type ManifestChunk = { file: string; css?: string[]; imports?: string[] };
 const manifest: Record<string, ManifestChunk> = JSON.parse(await readFile(manifestFile, 'utf8'));
+const routeModule = (sourceFile: string): string => {
+  const key = Object.keys(manifest).find((entry) => entry === sourceFile || entry.endsWith(`/${sourceFile}`));
+  if (!key || !manifest[key].file.endsWith('.js')) throw new Error(`Missing built browser module for ${sourceFile}`);
+  return '/' + manifest[key].file;
+};
 const routeStylesheets = (sourceFile: string): string => {
   const key = Object.keys(manifest).find((entry) => entry === sourceFile || entry.endsWith(`/${sourceFile}`));
   if (!key) throw new Error(`The Vite manifest has no chunk for ${sourceFile}; run \`vite build\` before prerendering.`);
@@ -282,7 +287,7 @@ ${LANDING_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
 </head>
 <body>
-<div id="root">${renderedLanding}</div>
+<div id="root" data-nexora-route-module="${escapeHtml(routeModule('src/components/nexora-landing/NexoraSalonLandingPage.tsx'))}">${renderedLanding}</div>
 </body>
 </html>`;
 await mkdir(join(dist, 'salon-os'), { recursive: true });
@@ -329,7 +334,7 @@ ${PRICING_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
 </head>
 <body>
-<div id="root">${renderedPricing}</div>
+<div id="root" data-nexora-route-module="${escapeHtml(routeModule('src/components/nexora-landing/NexoraPricingLandingPage.tsx'))}">${renderedPricing}</div>
 </body>
 </html>`;
 await mkdir(join(dist, 'pricing'), { recursive: true });
@@ -361,7 +366,7 @@ ${routeStylesheets('src/components/nexora-landing/NexoraWhyPage.tsx')}
 ${NO_SCRIPT_HEADER_FALLBACK}
 </head>
 <body>
-<div id="root">${renderedWhy}</div>
+<div id="root" data-nexora-route-module="${escapeHtml(routeModule('src/components/nexora-landing/NexoraWhyPage.tsx'))}">${renderedWhy}</div>
 </body>
 </html>`;
 await mkdir(join(dist, WHY_PATH.slice(1)), { recursive: true });
@@ -409,7 +414,7 @@ ${PRIVACY_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
 </head>
 <body>
-<div id="root">${renderedPrivacy}</div>
+<div id="root" data-nexora-route-module="${escapeHtml(routeModule('src/components/nexora-landing/NexoraPrivacyNoticePage.tsx'))}">${renderedPrivacy}</div>
 </body>
 </html>`;
 await mkdir(join(dist, 'privacy'), { recursive: true });
@@ -470,7 +475,7 @@ ${path === '/partner-rewards' ? PARTNER_REWARDS_CSS : ECOSYSTEM_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
 </head>
 <body>
-<div id="root">${rendered}</div>
+<div id="root" data-nexora-route-module="${escapeHtml(routeModule(path === '/partner-rewards' ? 'src/components/nexora-landing/NexoraPartnerRewardsPage.tsx' : 'src/components/nexora-landing/NexoraEcosystemPage.tsx'))}">${rendered}</div>
 </body>
 </html>`;
   const directory = join(dist, path.slice(1));

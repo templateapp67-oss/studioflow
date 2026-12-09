@@ -96,7 +96,8 @@ assert.match(depositHandler, /'deposit_required'/, 'the endpoint reports a stabl
 
 // ------------------------------------------------- 5. full template checks
 assert.ok(pkg.scripts['test:wiring'], 'the all-template wiring suite must stay runnable');
-assert.match(pkg.scripts['test'], /run-all-verifications\.mjs/, 'npm test must run every verification suite');
+assert.match(pkg.scripts['test'], /npm run test:built/, 'npm test must invoke the built verification suite');
+assert.match(pkg.scripts['test:built'], /run-all-verifications\.mjs/, 'the built test command must run every verification suite');
 assert.ok(read('scripts/verify-website-wiring.mjs').includes('verify-website-wiring.tsx'), 'the wiring suite keeps its runtime harness');
 const wiring = read('scripts/verify-website-wiring.tsx');
 assert.ok(

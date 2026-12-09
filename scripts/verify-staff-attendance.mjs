@@ -73,8 +73,9 @@ assert.ok(edge.includes("/^https:\\/\\/[a-z0-9-]+\\.nexorasalon\\.online$/"), 'C
 assert.ok(edge.includes("action === 'resolveOpenShift'"), 'The owner can resolve a missed check-out with a reason.');
 assert.ok(edge.includes('salon_staff_attendance_service_resolve_open_shift'), 'The Edge Function calls the protected correction RPC.');
 
-assert.ok(edge.includes('toUpperCase()'));
-assert.ok(edge.includes('A-Z0-9._/-'));
+assert.ok(panel.includes(".trim().toUpperCase()"), 'Manual employee codes are normalized in the register.');
+assert.ok(edge.includes("p_method: 'manual'"), 'Attendance API accepts manual punches only.');
+assert.ok(migration.includes("p_method not in ('manual')"), 'Privileged punch RPC rejects non-manual methods.');
 assert.ok(edge.includes('salon_staff_attendance_service_punch'));
 assert.ok(edge.includes("action === 'deactivateStaff'") && edge.includes("action === 'reactivateStaff'"), 'Owner can deactivate and reactivate attendance profiles.');
 assert.ok(edge.includes("event_type: 'staff_deactivated'") && edge.includes("event_type: 'staff_reactivated'"), 'Staff lifecycle changes are audited.');
