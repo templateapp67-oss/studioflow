@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-const read = (path) => readFileSync(path, 'utf8');
+const read = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const migration = read('supabase/migrations/20261203184000_staff_commission_payroll.sql');
 const component = read('src/components/StaffPayroll.tsx');
 const navigation = read('src/lib/ownerNavigation.ts');

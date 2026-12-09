@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -110,7 +111,7 @@ const bundle = await build({
 });
 const bundlePath = join(workdir, 'authStorage.mjs');
 writeFileSync(bundlePath, bundle.outputFiles[0].text);
-const { createSessionAuthStorage, removeLegacyAuthTokens, hasPersistedAuthSession } = await import(bundlePath);
+const { createSessionAuthStorage, removeLegacyAuthTokens, hasPersistedAuthSession } = await import(pathToFileURL(bundlePath).href);
 
 const makeStorage = (seed = {}) => {
   const map = new Map(Object.entries(seed));

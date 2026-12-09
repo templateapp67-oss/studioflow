@@ -134,6 +134,7 @@ function runSuite(suite) {
     const started = Date.now();
     const child = spawn(process.execPath, ['scripts/' + suite], {
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, NODE_ENV: 'test' },
     });
     let stdout = '';
     let stderr = '';

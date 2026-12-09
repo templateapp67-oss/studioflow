@@ -95,7 +95,9 @@ jobs:
             'local SSR preview must serve the exact PR commit under test');
           console.log('PASS: local production SSR health identifies exact PR commit ' + health.commit);
           NODE
-          npm test
+          npm run lint
+          npm run lint:edge
+          npm run test:built
       - name: Upload sanitized browser failure diagnostics
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
