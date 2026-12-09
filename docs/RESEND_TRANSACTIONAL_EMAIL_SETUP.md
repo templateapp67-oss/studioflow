@@ -288,15 +288,21 @@ test window, or a Resend-dashboard check) and must not be read as done.
    hard bounce — a later booking for that address must skip with
    `recipient_suppressed`).
    — **Webhook pipeline proven for `delivered` only; bounce path not yet
-   exercised live:** `studioflow_resend_webhook_events` holds 53 events, all
-   `email.delivered` (1–7 Dec) and all processed, and the domain was verified
-   in the 30 Nov recheck above. No `bounced`/`complained`/`failed` event, no
-   `booking_confirmation` delivery, and no suppression row (0) exist yet.
-   The Resend-side webhook subscription (endpoint + the four events in §5)
-   cannot be inspected from Supabase; the owner must confirm it in the Resend
-   dashboard. The bounce → suppression → `recipient_suppressed` chain and the
-   provider-429 → retry-drain-same-Idempotency-Key path remain covered by the
-   offline suite only until a controlled live test exercises them.
+   exercised live; endpoint re-enable required:** `studioflow_resend_webhook_events`
+   holds 53 events, all `email.delivered` (1–7 Dec) and all processed, and the
+   domain was verified in the 30 Nov recheck above. No `bounced`/`complained`/`failed`
+   event, no `booking_confirmation` delivery, and no suppression row (0) exist yet.
+   **Crucial operational finding:** Resend sent an alert on 6 Dec 2026 stating
+   that endpoint `https://zilwgiuiygqqardzutxi.supabase.co/functions/v1/resend-webhook`
+   was automatically disabled after failing to receive events since 1 Dec 2026.
+   `RESEND_WEBHOOK_SECRET` has since been configured (updated 7 Dec). The owner
+   must visit `https://resend.com/webhooks/d3ee2e32-ded2-4dcb-beb9-72cc686465ff`
+   in the Resend dashboard and click **Re-enable** to resume delivery callbacks,
+   as well as verifying the four event types (`email.delivered`, `email.bounced`,
+   `email.failed`, `email.complained`) remain subscribed. The bounce → suppression
+   → `recipient_suppressed` chain and the provider-429 → retry-drain-same-Idempotency-Key
+   path remain covered by the offline suite only until a controlled live test exercises
+   them.
 7. Replay/duplicate check: the browser "Send confirmation" click and the
    automatic drain share `booking-confirmation:<uuid>` — exactly one provider
    send per booking (one Resend message, one `Idempotency-Key`

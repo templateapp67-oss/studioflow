@@ -237,23 +237,27 @@ recorded as `status='skipped'` with a `skip_reason` instead of retrying:
 **Live status (8 Dec 2026 read-only recheck; full record in
 `docs/RESEND_TRANSACTIONAL_EMAIL_SETUP.md`):** the enqueue trigger, the
 `skip_reason`/`skipped` receipt state, the reconciliation RPC and the webhook
-RPC all exist on the production project; `studioflow-payments` v138 with the
+RPC all exist on the production project; `studioflow-payments` v139 with the
 unified receipt worker is deployed and its `studioflow-payment-worker` cron is
-active every minute. Two gaps keep live E2E incomplete: (1) there is still no
-`studioflow-email-retry` schedule in `cron.job`, so the outbox retry drain in
-step 3 above does not run on a timer — PR #290 codifies it in pending
-migration `20261208170000` (owner: add the `studioflow_email_retry_worker`
-Vault secret matching the Edge token, then apply via the protected workflow);
-the same PR's receipt/outbox composition fixes also need a protected function
-redeploy to go live; and
-(2) no `booking_confirmation` outbox row, `accepted`/`skipped` customer-email
-receipt, bounce, or suppression has been observed yet (receipts: 12 rows all
-`review` from 7 Dec; suppressions: 0; webhook events: 53 × `email.delivered`,
-all processed). The happy path, duplicate suppression, 429 retry with the
-same idempotency key, webhook lifecycle → suppression, and every
-`skip_reason` above are therefore proven by the offline suites
-(`verify-booking-confirmation-email.mjs`, `verify-web-booking-receipts.mjs`)
-only, pending one owner-approved controlled test booking on a non-web path.
+active every minute. The declarative `studioflow-email-retry` schedule in
+`cron.job` (`*/5 * * * *`, active) is applied via migration `20261208170000`
+and `studioflow-email-retry` v33 is deployed. Three operational items keep live
+E2E pending: (1) Dashboard → Vault secret `studioflow_email_retry_worker`
+(matching Edge secret `EMAIL_RETRY_WORKER_TOKEN`) remains absent, so the
+five-minute cron dispatch safely no-ops until provisioned; (2) Resend disabled
+the webhook endpoint `https://zilwgiuiygqqardzutxi.supabase.co/functions/v1/resend-webhook`
+on 6 Dec 2026 after prior delivery failures (endpoint dashboard:
+`https://resend.com/webhooks/d3ee2e32-ded2-4dcb-beb9-72cc686465ff`), and the
+owner must re-enable it in the Resend dashboard now that `RESEND_WEBHOOK_SECRET`
+is configured; and (3) no live `booking_confirmation` outbox row,
+`accepted`/`skipped` customer-email receipt, bounce, or suppression has been
+observed yet (receipts: 12 rows all `review` from 7 Dec; suppressions: 0;
+webhook events: 53 × `email.delivered`, all processed). The happy path,
+duplicate suppression, 429 retry with the same idempotency key, webhook
+lifecycle → suppression, and every `skip_reason` above are therefore proven by
+the offline suites (`verify-booking-confirmation-email.mjs`,
+`verify-web-booking-receipts.mjs`) only, pending one owner-approved controlled
+test booking on a non-web path.
 This doc's guard contract is unchanged: customer confirmations must not be
 gated on the owner notification switch, and the verifier still asserts the
 customer-facing senders do not import the owner guard.
