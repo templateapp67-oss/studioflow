@@ -31,6 +31,7 @@ import {
   CUSTOMER_APP_POSTER_WIDTH,
   CUSTOMER_APP_ROUTE,
   customerAppCaption,
+  isCustomerAppPath,
   shareCustomerApp,
 } from '../lib/customerApp';
 
@@ -84,7 +85,8 @@ function safeAppLinkProps(href: string): SafeLinkProps {
 
     // The customer app can contain authenticated account screens. Keep it
     // outside the template-preview frame even though it is same-origin.
-    const customerAppRoute = resolved.pathname === '/' && resolved.searchParams.get('app') === '1';
+    const customerAppRoute = isCustomerAppPath(resolved.pathname)
+      || (resolved.pathname === '/' && resolved.searchParams.get('app') === '1');
     if (resolved.origin === currentOrigin) {
       return customerAppRoute
         ? { href: trimmed, target: '_blank', rel: 'noopener noreferrer' }

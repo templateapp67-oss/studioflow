@@ -231,7 +231,7 @@ function CustomerSalonWebsiteContent({profile,services,stylists,gallery:inputGal
   if(skincare && (!clinicBookingAvailable || !pool.length || (selected && !pool.some(item=>item.id===selected.id)))){ document.getElementById('contact')?.scrollIntoView({behavior:'smooth'}); return; }
   setDirectSlot(undefined);setService(selected||pool[0]);setChosen(current=>specialist||current);setBooking(true);
  };
- const customer=(mode:'signin'|'signup')=>onCustomerAccount?onCustomerAccount(mode):navigateCustomerAccount(`/?customer=1&auth=${mode}&return=${encodeURIComponent(profile.subdomain||'')}`);
+ const customer=(mode:'signin'|'signup')=>onCustomerAccount?onCustomerAccount(mode):navigateCustomerAccount(`/customer-app?auth=${mode}&site=${encodeURIComponent(profile.subdomain||'')}`);
  const mapUrl=Number.isFinite(profile.latitude)&&Number.isFinite(profile.longitude)?`https://www.google.com/maps/search/?api=1&query=${profile.latitude},${profile.longitude}`:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([profile.address,profile.city,profile.postalCode].filter(Boolean).join(', '))}`;
 
  const roopContact=roopMahal?roopMahalContactSummary(profile,mapUrl,wa):null;

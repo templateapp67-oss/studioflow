@@ -2,6 +2,7 @@ import {indiaDate,indiaDateLabel} from '../../lib/bookingDates';
 import {isBookingServiceActive} from '../../lib/bookingSelection';
 import {isRecord} from '../../lib/normalizeWorkspace';
 import {bookingAdvanceAmount} from '../../lib/platformPayments';
+import {CUSTOMER_APP_PUBLIC_PATH} from '../../lib/customerApp';
 export type Service={id:string;name:string;category?:string;price:number;durationMinutes:number;description?:string;imageUrl?:string};
 export type Stylist={workGallery?:import('../../types').StaffWorkPhoto[];expertiseServiceIds?:string[];experienceYears?:number;bio?:string;status?:string;id:string;name:string;role?:string;avatarUrl?:string;specialties?:string[];assignedServices?:string[];rating?:number};
 export type Salon={slug:string;demoTemplateId?:string;content:{profile:any;services?:Service[];stylists?:Stylist[];gallery?:string[];policies?:Record<string,unknown>;loyaltyConfig?:any}};
@@ -31,7 +32,7 @@ export const menu=(s:Salon)=>Array.isArray(s?.content?.services)?s.content.servi
 export const staff=(s:Salon)=>Array.isArray(s?.content?.stylists)?s?.content?.stylists:[];
 export const rupees=(n:unknown)=>'₹'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2});
 export const starting=(s:Salon)=>{const p=menu(s).map(x=>Number(x.price)).filter(Number.isFinite);return p.length?Math.min(...p):null;};
-export const salonLink=(slug:string)=>(typeof location==='undefined'?'':location.origin)+'/?app=1&site='+encodeURIComponent(slug);
+export const salonLink=(slug:string)=>(typeof location==='undefined'?'':location.origin)+CUSTOMER_APP_PUBLIC_PATH+'?site='+encodeURIComponent(slug);
 export const istDate=(offset=0)=>indiaDate(offset);
 export const dateLabel=(date:string)=>indiaDateLabel(date);
 export const advance=(amount:number)=>bookingAdvanceAmount(amount);

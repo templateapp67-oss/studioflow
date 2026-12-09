@@ -375,7 +375,7 @@ for (const entryUrl of [
     { url: 'https://nexorasalon.online/?app=1', props: { compact: true, customerMode: true }, expectedAssign: [] },
     { url: 'https://nexorasalon.online/login', props: { compact: true }, expectedAssign: [] },
     { url: 'https://nexorasalon.online/login', props: { redirectPathOverride: '/custom-return' }, expectedAssign: [] },
-    { url: 'https://nexorasalon.online/login', props: { customerMode: true, invitationMode: true }, expectedAssign: ['/?app=1&tab=rewards'] },
+    { url: 'https://nexorasalon.online/login', props: { customerMode: true, invitationMode: true }, expectedAssign: ['/customer-app?tab=rewards'] },
     { url: 'https://nexorasalon.online/?auth=signin', expectedAssign: [] },
   ];
   for (const testCase of nonHomeCases) {

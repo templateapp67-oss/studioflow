@@ -1,7 +1,7 @@
 import React from 'react';import {act,create} from 'react-test-renderer';import assert from 'node:assert/strict';import {supabase} from '../src/lib/supabase';
 import {jpegBytes,webpFile} from './fakeImages';
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
-const loc={origin:'https://salon.test',search:'?app=1',hash:'',href:'https://salon.test/?app=1'};
+const loc={origin:'https://salon.test',pathname:'/',search:'?app=1',hash:'',href:'https://salon.test/?app=1'};
 (globalThis as any).location=loc;
 (globalThis as any).window={location:loc,addEventListener(){},removeEventListener(){},scrollTo(){},dispatchEvent(){},matchMedia:()=>({matches:false,addEventListener(){},removeEventListener(){}})};
 const updateUrl=(_a:any,_b:any,url:string)=>{loc.search=url.slice(url.indexOf('?'));loc.href=loc.origin+url};(globalThis as any).history={pushState:updateUrl,replaceState:updateUrl};

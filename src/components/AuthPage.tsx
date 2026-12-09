@@ -271,7 +271,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
   };
 
   const normalizedRef = ref.trim().toUpperCase();
-  const signupRedirect = invitationMode ? '/?app=1&tab=rewards' : customer
+  const signupRedirect = invitationMode ? `${CUSTOMER_APP_PATH}?tab=rewards` : customer
     ? baseRedirectPath + (normalizedRef
       ? (baseRedirectPath.includes('?') ? '&' : '?') + 'customer_ref=' + encodeURIComponent(normalizedRef)
       : '')
@@ -313,7 +313,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
           outcome: 'email_verified',
         });
         closeVerification();
-        if (invitationMode) { clearCustomerReferral(); location.assign('/?app=1&tab=rewards'); return; }
+        if (invitationMode) { clearCustomerReferral(); location.assign(`${CUSTOMER_APP_PATH}?tab=rewards`); return; }
         if (pricingReturnPath) { location.assign(pricingReturnPath); return; }
         location.assign(targetedAuthEntry ? redirectPath : await roleDestination(data.session.user.id));
         return;
@@ -425,7 +425,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         const destination = await roleDestination(sessionUser?.id);
         if (destination !== OWNER_DASHBOARD_PATH) { replaceLocation(destination); return; }
       }
-      if(invitationMode&&result.data.session){clearCustomerReferral();location.assign('/?app=1&tab=rewards');return;}
+      if(invitationMode&&result.data.session){clearCustomerReferral();location.assign(`${CUSTOMER_APP_PATH}?tab=rewards`);return;}
       if(result.data.session&&pricingReturnPath){location.assign(pricingReturnPath);return;}
       // Auto-confirmed owner sign-up with a chosen template but without ?create=1
       // normalises onto the template creation entry so OnboardingWizard seeds it.
@@ -518,12 +518,12 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
         referralCode: signup && customer ? normalizedRef : '',
         welcomeWhatsApp: false,
       });
-      const targetPath = invitationMode ? '/?app=1&tab=rewards' : authReturnPath;
+      const targetPath = invitationMode ? `${CUSTOMER_APP_PATH}?tab=rewards` : authReturnPath;
       saveOAuthIntent({
         path: targetPath,
         flow: invitationMode ? 'invite' : loginParams.has('app') ? 'app' : customer ? 'customer' : 'owner',
       });
-      const redirectTo = location.origin + (invitationMode ? '/?app=1&tab=rewards' : authReturnPath);
+      const redirectTo = location.origin + (invitationMode ? `${CUSTOMER_APP_PATH}?tab=rewards` : authReturnPath);
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo, queryParams: { prompt: 'select_account' } },
