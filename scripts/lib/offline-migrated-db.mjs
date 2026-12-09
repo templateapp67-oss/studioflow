@@ -860,6 +860,10 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   await applySqlText(readFileSync(customerPassFile,'utf8'),customerPassFile);
   await applySqlText(readFileSync(customerPassFile,'utf8'),customerPassFile+' (second application)');
   assert.equal((await db.query("select has_function_privilege('anon','public.studioflow_customer_booking_pass(uuid)','execute') allowed")).rows[0].allowed,false);
+  const referenceFile='supabase/migrations/20261209000100_studioflow_booking_reference_reconciliation.sql';
+  await applySqlText(readFileSync(referenceFile,'utf8'),referenceFile);
+  await applySqlText(readFileSync(referenceFile,'utf8'),referenceFile+' (second application)');
+  assert.equal((await db.query("select has_function_privilege('anon','public.studioflow_customer_booking_pass(uuid)','execute') allowed")).rows[0].allowed,false);
   // Phase 05 rollout completion: the email-retry cron schedule must be
   // declarative and idempotent, and its dispatch must stay a no-op until the
   // owner provisions the Vault secret (same pattern as the payment worker).
