@@ -1,0 +1,115 @@
+/*
+ * Scoped mobile safeguards for published salon storefronts. Horizontal
+ * galleries/chip rows keep their own scroll container; the page itself never
+ * creates a horizontal scrollbar at common phone widths.
+ */
+.sf-page {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+.sf-page *,
+.sf-page *::before,
+.sf-page *::after {
+  box-sizing: border-box;
+}
+.sf-page img,
+.sf-page video,
+.sf-page iframe {
+  max-width: 100%;
+}
+.sf-page button,
+.sf-page a,
+.sf-page input,
+.sf-page select,
+.sf-page textarea {
+  touch-action: manipulation;
+}
+.sf-page .sf-button,
+.sf-page .sf-pn-header-cta,
+.sf-page .sf-pn-btn-primary,
+.sf-page .sf-rm-header-cta,
+.sf-page .sf-rm-btn-primary,
+.sf-page .sf-kp-btn-primary,
+.sf-page .sf-menu-toggle,
+.sf-page .sf-mobile-menu button,
+.sf-page .sf-kp-mobile-drawer button,
+.sf-page .sf-pn-mobile-menu button,
+.sf-page .sf-rm-mobile-menu button {
+  min-height: 44px;
+}
+.sf-page input:not([type="checkbox"]):not([type="radio"]),
+.sf-page select,
+.sf-page textarea {
+  min-height: 44px;
+}
+.sf-page .sf-lookbook-grid,
+.sf-page .sf-service-row,
+.sf-page .sf-gallery-categories,
+.sf-page .sf-category-tabs,
+.sf-page .sf-dock-scroll,
+.sf-page .sf-mobile-tabs {
+  min-width: 0;
+  max-width: 100%;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.sf-page .sf-whatsapp-floating {
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  max-width: calc(100vw - 32px);
+}
+.sf-page .sf-mobile-tabs,
+.sf-page .sf-dock {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (max-width: 390px) {
+  .sf-page { width: 100%; overflow-x: clip; }
+  .sf-page .sf-container {
+    width: calc(100% - 32px);
+    max-width: 100%;
+    min-width: 0;
+  }
+  .sf-page .sf-hero-content,
+  .sf-page .sf-hero-actions,
+  .sf-page .sf-section-heading,
+  .sf-page .sf-header-row,
+  .sf-page .sf-pn-header-row,
+  .sf-page .sf-rm-header-row {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .sf-page .sf-hero-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .sf-page .sf-hero-actions > .sf-button {
+    width: 100%;
+    justify-content: center;
+  }
+  .sf-page .sf-gallery-categories,
+  .sf-page .sf-category-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    padding-bottom: 6px;
+  }
+  .sf-page .sf-gallery-categories > *,
+  .sf-page .sf-category-tabs > * {
+    flex: 0 0 auto;
+  }
+  .sf-page .sf-lookbook-grid,
+  .sf-page .sf-service-row {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .sf-page .sf-whatsapp-floating {
+    min-height: 48px;
+    padding-inline: 14px;
+  }
+}

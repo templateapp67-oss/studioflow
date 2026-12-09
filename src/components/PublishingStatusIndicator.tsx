@@ -1,14 +1,17 @@
 import React from 'react';
-import { SalonProfile, SalonService } from '../types';
+import { SalonProfile, SalonService, Stylist } from '../types';
 import { CheckCircle, XCircle } from 'lucide-react';
+import { publishingReadiness, hasRealPublishingStaff } from '../lib/publishing';
 
-export function PublishingStatusIndicator({ profile, services }: { profile: SalonProfile; services: SalonService[] }) {
+export function PublishingStatusIndicator({ profile, services, stylists }: { profile: SalonProfile; services: SalonService[]; stylists?: Stylist[] }) {
+  const readiness = publishingReadiness(profile, services);
   const requirements = [
-    { label: 'Business name added', met: !!profile.businessName },
-    { label: 'At least one service added', met: services.length > 0 },
-    { label: 'Salon template selected', met: !!profile.serviceCatalogueInitialized },
+    { label: 'Business name added', met: readiness.businessName },
+    { label: 'At least one service added', met: readiness.services },
+    { label: 'Salon template selected', met: readiness.template },
   ];
 
+  if (stylists) requirements.push({ label: 'Real active professional added (Team)', met: hasRealPublishingStaff(stylists) });
   const allMet = requirements.every(r => r.met);
 
   return (
@@ -22,6 +25,7 @@ export function PublishingStatusIndicator({ profile, services }: { profile: Salo
           </div>
         ))}
       </div>
+      {stylists && <p className="mt-3 text-xs text-slate-600">Before first publication, configure an active location, assign every bookable service to real professionals and save their working hours under Team / Staff availability by location. The server verifies these settings when you publish.</p>}
       {!allMet && (
         <p className="mt-3 text-xs text-amber-700">
           Complete all steps to enable the Publish button.

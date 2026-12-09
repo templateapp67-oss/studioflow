@@ -1,3 +1,4 @@
+import './shringaarRoyal.css';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -23,6 +24,7 @@ import {
   X,
   Youtube,
 } from 'lucide-react';
+import { ServiceMerchTags, ServiceTerms } from './ServiceMerchandising';
 import type { SalonProfile, SalonService, Stylist } from '../types';
 import type { SalonGalleryPhoto } from '../lib/photoGallery';
 import { isPackage } from '../lib/packageCatalogue';
@@ -195,8 +197,9 @@ export function ShringaarRoyalWebsite({
   const coreServices = useMemo(() => services.filter((service) => !isPackage(service)), [services]);
   const bridalMenu = coreServices.length ? coreServices : services;
   const packages = useMemo(() => resolveShringaarPackages(config.packages, services), [config.packages, services]);
-  const team = stylists && stylists.length ? stylists : SHRINGAAR_DEFAULT_STYLISTS;
-  const firstService = bridalMenu[0] || services[0] || SHRINGAAR_SERVICES[0];
+  const team = stylists && stylists.length ? stylists : profile.subdomain ? [] : SHRINGAAR_DEFAULT_STYLISTS;
+  const firstService = bridalMenu[0] || services[0] || (!profile.subdomain ? SHRINGAAR_SERVICES[0] : undefined);
+  const consultationService = services.find((service) => /consultation/i.test(service.name));
   const openStatus = shringaarOpenStatus(config.openTime, config.closeTime);
   const startingPrice = bridalMenu.reduce<number | undefined>(
     (min, service) => (service.price != null && (min === undefined || service.price < min) ? service.price : min),
@@ -360,7 +363,7 @@ export function ShringaarRoyalWebsite({
             {[0, 1].map((copy) => (
               <span key={copy} style={{ display: 'inline-flex', gap: 44 }}>
                 <span>✦ {config.announcementText}</span>
-                <span>✦ Royal Rajputana Trousseaus</span>
+                <span>✦ Rajputana Bridal Trousseaus</span>
                 <span>✦ Hand-draped in Jaipur</span>
                 <span>✦ Complimentary trial look book</span>
               </span>
@@ -411,8 +414,8 @@ export function ShringaarRoyalWebsite({
                 {openStatus.label}
               </span>
               {bookingAvailable && (
-                <button type="button" className="sr-btn sr-btn--primary sr-btn--sm" onClick={() => onBook(firstService)}>
-                  <CalendarCheck size={14} aria-hidden="true" /> Book Consultation
+                <button type="button" className="sr-btn sr-btn--primary sr-btn--sm" onClick={() => onBook(consultationService || firstService)}>
+                  <CalendarCheck size={14} aria-hidden="true" /> {consultationService ? 'Book Consultation' : 'Book Appointment'}
                 </button>
               )}
               {customerSignedIn ? (
@@ -479,10 +482,10 @@ export function ShringaarRoyalWebsite({
                     className="sr-btn sr-btn--primary sr-btn--sm"
                     onClick={() => {
                       setMenuOpen(false);
-                      onBook(firstService);
+                      onBook(consultationService || firstService);
                     }}
                   >
-                    Book Consultation
+                    {consultationService ? 'Book Consultation' : 'Book Appointment'}
                   </button>
                 )}
                 {waUrl && (
@@ -529,8 +532,8 @@ export function ShringaarRoyalWebsite({
                 </motion.p>
                 <motion.div variants={fadeUp} className="sr-hero-actions">
                   {bookingAvailable && (
-                    <button type="button" className="sr-btn sr-btn--primary" onClick={() => onBook(firstService)}>
-                      <CalendarCheck size={16} aria-hidden="true" /> Book Consultation
+                    <button type="button" className="sr-btn sr-btn--primary" onClick={() => onBook(consultationService || firstService)}>
+                      <CalendarCheck size={16} aria-hidden="true" /> {consultationService ? 'Book Consultation' : 'Book Appointment'}
                     </button>
                   )}
                   <a className="sr-btn sr-btn--ghost" href="#sr-packages">
@@ -766,7 +769,7 @@ export function ShringaarRoyalWebsite({
             <div className="sr-shell">
               <Reveal className="sr-section-head">
                 <div>
-                  <p className="sr-eyebrow">The Sabyasachi Aesthetic</p>
+                  <p className="sr-eyebrow">Our Signature Bridal Look</p>
                   <h2 id="sr-looks-heading" className="sr-h2" style={{ marginTop: 12 }}>
                     {config.looksHeading}
                   </h2>
@@ -840,9 +843,10 @@ export function ShringaarRoyalWebsite({
                           <button
                             type="button"
                             className={pkg.popular ? 'sr-btn sr-btn--gold' : 'sr-btn sr-btn--primary'}
-                            onClick={() => onBook(services.find((service) => service.id === pkg.liveServiceId) || firstService)}
+                            disabled={!pkg.bookable}
+                            onClick={() => { const selected = services.find((service) => service.id === pkg.liveServiceId); if (selected) onBook(selected); }}
                           >
-                            Book {String(pkg.tier || 'this package').split(' ')[0]} <ArrowUpRight size={15} aria-hidden="true" />
+                            {pkg.bookable ? `Book ${String(pkg.tier || 'this package').split(' ')[0]}` : 'Not available to book online'} <ArrowUpRight size={15} aria-hidden="true" />
                           </button>
                         )}
                       </div>
@@ -905,6 +909,8 @@ export function ShringaarRoyalWebsite({
                           <span className="sr-service-cat">{service.category}</span>
                           <span className="sr-service-name">{service.name}</span>
                           <span className="sr-service-desc">{service.description}</span>
+                          <ServiceMerchTags service={service} className="sf-merch-inline" />
+                          <ServiceTerms service={service} className="sf-merch-inline" />
                           <span className="sr-service-meta">
                             <b>{shringaarFormatInr(service.price)}</b>
                             {service.showDuration !== false && service.durationMinutes > 0 ? (
@@ -968,7 +974,7 @@ export function ShringaarRoyalWebsite({
                   <RevealItem as="article" className="sr-artist" key={artist.id}>
                     <div className="sr-artist-arch">
                       <div className="sr-arch">
-                        <div className="sr-arch-inner">
+                        <div className="sr-arch-inner h-80 w-full aspect-[3/4] overflow-hidden">
                           <button
                             type="button"
                             onClick={() => onViewSpecialist(artist.id)}
@@ -982,7 +988,7 @@ export function ShringaarRoyalWebsite({
                               width={560}
                               height={700}
                               loading="lazy"
-                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              className="w-full h-full object-cover"
                             />
                           </button>
                         </div>
@@ -1159,11 +1165,9 @@ export function ShringaarRoyalWebsite({
                     </h2>
                     <p>{config.offerText}</p>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 20 }}>
-                      {bookingAvailable && (
-                        <button type="button" className="sr-btn sr-btn--gold" onClick={() => onBook(services.find((service) => service.id === 'sr-pkg-maharani') || firstService)}>
-                          Reserve my date <ArrowRight size={15} aria-hidden="true" />
-                        </button>
-                      )}
+                      <a className="sr-btn sr-btn--gold" href="#sr-booking">
+                        Enquire about this offer <ArrowRight size={15} aria-hidden="true" />
+                      </a>
                       {waUrl && (
                         <a className="sr-btn sr-btn--ghost-light" href={waUrl} target="_blank" rel="noreferrer">
                           <MessageCircle size={15} aria-hidden="true" /> WhatsApp the bridal desk

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { SalonProfile } from '../types';
+import { websiteLink } from '../lib/supabase';
 import { generateSeoDefaults } from '../lib/useSeoMetadata';
 import { Globe, Search, Check, Sparkles, Image as ImageIcon, Share2, Code, Copy, ExternalLink, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { BrandImageField } from './BrandImageField';
@@ -7,8 +8,10 @@ import { BrandImageField } from './BrandImageField';
 export function SeoSettingsManager({
   profile,
   setProfile,
+  publishedSlug,
 }: {
   profile: SalonProfile;
+  publishedSlug?: string;
   setProfile: React.Dispatch<React.SetStateAction<SalonProfile>>;
 }) {
   const seo = profile.seo || {};
@@ -27,8 +30,8 @@ export function SeoSettingsManager({
   const keywords = seo.keywords || defaults.keywords;
   const twitterCard = seo.twitterCard || 'summary_large_image';
 
-  const hostDomain = profile.subdomain ? `${profile.subdomain}.studioflow.app` : 'salon.studioflow.app';
-  const fullUrl = `https://${hostDomain}`;
+  const fullUrl = publishedSlug ? websiteLink(publishedSlug) : '';
+  const displayUrl = fullUrl.replace(/^https?:\/\//, '');
 
   const updateField = (field: string, value: string) => {
     setProfile((prev) => ({
@@ -101,7 +104,7 @@ export function SeoSettingsManager({
       '@type': 'HealthAndBeautyBusiness',
       name: profile.businessName || 'Salon Website',
       description: metaDescription,
-      url: fullUrl,
+      url: fullUrl || undefined,
       telephone: profile.phone || '',
       image: ogImageUrl,
       address: {
@@ -177,10 +180,10 @@ export function SeoSettingsManager({
               {totalScore}% Complete
             </span>
           </div>
-          <button type="button" onClick={copyUrl} className="text-xs font-mono text-purple-700 hover:underline flex items-center gap-1">
+          {fullUrl && <button type="button" onClick={copyUrl} className="text-xs font-mono text-purple-700 hover:underline flex items-center gap-1">
             <Copy className="w-3 h-3" />
             {copiedUrl ? 'Copied URL!' : fullUrl}
-          </button>
+          </button>}
         </div>
 
         {/* Progress Bar */}
@@ -545,7 +548,7 @@ export function SeoSettingsManager({
             )}
             <div className="p-3.5 bg-slate-100 border-t border-slate-200">
               <div className="text-[10px] uppercase font-mono text-slate-500 tracking-wider">
-                {hostDomain}
+                {displayUrl}
               </div>
               <h5 className="font-bold text-sm text-slate-900 line-clamp-1 mt-0.5">
                 {ogTitle}
@@ -587,7 +590,7 @@ export function SeoSettingsManager({
               <div className="p-3">
                 <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
                   <Globe className="w-3 h-3 text-slate-500" />
-                  {hostDomain}
+                  {displayUrl}
                 </div>
                 <h6 className="font-bold text-xs text-white line-clamp-1 mt-0.5">
                   {ogTitle}
@@ -609,14 +612,14 @@ export function SeoSettingsManager({
       </div>
 
       <div className="flex justify-between items-center pt-2">
-        <a
+        {fullUrl && <a
           href={fullUrl}
           target="_blank"
           rel="noreferrer"
           className="text-xs text-purple-700 hover:underline flex items-center gap-1 font-semibold"
         >
           View Live Website <ExternalLink className="w-3.5 h-3.5" />
-        </a>
+        </a>}
 
         <button
           type="button"

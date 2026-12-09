@@ -1,3 +1,4 @@
+import './prismChroma.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -73,6 +74,7 @@ import {
   usePrismSite,
 } from '../lib/prismSite';
 import { PrismEmptyState, PrismSectionError } from './prism-chroma/LiveStates';
+import { ServiceMerchTags, ServiceTerms } from './ServiceMerchandising';
 
 const MARQUEE_WORDS = ['Balayage', 'Highlights', 'Fashion Colours', 'Gloss', 'Keratin', 'Colour Correction', 'Global Colour', 'Pastel Shades'];
 
@@ -262,8 +264,9 @@ export function PrismChromaWebsite({
 
   const bookServiceById = (id?: string) => {
     const found = id ? services.find((s) => s.id === id) : undefined;
-    onBook(found || firstService);
+    if (bookingAvailable && found) onBook(found);
   };
+  const canBookShade = (shade: PrismChromaShade) => Boolean(bookingAvailable && shade.linkedServiceId && services.some((service) => service.id === shade.linkedServiceId));
   const bookShade = (shade: PrismChromaShade) => bookServiceById(shade.linkedServiceId);
 
   /* Only link to sections that exist for this salon (no dead anchors). */
@@ -522,6 +525,8 @@ export function PrismChromaWebsite({
                             <p className="pc-eyebrow" style={{ fontSize: '0.62rem' }}>{service.category}</p>
                             <h3 className="mt-2 text-lg font-bold leading-snug">{service.name}</h3>
                             <p className="pc-muted mt-2 flex-1 text-sm leading-relaxed">{service.description}</p>
+                            <ServiceMerchTags service={service} className="sf-merch-inline" />
+                            <ServiceTerms service={service} className="sf-merch-inline" />
                             <details className="pc-includes">
                               <summary>What&apos;s included</summary>
                               <ul>
@@ -561,7 +566,7 @@ export function PrismChromaWebsite({
                 <h2 className="mt-3 text-[clamp(1.9rem,4.5vw,3rem)] font-extrabold">{config.shadesHeading}</h2>
                 <p className="pc-muted mt-3 max-w-2xl">{config.shadesSubtext}</p>
                 <div className="mt-8">
-                  <ShadeStudio shades={config.shades} fallbackImage={config.heroImageUrl} brandName={brandName} onBookShade={bookShade} />
+                  <ShadeStudio shades={config.shades} fallbackImage={config.heroImageUrl} brandName={brandName} onBookShade={bookShade} canBookShade={canBookShade} />
                 </div>
                 <div className="mt-10">
                   <h3 className="text-center text-[clamp(1.4rem,3vw,2rem)] font-extrabold">
@@ -571,7 +576,7 @@ export function PrismChromaWebsite({
                     Answer 3 small questions. We match a shade to your hair, your dream look and your home-care time.
                   </p>
                   <div className="mx-auto mt-6 max-w-3xl">
-                    <ShadeFinder shades={config.shades} brandName={brandName} fallbackImage={config.heroImageUrl} onBookShade={bookShade} />
+                    <ShadeFinder shades={config.shades} brandName={brandName} fallbackImage={config.heroImageUrl} onBookShade={bookShade} canBookShade={canBookShade} />
                   </div>
                 </div>
               </div>
@@ -679,7 +684,7 @@ export function PrismChromaWebsite({
                             <div className="flex flex-1 flex-col p-6">
                               <h3 className="pc-display text-xl font-extrabold">{pkg.tier}</h3>
                               <p className="pc-display pc-grad-text mt-2 text-3xl font-extrabold">
-                                {prismFormatInr(pkg.price + (carePlan ? pkg.carePlanAddon || 0 : 0))}
+                                {prismFormatInr((services.find((service) => service.id === pkg.linkedServiceId)?.price ?? pkg.price) + (carePlan ? pkg.carePlanAddon || 0 : 0))}
                               </p>
                               {carePlan && (pkg.carePlanAddon || 0) > 0 && (
                                 <p className="pc-muted text-xs font-semibold">Includes Care Plan (+{prismFormatInr(pkg.carePlanAddon || 0)})</p>
@@ -698,7 +703,7 @@ export function PrismChromaWebsite({
                                 ))}
                               </ul>
                               {bookingAvailable && (
-                                <button type="button" onClick={() => bookServiceById(pkg.linkedServiceId)} className="pc-btn pc-btn-gradient mt-6 w-full px-4 py-3 text-sm">Book {pkg.tier}</button>
+                                <button type="button" disabled={carePlan || !services.some((service) => service.id === pkg.linkedServiceId)} onClick={() => bookServiceById(pkg.linkedServiceId)} className="pc-btn pc-btn-gradient mt-6 w-full px-4 py-3 text-sm">{carePlan ? 'Contact us to add the care plan' : services.some((service) => service.id === pkg.linkedServiceId) ? `Book ${pkg.tier}` : 'Package unavailable online'}</button>
                               )}
                             </div>
                           </div>
@@ -730,10 +735,8 @@ export function PrismChromaWebsite({
                     retrying={siteRefreshing}
                     onRetry={onReloadSite}
                     services={services}
-                    onBookService={(id) => {
-                      const found = id ? services.find((service) => service.id === id) : undefined;
-                      onBook(found || firstService);
-                    }}
+                    bookingAvailable={bookingAvailable}
+                    onBookService={(id) => bookServiceById(id)}
                   />
                 </div>
               </MotionSection>
@@ -752,9 +755,9 @@ export function PrismChromaWebsite({
               <FadeInGroup className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
                 {team.map((member, idx) => (
                   <FadeIn key={member.id}>
-                    <article className="pc-glass pc-glass-hover h-full overflow-hidden text-left">
+                    <article className="pc-glass pc-glass-hover h-80 overflow-hidden aspect-[3/4] text-left">
                       <button type="button" className="block w-full cursor-pointer" onClick={() => onViewSpecialist(member.id)} aria-label={`View profile & reviews: ${member.name}`}>
-                        <SafeImage src={member.avatarUrl} fallback={[PRISM_CHROMA_IMAGES.team.aarushi, PRISM_CHROMA_IMAGES.team.kiara, PRISM_CHROMA_IMAGES.team.priya, PRISM_CHROMA_IMAGES.team.tara][idx % 4]} alt={`Portrait of ${member.name}, ${member.role} at ${brandName}`} width={600} height={640} className="pc-team-img pc-img-zoom h-60 w-full" />
+                        <SafeImage src={member.avatarUrl} fallback={[PRISM_CHROMA_IMAGES.team.aarushi, PRISM_CHROMA_IMAGES.team.kiara, PRISM_CHROMA_IMAGES.team.priya, PRISM_CHROMA_IMAGES.team.tara][idx % 4]} alt={`Portrait of ${member.name}, ${member.role} at ${brandName}`} width={600} height={640} className="pc-team-img pc-img-zoom w-full h-full object-cover" />
                       </button>
                       <div className="p-5">
                         <h3 className="text-lg font-bold">{member.name}</h3>

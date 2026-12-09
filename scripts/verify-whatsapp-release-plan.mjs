@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync,readdirSync,existsSync} from 'node:fs';
+
+const history=JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json','utf8'));
+const active=readdirSync('supabase/migrations').filter(name=>/^\d+_.+\.sql$/.test(name));
+const historicalApplied=new Set(history.applied_versions);
+const postExportApplied=history.post_export_applied_versions||[];
+const applied=new Set([...historicalApplied,...postExportApplied.map(record=>record.version)]);
+assert.equal(history.applied_versions.length,history.applied_versions_in_export,
+  'The exported migration baseline must remain an exact historical snapshot');
+assert.equal(new Set(history.applied_versions).size,history.applied_versions.length,
+  'The exported migration baseline must not contain duplicate versions');
+for(const record of history.restored){
+  const file=record.version+'_'+record.name+'.sql';
+  assert(active.includes(file),`Restored applied migration source is missing: ${file}`);
+  assert.equal(
+    createHash('sha256').update(readFileSync('supabase/migrations/'+file,'utf8').replace(/\r\n?/g,'\n')).digest('hex'),
+    record.file_sha256,
+    `Restored migration source checksum changed: ${file}`
+  );
+}
+for(const record of postExportApplied){
+  assert(!historicalApplied.has(record.version),`Post-export migration already exists in export baseline: ${record.version}`);
+  assert(active.includes(record.file),`Post-export applied migration source is missing: ${record.file}`);
+  assert.equal(record.file.split('_',1)[0],record.version,`Post-export migration filename/version mismatch: ${record.file}`);
+  const sql=Buffer.from(readFileSync('supabase/migrations/'+record.file,'utf8').replace(/\r\n?/g,'\n'));
+  const gitBlobSha=createHash('sha1')
+    .update(Buffer.concat([Buffer.from('blob '+sql.length),Buffer.from([0]),sql]))
+    .digest('hex');
+  // Preserve the exact Git blob identity in the ledger. For reviewed mixed-EOL
+  // sources, compare the separately recorded LF-normalized checksum, so Windows
+  // checkout conversion cannot masquerade as SQL drift.
+  if(record.normalized_git_blob_sha) assert.match(record.normalized_git_blob_sha,/^[0-9a-f]{40}$/);
+  assert.equal(gitBlobSha,record.normalized_git_blob_sha||record.git_blob_sha,
+    `Post-export migration source checksum changed: ${record.file}`);
+}
+const supplementalPending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
+assert.equal(supplementalPending.status,'pending_owner_review',
+  'Supplemental executable migrations must remain explicitly owner-review pending.');
+const pending=active.filter(name=>!applied.has(name.split('_',1)[0])).sort();
+const pendingInReleaseOrder=[
+  ...history.release_pending_migrations.map(r=>r.file),
+  ...(supplementalPending.migrations||[]).map(r=>r.file),
+];
+const reviewedPending=[...pendingInReleaseOrder].sort();
+assert.deepEqual(pending,reviewedPending,
+  'Only explicitly listed release-pending migrations may be absent from the remote applied history');
+const bookingOrder=[
+  '20261127143001_booking_slot_availability_repair.sql',
+  '20261127143100_iron_ink_availability_ist.sql',
+  '20261127143200_cross_ledger_booking_conflicts.sql',
+];
+assert.deepEqual(pendingInReleaseOrder.filter(file=>bookingOrder.includes(file)),
+  bookingOrder.filter(file=>!applied.has(file.split('_',1)[0])),
+  'The pending booking, Ink and cross-ledger repairs must appear in that release order');
+// Reviewed feature migrations are the ones a human signed off before deploy.
+// Assert the invariant (each is a distinct, still-present, applied source)
+// rather than a fixed count, which only records how many existed at one time.
+const reviewedFiles=new Set();
+for(const record of history.reviewed_feature_migrations||[]){
+  assert(active.includes(record.file),`Reviewed feature migration source is missing: ${record.file}`);
+  assert(!reviewedFiles.has(record.file),`Reviewed feature migration listed twice: ${record.file}`);
+  reviewedFiles.add(record.file);
+  assert(applied.has(record.file.split('_',1)[0]),
+    `Reviewed feature migration was never recorded as applied or pending: ${record.file}`);
+}
+// New pending migrations must be newer than every migration already recorded as applied
+// except a narrowly identified owner-review hold whose SQL filename and timestamp
+// must remain unchanged. The hold is explicit in the supplemental pending ledger.
+const supplementalPendingMeta=new Map((supplementalPending.migrations||[]).map(r=>[r.file,r]));
+const pendingMeta=new Map([
+  ...(history.release_pending_migrations||[]),
+  ...(supplementalPending.migrations||[]),
+].map(r=>[r.file,r]));
+if(pending.includes(bookingOrder[2])) assert.match(pendingMeta.get(bookingOrder[2])?.sha256||'',/^[0-9a-f]{64}$/,
+  'The pending cross-ledger repair must carry its reviewed source checksum');
+const latest=[...applied].sort().at(-1);
+const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
+const deferred=(supplementalPending.deferred_owner_review||[]).find(record=>record.file===heldFile);
+assert(deferred && deferred.path==='supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql','Preserve deferred ACL draft outside executable migrations');
+assert.match(deferred.reason,/do not apply/i);
+assert(!active.includes(heldFile),'Deferred ACL SQL must not be in executable migrations');
+const deferredSql=Buffer.from(readFileSync(deferred.path,'utf8').replace(/\r\n?/g,'\n'));
+const deferredBlobSha=createHash('sha1').update('blob '+deferredSql.length+'\0').update(deferredSql).digest('hex');
+assert.equal(deferredBlobSha,deferred.git_blob_sha,'Deferred ACL source must remain byte-identical');
+assert(!(supplementalPending.migrations||[]).some(record=>record.sequence_review_hold),'No expired sequence hold in executable release');
+for(const file of pending){
+  const meta=pendingMeta.get(file);
+  if(!meta?.legacy_pre_hotfix){
+    assert(file.split('_',1)[0]>latest,`Pending migration predates recorded live history: ${file}`);
+  }
+  const sql=readFileSync('supabase/migrations/'+file,'utf8');
+  assert(!/drop\\s+(?:schema|database|table)\\b/i.test(sql),`Destructive pending SQL: ${file}`);
+  if(meta?.sha256){
+    assert.match(meta.sha256,/^[0-9a-f]{64}$/,`Invalid pending migration checksum: ${file}`);
+    assert.equal(createHash('sha256').update(sql.replace(/\\r\\n?/g,'\\n')).digest('hex'),meta.sha256,
+      `Pending migration source checksum changed: ${file}`);
+  }
+}
+for(const record of [...history.deferred_feature_migrations,...history.superseded_unapplied_migrations]){
+  assert(!active.includes(record.original_file),`Unreviewed source returned to auto-deploy: ${record.original_file}`);
+  assert(existsSync(record.path),`Deferred source lost: ${record.path}`);
+  assert.equal(createHash('sha256').update(readFileSync(record.path,'utf8').replace(/\r\n?/g,'\n')).digest('hex'),record.sha256,
+    `Deferred source changed: ${record.path}`);
+}
+for(const record of history.retimestamped_unapplied_migrations){
+  assert(!active.includes(record.old_file));
+  assert.equal(createHash('sha256').update(readFileSync('supabase/migrations/'+record.new_file,'utf8').replace(/\r\n?/g,'\n')).digest('hex'),record.sha256);
+  if(record.archived_file){
+    assert.equal(createHash('sha256').update(readFileSync(record.archived_file,'utf8').replace(/\r\n?/g,'\n')).digest('hex'),record.sha256,
+      `Retimestamped source differs from the archived original: ${record.old_file}`);
+  }
+}
+assert.equal(history.deferred_feature_migrations.length,15);
+assert.equal(history.superseded_unapplied_migrations.length,2);
+assert.equal(history.live_catalog_evidence.applied_versions,history.applied_versions_in_export,
+  'The catalog evidence count must remain tied to its original export date');
+assert(history.live_catalog_evidence.captured_at);
+const workflow=readFileSync('.github/workflows/production.yml','utf8');
+const edgeStep=workflow.split('- name: Deploy reviewed Edge Functions')[1]?.split('\n  deploy:')[0];
+assert(edgeStep,'Missing Edge deployment step after approved migrations');
+assert(edgeStep.includes("github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'"));
+assert(edgeStep.includes('--remote="$SUPABASE_PROJECT_REF" --use-api'));
+assert(!edgeStep.includes('--no-verify-jwt') && !edgeStep.includes('--prune'));
+assert(workflow.includes('$SUPABASE_PROJECT_REF" != "zilwgiuiygqqardzutxi"'));
+const config=readFileSync('supabase/config.toml','utf8');
+assert(/\[functions\.nexora-whatsapp-connect\]\s*verify_jwt\s*=\s*true/.test(config));
+assert(/\[functions\.studioflow-whatsapp-booking\]\s*verify_jwt\s*=\s*false/.test(config));
+console.log(`PASS: ${applied.size} applied migration versions (captured export plus ${postExportApplied.length} post-export records), ${pending.length} listed pending migrations (production approval remains separate), ${reviewedFiles.size} reviewed feature records; 15 deferred feature drafts and the superseded test draft remain preserved. Live apply is not tested.`);

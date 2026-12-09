@@ -19,6 +19,7 @@ import { workspaceSnapshot } from '../src/lib/workspaceSync';
 import { supabase } from '../src/lib/supabase';
 import {
   VOGUE_NOIR_BRAND_NAME,
+  VOGUE_NOIR_HERO_HEADING,
   VOGUE_NOIR_DEFAULT_COLORS,
   upcomingAcademyBatchDates,
   parseAcademySchedules,
@@ -131,7 +132,7 @@ for (const token of expectedSectionOrder) {
 for (const colorHex of Object.values(VOGUE_NOIR_DEFAULT_COLORS)) {
   assert.ok(html.includes(colorHex), `Default theme color ${colorHex} must be applied via CSS custom properties`);
 }
-assert.ok(html.includes('Luxury Makeup, Made For Every Indian Bride'));
+assert.ok(html.includes(VOGUE_NOIR_HERO_HEADING), 'the current plain-language hero heading renders');
 assert.ok(html.includes('Book Appointment') && html.includes('Join Academy'));
 for (const stat of ['8+', '5,000+', '1,200+', '11']) assert.ok(html.includes(stat), `Missing stat ${stat}`);
 for (const tier of ['Classic Dulhan', 'Signature Dulhan', 'Royal Dulhan', 'Most Popular', '₹35,000', '₹60,000', '₹1,25,000']) {
@@ -217,11 +218,13 @@ try {
   assert.equal(authModes[0], 'signin');
   assert.equal(capturedEnquiryArgs, null, 'Guest cannot invoke studioflow_academy_enquire RPC');
 
+  // Use future batch dates so this integration test remains valid on every CI date.
+  const futureBatches = upcomingAcademyBatchDates(new Date(Date.now() + 86400000), 2);
   // Signed-in customer submits Academy enquiry AND opens BookingModal
   await act(async () => {
     renderer.update(
       <CustomerSalonWebsite
-        profile={{ ...profile08, vogueNoir: { academyScheduleText: 'Jaipur | 01/12/2026, 15/12/2026' } }}
+        profile={{ ...profile08, vogueNoir: { academyScheduleText: `Jaipur | ${futureBatches.join(', ')}` } }}
         services={template08.services}
         stylists={template08.stylists}
         customerSignedIn
@@ -243,7 +246,12 @@ try {
   assert.equal(capturedEnquiryArgs?.p_name, 'Rhea Kapoor');
   assert.equal(capturedEnquiryArgs?.p_phone, '9876543210');
   assert.equal(capturedEnquiryArgs?.p_city, 'Jaipur');
-  assert.equal(capturedEnquiryArgs?.p_batch, '01/12/2026');
+  assert.equal(capturedEnquiryArgs?.p_batch, futureBatches[0]);
+  // The academy form defaults to the next upcoming batch, which moves with the
+  // calendar; pin the expectation to the same pure function instead of a date.
+  const nextBatch = upcomingAcademyBatchDates(new Date(), 1)[0];
+  assert.match(capturedEnquiryArgs?.p_batch ?? '', /^\d{2}\/\d{2}\/\d{4}$/);
+  assert.equal(capturedEnquiryArgs?.p_batch, nextBatch, 'the enquiry defaults to the next upcoming batch');
   assert.ok(nodeText(renderer.root).includes('Enquiry Received'), 'Confirmation message shown after RPC success');
 
   // Interactive lightbox & before/after slider + service booking handoff
@@ -386,7 +394,7 @@ await db.exec(`
 const sqlMigration = readFileSync('backend/vogue-noir-template-08.sql', 'utf8');
 await db.exec(sqlMigration);
 await db.exec(sqlMigration); // idempotent rerun
-const cityMigration = readFileSync('supabase/migrations/202610290001_vogue_noir_academy_city.sql', 'utf8');
+const cityMigration = readFileSync('supabase/pending-features/202610290001_vogue_noir_academy_city.sql', 'utf8');
 await db.exec(cityMigration);
 await db.exec(cityMigration);
 

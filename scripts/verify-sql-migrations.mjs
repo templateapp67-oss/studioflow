@@ -1,99 +1,45 @@
 // Offline proof that every backend migration applies cleanly, in dependency
 // order, against a stubbed Supabase surface (auth/storage/net/pg_net).
-import {PGlite} from '@electric-sql/pglite';
-import {readdirSync,readFileSync} from 'node:fs';
+// The harness itself lives in scripts/lib/offline-migrated-db.mjs and is
+// shared with scripts/verify-bola-and-rls.mjs.
+import {createOfflineMigratedDb} from './lib/offline-migrated-db.mjs';
+import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
-const db=new PGlite();
-await db.exec(`
-create role anon nologin; create role authenticated nologin; create role service_role nologin;
-create schema auth;
-create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb,raw_app_meta_data jsonb,banned_until timestamptz,deleted_at timestamptz,is_anonymous boolean);
-create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
-create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb,'{}'::jsonb)$$;
-create schema storage;
-create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
-create table storage.objects(bucket_id text,name text,owner uuid,metadata jsonb);
-create function storage.foldername(name text) returns text[] language sql immutable as $$select string_to_array(name,'/')$$;
-create schema net;
-create function net.http_post(url text,headers jsonb default null,body jsonb default null,timeout_milliseconds integer default null) returns bigint language sql as $$select 0::bigint$$;
-create publication supabase_realtime;
-create schema vault;
-create table vault.secrets(id uuid primary key default gen_random_uuid(),secret text,name text,description text);
-create view vault.decrypted_secrets as select id,secret as decrypted_secret from vault.secrets;
-create function vault.create_secret(secret text,name text,description text) returns uuid language sql as $$insert into vault.secrets(secret,name,description) values(secret,name,description) returning id$$;
-create schema cron;
-create function cron.schedule(job text,schedule text,command text) returns bigint language sql as $$select 0::bigint$$;
-create function cron.unschedule(job text) returns boolean language sql as $$select true$$;
-`);
-try{await db.exec(`create schema extensions; create extension pgcrypto with schema extensions;`);}
-catch{await db.exec(`create schema if not exists extensions;
-create or replace function extensions.gen_random_bytes(n integer) returns bytea language sql as $$select decode(md5(random()::text),'hex')$$;
-create or replace function extensions.digest(data text,algo text) returns bytea language sql as $$select decode(md5(data),'hex')$$;`);}
-
-// Dollar-quote-aware splitter: naive ';' splitting breaks plpgsql bodies.
-const splitSql=(sql)=>{
-  const out=[];let cur='',i=0,tag=null,quote=false,line=false;
-  while(i<sql.length){
-    const two=sql.slice(i,i+2);
-    if(line){cur+=sql[i];if(sql[i]==='\n')line=false;i++;continue;}
-    if(two==='--'&&!quote&&!tag){line=true;cur+=two;i+=2;continue;}
-    if(sql[i]==="'"&&!tag){if(sql[i+1]==="'"){cur+="''";i+=2;continue;}quote=!quote;cur+=sql[i];i++;continue;}
-    if(sql[i]==='$'&&!quote){
-      const m=sql.slice(i).match(/^\$[A-Za-z_0-9]*\$/);
-      if(m){if(!tag)tag=m[0];else if(tag===m[0])tag=null;cur+=m[0];i+=m[0].length;continue;}
-    }
-    if(sql[i]===';'&&!quote&&!tag){if(cur.trim())out.push(cur);cur='';i++;continue;}
-    cur+=sql[i];i++;
-  }
-  if(cur.trim())out.push(cur);
-  return out;
-};
-const applyFile=async(name)=>{
-  const stmts=splitSql(readFileSync('backend/'+name,'utf8')).filter(s=>!/^\s*(begin|commit)\s*;?\s*$/i.test(s));
-  await db.exec('BEGIN');
-  try{for(const s of stmts)await db.exec(s);await db.exec('COMMIT');}
-  catch(e){try{await db.exec('ROLLBACK')}catch{}throw e;}
-};
-const files=readdirSync('backend').filter(n=>n.endsWith('.sql')&&!n.includes('verification')).sort();
-const pending=new Map(files.map(n=>[n,'']));
-const ANCHORED=['studioflow-shared-tables.sql','studioflow-schema.sql','studioflow-android-foundation.sql','customer-portal.sql','starter-packages.sql'];
-// Refinements that must win last, plus multi-service binders that need the gap cores.
-const LATE=['customer-discovery-sections.sql','starter-packages-onboarding-guard.sql','studioflow-customer-wiring-gaps.sql','booking-coupons.sql','booking-add-ons.sql','customer-demo-bookings.sql','studioflow-pos-refunds.sql'];
-const order=[...ANCHORED.filter(f=>pending.has(f)),...[...pending.keys()].filter(f=>!ANCHORED.includes(f)&&!LATE.includes(f)),...LATE.filter(f=>pending.has(f))];
-let applied=[];
-for(let round=0;round<12&&pending.size;round++){
-  let progress=false;
-  for(const name of order){
-    if(!pending.has(name))continue;
-    try{
-      await applyFile(name);
-      pending.delete(name);applied.push(name);progress=true;
-    }catch(e){pending.set(name,String(e.message||e).split('\n')[0].slice(0,320));}
-  }
-  if(!progress)break;
-}
-assert.equal(pending.size,0,'Migrations failed to converge:\n'+[...pending].map(([n,e])=>` - ${n}: ${e}`).join('\n'));
+const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb({includeSubscriptions: true});
 console.log(`PASS: all ${applied.length} backend migrations apply in dependency order.`);
-// Apply the additive Template 12 migration against the same stubbed Supabase
-// surface so client-table/RLS checks include the new data layer as well.
-await db.exec(readFileSync('supabase/migrations/202610300003_template12_iron_ink.sql','utf8'));
-await db.exec(readFileSync('supabase/migrations/202610300004_multibranch_support.sql','utf8'));
-await db.exec(readFileSync('supabase/migrations/202611020001_ziya_promotions_and_loyalty.sql','utf8'));
-
-// Live-catalog assertions: every client-called RPC/table/bucket exists,
-// RLS is on, realtime publication is complete.
-const clientRpc=(src)=>{
-  const names=new Set();
-  for(const m of src.matchAll(/\.rpc\(\s*['"\`]([A-Za-z0-9_]+)['"\`]/g))names.add(m[1]);
-  for(const n of ['studioflow_book','studioflow_validate_ref'])if(src.includes(`'${n}'`))names.add(n);
-  return [...names].filter(n=>/^(studioflow_|get_my_|nexora_)/.test(n));
-};
-const walk=(dir)=>readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(dir+'/'+e.name):dir+'/'+e.name.endsWith('.tsx')||e.name.endsWith('.ts')?[dir+'/'+e.name]:[]);
-const src=['src','supabase/functions','backend/functions'].flatMap(d=>{try{return walk(d)}catch{return[]}}).map(f=>readFileSync(f,'utf8')).join('\n');
-await db.exec(readFileSync('supabase/migrations/202611030003_template15_keshkraft.sql','utf8'));
+// Include the plan release in the browser RPC and schema audit.
+for (const name of [
+  '20261203093300_subscription_staff_quota_enforcement.sql',
+  '20261203111354_studioflow_free_forever_plan_fallback.sql',
+  '20261203120000_phase03_standard_only_trial.sql',
+  '20261204120000_marketplace_partner_applications.sql',
+  '20261204121000_nexora_plan_access.sql',
+  '20261204122000_nexora_action_guards.sql',
+  '20261204123000_marketplace_booking_accounting.sql',
+  '20261204124000_nexora_promotion_action_access.sql',
+  '20261204125000_nexora_marketplace_checkout_origin.sql',
+  '20261204125100_nexora_payroll_action_access.sql',
+  '20261204140000_nexora_public_commercial_catalog.sql',
+  '20261208180000_marketplace_route_preparation.sql',
+]) await db.exec(readFileSync(`supabase/migrations/${name}`, 'utf8'));
+// Verify both unauthorized and legitimate owner enrollment calls are closed.
+await db.exec('set role authenticated');
+await assert.rejects(db.query('select public.studioflow_request_marketplace_partner()'), /WORKSPACE_ACCESS_DENIED/);
+await db.exec('reset role');
+const routeOwner='e08a0000-0000-4000-8000-000000000001';
+await db.query('insert into auth.users(id) values ($1)', [routeOwner]);
+await db.query('insert into public.studioflow_accounts(user_id) values ($1) on conflict do nothing', [routeOwner]);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[routeOwner]);
+await db.exec('set role authenticated');
+await assert.rejects(db.query('select public.studioflow_request_marketplace_partner()'), /MARKETPLACE_PARTNER_COMING_SOON/);
+assert.deepEqual((await db.query('select public.studioflow_owner_route_history() as history')).rows[0].history,[]);
+await assert.rejects(db.query('select public.studioflow_prepare_route_simulation(10)'), {code:'42501'});
+await db.exec('reset role');
+await db.query("select set_config('request.jwt.claim.sub','',false)");
+console.log('PASS: Route enrollment closed for actual owner; owner history scoped; worker denied to browser role.');
 const rpcs=clientRpc(src);
-const froms=[...src.matchAll(/\.from\(\s*['"\`]([A-Za-z0-9_-]+)['"\`]/g)].map(m=>m[1]);
+const froms=[...src.matchAll(/\.from\(\s*['"`]([A-Za-z0-9_-]+)['"`]/g)].map(m=>m[1]);
 const tables=froms.filter(n=>!n.includes('-'));
 const bucketsUsed=[...new Set(froms.filter(n=>n.includes('-')))];
 const missingRpc=[];
@@ -102,19 +48,68 @@ for(const r of rpcs){
   if(!hit.rows.length)missingRpc.push(r);
 }
 assert.deepEqual(missingRpc,[],'Client RPCs missing from live catalog');
+
+// Branch assignment read models are deliberately authenticated-only. They
+// expose owner/staff-scoped options; anonymous browser clients must not execute.
+for (const name of ['studioflow_owner_crm_branch_options','studioflow_owner_service_branch_map']) {
+  assert.ok(rpcs.includes(name),'browser source must call '+name);
+  const privileges=await db.query(
+    `select has_function_privilege('anon','public.${name}()','EXECUTE') as anon_execute,
+            has_function_privilege('authenticated','public.${name}()','EXECUTE') as authenticated_execute`);
+  assert.deepEqual(privileges.rows[0],{anon_execute:false,authenticated_execute:true},
+    name+' must be callable only by authenticated clients');
+}
+const receiptRpcSecurity=(await db.query(`
+  select
+    has_function_privilege('authenticated','public.studioflow_save_booking_receipt_preferences(uuid,text,boolean)','execute') as customer_execute,
+    has_function_privilege('anon','public.studioflow_save_booking_receipt_preferences(uuid,text,boolean)','execute') as anon_execute,
+    has_function_privilege('service_role','public.studioflow_claim_booking_receipts(uuid)','execute') as worker_execute,
+    has_function_privilege('anon','public.studioflow_claim_booking_receipts(uuid)','execute') as anon_worker_execute,
+    exists(select 1 from pg_trigger where tgrelid='public.studioflow_bookings'::regclass
+      and tgname='studioflow_enqueue_non_web_booking_receipts' and not tgisinternal) as confirmation_trigger
+`)).rows[0];
+assert.deepEqual(receiptRpcSecurity,{
+  customer_execute:true,
+  anon_execute:false,
+  worker_execute:true,
+  anon_worker_execute:false,
+  confirmation_trigger:true,
+},'booking receipt preference and worker RPCs must remain scoped to the right roles');
+// Every client-referenced relation must exist and be closed by default.
+// A VIEW cannot carry RLS at all, so for views the equivalent guarantee is
+// asserted instead: it is a view, it is explicitly granted to the intended
+// role(s), and it is not a `select *` passthrough of a table that holds
+// private columns. Anything that is not a table or a view fails outright.
 const missingTables=[];
+const clientViews=[];
 for(const t of new Set(tables)){
-  const hit=await db.query(`select relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname=$1`,[t]);
-  if(!hit.rows.length)missingTables.push(t+' (absent)');
-  else if(!hit.rows[0].relrowsecurity)missingTables.push(t+' (RLS off)');
+  const hit=await db.query(`select c.relrowsecurity, c.relkind from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname=$1`,[t]);
+  if(!hit.rows.length){missingTables.push(t+' (absent)');continue;}
+  const {relrowsecurity,relkind}=hit.rows[0];
+  if(relkind==='v'){clientViews.push(t);continue;}
+  if(!relrowsecurity)missingTables.push(t+' (RLS off)');
 }
 assert.deepEqual(missingTables,[],'Client tables missing or without RLS');
-const buckets=await db.query(`select id from storage.buckets where id in ('studioflow-media','nexora-customer-private','ink-logos','ink-gallery','ink-artists','ink-references','ink-blog')`);
-assert.equal(buckets.rows.length,7,'StudioFlow and Template 12 storage buckets exist');
-for(const b of bucketsUsed){assert.ok(['studioflow-media','nexora-customer-private','ink-logos','ink-gallery','ink-artists','ink-references','ink-blog'].includes(b),'Unknown bucket reference: '+b);}
+for(const v of clientViews){
+  const {rows:[view]}=await db.query(
+    `select has_table_privilege('anon',$1,'SELECT') as anon_read,
+            has_table_privilege('authenticated',$1,'SELECT') as auth_read,
+            (select count(*)::int from information_schema.columns
+               where table_schema='public' and table_name=$1 and column_name in ('owner_id','organization_id')) as private_columns
+     from pg_class c join pg_namespace n on n.oid=c.relnamespace
+     where n.nspname='public' and c.relname=$1`,[v]);
+  assert.ok(view,'client-referenced view exists: '+v);
+  assert.ok(view.anon_read||view.auth_read,'client view is granted to a browser role: '+v);
+  assert.equal(view.private_columns,0,'client view projects no owner-identifying columns: '+v);
+}
+assert.deepEqual(clientViews,['public_salon_websites'],
+  'the only RLS-exempt client relation is the audited storefront projection view');
+const buckets=await db.query(`select id from storage.buckets where id in ('studioflow-media','nexora-customer-private','ink-logos','ink-gallery','ink-artists','ink-references','ink-blog','nexora-public-assets')`);
+assert.equal(buckets.rows.length,8,'StudioFlow, Template 12 and the NEXORA landing asset bucket exist');
+for(const b of bucketsUsed){assert.ok(['studioflow-media','nexora-customer-private','ink-logos','ink-gallery','ink-artists','ink-references','ink-blog','nexora-public-assets'].includes(b),'Unknown bucket reference: '+b);}
 const pub=await db.query(`select count(*)::int c from pg_publication_tables where pubname='supabase_realtime' and tablename in ('studioflow_websites','studioflow_templates','studioflow_bookings','studioflow_accounts','studioflow_demo_bookings','studioflow_customer_reward_claims')`);
 assert.equal(pub.rows[0].c,6,'Realtime publication complete');
-console.log(`PASS: live catalog serves all ${rpcs.length} client RPCs, ${new Set(tables).size} RLS tables, 7 buckets, 6 baseline realtime tables.`);
+console.log(`PASS: offline migrated catalog serves all ${rpcs.length} client RPCs, ${new Set(tables).size} RLS tables, 8 buckets, 6 baseline realtime tables.`);
 
 // Exercise the targeted, repeatable live catalog repair against a deliberately
 // stale Template 04 row. The service catalogue and every other template must
@@ -135,7 +130,7 @@ await applyFile('roop-mahal-template-sync.sql');
 const {rows: [repaired]} = await db.query(`select id,title,config,active from public.studioflow_templates where id='beauty_parlour'`);
 assert.equal(repaired.title,'Roop Mahal Beauty Parlour & Makeover Space');
 assert.equal(repaired.config.paletteLabel,'Warm Cream, Soft Rose, Deep Maroon & Champagne Gold');
-assert.equal(repaired.config.coverImageUrl,'/templates/roop-mahal/hero-bridal.jpg');
+assert.equal(repaired.config.coverImageUrl,'/templates/roop-mahal/hero-bridal.webp');
 assert.equal(repaired.config.ownerPhotoUrl,'/templates/roop-mahal/staff-sunita.jpg');
 assert.equal(repaired.config.themeStyle.heroBackground,'bg-[#FFF8F1]');
 assert.equal(repaired.config.themeStyle.badgeBg,'bg-[#D9A6A1]/25');
@@ -154,4 +149,14 @@ await applyFile('roop-mahal-template-sync.sql');
 const {rows: [repairedAgain]} = await db.query(`select config from public.studioflow_templates where id='beauty_parlour'`);
 assert.equal(JSON.stringify(repairedAgain.config),stableConfig,'Template 04 catalog sync must be idempotent');
 console.log('PASS: Template 04 SQL sync repairs legacy stock/catalog design only; services and Templates 01–03 & 05–14 remain unchanged.');
+const {verifyBookingBundles}=await import('./fixtures/booking-bundles.mjs');
+await verifyBookingBundles(db);
+const {verifyAdminTenantIsolation}=await import('./fixtures/admin-tenant-isolation.mjs');
+await verifyAdminTenantIsolation(db);
+// Referral + reschedule RPC contract: exact signature, pinned search_path and
+// role-scoped EXECUTE (never PUBLIC). Names asked for in review (`apply_referral`,
+// `reschedule_booking`) do not exist in this schema — the fixtures file records
+// which functions actually implement those flows.
+const {verifyRpcContract}=await import('./fixtures/rpc-contract.mjs');
+await verifyRpcContract(db);
 await db.close();

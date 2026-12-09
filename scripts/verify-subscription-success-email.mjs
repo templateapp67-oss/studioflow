@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(path, "utf8");
+const subscription = read("supabase/functions/studioflow-subscriptions/index.ts");
+const template = read("supabase/functions/_shared/subscriptionPaymentEmail.ts");
+const sender = read("supabase/functions/_shared/resendEmail.ts");
+const retry = read("supabase/functions/studioflow-email-retry/index.ts");
+const migration = read("supabase/migrations/20261204152000_studioflow_subscription_payment_success_email.sql");
+
+assert.match(subscription, /data\?\.success === true/, "Only confirmed subscription activation can enqueue the success email");
+assert.match(
+  subscription,
+  /get_subscription_invoice_email_document[\s\S]*?existingInvoice\?\.id[\s\S]*?reserve_subscription_invoice_number/,
+  "Existing invoice is looked up before a new number is reserved",
+);
+assert.match(subscription, /EXISTING_INVOICE_DOCUMENT_INCOMPLETE/, "An incomplete existing invoice defers instead of issuing a duplicate");
+assert.match(subscription, /claim_subscription_payment_success_email_job/, "Payment success is claimed in the durable email job");
+assert.match(subscription, /const invoiceResult = invoiceAttempt \?\? await issueSubscriptionInvoiceIfEligible\(paymentId\)/, "Retry attempts invoice preparation before sending");
+assert.match(subscription, /finishSubscriptionPaymentSuccessEmailJob\(paymentId, false, true, reason\)/, "Missing invoice remains retryable");
+assert.match(subscription, /processSubscriptionPaymentSuccessEmail\(paymentId, invoice\)/, "Verified activation dispatches the durable job");
+assert.match(subscription, /eventKey: "subscription-payment-success\/" \+ paymentId/, "Email idempotency is keyed to the verified payment ID");
+assert.match(subscription, /kind: "subscription_payment_success"/, "Email is classified as subscription payment success");
+assert.match(subscription, /activationStatus: startsAtMs > Date\.now\(\) \? "scheduled" : "active"/, "Future-dated paid terms are described as scheduled");
+assert.match(subscription, /invoiceType: invoice\.invoice_type/, "Invoice type comes from the persisted invoice record");
+assert.match(subscription, /path: String\(invoice\.pdf_storage_path\)/, "Only the private invoice storage reference enters the outbox");
+assert.match(subscription, /invoiceGrossPaise !== Number\(context\.amount_paise\)/, "Invoice gross total must match captured payment value");
+assert.match(subscription, /invoiceAmounts\.reduce\(\(sum, amount\) => sum \+ amount, 0\) !== invoiceGrossPaise/, "GST components must reconcile to invoice total");
+assert.match(subscription, /invoice\.pdf_storage_path !== expectedInvoicePath/, "Invoice path is scoped to the verified owner and invoice");
+assert.match(subscription, /isTestMode \|\| !databaseSafe/, "TEST mode cannot send a live subscription email");
+
+const templateText = template.toLowerCase();
+for (const field of [
+  "Thank you — your payment was successful",
+  "Payment reference",
+  "Razorpay order ID",
+  "Your plan and validity",
+  "Term duration",
+  "Included features and benefits",
+  "Plan quotas and limits",
+  "GST invoice summary",
+]) {
+  assert.ok(templateText.includes(field.toLowerCase()), "Canonical success template includes " + field);
+}
+assert.match(sender, /TransactionalEmailAttachmentReference/, "Outbox stores private invoice references, not file bytes");
+assert.match(sender, /loadTransactionalEmailAttachments\(db, input\.attachments\)/, "Initial send downloads PDF from private storage");
+assert.match(sender, /Idempotency-Key/, "Resend calls use a stable idempotency key");
+assert.match(retry, /loadTransactionalEmailAttachments\(db, payload\.attachments\)/, "Retries download private PDF before provider delivery");
+assert.match(retry, /claim_subscription_payment_success_email_jobs/, "Retry worker drains subscription payment email jobs");
+assert.match(migration, /'invoice_type',i\.invoice_type/, "Invoice document RPC returns the persisted invoice type");
+assert.match(migration, /after insert on studioflow_commercial\.subscription_payment_events/i, "Payment capture atomically queues the email job");
+assert.match(migration, /for update skip locked/i, "Concurrent workers claim distinct jobs");
+assert.match(migration, /attempts<12/, "Automatic email attempts are bounded");
+assert.match(migration, /interval '14 days'/, "Invoice preparation retry window is bounded");
+
+const testPaymentStart = subscription.indexOf("async function recordVerifiedTestPayment");
+const testPaymentEnd = subscription.indexOf("\n  try {", testPaymentStart);
+assert.ok(testPaymentStart >= 0 && testPaymentEnd > testPaymentStart, "TEST payment handler must be located");
+const testPayment = subscription.slice(testPaymentStart, testPaymentEnd);
+assert.doesNotMatch(
+  testPayment,
+  /subscriptionPaymentSuccessTemplate|processSubscriptionPaymentSuccessEmail|subscription_payment_success/,
+  "TEST ledger never triggers the live subscription success email",
+);
+
+console.log("PASS: captured LIVE subscription sends one invoice-attached, payment-idempotent success email; TEST ledger remains isolated.");

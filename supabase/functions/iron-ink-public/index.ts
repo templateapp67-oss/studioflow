@@ -6,14 +6,17 @@ const cors={
  'Access-Control-Allow-Origin':'*',
  'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info',
  'Access-Control-Allow-Methods':'POST, OPTIONS',
+ // Browser callers must be able to read the back-off hint on a limited request.
+ 'Access-Control-Expose-Headers':'retry-after',
  'Content-Type':'application/json; charset=utf-8',
 };
-const json=(payload:unknown,status=200)=>new Response(JSON.stringify(payload),{status,headers:cors});
+const json=(payload:unknown,status=200,extra:Record<string,string>={})=>new Response(JSON.stringify(payload),{status,headers:{...cors,...extra}});
 Deno.serve(async request=>{
  if(request.method==='OPTIONS')return new Response('ok',{headers:cors});
  if(request.method!=='POST')return json({error:'POST required'},405);
  const url=Deno.env.get('SUPABASE_URL');const anon=Deno.env.get('SUPABASE_ANON_KEY');
  if(!url||!anon)return json({error:'Template 12 API is not configured'},503);
+ if(Number(request.headers.get('content-length')||0)>32768)return json({error:'Request too large'},413);
  let body:Record<string,unknown>;try{body=await request.json();}catch{return json({error:'Invalid JSON body'},400);}
  const action=String(body.action||'');
  const client=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:request.headers.get('Authorization')||`Bearer ${anon}`}}});
@@ -41,7 +44,16 @@ Deno.serve(async request=>{
   return json({error:'Unknown action'},400);
  }catch(error){
   const message=error instanceof Error?error.message:'Request failed';
+  // The database ceiling (G-03: ink_enquiries_ip_rate_limit) raises these exact
+  // messages on the table itself, so they also apply to direct PostgREST calls.
+  // A limited caller gets 429 with the window length, not a validation error.
+  if(/too many enquiries|receiving too many enquiries/i.test(message)){
+   return json({error:message,code:'rate_limited',retryAfterSeconds:600},429,{'Retry-After':'600'});
+  }
   const status=/available|age|phone|email|valid|required|too many|unknown site|artist|category/i.test(message)?422:500;
-  return json({error:message},status);
+  // Only known validation failures may echo their (safe) message. Raw
+  // Postgres/RPC errors leak schema and constraint details to anonymous
+  // callers, so unexpected failures return a generic message.
+  return json({error:status===422?message:'Request failed. Please try again.'},status);
  }
 });
