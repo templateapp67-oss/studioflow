@@ -53,16 +53,6 @@ const amount = (value: unknown): number => {
   return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
 };
 
-const cleanText = (value: unknown, max = 350): string =>
-  typeof value === 'string'
-    ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
-    : '';
-
-const amount = (value: unknown): number => {
-  const parsed = Number(value ?? 0);
-  return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
-};
-
 export async function sendBookingReceipts(service: SupabaseClient, env: Env, bookingId?: string) {
   // Repair any recent confirmed non-web booking whose trigger enqueue failed.
   // Keep targeted/manual drains scoped to their requested booking.
@@ -74,13 +64,6 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
   }
   const { data, error } = await service.rpc('studioflow_claim_booking_receipts', { p_booking: bookingId ?? null });
   if (error) throw new Error('Booking receipt queue unavailable');
-
-  const jobs = (Array.isArray(data) ? data : []) as Receipt[];
-  const results = await Promise.allSettled(jobs.map(async (job) => {
-    const update = async (
-      status: 'pending' | 'accepted' | 'review',
-      providerId?: string,
-      errorCode?: string,
   const jobs = (Array.isArray(data) ? data : []) as Receipt[];
   const results = await Promise.allSettled(jobs.map(async (job) => {
     const update = async (
@@ -92,11 +75,6 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
       const now = new Date().toISOString();
       const { error: writeError } = await service.from('studioflow_booking_receipts').update({
         status,
-        provider_message_id: providerId ?? null,
-        next_attempt_at: new Date(Date.now() + Math.min(60, 2 ** Math.max(0, job.attempts)) * 60_000).toISOString(),
-        last_attempt_at: now,
-        accepted_at: status === 'accepted' ? now : null,
-        last_error_code: errorCode ?? null,
         attempts: options?.attempts ?? job.attempts,
         provider_message_id: providerId ?? null,
         next_attempt_at: new Date(Date.now() + (options?.delayMinutes !== undefined
@@ -158,9 +136,6 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
     const whatsapp = job.channel === 'whatsapp';
     const recipient = whatsapp
       ? cleanText(details.phone, 32).replace(/\D/g, '')
-      : job.channel === 'admin_email'
-        ? cleanText(env('BOOKING_ADMIN_EMAIL'), 254).toLowerCase()
-        : cleanText(details.email, 254).toLowerCase();
       : cleanText(env('BOOKING_ADMIN_EMAIL'), 254).toLowerCase();
     if (whatsapp ? !/^91[6-9]\d{9}$/.test(recipient) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
       return review('invalid_or_missing_recipient');

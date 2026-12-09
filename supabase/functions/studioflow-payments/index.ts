@@ -862,7 +862,6 @@ const expireUnpaidHolds=async()=>{
         ...(bookingInvoices?{bookingInvoices}:{}),health:await paymentHealth()});
       // Health/alerting must run even when Razorpay is unconfigured — that is
       // exactly when aged created/refund rows most need operator visibility.
-      if(!creds.configured)return respond({refundsConfigured:false,receipts,receiptProcessingFailed,health:await paymentHealth()});
       // workerTick = the scheduled 1-minute entry point. Discovery must run
       // before hold expiry: a lost/late webhook may correspond to a provider
       // capture that is already final, and expiring the hold first turns that
@@ -903,9 +902,7 @@ const expireUnpaidHolds=async()=>{
       }
       const health=await paymentHealth()
         .catch(()=>({error:'Payment health unavailable'}));
-      return respond({...refunds,receipts,receiptProcessingFailed,...(bookingInvoices?{bookingInvoices}:{}),...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,health});
-      return respond({...refunds,receipts,...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,routeSimulated,health});
-      return respond({...refunds,receipts,receiptProcessingFailed,...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,health});
+      return respond({...refunds,receipts,receiptProcessingFailed,...(bookingInvoices?{bookingInvoices}:{}),...(stale?{stale}:{}),marketplaceAccrued,marketplaceReversals,routeSimulated,health});
     }
 
     if(!token)return respond({error:'Sign in before checkout'},401);

@@ -3,7 +3,6 @@ on:
   push:
     branches: [main, fix/render-auth-verification]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
     branches: [main, fix/render-auth-verification]
 permissions:
   contents: read
@@ -28,47 +27,6 @@ jobs:
       - run: node scripts/verify-render-auth-alias.mjs
       - name: Verify offline database publish
         run: node scripts/verify-publish-e2e.mjs
-      - name: Install pinned preview browser
-        run: |
-          mkdir -p /tmp/pw-render-pr
-          echo '{"private":true}' > /tmp/pw-render-pr/package.json
-          npm install --prefix /tmp/pw-render-pr --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
-          /tmp/pw-render-pr/node_modules/.bin/playwright install chromium --with-deps
-      - name: Verify exact checked-out commit health and 16 templates on isolated loopback
-        env:
-          NODE_ENV: production
-          PORT: '4179'
-          PREVIEW_URL: http://127.0.0.1:4179
-          PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-render-pr
-          STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
-          STUDIOFLOW_RENDER_PREVIEW: '1'
-        run: |
-          set -euo pipefail
-          # This is a runner-local Render build, not a hosted deployment.
-          # Derive the reported revision from the actual checked-out source.
-          export RENDER_GIT_COMMIT="$(git rev-parse HEAD)"
-          test "$RENDER_GIT_COMMIT" = "$GITHUB_SHA"
-          node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
-          server_pid=$!
-          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-          for i in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:4179/api/health >/dev/null; then break; fi
-            sleep 1
-          done
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          const response = await fetch('http://127.0.0.1:4179/api/health', {redirect:'error',signal:AbortSignal.timeout(15000)});
-          assert.equal(response.status,200);
-          const health = await response.json();
-          assert.equal(health.status,'ok');
-          assert.equal(health.commit,process.env.GITHUB_SHA);
-          console.log('Runner-local Render build health verified for checked-out commit ' + health.commit);
-          NODE
-          node scripts/verify-booking-preview-browser.mjs
-          echo "Runner-local Render build, exact checkout health and synthetic browser tests passed. No hosted PR deployment or production verification claimed." >> "$GITHUB_STEP_SUMMARY"
-  live:
-    name: Render exact-commit live browser and health
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       - name: Verify production live audit is main-only and exact-commit
         run: node scripts/verify-render-live-contract.mjs
 

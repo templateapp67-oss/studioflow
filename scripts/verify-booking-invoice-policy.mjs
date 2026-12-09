@@ -76,12 +76,12 @@ const xrefOffset = Number(pdfText.match(/startxref\n(\d+)/)?.[1]);
 assert.ok(Number.isInteger(xrefOffset) && pdfText.slice(xrefOffset).startsWith('xref\n'));
 assert.ok(pdfText.includes('(PROFORMA / ESTIMATE - NOT A TAX INVOICE) Tj'));
 
-const migration = readFileSync('supabase/migrations/20261207143000_studioflow_booking_invoice_documents.sql', 'utf8');
+const migration = readFileSync('supabase/migrations/20261209010000_studioflow_booking_invoice_documents.sql', 'utf8');
 const edge = readFileSync('supabase/functions/studioflow-booking-invoices/index.ts', 'utf8');
 const ownerUi = readFileSync('src/components/OwnerBookingInvoicesPanel.tsx', 'utf8');
 const workspace = readFileSync('src/components/OwnerWorkspace.tsx', 'utf8');
-const queueMigration = readFileSync('supabase/migrations/20261207143200_booking_invoice_auto_queue.sql', 'utf8');
-const recipientMigration = readFileSync('supabase/migrations/20261207143300_booking_invoice_recipient_details.sql', 'utf8');
+const queueMigration = readFileSync('supabase/migrations/20261209010200_booking_invoice_auto_queue.sql', 'utf8');
+const recipientMigration = readFileSync('supabase/migrations/20261209010300_booking_invoice_recipient_details.sql', 'utf8');
 const paymentWorker = readFileSync('supabase/functions/studioflow-payments/index.ts', 'utf8');
 
 assert.match(migration, /environment text not null check \(environment = 'test'\)/);

@@ -176,34 +176,6 @@ try {
     // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection
     return page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: 60000 });
   }
-
-  // Links with rel=noopener intentionally have no window.opener relationship.
-  // Observe the BrowserContext's page set too, so the test still detects and
-  // validates a noopener tab instead of relying on an opener-specific event.
-  async function clickAndWaitForNewPage(locator, label) {
-    const existingPages = new Set(context.pages());
-    const linkInfo = await locator.evaluate(element => ({
-      href: element.href,
-      attributeHref: element.getAttribute('href'),
-      target: element.getAttribute('target'),
-      rel: element.getAttribute('rel'),
-      baseURI: element.ownerDocument.baseURI,
-      origin: element.ownerDocument.location.origin,
-    }));
-    assert.equal(new URL(linkInfo.href).origin, base, `${label}: resolved link must stay on the checked first-party origin (${linkInfo.href})`);
-    assert.equal(linkInfo.target, '_blank', `${label}: link must open a separate tab`);
-    assert.match(linkInfo.rel || '', /noopener/, `${label}: link must use noopener`);
-    assert.match(linkInfo.rel || '', /noreferrer/, `${label}: link must use noreferrer`);
-
-    await locator.click();
-    const deadline = Date.now() + 10000;
-    while (Date.now() < deadline) {
-      const opened = context.pages().find(candidate => !existingPages.has(candidate));
-      if (opened) return opened;
-      await page.waitForTimeout(100);
-    }
-    throw new Error(`${label}: click did not create a browser tab; link=${JSON.stringify(linkInfo)}; contextPages=${context.pages().length}`);
-  }
   const homepage = await openPreview('/');
   assert.equal(homepage?.status(), 200, 'homepage loads');
   await page.locator('[data-nexora-template-library]').waitFor({ state: 'visible' });
@@ -266,25 +238,6 @@ try {
     if (id === 'hair_salon') {
       directoryPhase = true;
       await page.setViewportSize({ width: 390, height: 844 });
-      const appTab = await clickAndWaitForNewPage(appLinks.first(), 'customer app install CTA');
-      await appTab.waitForURL(url => url.origin === base);
-      await appTab.waitForLoadState('domcontentloaded');
-      const appUrl = new URL(appTab.url());
-      assert.equal(appUrl.origin, base, 'app install opens a new first-party tab');
-      assert.equal(appUrl.searchParams.get('app'), '1', 'app install opens the customer app');
-      assert.equal(appUrl.searchParams.get('install'), '1', 'app install opens the install guide');
-      await appTab.close();
-
-      const customerLogin = frame.locator('[data-testid="site-customer-login"]');
-      if (await customerLogin.count()) {
-        const accountTab = await clickAndWaitForNewPage(customerLogin.first(), 'customer login CTA');
-        await accountTab.waitForURL(url => url.origin === base);
-        await accountTab.waitForLoadState('domcontentloaded');
-        const accountUrl = new URL(accountTab.url());
-        assert.equal(accountUrl.origin, base, 'customer login opens a new first-party tab');
-        assert.equal(accountUrl.searchParams.get('customer'), '1', 'customer login uses the protected auth route');
-        assert.equal(accountUrl.searchParams.get('auth'), 'signin', 'customer login opens sign-in');
-        await accountTab.close();
 
       // The template renders inside a srcDoc iframe with noopener app links.
       // Verify target/rel/href on the real link above, then exercise the

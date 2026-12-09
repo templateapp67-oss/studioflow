@@ -85,7 +85,6 @@ try {
 
   for (const ref of ['zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg', 'nkcjuspxzuhfohghvoqx']) {
     const excluded = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: ref });
-    assert.equal(excluded.status, 1);
     assert.equal(excluded.status, 1, `${ref} must fail closed`);
     assert.doesNotMatch(excluded.output, /enabled=true/);
   }

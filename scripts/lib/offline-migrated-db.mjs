@@ -698,7 +698,6 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   // Booking confirmation receipt coverage follows the real web-checkout
   // schema and is replayed twice to prove its triggers, grants and RPC are safe
   // under the same offline catalog used by client-RPC/RLS verification.
-  const bookingConfirmationFile='supabase/migrations/20261207120000_studioflow_booking_confirmation_coverage.sql';
   const bookingConfirmationSources=readdirSync('supabase/migrations').filter(name=>/^\d{14}_studioflow_booking_confirmation_coverage\.sql$/.test(name));
   assert.equal(bookingConfirmationSources.length,1,'Expected exactly one booking confirmation coverage migration');
   const bookingConfirmationFile='supabase/migrations/'+bookingConfirmationSources[0];
