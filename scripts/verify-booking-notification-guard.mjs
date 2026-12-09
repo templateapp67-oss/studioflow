@@ -77,7 +77,7 @@ const CUSTOMER_FACING = new Map([
   ['studioflow-subscriptions', 'subscription records, no outbound alert'],
   ['studioflow-tawk-connect', 'support widget token, no outbound alert'],
   ['submit-landing-lead', 'landing lead intake, no outbound alert'],
-  ['staff-attendance-biometric', 'WebAuthn attendance and signed device-punch API, no outbound notification'],
+  ['staff-attendance', 'Owner-authenticated manual attendance API, no outbound notification'],
 ]);
 
 for (const fn of functions) {

@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import type { SalonProfile, Stylist } from '../types';
 
 type Props = { profile: SalonProfile; stylists: Stylist[] };
-type Tab = 'today' | 'reports' | 'shifts' | 'leave' | 'biometric' | 'history';
+type Tab = 'today' | 'reports' | 'shifts' | 'leave' | 'history';
 type RosterRow = { staff_key: string; staff_code: string | null; staff_name: string; staff_role: string; active: boolean };
 type ShiftRow = { id: string; staff_key: string; weekday: number; shift_start: string; shift_end: string; break_minutes: number; is_weekly_off: boolean };
 type AttendanceRow = {
@@ -19,10 +19,7 @@ type SettingsRow = {
   owner_id: string; timezone: string; grace_minutes: number; overtime_after_minutes: number;
   default_shift_start: string; default_shift_end: string; default_break_minutes: number;
 };
-type BiometricRow = { id: string; staff_key: string; friendly_name: string; device_type: string; backed_up: boolean; last_used_at: string | null; created_at: string };
-type DeviceRow = { id: string; device_name: string; vendor: string; model: string; protocol: string; active: boolean; last_seen_at: string | null; created_at: string };
-type AuditEventRow = { id: string; staff_key: string; attendance_id: string | null; event_type: string; method: string; occurred_at: string; actor_id: string | null; device_id: string | null; provider_event_id: string | null; notes: string; metadata: Record<string, unknown> };
-type DeviceEventRow = { id: string; device_id: string; provider_event_id: string; staff_key: string; event_type: string; occurred_at: string; processing_status: string; received_at: string };
+type AuditEventRow = { id: string; staff_key: string; attendance_id: string | null; event_type: string; method: string; occurred_at: string; actor_id: string | null; notes: string; metadata: Record<string, unknown> };
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const STATUS_LABEL: Record<string, string> = {
@@ -77,62 +74,6 @@ function csvValue(value: unknown) {
   if (/^[\s]*[=+\-@\t\r]/.test(text)) text = "'" + text;
   return '"' + text.replace(/"/g, '""') + '"';
 }
-function b64urlToBytes(value: string) {
-  const base = value.replace(/-/g, '+').replace(/_/g, '/');
-  const binary = atob(base + '='.repeat((4 - base.length % 4) % 4));
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
-}
-function bytesToB64url(value: ArrayBuffer | null) {
-  if (!value) return '';
-  const bytes = new Uint8Array(value);
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-function registrationOptions(raw: any): PublicKeyCredentialCreationOptions {
-  return {
-    ...raw,
-    challenge: b64urlToBytes(raw.challenge),
-    user: { ...raw.user, id: b64urlToBytes(raw.user.id) },
-    excludeCredentials: (raw.excludeCredentials || []).map((item: any) => ({ ...item, id: b64urlToBytes(item.id) })),
-  } as PublicKeyCredentialCreationOptions;
-}
-function authenticationOptions(raw: any): PublicKeyCredentialRequestOptions {
-  return {
-    ...raw,
-    challenge: b64urlToBytes(raw.challenge),
-    allowCredentials: (raw.allowCredentials || []).map((item: any) => ({ ...item, id: b64urlToBytes(item.id) })),
-  } as PublicKeyCredentialRequestOptions;
-}
-function serialiseRegistration(credential: PublicKeyCredential) {
-  const response = credential.response as AuthenticatorAttestationResponse;
-  return {
-    id: credential.id,
-    rawId: bytesToB64url(credential.rawId),
-    type: credential.type,
-    response: {
-      clientDataJSON: bytesToB64url(response.clientDataJSON),
-      attestationObject: bytesToB64url(response.attestationObject),
-      transports: typeof response.getTransports === 'function' ? response.getTransports() : [],
-    },
-    clientExtensionResults: credential.getClientExtensionResults(),
-  };
-}
-function serialiseAuthentication(credential: PublicKeyCredential) {
-  const response = credential.response as AuthenticatorAssertionResponse;
-  return {
-    id: credential.id,
-    rawId: bytesToB64url(credential.rawId),
-    type: credential.type,
-    response: {
-      clientDataJSON: bytesToB64url(response.clientDataJSON),
-      authenticatorData: bytesToB64url(response.authenticatorData),
-      signature: bytesToB64url(response.signature),
-      userHandle: bytesToB64url(response.userHandle),
-    },
-    clientExtensionResults: credential.getClientExtensionResults(),
-  };
-}
 
 export function StaffAttendancePanel({ profile, stylists }: Props) {
   const [tab, setTab] = useState<Tab>('today');
@@ -145,10 +86,7 @@ export function StaffAttendancePanel({ profile, stylists }: Props) {
   const [todayRecords, setTodayRecords] = useState<AttendanceRow[]>([]);
   const [leaves, setLeaves] = useState<LeaveRow[]>([]);
   const [settings, setSettings] = useState<SettingsRow | null>(null);
-  const [biometrics, setBiometrics] = useState<BiometricRow[]>([]);
-  const [devices, setDevices] = useState<DeviceRow[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEventRow[]>([]);
-  const [deviceEvents, setDeviceEvents] = useState<DeviceEventRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -172,14 +110,9 @@ export function StaffAttendancePanel({ profile, stylists }: Props) {
   const [defaultBreak, setDefaultBreak] = useState(60);
   const [graceMinutes, setGraceMinutes] = useState(10);
   const [overtimeAfter, setOvertimeAfter] = useState(0);
-  const [deviceName, setDeviceName] = useState('');
-  const [deviceVendor, setDeviceVendor] = useState('Generic');
-  const [deviceModel, setDeviceModel] = useState('');
-  const [newDeviceKey, setNewDeviceKey] = useState('');
-  const [newDeviceEndpoint, setNewDeviceEndpoint] = useState('');
 
   const invoke = useCallback(async (action: string, payload: Record<string, unknown> = {}) => {
-    const { data, error: invokeError } = await supabase.functions.invoke('staff-attendance-biometric', {
+    const { data, error: invokeError } = await supabase.functions.invoke('staff-attendance', {
       body: { action, ...payload },
     });
     if (invokeError) throw new Error((data && (data as any).error) || invokeError.message || 'Attendance request failed.');
@@ -196,17 +129,14 @@ export function StaffAttendancePanel({ profile, stylists }: Props) {
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError || !authData.user) throw new Error('Please sign in to your salon owner account.');
       const ownerId = authData.user.id;
-      const [rosterResult, shiftResult, recordResult, todayRecordResult, leaveResult, settingsResult, bioResult, deviceResult, auditResult, deviceEventResult] = await Promise.all([
+      const [rosterResult, shiftResult, recordResult, todayRecordResult, leaveResult, settingsResult, auditResult] = await Promise.all([
         supabase.from('salon_staff_attendance_profiles').select('staff_key,staff_code,staff_name,staff_role,active').eq('owner_id', ownerId).order('staff_name'),
         supabase.from('salon_staff_attendance_shifts').select('id,staff_key,weekday,shift_start,shift_end,break_minutes,is_weekly_off').eq('owner_id', ownerId),
         supabase.from('salon_staff_attendance_records').select('id,staff_key,attendance_date,status,check_in,check_out,active_break_started_at,break_minutes,worked_minutes,expected_minutes,late_minutes,overtime_minutes,method,notes').eq('owner_id', ownerId).gte('attendance_date', monthStart(month)).lte('attendance_date', monthEnd(month)).order('attendance_date', { ascending: false }),
         supabase.from('salon_staff_attendance_records').select('id,staff_key,attendance_date,status,check_in,check_out,active_break_started_at,break_minutes,worked_minutes,expected_minutes,late_minutes,overtime_minutes,method,notes').eq('owner_id', ownerId).eq('attendance_date', registerDate),
         supabase.from('salon_staff_leave_requests').select('id,staff_key,start_date,end_date,leave_type,reason,status,created_at').eq('owner_id', ownerId).gte('end_date', monthStart(month)).lte('start_date', monthEnd(month)).order('created_at', { ascending: false }),
         supabase.from('salon_staff_attendance_settings').select('*').eq('owner_id', ownerId).maybeSingle(),
-        invoke('listBiometrics'),
-        invoke('listDevices'),
-        supabase.from('salon_staff_attendance_events').select('id,staff_key,attendance_id,event_type,method,occurred_at,actor_id,device_id,provider_event_id,notes,metadata').eq('owner_id', ownerId).order('occurred_at', { ascending: false }).limit(250),
-        invoke('listDeviceEvents'),
+        supabase.from('salon_staff_attendance_events').select('id,staff_key,attendance_id,event_type,method,occurred_at,actor_id,notes,metadata').eq('owner_id', ownerId).order('occurred_at', { ascending: false }).limit(250),
       ]);
       const firstError = [rosterResult.error, shiftResult.error, recordResult.error, todayRecordResult.error, leaveResult.error, settingsResult.error, auditResult.error].find(Boolean);
       if (firstError) throw new Error(firstError.message);
@@ -216,10 +146,7 @@ export function StaffAttendancePanel({ profile, stylists }: Props) {
       setTodayRecords((todayRecordResult.data || []) as AttendanceRow[]);
       setLeaves((leaveResult.data || []) as LeaveRow[]);
       setSettings((settingsResult.data || null) as SettingsRow | null);
-      setBiometrics((bioResult?.credentials || []) as BiometricRow[]);
-      setDevices((deviceResult?.devices || []) as DeviceRow[]);
       setAuditEvents((auditResult.data || []) as AuditEventRow[]);
-      setDeviceEvents((deviceEventResult?.events || []) as DeviceEventRow[]);
       if (settingsResult.data) {
         setDefaultStart(settingsResult.data.default_shift_start?.slice(0, 5) || '10:00');
         setDefaultEnd(settingsResult.data.default_shift_end?.slice(0, 5) || '19:00');
@@ -239,7 +166,7 @@ export function StaffAttendancePanel({ profile, stylists }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [invoke, month, registerDate]);
+  }, [month, registerDate]);
 
   const loadRef = useRef(load);
   useEffect(() => { loadRef.current = load; }, [load]);
@@ -397,7 +324,7 @@ export function StaffAttendancePanel({ profile, stylists }: Props) {
         .update({ staff_code: code || null, updated_at: new Date().toISOString() })
         .eq('owner_id', authData.user.id).eq('staff_key', staffKey);
       if (updateError) throw updateError;
-      setNotice('Employee/device code saved.');
+      setNotice('Employee code saved.');
       await load(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Employee code could not be saved.');
@@ -489,89 +416,6 @@ export function StaffAttendancePanel({ profile, stylists }: Props) {
     } finally { setBusy(false); }
   };
 
-  const runBiometricRegistration = async (staffKey: string) => {
-    setBusy(true); setError(''); setNotice('');
-    try {
-      if (!window.PublicKeyCredential || !navigator.credentials) throw new Error('This browser does not support biometric/passkey attendance.');
-      const prepared = await invoke('registerOptions', { staffKey });
-      const credential = await navigator.credentials.create({
-        publicKey: registrationOptions(prepared.options),
-      }) as PublicKeyCredential | null;
-      if (!credential) throw new Error('Biometric registration was cancelled.');
-      await invoke('registerVerify', {
-        staffKey,
-        challengeId: prepared.challengeId,
-        credential: serialiseRegistration(credential),
-        friendlyName: 'Staff device',
-      });
-      setNotice('Biometric verification enrolled for ' + (roster.find((row) => row.staff_key === staffKey)?.staff_name || 'staff') + '.');
-      await load(true);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Biometric enrolment failed.');
-    } finally { setBusy(false); }
-  };
-
-  const runBiometricPunch = async (staffKey: string, punchAction: 'check_in' | 'check_out') => {
-    setBusy(true); setError(''); setNotice('');
-    try {
-      if (!window.PublicKeyCredential || !navigator.credentials) throw new Error('This browser does not support biometric/passkey attendance.');
-      const prepared = await invoke('authenticationOptions', { staffKey });
-      const credential = await navigator.credentials.get({
-        publicKey: authenticationOptions(prepared.options),
-      }) as PublicKeyCredential | null;
-      if (!credential) throw new Error('Biometric verification was cancelled.');
-      const result = await invoke('authenticationVerify', {
-        staffKey,
-        challengeId: prepared.challengeId,
-        punchAction,
-        credential: serialiseAuthentication(credential),
-        ...(await withLocation()),
-      });
-      if (!result?.verified) throw new Error('Biometric verification did not complete.');
-      setNotice('Biometric ' + punchAction.replaceAll('_', ' ') + ' saved.');
-      await load(true);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Biometric attendance failed.');
-    } finally { setBusy(false); }
-  };
-
-  const revokeBiometric = async (item: BiometricRow) => {
-    setBusy(true); setError(''); setNotice('');
-    try {
-      await invoke('revokeBiometric', { staffKey: item.staff_key, credentialId: item.id });
-      setNotice('Biometric device revoked.');
-      await load(true);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Biometric device could not be revoked.');
-    } finally { setBusy(false); }
-  };
-
-  const createDevice = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setBusy(true); setError(''); setNotice(''); setNewDeviceKey(''); setNewDeviceEndpoint('');
-    try {
-      const result = await invoke('createDevice', { deviceName, vendor: deviceVendor, model: deviceModel });
-      setNewDeviceKey(result.apiKey || '');
-      setNewDeviceEndpoint(result.endpoint || '');
-      setDeviceName(''); setDeviceModel('');
-      setNotice('Attendance device registered. Copy the API key now; it will not be shown again.');
-      await load(true);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Device could not be registered.');
-    } finally { setBusy(false); }
-  };
-
-  const revokeDevice = async (device: DeviceRow) => {
-    setBusy(true); setError(''); setNotice('');
-    try {
-      await invoke('revokeDevice', { deviceId: device.id });
-      setNotice('Attendance device access revoked.');
-      await load(true);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Device could not be revoked.');
-    } finally { setBusy(false); }
-  };
-
   const exportCsv = () => {
     const rows = records.map((row) => [
       roster.find((staff) => staff.staff_key === row.staff_key)?.staff_name || row.staff_key,
@@ -585,7 +429,6 @@ export function StaffAttendancePanel({ profile, stylists }: Props) {
     URL.revokeObjectURL(url);
   };
 
-  const filteredCredentials = selectedStaff ? biometrics.filter((item) => item.staff_key === selectedStaff) : biometrics;
   const weekShifts = shifts.filter((shift) => shift.staff_key === selectedStaff).sort((a,b) => a.weekday-b.weekday);
   const monthlyWorked = records.reduce((sum, row) => sum + Number(row.worked_minutes || 0), 0);
   const monthlyOvertime = records.reduce((sum, row) => sum + Number(row.overtime_minutes || 0), 0);
@@ -596,8 +439,8 @@ export function StaffAttendancePanel({ profile, stylists }: Props) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="eyebrow">Staff operations</p>
-            <h2 className="text-2xl font-bold text-slate-900">Attendance & biometric register</h2>
-            <p className="muted mt-1">Manual attendance, shifts, breaks, leave, monthly reports and verified biometric/device punches for {profile.businessName || 'your salon'}.</p>
+            <h2 className="text-2xl font-bold text-slate-900">Staff Attendance</h2>
+            <p className="muted mt-1">Manual attendance, shifts, breaks, leave, and monthly reports for {profile.businessName || 'your salon'}.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="secondary-action" onClick={() => void load(true)} disabled={loading || busy}>Refresh</button>
@@ -615,7 +458,7 @@ export function StaffAttendancePanel({ profile, stylists }: Props) {
         </div>
         <div className="flex flex-wrap gap-2 mt-4 border-t border-slate-100 pt-4">
           {([
-            ['today','Today'],['reports','Reports'],['shifts','Shifts & settings'],['leave','Leave'],['biometric','Biometric devices'],['history','Activity history'],
+            ['today','Today'],['reports','Reports'],['shifts','Shifts & settings'],['leave','Leave'],['history','Activity history'],
           ] as Array<[Tab,string]>).map(([id,label]) => <button key={id} type="button" className={tab===id?'primary-action':'secondary-action'} onClick={() => setTab(id)}>{label}</button>)}
         </div>
       </section>
@@ -664,7 +507,7 @@ export function StaffAttendancePanel({ profile, stylists }: Props) {
                       const activeBreak = Boolean(row && row.check_in && !row.check_out && row.status !== 'absent' && row.status !== 'on_leave');
                       return <tr key={staff.staff_key} className="border-b border-slate-100 align-top">
                         <td className="py-3 pr-3"><strong className="block text-slate-900">{staff.staff_name}</strong><span className="text-slate-500">{staff.staff_role}</span>
-                          <div className="flex items-center gap-1 mt-1"><input className="workspace-input max-w-28 py-1 text-[11px]" placeholder="Device code" value={staffCodes[staff.staff_key] || ''} onChange={(event) => setStaffCodes((old) => ({...old,[staff.staff_key]:event.target.value}))}/><button type="button" className="text-violet-700 underline" onClick={() => void saveStaffCode(staff.staff_key)} disabled={busy}>Save code</button></div>
+                          <div className="flex items-center gap-1 mt-1"><input className="workspace-input max-w-28 py-1 text-[11px]" placeholder="Employee code" value={staffCodes[staff.staff_key] || ''} onChange={(event) => setStaffCodes((old) => ({...old,[staff.staff_key]:event.target.value}))}/><button type="button" className="text-violet-700 underline" onClick={() => void saveStaffCode(staff.staff_key)} disabled={busy}>Save code</button></div>
                           {deactivateCandidate === staff.staff_key
                             ? <div className="flex items-center gap-2 mt-2"><button type="button" className="text-rose-700 underline font-semibold" onClick={() => void deactivateStaff(staff.staff_key)} disabled={busy}>Confirm deactivate</button><button type="button" className="text-slate-500 underline" onClick={() => setDeactivateCandidate(null)} disabled={busy}>Cancel</button></div>
                             : <button type="button" className="mt-2 text-rose-700 underline text-[11px]" onClick={() => setDeactivateCandidate(staff.staff_key)} disabled={busy}>Deactivate staff</button>}
@@ -699,18 +542,18 @@ export function StaffAttendancePanel({ profile, stylists }: Props) {
                 </div>
               )}
               <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-                Manual check-in/out and break actions are recorded with a timestamp and audit event. Biometric verification can be enabled per staff member in the Biometric devices tab.
+                Manual check-in/out and break actions are recorded with a timestamp and audit event.
               </div>
             </section>
           )}
 
           {tab === 'history' && (
             <section className="workspace-card space-y-4">
-              <div><h3 className="font-bold text-slate-900">Attendance activity history</h3><p className="muted text-xs">Recent manual, biometric, device and leave actions. Entries are audit records and are not editable here.</p></div>
+              <div><h3 className="font-bold text-slate-900">Attendance activity history</h3><p className="muted text-xs">Recent manual and leave actions. Entries are audit records and are not editable here.</p></div>
               {auditEvents.length === 0 ? <p className="muted text-sm">No attendance activity has been recorded yet.</p> : (
                 <div className="overflow-x-auto"><table className="w-full text-left text-xs">
-                  <thead><tr className="border-b border-slate-200 text-slate-500"><th className="py-2 pr-3">Date / time</th><th className="py-2 pr-3">Staff</th><th className="py-2 pr-3">Action</th><th className="py-2 pr-3">Source</th><th className="py-2 pr-3">Device event</th><th className="py-2">Notes</th></tr></thead>
-                  <tbody>{auditEvents.map((event) => <tr key={event.id} className="border-b border-slate-100"><td className="py-2 pr-3 whitespace-nowrap">{event.occurred_at ? new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date(event.occurred_at)) : '—'}</td><td className="py-2 pr-3">{roster.find((staff)=>staff.staff_key===event.staff_key)?.staff_name || event.staff_key}</td><td className="py-2 pr-3">{event.event_type.replaceAll('_',' ')}</td><td className="py-2 pr-3">{event.method}</td><td className="py-2 pr-3">{event.provider_event_id || '—'}</td><td className="py-2">{event.notes || '—'}</td></tr>)}</tbody>
+                  <thead><tr className="border-b border-slate-200 text-slate-500"><th className="py-2 pr-3">Date / time</th><th className="py-2 pr-3">Staff</th><th className="py-2 pr-3">Action</th><th className="py-2 pr-3">Source</th><th className="py-2">Notes</th></tr></thead>
+                  <tbody>{auditEvents.map((event) => <tr key={event.id} className="border-b border-slate-100"><td className="py-2 pr-3 whitespace-nowrap">{event.occurred_at ? new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date(event.occurred_at)) : '—'}</td><td className="py-2 pr-3">{roster.find((staff)=>staff.staff_key===event.staff_key)?.staff_name || event.staff_key}</td><td className="py-2 pr-3">{event.event_type.replaceAll('_',' ')}</td><td className="py-2 pr-3">{event.method}</td><td className="py-2">{event.notes || '—'}</td></tr>)}</tbody>
                 </table></div>
               )}
             </section>
@@ -779,39 +622,6 @@ export function StaffAttendancePanel({ profile, stylists }: Props) {
             </section>
           )}
 
-          {tab === 'biometric' && (
-            <div className="space-y-4">
-              <section className="workspace-card space-y-3">
-                <div><p className="eyebrow">Device biometrics</p><h3 className="font-bold text-slate-900">Enroll staff fingerprint / face verification</h3><p className="muted text-sm mt-1">Each staff member should enrol on their own phone/tablet (or a separate OS user profile) using its platform authenticator. At punch time, the device checks the registered passkey with fingerprint, face, or device PIN. NEXORA stores only the WebAuthn public key—not a fingerprint or face image. A shared kiosk with one common device PIN/biometric profile cannot prove which employee is present.</p></div>
-                <label className="block text-xs font-semibold">Choose staff<select className="workspace-input mt-1 max-w-sm" value={selectedStaff} onChange={(event)=>setSelectedStaff(event.target.value)}>{roster.map((staff)=><option key={staff.staff_key} value={staff.staff_key}>{staff.staff_name}</option>)}</select></label>
-                <div className="flex flex-wrap gap-2"><button type="button" className="primary-action" disabled={busy || !selectedStaff} onClick={()=>void runBiometricRegistration(selectedStaff)}>Enroll device biometric</button><button type="button" className="secondary-action" disabled={busy || !selectedStaff} onClick={()=>void runBiometricPunch(selectedStaff,'check_in')}>Biometric check in</button><button type="button" className="secondary-action" disabled={busy || !selectedStaff} onClick={()=>void runBiometricPunch(selectedStaff,'check_out')}>Biometric check out</button></div>
-                <div className="space-y-2">{filteredCredentials.length===0?<p className="muted text-sm">No biometric credential enrolled for this staff member yet.</p>:filteredCredentials.map((item)=><div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3"><div><strong className="block text-sm">{roster.find((staff)=>staff.staff_key===item.staff_key)?.staff_name || item.staff_key} · {item.friendly_name}</strong><span className="text-xs text-slate-500">{item.device_type} · {item.backed_up?'Synced passkey':'Device-bound'} · Last used {item.last_used_at ? timeLabel(item.last_used_at) : 'Never'}</span></div><button type="button" className="secondary-action" disabled={busy} onClick={()=>void revokeBiometric(item)}>Revoke</button></div>)}</div>
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Biometric mode uses the registered staff member's phone/tablet authenticator and requires HTTPS, browser support, and a fingerprint/face/device-PIN prompt. The authenticator verifies the registered credential, not a named fingerprint identity. Do not share a single device biometric profile among staff. This does not activate an external fingerprint scanner by itself.</div>
-              </section>
-              <section className="workspace-card space-y-3">
-                <div><p className="eyebrow">External biometric machines</p><h3 className="font-bold text-slate-900">Connect an attendance device or vendor bridge</h3><p className="muted text-sm mt-1">For devices that can send HTTP push/webhook events, create a device key and map each machine employee code to the NEXORA staff member. A vendor-specific adapter may still be needed for devices that only support a proprietary protocol or desktop SDK.</p></div>
-                <form className="grid grid-cols-1 sm:grid-cols-3 gap-3" onSubmit={createDevice}>
-                  <label className="text-xs font-semibold">Device name<input className="workspace-input mt-1" value={deviceName} onChange={(event)=>setDeviceName(event.target.value)} required maxLength={100} placeholder="Reception fingerprint unit"/></label>
-                  <label className="text-xs font-semibold">Vendor<input className="workspace-input mt-1" value={deviceVendor} onChange={(event)=>setDeviceVendor(event.target.value)} maxLength={80}/></label>
-                  <label className="text-xs font-semibold">Model<input className="workspace-input mt-1" value={deviceModel} onChange={(event)=>setDeviceModel(event.target.value)} maxLength={100} placeholder="Model number"/></label>
-                  <div className="sm:col-span-3"><button className="primary-action" type="submit" disabled={busy || !deviceName.trim()}>Register push device</button></div>
-                </form>
-                {newDeviceKey && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3"><strong className="text-sm text-emerald-900">Copy these device details now</strong><small className="block mt-2 text-emerald-900">Attendance endpoint</small><code className="block mt-1 break-all rounded-lg bg-white p-2 text-xs">{newDeviceEndpoint}</code><button type="button" className="secondary-action mt-1" onClick={()=>void navigator.clipboard.writeText(newDeviceEndpoint)}>Copy endpoint</button><small className="mt-3 block text-emerald-900">Device API key (shown once)</small><code className="block mt-1 break-all rounded-lg bg-white p-2 text-xs">{newDeviceKey}</code><button type="button" className="secondary-action mt-2" onClick={()=>void navigator.clipboard.writeText(newDeviceKey)}>Copy key</button></div>}
-                <div className="space-y-2">{devices.map((device)=><div key={device.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3"><div><strong className="block text-sm">{device.device_name}</strong><span className="text-xs text-slate-500">{device.vendor} {device.model} · {device.active?'Active':'Revoked'} · Last sync {device.last_seen_at ? timeLabel(device.last_seen_at) : 'Never'}</span></div>{device.active&&<button type="button" className="secondary-action" disabled={busy} onClick={()=>void revokeDevice(device)}>Revoke key</button>}</div>)}</div>
-
-                <div className="border-t border-slate-100 pt-3 space-y-2">
-                  <h4 className="font-semibold text-sm text-slate-900">Recent machine sync events</h4>
-                  {deviceEvents.length === 0 ? <p className="muted text-xs">No machine events received yet.</p> : deviceEvents.slice(0,20).map((event) => (
-                    <div key={event.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-2 text-xs">
-                      <span>{roster.find((staff)=>staff.staff_key===event.staff_key)?.staff_name || event.staff_key} · {event.event_type.replaceAll('_',' ')}</span>
-                      <span className="text-slate-500">{timeLabel(event.occurred_at)} · {event.processing_status} · {event.provider_event_id}</span>
-                    </div>
-                  ))}
-                </div>
-                <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-700"><strong className="block mb-1">Device push API format</strong><p>POST to the function URL shown when the device is registered. Send <code>Authorization: Bearer DEVICE_API_KEY</code>, <code>apikey: SUPABASE_PUBLISHABLE_KEY</code>, and the event JSON: <code>{'{ "action":"devicePunch", "employeeCode":"EMP-001", "eventType":"check_in", "eventId":"unique-event-id", "occurredAt":"2026-11-19T09:00:00+05:30" }'}</code>. Limit: 60 new distinct events per device per rolling minute; duplicate retries remain idempotent.</p></div>
-              </section>
-            </div>
-          )}
         </>
       )}
     </div>

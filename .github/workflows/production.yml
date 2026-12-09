@@ -432,7 +432,7 @@ jobs:
           resend-webhook studioflow-auth-email-hook studioflow-email-retry
           nexora-mobile-qr studioflow-service-ai-images studioflow-campaign-whatsapp studioflow-customer-retention
           studioflow-welcome-whatsapp studioflow-tawk-connect
-          studioflow-map-locations iron-ink-public snapshot-accounts studioflow-subscriptions staff-attendance-biometric
+          studioflow-map-locations iron-ink-public snapshot-accounts studioflow-subscriptions staff-attendance
           --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 
   deploy_subscription_function:

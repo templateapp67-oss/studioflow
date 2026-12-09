@@ -206,7 +206,7 @@ jobs:
       - name: Apply and verify complete SQL migration chain offline
         run: node scripts/verify-sql-migrations.mjs
 
-      - name: Execute staff attendance and biometric UI, Edge Function and RLS contracts
+      - name: Execute staff attendance UI, Edge Function and RLS contracts
         run: |
           node scripts/verify-staff-attendance.mjs
           node scripts/verify-staff-attendance-db.mjs

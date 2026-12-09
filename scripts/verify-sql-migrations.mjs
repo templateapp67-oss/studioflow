@@ -24,7 +24,7 @@ for (const name of [
   '20261208180000_marketplace_route_preparation.sql',
 ]) await db.exec(readFileSync(`supabase/migrations/${name}`, 'utf8'));
 
-const attendanceMigrationFile='supabase/migrations/20261209090000_staff_attendance_biometric.sql';
+const attendanceMigrationFile='supabase/migrations/20261209090000_staff_attendance.sql';
 const attendanceMigrationSql=readFileSync(attendanceMigrationFile,'utf8');
 // This feature migration is newer than the currently recorded production head.
 // It is replayed only in disposable PGlite CI, twice, to prove idempotency.
@@ -34,8 +34,6 @@ const attendanceTableNames=[
   'salon_staff_attendance_settings','salon_staff_attendance_profiles',
   'salon_staff_attendance_shifts','salon_staff_attendance_records',
   'salon_staff_attendance_events','salon_staff_leave_requests',
-  'salon_staff_attendance_biometrics','salon_staff_attendance_webauthn_challenges',
-  'salon_staff_attendance_devices','salon_staff_attendance_device_events',
 ];
 const {rows:attendanceTableState}=await db.query(
   `select c.relname,c.relrowsecurity from pg_class c
@@ -44,33 +42,24 @@ const {rows:attendanceTableState}=await db.query(
   [attendanceTableNames]
 );
 assert.deepEqual(attendanceTableState.map(row=>row.relname),[...attendanceTableNames].sort(),
-  'all staff attendance, leave, WebAuthn and device tables are created');
+  'all staff attendance and leave tables are created');
 assert.ok(attendanceTableState.every(row=>row.relrowsecurity===true),
   'every attendance table has RLS enabled');
 const {rows:[attendanceAcl]}=await db.query(`
   select
     has_function_privilege('anon','public.salon_staff_attendance_sync_roster(jsonb)','EXECUTE') as anon_roster,
     has_function_privilege('authenticated','public.salon_staff_attendance_sync_roster(jsonb)','EXECUTE') as auth_roster,
-    has_function_privilege('anon','public.salon_staff_attendance_service_punch(uuid,text,text,text,text,numeric,numeric,numeric,uuid,text,timestamptz)','EXECUTE') as anon_punch,
-    has_function_privilege('authenticated','public.salon_staff_attendance_service_punch(uuid,text,text,text,text,numeric,numeric,numeric,uuid,text,timestamptz)','EXECUTE') as auth_punch,
-    has_function_privilege('service_role','public.salon_staff_attendance_service_punch(uuid,text,text,text,text,numeric,numeric,numeric,uuid,text,timestamptz)','EXECUTE') as service_punch,
+    has_function_privilege('anon','public.salon_staff_attendance_service_punch(uuid,text,text,text,text,numeric,numeric,numeric,timestamptz)','EXECUTE') as anon_punch,
+    has_function_privilege('authenticated','public.salon_staff_attendance_service_punch(uuid,text,text,text,text,numeric,numeric,numeric,timestamptz)','EXECUTE') as auth_punch,
+    has_function_privilege('service_role','public.salon_staff_attendance_service_punch(uuid,text,text,text,text,numeric,numeric,numeric,timestamptz)','EXECUTE') as service_punch,
     has_function_privilege('authenticated','public.salon_staff_attendance_service_resolve_open_shift(uuid,text,date,timestamptz,text)','EXECUTE') as auth_historical_checkout,
-    has_function_privilege('service_role','public.salon_staff_attendance_service_resolve_open_shift(uuid,text,date,timestamptz,text)','EXECUTE') as service_historical_checkout,
-    has_function_privilege('authenticated','public.salon_staff_attendance_service_device_punch(uuid,uuid,text,text,text,timestamptz,text,text)','EXECUTE') as auth_device_punch,
-    has_function_privilege('service_role','public.salon_staff_attendance_service_device_punch(uuid,uuid,text,text,text,timestamptz,text,text)','EXECUTE') as service_device_punch,
-    has_table_privilege('authenticated','public.salon_staff_attendance_biometrics','SELECT') as auth_read_biometrics,
-    has_table_privilege('service_role','public.salon_staff_attendance_biometrics','SELECT') as service_read_biometrics,
-    has_table_privilege('authenticated','public.salon_staff_attendance_device_events','SELECT') as auth_read_device_receipts,
-    has_table_privilege('service_role','public.salon_staff_attendance_device_events','SELECT') as service_read_device_receipts
+    has_function_privilege('service_role','public.salon_staff_attendance_service_resolve_open_shift(uuid,text,date,timestamptz,text)','EXECUTE') as service_historical_checkout
 `);
 assert.deepEqual(attendanceAcl,{
   anon_roster:false,auth_roster:true,anon_punch:false,auth_punch:false,service_punch:true,
   auth_historical_checkout:false,service_historical_checkout:true,
-  auth_device_punch:false,service_device_punch:true,
-  auth_read_biometrics:false,service_read_biometrics:true,
-  auth_read_device_receipts:false,service_read_device_receipts:true,
-},'attendance owner/client and privileged biometric/device RPC grants remain least-privilege');
-console.log('PASS: attendance migration is repeatable; all 10 tables retain RLS and biometric/device writes remain service-role-only.');
+},'attendance owner/client and privileged manual attendance RPC grants remain least-privilege');
+console.log('PASS: attendance migration is repeatable; all 6 tables retain RLS and privileged manual writes remain service-role-only.');
 
 // Verify both unauthorized and legitimate owner enrollment calls are closed.
 await db.exec('set role authenticated');

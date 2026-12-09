@@ -63,7 +63,7 @@ jobs:
               echo "The separate required CI job **Supabase Free Plan migration validation**"
               echo "executes the complete tracked SQL migration chain offline with PGlite,"
               echo "including the pending attendance migration, and runs Edge Function,"
-              echo "attendance UI, biometric API contract and owner-scoped RLS verification."
+              echo "attendance UI, manual attendance API contract and owner-scoped RLS verification."
               echo "## Supabase Preview — offline validation"
               echo ""
               echo "Hosted preview not configured: $1."

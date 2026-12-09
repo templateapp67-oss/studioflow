@@ -1,18 +1,15 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
 const migration = await readFile(
-  'supabase/migrations/20261209090000_staff_attendance_biometric.sql',
+  'supabase/migrations/20261209090000_staff_attendance.sql',
   'utf8',
 );
 
 const db = new PGlite();
 const ownerA = '10000000-0000-4000-8000-000000000001';
 const ownerB = '20000000-0000-4000-8000-000000000002';
-const deviceKey = 'staff-attendance-device-test-secret-that-is-long-enough';
-const deviceKeyHash = createHash('sha256').update(deviceKey).digest('hex');
 
 const one = async (sql, params = []) => {
   const result = await db.query(sql, params);
@@ -71,7 +68,7 @@ try {
       { id: 'staff-half', name: 'Half Day Staff', role: 'Assistant' },
       { id: 'staff-leave', name: 'Leave Staff', role: 'Stylist' },
       { id: 'staff-overlap', name: 'Overlap Leave Staff', role: 'Stylist' },
-      { id: 'staff-device', name: 'Device Staff', role: 'Stylist' },
+      { id: 'staff-correction', name: 'Correction Staff', role: 'Stylist' },
     ])],
   );
 
@@ -101,22 +98,12 @@ try {
   const profileDelete = await one("select has_table_privilege('authenticated', 'public.salon_staff_attendance_profiles', 'delete') as allowed");
   assert.equal(profileDelete.allowed, false, 'Browser roles must not physically delete staff profiles and cascade attendance history.');
 
-  // Validate the owner-only table model: browser roles cannot read biometric secrets.
-  const sensitiveAccess = await one(
-    "select has_table_privilege('authenticated', 'public.salon_staff_attendance_biometrics', 'select') as allowed",
-  );
-  assert.equal(sensitiveAccess.allowed, false, 'Biometric keys must not be readable by authenticated clients.');
-
-  const deviceReceiptAccess = await one(
-    "select has_table_privilege('authenticated', 'public.salon_staff_attendance_device_events', 'select') as allowed",
-  );
-  assert.equal(deviceReceiptAccess.allowed, false, 'Device receipt data must remain service-role-only.');
   const servicePunchAccess = await one(
-    "select has_function_privilege('authenticated', 'public.salon_staff_attendance_service_punch(uuid,text,text,text,text,numeric,numeric,numeric,uuid,text,timestamptz)', 'execute') as allowed",
+    "select has_function_privilege('authenticated', 'public.salon_staff_attendance_service_punch(uuid,text,text,text,text,numeric,numeric,numeric,timestamptz)', 'execute') as allowed",
   );
   assert.equal(servicePunchAccess.allowed, false, 'Authenticated clients must not execute the privileged punch RPC directly.');
   const servicePunchServiceAccess = await one(
-    "select has_function_privilege('service_role', 'public.salon_staff_attendance_service_punch(uuid,text,text,text,text,numeric,numeric,numeric,uuid,text,timestamptz)', 'execute') as allowed",
+    "select has_function_privilege('service_role', 'public.salon_staff_attendance_service_punch(uuid,text,text,text,text,numeric,numeric,numeric,timestamptz)', 'execute') as allowed",
   );
   assert.equal(servicePunchServiceAccess.allowed, true, 'Only the trusted Edge Function service role executes the punch RPC.');
 
@@ -157,25 +144,25 @@ try {
   await useRole('service_role');
   await one(
     `select public.salon_staff_attendance_service_punch(
-      $1::uuid,'staff-day','check_in','manual','',null,null,null,null,null,$2::timestamptz
+      $1::uuid,'staff-day','check_in','manual','',null,null,null,$2::timestamptz
     ) as result`,
     [ownerA, testDate + ' 09:15:00+05:30'],
   );
   await one(
     `select public.salon_staff_attendance_service_punch(
-      $1::uuid,'staff-day','break_start','manual','',null,null,null,null,null,$2::timestamptz
+      $1::uuid,'staff-day','break_start','manual','',null,null,null,$2::timestamptz
     ) as result`,
     [ownerA, testDate + ' 10:15:00+05:30'],
   );
   await one(
     `select public.salon_staff_attendance_service_punch(
-      $1::uuid,'staff-day','break_end','manual','',null,null,null,null,null,$2::timestamptz
+      $1::uuid,'staff-day','break_end','manual','',null,null,null,$2::timestamptz
     ) as result`,
     [ownerA, testDate + ' 11:15:00+05:30'],
   );
   await one(
     `select public.salon_staff_attendance_service_punch(
-      $1::uuid,'staff-day','check_out','manual','',null,null,null,null,null,$2::timestamptz
+      $1::uuid,'staff-day','check_out','manual','',null,null,null,$2::timestamptz
     ) as result`,
     [ownerA, testDate + ' 18:30:00+05:30'],
   );
@@ -196,7 +183,7 @@ try {
   await expectSqlError(
     () => one(
       `select public.salon_staff_attendance_service_punch(
-        $1::uuid,'staff-day','check_in','manual','',null,null,null,null,null,$2::timestamptz
+        $1::uuid,'staff-day','check_in','manual','',null,null,null,$2::timestamptz
       )`,
       [ownerA, testDate + ' 09:16:00+05:30'],
     ),
@@ -207,13 +194,13 @@ try {
   await db.query(
     `insert into public.salon_staff_attendance_records(
       owner_id,staff_key,attendance_date,status,check_in,method
-    ) values ($1,'staff-device',$2::date,'present',$3::timestamptz,'manual')`,
+    ) values ($1,'staff-correction',$2::date,'present',$3::timestamptz,'manual')`,
     [ownerA, dateOffset(-5), dateOffset(-5) + ' 09:00:00+05:30'],
   );
   await expectSqlError(
     () => one(
       `select public.salon_staff_attendance_service_punch(
-        $1::uuid,'staff-device','check_in','manual','',null,null,null,null,null,$2::timestamptz
+        $1::uuid,'staff-correction','check_in','manual','',null,null,null,$2::timestamptz
       )`,
       [ownerA, testDate + ' 09:00:00+05:30'],
     ),
@@ -221,11 +208,11 @@ try {
   );
 
   // Close the deliberately stale fixture after asserting the guard, so later
-  // independent device-sync tests do not inherit an open shift.
+  // later correction tests do not inherit an open shift.
   await db.query(
     `update public.salon_staff_attendance_records
      set check_out = check_in + interval '8 hours', worked_minutes = 480
-     where owner_id=$1 and staff_key='staff-device' and attendance_date=$2::date`,
+     where owner_id=$1 and staff_key='staff-correction' and attendance_date=$2::date`,
     [ownerA, dateOffset(-5)],
   );
 
@@ -249,13 +236,13 @@ try {
   );
   await one(
     `select public.salon_staff_attendance_service_punch(
-      $1::uuid,'staff-half','check_in','manual','',null,null,null,null,null,$2::timestamptz
+      $1::uuid,'staff-half','check_in','manual','',null,null,null,$2::timestamptz
     )`,
     [ownerA, testDate + ' 10:00:00+05:30'],
   );
   await one(
     `select public.salon_staff_attendance_service_punch(
-      $1::uuid,'staff-half','check_out','manual','',null,null,null,null,null,$2::timestamptz
+      $1::uuid,'staff-half','check_out','manual','',null,null,null,$2::timestamptz
     )`,
     [ownerA, testDate + ' 12:00:00+05:30'],
   );
@@ -276,25 +263,25 @@ try {
   );
   await one(
     `select public.salon_staff_attendance_service_punch(
-      $1::uuid,'staff-night','check_in','manual','',null,null,null,null,null,$2::timestamptz
+      $1::uuid,'staff-night','check_in','manual','',null,null,null,$2::timestamptz
     )`,
     [ownerA, overnightDate + ' 22:00:00+05:30'],
   );
   await one(
     `select public.salon_staff_attendance_service_punch(
-      $1::uuid,'staff-night','break_start','manual','',null,null,null,null,null,$2::timestamptz
+      $1::uuid,'staff-night','break_start','manual','',null,null,null,$2::timestamptz
     )`,
     [ownerA, overnightDate + ' 23:45:00+05:30'],
   );
   await one(
     `select public.salon_staff_attendance_service_punch(
-      $1::uuid,'staff-night','break_end','manual','',null,null,null,null,null,$2::timestamptz
+      $1::uuid,'staff-night','break_end','manual','',null,null,null,$2::timestamptz
     )`,
     [ownerA, dateOffset(-1) + ' 00:15:00+05:30'],
   );
   await one(
     `select public.salon_staff_attendance_service_punch(
-      $1::uuid,'staff-night','check_out','manual','',null,null,null,null,null,$2::timestamptz
+      $1::uuid,'staff-night','check_out','manual','',null,null,null,$2::timestamptz
     )`,
     [ownerA, dateOffset(-1) + ' 06:30:00+05:30'],
   );
@@ -378,7 +365,7 @@ try {
   await useRole('service_role');
   await one(
     `select public.salon_staff_attendance_service_mark_status(
-      $1::uuid,'staff-device',$2::date,'absent','manual absence'
+      $1::uuid,'staff-correction',$2::date,'absent','manual absence'
     )`,
     [ownerA, dateOffset(-3)],
   );
@@ -387,20 +374,20 @@ try {
   // actual time and a reason; the row and audit history are updated together.
   await one(
     `select public.salon_staff_attendance_service_punch(
-      $1::uuid,'staff-device','check_in','manual','',null,null,null,null,null,$2::timestamptz
+      $1::uuid,'staff-correction','check_in','manual','',null,null,null,$2::timestamptz
     )`,
     [ownerA, dateOffset(-4) + ' 10:00:00+05:30'],
   );
   await one(
     `select public.salon_staff_attendance_service_resolve_open_shift(
-      $1::uuid,'staff-device',$2::date,$3::timestamptz,'Owner corrected a missed check-out'
+      $1::uuid,'staff-correction',$2::date,$3::timestamptz,'Owner corrected a missed check-out'
     )`,
     [ownerA, dateOffset(-4), dateOffset(-4) + ' 18:00:00+05:30'],
   );
   const resolvedShift = await one(
     `select check_out is not null as closed,worked_minutes,method
      from public.salon_staff_attendance_records
-     where owner_id=$1 and staff_key='staff-device' and attendance_date=$2::date`,
+     where owner_id=$1 and staff_key='staff-correction' and attendance_date=$2::date`,
     [ownerA, dateOffset(-4)],
   );
   assert.equal(resolvedShift.closed, true);
@@ -408,133 +395,10 @@ try {
   assert.equal(resolvedShift.method, 'manual');
   const resolvedAudit = await one(
     `select count(*)::int as count from public.salon_staff_attendance_events
-     where owner_id=$1 and staff_key='staff-device' and event_type='shift_force_closed'`,
+     where owner_id=$1 and staff_key='staff-correction' and event_type='shift_force_closed'`,
     [ownerA],
   );
   assert.equal(resolvedAudit.count, 1);
-
-  const device = await one(
-    `insert into public.salon_staff_attendance_devices(
-      owner_id,device_name,vendor,model,protocol,api_key_hash
-    ) values ($1,'Test reader','Generic','Test model','http_push',$2)
-    returning id`,
-    [ownerA, deviceKeyHash],
-  );
-  const eventAt = dateOffset(-1) + ' 12:00:00+05:30';
-  const digest = 'a'.repeat(64);
-  const deviceResult = await one(
-    `select public.salon_staff_attendance_service_device_punch(
-      $1::uuid,$2::uuid,'staff-device','provider-event-1','check_in',
-      $3::timestamptz,'device test',$4
-    ) as result`,
-    [ownerA, device.id, eventAt, digest],
-  );
-  assert.equal(deviceResult.result.accepted, true);
-  assert.equal(deviceResult.result.duplicate, false);
-  const duplicate = await one(
-    `select public.salon_staff_attendance_service_device_punch(
-      $1::uuid,$2::uuid,'staff-device','provider-event-1','check_in',
-      $3::timestamptz,'device test',$4
-    ) as result`,
-    [ownerA, device.id, eventAt, digest],
-  );
-  assert.equal(duplicate.result.duplicate, true);
-  await expectSqlError(
-    () => one(
-      `select public.salon_staff_attendance_service_device_punch(
-        $1::uuid,$2::uuid,'staff-device','provider-event-1','check_in',
-        $3::timestamptz,'device test',$4
-      )`,
-      [ownerA, device.id, eventAt, 'b'.repeat(64)],
-    ),
-    'The same device event ID with changed data must be rejected.',
-  );
-
-  // Close the first test punch so subsequent rate-limit fixtures start cleanly.
-  const closeEventAt = testDate + ' 13:00:00+05:30';
-  const closeDigest = 'c'.repeat(64);
-  const closeResult = await one(
-    `select public.salon_staff_attendance_service_device_punch(
-      $1::uuid,$2::uuid,'staff-device','provider-event-1-close','check_out',
-      $3::timestamptz,'device test checkout',$4
-    ) as result`,
-    [ownerA, device.id, closeEventAt, closeDigest],
-  );
-  assert.equal(closeResult.result.accepted, true);
-
-  // Per-device limit is 60 distinct events in a rolling minute. The first
-  // accepted event and checkout above account for 2; add 28 completed pairs.
-  for (let day = 2; day <= 29; day += 1) {
-    const date = dateOffset(-day);
-    const inAt = date + ' 09:00:00+05:30';
-    const outAt = date + ' 18:00:00+05:30';
-    const inEvent = 'provider-pair-' + day + '-in';
-    const outEvent = 'provider-pair-' + day + '-out';
-    const inDigest = createHash('sha256').update(inEvent + inAt).digest('hex');
-    const outDigest = createHash('sha256').update(outEvent + outAt).digest('hex');
-    await one(
-      `select public.salon_staff_attendance_service_device_punch(
-        $1::uuid,$2::uuid,'staff-half',$3,'check_in',$4::timestamptz,'rate-limit test',$5
-      ) as result`,
-      [ownerA, device.id, inEvent, inAt, inDigest],
-    );
-    await one(
-      `select public.salon_staff_attendance_service_device_punch(
-        $1::uuid,$2::uuid,'staff-half',$3,'check_out',$4::timestamptz,'rate-limit test',$5
-      ) as result`,
-      [ownerA, device.id, outEvent, outAt, outDigest],
-    );
-  }
-
-  const allowedAt = dateOffset(-30) + ' 09:00:00+05:30';
-  const allowedEventId = 'provider-rate-limit-60';
-  const allowedDigest = createHash('sha256').update(allowedEventId + allowedAt).digest('hex');
-  const allowedLast = await one(
-    `select public.salon_staff_attendance_service_device_punch(
-      $1::uuid,$2::uuid,'staff-half',$3,'check_in',$4::timestamptz,'rate-limit test',$5
-    ) as result`,
-    [ownerA, device.id, allowedEventId, allowedAt, allowedDigest],
-  );
-  assert.equal(allowedLast.result.accepted, true);
-
-  const allowedSecondAt = dateOffset(-31) + ' 09:00:00+05:30';
-  const allowedSecondEventId = 'provider-rate-limit-60b';
-  const allowedSecondDigest = createHash('sha256').update(allowedSecondEventId + allowedSecondAt).digest('hex');
-  const allowedSecond = await one(
-    `select public.salon_staff_attendance_service_device_punch(
-      $1::uuid,$2::uuid,'staff-half',$3,'check_in',$4::timestamptz,'rate-limit test',$5
-    ) as result`,
-    [ownerA, device.id, allowedSecondEventId, allowedSecondAt, allowedSecondDigest],
-  );
-  assert.equal(allowedSecond.result.accepted, true);
-
-  const duplicateAtLimit = await one(
-    `select public.salon_staff_attendance_service_device_punch(
-      $1::uuid,$2::uuid,'staff-device','provider-event-1','check_in',
-      $3::timestamptz,'device test',$4
-    ) as result`,
-    [ownerA, device.id, eventAt, digest],
-  );
-  assert.equal(duplicateAtLimit.result.duplicate, true, 'Identical event retries remain idempotent at the rate limit.');
-
-  const blockedAt = dateOffset(-32) + ' 09:00:00+05:30';
-  const blockedEventId = 'provider-rate-limit-61';
-  const blockedDigest = createHash('sha256').update(blockedEventId + blockedAt).digest('hex');
-  await expectSqlError(
-    () => one(
-      `select public.salon_staff_attendance_service_device_punch(
-        $1::uuid,$2::uuid,'staff-half',$3,'check_in',$4::timestamptz,'rate-limit test',$5
-      )`,
-      [ownerA, device.id, blockedEventId, blockedAt, blockedDigest],
-    ),
-    'The 61st distinct device event in one minute must be rejected.',
-  );
-
-  const deviceEventCount = await one(
-    "select count(*)::int as count from public.salon_staff_attendance_device_events where device_id=$1",
-    [device.id],
-  );
-  assert.equal(deviceEventCount.count, 60, 'Rejected device events must roll back their receipt row.');
 
   // Empty roster sync deactivates profiles but never deletes attendance history.
   await useRole('authenticated');
@@ -565,7 +429,7 @@ try {
   assert.equal(manualDeactivationMarker.marked, true, 'Owner deactivation must be durable in the attendance profile.');
 
   await db.close();
-  console.log('PASS staff attendance PostgreSQL migration + RLS + manual punches + overnight shifts + leave + device idempotency.');
+  console.log('PASS staff attendance PostgreSQL migration + RLS + manual punches + overnight shifts + leave.');
 } catch (error) {
   await db.close();
   console.error('FAIL staff attendance PostgreSQL verification:', error);

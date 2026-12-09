@@ -276,7 +276,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
             { id: 'demo', label: '₹0 Demo Bookings', icon: 'science' },
             { id: 'services', label: 'Business Services & Custom Offerings', icon: 'spa' },
             { id: 'team', label: 'Team Management', icon: 'badge' },
-            { id: 'attendance', label: 'Attendance & Biometric', icon: 'fingerprint' },
+            { id: 'attendance', label: 'Staff Attendance', icon: 'calendar' },
             { id: 'clients', label: 'Customer CRM', icon: 'group' },
             { id:'contacts',label:'Customers & WhatsApp',icon:'contacts' },
             { id: 'loyalty', label: 'Loyalty & Rewards', icon: 'military_tech' },
