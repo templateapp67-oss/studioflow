@@ -55,7 +55,7 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   create publication supabase_realtime;
   create schema vault;
   create table vault.secrets(id uuid primary key default gen_random_uuid(),secret text,name text,description text);
-  create view vault.decrypted_secrets as select id,secret as decrypted_secret from vault.secrets;
+  create view vault.decrypted_secrets as select id,secret as decrypted_secret,name from vault.secrets;
   create function vault.create_secret(secret text,name text,description text) returns uuid language sql as $$insert into vault.secrets(secret,name,description) values(secret,name,description) returning id$$;
   create schema cron;
   create function cron.schedule(job text,schedule text,command text) returns bigint language sql as $$select 0::bigint$$;
@@ -699,6 +699,9 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   // schema and is replayed twice to prove its triggers, grants and RPC are safe
   // under the same offline catalog used by client-RPC/RLS verification.
   const bookingConfirmationFile='supabase/migrations/20261207120000_studioflow_booking_confirmation_coverage.sql';
+  const bookingConfirmationSources=readdirSync('supabase/migrations').filter(name=>/^\d{14}_studioflow_booking_confirmation_coverage\.sql$/.test(name));
+  assert.equal(bookingConfirmationSources.length,1,'Expected exactly one booking confirmation coverage migration');
+  const bookingConfirmationFile='supabase/migrations/'+bookingConfirmationSources[0];
   await applySqlText(readFileSync(bookingConfirmationFile,'utf8'),bookingConfirmationFile);
   await applySqlText(readFileSync(bookingConfirmationFile,'utf8'),bookingConfirmationFile+' (second application)');
   // Payment worker wiring recorded as applied by production under two connector
@@ -822,5 +825,61 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   await applySqlText(staffPayrollSql,staffPayrollFile);
   await applySqlText(staffPayrollSql,staffPayrollFile+' (second application)');
 
+  // Replay the complete released branch-scoped service, CRM and booking-wrapper
+  // migration sequence in timestamp order, including the later Android
+  // idempotency fixes that make the request insert independent of physical
+  // column order. The reduced backend fixture above only creates the initial
+  // catalogue helper; omitting these migrations diverges from production.
+  // The old backend fixture can leave a wrapper with DEFAULT arguments;
+  // the released branch-catalogue migration intentionally publishes the
+  // no-default signature. Drop only these stale offline fixture functions so
+  // CREATE OR REPLACE is replayed against the current migration baseline.
+  await db.exec('drop function if exists public.studioflow_owner_set_service_branches(text,uuid[])');
+  await db.exec('drop function if exists studioflow_android_private.set_service_branches(text,uuid[])');
+  await db.exec('drop function if exists public.studioflow_android_book(text,jsonb,date,text,text,text,text,text,uuid)');
+  const assignedBranchFiles=[
+    'supabase/migrations/20261122063603_branch_service_catalogue_scope.sql',
+    'supabase/migrations/20261122063610_branch_scoped_manual_crm_contacts.sql',
+    'supabase/migrations/20261122063834_branch_assignment_read_models.sql',
+    'supabase/migrations/20261122064427_branch_crm_contact_update_duplicate_fix.sql',
+    'supabase/migrations/20261122064912_branch_service_android_wrapper_grants.sql',
+    'supabase/migrations/20261122065342_branch_scope_private_booking_guards.sql',
+    'supabase/migrations/20261122065816_branch_manual_crm_email_read_projection.sql',
+    'supabase/migrations/20261122070326_branch_mapping_redundant_index_cleanup.sql',
+    'supabase/migrations/20261122070445_public_branch_list_published_guard.sql',
+    'supabase/migrations/20261122072714_android_request_insert_explicit_columns.sql',
+    'supabase/migrations/20261122072823_correct_android_request_fingerprint_builder.sql',
+  ];
+  for (const file of assignedBranchFiles) {
+    await applySqlText(readFileSync(file,'utf8'),file);
+  }
+
+  const autoConfirmationFile='supabase/migrations/20261208040000_studioflow_auto_booking_confirmation_email.sql';
+  await applySqlText(readFileSync(autoConfirmationFile,'utf8'),autoConfirmationFile);
+  await applySqlText(readFileSync(autoConfirmationFile,'utf8'),autoConfirmationFile+' (second application)');
+  const customerPassFile='supabase/migrations/20261208160100_studioflow_customer_booking_pass.sql';
+  await applySqlText(readFileSync(customerPassFile,'utf8'),customerPassFile);
+  await applySqlText(readFileSync(customerPassFile,'utf8'),customerPassFile+' (second application)');
+  assert.equal((await db.query("select has_function_privilege('anon','public.studioflow_customer_booking_pass(uuid)','execute') allowed")).rows[0].allowed,false);
+  // Phase 05 rollout completion: the email-retry cron schedule must be
+  // declarative and idempotent, and its dispatch must stay a no-op until the
+  // owner provisions the Vault secret (same pattern as the payment worker).
+  const emailRetryScheduleFile='supabase/migrations/20261208170000_studioflow_email_retry_schedule.sql';
+  await applySqlText(readFileSync(emailRetryScheduleFile,'utf8'),emailRetryScheduleFile);
+  await applySqlText(readFileSync(emailRetryScheduleFile,'utf8'),emailRetryScheduleFile+' (second application)');
+  assert.equal((await db.query('select studioflow_private.dispatch_email_retry() as id')).rows[0].id,null,
+    'email retry dispatch never posts without the provisioned Vault token');
+  await db.exec("insert into vault.secrets(secret,name,description) values('offline-fixture-token','studioflow_email_retry_worker','offline harness fixture')");
+  assert.notEqual((await db.query('select studioflow_private.dispatch_email_retry() as id')).rows[0].id,null,
+    'email retry dispatch posts with the provisioned Vault token');
+  await db.exec('delete from vault.secrets where name = $$studioflow_email_retry_worker$$');
+  assert.equal((await db.query('select studioflow_private.dispatch_email_retry() as id')).rows[0].id,null,
+    'email retry dispatch is a no-op again once the Vault token is removed');
+  assert.equal((await db.query("select count(*)::int as n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='studioflow_private' and p.proname='enqueue_non_web_booking_receipts'")).rows[0].n,1,
+    'hardened non-web enqueue function is installed by the rollout migration');
+  assert.equal((await db.query("select count(*)::int as n from pg_trigger where tgname='studioflow_enqueue_booking_confirmation_receipt' and not tgisinternal")).rows[0].n,0,
+    'superseded 20261208040000 enqueue trigger is dropped by the rollout migration');
+  assert.equal((await db.query("select count(*)::int as n from pg_trigger where tgname='studioflow_enqueue_non_web_booking_receipts' and not tgisinternal")).rows[0].n,1,
+    'coverage enqueue trigger remains the single authoritative enqueue path');
   return {db, applied, applySqlText, applyFile, clientRpc, src};
 }

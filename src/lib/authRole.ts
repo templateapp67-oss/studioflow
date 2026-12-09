@@ -34,7 +34,7 @@ export const DEFAULT_AUTH_ROLE: AuthRole = 'owner';
 const ROLE_QUERY_KEY = 'role';
 
 /** The Nexora Customer App on this origin (session-preserving route). */
-export const CUSTOMER_APP_PATH = '/?app=1';
+export const CUSTOMER_APP_PATH = '/customer-app';
 /** Website-creation entry: opens the onboarding wizard. */
 export const OWNER_ONBOARDING_PATH = '/?create=1';
 /** Owner workspace/dashboard. */

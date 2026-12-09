@@ -21,7 +21,23 @@ for (const name of [
   '20261204125000_nexora_marketplace_checkout_origin.sql',
   '20261204125100_nexora_payroll_action_access.sql',
   '20261204140000_nexora_public_commercial_catalog.sql',
+  '20261208180000_marketplace_route_preparation.sql',
 ]) await db.exec(readFileSync(`supabase/migrations/${name}`, 'utf8'));
+// Verify both unauthorized and legitimate owner enrollment calls are closed.
+await db.exec('set role authenticated');
+await assert.rejects(db.query('select public.studioflow_request_marketplace_partner()'), /WORKSPACE_ACCESS_DENIED/);
+await db.exec('reset role');
+const routeOwner='e08a0000-0000-4000-8000-000000000001';
+await db.query('insert into auth.users(id) values ($1)', [routeOwner]);
+await db.query('insert into public.studioflow_accounts(user_id) values ($1) on conflict do nothing', [routeOwner]);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[routeOwner]);
+await db.exec('set role authenticated');
+await assert.rejects(db.query('select public.studioflow_request_marketplace_partner()'), /MARKETPLACE_PARTNER_COMING_SOON/);
+assert.deepEqual((await db.query('select public.studioflow_owner_route_history() as history')).rows[0].history,[]);
+await assert.rejects(db.query('select public.studioflow_prepare_route_simulation(10)'), {code:'42501'});
+await db.exec('reset role');
+await db.query("select set_config('request.jwt.claim.sub','',false)");
+console.log('PASS: Route enrollment closed for actual owner; owner history scoped; worker denied to browser role.');
 const rpcs=clientRpc(src);
 const froms=[...src.matchAll(/\.from\(\s*['"`]([A-Za-z0-9_-]+)['"`]/g)].map(m=>m[1]);
 const tables=froms.filter(n=>!n.includes('-'));
@@ -32,6 +48,17 @@ for(const r of rpcs){
   if(!hit.rows.length)missingRpc.push(r);
 }
 assert.deepEqual(missingRpc,[],'Client RPCs missing from live catalog');
+
+// Branch assignment read models are deliberately authenticated-only. They
+// expose owner/staff-scoped options; anonymous browser clients must not execute.
+for (const name of ['studioflow_owner_crm_branch_options','studioflow_owner_service_branch_map']) {
+  assert.ok(rpcs.includes(name),'browser source must call '+name);
+  const privileges=await db.query(
+    `select has_function_privilege('anon','public.${name}()','EXECUTE') as anon_execute,
+            has_function_privilege('authenticated','public.${name}()','EXECUTE') as authenticated_execute`);
+  assert.deepEqual(privileges.rows[0],{anon_execute:false,authenticated_execute:true},
+    name+' must be callable only by authenticated clients');
+}
 const receiptRpcSecurity=(await db.query(`
   select
     has_function_privilege('authenticated','public.studioflow_save_booking_receipt_preferences(uuid,text,boolean)','execute') as customer_execute,

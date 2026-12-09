@@ -21,6 +21,20 @@
     {
       "file": "20261207143300_booking_invoice_recipient_details.sql",
       "reason": "Add owner-managed booking recipient state/address/GSTIN details and safe retry of auto tax-invoice jobs. Pending offline validation, staging acceptance and explicit owner approval; not applied to any Supabase environment."
+  "purpose": "No executable migrations are currently listed as pending owner review. Applied history is recorded in restored-supabase-history.json. Deferred ACL SQL remains outside executable migrations.",
+  "purpose": "Executable migrations awaiting production approval. Applied history is recorded in restored-supabase-history.json. Email retry schedule 20261208170000 and Marketplace Route preparation 20261208180000 were both observed applied on production on 2026-12-08 (274 remote versions, newest 20261208180000) and are recorded under post_export_applied_versions there, leaving no executable migrations pending. Deferred ACL SQL remains outside executable migrations. Any future entry added here must remain pending_owner_review until the protected dry-run and explicit owner approval precede an apply.",
+  "migrations": [],
+  "deferred_owner_review": [
+    {
+      "file": "20261205090000_harden_public_trigger_function_acls.sql",
+      "purpose": "Revoke anonymous execution of trigger-only helpers and pin check_max_salon_social_videos to an empty search_path.",
+      "sequence_review_hold": {
+        "through_applied_version": "20261207163500",
+        "reason": "Preserve this migration's original filename and timestamp while it remains pending_owner_review. Do not apply or retimestamp it in this PR. Revisit the hold when recorded production history advances beyond 20261207163500."
+      },
+      "path": "supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql",
+      "git_blob_sha": "ddd469064e9c2a673a6f38187515d4afe10c760b",
+      "reason": "Original ACL migration preserved byte-for-byte outside executable migrations because production history advanced beyond its reviewed ceiling. Do not apply or retimestamp until separately reviewed against the current database."
     }
   ]
 }

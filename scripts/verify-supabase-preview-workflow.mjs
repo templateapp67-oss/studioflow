@@ -31,6 +31,14 @@ for (const script of ['verify-sql-migrations.mjs', 'verify-publish-e2e.mjs', 've
 const hosted = workflow.split('      - name: Dry-run migrations against the preview database\n')[1];
 assert.match(hosted, /if: steps\.availability\.outputs\.enabled == 'true'/);
 
+// Offline source contracts (migration history, release ledger, Edge Function
+// boundaries) must always run, never gated on hosted preview availability.
+const contractsIdx = workflow.indexOf('- name: Verify migration and Edge Function source contracts');
+assert.ok(contractsIdx >= 0, 'offline Supabase source-contract step exists');
+const contractsChunk = workflow.slice(contractsIdx, workflow.indexOf('- name:', contractsIdx + 10));
+assert.match(contractsChunk, /node scripts\/verify-supabase-migration-history\.mjs/);
+assert.doesNotMatch(contractsChunk, /^\s+if:/m, 'offline contracts must not be gated on hosted preview configuration');
+
 const directory = mkdtempSync(join(tmpdir(), 'studioflow-preview-'));
 const output = join(directory, 'output');
 const summary = join(directory, 'summary');
@@ -57,19 +65,28 @@ try {
   const disabled = evaluateConfiguration({});
   assert.equal(disabled.status, 0);
   assert.match(disabled.output, /^enabled=false$/m);
+  assert.match(disabled.summary, /dry-run (?:unavailable|skipped)/);
   assert.match(disabled.summary, /offline validation/);
 
   for (const field of Object.keys(ready).filter(key => key !== 'SUPABASE_PREVIEW_ENABLED')) {
     const missing = evaluateConfiguration({ ...ready, [field]: '' });
     assert.equal(missing.status, 0, field + ' must skip, not fail, when hosted validation is incompletely configured');
     assert.match(missing.output, /^enabled=false$/m);
+    assert.match(missing.summary, /dry-run (?:unavailable|skipped)/);
     assert.match(missing.summary, /offline validation/);
     assert.doesNotMatch(missing.output, /enabled=true/);
   }
 
-  for (const ref of ['https://example.test', 'zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg']) {
+  const invalid = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: 'https://example.test' });
+  assert.equal(invalid.status, 0, 'an invalid project ref skips offline-only validation');
+  assert.match(invalid.output, /^enabled=false$/m);
+  assert.match(invalid.summary, /dry-run (?:unavailable|skipped)/);
+  assert.doesNotMatch(invalid.output, /enabled=true/);
+
+  for (const ref of ['zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg', 'nkcjuspxzuhfohghvoqx']) {
     const excluded = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: ref });
     assert.equal(excluded.status, 1);
+    assert.equal(excluded.status, 1, `${ref} must fail closed`);
     assert.doesNotMatch(excluded.output, /enabled=true/);
   }
 

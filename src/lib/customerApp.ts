@@ -1,8 +1,8 @@
 /**
  * Customer-app install & deep-link plumbing shared by every template.
  *
- * These are the real routes the customer app listens on (`/?app=1` opens it,
- * `/?app=1&install=1` opens it straight into the install guide). Nothing here
+ * The dedicated `/customer-app` document is the default entry; the older
+ * `/?app=1` deep links remain supported for compatibility. Nothing here
  * invents a store listing: Nexora is a Chrome-installable PWA, so the copy and
  * the steps stay honest about that.
  */
@@ -10,15 +10,16 @@
 /** The public entry to the existing customer app. Older deep links still work. */
 export const CUSTOMER_APP_PUBLIC_PATH = '/customer-app';
 
-export function isCustomerAppPath(pathname: string): boolean {
-  return pathname.replace(/\/+$/, '').toLowerCase() === CUSTOMER_APP_PUBLIC_PATH;
+export function isCustomerAppPath(pathname: string | null | undefined): boolean {
+  return typeof pathname === 'string'
+    && pathname.replace(/\/+$/, '').toLowerCase() === CUSTOMER_APP_PUBLIC_PATH;
 }
 
-/** Opens the customer app. */
-export const CUSTOMER_APP_ROUTE = '/?app=1';
+/** Opens the dedicated customer app document. */
+export const CUSTOMER_APP_ROUTE = CUSTOMER_APP_PUBLIC_PATH;
 
-/** Opens the customer app directly on its install guide. */
-export const CUSTOMER_APP_INSTALL_ROUTE = '/?app=1&install=1';
+/** Opens the dedicated customer app directly on its install guide. */
+export const CUSTOMER_APP_INSTALL_ROUTE = `${CUSTOMER_APP_PUBLIC_PATH}?install=1`;
 
 /** Bundled promotional poster (1122 x 1402, portrait). */
 export const CUSTOMER_APP_POSTER = '/promo/nexora-customer-app-ad.png';
