@@ -1,10 +1,5 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Executable migrations awaiting production approval; observed applied versions are reconciled in restored-supabase-history.json.",
-  "migrations": [
-    {
-      "file": "20261206002000_voice_phone_fixture_idempotency.sql",
-      "purpose": "Shared TEST-only idempotency ledger for synthetic phone fixture events; service_role RPC; unapplied and awaiting owner review."
   "purpose": "Executable migrations awaiting production approval; applied history remains in restored-supabase-history.json. Four invoice migrations and one booking reference migration pending owner review.",
   "migrations": [
     {
@@ -39,6 +34,14 @@
       "path": "supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql",
       "git_blob_sha": "ddd469064e9c2a673a6f38187515d4afe10c760b",
       "reason": "Original ACL migration preserved byte-for-byte outside executable migrations because production history advanced beyond its reviewed ceiling. Do not apply or retimestamp until separately reviewed against the current database."
+    }
+  ],
+  "test_only_migrations": [
+    {
+      "file": "20261206002000_voice_phone_fixture_idempotency.sql",
+      "path": "supabase/pending-features/20261206002000_voice_phone_fixture_idempotency.sql",
+      "git_blob_sha": "b436bf1917cc8262879361d23ea2ba94a49f5dfc",
+      "reason": "Isolated TEST project only; excluded from production migration chain."
     }
   ]
 }

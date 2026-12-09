@@ -57,7 +57,6 @@ import { nexoraName, nexoraCategoryLabel } from './nexora/NexoraBrand';
 import { sortTemplatesByPriority, nexoraTemplateMeta } from '../lib/nexoraTemplateCatalogue';
 import { SyncIndicator } from './SyncIndicator';
 import { NexoraWhatsAppPanel } from './NexoraWhatsAppPanel';
-import { formatPublishingError, isPublishingReady, normalizeWebsiteSlug } from '../lib/publishing';
 import PhoneReceptionistPanel from './PhoneReceptionistPanel';
 import { formatPublishingError, isPublishingReady, normalizeWebsiteSlug, hasRealPublishingStaff } from '../lib/publishing';
 
