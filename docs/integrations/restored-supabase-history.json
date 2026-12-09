@@ -3091,6 +3091,52 @@
       "observed_at": "2026-12-07",
       "evidence": "Production workflow run 47883376355, job 146857328223, lists 20261207163500 in both Local and Remote columns for the reviewed production project zilwgiuiygqqardzutxi. This establishes migration ledger presence only, not independent schema or live booking verification.",
       "purpose": "Require real active professionals, service assignment, active branch and sufficient working schedule before first website publication."
+    },
+    {
+      "file": "20261208040000_studioflow_auto_booking_confirmation_email.sql",
+      "version": "20261208040000",
+      "name": "studioflow_auto_booking_confirmation_email",
+      "git_blob_sha": "0b9ad9927de2b0ab78f85273d611552f78bbb8f2",
+      "observed_at": "2026-12-08",
+      "evidence": "Production workflow run 48131362604, job 147713230838, lists this version in both Local and Remote columns for the reviewed production project. Remote ledger presence only; not independent schema or live functionality verification.",
+      "purpose": "Phase 05: skipped receipt diagnostics, non-web confirmation enqueue, and bounded reconciliation of recent bookings whose non-fatal enqueue was missed."
+    },
+    {
+      "file": "20261208160000_studioflow_booking_confirmation_coverage.sql",
+      "version": "20261208160000",
+      "name": "studioflow_booking_confirmation_coverage",
+      "git_blob_sha": "f60e7479a5df3b1032fa0b5ac07343c7119b1201",
+      "observed_at": "2026-12-08",
+      "evidence": "Production workflow run 48131362604, job 147713230838, lists this version in both Local and Remote columns for the reviewed production project. Remote ledger presence only; not independent schema or live functionality verification.",
+      "purpose": "Additive booking receipt and retry coverage; pending owner approval before any production migration apply."
+    },
+    {
+      "file": "20261208160100_studioflow_customer_booking_pass.sql",
+      "version": "20261208160100",
+      "name": "studioflow_customer_booking_pass",
+      "git_blob_sha": "fec0c6fa23b00b195e353a46d990e7a7d8b6d670",
+      "observed_at": "2026-12-08",
+      "evidence": "Production workflow run 48131362604, job 147713230838, lists this version in both Local and Remote columns for the reviewed production project. Remote ledger presence only; not independent schema or live functionality verification.",
+      "purpose": "Customer-owned booking pass and notification status read model; pending production approval."
+    },
+    {
+      "file": "20261208170000_studioflow_email_retry_schedule.sql",
+      "version": "20261208170000",
+      "name": "studioflow_email_retry_schedule",
+      "git_blob_sha": "386b2f05e24009151fe6cabf4e89cd0e9cf0bebd",
+      "observed_at": "2026-12-08",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for the reviewed production project zilwgiuiygqqardzutxi on 2026-12-08: 273 versions with newest 20261208170000 (studioflow_email_retry_schedule), corroborated by cron.job studioflow-email-retry */5 * * * * active and Edge studioflow-payments v139 / studioflow-email-retry v33 deployed after main merge 0e264736 (PR #290). Production push runs 48175389877 and 48175579043 failed the remote-history check because this ledger still listed the version as pending while remote already recorded it applied. Remote ledger presence plus cron/function observation only; the Vault-gated dispatch remains a no-op until the owner provisions vault secret studioflow_email_retry_worker, and no live booking-confirmation E2E row had been observed at reconciliation time.",
+      "purpose": "Phase 05 rollout completion: declarative five-minute studioflow-email-retry schedule (Vault-gated dispatch), non-web enqueue hardening, single authoritative enqueue trigger, and mark_failed horizon harmonized to the 5-attempt/20-hour booking-kind policy."
+    },
+    {
+      "file": "20261208180000_marketplace_route_preparation.sql",
+      "version": "20261208180000",
+      "name": "marketplace_route_preparation",
+      "git_blob_sha": "056d843f391484024ed00d54d2a09286d6d9c4ae",
+      "observed_at": "2026-12-08",
+      "evidence": "Production workflow run 48184674203, job 147900536614, lists 20261208180000 in both Local and Remote columns for the reviewed production project zilwgiuiygqqardzutxi. This records remote migration-ledger presence only; it does not independently verify schema objects, route settlement operation, linked-account activation, or authorization for live transfers. No production migration was applied by this reconciliation.",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for the reviewed production project zilwgiuiygqqardzutxi on 2026-12-08: 274 versions with newest 20261208180000 (marketplace_route_preparation). The production push run for merge 4b30570c (48184674203) failed the remote-history check because this ledger still listed the version as pending (main PR #288) while remote already recorded it applied, exactly as with 20261208170000 before it. Remote ledger presence only; not independent schema or live functionality verification.",
+      "purpose": "Private verified linked-account mapping, test-only simulation queue and owner-scoped settlement history. No live transfers."
     }
   ],
   "retimestamped_applied_migrations": [

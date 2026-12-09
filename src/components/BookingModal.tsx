@@ -979,7 +979,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         <span><strong>{st.name}</strong><span>{st.role||'Salon specialist'}</span><span>{Number.isFinite(st.experienceYears)?`${st.experienceYears} years experience`:'Experience not listed'}</span><span>{Number.isFinite(st.rating)&&st.rating>0?`★ ${st.rating} · Salon-listed rating`:'Not yet rated'}</span>{!!expertise.length&&<span className="sf-booking-expertise">Expert in: {expertise.slice(0,4).join(', ')}{expertise.length>4?` +${expertise.length-4} more`:''}</span>}</span>
                         {isSelected&&<Check size={16} aria-hidden="true"/>}
                       </button>
-                      <button type="button" className="sf-booking-profile-toggle" aria-label={`View Profile: ${st.name}`} aria-expanded={expanded} aria-controls={`${guestFormId}-specialist-profile`} onClick={()=>setPreviewStylistId(expanded?null:st.id)}>{expanded?'Hide Profile':'View Profile'}</button>
+                      <button type="button" className="sf-booking-profile-toggle" aria-label={`View Profile: ${st.name}`} aria-expanded={expanded} aria-controls={`${guestFormId}-specialist-profile`} onClick={()=>setPreviewStylistId(expanded?null:st.id)}>{expanded?'Hide full profile':'View full profile'}</button>
                     </article>;
                   })}
                 </div>

@@ -70,12 +70,16 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
       status: 'pending' | 'accepted' | 'review' | 'skipped',
       providerId?: string,
       errorCode?: string,
+      options?: { attempts?: number; delayMinutes?: number },
     ) => {
       const now = new Date().toISOString();
       const { error: writeError } = await service.from('studioflow_booking_receipts').update({
         status,
+        attempts: options?.attempts ?? job.attempts,
         provider_message_id: providerId ?? null,
-        next_attempt_at: new Date(Date.now() + Math.min(60, 2 ** Math.max(0, job.attempts)) * 60_000).toISOString(),
+        next_attempt_at: new Date(Date.now() + (options?.delayMinutes !== undefined
+          ? options.delayMinutes * 60_000
+          : Math.min(60, 2 ** Math.max(0, job.attempts)) * 60_000)).toISOString(),
         last_attempt_at: now,
         accepted_at: status === 'accepted' ? now : null,
         last_error_code: errorCode ?? null,
@@ -86,9 +90,19 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
     };
     const retry = (code: string) => update(job.attempts < 8 ? 'pending' : 'review', undefined, code);
     const review = (code: string) => update('review', undefined, code);
+    // The outbox already holds this confirmation in a retryable state and the
+    // email-retry worker owns the next provider attempt. Requeue the receipt
+    // WITHOUT burning one of its eight attempts, aligned to the five-minute
+    // retry cadence, so the receipt cannot exhaust itself while the outbox
+    // still has a live retry horizon (previously it reached attempts=8 and
+    // was silently abandoned even if the retry worker later sent the email).
+    const waitForOutbox = (code: string) => update('pending', undefined, code, {
+      attempts: Math.max(0, job.attempts - 1),
+      delayMinutes: 5,
+    });
 
     if (job.channel === 'customer_email') {
-      return sendCustomerConfirmation(service, env, job, update, () => retry('transactional_email_retry'));
+      return sendCustomerConfirmation(service, env, job, update, () => retry('transactional_email_retry'), waitForOutbox);
     }
 
     const details = job.details;
@@ -282,6 +296,7 @@ async function sendCustomerConfirmation(
   job: Receipt,
   update: (status: 'pending' | 'accepted' | 'review' | 'skipped', providerId?: string, skipReason?: string) => Promise<void>,
   retry: () => Promise<void>,
+  waitForOutbox: (code: string) => Promise<void>,
 ) {
   const details = job.details ?? {};
   const skip = (reason: string) => update('skipped', undefined, reason);
@@ -446,13 +461,21 @@ async function sendCustomerConfirmation(
   // Shared event key with the browser-triggered confirmation: whoever sends
   // first wins, the other observes the stored outcome and does not re-send.
   const eventKey = `booking-confirmation:${job.booking_id}`;
-  const result = await sendTransactionalEmail(service, {
-    eventKey,
-    kind: 'booking_confirmation',
-    recipientEmail: recipient,
-    bookingId: job.booking_id,
-    content,
-  });
+  let result: Awaited<ReturnType<typeof sendTransactionalEmail>>;
+  try {
+    result = await sendTransactionalEmail(service, {
+      eventKey,
+      kind: 'booking_confirmation',
+      recipientEmail: recipient,
+      bookingId: job.booking_id,
+      content,
+    });
+  } catch {
+    // A transport bookkeeping failure (e.g. the failure marker itself could
+    // not be written) must requeue this receipt, not reject the whole drain
+    // and strand the row in 'sending' until its claim lease expires.
+    return retry();
+  }
   if (result.suppressed) return skip('recipient_suppressed');
   if (result.success) {
     let providerId = result.emailId;
@@ -466,9 +489,12 @@ async function sendCustomerConfirmation(
     }
     return update('accepted', typeof providerId === 'string' && providerId ? providerId : undefined);
   }
+  // A pre-existing outbox attempt that is still retryable owns the next send
+  // (email-retry worker): wait for it without burning a receipt attempt.
+  if (result.duplicate && result.retryable) return waitForOutbox('awaiting_outbox_retry');
   // accepted without success = queued retry (provider outage, outbox already
   // failed/retryable, or Resend not configured yet) — keep the row pending.
   if (result.retryable || result.accepted) return retry();
   if (String(result.error ?? '').includes('No valid customer email')) return skip('invalid_recipient');
-  return update('review');
+  return update('review', undefined, 'transactional_email_failed');
 }

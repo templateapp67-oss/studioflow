@@ -253,7 +253,7 @@ await act(async () => {
 await fillCustomerSignup(view.root);
 await act(async () => findButton(view.root, 'Continue with Google').props.onClick());
 assert.deepEqual(events, ['signOut:local', 'signInWithOAuth']);
-assert.equal(oauthCalls[0].options.redirectTo, 'https://salon.test/?app=1&tab=rewards');
+assert.equal(oauthCalls[0].options.redirectTo, 'https://salon.test/customer-app?tab=rewards');
 assert.equal(readGoogleOAuthIntent()?.referralCode, 'SENDER12');
 await act(async () => view.unmount());
 clearCustomerReferral();

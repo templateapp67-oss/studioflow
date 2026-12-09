@@ -42,7 +42,7 @@ import { ARCH_FLUTTER_HERO_KICKER } from '../src/lib/archFlutter';
 import { WebsiteSections } from '../src/components/WebsiteSections';
 import { InlineEditable } from '../src/components/InlineEditable';
 import { DEFAULT_LOYALTY_CONFIG } from '../src/loyaltyData';
-(globalThis as any).location={origin:'https://studioflow.test',search:'',hash:''};
+(globalThis as any).location={origin:'https://studioflow.test',pathname:'/',search:'',hash:''};
 const campaign={enabled:true,selectedServiceId:'s1',campaignTheme:'flash_discount',discountPercent:20,customOfferText:'Owner Special',promoCode:'OWN20',headline:'Saved owner campaign',subtext:'Updated dashboard copy',aspectRatio:'1:1',aesthetic:'luxury_gold',imageUrl:'https://example.com/promo.jpg',customPrompt:''};
 for(const template of Object.values(CATEGORY_TEMPLATES).filter(t=>t.id!=='mens_hair_studio')) {
  const profile={...INITIAL_SALON_PROFILE,businessType:template.id,businessName:'Actual Salon',promoCampaign:campaign,socialVideos:[{id:'vid',youtubeUrl:'https://www.youtube.com/shorts/abcdefghijk',videoId:'abcdefghijk',title:'Saved owner reel',thumbnailUrl:'',categoryTag:'SHORT' as const,isOwnerVideo:true}],instagramHandle:'https://instagram.com/actualsalon',websiteTestimonials:[],sectionHeadings:{videosTitle:'My updated reels'}};
@@ -662,7 +662,7 @@ const openHeader=()=>headerView.root.findByProps({'aria-label':'Open website men
 for(const link of headerLinks({...INITIAL_SALON_PROFILE,subdomain:'nav-studio'})){
  await act(async()=>openHeader());assert.equal(headerDoc.body.style.overflow,'hidden');
  const nav=headerView.root.findByProps({'aria-label':'Mobile website navigation'});
- assert.equal(nav.findAllByType('a').length,8);assert.ok(nav.findByProps({href:'/?app=1&install=1'}));
+ assert.equal(nav.findAllByType('a').length,8);assert.ok(nav.findByProps({href:'/customer-app?install=1'}));
  await act(async()=>nav.findByProps({href:link.href}).props.onClick({preventDefault(){}}));
  assert.equal(headerView.root.findAllByProps({role:'dialog'}).length,0,'Selecting any mobile menu link must close the drawer');assert.equal(headerDoc.body.style.overflow,'');
 }
@@ -873,5 +873,5 @@ assert.equal(demoProfile.socialVideos,beforeRejected);assert.ok(demoText(demoEdi
 await act(async()=>demoEditor.unmount());
 console.log('PASS: five Shorts per theme, legacy full demo replacement without resurrecting deletions, owner full videos preserved but hidden, and owner setup rejects full-video URLs rather than relabelling them as Shorts.');
 
-for(const template of Object.values(CATEGORY_TEMPLATES).filter(t=>t.id!=='mens_hair_studio')){const profile={...INITIAL_SALON_PROFILE,businessType:template.id};const html=renderToStaticMarkup(<SalonWebsitePreview profile={profile} services={[]} stylists={[]} gallery={[]} readOnly onAddAppointment={async apt=>apt}/>);for(const label of ['Nexora app announcement','Install and share Nexora customer app','/promo/nexora-customer-app-ad.png','Share App &amp; Poster','Download ad image','/?app=1&amp;install=1'])assert.ok(html.includes(label),`${template.id}: missing app campaign ${label}`);}
+for(const template of Object.values(CATEGORY_TEMPLATES).filter(t=>t.id!=='mens_hair_studio')){const profile={...INITIAL_SALON_PROFILE,businessType:template.id};const html=renderToStaticMarkup(<SalonWebsitePreview profile={profile} services={[]} stylists={[]} gallery={[]} readOnly onAddAppointment={async apt=>apt}/>);for(const label of ['Nexora app announcement','Install and share Nexora customer app','/promo/nexora-customer-app-ad.png','Share App &amp; Poster','Download ad image','/customer-app?install=1'])assert.ok(html.includes(label),`${template.id}: missing app campaign ${label}`);}
 console.log('PASS: all 14 templates include app announcement, install guide route, shareable poster, image download and mobile app menu.');

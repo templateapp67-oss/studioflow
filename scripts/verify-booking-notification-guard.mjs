@@ -57,6 +57,7 @@ const OWNER_ALERT_SENDERS = new Map([
 
 const CUSTOMER_FACING = new Map([
   ['studioflow-booking-emails', 'customer booking confirmation email'],
+  ['studioflow-booking-invoices', 'owner-initiated customer invoice PDF email'],
   ['studioflow-payments', 'customer payment receipt email'],
   ['studioflow-customer-retention', 'customer WhatsApp retention reminder'],
   ['studioflow-whatsapp-booking', 'customer WhatsApp booking test flow'],

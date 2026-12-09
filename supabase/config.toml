@@ -39,6 +39,10 @@ verify_jwt = false
 [functions.studioflow-booking-emails]
 verify_jwt = false
 
+# This handler validates owner JWTs itself and accepts a Vault-authenticated worker token.
+[functions.studioflow-booking-invoices]
+verify_jwt = false
+
 # Resend and Supabase Auth send-email webhooks verify signed webhook headers in-handler.
 # The retry worker verifies its dedicated x-email-worker-token header in-handler.
 # Gateway JWT verification must be disabled for these non-user webhook/scheduler callers.
