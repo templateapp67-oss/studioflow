@@ -5,19 +5,8 @@ import { nexoraFaqPageSchema, nexoraSoftwareApplicationSchema } from './nexoraSt
 import { NEXORA_ABOUT_FAQS } from './nexoraAboutFaqs.js';
 
 /**
- * Public metadata for the three NEXORA SALONOS marketing routes that share the
- * `NexoraEcosystemPage` component (`/salon-onboarding`, `/salon-growth` and
- * `/growth-partner-rewards`).
- *
- * Route separation was added without giving each route its own document, so all
- * three served the homepage shell to crawlers: one title, one description and
- * one canonical for three different pages. This module is the single source of
- * truth for the head of each document. The build-time prerenderer and the
- * client renderer both read it, so the two can never drift apart.
- *
- * Only verifiable facts are described. No ranking, revenue, customer-count or
- * reward-fulfilment promise is made here; the reward milestones stay on the
- * page, which states the programme conditions itself.
+ * Public metadata for NEXORA SALONOS marketing routes. This is the single
+ * source of truth for build-time prerendering and client-side metadata.
  */
 export type NexoraEcosystemPath =
   | '/about'
@@ -28,14 +17,11 @@ export type NexoraEcosystemPath =
 
 export interface NexoraEcosystemSeo {
   path: NexoraEcosystemPath;
-  /** Short human label used by the breadcrumb structured data and the nav. */
   label: string;
   title: string;
   description: string;
-  /** Absolute path of the shared 1200x630 social card. */
   ogImagePath: string;
   ogImageAlt: string;
-  /** Brand surface of the page header, mirrored in the document head. */
   themeColor: string;
   /**
    * Sentence that must be present in the rendered copy of this route and absent
@@ -61,13 +47,13 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
   '/salon-onboarding': {
     path: '/salon-onboarding',
     label: 'Salon Onboarding',
-    title: 'Salon Website Onboarding: Build & Publish | NEXORA SalonOS',
+    title: 'Salon Website & Onboarding in India | NEXORA SalonOS',
     description:
-      'Choose a salon template, add your logo, services, staff and contact details, then preview and publish your salon website with NEXORA SalonOS.',
+      'Build a salon website with NEXORA SalonOS. Explore hair salon, barber and beauty parlour templates; add your brand and services, then preview and publish.',
     ogImagePath: '/nexora-homepage-og.jpg',
-    ogImageAlt: 'NEXORA SalonOS salon website templates and branding options',
+    ogImageAlt: 'NEXORA SalonOS salon website builder, salon templates and brand setup',
     themeColor: '#312347',
-    contentMarker: 'Choose a website design, add your own salon branding',
+    contentMarker: 'Your Salon Deserves a',
   },
   '/salon-growth': {
     path: '/salon-growth',
@@ -104,7 +90,6 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
   },
 };
 
-/** Stable render order, shared by the prerenderer, the sitemap and the tests. */
 export const NEXORA_ECOSYSTEM_ROUTES: readonly NexoraEcosystemPath[] = [
   '/about',
   '/salon-onboarding',
@@ -113,20 +98,38 @@ export const NEXORA_ECOSYSTEM_ROUTES: readonly NexoraEcosystemPath[] = [
   '/partner-rewards',
 ];
 
-/** Absolute canonical URL for one of the shared marketing routes. */
 export function nexoraEcosystemCanonicalUrl(path: NexoraEcosystemPath): string {
   return `${NEXORA_PUBLIC_ORIGIN}${NEXORA_ECOSYSTEM_SEO[path].path}`;
 }
 
-/**
- * Structured data for one marketing route: the page itself plus the breadcrumb
- * every one of these pages renders. No rating, review, address or offer is
- * published, because none of it is verified on these routes.
- */
+/** Structured data for the public page and its breadcrumb. */
 export function nexoraEcosystemSchema(path: NexoraEcosystemPath) {
   const seo = NEXORA_ECOSYSTEM_SEO[path];
   const url = nexoraEcosystemCanonicalUrl(path);
   const about = path === '/about';
+  const onboardingFaqs = [
+    {
+      question: 'Can I create a website for my beauty parlour or salon?',
+      answer: 'Yes. Choose a salon category and a suitable NEXORA website template, then add your salon details, services, images and contact information.',
+    },
+    {
+      question: 'Can I use this for a barber shop or nail studio?',
+      answer: 'Yes. NEXORA includes different salon business categories and website templates, including hair salons, barber shops, beauty parlours, nail studios and other supported salon types.',
+    },
+    {
+      question: 'Can I add my own salon photos and logo?',
+      answer: 'Yes. Add your own brand details and suitable photos while setting up your salon website. Use images you own or have permission to publish.',
+    },
+    {
+      question: 'Will customers be able to book appointments online?',
+      answer: 'Booking options depend on your account setup, staff schedules, services and enabled features. Review the booking flow before publishing your website.',
+    },
+    {
+      question: 'Can I preview my website before it goes live?',
+      answer: 'Yes. Review your website design and content, check the desktop and mobile layouts, and make changes before you publish and share it.',
+    },
+  ];
+
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -153,6 +156,17 @@ export function nexoraEcosystemSchema(path: NexoraEcosystemPath) {
         ...(about ? { author: { '@id': `${NEXORA_PUBLIC_ORIGIN}/about#editorial-team` } } : {}),
       },
       ...(about ? [nexoraFaqPageSchema(NEXORA_PUBLIC_ORIGIN, path, NEXORA_ABOUT_FAQS)] : []),
+      ...(path === '/salon-onboarding'
+        ? [{
+            '@type': 'FAQPage',
+            '@id': `${url}#faq`,
+            mainEntity: onboardingFaqs.map(({ question, answer }) => ({
+              '@type': 'Question',
+              name: question,
+              acceptedAnswer: { '@type': 'Answer', text: answer },
+            })),
+          }]
+        : []),
       nexoraBreadcrumbListSchema(NEXORA_PUBLIC_ORIGIN, path, NEXORA_BREADCRUMB_TRAILS[path]),
     ],
   };

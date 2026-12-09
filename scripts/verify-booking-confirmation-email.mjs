@@ -604,6 +604,46 @@ try {
   ]);
   assert.equal((await outboxFor(`booking-confirmation:${b3}`)).status, 'sent');
 
+  // --- S3b: outbox already failed/retryable but NOT due — the receipt waits
+  // without burning an attempt (the email-retry worker owns the next send),
+  // then completes once the outbox attempt is due. --------------------------
+  const b31 = booking('31');
+  await insertBooking(b31, {
+    clientName: 'Waiting', clientEmail: 'waiting@example.invalid',
+    serviceName: 'Haircut', servicePrice: 500, date: '2026-11-28', time: '17:30',
+    paymentStatus: 'pay_at_salon', amountPaid: 0,
+  });
+  await confirm(b31);
+  await db.query(
+    `insert into public.studioflow_transactional_email_outbox
+       (event_key, kind, recipient_email, email_payload, booking_id, status, retryable, attempts, next_attempt_at)
+     values ($1,'booking_confirmation',$2,$3,$4,'failed',true,1,now()+interval '1 hour')`,
+    [`booking-confirmation:${b31}`, 'waiting@example.invalid',
+      JSON.stringify({ subject: 'x', html: '<p>x</p>', text: 'x' }), b31],
+  );
+  const before31 = deliveries.length;
+  assert.equal(await drain(b31), 1);
+  assert.equal(deliveries.length, before31,
+    'a not-yet-due outbox attempt is never re-sent by the receipt drain');
+  assert.deepEqual(await receiptsFor(b31), [
+    { channel: 'customer_email', status: 'pending', skip_reason: null, attempts: 0 },
+  ]);
+  const b31Waiting = await db.query(
+    'select last_error_code, next_attempt_at > now() as deferred from public.studioflow_booking_receipts where booking_id=$1', [b31]);
+  assert.equal(b31Waiting.rows[0].last_error_code, 'awaiting_outbox_retry',
+    'waiting on the outbox retry is recorded, not silently burned as an attempt');
+  assert.equal(b31Waiting.rows[0].deferred, true);
+  await db.query(
+    "update public.studioflow_transactional_email_outbox set next_attempt_at = now() - interval '1 second' where event_key=$1",
+    [`booking-confirmation:${b31}`]);
+  await db.query(
+    "update public.studioflow_booking_receipts set next_attempt_at = now() - interval '1 second' where booking_id=$1", [b31]);
+  assert.equal(await drain(b31), 1);
+  assert.equal(deliveries.length, before31 + 1);
+  assert.deepEqual(await receiptsFor(b31), [
+    { channel: 'customer_email', status: 'accepted', skip_reason: null, attempts: 1 },
+  ]);
+
   // --- S4: every dead end records skipped + skip_reason. --------------------
   const skipCase = async (suffix, payload, options, reason, override) => {
     const id = booking(suffix);
@@ -739,11 +779,41 @@ try {
     'retry worker reuses the provider Idempotency-Key nexora/<eventKey>');
   assert.ok(retrySource.includes('Idempotency-Key'),
     'retry worker sends the Idempotency-Key header');
+  assert.ok(retrySource.includes('"network_or_timeout"') && retrySource.includes('job.kind === "subscription_payment_success"'),
+    'retry worker records kind-accurate failure codes (invoice codes only for subscription jobs)');
   const webhookSource = await sql('supabase/functions/resend-webhook/index.ts');
   assert.ok(webhookSource.includes('svix-signature') && webhookSource.includes('verifier.verify'),
     'resend-webhook verifies the signed callback before writing state');
   assert.ok(webhookSource.includes('studioflow_resend_process_event'),
     'resend-webhook persists delivery lifecycle through the shared SQL function');
+
+  // Receipt/outbox composition contract: a retryable pre-existing outbox
+  // attempt makes the receipt wait without burning an attempt, transient
+  // outbox unavailability is retryable (never a codeless terminal review),
+  // and the rollout migration codifies the retry schedule + enqueue guard.
+  const receiptsSource = await sql('supabase/functions/studioflow-payments/booking-receipts.ts');
+  assert.ok(receiptsSource.includes('awaiting_outbox_retry'),
+    'receipt drain waits on a retryable outbox attempt without burning attempts');
+  assert.ok(receiptsSource.includes("'transactional_email_failed'"),
+    'terminal outbox failures record an explicit receipt error code');
+  const resendSource = await sql('supabase/functions/_shared/resendEmail.ts');
+  assert.match(resendSource, /suppressionError\) return \{[^}]*retryable: true/,
+    'suppression-check unavailability is retryable, not a terminal review');
+  assert.match(resendSource, /claimError\) return \{[^}]*retryable: true/,
+    'outbox-claim unavailability is retryable, not a terminal review');
+  const rolloutMigration = await sql('supabase/migrations/20261208170000_studioflow_email_retry_schedule.sql');
+  assert.ok(rolloutMigration.includes('studioflow_email_retry_worker') && rolloutMigration.includes('x-email-worker-token'),
+    'email-retry schedule dispatch reads its token only from Vault');
+  assert.ok(rolloutMigration.includes("cron.schedule('studioflow-email-retry', '*/5 * * * *'"),
+    'email-retry schedule is declarative at five minutes');
+  assert.ok(rolloutMigration.includes("coalesce(new.payload->>'amountPaid', '') ~"),
+    'non-web enqueue parses amountPaid only behind a numeric-pattern guard');
+  assert.ok(rolloutMigration.includes("raise warning 'non-web booking receipt enqueue failed"),
+    'non-web enqueue never aborts the booking write over a queue failure');
+  assert.ok(rolloutMigration.includes('drop trigger if exists studioflow_enqueue_booking_confirmation_receipt'),
+    'superseded 20261208040000 enqueue trigger is dropped so the coverage trigger is authoritative');
+  assert.ok(rolloutMigration.includes("kind<>'subscription_payment_success' and attempts<5\n            and created_at>now()-interval '20 hours'"),
+    'mark_failed non-subscription horizon matches the documented 20-hour policy');
 
   // No real network: every provider call in this run went through the mock.
   assert.ok(deliveries.every(item => item.url === 'https://api.resend.com/emails'));

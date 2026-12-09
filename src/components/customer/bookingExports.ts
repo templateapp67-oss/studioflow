@@ -28,7 +28,7 @@ export function bookingCalendar(b:Booking,salon?:Salon){
 export function bookingReceipt(b:Booking,salon?:Salon){
  const p=b.payload||{},total=bookingTotalAmount(b),refundedPaise=Math.max(0,Number(p.refundedAmountPaise)||0),paid=bookingPaidAmount(b),balance=b.status==='cancelled'?0:bookingRemainingDue(b),venue=bookingVenue(b,salon),pass=activeBookingPass(b);
  return ['NEXORA — APPOINTMENT RECEIPT',p.demo?'₹0 DEMO — practice only':'Booking record · payment amounts reflect verified account data','',
- 'Booking ID: '+b.id,'Salon: '+venue.salonName,...(venue.name?['Branch: '+venue.name]:[]),...(venue.address?['Address: '+venue.address]:[]),'Status: '+b.status,
+ 'Booking ID: '+b.id,...(b.booking_reference?['Booking reference: '+b.booking_reference]:[]),'Salon: '+venue.salonName,...(venue.name?['Branch: '+venue.name]:[]),...(venue.address?['Address: '+venue.address]:[]),'Status: '+b.status,
  ...(!p.demo?['Slot Pass: '+(pass||'Not active or unavailable'),'Manage booking: '+bookingManageUrl(b.id)]:[]),
  'Services: '+(p.serviceName||'Salon service'),'Date: '+(p.date||'—')+' · '+(p.time||'—')+' IST','Appointment window: '+bookingWindowLabel(b),'Professional: '+(p.stylistName||'Salon professional'),
  'Total Amount: INR '+total.toFixed(2),'Amount Paid: INR '+paid.toFixed(2),...(refundedPaise>0?['Refunded to Original Method: INR '+(refundedPaise/100).toFixed(2)]:[]),'Balance Due at Salon: INR '+balance.toFixed(2),...(p.paymentId?['Transaction ID: '+p.paymentId]:[]),'','This booking receipt is not a tax invoice. Salon policies apply.'].join('\n');

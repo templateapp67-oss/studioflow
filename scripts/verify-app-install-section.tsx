@@ -164,7 +164,7 @@ for (const id of ALL_TEMPLATE_IDS.filter(id=>id!=='mens_hair_studio')) {
   const installCta = ctas.find((a) => /install|home screen/i.test(textOf(a)));
   check(!!installCta, `${id}: install CTA missing its label`);
   check(
-    installCta?.attribs.href === '/?app=1&install=1',
+    installCta?.attribs.href === '/customer-app?install=1',
     `${id}: install CTA href is "${installCta?.attribs.href}", want the real install route`,
   );
   check(installCta?.attribs.target === '_blank', `${id}: install CTA must leave an embedded preview frame`);
@@ -173,8 +173,8 @@ for (const id of ALL_TEMPLATE_IDS.filter(id=>id!=='mens_hair_studio')) {
   const openCta = ctas.find((a) => /open app/i.test(textOf(a)));
   check(!!openCta, `${id}: "Open App" CTA missing`);
   check(
-    openCta?.attribs.href === '/?app=1',
-    `${id}: open CTA href is "${openCta?.attribs.href}", want /?app=1`,
+    openCta?.attribs.href === '/customer-app',
+    `${id}: open CTA href is "${openCta?.attribs.href}", want /customer-app`,
   );
   check(openCta?.attribs.target === '_blank', `${id}: open CTA must leave an embedded preview frame`);
   check(/noopener/.test(openCta?.attribs.rel || ''), `${id}: open CTA must protect the opener`);
@@ -328,8 +328,14 @@ for (const id of ALL_TEMPLATE_IDS.filter(id=>id!=='mens_hair_studio')) {
   check(strip?.attribs?.['aria-label'] === 'Nexora app announcement',
     `${id}: strip aria-label is "${strip?.attribs?.['aria-label']}"`);
   const stripLink = strip ? findOne(strip, (el) => isTag(el, 'a')) : null;
-  check(stripLink?.attribs?.href === '/?app=1&install=1',
+  check(stripLink?.attribs?.href === '/customer-app?install=1',
     `${id}: strip link href is "${stripLink?.attribs?.href}"`);
+  check(stripLink?.attribs?.target === '_blank',
+    `${id}: announcement CTA must open the customer app outside an embedded preview`);
+  check(/noopener/.test(stripLink?.attribs?.rel || ''),
+    `${id}: announcement CTA must protect the opener`);
+  check(/noreferrer/.test(stripLink?.attribs?.rel || ''),
+    `${id}: announcement CTA must suppress referrer leakage`);
   for (const [device, width] of DEVICES) {
     const cascade = new Cascade({ rules, elements, width });
     if (!strip) break;
