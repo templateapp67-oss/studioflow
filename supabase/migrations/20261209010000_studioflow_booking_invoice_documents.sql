@@ -455,7 +455,7 @@ begin
          )
        )
        or p_document->'tax_snapshot'->>'place_of_supply_state_code' is distinct from v_customer_state
-       or v_supply_kind is distinct from case when v_customer_state=v_supplier_state then 'intra_state' else 'inter_state' end then
+       or v_supply_kind is distinct from (case when v_customer_state=v_supplier_state then 'intra_state' else 'inter_state' end) then
       raise exception 'VERIFIED_GST_PROFILE_REQUIRED' using errcode = '23514';
     end if;
 
