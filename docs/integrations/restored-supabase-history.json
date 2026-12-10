@@ -2094,13 +2094,6 @@
     "relations": 273,
     "assessment": "Read-only owner-supplied live catalog; not a live migration dry-run or deployment."
   },
-  "release_pending_migrations": [
-    {
-      "file": "20261126040000_harden_unpublished_storefront_rpcs.sql",
-      "approval": "pending_owner_review",
-      "purpose": "Restricts three public storefront RPCs to published websites; production apply requires the protected manual migration release and explicit owner approval."
-    }
-  ],
   "release_pending_migrations": [],
   "reviewed_feature_migrations": [
     {
@@ -2466,7 +2459,6 @@
       "name": "nexora_lead_rate_limit_rpc",
       "observed_at": "2026-11-25",
       "evidence": "Production workflow run 45672308803, job 139412576712, listed this exact version in both local and remote columns for project zilwgiuiygqqardzutxi.",
-      "purpose": "Records the already-applied shared lead rate-limit RPC migration in the post-export applied ledger; ledger reconciliation only.",
       "purpose": "Records the applied shared lead rate-limit RPC in the repository ledger.",
       "git_blob_sha": "4366729c0a672cabfbbfe09795b9f03e22909e2d"
     },
@@ -2475,9 +2467,6 @@
       "file": "20261125100000_studioflow_auth_access_hardening.sql",
       "name": "studioflow_auth_access_hardening",
       "observed_at": "2026-11-26",
-      "evidence": "Production project zilwgiuiygqqardzutxi records this exact migration version as applied. Read-only live catalog verification confirmed mfa_session_allowed, studioflow_check_rest_session, studioflow_staff_invite_delivery, the authenticator pre-request hook, restrictive MFA policies on five StudioFlow tables, the Storage MFA policy, and the booking identity trigger.",
-      "purpose": "Records the already-applied authentication and tenant-access hardening migration in the post-export applied ledger. This is evidence reconciliation; the SQL is not re-executed.",
-      "git_blob_sha": "37f68184fc6b3194dae42936431b8d4f25b6e0da"
       "evidence": "Confirmed in the remote supabase_migrations.schema_migrations history for project zilwgiuiygqqardzutxi; the remote history now contains this version, so the local-only pending set is empty. The corresponding local SQL source exists in main.",
       "purpose": "Scoped staff invite delivery, private table and storage MFA policies, an authenticated Data API assurance check, and immutable booking identity on direct updates; applied to the remote production project and reconciled into the reviewed applied-history ledger.",
       "git_blob_sha": "37f68184fc6b3194dae42936431b8d4f25b6e0da"

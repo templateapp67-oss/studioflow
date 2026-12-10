@@ -171,16 +171,6 @@ const profileUpdates: any[] = [];
   }
   return Promise.resolve({ data: { session: mockSession }, error: null });
 };
-// AuthPage now checks AAL after password sign-in. Keep these deterministic
-// component tests on the non-MFA session path; dedicated MFA behavior is
-// covered separately by the auth hardening suite.
-(supabase.auth as any).mfa.getAuthenticatorAssuranceLevel = async () => ({
-  data: { currentLevel: 'aal1', nextLevel: 'aal1' },
-  error: null,
-});
-(supabase.auth as any).mfa.listFactors = async () => ({
-  data: { all: [], totp: [], phone: [] },
-  error: null,
 (supabase.auth.mfa as any).getAuthenticatorAssuranceLevel = async () => ({
   data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null,
 });

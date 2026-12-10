@@ -1,7 +1,12 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval; five booking reference and invoice versions observed remotely applied on 2026-12-09. Deferred ACL review remains separate.",
-  "migrations": [],
+  "migrations": [
+    {
+      "file": "20261210120000_harden_public_social_video_publication.sql",
+      "purpose": "Require published storefront for public social video reads; retain newer booking RPC guards. Pending production approval."
+    }
+  ],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",

@@ -183,7 +183,7 @@ export async function verifyAccessToken(
     }
     return user;
   } catch {
-    // Timeout, DNS failure or provider outage: verification is unavailable.
+    // Timeout, DNS failure or provider outage: cannot decide, do not deny.
     return undefined;
   }
 }
@@ -243,7 +243,6 @@ function warnUnconfiguredOnce(): void {
   warnedUnconfigured = true;
   safeLogger.warn(
     '[ai-auth] Supabase Auth verification is unavailable (no publishable key resolved). ' +
-      'AI routes fail closed. Configure SUPABASE_PUBLISHABLE_KEY and the project URL before enabling them.',
       'Set SUPABASE_PUBLISHABLE_KEY to restore authentication on protected routes.',
   );
 }
@@ -270,10 +269,6 @@ export function requireVerifiedUser(options: RequireUserOptions = {}): RequestHa
       if (!config.configured) {
         warnUnconfiguredOnce();
         options.onWarning?.();
-        res.status(503).json({
-          error: 'Authentication is temporarily unavailable. Please try again later.',
-          code: 'auth_unavailable',
-        });
         res.setHeader('X-AI-Auth', 'unconfigured');
         res.status(503).json({ error: 'Sign-in verification is temporarily unavailable.', code: 'auth_unavailable' });
         return;
@@ -289,10 +284,6 @@ export function requireVerifiedUser(options: RequireUserOptions = {}): RequestHa
       const user = await verifyAccessToken(token, config, options.fetchImpl ?? fetch);
       if (user === undefined) {
         // Fail closed: a protected action must never proceed on an unverified token.
-        res.status(503).json({
-          error: 'Authentication could not be verified. Please try again later.',
-          code: 'auth_verification_unavailable',
-        });
         res.setHeader('X-AI-Auth', 'unverified');
         res.status(503).json({ error: 'Sign-in verification is temporarily unavailable.', code: 'auth_unavailable' });
         return;

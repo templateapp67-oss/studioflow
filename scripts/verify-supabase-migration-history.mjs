@@ -19,12 +19,6 @@ const appliedVersions=new Set([
   ...history.applied_versions,
   ...(history.post_export_applied_versions||[]).map(record=>record.version)
 ]);
-const listedPending=(history.release_pending_migrations||[])
-  .map(record=>record.file.split('_',1)[0]).sort();
-for (const pending of history.release_pending_migrations || []) {
-  assert.equal(pending.approval, 'pending_owner_review',
-    'Pending migration must remain behind explicit owner review: ' + pending.file);
-}
 const supplementalReleasePending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
 assert.equal(supplementalReleasePending.status,'pending_owner_review',
   'Supplemental executable migrations must remain explicitly owner-review pending.');
