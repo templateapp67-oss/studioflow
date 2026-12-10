@@ -31,18 +31,35 @@ assert.match(
   /const localAuditRequest = process\.env\.STUDIOFLOW_LOCAL_AUDIT === '1'\s*&& \(hostname === 'localhost' \|\| hostname === '127\.0\.0\.1'\);/,
   'local SSR fixtures require both the explicit local-audit flag and a loopback host',
 );
-const localStorefrontLookup = storefrontSource.split('if (localAuditRequest) {')[1]?.split('\n  } else {')[0] || '';
-assert(localStorefrontLookup.includes("'local-fixture'"), 'local SSR fixture path is identified for audit assertions');
-assert(localStorefrontLookup.includes('nexora-ssr-preview-published-fixture'), 'local SSR has one deterministic published salon fixture');
-assert(!localStorefrontLookup.includes('getSupabaseClient'), 'local SSR fixture branch must not initialize or query hosted Supabase');
-const remoteStorefrontLookup = storefrontSource.split('if (localAuditRequest) {')[1]?.split('\n  } else {')[1] || '';
+const previewHostGuard = storefrontSource.match(/const scopedPreviewHost = ([^;]+);/)?.[1] || '';
+assert(previewHostGuard.includes('studioflow-') && previewHostGuard.includes('templateapp67-oss-projects') && previewHostGuard.includes('vercel.app'),
+  'hosted SSR fixtures are restricted to the scoped StudioFlow Vercel Preview domain');
+assert.match(
+  storefrontSource,
+  /const previewAuditRequest = process\.env\.VERCEL === '1'\s*&& process\.env\.VERCEL_ENV === 'preview'\s*&& scopedPreviewHost\s*&& pageUrl\.searchParams\.get\('__studioflow_ssr_fixture'\) === '1';/,
+  'hosted SSR fixtures require Vercel Preview runtime plus an explicit non-production test flag',
+);
+const syntheticStorefrontLookup = storefrontSource.split('if (syntheticAuditRequest) {')[1]?.split('\n  } else {')[0] || '';
+assert(syntheticStorefrontLookup.includes("'local-fixture'") && syntheticStorefrontLookup.includes("'preview-fixture'"),
+  'local and hosted Preview fixtures identify their source');
+assert(syntheticStorefrontLookup.includes('nexora-ssr-preview-published-fixture'),
+  'local and hosted Preview audits share one deterministic published salon fixture');
+assert(!syntheticStorefrontLookup.includes('getSupabaseClient'),
+  'synthetic SSR fixture paths must not initialize or query hosted Supabase');
+const remoteStorefrontLookup = storefrontSource.split('if (syntheticAuditRequest) {')[1]?.split('\n  } else {')[1] || '';
 assert(remoteStorefrontLookup.includes('getSupabaseClient()') && remoteStorefrontLookup.includes(".from('public_salon_websites')"),
-  'non-local SSR continues to use the production public-only storefront view');
+  'ordinary non-audit SSR continues to use the existing public-only storefront view');
 const previewBrowserSource = readFileSync('scripts/verify-preview-browser-e2e.mjs', 'utf8');
 assert(previewBrowserSource.includes("assert.ok(localAudit, 'offline-origin-only browser audits require the local SSR fixture guard')"),
   'offline browser mode must require the explicit local SSR fixture guard');
-assert(previewBrowserSource.includes("assert.equal(publishedHeaders.lookup, 'local-fixture'"),
-  'offline positive SSR test must prove it used the local fixture, not hosted Supabase');
+assert(previewBrowserSource.includes("const expectedSsrLookup = offlineOriginOnly ? 'local-fixture' : 'preview-fixture'"),
+  'offline and hosted Preview E2E must assert the appropriate fixture source');
+assert(previewBrowserSource.includes("assert.deepEqual(report.unexpectedSupabaseRequests, []"),
+  'the browser audit must fail on any unmocked Supabase request');
+assert(previewBrowserSource.includes("report.existingApiProbe = { skipped: true"),
+  'the browser audit must not call the production-backed legacy sitemap endpoint');
+assert(!previewBrowserSource.includes('context.request.get(sitemapUrl'),
+  'the browser audit has no production sitemap catalogue request');
 for (const [name, workflow] of Object.entries(workflows)) {
   const refs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*['"]?actions\/github-script@([^'"\s#]+)/gmi)].map((m) => m[1]);
   assert(refs.every((ref) => ref === 'v8'), `${name}: every github-script action must use v8`);
