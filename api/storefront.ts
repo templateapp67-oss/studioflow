@@ -345,9 +345,6 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
   }
   let data: any = null;
   let error: any = null;
-  const localAuditRequest = process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
-    && (hostname === 'localhost' || hostname === '127.0.0.1');
-
   if (localAuditRequest) {
     // Local PR browser E2E must never reach the production Supabase project.
     // All local audit slugs resolve against deterministic in-memory fixtures;
@@ -385,7 +382,9 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
       };
     }
   } else {
-    res.setHeader('X-NEXORA-SSR-Stage', 'public-database-lookup');
+    const localAuditRequest = process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
+    && (hostname === 'localhost' || hostname === '127.0.0.1');
+  res.setHeader('X-NEXORA-SSR-Stage', localAuditRequest ? 'local-fixture-lookup' : 'public-database-lookup');
     let supabase: any;
     try {
       supabase = await getSupabaseClient();
