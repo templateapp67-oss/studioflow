@@ -39,14 +39,16 @@ begin
   values(v_owner,jsonb_build_object(
     'profile',jsonb_build_object('businessName','Phase 08 Smoke','businessType','barber','subdomain',v_slug),
     'services',jsonb_build_array(jsonb_build_object('id','cut','name','Haircut','category','Hair','description','Synthetic smoke only','price',800,'durationMinutes',30)),
-    'stylists',jsonb_build_array(jsonb_build_object('id','one','name','Smoke Stylist','role','Stylist','status','Available','assignedServices',jsonb_build_array('cut'),'experienceYears',1,'isTemplateSeed',false,'isActive',true)),
+    'stylists',jsonb_build_array(jsonb_build_object('id','one','name','Smoke Stylist','role','Stylist','status','Available','assignedServices',jsonb_build_array('cut'),'experienceYears',1,'isTemplateSeed',false,'isActive',true,
+      'schedule',(select jsonb_agg(jsonb_build_object('day',day,'enabled',true,'fromTime','09:00','toTime','20:00')) from unnest(v_days) day))),
     'extras',jsonb_build_object('cancellationWindow',0)));
 
   insert into public.studioflow_websites(owner_id,slug,content)
   values(v_owner,v_slug,jsonb_build_object(
     'profile',jsonb_build_object('businessName','Phase 08 Smoke','businessType','barber','subdomain',v_slug),
     'services',jsonb_build_array(jsonb_build_object('id','cut','name','Haircut','category','Hair','description','Synthetic smoke only','price',800,'durationMinutes',30)),
-    'stylists',jsonb_build_array(jsonb_build_object('id','one','name','Smoke Stylist','role','Stylist','status','Available','assignedServices',jsonb_build_array('cut'),'experienceYears',1,'isTemplateSeed',false,'isActive',true))));
+    'stylists',jsonb_build_array(jsonb_build_object('id','one','name','Smoke Stylist','role','Stylist','status','Available','assignedServices',jsonb_build_array('cut'),'experienceYears',1,'isTemplateSeed',false,'isActive',true,
+      'schedule',(select jsonb_agg(jsonb_build_object('day',day,'enabled',true,'fromTime','09:00','toTime','20:00')) from unnest(v_days) day)))));
 
   insert into public.branches(id,site_id,name,city,address,phone,operating_hours)
   values(v_branch,v_owner,'Smoke Branch','Jaipur','Synthetic smoke only','',
