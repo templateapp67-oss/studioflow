@@ -1022,7 +1022,7 @@ try {
   assert.equal(await page.locator('.nx-breadcrumbs').count(), 1, 'an owner session keeps the public breadcrumb');
   assert.equal(await page.locator('.nexora-site-header__actions a.nexora-site-header__primary').getAttribute('href'), '/login',
     'the signed-in workspace action remains in the header action group');
-  assert.equal(await page.locator('.nexora-site-header__compact-primary').getAttribute('href'), '/customer-app',
+  assert.equal(await page.locator('a.nexora-site-header__compact-primary').getAttribute('href'), '/customer-app',
     'the compact homepage CTA continues to prioritize the customer app');
 
   const signedInStorefrontPath = '/index.html?site=owner-isolation-audit';
