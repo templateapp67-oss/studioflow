@@ -259,8 +259,12 @@ try {
     assert.ok(mobile.documentWidth <= mobile.viewportWidth + 1, `${routePath} mobile document has no horizontal overflow`);
     assert.ok(mobile.crumbRight <= mobile.viewportWidth + 1, `${routePath} mobile breadcrumb stays inside the viewport`);
     if (routePath === '/salon-onboarding/') {
-      const primary = page.locator('.nxh-hero__actions .nxh-btn--primary');
-      assert.ok((await primary.textContent())?.includes('Explore Templates'));
+      // This route renders its dedicated OnboardingLanding hero, not the shared
+      // .nxh-hero markup used by /salon-growth and the rewards pages.
+      const primary = page.locator('main a[href="#templates"]').first();
+      await primary.waitFor({ state: 'attached' });
+      assert.ok((await primary.textContent())?.includes('Explore Salon Designs'),
+        'the onboarding hero links to the actual salon-template section');
       assert.equal(await primary.getAttribute('href'), '#templates');
       assert.equal(await page.locator('#templates').count(), 1, 'the onboarding hero CTA resolves to its template section');
     }

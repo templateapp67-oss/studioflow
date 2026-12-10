@@ -331,23 +331,26 @@ try {
           return;
         }
       }
-      const readOnlyPublicRpc = method === 'POST'
+      const reviewedReadOnlyRpc = method === 'POST'
         && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
         && [
           '/rest/v1/rpc/studioflow_list_reviews',
           '/rest/v1/rpc/studioflow_tawk_public_config',
+          '/rest/v1/rpc/studioflow_public_commercial_catalog',
+          '/rest/v1/rpc/studioflow_owner_route_history',
         ].includes(requestUrl.pathname);
-      if (readOnlyPublicRpc) {
-        // Supabase RPC uses POST even for read-only STABLE functions. These
-        // two public functions only fetch customer reviews/Tawk display config.
+      if (reviewedReadOnlyRpc) {
+        // Supabase RPC uses POST even for read-only STABLE SQL functions.
+        // These reviewed endpoints only read public catalogue/review/config
+        // data or the authenticated owner's own marketplace settlement history.
         if (offlineOriginOnly) {
-          // CI runs offline-origin-only: answer these two read-only public RPCs
-          // with deterministic fixtures instead of calling the live backend.
-          // A live call can be cancelled mid-flight when the test navigates or
-          // closes its context, which Chromium reports as net::ERR_ABORTED.
+          // Keep strict CI isolated from every hosted Supabase project. Fixtures
+          // preserve each SQL function's JSON shape and do not contact the backend.
           const offlineRpcFixtures = {
             '/rest/v1/rpc/studioflow_list_reviews': { reviews: [], ownReview: null, canReview: false },
             '/rest/v1/rpc/studioflow_tawk_public_config': {},
+            '/rest/v1/rpc/studioflow_public_commercial_catalog': [],
+            '/rest/v1/rpc/studioflow_owner_route_history': [],
           };
           report.stubbedExternalRequests.push(safeEndpoint(req.url()));
           await route.fulfill({ status: 200, json: offlineRpcFixtures[requestUrl.pathname] });
@@ -808,9 +811,11 @@ try {
       item.method === 'POST' && (
         item.endpoint.endsWith('/rpc/studioflow_list_reviews')
         || item.endpoint.endsWith('/rpc/studioflow_tawk_public_config')
+        || item.endpoint.endsWith('/rpc/studioflow_public_commercial_catalog')
+        || item.endpoint.endsWith('/rpc/studioflow_owner_route_history')
       )
     ),
-    'Only the two reviewed read-only public Supabase RPCs may use POST during the storefront smoke test',
+    'Only reviewed read-only public or owner-scoped Supabase RPCs may use POST during the storefront smoke test',
   );
   assert.ok(
     report.publicTableReadRequests.filter(endpoint => endpoint.endsWith('/rest/v1/pricing_plans')).length >= 2,
