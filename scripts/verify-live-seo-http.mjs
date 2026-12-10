@@ -23,7 +23,9 @@ if (!rawBase) {
 }
 const baseUrl = new URL(rawBase);
 const isVercelPreviewHost = baseUrl.hostname.toLowerCase().endsWith('.vercel.app');
+const isScopedStudioflowPreviewHost = /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\\.vercel\\.app$/i.test(baseUrl.hostname);
 const localAudit = process.env.STUDIOFLOW_LOCAL_AUDIT === '1';
+const previewAudit = !localAudit && isScopedStudioflowPreviewHost;
 if (localAudit) {
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(baseUrl.hostname),
     'local SEO audit is restricted to loopback hosts');
@@ -394,7 +396,16 @@ async function runVerification() {
     assert.equal(appQueryMatches.length, 0, '/llms.txt contains no ?app= session links');
 
     // 7. Dynamic /sitemap.xml hygiene.
-    const sitemap = await get('/sitemap.xml');
+    // Local CI and the scoped Vercel Preview use synthetic sitemap fixtures;
+    // the production release path alone validates published Supabase slugs.
+    const sitemapRoute = previewAudit
+      ? '/sitemap.xml?__studioflow_sitemap_fixture=1'
+      : '/sitemap.xml';
+    const sitemap = await get(sitemapRoute);
+    const sitemapSource = sitemap.headers.get('x-nexora-sitemap-source') || '';
+    if (localAudit) assert.equal(sitemapSource, 'local-fixture', 'local SEO must use the loopback sitemap fixture');
+    else if (previewAudit) assert.equal(sitemapSource, 'preview-fixture', 'Vercel Preview SEO must use the scoped sitemap fixture');
+    else assert.equal(sitemapSource, 'published-catalogue', 'non-audit sitemap verification must use the published-site catalogue');
     let locs;
     try {
       locs = parseSitemapLocations(sitemap.body);
@@ -419,6 +430,7 @@ async function runVerification() {
     const siteUrls = locs.filter((_, index) => parsedLocs[index].searchParams.has('site'));
     report.sitemapXml = {
       status: sitemap.status,
+      source: sitemapSource,
       xRobotsTag: sitemap.robots,
       contentType: sitemap.contentType,
       totalUrls: locs.length,
@@ -460,6 +472,9 @@ async function runVerification() {
       }
     }
     report.sitemapXml.publishedSiteUrls = siteUrls;
+    if (localAudit || previewAudit) {
+      assert.equal(siteUrls.length, 0, 'isolated local/Preview sitemap fixtures must not include live published-site slugs');
+    }
     if (requirePublishedSites) {
       assert.ok(siteUrls.length > 0, '/sitemap.xml must include published Supabase ?site=<slug> storefront URLs');
     }
