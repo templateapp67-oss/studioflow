@@ -204,7 +204,7 @@ export async function sitemapHandler(
 ) {
   try {
     const rawHost = Array.isArray(req.headers?.host) ? req.headers.host[0] : req.headers?.host || '';
-    const hostname = rawHost.toLowerCase().replace(/:\\d+$/, '').replace(/\\.$/, '');
+    const hostname = rawHost.toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
     const localAuditRequest = process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
       && (hostname === 'localhost' || hostname === '127.0.0.1');
     // Local CI verifies sitemap structure and canonical routes without reading
