@@ -58,15 +58,15 @@ jobs:
           fi
           # Backup/tooling commits may advance the branch, but the application,
           # SQL and Edge code must remain byte-identical to reviewed commit
-          # 00f8c07ca841dbe847d6d941fab65dd410f10784.
-          git diff --exit-code 00f8c07ca841dbe847d6d941fab65dd410f10784..HEAD -- \
+          # ea15e9d565ee4910428ba013a941c1063cded5fd.
+          git diff --exit-code ea15e9d565ee4910428ba013a941c1063cded5fd..HEAD -- \
             src supabase/functions supabase/migrations tests package.json package-lock.json
           while IFS= read -r file; do
             case "$file" in
               scripts/phase08-*|scripts/verify-phase08-rollback-smoke.mjs|scripts/lib/phase08-live-db-smoke.sql) ;;
               *) echo "::error::Unreviewed verification-script change: $file"; exit 1 ;;
             esac
-          done < <(git diff --name-only 00f8c07ca841dbe847d6d941fab65dd410f10784..HEAD -- scripts)
+          done < <(git diff --name-only ea15e9d565ee4910428ba013a941c1063cded5fd..HEAD -- scripts)
           echo "PASS: branch and executable Phase 08 code match the reviewed commit."
 
       - name: Validate production database credentials
