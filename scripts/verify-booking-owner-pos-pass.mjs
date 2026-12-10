@@ -82,11 +82,11 @@ try {
     'booking reference is immutable after initial assignment');
 
   await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
-  const ownerPosPass = await db.query(
-    'select * from public.studioflow_customer_booking_pass($1)', [ownerPosId],
-  );
-  assert.equal(ownerPosPass.rows.length, 0,
-    'customer-only pass RPC never exposes an owner-managed booking with no customer identity');
+  const ownerPosPass = (await db.query(
+    'select public.studioflow_customer_booking_pass($1) as result', [ownerPosId],
+  )).rows[0].result;
+  assert.equal(ownerPosPass, null,
+    'customer-only pass RPC returns NULL for an owner-managed booking with no customer identity');
 
   await db.query("select set_config('request.jwt.claim.sub',$1,false)", [customer]);
   const customerPass = await db.query(
@@ -104,10 +104,10 @@ try {
   )).rows[0].allowed, true);
 
   await db.query("select set_config('request.jwt.claim.sub','',false)");
-  const anonymousPass = await db.query(
-    'select * from public.studioflow_customer_booking_pass($1)', [customerId],
-  );
-  assert.equal(anonymousPass.rows.length, 0,
+  const anonymousPass = (await db.query(
+    'select public.studioflow_customer_booking_pass($1) as result', [customerId],
+  )).rows[0].result;
+  assert.equal(anonymousPass, null,
     'a missing authenticated identity cannot read a customer pass');
 
   console.log('PASS: customerless owner-POS booking references and passes, historical backfill, demo/pending exclusions, immutable identifiers and customer-only read access.');
