@@ -13,6 +13,6 @@ AS $function$
     and w.published_at <= now()
     and v.is_active
   order by v.sort_order asc, v.created_at asc;
-$function$
+$function$;
 
 commit;

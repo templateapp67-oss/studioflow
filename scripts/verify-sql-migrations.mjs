@@ -3,10 +3,60 @@
 // The harness itself lives in scripts/lib/offline-migrated-db.mjs and is
 // shared with scripts/verify-bola-and-rls.mjs.
 import {createOfflineMigratedDb} from './lib/offline-migrated-db.mjs';
+import {PGlite} from '@electric-sql/pglite';
 import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
 const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb({includeSubscriptions: true});
+// Regression coverage for the production apply failure in 20261210120300.
+// Use a fresh disposable database so no unrelated fixture function signatures
+// can influence the actual production migration's CREATE OR REPLACE semantics.
+const socialDb=new PGlite();
+try {
+  await socialDb.exec(`
+    create table public.studioflow_websites (
+      owner_id uuid primary key,
+      slug text not null unique,
+      published_at timestamptz
+    );
+    create table public.salon_social_videos (
+      id uuid primary key,
+      salon_id uuid not null,
+      platform text not null,
+      url text not null,
+      title text not null default '',
+      sort_order integer not null default 0,
+      is_active boolean not null default true,
+      created_at timestamptz not null default now()
+    );
+  `);
+  const socialPublicationMigrationFile='supabase/migrations/20261210120300_harden_public_social_video_publication.sql';
+  const socialPublicationMigrationSql=readFileSync(socialPublicationMigrationFile,'utf8');
+  await socialDb.exec(socialPublicationMigrationSql);
+  await socialDb.exec(socialPublicationMigrationSql);
+  await socialDb.exec(`
+    insert into public.studioflow_websites(owner_id,slug,published_at) values
+      ('e1000000-0000-4000-8000-000000000001','nexora-social-published',now()-interval '1 hour'),
+      ('e1000000-0000-4000-8000-000000000002','nexora-social-unpublished',null),
+      ('e1000000-0000-4000-8000-000000000003','nexora-social-future',now()+interval '1 day');
+    insert into public.salon_social_videos(id,salon_id,platform,url,title,sort_order,is_active) values
+      ('e2000000-0000-4000-8000-000000000001','e1000000-0000-4000-8000-000000000001','youtube','https://youtube.com/watch?v=published','published',1,true),
+      ('e2000000-0000-4000-8000-000000000002','e1000000-0000-4000-8000-000000000001','youtube','https://youtube.com/watch?v=inactive','inactive',2,false),
+      ('e2000000-0000-4000-8000-000000000003','e1000000-0000-4000-8000-000000000002','youtube','https://youtube.com/watch?v=unpublished','unpublished',1,true),
+      ('e2000000-0000-4000-8000-000000000004','e1000000-0000-4000-8000-000000000003','youtube','https://youtube.com/watch?v=future','future',1,true);
+  `);
+  const {rows:[socialPublicationVisibility]}=await socialDb.query(`
+    select
+      (select count(*)::int from public.get_salon_social_videos('nexora-social-published')) as published,
+      (select count(*)::int from public.get_salon_social_videos('nexora-social-unpublished')) as unpublished,
+      (select count(*)::int from public.get_salon_social_videos('nexora-social-future')) as future
+  `);
+  assert.deepEqual(socialPublicationVisibility,{published:1,unpublished:0,future:0},
+    'social video RPC exposes active videos only for currently published salon websites');
+  console.log('PASS: social-video publication migration executes twice and hides videos for unpublished/future storefronts.');
+} finally {
+  await socialDb.close();
+}
 console.log(`PASS: all ${applied.length} backend migrations apply in dependency order.`);
 // Include the plan release in the browser RPC and schema audit.
 for (const name of [
