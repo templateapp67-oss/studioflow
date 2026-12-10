@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "project_ref": "zilwgiuiygqqardzutxi",
+  "observed_at": "2026-12-10",
+  "status": "observed_applied_in_production",
+  "provenance": "Read-only Supabase list_migrations and direct supabase_migrations.schema_migrations reads both reported these versions as applied. The post-merge production workflow independently parsed zero local-only versions but stopped because the protected release-pending ledger still labels these entries pending. This records observed database state only; it does not attribute who applied the SQL.",
+  "migrations": [
+    {
+      "version": "20261210120300",
+      "name": "harden_public_social_video_publication",
+      "file": "20261210120300_harden_public_social_video_publication.sql",
+      "git_blob_sha": "9a5300ca585359b29d4aaa9c0d4b6fa0d97a9377",
+      "database_statement_count": 3,
+      "validation": "Live migration list and migration table contain this version; source is the merged SQL migration with the CREATE FUNCTION statement terminator."
+    },
+    {
+      "version": "20261210120400",
+      "name": "staff_attendance",
+      "file": "20261210120400_staff_attendance.sql",
+      "git_blob_sha": "4ab06a9ce7ca2ca0738a62988bd821af9866e575",
+      "database_statement_count": 41,
+      "validation": "Live migration list and migration table contain this version; all six attendance tables, owner-scoped RLS policies, indexes, service-role RPCs, and leave trigger were observed in production. All six tables had zero rows when inspected."
+    }
+  ]
+}
