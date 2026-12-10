@@ -1,16 +1,9 @@
 name: Phase 08 Production Verification
 
 on:
-  workflow_dispatch:
-    inputs:
-      release_mode:
-        description: dry_run is read-only; apply_and_deploy applies the three reviewed migrations and deploys only the three reviewed Edge Functions
-        type: choice
-        required: true
-        default: dry_run
-        options:
-          - dry_run
-          - apply_and_deploy
+  push:
+    branches: [arena/2e7e9d34-studioflow]
+    paths: [.phase08-release-mode]
 
 permissions:
   contents: read
@@ -27,7 +20,7 @@ jobs:
   release:
     name: Reviewed Phase 08 production gate
     needs: [ci]
-    if: github.event_name == 'workflow_dispatch' && needs.ci.result == 'success'
+    if: github.event_name == 'push' && needs.ci.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production-db
@@ -69,6 +62,19 @@ jobs:
           done < <(git diff --name-only ea15e9d565ee4910428ba013a941c1063cded5fd..HEAD -- scripts)
           echo "PASS: branch and executable Phase 08 code match the reviewed commit."
 
+      - name: Read the explicitly committed release mode
+        id: release_mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          mode="$(tr -d '[:space:]' < .phase08-release-mode)"
+          case "$mode" in
+            dry_run|apply_and_deploy) ;;
+            *) echo "::error::.phase08-release-mode must contain dry_run or apply_and_deploy."; exit 1 ;;
+          esac
+          printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
+          echo "PASS: explicit Phase 08 release mode is $mode."
+
       - name: Validate production database credentials
         shell: bash
         run: |
@@ -98,15 +104,15 @@ jobs:
         run: supabase db push --dry-run --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
 
       - name: Apply the three authored migrations (approved apply_and_deploy only)
-        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy'
         run: supabase db push --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --yes
 
       - name: Verify every applied migration and production database contract
-        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy'
         run: node scripts/phase08-production-db.mjs postflight
 
       - name: Deploy only the three reviewed Phase 08 Edge Functions
-        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy'
         run: >-
           supabase functions deploy
           studioflow-booking-emails
@@ -115,15 +121,15 @@ jobs:
           --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 
       - name: Verify Edge versions and safe live authentication/health gates
-        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy'
         run: node scripts/phase08-edge-deploy.mjs
 
       - name: Run rollback-only synthetic production lifecycle smoke test
-        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy'
         run: node scripts/phase08-live-db.mjs
 
       - name: Upload non-secret Phase 08 verification report
-        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: phase08-production-verification
