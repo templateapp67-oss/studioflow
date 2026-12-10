@@ -15,10 +15,6 @@ const localSet=new Set(localVersions);
 assert.equal(localSet.size,localVersions.length,'Duplicate local migration timestamps found.');
 
 const history=JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json','utf8'));
-const appliedVersions=new Set([
-  ...history.applied_versions,
-  ...(history.post_export_applied_versions||[]).map(record=>record.version)
-]);
 const supplementalReleasePending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
 assert.equal(supplementalReleasePending.status,'pending_owner_review',
   'Supplemental executable migrations must remain explicitly owner-review pending.');
@@ -26,6 +22,40 @@ const pendingInReleaseOrder=[
   ...(history.release_pending_migrations||[]).map(record=>record.file),
   ...(supplementalReleasePending.migrations||[]).map(record=>record.file),
 ];
+const pendingFiles=new Set(pendingInReleaseOrder);
+const observedProduction=JSON.parse(readFileSync(
+  'docs/integrations/observed-production-migration-applications.json','utf8'));
+assert.equal(observedProduction.project_ref,'zilwgiuiygqqardzutxi',
+  'Observed production migrations must be tied to the reviewed StudioFlow project.');
+assert.equal(observedProduction.status,'observed_applied_in_production');
+const observedApplications=observedProduction.migrations||[];
+const observedVersions=observedApplications.map(record=>record.version);
+assert.equal(new Set(observedVersions).size,observedVersions.length,
+  'Duplicate observed production migration versions.');
+for(const record of observedApplications){
+  assert(/^\\d{14}$/.test(record.version),'Invalid observed production migration version.');
+  assert.equal(record.file,record.version+'_'+record.name+'.sql',
+    'Observed production migration filename and version/name must agree.');
+  assert(pendingFiles.has(record.file),
+    'Only migrations still listed for owner review may be reconciled as observed production applications: '+record.file);
+  assert(Number.isInteger(record.database_statement_count)&&record.database_statement_count>0,
+    'Observed production migration must have a positive recorded statement count: '+record.file);
+  assert(record.validation && record.validation.length>=20,
+    'Observed production migration requires concrete validation evidence: '+record.file);
+  const source=readFileSync('supabase/migrations/'+record.file,'utf8').replace(/\\r\\n?/g,'\\n');
+  const gitBlobSha=createHash('sha1')
+    .update('blob '+Buffer.byteLength(source)+'\\0')
+    .update(source)
+    .digest('hex');
+  assert.equal(gitBlobSha,record.git_blob_sha,
+    'Observed production migration source changed: '+record.file);
+}
+const observedVersionSet=new Set(observedVersions);
+const appliedVersions=new Set([
+  ...history.applied_versions,
+  ...(history.post_export_applied_versions||[]).map(record=>record.version),
+  ...observedVersions
+]);
 const bookingOrder=[
   '20261127143001_booking_slot_availability_repair.sql',
   '20261127143100_iron_ink_availability_ist.sql',
@@ -34,7 +64,10 @@ const bookingOrder=[
 assert.deepEqual(pendingInReleaseOrder.filter(file=>bookingOrder.includes(file)),
   bookingOrder.filter(file=>!appliedVersions.has(file.split('_',1)[0])),
   'The protected remote migration check must preserve the pending booking, Ink, then cross-ledger order.');
-const listedPending=pendingInReleaseOrder.map(file=>file.split('_',1)[0]).sort();
+const listedPending=pendingInReleaseOrder
+  .map(file=>file.split('_',1)[0])
+  .filter(version=>!observedVersionSet.has(version))
+  .sort();
 const localNotApplied=[...localSet].filter(version=>!appliedVersions.has(version)).sort();
 const appliedWithoutSource=[...appliedVersions].filter(version=>!localSet.has(version)).sort();
 assert.deepEqual(localNotApplied,listedPending,
@@ -144,5 +177,6 @@ if(process.env.GITHUB_OUTPUT){
 
 console.log(
   'PASS: '+localSet.size+' local migration sources match '+remoteSet.size+
-  ' remote applied versions; '+localOnly.length+' listed pending migrations (production approval remains separate).'
+  ' remote applied versions; '+localOnly.length+' genuinely pending migrations; '+
+  observedVersions.length+' pending-ledger entries are reconciled as already applied in production.'
 );
