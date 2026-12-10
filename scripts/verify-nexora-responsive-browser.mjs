@@ -297,7 +297,8 @@ try {
           copyWidth: copy?.getBoundingClientRect().width ?? 0,
           copyBottom: copy?.getBoundingClientRect().bottom ?? 0,
           visualTop: visual?.getBoundingClientRect().top ?? 0,
-          breadcrumbColor: window.getComputedStyle(document.querySelector('.nxh-hero .nx-breadcrumbs')).color,
+          // Onboarding has its own hero component; the shared breadcrumb class is stable across both layouts.
+          breadcrumbColor: window.getComputedStyle(document.querySelector('.nx-breadcrumbs')).color,
         };
       });
       assert.ok(ecosystemLayout.copyWidth >= ecosystemLayout.viewportWidth - 80, `${routePath} ecosystem hero copy uses the full mobile column`);
