@@ -61,7 +61,9 @@ try {
   assert.equal(health.status(),200);
   const healthBody = await health.json();
   assert.equal(healthBody.status,'ok');
-  assert.equal(healthBody.commit,process.env.GITHUB_SHA,'live browser audit must verify the exact pushed commit');
+  const expectedCommit = process.env.RENDER_AUDIT_SHA || process.env.GITHUB_SHA;
+  assert.match(expectedCommit || '', /^[a-f0-9]{40}$/i, 'live browser audit requires the source Production SHA');
+  assert.equal(healthBody.commit,expectedCommit,'live browser audit must verify the exact deployed commit');
   const api = await context.request.get(base+'/api/storefront?path=%2F',{maxRedirects:0});
   try {
     assert.equal(api.status(),200);

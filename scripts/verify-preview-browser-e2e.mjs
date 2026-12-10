@@ -8,9 +8,19 @@ import { join, resolve } from 'node:path';
 const previewUrl = (process.env.PREVIEW_URL || '').trim().replace(/\/+$/, '');
 const vercelBypassSecret = (process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '').trim();
 const offlineOriginOnly = process.env.E2E_OFFLINE_ORIGIN_ONLY === '1';
+const strictAudits = process.env.STUDIOFLOW_REQUIRE_BROWSER_AUDITS === '1';
+const pwRoot = process.env.PLAYWRIGHT_PACKAGE_ROOT;
 const artifactsDir = resolve(process.env.E2E_ARTIFACTS_DIR || 'test-results/preview-browser-e2e');
 const screenshotsDir = join(artifactsDir, 'screenshots');
 const tracesDir = join(artifactsDir, 'traces');
+const missingPrerequisites = [
+  ...(!previewUrl ? ['PREVIEW_URL'] : []),
+  ...(!pwRoot || !existsSync(join(pwRoot, 'node_modules/playwright/package.json')) ? ['PLAYWRIGHT_PACKAGE_ROOT (pinned Playwright package)'] : []),
+];
+if (missingPrerequisites.length && !strictAudits) {
+  console.log(`SKIPPED: Preview browser E2E requires ${missingPrerequisites.join(', ')}; no browser run or artifacts were created.`);
+  process.exit(0);
+}
 mkdirSync(screenshotsDir, { recursive: true });
 mkdirSync(tracesDir, { recursive: true });
 const report = {
@@ -70,7 +80,6 @@ if (!previewUrl) {
   process.exit(1);
 }
 
-const pwRoot = process.env.PLAYWRIGHT_PACKAGE_ROOT;
 if (!pwRoot || !existsSync(join(pwRoot, 'node_modules/playwright/package.json'))) {
   report.reason = 'Pinned Playwright installation was not found.';
   saveReport();

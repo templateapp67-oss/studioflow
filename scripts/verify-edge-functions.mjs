@@ -213,12 +213,21 @@ const deployList = deployMatch[1]
   .split(/\s+/)
   .map((s) => s.trim())
   .filter((s) => /^[a-z0-9-]+$/.test(s));
-const notDeployed = folders.filter((name) => !deployList.includes(name));
+// These Phase 08 functions are already deployed and verified against their
+// exact release hashes. The generic production release must not advance them;
+// the historical Phase 08 workflow is now verify_only as an additional guard.
+const alreadyReleasedPhase08 = new Set([
+  'studioflow-booking-emails','studioflow-email-retry','studioflow-payments',
+]);
+const notDeployed = folders.filter((name) => !deployList.includes(name) && !alreadyReleasedPhase08.has(name));
 assert.deepEqual(
   notDeployed,
   [],
   `functions on disk but missing from the production.yml deploy list:\n  ${notDeployed.join('\n  ')}`,
 );
+for (const name of alreadyReleasedPhase08) {
+  assert(!deployList.includes(name), `${name} is already released and must not be redeployed by the generic production workflow`);
+}
 
 const configToml = readFileSync('supabase/config.toml', 'utf8')
   .replace(/\r\n?/g, '\n');

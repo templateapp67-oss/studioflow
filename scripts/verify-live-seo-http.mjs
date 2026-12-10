@@ -19,7 +19,12 @@ import { parseSitemapLocations } from './parse-sitemap-xml.mjs';
 
 const rawBase = (process.env.LIVE_SEO_URL || '').trim().replace(/\/+$/, '');
 if (!rawBase) {
-  throw new Error('Set LIVE_SEO_URL to the target deployment origin (e.g. https://nexorasalon.online).');
+  const message = 'LIVE_SEO_URL is unset; live SEO HTTP verification was not run.';
+  if (process.env.STUDIOFLOW_REQUIRE_BROWSER_AUDITS === '1') {
+    throw new Error(`Required audit configuration missing: ${message}`);
+  }
+  console.log(`SKIPPED: ${message}`);
+  process.exit(0);
 }
 const baseUrl = new URL(rawBase);
 const isVercelPreviewHost = baseUrl.hostname.toLowerCase().endsWith('.vercel.app');

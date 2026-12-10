@@ -138,8 +138,15 @@ for(const record of postExport){
     'Post-export version is recorded as applied but its SQL source is missing locally: '+record.file);
 }
 
+const ownerReviewVersions=new Set((supplementalReleasePending.migrations||[])
+  .map(record=>record.file.split('_',1)[0]));
+const pendingOwnerReview=localOnly.filter(version=>ownerReviewVersions.has(version));
+
 if(process.env.GITHUB_OUTPUT){
-  appendFileSync(process.env.GITHUB_OUTPUT,`pending_migrations=${localOnly.length}\n`);
+  appendFileSync(process.env.GITHUB_OUTPUT,
+    `pending_migrations=${localOnly.length}\n`+
+    `pending_owner_review_count=${pendingOwnerReview.length}\n`+
+    `pending_owner_review_versions=${pendingOwnerReview.join(',')}\n`);
 }
 
 console.log(
