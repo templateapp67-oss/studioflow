@@ -1,6 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import { loadTransactionalEmailAttachments } from "../_shared/resendEmail.ts";
+import { bookingEmailInput, bookingEmailTemplate } from "../_shared/bookingEmailTemplate.ts";
 import { safeLogger } from "../_shared/safeLogger.ts";
+import { emailRetryWorkerTokenMatches } from "../_shared/emailRetryWorkerAuth.ts";
 
 function serviceKey(): string {
   const direct = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
@@ -11,13 +13,6 @@ function serviceKey(): string {
   } catch {
     return "";
   }
-}
-
-function equalSecret(a: string, b: string): boolean {
-  if (!a || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
 }
 
 const url = Deno.env.get("SUPABASE_URL")?.trim() || "";
@@ -37,7 +32,7 @@ const db = createClient(url, key, {
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const supplied = req.headers.get("x-email-worker-token") || "";
-  if (!equalSecret(supplied, workerToken)) return new Response("Unauthorized", { status: 401 });
+  if (!emailRetryWorkerTokenMatches(supplied, workerToken)) return new Response("Unauthorized", { status: 401 });
 
   const { data: jobs, error: claimError } = await db.rpc("studioflow_email_claim_due", {
     p_limit: 20,
@@ -50,6 +45,47 @@ Deno.serve(async (req: Request) => {
     const eventKey = String(job.event_key || "");
     const recipient = String(job.recipient_email || "").trim().toLowerCase();
     const payload = job.email_payload || {};
+
+    // Scheduled 24-hour reminders carry booking data, not pre-rendered HTML.
+    // Render with the shared template only after checking the live revision and
+    // status: a claimed row can become stale while the provider is in flight.
+    if (job.kind === "booking_reminder" && payload.bookingData && typeof payload.bookingData === "object") {
+      const reminder = payload.bookingData;
+      const { data: current, error: currentError } = await db
+        .from("studioflow_bookings")
+        .select("id,status,slot_revision,starts_at,ends_at")
+        .eq("id", String(job.booking_id || ""))
+        .maybeSingle();
+      const now = Date.now();
+      const start = Date.parse(String(current?.starts_at || ""));
+      const end = Date.parse(String(current?.ends_at || ""));
+      if (currentError) {
+        await db.rpc("studioflow_email_mark_failed", {
+          p_event_key: eventKey, p_error_code: "reminder_verification_unavailable", p_retryable: true,
+        });
+        deferred++;
+        continue;
+      }
+      if (!current || current.status !== "confirmed"
+        || Number(current.slot_revision) !== Number(reminder.slotRevision)
+        || !Number.isFinite(start) || start <= now || start > now + 24 * 60 * 60 * 1000
+        || !Number.isFinite(end) || end <= now) {
+        await db.rpc("studioflow_email_mark_failed", {
+          p_event_key: eventKey, p_error_code: "stale_booking_reminder", p_retryable: false,
+        });
+        deferred++;
+        continue;
+      }
+      const template = bookingEmailTemplate(bookingEmailInput({
+        bookingId: String(job.booking_id || ""),
+        bookingReference: reminder.bookingReference,
+        recipientEmail: recipient,
+        payload: reminder.payload,
+      }), true);
+      payload.subject = template.subject;
+      payload.html = template.html;
+      payload.text = template.text;
+    }
 
     const { data: suppression, error: suppressionError } = await db
       .from("studioflow_email_suppressions")

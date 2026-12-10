@@ -1,11 +1,115 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { classifyPreviewDeployError } from './classify-preview-deploy-error.mjs';
 import { countRuntimeLogRecords } from './summarize-preview-runtime-logs.mjs';
 
 const workflows = Object.fromEntries(['production', 'preview', 'ci'].map((name) => [
   name, readFileSync(`.github/workflows/${name}.yml`, 'utf8').replace(/\r\n?/g, '\n'),
 ]));
+const allWorkflowFiles = readdirSync('.github/workflows')
+  .filter((file) => /\.ya?ml$/i.test(file));
+const deprecatedNode20Refs = [
+  /^actions\/upload-artifact@v[1-6]$/,
+  /^actions\/checkout@v[1-4]$/,
+  /^actions\/setup-node@v[1-4]$/,
+  /^actions\/setup-java@v[1-4]$/,
+  /^android-actions\/setup-android@v[1-3]$/,
+  /^actions\/cache(?:\/(?:restore|save))?@v[1-4]$/,
+  /^gitleaks\/gitleaks-action@v[1-2]$/,
+  /^actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02$/,
+  /^gitleaks\/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7$/,
+];
+for (const file of allWorkflowFiles) {
+  const source = readFileSync('.github/workflows/' + file, 'utf8').replace(/\r\n?/g, '\n');
+  const refs = [...source.matchAll(/^\s*(?:-\s*)?uses:\s*['"]?([^'"\s#]+)/gmi)].map((match) => match[1]);
+  const outdated = refs.filter((ref) => deprecatedNode20Refs.some((pattern) => pattern.test(ref)));
+  assert.deepEqual(outdated, [], file + ': Node 20-only action references are not allowed: ' + outdated.join(', '));
+}
+const storefrontSource = readFileSync('api/storefront.ts', 'utf8').replace(/\r\n?/g, '\n');
+assert.match(
+  storefrontSource,
+  /const localAuditRequest = process\.env\.STUDIOFLOW_LOCAL_AUDIT === '1'\s*&& \(hostname === 'localhost' \|\| hostname === '127\.0\.0\.1'\);/,
+  'local SSR fixtures require both the explicit local-audit flag and a loopback host',
+);
+const previewHostGuard = storefrontSource.match(/const scopedPreviewHost = ([^;]+);/)?.[1] || '';
+assert(
+  previewHostGuard.startsWith('/^studioflow-')
+    && previewHostGuard.includes('[a-z0-9-]+')
+    && previewHostGuard.includes('templateapp67-oss-projects')
+    && previewHostGuard.includes('vercel')
+    && previewHostGuard.endsWith('test(hostname)'),
+  'hosted SSR fixtures are restricted to the scoped StudioFlow Vercel Preview domain',
+);
+assert.match(
+  storefrontSource,
+  /const previewAuditRequest = process\.env\.VERCEL === '1'\s*&& process\.env\.VERCEL_ENV === 'preview'\s*&& scopedPreviewHost\s*&& pageUrl\.searchParams\.get\('__studioflow_ssr_fixture'\) === '1';/,
+  'hosted SSR fixtures require Vercel Preview runtime plus an explicit non-production test flag',
+);
+const syntheticStorefrontLookup = storefrontSource.split('if (syntheticAuditRequest) {')[1]?.split('\n  } else {')[0] || '';
+assert(syntheticStorefrontLookup.includes("'local-fixture'") && syntheticStorefrontLookup.includes("'preview-fixture'"),
+  'local and hosted Preview fixtures identify their source');
+assert(syntheticStorefrontLookup.includes('nexora-ssr-preview-published-fixture'),
+  'local and hosted Preview audits share one deterministic published salon fixture');
+assert(!syntheticStorefrontLookup.includes('getSupabaseClient'),
+  'synthetic SSR fixture paths must not initialize or query hosted Supabase');
+const remoteStorefrontLookup = storefrontSource.split('if (syntheticAuditRequest) {')[1]?.split('\n  } else {')[1] || '';
+assert(remoteStorefrontLookup.includes('getSupabaseClient()') && remoteStorefrontLookup.includes(".from('public_salon_websites')"),
+  'ordinary non-audit SSR continues to use the existing public-only storefront view');
+const sitemapSource = readFileSync('server/sitemap.ts', 'utf8').replace(/\r\n?/g, '\n');
+assert.match(
+  sitemapSource,
+  /const localAuditRequest = process\.env\.STUDIOFLOW_LOCAL_AUDIT === '1'\s*&& \(hostname === 'localhost' \|\| hostname === '127\.0\.0\.1'\);/,
+  'local sitemap fixtures require both the explicit local-audit flag and a loopback request host',
+);
+const sitemapHandlerSource = sitemapSource.split('export async function sitemapHandler')[1] || '';
+assert(sitemapHandlerSource.includes('sitemapXml(canonicalOrigin(NEXORA_PUBLIC_ORIGIN), [])'),
+  'local SEO audits produce the canonical marketing/template sitemap fixture');
+assert(sitemapHandlerSource.includes(': await generateSitemap()'),
+  'non-local sitemap requests retain the production published-site catalogue behavior');
+const renderPreviewWorkflow = readFileSync('.github/workflows/render-preview.yml', 'utf8').replace(/\r\n?/g, '\n');
+const renderLocalServerStart = renderPreviewWorkflow
+  .split('- name: Start exact-commit local app and verify health\n')[1]
+  ?.split('\n      - name:')[0] || '';
+assert(renderLocalServerStart.includes("STUDIOFLOW_LOCAL_AUDIT: '1'"),
+  'Render local loopback server must use synthetic SSR fixtures rather than the production published-site catalogue');
+const interactionAuditSource = readFileSync('scripts/verify-nexora-interaction-responsiveness.mjs', 'utf8');
+assert(interactionAuditSource.includes("const syntheticSupabaseReads = [];")
+  && interactionAuditSource.includes("const unexpectedSupabaseRequests = [];"),
+  'interaction audit must report fixture-backed Supabase reads and unexpected reads separately');
+assert(interactionAuditSource.includes("if (method === 'GET' && requestUrl.pathname.startsWith('/rest/v1/'))"),
+  'interaction audit public REST GETs must be fixture-backed');
+assert(interactionAuditSource.includes("'/rest/v1/rpc/studioflow_owner_signup_name_availability'"),
+  'owner signup name availability must use its synthetic RPC fixture');
+assert(interactionAuditSource.includes("assert.deepEqual(unexpectedSupabaseRequests, []"),
+  'interaction audit must fail when any unrecognized Supabase request is attempted');
+const sitemapPreviewGuard = readFileSync('server/sitemap.ts', 'utf8').replace(/\r\n?/g, '\n');
+assert.match(
+  sitemapPreviewGuard,
+  /const previewAuditRequest = process\.env\.VERCEL === '1'\s*&& process\.env\.VERCEL_ENV === 'preview'\s*&& scopedPreviewHost\s*&& requestUrl\.searchParams\.get\('__studioflow_sitemap_fixture'\) === '1';/,
+  'hosted Preview sitemap fixture requires Vercel preview runtime, scoped hostname and an explicit test flag',
+);
+assert(sitemapPreviewGuard.includes("res.setHeader('X-NEXORA-Sitemap-Source', localAuditRequest ? 'local-fixture' : previewAuditRequest ? 'preview-fixture' : 'published-catalogue')"),
+  'sitemap responses identify local, Preview and published-catalogue data sources');
+const liveSeoSource = readFileSync('scripts/verify-live-seo-http.mjs', 'utf8');
+assert(liveSeoSource.includes("const previewAudit = !localAudit && isScopedStudioflowPreviewHost"),
+  'SEO HTTP verification distinguishes scoped Vercel Preview from production');
+assert(liveSeoSource.includes("'/sitemap.xml?__studioflow_sitemap_fixture=1'"),
+  'Vercel Preview SEO calls only the synthetic sitemap route');
+assert(liveSeoSource.includes("assert.equal(sitemapSource, 'preview-fixture'"),
+  'Preview SEO fails unless the sitemap confirms its fixture source');
+assert(liveSeoSource.includes("assert.equal(siteUrls.length, 0, 'isolated local/Preview sitemap fixtures must not include live published-site slugs')"),
+  'local and Preview sitemap audits cannot silently include production salon slugs');
+const previewBrowserSource = readFileSync('scripts/verify-preview-browser-e2e.mjs', 'utf8');
+assert(previewBrowserSource.includes("assert.ok(localAudit, 'offline-origin-only browser audits require the local SSR fixture guard')"),
+  'offline browser mode must require the explicit local SSR fixture guard');
+assert(previewBrowserSource.includes("const expectedSsrLookup = offlineOriginOnly ? 'local-fixture' : 'preview-fixture'"),
+  'offline and hosted Preview E2E must assert the appropriate fixture source');
+assert(previewBrowserSource.includes("assert.deepEqual(report.unexpectedSupabaseRequests, []"),
+  'the browser audit must fail on any unmocked Supabase request');
+assert(previewBrowserSource.includes("report.existingApiProbe = { skipped: true"),
+  'the browser audit must not call the production-backed legacy sitemap endpoint');
+assert(!previewBrowserSource.includes('context.request.get(sitemapUrl'),
+  'the browser audit has no production sitemap catalogue request');
 for (const [name, workflow] of Object.entries(workflows)) {
   const refs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*['"]?actions\/github-script@([^'"\s#]+)/gmi)].map((m) => m[1]);
   assert(refs.every((ref) => ref === 'v8'), `${name}: every github-script action must use v8`);
@@ -110,4 +214,4 @@ assert.equal(redirects[0].destination, 'https://nexorasalon.online/$1');
 assert.equal(redirects[0].permanent, true, 'www redirect is permanent');
 // TLS-level HTTP redirects are provided by the deployment platform, not by
 // vercel.json; the blocking live check above is the release gate for them.
-console.log('PASS: github-script v8 consistency, fatal production steps, Edge Function deploy gate, live SEO/HTTP redirect gate, and Vercel www canonical redirect.');
+console.log('PASS: Node 24 action-runtime guard across all workflows; github-script v8 consistency; fatal production steps; Edge Function deploy gate; live SEO/HTTP redirect gate; and Vercel www canonical redirect.');

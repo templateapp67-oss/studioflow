@@ -1,0 +1,146 @@
+name: Phase 08 Production Verification
+
+on:
+  push:
+    branches: [arena/2e7e9d34-studioflow]
+    paths: [.phase08-release-mode]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase08-production-verification
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: Required CI
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Reviewed Phase 08 production gate
+    needs: [ci]
+    if: github.event_name == 'push' && needs.ci.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production-db
+    env:
+      SUPABASE_PROJECT_REF: zilwgiuiygqqardzutxi
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
+        with:
+          version: 3.0.0
+
+      - name: Require the reviewed branch and unchanged Phase 08 executable code
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_NAME" != "arena/2e7e9d34-studioflow" ]]; then
+            echo "::error::This one-time Phase 08 release gate only runs from its reviewed branch."
+            exit 1
+          fi
+          # Backup/tooling commits may advance the branch, but the application,
+          # SQL and Edge code must remain byte-identical to reviewed commit
+          # c8f04ba8bf4477eea7816f8eb33ec8c9a5b7adc2.
+          git diff --exit-code c8f04ba8bf4477eea7816f8eb33ec8c9a5b7adc2..HEAD -- \
+            src supabase/functions supabase/migrations tests package.json package-lock.json
+          while IFS= read -r file; do
+            case "$file" in
+              scripts/phase08-*|scripts/verify-phase08-rollback-smoke.mjs|scripts/lib/phase08-live-db-smoke.sql|scripts/lib/phase08-edge-list.mjs) ;;
+              *) echo "::error::Unreviewed verification-script change: $file"; exit 1 ;;
+            esac
+          done < <(git diff --name-only c8f04ba8bf4477eea7816f8eb33ec8c9a5b7adc2..HEAD -- scripts)
+          echo "PASS: branch and executable Phase 08 code match the reviewed commit."
+
+      - name: Read the explicitly committed release mode
+        id: release_mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          mode="$(awk 'NR == 1 {print $1; exit}' .phase08-release-mode)"
+          case "$mode" in
+            dry_run|apply_and_deploy|resume_deploy|verify_only) ;;
+            *) echo "::error::.phase08-release-mode must contain dry_run, apply_and_deploy, resume_deploy or verify_only."; exit 1 ;;
+          esac
+          printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
+          echo "PASS: explicit Phase 08 release mode is $mode."
+
+      - name: Validate production database credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${SUPABASE_ACCESS_TOKEN:-}" || -z "${SUPABASE_DB_PASSWORD:-}" ]]; then
+            echo "::error::The production-db environment must provide SUPABASE_ACCESS_TOKEN and SUPABASE_DB_PASSWORD."
+            exit 1
+          fi
+          if [[ "$SUPABASE_PROJECT_REF" != "zilwgiuiygqqardzutxi" ]]; then
+            echo "::error::Unexpected Supabase project reference."
+            exit 1
+          fi
+          echo "PASS: production database credentials are present for the reviewed project."
+
+      - name: Verify pre-change production database contracts
+        if: steps.release_mode.outputs.mode == 'dry_run' || steps.release_mode.outputs.mode == 'apply_and_deploy'
+        run: node scripts/phase08-production-db.mjs preflight
+
+      - name: Verify local and remote migration history
+        shell: bash
+        run: |
+          set -euo pipefail
+          migration_list="$(supabase migration list --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" 2>&1)"
+          printf '%s\n' "$migration_list"
+          SUPABASE_MIGRATION_LIST_OUTPUT="$migration_list" node scripts/verify-supabase-migration-history.mjs
+
+      - name: Dry-run the three authored migrations in production order
+        if: steps.release_mode.outputs.mode == 'dry_run' || steps.release_mode.outputs.mode == 'apply_and_deploy'
+        run: supabase db push --dry-run --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Apply the three authored migrations (approved apply_and_deploy only)
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy'
+        run: supabase db push --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --yes
+
+      - name: Verify every applied migration and production database contract
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy' || steps.release_mode.outputs.mode == 'resume_deploy' || steps.release_mode.outputs.mode == 'verify_only'
+        run: node scripts/phase08-production-db.mjs postflight
+
+      - name: Deploy only the three reviewed Phase 08 Edge Functions
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy' || steps.release_mode.outputs.mode == 'resume_deploy'
+        run: >-
+          supabase functions deploy
+          studioflow-booking-emails
+          studioflow-email-retry
+          studioflow-payments
+          --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+
+      - name: Verify Edge versions and safe live authentication/health gates
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy' || steps.release_mode.outputs.mode == 'resume_deploy' || steps.release_mode.outputs.mode == 'verify_only'
+        run: |
+          if [[ "${{ steps.release_mode.outputs.mode }}" == "verify_only" ]]; then
+            node scripts/phase08-edge-deploy.mjs --verify-only
+          else
+            node scripts/phase08-edge-deploy.mjs
+          fi
+
+      - name: Run rollback-only synthetic production lifecycle smoke test
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy' || steps.release_mode.outputs.mode == 'resume_deploy' || steps.release_mode.outputs.mode == 'verify_only'
+        run: node scripts/phase08-live-db.mjs
+
+      - name: Upload non-secret Phase 08 verification report
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy' || steps.release_mode.outputs.mode == 'resume_deploy' || steps.release_mode.outputs.mode == 'verify_only'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phase08-production-verification
+          path: test-results/phase08-edge-verification.json
+          if-no-files-found: error
+          retention-days: 30

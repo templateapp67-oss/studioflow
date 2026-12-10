@@ -23,11 +23,24 @@ if (!rawBase) {
 }
 const baseUrl = new URL(rawBase);
 const isVercelPreviewHost = baseUrl.hostname.toLowerCase().endsWith('.vercel.app');
+const isScopedStudioflowPreviewHost = /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\.vercel\.app$/i.test(baseUrl.hostname);
+const localAudit = process.env.STUDIOFLOW_LOCAL_AUDIT === '1';
+const previewAudit = !localAudit && isScopedStudioflowPreviewHost;
+if (localAudit) {
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(baseUrl.hostname),
+    'local SEO audit is restricted to loopback hosts');
+  assert.equal(baseUrl.protocol, 'http:', 'local SEO audit must use the local HTTP preview server');
+}
 const bypassSecret = (process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '').trim();
 const wwwOrigin = (process.env.CHECK_WWW_REDIRECT_URL || '').trim().replace(/\/+$/, '');
 const checkHttpRedirect = process.env.CHECK_HTTP_REDIRECT === '1';
 const checkHttpRedirectOrigins = (process.env.CHECK_HTTP_REDIRECT_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
 const requirePublishedSites = process.env.REQUIRE_PUBLISHED_SITES === '1';
+const publishedStorefrontRoute = localAudit
+  ? '/?site=nexora-ssr-preview-published-fixture'
+  : previewAudit
+    ? '/?site=nexora-ssr-preview-published-fixture&__studioflow_ssr_fixture=1'
+    : '/?site=artbyuma';
 const checkAccountSecurityRoutes = process.env.CHECK_ACCOUNT_SECURITY_ROUTES === '1';
 const reportPath = (process.env.SEO_REPORT_PATH || '').trim();
 const maxRunAttempts = Math.max(1, Number.parseInt(process.env.SEO_WAIT_RETRY_ATTEMPTS || '1', 10) || 1);
@@ -138,7 +151,7 @@ async function runVerification() {
   };
 
   try {
-    const redirectPaths = ['/', '/partner-rewards', '/pricing', '/?site=artbyuma'];
+    const redirectPaths = ['/', '/partner-rewards', '/pricing', publishedStorefrontRoute];
 
     // 1a. Optional live https://www -> https://apex permanent redirect verification.
     if (wwwOrigin) {
@@ -202,7 +215,7 @@ async function runVerification() {
       '/salon-growth',
       '/growth-partner-rewards',
       '/partner-rewards',
-      '/?site=artbyuma',
+      publishedStorefrontRoute,
     ]) {
       const res = await get(publicPath);
       report.publicHeaders.push({ path: publicPath, status: res.status, xRobotsTag: res.robots });
@@ -388,7 +401,16 @@ async function runVerification() {
     assert.equal(appQueryMatches.length, 0, '/llms.txt contains no ?app= session links');
 
     // 7. Dynamic /sitemap.xml hygiene.
-    const sitemap = await get('/sitemap.xml');
+    // Local CI and the scoped Vercel Preview use synthetic sitemap fixtures;
+    // the production release path alone validates published Supabase slugs.
+    const sitemapRoute = previewAudit
+      ? '/sitemap.xml?__studioflow_sitemap_fixture=1'
+      : '/sitemap.xml';
+    const sitemap = await get(sitemapRoute);
+    const sitemapSource = sitemap.headers.get('x-nexora-sitemap-source') || '';
+    if (localAudit) assert.equal(sitemapSource, 'local-fixture', 'local SEO must use the loopback sitemap fixture');
+    else if (previewAudit) assert.equal(sitemapSource, 'preview-fixture', 'Vercel Preview SEO must use the scoped sitemap fixture');
+    else assert.equal(sitemapSource, 'published-catalogue', 'non-audit sitemap verification must use the published-site catalogue');
     let locs;
     try {
       locs = parseSitemapLocations(sitemap.body);
@@ -413,6 +435,7 @@ async function runVerification() {
     const siteUrls = locs.filter((_, index) => parsedLocs[index].searchParams.has('site'));
     report.sitemapXml = {
       status: sitemap.status,
+      source: sitemapSource,
       xRobotsTag: sitemap.robots,
       contentType: sitemap.contentType,
       totalUrls: locs.length,
@@ -454,6 +477,9 @@ async function runVerification() {
       }
     }
     report.sitemapXml.publishedSiteUrls = siteUrls;
+    if (localAudit || previewAudit) {
+      assert.equal(siteUrls.length, 0, 'isolated local/Preview sitemap fixtures must not include live published-site slugs');
+    }
     if (requirePublishedSites) {
       assert.ok(siteUrls.length > 0, '/sitemap.xml must include published Supabase ?site=<slug> storefront URLs');
     }
@@ -495,7 +521,7 @@ async function runVerification() {
     report.overallStatus = 'PASS';
     writeReport(report);
     console.log(
-      `PASS: live SEO HTTP verification on ${rawBase} — ${report.homepageStylesheets.length} homepage CSS asset(s), ${locs.length} sitemap URLs (${siteUrls.length} published ?site= storefronts), /robots.txt, /llms.txt, /partner-rewards prerender, X-Robots-Tag precedence${report.redirects.length > 0 ? `, and ${report.redirects.length} permanent redirect checks` : ''}.`,
+      `PASS: SEO HTTP verification on ${rawBase} — ${report.homepageStylesheets.length} homepage CSS asset(s), ${locs.length} sitemap URLs (${siteUrls.length} published ?site= storefronts), /robots.txt, /llms.txt, /partner-rewards prerender, X-Robots-Tag precedence${report.redirects.length > 0 ? `, and ${report.redirects.length} permanent redirect checks` : ''}.`,
     );
     return;
   } catch (error) {

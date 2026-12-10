@@ -20,7 +20,7 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { build } from 'esbuild';
 
-const sql = path => readFile(path, 'utf8');
+const sql = async path => (await readFile(path, 'utf8')).replace(/\r\n/g, '\n');
 const owner = '40000000-0000-4000-8000-000000000001';
 const customer = '40000000-0000-4000-8000-000000000002';
 const websiteId = '40000000-0000-4000-8000-000000000003';
@@ -229,7 +229,8 @@ try {
     create table public.studioflow_bookings (
       id uuid primary key, owner_id uuid, customer_id uuid, stylist_id text, status text,
       branch_id uuid, starts_at timestamptz, ends_at timestamptz, hold_expires_at timestamptz,
-      created_at timestamptz not null default now(), payload jsonb
+      created_at timestamptz not null default now(), payload jsonb,
+      booking_reference text, slot_pass_code text, slot_revision integer not null default 1
     );
   `);
   await db.exec(await sql('backend/studioflow-payments-realtime.sql'));
@@ -259,7 +260,7 @@ try {
     `insert into public.studioflow_bookings
       (id, owner_id, customer_id, stylist_id, status, starts_at, ends_at, hold_expires_at, payload, web_checkout_method)
      values ($1,$2,$3,$4,'pending',$5,$6,now()+interval '15 minutes',$7,$8)`,
-    [id, owner, customer, options.stylist ?? 'stylist-a',
+    [id, owner, options.customerId === undefined ? customer : options.customerId, options.stylist ?? 'stylist-a',
       options.startsAt ?? '2026-11-28T14:30:00Z', options.endsAt ?? '2026-11-28T15:15:00Z',
       JSON.stringify(payload), options.method ?? null],
   );
@@ -321,6 +322,7 @@ try {
             'select * from public.studioflow_claim_booking_receipts($1)', [args.p_booking ?? null]);
           return { data: rows, error: null };
         }
+        if (name === 'studioflow_claim_booking_lifecycle_deliveries') return { data: [], error: null };
         if (name === 'studioflow_email_claim') {
           const { rows } = await db.query(
             'select public.studioflow_email_claim($1,$2,$3,$4,$5,$6) as result',
@@ -422,6 +424,27 @@ try {
   const drain = (id, override = {}) =>
     sendBookingReceipts(facade, key => ({ ...settings, ...override }[key] ?? ''), id);
 
+  // --- S0: owner-managed POS booking without a customer identity. The
+  // booking write and confirmation must succeed, but no customer email is
+  // fabricated from the salon owner or another account.
+  const b40 = booking('40');
+  await insertBooking(b40, {
+    clientName: 'Owner POS walk-in', serviceName: 'Haircut', servicePrice: 500,
+    date: '2026-11-28', time: '13:00', paymentStatus: 'pay_at_salon', amountPaid: 0,
+  }, { customerId: null });
+  await confirm(b40);
+  const ownerPos = (await db.query(
+    'select status, customer_id from public.studioflow_bookings where id=$1', [b40],
+  )).rows[0];
+  assert.equal(ownerPos.status, 'confirmed');
+  assert.equal(ownerPos.customer_id, null);
+  const beforeOwnerPos = deliveries.length;
+  assert.equal(await drain(b40), 1, 'customerless booking is acknowledged by the receipt worker');
+  assert.equal(deliveries.length, beforeOwnerPos, 'customerless owner booking never sends to an invented recipient');
+  assert.deepEqual(await receiptsFor(b40), [
+    { channel: 'customer_email', status: 'skipped', skip_reason: 'missing_or_invalid_recipient', attempts: 1 },
+  ]);
+
   // --- S1: non-web confirm enqueues exactly one customer receipt, and the
   // drain sends it through the transactional outbox. -------------------------
   const b1 = booking('01');
@@ -506,7 +529,78 @@ try {
     'select reason from public.studioflow_email_suppressions where email_address=$1',
     ['priya@example.invalid'])).rows[0];
   assert.equal(suppressed.reason, 'hard_bounce', 'hard bounce records a suppression');
-  // A later confirmation for the suppressed recipient is skipped, pre-claim.
+
+  // Soft bounces terminate this provider attempt but must not suppress the address.
+  const b32 = booking('32');
+  await insertBooking(b32, {
+    clientName: 'Soft Bounce', clientEmail: 'soft-bounce@example.invalid',
+    serviceName: 'Haircut', servicePrice: 500, date: '2026-11-28', time: '19:10',
+    paymentStatus: 'pay_at_salon', amountPaid: 0,
+  });
+  await confirm(b32);
+  assert.equal(await drain(b32), 1);
+  const b32EmailId = (await outboxFor('booking-confirmation:' + b32)).resend_email_id;
+  assert.equal(await processEvent('evt_b32_soft_bounce', 'email.bounced', b32EmailId, 'soft-bounce@example.invalid', false), 'processed');
+  assert.equal((await outboxFor('booking-confirmation:' + b32)).status, 'bounced');
+  assert.equal((await db.query(
+    'select count(*)::int as n from public.studioflow_email_suppressions where email_address=$1',
+    ['soft-bounce@example.invalid'],
+  )).rows[0].n, 0, 'a non-permanent bounce does not create a suppression');
+
+  // A provider-failed event is terminal for that provider attempt but is not
+  // a recipient-consent signal and therefore does not create suppression.
+  const b33 = booking('33');
+  await insertBooking(b33, {
+    clientName: 'Provider Failed', clientEmail: 'provider-failed@example.invalid',
+    serviceName: 'Haircut', servicePrice: 500, date: '2026-11-28', time: '19:20',
+    paymentStatus: 'pay_at_salon', amountPaid: 0,
+  });
+  await confirm(b33);
+  assert.equal(await drain(b33), 1);
+  const b33EmailId = (await outboxFor('booking-confirmation:' + b33)).resend_email_id;
+  assert.equal(await processEvent('evt_b33_failed', 'email.failed', b33EmailId, 'provider-failed@example.invalid', false), 'processed');
+  const b33Outbox = await outboxFor('booking-confirmation:' + b33);
+  assert.equal(b33Outbox.status, 'failed');
+  assert.equal(b33Outbox.retryable, false);
+  assert.equal((await db.query(
+    'select count(*)::int as n from public.studioflow_email_suppressions where email_address=$1',
+    ['provider-failed@example.invalid'],
+  )).rows[0].n, 0, 'provider failure does not suppress a recipient');
+
+  // Complaints are a permanent suppression signal. Replaying the callback is
+  // idempotent, and a later booking for this address is blocked before send.
+  const b34 = booking('34');
+  await insertBooking(b34, {
+    clientName: 'Complaint', clientEmail: 'complaint@example.invalid',
+    serviceName: 'Haircut', servicePrice: 500, date: '2026-11-28', time: '19:30',
+    paymentStatus: 'pay_at_salon', amountPaid: 0,
+  });
+  await confirm(b34);
+  assert.equal(await drain(b34), 1);
+  const b34EmailId = (await outboxFor('booking-confirmation:' + b34)).resend_email_id;
+  assert.equal(await processEvent('evt_b34_complained', 'email.complained', b34EmailId, 'complaint@example.invalid', false), 'processed');
+  assert.equal((await outboxFor('booking-confirmation:' + b34)).status, 'complained');
+  assert.equal(await processEvent('evt_b34_complained', 'email.complained', b34EmailId, 'complaint@example.invalid', false), 'duplicate');
+  const complaintSuppression = (await db.query(
+    'select reason from public.studioflow_email_suppressions where email_address=$1',
+    ['complaint@example.invalid'],
+  )).rows[0];
+  assert.equal(complaintSuppression.reason, 'complaint');
+  const b35 = booking('35');
+  await insertBooking(b35, {
+    clientName: 'Complaint Follow-up', clientEmail: 'complaint@example.invalid',
+    serviceName: 'Haircut', servicePrice: 500, date: '2026-11-28', time: '19:40',
+    paymentStatus: 'pay_at_salon', amountPaid: 0,
+  });
+  await confirm(b35);
+  const before35 = deliveries.length;
+  assert.equal(await drain(b35), 1);
+  assert.equal(deliveries.length, before35, 'complained recipient never reaches Resend');
+  assert.deepEqual(await receiptsFor(b35), [
+    { channel: 'customer_email', status: 'skipped', skip_reason: 'recipient_suppressed', attempts: 1 },
+  ]);
+
+  // A later confirmation for the hard-bounced recipient is skipped, pre-claim.
   const b21 = booking('21');
   await insertBooking(b21, {
     clientName: 'Priya Again', clientEmail: 'priya@example.invalid',
@@ -603,6 +697,74 @@ try {
     { channel: 'customer_email', status: 'accepted', skip_reason: null, attempts: 2 },
   ]);
   assert.equal((await outboxFor(`booking-confirmation:${b3}`)).status, 'sent');
+
+  // --- S3a: exercise the actual scheduled retry-queue SQL path independently
+  // of the booking receipt drain. A due failed job is claimed once, receives
+  // another attempt, and is completed under the same durable event key.
+  const retryWorkerKey = 'retry-worker-contract:payment-receipt';
+  const retryPayload = { subject: 'Retry worker fixture', html: '<p>retry</p>', text: 'retry' };
+  const initialRetryClaim = await row(
+    'select public.studioflow_email_claim($1,$2,$3,$4,null,null) as result',
+    [retryWorkerKey, 'payment_receipt', 'retry-worker@example.invalid', JSON.stringify(retryPayload)],
+  );
+  assert.equal(initialRetryClaim.claimed, true);
+  assert.equal(await row(
+    'select public.studioflow_email_mark_failed($1,$2,$3) as result',
+    [retryWorkerKey, 'provider_500', true],
+  ), true);
+  await db.query(
+    "update public.studioflow_transactional_email_outbox set next_attempt_at=now()-interval '1 second' where event_key=$1",
+    [retryWorkerKey],
+  );
+  const dueRetryRows = await db.query(
+    'select event_key,status,attempts from public.studioflow_email_claim_due($1)', [20],
+  );
+  const dueRetry = dueRetryRows.rows.find(item => item.event_key === retryWorkerKey);
+  assert.ok(dueRetry, 'the scheduled worker claims a retryable, due event');
+  assert.equal(dueRetry.status, 'sending');
+  assert.equal(dueRetry.attempts, 2);
+  assert.equal(await row(
+    'select public.studioflow_email_mark_sent($1,$2) as result',
+    [retryWorkerKey, 'email_retry_worker_fixture'],
+  ), true);
+  const retryWorkerDone = (await db.query(
+    'select status,attempts,resend_email_id from public.studioflow_transactional_email_outbox where event_key=$1',
+    [retryWorkerKey],
+  )).rows[0];
+  assert.equal(retryWorkerDone.status, 'sent');
+  assert.equal(retryWorkerDone.attempts, 2);
+  assert.equal(retryWorkerDone.resend_email_id, 'email_retry_worker_fixture');
+
+  // A due retry discovered for a complained address must be marked suppressed,
+  // not sent. This is the same DB action used by studioflow-email-retry.
+  const suppressedRetryKey = 'retry-worker-contract:suppressed-recipient';
+  await db.query(
+    "insert into public.studioflow_email_suppressions(email_address,reason) values($1,'complaint')",
+    ['retry-suppressed@example.invalid'],
+  );
+  assert.equal((await row(
+    'select public.studioflow_email_claim($1,$2,$3,$4,null,null) as result',
+    [suppressedRetryKey, 'payment_receipt', 'retry-suppressed@example.invalid', JSON.stringify(retryPayload)],
+  )).claimed, true);
+  await row(
+    'select public.studioflow_email_mark_failed($1,$2,$3) as result',
+    [suppressedRetryKey, 'provider_500', true],
+  );
+  await db.query(
+    "update public.studioflow_transactional_email_outbox set next_attempt_at=now()-interval '1 second' where event_key=$1",
+    [suppressedRetryKey],
+  );
+  const suppressedDueRows = await db.query(
+    'select event_key,status,attempts from public.studioflow_email_claim_due($1)', [20],
+  );
+  assert.ok(suppressedDueRows.rows.some(item => item.event_key === suppressedRetryKey));
+  assert.equal(await row(
+    'select public.studioflow_email_mark_suppressed($1) as result', [suppressedRetryKey],
+  ), true);
+  assert.equal((await db.query(
+    'select status from public.studioflow_transactional_email_outbox where event_key=$1',
+    [suppressedRetryKey],
+  )).rows[0].status, 'suppressed');
 
   // --- S3b: outbox already failed/retryable but NOT due — the receipt waits
   // without burning an attempt (the email-retry worker owns the next send),

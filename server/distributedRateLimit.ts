@@ -91,7 +91,7 @@ export async function claimDistributedRateLimit(
     method: 'POST',
     headers: {
       apikey: config.serviceKey,
-      Authorization: `Bearer ${config.serviceKey}`,
+      ...(/^sb_secret_/.test(config.serviceKey) ? {} : { Authorization: `Bearer ${config.serviceKey}` }),
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({

@@ -25,6 +25,44 @@ for (const name of [
   '20261204140000_nexora_public_commercial_catalog.sql',
   '20261208180000_marketplace_route_preparation.sql',
 ]) await db.exec(readFileSync(`supabase/migrations/${name}`, 'utf8'));
+
+const attendanceMigrationFile='supabase/migrations/20261210120400_staff_attendance.sql';
+const attendanceMigrationSql=readFileSync(attendanceMigrationFile,'utf8');
+// This feature migration is newer than the currently recorded production head.
+// It is replayed only in disposable PGlite CI, twice, to prove idempotency.
+await db.exec(attendanceMigrationSql);
+await db.exec(attendanceMigrationSql);
+const attendanceTableNames=[
+  'salon_staff_attendance_settings','salon_staff_attendance_profiles',
+  'salon_staff_attendance_shifts','salon_staff_attendance_records',
+  'salon_staff_attendance_events','salon_staff_leave_requests',
+];
+const {rows:attendanceTableState}=await db.query(
+  `select c.relname,c.relrowsecurity from pg_class c
+   join pg_namespace n on n.oid=c.relnamespace
+   where n.nspname='public' and c.relname=any($1::text[]) order by c.relname`,
+  [attendanceTableNames]
+);
+assert.deepEqual(attendanceTableState.map(row=>row.relname),[...attendanceTableNames].sort(),
+  'all staff attendance and leave tables are created');
+assert.ok(attendanceTableState.every(row=>row.relrowsecurity===true),
+  'every attendance table has RLS enabled');
+const {rows:[attendanceAcl]}=await db.query(`
+  select
+    has_function_privilege('anon','public.salon_staff_attendance_sync_roster(jsonb)','EXECUTE') as anon_roster,
+    has_function_privilege('authenticated','public.salon_staff_attendance_sync_roster(jsonb)','EXECUTE') as auth_roster,
+    has_function_privilege('anon','public.salon_staff_attendance_service_punch(uuid,text,text,text,text,numeric,numeric,numeric,timestamptz)','EXECUTE') as anon_punch,
+    has_function_privilege('authenticated','public.salon_staff_attendance_service_punch(uuid,text,text,text,text,numeric,numeric,numeric,timestamptz)','EXECUTE') as auth_punch,
+    has_function_privilege('service_role','public.salon_staff_attendance_service_punch(uuid,text,text,text,text,numeric,numeric,numeric,timestamptz)','EXECUTE') as service_punch,
+    has_function_privilege('authenticated','public.salon_staff_attendance_service_resolve_open_shift(uuid,text,date,timestamptz,text)','EXECUTE') as auth_historical_checkout,
+    has_function_privilege('service_role','public.salon_staff_attendance_service_resolve_open_shift(uuid,text,date,timestamptz,text)','EXECUTE') as service_historical_checkout
+`);
+assert.deepEqual(attendanceAcl,{
+  anon_roster:false,auth_roster:true,anon_punch:false,auth_punch:false,service_punch:true,
+  auth_historical_checkout:false,service_historical_checkout:true,
+},'attendance owner/client and privileged manual attendance RPC grants remain least-privilege');
+console.log('PASS: attendance migration is repeatable; all 6 tables retain RLS and privileged manual writes remain service-role-only.');
+
 // Verify both unauthorized and legitimate owner enrollment calls are closed.
 await db.exec('set role authenticated');
 await assert.rejects(db.query('select public.studioflow_request_marketplace_partner()'), /WORKSPACE_ACCESS_DENIED/);

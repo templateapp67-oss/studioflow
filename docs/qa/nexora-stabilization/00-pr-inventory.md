@@ -1,0 +1,172 @@
+# Phase 00 — refreshed PR inventory (2026-12-10)
+
+Pinned main: `3371681458d5e8d5256ca0dd3abf4febef92dc30`. Historical baseline `043c2d4aa5b62782969a4214b69aaa7cbd4fb642` is not a release. GitHub open PR search (query is:open, state open, limit 100) returned #139, #298, #302. Prior stabilization #301, #169, #274 and #304 are merged. Reuse dedicated branch chore/nexora-platform-stabilization by non-force fast-forward from its already-merged head c59fe12e88d6b4f89bd12fb8b83fc63c08a2a502; a continuation draft PR is required because #301 is closed/merged. No existing open feature branch modified.
+
+## [#139 [DRAFT] Validate NEXORA manual staff attendance module](https://github.com/templateapp67-oss/studioflow/pull/139)
+- Head: `7e6ac40c9c3b2883d65c6b90707fe0f7025d5047`; branch: `feat/staff-attendance-ci-verify`; merge base: `4c47d54aee08ddcda582eb848ac06723f24d9574`; ahead/behind 107/37; draft false; GitHub mergeable true (metadata, not local merge proof).
+- 59 changed paths:
+  - `.github/workflows/ci.yml`
+  - `.github/workflows/nexora-android-qa.yml`
+  - `.github/workflows/nexora-jaipur-competition.yml`
+  - `.github/workflows/preview.yml`
+  - `.github/workflows/production.yml`
+  - `.github/workflows/render-preview.yml`
+  - `.github/workflows/security-scans.yml`
+  - `.github/workflows/supabase-preview.yml`
+  - `api/storefront.ts`
+  - `docs/STAFF_ATTENDANCE.md`
+  - `docs/integrations/restored-supabase-history.json`
+  - `package.json`
+  - `scripts/browser-failure-details.mjs`
+  - `scripts/prerender-public.tsx`
+  - `scripts/run-all-verifications.mjs`
+  - `scripts/verify-auth-storage.mjs`
+  - `scripts/verify-booking-confirmation-email.mjs`
+  - `scripts/verify-booking-notification-guard.mjs`
+  - `scripts/verify-customer-pwa.mjs`
+  - `scripts/verify-live-seo-contract.mjs`
+  - `scripts/verify-live-seo-http.mjs`
+  - `scripts/verify-marketplace-route-preparation.mjs`
+  - `scripts/verify-nexora-16-template-auth.mjs`
+  - `scripts/verify-nexora-interaction-responsiveness.mjs`
+  - `scripts/verify-nexora-responsive-browser.mjs`
+  - `scripts/verify-owner-modules.tsx`
+  - `scripts/verify-preview-browser-e2e.mjs`
+  - `scripts/verify-production-release-modes.mjs`
+  - `scripts/verify-production-routes.mjs`
+  - `scripts/verify-public-route-policy.mjs`
+  - `scripts/verify-safe-logger.mjs`
+  - `scripts/verify-sql-migrations.mjs`
+  - `scripts/verify-staff-access-role.tsx`
+  - `scripts/verify-staff-attendance-db.mjs`
+  - `scripts/verify-staff-attendance.mjs`
+  - `scripts/verify-staff-payroll.mjs`
+  - `scripts/verify-studioflow-subscriptions-contract.mjs`
+  - `scripts/verify-supabase-preview-workflow.mjs`
+  - `scripts/verify-unified-wiring.mjs`
+  - `scripts/verify-workflow-release-safety.mjs`
+  - `server.ts`
+  - `server/aartiSarvam.ts`
+  - `server/sitemap.ts`
+  - `src/AppRouter.tsx`
+  - `src/components/AartiVoiceAssistantWidget.tsx`
+  - `src/components/OwnerWorkspace.tsx`
+  - `src/components/SaaSDashboard.tsx`
+  - `src/components/StaffAttendancePanel.tsx`
+  - `src/components/nexora-landing/sections/SiteHeader.tsx`
+  - `src/lib/ownerNavigation.ts`
+  - `src/lib/publicRoutePolicy.ts`
+  - `src/lib/staffPermissions.ts`
+  - `src/main.tsx`
+  - `supabase/config.toml`
+  - `supabase/functions/staff-attendance/deno.json`
+  - `supabase/functions/staff-attendance/index.ts`
+  - `supabase/migrations/20261209090000_staff_attendance.sql`
+  - `tsconfig.edge.json`
+  - `vite.config.ts`
+- Exact-head workflows:
+  - [Security scans](https://github.com/templateapp67-oss/studioflow/actions/runs/48511015110): completed/success
+  - [Render Bun verification](https://github.com/templateapp67-oss/studioflow/actions/runs/48511015291): completed/success
+  - [StudioFlow dependency audit](https://github.com/templateapp67-oss/studioflow/actions/runs/48511015226): completed/success
+  - [Supabase Preview](https://github.com/templateapp67-oss/studioflow/actions/runs/48511014973): completed/success
+  - [CI](https://github.com/templateapp67-oss/studioflow/actions/runs/48511015074): in_progress/NOT COMPLETE
+  - [Render Preview CI](https://github.com/templateapp67-oss/studioflow/actions/runs/48511014979): in_progress/NOT COMPLETE
+  - [NEXORA Jaipur Competition CI](https://github.com/templateapp67-oss/studioflow/actions/runs/48511014947): completed/success
+
+## [#298 fix(phase02): preserve server-issued slot pass history](https://github.com/templateapp67-oss/studioflow/pull/298)
+- Head: `868df08d14c2fb6b6f30454d87c202f3f41cce04`; branch: `fix/phase02-slot-pass-history-retention`; merge base: `76dae24ec9426b2829019f29de09b63ccd9e6e52`; ahead/behind 3/170; draft true; GitHub mergeable false (metadata, not local merge proof).
+- 7 changed paths:
+  - `docs/integrations/release-pending-migrations.json`
+  - `docs/integrations/restored-supabase-history.json`
+  - `docs/qa/nexora-phase-02-supabase-verification.sql`
+  - `docs/qa/nexora-phase02-reconciliation.md`
+  - `scripts/fixtures/booking-slot-pass-phase02.mjs`
+  - `scripts/verify-sql-migrations.mjs`
+  - `supabase/migrations/20261209000100_studioflow_booking_reference_reconciliation.sql`
+- Exact-head workflows:
+  - [Render Preview CI](https://github.com/templateapp67-oss/studioflow/actions/runs/48229049779): completed/failure
+  - [Security scans](https://github.com/templateapp67-oss/studioflow/actions/runs/48229049723): completed/success
+  - [StudioFlow dependency audit](https://github.com/templateapp67-oss/studioflow/actions/runs/48229049760): completed/success
+  - [Render Bun verification](https://github.com/templateapp67-oss/studioflow/actions/runs/48229049693): completed/success
+  - [Supabase Preview](https://github.com/templateapp67-oss/studioflow/actions/runs/48229049681): completed/failure
+  - [CI](https://github.com/templateapp67-oss/studioflow/actions/runs/48229049733): completed/failure
+
+## [#302 feat: revision-safe booking lifecycle and reminders](https://github.com/templateapp67-oss/studioflow/pull/302)
+- Historical submitted-head snapshot: `56d100a56409eb07ddb8ac878055eac51ddba471`; branch: `arena/2e7e9d34-studioflow`; merge base at capture: `3371681458d5e8d5256ca0dd3abf4febef92dc30`; 56 paths at that snapshot. Superseded by the audit follow-up below; do not use this as current branch state.
+- 56 changed paths at the historical snapshot:
+  - `.github/workflows/capture-phase08-edge-sources.yml`
+  - `.github/workflows/phase08-production-verification.yml`
+  - `.phase08-db-backup/preflight.json`
+  - `.phase08-db-backup/query.sql`
+  - `.phase08-edge-backup/_shared/bookingConfirmationEmail.ts`
+  - `.phase08-edge-backup/_shared/bookingEmailTemplate.ts`
+  - `.phase08-edge-backup/_shared/browserCors.ts`
+  - `.phase08-edge-backup/_shared/emailRetryWorkerAuth.ts`
+  - `.phase08-edge-backup/_shared/resendEmail.ts`
+  - `.phase08-edge-backup/_shared/safeLogger.ts`
+  - `.phase08-edge-backup/_shared/sessionProtection.ts`
+  - `.phase08-edge-backup/_shared/webhookSecurity.ts`
+  - `.phase08-edge-backup/studioflow-booking-emails/index.ts`
+  - `.phase08-edge-backup/studioflow-email-retry/index.ts`
+  - `.phase08-edge-backup/studioflow-payments/booking-receipts.ts`
+  - `.phase08-edge-backup/studioflow-payments/index.ts`
+  - `.phase08-edge-backup/studioflow-payments/payment-link-security.ts`
+  - `.phase08-edge-backup/studioflow-payments/payment-security.ts`
+  - `.phase08-release-mode`
+  - `docs/integrations/release-pending-migrations.json`
+  - `docs/integrations/restored-supabase-history.json`
+  - `docs/qa/PHASE-08-PRODUCTION-VERIFICATION-2026-12-10.md`
+  - `package.json`
+  - `scripts/lib/offline-migrated-db.mjs`
+  - `scripts/lib/phase08-edge-list.mjs`
+  - `scripts/lib/phase08-live-db-smoke.sql`
+  - `scripts/phase08-edge-deploy.mjs`
+  - `scripts/phase08-live-db.mjs`
+  - `scripts/phase08-production-db.mjs`
+  - `scripts/verify-bola-and-rls.mjs`
+  - `scripts/verify-booking-confirmation-email.mjs`
+  - `scripts/verify-booking-reminder-worker.mjs`
+  - `scripts/verify-booking-slot-lifecycle.mjs`
+  - `scripts/verify-phase08-rollback-smoke.mjs`
+  - `scripts/verify-public-rpc-publication-guards.mjs`
+  - `scripts/verify-web-booking-receipts.mjs`
+  - `src/App.tsx`
+  - `src/components/CustomerBookings.tsx`
+  - `src/components/OwnerBookingDetails.tsx`
+  - `src/components/OwnerWorkspace.tsx`
+  - `src/components/SaaSDashboard.tsx`
+  - `src/components/customer/Appointments.tsx`
+  - `src/components/customer/BookingPass.tsx`
+  - `src/components/customer/model.ts`
+  - `src/lib/bookingIdentifiers.ts`
+  - `src/lib/emailService.ts`
+  - `src/types.ts`
+  - `supabase/functions/_shared/bookingConfirmationEmail.ts`
+  - `supabase/functions/studioflow-booking-emails/index.ts`
+  - `supabase/functions/studioflow-email-retry/index.ts`
+  - `supabase/functions/studioflow-payments/booking-receipts.ts`
+  - `supabase/migrations/20261210120000_studioflow_booking_slot_lifecycle.sql`
+  - `supabase/migrations/20261210120100_studioflow_booking_lifecycle_push.sql`
+  - `supabase/migrations/20261210120200_studioflow_booking_reminder_schedule.sql`
+  - `supabase/migrations/20261210120300_harden_public_social_video_publication.sql`
+  - `tests/bookingReceipts.test.ts`
+- Exact-head workflows:
+  - [Supabase Preview](https://github.com/templateapp67-oss/studioflow/actions/runs/48509516868): completed/success
+  - [NEXORA Jaipur Competition CI](https://github.com/templateapp67-oss/studioflow/actions/runs/48509517012): completed/success
+  - [Security scans](https://github.com/templateapp67-oss/studioflow/actions/runs/48509516859): completed/success
+  - [Render Bun verification](https://github.com/templateapp67-oss/studioflow/actions/runs/48509516885): completed/success
+  - [StudioFlow dependency audit](https://github.com/templateapp67-oss/studioflow/actions/runs/48509517050): completed/success
+  - [CI](https://github.com/templateapp67-oss/studioflow/actions/runs/48509517040): completed/success
+  - [Render Preview CI](https://github.com/templateapp67-oss/studioflow/actions/runs/48509516888): completed/success
+
+## Dispositions and dependencies
+- #139: manual attendance only. Preserve non-biometric scope. Wide inherited workflow, SSR, owner/staff and dependency changes require selective reconciliation; hold.
+- #298: blocked by GitHub mergeability=false and old applied migration modification. Retain historical source; review forward-only reconciliation with #302 and strict customer pass RPC; hold.
+- #302: booking lifecycle depends on canonical reference, revision, customer ownership and production ledger; exact-head CI green at observation but integration against #139/#298 untested. Existing production verification is historical for its own tested SHA, not this baseline. Do not redeploy or replay production migrations.
+- #274 merged: defer further voice feature development; #169 merged: preserve security; #301 merged: preserve audit history; #304 merged: preserve customer authorization.
+
+## #302 audit follow-up
+- Latest main `8c8b1f7c296d9a75abaecfbd872728c8e2ea6954` was merged into the working PR branch; one documentation conflict was resolved. Phase 08 implementation gates pass locally on the merged tree.
+- The production source-capture workflow completed read-only run `48519044052`. Its four critical captured Edge files matched the active repository files byte-for-byte. No raw credential values were found, but the database snapshot included schema/security metadata and Vault secret names. The temporary capture workflow and its 20 backup/snapshot paths were removed from the branch after inspection.
+- The staff-attendance migration was found pending at timestamp `20261209090000`, earlier than recorded applied production history. Its SQL is archived unchanged and retimestamped to `20261210120400`; it remains pending owner approval alongside `20261210120300`.
+- Current PR state and exact head are available from GitHub. The PR is open; CI for the post-cleanup head is not yet complete. Main's latest Production workflow failed at migration-history verification and its Render audit was cancelled; raw logs could not be retrieved, so the main release gate remains unresolved.

@@ -143,7 +143,7 @@ Deno.serve(async (req: Request) => {
 
     let booking: any;
     try {
-      const response = await supabaseFetch(`/rest/v1/studioflow_bookings?id=eq.${encodeURIComponent(bookingRef)}&select=id,owner_id,customer_id,payload,status`, token);
+      const response = await supabaseFetch(`/rest/v1/studioflow_bookings?id=eq.${encodeURIComponent(bookingRef)}&select=id,owner_id,customer_id,payload,status,slot_revision,booking_reference,slot_pass_code,starts_at,ends_at`, token);
       if (!response.ok) return fail(404, 'Booking not found for this account.', {}, origin);
       const rows = await response.json();
       booking = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
@@ -152,6 +152,12 @@ Deno.serve(async (req: Request) => {
     }
     if (!booking) return fail(404, 'Booking not found for this account.', {}, origin);
     if (booking.owner_id !== user.id && booking.customer_id !== user.id) return fail(403, 'Booking not found for this account.', {}, origin);
+    if (booking.status === 'cancelled') return fail(409, 'Cancelled appointments cannot receive confirmations or reminders.', {}, origin);
+    const revision = Number.isInteger(Number(booking.slot_revision)) && Number(booking.slot_revision) > 0
+      ? Number(booking.slot_revision) : 1;
+    if (body.slotRevision !== undefined && Number(body.slotRevision) !== revision) {
+      return fail(409, 'Appointment changed. Refresh before sending another email.', {}, origin);
+    }
 
     const payload = booking.payload && typeof booking.payload === 'object' ? booking.payload : {};
     const storedRecipient = cleanText(payload.clientEmail, 254).toLowerCase();
@@ -202,7 +208,7 @@ Deno.serve(async (req: Request) => {
     const template = bookingEmailTemplate(
       bookingEmailInput({
         bookingId: bookingRef,
-        bookingReference: cleanText(payload.bookingReference || bookingRef, 80),
+        bookingReference: cleanText(booking.booking_reference || payload.bookingReference || bookingRef, 80),
         recipientEmail: recipient,
         payload,
         body,
@@ -213,7 +219,9 @@ Deno.serve(async (req: Request) => {
     const service = createClient(getEnv('SUPABASE_URL'), serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const eventKey = `booking-${type}:${bookingRef}`;
+    // Revision-bound keys cancel the practical effect of an old queued
+    // reminder: after a reschedule the current appointment gets its own event.
+    const eventKey = revision === 1 ? `booking-${type}:${bookingRef}` : `booking-${type}:${bookingRef}:r${revision}`;
     const result = await sendTransactionalEmail(service, {
       eventKey,
       kind: type === 'reminder' ? 'booking_reminder' : 'booking_confirmation',

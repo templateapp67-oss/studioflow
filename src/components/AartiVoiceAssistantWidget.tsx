@@ -84,7 +84,7 @@ export const AartiVoiceAssistantWidget: React.FC<{
       setState('disabled');
       return () => {
         mountedRef.current = false;
-        controller.abort();
+        
       };
     }
 
@@ -110,7 +110,7 @@ export const AartiVoiceAssistantWidget: React.FC<{
 
     return () => {
       mountedRef.current = false;
-      controller.abort();
+      
       const current = sessionRef.current;
       sessionRef.current = null;
       if (current) void current.stop().catch(() => {});
