@@ -311,7 +311,7 @@ try {
         `${routePath} onboarding copy uses the full mobile column: ${JSON.stringify(onboardingLayout)}`);
       assert.equal(onboardingLayout.previewDisplay, 'none',
         'The desktop-only phone preview stays hidden on mobile onboarding');
-      const channels = (value) => value.match(/\d+(?:\.\\d+)?/g)?.slice(0, 3).map(Number) ?? [];
+      const channels = (value) => value.match(/\d+(?:\.\d+)?/g)?.slice(0, 3).map(Number) ?? [];
       const luminance = (rgb) => rgb.map((channel) => {
         const value = channel / 255;
         return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
@@ -342,7 +342,7 @@ try {
         `${routePath} ecosystem hero copy uses the full mobile column`);
       assert.ok(ecosystemLayout.visualTop >= ecosystemLayout.copyBottom - 1,
         `${routePath} ecosystem preview stacks below, not beside, the copy on phones`);
-      const textColor = ecosystemLayout.breadcrumbColor.match(/\d+(?:\.\\d+)?/g)?.slice(0, 3).map(Number) ?? [];
+      const textColor = ecosystemLayout.breadcrumbColor.match(/\d+(?:\.\d+)?/g)?.slice(0, 3).map(Number) ?? [];
       const luminance = (rgb) => rgb.map((channel) => {
         const value = channel / 255;
         return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
