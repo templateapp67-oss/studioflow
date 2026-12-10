@@ -1012,12 +1012,18 @@ try {
   });
   const signedInHomeResponse = await page.goto(new URL('/', origin).toString(), { waitUntil: 'domcontentloaded' });
   assert.equal(signedInHomeResponse?.status(), 200, 'an authenticated owner can still open the public homepage');
-  await page.waitForFunction(() => document.querySelector('.nexora-site-header__primary')?.textContent?.trim().startsWith('Open Workspace')
-    && document.querySelector('.nexora-site-header__login')?.textContent?.trim() === 'Owner Workspace');
+  await page.waitForFunction(() => {
+    const actions = document.querySelector('.nexora-site-header__actions');
+    return actions?.querySelector('.nexora-site-header__primary')?.textContent?.trim().startsWith('Open Workspace') === true
+      && actions.querySelector('.nexora-site-header__login')?.textContent?.trim() === 'Owner Workspace';
+  });
   assert.equal(await page.locator('.public-homepage').count(), 1, 'an owner session leaves the public homepage in its public shell');
   assert.equal(await page.locator('.nexora-site-header').count(), 1, 'an owner session leaves one public banner landmark');
   assert.equal(await page.locator('.nx-breadcrumbs').count(), 1, 'an owner session keeps the public breadcrumb');
-  assert.equal(await page.locator('.nexora-site-header a.nexora-site-header__primary').getAttribute('href'), '/login');
+  assert.equal(await page.locator('.nexora-site-header__actions a.nexora-site-header__primary').getAttribute('href'), '/login',
+    'the signed-in workspace action remains in the header action group');
+  assert.equal(await page.locator('.nexora-site-header__compact-primary').getAttribute('href'), '/customer-app',
+    'the compact homepage CTA continues to prioritize the customer app');
 
   const signedInStorefrontPath = '/index.html?site=owner-isolation-audit';
   activeRoute = signedInStorefrontPath + ' (signed-in storefront)';
