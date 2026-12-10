@@ -53,5 +53,11 @@ The fixture uses the synthetic owner's existing active branch and an explicitly 
 
 - The workflow uploaded non-secret report artifact **16381730527** (`phase08-production-verification`, 697 bytes) after the smoke passed. Local artifact download returned an external blob-store EOF; the uploaded artifact remains attached to the Actions run.
 - The separate Hosted Preview provisioning/URL remains blocked by the previously observed HTTP 403. It was not counted as a production release check or as a passing preview.
-- No production secrets were read or mutated. No provider request was sent. No migration or Edge deployment occurred during the final `verify_only` run.
+- No provider request was sent. No migration or Edge deployment occurred during the final `verify_only` run.
 - PR #302 remained open while this verification report was recorded; merging is a separate repository action after its current PR checks settle.
+
+## Follow-up read-only capture — 2026-12-10 09:52 UTC
+
+Capture run [48519044052](https://github.com/templateapp67-oss/studioflow/actions/runs/48519044052) downloaded the three active production Edge Function sources and ran the read-only database contract query. The captured migration ledger reported 283 applied migrations, latest `20261210120200`; queued reminders and push count were both zero. The four critical source files (`bookingConfirmationEmail.ts`, the booking-email handler, email-retry worker, and payment receipt worker) were byte-identical to the reviewed repository sources. Pattern scans found no raw credential values; the database snapshot did contain schema/security metadata and Vault secret **names** (not values), so the snapshot and source backups plus their recurring capture workflow were removed from the PR branch after review. No production write or provider call occurred during this capture.
+
+The two separate local release-pending migrations (`20261210120300` social publication guard and `20261210120400` staff attendance) remain unapplied and require owner approval. Main's latest Production run still failed at migration-history verification; its Render Production Audit was cancelled after the failed gate. GitHub's available job details expose only the failed step name, while log download returns EOF, so the exact underlying error remains unresolved. PR #302 remains open; no main-readiness or merge claim is made.
