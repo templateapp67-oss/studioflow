@@ -27,7 +27,14 @@ const output = `${smoke.stdout || ''}\n${smoke.stderr || ''}`;
 const match = output.match(/PHASE08_SMOKE_RESULT=(\{[^\r\n]+\})/);
 assert(match, `Synthetic smoke did not return its rollback result.\n${output}`);
 assert(!output.includes('PHASE08_SMOKE_FAILURE'), output);
-const result = JSON.parse(match[1]);
+let result;
+let resultJson = match[1];
+const escapedQuote = String.fromCharCode(92, 34);
+for (let attempt = 0; attempt < 3 && result === undefined; attempt += 1) {
+  try { result = JSON.parse(resultJson); }
+  catch { resultJson = resultJson.split(escapedQuote).join('"'); }
+}
+assert(result && typeof result === 'object', `Could not decode the smoke result from Supabase CLI output: ${match[1]}`);
 assert.match(result.bookingId, /^[0-9a-f-]{36}$/i);
 assert.equal(result.referencePreserved, true);
 assert.equal(result.oldPassRejected, true);
