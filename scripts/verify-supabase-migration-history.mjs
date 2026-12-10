@@ -38,15 +38,30 @@ for(const record of observedApplications){
     'Observed production migration filename and version/name must agree.');
   assert(pendingFiles.has(record.file),
     'Only migrations still listed for owner review may be reconciled as observed production applications: '+record.file);
-  assert(
-    (Number.isInteger(record.database_statement_count) && record.database_statement_count > 0) ||
-    (record.version === '20261210120500' &&
-      record.database_statement_count === null &&
-      record.evidence_kind === 'protected_production_cli_history' &&
-      record.evidence_url === 'https://github.com/templateapp67-oss/studioflow/actions/runs/48555570615/job/149198645173' &&
-      record.observed_at === '2026-12-10T13:45:31.9510917Z' &&
-      record.direct_sql_verification === 'pending_permission'),
-    'Observed production migration requires a verified statement count or the exact protected CLI history observation: '+record.file);
+  const hasDirectDatabaseEvidence =
+    Number.isInteger(record.database_statement_count) && record.database_statement_count > 0;
+  const hasProtectedCliHistoryEvidence =
+    record.database_statement_count === null &&
+    record.evidence_kind === 'protected_production_cli_history' &&
+    /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+\/job\/\d+$/.test(record.evidence_url || '') &&
+    Number.isFinite(Date.parse(record.observed_at || '')) &&
+    record.direct_sql_verification === 'pending_permission' &&
+    typeof record.static_verification === 'string' &&
+    /^scripts\/verify-[a-z0-9-]+\.mjs$/.test(record.static_verification);
+  assert(hasDirectDatabaseEvidence || hasProtectedCliHistoryEvidence,
+    'Observed production migration requires a positive direct statement count or explicit protected CLI-only evidence with direct SQL pending: '+record.file);
+  if (record.version === '20261210120500') {
+    assert.equal(record.database_statement_count, 8,
+      'Production migration history stores eight statements for 20261210120500.');
+    assert.equal(record.evidence_kind, 'direct_supabase_read_only_migration_table');
+    assert.equal(record.direct_sql_verification, 'verified_read_only');
+    assert.equal(record.prior_cli_evidence?.url,
+      'https://github.com/templateapp67-oss/studioflow/actions/runs/48555570615/job/149198645173');
+  }
+  if (hasProtectedCliHistoryEvidence) {
+    assert.equal(record.static_verification, 'scripts/verify-slot-pass-ownership-history.mjs',
+      'CLI-only production observations require the dedicated local SQL fixture verifier.');
+  }
   assert(record.validation && record.validation.length>=20,
     'Observed production migration requires concrete validation evidence: '+record.file);
   const source=readFileSync('supabase/migrations/'+record.file,'utf8').replace(/\r\n?/g,'\n');

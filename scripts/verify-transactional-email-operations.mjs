@@ -24,12 +24,17 @@ assert.equal(auth.emailRetryWorkerTokenMatches(token, ''), false, 'empty configu
 assert.equal(auth.emailRetryWorkerTokenMatches(token.slice(1), token), false, 'truncated token rejected');
 assert.equal(auth.emailRetryWorkerTokenMatches(token + 'a', token), false, 'extended token rejected');
 assert.equal(auth.emailRetryWorkerTokenMatches('b' + token.slice(1), token), false, 'changed token rejected');
-assert.equal(auth.emailRetryWorkerTokenMatches(token + ' ', token), false, 'whitespace-padded token rejected');
+assert.equal(auth.emailRetryWorkerTokenMatches(token + ' ', token), false, 'whitespace-padded supplied header rejected');
+assert.equal(auth.emailRetryWorkerTokenMatches(token, (' ' + token + ' ').trim()), true, 'Edge Function expected secret is trimmed once at configuration load');
 
 const worker = read('supabase/functions/studioflow-email-retry/index.ts');
 const webhook = read('supabase/functions/resend-webhook/index.ts');
 const vaultMigration = read('supabase/migrations/20261208170000_studioflow_email_retry_schedule.sql');
 const eventMigration = read('supabase/migrations/20261127140000_studioflow_resend_transactional_email.sql');
+const config = read('supabase/config.toml');
+const invoiceEdge = read('supabase/functions/studioflow-booking-invoices/index.ts');
+const invoicePolicy = read('scripts/verify-booking-invoice-policy.mjs');
+const bookingEmailVerification = read('scripts/verify-booking-confirmation-email.mjs');
 
 assert.ok(worker.includes('emailRetryWorkerTokenMatches(supplied, workerToken)'), 'live worker uses the tested token comparator');
 assert.ok(worker.includes('EMAIL_RETRY_WORKER_TOKEN'), 'worker secret name is explicit');
@@ -63,5 +68,23 @@ assert.ok(eventMigration.includes('on conflict (event_id) do nothing'), 'provide
 assert.ok(eventMigration.includes("p_event_type = 'email.bounced'") && eventMigration.includes('p_hard_bounce'), 'bounce distinguishes hard from soft bounce');
 assert.ok(eventMigration.includes("p_event_type = 'email.complained'") && eventMigration.includes("reason = 'complaint'"), 'complaints create or upgrade suppression');
 assert.ok(eventMigration.includes("p_event_type = 'email.failed'") && eventMigration.includes("last_error_code = 'provider_failed'"), 'provider failure stays distinct from recipient suppression');
+
+
+assert.ok(vaultMigration.includes("EMAIL_RETRY_WORKER_TOKEN"), 'migration owner instructions name the matching Edge Function secret');
+assert.ok(worker.includes('Deno.env.get("EMAIL_RETRY_WORKER_TOKEN")?.trim()'), 'Edge Function trims the configured token at startup');
+assert.ok(vaultMigration.includes("url := 'https://zilwgiuiygqqardzutxi.supabase.co/functions/v1/studioflow-email-retry'"), 'Vault dispatcher targets the reviewed project retry function');
+assert.match(config, /\[functions\.resend-webhook\][\s\S]*?verify_jwt = false/);
+assert.match(config, /\[functions\.studioflow-email-retry\][\s\S]*?verify_jwt = false/);
+assert.ok(vaultMigration.includes("new.web_checkout_method is not null"), 'non-web receipt enqueue explicitly excludes web checkout');
+assert.ok(vaultMigration.includes("new.status is distinct from 'confirmed'"), 'non-web receipt enqueue only handles confirmed bookings');
+assert.ok(vaultMigration.includes("values (new.id, 'customer_email', v_details)"), 'non-web booking enqueues the customer email receipt');
+assert.ok(vaultMigration.includes("values (new.id, 'admin_email', v_details)"), 'non-web booking enqueues the admin email receipt');
+assert.ok(vaultMigration.includes("if coalesce(new.web_receipt_whatsapp, false) and v_phone is not null"), 'WhatsApp receipt remains explicitly opt-in');
+assert.ok(vaultMigration.includes("raise warning 'non-web booking receipt enqueue failed"), 'receipt enqueue exceptions do not fail the booking write');
+assert.ok(bookingEmailVerification.includes('studioflow_transactional_email_outbox'), 'booking confirmation verification covers durable transactional outbox behavior');
+assert.ok(invoiceEdge.includes("env('BOOKING_INVOICE_MODE') === 'test'"), 'booking invoice issuance is gated to test mode');
+assert.ok(invoiceEdge.includes("test/${ownerId}/"), 'booking invoice PDFs remain in the owner test folder');
+assert.ok(invoiceEdge.includes("Idempotency-Key"), 'invoice email provider request uses an idempotency key');
+assert.ok(invoicePolicy.includes("BOOKING_INVOICE_MODE"), 'automated invoice policy verification covers test-mode controls');
 
 console.log('PASS: retry-token comparison; required secrets; POST/auth gates; due-queue claim; suppression; stable idempotency; Vault no-token no-op; service-only dispatcher; signed Resend delivered/bounce/failed/complaint contract.');
