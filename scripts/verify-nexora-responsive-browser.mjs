@@ -288,28 +288,67 @@ try {
       assert.equal(await page.locator('#npa-registration').count(), 1, 'the awards CTA resolves to registration');
       assert.equal(await page.locator('#npa-rewards').count(), 1, 'the rewards CTA resolves to the rewards section');
     }
-    if (['/salon-onboarding/', '/salon-growth/'].includes(routePath)) {
+    if (routePath === '/salon-onboarding/') {
+      // Onboarding uses its own full-bleed hero, not the shared .nxh-hero
+      // component. Its copy is the first grid column and its preview card is
+      // deliberately hidden below the lg breakpoint.
+      const onboardingLayout = await page.evaluate(() => {
+        const heading = document.querySelector('#nxe-hero-title');
+        const copy = heading?.parentElement;
+        const grid = copy?.parentElement;
+        const preview = grid?.children[1] ?? null;
+        const breadcrumb = document.querySelector('.nx-breadcrumbs');
+        const pageShell = document.querySelector('.min-h-screen.bg-white');
+        return {
+          viewportWidth: window.innerWidth,
+          copyWidth: copy?.getBoundingClientRect().width ?? 0,
+          previewDisplay: preview ? window.getComputedStyle(preview).display : 'missing',
+          breadcrumbColor: breadcrumb ? window.getComputedStyle(breadcrumb).color : '',
+          breadcrumbBackground: pageShell ? window.getComputedStyle(pageShell).backgroundColor : '',
+        };
+      });
+      assert.ok(onboardingLayout.copyWidth >= onboardingLayout.viewportWidth - 80,
+        `${routePath} onboarding copy uses the full mobile column: ${JSON.stringify(onboardingLayout)}`);
+      assert.equal(onboardingLayout.previewDisplay, 'none',
+        'The desktop-only phone preview stays hidden on mobile onboarding');
+      const channels = (value) => value.match(/\\d+(?:\\.\\d+)?/g)?.slice(0, 3).map(Number) ?? [];
+      const luminance = (rgb) => rgb.map((channel) => {
+        const value = channel / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+      const foreground = channels(onboardingLayout.breadcrumbColor);
+      const background = channels(onboardingLayout.breadcrumbBackground);
+      assert.equal(background.length, 3, 'Onboarding breadcrumb page background is measurable');
+      const contrast = (Math.max(luminance(foreground), luminance(background)) + 0.05)
+        / (Math.min(luminance(foreground), luminance(background)) + 0.05);
+      assert.ok(contrast >= 4.5,
+        `${routePath} breadcrumb meets WCAG AA against its actual light page background (${contrast.toFixed(2)}:1)`);
+    }
+    if (routePath === '/salon-growth/') {
       const ecosystemLayout = await page.evaluate(() => {
         const copy = document.querySelector('.nxh-hero__copy');
         const visual = document.querySelector('.nxh-hero__visual');
+        const breadcrumb = document.querySelector('.nxh-hero .nx-breadcrumbs');
         return {
           viewportWidth: window.innerWidth,
           copyWidth: copy?.getBoundingClientRect().width ?? 0,
           copyBottom: copy?.getBoundingClientRect().bottom ?? 0,
           visualTop: visual?.getBoundingClientRect().top ?? 0,
-          // Onboarding has its own hero component; the shared breadcrumb class is stable across both layouts.
-          breadcrumbColor: window.getComputedStyle(document.querySelector('.nx-breadcrumbs')).color,
+          breadcrumbColor: breadcrumb ? window.getComputedStyle(breadcrumb).color : '',
         };
       });
-      assert.ok(ecosystemLayout.copyWidth >= ecosystemLayout.viewportWidth - 80, `${routePath} ecosystem hero copy uses the full mobile column`);
-      assert.ok(ecosystemLayout.visualTop >= ecosystemLayout.copyBottom - 1, `${routePath} ecosystem preview stacks below, not beside, the copy on phones`);
-      const textColor = ecosystemLayout.breadcrumbColor.match(/\d+(?:\.\d+)?/g)?.slice(0, 3).map(Number) ?? [];
+      assert.ok(ecosystemLayout.copyWidth >= ecosystemLayout.viewportWidth - 80,
+        `${routePath} ecosystem hero copy uses the full mobile column`);
+      assert.ok(ecosystemLayout.visualTop >= ecosystemLayout.copyBottom - 1,
+        `${routePath} ecosystem preview stacks below, not beside, the copy on phones`);
+      const textColor = ecosystemLayout.breadcrumbColor.match(/\\d+(?:\\.\\d+)?/g)?.slice(0, 3).map(Number) ?? [];
       const luminance = (rgb) => rgb.map((channel) => {
         const value = channel / 255;
         return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
       }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
       const contrast = (luminance(textColor) + 0.05) / (luminance([36, 26, 56]) + 0.05);
-      assert.ok(contrast >= 4.5, `${routePath} dark-hero breadcrumb text meets WCAG AA contrast (${contrast.toFixed(2)}:1)`);
+      assert.ok(contrast >= 4.5,
+        `${routePath} dark-hero breadcrumb text meets WCAG AA contrast (${contrast.toFixed(2)}:1)`);
     }
 
     // 375px is the width most paid social traffic actually lands on (iPhone SE /

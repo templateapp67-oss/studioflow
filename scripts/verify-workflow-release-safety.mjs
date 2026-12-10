@@ -1,11 +1,30 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { classifyPreviewDeployError } from './classify-preview-deploy-error.mjs';
 import { countRuntimeLogRecords } from './summarize-preview-runtime-logs.mjs';
 
 const workflows = Object.fromEntries(['production', 'preview', 'ci'].map((name) => [
   name, readFileSync(`.github/workflows/${name}.yml`, 'utf8').replace(/\r\n?/g, '\n'),
 ]));
+const allWorkflowFiles = readdirSync('.github/workflows')
+  .filter((file) => /\\.ya?ml$/i.test(file));
+const deprecatedNode20Refs = [
+  /^actions\\/upload-artifact@v[1-6]$/,
+  /^actions\\/checkout@v[1-4]$/,
+  /^actions\\/setup-node@v[1-4]$/,
+  /^actions\\/setup-java@v[1-4]$/,
+  /^android-actions\\/setup-android@v[1-3]$/,
+  /^actions\\/cache(?:\\/(?:restore|save))?@v[1-4]$/,
+  /^gitleaks\\/gitleaks-action@v[1-2]$/,
+  /^actions\\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02$/,
+  /^gitleaks\\/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7$/,
+];
+for (const file of allWorkflowFiles) {
+  const source = readFileSync(`.github/workflows/${file}`, 'utf8').replace(/\\r\\n?/g, '\\n');
+  const refs = [...source.matchAll(/^\\s*(?:-\\s*)?uses:\\s*['"]?([^'"\\s#]+)/gmi)].map((match) => match[1]);
+  const outdated = refs.filter((ref) => deprecatedNode20Refs.some((pattern) => pattern.test(ref)));
+  assert.deepEqual(outdated, [], `${file}: Node 20-only action references are not allowed: ${outdated.join(', ')}`);
+}
 for (const [name, workflow] of Object.entries(workflows)) {
   const refs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*['"]?actions\/github-script@([^'"\s#]+)/gmi)].map((m) => m[1]);
   assert(refs.every((ref) => ref === 'v8'), `${name}: every github-script action must use v8`);
@@ -110,4 +129,4 @@ assert.equal(redirects[0].destination, 'https://nexorasalon.online/$1');
 assert.equal(redirects[0].permanent, true, 'www redirect is permanent');
 // TLS-level HTTP redirects are provided by the deployment platform, not by
 // vercel.json; the blocking live check above is the release gate for them.
-console.log('PASS: github-script v8 consistency, fatal production steps, Edge Function deploy gate, live SEO/HTTP redirect gate, and Vercel www canonical redirect.');
+console.log('PASS: Node 24 action-runtime guard across all workflows; github-script v8 consistency; fatal production steps; Edge Function deploy gate; live SEO/HTTP redirect gate; and Vercel www canonical redirect.');

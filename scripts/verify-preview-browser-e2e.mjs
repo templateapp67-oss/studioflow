@@ -29,6 +29,7 @@ const report = {
   ownerBillingSnapshotRequests: [],
   allowedReadOnlyRpcRequests: [],
   publicTableReadRequests: [],
+  publicTableReadIdentityChecks: [],
   failedRequests: [],
   consoleErrors: [],
   pageErrors: [],
@@ -365,8 +366,28 @@ try {
         await route.continue({ headers });
         return;
       }
+      const isProjectRequest = requestUrl.origin === 'https://zilwgiuiygqqardzutxi.supabase.co';
+      if (offlineOriginOnly && isProjectRequest && method === 'OPTIONS') {
+        // The strict local audit must not reach any hosted Supabase project.
+        // Answer preflight locally so the allow-listed GET fixtures below remain
+        // real browser fetches with the same CORS and publishable-key contract.
+        const requestedHeaders = req.headers()['access-control-request-headers']
+          || 'apikey,authorization,content-type,x-client-info';
+        await route.fulfill({
+          status: 204,
+          headers: {
+            'access-control-allow-origin': previewOrigin,
+            'access-control-allow-methods': 'GET, POST, HEAD, OPTIONS',
+            'access-control-allow-headers': requestedHeaders,
+            'access-control-allow-credentials': 'true',
+            'access-control-max-age': '600',
+            vary: 'Origin',
+          },
+        });
+        return;
+      }
       const publicTableRead = method === 'GET'
-        && requestUrl.origin === 'https://zilwgiuiygqqardzutxi.supabase.co'
+        && isProjectRequest
         && publicTableReadPaths.has(requestUrl.pathname);
       if (publicTableRead) {
         // The test seeds a synthetic owner token only to exercise the pricing
@@ -375,7 +396,53 @@ try {
         // evaluate these allow-listed reads with the anonymous role instead.
         const headers = { ...req.headers() };
         delete headers.authorization;
-        report.publicTableReadRequests.push(safeEndpoint(req.url()));
+        assert.equal(headers.authorization, undefined,
+          'Public landing table reads must never carry the synthetic owner authorization');
+        assert.ok(headers.apikey, 'Public landing table reads retain the publishable API key');
+        const endpoint = safeEndpoint(req.url());
+        report.publicTableReadRequests.push(endpoint);
+        report.publicTableReadIdentityChecks.push({
+          endpoint,
+          authorizationRemoved: true,
+          publishableKeyPresent: true,
+          offlineFixture: offlineOriginOnly,
+        });
+        if (offlineOriginOnly) {
+          // These reviewed fixtures preserve the public query shapes while
+          // the landing provider retains its bundled, approved copy and prices.
+          // Four plan rows are returned only so the loader exercises its
+          // dependent plan_features read; no database is contacted or modified.
+          const offlinePlanRows = [
+            { id: 'offline-plan-lite', plan_key: 'lite', name: 'Lite', tagline: null, description: null, price_monthly: '832.29', price_yearly: '7990.00', currency: 'INR', monthly_billing_label: null, yearly_billing_label: null, yearly_discount_label: '20%', cta_label: 'Continue with Lite', cta_href: null, is_recommended: false, display_order: 1, is_active: true, is_published: true },
+            { id: 'offline-plan-grow', plan_key: 'grow', name: 'Grow', tagline: null, description: null, price_monthly: '1665.56', price_yearly: '14990.00', currency: 'INR', monthly_billing_label: null, yearly_billing_label: null, yearly_discount_label: '25%', cta_label: 'Continue with Grow', cta_href: null, is_recommended: false, display_order: 2, is_active: true, is_published: true },
+            { id: 'offline-plan-standard', plan_key: 'standard', name: 'Standard', tagline: null, description: null, price_monthly: '2975.00', price_yearly: '24990.00', currency: 'INR', monthly_billing_label: null, yearly_billing_label: null, yearly_discount_label: '30%', cta_label: 'Continue with Standard', cta_href: null, is_recommended: true, display_order: 3, is_active: true, is_published: true },
+            { id: 'offline-plan-premium', plan_key: 'premium', name: 'Premium', tagline: null, description: null, price_monthly: '6943.06', price_yearly: '49990.00', currency: 'INR', monthly_billing_label: null, yearly_billing_label: null, yearly_discount_label: '40%', cta_label: 'Continue with Premium', cta_href: null, is_recommended: false, display_order: 4, is_active: true, is_published: true },
+          ];
+          const offlineRows = {
+            '/rest/v1/site_settings': null,
+            '/rest/v1/pricing_plans': offlinePlanRows,
+            '/rest/v1/business_categories': [],
+            '/rest/v1/features': [],
+            '/rest/v1/landing_sections': [],
+            '/rest/v1/navigation_items': [],
+            '/rest/v1/feature_categories': [],
+            '/rest/v1/promotional_creatives': [],
+            '/rest/v1/testimonials': [],
+            '/rest/v1/faqs': [],
+            '/rest/v1/plan_features': [],
+          };
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json; charset=utf-8',
+            headers: {
+              'access-control-allow-origin': previewOrigin,
+              'access-control-allow-credentials': 'true',
+              vary: 'Origin',
+            },
+            body: JSON.stringify(offlineRows[requestUrl.pathname] ?? []),
+          });
+          return;
+        }
         await route.continue({ headers });
         return;
       }
@@ -825,6 +892,11 @@ try {
     report.publicTableReadRequests.filter(endpoint => endpoint.endsWith('/rest/v1/plan_features')).length >= 2,
     'Initial and confirmation plan-feature reads must use the anonymous role in both browser viewports',
   );
+  assert.equal(report.publicTableReadIdentityChecks.length, report.publicTableReadRequests.length,
+    'Every public table request must record its authorization boundary');
+  assert.ok(report.publicTableReadIdentityChecks.every(check =>
+    check.authorizationRemoved && check.publishableKeyPresent && (!offlineOriginOnly || check.offlineFixture)),
+    'Every public landing read uses only the publishable key and is locally fixture-backed in offline mode');
   assert.deepEqual(report.unexpectedCheckoutStatusRequests, [], 'Direct checkout must not request gateway status before creating the payment order');
   assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length, 4, 'Initial checkout and retry create one mocked order per viewport');
   assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'verify_payment').length, 2, 'Payment verification callback is exercised in both viewports');
