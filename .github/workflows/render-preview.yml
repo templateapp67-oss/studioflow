@@ -34,7 +34,8 @@ jobs:
     name: Render exact-commit local browser and health
     if: github.event_name == 'pull_request'
     needs: regression
-    runs-on: ubuntu-latest
+    # Keep all three engines on a supported, stable Playwright Linux image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       PREVIEW_URL: http://127.0.0.1:4179
@@ -90,12 +91,10 @@ jobs:
           mkdir -p /tmp/pw-render
           echo '{"private":true}' > /tmp/pw-render/package.json
           npm install --prefix /tmp/pw-render --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
-          # Ubuntu 26.04's mirrored apt sources omit several optional legacy
-          # font packages requested by Playwright's --with-deps helper. The
-          # GitHub-hosted runner already provides Chromium's shared libraries;
-          # keep this step to the pinned browser download and let the browser
-          # verification below prove the installation is usable.
-          /tmp/pw-render/node_modules/.bin/playwright install chromium firefox webkit
+          # Install the OS libraries as well as the pinned browser binaries.
+          # Chromium alone can launch on a bare runner; WebKit requires GTK,
+          # GStreamer and other shared libraries. Fail if provisioning fails.
+          /tmp/pw-render/node_modules/.bin/playwright install --with-deps chromium firefox webkit
 
       # One step per engine: the same coverage as a loop, but a failure names the
       # engine in the checks UI instead of hiding it behind a single exit code.
