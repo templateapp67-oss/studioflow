@@ -105,9 +105,12 @@ assert.doesNotMatch(panel, /SUPABASE_SERVICE_ROLE_KEY|service_role/i);
 
 assert.ok(owner.includes("import { StaffAttendancePanel } from './StaffAttendancePanel';"));
 assert.ok(owner.includes('<StaffAttendancePanel profile={profile} stylists={stylists}/>'));
+assert.ok(owner.includes("if (active === 37 && actorRole === 'owner') return <StaffAttendancePanel"), 'Manual Staff Attendance is routed through its unique owner-only module ID.');
+assert.ok(owner.includes("if (active === 36 && actorRole === 'owner') return <PhoneReceptionistPanel"), 'The established Phone Receptionist module route remains intact.');
 assert.ok(dashboard.includes("import { StaffAttendancePanel } from './StaffAttendancePanel';"));
 assert.ok(dashboard.includes("activeTab === 'attendance'"));
-assert.ok(navigation.includes("{id:36,label:'Staff Attendance',icon:'calendar'}"));
+assert.ok(navigation.includes("{id:37,label:'Staff Attendance',icon:'calendar'}"));
+assert.ok(navigation.includes("{id:36,label:'AI Phone Receptionist',icon:'support_agent'}"));
 assert.ok(config.includes('[functions.staff-attendance]'));
 assert.ok(config.includes('verify_jwt = true'));
 

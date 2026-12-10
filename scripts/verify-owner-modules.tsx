@@ -7,10 +7,16 @@ import {INITIAL_SALON_PROFILE} from '../src/mockData';
 import {DEFAULT_EXTRAS} from '../src/lib/workspaceDefaults';
 import {applyTemplateDesign} from '../src/lib/templateSelection';
 import {canAccessModule, STAFF_ACCESS_ROLES} from '../src/lib/staffPermissions';
-import {ownerModule} from '../src/lib/ownerNavigation';
-assert.equal(ownerModule('36'),36);
+import {ownerModule,OWNER_BUSINESS_TOOLS} from '../src/lib/ownerNavigation';
+assert.equal(new Set(OWNER_BUSINESS_TOOLS.map(({id})=>id)).size,OWNER_BUSINESS_TOOLS.length,'Owner business tool IDs must be unique.');
+assert.equal(ownerModule('36'),36,'The established AI Phone Receptionist route keeps module 36.');
+assert.equal(ownerModule('37'),37,'Manual Staff Attendance uses its own module ID.');
 assert.equal(canAccessModule('owner',36),true);
-for(const role of STAFF_ACCESS_ROLES) assert.equal(canAccessModule(role,36),false,`Voice receptionist must remain owner-only: ${role}`);
+assert.equal(canAccessModule('owner',37),true);
+for(const role of STAFF_ACCESS_ROLES){
+ assert.equal(canAccessModule(role,36),false,`AI Phone Receptionist must remain owner-only: ${role}`);
+ assert.equal(canAccessModule(role,37),false,`Staff Attendance must remain owner-only: ${role}`);
+}
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 (globalThis as any).location={search:'',href:'https://owner.test/',origin:'https://owner.test'};
 (globalThis as any).history={pushState(){},replaceState(){}};
