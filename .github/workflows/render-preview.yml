@@ -64,6 +64,10 @@ jobs:
 
       - name: Start exact-commit local app and verify health
         if: github.event_name == 'pull_request'
+        env:
+          # The loopback server must render only synthetic SSR fixtures; it
+          # must never query the production published-site catalogue.
+          STUDIOFLOW_LOCAL_AUDIT: '1'
         run: |
           NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
           server_pid=$!
