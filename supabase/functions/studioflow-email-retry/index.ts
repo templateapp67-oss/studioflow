@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import { loadTransactionalEmailAttachments } from "../_shared/resendEmail.ts";
 import { safeLogger } from "../_shared/safeLogger.ts";
+import { emailRetryWorkerTokenMatches } from "../_shared/emailRetryWorkerAuth.ts";
 
 function serviceKey(): string {
   const direct = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
@@ -11,13 +12,6 @@ function serviceKey(): string {
   } catch {
     return "";
   }
-}
-
-function equalSecret(a: string, b: string): boolean {
-  if (!a || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
 }
 
 const url = Deno.env.get("SUPABASE_URL")?.trim() || "";
@@ -37,7 +31,7 @@ const db = createClient(url, key, {
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const supplied = req.headers.get("x-email-worker-token") || "";
-  if (!equalSecret(supplied, workerToken)) return new Response("Unauthorized", { status: 401 });
+  if (!emailRetryWorkerTokenMatches(supplied, workerToken)) return new Response("Unauthorized", { status: 401 });
 
   const { data: jobs, error: claimError } = await db.rpc("studioflow_email_claim_due", {
     p_limit: 20,
