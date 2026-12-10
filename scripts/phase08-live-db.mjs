@@ -7,8 +7,9 @@ import {spawnSync} from 'node:child_process';
 function reportFatal(error) {
   const message = String(error?.stack || error?.message || error)
     .replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]')
-    .replace(/(SUPABASE_ACCESS_TOKEN|SUPABASE_DB_PASSWORD)(?:=|:)\s*\S+/gi, '$1=[redacted]');
-  const escaped = message.slice(-3000).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+    .replace(/(SUPABASE_ACCESS_TOKEN|SUPABASE_DB_PASSWORD)(?:=|:)\s*\S+/gi, '$1=[redacted]')
+    .slice(-3000);
+  const escaped = message.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
   console.error(`::error title=Phase 08 live smoke diagnostic::${escaped}`);
   process.exitCode = 1;
 }
@@ -24,17 +25,34 @@ const smoke = spawnSync('supabase', [
   `--remote=${projectRef}`, '--yes', '--output=json',
 ], {encoding: 'utf8', env: process.env, maxBuffer: 10 * 1024 * 1024});
 const output = `${smoke.stdout || ''}\n${smoke.stderr || ''}`;
-const match = output.match(/PHASE08_SMOKE_RESULT=(\{[^\r\n]+\})/);
-assert(match, `Synthetic smoke did not return its rollback result.\n${output}`);
+const marker = 'PHASE08_SMOKE_RESULT=';
+const markerIndex = output.indexOf(marker);
+assert(markerIndex >= 0, `Synthetic smoke did not return its rollback result.\n${output}`);
 assert(!output.includes('PHASE08_SMOKE_FAILURE'), output);
-let result;
-let resultJson = match[1];
+
+// Supabase CLI formats the expected Postgres exception as an error string,
+// escaping JSON quotes. Unescape one level, then extract the balanced object
+// before the rest of the CLI's CONTEXT/diagnostic text.
 const escapedQuote = String.fromCharCode(92, 34);
-for (let attempt = 0; attempt < 3 && result === undefined; attempt += 1) {
-  try { result = JSON.parse(resultJson); }
-  catch { resultJson = resultJson.split(escapedQuote).join('"'); }
+const resultTail = output.slice(markerIndex + marker.length).split(escapedQuote).join('"');
+const resultStart = resultTail.indexOf('{');
+assert(resultStart >= 0, `Smoke result marker did not contain a JSON object: ${resultTail}`);
+let depth = 0;
+let inString = false;
+let escaped = false;
+let resultEnd = -1;
+for (let index = resultStart; index < resultTail.length; index += 1) {
+  const char = resultTail[index];
+  if (inString) {
+    if (escaped) escaped = false;
+    else if (char === String.fromCharCode(92)) escaped = true;
+    else if (char === '"') inString = false;
+  } else if (char === '"') inString = true;
+  else if (char === '{') depth += 1;
+  else if (char === '}' && --depth === 0) { resultEnd = index; break; }
 }
-assert(result && typeof result === 'object', `Could not decode the smoke result from Supabase CLI output: ${match[1]}`);
+assert(resultEnd >= resultStart, `Smoke result JSON was incomplete: ${resultTail}`);
+const result = JSON.parse(resultTail.slice(resultStart, resultEnd + 1));
 assert.match(result.bookingId, /^[0-9a-f-]{36}$/i);
 assert.equal(result.referencePreserved, true);
 assert.equal(result.oldPassRejected, true);
