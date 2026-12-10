@@ -143,6 +143,25 @@ export function resolveStorefrontSlug(url: URL, hostname: string): string | null
   return validSlug(firstSegment);
 }
 
+/**
+ * Mirrors the public Vercel storefront rewrite for the Node SSR server.
+ * Vanity URLs carrying app/customer flags still need to enter the SSR handler:
+ * it preserves those flags and returns the non-indexable platform shell rather
+ * than incorrectly treating the path segment as a published salon slug.
+ */
+export function shouldUseStorefrontSsr(url: URL, hostname: string): boolean {
+  if (resolveStorefrontSlug(url, hostname)) return true;
+
+  const isPlatformAppFlow = ['app', 'customer', 'customer_ref']
+    .some((key) => url.searchParams.has(key));
+  if (!isPlatformAppFlow) return false;
+
+  const cleanPath = (url.searchParams.get('path') || url.pathname || '/')
+    .replace(/^\/+|\/+$/g, '');
+  const firstSegment = cleanPath.split('/')[0]?.toLowerCase() || '';
+  return !firstSegment || (!RESERVED_PATHS.has(firstSegment) && !firstSegment.includes('.'));
+}
+
 function escapeHtml(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -304,7 +323,7 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
   // Preserve selectors and app/customer flags across a Vercel rewrite. Without
   // the flags, a vanity URL such as /salon?app=1 can be mistaken for a public
   // storefront even though resolveStorefrontSlug deliberately excludes apps.
-  for (const key of ['site', 's', 'subdomain', 'app', 'customer', 'customer_ref']) {
+  for (const key of ['site', 's', 'subdomain', 'app', 'customer', 'customer_ref', '__studioflow_ssr_fixture']) {
     const value = requestUrl.searchParams.get(key);
     if (value !== null && !pageUrl.searchParams.has(key)) pageUrl.searchParams.set(key, value);
   }
@@ -324,38 +343,87 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
       return method === 'HEAD' ? res.end() : res.send('<!doctype html><html><head><meta name="robots" content="noindex"><title>NEXORA temporarily unavailable</title></head><body><h1>NEXORA is temporarily unavailable.</h1></body></html>');
     }
   }
-  res.setHeader('X-NEXORA-SSR-Stage', 'public-database-lookup');
+  const localAuditRequest = process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
+    && (hostname === 'localhost' || hostname === '127.0.0.1');
+  const scopedPreviewHost = /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\.vercel\.app$/i.test(hostname);
+  const previewAuditRequest = process.env.VERCEL === '1'
+    && process.env.VERCEL_ENV === 'preview'
+    && scopedPreviewHost
+    && pageUrl.searchParams.get('__studioflow_ssr_fixture') === '1';
+  const syntheticAuditRequest = localAuditRequest || previewAuditRequest;
+  res.setHeader('X-NEXORA-SSR-Stage', syntheticAuditRequest ? 'synthetic-fixture-lookup' : 'public-database-lookup');
+  let data: any = null;
+  let error: any = null;
+  if (syntheticAuditRequest) {
+    // PR browser E2E must never read the production Supabase project. Local
+    // CI uses the loopback-only guard; scoped Vercel Preview runs additionally
+    // require VERCEL_ENV=preview and an explicit synthetic-fixture query flag.
+    res.setHeader('X-NEXORA-SSR-Lookup', localAuditRequest ? 'local-fixture' : 'preview-fixture');
+    if (slug === 'nexora-ssr-preview-published-fixture') {
+      data = {
+        slug,
+        content: {
+          profile: {
+            businessName: 'NEXORA Offline SSR Fixture Salon',
+            businessType: 'hair_salon',
+            city: 'Jaipur',
+            address: 'Offline SSR fixture only',
+            tagline: 'A synthetic salon used by isolated preview verification.',
+            serviceCatalogueInitialized: true,
+          },
+          services: [
+            {
+              id: 'offline-ssr-service-1',
+              name: 'Offline Signature Haircut',
+              description: 'A deterministic renderer test service.',
+              category: 'Haircut',
+              price: 500,
+              durationMinutes: 45,
+            },
+          ],
+          stylists: [],
+          gallery: [],
+          policies: {},
+          branding: {},
+          loyaltyConfig: {},
+          clients: [],
+        },
+      };
+    }
+  } else {
+    res.setHeader('X-NEXORA-SSR-Stage', 'public-database-lookup');
+    let supabase: any;
+    try {
+      supabase = await getSupabaseClient();
+    } catch (initializationError) {
+      res.setHeader('X-NEXORA-SSR-Stage', 'database-initialization-error');
+      safeLogger.error('[storefront-ssr] Supabase client initialization failed', initializationError);
+      res.status(503);
+      res.setHeader('X-Robots-Tag', 'noindex');
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      return method === 'HEAD' ? res.end() : res.send('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Salon temporarily unavailable</title></head><body><main><h1>Salon temporarily unavailable</h1><p>Please refresh this page in a moment.</p></main></body></html>');
+    }
 
-  let supabase: any;
-  try {
-    supabase = await getSupabaseClient();
-  } catch (initializationError) {
-    res.setHeader('X-NEXORA-SSR-Stage', 'database-initialization-error');
-    safeLogger.error('[storefront-ssr] Supabase client initialization failed', initializationError);
-    res.status(503);
-    res.setHeader('X-Robots-Tag', 'noindex');
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store');
-    return method === 'HEAD' ? res.end() : res.send('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Salon temporarily unavailable</title></head><body><main><h1>Salon temporarily unavailable</h1><p>Please refresh this page in a moment.</p></main></body></html>');
+    let lookup: { data: any; error: any };
+    try {
+      lookup = await supabase
+        .from('public_salon_websites')
+        .select('slug,content,published_at')
+        .eq('slug', slug)
+        .maybeSingle();
+    } catch (lookupError) {
+      res.setHeader('X-NEXORA-SSR-Stage', 'public-database-error');
+      safeLogger.error('[storefront-ssr] public salon lookup threw', lookupError);
+      res.status(503);
+      res.setHeader('X-Robots-Tag', 'noindex');
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      return method === 'HEAD' ? res.end() : res.send('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Salon temporarily unavailable</title></head><body><main><h1>Salon temporarily unavailable</h1><p>Please refresh this page in a moment.</p></main></body></html>');
+    }
+    data = lookup.data;
+    error = lookup.error;
   }
-
-  let lookup: { data: any; error: any };
-  try {
-    lookup = await supabase
-      .from('public_salon_websites')
-      .select('slug,content,published_at')
-      .eq('slug', slug)
-      .maybeSingle();
-  } catch (lookupError) {
-    res.setHeader('X-NEXORA-SSR-Stage', 'public-database-error');
-    safeLogger.error('[storefront-ssr] public salon lookup threw', lookupError);
-    res.status(503);
-    res.setHeader('X-Robots-Tag', 'noindex');
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store');
-    return method === 'HEAD' ? res.end() : res.send('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Salon temporarily unavailable</title></head><body><main><h1>Salon temporarily unavailable</h1><p>Please refresh this page in a moment.</p></main></body></html>');
-  }
-  const { data, error } = lookup;
 
   if (error) {
     res.setHeader('X-NEXORA-SSR-Stage', 'public-database-error');

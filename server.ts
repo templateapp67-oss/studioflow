@@ -51,7 +51,7 @@ import { isFrameableRootRequest, securityHeaders } from "./server/httpSecurityHe
 import { isForbiddenStaticAsset } from "./server/staticGuard";
 import { safeLogger } from "./server/safeLogger";
 import { robotsHeaderMiddleware, robotsTagForRequest } from "./server/robotsHeaders";
-import storefrontHandler, { resolveStorefrontSlug } from "./api/storefront";
+import storefrontHandler, { resolveStorefrontSlug, shouldUseStorefrontSsr } from "./api/storefront";
 import { bookingDepositHandler } from "./server/bookingDeposit";
 import { optionalVerifiedUser, requireVerifiedUser } from "./server/supabaseAuth";
 import { requirePromotionPlan } from "./server/promotionPlanAccess";
@@ -841,9 +841,13 @@ Return strictly valid JSON in this format:
     app.get("*", (req, res, next) => {
       const url = new URL(req.originalUrl, 'http://localhost');
       // Static assets, APIs, marketing and app routes have already been served.
-      // Unreserved salon paths use the same SSR lookup as Vercel; unknown slugs
-      // must not silently turn into an indexable 200 homepage.
-      if (!robotsTagForRequest(url.pathname, url.search) && resolveStorefrontSlug(url, 'localhost')) {
+      // Mirror Vercel's vanity rewrite for published salons AND app/customer
+      // vanity flows. The SSR handler preserves app flags and returns the
+      // non-indexable platform shell for those flows; without this branch the
+      // local preview falls through to index.html and loses SSR stage headers.
+      if (shouldUseStorefrontSsr(url, 'localhost')
+        && (!robotsTagForRequest(url.pathname, url.search)
+          || ['app', 'customer', 'customer_ref'].some((key) => url.searchParams.has(key)))) {
         void storefrontHandler(req, res).catch(next);
         return;
       }

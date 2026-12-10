@@ -20,7 +20,7 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { build } from 'esbuild';
 
-const sql = path => readFile(path, 'utf8');
+const sql = async path => (await readFile(path, 'utf8')).replace(/\r\n/g, '\n');
 const owner = '40000000-0000-4000-8000-000000000001';
 const customer = '40000000-0000-4000-8000-000000000002';
 const websiteId = '40000000-0000-4000-8000-000000000003';

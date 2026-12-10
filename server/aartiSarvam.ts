@@ -184,7 +184,7 @@ export async function aartiConfigHandler(req: Request, res: Response): Promise<v
   const url = new URL(req.originalUrl || req.url || '/', 'http://studioflow.local');
   const slug = (url.searchParams.get('slug') || '').trim().toLowerCase();
   if (!allowlistedSalon(slug, process.env)) {
-    sendJson(res, 404, { enabled: false, mode: 'disabled' });
+    sendJson(res, 200, { enabled: false, preview: false, mode: 'disabled' });
     return;
   }
 

@@ -61,6 +61,7 @@ assert.match(templateWebsite, /CUSTOMER_APP_PUBLIC_PATH\}\?auth=signup&site=/, '
 assert.match(templateWebsite, /CUSTOMER_APP_PUBLIC_PATH\}\?tab=bookings/, 'template My Bookings fallback uses the dedicated app');
 console.log('PASS: published salon and template headers use the dedicated customer route for salon, sign-in, sign-up and booking links.');
 const appRouter = fs.readFileSync('src/AppRouter.tsx', 'utf8');
+const routePolicy = fs.readFileSync('src/lib/publicRoutePolicy.ts', 'utf8');
 const customerRoute = fs.readFileSync('src/components/CustomerAppRoute.tsx', 'utf8');
 assert.match(appRouter, /import\(['"]\.\/components\/CustomerAppRoute['"]\)/);
 assert.match(customerRoute, /import \{ useAuthSession \} from ['"]\.\.\/lib\/useAuthSession['"]/);
@@ -69,7 +70,7 @@ assert.match(customerRoute, /useAuthSession\(\)[\s\S]*?NexoraCustomerApp|Custome
 const dedicatedEntry = appRouter.indexOf("if (publicPath === '/customer-app') return withApplicationLoading(<NexoraCustomerAppRoute />);");
 const legacyApplicationFallback = appRouter.indexOf('if (!showApplication) return withNexoraPublicSupport');
 assert.ok(dedicatedEntry >= 0 && dedicatedEntry < legacyApplicationFallback, 'The dedicated Customer App path resolves before the generic app fallback');
-assert.ok(appRouter.includes("'app'"), 'Legacy /?app=1 routing remains available');
+assert.ok(routePolicy.includes("'app'"), 'Legacy /?app=1 routing remains available');
 assert.doesNotMatch(appRouter, /from ['"]\.\/lib\/useAuthSession['"]/, 'Public router does not statically import customer auth/session machinery');
 console.log('PASS: /customer-app lazy-loads a customer-only session route before the owner workspace fallback; public marketing routes remain free of the customer auth chunk and legacy /?app=1 remains supported.');
 

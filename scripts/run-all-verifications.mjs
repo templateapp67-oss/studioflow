@@ -27,11 +27,68 @@ const OPTIONAL_ENV = new Map([
 const SERIAL_SUITES = new Set([
   'verify-edge-history-boundary.mjs',
   'verify-template15-media.mjs',
+  // Headless browser suites run serially to avoid Chromium memory contention.
+  'verify-nexora-interaction-responsiveness.mjs',
+  'verify-nexora-responsive-browser.mjs',
+  'verify-preview-browser-e2e.mjs',
+  'verify-booking-preview-browser.mjs',
 ]);
 
 const allSuites = readdirSync('scripts')
   .filter((name) => name.startsWith('verify-') && name.endsWith('.mjs') && !SKIP.has(name))
   .sort();
+
+// These checks are required by CI when a local production SSR preview is wired.
+// They remain optional for a developer's plain `npm test`, but strict CI mode
+// converts missing environment/configuration into a failure rather than a skip.
+const REQUIRED_LOCAL_AUDITS = new Set([
+  'verify-live-seo-http.mjs',
+  'verify-nexora-interaction-responsiveness.mjs',
+  'verify-nexora-responsive-browser.mjs',
+  'verify-preview-browser-e2e.mjs',
+  'verify-booking-preview-browser.mjs',
+  'verify-staff-attendance.mjs',
+  'verify-staff-attendance-db.mjs',
+  'verify-sql-migrations.mjs',
+  'verify-edge-functions.mjs',
+]);
+const strictLocalAudits = process.env.STUDIOFLOW_REQUIRE_BROWSER_AUDITS === '1';
+const configurationFailures = [];
+if (strictLocalAudits) {
+  for (const name of [
+    'PREVIEW_URL',
+    'LIVE_SEO_URL',
+    'PLAYWRIGHT_PACKAGE_ROOT',
+    'BROWSER_TOOLS_ROOT',
+  ]) {
+    if (!process.env[name]) configurationFailures.push(`required CI audit configuration is missing: ${name}`);
+  }
+  if (process.env.STUDIOFLOW_LOCAL_AUDIT !== '1') {
+    configurationFailures.push('STUDIOFLOW_LOCAL_AUDIT must be 1 in strict CI mode');
+  }
+  if (process.env.E2E_OFFLINE_ORIGIN_ONLY !== '1') {
+    configurationFailures.push('E2E_OFFLINE_ORIGIN_ONLY must be 1 to keep preview browser smoke external traffic isolated');
+  }
+  if (process.env.STUDIOFLOW_BOOKING_BROWSER_LOCAL !== '1') {
+    configurationFailures.push('STUDIOFLOW_BOOKING_BROWSER_LOCAL must be 1 for the loopback customer browser audit');
+  }
+  try {
+    const preview = new URL(process.env.PREVIEW_URL || '');
+    const seo = new URL(process.env.LIVE_SEO_URL || '');
+    const loopbackHosts = new Set(['127.0.0.1', 'localhost', '[::1]']);
+    if (!loopbackHosts.has(preview.hostname) || !loopbackHosts.has(seo.hostname)) {
+      configurationFailures.push('strict CI browser and SEO audits must target loopback hosts only');
+    }
+    if (preview.origin !== seo.origin) {
+      configurationFailures.push('PREVIEW_URL and LIVE_SEO_URL must target the same local SSR preview origin');
+    }
+  } catch {
+    configurationFailures.push('PREVIEW_URL and LIVE_SEO_URL must be valid absolute URLs');
+  }
+  for (const suite of REQUIRED_LOCAL_AUDITS) {
+    if (!allSuites.includes(suite)) configurationFailures.push(`required verification suite file is missing: scripts/${suite}`);
+  }
+}
 
 const HOSTED_BROWSER_AUDITS = new Set([
   'verify-booking-preview-browser.mjs',
@@ -39,7 +96,10 @@ const HOSTED_BROWSER_AUDITS = new Set([
   'verify-nexora-interaction-responsiveness.mjs',
 ]);
 const runnable = [];
-const skipped = [];
+const skipped = [...SKIP].map((suite) =>
+  `${suite} (excluded: live integration requires a separately configured non-production Supabase test project)`,
+);
+for (const reason of skipped) console.log(`SKIPPED: ${reason}`);
 for (const suite of allSuites) {
   if (process.env.STUDIOFLOW_SKIP_HOSTED_BROWSER_AUDITS === '1' && HOSTED_BROWSER_AUDITS.has(suite)) {
     skipped.push(suite);
@@ -48,8 +108,13 @@ for (const suite of allSuites) {
   }
   const missing = (OPTIONAL_ENV.get(suite) ?? []).filter((name) => !process.env[name]);
   if (missing.length) {
-    skipped.push(suite);
-    console.log(`skip ${suite} (set ${missing.join(' and ')} to run this optional audit)`);
+    const reason = `${suite} (missing ${missing.join(', ')})`;
+    if (strictLocalAudits && REQUIRED_LOCAL_AUDITS.has(suite)) {
+      configurationFailures.push(`required verification suite cannot run: ${reason}`);
+      continue;
+    }
+    skipped.push(reason);
+    console.log(`SKIPPED: ${reason}`);
     continue;
   }
   runnable.push(suite);
@@ -69,6 +134,7 @@ function runSuite(suite) {
     const started = Date.now();
     const child = spawn(process.execPath, ['scripts/' + suite], {
       stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, NODE_ENV: 'test' },
     });
     let stdout = '';
     let stderr = '';
@@ -89,7 +155,8 @@ function runSuite(suite) {
   });
 }
 
-const failed = [];
+const failed = [...configurationFailures];
+const executedAndPassed = [];
 let ran = 0;
 
 function report(result) {
@@ -102,6 +169,7 @@ function report(result) {
     failed.push(result.suite);
     console.error(`FAIL ${result.suite} (${result.seconds}s)`);
   } else {
+    executedAndPassed.push(result.suite);
     console.log(`ok ${result.suite} (${result.seconds}s)`);
   }
 }
@@ -126,9 +194,11 @@ for (const suite of serialSuites) {
 }
 
 const totalSeconds = ((Date.now() - totalStarted) / 1000).toFixed(1);
-console.log(`\n${ran - failed.length}/${ran} verification suites passed in ${totalSeconds}s (concurrency=${concurrency}).${skipped.length ? ` ${skipped.length} optional suite(s) skipped.` : ''}`);
-if (skipped.length) console.log('Skipped: ' + skipped.join(', '));
-if (failed.length) {
-  console.error('Failed: ' + failed.join(', '));
-  process.exitCode = 1;
-}
+console.log(`\nVerification suites completed in ${totalSeconds}s (concurrency=${concurrency}).`);
+console.log(`EXECUTED & PASSED (${executedAndPassed.length}):`);
+for (const suite of executedAndPassed) console.log(`  PASS ${suite}`);
+console.log(`SKIPPED (${skipped.length}):`);
+for (const suite of skipped) console.log(`  SKIP ${suite}`);
+console.log(`FAILED (${failed.length}):`);
+for (const item of failed) console.log(`  FAIL ${item}`);
+if (failed.length) process.exitCode = 1;

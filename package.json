@@ -12,11 +12,9 @@
     "lint": "tsc --noEmit",
     "lint:edge": "tsc -p tsconfig.edge.json --noEmit",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.edge.json --noEmit",
-    "test": "npm run lint && npm run lint:edge && npm run build && node scripts/run-all-verifications.mjs && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:voice && npm run test:phone-receptionist",
+    "test": "npm run lint && npm run lint:edge && npm run build && npm run test:built && npm run test:voice && npm run test:phone-receptionist",
     "test:voice": "node --import tsx --test tests/voiceSession.test.ts",
     "test:phone-receptionist": "node --import tsx --test tests/phoneReceptionist.test.ts",
-    "test": "npm run lint && npm run lint:edge && npm run build && node scripts/run-all-verifications.mjs && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti",
-    "test": "npm run lint && npm run lint:edge && npm run build && node scripts/run-all-verifications.mjs && node --import tsx --test tests/bookingReceipts.test.ts && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti",
     "test:address": "node scripts/verify-address-stability.mjs",
     "test:wiring": "node scripts/verify-website-wiring.mjs",
     "test:unified": "node scripts/verify-unified-wiring.mjs",
@@ -38,7 +36,8 @@
     "media:template15": "node scripts/verify-template15-media.mjs",
     "brand:template15": "python3 scripts/brand-template15-media.py",
     "verify:security": "node scripts/master-security-check.mjs",
-    "test:aarti": "node --import tsx --test tests/aartiSarvam.test.ts"
+    "test:aarti": "node --import tsx --test tests/aartiSarvam.test.ts",
+    "test:built": "node scripts/run-all-verifications.mjs && node --import tsx --test tests/bookingReceipts.test.ts && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

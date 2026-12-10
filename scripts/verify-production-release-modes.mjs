@@ -703,6 +703,7 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
       'nexora-mobile-qr','studioflow-service-ai-images','studioflow-campaign-whatsapp','studioflow-customer-retention',
       'studioflow-welcome-whatsapp','studioflow-tawk-connect',
       'studioflow-map-locations','iron-ink-public','snapshot-accounts','studioflow-subscriptions',
+      'staff-attendance',
       `--remote=${EXPECTED_REF}`,'--use-api','--yes',
     ]);
   } finally {
@@ -871,8 +872,10 @@ try{
   assert.notEqual(staleResult.status,0,
     'a release that lists remotely-applied migrations as pending must fail closed');
   const staleOutput=`${staleResult.stdout||''}\n${staleResult.stderr||''}`;
-  const legitimatePendingVersions=(supplementalPending.migrations||[])
-    .map(record=>record.file.split('_',1)[0]).sort();
+  const legitimatePendingVersions=[
+    ...(liveHistory.release_pending_migrations||[]),
+    ...(supplementalPending.migrations||[]),
+  ].map(record=>record.file.split('_',1)[0]).sort();
   assert(staleOutput.includes('Local-only (pending) versions: '+(legitimatePendingVersions.join(', ')||'(none)')),
     'the failure must preserve the legitimate Phase 02 pending set while identifying stale payment entries: '+staleOutput);
   for(const version of reconciledReleaseVersions){
@@ -899,8 +902,8 @@ try{
     'recording verified remote history must restore the release gate: '+(reconciledResult.stderr||''));
   assert.equal(
     readFileSync(join(historyFixtureDirectory,'output'),'utf8'),
-    'pending_migrations='+((supplementalPending.migrations||[]).length)+'\n',
-    'reconciliation must remove stale payment entries but preserve legitimate Phase 02 pending migrations',
+    'pending_migrations='+legitimatePendingVersions.length+'\n',
+    'reconciliation must remove stale payment entries while preserving every reviewed pending migration',
   );
 } finally {
   rmSync(historyFixtureDirectory,{recursive:true,force:true});

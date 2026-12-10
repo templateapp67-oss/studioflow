@@ -35,6 +35,8 @@ export default defineConfig({
           const template = path.match(/\/src\/components\/(?:veda-sanjeevani\/|keshkraft\/|aurelia\/)?(KeshKraft|AureliaBeauty|VogueNoir|HairSpa|Dermacure|BodhiTree|PrismChroma|ShringaarRoyal|IronInk|ArchFlutter|VedaSanjeevani|LuxuryEditorial|AuraUnisex)Website\.tsx$/);
           if (template) return 'storefront-' + template[1].toLowerCase();
         },
+        // Manifest route chunks are also imported directly by prerender hydration.
+        minifyInternalExports: false,
         onlyExplicitManualChunks: true,
       },
       onwarn(warning, warn) {

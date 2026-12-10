@@ -13,7 +13,7 @@ await new Promise((resolve, reject) => probe.once('error', reject).listen(0, '12
 const port = probe.address().port;
 await new Promise(resolve => probe.close(resolve));
 const child = spawn(process.execPath, ['--import', './scripts/fixtures/storefront-offline-fetch.mjs', 'dist/server.cjs', '--port', String(port)], {
-  env: { ...process.env, NODE_ENV: 'production', RESEND_API_KEY: '', STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT: '1' },
+  env: { ...process.env, NODE_ENV: 'production', STUDIOFLOW_LOCAL_AUDIT: '0', RESEND_API_KEY: '', STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT: '1' },
   detached: true,
   stdio: ['ignore', 'pipe', 'pipe'],
 });

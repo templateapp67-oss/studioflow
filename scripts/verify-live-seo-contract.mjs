@@ -66,6 +66,10 @@ const server = createServer((req, res) => {
   }
   if (path === '/llms.txt') return res.end(`${origin}/\n` + (mode === 'llms' ? 'https://bad.vercel.app/\n' : ''));
   if (path === '/sitemap.xml') {
+    // Model the real production handler's response-source contract. This
+    // local test server emits published-catalogue by default; synthetic local
+    // and Preview fixtures are covered by the dedicated guarded route checks.
+    res.setHeader('X-NEXORA-Sitemap-Source', 'published-catalogue');
     res.setHeader('Content-Type', 'application/xml');
     let locs = mode === 'missing-published' ? urls.slice(0, -1) : [...urls];
     if (mode === 'empty-site') locs[locs.length - 1] = '/?site=';
@@ -110,8 +114,18 @@ try {
     const reportPath = join(dir, `${mode}.json`);
     const result = await new Promise((resolve, reject) => {
       const child = spawn(process.execPath, ['scripts/verify-live-seo-http.mjs'], {
-        env: { ...process.env, LIVE_SEO_URL: `http://127.0.0.1:${port}`, CHECK_WWW_REDIRECT_URL: `http://127.0.0.1:${redirectPort}`, CHECK_HTTP_REDIRECT: '0',
-          REQUIRE_PUBLISHED_SITES: '1', SEO_WAIT_RETRY_ATTEMPTS: '1', SEO_REPORT_PATH: reportPath, VERCEL_AUTOMATION_BYPASS_SECRET: bypassSentinel },
+        env: {
+          ...process.env,
+          LIVE_SEO_URL: `http://127.0.0.1:${port}`,
+          CHECK_WWW_REDIRECT_URL: `http://127.0.0.1:${redirectPort}`,
+          CHECK_HTTP_REDIRECT: '0',
+          CHECK_ACCOUNT_SECURITY_ROUTES: '0',
+          STUDIOFLOW_LOCAL_AUDIT: '0',
+          REQUIRE_PUBLISHED_SITES: '1',
+          SEO_WAIT_RETRY_ATTEMPTS: '1',
+          SEO_REPORT_PATH: reportPath,
+          VERCEL_AUTOMATION_BYPASS_SECRET: bypassSentinel,
+        },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let stderr = '';

@@ -22,6 +22,7 @@ import type {CampaignAd} from '../lib/campaignBanner';
 import {PhotoGalleryManager} from './PhotoGalleryManager';
 import {OwnerCustomerContacts} from './OwnerCustomerContacts';
 import { SalonCRM } from './SalonCRM';
+import { StaffAttendancePanel } from './StaffAttendancePanel';
 import { StaffAccessPanel } from './staff/StaffAccessPanel';
 import { HeroBannerEditor } from './HeroBannerEditor';
 import {BrandImageField} from './BrandImageField';
@@ -210,6 +211,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
 
   const renderContent = () => {
     if (active === 36 && actorRole === 'owner') return <PhoneReceptionistPanel profile={profile} publishedSlug={published?.slug || profile.subdomain} />;
+    if (active === 37 && actorRole === 'owner') return <StaffAttendancePanel profile={profile} stylists={stylists}/>;
     if (active === 35 && actorRole === 'owner') return <StaffPayroll />;
     if (active === 34) return <NexoraWhatsAppPanel onBookingsChanged={onRefreshBookings}/>;
     if (active === 33) return profile.businessType === 'unisex_salon'

@@ -2094,7 +2094,12 @@
     "relations": 273,
     "assessment": "Read-only owner-supplied live catalog; not a live migration dry-run or deployment."
   },
-  "release_pending_migrations": [],
+  "release_pending_migrations": [
+    {
+      "file": "20261209090000_staff_attendance.sql",
+      "purpose": "NEXORA staff attendance, shifts, breaks, leave, reports, and historical checkout correction. Offline validation only; NOT applied to production. Requires explicit owner approval."
+    }
+  ],
   "reviewed_feature_migrations": [
     {
       "file": "20261117130000_reconcile_template15_multiservice_booking.sql",

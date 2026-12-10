@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { collectBrowserDiagnostics, writeBrowserDiagnostics } from './browser-failure-details.mjs';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -15,7 +16,7 @@ mkdirSync(tracesDir, { recursive: true });
 const report = {
   overallStatus: 'FAIL',
   testMode: offlineOriginOnly ? 'read-only-preview-smoke (offline-origin-only)' : 'read-only-preview-smoke',
-  backendIntegration: 'read-only published-salon lookup through the hosted Supabase public view; no backend writes',
+  backendIntegration: 'synthetic SSR, public-catalogue and RPC fixtures; hosted Supabase is never contacted and no backend writes are allowed',
   previewUrl: previewUrl || null,
   blockedWriteRequests: [],
   stubbedExternalRequests: [],
@@ -28,6 +29,9 @@ const report = {
   ownerBillingSnapshotRequests: [],
   allowedReadOnlyRpcRequests: [],
   publicTableReadRequests: [],
+  publicTableReadIdentityChecks: [],
+  unexpectedSupabaseRequests: [],
+  stubbedAuthUserRequests: [],
   failedRequests: [],
   consoleErrors: [],
   pageErrors: [],
@@ -50,6 +54,8 @@ function saveReport() {
     `- Preview URL: ${report.previewUrl || 'missing'}`,
     `- Blocked backend write requests: ${report.blockedWriteRequests.length}`,
     `- Failed requests: ${report.failedRequests.length}`,
+    `- Unexpected Supabase requests: ${report.unexpectedSupabaseRequests.length}`,
+    `- Synthetic Auth user fixtures: ${report.stubbedAuthUserRequests.length}`,
     `- Anonymous public table reads: ${report.publicTableReadRequests.length}`,
     `- Console errors: ${report.consoleErrors.length}`,
     `- Page errors: ${report.pageErrors.length}`,
@@ -102,12 +108,27 @@ if (sparticuzChromium) {
 const browser = await chromium.launch(launchOptions);
 const safeEndpoint = (raw) => { try { const url = new URL(raw); return url.origin + url.pathname; } catch { return 'invalid-url'; } };
 const previewOrigin = new URL(previewUrl).origin;
-const previewHostname = new URL(previewUrl).hostname.toLowerCase();
-assert.match(
-  previewHostname,
-  /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\.vercel\.app$/i,
-  'subscription checkout E2E must run only on a scoped StudioFlow Vercel Preview origin',
-);
+let activeStage = 'startup';
+let activePage;
+const detailedEvents = [];
+const previewOriginUrl = new URL(previewUrl);
+const previewHostname = previewOriginUrl.hostname.toLowerCase();
+const localAudit = process.env.STUDIOFLOW_LOCAL_AUDIT === '1';
+const expectedSsrLookup = offlineOriginOnly ? 'local-fixture' : 'preview-fixture';
+const ssrFixtureQuery = offlineOriginOnly ? '' : '&__studioflow_ssr_fixture=1';
+if (offlineOriginOnly) assert.ok(localAudit, 'offline-origin-only browser audits require the local SSR fixture guard');
+if (localAudit) {
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(previewHostname),
+    'local subscription checkout E2E is restricted to loopback hosts');
+  assert.equal(previewOriginUrl.protocol, 'http:',
+    'local subscription checkout E2E must use the local HTTP preview server');
+} else {
+  assert.match(
+    previewHostname,
+    /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\.vercel\.app$/i,
+    'subscription checkout E2E must run only on a scoped StudioFlow Vercel Preview origin',
+  );
+}
 const publicTableReadPaths = new Set([
   '/rest/v1/business_categories',
   '/rest/v1/features',
@@ -137,6 +158,8 @@ try {
     });
     await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
     const page = await context.newPage();
+    activePage = page;
+    detailedEvents.push(collectBrowserDiagnostics(page));
     let releaseFirstCreateOrder;
     const firstCreateOrderGate = new Promise(resolve => { releaseFirstCreateOrder = resolve; });
     let firstCreateOrderHeld = false;
@@ -316,36 +339,250 @@ try {
           return;
         }
       }
-      const readOnlyPublicRpc = method === 'POST'
+      const reviewedReadOnlyRpc = method === 'POST'
         && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
         && [
           '/rest/v1/rpc/studioflow_list_reviews',
           '/rest/v1/rpc/studioflow_tawk_public_config',
+          '/rest/v1/rpc/studioflow_public_commercial_catalog',
+          '/rest/v1/rpc/studioflow_owner_route_history',
         ].includes(requestUrl.pathname);
-      if (readOnlyPublicRpc) {
-        // Supabase RPC uses POST even for read-only STABLE functions. These
-        // two public functions only fetch customer reviews/Tawk display config.
-        report.allowedReadOnlyRpcRequests.push({ method, endpoint: safeEndpoint(req.url()) });
-        const headers = { ...req.headers() };
-        if (vercelBypassSecret && requestUrl.origin === previewOrigin) {
-          headers['x-vercel-protection-bypass'] = vercelBypassSecret;
-          headers['x-vercel-set-bypass-cookie'] = 'true';
-        }
-        await route.continue({ headers });
+      if (reviewedReadOnlyRpc) {
+        // These stable read RPCs use fixed fixtures in every browser run so
+        // Preview validation never reads production reviews, configuration,
+        // commercial catalogues or owner settlement history.
+        const previewRpcFixtures = {
+          '/rest/v1/rpc/studioflow_list_reviews': { reviews: [], ownReview: null, canReview: false },
+          '/rest/v1/rpc/studioflow_tawk_public_config': {},
+          '/rest/v1/rpc/studioflow_public_commercial_catalog': [],
+          '/rest/v1/rpc/studioflow_owner_route_history': [],
+        };
+        report.stubbedExternalRequests.push(safeEndpoint(req.url()));
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          headers: {
+            'access-control-allow-origin': previewOrigin,
+            'access-control-allow-credentials': 'true',
+            vary: 'Origin',
+          },
+          body: JSON.stringify(previewRpcFixtures[requestUrl.pathname]),
+        });
+        return;
+      }
+      const isProjectRequest = requestUrl.origin === 'https://zilwgiuiygqqardzutxi.supabase.co';
+      if (isProjectRequest && method === 'OPTIONS') {
+        // Answer every Supabase preflight locally. The subsequent request is
+        // fulfilled by a fixture or rejected as unexpected; no project is contacted.
+        const requestedHeaders = req.headers()['access-control-request-headers']
+          || 'apikey,authorization,content-type,x-client-info';
+        await route.fulfill({
+          status: 204,
+          headers: {
+            'access-control-allow-origin': previewOrigin,
+            'access-control-allow-methods': 'GET, POST, HEAD, OPTIONS',
+            'access-control-allow-headers': requestedHeaders,
+            'access-control-allow-credentials': 'true',
+            'access-control-max-age': '600',
+            vary: 'Origin',
+          },
+        });
+        return;
+      }
+      if (isProjectRequest && method === 'POST'
+        && requestUrl.pathname === '/rest/v1/rpc/studioflow_public_branches') {
+        report.stubbedExternalRequests.push(safeEndpoint(req.url()));
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          headers: {
+            'access-control-allow-origin': previewOrigin,
+            'access-control-allow-credentials': 'true',
+            vary: 'Origin',
+          },
+          body: '[]',
+        });
+        return;
+      }
+      if (isProjectRequest && method === 'POST'
+        && requestUrl.pathname === '/rest/v1/rpc/studioflow_ziya_public_offers_and_loyalty') {
+        report.stubbedExternalRequests.push(safeEndpoint(req.url()));
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          headers: {
+            'access-control-allow-origin': previewOrigin,
+            'access-control-allow-credentials': 'true',
+            vary: 'Origin',
+          },
+          body: JSON.stringify({
+            found: true,
+            slug: 'nexora-ssr-preview-published-fixture',
+            promotions: [],
+            loyalty: { settings: null, rewards: [] },
+            customer: null,
+          }),
+        });
+        return;
+      }
+      if (isProjectRequest && method === 'GET'
+        && requestUrl.pathname === '/rest/v1/public_salon_websites') {
+        // A real published-site read is never allowed in this PR browser test.
+        // Answer only for the synthetic fixture slug returned by the guarded
+        // SSR route; all other requested slugs return an empty result.
+        const requestHeaders = { ...req.headers() };
+        delete requestHeaders.authorization;
+        assert.ok(requestHeaders.apikey, 'Synthetic public-site reads retain only the publishable API key');
+        const slugFilter = requestUrl.searchParams.get('slug') || '';
+        const matchesFixture = !slugFilter || slugFilter === 'eq.nexora-ssr-preview-published-fixture';
+        const fixtureRow = {
+          slug: 'nexora-ssr-preview-published-fixture',
+          content: {
+            profile: {
+              businessName: 'NEXORA Offline SSR Fixture Salon',
+              businessType: 'hair_salon',
+              city: 'Jaipur',
+              address: 'Offline SSR fixture only',
+              tagline: 'A synthetic salon used by isolated preview verification.',
+              serviceCatalogueInitialized: true,
+            },
+            services: [{
+              id: 'offline-ssr-service-1',
+              name: 'Offline Signature Haircut',
+              description: 'A deterministic renderer test service.',
+              category: 'Haircut',
+              price: 500,
+              durationMinutes: 45,
+            }],
+            stylists: [],
+            gallery: [],
+            policies: {},
+            branding: {},
+            loyaltyConfig: {},
+            clients: [],
+          },
+          published_at: '2026-12-01T00:00:00.000Z',
+        };
+        const objectResponse = (requestHeaders.accept || '').includes('application/vnd.pgrst.object+json');
+        const body = matchesFixture
+          ? objectResponse ? JSON.stringify(fixtureRow) : JSON.stringify([fixtureRow])
+          : objectResponse ? 'null' : '[]';
+        const endpoint = safeEndpoint(req.url());
+        report.publicTableReadRequests.push(endpoint);
+        report.publicTableReadIdentityChecks.push({
+          endpoint,
+          authorizationRemoved: true,
+          publishableKeyPresent: true,
+          fixtureBacked: true,
+          offlineFixture: offlineOriginOnly,
+        });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          headers: {
+            'access-control-allow-origin': previewOrigin,
+            'access-control-allow-credentials': 'true',
+            vary: 'Origin',
+          },
+          body,
+        });
         return;
       }
       const publicTableRead = method === 'GET'
-        && requestUrl.origin === 'https://zilwgiuiygqqardzutxi.supabase.co'
+        && isProjectRequest
         && publicTableReadPaths.has(requestUrl.pathname);
       if (publicTableRead) {
         // The test seeds a synthetic owner token only to exercise the pricing
         // checkout hand-off. It is not a real Supabase JWT and must never be
-        // attached to public marketing reads. Keep the publishable API key and
-        // evaluate these allow-listed reads with the anonymous role instead.
+        // attached to public marketing reads. Preserve the publishable-key
+        // identity, but fulfill all catalogue reads from fixtures in both modes.
         const headers = { ...req.headers() };
         delete headers.authorization;
-        report.publicTableReadRequests.push(safeEndpoint(req.url()));
-        await route.continue({ headers });
+        assert.equal(headers.authorization, undefined,
+          'Public landing table reads must never carry the synthetic owner authorization');
+        assert.ok(headers.apikey, 'Public landing table reads retain the publishable API key');
+        const endpoint = safeEndpoint(req.url());
+        report.publicTableReadRequests.push(endpoint);
+        report.publicTableReadIdentityChecks.push({
+          endpoint,
+          authorizationRemoved: true,
+          publishableKeyPresent: true,
+          fixtureBacked: true,
+          offlineFixture: offlineOriginOnly,
+        });
+        {
+          // Four synthetic plan rows exercise the dependent plan_features
+          // read. The landing provider still owns the approved visible prices.
+          const offlinePlanRows = [
+            { id: 'offline-plan-lite', plan_key: 'lite', name: 'Lite', tagline: null, description: null, price_monthly: '832.29', price_yearly: '7990.00', currency: 'INR', monthly_billing_label: null, yearly_billing_label: null, yearly_discount_label: '20%', cta_label: 'Continue with Lite', cta_href: null, is_recommended: false, display_order: 1, is_active: true, is_published: true },
+            { id: 'offline-plan-grow', plan_key: 'grow', name: 'Grow', tagline: null, description: null, price_monthly: '1665.56', price_yearly: '14990.00', currency: 'INR', monthly_billing_label: null, yearly_billing_label: null, yearly_discount_label: '25%', cta_label: 'Continue with Grow', cta_href: null, is_recommended: false, display_order: 2, is_active: true, is_published: true },
+            { id: 'offline-plan-standard', plan_key: 'standard', name: 'Standard', tagline: null, description: null, price_monthly: '2975.00', price_yearly: '24990.00', currency: 'INR', monthly_billing_label: null, yearly_billing_label: null, yearly_discount_label: '30%', cta_label: 'Continue with Standard', cta_href: null, is_recommended: true, display_order: 3, is_active: true, is_published: true },
+            { id: 'offline-plan-premium', plan_key: 'premium', name: 'Premium', tagline: null, description: null, price_monthly: '6943.06', price_yearly: '49990.00', currency: 'INR', monthly_billing_label: null, yearly_billing_label: null, yearly_discount_label: '40%', cta_label: 'Continue with Premium', cta_href: null, is_recommended: false, display_order: 4, is_active: true, is_published: true },
+          ];
+          const offlineRows = {
+            '/rest/v1/site_settings': null,
+            '/rest/v1/pricing_plans': offlinePlanRows,
+            '/rest/v1/business_categories': [],
+            '/rest/v1/features': [],
+            '/rest/v1/landing_sections': [],
+            '/rest/v1/navigation_items': [],
+            '/rest/v1/feature_categories': [],
+            '/rest/v1/promotional_creatives': [],
+            '/rest/v1/testimonials': [],
+            '/rest/v1/faqs': [],
+            '/rest/v1/plan_features': [],
+          };
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json; charset=utf-8',
+            headers: {
+              'access-control-allow-origin': previewOrigin,
+              'access-control-allow-credentials': 'true',
+              vary: 'Origin',
+            },
+            body: JSON.stringify(offlineRows[requestUrl.pathname] ?? []),
+          });
+          return;
+        }
+        return;
+      }
+      if (isProjectRequest && method === 'GET' && requestUrl.pathname === '/auth/v1/user') {
+        report.stubbedAuthUserRequests.push(safeEndpoint(req.url()));
+        const createdAt = '2026-12-01T00:00:00.000Z';
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          headers: {
+            'access-control-allow-origin': previewOrigin,
+            'access-control-allow-credentials': 'true',
+            vary: 'Origin',
+          },
+          body: JSON.stringify({
+            id: '00000000-0000-4000-8000-000000000001',
+            aud: 'authenticated',
+            role: 'authenticated',
+            email: 'preview-owner@example.invalid',
+            app_metadata: { provider: 'email', providers: ['email'] },
+            user_metadata: {},
+            identities: [],
+            created_at: createdAt,
+            updated_at: createdAt,
+            is_anonymous: false,
+          }),
+        });
+        return;
+      }
+      if (isProjectRequest) {
+        report.unexpectedSupabaseRequests.push({ method, endpoint: safeEndpoint(req.url()) });
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json; charset=utf-8',
+          headers: {
+            'access-control-allow-origin': previewOrigin,
+            'access-control-allow-credentials': 'true',
+          },
+          body: JSON.stringify({ error: 'Unmocked Supabase traffic is blocked in the PR browser audit.' }),
+        });
         return;
       }
       if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
@@ -367,6 +604,7 @@ try {
       await route.continue({ headers });
     });
     const smokeUrl = new URL('/sign-in', previewUrl).toString();
+    activeStage = 'sign-in-document';
     const response = await page.goto(smokeUrl, { waitUntil: 'networkidle', timeout: 60000 });
     assert.ok(response && response.ok(), `Preview returned ${response?.status() ?? 'no response'} at ${viewport.width}px`);
     assert.equal(new URL(page.url()).origin, new URL(previewUrl).origin, 'Preview redirected away from its deployment URL (possibly a protection/login page)');
@@ -379,29 +617,16 @@ try {
     // noindex 404 document; a client-side fallback (200) or function crash
     // (500) means the published-salon SSR route is not wired correctly.
     if (viewport.width === 1440) {
-      // Keep the legacy sitemap endpoint as a diagnostic only. It predates
-      // this SSR function and must not prevent the storefront-specific probes
-      // from running when another deployment route is unhealthy.
-      const sitemapUrl = new URL('/api/sitemap', previewUrl).toString();
-      const existingApiResponse = await context.request.get(sitemapUrl, {
-        timeout: 60000,
-        headers: vercelBypassSecret ? {
-          'x-vercel-protection-bypass': vercelBypassSecret,
-          'x-vercel-set-bypass-cookie': 'true',
-        } : {},
-      });
-      const existingApiBody = await existingApiResponse.text();
-      report.existingApiProbe = {
-        status: existingApiResponse.status(),
-        contentType: existingApiResponse.headers()['content-type'] || '',
-        responseLooksLikeSitemap: /<\\?xml|<urlset/.test(existingApiBody),
-      };
+      // The legacy /api/sitemap endpoint reads the production published-site
+      // catalogue. Sitemap validation belongs to the SEO workflow, not this
+      // isolated browser audit; deliberately do not call it here.
+      report.existingApiProbe = { skipped: true, reason: 'production-backed sitemap catalogue is tested by the SEO workflow' };
 
       // Call the serverless function directly before testing root middleware.
       // This separates API startup/registration from a middleware rewrite issue.
       // The probe is a read-only lookup for a deliberately unpublished slug.
       const directApiSlug = 'nexora-ssr-direct-api-probe-not-published';
-      const directApiUrl = new URL('/api/storefront?path=%2F&site=' + encodeURIComponent(directApiSlug), previewUrl).toString();
+      const directApiUrl = new URL('/api/storefront?path=%2F&site=' + encodeURIComponent(directApiSlug) + ssrFixtureQuery, previewUrl).toString();
       const bypassHeaders = vercelBypassSecret ? {
         'x-vercel-protection-bypass': vercelBypassSecret,
         'x-vercel-set-bypass-cookie': 'true',
@@ -422,14 +647,18 @@ try {
         handler: directApiResponse.headers()['x-nexora-ssr-handler'] || '',
         stage: directApiResponse.headers()['x-nexora-ssr-stage'] || '',
         slug: directApiResponse.headers()['x-nexora-ssr-slug'] || '',
+        lookup: directApiResponse.headers()['x-nexora-ssr-lookup'] || '',
         requestId: directApiResponse.headers()['x-vercel-id'] || '',
       } : {};
       assert.equal(directApiResponse?.status(), 404, `Direct SSR API probe should return 404, got ${directApiResponse?.status() ?? 'no response'}; headers=${JSON.stringify(directApiHeaders)}; body=${directApiBody.slice(0, 1200)}`);
       assert.equal(directApiHeaders.handler, 'entered', 'Direct SSR API probe must enter the storefront function handler');
       assert.equal(directApiHeaders.stage, 'unpublished', 'Direct SSR API probe must complete the public database lookup');
+      assert.equal(directApiHeaders.lookup, expectedSsrLookup, 'Direct SSR probes must use the isolated synthetic fixture, not hosted Supabase');
       report.storefrontDirectApiProbe = { status: directApiResponse.status(), ...directApiHeaders };
 
-      const probeUrl = new URL('/?site=nexora-ssr-preview-probe-not-published', previewUrl).toString();
+      const probeUrlObject = new URL('/?site=nexora-ssr-preview-probe-not-published', previewUrl);
+      if (!offlineOriginOnly) probeUrlObject.searchParams.set('__studioflow_ssr_fixture', '1');
+      const probeUrl = probeUrlObject.toString();
       const probeResponse = await context.request.get(probeUrl, {
         timeout: 60000,
         headers: bypassHeaders,
@@ -441,9 +670,11 @@ try {
         middleware: probeResponse.headers()['x-nexora-ssr-middleware'] || '',
         handler: probeResponse.headers()['x-nexora-ssr-handler'] || '',
         stage: probeResponse.headers()['x-nexora-ssr-stage'] || '',
+        lookup: probeResponse.headers()['x-nexora-ssr-lookup'] || '',
         slug: probeResponse.headers()['x-nexora-ssr-slug'] || '',
       };
       assert.equal(probeResponse.status(), 404, `SSR probe should return the not-published 404, got ${probeResponse.status()}; headers=${JSON.stringify(probeHeaders)}; body=${probeBody.slice(0, 1200)}`);
+      assert.equal(probeHeaders.lookup, expectedSsrLookup, 'Unpublished SSR route must use only the synthetic fixture');
       assert.match(probeBody, /<title>Salon website not found<\/title>/i, 'SSR route did not return its server-rendered not-found document');
       assert.match(probeBody, /<meta name="robots" content="noindex">/i, 'Unpublished salon response must not be indexed');
       assert.match(probeBody, /This salon website is not published/i);
@@ -454,11 +685,14 @@ try {
       report.unpublishedRouteProbes = [];
       for (const route of ['/?site=nexora-ssr-preview-probe-not-published', '/nexora-ssr-vanity-probe-not-published', '/apiary-ssr-probe-not-published']) {
         for (const method of ['GET', 'HEAD']) {
-          const response = await context.request.fetch(new URL(route, previewUrl).toString(), { method, timeout: 60000, headers: bypassHeaders });
+          const routeUrl = new URL(route, previewUrl);
+          if (!offlineOriginOnly) routeUrl.searchParams.set('__studioflow_ssr_fixture', '1');
+          const response = await context.request.fetch(routeUrl.toString(), { method, timeout: 60000, headers: bypassHeaders });
           const body = await response.text();
           assert.equal(response.status(), 404, `${method} ${route}: unpublished SSR must return 404`);
           assert.match(response.headers()['x-robots-tag'] || '', /noindex/i, `${method} ${route}: missing noindex header`);
           assert.equal(response.headers()['x-nexora-ssr-stage'], 'unpublished', `${method} ${route}: must reach the public lookup`);
+          assert.equal(response.headers()['x-nexora-ssr-lookup'], expectedSsrLookup, `${method} ${route}: must use the synthetic SSR fixture`);
           if (method === 'GET') assert.match(body, /<meta name="robots" content="noindex">/i, `${route}: HTML noindex`);
           else assert.equal(body, '', `${route}: HEAD body must be empty`);
           report.unpublishedRouteProbes.push({ route, method, status: response.status() });
@@ -476,18 +710,29 @@ try {
         report.vanityAppProbes.push({ flag, status: response.status() });
       }
 
-      // Prove the positive path too: read one already-published public salon
-      // from the production App database. This is GET-only and does not edit
-      // customer or salon data. The slug can be overridden by CI if the
-      // designated smoke salon is ever intentionally unpublished.
-      const publishedSlug = (process.env.SSR_TEST_PUBLISHED_SLUG || 'vijaysalojaipur').trim();
-      assert.match(publishedSlug, /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/, 'SSR published test slug must be a valid public slug');
-      const publishedUrl = new URL('/?site=' + encodeURIComponent(publishedSlug), previewUrl).toString();
-      const publishedResponse = await page.goto(publishedUrl, { waitUntil: 'networkidle', timeout: 60000 });
+      // Prove the positive SSR path with one deterministic synthetic salon.
+      // Local audit and scoped Vercel Preview both resolve this fixture without
+      // reading the production published-site catalogue.
+      const publishedSlug = 'nexora-ssr-preview-published-fixture';
+      activeStage = 'published-storefront-ssr-document';
+      // The browser context's baseURL is the validated preview origin, so keep
+      // navigation a fixed relative path rather than composing a URL from env data.
+      // A published storefront can continue read-only background refreshes after its
+      // document is ready; the assertions below verify SSR HTML and hydration.
+      const publishedNavigationOptions = {
+        waitUntil: 'domcontentloaded',
+        timeout: 60000,
+      };
+      // Keep both destinations literal and allowlisted. Do not compose a
+      // Playwright navigation target from env, request, or test-data values.
+      const publishedResponse = offlineOriginOnly
+        ? await page.goto('/?site=nexora-ssr-preview-published-fixture', publishedNavigationOptions)
+        : await page.goto('/?site=nexora-ssr-preview-published-fixture&__studioflow_ssr_fixture=1', publishedNavigationOptions);
       const publishedHtml = publishedResponse ? await publishedResponse.text() : '';
       const publishedHeaders = publishedResponse ? {
         handler: publishedResponse.headers()['x-nexora-ssr-handler'] || '',
         stage: publishedResponse.headers()['x-nexora-ssr-stage'] || '',
+        lookup: publishedResponse.headers()['x-nexora-ssr-lookup'] || '',
         slug: publishedResponse.headers()['x-nexora-ssr-slug'] || '',
         requestId: publishedResponse.headers()['x-vercel-id'] || '',
       } : {};
@@ -497,22 +742,28 @@ try {
         responseSample: publishedHtml.slice(0, 1200),
       };
       assert.equal(publishedResponse?.status(), 200, `Published salon SSR should return 200, got ${publishedResponse?.status() ?? 'no response'}; headers=${JSON.stringify(publishedHeaders)}; body=${publishedHtml.slice(0, 1200)}`);
+      assert.equal(publishedHeaders.lookup, expectedSsrLookup, 'Positive SSR path must use only the synthetic salon fixture');
       const payloadMatch = publishedHtml.match(/<script id="nexora-published-site-data" type="application\/json">([\s\S]*?)<\/script>/);
       assert.ok(payloadMatch, 'Published salon response must contain the server-rendered hydration payload');
       const publishedPayload = JSON.parse(payloadMatch[1]);
       assert.equal(publishedPayload.slug, publishedSlug, 'SSR hydration payload must belong to the requested published salon');
       const businessName = String(publishedPayload.site?.profile?.businessName || '').trim();
       assert.ok(businessName, 'Published salon SSR payload must include its own business name');
-      const vanity = await context.request.get(new URL('/' + encodeURIComponent(publishedSlug), previewUrl).toString(), { timeout: 60000, headers: bypassHeaders });
+      assert.equal(businessName, 'NEXORA Offline SSR Fixture Salon', 'Both local and Vercel Preview audits render only the reviewed synthetic salon fixture');
+      const vanityUrl = new URL('/' + encodeURIComponent(publishedSlug), previewUrl);
+      if (!offlineOriginOnly) vanityUrl.searchParams.set('__studioflow_ssr_fixture', '1');
+      const vanity = await context.request.get(vanityUrl.toString(), { timeout: 60000, headers: bypassHeaders });
       const vanityBody = await vanity.text();
       assert.equal(vanity.status(), 200, 'published vanity must return 200');
       assert.equal(vanity.headers()['x-nexora-ssr-stage'], 'published-render', 'published vanity must use SSR');
+      assert.equal(vanity.headers()['x-nexora-ssr-lookup'], expectedSsrLookup, 'Published vanity SSR must use the synthetic fixture');
       assert.ok(vanityBody.includes(businessName), 'published vanity SSR must contain the salon name');
       assert.match(vanityBody, /<meta name="robots" content="index,follow">/, 'published vanity HTML must be indexable');
       report.storefrontPublishedVanityProbe = { status: vanity.status(), slug: publishedSlug };
       assert.ok(publishedHtml.includes(businessName), 'Raw HTTP HTML must contain the published salon business name before client JavaScript');
       assert.match(publishedHtml, /<meta name="robots" content="index,follow">/, 'Published salon HTML must be indexable');
       assert.match(publishedHtml, /<link rel="canonical" href="/, 'Published salon HTML must contain a canonical URL');
+      activeStage = 'published-storefront-client-jsonld-hydration';
       const hydratedJsonLd = page.locator('script#studioflow-seo-jsonld[type="application/ld+json"]');
       await hydratedJsonLd.waitFor({ state: 'attached', timeout: 10000 });
       const hydratedJsonLdCount = await hydratedJsonLd.count();
@@ -572,12 +823,14 @@ try {
       window.sessionStorage.setItem('studioflow_supabase_session', JSON.stringify(session));
     });
 
+    activeStage = 'pricing-document-hydration';
     const pricingResponse = await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
     assert.ok(pricingResponse?.ok(), 'Pricing preview must load');
     assert.equal(new URL(page.url()).origin, previewOrigin, 'Pricing must stay on the preview origin');
     const pricing = page.getByRole('region', { name: 'Pricing plans' });
     const cards = pricing.locator('article.sl-compact-card');
     await cards.first().waitFor();
+    activeStage = 'razorpay-checkout-sdk-preload';
     await page.waitForFunction(() => typeof window.Razorpay === 'function');
     assert.equal(
       await page.locator('script[src="https://checkout.razorpay.com/v1/checkout.js"]').getAttribute('fetchpriority'),
@@ -649,6 +902,7 @@ try {
     const closedPrompt = 'Razorpay Test Checkout was closed. You can retry without creating a duplicate order.';
     assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'The closed banner must stay hidden while create_order is pending and before Razorpay opens');
     releaseFirstCreateOrder();
+    activeStage = 'razorpay-first-modal-open';
     await page.waitForFunction(() => window.__razorpayModalOpenCount === 1);
     const checkoutLaunchMs = await page.evaluate(
       () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
@@ -666,6 +920,7 @@ try {
     // Retry clears stale state and opens a fresh Razorpay modal under 3 seconds.
     await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
     await page.getByRole('button', { name: 'Retry checkout', exact: true }).click();
+    activeStage = 'razorpay-retry-modal-open';
     await page.waitForFunction(() => window.__razorpayModalOpenCount === 2);
     const retryLaunchMs = await page.evaluate(
       () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
@@ -688,6 +943,7 @@ try {
       });
     });
     await verificationRequest;
+    activeStage = 'razorpay-payment-verification-status';
     await page.waitForFunction(() =>
       document.querySelector('.sl-direct-test-checkout [role="status"]')?.textContent?.includes('Verifying Razorpay Test payment') === true
     );
@@ -767,9 +1023,11 @@ try {
       item.method === 'POST' && (
         item.endpoint.endsWith('/rpc/studioflow_list_reviews')
         || item.endpoint.endsWith('/rpc/studioflow_tawk_public_config')
+        || item.endpoint.endsWith('/rpc/studioflow_public_commercial_catalog')
+        || item.endpoint.endsWith('/rpc/studioflow_owner_route_history')
       )
     ),
-    'Only the two reviewed read-only public Supabase RPCs may use POST during the storefront smoke test',
+    'Only reviewed read-only public or owner-scoped Supabase RPCs may use POST during the storefront smoke test',
   );
   assert.ok(
     report.publicTableReadRequests.filter(endpoint => endpoint.endsWith('/rest/v1/pricing_plans')).length >= 2,
@@ -779,6 +1037,13 @@ try {
     report.publicTableReadRequests.filter(endpoint => endpoint.endsWith('/rest/v1/plan_features')).length >= 2,
     'Initial and confirmation plan-feature reads must use the anonymous role in both browser viewports',
   );
+  assert.equal(report.publicTableReadIdentityChecks.length, report.publicTableReadRequests.length,
+    'Every public table request must record its authorization boundary');
+  assert.ok(report.publicTableReadIdentityChecks.every(check =>
+    check.authorizationRemoved && check.publishableKeyPresent && check.fixtureBacked),
+    'Every public landing read uses the publishable key only and is served from a local fixture');
+  assert.deepEqual(report.unexpectedSupabaseRequests, [],
+    'Every Supabase endpoint must be an explicit browser fixture; no hosted Supabase request may escape');
   assert.deepEqual(report.unexpectedCheckoutStatusRequests, [], 'Direct checkout must not request gateway status before creating the payment order');
   assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length, 4, 'Initial checkout and retry create one mocked order per viewport');
   assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'verify_payment').length, 2, 'Payment verification callback is exercised in both viewports');
@@ -793,9 +1058,42 @@ try {
   report.overallStatus = 'PASS';
 } catch (error) {
   report.reason = error instanceof Error ? error.message : String(error);
+  let browserState = null;
+  try {
+    browserState = await Promise.race([
+      activePage?.evaluate(() => ({
+      pathname: window.location.pathname,
+      readyState: document.readyState,
+      rootChildren: document.getElementById('root')?.childElementCount ?? 0,
+      headerClassName: document.querySelector('.nexora-site-header')?.className ?? '',
+      razorpayGlobal: typeof window.Razorpay,
+      razorpayScriptCount: document.querySelectorAll('script[src*="checkout.razorpay.com"]').length,
+      directCheckoutPresent: Boolean(document.querySelector('.sl-direct-test-checkout')),
+      pageErrorCount: 0,
+      })),
+      new Promise((resolve) => setTimeout(() => resolve({ timedOut: true }), 2500)),
+    ]);
+  } catch {
+    browserState = { unavailable: true };
+  }
+  console.error('[PREVIEW_BROWSER_DIAGNOSTIC]', JSON.stringify({
+    stage: activeStage,
+    errorName: error instanceof Error ? error.name : 'unknown',
+    errorMessage: report.reason.slice(0, 240),
+    errorStack: String(error?.stack || '').split('\\n').slice(0, 5).join(' | '),
+    browserState,
+    pageErrors: report.pageErrors.slice(0, 8),
+    consoleErrors: report.consoleErrors.slice(0, 8),
+    failedRequests: report.failedRequests.slice(0, 8),
+    viewports: report.viewports,
+    storefrontPublishedProbe: report.storefrontPublishedProbe
+      ? { status: report.storefrontPublishedProbe.status, handler: report.storefrontPublishedProbe.handler, stage: report.storefrontPublishedProbe.stage }
+      : null,
+  }));
   console.error('Preview browser smoke failed:', report.reason);
 } finally {
   await browser.close();
   saveReport();
+  writeBrowserDiagnostics(join(artifactsDir, 'network-details.json'), detailedEvents.flat(), 'Preview Browser E2E request and console details');
 }
 if (report.overallStatus !== 'PASS') process.exitCode = 1;

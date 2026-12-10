@@ -25,6 +25,7 @@ for (const template of templates) {
 const authPage = read('src/components/AuthPage.tsx');
 const app = read('src/App.tsx');
 const router = read('src/AppRouter.tsx');
+const routePolicy = read('src/lib/publicRoutePolicy.ts');
 const authRoutes = read('src/lib/authRoutes.ts');
 const authStorage = read('src/lib/authStorage.ts');
 const sessionHook = read('src/lib/useAuthSession.ts');
@@ -41,7 +42,7 @@ assert.match(authPage, /selectedTemplate[\s\S]{0,100}template=/, 'template signu
 assert.match(app, /import \{ AuthPage \} from ['"]\.\/components\/AuthPage['"]/, 'the owner app must render the shared AuthPage');
 assert.match(app, /supabase\.auth\.signOut\(/, 'logout must use the shared Supabase Auth client');
 assert.match(app, /if\(!account\|\|account\.user_id!==session\.user\.id\)/, 'workspace rendering must reject another user’s account data');
-assert.match(router, /isAuthEntryPath\(location\.pathname\)/, 'auth aliases must reach the full application bundle');
+assert.match(routePolicy, /isAuthEntryPath\(location\.pathname\)/, 'auth aliases must reach the full application bundle');
 assert.match(authRoutes, /AUTH_DOCUMENT_PATH = ['"]\/login['"]/, 'login must remain the canonical auth document');
 assert.match(authRoutes, /['"]\/sign-in['"]:\s*'signin'/, 'sign-in must share the canonical auth document');
 assert.match(authRoutes, /['"]\/sign-up['"]:\s*'signup'/, 'sign-up must share the canonical auth document');

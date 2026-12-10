@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, ChevronDown, Menu, Smartphone, X } from 'lucide-react';
 import { NexoraMark } from '../ui';
 import { useOptionalLandingModel } from '../LandingContentProvider';
@@ -23,6 +23,10 @@ type HeaderSecondaryAction = HeaderAction & {
 type CurrentValue = 'page' | 'location' | undefined;
 
 const EMPTY_NAV_LINKS: LandingNavLink[] = [];
+
+// Measure the responsive header before the browser paints hydrated content.
+// Keep server rendering on useEffect to avoid useLayoutEffect SSR warnings.
+const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 function normalisePath(path: string): string {
   const pathname = path.split(/[?#]/, 1)[0] || '/';
@@ -299,7 +303,7 @@ export function SiteHeader({
     };
   }, [compact, menuOpen, closeMenu]);
 
-  useEffect(() => {
+  useBrowserLayoutEffect(() => {
     const inner = innerRef.current;
     const brandNode = brandRef.current;
     const measuredRow = measureRef.current;
