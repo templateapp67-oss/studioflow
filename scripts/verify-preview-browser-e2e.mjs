@@ -620,10 +620,15 @@ try {
       // navigation a fixed relative path rather than composing a URL from env data.
       // A published storefront can continue read-only background refreshes after its
       // document is ready; the assertions below verify SSR HTML and hydration.
-      const publishedResponse = await page.goto('/?site=' + encodeURIComponent(publishedSlug) + ssrFixtureQuery, {
+      const publishedNavigationOptions = {
         waitUntil: 'domcontentloaded',
         timeout: 60000,
-      });
+      };
+      // Keep both destinations literal and allowlisted. Do not compose a
+      // Playwright navigation target from env, request, or test-data values.
+      const publishedResponse = offlineOriginOnly
+        ? await page.goto('/?site=nexora-ssr-preview-published-fixture', publishedNavigationOptions)
+        : await page.goto('/?site=nexora-ssr-preview-published-fixture&__studioflow_ssr_fixture=1', publishedNavigationOptions);
       const publishedHtml = publishedResponse ? await publishedResponse.text() : '';
       const publishedHeaders = publishedResponse ? {
         handler: publishedResponse.headers()['x-nexora-ssr-handler'] || '',
