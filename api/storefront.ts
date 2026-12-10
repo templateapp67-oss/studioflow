@@ -343,38 +343,81 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
       return method === 'HEAD' ? res.end() : res.send('<!doctype html><html><head><meta name="robots" content="noindex"><title>NEXORA temporarily unavailable</title></head><body><h1>NEXORA is temporarily unavailable.</h1></body></html>');
     }
   }
-  res.setHeader('X-NEXORA-SSR-Stage', 'public-database-lookup');
+  let data: any = null;
+  let error: any = null;
+  const localAuditRequest = process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
+    && (hostname === 'localhost' || hostname === '127.0.0.1');
 
-  let supabase: any;
-  try {
-    supabase = await getSupabaseClient();
-  } catch (initializationError) {
-    res.setHeader('X-NEXORA-SSR-Stage', 'database-initialization-error');
-    safeLogger.error('[storefront-ssr] Supabase client initialization failed', initializationError);
-    res.status(503);
-    res.setHeader('X-Robots-Tag', 'noindex');
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store');
-    return method === 'HEAD' ? res.end() : res.send('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Salon temporarily unavailable</title></head><body><main><h1>Salon temporarily unavailable</h1><p>Please refresh this page in a moment.</p></main></body></html>');
-  }
+  if (localAuditRequest) {
+    // Local PR browser E2E must never reach the production Supabase project.
+    // All local audit slugs resolve against deterministic in-memory fixtures;
+    // only the single reviewed fixture slug is published.
+    res.setHeader('X-NEXORA-SSR-Lookup', 'local-fixture');
+    if (slug === 'nexora-ssr-preview-published-fixture') {
+      data = {
+        slug,
+        content: {
+          profile: {
+            businessName: 'NEXORA Offline SSR Fixture Salon',
+            businessType: 'hair_salon',
+            city: 'Jaipur',
+            address: 'Offline SSR fixture only',
+            tagline: 'A synthetic salon used by isolated preview verification.',
+            serviceCatalogueInitialized: true,
+          },
+          services: [
+            {
+              id: 'offline-ssr-service-1',
+              name: 'Offline Signature Haircut',
+              description: 'A deterministic renderer test service.',
+              category: 'Haircut',
+              price: 500,
+              durationMinutes: 45,
+            },
+          ],
+          stylists: [],
+          gallery: [],
+          policies: {},
+          branding: {},
+          loyaltyConfig: {},
+          clients: [],
+        },
+      };
+    }
+  } else {
+    res.setHeader('X-NEXORA-SSR-Stage', 'public-database-lookup');
+    let supabase: any;
+    try {
+      supabase = await getSupabaseClient();
+    } catch (initializationError) {
+      res.setHeader('X-NEXORA-SSR-Stage', 'database-initialization-error');
+      safeLogger.error('[storefront-ssr] Supabase client initialization failed', initializationError);
+      res.status(503);
+      res.setHeader('X-Robots-Tag', 'noindex');
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      return method === 'HEAD' ? res.end() : res.send('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Salon temporarily unavailable</title></head><body><main><h1>Salon temporarily unavailable</h1><p>Please refresh this page in a moment.</p></main></body></html>');
+    }
 
-  let lookup: { data: any; error: any };
-  try {
-    lookup = await supabase
-      .from('public_salon_websites')
-      .select('slug,content,published_at')
-      .eq('slug', slug)
-      .maybeSingle();
-  } catch (lookupError) {
-    res.setHeader('X-NEXORA-SSR-Stage', 'public-database-error');
-    safeLogger.error('[storefront-ssr] public salon lookup threw', lookupError);
-    res.status(503);
-    res.setHeader('X-Robots-Tag', 'noindex');
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store');
-    return method === 'HEAD' ? res.end() : res.send('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Salon temporarily unavailable</title></head><body><main><h1>Salon temporarily unavailable</h1><p>Please refresh this page in a moment.</p></main></body></html>');
+    let lookup: { data: any; error: any };
+    try {
+      lookup = await supabase
+        .from('public_salon_websites')
+        .select('slug,content,published_at')
+        .eq('slug', slug)
+        .maybeSingle();
+    } catch (lookupError) {
+      res.setHeader('X-NEXORA-SSR-Stage', 'public-database-error');
+      safeLogger.error('[storefront-ssr] public salon lookup threw', lookupError);
+      res.status(503);
+      res.setHeader('X-Robots-Tag', 'noindex');
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      return method === 'HEAD' ? res.end() : res.send('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Salon temporarily unavailable</title></head><body><main><h1>Salon temporarily unavailable</h1><p>Please refresh this page in a moment.</p></main></body></html>');
+    }
+    data = lookup.data;
+    error = lookup.error;
   }
-  const { data, error } = lookup;
 
   if (error) {
     res.setHeader('X-NEXORA-SSR-Stage', 'public-database-error');
