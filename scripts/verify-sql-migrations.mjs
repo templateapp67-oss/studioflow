@@ -4,10 +4,12 @@
 // shared with scripts/verify-bola-and-rls.mjs.
 import {createOfflineMigratedDb} from './lib/offline-migrated-db.mjs';
 import {PGlite} from '@electric-sql/pglite';
+import {verifyPhase02BookingSlotPass} from './fixtures/booking-slot-pass-phase02.mjs';
 import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
 const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb({includeSubscriptions: true});
+await verifyPhase02BookingSlotPass(db);
 // Regression coverage for the production apply failure in 20261210120300.
 // Use a fresh disposable database so no unrelated fixture function signatures
 // can influence the actual production migration's CREATE OR REPLACE semantics.
