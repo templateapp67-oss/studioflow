@@ -370,6 +370,25 @@ assert(ciGate && ciGate.includes("needs.ci.result != 'success'"),
 assert(ciGate.indexOf('echo "::error::')>=0 && ciGate.includes('exit 1'),
   'blocked apply must report a clear error and stop the job');
 
+const ownerReviewGate=workflow.split('- name: Block production apply while owner-review migrations remain')[1]?.split('\n      - ')[0];
+assert(ownerReviewGate, 'manual apply must have an owner-review migration gate');
+assert(ownerReviewGate.includes('PENDING_OWNER_REVIEW_COUNT') && ownerReviewGate.includes('PENDING_OWNER_REVIEW_VERSIONS'));
+const ownerReviewShell=ownerReviewGate.split('        run: |\n')[1].split('\n').map(line=>line.replace(/^          /,'')).join('\n');
+if(bashRuntime.bin){
+  for(const [count,versions,expectedStatus] of [
+    ['0','',0],
+    ['2','20261210120300,20261210120400',1],
+    ['', '20261210120300,20261210120400',1],
+  ]){
+    const result=runBash(bashRuntime,['-euo','pipefail','-c',ownerReviewShell],
+      {PENDING_OWNER_REVIEW_COUNT:count,PENDING_OWNER_REVIEW_VERSIONS:versions},
+      {wslEnvKeys:['PENDING_OWNER_REVIEW_COUNT','PENDING_OWNER_REVIEW_VERSIONS']});
+    assert.equal(result.status,expectedStatus,
+      `owner-review apply gate mismatch for count=${JSON.stringify(count)} (${formatSpawnFailure(result)})`);
+    if(count==='2') assert.match(`${result.stdout}\n${result.stderr}`,/20261210120300,20261210120400/);
+  }
+}
+
 const validation=workflow.split('- name: Validate manual release mode')[1].split('\n      - ')[0];
 const shell=validation.split('        run: |\n')[1].split('\n').map(line=>line.replace(/^          /,'')).join('\n');
 assert(shell.includes('dry_run|apply_and_deploy|deploy_only) ;;') && shell.includes('exit 1'),
@@ -704,8 +723,8 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
       'functions','deploy',
       'submit-landing-lead',
       'nexora-whatsapp-connect','nexora-whatsapp-webhook',
-      'studioflow-payments','studioflow-whatsapp-booking','studioflow-booking-emails','studioflow-booking-invoices',
-      'resend-webhook','studioflow-auth-email-hook','studioflow-email-retry',
+      'studioflow-whatsapp-booking','studioflow-booking-invoices',
+      'resend-webhook','studioflow-auth-email-hook',
       'nexora-mobile-qr','studioflow-service-ai-images','studioflow-campaign-whatsapp','studioflow-customer-retention',
       'studioflow-welcome-whatsapp','studioflow-tawk-connect',
       'studioflow-map-locations','iron-ink-public','snapshot-accounts','studioflow-subscriptions',
@@ -963,8 +982,15 @@ const deployedFunctions = deployRun
 const trackedFunctions = readdirSync('supabase/functions', { withFileTypes: true })
   .filter(entry => entry.isDirectory() && existsSync(join('supabase/functions', entry.name, 'index.ts')))
   .map(entry => entry.name);
-assert.deepEqual([...deployedFunctions].sort(), trackedFunctions.sort(),
-  'Production must deploy every tracked Edge Function exactly once');
+const retainedPhase08Functions=new Set([
+  'studioflow-booking-emails','studioflow-email-retry','studioflow-payments',
+]);
+assert.deepEqual([...deployedFunctions].sort(),
+  trackedFunctions.filter(name=>!retainedPhase08Functions.has(name)).sort(),
+  'Generic production deploy must deploy tracked functions except the already-released Phase 08 allowlist');
+for(const name of retainedPhase08Functions){
+  assert(!deployedFunctions.includes(name),`${name} is already deployed and must not be redeployed by a generic release`);
+}
 for (const name of deployedFunctions) {
   const block = supabaseConfig.split(`[functions.${name}]`)[1]?.split(/^\s*\[/m)[0];
   assert.match(block ?? '', /^\s*verify_jwt\s*=\s*(?:true|false)\s*$/m,

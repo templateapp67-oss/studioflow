@@ -135,6 +135,8 @@ jobs:
     timeout-minutes: 20
     outputs:
       pending_migrations: ${{ steps.migration_history.outputs.pending_migrations }}
+      pending_owner_review_count: ${{ steps.migration_history.outputs.pending_owner_review_count }}
+      pending_owner_review_versions: ${{ steps.migration_history.outputs.pending_owner_review_versions }}
       supabase_configured: ${{ steps.supabase_credentials.outputs.configured }}
     environment:
       name: production-db
@@ -398,6 +400,34 @@ jobs:
           SUPABASE_PROJECT_REF: ${{ steps.supabase_credentials.outputs.project_ref }}
         run: supabase db push --dry-run --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
 
+      # A manual apply must never sweep in migrations that remain on the
+      # explicit owner-review hold. Approval is recorded by removing/releasing
+      # those files from release-pending-migrations.json in a reviewed change.
+      - name: Block production apply while owner-review migrations remain
+        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy' && steps.supabase_credentials.outputs.configured == 'true'
+        shell: bash
+        env:
+          PENDING_OWNER_REVIEW_COUNT: ${{ steps.migration_history.outputs.pending_owner_review_count }}
+          PENDING_OWNER_REVIEW_VERSIONS: ${{ steps.migration_history.outputs.pending_owner_review_versions }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$PENDING_OWNER_REVIEW_COUNT" =~ ^[0-9]+$ ]]; then
+            echo "::error::Owner-review migration count is missing or invalid; refusing production apply."
+            exit 1
+          fi
+          if (( PENDING_OWNER_REVIEW_COUNT > 0 )); then
+            echo "::error::Production apply blocked: $PENDING_OWNER_REVIEW_COUNT owner-review migration(s) are still pending (${PENDING_OWNER_REVIEW_VERSIONS:-versions unavailable}). No migration or Edge Function deployment will run."
+            if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+              {
+                echo "## Production apply — blocked by owner review"
+                echo ""
+                echo "Pending owner-review migration versions: \`${PENDING_OWNER_REVIEW_VERSIONS:-unavailable}\`."
+                echo "No production migration apply or Edge Function deploy was attempted."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 1
+          fi
+
       # Read-only validation may run even if app CI failed. Never mutate the
       # production database unless the full required CI job passed.
       - name: Require CI success before production apply
@@ -428,8 +458,8 @@ jobs:
           supabase functions deploy
           submit-landing-lead
           nexora-whatsapp-connect nexora-whatsapp-webhook
-          studioflow-payments studioflow-whatsapp-booking studioflow-booking-emails studioflow-booking-invoices
-          resend-webhook studioflow-auth-email-hook studioflow-email-retry
+          studioflow-whatsapp-booking studioflow-booking-invoices
+          resend-webhook studioflow-auth-email-hook
           nexora-mobile-qr studioflow-service-ai-images studioflow-campaign-whatsapp studioflow-customer-retention
           studioflow-welcome-whatsapp studioflow-tawk-connect
           studioflow-map-locations iron-ink-public snapshot-accounts studioflow-subscriptions staff-attendance

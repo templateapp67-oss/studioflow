@@ -892,6 +892,8 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   const lifecyclePushFile='supabase/migrations/20261210120100_studioflow_booking_lifecycle_push.sql';
   await applySqlText(readFileSync(lifecyclePushFile,'utf8'),lifecyclePushFile);
   await applySqlText(readFileSync(lifecyclePushFile,'utf8'),lifecyclePushFile+' (second application)');
+  const slotPassOwnershipFile='supabase/migrations/20261210120500_studioflow_slot_pass_ownership_history.sql';
+  await applySqlText(readFileSync(slotPassOwnershipFile,'utf8'),slotPassOwnershipFile);
   assert.equal((await db.query("select has_function_privilege('anon','public.studioflow_owner_verify_slot_pass(uuid,text,uuid,integer)','execute') allowed")).rows[0].allowed,false);
   // Phase 05 rollout completion: the email-retry cron schedule must be
   // declarative and idempotent, and its dispatch must stay a no-op until the
