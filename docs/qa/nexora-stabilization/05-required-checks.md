@@ -335,14 +335,18 @@ requirement and no bypass list. Note that the automation token cannot even *read
 `check-branch-protection.mjs` will report it as unreadable — an administrator has to confirm it
 by hand and record the screenshot alongside this document.
 
-### 7.4 Create the `release-gate-reviewed` label
+### 7.4 The `release-gate-reviewed` label
 
 The tamper guard (`scripts/release-checks.mjs` → `TAMPER_GUARD_PATHS`) blocks any pull request that
 edits `.github/workflows/**`, `scripts/release-gate.mjs`, `scripts/release-checks.mjs`,
 `scripts/release-gate-fixtures.mjs`, `scripts/verify-release-gate.mjs` or
-`scripts/check-branch-protection.mjs` until a reviewer acknowledges it with this label. **The label
-does not exist in the repository** (`gh label list --search release-gate-reviewed` → empty), so
-the acknowledgement cannot be given today.
+`scripts/check-branch-protection.mjs` until a reviewer acknowledges it with this label.
+
+**Status: PASS — the label now exists** (`release-gate-reviewed`, colour `B60205`, description
+"Approved gate/workflow modification"). At the time PR #308 and PR #313 merged it did not exist,
+which is why their gate-file edits could never be acknowledged (§8.6). The commands below remain
+as the reproducible definition (idempotent: re-creating an existing label is a no-op error, use
+`gh label edit` to change it).
 
 ```bash
 gh label create release-gate-reviewed \
@@ -514,7 +518,7 @@ the gate is currently advisory:
 | PR #308 state | **MERGED**, `merged_at` `2026-12-10T17:21:55Z` |
 | Head / merge commit | `c6030e5bed1ba8623dec0da938fb20c836433b81` (fast-forward: head == merge commit) |
 | Merged by / review | `promptaivideo4-coder`; `reviewDecision: ""` — **no approving review** |
-| Labels at merge | **none**; `release-gate-reviewed` does not exist in the repository (§7.4) |
+| Labels at merge | **none**; the `release-gate-reviewed` label did not exist yet at that moment (§7.4 — it exists now, after the merge) |
 | Required check at merge | `Render exact-commit local browser and health` = **FAIL** (last run on that head, `2026-12-10T13:54:14Z`) |
 | Tamper-guarded files in the merge | `.github/workflows/ci.yml`, `.github/workflows/render-preview.yml` — merged with no acknowledgement |
 | `main` afterwards | `e276ca42` — **50 commits ahead** of `c6030e5b`, i.e. all of #308 plus the Phase 05 gate work (#313) |
@@ -539,7 +543,7 @@ administrator does. The mitigated part is the product defect — the browser che
 | P05-04 | Fork PRs legitimately skip `Render exact-commit local browser and health`; a fork can therefore merge with less browser evidence | release owner | if fork contributions are accepted, add a maintainer-run re-validation step before approval |
 | P05-05 | The gate trusts the `github-actions` app broadly; a compromised maintainer could edit a workflow and also apply the override label | release owner | keep the `release-gate-reviewed` label limited to code owners; the tamper warning is visible in every report |
 | P05-06 | The Jaipur workflow's `paths:` list is duplicated in `scripts/release-checks.mjs` | QA owner | if that workflow's paths change, update both; `verify-release-gate.mjs` fails when the job no longer exists, and reviewers see `pathFilterMatched` in the report |
-| P05-09 | `release-gate-reviewed` label does not exist, so a gate-file change can never be acknowledged (and PR #313's own class of change stays permanently blocked) | repository administrator | create it exactly as in §7.4, then verify with `gh label list --search` |
+| P05-09 | *(resolved)* the `release-gate-reviewed` label now exists (`B60205`, "Approved gate/workflow modification"); gate-file pull requests can be acknowledged | repository administrator | none for creation; keep the label restricted to code owners (P05-05) |
 | P05-10 | **Materialised:** #308 merged with a red required check, no review and unacknowledged edits to `ci.yml`/`render-preview.yml` | repository administrator + release owner | apply §7.2; until then treat every merge to `main` as unreviewed by the gate |
 | P05-11 | *(resolved)* `main` itself was never evaluated; the gate job now also runs on the daily schedule/dispatch in branch mode | gate owner | none |
 | P05-12 | The scheduled gate run and the enforcement probe are **red by design** until P05-01 is done; a team that silences them loses the only automatic warning | release owner | keep them visible and link them in the release checklist |
@@ -623,7 +627,7 @@ checks UI states which pull request and revision were evaluated, in which mode.
 | ID | Item | Owner |
 | --- | --- | --- |
 | P05-08 | *(resolved)* branch mode cannot block; blockers and the evaluated target are annotations | gate owner |
-| P05-09 | `release-gate-reviewed` does not exist in the repository, so the tamper override cannot be applied — create it (admin action in the companion report) | repository administrator |
+| P05-09 | *(resolved)* `release-gate-reviewed` now exists; the tamper override can be applied by a reviewer | repository administrator |
 | P05-11 | *(resolved)* a `workflow_run` on `main` evaluates the upstream pull request head (intended: that is the merge gate) and previously nothing evaluated `main` itself. The gate job now also runs on the daily schedule and on manual dispatch, evaluating the default branch in branch mode — visible, never blocking | gate owner |
 
 ---
@@ -676,7 +680,7 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | --- | --- | --- | --- |
 | 23 | `main` protected / ruleset present / required checks live | **FAIL** | §7.1: `protected:false`, 0 rulesets, `--diff` → `DRIFTED` |
 | 24 | Automated ruleset application | **BLOCKED** | HTTP 403 on `/branches/main/protection` and `/actions/permissions` |
-| 25 | `release-gate-reviewed` label exists | **NOT RUN** | `gh label list --search release-gate-reviewed` → empty; creation command in §7.4 |
+| 25 | `release-gate-reviewed` label exists | **PASS** | `gh label list --search release-gate-reviewed` → `release-gate-reviewed / B60205 / "Approved gate/workflow modification"` |
 | 26 | Negative test of enforcement (merge blocked until checks pass) | **NOT RUN** | requires the ruleset from §7.2 |
 | 27 | Live hosted production verification | **SKIPPED (out of scope)** | belongs to post-deployment verification; no production/Render/Supabase/Hostinger change was made in this phase |
 
@@ -698,11 +702,10 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | Status | **BLOCKED — ACTION REQUIRED** |
 | Gate implementation | **COMPLETE** — fail-closed, fixture-tested, invoked by CI, exercised on real pull requests |
 | Repository enforcement | **NOT ACTIVE** — `main` unprotected, 0 rulesets, token cannot write them (403) |
-| Tamper acknowledgement | **NOT AVAILABLE** — the `release-gate-reviewed` label does not exist (§7.4) |
-| Blocking owner | repository administrator (P05-01, P05-09) |
+| Tamper acknowledgement | **AVAILABLE** — `release-gate-reviewed` exists (§7.4); applying it still needs a reviewer (P05-05) |
+| Blocking owner | repository administrator (P05-01 only) |
 | Next phase eligibility | A phase that only *consumes* gate output can start now, provided it treats the gate as advisory and cites `check-branch-protection.mjs`. Any phase that relies on merges being blocked — release candidates, production promotion, "gate-verified" claims — is **not eligible** until §7.2 is applied and the probe prints `ENFORCED`. |
 
-Once the administrator has (1) granted `Administration: write` or used the UI, (2) applied the
-ruleset from §7.2 with an empty bypass list, (3) created the label from §7.4 and (4) run the
-verification in §7.5, this document only needs the `ENFORCED` probe output and the negative-test
-result appended — no code changes.
+The only remaining closure step is enforcement: (1) grant `Administration: write` or use the UI,
+(2) apply the ruleset from §7.2 with an empty bypass list, (3) run the verification in §7.5. Then
+append the `ENFORCED` probe output and the negative-test result — no code changes are needed.
