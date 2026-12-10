@@ -1,17 +1,19 @@
 # Phase 05 — automated release quality gate
 
-Base: `chore/nexora-platform-stabilization` (PR #308). Branch: `arena/24eab0b8-studioflow`
-(Phase 03 + Phase 05 commits). Main refreshed at execution time:
-`bdf57261287bb8a65957ca32b8b614743f7d95c4`. Open pull requests at execution time: #308
-(stabilization), #310, #312.
+Branch: `arena/5d506936-studioflow` (Phase 05 finalisation), based on `main` at
+`e276ca429a108474918b0801dfa3b1d8da733c4d`. Phase 05 was originally executed on
+`arena/24eab0b8-studioflow` against the stabilization PR #308
+(`chore/nexora-platform-stabilization`), which is **merged** — see §8.6 for what that means.
 
-Historical status was "Blocked — admin permission previously unavailable". Re-verified in §7:
-admin **is** available on the repository, but the automation token still cannot read or write
-branch protection/rulesets, so enforcement remains **BLOCKED — ACTION REQUIRED**. The gate
-itself is implemented, fixture-tested and exercised against real pull requests.
+**Phase 05 status: BLOCKED — ACTION REQUIRED.** The gate is implemented, fixture-tested and has
+been exercised against real pull requests (§5, §8, §10). What is missing is repository
+enforcement: `main` has no ruleset, no branch protection and no required status checks (§7), and
+the automation token cannot create them (HTTP 403 on the administration endpoints). Enforcement
+must not be described as active until `node scripts/check-branch-protection.mjs` prints
+`ENFORCED`.
 
-Status legend used throughout: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**,
-**NOT RUN**.
+Status legend used throughout — **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**,
+**NOT RUN**. Every row of §11 carries one of these; nothing is left implicit.
 
 ---
 
@@ -20,12 +22,12 @@ Status legend used throughout: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCK
 | File | Role | Verified |
 | --- | --- | --- |
 | `scripts/release-checks.mjs` | Machine-readable required-check inventory: 27 classified entries, trusted producers, tamper-guard paths, offline-only workflow list | PASS — drift-checked against the 12 workflow files |
-| `scripts/release-gate.mjs` | Fail-closed aggregate evaluator: trusted check-run evidence for the tested SHA, latest-run-wins, staleness, producer allow-list, path filters, tamper guard, post-merge exclusion | PASS — 24 fixture scenarios + fail-closed CLI paths |
-| `scripts/release-gate-fixtures.mjs` | Synthetic observations for every decision branch, runnable alone or inside the gate workflow | PASS — 25 scenarios |
+| `scripts/release-gate.mjs` | Fail-closed aggregate evaluator: trusted check-run evidence for the tested SHA, latest-run-wins, staleness, producer allow-list, path filters, tamper guard, post-merge exclusion, branch-mode demotion, CI annotations | PASS — 26 fixture scenarios + 2 contract scenarios + fail-closed CLI paths |
+| `scripts/release-gate-fixtures.mjs` | Synthetic observations for every decision branch, runnable alone or inside the gate workflow | PASS — 27 scenarios (26 decision scenarios + offline-substitution + branch-mode/exit-code contract) |
 | `scripts/verify-release-gate.mjs` | Suite: fixtures, CLI fail-closed behaviour, inventory integrity, workflow invites, documentation | PASS — 9 checks (part of `verify-*` discovery, so `npm test` and CI run it) |
 | `scripts/check-branch-protection.mjs` | Reads real rulesets/branch protection and reports ENFORCED / PARTIAL / NOT_ENFORCED / BLOCKED | PASS — real repository read, status NOT_ENFORCED |
 | `scripts/apply-main-protection.mjs` | Generates and (with admin rights) applies the exact ruleset from the manifest | PASS — `--print` and `--diff` verified; `--apply` BLOCKED (no admin scope) |
-| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `workflow_run` + `workflow_dispatch` + daily `schedule` enforcement probe | PASS — see §8 |
+| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `workflow_run` + `workflow_dispatch` + daily `schedule` (branch-mode evaluation of `main` and the enforcement probe) | PASS — see §8, §10 |
 | `docs/qa/nexora-stabilization/05-required-checks.md` | This document | PASS |
 
 No existing workflow was deleted, renamed or weakened. No merge, no production deployment, no
@@ -176,9 +178,9 @@ detail, evidence URL, path-filter match), `tamperGuard`. A human summary is writ
 
 ## 5. Test results
 
-### 5.1 Fixtures — PASS (25 scenarios, no network)
+### 5.1 Fixtures — PASS (27 scenarios, no network)
 
-`node scripts/release-gate-fixtures.mjs` → `25 release-gate fixture scenarios passed.`
+`node scripts/release-gate-fixtures.mjs` → `27 release-gate fixture scenarios passed.`
 Covered decisions: all-success, failed, missing, cancelled, timed-out, still-running,
 unexpected skip, fork skip allowed, non-allow-listed skip blocked, stale revision, untrusted
 producer, older-success-vs-newer-failure, gate-file tamper, tamper with review label, unrelated
@@ -200,7 +202,7 @@ path-filtered check still blocking.
 | --- | --- | --- |
 | PR #308 head `c6030e5b` | **BLOCK** (1) | `FAILED Render exact-commit local browser and health` (real run 48559408660, failing step "Verify 16 templates and synthetic booking") + `GATE_FILES_MODIFIED` (the PR changes `ci.yml` and `render-preview.yml`) |
 | PR #312 head `72ed3e44` | **PASS** (0) | 11 required checks pass, `NOT_TRIGGERED_BY_PATHS` for the Jaipur workflow, third-party Supabase check skipped and ignored |
-| PR #310 head `99911e7d` | **BLOCK** (1) | `PENDING Lint, typecheck, test and build`, `PENDING Render required build and regression`, `MISSING` Jaipur + Render browser checks while the run was still in flight — a moving gate cannot pass a mid-flight revision |
+| PR #310 head `99911e7d` | **BLOCK** (1) → later **PASS** (0) | First evaluated while its checks were still running: `PENDING Lint, typecheck, test and build`, `PENDING Render required build and regression`, `MISSING` Jaipur + Render browser checks — a mid-flight revision cannot pass. Re-evaluated after they finished: `PASS`, with the warning "pull request is closed; evidence is historical" |
 | `main` `bdf57261` | **NOT_APPLICABLE** (0) | no pull request proposes the revision; required pre-merge checks reported `NOT_APPLICABLE_WITHOUT_MERGE` |
 | Phase 03 commit `1b63f904` (branch push, no PR) | **NOT_APPLICABLE** (0) | same rule; the commit is not proposed for merge yet |
 | PR #313 (this gate's own pull request) `ad7b645b` | **BLOCK** (1) | every required check passes; the only blocker is `GATE_FILES_MODIFIED`, i.e. the PR edits the gate definitions and needs the `release-gate-reviewed` review label |
@@ -242,67 +244,158 @@ provider behaviour stays in post-deployment verification (§2.3).
 
 ---
 
-## 7. Enforcement — BLOCKED (admin permission)
+## 7. Enforcement — BLOCKED (repository administration)
 
-Verified at execution time with the repository API:
+### 7.1 Measured state (2026-12-10, this session)
 
-| Probe | Result |
+| Probe | Result | Status |
+| --- | --- | --- |
+| `GET /repos/templateapp67-oss/studioflow` → `permissions` | `{admin:true, maintain:true, push:true, triage:true}` — repository role flags | PASS (read) |
+| `GET /repos/…/branches/main` → `protected` | `false` | **FAIL** (unprotected) |
+| `GET /repos/…/rulesets` | `[]` — zero rulesets (HTTP 200) | **FAIL** (nothing enforced) |
+| `GET /repos/…/branches/main/protection` | **HTTP 403** `Resource not accessible by integration` | **BLOCKED** (cannot read) |
+| `GET /repos/…/actions/permissions` | **HTTP 403** `Resource not accessible by integration` | **BLOCKED** (cannot read) |
+| `node scripts/apply-main-protection.mjs --diff` | `{"verdict":"DRIFTED"}`, 0 of 12 contexts live | **FAIL** (drift) |
+| `node scripts/check-branch-protection.mjs` | `status: NOT_ENFORCED`, exit 1 | **FAIL** |
+
+The repository role says "admin", but the token still lacks the **Administration** permission the
+protection endpoints require, so it cannot read or write them. Merge is possible today without
+any required check — which is exactly what happened to PR #308 (§8.6).
+
+### 7.2 Exact configuration required for `main`
+
+Generated by `scripts/apply-main-protection.mjs` from `scripts/release-checks.mjs`; nothing below
+is hand-maintained.
+
+| Setting | Value |
 | --- | --- |
-| `GET /repos/templateapp67-oss/studioflow` | `permissions.admin: true` (the identity is an administrator of the repository) |
-| `GET /repos/…/branches/main` | `protected: false` |
-| `GET /repos/…/rulesets` | `[]` — zero rulesets (readable: HTTP 200) |
-| `GET /repos/…/branches/main/protection` | **HTTP 403** `Resource not accessible by integration` |
-| `GET /repos/…/actions/permissions` | **HTTP 403** `Resource not accessible by integration` |
+| Ruleset name | `main release protection` |
+| Target / include | `branch`, `refs/heads/main`, no exclusions |
+| Enforcement | `active` |
+| Bypass list | **empty** (`bypass_actors: []`) — administrators, maintainers and apps are bound by the gate |
+| Restrict deletions | on |
+| Block force pushes | on |
+| Require a pull request | 1 approving review, dismiss stale reviews on push, require approval of the most recent push, require conversation resolution, merge/squash/rebase allowed |
+| Require status checks | `strict_required_status_checks_policy: true` (branch must be up to date) + the 12 contexts below |
+| Do not enforce on create | off (new branches are covered) |
 
-So: `main` has no branch protection, no ruleset, and the automation token lacks the
-`administration` permission needed to read the protection detail or to configure it. The gate is
-therefore **not enforced**. `node scripts/check-branch-protection.mjs` prints exactly this and
-exits 1:
+Required contexts (12):
 
-```json
-{"status":"NOT_ENFORCED","protectedFlag":false,"legacyProtectionReadable":false,
- "rulesetsReadable":true,"rulesetCount":0,"missingChecks":[ …12 entries… ]}
-```
+1. `Lint, typecheck, test and build`
+2. `PostgreSQL booking concurrency`
+3. `Production release-mode and deploy contract (Windows PowerShell)`
+4. `Supabase Free Plan migration validation`
+5. `render-bun`
+6. `Render required build and regression`
+7. `Render exact-commit local browser and health`
+8. `Semgrep SAST`
+9. `Gitleaks secret detection`
+10. `High and critical dependency audit`
+11. `Supabase Preview`
+12. `Release gate` — the aggregate gate itself, required in addition to the checks it aggregates
 
-Enforcement must **not** be reported as active. The gate blocks nothing at the repository level
-until an administrator applies the ruleset below.
+`TypeScript, build and offline verification suite` (Jaipur) is intentionally **not** in the
+ruleset: it is `paths:`-filtered, so requiring it unconditionally would block every unrelated pull
+request. The gate still demands it whenever a changed file matches the filter (§2.2).
 
-### 7.1 Exact administrator action
+### 7.3 Manual steps for a repository administrator
 
-1. Grant the automation identity repository **Administration: read and write** (fine-grained
-   token/App permission), or run the two commands below with an administrator session.
-2. Apply the generated ruleset (13 required contexts = the 11 required checks + the
-   path-conditional ones that always exist for relevant changes are *not* forced, plus
-   `Release gate`):
+Option A — GitHub UI (no token needed):
+
+1. Repository → **Settings → Rules → Rulesets → New branch ruleset**.
+2. Name `main release protection`; **Enforcement status: Active**.
+3. **Target branches** → add target → *Include by pattern* → `main` (or "Include default branch").
+4. **Bypass list: leave empty.** Do not add "Repository admin", "Organization admin" or any app.
+5. Enable: *Restrict deletions*, *Block force pushes*, *Require a pull request before merging*
+   (1 approval, dismiss stale approvals, require approval of the last push, require conversation
+   resolution), *Require status checks to pass* (add the 12 contexts above, tick **Require branches
+   to be up to date before merging**).
+6. **Create**. Then run the verification in §7.5.
+
+Option B — CLI with an `Administration: write` token (fine-grained PAT/App permission, or a
+classic PAT from an account that administers the repository):
 
 ```bash
-node scripts/apply-main-protection.mjs --print      # review: { name, target, enforcement, conditions, bypass_actors: [], rules[ deletion, non_fast_forward, pull_request, required_status_checks ] }
-node scripts/apply-main-protection.mjs --apply       # requires Administration: write
-node scripts/check-branch-protection.mjs             # must print status ENFORCED
+export GITHUB_TOKEN=<admin-token>
+node scripts/apply-main-protection.mjs --print      # review the exact payload
+node scripts/apply-main-protection.mjs --apply      # create/update the ruleset
+node scripts/check-branch-protection.mjs            # must exit 0 with status ENFORCED
 ```
 
-Ruleset properties (generated, not hand-written):
+Raw equivalent:
 
-* target `branch`, include `refs/heads/main`, `enforcement: active`;
-* `bypass_actors: []` — administrators are bound by the same gate (bypass is exactly how an
-  aggregate gate stops being one);
-* require a pull request with **1** approving review, dismiss stale reviews on push, require
-  approval of the last push, require resolved review threads;
-* `required_status_checks` with `strict_required_status_checks_policy: true` (branch must be up
-  to date) and the 12 contexts: the eleven required job checks plus `Release gate`;
-* block deletion and force-pushes to `main`.
+```bash
+gh api -X POST repos/templateapp67-oss/studioflow/rulesets \
+  --input <(node scripts/apply-main-protection.mjs --print | sed '/^\n# Administrator/,$d')
+```
 
-3. Re-run the probe and attach the `ENFORCED` output to the Phase 05 report. Only then may
-   Phase 05 acceptance be claimed.
+Classic branch protection (Settings → Branches) is an acceptable fallback if rulesets are
+unavailable on the plan; it must carry the same 12 contexts, the same 1-approval review
+requirement and no bypass list. Note that the automation token cannot even *read* it (403), so
+`check-branch-protection.mjs` will report it as unreadable — an administrator has to confirm it
+by hand and record the screenshot alongside this document.
 
-### 7.2 Why the checkout is safe to enforce
+### 7.4 The `release-gate-reviewed` label
 
-`release-gate.yml` runs on `pull_request` (not `pull_request_target`) so the `Release gate`
-check attaches to the pull-request head SHA — the revision a required status check evaluates —
-while the job checks out and executes the **base** commit's gate code. A pull request that
-edits the gate blocks on `GATE_FILES_MODIFIED` until reviewed; one that deletes or disables the
-workflow simply never produces the required check, which is itself a merge block. The workflow
-requests only `contents/checks/pull-requests/actions: read`.
+The tamper guard (`scripts/release-checks.mjs` → `TAMPER_GUARD_PATHS`) blocks any pull request that
+edits `.github/workflows/**`, `scripts/release-gate.mjs`, `scripts/release-checks.mjs`,
+`scripts/release-gate-fixtures.mjs`, `scripts/verify-release-gate.mjs` or
+`scripts/check-branch-protection.mjs` until a reviewer acknowledges it with this label.
+
+**Status: PASS — the label now exists** (`release-gate-reviewed`, colour `B60205`, description
+"Approved gate/workflow modification"). At the time PR #308 and PR #313 merged it did not exist,
+which is why their gate-file edits could never be acknowledged (§8.6). The commands below remain
+as the reproducible definition (idempotent: re-creating an existing label is a no-op error, use
+`gh label edit` to change it).
+
+```bash
+gh label create release-gate-reviewed \
+  --repo templateapp67-oss/studioflow \
+  --color B60205 \
+  --description "Reviewer acknowledgement: PR modifies the release gate / merge-evidence definitions"
+
+# equivalent API call
+gh api -X POST repos/templateapp67-oss/studioflow/labels \
+  -f name=release-gate-reviewed -f color=B60205 \
+  -f description="Reviewer acknowledgement: PR modifies the release gate / merge-evidence definitions"
+
+gh label list --repo templateapp67-oss/studioflow --search release-gate-reviewed   # verify
+```
+
+Applying it (`gh pr edit <n> --add-label release-gate-reviewed`) turns `GATE_FILES_MODIFIED` into a
+recorded warning; it does **not** satisfy the required checks and does not replace the approving
+review. Keep it in the hands of code owners (see P05-05).
+
+### 7.5 Verifying the gate after the ruleset is enabled
+
+```bash
+# 1) enforcement probe — the only acceptable result is exit 0 + status ENFORCED
+node scripts/check-branch-protection.mjs; echo "exit=$?"
+
+# 2) cross-check the live ruleset
+gh api repos/templateapp67-oss/studioflow/rulesets --jq '.[] | {id, name, enforcement, target}'
+gh api repos/templateapp67-oss/studioflow/rulesets/<id> --jq '.rules'
+gh api repos/templateapp67-oss/studioflow/branches/main --jq '{protected, protection}'
+
+# 3) negative test on a throwaway pull request (do not merge it)
+#    a. open a docs-only draft PR: the merge box must say "required status checks" and the
+#       "Release gate" check must appear in the list of required checks;
+#    b. push a commit that edits .github/workflows/ci.yml: the gate must report
+#       GATE_FILES_MODIFIED and the merge must stay disabled without the label;
+#    c. delete the branch afterwards — no merge, no production change.
+```
+
+Only after step 1 prints `ENFORCED` and step 3 behaves as described may Phase 05 be reported as
+enforcement-complete. Until then it stays **BLOCKED — ACTION REQUIRED**.
+
+### 7.6 Why the checkout is safe to enforce
+
+`release-gate.yml` runs on `pull_request` (not `pull_request_target`), so the `Release gate` check
+attaches to the pull-request head SHA — the revision a required status check evaluates — while the
+job checks out and executes the **base** commit's gate code. A pull request that edits the gate
+blocks on `GATE_FILES_MODIFIED` until reviewed; one that deletes or disables the workflow simply
+never produces the required check, which is itself a merge block. The workflow requests only
+`contents/checks/pull-requests/actions: read`.
 
 ---
 
@@ -415,18 +508,204 @@ turns that blocker into a warning; nothing else changes.
 | `34224947` | BLOCK, 3 blockers (CI + Render + tamper) | `/partner-rewards` escaped the audit fixture layer → competition RPCs answered from reviewed fixtures (`ad7b645b`) |
 | `ad7b645b` | BLOCK, 1 blocker (tamper guard only) | expected: the PR edits the gate definitions and needs a review label |
 
+### 8.6 Post-merge state of PR #308 (P05-10 materialised)
+
+PR #308 was merged **before** any of this was enforced, so the merge itself is the evidence that
+the gate is currently advisory:
+
+| Fact | Value |
+| --- | --- |
+| PR #308 state | **MERGED**, `merged_at` `2026-12-10T17:21:55Z` |
+| Head / merge commit | `c6030e5bed1ba8623dec0da938fb20c836433b81` (fast-forward: head == merge commit) |
+| Merged by / review | `promptaivideo4-coder`; `reviewDecision: ""` — **no approving review** |
+| Labels at merge | **none**; the `release-gate-reviewed` label did not exist yet at that moment (§7.4 — it exists now, after the merge) |
+| Required check at merge | `Render exact-commit local browser and health` = **FAIL** (last run on that head, `2026-12-10T13:54:14Z`) |
+| Tamper-guarded files in the merge | `.github/workflows/ci.yml`, `.github/workflows/render-preview.yml` — merged with no acknowledgement |
+| `main` afterwards | `e276ca42` — **50 commits ahead** of `c6030e5b`, i.e. all of #308 plus the Phase 05 gate work (#313) |
+| Browser defect on the merged tree | **fixed and green**: PR #314 head `dd2fb19a` → `Render exact-commit local browser and health` **success** at `17:59:12Z` (run [48607113799](https://github.com/templateapp67-oss/studioflow/actions/runs/48607113799)) |
+
+**P05-10 (risk, materialised):** un-enforced protection means a pull request can merge with a red
+required check, no review and an unacknowledged edit to the gate's own definition. That is exactly
+what #308 did. Nothing about the gate implementation prevents it: only §7.2 applied by an
+administrator does. The mitigated part is the product defect — the browser check that failed on
+#308 is green on the merged tree.
+
+---
+
 ## 9. Remaining risks and next steps
 
 | ID | Risk | Owner | Required action |
 | --- | --- | --- | --- |
-| P05-01 | Enforcement not active: `main` unprotected, rulesets empty, token lacks `administration` | repository administrator | §7.1 — grant permission, apply ruleset, re-run probe until ENFORCED |
+| P05-01 | **Enforcement not active**: `main` unprotected, zero rulesets, protection endpoints return 403 to this token | repository administrator | §7.2–§7.3 — grant `Administration: write` (or use the UI), apply the 12-context ruleset with an empty bypass list, then re-run `check-branch-protection.mjs` until it prints `ENFORCED` |
 | P05-02 | *(resolved at `ad7b645b`)* `/partner-rewards` called `POST /rest/v1/rpc/nexora_competition_get_current_cycle` against the live Supabase project during the local audit, failing `runtime.fixture-isolation` and raising a CORS console error in chromium and firefox | template owner | fixed by answering the competition RPCs from reviewed fixtures; local proof: audit `FAIL (exit 1, 0 reviewed / 1 unexpected)` before, `PASS (177 checks, chromium)` after. Retest: `PREVIEW_URL=http://127.0.0.1:4179 PLAYWRIGHT_PACKAGE_ROOT=… QA_BROWSERS=chromium,firefox,webkit node scripts/verify-qa-cross-browser.mjs` |
-| P05-07 | PR #308 (`chore/nexora-platform-stabilization`) still fails `Render exact-commit local browser and health` (run 48559408660) and edits tamper-guarded workflows | stabilization owner | after P05-02 lands on that branch, re-run the gate on #308; the `release-gate-reviewed` label is required because the PR changes `ci.yml` and `render-preview.yml` |
+| P05-07 | *(resolved at `ad7b645b`, proven on the merged tree)* `Render exact-commit local browser and health` failed on #308 because `/partner-rewards` left the audit fixture layer | template owner | no action; re-run the check on any PR and confirm it is green (§8.6) |
 | P05-03 | `preview.yml` is disabled yet still declares pull-request jobs, and contains a duplicate `continue-on-error` key | workflow owner | delete the workflow, or fix the duplicate key and re-enable with a real deployment target |
 | P05-04 | Fork PRs legitimately skip `Render exact-commit local browser and health`; a fork can therefore merge with less browser evidence | release owner | if fork contributions are accepted, add a maintainer-run re-validation step before approval |
 | P05-05 | The gate trusts the `github-actions` app broadly; a compromised maintainer could edit a workflow and also apply the override label | release owner | keep the `release-gate-reviewed` label limited to code owners; the tamper warning is visible in every report |
 | P05-06 | The Jaipur workflow's `paths:` list is duplicated in `scripts/release-checks.mjs` | QA owner | if that workflow's paths change, update both; `verify-release-gate.mjs` fails when the job no longer exists, and reviewers see `pathFilterMatched` in the report |
+| P05-09 | *(resolved)* the `release-gate-reviewed` label now exists (`B60205`, "Approved gate/workflow modification"); gate-file pull requests can be acknowledged | repository administrator | none for creation; keep the label restricted to code owners (P05-05) |
+| P05-10 | **Materialised:** #308 merged with a red required check, no review and unacknowledged edits to `ci.yml`/`render-preview.yml` | repository administrator + release owner | apply §7.2; until then treat every merge to `main` as unreviewed by the gate |
+| P05-11 | *(resolved)* `main` itself was never evaluated; the gate job now also runs on the daily schedule/dispatch in branch mode | gate owner | none |
+| P05-12 | The scheduled gate run and the enforcement probe are **red by design** until P05-01 is done; a team that silences them loses the only automatic warning | release owner | keep them visible and link them in the release checklist |
 
 Next phase eligibility: Phase 05 is **BLOCKED — ACTION REQUIRED** on enforcement only. The gate,
 its tests, its inventory and its evidence are complete; no automatic merge or production
 deployment was performed or enabled.
+
+---
+
+## 10. P05-08 — a red run that was not `main` failing, and the three fixes it produced
+
+### 10.1 What actually happened
+
+`Release gate` runs on `main` exited 1 at 17:42:20 and 17:50:30 on 10 Dec 2026 and passed at
+17:59:17. The runs are `workflow_run` events on branch `main`, so they looked like "the gate fails
+on main". They did not: the artifact names of all three runs are
+`release-gate-dd2fb19afd91…`, i.e. the gate evaluated **PR #314's head**, discovered from
+`github.event.workflow_run.head_sha`, while that pull request's checks were still running. The
+first two runs blocked because the evidence really was incomplete (pending/missing checks), the
+third passed because the checks had finished. PR-mode blocking was correct; the *reporting* was
+not — nothing in the checks UI said which revision had been evaluated.
+
+Two real defects were found while proving this:
+
+1. **Branch mode could block.** Required checks were already reported as
+   `NOT_APPLICABLE_WITHOUT_MERGE` when no pull request proposes a revision, but the tamper guard
+   and the revision checks still produced blockers, so a branch evaluation could exit 1 for a
+   state nobody can fix by editing the branch.
+2. **`--sha` runs lost the changed-file list.** `observe()` resolved the open pull request from the
+   SHA, then unconditionally overwrote `changedFiles` with `[]` when `--pr` was not passed. For
+   every `workflow_run`/manual run that meant the tamper guard and the `paths:` filter were
+   silently skipped — a fail-open bug in the gate itself.
+
+### 10.2 What changed
+
+| Change | File |
+| --- | --- |
+| Branch mode demotes every blocker to a `branch-mode` finding: `blockers: []`, `verdict: NOT_APPLICABLE`, `demotedBlockers` kept in the report for audit. Statuses stay truthful (`FAILED` still reads `FAILED`). | `scripts/release-gate.mjs` |
+| `exitCodeFor(report)` is the single exit-code rule: `0` nothing to block, `1` blocked pull request, `2` unevaluable. Branch mode can only return `0` or `2`, by construction. | `scripts/release-gate.mjs` |
+| `annotationsFor(report)` emits `::notice` (target: PR number + revision + mode + event), one `::error` per blocker and `::warning` for branch-mode findings; printed automatically when `GITHUB_ACTIONS=true` or with `--annotate`. Declared-disabled workflows stay in the summary only. | `scripts/release-gate.mjs`, `.github/workflows/release-gate.yml` (no change needed: the variable is already set) |
+| `selectChangedFilesPull({ pr, pullRequest })` decides which pull request's file list is authoritative, so a SHA-resolved pull request keeps its tamper/path-filter evidence. | `scripts/release-gate.mjs` |
+| `event` is now the real event (`GITHUB_EVENT_NAME`) instead of a hard-coded `pull_request`. | `scripts/release-gate.mjs` |
+| 26 fixture scenarios (+2 branch-mode) and a new `branchModeContract()` asserting exit codes, annotation shape and the changed-file selector; the fixtures entry point and `--self-test` both run it. | `scripts/release-gate-fixtures.mjs`, `scripts/verify-release-gate.mjs` |
+| `--self-test` ran the fixtures through a dynamic import that closed an import cycle (`gate → fixtures → gate`) around this module's top-level `await`, so it died with *unsettled top-level await* and proved nothing. It now runs the fixtures as their own process and exits with their status; the verify suite asserts the exit code and the absence of the deadlock warning. | `scripts/release-gate.mjs`, `scripts/verify-release-gate.mjs` |
+
+### 10.3 Proof
+
+```
+$ node scripts/release-gate-fixtures.mjs
+27 release-gate fixture scenarios passed.
+
+$ node scripts/release-gate.mjs --self-test
+PASS: branch mode never blocks, and exit codes / annotations match the contract
+27 release-gate fixture scenarios passed.                                        exit 0
+
+$ node scripts/verify-release-gate.mjs
+PASS: branch mode reports an edited gate definition without blocking -> NOT_APPLICABLE
+PASS: branch mode reports a failed required check without blocking -> NOT_APPLICABLE
+PASS: all fixture scenarios decide as specified
+… 9 checks, 11 required checks, 13 workflows
+
+$ GITHUB_ACTIONS=true GITHUB_EVENT_NAME=workflow_run node scripts/release-gate.mjs --sha e276ca42…
+release-gate: NOT_APPLICABLE (mode branch) for e276ca429a10 (0 blocker(s))          exit 0
+::notice title=Release gate target::Evaluated revision e276ca429a10 (no pull request) in branch mode on event workflow_run — NOT_APPLICABLE, 0 blocker(s), 3 warning(s).
+
+$ node scripts/release-gate.mjs --pr 308 --annotate                                   exit 1
+::notice title=Release gate target::Evaluated PR #308 at c6030e5bed1b in pull-request mode on event pull_request — BLOCK, 2 blocker(s), 4 warning(s).
+::error title=Release gate blocker (FAILED) — Render exact-commit local browser and health::conclusion failure
+::error title=Release gate blocker (GATE_FILES_MODIFIED)::pull request modifies merge-evidence definitions (.github/workflows/ci.yml, .github/workflows/render-preview.yml); …
+
+$ node scripts/release-gate.mjs --pr 314 --annotate                                   exit 0
+::notice title=Release gate target::Evaluated PR #314 at dd2fb19afd91 in pull-request mode on event pull_request — PASS, 0 blocker(s), 3 warning(s).
+```
+
+The confusion that created P05-08 is now impossible: the first line of every gate run in the
+checks UI states which pull request and revision were evaluated, in which mode.
+
+### 10.4 Remaining gate follow-ups
+
+| ID | Item | Owner |
+| --- | --- | --- |
+| P05-08 | *(resolved)* branch mode cannot block; blockers and the evaluated target are annotations | gate owner |
+| P05-09 | *(resolved)* `release-gate-reviewed` now exists; the tamper override can be applied by a reviewer | repository administrator |
+| P05-11 | *(resolved)* a `workflow_run` on `main` evaluates the upstream pull request head (intended: that is the merge gate) and previously nothing evaluated `main` itself. The gate job now also runs on the daily schedule and on manual dispatch, evaluating the default branch in branch mode — visible, never blocking | gate owner |
+
+---
+
+## 11. Status matrix — every item, one status each
+
+No entry is left implicit; each line states the status, the command that produced it and the
+evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, **NOT RUN**.
+
+### 11.1 Gate implementation and local verification
+
+| # | Item | Status | Evidence |
+| --- | --- | --- | --- |
+| 1 | Check inventory (`scripts/release-checks.mjs`) matches the real workflows and jobs | **PASS** | `node scripts/verify-release-gate.mjs` → "every manifest entry matches a real workflow, job id and job name"; "every job of every pull-request workflow is classified" |
+| 2 | Decision table: required / conditional / post-merge / disabled / third-party | **PASS** | `node scripts/release-gate-fixtures.mjs` → 27 scenarios |
+| 3 | Branch mode can never block (`blockers: []`, exit 0) | **PASS** | 2 scenarios + `branchModeContract()`; `--sha e276ca42…` → `NOT_APPLICABLE`, exit 0 |
+| 4 | Pull-request mode stays fail-closed (1 blocker ⇒ exit 1) | **PASS** | `--pr 308` → `BLOCK`, 2 blockers, exit 1 |
+| 5 | Blockers/warnings emitted as `::error` / `::warning`, target as `::notice` | **PASS** | `branchModeContract()`; real output in §10.3 |
+| 6 | CLI fails closed without a token / with an unreachable API (exit 2) | **PASS** | `verify-release-gate.mjs` → "the gate CLI fails closed when it cannot evaluate" |
+| 7 | `--self-test` runs the fixtures in their own process | **PASS** | `node scripts/release-gate.mjs --self-test` → exit 0, "branch mode never blocks, and exit codes / annotations match the contract" |
+| 8 | Offline evidence cannot satisfy a hosted requirement | **PASS** | scenario → `EVIDENCE_KIND_MISMATCH` |
+| 9 | `--sha` runs keep the changed-file list (tamper + `paths:` evidence) | **PASS** | `selectChangedFilesPull()` assertions (314 / 308 / null) |
+| 10 | Workflow release-safety guard (no Node 20-only actions, pinned refs) | **PASS** | `node scripts/verify-workflow-release-safety.mjs` → PASS across 13 workflows |
+| 11 | QA plan coverage includes the new suite | **PASS** | `node scripts/verify-qa-plan-coverage.mjs` → 10 checks, 287 suites, 13 workflows |
+| 12 | Aggregate suite | **PASS** | `node scripts/verify-release-gate.mjs` → "9 checks, 11 required checks, 13 workflows" |
+
+### 11.2 Real evaluations
+
+| # | Item | Status | Evidence |
+| --- | --- | --- | --- |
+| 13 | `main` `e276ca42` (branch mode) | **PASS** | `NOT_APPLICABLE`, 0 blockers, exit 0 |
+| 14 | PR #314 `dd2fb19a` (open, current) | **PASS** | `PASS`, 0 blockers, exit 0 |
+| 15 | PR #308 `c6030e5b` (merged, historical) | **FAIL by design** | `BLOCK`, 2 blockers (`FAILED` browser check, `GATE_FILES_MODIFIED`), exit 1 |
+| 16 | PR #312 `72ed3e44` | **PASS** | `PASS`, exit 0 |
+| 17 | PR #310 `99911e7d` (closed) | **PASS** | `PASS` with "evidence is historical" warning |
+
+### 11.3 CI evidence
+
+| # | Item | Status | Evidence |
+| --- | --- | --- | --- |
+| 18 | `Release gate` workflow executes (bootstrap case) | **PASS** | [48570215919](https://github.com/templateapp67-oss/studioflow/actions/runs/48570215919) failed on the missing module, fixed to report BOOTSTRAP; [48574617619](https://github.com/templateapp67-oss/studioflow/actions/runs/48574617619) green |
+| 19 | CI (`Lint, typecheck, test and build` + PostgreSQL + Windows + Supabase Free Plan) on the merged tree | **PASS** | PR #314 run, `17:50:26Z`; main push [48574617678](https://github.com/templateapp67-oss/studioflow/actions/runs/48574617678) |
+| 20 | `Render exact-commit local browser and health` on the merged tree | **PASS** | PR #314, [48607113799](https://github.com/templateapp67-oss/studioflow/actions/runs/48607113799), `17:59:12Z` |
+| 21 | Semgrep / Gitleaks / dependency audit / render-bun / Jaipur / Supabase Preview on the merged tree | **PASS** | PR #314: 11 pass, 2 skip (declared-disabled Vercel jobs), 0 fail |
+| 22 | Scheduled branch-mode evaluation of `main` | **NOT RUN** | added in this branch (§10.2); first scheduled run after this branch lands |
+
+### 11.4 Enforcement
+
+| # | Item | Status | Evidence |
+| --- | --- | --- | --- |
+| 23 | `main` protected / ruleset present / required checks live | **FAIL** | §7.1: `protected:false`, 0 rulesets, `--diff` → `DRIFTED` |
+| 24 | Automated ruleset application | **BLOCKED** | HTTP 403 on `/branches/main/protection` and `/actions/permissions` |
+| 25 | `release-gate-reviewed` label exists | **PASS** | `gh label list --search release-gate-reviewed` → `release-gate-reviewed / B60205 / "Approved gate/workflow modification"` |
+| 26 | Negative test of enforcement (merge blocked until checks pass) | **NOT RUN** | requires the ruleset from §7.2 |
+| 27 | Live hosted production verification | **SKIPPED (out of scope)** | belongs to post-deployment verification; no production/Render/Supabase/Hostinger change was made in this phase |
+
+### 11.5 Evidence paths
+
+* `test-results/release-gate/report.json`, `summary.md` — per-run gate report (generated, gitignored;
+  uploaded by the workflow as `release-gate-<pr|sha>`).
+* `test-results/qa/*.json` — Phase 03/QA evidence (generated, gitignored; uploaded as
+  `ci-quality-verifications`, `render-preview-qa-evidence`).
+* This document — human-readable evidence, commands, statuses and blockers.
+* CI links: §8, §10.3 and §11.3.
+
+---
+
+## 12. Final Phase 05 status
+
+| Field | Value |
+| --- | --- |
+| Status | **BLOCKED — ACTION REQUIRED** |
+| Gate implementation | **COMPLETE** — fail-closed, fixture-tested, invoked by CI, exercised on real pull requests |
+| Repository enforcement | **NOT ACTIVE** — `main` unprotected, 0 rulesets, token cannot write them (403) |
+| Tamper acknowledgement | **AVAILABLE** — `release-gate-reviewed` exists (§7.4); applying it still needs a reviewer (P05-05) |
+| Blocking owner | repository administrator (P05-01 only) |
+| Next phase eligibility | A phase that only *consumes* gate output can start now, provided it treats the gate as advisory and cites `check-branch-protection.mjs`. Any phase that relies on merges being blocked — release candidates, production promotion, "gate-verified" claims — is **not eligible** until §7.2 is applied and the probe prints `ENFORCED`. |
+
+The only remaining closure step is enforcement: (1) grant `Administration: write` or use the UI,
+(2) apply the ruleset from §7.2 with an empty bypass list, (3) run the verification in §7.5. Then
+append the `ENFORCED` probe output and the negative-test result — no code changes are needed.

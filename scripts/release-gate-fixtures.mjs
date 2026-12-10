@@ -6,7 +6,7 @@
 // runs them as part of suite discovery, and `node scripts/release-gate.mjs
 // --self-test` runs them from CI without any fixtures on disk.
 import assert from 'node:assert/strict';
-import { evaluateGate } from './release-gate.mjs';
+import { annotationsFor, evaluateGate, exitCodeFor, selectChangedFilesPull } from './release-gate.mjs';
 import { GATE_CONFIG, REQUIRED_CHECKS } from './release-checks.mjs';
 
 export const SHA = 'a'.repeat(40);
@@ -50,6 +50,16 @@ export function fixture({ sha = SHA, conclusions = {}, omit = [], apps = {}, pr 
     pullRequest: { number: 308, headSha: sha, fromFork: false, labels: [], ...pr },
     notes: [],
   };
+}
+
+/**
+ * Branch mode: the revision exists but no pull request proposes it (a push to
+ * `main`, a `workflow_run` on the default branch). Same check runs, no merge to
+ * gate.
+ */
+export function branchFixture(options = {}) {
+  const observations = fixture(options);
+  return { ...observations, mode: 'branch', pullRequest: null, event: 'workflow_run' };
 }
 
 const scenario = (label, observations, expectation) => ({ label, observations, expectation });
@@ -214,6 +224,29 @@ export const SCENARIOS = [
   scenario('the evaluated revision is not the pull request head', fixture({ pr: { headSha: OLD_SHA } }), {
     verdict: 'BLOCK', expect: (report) => assert.ok(report.blockers.some((blocker) => blocker.status === 'STALE_PULL_REQUEST_HEAD')),
   }),
+  scenario('branch mode reports an edited gate definition without blocking', branchFixture({
+    changedFiles: ['.github/workflows/ci.yml', 'scripts/release-gate.mjs'],
+  }), {
+    verdict: 'NOT_APPLICABLE', expect: (report) => {
+      assert.equal(report.mode, 'branch');
+      assert.equal(report.blockers.length, 0, 'branch mode must never produce a blocker');
+      assert.ok(report.demotedBlockers.some((blocker) => blocker.status === 'GATE_FILES_MODIFIED'));
+      assert.ok(report.warnings.some((warning) => warning.kind === 'branch-mode'));
+      assert.equal(exitCodeFor(report), 0);
+      assert.ok(!annotationsFor(report).some((line) => line.startsWith('::error')));
+    },
+  }),
+  scenario('branch mode reports a failed required check without blocking', branchFixture({
+    conclusions: { 'Lint, typecheck, test and build': 'failure' },
+  }), {
+    verdict: 'NOT_APPLICABLE', expect: (report) => {
+      assert.equal(statusOf(report, 'Lint, typecheck, test and build'), 'NOT_APPLICABLE_WITHOUT_MERGE');
+      assert.equal(report.blockers.length, 0);
+      assert.equal(exitCodeFor(report), 0);
+      const notice = annotationsFor(report).find((line) => line.startsWith('::notice'));
+      assert.match(notice, /no pull request/, 'the annotation states that no pull request proposes the revision');
+    },
+  }),
 ];
 
 export function runSelfTest() {
@@ -226,6 +259,45 @@ export function runSelfTest() {
     console.log(`PASS: ${label} -> ${report.verdict}`);
   }
   return passed;
+}
+
+// Exit codes and annotations are what CI and reviewers actually consume, so they
+// are asserted directly: a branch evaluation can never fail the build, a
+// pull-request evaluation with a blocker always does, and an unevaluable gate
+// exits 2. Annotations must name the evaluated target before anything else.
+export function branchModeContract() {
+  const branch = evaluateGate(branchFixture({ changedFiles: ['.github/workflows/ci.yml'] }), GATE_CONFIG);
+  const blocked = evaluateGate(fixture({ conclusions: { 'Lint, typecheck, test and build': 'failure' } }), GATE_CONFIG);
+  const passed = evaluateGate(fixture(), GATE_CONFIG);
+  const errored = { verdict: 'ERROR', error: 'api unreachable' };
+
+  assert.equal(exitCodeFor(branch), 0, 'branch mode exits 0');
+  assert.equal(blocked.verdict, 'BLOCK');
+  assert.equal(exitCodeFor(blocked), 1, 'a blocked pull request exits 1');
+  assert.equal(exitCodeFor(passed), 0, 'a passing pull request exits 0');
+  assert.equal(exitCodeFor(errored), 2, 'an unevaluable gate exits 2');
+  assert.equal(exitCodeFor(null), 2, 'a missing report exits 2');
+
+  const branchAnnotations = annotationsFor(branch);
+  assert.ok(branchAnnotations[0].startsWith('::notice title=Release gate target::'), 'the target is announced first');
+  assert.match(branchAnnotations[0], /no pull request/);
+  assert.ok(!branchAnnotations.some((line) => line.startsWith('::error')), 'branch mode adds no error annotation');
+  assert.ok(branchAnnotations.some((line) => line.startsWith('::warning title=Release gate warning (branch-mode)')));
+
+  const blockedAnnotations = annotationsFor(blocked);
+  assert.match(blockedAnnotations[0], /PR #308/);
+  assert.ok(blockedAnnotations.some((line) => line.startsWith('::error title=Release gate blocker (FAILED)')), 'each blocker is an annotation');
+  assert.ok(!blockedAnnotations.some((line) => line.includes('declared-disabled')), 'declared-disabled noise stays out of annotations');
+  assert.match(annotationsFor(errored)[0], /^::error title=Release gate error::/);
+  assert.deepEqual(annotationsFor(null), []);
+
+  // `--sha` runs resolve an open pull request from the revision; the changed-file
+  // list must come from that pull request instead of being dropped (dropping it
+  // silently disabled the tamper guard and the path-filter rule).
+  assert.equal(selectChangedFilesPull({ pr: null, pullRequest: { number: 314 } }), 314);
+  assert.equal(selectChangedFilesPull({ pr: 308, pullRequest: { number: 314 } }), 308);
+  assert.equal(selectChangedFilesPull({ pr: null, pullRequest: null }), null);
+  return branchAnnotations.length + blockedAnnotations.length;
 }
 
 // The offline-substitution rule needs a workflow that only proves offline
@@ -271,6 +343,8 @@ if (process.argv[1]?.endsWith('release-gate-fixtures.mjs')) {
   assert.equal(substitution.verdict, 'BLOCK', 'offline evidence must not satisfy a hosted requirement');
   assert.equal(substitution.checks[0].status, 'EVIDENCE_KIND_MISMATCH');
   console.log(`PASS: offline validation cannot substitute for hosted evidence -> ${substitution.checks[0].status}`);
+  branchModeContract();
+  console.log('PASS: branch mode never blocks, and exit codes / annotations match the contract');
   console.log(`\n${passed + 1} release-gate fixture scenarios passed.`);
 }
 
