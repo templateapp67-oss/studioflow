@@ -1,72 +1,167 @@
 name: Render Production Audit
+
+# The audit follows the Production workflow so an intentionally gated release
+# is reported as PENDING instead of waiting 25 minutes for an SHA that was
+# never sent to Render.
 on:
-  push:
+  workflow_run:
+    workflows: [Production]
+    types: [completed]
     branches: [main]
+
 permissions:
+  actions: read
   contents: read
+
 concurrency:
   group: render-production-audit
   cancel-in-progress: true
+
 jobs:
+  classify-release:
+    name: Classify Production Render deployment outcome
+    runs-on: ubuntu-latest
+    outputs:
+      decision: ${{ steps.classify.outputs.decision }}
+      reason: ${{ steps.classify.outputs.reason }}
+      head_sha: ${{ steps.classify.outputs.head_sha }}
+      run_url: ${{ steps.classify.outputs.run_url }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Inspect the completed Production run
+        id: classify
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = require('node:fs');
+            const { classifyRenderAuditGate } = await import(
+              `file://${process.env.GITHUB_WORKSPACE}/scripts/lib/render-deployment-gate.mjs`
+            );
+            const source = context.payload.workflow_run;
+            const repository = source.repository?.full_name || source.head_repository?.full_name || '';
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: source.id,
+              per_page: 100,
+            });
+            const renderJob = jobs.find(job => job.name === 'Deploy to Render');
+            const deploymentStep = renderJob?.steps?.find(step => step.name === 'Deploy reviewed commit to Render');
+            const decision = classifyRenderAuditGate({
+              repository,
+              branch: source.head_branch,
+              productionRunConclusion: source.conclusion,
+              deployJobConclusion: renderJob?.conclusion ?? null,
+              deployStepConclusion: deploymentStep?.conclusion ?? null,
+            });
+
+            core.setOutput('decision', decision.decision);
+            core.setOutput('reason', decision.reason);
+            core.setOutput('head_sha', source.head_sha || '');
+            core.setOutput('run_url', source.html_url || '');
+
+            const pending = JSON.parse(fs.readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
+            const pendingNames = (pending.migrations || []).map(item => item.file);
+            core.summary
+              .addHeading(`Render production audit: ${decision.decision.toUpperCase()}`)
+              .addRaw(`${decision.reason}\n\n`)
+              .addList([
+                `Production run: ${source.html_url || source.id}`,
+                `Source SHA: ${source.head_sha || 'missing'}`,
+                `Production workflow conclusion: ${source.conclusion || 'unknown'}`,
+                `Deploy to Render job: ${renderJob?.conclusion || 'not present'}`,
+                `Deploy reviewed commit step: ${deploymentStep?.conclusion || 'not run'}`,
+              ]);
+            if (decision.decision !== 'audit' && pendingNames.length) {
+              core.summary
+                .addRaw('\nOwner-review migrations remain recorded as pending (not applied by this workflow):\n')
+                .addList(pendingNames);
+            }
+            await core.summary.write();
+
+  deployment-failure:
+    name: Report failed Render deployment attempt
+    needs: [classify-release]
+    if: needs.classify-release.outputs.decision == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Surface the upstream deployment failure
+        env:
+          GATE_REASON: ${{ needs.classify-release.outputs.reason }}
+          PRODUCTION_RUN_URL: ${{ needs.classify-release.outputs.run_url }}
+        run: |
+          echo "::error::$GATE_REASON Production run: $PRODUCTION_RUN_URL"
+          exit 1
+
+  pending-release:
+    name: Record gated or not-deployed release
+    needs: [classify-release]
+    if: needs.classify-release.outputs.decision == 'pending'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record PENDING without probing a stale release
+        env:
+          GATE_REASON: ${{ needs.classify-release.outputs.reason }}
+          PRODUCTION_RUN_URL: ${{ needs.classify-release.outputs.run_url }}
+          EXPECTED_RENDER_SHA: ${{ needs.classify-release.outputs.head_sha }}
+        run: |
+          {
+            echo '## Render Production Audit — PENDING'
+            echo
+            echo "$GATE_REASON"
+            echo
+            echo "Expected SHA: \`$EXPECTED_RENDER_SHA\`"
+            echo "Production run: $PRODUCTION_RUN_URL"
+            echo
+            echo 'No live health or browser checks ran because Production did not complete the Render deployment step.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   live:
     name: Render exact-commit live browser and health
+    needs: [classify-release]
+    if: needs.classify-release.outputs.decision == 'audit'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       PREVIEW_URL: https://nexorasalon.online
       PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-render
       STUDIOFLOW_RENDER_AUDIT: '1'
+      EXPECTED_RENDER_SHA: ${{ needs.classify-release.outputs.head_sha }}
+      RENDER_AUDIT_SHA: ${{ needs.classify-release.outputs.head_sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
+          ref: ${{ needs.classify-release.outputs.head_sha }}
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '24.22.1'
       - name: Wait for exact Render deployment and health
-        run: |
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          const origin = new URL(process.env.PREVIEW_URL);
-          assert.equal(origin.origin, 'https://nexorasalon.online', 'live audit must target the primary Render production domain');
-          assert.match(process.env.GITHUB_SHA || '', /^[a-f0-9]{40}$/, 'GitHub must provide the exact pushed commit SHA');
-          for (let i = 0; i < 150; i++) {
-            try {
-              const response = await fetch(new URL('/api/health', origin), {
-                redirect: 'error',
-                signal: AbortSignal.timeout(15000),
-                headers: { accept: 'application/json' },
-              });
-              assert.equal(response.status, 200);
-              const health = await response.json();
-              assert.equal(health.status, 'ok');
-              assert.equal(health.commit, process.env.GITHUB_SHA);
-              console.log('Verified Render production health for exact commit ' + health.commit);
-              process.exit(0);
-            } catch (error) {
-              if (i === 149) throw error;
-              await new Promise(resolve => setTimeout(resolve, 10000));
-            }
-          }
-          throw Error('Render production did not serve the exact pushed commit; refusing to test a stale release');
-          NODE
+        run: node scripts/render-production-health.mjs
       - name: Verify primary custom domain serves the same commit
+        env:
+          EXPECTED_RENDER_SHA: ${{ needs.classify-release.outputs.head_sha }}
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
+          const expected = process.env.EXPECTED_RENDER_SHA;
           const origin = 'https://nexorasalon.online';
           const response = await fetch(origin + '/api/health', {redirect:'error',signal:AbortSignal.timeout(60000)});
-          assert.equal(response.status,200);
+          assert.equal(response.status,200,`Primary health returned HTTP ${response.status}`);
           const health = await response.json();
-          assert.equal(health.status,'ok');
-          assert.equal(health.commit,process.env.GITHUB_SHA);
+          assert.equal(health.status,'ok','Primary health status is not ok');
+          assert.equal(health.commit,expected,`Primary health reports ${health.commit ?? '(missing)'}, expected ${expected}`);
           const www = await fetch('https://www.nexorasalon.online/', {redirect:'manual',signal:AbortSignal.timeout(60000)});
-          assert.ok([301,302,307,308].includes(www.status), 'WWW must redirect to primary domain');
+          assert.ok([301,302,307,308].includes(www.status), `WWW returned HTTP ${www.status}, expected redirect`);
           assert.equal(new URL(www.headers.get('location'),'https://www.nexorasalon.online').origin,origin);
           const home = await fetch(origin + '/', {redirect:'error',signal:AbortSignal.timeout(60000)});
-          assert.equal(home.status,200);
+          assert.equal(home.status,200,`Homepage returned HTTP ${home.status}`);
           assert.match(await home.text(),/nexora/i);
-          console.log('Primary HTTPS domain, WWW redirect and deployed commit verified');
+          console.log('Primary HTTPS domain, WWW redirect and deployed commit verified: ' + expected);
           NODE
       - name: Install pinned browser
         run: |

@@ -4,12 +4,23 @@
 // app/backend writes and external traffic are intercepted. No real appointment
 // or payment is made.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const toolsRoot = process.env.PLAYWRIGHT_PACKAGE_ROOT;
 const previewUrl = (process.env.PREVIEW_URL || '').trim();
-if (!toolsRoot || !previewUrl) throw new Error('PLAYWRIGHT_PACKAGE_ROOT and PREVIEW_URL are required.');
+const strictAudits = process.env.STUDIOFLOW_REQUIRE_BROWSER_AUDITS === '1';
+const missingPrerequisites = [
+  ...(!toolsRoot || !existsSync(join(toolsRoot, 'node_modules/playwright/package.json')) ? ['PLAYWRIGHT_PACKAGE_ROOT (pinned Playwright package)'] : []),
+  ...(!previewUrl ? ['PREVIEW_URL'] : []),
+];
+if (missingPrerequisites.length) {
+  const message = `booking browser audit requires ${missingPrerequisites.join(', ')}.`;
+  if (strictAudits) throw new Error(`Required audit configuration missing: ${message}`);
+  console.log(`SKIPPED: ${message}`);
+  process.exit(0);
+}
 const origin = new URL(previewUrl);
 assert.equal(origin.username || origin.password, '', 'browser audit URL cannot contain credentials');
 const local = process.env.STUDIOFLOW_BOOKING_BROWSER_LOCAL === '1';
