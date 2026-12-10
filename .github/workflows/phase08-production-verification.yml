@@ -57,7 +57,7 @@ jobs:
             src supabase/functions supabase/migrations tests package.json package-lock.json
           while IFS= read -r file; do
             case "$file" in
-              scripts/phase08-*|scripts/verify-phase08-rollback-smoke.mjs|scripts/lib/phase08-live-db-smoke.sql) ;;
+              scripts/phase08-*|scripts/verify-phase08-rollback-smoke.mjs|scripts/lib/phase08-live-db-smoke.sql|scripts/lib/phase08-edge-list.mjs) ;;
               *) echo "::error::Unreviewed verification-script change: $file"; exit 1 ;;
             esac
           done < <(git diff --name-only c8f04ba8bf4477eea7816f8eb33ec8c9a5b7adc2..HEAD -- scripts)
