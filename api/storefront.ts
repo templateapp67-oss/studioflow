@@ -345,7 +345,7 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
   }
   const localAuditRequest = process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
     && (hostname === 'localhost' || hostname === '127.0.0.1');
-  const scopedPreviewHost = /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\\.vercel\\.app$/i.test(hostname);
+  const scopedPreviewHost = /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\.vercel\.app$/i.test(hostname);
   const previewAuditRequest = process.env.VERCEL === '1'
     && process.env.VERCEL_ENV === 'preview'
     && scopedPreviewHost
