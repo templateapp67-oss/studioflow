@@ -26,6 +26,12 @@ assert.match(productionWorkflow, /^on:\s*\n\s{2}workflow_run:\s*\n\s{4}workflows
   'production audit must follow completion of the Production workflow');
 assert.match(productionWorkflow, /branches: \[main\]/,
   'production audit must only follow main releases');
+assert.equal([...productionWorkflow.matchAll(/ref: \$\{\{ github\.sha \}\}/g)].length, 2,
+  'workflow_run jobs must execute only the trusted default-branch revision, never check out source-run code');
+assert.doesNotMatch(productionWorkflow, /ref:\s*\$\{\{\s*(?:github\.event\.workflow_run\.head_sha|needs\.classify-release\.outputs\.head_sha)/,
+  'the untrusted workflow_run payload SHA is audit data only and must never select checked-out code');
+assert.match(productionWorkflow, /actions\/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8\.0\.0/,
+  'privileged workflow actions must be pinned to immutable commit SHAs');
 assert.match(productionWorkflow, /actions: read/,
   'audit gate needs read-only access to the source run job outcomes');
 assert.match(productionWorkflow, /name: Classify Production Render deployment outcome/);

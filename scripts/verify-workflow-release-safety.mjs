@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { classifyPreviewDeployError } from './classify-preview-deploy-error.mjs';
 import { countRuntimeLogRecords } from './summarize-preview-runtime-logs.mjs';
 
-const workflows = Object.fromEntries(['production', 'preview', 'ci'].map((name) => [
+const workflows = Object.fromEntries(['production', 'preview', 'ci', 'render-production-audit'].map((name) => [
   name, readFileSync(`.github/workflows/${name}.yml`, 'utf8').replace(/\r\n?/g, '\n'),
 ]));
 const allWorkflowFiles = readdirSync('.github/workflows')
@@ -112,9 +112,12 @@ assert(!previewBrowserSource.includes('context.request.get(sitemapUrl'),
   'the browser audit has no production sitemap catalogue request');
 for (const [name, workflow] of Object.entries(workflows)) {
   const refs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*['"]?actions\/github-script@([^'"\s#]+)/gmi)].map((m) => m[1]);
-  assert(refs.every((ref) => ref === 'v8'), `${name}: every github-script action must use v8`);
+  assert(refs.every((ref) => ['v8', 'ed597411d8f924073f98dfc5c65a23a2325f34cd'].includes(ref)),
+    `${name}: github-script must use the approved v8 reference or immutable v8.0.0 commit`);
   if (name !== 'ci') assert(refs.length > 0, `${name} must retain its github-script reporting steps`);
 }
+assert.match(workflows['render-production-audit'], /actions\/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8\.0\.0/,
+  'privileged workflow_run audit must pin github-script to an immutable SHA');
 
 assert.equal(classifyPreviewDeployError('Error 429: private token'), 'quota-or-rate-limit');
 assert.equal(classifyPreviewDeployError('The maximum number of functions exceeded'), 'function-limit-or-size');
