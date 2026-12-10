@@ -66,6 +66,10 @@ const server = createServer((req, res) => {
   }
   if (path === '/llms.txt') return res.end(`${origin}/\n` + (mode === 'llms' ? 'https://bad.vercel.app/\n' : ''));
   if (path === '/sitemap.xml') {
+    // Model the real production handler's response-source contract. This
+    // local test server emits published-catalogue by default; synthetic local
+    // and Preview fixtures are covered by the dedicated guarded route checks.
+    res.setHeader('X-NEXORA-Sitemap-Source', 'published-catalogue');
     res.setHeader('Content-Type', 'application/xml');
     let locs = mode === 'missing-published' ? urls.slice(0, -1) : [...urls];
     if (mode === 'empty-site') locs[locs.length - 1] = '/?site=';
