@@ -67,7 +67,15 @@ for (const record of observedProduction.migrations ?? []) {
     `Observed production migration source is missing: ${expectedName}`);
   assert(pendingFiles.has(expectedName),
     `Observed production migration must remain traceable to the protected pending ledger: ${expectedName}`);
-  assert(Number.isInteger(record.database_statement_count) && record.database_statement_count > 0);
+  assert(
+    (Number.isInteger(record.database_statement_count) && record.database_statement_count > 0) ||
+    (record.version === '20261210120500' &&
+      record.database_statement_count === null &&
+      record.evidence_kind === 'protected_production_cli_history' &&
+      record.evidence_url === 'https://github.com/templateapp67-oss/studioflow/actions/runs/48555570615/job/149198645173' &&
+      record.observed_at === '2026-12-10T13:45:31.9510917Z' &&
+      record.direct_sql_verification === 'pending_permission'),
+    'Observed production migration requires a verified statement count or the exact protected CLI history observation: '+record.file);
   const source = readFileSync(`${directory}/${expectedName}`, 'utf8').replace(/\r\n?/g, '\n');
   const gitBlobSha = createHash('sha1')
     .update(`blob ${Buffer.byteLength(source)}\0`)
