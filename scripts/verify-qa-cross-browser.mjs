@@ -466,6 +466,12 @@ const readRpcFixtures = new Map([
   ['studioflow_public_commercial_catalog', []],
   ['studioflow_list_reviews', { reviews: [], ownReview: null, canReview: false }],
   ['studioflow_tawk_public_config', {}],
+  // NEXORA competition surfaces call these on mount. "No active cycle" is the
+  // reviewed synthetic state: the page must render its empty state without
+  // touching the live project, so the audit never reads production data.
+  ['nexora_competition_get_current_cycle', null],
+  ['nexora_competition_public_directory', []],
+  ['nexora_competition_get_my_entry', null],
 ]);
 function fixtureFor(request) {
   const url = new URL(request.url());
