@@ -7,11 +7,10 @@ import {spawnSync} from 'node:child_process';
 const projectRef = process.env.SUPABASE_PROJECT_REF;
 assert.equal(projectRef, 'zilwgiuiygqqardzutxi', 'Refusing to smoke-test an unreviewed Supabase project.');
 assert(process.env.SUPABASE_ACCESS_TOKEN, 'SUPABASE_ACCESS_TOKEN is required.');
-assert(process.env.SUPABASE_DB_PASSWORD, 'SUPABASE_DB_PASSWORD is required.');
 
 const smoke = spawnSync('supabase', [
   'db', 'query', '--file=scripts/lib/phase08-live-db-smoke.sql',
-  `--remote=${projectRef}`, '--password', process.env.SUPABASE_DB_PASSWORD, '--output=json',
+  `--remote=${projectRef}`, '--output=json',
 ], {encoding: 'utf8', env: process.env, maxBuffer: 10 * 1024 * 1024});
 const output = `${smoke.stdout || ''}\n${smoke.stderr || ''}`;
 const match = output.match(/PHASE08_SMOKE_RESULT=(\{[^\r\n]+\})/);
