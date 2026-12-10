@@ -307,24 +307,96 @@ requests only `contents/checks/pull-requests/actions: read`.
 
 ## 8. Gate workflow runs (CI evidence)
 
-`release-gate.yml` is exercised through `workflow_dispatch` on
-`arena/24eab0b8-studioflow`; the run URL and the verdict of its `Release gate` job are recorded
-in §8.1 below once the run completes. The `schedule` job (`Branch protection enforcement`) is
-expected to be **red** while enforcement is blocked — that is the intended, visible signal.
+The gate workflow cannot be dispatched from a feature branch: GitHub registers
+`workflow_dispatch` only for workflows that exist on the default branch, and a `pull_request`
+workflow always executes the base revision's copy. Real CI evidence therefore comes from
+draft PR #313 (this branch), where the workflow was registered by the pull request itself.
 
-### 8.1 Dispatch run
+### 8.1 First run — bootstrap, by design
 
-Recorded in the Phase 05 report appended after execution (see the final report for the exact run
-URL, job conclusion and artifact name).
+| Run | Head | Result |
+| --- | --- | --- |
+| [Release gate 48570215919](https://github.com/templateapp67-oss/studioflow/actions/runs/48570215919) | `fe8bff15` | **FAIL** — the base revision `bdf57261` does not contain the gate scripts yet, so the "prove the logic" step failed on a missing module |
 
----
+That was the expected bootstrap problem, and it was fixed without weakening the model: the job
+still runs the *base* revision's code, and that single case now reports **BOOTSTRAP — nothing
+evaluated** in the job summary and skips the evaluator. From the next pull request onwards the
+base always carries the gate, and a gate deleted upstream produces no `Release gate` check at
+all, which is a hard merge block for a required status check.
+
+### 8.2 Green run on the previous head
+
+At `956f12a0` every workflow ran from scratch and passed:
+
+| Workflow | Check(s) | Result | Link |
+| --- | --- | --- | --- |
+| Release gate | `Release gate` (BOOTSTRAP summary) | **PASS** | [48574617619](https://github.com/templateapp67-oss/studioflow/actions/runs/48574617619) |
+| CI | `Lint, typecheck, test and build` (+ PostgreSQL, Windows, Supabase Free Plan) | **PASS** | [48574617678](https://github.com/templateapp67-oss/studioflow/actions/runs/48574617678) |
+| NEXORA Jaipur Competition CI | `TypeScript, build and offline verification suite` | **PASS** | [48574617529](https://github.com/templateapp67-oss/studioflow/actions/runs/48574617529) |
+| Security scans | `Semgrep SAST`, `Gitleaks secret detection` | **PASS** | [48574617443](https://github.com/templateapp67-oss/studioflow/actions/runs/48574617443) |
+| Render Bun verification | `render-bun` | **PASS** | [48574617580](https://github.com/templateapp67-oss/studioflow/actions/runs/48574617580) |
+| StudioFlow dependency audit | `High and critical dependency audit` | **PASS** | [48574617481](https://github.com/templateapp67-oss/studioflow/actions/runs/48574617481) |
+| Supabase Preview | `Supabase Preview` | **PASS** | [48574617626](https://github.com/templateapp67-oss/studioflow/actions/runs/48574617626) |
+| Render Preview CI | `Render required build and regression` | **PASS** | (same workflow as the failing job below) |
+| Render Preview CI | `Render exact-commit local browser and health` | **FAIL** | [48574617411](https://github.com/templateapp67-oss/studioflow/actions/runs/48574617411) |
+
+`CI` passing means the gate's own suites ran inside `npm test` in a clean runner — including
+`scripts/verify-release-gate.mjs` — and that Phase 03's `qa:regression` (which now discovers the
+new suite) is green.
+
+### 8.3 What the failing browser job revealed (true positive)
+
+Two defects surfaced during this phase, both fixed by making the evidence readable rather than
+by relaxing the check:
+
+1. The three-engine booking verification was a single loop, so the job reported one exit code and
+   could not say which engine broke. It is now one step per engine; on the next run all three
+   (chromium, firefox, webkit) passed, which cleared the booking path.
+2. The remaining failure was Phase 03's cross-browser audit. Its evidence lived only in an
+   artifact and a log archive that is not always reachable, so failures are now also emitted as
+   **check-run annotations**. That immediately named the real defect:
+
+```
+FAIL cross-browser chromium|firefox phoneSmall /partner-rewards runtime.unexpected-supabase-request
+  POST /rest/v1/rpc/nexora_competition_get_current_cycle
+FAIL cross-browser … /partner-rewards runtime.fixture-isolation
+  0 reviewed synthetic API responses; 1 unexpected Supabase requests
+FAIL cross-browser firefox phone /partner-rewards runtime.console-error
+  Cross-Origin Request Blocked: …https://zilwgiuiygqqardzutxi.supabase.co/rest/v1/rpc/nexora_competition_get_current_cycle
+```
+
+The `/partner-rewards` page calls a real Supabase RPC even when the local audit fixture mode is
+on, so the audit reaches production data and fails CORS. This is a genuine product defect that
+Phase 03's chromium-only evidence could not see; it is not caused by the gate and must not be
+suppressed. It reproduces in `CI` as well (check run
+[149279545265](https://github.com/templateapp67-oss/studioflow/pull/313/checks)).
+
+### 8.4 Current head — what the gate says
+
+Branch head `34224947` (draft PR #313), evaluated locally with the same evaluator the workflow
+runs:
+
+```
+release-gate: BLOCK (mode pull-request) for 3422494759e6 (3 blocker(s))
+BLOCK FAILED Lint, typecheck, test and build — conclusion failure
+BLOCK FAILED Render exact-commit local browser and health — conclusion failure
+BLOCK GATE_FILES_MODIFIED — pull request modifies merge-evidence definitions (…); a reviewer
+      must apply the "release-gate-reviewed" label after review
+```
+
+Three independent statements, all true: two required checks are red because of the
+`/partner-rewards` fixture-isolation defect, and the pull request edits the gate's own
+definition, so it needs a reviewing human even when the checks turn green. The other nine
+required checks, the path-conditional Jaipur suite and every conditional/declared-disabled entry
+were evaluated in the same run.
 
 ## 9. Remaining risks and next steps
 
 | ID | Risk | Owner | Required action |
 | --- | --- | --- | --- |
 | P05-01 | Enforcement not active: `main` unprotected, rulesets empty, token lacks `administration` | repository administrator | §7.1 — grant permission, apply ruleset, re-run probe until ENFORCED |
-| P05-02 | PR #308 currently fails a required check (`Render exact-commit local browser and health`, run 48559408660) | stabilization owner | fix the 16-template booking browser step on that branch, or document why the job is conditional; the gate must stay red until then |
+| P05-02 | `Render exact-commit local browser and health` and `Lint, typecheck, test and build` are red on branch head `34224947`: `/partner-rewards` issues `POST /rest/v1/rpc/nexora_competition_get_current_cycle` against the production Supabase project even in local-audit mode, so the audit reports `runtime.fixture-isolation` and a CORS console error (chromium and firefox, phone viewports) | template owner (Phase 03 QA) | route `/partner-rewards` through the reviewed synthetic API fixture layer like every other audited route, then re-run until the check is green; retest with `QA_BROWSERS=chromium,firefox,webkit node scripts/verify-qa-cross-browser.mjs` against a loopback SSR build. The gate must stay red until then — do not add an exemption |
+| P05-07 | PR #308 (`chore/nexora-platform-stabilization`) still fails `Render exact-commit local browser and health` (run 48559408660) and edits tamper-guarded workflows | stabilization owner | after P05-02 lands on that branch, re-run the gate on #308; the `release-gate-reviewed` label is required because the PR changes `ci.yml` and `render-preview.yml` |
 | P05-03 | `preview.yml` is disabled yet still declares pull-request jobs, and contains a duplicate `continue-on-error` key | workflow owner | delete the workflow, or fix the duplicate key and re-enable with a real deployment target |
 | P05-04 | Fork PRs legitimately skip `Render exact-commit local browser and health`; a fork can therefore merge with less browser evidence | release owner | if fork contributions are accepted, add a maintainer-run re-validation step before approval |
 | P05-05 | The gate trusts the `github-actions` app broadly; a compromised maintainer could edit a workflow and also apply the override label | release owner | keep the `release-gate-reviewed` label limited to code owners; the tamper warning is visible in every report |
