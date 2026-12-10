@@ -85,7 +85,7 @@ jobs:
           console.log('Verified local PR build health for exact checked-out commit ' + process.env.GITHUB_SHA);
           NODE
 
-      - name: Install pinned browser
+      - name: Install pinned browsers
         run: |
           mkdir -p /tmp/pw-render
           echo '{"private":true}' > /tmp/pw-render/package.json
@@ -95,12 +95,16 @@ jobs:
           # GitHub-hosted runner already provides Chromium's shared libraries;
           # keep this step to the pinned browser download and let the browser
           # verification below prove the installation is usable.
-          /tmp/pw-render/node_modules/.bin/playwright install chromium
+          /tmp/pw-render/node_modules/.bin/playwright install chromium firefox webkit
 
       - name: Verify 16 templates and synthetic booking
         env:
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
-        run: node scripts/verify-booking-preview-browser.mjs
+        run: |
+          set -euo pipefail
+          for engine in chromium firefox webkit; do
+            QA_BROWSER="$engine" node scripts/verify-booking-preview-browser.mjs
+          done
 
       - name: Stop local PR app
         if: always() && github.event_name == 'pull_request'
