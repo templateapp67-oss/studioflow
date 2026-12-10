@@ -5,6 +5,8 @@
     {
       "file": "20261210120000_harden_public_social_video_publication.sql",
       "purpose": "Require published storefront for public social video reads; retain newer booking RPC guards. Pending production approval."
+      "file": "20261210110000_studioflow_customer_pass_strict_ownership.sql",
+      "purpose": "Require authenticated customer ownership for customer booking pass reads; preserve owner/POS access. Awaiting explicit production approval."
     }
   ],
   "deferred_owner_review": [

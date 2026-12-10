@@ -39,6 +39,7 @@ try {
   );
   await db.exec(customerPassMigration);
   await db.exec(referenceMigration);
+  await db.exec(readFileSync('supabase/migrations/20261210110000_studioflow_customer_pass_strict_ownership.sql', 'utf8'));
 
   const rows = (await db.query(
     'select id,customer_id,status,slot_pass_code,booking_reference from public.studioflow_bookings order by id',
@@ -87,6 +88,15 @@ try {
   )).rows[0].result;
   assert.equal(ownerPosPass, null,
     'customer-only pass RPC returns NULL for an owner-managed booking with no customer identity');
+
+  const otherCustomerPass = (await db.query(
+    'select public.studioflow_customer_booking_pass($1) as result', [customerId],
+  )).rows[0].result;
+  assert.equal(otherCustomerPass, null, 'another authenticated user cannot read the customer pass');
+  const confirmedOwnerPosPass = (await db.query(
+    'select public.studioflow_customer_booking_pass($1) as result', [newOwnerPosId],
+  )).rows[0].result;
+  assert.equal(confirmedOwnerPosPass, null, 'confirmed customerless owner-POS pass is not exposed');
 
   await db.query("select set_config('request.jwt.claim.sub',$1,false)", [customer]);
   const customerPass = await db.query(
