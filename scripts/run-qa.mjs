@@ -213,17 +213,17 @@ function tail(text, limit = 4000) {
 // refused with an actionable error instead of silently needing `shell: true`.
 function resolveInvocation(run) {
   const [command, ...args] = run;
-  if (command !== 'npm') return { file: command, args, shell: false };
+  if (command !== 'npm') return { file: command, args };
   const cli = process.env.npm_execpath;
   if (cli && /\.(c|m)?js$/.test(cli)) {
-    return { file: process.execPath, args: [cli, ...args], shell: false };
+    return { file: process.execPath, args: [cli, ...args] };
   }
   if (process.platform === 'win32') {
     throw new Error(
       'Refusing to spawn "npm" through a Windows shell. Run the QA plan through npm (`npm run qa:targeted`), which exposes the npm CLI JavaScript path.',
     );
   }
-  return { file: command, args, shell: false };
+  return { file: command, args };
 }
 
 function runStep(step) {
@@ -255,7 +255,9 @@ function runStep(step) {
         QA_STEP_ID: step.id,
         ...(step.env || {}),
       },
-      shell: invocation.shell,
+      // No shell, ever: the invocation is a literal executable plus an argv
+      // array, so no step can inject shell syntax.
+      windowsHide: true,
     });
     let stdout = '';
     let stderr = '';
