@@ -68,9 +68,9 @@ for (const record of observedProduction.migrations ?? []) {
   assert(pendingFiles.has(expectedName),
     `Observed production migration must remain traceable to the protected pending ledger: ${expectedName}`);
   assert(Number.isInteger(record.database_statement_count) && record.database_statement_count > 0);
-  const source = readFileSync(`${directory}/${expectedName}`, 'utf8').replace(/\\r\\n?/g, '\\n');
+  const source = readFileSync(`${directory}/${expectedName}`, 'utf8').replace(/\r\n?/g, '\n');
   const gitBlobSha = createHash('sha1')
-    .update(`blob ${Buffer.byteLength(source)}\\0`)
+    .update(`blob ${Buffer.byteLength(source)}\0`)
     .update(source)
     .digest('hex');
   assert.equal(gitBlobSha, record.git_blob_sha,
