@@ -68,7 +68,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mode="$(tr -d '[:space:]' < .phase08-release-mode)"
+          mode="$(awk 'NR == 1 {print $1; exit}' .phase08-release-mode)"
           case "$mode" in
             dry_run|apply_and_deploy|resume_deploy|verify_only) ;;
             *) echo "::error::.phase08-release-mode must contain dry_run, apply_and_deploy, resume_deploy or verify_only."; exit 1 ;;

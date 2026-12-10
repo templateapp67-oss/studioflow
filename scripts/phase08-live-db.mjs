@@ -21,7 +21,7 @@ assert(process.env.SUPABASE_ACCESS_TOKEN, 'SUPABASE_ACCESS_TOKEN is required.');
 
 const smoke = spawnSync('supabase', [
   'db', 'query', '--file=scripts/lib/phase08-live-db-smoke.sql',
-  `--remote=${projectRef}`, '--output=json',
+  `--remote=${projectRef}`, '--yes', '--output=json',
 ], {encoding: 'utf8', env: process.env, maxBuffer: 10 * 1024 * 1024});
 const output = `${smoke.stdout || ''}\n${smoke.stderr || ''}`;
 const match = output.match(/PHASE08_SMOKE_RESULT=(\{[^\r\n]+\})/);
