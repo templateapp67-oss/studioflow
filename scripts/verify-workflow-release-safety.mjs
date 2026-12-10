@@ -70,6 +70,23 @@ assert(interactionAuditSource.includes("'/rest/v1/rpc/studioflow_owner_signup_na
   'owner signup name availability must use its synthetic RPC fixture');
 assert(interactionAuditSource.includes("assert.deepEqual(unexpectedSupabaseRequests, []"),
   'interaction audit must fail when any unrecognized Supabase request is attempted');
+const sitemapPreviewGuard = readFileSync('server/sitemap.ts', 'utf8').replace(/\r\n?/g, '\n');
+assert.match(
+  sitemapPreviewGuard,
+  /const previewAuditRequest = process\.env\.VERCEL === '1'\s*&& process\.env\.VERCEL_ENV === 'preview'\s*&& scopedPreviewHost\s*&& requestUrl\.searchParams\.get\('__studioflow_sitemap_fixture'\) === '1';/,
+  'hosted Preview sitemap fixture requires Vercel preview runtime, scoped hostname and an explicit test flag',
+);
+assert(sitemapPreviewGuard.includes("res.setHeader('X-NEXORA-Sitemap-Source', localAuditRequest ? 'local-fixture' : previewAuditRequest ? 'preview-fixture' : 'published-catalogue')"),
+  'sitemap responses identify local, Preview and published-catalogue data sources');
+const liveSeoSource = readFileSync('scripts/verify-live-seo-http.mjs', 'utf8');
+assert(liveSeoSource.includes("const previewAudit = !localAudit && isScopedStudioflowPreviewHost"),
+  'SEO HTTP verification distinguishes scoped Vercel Preview from production');
+assert(liveSeoSource.includes("'/sitemap.xml?__studioflow_sitemap_fixture=1'"),
+  'Vercel Preview SEO calls only the synthetic sitemap route');
+assert(liveSeoSource.includes("assert.equal(sitemapSource, 'preview-fixture'"),
+  'Preview SEO fails unless the sitemap confirms its fixture source');
+assert(liveSeoSource.includes("assert.equal(siteUrls.length, 0, 'isolated local/Preview sitemap fixtures must not include live published-site slugs')"),
+  'local and Preview sitemap audits cannot silently include production salon slugs');
 const previewBrowserSource = readFileSync('scripts/verify-preview-browser-e2e.mjs', 'utf8');
 assert(previewBrowserSource.includes("assert.ok(localAudit, 'offline-origin-only browser audits require the local SSR fixture guard')"),
   'offline browser mode must require the explicit local SSR fixture guard');
