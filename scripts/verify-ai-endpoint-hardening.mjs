@@ -162,6 +162,50 @@ const auth = await loadModule('server/supabaseAuth.ts');
     return state;
   };
 
+  // Deployed runtimes must never silently use a per-process counter.
+  const previousRender = process.env.RENDER;
+  const previousDisabled = process.env.STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT;
+  try {
+    process.env.RENDER = 'true';
+    process.env.STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT = '1';
+    const blocked = await run(limiter.rateLimit({ name: 'production-test', windowMs: 60000, max: 8 }), { headers: {}, ip: '127.0.0.1' });
+    assert.equal(blocked.status, 503);
+    assert.equal(blocked.body.code, 'rate_limit_unavailable');
+    assert.equal(blocked.next, false);
+  } finally {
+    if (previousRender === undefined) delete process.env.RENDER; else process.env.RENDER = previousRender;
+    if (previousDisabled === undefined) delete process.env.STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT; else process.env.STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT = previousDisabled;
+  }
+
+  // Mock the actual outbound transport: no live Supabase calls or credentials.
+  const distributed = await loadModule('server/distributedRateLimit.ts');
+  const originalFetch = globalThis.fetch;
+  const originalDisabled = process.env.STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT;
+  try {
+    delete process.env.STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT;
+    let request;
+    globalThis.fetch = async (url, init) => {
+      request = { url: String(url), ...init };
+      return { ok: true, json: async () => ({ allowed: true, remaining: 7, retryAfterSeconds: 60 }) };
+    };
+    const bucket = distributed.hashBucketKey('ai', 'private-user-id');
+    assert.match(bucket, /^[a-f0-9]{64}$/);
+    const options = { windowSeconds: 60, maxAttempts: 8 };
+    const cfg = { url: 'https://example.supabase.co', serviceKey: 'sb_secret_mock', configured: true };
+    const decision = await distributed.claimDistributedRateLimit(bucket, options, globalThis.fetch, cfg);
+    assert.equal(decision.allowed, true);
+    assert.equal(request.headers.apikey, 'sb_secret_mock');
+    assert.equal(request.headers.Authorization, undefined);
+    assert.equal(JSON.parse(request.body).p_bucket_key, bucket);
+    await distributed.claimDistributedRateLimit(bucket, options, globalThis.fetch, { ...cfg, serviceKey: 'legacy-test-jwt' });
+    assert.equal(request.headers.Authorization, 'Bearer legacy-test-jwt');
+    globalThis.fetch = async () => ({ ok: false, status: 500 });
+    await assert.rejects(distributed.claimDistributedRateLimit(bucket, options, globalThis.fetch, cfg), /HTTP 500/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalDisabled === undefined) delete process.env.STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT; else process.env.STUDIOFLOW_DISABLE_DISTRIBUTED_RATE_LIMIT = originalDisabled;
+  }
+
   const requiresSession = auth.requireVerifiedUser({ config });
   const anonymous = await run(requiresSession, { headers: {} });
   assert.equal(anonymous.status, 401, 'no token is rejected');
