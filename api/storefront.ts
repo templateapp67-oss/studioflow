@@ -343,6 +343,9 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
       return method === 'HEAD' ? res.end() : res.send('<!doctype html><html><head><meta name="robots" content="noindex"><title>NEXORA temporarily unavailable</title></head><body><h1>NEXORA is temporarily unavailable.</h1></body></html>');
     }
   }
+  const localAuditRequest = process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
+    && (hostname === 'localhost' || hostname === '127.0.0.1');
+  res.setHeader('X-NEXORA-SSR-Stage', localAuditRequest ? 'local-fixture-lookup' : 'public-database-lookup');
   let data: any = null;
   let error: any = null;
   if (localAuditRequest) {
@@ -382,9 +385,7 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
       };
     }
   } else {
-    const localAuditRequest = process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
-    && (hostname === 'localhost' || hostname === '127.0.0.1');
-  res.setHeader('X-NEXORA-SSR-Stage', localAuditRequest ? 'local-fixture-lookup' : 'public-database-lookup');
+    res.setHeader('X-NEXORA-SSR-Stage', 'public-database-lookup');
     let supabase: any;
     try {
       supabase = await getSupabaseClient();
