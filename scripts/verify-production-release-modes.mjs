@@ -615,7 +615,7 @@ if(argv[0] === 'migration' && argv[1] === 'list'){
       return migration + ' | ' + remote + ' | ' + appliedAt;
     })
   ];
-  process.stdout.write(rows.join('\\n')+'\\n');
+  process.stdout.write(rows.join(String.fromCharCode(10)) + String.fromCharCode(10));
 }
 `,'utf8');
     const mockSupabase=join(binDir,'supabase');
