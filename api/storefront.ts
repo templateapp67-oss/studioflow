@@ -351,7 +351,7 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
     && scopedPreviewHost
     && pageUrl.searchParams.get('__studioflow_ssr_fixture') === '1';
   const syntheticAuditRequest = localAuditRequest || previewAuditRequest;
-  res.setHeader('X-NEXORA-SSR-Stage', syntheticAuditRequest ? 'local-fixture-lookup' : 'public-database-lookup');
+  res.setHeader('X-NEXORA-SSR-Stage', syntheticAuditRequest ? 'synthetic-fixture-lookup' : 'public-database-lookup');
   let data: any = null;
   let error: any = null;
   if (syntheticAuditRequest) {
