@@ -195,7 +195,7 @@ export async function generateSitemap(
 }
 // Express and Vercel share the exact handler. No request Host is trusted as canonical.
 export async function sitemapHandler(
-  req: { headers?: { host?: string | string[] } },
+  req: { headers?: { host?: string | string[] }; url?: string },
   res: {
     status: (n: number) => any;
     setHeader: (k: string, v: string) => unknown;
@@ -207,10 +207,18 @@ export async function sitemapHandler(
     const hostname = rawHost.toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
     const localAuditRequest = process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
       && (hostname === 'localhost' || hostname === '127.0.0.1');
-    // Local CI verifies sitemap structure and canonical routes without reading
-    // the live Supabase published-site catalogue. Non-local requests keep the
-    // normal public catalogue-backed sitemap behavior.
-    const body = localAuditRequest
+    const requestUrl = new URL(req.url || '/sitemap.xml', 'https://' + (hostname || 'nexorasalon.online'));
+    const scopedPreviewHost = /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\\.vercel\\.app$/i.test(hostname);
+    const previewAuditRequest = process.env.VERCEL === '1'
+      && process.env.VERCEL_ENV === 'preview'
+      && scopedPreviewHost
+      && requestUrl.searchParams.get('__studioflow_sitemap_fixture') === '1';
+    const syntheticAuditRequest = localAuditRequest || previewAuditRequest;
+    // Local CI and scoped Vercel Preview SEO checks validate the canonical
+    // marketing/template sitemap from fixtures. Production alone reads the
+    // published-site catalogue, under its protected release verification.
+    res.setHeader('X-NEXORA-Sitemap-Source', localAuditRequest ? 'local-fixture' : previewAuditRequest ? 'preview-fixture' : 'published-catalogue');
+    const body = syntheticAuditRequest
       ? sitemapXml(canonicalOrigin(NEXORA_PUBLIC_ORIGIN), [])
       : await generateSitemap();
     res.setHeader("Content-Type", "application/xml; charset=utf-8");
