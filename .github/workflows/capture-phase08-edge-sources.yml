@@ -6,7 +6,7 @@ on:
     paths: [.github/workflows/capture-phase08-edge-sources.yml]
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: capture-phase08-edge-sources
@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          persist-credentials: false
+          persist-credentials: true
 
       - uses: supabase/setup-cli@v3
         with:
@@ -40,6 +40,17 @@ jobs:
           supabase functions download studioflow-email-retry --remote="$SUPABASE_PROJECT_REF" --use-api
           supabase functions download studioflow-payments --remote="$SUPABASE_PROJECT_REF" --use-api
           find supabase/functions -type f -print | sort
+
+      - name: Persist temporary source backup on the release branch
+        run: |
+          set -euo pipefail
+          mkdir -p .phase08-edge-backup
+          cp -a edge-backup/supabase/functions/. .phase08-edge-backup/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .phase08-edge-backup
+          git commit -m "chore: temporary Phase 08 Edge source backup"
+          git push origin HEAD:arena/2e7e9d34-studioflow
 
       - uses: actions/upload-artifact@v4
         with:
