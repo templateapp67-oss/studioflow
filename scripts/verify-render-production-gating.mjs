@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdtempSync, readFileSync as readFs, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -8,11 +8,7 @@ import { waitForExactCommitHealth } from './render-production-health.mjs';
 
 const expectedSha = '27761bf3c41788550d6de9fa1ea3979941ba9c01';
 const pending = JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
-const pendingFiles = pending.migrations.map(item => item.file);
-assert.deepEqual(pendingFiles, [
-  '20261210120300_harden_public_social_video_publication.sql',
-  '20261210120400_staff_attendance.sql',
-]);
+const ownerReviewVersions = pending.migrations.map(item => item.file.slice(0, 14)).sort();
 
 const scenarios = [
   [{ repository: 'templateapp67-oss/studioflow', branch: 'main', productionRunConclusion: 'success', deployJobConclusion: 'skipped' }, 'pending'],
@@ -91,10 +87,11 @@ try {
     env: { ...process.env, SUPABASE_MIGRATION_LIST_OUTPUT: migrationList, GITHUB_OUTPUT: outputPath },
   });
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-  const output = readFs(outputPath, 'utf8');
-  assert.match(output, /pending_migrations=2\n/);
-  assert.match(output, /pending_owner_review_count=2\n/);
-  assert.match(output, /pending_owner_review_versions=20261210120300,20261210120400\n/);
+  const pendingVersions = versions.filter(version => !applied.has(version));
+  const outputLines = readFileSync(outputPath, 'utf8').split('\n');
+  assert.ok(outputLines.includes(`pending_migrations=${pendingVersions.length}`));
+  assert.ok(outputLines.includes(`pending_owner_review_count=${ownerReviewVersions.length}`));
+  assert.ok(outputLines.includes(`pending_owner_review_versions=${ownerReviewVersions.join(',')}`));
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
@@ -104,4 +101,4 @@ assert.match(productionWorkflow, /Block production apply while owner-review migr
 assert.match(productionWorkflow, /PENDING_OWNER_REVIEW_COUNT > 0/);
 assert.match(productionWorkflow, /No migration or Edge Function deployment will run/);
 assert.doesNotMatch(productionWorkflow, /studioflow-booking-emails|studioflow-email-retry|studioflow-payments/);
-console.log('PASS: gated releases are PENDING; Render deployment failures and stale-SHA health failures are distinct; two owner-review migrations are surfaced and block apply; Phase 08 Edge Functions remain excluded from redeploy.');
+console.log('PASS: gated releases are PENDING; Render deployment failures and stale-SHA health failures are distinct; the current owner-review migrations are surfaced and block apply; Phase 08 Edge Functions remain excluded from redeploy.');
