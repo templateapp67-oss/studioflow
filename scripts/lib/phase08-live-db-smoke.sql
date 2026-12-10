@@ -9,7 +9,7 @@ do $smoke$
 declare
   v_owner uuid := gen_random_uuid();
   v_customer uuid := gen_random_uuid();
-  v_branch uuid := gen_random_uuid();
+  v_branch uuid;
   v_booking uuid := gen_random_uuid();
   v_slug text;
   v_start timestamptz;
@@ -50,9 +50,13 @@ begin
     'stylists',jsonb_build_array(jsonb_build_object('id','one','name','Smoke Stylist','role','Stylist','status','Available','assignedServices',jsonb_build_array('cut'),'experienceYears',1,'isTemplateSeed',false,'isActive',true,
       'schedule',(select jsonb_agg(jsonb_build_object('day',day,'enabled',true,'fromTime','09:00','toTime','20:00')) from unnest(v_days) day)))));
 
-  insert into public.branches(id,site_id,name,city,address,phone,operating_hours)
-  values(v_branch,v_owner,'Smoke Branch','Jaipur','Synthetic smoke only','',
-    (select jsonb_agg(jsonb_build_object('day',day,'enabled',true,'fromTime','09:00','toTime','20:00')) from unnest(v_days) day));
+  select id into v_branch from public.branches where site_id=v_owner and is_active order by id limit 1;
+  if v_branch is null then
+    raise exception 'PHASE08_SMOKE_FAILURE: expected the synthetic owner account to provision one active branch';
+  end if;
+  update public.branches set operating_hours=(
+    select jsonb_agg(jsonb_build_object('day',day,'enabled',true,'fromTime','09:00','toTime','20:00')) from unnest(v_days) day
+  ) where id=v_branch and site_id=v_owner;
   foreach v_day in array v_days loop
     insert into public.studioflow_staff_branch_schedules(site_id,branch_id,staff_id,day_of_week,starts_at,ends_at,is_active)
     values(v_owner,v_branch,'one',v_day,'09:00','20:00',true);
