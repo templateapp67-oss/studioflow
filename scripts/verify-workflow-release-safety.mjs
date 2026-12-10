@@ -32,8 +32,11 @@ assert.match(
   'local SSR fixtures require both the explicit local-audit flag and a loopback host',
 );
 const previewHostGuard = storefrontSource.match(/const scopedPreviewHost = ([^;]+);/)?.[1] || '';
-assert(previewHostGuard.includes('studioflow-') && previewHostGuard.includes('templateapp67-oss-projects') && previewHostGuard.includes('vercel.app'),
-  'hosted SSR fixtures are restricted to the scoped StudioFlow Vercel Preview domain');
+assert.match(
+  previewHostGuard,
+  /^\\s*\\/\\^studioflow-\\[a-z0-9-\\]\\+-templateapp67-oss-projects\\\\\\.vercel\\\\\\.app\\$\\/i\\.test\\(hostname\\)$/,
+  'hosted SSR fixtures are restricted to the scoped StudioFlow Vercel Preview domain',
+);
 assert.match(
   storefrontSource,
   /const previewAuditRequest = process\.env\.VERCEL === '1'\s*&& process\.env\.VERCEL_ENV === 'preview'\s*&& scopedPreviewHost\s*&& pageUrl\.searchParams\.get\('__studioflow_ssr_fixture'\) === '1';/,
