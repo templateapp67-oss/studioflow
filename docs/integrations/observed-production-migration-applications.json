@@ -3,7 +3,7 @@
   "project_ref": "zilwgiuiygqqardzutxi",
   "observed_at": "2026-12-10",
   "status": "observed_applied_in_production",
-  "provenance": "Read-only Supabase list_migrations and direct supabase_migrations.schema_migrations reads both reported these versions as applied. The post-merge production workflow independently parsed zero local-only versions but stopped because the protected release-pending ledger still labels these entries pending. This records observed database state only; it does not attribute who applied the SQL.",
+  "provenance": "Read-only Supabase list_migrations and direct supabase_migrations.schema_migrations reads both reported these versions as applied. The post-merge production workflow independently parsed zero local-only versions but stopped because the protected release-pending ledger still labels these entries pending. This records observed database state only; it does not attribute who applied the SQL. The third entry uses protected production CLI history from run 48555570615; direct SQL confirmation is pending and no statement count is inferred.",
   "migrations": [
     {
       "version": "20261210120300",
@@ -20,6 +20,18 @@
       "git_blob_sha": "4ab06a9ce7ca2ca0738a62988bd821af9866e575",
       "database_statement_count": 41,
       "validation": "Live migration list and migration table contain this version; all six attendance tables, owner-scoped RLS policies, indexes, service-role RPCs, and leave trigger were observed in production. All six tables had zero rows when inspected."
+    },
+    {
+      "version": "20261210120500",
+      "name": "studioflow_slot_pass_ownership_history",
+      "file": "20261210120500_studioflow_slot_pass_ownership_history.sql",
+      "git_blob_sha": "7fc457544dc242556d52fe76dd595000766ddfac",
+      "database_statement_count": null,
+      "evidence_kind": "protected_production_cli_history",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/48555570615/job/149198645173",
+      "observed_at": "2026-12-10T13:45:31.9510917Z",
+      "direct_sql_verification": "pending_permission",
+      "validation": "Protected production migration-list job validated the reviewed project and returned matching local and remote timestamps 20261210120500; the subsequent assertion reported no local-only versions. Direct migration-table statement count was not accessible."
     }
   ]
 }
