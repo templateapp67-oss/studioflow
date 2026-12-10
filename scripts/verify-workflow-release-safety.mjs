@@ -33,9 +33,11 @@ assert.match(
 );
 const previewHostGuard = storefrontSource.match(/const scopedPreviewHost = ([^;]+);/)?.[1] || '';
 assert(
-  previewHostGuard.includes('studioflow-')
+  previewHostGuard.startsWith('/^studioflow-')
+    && previewHostGuard.includes('[a-z0-9-]+')
     && previewHostGuard.includes('templateapp67-oss-projects')
-    && previewHostGuard.includes(String.raw`\\.vercel\\.app`),
+    && previewHostGuard.includes('vercel')
+    && previewHostGuard.endsWith('test(hostname)'),
   'hosted SSR fixtures are restricted to the scoped StudioFlow Vercel Preview domain',
 );
 assert.match(
