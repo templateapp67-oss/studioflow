@@ -16,7 +16,7 @@ mkdirSync(tracesDir, { recursive: true });
 const report = {
   overallStatus: 'FAIL',
   testMode: offlineOriginOnly ? 'read-only-preview-smoke (offline-origin-only)' : 'read-only-preview-smoke',
-  backendIntegration: 'read-only published-salon lookup through the hosted Supabase public view; no backend writes',
+  backendIntegration: offlineOriginOnly ? 'local synthetic SSR and public-catalogue fixtures; no hosted Supabase requests or writes' : 'read-only published-salon lookup through the hosted Supabase public view; no backend writes',
   previewUrl: previewUrl || null,
   blockedWriteRequests: [],
   stubbedExternalRequests: [],
@@ -110,6 +110,7 @@ const detailedEvents = [];
 const previewOriginUrl = new URL(previewUrl);
 const previewHostname = previewOriginUrl.hostname.toLowerCase();
 const localAudit = process.env.STUDIOFLOW_LOCAL_AUDIT === '1';
+if (offlineOriginOnly) assert.ok(localAudit, 'offline-origin-only browser audits require the local SSR fixture guard');
 if (localAudit) {
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(previewHostname),
     'local subscription checkout E2E is restricted to loopback hosts');
@@ -521,11 +522,13 @@ try {
         handler: directApiResponse.headers()['x-nexora-ssr-handler'] || '',
         stage: directApiResponse.headers()['x-nexora-ssr-stage'] || '',
         slug: directApiResponse.headers()['x-nexora-ssr-slug'] || '',
+        lookup: directApiResponse.headers()['x-nexora-ssr-lookup'] || '',
         requestId: directApiResponse.headers()['x-vercel-id'] || '',
       } : {};
       assert.equal(directApiResponse?.status(), 404, `Direct SSR API probe should return 404, got ${directApiResponse?.status() ?? 'no response'}; headers=${JSON.stringify(directApiHeaders)}; body=${directApiBody.slice(0, 1200)}`);
       assert.equal(directApiHeaders.handler, 'entered', 'Direct SSR API probe must enter the storefront function handler');
       assert.equal(directApiHeaders.stage, 'unpublished', 'Direct SSR API probe must complete the public database lookup');
+      if (offlineOriginOnly) assert.equal(directApiHeaders.lookup, 'local-fixture', 'Offline direct SSR probes must use only the local synthetic fixture');
       report.storefrontDirectApiProbe = { status: directApiResponse.status(), ...directApiHeaders };
 
       const probeUrl = new URL('/?site=nexora-ssr-preview-probe-not-published', previewUrl).toString();
@@ -540,9 +543,11 @@ try {
         middleware: probeResponse.headers()['x-nexora-ssr-middleware'] || '',
         handler: probeResponse.headers()['x-nexora-ssr-handler'] || '',
         stage: probeResponse.headers()['x-nexora-ssr-stage'] || '',
+        lookup: probeResponse.headers()['x-nexora-ssr-lookup'] || '',
         slug: probeResponse.headers()['x-nexora-ssr-slug'] || '',
       };
       assert.equal(probeResponse.status(), 404, `SSR probe should return the not-published 404, got ${probeResponse.status()}; headers=${JSON.stringify(probeHeaders)}; body=${probeBody.slice(0, 1200)}`);
+      if (offlineOriginOnly) assert.equal(probeHeaders.lookup, 'local-fixture', 'Offline unpublished SSR route must not query hosted Supabase');
       assert.match(probeBody, /<title>Salon website not found<\/title>/i, 'SSR route did not return its server-rendered not-found document');
       assert.match(probeBody, /<meta name="robots" content="noindex">/i, 'Unpublished salon response must not be indexed');
       assert.match(probeBody, /This salon website is not published/i);
@@ -558,6 +563,7 @@ try {
           assert.equal(response.status(), 404, `${method} ${route}: unpublished SSR must return 404`);
           assert.match(response.headers()['x-robots-tag'] || '', /noindex/i, `${method} ${route}: missing noindex header`);
           assert.equal(response.headers()['x-nexora-ssr-stage'], 'unpublished', `${method} ${route}: must reach the public lookup`);
+          if (offlineOriginOnly) assert.equal(response.headers()['x-nexora-ssr-lookup'], 'local-fixture', `${method} ${route}: must use the local SSR fixture`);
           if (method === 'GET') assert.match(body, /<meta name="robots" content="noindex">/i, `${route}: HTML noindex`);
           else assert.equal(body, '', `${route}: HEAD body must be empty`);
           report.unpublishedRouteProbes.push({ route, method, status: response.status() });
@@ -575,11 +581,13 @@ try {
         report.vanityAppProbes.push({ flag, status: response.status() });
       }
 
-      // Prove the positive path too: read the designated published public
-      // salon from the production App database. The fixed slug is a reviewed
-      // test fixture, not input from a request, environment variable or user.
-      // This GET-only probe does not edit customer or salon data.
-      const publishedSlug = 'vijaysalojaipur';
+      // Prove the positive SSR path with a deterministic synthetic salon.
+      // In local audit mode, api/storefront.ts serves this fixture in memory
+      // and every other tested slug as unpublished; no hosted database is read.
+      // Hosted preview mode keeps its separate read-only public-view probe.
+      const publishedSlug = offlineOriginOnly
+        ? 'nexora-ssr-preview-published-fixture'
+        : 'vijaysalojaipur';
       activeStage = 'published-storefront-ssr-document';
       // The browser context's baseURL is the validated preview origin, so keep
       // navigation a fixed relative path rather than composing a URL from env data.
@@ -593,6 +601,7 @@ try {
       const publishedHeaders = publishedResponse ? {
         handler: publishedResponse.headers()['x-nexora-ssr-handler'] || '',
         stage: publishedResponse.headers()['x-nexora-ssr-stage'] || '',
+        lookup: publishedResponse.headers()['x-nexora-ssr-lookup'] || '',
         slug: publishedResponse.headers()['x-nexora-ssr-slug'] || '',
         requestId: publishedResponse.headers()['x-vercel-id'] || '',
       } : {};
@@ -602,16 +611,19 @@ try {
         responseSample: publishedHtml.slice(0, 1200),
       };
       assert.equal(publishedResponse?.status(), 200, `Published salon SSR should return 200, got ${publishedResponse?.status() ?? 'no response'}; headers=${JSON.stringify(publishedHeaders)}; body=${publishedHtml.slice(0, 1200)}`);
+      if (offlineOriginOnly) assert.equal(publishedHeaders.lookup, 'local-fixture', 'Positive offline SSR must use the local synthetic salon fixture');
       const payloadMatch = publishedHtml.match(/<script id="nexora-published-site-data" type="application\/json">([\s\S]*?)<\/script>/);
       assert.ok(payloadMatch, 'Published salon response must contain the server-rendered hydration payload');
       const publishedPayload = JSON.parse(payloadMatch[1]);
       assert.equal(publishedPayload.slug, publishedSlug, 'SSR hydration payload must belong to the requested published salon');
       const businessName = String(publishedPayload.site?.profile?.businessName || '').trim();
       assert.ok(businessName, 'Published salon SSR payload must include its own business name');
+      if (offlineOriginOnly) assert.equal(businessName, 'NEXORA Offline SSR Fixture Salon', 'Local audit renders only the reviewed synthetic salon fixture');
       const vanity = await context.request.get(new URL('/' + encodeURIComponent(publishedSlug), previewUrl).toString(), { timeout: 60000, headers: bypassHeaders });
       const vanityBody = await vanity.text();
       assert.equal(vanity.status(), 200, 'published vanity must return 200');
       assert.equal(vanity.headers()['x-nexora-ssr-stage'], 'published-render', 'published vanity must use SSR');
+      if (offlineOriginOnly) assert.equal(vanity.headers()['x-nexora-ssr-lookup'], 'local-fixture', 'Published vanity SSR must not query hosted Supabase in offline mode');
       assert.ok(vanityBody.includes(businessName), 'published vanity SSR must contain the salon name');
       assert.match(vanityBody, /<meta name="robots" content="index,follow">/, 'published vanity HTML must be indexable');
       report.storefrontPublishedVanityProbe = { status: vanity.status(), slug: publishedSlug };
