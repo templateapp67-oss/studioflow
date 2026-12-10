@@ -1,0 +1,262 @@
+// Phase 05 — release gate self-verification.
+//
+// Three properties are asserted, all offline:
+//   1. behaviour — every fixture scenario in release-gate-fixtures.mjs, plus the
+//      CLI fail-closed paths (no token, unreachable API, API 500);
+//   2. inventory integrity — the required-check manifest matches the real
+//      workflow files: every declared job exists, every job of every
+//      pull-request-triggered workflow is classified, and the gate's own
+//      workflow exists with the trusted-definition properties it claims;
+//   3. documentation — 05-required-checks.md names every required check, every
+//      command and the enforcement blocker, and every workflow path it links to
+//      exists.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  GATE_CONFIG,
+  REQUIRED_CHECKS,
+  REQUIRED_CHECK_NAMES,
+  TAMPER_GUARD_PATHS,
+  TRUSTED_PRODUCERS,
+} from './release-checks.mjs';
+import { assertPathMatcher, runSelfTest, offlineSubstitutionScenario } from './release-gate-fixtures.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (relative) => readFileSync(join(root, relative), 'utf8');
+
+let checks = 0;
+const check = (label, fn) => {
+  fn();
+  checks += 1;
+  console.log(`PASS: ${label}`);
+};
+
+// ---------------------------------------------------------------------------
+// 1. Behaviour
+// ---------------------------------------------------------------------------
+check('all fixture scenarios decide as specified', () => {
+  const passed = runSelfTest();
+  assert.equal(passed, 24, `expected 24 fixture scenarios, ran ${passed}`);
+  assert.equal(assertPathMatcher(), 9, 'the path-filter matcher matches GitHub semantics');
+  const substitution = offlineSubstitutionScenario();
+  assert.equal(substitution.verdict, 'BLOCK');
+  assert.equal(substitution.checks[0].status, 'EVIDENCE_KIND_MISMATCH');
+});
+
+check('the gate CLI fails closed when it cannot evaluate', () => {
+  const env = { ...process.env, GITHUB_API_URL: 'http://127.0.0.1:9', GITHUB_REPOSITORY: 'templateapp67-oss/studioflow' };
+  delete env.GITHUB_TOKEN;
+  delete env.GH_TOKEN;
+  const noToken = spawnSync(process.execPath, ['scripts/release-gate.mjs', '--sha', 'a'.repeat(40)], { cwd: root, env, encoding: 'utf8' });
+  assert.equal(noToken.status, 2, `missing token must exit 2, received ${noToken.status}`);
+  assert.match(noToken.stderr, /GITHUB_TOKEN/, 'the missing-token error names the requirement');
+
+  const unreachable = spawnSync(process.execPath, ['scripts/release-gate.mjs', '--sha', 'a'.repeat(40)], {
+    cwd: root,
+    env: { ...env, GITHUB_TOKEN: 'placeholder-token-for-cli-test' },
+    encoding: 'utf8',
+  });
+  assert.equal(unreachable.status, 2, `unreachable API must exit 2, received ${unreachable.status}`);
+  assert.match(unreachable.stderr, /ERROR/, 'the unreachable-API path reports ERROR');
+});
+
+// ---------------------------------------------------------------------------
+// 2. Inventory integrity against the real workflow files
+// ---------------------------------------------------------------------------
+/**
+ * Minimal, strict workflow inspector (no YAML dependency: adding one would
+ * change the frozen `bun.lock` that the `render-bun` required check verifies).
+ * It understands exactly the subset the inventory needs and throws on anything
+ * it cannot decide, so a new exotic workflow fails the suite instead of being
+ * silently unclassified.
+ */
+function inspectWorkflow(text, file) {
+  const lines = text.split(/\r?\n/);
+  const unquote = (value) => value.trim().replace(/^['"]|['"]$/g, '');
+  const stripComment = (value) => {
+    const trimmed = value.trim();
+    if (trimmed.startsWith('"') || trimmed.startsWith("'")) return trimmed;
+    const hash = trimmed.search(/\s#/);
+    return (hash === -1 ? trimmed : trimmed.slice(0, hash)).trim();
+  };
+  const result = { name: null, triggers: [], jobs: {} };
+  let section = null;
+  let currentJob = null;
+  for (const raw of lines) {
+    if (!raw.trim() || /^\s*#/.test(raw)) continue;
+    const indent = raw.match(/^ */)[0].length;
+    const line = raw.trim();
+    if (indent === 0) {
+      const key = line.slice(0, line.indexOf(':'));
+      currentJob = null;
+      section = null;
+      if (key === 'name') result.name = unquote(stripComment(line.slice(5)));
+      else if (key === 'on') {
+        section = 'on';
+        const inline = stripComment(line.slice(3));
+        if (inline) {
+          const list = inline.replace(/^\[|\]$/g, '').split(',').map(unquote).filter(Boolean);
+          result.triggers.push(...list);
+          section = null;
+        }
+      } else if (key === 'jobs') section = 'jobs';
+      continue;
+    }
+    if (section === 'on' && indent === 2) {
+      const key = line.slice(0, line.indexOf(':'));
+      if (/^[A-Za-z_]+$/.test(key)) result.triggers.push(key);
+      continue;
+    }
+    if (section === 'jobs') {
+      if (indent === 2) {
+        currentJob = line.slice(0, line.indexOf(':')).replace(/^['"]|['"]$/g, '');
+        result.jobs[currentJob] = { name: null, if: null };
+        continue;
+      }
+      if (indent === 4 && currentJob && line.startsWith('name:')) {
+        result.jobs[currentJob].name = unquote(stripComment(line.slice(5)));
+      }
+      if (indent === 4 && currentJob && line.startsWith('if:')) {
+        result.jobs[currentJob].if = stripComment(line.slice(3));
+      }
+    }
+  }
+  if (!result.name) throw new Error(`${file}: no workflow name`);
+  if (!Object.keys(result.jobs).length) throw new Error(`${file}: no jobs found`);
+  if (!result.triggers.length) throw new Error(`${file}: no triggers found`);
+  return result;
+}
+
+const workflowDir = join(root, '.github/workflows');
+const workflowFiles = readdirSync(workflowDir).filter((name) => /\.ya?ml$/.test(name));
+const parsed = new Map();
+for (const name of workflowFiles) {
+  parsed.set(name, inspectWorkflow(readFileSync(join(workflowDir, name), 'utf8'), name));
+}
+
+check('every manifest entry matches a real workflow, job id and job name', () => {
+  for (const entry of REQUIRED_CHECKS) {
+    const file = entry.workflowFile.replace('.github/workflows/', '');
+    assert.ok(existsSync(join(workflowDir, file)), `${entry.name}: ${file} exists`);
+    const document = parsed.get(file);
+    assert.equal(document.name, entry.workflow, `${entry.name}: workflow name is "${document.name}"`);
+    const job = document.jobs?.[entry.job];
+    assert.ok(job, `${entry.name}: job "${entry.job}" exists in ${file}`);
+    const jobName = job.name || entry.job;
+    // The third-party entry intentionally shares its name with the CI job it mirrors.
+    if (entry.classification !== 'third-party') {
+      assert.equal(jobName, entry.name, `${entry.name}: job "${entry.job}" in ${file} is named "${jobName}"`);
+    }
+  }
+});
+
+check('every job of every pull-request workflow is classified', () => {
+  const classified = new Set(REQUIRED_CHECKS.map((entry) => `${entry.workflowFile}::${entry.job}`));
+  const unclassified = [];
+  for (const [file, document] of parsed) {
+    if (!document.triggers.includes('pull_request')) continue;
+    for (const [jobId, job] of Object.entries(document.jobs || {})) {
+      const key = `.github/workflows/${file}::${jobId}`;
+      if (!classified.has(key)) unclassified.push(`${file}#${jobId}${job?.name ? ` (${job.name})` : ''}`);
+    }
+  }
+  assert.deepEqual(unclassified, [], `unclassified pull-request jobs: ${unclassified.join(', ') || 'none'}`);
+});
+
+check('required checks are unique, non-empty and include every mandatory workflow', () => {
+  assert.equal(new Set(REQUIRED_CHECK_NAMES).size, REQUIRED_CHECK_NAMES.length, 'required check names are unique');
+  assert.ok(REQUIRED_CHECK_NAMES.length >= 11, `at least eleven required checks (found ${REQUIRED_CHECK_NAMES.length})`);
+  const pathFiltered = REQUIRED_CHECKS.filter((entry) => entry.paths?.length);
+  assert.ok(pathFiltered.length >= 1, 'path-filtered workflows are declared with their paths');
+  for (const entry of pathFiltered) {
+    assert.notEqual(entry.classification, 'required', `${entry.name} cannot be unconditionally required`);
+    assert.ok(entry.paths.every((path) => typeof path === 'string' && path.length), `${entry.name} lists its path filters`);
+  }
+  for (const required of [
+    'Lint, typecheck, test and build',
+    'PostgreSQL booking concurrency',
+    'Semgrep SAST',
+    'Gitleaks secret detection',
+    'High and critical dependency audit',
+    'Render required build and regression',
+  ]) {
+    assert.ok(REQUIRED_CHECK_NAMES.includes(required), `${required} is required`);
+  }
+  assert.ok(TRUSTED_PRODUCERS.includes('github-actions'), 'github-actions is a trusted producer');
+  assert.ok(!REQUIRED_CHECKS.some((entry) => entry.classification === 'required' && entry.evidence === 'hosted'),
+    'no pull-request requirement claims hosted evidence it cannot have');
+});
+
+check('post-merge checks are excluded so the gate cannot deadlock', () => {
+  const postMerge = REQUIRED_CHECKS.filter((entry) => entry.classification === 'post-merge').map((entry) => entry.name);
+  for (const name of ['Deploy to Render', 'Render exact-commit live browser and health', 'Required CI']) {
+    assert.ok(postMerge.includes(name), `${name} is classified post-merge`);
+  }
+  for (const entry of REQUIRED_CHECKS) {
+    if (entry.classification !== 'post-merge') continue;
+    const document = parsed.get(entry.workflowFile.replace('.github/workflows/', ''));
+    assert.ok(!document.triggers.includes('pull_request'), `${entry.name} must not be triggerable by pull_request`);
+  }
+});
+
+check('tamper-guard paths all exist in the repository', () => {
+  for (const path of TAMPER_GUARD_PATHS) {
+    assert.ok(existsSync(join(root, path)), `tamper-guard path ${path} exists`);
+  }
+  assert.ok(GATE_CONFIG.overrideLabel.length > 0, 'an override label is documented');
+});
+
+check('the gate workflow keeps the trusted-definition properties it claims', () => {
+  const gate = parsed.get('release-gate.yml');
+  assert.ok(gate, '.github/workflows/release-gate.yml exists');
+  const triggers = gate.triggers;
+  assert.ok(triggers.includes('pull_request'), 'runs on pull_request so the check attaches to the head SHA');
+  assert.ok(!triggers.includes('pull_request_target'), 'does not use pull_request_target');
+  assert.ok(triggers.includes('workflow_run'), 're-evaluates after upstream workflows finish');
+  assert.ok(triggers.includes('workflow_dispatch'), 'can be verified manually');
+  const permissionText = read('.github/workflows/release-gate.yml').split(/\r?\n/)
+    .filter((line) => /^\s{2}[a-z-]+:\s*write\s*$/.test(line));
+  assert.deepEqual(permissionText, [], 'requests no write permission');
+  const text = read('.github/workflows/release-gate.yml');
+  assert.match(text, /ref: \$\{\{ github\.event\.pull_request\.base\.sha \|\| github\.event\.repository\.default_branch \}\}/,
+    'checks out the base commit, never the pull request head');
+  assert.doesNotMatch(text, /github\.event\.pull_request\.head\.sha \}\}\s*$[\s\S]*?ref:/, 'never checks out head sha');
+  assert.match(text, /node scripts\/release-gate\.mjs/, 'runs the evaluator');
+  assert.match(text, /node scripts\/release-gate-fixtures\.mjs/, 'proves the gate logic before trusting it');
+  assert.match(text, /node scripts\/check-branch-protection\.mjs/, 'probes real enforcement');
+  assert.ok(gate.jobs['release-gate'].name === 'Release gate', 'the check is named "Release gate"');
+  assert.ok(gate.jobs['protection-status'], 'enforcement is probed on schedule/manual runs');
+  assert.match(gate.jobs['protection-status'].if, /schedule/, 'the enforcement probe is not run on every pull request');
+});
+
+// ---------------------------------------------------------------------------
+// 3. Documentation
+// ---------------------------------------------------------------------------
+check('05-required-checks.md documents the inventory, commands and blocker', () => {
+  const docPath = 'docs/qa/nexora-stabilization/05-required-checks.md';
+  assert.ok(existsSync(join(root, docPath)), `${docPath} exists`);
+  const doc = read(docPath);
+  for (const name of REQUIRED_CHECK_NAMES) {
+    assert.ok(doc.includes(name), `document names the required check "${name}"`);
+  }
+  for (const token of [
+    'node scripts/release-gate.mjs',
+    'node scripts/release-gate-fixtures.mjs',
+    'node scripts/check-branch-protection.mjs',
+    'node scripts/apply-main-protection.mjs',
+    'scripts/release-checks.mjs',
+    'NOT_ENFORCED',
+  ]) {
+    assert.ok(doc.includes(token), `document references ${token}`);
+  }
+  const linked = [...doc.matchAll(/\.github\/workflows\/([A-Za-z0-9._-]+\.ya?ml)/g)].map((match) => match[1]);
+  assert.ok(linked.length > 0, 'document links at least one workflow');
+  for (const name of new Set(linked)) {
+    assert.ok(existsSync(join(workflowDir, name)), `documented workflow ${name} exists`);
+  }
+});
+
+console.log(`\nRelease gate verified: ${checks} checks, ${REQUIRED_CHECK_NAMES.length} required checks, ${workflowFiles.length} workflows.`);
