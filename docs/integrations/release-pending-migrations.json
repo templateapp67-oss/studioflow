@@ -1,7 +1,12 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval; five booking reference and invoice versions observed remotely applied on 2026-12-09. Deferred ACL review remains separate.",
-  "migrations": [],
+  "migrations": [
+    {
+      "file": "20261210110000_studioflow_customer_pass_strict_ownership.sql",
+      "purpose": "Require authenticated customer ownership for customer booking pass reads; preserve owner/POS access. Awaiting explicit production approval."
+    }
+  ],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",
