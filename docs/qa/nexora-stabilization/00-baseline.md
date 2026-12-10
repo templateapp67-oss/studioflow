@@ -1,12 +1,19 @@
-# Phase 00 baseline — BLOCKED — ACTION REQUIRED
-Observed main: 043c2d4aa5b62782969a4214b69aaa7cbd4fb642; tested application SHA: none.
-Branch: chore/nexora-platform-stabilization. Evidence-only changes.
-Existing workflows: ci.yml, nexora-android-qa.yml, nexora-jaipur-competition.yml, preview.yml, production.yml, render-bun.yml, render-preview.yml, render-production-audit.yml, security-scans.yml, studioflow-production-quality.yml, supabase-preview.yml.
-PASS: GitHub API branch, PR, compare, changed-file and workflow inventory.
-PASS: git --version -> git version 2.47.3.
-BLOCKED: git ls-remote https://github.com/templateapp67-oss/studioflow.git HEAD -> fatal: Could not resolve host: github.com.
-NOT RUN: checkout, npm ci, npm run lint, npm run typecheck, npm test, npm run build, disposable merges and migration validation.
-Owner: execution environment operator. Required action: network-enabled checkout and dependency access. Retest ls-remote, clone pinned SHA, run commands above; use git merge-tree --write-tree for pinned heads against main and pairwise, then disposable worktree integration tests.
-Main protected flag: false. Owner: repository administrator; review settings and mandatory check enforcement in Phase 05. No admin settings changed.
-CI: https://github.com/templateapp67-oss/studioflow/actions
-No production operations or existing PR mutations. Evidence documents only; no application fixes or local test pass claimed.
+# Phase 00 — baseline and execution evidence
+Status: BLOCKED — ACTION REQUIRED. Pinned main 3371681458d5e8d5256ca0dd3abf4febef92dc30; CI tested this exact main, no local application SHA tested.
+
+## Executed local commands
+- git --version: 2.47.3; node --version: v22.16.0; npm --version: 10.9.2 (PASS environment probes).
+- GIT_TERMINAL_PROMPT=0 timeout 20 git ls-remote https://github.com/templateapp67-oss/studioflow.git refs/heads/main: exit 128, fatal: Could not resolve host: github.com (BLOCKED).
+- Local checkout, npm ci, npm run lint, npm run typecheck, npm test, npm run build, disposable merge-tree and database tests: NOT RUN because checkout unavailable. Owner: execution environment operator; provide network-enabled checkout/dependency access or an exact-SHA complete local repository and lockfile cache. Retest commands in that order, then use disposable integration worktrees.
+
+## Exact-main CI (existing execution, not a fresh local run)
+- [Production run](https://github.com/templateapp67-oss/studioflow/actions/runs/48507106749), required job 149015676413: npm test PASS (lint, edge lint, build, 268/268 executed verification suites, 11/11 receipts, 32/32 security-related, 7/7 Aarti). Six optional suites skipped: verify-booking-preview-browser.mjs, verify-live-seo-http.mjs, verify-nexora-interaction-responsiveness.mjs, verify-nexora-responsive-browser.mjs, verify-postgres-booking-concurrency.mjs, verify-preview-browser-e2e.mjs. Separate PostgreSQL concurrency, migration validation and Windows release contract jobs PASS. Standalone npm run typecheck NOT RUN locally; constituent compiler checks passed in CI.
+- Production migration gate job 149018598139 FAIL: Local-only (pending) versions: (none); Listed pending versions: 20261210110000, 20261210120000. Owner: DB/release reviewer. Read-only reconcile exact SQL identities and hashes with live history, including #302 timestamp collision; retest protected migration history check, no apply without approval. Edge deploy and Render deploy SKIPPED after failure.
+- [Render production audit](https://github.com/templateapp67-oss/studioflow/actions/runs/48507106642), job 149015675332 FAIL: served SHA 4c47d54aee08ddcda582eb848ac06723f24d9574, expected 3371681458d5e8d5256ca0dd3abf4febef92dc30. Owner: release reviewer; resolve migration gate first, obtain explicit deployment approval, then rerun exact-commit health/browser audit. Do not alter working Render settings.
+- [Render preview](https://github.com/templateapp67-oss/studioflow/actions/runs/48507106613): build/regression PASS; exact-commit local browser SKIPPED. [Security](https://github.com/templateapp67-oss/studioflow/actions/runs/48507109034) and [dependency audit](https://github.com/templateapp67-oss/studioflow/actions/runs/48507106702) PASS.
+- package.json raw source has three test keys; effective last key excludes standalone voice and phone receptionist tests. Risk: silent test coverage loss; reconcile after local execution available, not a speculative edit.
+
+## Workflows and settings
+Historical inventory (not a fresh exhaustive tree enumeration): ci.yml, nexora-android-qa.yml, nexora-jaipur-competition.yml, preview.yml, production.yml, render-bun.yml, render-preview.yml, render-production-audit.yml, security-scans.yml, studioflow-production-quality.yml, supabase-preview.yml. Current main run names verified: Security scans, StudioFlow dependency audit, Render Preview CI, Production, Render Production Audit. GitHub repo permissions: pull/push/triage true, admin/maintain false. Branch protection/rulesets NOT VERIFIED: no available read endpoint; historical absence is not current evidence. Owner: repo admin; inspect Settings > Rules/Branches and provide read-only evidence, do not change settings without authorization.
+
+No production mutations. Acceptance remains blocked by integration execution and live release discrepancies. Evidence-only commit; no application patch claimed.
