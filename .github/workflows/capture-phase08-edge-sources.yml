@@ -1,0 +1,49 @@
+name: Capture Phase 08 Edge Sources
+
+on:
+  push:
+    branches: [arena/2e7e9d34-studioflow]
+    paths: [.github/workflows/capture-phase08-edge-sources.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: capture-phase08-edge-sources
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/arena/2e7e9d34-studioflow'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production-db
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.0.0
+
+      - name: Download reviewed Edge Function sources
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: zilwgiuiygqqardzutxi
+        run: |
+          set -euo pipefail
+          mkdir -p edge-backup/supabase
+          cp supabase/config.toml edge-backup/supabase/config.toml
+          cd edge-backup
+          supabase functions download studioflow-booking-emails --remote="$SUPABASE_PROJECT_REF" --use-api
+          supabase functions download studioflow-email-retry --remote="$SUPABASE_PROJECT_REF" --use-api
+          supabase functions download studioflow-payments --remote="$SUPABASE_PROJECT_REF" --use-api
+          find supabase/functions -type f -print | sort
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase08-edge-source-backup
+          path: edge-backup/supabase/functions/
+          if-no-files-found: error
+          retention-days: 7
