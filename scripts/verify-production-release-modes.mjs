@@ -595,10 +595,14 @@ if(argv[0] === 'migration' && argv[1] === 'list'){
     .sort();
   const history = JSON.parse(fs.readFileSync('docs/integrations/restored-supabase-history.json', 'utf8'));
   const supplementalPending = JSON.parse(fs.readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
+  const observedProduction = JSON.parse(fs.readFileSync('docs/integrations/observed-production-migration-applications.json', 'utf8'));
+  const observedApplied = new Set((observedProduction.migrations || []).map(record => record.version));
+  assert.deepEqual([...observedApplied].sort(), ['20261210120300', '20261210120400'],
+    'the release mock must include the exact production applications recorded by the observation manifest');
   const pending = new Set([
     ...(history.release_pending_migrations || []),
     ...(supplementalPending.migrations || []),
-  ].map(record => record.file.split('_', 1)[0]));
+  ].map(record => record.file.split('_', 1)[0]).filter(version => !observedApplied.has(version)));
   const rows = [
     'LOCAL | REMOTE | TIME (UTC)',
     '------|--------|----------',
