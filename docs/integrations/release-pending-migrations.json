@@ -1,11 +1,6 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Executable migrations awaiting production approval; Phase 02 booking-reference/slot-pass reconciliation and four booking-invoice migrations remain pending owner review. No production apply is authorized.",
-  "migrations": [
-    {
-      "file": "20261209000100_studioflow_booking_reference_reconciliation.sql",
-      "reason": "Immutable customer reference, confirmed-only six-digit server-issued pass history, active uniqueness, lifecycle invalidation, retention-safe ownership snapshots, and owner/customer RLS; pending owner review."
-  "purpose": "Phase 08 versions 20261210120000/20100/20200 and customer-pass strict ownership 20261210110000 were observed applied in production and are reconciled in restored production history. The public social-video publication guard remains pending production approval. Deferred ACL review remains separate.",
+  "purpose": "Phase 08 versions 20261210120000/20100/20200 and customer-pass strict ownership 20261210110000 were observed applied in production and are reconciled in restored production history. The executable migrations listed below remain pending production approval. Deferred ACL review remains separate.",
   "migrations": [
     {
       "file": "20261210120300_harden_public_social_video_publication.sql",
@@ -14,6 +9,10 @@
     {
       "file": "20261210120400_staff_attendance.sql",
       "purpose": "NEXORA staff attendance, shifts, breaks, leave, reports, and historical checkout correction. Retimestamped unchanged after recorded live history; offline validation only, NOT applied to production. Requires explicit owner approval."
+    },
+    {
+      "file": "20261210120500_studioflow_slot_pass_ownership_history.sql",
+      "purpose": "Capture ownership snapshots on the existing revisioned slot-pass history and backfill current associations for historical rows. Pending owner approval."
     }
   ],
   "deferred_owner_review": [

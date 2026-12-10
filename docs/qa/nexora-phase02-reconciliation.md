@@ -1,17 +1,9 @@
 # Phase 02 reconciliation
 
-The archived Phase 02 source remains under `supabase/reconciled-migrations` for audit. Its historical receipt-primary-key replacement is deliberately not replayed because it conflicts with the current Phase 05 transactional outbox.
+The malformed pending migration ledger came from a hand-resolved merge on #298. The applied status and Git blob of `20261209000100_studioflow_booking_reference_reconciliation.sql` match main. Its booking reference guard remains in the executable chain.
 
-The active additive migration `20261209000100_studioflow_booking_reference_reconciliation.sql` provides:
-- A non-null, unique, immutable customer-facing booking reference while retaining UUID as the internal booking key.
-- A retained slot-pass history table with one active pass per booking and one active holder per code.
-- Six-digit pass generation behind a private locked issuer, with a public wrapper executable only by `service_role`.
-- Automatic issuance only for confirmed, non-demo bookings; pending, cancelled, completed and demo bookings cannot retain an active pass.
-- Slot-revision invalidation on reschedule and pass invalidation on cancellation/status exit.
-- Owner/customer SELECT access through RLS, with no browser INSERT/UPDATE/DELETE access.
-- Historical owner/customer snapshots without cascading deletion; booking deletion is restricted while pass history exists.
-- A compatibility projection in `studioflow_bookings.slot_pass_code` and the authenticated customer pass read RPC.
+The forward migration `20261210120500_studioflow_slot_pass_ownership_history.sql` captures owner and customer IDs on the existing revisioned pass rows. It backfills older rows from the current booking associations. At issuance the snapshot records the current IDs, and subsequent reassignment leaves prior pass revisions intact. Browser clients continue to use the existing authenticated booking-pass RPCs. Raw history stays private.
 
-The Phase 05 receipt primary key and notification triggers are unchanged. The separate Phase 02 cancellation/reschedule/reminder event queue from the archived draft remains deferred.
+The existing revisioned pass format, booking deletion behavior and receipt/outbox contracts carry forward from Phase 08. A six-digit rollout, a separate issuer and changes to deletion behavior would require a separate product and compatibility review.
 
-The Phase 07 migration is recorded in restored history based on observed Local/Remote migration-ledger evidence only; that is not independent proof of runtime schema or pass issuance. The active Phase 02 reconciliation migration remains pending owner review. No production migration apply or deployment is performed by this PR.
+The migration remains pending owner approval for production apply. The disposable test checks new issuance, backfill, migration replay, customer reassignment, reschedule, cancellation and browser table/function permissions.

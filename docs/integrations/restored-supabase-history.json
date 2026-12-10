@@ -3124,7 +3124,7 @@
       "git_blob_sha": "fec0c6fa23b00b195e353a46d990e7a7d8b6d670",
       "observed_at": "2026-12-08",
       "evidence": "Production workflow run 48131362604, job 147713230838, lists this version in both Local and Remote columns for the reviewed production project. Remote ledger presence only; not independent schema or live functionality verification.",
-      "purpose": "Customer-owned booking pass and notification status read model; production workflow observed this migration in both Local and Remote migration ledgers. This is migration-history evidence only, not independent verification of runtime schema or pass issuance."
+      "purpose": "Customer-owned booking pass and notification status read model; pending production approval."
     },
     {
       "file": "20261208170000_studioflow_email_retry_schedule.sql",
