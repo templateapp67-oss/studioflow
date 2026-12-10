@@ -189,7 +189,10 @@ await writeFile(indexPath, indexHtmlWithNoScriptFallback.replace(rootMarker, `<d
 
 // The SalonOS landing page is prerendered into its own document so crawlers
 // receive the full page content instead of an empty client-only shell.
-const moduleScript = indexHtml.match(/<script type="module"[^>]*><\/script>/)?.[0] ?? '';
+// Vite emits the entry plus its static imports as separate module scripts, and the
+// first one is not guaranteed to be the app entry. Keep all of them, exactly as the
+// prerendered homepage does, or marketing routes never hydrate.
+const moduleScript = (indexHtml.match(/<script type="module"[^>]*><\/script>/g) ?? []).join('\n');
 const clarityScript = indexHtml.match(/<script async src="\/clarity\.js"><\/script>/)?.[0] ?? '';
 const stylesheet = indexHtml.match(/<link rel="stylesheet"[^>]*>/)?.[0] ?? '';
 if (!moduleScript || !clarityScript || !stylesheet) throw new Error('Expected the built entry script, async Clarity loader and stylesheet in dist/index.html.');
