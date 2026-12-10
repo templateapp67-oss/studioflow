@@ -614,22 +614,28 @@ if(argv[0] === 'migration' && argv[1] === 'list'){
     .sort();
   const history = JSON.parse(fs.readFileSync('docs/integrations/restored-supabase-history.json', 'utf8'));
   const supplementalPending = JSON.parse(fs.readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
+  const observedProduction = JSON.parse(fs.readFileSync('docs/integrations/observed-production-migration-applications.json', 'utf8'));
+  const observedApplied = new Set((observedProduction.migrations || []).map(record => record.version));
+  if (JSON.stringify([...observedApplied].sort()) !== JSON.stringify(['20261210120300', '20261210120400', '20261210120500'])) {
+    throw new Error('the release mock must include the exact production applications recorded by the observation manifest');
+  }
   const pending = new Set([
     ...(history.release_pending_migrations || []),
     ...(supplementalPending.migrations || []),
-  ].map(record => record.file.split('_', 1)[0]));
+  ].map(record => record.file.split('_', 1)[0]).filter(version => !observedApplied.has(version)));
   const rows = [
     'LOCAL | REMOTE | TIME (UTC)',
     '------|--------|----------',
     ...versions.map(version => {
       const tick = String.fromCharCode(96);
       const migration = tick + version + tick;
-      const remote = pending.has(version) ? '' : migration;
+      const remote = observedApplied.has(version) || !pending.has(version) ? migration : '';
       const appliedAt = pending.has(version) ? '' : tick + '2026-11-19 00:00:00' + tick;
       return migration + ' | ' + remote + ' | ' + appliedAt;
     })
   ];
-  process.stdout.write(rows.join('\\n')+'\\n');
+  process.stderr.write('MOCK_TARGET_STATES=' + JSON.stringify(versions.filter(version => observedApplied.has(version)).map(version => ({version, observed: observedApplied.has(version), pending: pending.has(version), remote: observedApplied.has(version) || !pending.has(version)}))) + String.fromCharCode(10));
+  process.stdout.write(rows.join(String.fromCharCode(10)) + String.fromCharCode(10));
 }
 `,'utf8');
     const mockSupabase=join(binDir,'supabase');
@@ -738,16 +744,18 @@ const localVersions=readdirSync('supabase/migrations')
   .map(name=>name.slice(0,14)).sort();
 const history=JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json','utf8'));
 const supplementalPending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
+const observedHistory=JSON.parse(readFileSync('docs/integrations/observed-production-migration-applications.json','utf8'));
+const observedVersions=new Set(observedHistory.migrations.map(record=>record.version));
 const pendingVersions=new Set([
   ...(history.release_pending_migrations||[]),
   ...(supplementalPending.migrations||[]),
-].map(record=>record.file.split('_',1)[0]));
-const ownerReviewVersions=[...new Set((supplementalPending.migrations||[])
+].map(record=>record.file.split('_',1)[0]).filter(version=>!observedVersions.has(version)));
+const pendingOwnerReview=[...new Set((supplementalPending.migrations||[])
   .map(record=>record.file.split('_',1)[0]))].filter(version=>pendingVersions.has(version)).sort();
-const expectedMigrationOutputs=(pendingCount=pendingVersions.size)=>
-  `pending_migrations=${pendingCount}\n`+
-  `pending_owner_review_count=${ownerReviewVersions.length}\n`+
-  `pending_owner_review_versions=${ownerReviewVersions.join(',')}\n`;
+const expectedMigrationOutputs=(count=pendingVersions.size)=>
+  `pending_migrations=${count}\n`+
+  `pending_owner_review_count=${pendingOwnerReview.length}\n`+
+  `pending_owner_review_versions=${pendingOwnerReview.join(',')}\n`;
 const baseMigrationList=[
   'LOCAL | REMOTE | TIME (UTC)',
   '------|--------|----------',
@@ -772,6 +780,19 @@ const unexpectedlyPendingResult=spawnSync(process.execPath,['scripts/verify-supa
 });
 assert.notEqual(unexpectedlyPendingResult.status,0,'an unexpectedly pending cross-ledger migration requires reconciliation');
 assert.match(`${unexpectedlyPendingResult.stdout||''}\n${unexpectedlyPendingResult.stderr||''}`,/20261127143200/);
+
+for(const version of observedVersions){
+  const missing=baseMigrationList.replace(
+    '`'+version+'` | `'+version+'` | `2026-11-19 00:00:00`',
+    '`'+version+'` |  | ',
+  );
+  assert.notEqual(missing,baseMigrationList,'observed migration must exist in the positive fixture');
+  const rejected=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
+    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:missing}),encoding:'utf8',windowsHide:true,
+  });
+  assert.notEqual(rejected.status,0,'observed migration missing from remote must fail closed: '+version);
+  assert.match(rejected.stderr||'',new RegExp(version));
+}
 
 const historyOutputDirectory=mkdtempSync(join(tmpdir(),'studioflow-migration-history-'));
 try{
@@ -834,6 +855,7 @@ assert(duplicateRemoteOutput.includes('duplicate remote migration history rows')
 const appliedVersionsNewestFirst=[...new Set([
   ...history.applied_versions,
   ...history.post_export_applied_versions.map(record=>record.version),
+  ...observedVersions,
 ])].sort();
 const reconciledReleaseVersions=appliedVersionsNewestFirst.slice(-10);
 assert(reconciledReleaseVersions.length>0,
@@ -853,12 +875,12 @@ try{
   );
   for(const name of readdirSync('supabase/migrations')){
     if(/^\d{14}_.+\.sql$/.test(name)){
-      writeFileSync(join(historyFixtureDirectory,'supabase','migrations',name),'');
+      writeFileSync(join(historyFixtureDirectory,'supabase','migrations',name),readFileSync(join('supabase','migrations',name)));
     }
   }
   const liveHistory=JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json','utf8'));
   const reconciledReleaseRecords=reconciledReleaseVersions.map(version=>{
-    const record=liveHistory.post_export_applied_versions.find(entry=>entry.version===version);
+    const record=liveHistory.post_export_applied_versions.find(entry=>entry.version===version)||observedHistory.migrations.find(entry=>entry.version===version);
     assert(record,'release migration must be recorded as applied: '+version);
     return record;
   });
@@ -871,7 +893,7 @@ try{
     ...supplementalPending,
     migrations:[
       ...(supplementalPending.migrations||[]),
-      ...reconciledReleaseRecords.map(record=>({
+      ...reconciledReleaseRecords.filter(record=>!(supplementalPending.migrations||[]).some(entry=>entry.file===record.file)).map(record=>({
         version:record.version,
         file:record.file,
         name:record.name,
@@ -888,6 +910,11 @@ try{
     join(historyFixtureDirectory,'docs','integrations','release-pending-migrations.json'),
     JSON.stringify(stalePending),
   );
+  const observationPath=join(historyFixtureDirectory,'docs','integrations','observed-production-migration-applications.json');
+  writeFileSync(observationPath,JSON.stringify({
+    ...observedHistory,
+    migrations:observedHistory.migrations.filter(record=>!reconciledReleaseVersions.includes(record.version)),
+  }));
   const staleResult=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
     cwd:historyFixtureDirectory,
     env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList}),
@@ -900,7 +927,7 @@ try{
   const legitimatePendingVersions=[
     ...(liveHistory.release_pending_migrations||[]),
     ...(supplementalPending.migrations||[]),
-  ].map(record=>record.file.split('_',1)[0]).sort();
+  ].map(record=>record.file.split('_',1)[0]).filter(version=>!observedVersions.has(version)).sort();
   assert(staleOutput.includes('Local-only (pending) versions: '+(legitimatePendingVersions.join(', ')||'(none)')),
     'the failure must preserve the legitimate Phase 02 pending set while identifying stale payment entries: '+staleOutput);
   for(const version of reconciledReleaseVersions){
@@ -917,6 +944,7 @@ try{
     join(historyFixtureDirectory,'docs','integrations','release-pending-migrations.json'),
     JSON.stringify(supplementalPending),
   );
+  writeFileSync(observationPath,JSON.stringify(observedHistory));
   const reconciledResult=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
     cwd:historyFixtureDirectory,
     env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList,GITHUB_OUTPUT:join(historyFixtureDirectory,'output')}),
