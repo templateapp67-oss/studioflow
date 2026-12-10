@@ -60,6 +60,16 @@ assert(sitemapHandlerSource.includes('sitemapXml(canonicalOrigin(NEXORA_PUBLIC_O
   'local SEO audits produce the canonical marketing/template sitemap fixture');
 assert(sitemapHandlerSource.includes(': await generateSitemap()'),
   'non-local sitemap requests retain the production published-site catalogue behavior');
+const interactionAuditSource = readFileSync('scripts/verify-nexora-interaction-responsiveness.mjs', 'utf8');
+assert(interactionAuditSource.includes("const syntheticSupabaseReads = [];")
+  && interactionAuditSource.includes("const unexpectedSupabaseRequests = [];"),
+  'interaction audit must report fixture-backed Supabase reads and unexpected reads separately');
+assert(interactionAuditSource.includes("if (method === 'GET' && requestUrl.pathname.startsWith('/rest/v1/'))"),
+  'interaction audit public REST GETs must be fixture-backed');
+assert(interactionAuditSource.includes("'/rest/v1/rpc/studioflow_owner_signup_name_availability'"),
+  'owner signup name availability must use its synthetic RPC fixture');
+assert(interactionAuditSource.includes("assert.deepEqual(unexpectedSupabaseRequests, []"),
+  'interaction audit must fail when any unrecognized Supabase request is attempted');
 const previewBrowserSource = readFileSync('scripts/verify-preview-browser-e2e.mjs', 'utf8');
 assert(previewBrowserSource.includes("assert.ok(localAudit, 'offline-origin-only browser audits require the local SSR fixture guard')"),
   'offline browser mode must require the explicit local SSR fixture guard');
