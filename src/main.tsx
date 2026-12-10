@@ -1,6 +1,6 @@
 import React, { StrictMode, Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
-import { AppRouter, requiresFullApplication } from './AppRouter';
+import { AppRouter, requiresFullApplication, preparePublicRoute } from './AppRouter';
 import { DebugBoundary } from './components/DebugBoundary';
 import { installScreenRecovery } from './lib/loadScreen';
 import { registerCustomerPwa } from './lib/customerPwa';
@@ -78,7 +78,17 @@ if (rootElement) {
         }
       });
   } else if (canHydrate) {
-    hydrateRoot(rootElement, content);
+    void preparePublicRoute(window.location.pathname, document.querySelector<HTMLMetaElement>('meta[name="nexora-route-module"]')?.content).then(() => {
+      hydrateRoot(rootElement, content, {
+        onRecoverableError(error) {
+          console.error('[NEXORA] Recoverable public route hydration error', error);
+        },
+      });
+    }).catch((error) => {
+      console.error('[NEXORA] Public route hydration failed', error);
+      rootElement.replaceChildren();
+      createRoot(rootElement).render(content);
+    });
   } else {
     if (rootElement.hasChildNodes()) rootElement.replaceChildren();
     createRoot(rootElement).render(content);

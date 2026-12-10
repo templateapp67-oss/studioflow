@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
 
 const checks = [];
 const ok = (name) => { checks.push(name); console.log('PASS: ' + name); };
@@ -110,7 +109,7 @@ ok('safeLogger routes every line through the redaction engine before printing');
 
 // 6. Node and Deno copies are byte-identical (the Edge twin cannot import this file).
 try {
-  execFileSync('cmp', ['-s', 'server/safeLogger.ts', 'supabase/functions/_shared/safeLogger.ts']);
+  assert.deepEqual(readFileSync('server/safeLogger.ts', 'utf8').replace(/\r\n/g, '\n'), readFileSync('supabase/functions/_shared/safeLogger.ts', 'utf8').replace(/\r\n/g, '\n'));
 } catch {
   assert.fail('server/safeLogger.ts and supabase/functions/_shared/safeLogger.ts drifted — copy one over the other');
 }

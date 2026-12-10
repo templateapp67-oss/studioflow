@@ -7,11 +7,21 @@ const previewUrl = (process.env.PREVIEW_URL || '').trim();
 if (!toolsRoot) throw new Error('PLAYWRIGHT_PACKAGE_ROOT must point to the pinned Playwright installation.');
 if (!previewUrl) throw new Error('PREVIEW_URL is required; this audit must run against a Vercel Preview deployment.');
 const origin = new URL(previewUrl);
-assert.match(origin.hostname, /vercel\.app$/i, 'interaction audit is restricted to a Vercel Preview host');
+const localAudit = process.env.STUDIOFLOW_LOCAL_AUDIT === '1';
+if (localAudit) {
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname),
+    'local interaction audit is restricted to loopback hosts');
+  assert.ok(['http:', 'https:'].includes(origin.protocol),
+    'local interaction audit requires HTTP or HTTPS');
+} else {
+  assert.match(origin.hostname, /vercel\.app$/i, 'interaction audit is restricted to a Vercel Preview host');
+}
 
 const require = createRequire(resolve(toolsRoot, 'package.json'));
 const { chromium } = require('playwright');
 const browser = await chromium.launch({ headless: true });
+const syntheticSupabaseReads = [];
+const unexpectedSupabaseRequests = [];
 const vercelBypassSecret = (process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '').trim();
 const page = await browser.newPage({
   viewport: { width: 1365, height: 950 },
@@ -168,6 +178,86 @@ await page.route('**/rest/v1/rpc/studioflow_available_slots', async (route) => {
   }
   return route.continue();
 });
+// Final backend boundary: all Supabase traffic is handled by synthetic fixtures.
+// Exact payment, specialist and availability reads fall back to the fixtures above;
+// public REST reads and signup-name availability are served here. Unknown reads
+// fail closed, while non-allowlisted writes fall through to the mutation blocker.
+await page.route('**/*', async (route) => {
+  const request = route.request();
+  const requestUrl = new URL(request.url());
+  if (!/\.supabase\.co$/i.test(requestUrl.hostname)) return route.fallback();
+
+  const method = request.method().toUpperCase();
+  if (method === 'OPTIONS') {
+    return route.fulfill({ status: 204, headers: previewCorsHeaders, body: '' });
+  }
+
+  const fixtureHandledPaths = new Set([
+    '/functions/v1/studioflow-payments',
+    '/rest/v1/rpc/studioflow_booking_specialists',
+    '/rest/v1/rpc/studioflow_available_slots',
+  ]);
+  if (fixtureHandledPaths.has(requestUrl.pathname)
+    && (method === 'GET' || method === 'POST')) {
+    return route.fallback();
+  }
+
+  if (method === 'POST' && requestUrl.pathname === '/rest/v1/rpc/studioflow_owner_signup_name_availability') {
+    let body;
+    try { body = request.postDataJSON(); } catch { body = null; }
+    const keys = body && typeof body === 'object' && !Array.isArray(body)
+      ? Object.keys(body).sort()
+      : [];
+    const expected = keys.length === 2
+      && keys[0] === 'p_full_name'
+      && keys[1] === 'p_salon_name'
+      && (body.p_full_name === null || typeof body.p_full_name === 'string')
+      && (body.p_salon_name === null || typeof body.p_salon_name === 'string');
+    if (!expected) {
+      unexpectedSupabaseRequests.push(method + ' ' + requestUrl.pathname);
+      return route.fulfill({
+        status: 403,
+        headers: { ...previewCorsHeaders, 'content-type': 'application/json; charset=utf-8' },
+        body: JSON.stringify({ error: 'Unrecognized Supabase RPC blocked by interaction audit.' }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      headers: { ...previewCorsHeaders, 'content-type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ full_name_taken: false, salon_name_taken: false }),
+    });
+  }
+
+  if (method === 'GET' && requestUrl.pathname === '/auth/v1/user') {
+    return route.fulfill({
+      status: 401,
+      headers: { ...previewCorsHeaders, 'content-type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ error: 'not_authenticated', message: 'No preview session' }),
+    });
+  }
+
+  if (method === 'GET' && requestUrl.pathname.startsWith('/rest/v1/')) {
+    syntheticSupabaseReads.push(method + ' ' + requestUrl.pathname);
+    return route.fulfill({
+      status: 200,
+      headers: { ...previewCorsHeaders, 'content-type': 'application/json; charset=utf-8' },
+      body: '[]',
+    });
+  }
+
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    // Reuse the existing fail-closed mutation guard and its diagnostics.
+    return route.fallback();
+  }
+
+  unexpectedSupabaseRequests.push(method + ' ' + requestUrl.pathname);
+  return route.fulfill({
+    status: 503,
+    headers: { ...previewCorsHeaders, 'content-type': 'application/json; charset=utf-8' },
+    body: JSON.stringify({ error: 'Unrecognized Supabase read blocked by interaction audit.' }),
+  });
+});
+
 const failedRequests = [];
 const pendingVersionReads = new Set();
 function isVersionRead(request) {
@@ -717,6 +807,8 @@ try {
     blockedMutations: writeRequests.length,
     previewThirdPartyFixtures: ['Tawk support widget loader (isolated from Vercel Preview test)'],
     allowedReadOnlyPostRequests: readOnlyPostRequests.length,
+    syntheticSupabaseReads: syntheticSupabaseReads.length,
+    unexpectedSupabaseRequests: unexpectedSupabaseRequests.length,
     readOnlyPostRequestTypes: readOnlyPostRequests.map((entry) => entry.replace(/^POST [^ ]+/, 'POST <Supabase endpoint>')),
     failedRequests: failedRequests.length,
     pageErrors: pageErrors.length,
@@ -731,8 +823,11 @@ try {
     blockedMutationDetails: writeRequests,
     blockedBeforeBackendDetails: blockedMutationRequests,
     allowedReadOnlyPostDetails: readOnlyPostRequests,
+    syntheticSupabaseReadDetails: syntheticSupabaseReads,
+    unexpectedSupabaseRequestDetails: unexpectedSupabaseRequests,
   }, null, 2));
   if (p75 !== null) assert.ok(p75 <= 200, 'synthetic browser interaction p75 is within the 200 ms responsiveness target (' + p75.toFixed(2) + ' ms)');
+  assert.deepEqual(unexpectedSupabaseRequests, [], 'all Supabase reads are explicitly fixture-backed: ' + unexpectedSupabaseRequests.join(', '));
   assert.equal(blockedMutationRequests.length, 0,
     'unexpected app/Supabase writes were blocked locally before reaching a backend: ' + blockedMutationRequests.join(', '));
   assert.equal(writeRequests.length, 0,

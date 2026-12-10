@@ -3,34 +3,85 @@ import { PublicHomepage } from './components/PublicHomepage';
 import { NexoraTawkWidget } from './components/NexoraTawkWidget';
 import { loadScreen } from './lib/loadScreen';
 import { capturePublicReferral } from './lib/publicReferral';
-import { AUTH_CALLBACK_QUERY_KEYS, hasAuthCallbackFragment } from './lib/authEntry';
-import { isAuthEntryPath } from './lib/authRoutes';
-import { inviteTokenFrom, isStaffRoute } from './lib/staffRoutes';
-import { resolveSiteSlug } from './lib/resolveSite';
+import { inviteTokenFrom } from './lib/staffRoutes';
+import { requiresFullApplication } from './lib/publicRoutePolicy';
+export { requiresFullApplication };
 import { hasPersistedAuthSession } from './lib/authStorage';
 
 // Marketing routes other than the homepage are split out of the entry chunk.
 // They are prerendered documents, so the visitor never waits on their JavaScript
 // to read the page — and keeping them out of `main` keeps supabase-js, the pricing
 // tables and the ecosystem artwork off the homepage critical path.
-const NexoraSalonLandingPage = lazy(() =>
-  loadScreen(() => import('./components/nexora-landing/NexoraSalonLandingPage').then((module) => ({ default: module.NexoraSalonLandingPage }))),
-);
-const NexoraWhyPage = lazy(() =>
-  loadScreen(() => import('./components/nexora-landing/NexoraWhyPage').then((module) => ({ default: module.NexoraWhyPage }))),
-);
-const NexoraPricingLandingPage = lazy(() =>
-  loadScreen(() => import('./components/nexora-landing/NexoraPricingLandingPage').then((module) => ({ default: module.NexoraPricingLandingPage }))),
-);
-const NexoraPrivacyNoticePage = lazy(() =>
-  loadScreen(() => import('./components/nexora-landing/NexoraPrivacyNoticePage').then((module) => ({ default: module.NexoraPrivacyNoticePage }))),
-);
-const NexoraEcosystemPage = lazy(() =>
-  loadScreen(() => import('./components/nexora-landing/NexoraEcosystemPage').then((module) => ({ default: module.NexoraEcosystemPage }))),
-);
-const NexoraPartnerRewardsPage = lazy(() =>
-  loadScreen(() => import('./components/nexora-landing/NexoraPartnerRewardsPage').then((module) => ({ default: module.NexoraPartnerRewardsPage }))),
-);
+const loadNexoraSalonLandingPage = () => loadScreen(() => import('./components/nexora-landing/NexoraSalonLandingPage'));
+let ReadyNexoraSalonLandingPage: typeof import('./components/nexora-landing/NexoraSalonLandingPage').NexoraSalonLandingPage | undefined;
+const LazyNexoraSalonLandingPage = lazy(() => loadNexoraSalonLandingPage().then((module) => ({ default: module.NexoraSalonLandingPage })));
+const NexoraSalonLandingPage: typeof import('./components/nexora-landing/NexoraSalonLandingPage').NexoraSalonLandingPage = () => {
+  const Component = ReadyNexoraSalonLandingPage;
+  return Component ? <Component /> : withApplicationLoading(<LazyNexoraSalonLandingPage />);
+};
+const loadNexoraWhyPage = () => loadScreen(() => import('./components/nexora-landing/NexoraWhyPage'));
+let ReadyNexoraWhyPage: typeof import('./components/nexora-landing/NexoraWhyPage').NexoraWhyPage | undefined;
+const LazyNexoraWhyPage = lazy(() => loadNexoraWhyPage().then((module) => ({ default: module.NexoraWhyPage })));
+const NexoraWhyPage: typeof import('./components/nexora-landing/NexoraWhyPage').NexoraWhyPage = () => {
+  const Component = ReadyNexoraWhyPage;
+  return Component ? <Component /> : withApplicationLoading(<LazyNexoraWhyPage />);
+};
+const loadNexoraPricingLandingPage = () => loadScreen(() => import('./components/nexora-landing/NexoraPricingLandingPage'));
+let ReadyNexoraPricingLandingPage: typeof import('./components/nexora-landing/NexoraPricingLandingPage').NexoraPricingLandingPage | undefined;
+const LazyNexoraPricingLandingPage = lazy(() => loadNexoraPricingLandingPage().then((module) => ({ default: module.NexoraPricingLandingPage })));
+const NexoraPricingLandingPage: typeof import('./components/nexora-landing/NexoraPricingLandingPage').NexoraPricingLandingPage = () => {
+  const Component = ReadyNexoraPricingLandingPage;
+  return Component ? <Component /> : withApplicationLoading(<LazyNexoraPricingLandingPage />);
+};
+const loadNexoraPrivacyNoticePage = () => loadScreen(() => import('./components/nexora-landing/NexoraPrivacyNoticePage'));
+let ReadyNexoraPrivacyNoticePage: typeof import('./components/nexora-landing/NexoraPrivacyNoticePage').NexoraPrivacyNoticePage | undefined;
+const LazyNexoraPrivacyNoticePage = lazy(() => loadNexoraPrivacyNoticePage().then((module) => ({ default: module.NexoraPrivacyNoticePage })));
+const NexoraPrivacyNoticePage: typeof import('./components/nexora-landing/NexoraPrivacyNoticePage').NexoraPrivacyNoticePage = () => {
+  const Component = ReadyNexoraPrivacyNoticePage;
+  return Component ? <Component /> : withApplicationLoading(<LazyNexoraPrivacyNoticePage />);
+};
+const loadNexoraEcosystemPage = () => loadScreen(() => import('./components/nexora-landing/NexoraEcosystemPage'));
+let ReadyNexoraEcosystemPage: typeof import('./components/nexora-landing/NexoraEcosystemPage').NexoraEcosystemPage | undefined;
+const LazyNexoraEcosystemPage = lazy(() => loadNexoraEcosystemPage().then((module) => ({ default: module.NexoraEcosystemPage })));
+const NexoraEcosystemPage: typeof import('./components/nexora-landing/NexoraEcosystemPage').NexoraEcosystemPage = (props) => {
+  const Component = ReadyNexoraEcosystemPage;
+  return Component ? <Component {...props} /> : withApplicationLoading(<LazyNexoraEcosystemPage {...props} />);
+};
+const loadNexoraPartnerRewardsPage = () => loadScreen(() => import('./components/nexora-landing/NexoraPartnerRewardsPage'));
+let ReadyNexoraPartnerRewardsPage: typeof import('./components/nexora-landing/NexoraPartnerRewardsPage').NexoraPartnerRewardsPage | undefined;
+const LazyNexoraPartnerRewardsPage = lazy(() => loadNexoraPartnerRewardsPage().then((module) => ({ default: module.NexoraPartnerRewardsPage })));
+const NexoraPartnerRewardsPage: typeof import('./components/nexora-landing/NexoraPartnerRewardsPage').NexoraPartnerRewardsPage = () => {
+  const Component = ReadyNexoraPartnerRewardsPage;
+  return Component ? <Component /> : withApplicationLoading(<LazyNexoraPartnerRewardsPage />);
+};
+
+// Resolve the route chunk before hydrating its already-rendered HTML.
+export async function preparePublicRoute(pathname: string, prerenderedModule?: string): Promise<void> {
+  const path = pathname.replace(/\/+$/, '');
+  // Prerendered documents already include the exact route CSS from the Vite
+  // manifest. Load the matching native ES module without Vite's dynamic CSS
+  // preload barrier, which can leave hydration waiting on an existing link.
+  const nativeModule = prerenderedModule && /^\/assets\/[a-zA-Z0-9_.-]+\.js$/.test(prerenderedModule)
+    ? () => import(/* @vite-ignore */ prerenderedModule)
+    : undefined;
+  // Use Vite's statically analysed loader if the native chunk lacks the named export.
+  const resolveRoute = async <T, K extends keyof T>(loader: () => Promise<T>, name: K): Promise<T[K]> => {
+    if (nativeModule) {
+      const module = await nativeModule();
+      if (typeof module[String(name)] === 'function') return module[String(name)] as T[K];
+    }
+    return (await loader())[name];
+  };
+  switch (path) {
+    case '/salon-os': ReadyNexoraSalonLandingPage = await resolveRoute(loadNexoraSalonLandingPage, 'NexoraSalonLandingPage'); break;
+    case '/why-nexora': ReadyNexoraWhyPage = await resolveRoute(loadNexoraWhyPage, 'NexoraWhyPage'); break;
+    case '/pricing': ReadyNexoraPricingLandingPage = await resolveRoute(loadNexoraPricingLandingPage, 'NexoraPricingLandingPage'); break;
+    case '/privacy': ReadyNexoraPrivacyNoticePage = await resolveRoute(loadNexoraPrivacyNoticePage, 'NexoraPrivacyNoticePage'); break;
+    case '/partner-rewards': ReadyNexoraPartnerRewardsPage = await resolveRoute(loadNexoraPartnerRewardsPage, 'NexoraPartnerRewardsPage'); break;
+    case '/about': case '/salon-onboarding': case '/salon-growth': case '/growth-partner-rewards':
+      ReadyNexoraEcosystemPage = await resolveRoute(loadNexoraEcosystemPage, 'NexoraEcosystemPage'); break;
+  }
+}
 
 const AccountSecurityPage = lazy(() => import('./components/AccountSecurityPage').then(module => ({ default: module.AccountSecurityPage })));
 
@@ -57,40 +108,6 @@ const NexoraCustomerAppRoute = lazy(() =>
 const FullApplication = lazy(() =>
   loadScreen(() => import('./App').then((module) => ({ default: module.default }))),
 );
-
-const APP_QUERY_KEYS = [
-  'site', 's', 'subdomain', 'app', 'customer', 'customer_ref', 'create',
-  'owner', 'panel', 'template', 'category', 'module',
-  ...AUTH_CALLBACK_QUERY_KEYS,
-];
-
-/**
- * Public marketing routes that ship their own prerendered document. They stay
- * outside the owner application so the landing page can be indexed and
- * hydrated without booting the workspace bundle.
- */
-const PUBLIC_MARKETING_ROUTES = new Set(['/about', '/salon-os', '/pricing', '/privacy', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards']);
-
-export function requiresFullApplication(location: Pick<Location, 'pathname' | 'search' | 'hash' | 'hostname'>): boolean {
-  // Staff routes own their own screens: /staff/accept works signed out (invite
-  // validation only), /staff/login and /staff need a session.
-  if (isStaffRoute(location.pathname)) return true;
-  if (resolveSiteSlug(location)) return true;
-
-  // `/login`, `/sign-in` and `/sign-up` must always boot the auth bundle even
-  // though only `/login` has a prerendered marketing document.
-  if (isAuthEntryPath(location.pathname)) return true;
-
-  const query = new URLSearchParams(location.search);
-  if (APP_QUERY_KEYS.some((key) => query.has(key))) return true;
-  if (hasAuthCallbackFragment(location.hash)) return true;
-
-  const normalisedPath = location.pathname.replace(/\/+$/, '') || '/';
-  if (PUBLIC_MARKETING_ROUTES.has(normalisedPath)) return false;
-  if (location.pathname !== '/' && location.pathname !== '/index.html') return true;
-
-  return false;
-}
 
 // Session tokens live in sessionStorage now; the helper migrates any legacy
 // localStorage copy before reporting, and never throws.

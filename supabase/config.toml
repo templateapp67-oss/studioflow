@@ -61,6 +61,10 @@ verify_jwt = false
 
 # Keep gateway JWT verification for these signed-in endpoints. Each
 # handler also verifies the authenticated user and enforces its own scope.
+# Validates owner JWT and salon workspace in the handler.
+[functions.staff-attendance]
+verify_jwt = true
+
 [functions.nexora-mobile-qr]
 verify_jwt = true
 

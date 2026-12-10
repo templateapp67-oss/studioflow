@@ -189,7 +189,10 @@ await writeFile(indexPath, indexHtmlWithNoScriptFallback.replace(rootMarker, `<d
 
 // The SalonOS landing page is prerendered into its own document so crawlers
 // receive the full page content instead of an empty client-only shell.
-const moduleScript = indexHtml.match(/<script type="module"[^>]*><\/script>/)?.[0] ?? '';
+// Vite emits the entry plus its static imports as separate module scripts, and the
+// first one is not guaranteed to be the app entry. Keep all of them, exactly as the
+// prerendered homepage does, or marketing routes never hydrate.
+const moduleScript = (indexHtml.match(/<script type="module"[^>]*><\/script>/g) ?? []).join('\n');
 const clarityScript = indexHtml.match(/<script async src="\/clarity\.js"><\/script>/)?.[0] ?? '';
 const stylesheet = indexHtml.match(/<link rel="stylesheet"[^>]*>/)?.[0] ?? '';
 if (!moduleScript || !clarityScript || !stylesheet) throw new Error('Expected the built entry script, async Clarity loader and stylesheet in dist/index.html.');
@@ -209,6 +212,11 @@ if (!moduleScript || !clarityScript || !stylesheet) throw new Error('Expected th
 const manifestFile = join(dist, '.vite', 'manifest.json');
 type ManifestChunk = { file: string; css?: string[]; imports?: string[] };
 const manifest: Record<string, ManifestChunk> = JSON.parse(await readFile(manifestFile, 'utf8'));
+const routeModule = (sourceFile: string): string => {
+  const key = Object.keys(manifest).find((entry) => entry === sourceFile || entry.endsWith(`/${sourceFile}`));
+  if (!key || !manifest[key].file.endsWith('.js')) throw new Error(`Missing built browser module for ${sourceFile}`);
+  return '/' + manifest[key].file;
+};
 const routeStylesheets = (sourceFile: string): string => {
   const key = Object.keys(manifest).find((entry) => entry === sourceFile || entry.endsWith(`/${sourceFile}`));
   if (!key) throw new Error(`The Vite manifest has no chunk for ${sourceFile}; run \`vite build\` before prerendering.`);
@@ -280,6 +288,7 @@ ${moduleScript}
 ${stylesheet}
 ${LANDING_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
+<meta name="nexora-route-module" content="${escapeHtml(routeModule('src/components/nexora-landing/NexoraSalonLandingPage.tsx'))}" />
 </head>
 <body>
 <div id="root">${renderedLanding}</div>
@@ -327,6 +336,7 @@ ${moduleScript}
 ${stylesheet}
 ${PRICING_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
+<meta name="nexora-route-module" content="${escapeHtml(routeModule('src/components/nexora-landing/NexoraPricingLandingPage.tsx'))}" />
 </head>
 <body>
 <div id="root">${renderedPricing}</div>
@@ -359,6 +369,7 @@ ${moduleScript}
 ${stylesheet}
 ${routeStylesheets('src/components/nexora-landing/NexoraWhyPage.tsx')}
 ${NO_SCRIPT_HEADER_FALLBACK}
+<meta name="nexora-route-module" content="${escapeHtml(routeModule('src/components/nexora-landing/NexoraWhyPage.tsx'))}" />
 </head>
 <body>
 <div id="root">${renderedWhy}</div>
@@ -407,6 +418,7 @@ ${moduleScript}
 ${stylesheet}
 ${PRIVACY_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
+<meta name="nexora-route-module" content="${escapeHtml(routeModule('src/components/nexora-landing/NexoraPrivacyNoticePage.tsx'))}" />
 </head>
 <body>
 <div id="root">${renderedPrivacy}</div>
@@ -468,6 +480,7 @@ ${moduleScript}
 ${stylesheet}
 ${path === '/partner-rewards' ? PARTNER_REWARDS_CSS : ECOSYSTEM_CSS}
 ${NO_SCRIPT_HEADER_FALLBACK}
+<meta name="nexora-route-module" content="${escapeHtml(routeModule(path === '/partner-rewards' ? 'src/components/nexora-landing/NexoraPartnerRewardsPage.tsx' : 'src/components/nexora-landing/NexoraEcosystemPage.tsx'))}" />
 </head>
 <body>
 <div id="root">${rendered}</div>

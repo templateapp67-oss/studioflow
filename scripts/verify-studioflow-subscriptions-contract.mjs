@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { isProductionSubscriptionOrigin, isScopedSubscriptionPreviewOrigin, subscriptionModeRequestError, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
 import { sanitizeRazorpayFailure } from '../supabase/functions/_shared/razorpayProviderDiagnostics.mjs';
 
-const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts', 'utf8');
+const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts', 'utf8').replace(/\r\n/g, '\n');
 const config = readFileSync('supabase/config.toml', 'utf8');
 const ownerBilling = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8');
 const pricingLanding = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');

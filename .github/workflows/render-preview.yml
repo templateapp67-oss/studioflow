@@ -64,6 +64,10 @@ jobs:
 
       - name: Start exact-commit local app and verify health
         if: github.event_name == 'pull_request'
+        env:
+          # The loopback server must render only synthetic SSR fixtures; it
+          # must never query the production published-site catalogue.
+          STUDIOFLOW_LOCAL_AUDIT: '1'
         run: |
           NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
           server_pid=$!
@@ -86,7 +90,12 @@ jobs:
           mkdir -p /tmp/pw-render
           echo '{"private":true}' > /tmp/pw-render/package.json
           npm install --prefix /tmp/pw-render --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
-          /tmp/pw-render/node_modules/.bin/playwright install chromium --with-deps
+          # Ubuntu 26.04's mirrored apt sources omit several optional legacy
+          # font packages requested by Playwright's --with-deps helper. The
+          # GitHub-hosted runner already provides Chromium's shared libraries;
+          # keep this step to the pinned browser download and let the browser
+          # verification below prove the installation is usable.
+          /tmp/pw-render/node_modules/.bin/playwright install chromium
 
       - name: Verify 16 templates and synthetic booking
         env:

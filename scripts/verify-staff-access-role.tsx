@@ -78,7 +78,7 @@ eq('rolePermissions normalizes first', rolePermissions('manager'), ROLE_PERMISSI
 
 // 4. Module gating.
 check('owner can access every module', Object.keys(MODULE_PERMISSIONS).map(Number).every(id => canAccessModule('owner', id)));
-check('owner-only modules are closed to manager', !canAccessModule('Manager (Full Access)', 25) && !canAccessModule('Manager (Full Access)', 1) && !canAccessModule('Manager (Full Access)', 30));
+check('owner-only modules are closed to manager', !canAccessModule('Manager (Full Access)', 25) && !canAccessModule('Manager (Full Access)', 1) && !canAccessModule('Manager (Full Access)', 30) && !canAccessModule('Manager (Full Access)', 36));
 check('manager can open team, revenue and CRM modules', [4, 21, 26, 32, 13].every(id => canAccessModule('Manager (Full Access)', id)));
 check('receptionist can open bookings', canAccessModule('Receptionist (Frontdesk)', 20));
 check('receptionist cannot open team management', !canAccessModule('Receptionist (Frontdesk)', 4));

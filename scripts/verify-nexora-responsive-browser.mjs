@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { collectBrowserDiagnostics, writeBrowserDiagnostics } from './browser-failure-details.mjs';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -60,6 +61,8 @@ async function routeToPreview(route) {
 const pageErrors = [];
 const hydrationErrors = [];
 let activeRoute = '';
+let auditPage;
+let detailedEvents = [];
 
 function headerMeasurementDetails(waitForMatch = false) {
   const header = document.querySelector('.nexora-site-header');
@@ -106,10 +109,12 @@ function headerMeasurementDetails(waitForMatch = false) {
 }
 
 try {
-  const page = await browser.newPage({
+  auditPage = await browser.newPage({
     viewport: { width: 1440, height: 1000 },
     reducedMotion: 'reduce',
   });
+  const page = auditPage;
+  detailedEvents = collectBrowserDiagnostics(page);
   await page.route('**/*', routeToPreview);
   page.on('pageerror', (error) => pageErrors.push(`${activeRoute}: ${error.message}`));
   page.on('console', (message) => {
@@ -146,6 +151,13 @@ try {
     }
     await page.waitForSelector('.nexora-site-header[role="banner"]');
     await page.evaluate(() => document.fonts?.ready);
+    // The header switches between full and compact navigation after hydration
+    // and a ResizeObserver measurement. Do not inspect the pre-measurement
+    // desktop DOM (which temporarily contains the full nav) on slower routes.
+    await page.locator('.nexora-site-header.has-measured-layout').waitFor({
+      state: 'attached',
+      timeout: 15000,
+    });
     await page.waitForTimeout(80);
 
     const desktop = await page.evaluate(() => {
@@ -176,7 +188,7 @@ try {
     assert.equal(await skipLink.count(), 1, `${routePath} provides one keyboard skip link`);
     const skipTarget = await skipLink.getAttribute('href');
     assert.ok(skipTarget?.startsWith('#') && await page.locator(skipTarget).count() === 1, `${routePath} skip link resolves to a real content target`);
-    assert.ok(desktop.innerScrollWidth <= desktop.innerWidth + 1, `${routePath} desktop header has no horizontal overflow`);
+    assert.ok(desktop.innerScrollWidth <= desktop.innerWidth + 1, `${routePath} desktop header has no horizontal overflow: ${JSON.stringify(desktop)}`);
     assert.ok(desktop.documentWidth <= desktop.viewportWidth + 1, `${routePath} desktop document has no horizontal overflow`);
     assert.ok(desktop.crumbRight <= desktop.viewportWidth + 1, `${routePath} desktop breadcrumb stays inside the viewport`);
 
@@ -247,8 +259,12 @@ try {
     assert.ok(mobile.documentWidth <= mobile.viewportWidth + 1, `${routePath} mobile document has no horizontal overflow`);
     assert.ok(mobile.crumbRight <= mobile.viewportWidth + 1, `${routePath} mobile breadcrumb stays inside the viewport`);
     if (routePath === '/salon-onboarding/') {
-      const primary = page.locator('.nxh-hero__actions .nxh-btn--primary');
-      assert.ok((await primary.textContent())?.includes('Explore Templates'));
+      // This route renders its dedicated OnboardingLanding hero, not the shared
+      // .nxh-hero markup used by /salon-growth and the rewards pages.
+      const primary = page.locator('main a[href="#templates"]').first();
+      await primary.waitFor({ state: 'attached' });
+      assert.ok((await primary.textContent())?.includes('Explore Salon Designs'),
+        'the onboarding hero links to the actual salon-template section');
       assert.equal(await primary.getAttribute('href'), '#templates');
       assert.equal(await page.locator('#templates').count(), 1, 'the onboarding hero CTA resolves to its template section');
     }
@@ -272,27 +288,69 @@ try {
       assert.equal(await page.locator('#npa-registration').count(), 1, 'the awards CTA resolves to registration');
       assert.equal(await page.locator('#npa-rewards').count(), 1, 'the rewards CTA resolves to the rewards section');
     }
-    if (['/salon-onboarding/', '/salon-growth/'].includes(routePath)) {
+    if (routePath === '/salon-onboarding/') {
+      // Onboarding uses its own full-bleed hero, not the shared .nxh-hero
+      // component. Its copy is the first grid column and its preview card is
+      // deliberately hidden below the lg breakpoint.
+      const onboardingLayout = await page.evaluate(() => {
+        const heading = document.querySelector('#nxe-hero-title');
+        const copy = heading?.parentElement;
+        const grid = copy?.parentElement;
+        const preview = grid?.children[1] ?? null;
+        const breadcrumb = document.querySelector('.nx-breadcrumbs');
+        const pageShell = document.querySelector('.min-h-screen.bg-white');
+        return {
+          viewportWidth: window.innerWidth,
+          copyWidth: copy?.getBoundingClientRect().width ?? 0,
+          previewDisplay: preview ? window.getComputedStyle(preview).display : 'missing',
+          breadcrumbColor: breadcrumb ? window.getComputedStyle(breadcrumb).color : '',
+          breadcrumbBackground: pageShell ? window.getComputedStyle(pageShell).backgroundColor : '',
+        };
+      });
+      assert.ok(onboardingLayout.copyWidth >= onboardingLayout.viewportWidth - 80,
+        `${routePath} onboarding copy uses the full mobile column: ${JSON.stringify(onboardingLayout)}`);
+      assert.equal(onboardingLayout.previewDisplay, 'none',
+        'The desktop-only phone preview stays hidden on mobile onboarding');
+      const channels = (value) => value.match(/\d+(?:\.\d+)?/g)?.slice(0, 3).map(Number) ?? [];
+      const luminance = (rgb) => rgb.map((channel) => {
+        const value = channel / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+      const foreground = channels(onboardingLayout.breadcrumbColor);
+      const background = channels(onboardingLayout.breadcrumbBackground);
+      assert.equal(background.length, 3, 'Onboarding breadcrumb page background is measurable');
+      assert.equal(foreground.length, 3, 'Onboarding breadcrumb text color is measurable');
+      const contrast = (Math.max(luminance(foreground), luminance(background)) + 0.05)
+        / (Math.min(luminance(foreground), luminance(background)) + 0.05);
+      assert.ok(contrast >= 4.5,
+        `${routePath} breadcrumb meets WCAG AA against its actual light page background (${contrast.toFixed(2)}:1)`);
+    }
+    if (routePath === '/salon-growth/') {
       const ecosystemLayout = await page.evaluate(() => {
         const copy = document.querySelector('.nxh-hero__copy');
         const visual = document.querySelector('.nxh-hero__visual');
+        const breadcrumb = document.querySelector('.nxh-hero .nx-breadcrumbs');
         return {
           viewportWidth: window.innerWidth,
           copyWidth: copy?.getBoundingClientRect().width ?? 0,
           copyBottom: copy?.getBoundingClientRect().bottom ?? 0,
           visualTop: visual?.getBoundingClientRect().top ?? 0,
-          breadcrumbColor: window.getComputedStyle(document.querySelector('.nxh-hero .nx-breadcrumbs')).color,
+          breadcrumbColor: breadcrumb ? window.getComputedStyle(breadcrumb).color : '',
         };
       });
-      assert.ok(ecosystemLayout.copyWidth >= ecosystemLayout.viewportWidth - 80, `${routePath} ecosystem hero copy uses the full mobile column`);
-      assert.ok(ecosystemLayout.visualTop >= ecosystemLayout.copyBottom - 1, `${routePath} ecosystem preview stacks below, not beside, the copy on phones`);
+      assert.ok(ecosystemLayout.copyWidth >= ecosystemLayout.viewportWidth - 80,
+        `${routePath} ecosystem hero copy uses the full mobile column`);
+      assert.ok(ecosystemLayout.visualTop >= ecosystemLayout.copyBottom - 1,
+        `${routePath} ecosystem preview stacks below, not beside, the copy on phones`);
       const textColor = ecosystemLayout.breadcrumbColor.match(/\d+(?:\.\d+)?/g)?.slice(0, 3).map(Number) ?? [];
       const luminance = (rgb) => rgb.map((channel) => {
         const value = channel / 255;
         return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
       }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+      assert.equal(textColor.length, 3, 'Salon growth breadcrumb text color is measurable');
       const contrast = (luminance(textColor) + 0.05) / (luminance([36, 26, 56]) + 0.05);
-      assert.ok(contrast >= 4.5, `${routePath} dark-hero breadcrumb text meets WCAG AA contrast (${contrast.toFixed(2)}:1)`);
+      assert.ok(contrast >= 4.5,
+        `${routePath} dark-hero breadcrumb text meets WCAG AA contrast (${contrast.toFixed(2)}:1)`);
     }
 
     // 375px is the width most paid social traffic actually lands on (iPhone SE /
@@ -885,11 +943,11 @@ try {
       `the role cards stack in one column (customer first) at ${width}px: customer y=${customerBox.y}, owner y=${ownerBox.y}`);
     const banner = page.locator('[data-testid="auth-customer-banner"]');
     await banner.waitFor();
-    assert.equal(await banner.locator('a[href="/?app=1"]').count(), 1,
+    assert.equal(await banner.locator('a[href="/customer-app"]').count(), 1,
       `the customer banner links to the customer app at ${width}px`);
     for (const control of [
       page.locator('[data-testid="auth-customer-banner-switch"]'),
-      banner.locator('a[href="/?app=1"]'),
+      banner.locator('a[href="/customer-app"]'),
     ]) {
       const controlBox = await control.boundingBox();
       assert.ok(controlBox && controlBox.height >= 43.5, `a banner action keeps a 44px tap target at ${width}px: ${JSON.stringify(controlBox)}`);
@@ -914,7 +972,7 @@ try {
     await page.locator('[data-testid="auth-role-owner"]').waitFor();
     await page.locator('[data-testid="auth-role-customer"]').waitFor();
     await page.locator('[data-testid="auth-customer-banner"]').waitFor();
-    assert.equal(await page.locator('[data-testid="auth-customer-banner"] a[href="/?app=1"]').count(), 1,
+    assert.equal(await page.locator('[data-testid="auth-customer-banner"] a[href="/customer-app"]').count(), 1,
       `${authPath} carries the same customer banner link as /login`);
     assert.equal(await page.locator('[data-testid="auth-role-owner"]').getAttribute('data-selected'), 'true',
       `${authPath} starts on the same owner card as /login`);
@@ -954,12 +1012,19 @@ try {
   });
   const signedInHomeResponse = await page.goto(new URL('/', origin).toString(), { waitUntil: 'domcontentloaded' });
   assert.equal(signedInHomeResponse?.status(), 200, 'an authenticated owner can still open the public homepage');
-  await page.waitForFunction(() => document.querySelector('.nexora-site-header__primary')?.textContent?.trim().startsWith('Open Workspace')
-    && document.querySelector('.nexora-site-header__login')?.textContent?.trim() === 'Owner Workspace');
+  await page.waitForFunction(() => {
+    const actions = document.querySelector('.nexora-site-header__actions');
+    return actions?.querySelector('.nexora-site-header__primary')?.textContent?.trim().startsWith('Open Workspace') === true
+      && actions.querySelector('.nexora-site-header__login')?.textContent?.trim() === 'Owner Workspace';
+  });
   assert.equal(await page.locator('.public-homepage').count(), 1, 'an owner session leaves the public homepage in its public shell');
   assert.equal(await page.locator('.nexora-site-header').count(), 1, 'an owner session leaves one public banner landmark');
   assert.equal(await page.locator('.nx-breadcrumbs').count(), 1, 'an owner session keeps the public breadcrumb');
-  assert.equal(await page.locator('.nexora-site-header a.nexora-site-header__primary').getAttribute('href'), '/login');
+  // The live compact CTA and hidden measurement span share a class; select the anchor only.
+  assert.equal(await page.locator('.nexora-site-header__actions a.nexora-site-header__primary').getAttribute('href'), '/login',
+    'the signed-in workspace action remains in the header action group');
+  assert.equal(await page.locator('a.nexora-site-header__compact-primary').getAttribute('href'), '/customer-app',
+    'the compact homepage CTA continues to prioritize the customer app');
 
   const signedInStorefrontPath = '/index.html?site=owner-isolation-audit';
   activeRoute = signedInStorefrontPath + ' (signed-in storefront)';
@@ -1279,7 +1344,56 @@ try {
   writeResponsiveReport(process.env.RESPONSIVE_REPORT_PATH, { status: 'PASS' });
   console.log(`PASS: headless preview — ${marketingRoutes.length} public marketing routes, responsive header/breadcrumb bounds and contrast, keyboard skip links, hover-card delay/bridge/Escape/scroll/focus behavior, touch suppression, phone/tablet/desktop viewport fit and dark appearance, direct-hash current-state hydration, signed-in hydration and update polling, owner/storefront isolation, mobile-menu accessibility/behavior, WhatsApp safety/tracking, native disclosure, script-free fallback and real-browser SPA SEO meta/canonical/JSON-LD hygiene.`);
 } catch (error) {
-  writeResponsiveReport(process.env.RESPONSIVE_REPORT_PATH, responsiveDiagnostic(error, activeRoute));
+  let browserState = null;
+  try {
+    browserState = await Promise.race([
+      auditPage?.evaluate(() => {
+      const header = document.querySelector('.nexora-site-header');
+      const inner = header?.querySelector('.nexora-site-header__inner');
+      const measure = header?.querySelector('.nexora-site-header__measure');
+      const brand = header?.querySelector('.nexora-site-header__brand');
+      const toggle = header?.querySelector('.nexora-site-header__toggle');
+      const compactMeasure = header?.querySelector('.nexora-site-header__compact-primary');
+      return {
+        readyState: document.readyState,
+        rootChildren: document.getElementById('root')?.childElementCount ?? 0,
+        headerCount: document.querySelectorAll('.nexora-site-header').length,
+        headerClassName: header?.className ?? '',
+        innerClientWidth: inner?.clientWidth ?? 0,
+        innerRectWidth: inner?.getBoundingClientRect().width ?? 0,
+        measureWidth: measure?.getBoundingClientRect().width ?? 0,
+        hasBrand: Boolean(brand),
+        hasToggle: Boolean(toggle),
+        hasCompactMeasure: Boolean(compactMeasure),
+        resizeObserverAvailable: typeof ResizeObserver !== 'undefined',
+        fontsStatus: document.fonts?.status ?? 'unavailable',
+        scriptCount: document.scripts.length,
+        moduleScriptCount: document.querySelectorAll('script[type="module"]').length,
+      };
+      }),
+      new Promise((resolve) => setTimeout(() => resolve({ timedOut: true }), 2500)),
+    ]);
+  } catch {
+    browserState = { unavailable: true };
+  }
+  const diagnostic = {
+    route: activeRoute,
+    errorName: error instanceof Error ? error.name : 'unknown',
+    errorMessage: error instanceof Error ? error.message.slice(0, 240) : String(error).slice(0, 240),
+    errorLocation: String(error?.stack || '').match(/verify-nexora-responsive-browser\.mjs:(\d+):\d+/)?.[1] ?? null,
+    pageErrors: pageErrors.slice(0, 8),
+    hydrationErrors: hydrationErrors.slice(0, 8),
+    browserState,
+  };
+  console.error('[RESPONSIVE_BROWSER_DIAGNOSTIC]', JSON.stringify(diagnostic));
+  writeResponsiveReport(process.env.RESPONSIVE_REPORT_PATH, {
+    ...responsiveDiagnostic(error, activeRoute),
+    route: activeRoute,
+    browserState,
+    pageErrorCount: pageErrors.length,
+    hydrationErrorCount: hydrationErrors.length,
+  });
+  writeBrowserDiagnostics('test-results/header-network-details.json', detailedEvents, 'Header browser request and console details');
   throw error;
 } finally {
   await browser.close();
