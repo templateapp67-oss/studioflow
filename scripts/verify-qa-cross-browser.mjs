@@ -638,7 +638,17 @@ const passed = report.checks.filter((entry) => entry.status === 'PASS').length;
 const skipped = report.checks.filter((entry) => entry.status === 'SKIPPED').length;
 console.log(`\nCross-browser audit: ${report.overallStatus} — ${passed} passed, ${report.failures.length} failed, ${skipped} skipped, ${report.durationMs}ms`);
 console.log(`Engines: ${Object.entries(report.engineAvailability).map(([engine, value]) => `${engine}=${value.status}`).join(', ')}`);
+// GitHub annotations, not only stdout: the evidence the audit produces must be
+// readable from the check run itself (the runner's log archive is not always
+// reachable, and a reviewer should not need the raw log to see what broke).
+const escapeAnnotation = (value) =>
+  String(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 for (const failure of report.failures.slice(0, 25)) {
   console.error(`FAIL ${failure.engine}/${failure.viewport} ${failure.route} ${failure.check}: ${failure.detail}`);
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    console.log(
+      `::error title=Cross-browser ${failure.engine} ${failure.viewport} ${failure.route} ${failure.check}::${escapeAnnotation(failure.detail)}`,
+    );
+  }
 }
 if (report.failures.length) process.exitCode = 1;
