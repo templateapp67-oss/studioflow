@@ -1,0 +1,197 @@
+name: Release gate
+
+# Phase 05 — fail-closed aggregate merge gate.
+#
+# Trust model (why this file is safe even though PRs can edit it):
+#   * The job always checks out the *base* commit (`github.event.pull_request.base.sha`
+#     for PRs, the default branch for workflow_run/manual runs), so the gate code
+#     that executes is the reviewed version from the target branch, never the
+#     pull request's copy.
+#   * The gate reads GitHub check-run evidence restricted to the trusted
+#     producer app and pinned to the tested SHA; it never trusts a comment,
+#     artifact or summary written by a pull request.
+#   * A pull request that edits `.github/workflows/**`, the gate script or the
+#     check manifest blocks until a reviewer applies the `release-gate-reviewed`
+#     label (see scripts/release-checks.mjs).
+#   * A pull request that guts or disables this workflow simply never produces
+#     the `Release gate` check, and a missing required check blocks the merge.
+#   * `pull_request` (not `pull_request_target`) is used on purpose so the check
+#     run attaches to the pull request head SHA, which is what a required status
+#     check evaluates. `workflow_run` re-evaluates the merged revision after each
+#     upstream workflow finishes. Post-merge production checks are excluded by the
+#     manifest, so the gate can never deadlock waiting for them.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  workflow_run:
+    workflows:
+      - CI
+      - NEXORA Jaipur Competition CI
+      - Render Bun verification
+      - Render Preview CI
+      - Security scans
+      - StudioFlow dependency audit
+      - Supabase Preview
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number to evaluate (leave empty to use the default branch)
+        required: false
+      sha:
+        description: Revision to evaluate (defaults to the selected branch head)
+        required: false
+  schedule:
+    - cron: '30 3 * * *'
+
+permissions:
+  contents: read
+  checks: read
+  pull-requests: read
+  actions: read
+
+concurrency:
+  group: >-
+    release-gate-${{
+      github.event.pull_request.number
+      || github.event.workflow_run.pull_requests[0].number
+      || inputs.pr
+      || github.event.workflow_run.head_sha
+      || github.sha
+    }}
+  cancel-in-progress: true
+
+jobs:
+  release-gate:
+    name: Release gate
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the trusted gate definition from the base branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
+          fetch-depth: 1
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      # Bootstrap guard. The job executes the *base* revision's gate code, which
+      # is exactly right once the gate lives on `main` — but the pull request
+      # that introduces it has a base that predates it. In that single case the
+      # run says so out loud instead of pretending to have verified anything;
+      # from the next pull request onwards the base always carries the gate, so
+      # deleting it upstream cannot reopen this path (a deleted gate produces no
+      # `Release gate` check at all, which blocks a required status check).
+      - name: Prove the gate logic with its fixtures before trusting it
+        id: bootstrap
+        run: |
+          set -euo pipefail
+          if [ ! -f scripts/release-gate-fixtures.mjs ] || [ ! -f scripts/release-gate.mjs ]; then
+            echo "bootstrap=true" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Release gate bootstrap::The base revision does not contain the gate yet, so this run evaluated nothing and proves nothing about the pull request."
+            exit 0
+          fi
+          echo "bootstrap=false" >> "$GITHUB_OUTPUT"
+          node scripts/release-gate-fixtures.mjs
+
+      - name: Evaluate trusted merge evidence for the tested revision
+        if: steps.bootstrap.outputs.bootstrap != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GATE_PR: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr }}
+          GATE_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || inputs.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p test-results/release-gate
+          args=(--json test-results/release-gate/report.json)
+          if [ -n "${GATE_PR}" ]; then
+            args+=(--pr "${GATE_PR}")
+          fi
+          if [ -n "${GATE_SHA}" ]; then
+            args+=(--sha "${GATE_SHA}")
+          fi
+          set +e
+          node scripts/release-gate.mjs "${args[@]}"
+          status=$?
+          set -e
+          if [ "$status" -eq 2 ]; then
+            echo "::error::Release gate could not evaluate merge evidence (exit 2). An unevaluable gate is never a pass."
+            exit 2
+          fi
+          exit "$status"
+
+      - name: Record the bootstrap status in the job summary
+        if: steps.bootstrap.outputs.bootstrap == 'true'
+        run: |
+          {
+            echo "## Release gate — BOOTSTRAP (nothing evaluated)"
+            echo
+            echo "The base revision \`${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}\` does not contain the gate yet."
+            echo "This run is green only because there was nothing to evaluate: it is **not** merge evidence."
+            echo "The gate takes effect for every pull request opened after it lands on \`main\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload gate evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-gate-${{ github.event.pull_request.number || github.event.workflow_run.head_sha || github.sha }}
+          path: test-results/release-gate/
+          retention-days: 30
+          if-no-files-found: warn
+
+  protection-status:
+    name: Branch protection enforcement
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      # Never reports enforcement as active when it is not: this job fails while
+      # main is unprotected, so the gap stays visible in the daily schedule
+      # instead of living only in a document.
+      - name: Probe repository enforcement
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p test-results/release-gate
+          if [ ! -f scripts/check-branch-protection.mjs ]; then
+            echo "::warning title=Release gate bootstrap::The default branch does not contain the enforcement probe yet."
+            printf '%s\n' '{"status":"NOT_RUN","reason":"the default branch does not contain scripts/check-branch-protection.mjs yet"}' > test-results/release-gate/branch-protection.json
+            exit 0
+          fi
+          set +e
+          node scripts/check-branch-protection.mjs > test-results/release-gate/branch-protection.json
+          status=$?
+          set -e
+          cat test-results/release-gate/branch-protection.json
+          if [ "$status" -ne 0 ]; then
+            echo "::warning::Repository enforcement is not verified (exit ${status}). See docs/qa/nexora-stabilization/05-required-checks.md §7 for the administrator action."
+          fi
+          exit "$status"
+
+      - name: Upload enforcement evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: branch-protection-status
+          path: test-results/release-gate/branch-protection.json
+          retention-days: 30
+          if-no-files-found: warn

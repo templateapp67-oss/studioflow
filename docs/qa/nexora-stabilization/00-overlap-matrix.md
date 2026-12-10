@@ -1,23 +1,42 @@
-# Phase 00 — pairwise overlap and conflict dispositions
-Pinned main: `8c8b1f7c296d9a75abaecfbd872728c8e2ea6954`. Exact PR head SHAs are in `00-pr-inventory.md`. Shared paths are not merge conflicts.
+# Phase 00 overlap and conflict evidence
 
-| Pair | Shared paths | Actual disposable merge | Disposition |
-|---|---|---|---|
-| #139/#298 | `docs/integrations/restored-supabase-history.json`, `scripts/verify-sql-migrations.mjs` | NOT RUN | HOLD |
-| #139/#302 | `docs/integrations/restored-supabase-history.json`, `package.json`, booking verifiers, owner workspace/dashboard | NOT RUN | HOLD |
-| #298/#302 | `docs/integrations/release-pending-migrations.json`, `docs/integrations/restored-supabase-history.json` | NOT RUN | HOLD |
+See [the inventory](00-pr-inventory.md) for the exact source commits. The run used the pinned main checkout and temporary refs for both open PR heads.
 
-## Migration ordering / semantic risks
-- #298: `supabase/migrations/20261209000100_studioflow_booking_reference_reconciliation.sql` (modified historical source; preserve applied checksum)
-- #302: `supabase/migrations/20261210120000_studioflow_booking_slot_lifecycle.sql`
-- #302: `supabase/migrations/20261210120100_studioflow_booking_lifecycle_push.sql`
-- #302: `supabase/migrations/20261210120200_studioflow_booking_reminder_schedule.sql`
-- #302: `supabase/migrations/20261210120300_harden_public_social_video_publication.sql` (pending)
-- #139: `supabase/migrations/20261210120400_staff_attendance.sql` (unchanged SQL retimestamped after recorded production history; pending owner approval)
+| Pair | Files changed by both sides since their merge base | `git merge-tree --write-tree --name-only` | Disposition |
+| --- | --- | --- | --- |
+| Opening main / #307 | None | PASS, exit 0, tree `c88bb743202cd97560e639415d86cef0930686c0` | Reuse #307. |
+| Opening main / original #298 | `docs/integrations/release-pending-migrations.json`, `docs/integrations/restored-supabase-history.json`, `scripts/verify-sql-migrations.mjs` | FAIL, exit 1. Content conflict in `release-pending-migrations.json`. The other two paths auto-merged. | Hold #298. The pending-ledger conflict has a verified resolution. The combined SQL candidate still fails. |
+| Opening #307 / original #298 | The same three paths as main / #298 | FAIL, exit 1. Same sole content conflict. A separate worktree merge reproduced it. | Keep the candidate in the disposable worktree. |
+| Refreshed main / refreshed #298 | None. Main is now an ancestor of #298. | PASS for Git merge, exit 0, tree `8d6145277ebc99229a0e4321043df4de71a00b54`. | The new commit left the pending ledger malformed. Local migration history, SQL and slot lifecycle tests failed. |
 
-The staff-attendance draft originally sorted before later applied production history, which broke the local/remote migration-history verifier. It is now archived byte-identically under `supabase/reconciled-migrations/20261209090000_staff_attendance.sql` and the executable pending copy is timestamped `20261210120400`. Both remaining pending migrations are explicitly listed; neither has been applied or recorded as applied. #298 modifies historical `20261209000100`; do not rewrite its applied migration or checksum. Preserve deferred ACL and TEST-only voice migration exclusions.
+Direct comparison of the seven #298 changes and the one #307 change showed zero shared paths. The pairwise merge still conflicts through main changes inherited by #307. The historical overlap paths `server.ts`, `package.json`, `OwnerWorkspace.tsx`, `ownerNavigation.ts` and `staffPermissions.ts` did not appear in the current pairs.
 
-The latest `origin/main` was merged into the #302 working branch; the only content conflict was this status document. That merge does not substitute for disposable pairwise merge testing among #139/#298/#302. GitHub reports #298 not mergeable with its base. No owner approval, migration apply, or production deployment was performed in this audit.
+## Verified conflict-resolution patch
 
-## Remaining validation
-Exact conflicting hunks and pairwise `git merge-tree` results for #139/#298/#302 remain NOT RUN. Retest disposable pairwise worktrees with `npm ci`, `npm test`, and offline SQL/history suites before any cross-PR integration. Do not push speculative cross-PR patches.
+[00-pr-298-pending-ledger.patch](00-pr-298-pending-ledger.patch) repairs the pending ledger on the refreshed #298 head `8959c7e6bd4424b6aa2fc0b1f7abddbd5571c266`. It restores the pinned main ledger, including both reviewed pending migrations and the deferred ACL and test-only entries. The patch is committed as evidence on the stabilization branch. The feature branch was left alone.
+
+```sh
+git worktree add --detach ../phase00-current-298 8959c7e6bd4424b6aa2fc0b1f7abddbd5571c266
+git -C ../phase00-current-298 apply --check /absolute/path/to/00-pr-298-pending-ledger.patch
+git -C ../phase00-current-298 apply /absolute/path/to/00-pr-298-pending-ledger.patch
+git -C ../phase00-current-298 diff --exit-code 700082cddba0471a1d71f5b28ab85b9563ed2495 -- docs/integrations/release-pending-migrations.json
+cd ../phase00-current-298
+node scripts/verify-supabase-migration-history.mjs
+node scripts/verify-sql-migrations.mjs
+```
+
+The diagnostic worktree used the installed baseline dependencies through a local symlink. Before the repair, `node scripts/verify-supabase-migration-history.mjs` exited 1 with `SyntaxError: Expected ',' or '}' after property value in JSON at position 590 (line 8 column 3)`. The [refreshed Supabase Preview job](https://github.com/templateapp67-oss/studioflow/actions/runs/48529950290/job/149094458217) also failed at the migration source contract. After applying the patch, the file matched the pinned main ledger byte for byte, the JSON pending-version check passed and migration history passed for all 285 versions. The SQL fixture failure persisted.
+
+For the original #307/#298 heads, `git worktree add --detach` and `git -c rerere.enabled=false merge --no-commit --no-ff` reproduced the original conflict. Restoring the #307 ledger resolved its one unmerged path. The refreshed patch performs the same ledger repair against the later #298 head.
+
+## Migration order and unresolved integration
+
+| Version | Current-main disposition |
+| --- | --- |
+| `20261209000100_studioflow_booking_reference_reconciliation.sql` | Observed applied. Main blob `83a056cba2005e58dba86f6b3b9542c80f28fcf8` matches the restored ledger. The #298 blob is `73d26d7fc0542e8786da2e9491c13e5be51dc162`. Preserve the main blob and ledger entry. |
+| `20261210110000`, `20261210120000`, `20261210120100`, `20261210120200` | Observed applied. Strict customer ownership precedes revisioned slot-pass history, lifecycle push and reminder scheduling. |
+| `20261210120300_harden_public_social_video_publication.sql`, `20261210120400_staff_attendance.sql` | Pending owner approval. Confirmed by the [pinned-main production read-only dry-run](https://github.com/templateapp67-oss/studioflow/actions/runs/48521898714/job/149079124234). |
+
+The original disposable merge with the repaired ledger passed `node scripts/verify-supabase-migration-history.mjs`, which validated versions. The direct Git blob comparison above exposes the historical SQL edit. In the same disposable worktree, `node scripts/verify-sql-migrations.mjs` exited 1 at `scripts/fixtures/booking-slot-pass-phase02.mjs:64` with `TypeError: Cannot read properties of undefined (reading 'booking_reference')`. The refreshed head reproduced the same SQL failure before and after the ledger repair. A disposable diagnostic supplied the fixture's explicit ID, status and payload alongside the required columns. The fixture passed the missing-row assertion and then failed when the immutable-reference trigger rejected its direct rewrite. The diagnostic was reverted. It also failed `node scripts/verify-booking-slot-lifecycle.mjs` before and after the ledger repair at line 40, which expects `/^NX-.+-R1$/`. The [original #298 CI](https://github.com/templateapp67-oss/studioflow/actions/runs/48229049733/job/148047928357) failed at the same assertion. The #298 SQL and fixture remain in the disposable integration worktrees.
+
+Main's `node scripts/verify-booking-slot-lifecycle.mjs` passed on a disposable database. It verifies revision history through cancellation and reschedule and rejects stale passes. Main uses `NX-…-R…` codes and a pass-history foreign key with `ON DELETE CASCADE`. #298 proposes six-digit codes, deletion protection and a second history table. **Owner** booking and database maintainers. Confirm the retention and code-format requirements against the canonical lifecycle, then implement any needed compatibility changes in a new forward migration and use the existing tables and RPCs. Retest the full migration chain, slot lifecycle, deletion and ownership behavior, and the pairwise merge before release.

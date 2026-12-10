@@ -1,0 +1,214 @@
+// Phase 03 regression guard for the QA plan itself.
+//
+// A quality matrix silently rots when a new scripts/verify-*.mjs suite exists
+// but no QA mode runs it, or when a documented command stops matching
+// package.json. This suite fails closed on both, and is itself part of
+// `verify-*` discovery so `npm test` (and therefore every CI run) enforces it.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import {
+  EXCLUDED_SUITES,
+  EXCLUDED_SUITE_POLICY,
+  QA_MODES,
+  QA_PLANS,
+  QA_STEPS,
+  STANDALONE_AUDIT_SUITES,
+} from './qa-plan.mjs';
+
+const root = new URL('..', import.meta.url).pathname;
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const packageJson = JSON.parse(readFileSync(`${root}package.json`, 'utf8'));
+const workflowsDir = `${root}.github/workflows`;
+const workflowFiles = readdirSync(workflowsDir).filter((name) => /\.ya?ml$/.test(name));
+const workflowText = new Map(
+  workflowFiles.map((name) => [name, readFileSync(`${workflowsDir}/${name}`, 'utf8')]),
+);
+const verificationSuites = readdirSync(`${root}scripts`)
+  .filter((name) => name.startsWith('verify-') && name.endsWith('.mjs'))
+  .sort();
+
+let checks = 0;
+function check(label, fn) {
+  fn();
+  checks += 1;
+  console.log(`PASS: ${label}`);
+}
+
+// ---------------------------------------------------------------------------
+// 1. Plan integrity
+// ---------------------------------------------------------------------------
+check('every mode resolves only declared steps and no step is dead', () => {
+  const used = new Set();
+  for (const mode of QA_MODES) {
+    const ids = QA_PLANS[mode];
+    assert.ok(Array.isArray(ids) && ids.length > 0, `${mode} has steps`);
+    assert.equal(new Set(ids).size, ids.length, `${mode} has no duplicate steps`);
+    for (const id of ids) {
+      assert.ok(QA_STEPS[id], `${mode} step ${id} exists in QA_STEPS`);
+      used.add(id);
+    }
+  }
+  const dead = Object.keys(QA_STEPS).filter((id) => !used.has(id));
+  assert.deepEqual(dead, [], `every declared QA step belongs to a mode (dead: ${dead.join(', ') || 'none'})`);
+});
+
+check('targeted and regression are strict subsets of full', () => {
+  const full = new Set(QA_PLANS.full);
+  for (const mode of ['targeted', 'regression']) {
+    for (const id of QA_PLANS[mode]) assert.ok(full.has(id), `${mode} step ${id} also runs in full`);
+  }
+});
+
+check('full mode still reproduces the pre-existing `npm test` contract', () => {
+  for (const id of [
+    'typecheck-lint',
+    'typecheck-edge',
+    'build',
+    'verification-suites',
+    'unit-booking-receipts',
+    'unit-platform',
+    'unit-voice',
+    'unit-phone-receptionist',
+    'unit-aarti',
+  ]) {
+    assert.ok(QA_PLANS.full.includes(id), `full mode runs ${id}`);
+  }
+  assert.match(packageJson.scripts.test, /npm run lint/, 'package.json test still typechecks the app');
+});
+
+// ---------------------------------------------------------------------------
+// 2. Verification-suite coverage
+// ---------------------------------------------------------------------------
+check('every verification suite is reachable from a QA mode', () => {
+  const declared = new Set(
+    Object.values(QA_STEPS).flatMap((step) => (step.scripts || []).map((path) => path.split('/').pop())),
+  );
+  const coversAll = QA_MODES.filter((mode) =>
+    QA_PLANS[mode].some((id) => QA_STEPS[id].coversAllVerificationSuites),
+  );
+  assert.deepEqual(coversAll.sort(), ['full', 'regression'], 'regression and full run every verify-*.mjs suite');
+  const runner = Object.values(QA_STEPS).find((step) => step.coversAllVerificationSuites);
+  assert.match(runner.run.join(' '), /scripts\/run-all-verifications\.mjs/, 'the all-suites step uses the discovery runner');
+  // The discovery runner is what makes a new scripts/verify-*.mjs reachable, so
+  // its exclusion list must stay identical to this plan's exclusion list.
+  const runnerSource = readFileSync(`${root}scripts/run-all-verifications.mjs`, 'utf8');
+  const skipMatch = runnerSource.match(/const SKIP = new Set\(\[([^\]]*)\]\)/);
+  assert.ok(skipMatch, 'scripts/run-all-verifications.mjs declares its SKIP set');
+  const runnerSkips = [...skipMatch[1].matchAll(/'([^']+)'/g)].map((match) => match[1]).sort();
+  assert.deepEqual(runnerSkips, Object.keys(EXCLUDED_SUITES).sort(),
+    'the discovery runner and the QA plan exclude the same suites');
+  const uncovered = verificationSuites.filter((name) => !declared.has(name) && !EXCLUDED_SUITES[name]);
+  assert.ok(
+    uncovered.length === 0 || Boolean(runner),
+    `every verification suite is reachable (orphaned: ${uncovered.slice(0, 5).join(', ') || 'none'})`,
+  );
+  for (const name of Object.keys(EXCLUDED_SUITES)) {
+    assert.ok(verificationSuites.includes(name), `excluded suite ${name} still exists`);
+  }
+  assert.match(EXCLUDED_SUITE_POLICY, /manual release gate/i, 'the excluded-suite policy is documented');
+});
+
+check('Phase 03 suites exist and are wired into a mode', () => {
+  const declared = new Set(
+    Object.values(QA_STEPS).flatMap((step) => (step.scripts || []).map((path) => path.split('/').pop())),
+  );
+  for (const path of STANDALONE_AUDIT_SUITES) {
+    assert.ok(existsSync(`${root}${path}`), `${path} exists`);
+    const name = path.split('/').pop();
+    assert.ok(declared.has(name), `${path} is referenced by a QA step`);
+  }
+  const browserSteps = Object.values(QA_STEPS).filter((step) => /cross-browser/i.test(step.run.join(' ')));
+  const browsers = browserSteps.map((step) => step.run.join(' ')).join(' ');
+  assert.match(browsers, /verify-qa-cross-browser\.mjs/, 'a QA step runs the cross-browser audit');
+  const webhookSteps = Object.values(QA_STEPS).filter((step) =>
+    step.run.join(' ').includes('verify-provider-webhook-concurrency.mjs'));
+  assert.ok(webhookSteps.length >= 2, 'webhook concurrency runs offline and against real PostgreSQL');
+});
+
+check('every step command target exists', () => {
+  for (const step of Object.values(QA_STEPS)) {
+    const [command, ...rest] = step.run;
+    assert.ok(['npm', 'node'].includes(command), `${step.id} uses a known executable (${command})`);
+    assert.ok(Number.isInteger(step.timeoutMs) && step.timeoutMs > 0, `${step.id} declares a time budget`);
+    if (command === 'node') {
+      const script = rest.find((value) => value.endsWith('.mjs') || value.endsWith('.ts'));
+      assert.ok(script, `${step.id} names a Node entrypoint`);
+      assert.ok(existsSync(`${root}${script}`), `${step.id} entrypoint ${script} exists`);
+    } else {
+      const npmScript = rest[1];
+      assert.ok(packageJson.scripts[npmScript], `${step.id} npm script ${npmScript} is defined`);
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 3. Documented commands
+// ---------------------------------------------------------------------------
+check('package.json qa:* commands dispatch to the plan runner', () => {
+  for (const mode of QA_MODES) {
+    const command = packageJson.scripts[`qa:${mode}`];
+    assert.ok(command, `qa:${mode} is defined`);
+    assert.match(command, /node scripts\/run-qa\.mjs/, `qa:${mode} runs scripts/run-qa.mjs`);
+    assert.match(command, new RegExp(`--mode=${mode}\\b`), `qa:${mode} selects mode ${mode}`);
+  }
+  assert.ok(existsSync(`${root}scripts/run-qa.mjs`), 'scripts/run-qa.mjs exists');
+  assert.ok(existsSync(`${root}scripts/qa-plan.mjs`), 'scripts/qa-plan.mjs exists');
+});
+
+check('Phase 03 evidence document exists and matches this plan', () => {
+  const docPath = `${root}docs/qa/nexora-stabilization/03-quality-coverage.md`;
+  assert.ok(existsSync(docPath), 'docs/qa/nexora-stabilization/03-quality-coverage.md exists');
+  const doc = readFileSync(docPath, 'utf8');
+  for (const mode of QA_MODES) {
+    assert.ok(doc.includes(`npm run qa:${mode}`), `document lists "npm run qa:${mode}"`);
+  }
+  for (const token of [
+    'scripts/run-qa.mjs',
+    'scripts/qa-plan.mjs',
+    'test-results/qa/',
+    'scripts/verify-qa-cross-browser.mjs',
+    'scripts/verify-provider-webhook-concurrency.mjs',
+    'scripts/verify-qa-plan-coverage.mjs',
+  ]) {
+    assert.ok(doc.includes(token), `document references ${token}`);
+  }
+  const referencedWorkflows = [...doc.matchAll(/\.github\/workflows\/([A-Za-z0-9._-]+\.ya?ml)/g)]
+    .map((match) => match[1]);
+  assert.ok(referencedWorkflows.length > 0, 'document links at least one CI workflow');
+  for (const name of new Set(referencedWorkflows)) {
+    assert.ok(existsSync(`${workflowsDir}/${name}`), `documented workflow ${name} exists`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 4. CI wiring
+// ---------------------------------------------------------------------------
+check('existing CI workflows execute a QA mode and retain JSON evidence', () => {
+  const wiring = workflowFiles.filter((name) =>
+    /run-qa\.mjs|npm run qa:(full|targeted|regression)/.test(workflowText.get(name)));
+  assert.ok(wiring.length >= 2, `at least two workflows run a QA mode (found: ${wiring.join(', ') || 'none'})`);
+  assert.ok(wiring.includes('ci.yml'), 'ci.yml runs a QA mode');
+  const ci = workflowText.get('ci.yml');
+  assert.match(ci, /test-results\/qa/, 'ci.yml uploads the QA report directory');
+  assert.match(ci, /upload-artifact/, 'ci.yml publishes artifacts');
+  assert.match(ci, /if: always\(\)/, 'QA evidence is uploaded even when the gate fails');
+  for (const name of wiring) {
+    const text = workflowText.get(name);
+    assert.match(text, /QA_AGGREGATE_REPORT_PATH|--json=test-results\/qa/, `${name} pins the aggregate report path`);
+  }
+  assert.ok(
+    workflowFiles.some((name) => /verify-qa-cross-browser\.mjs/.test(workflowText.get(name))),
+    'a workflow runs the cross-browser audit',
+  );
+  assert.ok(
+    workflowFiles.some((name) => /verify-provider-webhook-concurrency\.mjs/.test(workflowText.get(name))),
+    'a workflow runs provider webhook concurrency',
+  );
+});
+
+check('generated QA evidence stays out of version control', () => {
+  const gitignore = readFileSync(`${root}.gitignore`, 'utf8');
+  assert.match(gitignore, /^test-results\/$/m, 'test-results/ is gitignored');
+});
+
+console.log(`\nQA plan coverage verified across ${checks} checks, ${verificationSuites.length} verification suites and ${workflowFiles.length} workflows.`);

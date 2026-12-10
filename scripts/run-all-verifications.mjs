@@ -8,7 +8,8 @@
 // inside CI/sandbox timeouts instead of running 160+ suites strictly serially.
 // Suites that touch workspace files run alone in a final serial phase to avoid
 // filesystem races.
-import { readdirSync } from 'node:fs';
+import { readdirSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { availableParallelism } from 'node:os';
 import { spawn } from 'node:child_process';
 
@@ -17,6 +18,7 @@ const OPTIONAL_ENV = new Map([
   ['verify-live-seo-http.mjs', ['LIVE_SEO_URL']],
   ['verify-nexora-responsive-browser.mjs', ['BROWSER_TOOLS_ROOT', 'PREVIEW_URL']],
   ['verify-preview-browser-e2e.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
+  ['verify-qa-cross-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-nexora-interaction-responsiveness.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-booking-preview-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   // Runs as a dedicated required CI job against a throwaway PostgreSQL service.
@@ -32,6 +34,8 @@ const SERIAL_SUITES = new Set([
   'verify-nexora-responsive-browser.mjs',
   'verify-preview-browser-e2e.mjs',
   'verify-booking-preview-browser.mjs',
+  // Phase 03 browser suites: serial so engines do not compete for memory.
+  'verify-qa-cross-browser.mjs',
 ]);
 
 const allSuites = readdirSync('scripts')
@@ -47,6 +51,9 @@ const REQUIRED_LOCAL_AUDITS = new Set([
   'verify-nexora-responsive-browser.mjs',
   'verify-preview-browser-e2e.mjs',
   'verify-booking-preview-browser.mjs',
+  'verify-qa-cross-browser.mjs',
+  'verify-provider-webhook-concurrency.mjs',
+  'verify-qa-plan-coverage.mjs',
   'verify-staff-attendance.mjs',
   'verify-staff-attendance-db.mjs',
   'verify-sql-migrations.mjs',
@@ -94,6 +101,7 @@ const HOSTED_BROWSER_AUDITS = new Set([
   'verify-booking-preview-browser.mjs',
   'verify-preview-browser-e2e.mjs',
   'verify-nexora-interaction-responsiveness.mjs',
+  'verify-qa-cross-browser.mjs',
 ]);
 const runnable = [];
 const skipped = [...SKIP].map((suite) =>
@@ -155,12 +163,14 @@ function runSuite(suite) {
   });
 }
 
+const results = [];
 const failed = [...configurationFailures];
 const executedAndPassed = [];
 let ran = 0;
 
 function report(result) {
   ran += 1;
+  results.push({ suite: result.suite, status: result.ok ? 'PASS' : 'FAIL', durationMs: Math.round(Number(result.seconds) * 1000) });
   if (result.stdout) process.stdout.write(result.stdout.endsWith('\n') ? result.stdout : `${result.stdout}\n`);
   if (!result.ok && result.stderr) {
     process.stderr.write(result.stderr.endsWith('\n') ? result.stderr : `${result.stderr}\n`);
@@ -201,4 +211,19 @@ console.log(`SKIPPED (${skipped.length}):`);
 for (const suite of skipped) console.log(`  SKIP ${suite}`);
 console.log(`FAILED (${failed.length}):`);
 for (const item of failed) console.log(`  FAIL ${item}`);
+if (process.env.QA_REPORT_PATH) {
+  const records = [
+    ...results,
+    ...skipped.map(reason => ({ suite: reason.split(' ')[0], status: 'SKIPPED', reason })),
+    ...configurationFailures.map(reason => ({ status: 'BLOCKED', reason })),
+  ];
+  const counts = Object.fromEntries(['PASS', 'FAIL', 'SKIPPED', 'BLOCKED'].map(status => [status, records.filter(record => record.status === status).length]));
+  mkdirSync(dirname(process.env.QA_REPORT_PATH), { recursive: true });
+  writeFileSync(process.env.QA_REPORT_PATH, JSON.stringify({
+    schemaVersion: 1, scope: 'verification suites (not individual assertions)',
+    commit: process.env.GITHUB_SHA || null,
+    environment: { node: process.version, platform: process.platform, strictLocalAudits },
+    durationMs: Date.now() - totalStarted, counts, records,
+  }, null, 2) + '\n');
+}
 if (failed.length) process.exitCode = 1;

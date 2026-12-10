@@ -34,15 +34,18 @@ if (local) {
 }
 const base = origin.origin;
 const require = createRequire(resolve(toolsRoot, 'package.json'));
-const { chromium } = require('playwright');
+const playwright = require('playwright');
+const engine = process.env.QA_BROWSER || 'chromium';
+assert.ok(['chromium', 'firefox', 'webkit'].includes(engine), 'unsupported QA_BROWSER');
+const browserType = playwright[engine];
 let packagedChromium;
 try { packagedChromium = require('@sparticuz/chromium'); } catch { /* CI uses Playwright-managed Chromium. */ }
 packagedChromium = packagedChromium?.default ?? packagedChromium;
 const launch = { headless: true };
-if (packagedChromium) {
+if (engine === 'chromium' && packagedChromium) {
   launch.args = packagedChromium.args.filter(arg => arg !== '--single-process');
   launch.executablePath = process.env.CHROMIUM_EXECUTABLE || await packagedChromium.executablePath();
-} else if (process.env.CHROMIUM_EXECUTABLE) {
+} else if (engine === 'chromium' && process.env.CHROMIUM_EXECUTABLE) {
   launch.executablePath = process.env.CHROMIUM_EXECUTABLE;
 }
 const bypass = (process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '').trim();
@@ -79,7 +82,7 @@ const tomorrow = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
 }).format(new Date(Date.now() + 86400000));
 
-const browser = await chromium.launch(launch);
+const browser = await browserType.launch(launch);
 try {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 960 }, reducedMotion: 'reduce', serviceWorkers: 'block',

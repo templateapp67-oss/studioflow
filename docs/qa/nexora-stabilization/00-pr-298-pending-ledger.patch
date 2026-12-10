@@ -1,0 +1,15 @@
+diff --git a/docs/integrations/release-pending-migrations.json b/docs/integrations/release-pending-migrations.json
+index 2b28765b..c6f29e88 100644
+--- a/docs/integrations/release-pending-migrations.json
++++ b/docs/integrations/release-pending-migrations.json
+@@ -1,10 +1,5 @@
+ {
+   "status": "pending_owner_review",
+-  "purpose": "Executable migrations awaiting production approval; Phase 02 booking-reference/slot-pass reconciliation and four booking-invoice migrations remain pending owner review. No production apply is authorized.",
+-  "migrations": [
+-    {
+-      "file": "20261209000100_studioflow_booking_reference_reconciliation.sql",
+-      "reason": "Immutable customer reference, confirmed-only six-digit server-issued pass history, active uniqueness, lifecycle invalidation, retention-safe ownership snapshots, and owner/customer RLS; pending owner review."
+   "purpose": "Phase 08 versions 20261210120000/20100/20200 and customer-pass strict ownership 20261210110000 were observed applied in production and are reconciled in restored production history. The public social-video publication guard remains pending production approval. Deferred ACL review remains separate.",
+   "migrations": [
+     {

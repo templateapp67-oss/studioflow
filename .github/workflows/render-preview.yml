@@ -34,7 +34,8 @@ jobs:
     name: Render exact-commit local browser and health
     if: github.event_name == 'pull_request'
     needs: regression
-    runs-on: ubuntu-latest
+    # Keep all three engines on a supported, stable Playwright Linux image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       PREVIEW_URL: http://127.0.0.1:4179
@@ -85,22 +86,61 @@ jobs:
           console.log('Verified local PR build health for exact checked-out commit ' + process.env.GITHUB_SHA);
           NODE
 
-      - name: Install pinned browser
+      - name: Install pinned browsers
         run: |
           mkdir -p /tmp/pw-render
           echo '{"private":true}' > /tmp/pw-render/package.json
           npm install --prefix /tmp/pw-render --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
-          # Ubuntu 26.04's mirrored apt sources omit several optional legacy
-          # font packages requested by Playwright's --with-deps helper. The
-          # GitHub-hosted runner already provides Chromium's shared libraries;
-          # keep this step to the pinned browser download and let the browser
-          # verification below prove the installation is usable.
-          /tmp/pw-render/node_modules/.bin/playwright install chromium
+          # Install the OS libraries as well as the pinned browser binaries.
+          # Chromium alone can launch on a bare runner; WebKit requires GTK,
+          # GStreamer and other shared libraries. Fail if provisioning fails.
+          /tmp/pw-render/node_modules/.bin/playwright install --with-deps chromium firefox webkit
 
-      - name: Verify 16 templates and synthetic booking
+      # One step per engine: the same coverage as a loop, but a failure names the
+      # engine in the checks UI instead of hiding it behind a single exit code.
+      - name: Verify 16 templates and synthetic booking (chromium)
         env:
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
+          QA_BROWSER: chromium
         run: node scripts/verify-booking-preview-browser.mjs
+
+      - name: Verify 16 templates and synthetic booking (firefox)
+        env:
+          STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
+          QA_BROWSER: firefox
+        run: node scripts/verify-booking-preview-browser.mjs
+
+      - name: Verify 16 templates and synthetic booking (webkit)
+        env:
+          STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
+          QA_BROWSER: webkit
+        run: node scripts/verify-booking-preview-browser.mjs
+
+      # Phase 03: the same public-route contract is audited in every engine and
+      # at phone widths, with JSON evidence retained for review.
+      - name: Audit public routes across Chromium, Firefox, WebKit and mobile viewports
+        env:
+          QA_BROWSERS: chromium,firefox,webkit
+          QA_REQUIRE_ALL_BROWSERS: '1'
+          QA_CROSS_BROWSER_REPORT_PATH: test-results/qa/cross-browser.json
+        run: node scripts/verify-qa-cross-browser.mjs
+
+      - name: Provider webhook concurrency and QA plan coverage gate
+        env:
+          QA_AGGREGATE_REPORT_PATH: test-results/qa/regression-targeted.json
+          QA_WEBHOOK_CONCURRENCY_REPORT_PATH: test-results/qa/provider-webhook-concurrency.json
+        run: >-
+          node scripts/run-qa.mjs --mode=targeted --strict
+          --only=qa-plan-coverage,contract-webhook-security,provider-webhook-concurrency
+
+      - name: Upload cross-browser and webhook concurrency evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: render-preview-qa-evidence
+          path: test-results/qa/
+          retention-days: 14
+          if-no-files-found: warn
 
       - name: Stop local PR app
         if: always() && github.event_name == 'pull_request'
