@@ -70,8 +70,8 @@ jobs:
           set -euo pipefail
           mode="$(tr -d '[:space:]' < .phase08-release-mode)"
           case "$mode" in
-            dry_run|apply_and_deploy|resume_deploy) ;;
-            *) echo "::error::.phase08-release-mode must contain dry_run, apply_and_deploy or resume_deploy."; exit 1 ;;
+            dry_run|apply_and_deploy|resume_deploy|verify_only) ;;
+            *) echo "::error::.phase08-release-mode must contain dry_run, apply_and_deploy, resume_deploy or verify_only."; exit 1 ;;
           esac
           printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
           echo "PASS: explicit Phase 08 release mode is $mode."
@@ -91,7 +91,7 @@ jobs:
           echo "PASS: production database credentials are present for the reviewed project."
 
       - name: Verify pre-change production database contracts
-        if: steps.release_mode.outputs.mode != 'resume_deploy'
+        if: steps.release_mode.outputs.mode == 'dry_run' || steps.release_mode.outputs.mode == 'apply_and_deploy'
         run: node scripts/phase08-production-db.mjs preflight
 
       - name: Verify local and remote migration history
@@ -103,7 +103,7 @@ jobs:
           SUPABASE_MIGRATION_LIST_OUTPUT="$migration_list" node scripts/verify-supabase-migration-history.mjs
 
       - name: Dry-run the three authored migrations in production order
-        if: steps.release_mode.outputs.mode != 'resume_deploy'
+        if: steps.release_mode.outputs.mode == 'dry_run' || steps.release_mode.outputs.mode == 'apply_and_deploy'
         run: supabase db push --dry-run --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
 
       - name: Apply the three authored migrations (approved apply_and_deploy only)
@@ -111,7 +111,7 @@ jobs:
         run: supabase db push --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --yes
 
       - name: Verify every applied migration and production database contract
-        if: steps.release_mode.outputs.mode == 'apply_and_deploy' || steps.release_mode.outputs.mode == 'resume_deploy'
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy' || steps.release_mode.outputs.mode == 'resume_deploy' || steps.release_mode.outputs.mode == 'verify_only'
         run: node scripts/phase08-production-db.mjs postflight
 
       - name: Deploy only the three reviewed Phase 08 Edge Functions
@@ -124,15 +124,20 @@ jobs:
           --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 
       - name: Verify Edge versions and safe live authentication/health gates
-        if: steps.release_mode.outputs.mode == 'apply_and_deploy' || steps.release_mode.outputs.mode == 'resume_deploy'
-        run: node scripts/phase08-edge-deploy.mjs
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy' || steps.release_mode.outputs.mode == 'resume_deploy' || steps.release_mode.outputs.mode == 'verify_only'
+        run: |
+          if [[ "${{ steps.release_mode.outputs.mode }}" == "verify_only" ]]; then
+            node scripts/phase08-edge-deploy.mjs --verify-only
+          else
+            node scripts/phase08-edge-deploy.mjs
+          fi
 
       - name: Run rollback-only synthetic production lifecycle smoke test
-        if: steps.release_mode.outputs.mode == 'apply_and_deploy' || steps.release_mode.outputs.mode == 'resume_deploy'
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy' || steps.release_mode.outputs.mode == 'resume_deploy' || steps.release_mode.outputs.mode == 'verify_only'
         run: node scripts/phase08-live-db.mjs
 
       - name: Upload non-secret Phase 08 verification report
-        if: steps.release_mode.outputs.mode == 'apply_and_deploy' || steps.release_mode.outputs.mode == 'resume_deploy'
+        if: steps.release_mode.outputs.mode == 'apply_and_deploy' || steps.release_mode.outputs.mode == 'resume_deploy' || steps.release_mode.outputs.mode == 'verify_only'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: phase08-production-verification

@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {mkdirSync,writeFileSync} from 'node:fs';
+import {normalizePhase08FunctionList} from './lib/phase08-edge-list.mjs';
 
 const projectRef = process.env.SUPABASE_PROJECT_REF;
 assert.equal(projectRef, 'zilwgiuiygqqardzutxi', 'Refusing to verify an unreviewed Supabase project.');
@@ -13,15 +14,22 @@ const baseline = {
   'studioflow-email-retry': {version: 34, hash: '044ef856677cc65c161bdf92b8caa5c434b7580fdca0c862fcf447afce3c35b8'},
   'studioflow-payments': {version: 141, hash: 'a531185227c9d9e0faa2e60c9b7e75f5daef74ced380b2239f0cf6cb827acc3b'},
 };
+// Exact metadata captured after deployment run 48490852532. verify_only
+// checks this already-deployed release without advancing Edge versions.
+const deployedRelease = {
+  'studioflow-booking-emails': {version: 44, hash: 'afcce644d00ceb32dc855c5243a52d78345d141c5fd8768989fc8d8b4151abcb'},
+  'studioflow-email-retry': {version: 35, hash: 'cb20b94d7ad6e977cc4a2914c8798494e5b83e0b8f1acbdf7d996584c3131071'},
+  'studioflow-payments': {version: 142, hash: '3a6c0ab6e5d345836d0c54cc20fc506eeda20b03958a85bbda45b72cb3acf1c1'},
+};
+const verifyOnly = process.argv.includes('--verify-only');
 
 const listed = spawnSync('supabase', ['functions', 'list', `--remote=${projectRef}`, '--output-format=json'], {
   encoding: 'utf8', env: process.env, maxBuffer: 10 * 1024 * 1024,
 });
 assert.equal(listed.status, 0, `${listed.stdout || ''}\n${listed.stderr || ''}`);
 const parsed = JSON.parse(listed.stdout);
-const items = Array.isArray(parsed) ? parsed : parsed.items;
-assert(Array.isArray(items), 'Supabase CLI returned an unexpected function-list shape.');
-const report = {projectRef, checkedAt: new Date().toISOString(), functions: {}, smoke: {}};
+const items = normalizePhase08FunctionList(parsed);
+const report = {projectRef, checkedAt: new Date().toISOString(), verificationMode: verifyOnly ? 'verify_only' : 'post_deploy', functions: {}, smoke: {}};
 for (const [name, before] of Object.entries(baseline)) {
   const item = items.find(entry => entry.slug === name || entry.name === name);
   assert(item, `Missing deployed Edge Function: ${name}`);
@@ -29,9 +37,14 @@ for (const [name, before] of Object.entries(baseline)) {
   assert.equal(item.verify_jwt, false, `${name} must retain its reviewed in-handler authentication setting.`);
   assert.equal(item.import_map, true, `${name} must retain its reviewed import map.`);
   assert(Number(item.version) > before.version, `${name} did not advance beyond its captured backup version.`);
+  assert(typeof item.ezbr_sha256 === 'string' && item.ezbr_sha256.length > 0, `${name} is missing its deployed ESZIP hash.`);
   assert.notEqual(item.ezbr_sha256, before.hash, `${name} still has the captured backup ESZIP hash.`);
+  if (verifyOnly) {
+    assert.equal(item.version, deployedRelease[name].version, `${name} version differs from the previously deployed release.`);
+    assert.equal(item.ezbr_sha256, deployedRelease[name].hash, `${name} hash differs from the previously deployed release.`);
+  }
   report.functions[name] = {version: item.version, hash: item.ezbr_sha256, status: item.status, verifyJwt: item.verify_jwt, importMap: item.import_map};
-  console.log(`PASS: ${name} deployed as ACTIVE v${item.version} with reviewed JWT/import-map settings.`);
+  console.log(`PASS: ${name} deployed as ACTIVE v${item.version} with reviewed JWT/import-map settings${verifyOnly ? ' and exact release hash' : ''}.`);
 }
 
 const base = `https://${projectRef}.supabase.co/functions/v1`;
@@ -65,9 +78,9 @@ report.smoke.bookingEmailUnauthorized = {status: unauthorizedEmail.response.stat
 
 const paymentHealth = await request('studioflow-payments', '');
 assert.equal(paymentHealth.response.status, 200);
-assert.equal(typeof paymentHealth?.configured, 'boolean');
-assert.equal(paymentHealth.configured, true, 'Payment provider configuration is missing.');
-report.smoke.paymentHealth = {status: paymentHealth.response.status, configured: paymentHealth.configured, mode: paymentHealth.mode};
+assert.equal(typeof paymentHealth.body?.configured, 'boolean');
+assert.equal(paymentHealth.body.configured, true, 'Payment provider configuration is missing.');
+report.smoke.paymentHealth = {status: paymentHealth.response.status, configured: paymentHealth.body.configured, mode: paymentHealth.body.mode};
 
 for (const token of [null, 'intentionally-invalid-smoke-token']) {
   const retry = await request('studioflow-email-retry', '', {
