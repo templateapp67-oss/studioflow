@@ -3190,6 +3190,33 @@
       "observed_at": "2026-12-10",
       "evidence": "Read-only Supabase connector query on project zilwgiuiygqqardzutxi recorded 280 applied migrations with newest 20261210110000 (studioflow_customer_pass_strict_ownership) after main PR #304. The exact SQL source is present on origin/main at blob 778ad3b6037da795107a4bebc2337ece5159bfdb. Ledger presence and source identity only; Phase 08 remained unapplied.",
       "purpose": "Require an authenticated customer identity for customer booking-pass reads while preserving owner/POS access."
+    },
+    {
+      "file": "20261210120000_studioflow_booking_slot_lifecycle.sql",
+      "version": "20261210120000",
+      "name": "studioflow_booking_slot_lifecycle",
+      "git_blob_sha": "3242ea28817b7f04b00226928f8312b1962e9240",
+      "observed_at": "2026-12-10",
+      "evidence": "Production Phase 08 run 48484522189 applied the three authored migrations with Supabase CLI 3.0.0 after read-only preflight, remote-history alignment and dry-run passed. A follow-up read-only connector query recorded 283 applied migrations, newest 20261210120200, with all three Phase 08 versions present in ascending order. The postflight script failure was a verifier identity-format bug, not an apply failure; Edge deployment had not started.",
+      "purpose": "Phase 08 revisioned active slot passes, immutable lifecycle/refund-safe history, read-only owner verification, atomic customer reschedule and additive lifecycle receipts."
+    },
+    {
+      "file": "20261210120100_studioflow_booking_lifecycle_push.sql",
+      "version": "20261210120100",
+      "name": "studioflow_booking_lifecycle_push",
+      "git_blob_sha": "4be2f861562b6069bbb71e8dd61c3d83725a1ef9",
+      "observed_at": "2026-12-10",
+      "evidence": "Production Phase 08 run 48484522189 applied this second migration immediately after 20261210120000; read-only ledger query confirmed the exact ordered version sequence 20261210120000, 20261210120100, 20261210120200.",
+      "purpose": "Revision-bind the existing Nexora push channel so stale queued appointment alerts stop after a slot move."
+    },
+    {
+      "file": "20261210120200_studioflow_booking_reminder_schedule.sql",
+      "version": "20261210120200",
+      "name": "studioflow_booking_reminder_schedule",
+      "git_blob_sha": "8af63665110a675e5d6b6bc93c63d7a2efb36fcf",
+      "observed_at": "2026-12-10",
+      "evidence": "Production Phase 08 run 48484522189 applied this third migration after 20261210120100; read-only ledger query confirmed it as the newest of 283 applied versions. Existing studioflow-email-retry cron remained active.",
+      "purpose": "Queue one revision-bound 24-hour reminder in the existing transactional outbox with live status/revision/time rechecks."
     }
   ],
   "retimestamped_applied_migrations": [

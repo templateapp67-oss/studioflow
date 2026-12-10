@@ -29,7 +29,8 @@ const sql = `select jsonb_build_object(
   'slotRevision', (select jsonb_build_object('exists', count(*)>0, 'default', max(column_default))
     from information_schema.columns where table_schema='public' and table_name='studioflow_bookings' and column_name='slot_revision'),
   'functions', (select jsonb_object_agg(identity, definition) from (
-    select p.oid::regprocedure::text as identity, pg_get_functiondef(p.oid) as definition
+    select n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as identity,
+           pg_get_functiondef(p.oid) as definition
       from pg_proc p join pg_namespace n on n.oid=p.pronamespace
      where (n.nspname='public' and p.proname in (
        'studioflow_claim_booking_lifecycle_deliveries','studioflow_customer_booking_pass',
@@ -87,6 +88,12 @@ if (mode === 'preflight') {
   assert.equal(result.syntheticRows, 0);
   console.log('PASS: production preflight has 280 migrations, latest 20261210110000, both private schemas, and no Phase 08 versions or synthetic smoke rows.');
 } else {
+  console.log('Phase 08 postflight observation: ' + JSON.stringify({
+    ledger: result.ledger, privateSchemas: result.privateSchemas, tables: result.tables,
+    slotRevision: result.slotRevision, functionCount: Object.keys(result.functions || {}).length,
+    functionAcl: result.functionAcl, triggers: result.triggers, legacyReceiptKey: result.legacyReceiptKey,
+    retryCron: result.retryCron, syntheticRows: result.syntheticRows,
+  }));
   assert.equal(result.privateSchemas, 2);
   assert.equal(result.ledger.count, 283, 'Expected exactly three newly applied Phase 08 migrations.');
   assert.equal(result.ledger.latest, '20261210120200');
@@ -102,20 +109,21 @@ if (mode === 'preflight') {
   ]);
   assert(Object.values(result.tables).every(Boolean), 'All Phase 08 history tables must enforce RLS.');
   for (const identity of [
-    'public.studioflow_claim_booking_lifecycle_deliveries(uuid)',
-    'public.studioflow_customer_booking_pass(uuid)',
-    'public.studioflow_owner_verify_slot_pass(uuid,text,uuid,integer)',
-    'public.studioflow_android_reschedule(uuid,date,text,text)',
-    'public.studioflow_android_reschedule_revisioned(uuid,date,text,text,integer)',
-    'public.studioflow_email_cancel_booking_queue(uuid)',
-    'public.studioflow_email_claim_due(integer)',
-    'public.studioflow_email_mark_failed(text,text,boolean)',
+    'public.studioflow_claim_booking_lifecycle_deliveries(p_booking uuid)',
+    'public.studioflow_customer_booking_pass(p_booking uuid)',
+    'public.studioflow_owner_verify_slot_pass(p_owner uuid, p_pass text, p_booking uuid, p_revision integer)',
+    'public.studioflow_android_reschedule(p_booking uuid, p_date date, p_time text, p_stylist text)',
+    'public.studioflow_android_reschedule_revisioned(p_booking uuid, p_date date, p_time text, p_stylist text, p_expected_revision integer)',
+    'public.studioflow_email_cancel_booking_queue(p_booking uuid)',
+    'public.studioflow_email_claim_due(p_limit integer)',
+    'public.studioflow_email_mark_failed(p_event_key text, p_error_code text, p_retryable boolean)',
     'studioflow_private.apply_booking_slot_lifecycle()',
-    'studioflow_private.queue_booking_reminder(uuid)',
+    'studioflow_private.queue_booking_reminder(p_booking uuid)',
     'studioflow_private.schedule_booking_reminder()',
-    'studioflow_android_private.reschedule(uuid,date,text,text,integer)',
+    'studioflow_android_private.reschedule(p_booking uuid, p_date date, p_time text, p_stylist text)',
+    'studioflow_android_private.reschedule(p_booking uuid, p_date date, p_time text, p_stylist text, p_expected_revision integer)',
     'nexora_push_private.enqueue()',
-    'nexora_push_private.event_current(nexora_push_private.outbox)',
+    'nexora_push_private.event_current(e nexora_push_private.outbox)',
   ]) assert(result.functions[identity], `Missing production function: ${identity}`);
   assert.deepEqual(result.functionAcl, {
     lifecycleAnon: false, lifecycleAuthenticated: false, lifecycleService: true,
@@ -129,8 +137,8 @@ if (mode === 'preflight') {
     studioflow_schedule_booking_reminder: 'O',
   });
   assert.equal(result.legacyReceiptKey, 'PRIMARY KEY (booking_id, channel)');
-  assert.match(result.functions['public.studioflow_email_claim_due(integer)'], /booking_reminder/);
-  assert.match(result.functions['nexora_push_private.event_current(nexora_push_private.outbox)'], /slot_revision/);
+  assert.match(result.functions['public.studioflow_email_claim_due(p_limit integer)'], /booking_reminder/);
+  assert.match(result.functions['nexora_push_private.event_current(e nexora_push_private.outbox)'], /slot_revision/);
   assert.deepEqual(result.retryCron, {active: true, count: 1});
   assert.equal(result.syntheticRows, 0);
   console.log('PASS: production postflight recorded 20261210120000/20100/20200 in order; revision, lifecycle, push, reminder, RLS, ACL, trigger, legacy receipt-key and retry-worker contracts are active.');
