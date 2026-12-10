@@ -49,6 +49,17 @@ assert(!syntheticStorefrontLookup.includes('getSupabaseClient'),
 const remoteStorefrontLookup = storefrontSource.split('if (syntheticAuditRequest) {')[1]?.split('\n  } else {')[1] || '';
 assert(remoteStorefrontLookup.includes('getSupabaseClient()') && remoteStorefrontLookup.includes(".from('public_salon_websites')"),
   'ordinary non-audit SSR continues to use the existing public-only storefront view');
+const sitemapSource = readFileSync('server/sitemap.ts', 'utf8').replace(/\\r\\n?/g, '\\n');
+assert.match(
+  sitemapSource,
+  /const localAuditRequest = process\\.env\\.STUDIOFLOW_LOCAL_AUDIT === '1'\\s*&& \\(hostname === 'localhost' \\|\\| hostname === '127\\.0\\.0\\.1'\\);/,
+  'local sitemap fixtures require both the explicit local-audit flag and a loopback request host',
+);
+const sitemapHandlerSource = sitemapSource.split('export async function sitemapHandler')[1] || '';
+assert(sitemapHandlerSource.includes('sitemapXml(canonicalOrigin(NEXORA_PUBLIC_ORIGIN), [])'),
+  'local SEO audits produce the canonical marketing/template sitemap fixture');
+assert(sitemapHandlerSource.includes(': await generateSitemap()'),
+  'non-local sitemap requests retain the production published-site catalogue behavior');
 const previewBrowserSource = readFileSync('scripts/verify-preview-browser-e2e.mjs', 'utf8');
 assert(previewBrowserSource.includes("assert.ok(localAudit, 'offline-origin-only browser audits require the local SSR fixture guard')"),
   'offline browser mode must require the explicit local SSR fixture guard');
