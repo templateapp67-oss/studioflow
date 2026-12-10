@@ -286,7 +286,12 @@ export function assertPathMatcher() {
   assert.equal(pathMatches('docs/**', 'docs/qa/nexora-stabilization/05-required-checks.md'), true);
   assert.equal(pathMatches('docs/**', 'docsx/a.md'), false);
   assert.equal(pathMatches('src/**/*.ts', 'src/lib/nexoraEcosystemSeo.ts'), true);
-  return 9;
+  assert.equal(pathMatches('src/**/*.ts', 'src/app.ts'), true);
+  assert.equal(pathMatches('**/*.md', 'README.md'), true);
+  assert.equal(pathMatches('scripts/*.mjs', 'scripts/a.b.mjs'), true);
+  assert.equal(pathMatches('scripts/*.mjs', 'scripts/axbmjs'), false);
+  assert.equal(pathMatches('scripts/*.mjs', 'scripts/a/b.mjs'), false);
+  return 14;
 }
 
 import { pathMatches as pathMatchesFn } from './release-gate.mjs';

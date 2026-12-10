@@ -53,14 +53,53 @@ const BLOCKING_CONCLUSIONS = {
  * Minimal path-filter matcher (GitHub `paths:` semantics for the subset used in
  * this repository): exact paths, `*` within a segment, `**` across segments.
  */
+function matchSegment(pattern, segment) {
+  let p = 0;
+  let s = 0;
+  let star = -1;
+  let mark = 0;
+  while (s < segment.length) {
+    if (p < pattern.length && pattern[p] === segment[s]) {
+      p += 1;
+      s += 1;
+    } else if (p < pattern.length && pattern[p] === '*') {
+      star = p;
+      p += 1;
+      mark = s;
+    } else if (star >= 0) {
+      p = star + 1;
+      mark += 1;
+      s = mark;
+    } else {
+      return false;
+    }
+  }
+  while (p < pattern.length && pattern[p] === '*') p += 1;
+  return p === pattern.length;
+}
+
+function matchSegments(patterns, segments) {
+  if (patterns.length === 0) return segments.length === 0;
+  const [head, ...rest] = patterns;
+  if (head === '**') {
+    for (let i = 0; i <= segments.length; i += 1) {
+      if (matchSegments(rest, segments.slice(i))) return true;
+    }
+    return false;
+  }
+  if (segments.length === 0) return false;
+  return matchSegment(head, segments[0]) && matchSegments(rest, segments.slice(1));
+}
+
+/**
+ * Matches one changed file against one `paths:` filter entry using GitHub's
+ * subset semantics (`*` inside a segment, `**` across segments). Implemented
+ * segment by segment on literal strings: no dynamic regular expression is built
+ * from filter data, so a filter can never become a ReDoS vector.
+ */
 export function pathMatches(pattern, file) {
   if (!pattern.includes('*')) return pattern === file;
-  const escaped = pattern
-    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*\*/g, '\u0000')
-    .replace(/\*/g, '[^/]*')
-    .replace(/\u0000/g, '.*');
-  return new RegExp(`^${escaped}$`).test(file);
+  return matchSegments(pattern.split('/'), file.split('/'));
 }
 
 const matchesPathFilter = (paths, files) => (paths || []).some((pattern) =>

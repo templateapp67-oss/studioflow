@@ -40,7 +40,7 @@ const check = (label, fn) => {
 check('all fixture scenarios decide as specified', () => {
   const passed = runSelfTest();
   assert.equal(passed, 24, `expected 24 fixture scenarios, ran ${passed}`);
-  assert.equal(assertPathMatcher(), 9, 'the path-filter matcher matches GitHub semantics');
+  assert.equal(assertPathMatcher(), 14, 'the path-filter matcher matches GitHub semantics');
   const substitution = offlineSubstitutionScenario();
   assert.equal(substitution.verdict, 'BLOCK');
   assert.equal(substitution.checks[0].status, 'EVIDENCE_KIND_MISMATCH');
