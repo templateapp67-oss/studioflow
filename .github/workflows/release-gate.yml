@@ -139,7 +139,7 @@ jobs:
 
       - name: Upload gate evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-gate-${{ github.event.pull_request.number || github.event.workflow_run.head_sha || github.sha }}
           path: test-results/release-gate/
@@ -189,7 +189,7 @@ jobs:
 
       - name: Upload enforcement evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: branch-protection-status
           path: test-results/release-gate/branch-protection.json
