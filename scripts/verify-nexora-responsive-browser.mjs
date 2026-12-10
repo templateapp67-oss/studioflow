@@ -943,11 +943,11 @@ try {
       `the role cards stack in one column (customer first) at ${width}px: customer y=${customerBox.y}, owner y=${ownerBox.y}`);
     const banner = page.locator('[data-testid="auth-customer-banner"]');
     await banner.waitFor();
-    assert.equal(await banner.locator('a[href="/?app=1"]').count(), 1,
+    assert.equal(await banner.locator('a[href="/customer-app"]').count(), 1,
       `the customer banner links to the customer app at ${width}px`);
     for (const control of [
       page.locator('[data-testid="auth-customer-banner-switch"]'),
-      banner.locator('a[href="/?app=1"]'),
+      banner.locator('a[href="/customer-app"]'),
     ]) {
       const controlBox = await control.boundingBox();
       assert.ok(controlBox && controlBox.height >= 43.5, `a banner action keeps a 44px tap target at ${width}px: ${JSON.stringify(controlBox)}`);
@@ -972,7 +972,7 @@ try {
     await page.locator('[data-testid="auth-role-owner"]').waitFor();
     await page.locator('[data-testid="auth-role-customer"]').waitFor();
     await page.locator('[data-testid="auth-customer-banner"]').waitFor();
-    assert.equal(await page.locator('[data-testid="auth-customer-banner"] a[href="/?app=1"]').count(), 1,
+    assert.equal(await page.locator('[data-testid="auth-customer-banner"] a[href="/customer-app"]').count(), 1,
       `${authPath} carries the same customer banner link as /login`);
     assert.equal(await page.locator('[data-testid="auth-role-owner"]').getAttribute('data-selected'), 'true',
       `${authPath} starts on the same owner card as /login`);

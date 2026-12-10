@@ -120,6 +120,7 @@ try {
           CHECK_WWW_REDIRECT_URL: `http://127.0.0.1:${redirectPort}`,
           CHECK_HTTP_REDIRECT: '0',
           CHECK_ACCOUNT_SECURITY_ROUTES: '0',
+          STUDIOFLOW_LOCAL_AUDIT: '0',
           REQUIRE_PUBLISHED_SITES: '1',
           SEO_WAIT_RETRY_ATTEMPTS: '1',
           SEO_REPORT_PATH: reportPath,

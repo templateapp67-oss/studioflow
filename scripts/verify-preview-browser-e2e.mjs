@@ -389,6 +389,105 @@ try {
         });
         return;
       }
+      if (isProjectRequest && method === 'POST'
+        && requestUrl.pathname === '/rest/v1/rpc/studioflow_public_branches') {
+        report.stubbedExternalRequests.push(safeEndpoint(req.url()));
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          headers: {
+            'access-control-allow-origin': previewOrigin,
+            'access-control-allow-credentials': 'true',
+            vary: 'Origin',
+          },
+          body: '[]',
+        });
+        return;
+      }
+      if (isProjectRequest && method === 'POST'
+        && requestUrl.pathname === '/rest/v1/rpc/studioflow_ziya_public_offers_and_loyalty') {
+        report.stubbedExternalRequests.push(safeEndpoint(req.url()));
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          headers: {
+            'access-control-allow-origin': previewOrigin,
+            'access-control-allow-credentials': 'true',
+            vary: 'Origin',
+          },
+          body: JSON.stringify({
+            found: true,
+            slug: 'nexora-ssr-preview-published-fixture',
+            promotions: [],
+            loyalty: { settings: null, rewards: [] },
+            customer: null,
+          }),
+        });
+        return;
+      }
+      if (isProjectRequest && method === 'GET'
+        && requestUrl.pathname === '/rest/v1/public_salon_websites') {
+        // A real published-site read is never allowed in this PR browser test.
+        // Answer only for the synthetic fixture slug returned by the guarded
+        // SSR route; all other requested slugs return an empty result.
+        const requestHeaders = { ...req.headers() };
+        delete requestHeaders.authorization;
+        assert.ok(requestHeaders.apikey, 'Synthetic public-site reads retain only the publishable API key');
+        const slugFilter = requestUrl.searchParams.get('slug') || '';
+        const matchesFixture = !slugFilter || slugFilter === 'eq.nexora-ssr-preview-published-fixture';
+        const fixtureRow = {
+          slug: 'nexora-ssr-preview-published-fixture',
+          content: {
+            profile: {
+              businessName: 'NEXORA Offline SSR Fixture Salon',
+              businessType: 'hair_salon',
+              city: 'Jaipur',
+              address: 'Offline SSR fixture only',
+              tagline: 'A synthetic salon used by isolated preview verification.',
+              serviceCatalogueInitialized: true,
+            },
+            services: [{
+              id: 'offline-ssr-service-1',
+              name: 'Offline Signature Haircut',
+              description: 'A deterministic renderer test service.',
+              category: 'Haircut',
+              price: 500,
+              durationMinutes: 45,
+            }],
+            stylists: [],
+            gallery: [],
+            policies: {},
+            branding: {},
+            loyaltyConfig: {},
+            clients: [],
+          },
+          published_at: '2026-12-01T00:00:00.000Z',
+        };
+        const objectResponse = (requestHeaders.accept || '').includes('application/vnd.pgrst.object+json');
+        const body = matchesFixture
+          ? objectResponse ? JSON.stringify(fixtureRow) : JSON.stringify([fixtureRow])
+          : objectResponse ? 'null' : '[]';
+        const endpoint = safeEndpoint(req.url());
+        report.publicTableReadRequests.push(endpoint);
+        report.publicTableReadIdentityChecks.push({
+          endpoint,
+          authorizationRemoved: true,
+          publishableKeyPresent: true,
+          fixtureBacked: true,
+          offlineFixture: offlineOriginOnly,
+        });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          headers: {
+            'access-control-allow-origin': previewOrigin,
+            'access-control-allow-credentials': 'true',
+            vary: 'Origin',
+          },
+          body,
+        });
+        return;
+      }
       const publicTableRead = method === 'GET'
         && isProjectRequest
         && publicTableReadPaths.has(requestUrl.pathname);

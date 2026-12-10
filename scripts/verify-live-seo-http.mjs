@@ -36,6 +36,11 @@ const wwwOrigin = (process.env.CHECK_WWW_REDIRECT_URL || '').trim().replace(/\/+
 const checkHttpRedirect = process.env.CHECK_HTTP_REDIRECT === '1';
 const checkHttpRedirectOrigins = (process.env.CHECK_HTTP_REDIRECT_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
 const requirePublishedSites = process.env.REQUIRE_PUBLISHED_SITES === '1';
+const publishedStorefrontRoute = localAudit
+  ? '/?site=nexora-ssr-preview-published-fixture'
+  : previewAudit
+    ? '/?site=nexora-ssr-preview-published-fixture&__studioflow_ssr_fixture=1'
+    : '/?site=artbyuma';
 const checkAccountSecurityRoutes = process.env.CHECK_ACCOUNT_SECURITY_ROUTES === '1';
 const reportPath = (process.env.SEO_REPORT_PATH || '').trim();
 const maxRunAttempts = Math.max(1, Number.parseInt(process.env.SEO_WAIT_RETRY_ATTEMPTS || '1', 10) || 1);
@@ -146,7 +151,7 @@ async function runVerification() {
   };
 
   try {
-    const redirectPaths = ['/', '/partner-rewards', '/pricing', '/?site=artbyuma'];
+    const redirectPaths = ['/', '/partner-rewards', '/pricing', publishedStorefrontRoute];
 
     // 1a. Optional live https://www -> https://apex permanent redirect verification.
     if (wwwOrigin) {
@@ -210,7 +215,7 @@ async function runVerification() {
       '/salon-growth',
       '/growth-partner-rewards',
       '/partner-rewards',
-      '/?site=artbyuma',
+      publishedStorefrontRoute,
     ]) {
       const res = await get(publicPath);
       report.publicHeaders.push({ path: publicPath, status: res.status, xRobotsTag: res.robots });
