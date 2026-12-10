@@ -3197,7 +3197,7 @@
       "name": "studioflow_booking_slot_lifecycle",
       "git_blob_sha": "3242ea28817b7f04b00226928f8312b1962e9240",
       "observed_at": "2026-12-10",
-      "evidence": "Production Phase 08 run 48484522189 applied the three authored migrations with Supabase CLI 3.0.0 after read-only preflight, remote-history alignment and dry-run passed. A follow-up read-only connector query recorded 283 applied migrations, newest 20261210120200, with all three Phase 08 versions present in ascending order. The postflight script failure was a verifier identity-format bug, not an apply failure; Edge deployment had not started.",
+      "evidence": "Production Phase 08 run 48484522189 applied the three authored migrations with Supabase CLI 3.0.0 after read-only preflight, remote-history alignment and dry-run passed. A follow-up read-only connector query recorded 283 applied migrations, newest 20261210120200, with all three Phase 08 versions present in ascending order. Final verify_only run 48502022013 at 07dc8ac9 passed migration-history and postflight checks, verified the deployed Edge release and completed rollback-only live smoke; it did not reapply SQL or redeploy Edge Functions.",
       "purpose": "Phase 08 revisioned active slot passes, immutable lifecycle/refund-safe history, read-only owner verification, atomic customer reschedule and additive lifecycle receipts."
     },
     {
@@ -3206,7 +3206,7 @@
       "name": "studioflow_booking_lifecycle_push",
       "git_blob_sha": "4be2f861562b6069bbb71e8dd61c3d83725a1ef9",
       "observed_at": "2026-12-10",
-      "evidence": "Production Phase 08 run 48484522189 applied this second migration immediately after 20261210120000; read-only ledger query confirmed the exact ordered version sequence 20261210120000, 20261210120100, 20261210120200.",
+      "evidence": "Production Phase 08 run 48484522189 applied this second migration immediately after 20261210120000; read-only ledger query confirmed the exact ordered version sequence 20261210120000, 20261210120100, 20261210120200. Final verify_only run 48502022013 passed production migration history/postflight and rollback-only live smoke without reapplying SQL or redeploying Edge Functions.",
       "purpose": "Revision-bind the existing Nexora push channel so stale queued appointment alerts stop after a slot move."
     },
     {
@@ -3215,7 +3215,7 @@
       "name": "studioflow_booking_reminder_schedule",
       "git_blob_sha": "8af63665110a675e5d6b6bc93c63d7a2efb36fcf",
       "observed_at": "2026-12-10",
-      "evidence": "Production Phase 08 run 48484522189 applied this third migration after 20261210120100; read-only ledger query confirmed it as the newest of 283 applied versions. Existing studioflow-email-retry cron remained active.",
+      "evidence": "Production Phase 08 run 48484522189 applied this third migration after 20261210120100; read-only ledger query confirmed it as the newest of 283 applied versions. Existing studioflow-email-retry cron remained active. Final verify_only run 48502022013 passed postflight and rollback-only live smoke without reapplying SQL or redeploying Edge Functions.",
       "purpose": "Queue one revision-bound 24-hour reminder in the existing transactional outbox with live status/revision/time rechecks."
     }
   ],
