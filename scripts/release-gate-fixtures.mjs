@@ -343,6 +343,8 @@ if (process.argv[1]?.endsWith('release-gate-fixtures.mjs')) {
   assert.equal(substitution.verdict, 'BLOCK', 'offline evidence must not satisfy a hosted requirement');
   assert.equal(substitution.checks[0].status, 'EVIDENCE_KIND_MISMATCH');
   console.log(`PASS: offline validation cannot substitute for hosted evidence -> ${substitution.checks[0].status}`);
+  branchModeContract();
+  console.log('PASS: branch mode never blocks, and exit codes / annotations match the contract');
   console.log(`\n${passed + 1} release-gate fixture scenarios passed.`);
 }
 

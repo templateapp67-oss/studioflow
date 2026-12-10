@@ -466,13 +466,18 @@ Two real defects were found while proving this:
 | `annotationsFor(report)` emits `::notice` (target: PR number + revision + mode + event), one `::error` per blocker and `::warning` for branch-mode findings; printed automatically when `GITHUB_ACTIONS=true` or with `--annotate`. Declared-disabled workflows stay in the summary only. | `scripts/release-gate.mjs`, `.github/workflows/release-gate.yml` (no change needed: the variable is already set) |
 | `selectChangedFilesPull({ pr, pullRequest })` decides which pull request's file list is authoritative, so a SHA-resolved pull request keeps its tamper/path-filter evidence. | `scripts/release-gate.mjs` |
 | `event` is now the real event (`GITHUB_EVENT_NAME`) instead of a hard-coded `pull_request`. | `scripts/release-gate.mjs` |
-| 26 fixture scenarios (+2 branch-mode) and a new `branchModeContract()` asserting exit codes, annotation shape and the changed-file selector. | `scripts/release-gate-fixtures.mjs`, `scripts/verify-release-gate.mjs` |
+| 26 fixture scenarios (+2 branch-mode) and a new `branchModeContract()` asserting exit codes, annotation shape and the changed-file selector; the fixtures entry point and `--self-test` both run it. | `scripts/release-gate-fixtures.mjs`, `scripts/verify-release-gate.mjs` |
+| `--self-test` ran the fixtures through a dynamic import that closed an import cycle (`gate → fixtures → gate`) around this module's top-level `await`, so it died with *unsettled top-level await* and proved nothing. It now runs the fixtures as their own process and exits with their status; the verify suite asserts the exit code and the absence of the deadlock warning. | `scripts/release-gate.mjs`, `scripts/verify-release-gate.mjs` |
 
 ### 10.3 Proof
 
 ```
 $ node scripts/release-gate-fixtures.mjs
 27 release-gate fixture scenarios passed.
+
+$ node scripts/release-gate.mjs --self-test
+PASS: branch mode never blocks, and exit codes / annotations match the contract
+27 release-gate fixture scenarios passed.                                        exit 0
 
 $ node scripts/verify-release-gate.mjs
 PASS: branch mode reports an edited gate definition without blocking -> NOT_APPLICABLE

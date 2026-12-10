@@ -63,6 +63,14 @@ check('the gate CLI fails closed when it cannot evaluate', () => {
   });
   assert.equal(unreachable.status, 2, `unreachable API must exit 2, received ${unreachable.status}`);
   assert.match(unreachable.stderr, /ERROR/, 'the unreachable-API path reports ERROR');
+
+  // `--self-test` must be usable as the CI entry point: it runs the fixtures in
+  // their own process and must not deadlock on the module import cycle.
+  const selfTest = spawnSync(process.execPath, ['scripts/release-gate.mjs', '--self-test'], { cwd: root, encoding: 'utf8' });
+  assert.equal(selfTest.status, 0, `--self-test must exit 0, received ${selfTest.status}`);
+  assert.match(selfTest.stdout, /release-gate fixture scenarios passed/, '--self-test runs the fixtures');
+  assert.match(selfTest.stdout, /branch mode never blocks/, '--self-test covers the branch-mode contract');
+  assert.doesNotMatch(selfTest.stderr, /unsettled top-level await/, '--self-test must not deadlock on the import cycle');
 });
 
 // ---------------------------------------------------------------------------

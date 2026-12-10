@@ -571,8 +571,14 @@ const value = (name) => {
 
 async function main() {
   if (has('self-test')) {
-    const { runSelfTest } = await import('./release-gate-fixtures.mjs');
-    runSelfTest();
+    // Run the fixtures as their own process. Importing them here would close an
+    // import cycle (gate -> fixtures -> gate) around this module's top-level
+    // await, which leaves the process waiting forever.
+    const { spawnSync } = await import('node:child_process');
+    const result = spawnSync(process.execPath, [resolve(dirname(fileURLToPath(import.meta.url)), 'release-gate-fixtures.mjs')], {
+      stdio: 'inherit',
+    });
+    process.exit(result.status ?? 2);
   } else {
     const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
     const repo = value('repo') || process.env.GITHUB_REPOSITORY;
