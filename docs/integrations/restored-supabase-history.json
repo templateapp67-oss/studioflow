@@ -1238,6 +1238,13 @@
       "sha256": "944f8c765c350427221cdf27156f1c8440821ec257d46dafe670179a7d2536ba",
       "archived_file": "supabase/reconciled-migrations/20261204080300_push_pipeline_preference_gate.sql",
       "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
+    },
+    {
+      "old_file": "20261209090000_staff_attendance.sql",
+      "new_file": "20261210120400_staff_attendance.sql",
+      "archived_file": "supabase/reconciled-migrations/20261209090000_staff_attendance.sql",
+      "sha256": "44c85974f047c21c714ec182453d201c33cb999bcc5bbf501313faf7f7af705a",
+      "reason": "This never-applied owner-review migration sorted before later production-applied Phase 08 history. Retimestamp the unchanged SQL after recorded production history; keep it pending explicit approval and do not apply or alter remote history."
     }
   ],
   "superseded_unapplied_migrations": [
@@ -2094,12 +2101,7 @@
     "relations": 273,
     "assessment": "Read-only owner-supplied live catalog; not a live migration dry-run or deployment."
   },
-  "release_pending_migrations": [
-    {
-      "file": "20261209090000_staff_attendance.sql",
-      "purpose": "NEXORA staff attendance, shifts, breaks, leave, reports, and historical checkout correction. Offline validation only; NOT applied to production. Requires explicit owner approval."
-    }
-  ],
+  "release_pending_migrations": [],
   "reviewed_feature_migrations": [
     {
       "file": "20261117130000_reconcile_template15_multiservice_booking.sql",
@@ -3186,6 +3188,42 @@
       "observed_at": "2026-12-09",
       "evidence": "Production run 48229190538 remote migration list at 04:38:39 UTC shows this exact version in both local and remote columns. No local-only versions remained. Ledger presence only, not independent live functionality verification.",
       "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
+    },
+    {
+      "file": "20261210110000_studioflow_customer_pass_strict_ownership.sql",
+      "version": "20261210110000",
+      "name": "studioflow_customer_pass_strict_ownership",
+      "git_blob_sha": "778ad3b6037da795107a4bebc2337ece5159bfdb",
+      "observed_at": "2026-12-10",
+      "evidence": "Read-only Supabase connector query on project zilwgiuiygqqardzutxi recorded 280 applied migrations with newest 20261210110000 (studioflow_customer_pass_strict_ownership) after main PR #304. The exact SQL source is present on origin/main at blob 778ad3b6037da795107a4bebc2337ece5159bfdb. Ledger presence and source identity only; Phase 08 remained unapplied.",
+      "purpose": "Require an authenticated customer identity for customer booking-pass reads while preserving owner/POS access."
+    },
+    {
+      "file": "20261210120000_studioflow_booking_slot_lifecycle.sql",
+      "version": "20261210120000",
+      "name": "studioflow_booking_slot_lifecycle",
+      "git_blob_sha": "3242ea28817b7f04b00226928f8312b1962e9240",
+      "observed_at": "2026-12-10",
+      "evidence": "Production Phase 08 run 48484522189 applied the three authored migrations with Supabase CLI 3.0.0 after read-only preflight, remote-history alignment and dry-run passed. A follow-up read-only connector query recorded 283 applied migrations, newest 20261210120200, with all three Phase 08 versions present in ascending order. Final verify_only run 48502022013 at 07dc8ac9 passed migration-history and postflight checks, verified the deployed Edge release and completed rollback-only live smoke; it did not reapply SQL or redeploy Edge Functions.",
+      "purpose": "Phase 08 revisioned active slot passes, immutable lifecycle/refund-safe history, read-only owner verification, atomic customer reschedule and additive lifecycle receipts."
+    },
+    {
+      "file": "20261210120100_studioflow_booking_lifecycle_push.sql",
+      "version": "20261210120100",
+      "name": "studioflow_booking_lifecycle_push",
+      "git_blob_sha": "4be2f861562b6069bbb71e8dd61c3d83725a1ef9",
+      "observed_at": "2026-12-10",
+      "evidence": "Production Phase 08 run 48484522189 applied this second migration immediately after 20261210120000; read-only ledger query confirmed the exact ordered version sequence 20261210120000, 20261210120100, 20261210120200. Final verify_only run 48502022013 passed production migration history/postflight and rollback-only live smoke without reapplying SQL or redeploying Edge Functions.",
+      "purpose": "Revision-bind the existing Nexora push channel so stale queued appointment alerts stop after a slot move."
+    },
+    {
+      "file": "20261210120200_studioflow_booking_reminder_schedule.sql",
+      "version": "20261210120200",
+      "name": "studioflow_booking_reminder_schedule",
+      "git_blob_sha": "8af63665110a675e5d6b6bc93c63d7a2efb36fcf",
+      "observed_at": "2026-12-10",
+      "evidence": "Production Phase 08 run 48484522189 applied this third migration after 20261210120100; read-only ledger query confirmed it as the newest of 283 applied versions. Existing studioflow-email-retry cron remained active. Final verify_only run 48502022013 passed postflight and rollback-only live smoke without reapplying SQL or redeploying Edge Functions.",
+      "purpose": "Queue one revision-bound 24-hour reminder in the existing transactional outbox with live status/revision/time rechecks."
     }
   ],
   "retimestamped_applied_migrations": [

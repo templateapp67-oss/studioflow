@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {supabase} from '../../lib/supabase';
 
-type Pass = {reference:string;slotPass:string|null;status:string;startsAt:string|null;endsAt:string|null;emailStatus:string;whatsappStatus:string};
+type Pass = {reference:string;revision?:number;slotPass:string|null;status:string;startsAt:string|null;endsAt:string|null;emailStatus:string;whatsappStatus:string};
 const label=(status:string)=>({pending:'Pending',sending:'Sending',accepted:'Accepted by provider (delivery not verified)',review:'Needs review',not_queued:'Not queued',skipped:'Not sent (skipped)'} as Record<string,string>)[status]||'Unknown';
 const dateTime=(value:string|null)=>{if(!value)return 'Unavailable';const d=new Date(value);return Number.isFinite(d.getTime())?d.toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST':'Unavailable';};
 export function BookingPass({id,status,demo=false}:{id:string;status:string;demo?:boolean}){
@@ -12,7 +12,7 @@ export function BookingPass({id,status,demo=false}:{id:string;status:string;demo
  const activePass=status==='confirmed'&&pass?.status==='confirmed'&&pass.endsAt&&Date.parse(pass.endsAt)>Date.now()?pass.slotPass:null;
  return <section aria-label="Booking confirmation reference" className="cr-summary-box">
  <div style={{background:'#B90058',color:'white',padding:12,borderRadius:10,overflowWrap:'anywhere'}}>
- <strong>Booking reference</strong><div>{pass?.reference||id}</div><button type="button" className="cr-outline cr-tiny" aria-label="Copy booking reference" onClick={()=>void copy(pass?.reference||id)}>Copy reference</button>
+ <strong>Booking reference</strong><div>{pass?.reference||id}</div>{pass?.revision?<small>Current slot revision: {pass.revision}</small>:null}<button type="button" className="cr-outline cr-tiny" aria-label="Copy booking reference" onClick={()=>void copy(pass?.reference||id)}>Copy reference</button>
  {activePass&&<div><strong>Slot Pass</strong><div>{activePass}</div><button type="button" className="cr-outline cr-tiny" aria-label="Copy slot pass" onClick={()=>void copy(activePass)}>Copy pass</button></div>}
  {status==='confirmed'&&!activePass&&<p>{unavailable?'Slot pass unavailable. Refresh My Bookings.':pass?'No active slot pass':'Loading slot pass…'}</p>}
  </div><p role="status">{feedback}</p>

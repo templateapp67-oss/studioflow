@@ -1,14 +1,14 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Executable migrations awaiting production approval; five booking reference and invoice versions observed remotely applied on 2026-12-09. Deferred ACL review remains separate.",
+  "purpose": "Phase 08 versions 20261210120000/20100/20200 and customer-pass strict ownership 20261210110000 were observed applied in production and are reconciled in restored production history. The public social-video publication guard remains pending production approval. Deferred ACL review remains separate.",
   "migrations": [
     {
-      "file": "20261210110000_studioflow_customer_pass_strict_ownership.sql",
-      "purpose": "Require authenticated customer ownership for customer booking pass reads; preserve owner/POS access. Awaiting explicit production approval."
+      "file": "20261210120300_harden_public_social_video_publication.sql",
+      "purpose": "Require a published storefront for public social-video reads. Renumbered after the already-applied Phase 08 20261210120000 migration; pending separate production approval."
     },
     {
-      "file": "20261210120000_harden_public_social_video_publication.sql",
-      "purpose": "Require published storefront for public social video reads; retain newer booking RPC guards. Pending production approval."
+      "file": "20261210120400_staff_attendance.sql",
+      "purpose": "NEXORA staff attendance, shifts, breaks, leave, reports, and historical checkout correction. Retimestamped unchanged after recorded live history; offline validation only, NOT applied to production. Requires explicit owner approval."
     }
   ],
   "deferred_owner_review": [

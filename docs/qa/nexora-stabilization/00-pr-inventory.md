@@ -92,8 +92,8 @@ Pinned main: `3371681458d5e8d5256ca0dd3abf4febef92dc30`. Historical baseline `04
   - [CI](https://github.com/templateapp67-oss/studioflow/actions/runs/48229049733): completed/failure
 
 ## [#302 feat: revision-safe booking lifecycle and reminders](https://github.com/templateapp67-oss/studioflow/pull/302)
-- Head: `56d100a56409eb07ddb8ac878055eac51ddba471`; branch: `arena/2e7e9d34-studioflow`; merge base: `3371681458d5e8d5256ca0dd3abf4febef92dc30`; ahead/behind 34/0; draft false; GitHub mergeable true (metadata, not local merge proof).
-- 56 changed paths:
+- Historical submitted-head snapshot: `56d100a56409eb07ddb8ac878055eac51ddba471`; branch: `arena/2e7e9d34-studioflow`; merge base at capture: `3371681458d5e8d5256ca0dd3abf4febef92dc30`; 56 paths at that snapshot. Superseded by the audit follow-up below; do not use this as current branch state.
+- 56 changed paths at the historical snapshot:
   - `.github/workflows/capture-phase08-edge-sources.yml`
   - `.github/workflows/phase08-production-verification.yml`
   - `.phase08-db-backup/preflight.json`
@@ -164,3 +164,9 @@ Pinned main: `3371681458d5e8d5256ca0dd3abf4febef92dc30`. Historical baseline `04
 - #298: blocked by GitHub mergeability=false and old applied migration modification. Retain historical source; review forward-only reconciliation with #302 and strict customer pass RPC; hold.
 - #302: booking lifecycle depends on canonical reference, revision, customer ownership and production ledger; exact-head CI green at observation but integration against #139/#298 untested. Existing production verification is historical for its own tested SHA, not this baseline. Do not redeploy or replay production migrations.
 - #274 merged: defer further voice feature development; #169 merged: preserve security; #301 merged: preserve audit history; #304 merged: preserve customer authorization.
+
+## #302 audit follow-up
+- Latest main `8c8b1f7c296d9a75abaecfbd872728c8e2ea6954` was merged into the working PR branch; one documentation conflict was resolved. Phase 08 implementation gates pass locally on the merged tree.
+- The production source-capture workflow completed read-only run `48519044052`. Its four critical captured Edge files matched the active repository files byte-for-byte. No raw credential values were found, but the database snapshot included schema/security metadata and Vault secret names. The temporary capture workflow and its 20 backup/snapshot paths were removed from the branch after inspection.
+- The staff-attendance migration was found pending at timestamp `20261209090000`, earlier than recorded applied production history. Its SQL is archived unchanged and retimestamped to `20261210120400`; it remains pending owner approval alongside `20261210120300`.
+- Current PR state and exact head are available from GitHub. The PR is open; CI for the post-cleanup head is not yet complete. Main's latest Production workflow failed at migration-history verification and its Render audit was cancelled; raw logs could not be retrieved, so the main release gate remains unresolved.

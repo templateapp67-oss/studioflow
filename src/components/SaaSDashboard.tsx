@@ -3,6 +3,7 @@ import {AcademyEnquiriesPanel} from './vogue-noir/AcademyEnquiriesPanel';
 import {clinicPriceIsVerified,clinicPublicServices} from '../lib/dermacureContent';
 import {OwnerCustomerContacts} from './OwnerCustomerContacts';
 import { SalonCRM } from './SalonCRM';
+import { OwnerBookingDetails } from './OwnerBookingDetails';
 import { StaffAttendancePanel } from './StaffAttendancePanel';
 import {OwnerDemoBookings} from './OwnerDemoBookings';
 import { WebsiteContentManager } from './WebsiteContentManager';
@@ -119,6 +120,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
         clientName: apt.clientName || 'Valued Guest',
         clientPhone: apt.clientPhone || '',
         bookingRef: apt.id,
+        slotRevision: apt.slotRevision||1,
         serviceName: apt.serviceName,
         servicePrice: apt.servicePrice,
         amountPaid: apt.amountPaid || 0,
@@ -483,6 +485,8 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                       <div className="font-bold text-sm text-gray-900">{apt.clientName}</div>
                       <div className="text-xs text-gray-500 mt-0.5">{apt.serviceName} with {apt.stylistName}</div>
                       <div className="text-xs font-mono font-bold text-[#b0004a] mt-1">{apt.date} @ {apt.time} IST</div>
+                      <div className="text-[11px] text-gray-600 mt-0.5">Branch: {apt.branchName||'Salon'} · Due: ₹{due.toLocaleString('en-IN',{maximumFractionDigits:2})}</div>
+                      <OwnerBookingDetails appointment={apt} ownerId={ownerId}/>
                       {partialPaid && (
                         <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px]">
                           {partialAdvanceBadgeText(due)}

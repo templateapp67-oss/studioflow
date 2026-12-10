@@ -307,6 +307,8 @@ if (process.env.BOLA_DEBUG) {
 await changedCount('service provider can complete their own appointment', "update public.studioflow_bookings set status='completed' where id=$1 and stylist_id='sty-a-1'", [BOOKING_A], 1);
 await changedCount('service provider cannot move another stylist\u2019s booking', "update public.studioflow_bookings set status='cancelled' where id=$1", [BOOKING_A_OTHER_STYLIST], 0);
 await asOwnerA();
+// Restoring a completed booking creates a fresh revision/pass (never revives
+// the old code); this existing owner workflow remains supported.
 await changedCount('restore booking status after the lifecycle probe', "update public.studioflow_bookings set status='confirmed' where id=$1 and owner_id=$2", [BOOKING_A, OWNER_A], 1);
 await denied('authenticated has no DELETE grant on bookings at all', /permission denied/i, () =>
   db.query('delete from public.studioflow_bookings'));

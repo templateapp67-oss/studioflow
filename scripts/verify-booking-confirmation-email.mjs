@@ -229,7 +229,8 @@ try {
     create table public.studioflow_bookings (
       id uuid primary key, owner_id uuid, customer_id uuid, stylist_id text, status text,
       branch_id uuid, starts_at timestamptz, ends_at timestamptz, hold_expires_at timestamptz,
-      created_at timestamptz not null default now(), payload jsonb
+      created_at timestamptz not null default now(), payload jsonb,
+      booking_reference text, slot_pass_code text, slot_revision integer not null default 1
     );
   `);
   await db.exec(await sql('backend/studioflow-payments-realtime.sql'));
@@ -321,6 +322,7 @@ try {
             'select * from public.studioflow_claim_booking_receipts($1)', [args.p_booking ?? null]);
           return { data: rows, error: null };
         }
+        if (name === 'studioflow_claim_booking_lifecycle_deliveries') return { data: [], error: null };
         if (name === 'studioflow_email_claim') {
           const { rows } = await db.query(
             'select public.studioflow_email_claim($1,$2,$3,$4,$5,$6) as result',

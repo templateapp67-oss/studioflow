@@ -147,6 +147,7 @@ export interface SocialVideo {
 
 export interface PromoCampaign {
   logoUrl?:string;
+  startsAt?:string;
   endsAt?:string; lastMinute?:boolean;
   enabled: boolean; selectedServiceId: string; campaignTheme: string; discountPercent: number;
   customOfferText: string; promoCode: string; headline: string; subtext: string;
@@ -434,6 +435,11 @@ export interface Stylist {
 }
 
 export interface Appointment {
+  startsAt?: string;
+  endsAt?: string;
+  bookingReference?: string;
+  slotPassCode?: string;
+  slotRevision?: number;
   serviceIds?: string[];
   durationMinutes?: number;
   branchId?: string;

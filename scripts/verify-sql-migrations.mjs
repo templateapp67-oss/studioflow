@@ -24,7 +24,7 @@ for (const name of [
   '20261208180000_marketplace_route_preparation.sql',
 ]) await db.exec(readFileSync(`supabase/migrations/${name}`, 'utf8'));
 
-const attendanceMigrationFile='supabase/migrations/20261209090000_staff_attendance.sql';
+const attendanceMigrationFile='supabase/migrations/20261210120400_staff_attendance.sql';
 const attendanceMigrationSql=readFileSync(attendanceMigrationFile,'utf8');
 // This feature migration is newer than the currently recorded production head.
 // It is replayed only in disposable PGlite CI, twice, to prove idempotency.

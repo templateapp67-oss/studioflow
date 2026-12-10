@@ -57,6 +57,13 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   create table vault.secrets(id uuid primary key default gen_random_uuid(),secret text,name text,description text);
   create view vault.decrypted_secrets as select id,secret as decrypted_secret,name from vault.secrets;
   create function vault.create_secret(secret text,name text,description text) returns uuid language sql as $$insert into vault.secrets(secret,name,description) values(secret,name,description) returning id$$;
+  create table public.studioflow_transactional_email_outbox(
+    id uuid primary key default gen_random_uuid(),event_key text not null unique,kind text not null,recipient_email text not null,
+    email_payload jsonb not null,booking_id uuid,payment_id text,
+    status text not null default 'pending' check(status in ('pending','sending','sent','delivered','bounced','failed','complained','suppressed')),
+    resend_email_id text unique,attempts integer not null default 0,
+    retryable boolean not null default false,next_attempt_at timestamptz,last_error_code text,
+    sent_at timestamptz,delivered_at timestamptz,created_at timestamptz not null default now(),updated_at timestamptz not null default now());
   create schema cron;
   create function cron.schedule(job text,schedule text,command text) returns bigint language sql as $$select 0::bigint$$;
   create function cron.unschedule(job text) returns boolean language sql as $$select true$$;
@@ -864,6 +871,28 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   await applySqlText(readFileSync(referenceFile,'utf8'),referenceFile);
   await applySqlText(readFileSync(referenceFile,'utf8'),referenceFile+' (second application)');
   assert.equal((await db.query("select has_function_privilege('anon','public.studioflow_customer_booking_pass(uuid)','execute') allowed")).rows[0].allowed,false);
+  const strictOwnershipFile='supabase/migrations/20261210110000_studioflow_customer_pass_strict_ownership.sql';
+  await applySqlText(readFileSync(strictOwnershipFile,'utf8'),strictOwnershipFile);
+  await applySqlText(readFileSync(strictOwnershipFile,'utf8'),strictOwnershipFile+' (second application)');
+  const slotLifecycleFile='supabase/migrations/20261210120000_studioflow_booking_slot_lifecycle.sql';
+  await applySqlText(readFileSync(slotLifecycleFile,'utf8'),slotLifecycleFile);
+  await applySqlText(readFileSync(slotLifecycleFile,'utf8'),slotLifecycleFile+' (second application)');
+  // The push bridge is deployed separately in production. Recreate its small
+  // catalog surface here so the lifecycle migration's revision gates are tested.
+  await db.exec(`
+    create schema if not exists nexora_push_private;
+    create table if not exists nexora_push_private.outbox(
+      id uuid primary key default gen_random_uuid(),event_key text not null unique,
+      kind text not null,source_id uuid,recipient_id uuid,status_label text);
+    create or replace function nexora_push_private.owner_alerts_enabled(uuid,text)
+      returns boolean language sql stable as $$select true$$;
+    create or replace function nexora_push_private.legacy_booking_state(jsonb)
+      returns text language sql stable as $$select 'confirmed'$$;
+  `);
+  const lifecyclePushFile='supabase/migrations/20261210120100_studioflow_booking_lifecycle_push.sql';
+  await applySqlText(readFileSync(lifecyclePushFile,'utf8'),lifecyclePushFile);
+  await applySqlText(readFileSync(lifecyclePushFile,'utf8'),lifecyclePushFile+' (second application)');
+  assert.equal((await db.query("select has_function_privilege('anon','public.studioflow_owner_verify_slot_pass(uuid,text,uuid,integer)','execute') allowed")).rows[0].allowed,false);
   // Phase 05 rollout completion: the email-retry cron schedule must be
   // declarative and idempotent, and its dispatch must stay a no-op until the
   // owner provisions the Vault secret (same pattern as the payment worker).
@@ -884,5 +913,8 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
     'superseded 20261208040000 enqueue trigger is dropped by the rollout migration');
   assert.equal((await db.query("select count(*)::int as n from pg_trigger where tgname='studioflow_enqueue_non_web_booking_receipts' and not tgisinternal")).rows[0].n,1,
     'coverage enqueue trigger remains the single authoritative enqueue path');
+  const reminderFile='supabase/migrations/20261210120200_studioflow_booking_reminder_schedule.sql';
+  await applySqlText(readFileSync(reminderFile,'utf8'),reminderFile);
+  await applySqlText(readFileSync(reminderFile,'utf8'),reminderFile+' (second application)');
   return {db, applied, applySqlText, applyFile, clientRpc, src};
 }

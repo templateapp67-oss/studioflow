@@ -771,5 +771,3 @@ after insert or update of status, start_date, end_date
 on public.salon_staff_leave_requests
 for each row execute function public.salon_staff_attendance_apply_leave();
 revoke all on function public.salon_staff_attendance_apply_leave() from public, anon, authenticated;
-
-

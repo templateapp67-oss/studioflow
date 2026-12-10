@@ -1,6 +1,7 @@
 export type BookingIdentifierFields = {
   bookingReference?: string;
   slotPassCode?: string;
+  slotRevision?: number;
 };
 
 type BookingRow = Record<string, unknown> & {
@@ -9,6 +10,8 @@ type BookingRow = Record<string, unknown> & {
   slot_pass_code?: unknown;
   bookingReference?: unknown;
   slotPassCode?: unknown;
+  slotRevision?: unknown;
+  slot_revision?: unknown;
 };
 
 const nonEmptyString = (...values: unknown[]): string | undefined => {
@@ -40,10 +43,13 @@ export function normalizeBookingIdentifiers<T extends object>(input: T): T & Boo
     payload?.slotPassCode,
     payload?.slot_pass_code,
   );
+  const rawRevision = row.slotRevision ?? row.slot_revision ?? payload?.slotRevision;
+  const slotRevision = Number.isInteger(Number(rawRevision)) && Number(rawRevision) > 0 ? Number(rawRevision) : undefined;
   return ({
     ...row,
     ...(bookingReference ? { bookingReference } : {}),
     ...(slotPassCode ? { slotPassCode } : {}),
+    ...(slotRevision ? { slotRevision } : {}),
     ...(payload ? {
       payload: {
         ...payload,

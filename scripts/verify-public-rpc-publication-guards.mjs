@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-const social=readFileSync('supabase/migrations/20261210120000_harden_public_social_video_publication.sql','utf8');
+const social=readFileSync('supabase/migrations/20261210120300_harden_public_social_video_publication.sql','utf8');
 const booking=readFileSync('supabase/migrations/20261127143001_booking_slot_availability_repair.sql','utf8');
 assert.match(social,/\bbegin;[\s\S]*\bcommit;\s*$/i);
 assert.match(social,/function public\.get_salon_social_videos\(p_slug text\)[\s\S]*?where w\.slug = p_slug\s+and w\.published_at is not null\s+and w\.published_at <= now\(\)\s+and v\.is_active/i);

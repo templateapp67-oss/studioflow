@@ -6,6 +6,7 @@ export interface BookingEmailParams {
   clientName: string;
   clientPhone?: string;
   bookingRef: string;
+  slotRevision?: number;
   serviceName: string;
   servicePrice: number;
   amountPaid?: number;
