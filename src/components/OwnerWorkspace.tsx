@@ -58,6 +58,7 @@ import { nexoraName, nexoraCategoryLabel } from './nexora/NexoraBrand';
 import { sortTemplatesByPriority, nexoraTemplateMeta } from '../lib/nexoraTemplateCatalogue';
 import { SyncIndicator } from './SyncIndicator';
 import { NexoraWhatsAppPanel } from './NexoraWhatsAppPanel';
+import PhoneReceptionistPanel from './PhoneReceptionistPanel';
 import { formatPublishingError, isPublishingReady, normalizeWebsiteSlug, hasRealPublishingStaff } from '../lib/publishing';
 
 type Props = {
@@ -209,6 +210,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
 
 
   const renderContent = () => {
+    if (active === 36 && actorRole === 'owner') return <PhoneReceptionistPanel profile={profile} publishedSlug={published?.slug || profile.subdomain} />;
     if (active === 35 && actorRole === 'owner') return <StaffPayroll />;
     if (active === 34) return <NexoraWhatsAppPanel onBookingsChanged={onRefreshBookings}/>;
     if (active === 33) return profile.businessType === 'unisex_salon'

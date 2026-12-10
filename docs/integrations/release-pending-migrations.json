@@ -1,18 +1,18 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Executable migrations awaiting production approval; five booking reference and invoice versions observed remotely applied on 2026-12-09. Deferred ACL review remains separate.",
+  "purpose": "Executable migrations awaiting production approval; the customer-pass strict-ownership version was observed remotely applied on 2026-12-10 and is reconciled in restored production history. Phase 08 versions were retimestamped after that applied version without changing their SQL. Deferred ACL review remains separate.",
   "migrations": [
     {
-      "file": "20261209020000_studioflow_booking_slot_lifecycle.sql",
-      "purpose": "Phase 08 revisioned active slot passes, immutable lifecycle/refund-safe history, read-only owner verification, atomic customer reschedule and additive lifecycle receipts. Depends on 20261209000100 reference reconciliation and existing receipt/payment migrations."
+      "file": "20261210120000_studioflow_booking_slot_lifecycle.sql",
+      "purpose": "Phase 08 revisioned active slot passes, immutable lifecycle/refund-safe history, read-only owner verification, atomic customer reschedule and additive lifecycle receipts. Depends on 20261209000100 reference reconciliation, 20261210110000 strict customer-pass ownership and existing receipt/payment migrations."
     },
     {
-      "file": "20261209020100_studioflow_booking_lifecycle_push.sql",
-      "purpose": "Phase 08 revision-bind the existing Nexora owner/customer push events so stale queued alerts stop after a slot move; no new push kind. Depends on 20261209020000 and the live notification preference push pipeline."
+      "file": "20261210120100_studioflow_booking_lifecycle_push.sql",
+      "purpose": "Phase 08 revision-bind the existing Nexora owner/customer push events so stale queued alerts stop after a slot move; no new push kind. Depends on 20261210120000 and the live notification preference push pipeline."
     },
     {
-      "file": "20261209020200_studioflow_booking_reminder_schedule.sql",
-      "purpose": "Phase 08 queue one revision-bound 24-hour reminder in the existing transactional outbox; the shared retry worker rechecks live status/revision/time and renders the existing booking template. Depends on 20261209020000."
+      "file": "20261210120200_studioflow_booking_reminder_schedule.sql",
+      "purpose": "Phase 08 queue one revision-bound 24-hour reminder in the existing transactional outbox; the shared retry worker rechecks live status/revision/time and renders the existing booking template. Depends on 20261210120000."
     }
   ],
   "deferred_owner_review": [
@@ -26,6 +26,14 @@
       "path": "supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql",
       "git_blob_sha": "ddd469064e9c2a673a6f38187515d4afe10c760b",
       "reason": "Original ACL migration preserved byte-for-byte outside executable migrations because production history advanced beyond its reviewed ceiling. Do not apply or retimestamp until separately reviewed against the current database."
+    }
+  ],
+  "test_only_migrations": [
+    {
+      "file": "20261206002000_voice_phone_fixture_idempotency.sql",
+      "path": "supabase/pending-features/20261206002000_voice_phone_fixture_idempotency.sql",
+      "git_blob_sha": "b436bf1917cc8262879361d23ea2ba94a49f5dfc",
+      "reason": "Isolated TEST project only; excluded from production migration chain."
     }
   ]
 }

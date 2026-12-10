@@ -871,7 +871,10 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
   await applySqlText(readFileSync(referenceFile,'utf8'),referenceFile);
   await applySqlText(readFileSync(referenceFile,'utf8'),referenceFile+' (second application)');
   assert.equal((await db.query("select has_function_privilege('anon','public.studioflow_customer_booking_pass(uuid)','execute') allowed")).rows[0].allowed,false);
-  const slotLifecycleFile='supabase/migrations/20261209020000_studioflow_booking_slot_lifecycle.sql';
+  const strictOwnershipFile='supabase/migrations/20261210110000_studioflow_customer_pass_strict_ownership.sql';
+  await applySqlText(readFileSync(strictOwnershipFile,'utf8'),strictOwnershipFile);
+  await applySqlText(readFileSync(strictOwnershipFile,'utf8'),strictOwnershipFile+' (second application)');
+  const slotLifecycleFile='supabase/migrations/20261210120000_studioflow_booking_slot_lifecycle.sql';
   await applySqlText(readFileSync(slotLifecycleFile,'utf8'),slotLifecycleFile);
   await applySqlText(readFileSync(slotLifecycleFile,'utf8'),slotLifecycleFile+' (second application)');
   // The push bridge is deployed separately in production. Recreate its small
@@ -886,7 +889,7 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
     create or replace function nexora_push_private.legacy_booking_state(jsonb)
       returns text language sql stable as $$select 'confirmed'$$;
   `);
-  const lifecyclePushFile='supabase/migrations/20261209020100_studioflow_booking_lifecycle_push.sql';
+  const lifecyclePushFile='supabase/migrations/20261210120100_studioflow_booking_lifecycle_push.sql';
   await applySqlText(readFileSync(lifecyclePushFile,'utf8'),lifecyclePushFile);
   await applySqlText(readFileSync(lifecyclePushFile,'utf8'),lifecyclePushFile+' (second application)');
   assert.equal((await db.query("select has_function_privilege('anon','public.studioflow_owner_verify_slot_pass(uuid,text,uuid,integer)','execute') allowed")).rows[0].allowed,false);
@@ -910,7 +913,7 @@ export async function createOfflineMigratedDb({extraExtensions = {}, includeSubs
     'superseded 20261208040000 enqueue trigger is dropped by the rollout migration');
   assert.equal((await db.query("select count(*)::int as n from pg_trigger where tgname='studioflow_enqueue_non_web_booking_receipts' and not tgisinternal")).rows[0].n,1,
     'coverage enqueue trigger remains the single authoritative enqueue path');
-  const reminderFile='supabase/migrations/20261209020200_studioflow_booking_reminder_schedule.sql';
+  const reminderFile='supabase/migrations/20261210120200_studioflow_booking_reminder_schedule.sql';
   await applySqlText(readFileSync(reminderFile,'utf8'),reminderFile);
   await applySqlText(readFileSync(reminderFile,'utf8'),reminderFile+' (second application)');
   return {db, applied, applySqlText, applyFile, clientRpc, src};

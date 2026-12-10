@@ -14,9 +14,9 @@ const sql = `select jsonb_build_object(
     'count', (select count(*) from supabase_migrations.schema_migrations),
     'latest', (select max(version) from supabase_migrations.schema_migrations),
     'phase08', (select jsonb_object_agg(version, present) from (values
-      ('20261209020000'),('20261209020100'),('20261209020200')
+      ('20261210120000'),('20261210120100'),('20261210120200')
     ) v(version) cross join lateral (select exists(select 1 from supabase_migrations.schema_migrations m where m.version=v.version) present) p),
-    'phase08Order', (select coalesce(jsonb_agg(version order by version),'[]'::jsonb) from supabase_migrations.schema_migrations where version in ('20261209020000','20261209020100','20261209020200'))
+    'phase08Order', (select coalesce(jsonb_agg(version order by version),'[]'::jsonb) from supabase_migrations.schema_migrations where version in ('20261210120000','20261210120100','20261210120200'))
   ),
   'privateSchemas', (select count(*)::int from pg_namespace where nspname in ('studioflow_private','studioflow_android_private')),
   'tables', (select jsonb_object_agg(table_name, rls) from (
@@ -79,21 +79,21 @@ assert(result?.ledger, 'Supabase CLI returned an unexpected JSON shape.');
 
 if (mode === 'preflight') {
   assert.equal(result.privateSchemas, 2);
-  assert.equal(result.ledger.count, 279, 'Production migration count changed; re-review before applying.');
-  assert.equal(result.ledger.latest, '20261209010300');
+  assert.equal(result.ledger.count, 280, 'Production migration count changed; re-review before applying.');
+  assert.equal(result.ledger.latest, '20261210110000');
   assert.deepEqual(result.ledger.phase08, {
-    '20261209020000': false, '20261209020100': false, '20261209020200': false,
+    '20261210120000': false, '20261210120100': false, '20261210120200': false,
   });
   assert.equal(result.syntheticRows, 0);
-  console.log('PASS: production preflight has 279 migrations, latest 20261209010300, both private schemas, and no Phase 08 versions or synthetic smoke rows.');
+  console.log('PASS: production preflight has 280 migrations, latest 20261210110000, both private schemas, and no Phase 08 versions or synthetic smoke rows.');
 } else {
   assert.equal(result.privateSchemas, 2);
-  assert.equal(result.ledger.count, 282, 'Expected exactly three newly applied Phase 08 migrations.');
-  assert.equal(result.ledger.latest, '20261209020200');
+  assert.equal(result.ledger.count, 283, 'Expected exactly three newly applied Phase 08 migrations.');
+  assert.equal(result.ledger.latest, '20261210120200');
   assert.deepEqual(result.ledger.phase08, {
-    '20261209020000': true, '20261209020100': true, '20261209020200': true,
+    '20261210120000': true, '20261210120100': true, '20261210120200': true,
   });
-  assert.deepEqual(result.ledger.phase08Order, ['20261209020000', '20261209020100', '20261209020200']);
+  assert.deepEqual(result.ledger.phase08Order, ['20261210120000', '20261210120100', '20261210120200']);
   assert.equal(result.slotRevision.exists, true);
   assert.match(String(result.slotRevision.default), /1/);
   assert.deepEqual(Object.keys(result.tables).sort(), [
@@ -133,5 +133,5 @@ if (mode === 'preflight') {
   assert.match(result.functions['nexora_push_private.event_current(nexora_push_private.outbox)'], /slot_revision/);
   assert.deepEqual(result.retryCron, {active: true, count: 1});
   assert.equal(result.syntheticRows, 0);
-  console.log('PASS: production postflight recorded 20261209020000/20100/20200 in order; revision, lifecycle, push, reminder, RLS, ACL, trigger, legacy receipt-key and retry-worker contracts are active.');
+  console.log('PASS: production postflight recorded 20261210120000/20100/20200 in order; revision, lifecycle, push, reminder, RLS, ACL, trigger, legacy receipt-key and retry-worker contracts are active.');
 }

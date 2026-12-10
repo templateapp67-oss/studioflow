@@ -3181,6 +3181,15 @@
       "observed_at": "2026-12-09",
       "evidence": "Production run 48229190538 remote migration list at 04:38:39 UTC shows this exact version in both local and remote columns. No local-only versions remained. Ledger presence only, not independent live functionality verification.",
       "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
+    },
+    {
+      "file": "20261210110000_studioflow_customer_pass_strict_ownership.sql",
+      "version": "20261210110000",
+      "name": "studioflow_customer_pass_strict_ownership",
+      "git_blob_sha": "778ad3b6037da795107a4bebc2337ece5159bfdb",
+      "observed_at": "2026-12-10",
+      "evidence": "Read-only Supabase connector query on project zilwgiuiygqqardzutxi recorded 280 applied migrations with newest 20261210110000 (studioflow_customer_pass_strict_ownership) after main PR #304. The exact SQL source is present on origin/main at blob 778ad3b6037da795107a4bebc2337ece5159bfdb. Ledger presence and source identity only; Phase 08 remained unapplied.",
+      "purpose": "Require an authenticated customer identity for customer booking-pass reads while preserving owner/POS access."
     }
   ],
   "retimestamped_applied_migrations": [
