@@ -203,6 +203,7 @@ path-filtered check still blocking.
 | PR #310 head `99911e7d` | **BLOCK** (1) | `PENDING Lint, typecheck, test and build`, `PENDING Render required build and regression`, `MISSING` Jaipur + Render browser checks while the run was still in flight — a moving gate cannot pass a mid-flight revision |
 | `main` `bdf57261` | **NOT_APPLICABLE** (0) | no pull request proposes the revision; required pre-merge checks reported `NOT_APPLICABLE_WITHOUT_MERGE` |
 | Phase 03 commit `1b63f904` (branch push, no PR) | **NOT_APPLICABLE** (0) | same rule; the commit is not proposed for merge yet |
+| PR #313 (this gate's own pull request) `ad7b645b` | **BLOCK** (1) | every required check passes; the only blocker is `GATE_FILES_MODIFIED`, i.e. the PR edits the gate definitions and needs the `release-gate-reviewed` review label |
 
 Reports: `test-results/release-gate/{pr-308,pr-310,pr-312,main,sha-phase03}.json` (generated;
 `test-results/` is gitignored, so the CI artifact is the durable copy).
@@ -371,31 +372,55 @@ Phase 03's chromium-only evidence could not see; it is not caused by the gate an
 suppressed. It reproduces in `CI` as well (check run
 [149279545265](https://github.com/templateapp67-oss/studioflow/pull/313/checks)).
 
-### 8.4 Current head — what the gate says
+### 8.4 Current head — every required check green, one designed blocker
 
-Branch head `34224947` (draft PR #313), evaluated locally with the same evaluator the workflow
-runs:
+Branch head `ad7b645b` (draft PR #313), all workflows re-run from scratch:
+
+| Workflow | Result | Link |
+| --- | --- | --- |
+| CI (`Lint, typecheck, test and build`, PostgreSQL, Windows, Supabase Free Plan) | **PASS** | [48585835195](https://github.com/templateapp67-oss/studioflow/actions/runs/48585835195) |
+| Render Preview CI (`Render required build and regression`, `Render exact-commit local browser and health`) | **PASS** | [48586159502](https://github.com/templateapp67-oss/studioflow/actions/runs/48586159502) |
+| NEXORA Jaipur Competition CI | **PASS** | (run list, head `ad7b645b`) |
+| Security scans (`Semgrep SAST`, `Gitleaks`) | **PASS** | (same head) |
+| Render Bun verification | **PASS** | (same head) |
+| StudioFlow dependency audit | **PASS** | (same head) |
+| Supabase Preview | **PASS** | (same head) |
+| Release gate (BOOTSTRAP) | **PASS** | (same head) |
+
+Evaluating that head with the evaluator the workflow runs:
 
 ```
-release-gate: BLOCK (mode pull-request) for 3422494759e6 (3 blocker(s))
-BLOCK FAILED Lint, typecheck, test and build — conclusion failure
-BLOCK FAILED Render exact-commit local browser and health — conclusion failure
-BLOCK GATE_FILES_MODIFIED — pull request modifies merge-evidence definitions (…); a reviewer
-      must apply the "release-gate-reviewed" label after review
+release-gate: BLOCK (mode pull-request) for ad7b645bfb0d (1 blocker(s))
+BLOCK GATE_FILES_MODIFIED — pull request modifies merge-evidence definitions (.github/workflows/ci.yml,
+      .github/workflows/release-gate.yml, .github/workflows/render-preview.yml,
+      scripts/check-branch-protection.mjs, scripts/release-checks.mjs, scripts/release-gate.mjs,
+      scripts/verify-release-gate.mjs); a reviewer must apply the "release-gate-reviewed" label after review
+WARN declared-disabled Convert remaining template heroes and verify PR — …
+WARN declared-disabled Deploy preview — …
+WARN declared-disabled Preview Browser E2E (Playwright) — …
 ```
 
-Three independent statements, all true: two required checks are red because of the
-`/partner-rewards` fixture-isolation defect, and the pull request edits the gate's own
-definition, so it needs a reviewing human even when the checks turn green. The other nine
-required checks, the path-conditional Jaipur suite and every conditional/declared-disabled entry
-were evaluated in the same run.
+Nine required checks, the path-conditional Jaipur suite and every conditional, post-merge,
+declared-disabled and third-party entry were evaluated in the same run. The single blocker is the
+tamper guard doing its job: a pull request that rewrites the merge-evidence definitions cannot be
+merged on its own green checks, it needs a reviewing human. Applying `release-gate-reviewed`
+turns that blocker into a warning; nothing else changes.
+
+### 8.5 History of this head (why the gate was red, and what fixed it)
+
+| Head | Gate verdict | Cause |
+| --- | --- | --- |
+| `fe8bff15` | `ERROR` at the fixtures step | bootstrap: base had no gate yet → fixed in the workflow (reports BOOTSTRAP, evaluates nothing) |
+| `956f12a0` | BLOCK, 1 blocker (`Render exact-commit…`) | three-engine booking loop hid the failing engine → split per engine; all three then passed |
+| `34224947` | BLOCK, 3 blockers (CI + Render + tamper) | `/partner-rewards` escaped the audit fixture layer → competition RPCs answered from reviewed fixtures (`ad7b645b`) |
+| `ad7b645b` | BLOCK, 1 blocker (tamper guard only) | expected: the PR edits the gate definitions and needs a review label |
 
 ## 9. Remaining risks and next steps
 
 | ID | Risk | Owner | Required action |
 | --- | --- | --- | --- |
 | P05-01 | Enforcement not active: `main` unprotected, rulesets empty, token lacks `administration` | repository administrator | §7.1 — grant permission, apply ruleset, re-run probe until ENFORCED |
-| P05-02 | `Render exact-commit local browser and health` and `Lint, typecheck, test and build` are red on branch head `34224947`: `/partner-rewards` issues `POST /rest/v1/rpc/nexora_competition_get_current_cycle` against the production Supabase project even in local-audit mode, so the audit reports `runtime.fixture-isolation` and a CORS console error (chromium and firefox, phone viewports) | template owner (Phase 03 QA) | route `/partner-rewards` through the reviewed synthetic API fixture layer like every other audited route, then re-run until the check is green; retest with `QA_BROWSERS=chromium,firefox,webkit node scripts/verify-qa-cross-browser.mjs` against a loopback SSR build. The gate must stay red until then — do not add an exemption |
+| P05-02 | *(resolved at `ad7b645b`)* `/partner-rewards` called `POST /rest/v1/rpc/nexora_competition_get_current_cycle` against the live Supabase project during the local audit, failing `runtime.fixture-isolation` and raising a CORS console error in chromium and firefox | template owner | fixed by answering the competition RPCs from reviewed fixtures; local proof: audit `FAIL (exit 1, 0 reviewed / 1 unexpected)` before, `PASS (177 checks, chromium)` after. Retest: `PREVIEW_URL=http://127.0.0.1:4179 PLAYWRIGHT_PACKAGE_ROOT=… QA_BROWSERS=chromium,firefox,webkit node scripts/verify-qa-cross-browser.mjs` |
 | P05-07 | PR #308 (`chore/nexora-platform-stabilization`) still fails `Render exact-commit local browser and health` (run 48559408660) and edits tamper-guarded workflows | stabilization owner | after P05-02 lands on that branch, re-run the gate on #308; the `release-gate-reviewed` label is required because the PR changes `ci.yml` and `render-preview.yml` |
 | P05-03 | `preview.yml` is disabled yet still declares pull-request jobs, and contains a duplicate `continue-on-error` key | workflow owner | delete the workflow, or fix the duplicate key and re-enable with a real deployment target |
 | P05-04 | Fork PRs legitimately skip `Render exact-commit local browser and health`; a fork can therefore merge with less browser evidence | release owner | if fork contributions are accepted, add a maintainer-run re-validation step before approval |
