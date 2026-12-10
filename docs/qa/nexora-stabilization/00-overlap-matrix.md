@@ -13,5 +13,5 @@ Migration paths in lexical order:
 - #169 supabase/migrations/20261126040000_harden_unpublished_storefront_rpcs.sql (added)
 - #274 supabase/pending-features/20261206002000_voice_phone_fixture_idempotency.sql (pending feature)
 - #298 supabase/migrations/20261209000100_studioflow_booking_reference_reconciliation.sql (modified)
-- #139 supabase/migrations/20261209090000_staff_attendance.sql (added)
+- #139 supabase/migrations/20261210120400_staff_attendance.sql (added)
 Ledger alignment, SQL semantics and migration execution order unverified. Do not activate deferred voice migration.

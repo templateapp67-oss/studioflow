@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
 const migration = await readFile(
-  'supabase/migrations/20261209090000_staff_attendance.sql',
+  'supabase/migrations/20261210120400_staff_attendance.sql',
   'utf8',
 );
 

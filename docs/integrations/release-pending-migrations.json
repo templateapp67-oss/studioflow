@@ -5,6 +5,10 @@
     {
       "file": "20261210120300_harden_public_social_video_publication.sql",
       "purpose": "Require a published storefront for public social-video reads. Renumbered after the already-applied Phase 08 20261210120000 migration; pending separate production approval."
+    },
+    {
+      "file": "20261210120400_staff_attendance.sql",
+      "purpose": "NEXORA staff attendance, shifts, breaks, leave, reports, and historical checkout correction. Retimestamped unchanged after recorded live history; offline validation only, NOT applied to production. Requires explicit owner approval."
     }
   ],
   "deferred_owner_review": [

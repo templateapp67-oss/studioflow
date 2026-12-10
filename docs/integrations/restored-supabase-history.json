@@ -1238,6 +1238,13 @@
       "sha256": "944f8c765c350427221cdf27156f1c8440821ec257d46dafe670179a7d2536ba",
       "archived_file": "supabase/reconciled-migrations/20261204080300_push_pipeline_preference_gate.sql",
       "reason": "Production is recorded as applied through 20261204140000, so this never-applied draft would sort before live history. The identical SQL is retimestamped after that version; do not force older migrations or modify live history."
+    },
+    {
+      "old_file": "20261209090000_staff_attendance.sql",
+      "new_file": "20261210120400_staff_attendance.sql",
+      "archived_file": "supabase/reconciled-migrations/20261209090000_staff_attendance.sql",
+      "sha256": "93b59cca8db80484fdff19595595646cb6b063735e9fe41dc2e72953efdb854f",
+      "reason": "This never-applied owner-review migration sorted before later production-applied Phase 08 history. Retimestamp the unchanged SQL after recorded production history; keep it pending explicit approval and do not apply or alter remote history."
     }
   ],
   "superseded_unapplied_migrations": [
@@ -2094,12 +2101,7 @@
     "relations": 273,
     "assessment": "Read-only owner-supplied live catalog; not a live migration dry-run or deployment."
   },
-  "release_pending_migrations": [
-    {
-      "file": "20261209090000_staff_attendance.sql",
-      "purpose": "NEXORA staff attendance, shifts, breaks, leave, reports, and historical checkout correction. Offline validation only; NOT applied to production. Requires explicit owner approval."
-    }
-  ],
+  "release_pending_migrations": [],
   "reviewed_feature_migrations": [
     {
       "file": "20261117130000_reconcile_template15_multiservice_booking.sql",

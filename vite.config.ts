@@ -40,10 +40,17 @@ export default defineConfig({
         onlyExplicitManualChunks: true,
       },
       onwarn(warning, warn) {
+        const warningSource = `${warning.id || ''} ${warning.message || ''}`;
+        const knownZodAnnotationWarning = warning.code === 'INVALID_ANNOTATION' &&
+          /(?:^|[\\/])node_modules[\\/]zod[\\/]v4[\\/]core[\\/](?:util|regexes)\.js/.test(warningSource) &&
+          warning.message?.includes('contains an annotation that Rollup cannot interpret due to the position');
         if (
           warning.code === 'MODULE_LEVEL_DIRECTIVE' ||
-          (warning.message && warning.message.includes('use client'))
+          (warning.message && warning.message.includes('use client')) ||
+          knownZodAnnotationWarning
         ) {
+          // Rollup removes these two misplaced PURE comments from Zod itself;
+          // suppress only that known benign dependency warning, not app warnings.
           return;
         }
         warn(warning);
