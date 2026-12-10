@@ -33,7 +33,7 @@ const observedVersions=observedApplications.map(record=>record.version);
 assert.equal(new Set(observedVersions).size,observedVersions.length,
   'Duplicate observed production migration versions.');
 for(const record of observedApplications){
-  assert(/^\\d{14}$/.test(record.version),'Invalid observed production migration version.');
+  assert(/^\d{14}$/.test(record.version),'Invalid observed production migration version.');
   assert.equal(record.file,record.version+'_'+record.name+'.sql',
     'Observed production migration filename and version/name must agree.');
   assert(pendingFiles.has(record.file),
@@ -42,9 +42,9 @@ for(const record of observedApplications){
     'Observed production migration must have a positive recorded statement count: '+record.file);
   assert(record.validation && record.validation.length>=20,
     'Observed production migration requires concrete validation evidence: '+record.file);
-  const source=readFileSync('supabase/migrations/'+record.file,'utf8').replace(/\\r\\n?/g,'\\n');
+  const source=readFileSync('supabase/migrations/'+record.file,'utf8').replace(/\r\n?/g,'\n');
   const gitBlobSha=createHash('sha1')
-    .update('blob '+Buffer.byteLength(source)+'\\0')
+    .update('blob '+Buffer.byteLength(source)+'\0')
     .update(source)
     .digest('hex');
   assert.equal(gitBlobSha,record.git_blob_sha,
