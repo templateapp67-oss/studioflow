@@ -7,23 +7,23 @@ const workflows = Object.fromEntries(['production', 'preview', 'ci'].map((name) 
   name, readFileSync(`.github/workflows/${name}.yml`, 'utf8').replace(/\r\n?/g, '\n'),
 ]));
 const allWorkflowFiles = readdirSync('.github/workflows')
-  .filter((file) => /\\.ya?ml$/i.test(file));
+  .filter((file) => /\.ya?ml$/i.test(file));
 const deprecatedNode20Refs = [
-  /^actions\\/upload-artifact@v[1-6]$/,
-  /^actions\\/checkout@v[1-4]$/,
-  /^actions\\/setup-node@v[1-4]$/,
-  /^actions\\/setup-java@v[1-4]$/,
-  /^android-actions\\/setup-android@v[1-3]$/,
-  /^actions\\/cache(?:\\/(?:restore|save))?@v[1-4]$/,
-  /^gitleaks\\/gitleaks-action@v[1-2]$/,
-  /^actions\\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02$/,
-  /^gitleaks\\/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7$/,
+  /^actions\/upload-artifact@v[1-6]$/,
+  /^actions\/checkout@v[1-4]$/,
+  /^actions\/setup-node@v[1-4]$/,
+  /^actions\/setup-java@v[1-4]$/,
+  /^android-actions\/setup-android@v[1-3]$/,
+  /^actions\/cache(?:\/(?:restore|save))?@v[1-4]$/,
+  /^gitleaks\/gitleaks-action@v[1-2]$/,
+  /^actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02$/,
+  /^gitleaks\/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7$/,
 ];
 for (const file of allWorkflowFiles) {
-  const source = readFileSync(`.github/workflows/${file}`, 'utf8').replace(/\\r\\n?/g, '\\n');
-  const refs = [...source.matchAll(/^\\s*(?:-\\s*)?uses:\\s*['"]?([^'"\\s#]+)/gmi)].map((match) => match[1]);
+  const source = readFileSync('.github/workflows/' + file, 'utf8').replace(/\r\n?/g, '\n');
+  const refs = [...source.matchAll(/^\s*(?:-\s*)?uses:\s*['"]?([^'"\s#]+)/gmi)].map((match) => match[1]);
   const outdated = refs.filter((ref) => deprecatedNode20Refs.some((pattern) => pattern.test(ref)));
-  assert.deepEqual(outdated, [], `${file}: Node 20-only action references are not allowed: ${outdated.join(', ')}`);
+  assert.deepEqual(outdated, [], file + ': Node 20-only action references are not allowed: ' + outdated.join(', '));
 }
 for (const [name, workflow] of Object.entries(workflows)) {
   const refs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*['"]?actions\/github-script@([^'"\s#]+)/gmi)].map((m) => m[1]);
