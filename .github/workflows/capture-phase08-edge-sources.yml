@@ -41,15 +41,25 @@ jobs:
           supabase functions download studioflow-payments --remote="$SUPABASE_PROJECT_REF" --use-api
           find supabase/functions -type f -print | sort
 
-      - name: Persist temporary source backup on the release branch
+      - name: Capture pre-change database contracts
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: zilwgiuiygqqardzutxi
+        run: |
+          set -euo pipefail
+          mkdir -p .phase08-db-backup
+          supabase db query --remote="$SUPABASE_PROJECT_REF" --read-only --output=json --file=.phase08-db-backup/query.sql > .phase08-db-backup/preflight.json
+          test -s .phase08-db-backup/preflight.json
+
+      - name: Persist temporary source and database backups on the release branch
         run: |
           set -euo pipefail
           mkdir -p .phase08-edge-backup
           cp -a edge-backup/supabase/functions/. .phase08-edge-backup/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .phase08-edge-backup
-          git commit -m "chore: temporary Phase 08 Edge source backup"
+          git add .phase08-edge-backup .phase08-db-backup
+          git commit -m "chore: temporary Phase 08 production source backup"
           git push origin HEAD:arena/2e7e9d34-studioflow
 
       - uses: actions/upload-artifact@v4
