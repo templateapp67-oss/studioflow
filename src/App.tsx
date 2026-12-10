@@ -619,8 +619,15 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
       }
       setAppointments((data||[]).map((r:any)=>({
         ...r.payload,
+        payload:{...r.payload,bookingReference:r.booking_reference||r.payload?.bookingReference||r.id,slotPassCode:r.slot_pass_code||r.payload?.slotPassCode},
         id:r.id||r.payload?.id,
-        branchId:r.payload?.branchId||r.payload?.branch_id,
+        branchId:r.branch_id||r.payload?.branchId||r.payload?.branch_id,
+        branchName:r.payload?.branchName||latest.current.profile.branches?.find((b:any)=>b.id===(r.branch_id||r.payload?.branchId))?.name||'',
+        bookingReference:r.booking_reference||r.id,
+        slotPassCode:r.slot_pass_code||undefined,
+        slotRevision:r.slot_revision||1,
+        startsAt:r.starts_at,
+        endsAt:r.ends_at,
         status:r.status,
         total_amount:r.total_amount,
         advance_paid:r.advance_paid,

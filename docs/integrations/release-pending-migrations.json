@@ -1,7 +1,20 @@
 {
   "status": "pending_owner_review",
   "purpose": "Executable migrations awaiting production approval; five booking reference and invoice versions observed remotely applied on 2026-12-09. Deferred ACL review remains separate.",
-  "migrations": [],
+  "migrations": [
+    {
+      "file": "20261209020000_studioflow_booking_slot_lifecycle.sql",
+      "purpose": "Phase 08 revisioned active slot passes, immutable lifecycle/refund-safe history, read-only owner verification, atomic customer reschedule and additive lifecycle receipts. Depends on 20261209000100 reference reconciliation and existing receipt/payment migrations."
+    },
+    {
+      "file": "20261209020100_studioflow_booking_lifecycle_push.sql",
+      "purpose": "Phase 08 revision-bind the existing Nexora owner/customer push events so stale queued alerts stop after a slot move; no new push kind. Depends on 20261209020000 and the live notification preference push pipeline."
+    },
+    {
+      "file": "20261209020200_studioflow_booking_reminder_schedule.sql",
+      "purpose": "Phase 08 queue one revision-bound 24-hour reminder in the existing transactional outbox; the shared retry worker rechecks live status/revision/time and renders the existing booking template. Depends on 20261209020000."
+    }
+  ],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",

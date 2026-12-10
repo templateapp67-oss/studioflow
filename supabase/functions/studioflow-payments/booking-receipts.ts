@@ -19,7 +19,9 @@ import {
 
 type Receipt = {
   booking_id: string;
-  channel: 'customer_email' | 'admin_email' | 'whatsapp';
+  revision?: number;
+  source?: 'lifecycle';
+  channel: 'customer_email' | 'admin_email' | 'whatsapp' | 'admin_lifecycle' | 'customer_reschedule' | 'customer_cancellation';
   attempts: number;
   details?: {
     method?: 'online' | 'venue';
@@ -34,6 +36,16 @@ type Receipt = {
     remainingBalance?: number | string | null;
     paymentStatus?: string | null;
     transaction?: string | null;
+    lifecycleKind?: 'rescheduled' | 'cancelled' | 'completed';
+    revision?: number;
+    eventKey?: string | null;
+    emailEventKey?: string | null;
+    bookingReference?: string | null;
+    slotPass?: string | null;
+    customerName?: string | null;
+    staff?: string | null;
+    branch?: string | null;
+    previous?: Record<string, unknown> | null;
   } | null;
 };
 type Env = (key: string) => string;
@@ -64,7 +76,14 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
   }
   const { data, error } = await service.rpc('studioflow_claim_booking_receipts', { p_booking: bookingId ?? null });
   if (error) throw new Error('Booking receipt queue unavailable');
-  const jobs = (Array.isArray(data) ? data : []) as Receipt[];
+  const { data: lifecycleData, error: lifecycleError } = await service.rpc(
+    'studioflow_claim_booking_lifecycle_deliveries', { p_booking: bookingId ?? null },
+  );
+  if (lifecycleError) throw new Error('Booking lifecycle queue unavailable');
+  const jobs = [
+    ...((Array.isArray(data) ? data : []) as Receipt[]),
+    ...((Array.isArray(lifecycleData) ? lifecycleData : []) as Receipt[]).map(job => ({ ...job, source: 'lifecycle' as const })),
+  ];
   const results = await Promise.allSettled(jobs.map(async (job) => {
     const update = async (
       status: 'pending' | 'accepted' | 'review' | 'skipped',
@@ -73,7 +92,9 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
       options?: { attempts?: number; delayMinutes?: number },
     ) => {
       const now = new Date().toISOString();
-      const { error: writeError } = await service.from('studioflow_booking_receipts').update({
+      let write = service.from(job.source === 'lifecycle'
+        ? 'studioflow_booking_lifecycle_deliveries'
+        : 'studioflow_booking_receipts').update({
         status,
         attempts: options?.attempts ?? job.attempts,
         provider_message_id: providerId ?? null,
@@ -86,6 +107,8 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
         skip_reason: status === 'skipped' ? errorCode ?? null : null,
       }).eq('booking_id', job.booking_id).eq('channel', job.channel)
         .eq('status', 'sending').eq('attempts', job.attempts);
+      if (job.source === 'lifecycle') write = write.eq('revision', job.revision ?? 1);
+      const { error: writeError } = await write;
       if (writeError) throw new Error('Could not update booking receipt status');
     };
     const retry = (code: string) => update(job.attempts < 8 ? 'pending' : 'review', undefined, code);
@@ -103,6 +126,9 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
 
     if (job.channel === 'customer_email') {
       return sendCustomerConfirmation(service, env, job, update, () => retry('transactional_email_retry'), waitForOutbox);
+    }
+    if (job.channel === 'admin_lifecycle' || job.channel === 'customer_reschedule' || job.channel === 'customer_cancellation') {
+      return sendLifecycleNotice(service, env, job, update, () => retry('transactional_email_retry'), waitForOutbox);
     }
 
     const details = job.details;
@@ -162,6 +188,12 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
           remaining,
           method,
           transaction: cleanText(details.transaction, 120) || null,
+          customer: cleanText(details.customerName, 120) || null,
+          staff: cleanText(details.staff, 120) || null,
+          branch: cleanText(details.branch, 160) || null,
+          reference: cleanText(details.bookingReference, 80) || null,
+          slotPass: cleanText(details.slotPass, 80) || null,
+          revision: details.revision ?? null,
         }, job);
     if (!request) {
       if (whatsapp) return review('whatsapp_provider_not_configured');
@@ -229,6 +261,12 @@ function emailRequest(
     remaining: number;
     method: 'online' | 'venue';
     transaction: string | null;
+    customer?: string | null;
+    staff?: string | null;
+    branch?: string | null;
+    reference?: string | null;
+    slotPass?: string | null;
+    revision?: number | null;
   },
   job: Receipt,
 ) {
@@ -237,7 +275,13 @@ function emailRequest(
   if (!token || !from || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return null;
   const entries: Array<[string, string]> = [
     ['Booking ID', summary.bookingId],
+    ['Customer', summary.customer || 'Not provided'],
+    ['Booking reference', summary.reference || summary.bookingId],
+    ['Slot pass', summary.slotPass || 'Not active'],
+    ['Appointment revision', String(summary.revision ?? 1)],
     ['Service', summary.service],
+    ['Professional', summary.staff || 'Not assigned'],
+    ['Branch', summary.branch || 'Salon'],
     ['Appointment', summary.appointment],
     ['Total service amount', `INR ${summary.total.toFixed(2)}`],
     ['Amount paid', `INR ${summary.paid.toFixed(2)}`],
@@ -303,7 +347,7 @@ async function sendCustomerConfirmation(
 
   const { data: booking, error: bookingError } = await service
     .from('studioflow_bookings')
-    .select('id, owner_id, customer_id, payload, starts_at, ends_at, status')
+    .select('id, owner_id, customer_id, payload, starts_at, ends_at, status, booking_reference, slot_pass_code, slot_revision')
     .eq('id', job.booking_id)
     .maybeSingle();
   if (bookingError || !booking) return retry();
@@ -312,6 +356,12 @@ async function sendCustomerConfirmation(
     : {};
   if (String(payload.demo ?? '') === 'true') return skip('demo_booking');
   if (String(booking.status ?? '') !== 'confirmed') return skip('booking_not_confirmed');
+  // A confirmation claimed before a reschedule must not turn into a second
+  // confirmation carrying the replacement slot. The distinct reschedule event
+  // owns that notification; accepted confirmations are never recalled.
+  if (Number(booking.slot_revision) > 1 && Number(details.revision) !== Number(booking.slot_revision)) {
+    return skip('stale_receipt_revision');
+  }
 
   // Authoritative recipient: the booking payload first (web checkout locks it
   // in prepare_web_checkout), then the enqueue snapshot, then the customer's
@@ -414,9 +464,9 @@ async function sendCustomerConfirmation(
     ? toAmount(details.remainingBalance)
     : Math.max(0, Math.round((total - paid) * 100) / 100);
 
-  const bookingReference = firstString(payload.bookingReference, payload.refCode, payload.booking_reference)
+  const bookingReference = firstString(booking.booking_reference, payload.bookingReference, payload.refCode, payload.booking_reference)
     || String(booking.id);
-  const slotCode = firstString(payload.slotPassCode, payload.slot_pass_code, payload.bookingReference, payload.refCode)
+  const slotCode = firstString(booking.slot_pass_code, payload.slotPassCode, payload.slot_pass_code)
     || String(booking.id).slice(0, 8).toUpperCase();
 
   const rawSupportEmail = firstString(branding.supportEmail);
@@ -496,5 +546,101 @@ async function sendCustomerConfirmation(
   // failed/retryable, or Resend not configured yet) — keep the row pending.
   if (result.retryable || result.accepted) return retry();
   if (String(result.error ?? '').includes('No valid customer email')) return skip('invalid_recipient');
+  return update('review', undefined, 'transactional_email_failed');
+}
+
+// Cancellation/reschedule/owner lifecycle alerts use the existing transactional
+// outbox and approved confirmation template. A distinct event key per revision
+// prevents both duplicate sends and mislabelling a reschedule as confirmation.
+async function sendLifecycleNotice(
+  service: SupabaseClient,
+  env: Env,
+  job: Receipt,
+  update: (status: 'pending' | 'accepted' | 'review' | 'skipped', providerId?: string, skipReason?: string) => Promise<void>,
+  retry: () => Promise<void>,
+  waitForOutbox: (code: string) => Promise<void>,
+) {
+  const details = job.details ?? {};
+  const kind = details.lifecycleKind;
+  if (!['rescheduled', 'cancelled', 'completed'].includes(String(kind))) return update('review', undefined, 'invalid_lifecycle_event');
+  const lifecycleKind = kind as 'rescheduled' | 'cancelled' | 'completed';
+  const revision = Number(details.revision);
+  if (!Number.isInteger(revision) || revision < 1) return update('review', undefined, 'invalid_lifecycle_revision');
+  const eventKey = cleanText(details.emailEventKey, 200) || `${job.booking_id}:${lifecycleKind}:${revision}`;
+
+  const { data: booking, error } = await service.from('studioflow_bookings')
+    .select('id, owner_id, customer_id, status, slot_revision, starts_at, ends_at, booking_reference, slot_pass_code, payload')
+    .eq('id', job.booking_id).maybeSingle();
+  if (error || !booking) return retry();
+  if (Number(booking.slot_revision) !== revision) return update('skipped', undefined, 'stale_lifecycle_event');
+  const expectedStatus = lifecycleKind === 'rescheduled' ? 'confirmed' : lifecycleKind;
+  if (String(booking.status) !== expectedStatus) return update('skipped', undefined, 'stale_lifecycle_event');
+  if (String((booking.payload as Record<string, unknown> | null)?.demo ?? '') === 'true') {
+    return update('skipped', undefined, 'demo_booking');
+  }
+
+  const adminNotice = job.channel === 'admin_lifecycle';
+  const recipient = adminNotice
+    ? cleanText(env('BOOKING_ADMIN_EMAIL'), 254).toLowerCase()
+    : cleanText(details.email ?? (booking.payload as Record<string, unknown> | null)?.clientEmail, 254).toLowerCase();
+  if (!EMAIL_RE.test(recipient) || GUEST_IN_RE.test(recipient)) return update('review', undefined, 'invalid_or_missing_recipient');
+  const key = env('RAZORPAY_KEY_ID') || env('RZP_KEY_ID') || env('RAZORPAY_KEY');
+  const mode = env('BOOKING_RAZORPAY_MODE') || (key.startsWith('rzp_live_') ? 'live' : 'test');
+  if (!['live', 'test'].includes(mode)) return update('review', undefined, 'invalid_receipt_delivery_mode');
+  if (mode !== 'live') {
+    const allowlist = env(adminNotice ? 'BOOKING_TEST_EMAIL_RECIPIENTS' : 'BOOKING_TEST_EMAIL_RECIPIENTS')
+      .toLowerCase().split(',').map(value => value.trim());
+    if (!allowlist.includes(recipient)) return update('skipped', undefined, 'test_recipient_not_allowlisted');
+  }
+
+  const { data: website } = await service.from('studioflow_websites').select('content')
+    .eq('owner_id', booking.owner_id).maybeSingle();
+  const content = website?.content && typeof website.content === 'object' ? website.content as Record<string, unknown> : {};
+  const profile = content.profile && typeof content.profile === 'object' ? content.profile as Record<string, unknown> : {};
+  const payload = booking.payload && typeof booking.payload === 'object' ? booking.payload as Record<string, unknown> : {};
+  const serviceLabel = cleanText(payload.serviceName ?? details.service, 300) || 'Salon service';
+  const startLabel = formatIstDate(booking.starts_at) ?? cleanText(details.date, 80);
+  const timeLabel = formatIstTime(booking.starts_at) ?? cleanText(details.time, 40);
+  const addressLines = [cleanText(details.branch || payload.branchName, 160), cleanText(profile.address, 200), cleanText(profile.city, 100)].filter(Boolean);
+  const total = amount(details.total ?? payload.servicePrice);
+  const paid = amount(details.paid ?? payload.amountPaid);
+  const remaining = details.remainingBalance !== undefined && details.remainingBalance !== null
+    ? amount(details.remainingBalance) : Math.max(0, Math.round((total - paid) * 100) / 100);
+  const previous = details.previous && typeof details.previous === 'object' ? details.previous : {};
+  const previousWhen = [formatIstDate(previous.startsAt), formatIstTime(previous.startsAt)].filter(Boolean).join(' · ');
+  const reference = cleanText(booking.booking_reference ?? details.bookingReference, 80) || String(booking.id);
+  const template = bookingConfirmationEmail({
+    bookingId: String(booking.id), bookingReference: reference,
+    slotCode: lifecycleKind === 'cancelled' ? reference : cleanText(booking.slot_pass_code ?? details.slotPass, 80) || reference,
+    customerName: cleanText(payload.clientName ?? details.customerName, 120) || undefined,
+    salonName: cleanText(profile.businessName ?? payload.salonName, 120) || undefined,
+    addressLines, dateLabel: startLabel || undefined, startLabel: timeLabel || undefined,
+    endLabel: formatIstTime(booking.ends_at) || undefined,
+    stylistName: cleanText(payload.stylistName ?? details.staff, 120) || undefined,
+    servicesLabel: serviceLabel, totalAmount: total, paidAmount: paid, remainingAmount: remaining,
+    paymentStatus: cleanText(details.paymentStatus ?? payload.paymentStatus, 40) || undefined,
+    manageUrl: manageBookingsUrl(env('APP_BASE_URL')),
+    calendarUrl: lifecycleKind === 'cancelled' ? undefined : googleCalendarUrl({
+      title: `${cleanText(profile.businessName, 120) || 'Salon appointment'} · ${serviceLabel}`,
+      startIso: String(booking.starts_at ?? ''), endIso: String(booking.ends_at ?? ''), details: `Booking reference: ${reference}`,
+    }),
+    policyText: cleanText((content.policies as Record<string, unknown> | undefined)?.cancellation, 1200) || undefined,
+    supportPhone: cleanText(profile.phone, 40) || undefined,
+    supportEmail: cleanText((content.branding as Record<string, unknown> | undefined)?.supportEmail, 120) || undefined,
+    event: lifecycleKind,
+  });
+  if (previousWhen) template.text += `\nPrevious appointment: ${previousWhen} IST`;
+
+  let result: Awaited<ReturnType<typeof sendTransactionalEmail>>;
+  try {
+    result = await sendTransactionalEmail(service, {
+      eventKey,
+      kind: 'booking_confirmation', recipientEmail: recipient, bookingId: job.booking_id, content: template,
+    });
+  } catch { return retry(); }
+  if (result.suppressed) return update('skipped', undefined, 'recipient_suppressed');
+  if (result.success) return update('accepted', result.emailId);
+  if (result.duplicate && result.retryable) return waitForOutbox('awaiting_outbox_retry');
+  if (result.retryable || result.accepted) return retry();
   return update('review', undefined, 'transactional_email_failed');
 }

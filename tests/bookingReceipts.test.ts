@@ -5,8 +5,9 @@ import { sendBookingReceipts } from '../supabase/functions/studioflow-payments/b
 
 type Job = {
   booking_id: string;
-  channel: 'customer_email' | 'admin_email' | 'whatsapp';
+  channel: 'customer_email' | 'admin_email' | 'whatsapp' | 'admin_lifecycle' | 'customer_reschedule' | 'customer_cancellation';
   attempts: number;
+  revision?: number;
   details?: Record<string, unknown> | null;
 };
 
@@ -15,6 +16,7 @@ function serviceFor(jobs: Job[], failWrite = false) {
   const service = {
     rpc: async (name: string) => {
       if (name === 'studioflow_reconcile_booking_confirmation_receipts') return { data: 0, error: null };
+      if (name === 'studioflow_claim_booking_lifecycle_deliveries') return { data: [], error: null };
       assert.equal(name, 'studioflow_claim_booking_receipts');
       return { data: jobs, error: null };
     },
@@ -253,4 +255,108 @@ test('booking links only accept a single full UUID in the authenticated booking 
   assert.equal(resolveOwnedBooking([],id,true),undefined);
   assert.equal(resolveOwnedBooking([{id,payload:{demo:true}}],id,true),undefined);
 
+});
+
+type LifecycleState={status:string;revision:number;slotPass:string|null};
+function lifecycleService(job:Job,state:LifecycleState){
+  const updates:Array<Record<string,unknown>>=[];
+  const claims:Array<Record<string,unknown>>=[];
+  const filters:Array<[string,unknown]>=[];
+  const lifecycle=job.channel!=='customer_email';
+  const terminal=()=>Promise.resolve({data:null,error:null});
+  const maybeSingle=(data:unknown)=>({select:()=>({eq:()=>({maybeSingle:async()=>({data,error:null})})})});
+  const service={
+    rpc:async(name:string,args:Record<string,unknown>)=>{
+      if(name==='studioflow_claim_booking_lifecycle_deliveries')return {data:lifecycle?[{...job,revision:job.revision??2}]:[],error:null};
+      if(name==='studioflow_claim_booking_receipts')return {data:lifecycle?[]:[job],error:null};
+      if(name==='studioflow_reconcile_booking_confirmation_receipts')return {data:0,error:null};
+      if(name==='studioflow_email_mark_sent')return {data:null,error:null};
+      assert.equal(name,'studioflow_email_claim');claims.push(args);return {data:{claimed:true,id:'outbox-qa'},error:null};
+    },
+    from:(table:string)=>{
+      if(table===(lifecycle?'studioflow_booking_lifecycle_deliveries':'studioflow_booking_receipts')){
+        const builder:any={
+          update(values:Record<string,unknown>){updates.push(values);return builder;},
+          eq(name:string,value:unknown){filters.push([name,value]);return builder;},
+          then(resolve:(v:unknown)=>unknown,reject?:(e:unknown)=>unknown){return Promise.resolve({error:null}).then(resolve,reject);},
+        };
+        return builder;
+      }
+      if(table==='studioflow_email_suppressions')return maybeSingle(null);
+      if(table==='studioflow_bookings')return maybeSingle({
+        id:job.booking_id,owner_id:'owner',customer_id:'customer',status:state.status,
+        slot_revision:state.revision,slot_pass_code:state.slotPass,
+        starts_at:'2027-01-01T05:30:00.000Z',ends_at:'2027-01-01T06:00:00.000Z',booking_reference:'REF-STABLE',
+        payload:{clientName:'QA Customer',serviceName:'Haircut',stylistName:'QA Stylist',branchName:'QA Branch',amountPaid:200,paymentStatus:'paid_deposit'},
+      });
+      assert.equal(table,'studioflow_websites');
+      return maybeSingle({content:{profile:{businessName:'QA Salon',address:'QA Address'},policies:{cancellation:'Contact the salon.'}}});
+    },
+  };
+  return {service:service as any,updates,claims,filters};
+}
+const lifecycleJob=(kind:'rescheduled'|'cancelled'):Job=>({
+  booking_id:'11111111-1111-4111-8111-111111111111',attempts:1,
+  channel:kind==='cancelled'?'customer_cancellation':'customer_reschedule',
+  details:{lifecycleKind:kind,revision:2,eventKey:`lifecycle:${kind}:2`,email:'customer@example.com',service:'Haircut',date:'2027-01-01',time:'11:00',paid:200,total:800,remainingBalance:600,bookingReference:'REF-STABLE',slotPass:'NX-NEW-R2',customerName:'QA Customer',staff:'QA Stylist',branch:'QA Branch',previous:{startsAt:'2026-12-31T05:30:00.000Z'}},
+});
+
+test('phase 08 reschedule notice uses a distinct event, replacement pass and previous appointment',async()=>{
+  const job=lifecycleJob('rescheduled');
+  const {service,updates,claims,filters}=lifecycleService(job,{status:'confirmed',revision:2,slotPass:'NX-NEW-R2'});
+  const previousFetch=globalThis.fetch;const previousDeno=(globalThis as any).Deno;
+  (globalThis as any).Deno={env:{get:(name:string)=>name==='RESEND_API_KEY'?'resend_test':name==='RESEND_FROM_EMAIL'?'receipts@example.com':''}};
+  let body:any;
+  globalThis.fetch=(async(_input:RequestInfo|URL,init?:RequestInit)=>{body=JSON.parse(String(init?.body));return new Response(JSON.stringify({id:'re_lifecycle'}),{status:200});}) as typeof fetch;
+  try{
+    await sendBookingReceipts(service,name=>name==='BOOKING_RAZORPAY_MODE'?'live':'');
+    assert.equal(claims[0].p_event_key,'11111111-1111-4111-8111-111111111111:rescheduled:2');
+    assert.equal(claims[0].p_kind,'booking_confirmation','reuse the existing validated transport kind');
+    assert.match(body.subject,/Appointment Rescheduled — QA Salon \| REF-STABLE/);
+    assert.match(body.html,/NX-NEW-R2/);
+    assert.match(body.text,/Previous appointment:/);
+    assert.match(body.text,/Slot Pass: NX-NEW-R2/);
+    assert.equal(updates[0].status,'accepted');
+    assert.ok(filters.some(([name,value])=>name==='revision'&&value===2),'lifecycle write is revision-scoped');
+  }finally{globalThis.fetch=previousFetch;(globalThis as any).Deno=previousDeno;}
+});
+
+test('phase 08 cancellation notice is terminal for the pass and has no calendar link',async()=>{
+  const job=lifecycleJob('cancelled');
+  const {service,updates,claims}=lifecycleService(job,{status:'cancelled',revision:2,slotPass:null});
+  const previousFetch=globalThis.fetch;const previousDeno=(globalThis as any).Deno;
+  (globalThis as any).Deno={env:{get:(name:string)=>name==='RESEND_API_KEY'?'resend_test':name==='RESEND_FROM_EMAIL'?'receipts@example.com':''}};
+  let body:any;
+  globalThis.fetch=(async(_input:RequestInfo|URL,init?:RequestInit)=>{body=JSON.parse(String(init?.body));return new Response(JSON.stringify({id:'re_cancel'}),{status:200});}) as typeof fetch;
+  try{
+    await sendBookingReceipts(service,name=>name==='BOOKING_RAZORPAY_MODE'?'live':'');
+    assert.equal(claims[0].p_event_key,'11111111-1111-4111-8111-111111111111:cancelled:2');
+    assert.match(body.subject,/Appointment Cancelled/);
+    assert.doesNotMatch(body.html,/calendar\.google\.com/);
+    assert.match(body.text,/This slot pass is no longer active/);
+    assert.equal(updates[0].status,'accepted');
+  }finally{globalThis.fetch=previousFetch;(globalThis as any).Deno=previousDeno;}
+});
+
+test('phase 08 superseded lifecycle jobs are skipped without calling the provider',async()=>{
+  for(const [job,state] of [
+    [lifecycleJob('rescheduled'),{status:'confirmed',revision:3,slotPass:'NX-NEW-R3'}],
+    [lifecycleJob('rescheduled'),{status:'cancelled',revision:2,slotPass:null}],
+    [lifecycleJob('cancelled'),{status:'confirmed',revision:2,slotPass:'NX-NEW-R2'}],
+  ] as const){
+    const {service,updates,claims}=lifecycleService(job,state);
+    const previousFetch=globalThis.fetch;let called=false;
+    globalThis.fetch=(async()=>{called=true;return new Response('{}',{status:200});}) as typeof fetch;
+    try{await sendBookingReceipts(service,()=> '');assert.equal(called,false);assert.equal(claims.length,0);assert.equal(updates[0].status,'skipped');assert.equal(updates[0].last_error_code,'stale_lifecycle_event');}
+    finally{globalThis.fetch=previousFetch;}
+  }
+});
+
+test('phase 08 a confirmation claimed before reschedule cannot send the replacement slot',async()=>{
+  const job=emailJob({channel:'customer_email',details:{revision:1,email:'customer@example.com'}});
+  const {service,updates,claims}=lifecycleService(job,{status:'confirmed',revision:2,slotPass:'NX-NEW-R2'});
+  const previousFetch=globalThis.fetch;let called=false;
+  globalThis.fetch=(async()=>{called=true;return new Response('{}',{status:200});}) as typeof fetch;
+  try{await sendBookingReceipts(service,()=> '');assert.equal(called,false);assert.equal(claims.length,0);assert.equal(updates[0].status,'skipped');assert.equal(updates[0].last_error_code,'stale_receipt_revision');}
+  finally{globalThis.fetch=previousFetch;}
 });

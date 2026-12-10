@@ -53,6 +53,8 @@ export type BookingConfirmationInput = {
   policyText?: string;
   supportPhone?: string;
   supportEmail?: string;
+  /** Lifecycle notices reuse the same approved template, never a new design. */
+  event?: 'rescheduled' | 'cancelled' | 'completed';
 };
 
 /** Fallback when the salon never wrote a cancellation policy: no invented notice period. */
@@ -205,7 +207,12 @@ export function bookingConfirmationEmail(input: BookingConfirmationInput): Email
   const reference = clean(input.bookingReference, 80) || clean(input.bookingId, 80) || "booking";
   const slotCode = clean(input.slotCode, 80) || reference;
   const customerName = clean(input.customerName, 120);
-  const subject = bookingConfirmationSubject({ salonName, bookingReference: reference });
+  const eventTitle = input.event === 'rescheduled' ? 'Appointment Rescheduled'
+    : input.event === 'cancelled' ? 'Appointment Cancelled'
+    : input.event === 'completed' ? 'Appointment Completed' : 'Booking Confirmed';
+  const subject = input.event
+    ? `${eventTitle} — ${salonName} | ${reference}`
+    : bookingConfirmationSubject({ salonName, bookingReference: reference });
   const { paidLabel, dueLabel } = paymentLabels(input);
   const when = timeLabel(input);
   const dateLabel = clean(input.dateLabel, 80);
@@ -219,7 +226,7 @@ export function bookingConfirmationEmail(input: BookingConfirmationInput): Email
   const total = amount(input.totalAmount);
   const transaction = clean(input.transactionRef, 80);
   const manageUrl = safeHttpsUrl(input.manageUrl, 500);
-  const calendarUrl = safeHttpsUrl(input.calendarUrl, 1500);
+  const calendarUrl = input.event === 'cancelled' ? undefined : safeHttpsUrl(input.calendarUrl, 1500);
   const policy = clean(input.policyText, 1200) || NEUTRAL_CANCELLATION_POLICY;
   const support = supportLabel(input);
 
@@ -249,11 +256,11 @@ export function bookingConfirmationEmail(input: BookingConfirmationInput): Email
 
   const html = shell(
     subject,
-    "Your salon appointment is confirmed.",
+    input.event === 'cancelled' ? 'Your salon appointment has been cancelled.' : 'Your salon appointment is confirmed.',
     `<style>@media (max-width:620px){.nexora-slot-code{font-size:22px!important;letter-spacing:2px!important;}}</style>
-     <h1 style="font-size:24px;line-height:1.25;margin:0 0 12px;">Your booking is confirmed</h1>
+     <h1 style="font-size:24px;line-height:1.25;margin:0 0 12px;">${eventTitle}</h1>
      <p>Namaste <strong>${escapeEmailHtml(customerName || "there")}</strong>,</p>
-     <p>Your appointment at <strong>${escapeEmailHtml(salonName)}</strong> is confirmed. Keep this email for your visit.</p>
+     <p>Your appointment at <strong>${escapeEmailHtml(salonName)}</strong> ${input.event === 'cancelled' ? 'has been cancelled. Keep this email as your cancellation record.' : input.event === 'rescheduled' ? 'has been rescheduled. Use the replacement slot pass below.' : 'is confirmed. Keep this email for your visit.'}</p>
      <div style="margin:18px 0;padding:16px 12px;text-align:center;background:#f4f2ff;border:1px solid #d9d4ff;border-radius:12px;">
        <p style="margin:0 0 6px;color:#6154c8;font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;">Booking code</p>
        <p class="nexora-slot-code" style="margin:0;font-size:28px;font-weight:700;letter-spacing:4px;color:#242433;">${escapeEmailHtml(slotCode)}</p>
@@ -265,14 +272,15 @@ export function bookingConfirmationEmail(input: BookingConfirmationInput): Email
      <h2 style="font-size:16px;margin:22px 0 6px;">Cancellation &amp; rescheduling</h2>
      <p style="margin:0;white-space:pre-line;font-size:14px;line-height:1.6;color:#444455;">${escapeEmailHtml(policy, 1200)}</p>
      ${support ? `<p style="margin:16px 0 0;font-size:14px;color:#444455;">Support: ${escapeEmailHtml(support)}</p>` : ""}
-     <p style="margin:18px 0 0;color:#777788;font-size:13px;">Show the booking code at the salon. Thank you for choosing NEXORA!</p>`,
+     <p style="margin:18px 0 0;color:#777788;font-size:13px;">${input.event === 'cancelled' ? 'This slot pass is no longer active.' : 'Show the booking code at the salon. Thank you for choosing NEXORA!'}</p>`,
   );
 
   const text = [
-    "NEXORA — BOOKING CONFIRMED",
+    `NEXORA — ${eventTitle.toUpperCase()}`,
     `Hello ${customerName || "there"}`,
     `Booking ID: ${reference}`,
     `Slot Pass: ${slotCode}`,
+    input.event === 'cancelled' ? 'This slot pass is no longer active.' : '',
     `Salon: ${salonName}`,
     address ? `Address: ${address}` : "",
     dateLabel ? `Date: ${dateLabel}` : "",
