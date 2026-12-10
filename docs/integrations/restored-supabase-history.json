@@ -1243,7 +1243,7 @@
       "old_file": "20261209090000_staff_attendance.sql",
       "new_file": "20261210120400_staff_attendance.sql",
       "archived_file": "supabase/reconciled-migrations/20261209090000_staff_attendance.sql",
-      "sha256": "93b59cca8db80484fdff19595595646cb6b063735e9fe41dc2e72953efdb854f",
+      "sha256": "44c85974f047c21c714ec182453d201c33cb999bcc5bbf501313faf7f7af705a",
       "reason": "This never-applied owner-review migration sorted before later production-applied Phase 08 history. Retimestamp the unchanged SQL after recorded production history; keep it pending explicit approval and do not apply or alter remote history."
     }
   ],
