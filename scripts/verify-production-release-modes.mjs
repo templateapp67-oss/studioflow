@@ -597,8 +597,9 @@ if(argv[0] === 'migration' && argv[1] === 'list'){
   const supplementalPending = JSON.parse(fs.readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
   const observedProduction = JSON.parse(fs.readFileSync('docs/integrations/observed-production-migration-applications.json', 'utf8'));
   const observedApplied = new Set((observedProduction.migrations || []).map(record => record.version));
-  assert.deepEqual([...observedApplied].sort(), ['20261210120300', '20261210120400'],
-    'the release mock must include the exact production applications recorded by the observation manifest');
+  if (JSON.stringify([...observedApplied].sort()) !== JSON.stringify(['20261210120300', '20261210120400'])) {
+    throw new Error('the release mock must include the exact production applications recorded by the observation manifest');
+  }
   const pending = new Set([
     ...(history.release_pending_migrations || []),
     ...(supplementalPending.migrations || []),
