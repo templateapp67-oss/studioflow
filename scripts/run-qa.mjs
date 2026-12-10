@@ -204,13 +204,50 @@ function tail(text, limit = 4000) {
   return text.length > limit ? `…${text.slice(-limit)}` : text;
 }
 
+// `npm` is a shell script on POSIX and a `.cmd` shim on Windows. Running the
+// `.cmd` through a shell is exactly the injection surface a scan should reject,
+// so npm is never executed through a shell here: when the runner is itself
+// started by npm (the documented `npm run qa:*` entry point) the npm CLI is a
+// plain JavaScript file and is spawned with this Node binary, which behaves the
+// same on every platform. Without that entry point a raw `npm` on Windows is
+// refused with an actionable error instead of silently needing `shell: true`.
+function resolveInvocation(run) {
+  const [command, ...args] = run;
+  if (command !== 'npm') return { file: command, args, shell: false };
+  const cli = process.env.npm_execpath;
+  if (cli && /\.(c|m)?js$/.test(cli)) {
+    return { file: process.execPath, args: [cli, ...args], shell: false };
+  }
+  if (process.platform === 'win32') {
+    throw new Error(
+      'Refusing to spawn "npm" through a Windows shell. Run the QA plan through npm (`npm run qa:targeted`), which exposes the npm CLI JavaScript path.',
+    );
+  }
+  return { file: command, args, shell: false };
+}
+
 function runStep(step) {
   return new Promise((resolvePromise) => {
-    const command = step.run[0];
     const started = Date.now();
     console.log(`\n=== qa:${mode} → ${describeStep(step)} ===`);
     console.log(`$ ${step.run.join(' ')}`);
-    const child = spawn(command, step.run.slice(1), {
+    let invocation;
+    try {
+      invocation = resolveInvocation(step.run);
+    } catch (error) {
+      resolvePromise({
+        id: step.id,
+        label: describeStep(step),
+        status: 'FAIL',
+        durationMs: 0,
+        code: null,
+        command: step.run.join(' '),
+        detail: error.message,
+        output: '',
+      });
+      return;
+    }
+    const child = spawn(invocation.file, invocation.args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
@@ -218,7 +255,7 @@ function runStep(step) {
         QA_STEP_ID: step.id,
         ...(step.env || {}),
       },
-      shell: process.platform === 'win32' && command === 'npm',
+      shell: invocation.shell,
     });
     let stdout = '';
     let stderr = '';
