@@ -185,7 +185,7 @@ await page.route('**/rest/v1/rpc/studioflow_available_slots', async (route) => {
 await page.route('**/*', async (route) => {
   const request = route.request();
   const requestUrl = new URL(request.url());
-  if (!/\\.supabase\\.co$/i.test(requestUrl.hostname)) return route.fallback();
+  if (!/\.supabase\.co$/i.test(requestUrl.hostname)) return route.fallback();
 
   const method = request.method().toUpperCase();
   if (method === 'OPTIONS') {
