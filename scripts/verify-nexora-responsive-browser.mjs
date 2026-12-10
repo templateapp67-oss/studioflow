@@ -311,7 +311,7 @@ try {
         `${routePath} onboarding copy uses the full mobile column: ${JSON.stringify(onboardingLayout)}`);
       assert.equal(onboardingLayout.previewDisplay, 'none',
         'The desktop-only phone preview stays hidden on mobile onboarding');
-      const channels = (value) => value.match(/\d+(?:\\.\\d+)?/g)?.slice(0, 3).map(Number) ?? [];
+      const channels = (value) => value.match(/\d+(?:\.\\d+)?/g)?.slice(0, 3).map(Number) ?? [];
       const luminance = (rgb) => rgb.map((channel) => {
         const value = channel / 255;
         return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
@@ -319,6 +319,7 @@ try {
       const foreground = channels(onboardingLayout.breadcrumbColor);
       const background = channels(onboardingLayout.breadcrumbBackground);
       assert.equal(background.length, 3, 'Onboarding breadcrumb page background is measurable');
+      assert.equal(foreground.length, 3, 'Onboarding breadcrumb text color is measurable');
       const contrast = (Math.max(luminance(foreground), luminance(background)) + 0.05)
         / (Math.min(luminance(foreground), luminance(background)) + 0.05);
       assert.ok(contrast >= 4.5,
@@ -341,11 +342,12 @@ try {
         `${routePath} ecosystem hero copy uses the full mobile column`);
       assert.ok(ecosystemLayout.visualTop >= ecosystemLayout.copyBottom - 1,
         `${routePath} ecosystem preview stacks below, not beside, the copy on phones`);
-      const textColor = ecosystemLayout.breadcrumbColor.match(/\d+(?:\\.\\d+)?/g)?.slice(0, 3).map(Number) ?? [];
+      const textColor = ecosystemLayout.breadcrumbColor.match(/\d+(?:\.\\d+)?/g)?.slice(0, 3).map(Number) ?? [];
       const luminance = (rgb) => rgb.map((channel) => {
         const value = channel / 255;
         return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
       }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+      assert.equal(textColor.length, 3, 'Salon growth breadcrumb text color is measurable');
       const contrast = (luminance(textColor) + 0.05) / (luminance([36, 26, 56]) + 0.05);
       assert.ok(contrast >= 4.5,
         `${routePath} dark-hero breadcrumb text meets WCAG AA contrast (${contrast.toFixed(2)}:1)`);
