@@ -3139,9 +3139,53 @@
       "name": "marketplace_route_preparation",
       "git_blob_sha": "056d843f391484024ed00d54d2a09286d6d9c4ae",
       "observed_at": "2026-12-08",
-      "evidence": "Production workflow run 48184674203, job 147900536614, lists 20261208180000 in both Local and Remote columns for the reviewed production project zilwgiuiygqqardzutxi. This records remote migration-ledger presence only; it does not independently verify schema objects, route settlement operation, linked-account activation, or authorization for live transfers. No production migration was applied by this reconciliation.",
       "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for the reviewed production project zilwgiuiygqqardzutxi on 2026-12-08: 274 versions with newest 20261208180000 (marketplace_route_preparation). The production push run for merge 4b30570c (48184674203) failed the remote-history check because this ledger still listed the version as pending (main PR #288) while remote already recorded it applied, exactly as with 20261208170000 before it. Remote ledger presence only; not independent schema or live functionality verification.",
       "purpose": "Private verified linked-account mapping, test-only simulation queue and owner-scoped settlement history. No live transfers."
+    },
+    {
+      "file": "20261209000100_studioflow_booking_reference_reconciliation.sql",
+      "version": "20261209000100",
+      "name": "studioflow_booking_reference_reconciliation",
+      "git_blob_sha": "83a056cba2005e58dba86f6b3b9542c80f28fcf8",
+      "observed_at": "2026-12-09",
+      "evidence": "Production run 48229190538 remote migration list at 04:38:39 UTC shows this exact version in both local and remote columns. No local-only versions remained. Ledger presence only, not independent live functionality verification.",
+      "purpose": "Reconciled Phase 02 stable reference using canonical Phase 07 pass; pending owner review."
+    },
+    {
+      "file": "20261209010000_studioflow_booking_invoice_documents.sql",
+      "version": "20261209010000",
+      "name": "studioflow_booking_invoice_documents",
+      "git_blob_sha": "d1209140c686f858e05db8ce52e6b622c5c8d833",
+      "observed_at": "2026-12-09",
+      "evidence": "Production run 48229190538 remote migration list at 04:38:39 UTC shows this exact version in both local and remote columns. No local-only versions remained. Ledger presence only, not independent live functionality verification.",
+      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
+    },
+    {
+      "file": "20261209010100_booking_invoice_owner_settings_rpc.sql",
+      "version": "20261209010100",
+      "name": "booking_invoice_owner_settings_rpc",
+      "git_blob_sha": "f90fe29e263359a10562909ff70d37ad7db1f03e",
+      "observed_at": "2026-12-09",
+      "evidence": "Production run 48229190538 remote migration list at 04:38:39 UTC shows this exact version in both local and remote columns. No local-only versions remained. Ledger presence only, not independent live functionality verification.",
+      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
+    },
+    {
+      "file": "20261209010200_booking_invoice_auto_queue.sql",
+      "version": "20261209010200",
+      "name": "booking_invoice_auto_queue",
+      "git_blob_sha": "426c0dff2eda94abe571621a9b68f3680a40c87c",
+      "observed_at": "2026-12-09",
+      "evidence": "Production run 48229190538 remote migration list at 04:38:39 UTC shows this exact version in both local and remote columns. No local-only versions remained. Ledger presence only, not independent live functionality verification.",
+      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
+    },
+    {
+      "file": "20261209010300_booking_invoice_recipient_details.sql",
+      "version": "20261209010300",
+      "name": "booking_invoice_recipient_details",
+      "git_blob_sha": "11a8eda94aebdea591df4da1b55ef9337c005525",
+      "observed_at": "2026-12-09",
+      "evidence": "Production run 48229190538 remote migration list at 04:38:39 UTC shows this exact version in both local and remote columns. No local-only versions remained. Ledger presence only, not independent live functionality verification.",
+      "purpose": "Booking invoice feature; original unapplied SQL retained byte-for-byte. Pending owner review and isolated validation."
     }
   ],
   "retimestamped_applied_migrations": [

@@ -135,6 +135,27 @@ assert.match(edge, /buildBookingInvoiceLineItems\(payload, totalPaise\)/);
 assert.match(edge, /BOOKING_INVOICE_ISSUANCE_ENABLED/);
 assert.match(edge, /env\('BOOKING_INVOICE_MODE'\) === 'test'/);
 assert.match(edge, /db\.auth\.getUser\(token\)/);
+const workerBranch = edge.indexOf("if (action === 'worker_process_queue')");
+const workerTokenCheck = edge.indexOf("studioflow_payments_verify_worker", workerBranch);
+const workerQueueClaim = edge.indexOf("studioflow_claim_booking_invoice_jobs", workerBranch);
+const ownerUserVerification = edge.indexOf("db.auth.getUser(token)");
+assert.ok(workerBranch >= 0 && workerTokenCheck > workerBranch && workerTokenCheck < workerQueueClaim,
+  'the queue worker validates its dedicated token before claiming any invoice jobs');
+assert.ok(ownerUserVerification > workerBranch,
+  'owner-facing invoice actions pass through Supabase Auth getUser after the separate worker route');
+assert.ok(edge.includes("if (!token) return respond({ error: 'AUTH_REQUIRED' }, 401)"),
+  'owner-facing invoice actions reject missing bearer tokens');
+assert.match(edge, /p_owner_id: ownerId,\s*p_booking_id: bookingId/);
+assert.match(edge, /data\.booking\.owner_id !== ownerId/);
+assert.match(edge, /booking\.owner_id !== ownerId/);
+assert.ok(edge.includes("startsWith(`test/${ownerId}/`)"),
+  'signed PDF paths are constrained to the verified owner test folder');
+assert.ok(workerQueueClaim < edge.indexOf("const type = job.document_type"),
+  'invoice worker claims only after token validation and test-mode gate');
+assert.ok(edge.indexOf("env('BOOKING_INVOICE_MODE') === 'test'") < workerQueueClaim,
+  'test-mode gate is evaluated before the invoice queue is claimed');
+assert.doesNotMatch(ownerUi, /worker_process_queue/,
+  'the browser owner panel cannot invoke the service-role retry queue directly');
 assert.match(edge, /paymentStatus !== 'paid_full'/);
 assert.match(edge, /PROFORMA_ONLY_WHILE_UNPAID/);
 assert.match(migration, /v_booking_row.payment_status='paid_full'/);

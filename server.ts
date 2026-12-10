@@ -57,6 +57,12 @@ import { optionalVerifiedUser, requireVerifiedUser } from "./server/supabaseAuth
 import { requirePromotionPlan } from "./server/promotionPlanAccess";
 import { makeSecurityCenterHandler } from './server/securityCenter.mjs';
 import { claimSecurityCenterUserBudget } from './server/securityCenterBudget';
+import { sarvamApiHandler } from './server/sarvamVoice';
+import { openAiRealtimeSessionHandler } from './server/openaiRealtimeVoice';
+import { voiceConfigHandler } from './server/voiceConfig';
+import { voicePhoneFixtureHandler } from './server/voicePhoneFixture';
+import { isSarvamBrowserSdkReady, isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './server/voiceSessionGuard';
+import { openAiVoiceToolHandler } from './server/voiceToolGateway';
 import { aartiConfigHandler, aartiRuntimeProxyHandler, aartiToolsHandler } from './server/aartiSarvam';
 
 /** Rejects huge or malformed bodies before they reach the AI provider. */
@@ -145,8 +151,24 @@ async function startServer() {
   // static assets. vercel.json enforces the same values at the edge; the CSP
   // here omits `upgrade-insecure-requests` so plain-http localhost keeps working.
   app.use((req, res, next) => {
+    const requestUrl = new URL(req.originalUrl || '/', 'https://nexorasalon.online');
+    const hostHeader = Array.isArray(req.headers.host) ? req.headers.host[0] : (req.headers.host || '');
+    const hostname = hostHeader.toLowerCase().replace(/:\d+$/, '');
+    const storefrontSlug = resolveStorefrontSlug(requestUrl, hostname);
+    const allowlistedTestStorefront = Boolean(
+      storefrontSlug
+      && isVoiceSurfaceEnabled('website')
+      && (isVoiceProviderEnabled('openai') || isVoiceProviderEnabled('sarvam'))
+      && isVoiceSalonAllowed(storefrontSlug),
+    );
     const allowSameOriginFraming = isFrameableRootRequest(req.originalUrl, req.method);
-    for (const [name, value] of Object.entries(securityHeaders({ allowSameOriginFraming }))) {
+    const headerOptions = {
+      allowSameOriginFraming,
+      allowMicrophone: allowlistedTestStorefront,
+      allowOpenAIRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('openai'),
+      allowSarvamRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('sarvam') && isSarvamBrowserSdkReady(),
+    };
+    for (const [name, value] of Object.entries(securityHeaders(headerOptions))) {
       res.setHeader(name, value);
     }
     next();
@@ -190,6 +212,14 @@ async function startServer() {
 
   app.get("/sitemap.xml", sitemapHandler);
 
+  // TEST-only provider endpoints. Every voice surface/provider flag defaults OFF.
+  app.get('/api/voice/config', voiceConfigHandler);
+  app.post('/api/voice/phone/fixture', voicePhoneFixtureHandler);
+  app.post('/api/voice/openai/session', openAiRealtimeSessionHandler);
+  app.post('/api/voice/tools', openAiVoiceToolHandler);
+
+  // Sarvam Voice Agent runtime proxy and server-to-server tools.
+  app.use('/api/sarvam', sarvamApiHandler);
   // Existing Aarti Sarvam voice agent — server-side TEST adapter only.
   // Every route remains inert until a separate TEST Supabase project, agent,
   // SDK adapter and explicit feature flags are configured.

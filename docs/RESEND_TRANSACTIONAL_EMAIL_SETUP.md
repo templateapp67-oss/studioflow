@@ -488,3 +488,148 @@ however green the offline suite is.
 ## Subscription email retry policy
 
 The payment-success job queue may remain pending for up to 12 attempts over 14 days while invoice/tax prerequisites are completed. Once a Resend send attempt is recorded in the transactional-email outbox, retries are limited to 12 attempts within 23 hours (below Resend's 24-hour idempotency-key retention), with exponential backoff capped at six hours. Existing booking-email kinds retain their original 5-attempt / 20-hour policy.
+
+## Safe controlled non-web test booking runbook (no-PII SQL)
+
+This runbook guides the owner through validating the complete Phase 05 confirmation email pipeline in a controlled production window without polluting analytics, leaking customer PII, or breaking existing reservations.
+
+### 1. Pre-requisites checklist (owner-only)
+- [ ] **Vault secret:** Supabase Dashboard -> Project `zilwgiuiygqqardzutxi` -> **Project Settings** -> **Vault** -> Add secret `studioflow_email_retry_worker` with the exact token value from Edge Function secret `EMAIL_RETRY_WORKER_TOKEN`.
+- [ ] **Resend webhook:** Open [https://resend.com/webhooks/d3ee2e32-ded2-4dcb-beb9-72cc686465ff](https://resend.com/webhooks/d3ee2e32-ded2-4dcb-beb9-72cc686465ff) -> Click **Re-enable** -> Confirm subscriptions for `email.delivered`, `email.bounced`, `email.failed`, `email.complained`.
+- [ ] **Test address:** Choose an owner-controlled inbox (e.g., `tester+studioflow@example.com` or `templateapp67@gmail.com`) not currently in `studioflow_email_suppressions`.
+
+### 2. Creating the test booking
+Create one booking outside web checkout (using the Salon Owner Dashboard or staff POS with payment method 'pay_at_salon' or 'venue') for a real test service.
+Record the generated booking UUID: `<TEST_BOOKING_UUID>`.
+
+### 3. Verification SQL steps (no-PII, aggregate & status only)
+
+Run these queries via Supabase SQL Editor:
+
+#### Step A: Verify receipt enqueued by database trigger
+The trigger `studioflow_enqueue_non_web_booking_receipts` immediately enqueues customer_email and admin_email rows upon booking status becoming `confirmed`:
+```sql
+SELECT channel, status, skip_reason, attempts, last_error_code, created_at
+FROM public.studioflow_booking_receipts
+WHERE booking_id = '<TEST_BOOKING_UUID>'
+ORDER BY channel;
+```
+- **Expected before drain:** `status = 'pending'`, `attempts = 0`.
+- **Expected after drain (within 60s):** `status = 'accepted'`, `skip_reason IS NULL`, or if the address is suppressed, `status = 'skipped'` with `skip_reason = 'recipient_suppressed'`.
+
+#### Step B: Verify transactional outbox row & Idempotency Key
+Within 1 minute, the scheduled `studioflow-payment-worker` drains the receipt and dispatches to the transactional outbox:
+```sql
+SELECT kind, status, event_key, attempts, next_attempt_at, last_error_code,
+       (provider_message_id IS NOT NULL) AS has_provider_id
+FROM public.studioflow_transactional_email_outbox
+WHERE event_key = 'booking-confirmation:<TEST_BOOKING_UUID>';
+```
+- **Expected:** `kind = 'booking_confirmation'`, `status = 'sent'` (or `'delivered'`), `has_provider_id = true`, `attempts = 1`.
+- **Idempotency verification:** Note that the provider `Idempotency-Key` sent in HTTP headers is `nexora/booking-confirmation:<TEST_BOOKING_UUID>`. Resend rejects duplicate sends with the same key.
+
+#### Step C: Verify delivery callback from Resend webhook
+Once Resend delivers to the destination inbox and posts to `resend-webhook`:
+```sql
+SELECT event_type, (processed_at IS NOT NULL) AS is_processed, received_at
+FROM public.studioflow_resend_webhook_events
+WHERE resend_email_id IN (
+  SELECT provider_message_id
+  FROM public.studioflow_transactional_email_outbox
+  WHERE event_key = 'booking-confirmation:<TEST_BOOKING_UUID>'
+);
+```
+- **Expected:** `event_type = 'email.delivered'`, `is_processed = true`.
+- The outbox row in Step B also transitions from `status = 'sent'` to `status = 'delivered'`.
+
+#### Step D: Bounce & suppression path verification (optional test address)
+If testing a hard bounce (using Resend's test bounce address `bounced@resend.dev`):
+1. The webhook receives `email.bounced` with permanent bounce subtype.
+2. `studioflow_resend_process_event` records a row in `public.studioflow_email_suppressions`.
+3. Verify suppression recorded:
+```sql
+SELECT reason, count(*)
+FROM public.studioflow_email_suppressions
+WHERE email = 'bounced@resend.dev'
+GROUP BY reason;
+```
+4. A subsequent booking created for `bounced@resend.dev` will be skipped by `booking-receipts.ts` with:
+   - `status = 'skipped'`, `skip_reason = 'recipient_suppressed'`.
+
+#### Step E: Retry drain verification (simulated outage / 429)
+If a send encounters temporary rate limit (429) or 5xx:
+- Outbox transitions to `status = 'failed'`, `retryable = true`, `next_attempt_at = now() + interval`.
+- Receipt transitions to `status = 'awaiting_outbox_retry'` without burning its 8 attempt budget.
+- The 5-minute cron job `studioflow-email-retry` invokes `studioflow_private.dispatch_email_retry()`, draining the outbox using the same `Idempotency-Key: nexora/booking-confirmation:<TEST_BOOKING_UUID>`.
+
+### 4. Cleanup & isolation
+Cancel the test booking in the Salon Dashboard so the slot is freed:
+```sql
+UPDATE public.studioflow_bookings
+SET status = 'cancelled'
+WHERE id = '<TEST_BOOKING_UUID>'
+  AND notes ILIKE '%test%';
+```
+
+
+
+## Owner-side activation: retry worker, Resend webhook and controlled POS booking
+
+**Status: OWNER ACTION REQUIRED.** The items below are not completed by repository CI. Do not report the live retry path as active until the owner has performed the dashboard steps and confirmed the read-only checks.
+
+### A. Provision the matching retry token
+
+1. Open the production Supabase project **zilwgiuiygqqardzutxi** in the Supabase Dashboard. Open **Edge Functions → Secrets** and confirm that **EMAIL_RETRY_WORKER_TOKEN** exists for **studioflow-email-retry**. Do not paste its value into chat, SQL, GitHub, a ticket or this repository.
+2. If it already exists, keep it and use the same value for Vault. Do not rotate it just to complete this checklist. If it is absent or the value cannot be recovered by the authorized owner, generate a fresh high-entropy value in the owner's password manager or secure terminal (at least 32 random bytes), then store it as the Edge Function secret **EMAIL_RETRY_WORKER_TOKEN**.
+3. In the same project's **Vault → Secrets**, create or update a secret named exactly **studioflow_email_retry_worker**. Store the exact same secret value used for the Edge Function environment variable. The name is case-sensitive. Never put the token in a SQL migration or call vault.decrypted_secrets to print its value.
+4. In **Edge Functions**, confirm **studioflow-email-retry** is deployed and ACTIVE. Also confirm **RESEND_API_KEY** and **RESEND_FROM_EMAIL** are configured for the function. The API key and sender must remain server-side.
+5. In the SQL Editor, run these read-only checks. They report only presence and schedule metadata, never a secret value:
+
+    select exists (
+      select 1 from vault.secrets
+      where name = 'studioflow_email_retry_worker'
+    ) as retry_vault_secret_present;
+
+    select jobname, schedule, active
+    from cron.job
+    where jobname = 'studioflow-email-retry';
+
+   Expected: retry_vault_secret_present = true and exactly one active studioflow-email-retry job scheduled as */5 * * * *. The dispatch function is deliberately a no-op while the Vault secret is missing. Do not send a manual test request to the retry endpoint while production email jobs are queued.
+
+### B. Re-enable the Resend webhook
+
+1. Open the existing endpoint in Resend: [NEXORA production webhook](https://resend.com/webhooks/d3ee2e32-ded2-4dcb-beb9-72cc686465ff). Sign in to the Resend account that owns the verified mail.nexorasalon.online sending domain.
+2. Open the endpoint details and select **Re-enable** (or the equivalent enable control if the dashboard wording has changed). Do not delete and recreate the endpoint as a shortcut.
+3. Confirm the destination is exactly https://zilwgiuiygqqardzutxi.supabase.co/functions/v1/resend-webhook.
+4. Confirm all four event types are subscribed: email.delivered, email.bounced, email.failed and email.complained.
+5. Confirm the endpoint's signing secret corresponds to the Supabase Edge Function secret RESEND_WEBHOOK_SECRET. If it must be replaced, update the Resend endpoint and Supabase secret together using the owner's secure secret manager. Never disclose either value.
+6. Confirm the Resend dashboard reports the endpoint enabled. A successful offline test or a deployed Edge Function does not prove that Resend has re-enabled delivery callbacks.
+
+### C. Run one owner-approved controlled non-web booking
+
+1. Obtain explicit approval for a production test window. Use a dedicated QA salon/branch, a test customer identity or a booking with a QA contact email controlled by the owner, and an inbox the owner can inspect. Do not use a real customer's email or phone.
+2. From the salon **Owner Dashboard or Android/POS workflow**, create and confirm one test appointment. Do not create it from the public website checkout. Use a pay-at-salon/test settlement path; do not initiate a Razorpay payment, capture, refund or real transfer.
+3. Keep the booking ID in the owner's private test record. Allow the existing booking receipt worker to process the initial email. The five-minute studioflow-email-retry worker is for due retry jobs; it does not replace the initial receipt sender.
+4. In Resend, confirm the single message was accepted/delivered and that the matching webhook callback was received. Do not deliberately generate a hard bounce or complaint on a real address; those paths are covered by offline regression tests.
+5. Run this read-only query with the approved test booking UUID substituted:
+
+    select
+      b.id,
+      b.status as booking_status,
+      r.channel,
+      r.status as receipt_status,
+      r.skip_reason,
+      r.provider_message_id,
+      o.status as outbox_status,
+      o.resend_email_id
+    from public.studioflow_bookings b
+    left join public.studioflow_booking_receipts r
+      on r.booking_id = b.id and r.channel = 'customer_email'
+    left join public.studioflow_transactional_email_outbox o
+      on o.booking_id = b.id and o.kind = 'booking_confirmation'
+    where b.id = 'REPLACE_WITH_APPROVED_TEST_BOOKING_UUID';
+
+   The expected path is a confirmed booking, an accepted customer-email receipt with a provider message ID, and a matching outbox row that advances from sent to delivered after the signed webhook is processed. A skipped row, a missing provider ID or a sent-but-not-delivered outbox row is a gap to investigate, not a pass.
+6. After the controlled test, remove or cancel the QA booking only through the normal owner workflow and retain the result (booking ID, timestamps and status fields) without copying recipient PII or secrets into the repository.
+
+**Do not close the live acceptance gate** until the Vault name and cron checks pass, Resend shows the endpoint enabled with all four events, and the controlled non-web test produces the expected receipt/outbox/webhook lifecycle. CI passing alone is not live proof.

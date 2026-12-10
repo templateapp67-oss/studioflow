@@ -277,6 +277,7 @@ export const MODULE_PERMISSIONS: Record<number, StaffPermission | 'owner_only'> 
   34: 'manage_settings', // WhatsApp Booking & Payments
   35: 'owner_only', // Staff Commission & Payroll
   36: 'owner_only', // Staff Attendance
+  36: 'owner_only', // AI Phone Receptionist and provider/number setup
 };
 
 /**
