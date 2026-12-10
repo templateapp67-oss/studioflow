@@ -56,6 +56,7 @@ jobs:
           STUDIOFLOW_LOCAL_AUDIT: '1'
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
           E2E_OFFLINE_ORIGIN_ONLY: '1'
+          QA_REPORT_PATH: test-results/qa-verifications.json
           SEO_REPORT_PATH: test-results/local-preview-seo.json
           RESPONSIVE_REPORT_PATH: test-results/local-preview-responsive.json
           E2E_ARTIFACTS_DIR: test-results/local-preview-browser
@@ -98,6 +99,14 @@ jobs:
           npm run lint
           npm run lint:edge
           npm run test:built
+      - name: Upload quality suite results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-quality-verifications
+          path: test-results/qa-verifications.json
+          retention-days: 7
+          if-no-files-found: error
       - name: Upload sanitized browser failure diagnostics
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
