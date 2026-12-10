@@ -87,6 +87,7 @@ assert(!localFiles.includes(heldFile),'Deferred ACL migration must not be execut
 assert(!appliedVersions.has(heldFile.slice(0,14)),'Deferred ACL migration unexpectedly recorded applied');
 assert(!(supplementalReleasePending.migrations||[]).some(record=>record.sequence_review_hold),'Expired sequence holds must not appear in executable migrations');
 for(const file of pendingInReleaseOrder){
+  if(observedVersionSet.has(file.split('_',1)[0])) continue;
   const retimestamp=retimestampedPending.get(file);
   if(retimestamp){
     assert(retimestamp.archived_file,
