@@ -179,6 +179,11 @@ export function rateLimit(options: RateLimitOptions): RequestHandler {
       });
       return;
     }
+    if (!result && (process.env.VERCEL === '1' || process.env.VERCEL === 'true' || process.env.RENDER === 'true')) {
+      res.setHeader('Retry-After', '30');
+      res.status(503).json({ error: 'Shared rate limiting is temporarily unavailable.', code: 'rate_limit_unavailable', retryAfterSeconds: 30 });
+      return;
+    }
     if (!result) {
       if (!warnedFallback) {
         warnedFallback = true;
