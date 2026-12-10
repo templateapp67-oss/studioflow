@@ -25,6 +25,24 @@ for (const file of allWorkflowFiles) {
   const outdated = refs.filter((ref) => deprecatedNode20Refs.some((pattern) => pattern.test(ref)));
   assert.deepEqual(outdated, [], file + ': Node 20-only action references are not allowed: ' + outdated.join(', '));
 }
+const storefrontSource = readFileSync('api/storefront.ts', 'utf8').replace(/\\r\\n?/g, '\\n');
+assert.match(
+  storefrontSource,
+  /const localAuditRequest = process\\.env\\.STUDIOFLOW_LOCAL_AUDIT === '1'\\s*&& \\(hostname === 'localhost' \\|\\| hostname === '127\\.0\\.0\\.1'\\);/,
+  'local SSR fixtures require both the explicit local-audit flag and a loopback host',
+);
+const localStorefrontLookup = storefrontSource.split('if (localAuditRequest) {')[1]?.split('\\n  } else {')[0] || '';
+assert(localStorefrontLookup.includes("'local-fixture'"), 'local SSR fixture path is identified for audit assertions');
+assert(localStorefrontLookup.includes('nexora-ssr-preview-published-fixture'), 'local SSR has one deterministic published salon fixture');
+assert(!localStorefrontLookup.includes('getSupabaseClient'), 'local SSR fixture branch must not initialize or query hosted Supabase');
+const remoteStorefrontLookup = storefrontSource.split('if (localAuditRequest) {')[1]?.split('\\n  } else {')[1] || '';
+assert(remoteStorefrontLookup.includes('getSupabaseClient()') && remoteStorefrontLookup.includes(".from('public_salon_websites')"),
+  'non-local SSR continues to use the production public-only storefront view');
+const previewBrowserSource = readFileSync('scripts/verify-preview-browser-e2e.mjs', 'utf8');
+assert(previewBrowserSource.includes("assert.ok(localAudit, 'offline-origin-only browser audits require the local SSR fixture guard')"),
+  'offline browser mode must require the explicit local SSR fixture guard');
+assert(previewBrowserSource.includes("assert.equal(publishedHeaders.lookup, 'local-fixture'"),
+  'offline positive SSR test must prove it used the local fixture, not hosted Supabase');
 for (const [name, workflow] of Object.entries(workflows)) {
   const refs = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*['"]?actions\/github-script@([^'"\s#]+)/gmi)].map((m) => m[1]);
   assert(refs.every((ref) => ref === 'v8'), `${name}: every github-script action must use v8`);
