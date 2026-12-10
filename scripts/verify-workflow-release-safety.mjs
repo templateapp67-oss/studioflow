@@ -66,6 +66,10 @@ assert(sitemapHandlerSource.includes('sitemapXml(canonicalOrigin(NEXORA_PUBLIC_O
   'local SEO audits produce the canonical marketing/template sitemap fixture');
 assert(sitemapHandlerSource.includes(': await generateSitemap()'),
   'non-local sitemap requests retain the production published-site catalogue behavior');
+const renderPreviewWorkflow = readFileSync('.github/workflows/render-preview.yml', 'utf8').replace(/\\r\\n?/g, '\\n');
+const renderLocalServerStart = renderPreviewWorkflow.split('- name: Start exact-commit local app and verify health\\n')[1]?.split('\\n      - name:')[0] || '';
+assert(renderLocalServerStart.includes("STUDIOFLOW_LOCAL_AUDIT: '1'"),
+  'Render local loopback server must use synthetic SSR fixtures rather than the production published-site catalogue');
 const interactionAuditSource = readFileSync('scripts/verify-nexora-interaction-responsiveness.mjs', 'utf8');
 assert(interactionAuditSource.includes("const syntheticSupabaseReads = [];")
   && interactionAuditSource.includes("const unexpectedSupabaseRequests = [];"),
