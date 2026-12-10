@@ -1,37 +1,59 @@
-import React, { useState } from 'react';
+import React from 'react';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import TestRenderer, { act } from 'react-test-renderer';
 import { NexoraPricingLandingPage } from '../src/components/nexora-landing/NexoraPricingLandingPage';
 import { LandingContentProvider } from '../src/components/nexora-landing/LandingContentProvider';
+import { OwnerPlanBilling } from '../src/components/OwnerPlanBilling';
 import { PricingPlansSection } from '../src/components/nexora-landing/sections/PricingPlansSection';
-import { FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS, type BillingInterval } from '../src/lib/nexoraPricing';
-import { NEXORA_COMPARISON_MATRIX } from '../src/lib/nexoraComparisonMatrix';
+import { FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS } from '../src/lib/nexoraPricing';
+import { PRICING_COMPARISON_ROWS } from '../src/lib/nexoraComparisonMatrix';
 
 const html = renderToStaticMarkup(<NexoraPricingLandingPage />);
 for (const banned of ['Start with the essentials and upgrade as your business grows.', 'Confirmed plan highlights', 'Billing period', 'Annual plans are billed once for the full year', 'Compare every feature', 'sl-plan__includes', 'sl-plan__positioning', 'sl-billing__text']) {
   assert.ok(!html.toLowerCase().includes(banned.toLowerCase()), `Unwanted pricing element: ${banned}`);
 }
 const pricing = html.slice(html.indexOf('<section class="sl-section sl-compact-pricing"'), html.indexOf('<section class="sl-section sl-section--soft" id="comparison"'));
-assert.ok(pricing.includes('A tailored software solution for every salon, spa, tattoo studio, nail studio, pet grooming center, and skin clinic, regardless of business size.'));
+assert.ok(pricing.includes('Yearly plans are billed in one payment') && pricing.includes('prices include GST'));
+assert.match(pricing, /aria-pressed="true"[^>]*>Yearly<\/button>/);
+assert.ok(!pricing.includes('sl-compact-pricing__terms'));
 assert.ok(!/<ul\b|<li\b|sl-eyebrow|sl-billing/.test(pricing));
 const cards = [...pricing.matchAll(/<article class="sl-compact-card[^>]*>[\s\S]*?<\/article>/g)].map(x => x[0]);
 assert.equal(cards.length, 4);
+assert.doesNotMatch(pricing, /<table\b|Annual plan savings/);
+const yearlyDetails = [
+  ['9,987.48', '7,990', '1,997.48', 20, '666'],
+  ['19,986.72', '14,990', '4,996.72', 25, '1,249'],
+  ['35,700', '24,990', '10,710', 30, '2,083'],
+  ['83,316.72', '49,990', '33,326.72', 40, '4,166'],
+];
 for (const [i, card] of cards.entries()) {
   assert.ok(card.includes(`>${PRICING_PLANS[i].name}</h2>`));
-  assert.ok(card.includes('Get Started'));
+  assert.ok(card.includes('with Razorpay'));
+  assert.ok(card.includes('Billed annually · one payment per year'));
+  assert.ok(card.includes('GST inclusive') && card.includes('/mo equivalent'));
   assert.ok(!/<ul\b|<li\b|nx-compare|highlights/i.test(card));
   assert.equal((card.match(/<button\b/g) || []).length, 1);
-  assert.equal((card.match(/<p\b/g) || []).length, 4);
+  const [original, annual, saving, discount, equivalent] = yearlyDetails[i];
+  assert.ok(card.includes(`<s>₹${original}</s>`));
+  assert.ok(card.includes(`₹${annual} <small>/year</small>`));
+  assert.ok(card.includes(`SAVE ${discount}%`));
+  assert.ok(card.includes(`Save ₹${saving} · ${discount}% OFF`));
+  assert.ok(card.includes(`₹${equivalent}/mo equivalent`));
 }
 assert.ok(cards[2].includes('Recommended') && cards[2].includes('is-recommended'));
 const tableStart = html.indexOf('<table class="nx-compare"');
 const table = html.slice(tableStart, html.indexOf('</table>', tableStart) + 8);
-const categories = [...table.matchAll(/data-category="([^"]+)"/g)].map(x => x[1]);
-assert.deepEqual(categories, NEXORA_COMPARISON_MATRIX.map(category => category.id));
-assert.equal((table.match(/data-feature-id=/g) || []).length, 87);
-assert.equal((table.match(/class="nx-compare__cell is-recommended"/g) || []).length, 87);
+assert.equal((table.match(/class="nx-compare__row"/g) || []).length, PRICING_COMPARISON_ROWS.length);
+assert.equal((table.match(/class="nx-compare__cell is-recommended"/g) || []).length, PRICING_COMPARISON_ROWS.length);
+for (const label of ['Free Forever', '14-day Standard trial', 'Nexora Marketplace Partner', '₹900', 'Continue with Free Forever', 'Start 14-day Standard trial', 'Coming Soon']) {
+  assert.ok(html.includes(label), `Missing entry-plan copy: ${label}`);
+}
+const partnerCard = html.match(/<article[^>]*id="entry-marketplace_partner"[^>]*>[\s\S]*?<\/article>/)?.[0];
+assert.ok(partnerCard, 'Marketplace Partner card is rendered');
+assert.match(partnerCard, /<button[^>]*disabled=""[^>]*>Coming Soon<\/button>/);
+assert.doesNotMatch(partnerCard, /Apply for Marketplace Partner/);
 for (const [featureId, entitlement] of Object.entries(FEATURE_PLAN_ENTITLEMENTS)) {
   // Approved catalogue labels and exact matrix are checked in the shared table suite.
   assert.ok(PRICING_PLANS.every(plan => entitlement[plan.id] === 'included' || entitlement[plan.id] === 'excluded'), featureId);
@@ -42,31 +64,41 @@ for (const token of ['#00c853', '#ff3030', '#ffe9ea', '#eaeaea']) assert.ok(css.
 assert.ok(css.includes('.nx-compare tbody .nx-cat__cell') && css.includes('linear-gradient'));
 
 let selected = '';
-function Harness() {
-  const [interval, setInterval] = useState<BillingInterval>('annual');
-  return <LandingContentProvider><PricingPlansSection interval={interval} onIntervalChange={setInterval} onSelect={plan => { selected = `${plan.id}:${interval}`; }} /></LandingContentProvider>;
-}
+let selectedInterval = '';
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let renderer: TestRenderer.ReactTestRenderer;
-await act(async () => { renderer = TestRenderer.create(<Harness />); });
-const buttons = () => renderer!.root.findAllByType('button');
-assert.equal(buttons()[1].props['aria-pressed'], true);
-await act(async () => { buttons()[0].props.onClick(); });
-assert.equal(buttons()[0].props['aria-pressed'], true);
-const monthlyMarkup = renderToStaticMarkup(
-  <LandingContentProvider><PricingPlansSection interval="monthly" onIntervalChange={() => undefined} onSelect={() => undefined} /></LandingContentProvider>,
-);
-for (const [planId, expected] of [['lite', '₹799'], ['grow', '₹1,499'], ['standard', '₹2,499'], ['premium', '₹4,999']]) {
-  assert.ok(monthlyMarkup.includes(expected), `${planId} compact card shows its approved monthly price`);
+await act(async () => {
+  renderer = TestRenderer.create(
+    <LandingContentProvider><PricingPlansSection interval="annual" onIntervalChange={value => { selectedInterval = value; }} onSelect={plan => { selected = plan.id; }} /></LandingContentProvider>,
+  );
+});
+const allButtons = renderer!.root.findAllByType('button');
+const [monthly, yearly, ...buttons] = allButtons;
+await act(async () => { monthly.props.onClick(); });
+assert.equal(selectedInterval, 'monthly');
+await act(async () => { yearly.props.onClick(); });
+assert.equal(selectedInterval, 'annual');
+assert.equal(buttons.length, 4, 'Only plan-selection buttons are rendered');
+for (const [index, plan] of PRICING_PLANS.entries()) {
+  await act(async () => { buttons[index].props.onClick(); });
+  assert.equal(selected, plan.id);
 }
-assert.ok(!monthlyMarkup.includes('Not configured'), 'No unconfigured monthly placeholder is rendered');
-await act(async () => { buttons()[2].props.onClick(); });
-assert.equal(selected, 'lite:monthly');
-await act(async () => { buttons()[1].props.onClick(); buttons()[3].props.onClick(); });
-// A click after the state update uses the selected billing interval.
-await act(async () => { buttons()[3].props.onClick(); });
-assert.equal(selected, 'grow:annual');
 await act(async () => { renderer!.unmount(); });
 const source = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
-for (const term of ['supabase.auth.getSession()', 'savePendingPricingSelection(selection)', 'pricingAuthPath(selection)', '<PlanSummaryDialog']) assert.ok(source.includes(term));
-console.log('PASS: compact pricing-only content, nine categories, 87 rows, plan ordering, Standard highlight, responsive table, billing switching and registration hand-off.');
+for (const term of ['supabase.auth.getSession()', 'savePendingPricingSelection(selection)', 'pricingAuthPath(selection)', 'setAutoStartCheckout(true)']) assert.ok(source.includes(term));
+assert.match(source, /<OwnerPlanBilling\s+planId=\{selected\.id\}\s+interval=\{interval\}/, 'the direct checkout passes the selected plan and billing interval');
+assert.match(source, /setAutoStartCheckout=\{setAutoStartCheckout\}/, 'the checkout child receives the auto-start state setter');
+assert.match(source, /setShowPostPaymentConfirmation=\{setShowPostPaymentConfirmation\}/, 'the checkout child receives the confirmation state setter');
+
+const monthlyHtml = renderToStaticMarkup(
+  <LandingContentProvider><PricingPlansSection interval="monthly" onIntervalChange={() => {}} onSelect={() => {}} /></LandingContentProvider>,
+);
+assert.doesNotMatch(monthlyHtml, /<s>|Monthly × 12|SAVE \d+%|\/mo equivalent/);
+for (const amount of ['832.29', '1,665.56', '2,975', '6,943.06']) {
+  assert.ok(monthlyHtml.includes(`₹${amount} <small>/month</small>`));
+}
+
+const checkout = renderToStaticMarkup(<OwnerPlanBilling planId="standard" interval="monthly" onBack={() => {}} />);
+assert.ok(checkout.includes('Standard plan checkout') && checkout.includes('₹2,975 / month'));
+assert.match(checkout, /<button[^>]*disabled=""[^>]*>Pay ₹2,975 with Razorpay<\/button>/);
+console.log('PASS: compact pricing, feature comparison, billing intervals, direct checkout and registration hand-off.');

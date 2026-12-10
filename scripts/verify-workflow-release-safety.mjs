@@ -20,8 +20,39 @@ assert.ok(workflows.preview.includes('node scripts/classify-preview-deploy-error
 
 const previewDeploy = workflows.preview.split('- name: Deploy preview\n        id: deploy')[1]?.split('\n      - name:')[0];
 assert(previewDeploy && !previewDeploy.includes('continue-on-error: true'), 'a failed Preview deployment must fail its job');
-assert(workflows.preview.includes("if: always() && steps.vercel-config.outputs.available == 'true' && steps.deploy.outcome == 'failure'"), 'deployment failure diagnostics still run');
+assert(workflows.preview.includes("if: always() && steps.vercel-config.outputs.available == 'true' && steps.project-access.outcome == 'success' && steps.deploy.outcome == 'failure'"), 'deployment failure diagnostics still run');
+const projectAccess = workflows.preview.split('- name: Verify existing StudioFlow project access\n')[1]?.split('\n      - ')[0];
+assert(projectAccess?.includes('EXPECTED_VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj'), 'Preview must verify the original Vercel team ID');
+assert(projectAccess?.includes('EXPECTED_VERCEL_PROJECT_ID: prj_E328BCYxEy51dc05lW4iJMO2nWTR'), 'Preview must verify the original StudioFlow project ID');
+assert(projectAccess?.includes('https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID'), 'Preview must check API access to the existing Vercel project before pulling settings');
+assert(projectAccess?.includes('continue-on-error: true'), 'blocked Vercel account access must not fail the preview workflow');
+const previewJob = workflows.preview.split('\n  preview:\n')[1]?.split('\n  browser-e2e:\n')[0] || '';
+const vercelGate = "steps.vercel-config.outputs.available == 'true' && steps.project-access.outcome == 'success'";
+const vercelSetupNode = previewJob.split('- uses: actions/setup-node@v5  # nosemgrep\n')[1]?.split('\n      - ')[0];
+assert(vercelSetupNode?.includes(vercelGate), 'Vercel CLI setup must be skipped when project access is blocked');
+for (const name of ['Install locked dependencies', 'Install stable Vercel CLI', 'Pull Vercel environment (preview)', 'Verify linked Vercel project', 'Build preview', 'Deploy preview', 'Comment preview URL on PR', 'Report preview URL in workflow summary']) {
+  const block = previewJob.split('- name: ' + name + '\n')[1]?.split('\n      - ')[0];
+  assert(block?.includes(vercelGate), name + ' must be gated on successful Vercel project access');
+}
+const blockedSummary = previewJob.split('- name: Report unavailable Vercel preview access\n')[1]?.split('\n      - ')[0];
+assert(blockedSummary?.includes("steps.project-access.outcome == 'failure'"), 'blocked Vercel access must be reported without failing offline checks');
+const browserJobHeader = workflows.preview.match(/\n  browser-e2e:\n([\s\S]*?)\n    runs-on:/)?.[1] || '';
+assert(browserJobHeader.includes("needs.preview.outputs.preview_url != ''") && browserJobHeader.includes("inputs.preview_url != ''"),
+  'Preview browser audits must only run when a fresh or explicitly supplied Preview URL exists');
 assert(workflows.preview.indexOf('- name: Capture Vercel runtime logs after failed Preview audits') > workflows.preview.indexOf('- name: Run NEXORA responsive marketing and owner-route browser audit'), 'capture runtime logs after responsive failures too');
+
+for (const name of ['Pull Vercel environment (preview)', 'Build preview', 'Deploy preview']) {
+  const block = workflows.preview.split(`- name: ${name}\n`)[1]?.split('\n      - name:')[0];
+  for (const variable of ['VERCEL_TOKEN', 'VERCEL_ORG_ID', 'VERCEL_PROJECT_ID']) {
+    if (variable === 'VERCEL_ORG_ID') {
+      assert(block?.includes('VERCEL_ORG_ID: team_lw92VsEMuTUQuluXe7q4cVlj'),
+        `${name} must use the verified StudioFlow team ID`);
+    } else {
+      assert(block?.includes(variable + ': ${{ secrets.' + variable + ' }}'),
+        `${name} must receive ${variable} in its own environment`);
+    }
+  }
+}
 
 assert(!previewDeploy.includes('cat "$deploy_log"'), 'raw deployment output must not reach workflow logs');
 const runtimeCapture = workflows.preview.split('- name: Capture Vercel runtime logs after failed Preview audits')[1]?.split('\n      - name:')[0];
@@ -35,31 +66,30 @@ assert.equal(countRuntimeLogRecords(''), 0);
 const production = workflows.production;
 const deploy = production.split('\n  deploy:\n')[1];
 assert(deploy, 'production deploy job exists');
-// Production live SEO verification is performed inside the PowerShell deploy
-// script (deploy-production.ps1), which invokes verify-live-seo-http.mjs with
-// the production env and fails the deploy when the live check fails. The
-// workflow's deploy step must run that script without skipping SEO verification.
-const deployStep = deploy.split('- name: Run production deployment with native Windows PowerShell')[1]?.split('\n      - ')[0];
-assert(deployStep, 'production PowerShell deploy step exists');
-assert(deployStep.includes('deploy-production.ps1'), 'production deploy must run deploy-production.ps1');
-assert(!deployStep.includes('SkipLiveSeoVerification'), 'production deploy must not skip live SEO verification');
-assert(!deployStep.includes('continue-on-error: true'), 'production deploy must fail the job on error');
-const deployScript = readFileSync('scripts/deploy-production.ps1', 'utf8').replace(/\r\n?/g, '\n');
-assert(deployScript.includes('scripts/verify-live-seo-http.mjs'), 'deploy script must run the live SEO verifier');
-for (const setting of [
-  "LIVE_SEO_URL = 'https://nexorasalon.online'",
-  "CHECK_WWW_REDIRECT_URL = 'https://www.nexorasalon.online'",
-  "CHECK_HTTP_REDIRECT = '1'",
-  "REQUIRE_PUBLISHED_SITES = '1'",
-  'SEO_REPORT_PATH = $reportPath',
-]) assert(deployScript.includes(setting), `production SEO env must include ${setting}`);
-// The summary step only publishes the report; it is intentionally non-blocking.
-const seoSummary = deploy.split('- name: Publish Production Live SEO Check Run summary')[1]?.split('\n      - ')[0];
-assert(seoSummary, 'production SEO report summary step exists');
-for (const name of ['Install locked dependencies', 'Install pinned Vercel CLI']) {
-  const block = deploy.split(`- name: ${name}\n`)[1]?.split('\n      - ')[0];
-  assert(block && !block.includes('continue-on-error: true'), `${name} must fail the production job on error`);
+// Render production deploy must fail closed and retain live SEO verification.
+assert(deploy.includes('name: Deploy to Render'));
+assert(!/VERCEL_TOKEN|vercel@|deploy-production\.ps1/.test(deploy), 'Production must not invoke Vercel');
+const deployStep = deploy.split('- name: Deploy reviewed commit to Render')[1]?.split('\n      - ')[0];
+assert(deployStep?.includes('node scripts/deploy-render-production.mjs'));
+assert(deployStep.includes('RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}'));
+assert(!deployStep.includes('continue-on-error: true'));
+const renderScript = readFileSync('scripts/deploy-render-production.mjs', 'utf8');
+for (const gate of ["assert.equal(service.branch, 'main'", "assert.equal(service.autoDeployTrigger, 'off'", "assert.equal(service.serviceDetails?.healthCheckPath, '/api/health'", "commitId: sha", "assert.equal(current.commit?.id, sha", "assert.equal(body.commit, sha", "assert.ok(live"]) {
+  assert(renderScript.includes(gate), 'Missing Render release safety gate: ' + gate);
 }
+const seo = deploy.split('- name: Verify production live SEO and HTTP redirects')[1]?.split('\n      - ')[0];
+assert(seo?.includes('node scripts/verify-live-seo-http.mjs'));
+assert(!seo.includes('continue-on-error: true'));
+for (const setting of [
+  'LIVE_SEO_URL: https://nexorasalon.online',
+  'CHECK_WWW_REDIRECT_URL: https://www.nexorasalon.online',
+  "CHECK_HTTP_REDIRECT: '1'",
+  "REQUIRE_PUBLISHED_SITES: '1'",
+  'SEO_REPORT_PATH: test-results/production-live-seo-report.json',
+]) assert(seo.includes(setting), 'Missing production SEO setting: ' + setting);
+assert(deploy.includes('- name: Publish Production Live SEO Check Run summary'));
+const install = deploy.split('- name: Install locked dependencies')[1]?.split('\n      - ')[0];
+assert(install?.includes('npm ci') && !install.includes('continue-on-error: true'));
 
 // The production apply must redeploy the reviewed Edge Functions, including
 // submit-landing-lead, so the PR #163 lead rate-limit/salt changes ship with

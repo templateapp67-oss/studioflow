@@ -28,13 +28,32 @@ for(const record of postExportApplied){
   const gitBlobSha=createHash('sha1')
     .update(Buffer.concat([Buffer.from('blob '+sql.length),Buffer.from([0]),sql]))
     .digest('hex');
-  assert.equal(gitBlobSha,record.git_blob_sha,
+  // Preserve the exact Git blob identity in the ledger. For reviewed mixed-EOL
+  // sources, compare the separately recorded LF-normalized checksum, so Windows
+  // checkout conversion cannot masquerade as SQL drift.
+  if(record.normalized_git_blob_sha) assert.match(record.normalized_git_blob_sha,/^[0-9a-f]{40}$/);
+  assert.equal(gitBlobSha,record.normalized_git_blob_sha||record.git_blob_sha,
     `Post-export migration source checksum changed: ${record.file}`);
 }
+const supplementalPending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
+assert.equal(supplementalPending.status,'pending_owner_review',
+  'Supplemental executable migrations must remain explicitly owner-review pending.');
 const pending=active.filter(name=>!applied.has(name.split('_',1)[0])).sort();
-const reviewedPending=history.release_pending_migrations.map(r=>r.file).sort();
+const pendingInReleaseOrder=[
+  ...history.release_pending_migrations.map(r=>r.file),
+  ...(supplementalPending.migrations||[]).map(r=>r.file),
+];
+const reviewedPending=[...pendingInReleaseOrder].sort();
 assert.deepEqual(pending,reviewedPending,
   'Only explicitly listed release-pending migrations may be absent from the remote applied history');
+const bookingOrder=[
+  '20261127143001_booking_slot_availability_repair.sql',
+  '20261127143100_iron_ink_availability_ist.sql',
+  '20261127143200_cross_ledger_booking_conflicts.sql',
+];
+assert.deepEqual(pendingInReleaseOrder.filter(file=>bookingOrder.includes(file)),
+  bookingOrder.filter(file=>!applied.has(file.split('_',1)[0])),
+  'The pending booking, Ink and cross-ledger repairs must appear in that release order');
 // Reviewed feature migrations are the ones a human signed off before deploy.
 // Assert the invariant (each is a distinct, still-present, applied source)
 // rather than a fixed count, which only records how many existed at one time.
@@ -47,16 +66,37 @@ for(const record of history.reviewed_feature_migrations||[]){
     `Reviewed feature migration was never recorded as applied or pending: ${record.file}`);
 }
 // New pending migrations must be newer than every migration already recorded as applied
-// (except pre-existing main entry explicitly marked legacy_pre_hotfix).
-const pendingMeta=new Map((history.release_pending_migrations||[]).map(r=>[r.file,r]));
+// except a narrowly identified owner-review hold whose SQL filename and timestamp
+// must remain unchanged. The hold is explicit in the supplemental pending ledger.
+const supplementalPendingMeta=new Map((supplementalPending.migrations||[]).map(r=>[r.file,r]));
+const pendingMeta=new Map([
+  ...(history.release_pending_migrations||[]),
+  ...(supplementalPending.migrations||[]),
+].map(r=>[r.file,r]));
+if(pending.includes(bookingOrder[2])) assert.match(pendingMeta.get(bookingOrder[2])?.sha256||'',/^[0-9a-f]{64}$/,
+  'The pending cross-ledger repair must carry its reviewed source checksum');
 const latest=[...applied].sort().at(-1);
+const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
+const deferred=(supplementalPending.deferred_owner_review||[]).find(record=>record.file===heldFile);
+assert(deferred && deferred.path==='supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql','Preserve deferred ACL draft outside executable migrations');
+assert.match(deferred.reason,/do not apply/i);
+assert(!active.includes(heldFile),'Deferred ACL SQL must not be in executable migrations');
+const deferredSql=Buffer.from(readFileSync(deferred.path,'utf8').replace(/\r\n?/g,'\n'));
+const deferredBlobSha=createHash('sha1').update('blob '+deferredSql.length+'\0').update(deferredSql).digest('hex');
+assert.equal(deferredBlobSha,deferred.git_blob_sha,'Deferred ACL source must remain byte-identical');
+assert(!(supplementalPending.migrations||[]).some(record=>record.sequence_review_hold),'No expired sequence hold in executable release');
 for(const file of pending){
   const meta=pendingMeta.get(file);
   if(!meta?.legacy_pre_hotfix){
     assert(file.split('_',1)[0]>latest,`Pending migration predates recorded live history: ${file}`);
   }
   const sql=readFileSync('supabase/migrations/'+file,'utf8');
-  assert(!/drop\s+(?:schema|database|table)\b/i.test(sql),`Destructive pending SQL: ${file}`);
+  assert(!/drop\\s+(?:schema|database|table)\\b/i.test(sql),`Destructive pending SQL: ${file}`);
+  if(meta?.sha256){
+    assert.match(meta.sha256,/^[0-9a-f]{64}$/,`Invalid pending migration checksum: ${file}`);
+    assert.equal(createHash('sha256').update(sql.replace(/\\r\\n?/g,'\\n')).digest('hex'),meta.sha256,
+      `Pending migration source checksum changed: ${file}`);
+  }
 }
 for(const record of [...history.deferred_feature_migrations,...history.superseded_unapplied_migrations]){
   assert(!active.includes(record.original_file),`Unreviewed source returned to auto-deploy: ${record.original_file}`);
@@ -67,6 +107,10 @@ for(const record of [...history.deferred_feature_migrations,...history.supersede
 for(const record of history.retimestamped_unapplied_migrations){
   assert(!active.includes(record.old_file));
   assert.equal(createHash('sha256').update(readFileSync('supabase/migrations/'+record.new_file,'utf8').replace(/\r\n?/g,'\n')).digest('hex'),record.sha256);
+  if(record.archived_file){
+    assert.equal(createHash('sha256').update(readFileSync(record.archived_file,'utf8').replace(/\r\n?/g,'\n')).digest('hex'),record.sha256,
+      `Retimestamped source differs from the archived original: ${record.old_file}`);
+  }
 }
 assert.equal(history.deferred_feature_migrations.length,15);
 assert.equal(history.superseded_unapplied_migrations.length,2);

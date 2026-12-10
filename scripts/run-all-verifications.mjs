@@ -18,6 +18,9 @@ const OPTIONAL_ENV = new Map([
   ['verify-nexora-responsive-browser.mjs', ['BROWSER_TOOLS_ROOT', 'PREVIEW_URL']],
   ['verify-preview-browser-e2e.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-nexora-interaction-responsiveness.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
+  ['verify-booking-preview-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
+  // Runs as a dedicated required CI job against a throwaway PostgreSQL service.
+  ['verify-postgres-booking-concurrency.mjs', ['STUDIOFLOW_TEST_POSTGRES_URL', 'STUDIOFLOW_DISPOSABLE_POSTGRES']],
 ]);
 // These suites create/update files inside the repo workspace while running, so
 // they execute serially after the parallel pool to prevent any race.
@@ -30,9 +33,19 @@ const allSuites = readdirSync('scripts')
   .filter((name) => name.startsWith('verify-') && name.endsWith('.mjs') && !SKIP.has(name))
   .sort();
 
+const HOSTED_BROWSER_AUDITS = new Set([
+  'verify-booking-preview-browser.mjs',
+  'verify-preview-browser-e2e.mjs',
+  'verify-nexora-interaction-responsiveness.mjs',
+]);
 const runnable = [];
 const skipped = [];
 for (const suite of allSuites) {
+  if (process.env.STUDIOFLOW_SKIP_HOSTED_BROWSER_AUDITS === '1' && HOSTED_BROWSER_AUDITS.has(suite)) {
+    skipped.push(suite);
+    console.log(`skip ${suite} (hosted-only browser audit disabled for local PR verification)`);
+    continue;
+  }
   const missing = (OPTIONAL_ENV.get(suite) ?? []).filter((name) => !process.env[name]);
   if (missing.length) {
     skipped.push(suite);

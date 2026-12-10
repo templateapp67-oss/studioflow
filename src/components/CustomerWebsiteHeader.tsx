@@ -1,14 +1,19 @@
 import {WebsiteLanguageSwitcher,useWebsiteLanguage} from './WebsiteLanguage';
+import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 import React,{useEffect,useRef,useState} from 'react';
-import {Menu,X,Scissors,Home,Images,CalendarCheck,ArrowRight} from 'lucide-react';
+import {Menu,X,Scissors,Home,Images,CalendarCheck,ArrowRight,LogOut} from 'lucide-react';
 import {motion, AnimatePresence} from 'framer-motion';
 import {CustomerAvatar} from './customer/Parts';
 import type {SalonProfile} from '../types';
 import {headerLinks} from '../lib/headerNavigation';
+import {CUSTOMER_APP_INSTALL_ROUTE} from '../lib/customerApp';
 import {PinkyNailsMark} from './PinkyNailsSections';
 import {KeshPrakritiLogoMark} from './KeshPrakritiSections';
-export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customerName,customerPhotoUrl,onMyBookings,onBook,hasTeam=false,bookingAvailable,availableTargets}:{profile:SalonProfile;onAccount:(mode:'signin'|'signup')=>void;signedIn?:boolean;customerName?:string;customerPhotoUrl?:string;onMyBookings?:()=>void;onBook?:()=>void;hasTeam?:boolean;bookingAvailable?:boolean;availableTargets?:ReadonlySet<string>}){
+export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customerName,customerPhotoUrl,onSignOut,onMyBookings,onBook,hasTeam=false,bookingAvailable,availableTargets}:{profile:SalonProfile;onAccount:(mode:'signin'|'signup')=>void;signedIn?:boolean;customerName?:string;customerPhotoUrl?:string;onSignOut?:()=>void|Promise<void>;onMyBookings?:()=>void;onBook?:()=>void;hasTeam?:boolean;bookingAvailable?:boolean;availableTargets?:ReadonlySet<string>}){
  const {t}=useWebsiteLanguage();
+ const appInstallLinkProps = typeof window !== 'undefined' && window.self !== window.top
+  ? { target: '_blank' as const, rel: 'noopener noreferrer' }
+  : {};
  const isRoopMahal=profile.businessType==='beauty_parlour';
  const isPinkyNails=profile.businessType==='nail_studio';
  const isKeshPrakriti=profile.businessType==='hair_spa';
@@ -137,9 +142,10 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
       <nav className="hidden sm:flex items-center gap-2 text-xs" aria-label="Customer account">
        {signedIn?<button className="sf-customer-account" aria-label="Manage your customer account" onClick={()=>onAccount('signin')}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>{customerName||'My account'}</span></button>:<><button className="text-xs text-[#183D32] hover:text-[#102B24] font-medium px-2 py-1 cursor-pointer" onClick={()=>onAccount('signin')}>{t('Customer Login')}</button><button className="text-xs bg-[#E4EBDD] hover:bg-[#DEE4D8] text-[#183D32] px-3 py-1.5 rounded-full font-medium cursor-pointer transition-colors" onClick={()=>onAccount('signup')}>{t('Sign up')}</button></>}
        {onMyBookings&&<button className="text-xs text-[#183D32] hover:text-[#102B24] font-medium px-2 py-1 cursor-pointer" onClick={()=>onMyBookings()}>My Bookings</button>}
+       {signedIn&&onSignOut&&<button type="button" data-testid="site-customer-logout" className="text-xs text-rose-700 font-semibold px-2 py-1 inline-flex items-center gap-1" onClick={()=>void onSignOut()}><LogOut size={13}/>Log out</button>}
       </nav>
       {canBook&&(
-       <button type="button" className="sf-kp-btn-primary hidden sm:inline-flex" onClick={()=>onBook?.()}>
+       <button type="button" className="sf-kp-btn-primary hidden sm:inline-flex" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'desktop_header',destination:'booking_modal'});onBook?.();}}>
         <CalendarCheck className="w-3.5 h-3.5 text-[#C5A46D]"/>
         <span>Book Your Ritual</span>
        </button>
@@ -164,12 +170,12 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
          {links.map(link=>(
           <a key={link.id} href={link.href} className="text-base font-serif text-[#183D32] hover:text-[#B96F50] py-2 border-b border-[#DEE4D8]/50 flex items-center justify-between transition-colors" aria-current={active===link.id?'location':undefined} onClick={event=>{close();select(event,link);}}><span>{t(link.label)}</span><ArrowRight size={14} className="text-[#C5A46D]"/></a>
          ))}
-         <a href="/?app=1&install=1" onClick={close} className="text-xs text-[#565D53] hover:text-[#183D32] py-2 mt-2 font-mono">Install Nexora Customer App</a>
+         <a {...appInstallLinkProps} href={CUSTOMER_APP_INSTALL_ROUTE} onClick={close} className="text-xs text-[#565D53] hover:text-[#183D32] py-2 mt-2 font-mono">Install Nexora Customer App</a>
         </nav>
         <div className="p-5 border-t border-[#DEE4D8] bg-[#F1F5EC] flex flex-col gap-3">
-         {canBook&&<button type="button" className="sf-kp-btn-primary w-full justify-center" onClick={()=>{close();onBook?.();}}><CalendarCheck className="w-4 h-4 text-[#C5A46D]"/><span>Book Your Ritual</span></button>}
+         {canBook&&<button type="button" className="sf-kp-btn-primary w-full justify-center" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'mobile_menu',destination:'booking_modal'});close();onBook?.();}}><CalendarCheck className="w-4 h-4 text-[#C5A46D]"/><span>Book Your Ritual</span></button>}
          <div className="pt-2 flex flex-col gap-2">
-          {signedIn?<button className="sf-button sf-customer-account w-full" onClick={()=>{close();onAccount('signin');}}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>My profile &amp; settings</span></button>:<div className="flex gap-2"><button className="flex-1 py-2 text-xs rounded-full border border-[#183D32] text-[#183D32] font-semibold hover:bg-[#E4EBDD] cursor-pointer" onClick={()=>{close();onAccount('signin');}}>{t('Customer Login')}</button><button className="flex-1 py-2 text-xs rounded-full bg-[#183D32] text-white font-semibold hover:bg-[#102B24] cursor-pointer" onClick={()=>{close();onAccount('signup');}}>{t('Sign up')}</button></div>}
+          {signedIn?<><button className="sf-button sf-customer-account w-full" onClick={()=>{close();onAccount('signin');}}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>My profile &amp; settings</span></button>{onSignOut&&<button type="button" data-testid="site-customer-logout-mobile" className="sf-button w-full text-rose-700" onClick={()=>{close();void onSignOut();}}><LogOut size={16}/>Log out</button>}</>:<div className="flex gap-2"><button className="flex-1 py-2 text-xs rounded-full border border-[#183D32] text-[#183D32] font-semibold hover:bg-[#E4EBDD] cursor-pointer" onClick={()=>{close();onAccount('signin');}}>{t('Customer Login')}</button><button className="flex-1 py-2 text-xs rounded-full bg-[#183D32] text-white font-semibold hover:bg-[#102B24] cursor-pointer" onClick={()=>{close();onAccount('signup');}}>{t('Sign up')}</button></div>}
          </div>
         </div>
        </motion.div>
@@ -214,11 +220,12 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
         ?<button className="sf-customer-account" aria-label="Manage your customer account" onClick={()=>onAccount('signin')}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>{customerName||'My account'}</span></button>
         :<><button onClick={()=>onAccount('signin')}>{t('Customer Login')}</button><button onClick={()=>onAccount('signup')}>{t('Sign up')}</button></>}
        {onMyBookings&&<button className="sf-pn-my-bookings" onClick={()=>onMyBookings()}>My Bookings</button>}
+       {signedIn&&onSignOut&&<button type="button" data-testid="site-customer-logout" className="sf-pn-my-bookings text-rose-700 inline-flex items-center gap-1" onClick={()=>void onSignOut()}><LogOut size={13}/>Log out</button>}
       </nav>
       {canBook&&(
-       <button type="button" className="sf-button sf-pn-header-cta" onClick={()=>onBook()}>
+       <button type="button" className="sf-button sf-pn-header-cta" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'desktop_header',destination:'booking_modal'});onBook();}}>
         <CalendarCheck size={16}/>
-        <span>{t('Book Appointment')}</span>
+        <span>{t('Request Appointment')}</span>
        </button>
       )}
       <button ref={trigger} className="sf-pn-menu-toggle" aria-label="Open website menu" aria-expanded={open} aria-controls="salon-mobile-menu" onClick={()=>setOpen(true)}>
@@ -235,19 +242,19 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
        </div>
        <nav className="sf-pn-mobile-nav" aria-label="Mobile website navigation">
         {pinkyLinks.map(link=><a key={link.id} href={link.href} aria-current={active===link.id?'location':undefined} onClick={event=>{close();select(event,link);}}>{t(link.label)}</a>)}
-        <a href="/?app=1&install=1" onClick={close}>Install Nexora Customer App</a>
+        <a {...appInstallLinkProps} href={CUSTOMER_APP_INSTALL_ROUTE} onClick={close}>Install Nexora Customer App</a>
        </nav>
        {canBook&&(
         <div className="sf-pn-mobile-cta">
-         <button type="button" className="sf-button sf-pn-btn-primary" onClick={()=>{close();onBook();}}>
+         <button type="button" className="sf-button sf-pn-btn-primary" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'mobile_menu',destination:'booking_modal'});close();onBook();}}>
           <CalendarCheck size={17}/>
-          {t('Book Appointment')}
+          {t('Request Appointment')}
          </button>
         </div>
        )}
        <div className="sf-pn-mobile-account">
         {signedIn
-         ?<button className="sf-button sf-customer-account" onClick={()=>{close();onAccount('signin');}}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>My profile &amp; settings</span></button>
+         ?<><button className="sf-button sf-customer-account" onClick={()=>{close();onAccount('signin');}}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>My profile &amp; settings</span></button>{onSignOut&&<button type="button" data-testid="site-customer-logout-mobile" className="sf-button text-rose-700" onClick={()=>{close();void onSignOut();}}><LogOut size={16}/>Log out</button>}</>
          :<><button className="sf-button" onClick={()=>{close();onAccount('signin');}}>{t('Customer Login')}</button><button className="sf-button" onClick={()=>{close();onAccount('signup');}}>{t('Sign up')}</button></>}
        </div>
       </div>
@@ -278,7 +285,7 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
        <WebsiteLanguageSwitcher/>
        <nav className="sf-account" aria-label="Customer account">
         {signedIn
-         ?<button className="sf-customer-account" aria-label="Manage your customer account" onClick={()=>onAccount('signin')}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>{customerName||'My account'}</span></button>
+         ?<><button className="sf-customer-account" aria-label="Manage your customer account" onClick={()=>onAccount('signin')}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>{customerName||'My account'}</span></button>{onSignOut&&<button type="button" data-testid="site-customer-logout" className="sf-rm-utility-link text-rose-700" onClick={()=>void onSignOut()}><LogOut size={13}/>Log out</button>}</>
          :<><button onClick={()=>onAccount('signin')}>{t('Customer Login')}</button><button className="sf-rm-signup-pill" onClick={()=>onAccount('signup')}>{t('Sign up')}</button></>}
        </nav>
       </div>
@@ -309,9 +316,9 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
      )}
      <div className="sf-header-actions sf-rm-header-actions">
       {canBook&&(
-       <button type="button" className="sf-button sf-rm-header-cta" onClick={()=>onBook()}>
+       <button type="button" className="sf-button sf-rm-header-cta" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'desktop_header',destination:'booking_modal'});onBook();}}>
         <CalendarCheck size={16}/>
-        <span>{t('Book Appointment')}</span>
+        <span>{t('Request Appointment')}</span>
        </button>
       )}
       <button ref={trigger} className="sf-menu-toggle sf-rm-menu-toggle" aria-label="Open website menu" aria-expanded={open} aria-controls="salon-mobile-menu" onClick={()=>setOpen(true)}>
@@ -328,20 +335,20 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
        </div>
        <nav aria-label="Mobile website navigation">
         {roopLinks.map(link=><a key={link.id} href={link.href} aria-current={active===link.id?'location':undefined} onClick={event=>{close();select(event,link);}}>{t(link.label)}</a>)}
-        <a href="/?app=1&install=1" onClick={close}>Install Nexora Customer App</a>
+        <a {...appInstallLinkProps} href={CUSTOMER_APP_INSTALL_ROUTE} onClick={close}>Install Nexora Customer App</a>
        </nav>
        {canBook&&(
         <div className="sf-rm-mobile-cta">
-         <button type="button" className="sf-button sf-rm-btn-primary" onClick={()=>{close();onBook();}}>
+         <button type="button" className="sf-button sf-rm-btn-primary" onClick={()=>{trackNexoraFunnel('cta_click',{cta_id:'salon_request_appointment',placement:'mobile_menu',destination:'booking_modal'});close();onBook();}}>
           <CalendarCheck size={17}/>
-          {t('Book Appointment')}
+          {t('Request Appointment')}
          </button>
         </div>
        )}
        <div className="sf-rm-mobile-lang"><WebsiteLanguageSwitcher/></div>
        <div className="sf-mobile-account">
         {signedIn
-         ?<button className="sf-button sf-customer-account" onClick={()=>{close();onAccount('signin');}}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>My profile &amp; settings</span></button>
+         ?<><button className="sf-button sf-customer-account" onClick={()=>{close();onAccount('signin');}}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>My profile &amp; settings</span></button>{onSignOut&&<button type="button" data-testid="site-customer-logout-mobile" className="sf-button sf-rm-btn-secondary text-rose-700" onClick={()=>{close();void onSignOut();}}><LogOut size={16}/>Log out</button>}</>
          :<><button className="sf-button sf-rm-btn-secondary" onClick={()=>{close();onAccount('signin');}}>{t('Customer Login')}</button><button className="sf-button sf-button-outline" onClick={()=>{close();onAccount('signup');}}>{t('Sign up')}</button></>}
        </div>
       </div>
@@ -355,5 +362,5 @@ export function CustomerWebsiteHeader({profile,onAccount,signedIn=false,customer
    </header>
   );
  }
- return <header className="sf-header sf-website-header" ref={header}><div className="sf-container sf-header-row"><a className="sf-brand" href="#salon-home" onClick={event=>select(event,{id:'home',label:'Home',href:'#salon-home'})}>{profile.logoUrl?<img src={profile.logoUrl} alt=""/>:<span className="sf-brand-mark">{profile.businessType==='barber'?<Scissors size={23}/>:profile.businessName?.slice(0,1)||'S'}</span>}<span>{profile.businessName||'Salon Studio'}<small>{profile.city||'Your local studio'}</small></span></a><nav className="sf-header-links" aria-label="Website navigation">{renderLinks()}</nav><div className="sf-header-actions"><WebsiteLanguageSwitcher/><nav className="sf-account" aria-label="Customer account">{signedIn?<button data-testid="site-customer-account" className="sf-customer-account" aria-label="Manage your customer account" onClick={()=>onAccount('signin')}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>{customerName||'My account'}</span></button>:<><button data-testid="site-customer-login" onClick={()=>onAccount('signin')}>{t('Customer Login')}</button><button data-testid="site-customer-signup" className="sf-button sf-button-small" onClick={()=>onAccount('signup')}>{t('Sign up')}</button></>}</nav><button ref={trigger} className="sf-menu-toggle" aria-label="Open website menu" aria-expanded={open} aria-controls="salon-mobile-menu" onClick={()=>setOpen(true)}><Menu size={23}/></button></div></div>{open&&<div className="sf-menu-backdrop" onClick={event=>{if(event.currentTarget===event.target)close();}}><div ref={dialog} className="sf-mobile-menu" id="salon-mobile-menu" role="dialog" aria-modal="true" aria-label="Website menu"><div className="sf-mobile-menu-heading"><strong>{profile.businessName||'Salon Studio'}</strong><button aria-label="Close website menu" onClick={close}><X size={23}/></button></div><nav aria-label="Mobile website navigation">{renderLinks()}<a href="/?app=1&install=1" onClick={close}>Install Nexora Customer App</a></nav><div className="sf-mobile-account">{signedIn?<button className="sf-button sf-customer-account" onClick={()=>{close();onAccount('signin');}}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>My profile & settings</span></button>:<><button className="sf-button" onClick={()=>{close();onAccount('signin');}}>{t('Customer Login')}</button><button className="sf-button sf-button-outline" onClick={()=>{close();onAccount('signup');}}>{t('Sign up')}</button></>}</div></div></div>}{mobileTabs.length>0&&<nav className="sf-mobile-tabs" aria-label="Mobile quick navigation">{mobileTabs.map(link=>{const Icon=tabIcons[link.id as keyof typeof tabIcons];return <a key={link.id} href={link.href} aria-label={t(link.label)} aria-current={active===link.id?'location':undefined} onClick={event=>{close();select(event,link);}}><Icon size={19}/><span>{t(link.id==='bookings'?'Bookings':link.label)}</span></a>;})}</nav>}</header>;
+ return <header className="sf-header sf-website-header" ref={header}><div className="sf-container sf-header-row"><a className="sf-brand" href="#salon-home" onClick={event=>select(event,{id:'home',label:'Home',href:'#salon-home'})}>{profile.logoUrl?<img src={profile.logoUrl} alt=""/>:<span className="sf-brand-mark">{profile.businessType==='barber'?<Scissors size={23}/>:profile.businessName?.slice(0,1)||'S'}</span>}<span>{profile.businessName||'Salon Studio'}<small>{profile.city||'Your local studio'}</small></span></a><nav className="sf-header-links" aria-label="Website navigation">{renderLinks()}</nav><div className="sf-header-actions"><WebsiteLanguageSwitcher/><nav className="sf-account" aria-label="Customer account">{signedIn?<><button data-testid="site-customer-account" className="sf-customer-account" aria-label="Manage your customer account" onClick={()=>onAccount('signin')}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>{customerName||'My account'}</span></button>{onMyBookings&&<button type="button" onClick={()=>onMyBookings()}>My Bookings</button>}{onSignOut&&<button type="button" data-testid="site-customer-logout" className="text-rose-700" onClick={()=>void onSignOut()}><LogOut size={13}/>Log out</button>}</>:<><button data-testid="site-customer-login" onClick={()=>onAccount('signin')}>{t('Customer Login')}</button><button data-testid="site-customer-signup" className="sf-button sf-button-small" onClick={()=>onAccount('signup')}>{t('Sign up')}</button></>}</nav><button ref={trigger} className="sf-menu-toggle" aria-label="Open website menu" aria-expanded={open} aria-controls="salon-mobile-menu" onClick={()=>setOpen(true)}><Menu size={23}/></button></div></div>{open&&<div className="sf-menu-backdrop" onClick={event=>{if(event.currentTarget===event.target)close();}}><div ref={dialog} className="sf-mobile-menu" id="salon-mobile-menu" role="dialog" aria-modal="true" aria-label="Website menu"><div className="sf-mobile-menu-heading"><strong>{profile.businessName||'Salon Studio'}</strong><button aria-label="Close website menu" onClick={close}><X size={23}/></button></div><nav aria-label="Mobile website navigation">{renderLinks()}<a {...appInstallLinkProps} href={CUSTOMER_APP_INSTALL_ROUTE} onClick={close}>Install Nexora Customer App</a></nav><div className="sf-mobile-account">{signedIn?<><button className="sf-button sf-customer-account" onClick={()=>{close();onAccount('signin');}}><CustomerAvatar src={customerPhotoUrl} name={customerName||'Customer'}/><span>My profile & settings</span></button>{onSignOut&&<button type="button" data-testid="site-customer-logout-mobile" className="sf-button text-rose-700" onClick={()=>{close();void onSignOut();}}><LogOut size={16}/>Log out</button>}</>:<><button className="sf-button" onClick={()=>{close();onAccount('signin');}}>{t('Customer Login')}</button><button className="sf-button sf-button-outline" onClick={()=>{close();onAccount('signup');}}>{t('Sign up')}</button></>}</div></div></div>}{mobileTabs.length>0&&<nav className="sf-mobile-tabs" aria-label="Mobile quick navigation">{mobileTabs.map(link=>{const Icon=tabIcons[link.id as keyof typeof tabIcons];return <a key={link.id} href={link.href} aria-label={t(link.label)} aria-current={active===link.id?'location':undefined} onClick={event=>{close();select(event,link);}}><Icon size={19}/><span>{t(link.id==='bookings'?'Bookings':link.label)}</span></a>;})}</nav>}</header>;
 }

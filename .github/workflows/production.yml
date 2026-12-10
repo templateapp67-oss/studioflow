@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       release_mode:
-        description: Choose one operation (dry_run checks only; apply_and_deploy releases DB, functions and website)
+        description: Choose one operation (deploy_only requires reviewed and current remote migration history)
         type: choice
         required: true
         default: dry_run
@@ -29,10 +29,15 @@ jobs:
 
   changes:
     name: Detect Supabase migration changes
-    if: github.ref == 'refs/heads/main'
+    # Main pushes and all manual dispatches reach validation. On a feature
+    # branch, the validation step below permits dry_run only.
+    if: >-
+      github.ref == 'refs/heads/main' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
       migrations_changed: ${{ steps.detect.outputs.migrations_changed }}
+      subscription_function_changed: ${{ steps.detect.outputs.subscription_function_changed }}
     steps:
       - name: Validate manual release mode
         if: github.event_name == 'workflow_dispatch'
@@ -44,6 +49,12 @@ jobs:
             dry_run|apply_and_deploy|deploy_only) ;;
             *) echo "::error::Choose dry_run, apply_and_deploy, or deploy_only."; exit 1 ;;
           esac
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            if [[ "$GITHUB_REF" != "refs/heads/feat/subscriptions-phase02" || "$RELEASE_MODE" != "dry_run" ]]; then
+              echo "::error::Only dry_run from refs/heads/feat/subscriptions-phase02 is allowed outside main."
+              exit 1
+            fi
+          fi
 
       - uses: actions/checkout@v5
         with:
@@ -59,28 +70,42 @@ jobs:
           set -euo pipefail
           if [[ -z "$BEFORE_SHA" ]]; then
             echo "migrations_changed=false" >> "$GITHUB_OUTPUT"
+            echo "subscription_function_changed=false" >> "$GITHUB_OUTPUT"
             echo "No push comparison is available; manual release mode controls migration handling."
             exit 0
           fi
           if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
             echo "migrations_changed=true" >> "$GITHUB_OUTPUT"
+            echo "subscription_function_changed=true" >> "$GITHUB_OUTPUT"
             echo "Initial push: require the Supabase migration safety job."
             exit 0
           fi
-          # Capture separately so a failed git diff cannot be mistaken for
-          # an empty change list and accidentally allow a code-only deploy.
+          # Only changes to executable migration SQL or Supabase config
+          # block the website deploy. Ledger/docs/verifier-only changes still
+          # run the remote history validation below, but do not imply that the
+          # application requires a database apply before it can be deployed.
+          # Capture git diff separately so errors cannot look like an empty diff.
           changed_files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- \
             supabase/migrations/ \
-            supabase/config.toml \
-            docs/integrations/restored-supabase-history.json \
-            scripts/verify-whatsapp-release-plan.mjs \
-            scripts/verify-supabase-migration-history.mjs)"
+            supabase/config.toml)"
           if [[ -n "$changed_files" ]]; then
             echo "migrations_changed=true" >> "$GITHUB_OUTPUT"
-            echo "This push changes migration sources or migration history evidence; run remote history validation and dry-run."
+            echo "This push changes executable migration sources or Supabase config; website deployment stays blocked until an approved release."
+            printf '%s\n' "$changed_files"
           else
             echo "migrations_changed=false" >> "$GITHUB_OUTPUT"
-            echo "No migration sources or history evidence changed; this is a code-only release."
+            echo "No executable migration SQL or Supabase config changed; website deployment may proceed after CI and remote dry-run pass."
+          fi
+
+          subscription_function_files="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- \
+            supabase/functions/studioflow-subscriptions/ \
+            supabase/functions/_shared/subscriptionEnvironment.mjs)"
+          if [[ -n "$subscription_function_files" ]]; then
+            echo "subscription_function_changed=true" >> "$GITHUB_OUTPUT"
+            echo "The subscription Edge Function source changed; deploy only studioflow-subscriptions after the read-only production checks pass."
+            printf '%s\n' "$subscription_function_files"
+          else
+            echo "subscription_function_changed=false" >> "$GITHUB_OUTPUT"
           fi
 
   migrate:
@@ -91,14 +116,26 @@ jobs:
     if: >-
       always() &&
       needs.changes.result == 'success' &&
-      github.ref == 'refs/heads/main' &&
       (
-        github.event_name == 'push' ||
-        (github.event_name == 'workflow_dispatch' &&
-          (inputs.release_mode == 'dry_run' || inputs.release_mode == 'apply_and_deploy'))
+        (
+          github.ref == 'refs/heads/main' &&
+          (
+            github.event_name == 'push' ||
+            (github.event_name == 'workflow_dispatch' &&
+              (inputs.release_mode == 'dry_run' || inputs.release_mode == 'apply_and_deploy' || inputs.release_mode == 'deploy_only'))
+          )
+        ) ||
+        (
+          github.event_name == 'workflow_dispatch' &&
+          inputs.release_mode == 'dry_run' &&
+          github.ref == 'refs/heads/feat/subscriptions-phase02'
+        )
       )
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      pending_migrations: ${{ steps.migration_history.outputs.pending_migrations }}
+      supabase_configured: ${{ steps.supabase_credentials.outputs.configured }}
     environment:
       name: production-db
     env:
@@ -127,12 +164,49 @@ jobs:
           # and the project-ref comparison is never locale-dependent.
           export LC_ALL=C
 
+          # Hosted production validation is optional: a fresh fork, a new
+          # repository or a not-yet-configured production-db environment can
+          # lack the Supabase credentials entirely. That is an unconfigured
+          # release target, not a broken one, so the hosted migration steps
+          # are skipped with a warning instead of failing the workflow.
+          # Credentials that ARE present are still validated strictly below:
+          # a wrong project ref, internal whitespace or a variable/secret
+          # conflict always fails.
+          skip_unconfigured() {
+            local reason="$1"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Supabase production migration check skipped: $reason"
+            if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+              {
+                echo "## Supabase production migration check — skipped"
+                echo ""
+                echo "$reason"
+                echo ""
+                echo "Set **SUPABASE_ACCESS_TOKEN** and **SUPABASE_DB_PASSWORD**"
+                echo "(plus optionally **SUPABASE_PROJECT_REF**) as environment"
+                echo "secrets on Settings -> Environments -> \`production-db\` to"
+                echo "enable the remote migration history check, the private-schema"
+                echo "preflight, the migration dry-run, the approved apply and the"
+                echo "Edge Function deployment."
+                echo ""
+                echo "Until then the website deploy stays blocked: the \`migrate\`"
+                echo "job reports no \`pending_migrations\`, so no production release"
+                echo "is attempted against an unverified database state."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          }
+
+          missing_list=""
           for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD; do
             if [[ -z "${!name:-}" ]]; then
-              echo "::error::The production-db environment did not provide $name."
-              exit 1
+              if [[ -n "$missing_list" ]]; then missing_list+=", "; fi
+              missing_list+="$name"
             fi
           done
+          if [[ -n "$missing_list" ]]; then
+            skip_unconfigured "The production-db environment did not provide $missing_list."
+          fi
 
           describe_ws() {
             local s="$1"
@@ -230,18 +304,15 @@ jobs:
           fi
 
           printf 'project_ref=%s\n' "$SUPABASE_PROJECT_REF" >> "$GITHUB_OUTPUT"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
           echo "Supabase migration credentials validated and the reviewed target project was confirmed via $ref_source."
 
-      - name: Link production Supabase project
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          SUPABASE_PROJECT_REF: ${{ steps.supabase_credentials.outputs.project_ref }}
-        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
-
+      # Every hosted command receives the validated project ref via --remote.
       # Supabase CLI v3 compares migration timestamps in local files with the
       # remote supabase_migrations.schema_migrations table. This check is read-only.
       - name: Verify local and remote Supabase migration history
+        id: migration_history
+        if: steps.supabase_credentials.outputs.configured == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -249,11 +320,38 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          migration_list="$(supabase migration list --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" 2>&1)"
-          printf '%s\\n' "$migration_list"
+          # supabase migration list --remote is a read-only remote call. The
+          # remote Supabase API/DB can return transient 5xx / network errors,
+          # so retry with backoff (mirroring the private-schema preflight below)
+          # instead of failing the whole dry-run on a single flaky call. Auth
+          # and configuration errors (4xx, unauthorized, project-not-found) do
+          # not match the transient pattern and still fail fast.
+          attempt=1
+          max_attempts=3
+          migration_list=""
+          while true; do
+            if migration_list="$(supabase migration list --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" 2>&1)"; then
+              break
+            else
+              list_status=$?
+            fi
+
+            printf '%s\n' "$migration_list"
+            if ! grep -Eqi 'unexpected status 5[0-9]{2}|status[[:space:]:=]+5[0-9]{2}|HTTP(/[0-9.]+)?[[:space:]]+5[0-9]{2}|rate.?limit|ECONNRESET|ECONNREFUSED|ETIMEDOUT|connection reset|connection refused|timed out|timeout|service unavailable|bad gateway|gateway timeout' <<<"$migration_list" || (( attempt >= max_attempts )); then
+              echo "::error::Supabase migration list --remote could not complete after $attempt attempt(s); refusing migration dry-run."
+              exit "$list_status"
+            fi
+
+            echo "::warning::Supabase migration list returned a transient remote error (attempt $attempt/$max_attempts); retrying the read-only remote history check."
+            sleep $((attempt * 5))
+            attempt=$((attempt + 1))
+          done
+
+          printf '%s\n' "$migration_list"
           SUPABASE_MIGRATION_LIST_OUTPUT="$migration_list" node scripts/verify-supabase-migration-history.mjs
 
       - name: Preflight required private StudioFlow schemas
+        if: steps.supabase_credentials.outputs.configured == 'true'
         shell: bash
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -276,12 +374,12 @@ jobs:
             fi
 
             printf '%s\n' "$result"
-            if ! grep -Eq 'unexpected status 5[0-9]{2}' <<<"$result" || (( attempt >= max_attempts )); then
+            if ! grep -Eqi 'unexpected status 5[0-9]{2}|status[[:space:]:=]+5[0-9]{2}|HTTP(/[0-9.]+)?[[:space:]]+5[0-9]{2}|rate.?limit|ECONNRESET|ECONNREFUSED|ETIMEDOUT|connection reset|connection refused|timed out|timeout|service unavailable|bad gateway|gateway timeout' <<<"$result" || (( attempt >= max_attempts )); then
               echo "::error::Supabase private-schema preflight could not complete; refusing migration dry-run."
               exit "$query_status"
             fi
 
-            echo "::warning::Supabase SQL query API returned a transient 5xx response (attempt $attempt/$max_attempts); retrying the read-only preflight."
+            echo "::warning::Supabase SQL query API returned a transient remote error (attempt $attempt/$max_attempts); retrying the read-only preflight."
             sleep $((attempt * 5))
             attempt=$((attempt + 1))
           done
@@ -293,6 +391,7 @@ jobs:
           fi
 
       - name: Migration dry-run (remote production database)
+        if: steps.supabase_credentials.outputs.configured == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -309,7 +408,7 @@ jobs:
           exit 1
 
       - name: Apply production migrations (manual apply_and_deploy only)
-        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'
+        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy' && steps.supabase_credentials.outputs.configured == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -317,85 +416,113 @@ jobs:
         run: supabase db push --remote="$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --yes
 
       - name: Deploy reviewed Edge Functions (manual apply_and_deploy only)
-        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'
+        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy' && steps.supabase_credentials.outputs.configured == 'true'
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ steps.supabase_credentials.outputs.project_ref }}
         # Per-function JWT settings come from config.toml. Never globally
         # disable JWT verification or prune unrelated shared-project functions.
-        # submit-landing-lead carries the PR #163 lead rate-limit/salt changes,
-        # so it must be redeployed alongside the reviewed WhatsApp/payment set.
+        # The protected manual release confirms the deploy before the CI job runs.
+        # Keep this allowlist aligned with the tracked Edge Function entrypoints.
         run: >-
           supabase functions deploy
           submit-landing-lead
           nexora-whatsapp-connect nexora-whatsapp-webhook
-          studioflow-payments studioflow-whatsapp-booking studioflow-booking-emails
-          --remote="$SUPABASE_PROJECT_REF" --use-api
+          studioflow-payments studioflow-whatsapp-booking studioflow-booking-emails studioflow-booking-invoices
+          resend-webhook studioflow-auth-email-hook studioflow-email-retry
+          nexora-mobile-qr studioflow-service-ai-images studioflow-campaign-whatsapp studioflow-customer-retention
+          studioflow-welcome-whatsapp studioflow-tawk-connect
+          studioflow-map-locations iron-ink-public snapshot-accounts studioflow-subscriptions
+          --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+
+  deploy_subscription_function:
+    name: Deploy studioflow-subscriptions Edge Function
+    needs: [ci, changes, migrate]
+    if: >-
+      always() &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      needs.ci.result == 'success' &&
+      needs.changes.result == 'success' &&
+      needs.changes.outputs.subscription_function_changed == 'true' &&
+      needs.migrate.result == 'success' &&
+      needs.migrate.outputs.pending_migrations == '0' &&
+      needs.migrate.outputs.supabase_configured == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: production-db
+    env:
+      SUPABASE_PROJECT_REF: zilwgiuiygqqardzutxi
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5 # nosemgrep
+        with:
+          persist-credentials: false
+
+      - name: Install Supabase CLI v3.0.0
+        uses: supabase/setup-cli@v3 # nosemgrep
+        with:
+          version: 3.0.0
+
+      - name: Deploy only the reviewed subscription Edge Function
+        run: supabase functions deploy studioflow-subscriptions --remote="$SUPABASE_PROJECT_REF" --use-api --yes
+
 
   deploy:
-    name: Deploy to Vercel (Windows PowerShell)
-    needs: [ci, changes, migrate]
+    name: Deploy to Render
+    needs: [ci, changes, migrate, deploy_subscription_function]
     if: >-
       always() &&
       github.ref == 'refs/heads/main' &&
       needs.ci.result == 'success' &&
       needs.changes.result == 'success' &&
+      needs.migrate.outputs.supabase_configured == 'true' &&
+      (needs.deploy_subscription_function.result == 'success' || needs.deploy_subscription_function.result == 'skipped') &&
       (
         (github.event_name == 'push' &&
           needs.changes.outputs.migrations_changed == 'false' &&
-          needs.migrate.result == 'success') ||
+          needs.migrate.result == 'success' &&
+          needs.migrate.outputs.pending_migrations == '0') ||
         (github.event_name == 'workflow_dispatch' &&
           inputs.release_mode == 'apply_and_deploy' &&
           needs.migrate.result == 'success') ||
         (github.event_name == 'workflow_dispatch' &&
           inputs.release_mode == 'deploy_only' &&
-          inputs.release_mode != 'apply_and_deploy' &&
-          needs.migrate.result == 'skipped')
+          needs.migrate.result == 'success' &&
+          needs.migrate.outputs.pending_migrations == '0')
       )
-    runs-on: windows-latest
-    timeout-minutes: 35
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     permissions:
       contents: read
       checks: write
     environment:
       name: production
-      url: ${{ steps.deploy.outputs.url }}
-    env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      url: https://nexorasalon.online
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5 # nosemgrep
         with:
           persist-credentials: false
-
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-
       - name: Install locked dependencies
-        shell: pwsh
-        run: npm.cmd ci
-
-      - name: Install pinned Vercel CLI
-        shell: pwsh
-        run: npm.cmd install --global vercel@65.14.0
-
-      - name: Run production deployment with native Windows PowerShell
-        id: deploy
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $result = & .\scripts\deploy-production.ps1
-          if (-not $result -or [string]::IsNullOrWhiteSpace($result.DeploymentUrl)) {
-            throw 'PowerShell production deploy did not return a verified production URL.'
-          }
-          [System.IO.File]::AppendAllText(
-            $env:GITHUB_OUTPUT,
-            ('url=' + $result.DeploymentUrl + [Environment]::NewLine),
-            (New-Object System.Text.UTF8Encoding($false))
-          )
+        run: npm ci
+      - name: Deploy reviewed commit to Render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: srv-dca65kmk1f9s738tlij0
+        run: node scripts/deploy-render-production.mjs
+      - name: Verify production live SEO and HTTP redirects
+        env:
+          LIVE_SEO_URL: https://nexorasalon.online
+          CHECK_WWW_REDIRECT_URL: https://www.nexorasalon.online
+          CHECK_HTTP_REDIRECT: '1'
+          REQUIRE_PUBLISHED_SITES: '1'
+          SEO_REPORT_PATH: test-results/production-live-seo-report.json
+        run: node scripts/verify-live-seo-http.mjs
 
       - name: Publish Production Live SEO Check Run summary
         uses: actions/github-script@v8

@@ -49,12 +49,16 @@ import { WebsitePublishPanel } from './WebsitePublishPanel';
 import { AuraContentManager } from './aura/AuraContentManager';
 import { AuraPromotionsAdmin } from './aura/AuraPromotionsAdmin';
 import { OwnerPosPanel } from './OwnerPosPanel';
+import { OwnerBookingInvoicesPanel } from './OwnerBookingInvoicesPanel';
+import { StaffPayroll } from './StaffPayroll';
+import { bookingRemainingDue, collectBookingBalance, isPartialAdvancePaid, partialAdvanceBadgeText } from '../lib/platformPayments';
 import type { CategoryTemplateConfig } from '../types';
 import { nexoraName, nexoraCategoryLabel } from './nexora/NexoraBrand';
 import { sortTemplatesByPriority, nexoraTemplateMeta } from '../lib/nexoraTemplateCatalogue';
 import { SyncIndicator } from './SyncIndicator';
 import { NexoraWhatsAppPanel } from './NexoraWhatsAppPanel';
-import { formatPublishingError, isPublishingReady, normalizeWebsiteSlug } from '../lib/publishing';
+import PhoneReceptionistPanel from './PhoneReceptionistPanel';
+import { formatPublishingError, isPublishingReady, normalizeWebsiteSlug, hasRealPublishingStaff } from '../lib/publishing';
 
 type Props = {
   profile: SalonProfile;
@@ -63,6 +67,7 @@ type Props = {
   setServices: React.Dispatch<React.SetStateAction<SalonService[]>>;
   stylists: Stylist[];
   setStylists: React.Dispatch<React.SetStateAction<Stylist[]>>;
+  ownerId?: string;
   appointments: Appointment[];
   clients: ClientRecord[];
   setClients: React.Dispatch<React.SetStateAction<ClientRecord[]>>;
@@ -117,7 +122,7 @@ const Nav = ({id,label,icon,active,onClick,number}:{key?:React.Key;id:number;lab
 
 const ActionPage = ({ eyebrow, title, text, icon, action, onAction, secondary, onSecondary }: { eyebrow: string; title: string; text: string; icon: string; action: string; onAction: () => void; secondary?: string; onSecondary?: () => void }) => <section className="workspace-card action-page"><div className="action-icon"><span className="material-symbols-outlined">{icon}</span></div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2><p className="muted">{text}</p><div className="action-buttons"><button className="primary-action" onClick={onAction}>{action}</button>{secondary && <button className="secondary-action" onClick={onSecondary}>{secondary}</button>}</div></section>;
 
-export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services, setServices, stylists, setStylists, appointments, clients, setClients, loyaltyConfig, setLoyaltyConfig, extras, setExtras, published, onPublish, sessionEmail, templates, onOpenPreview, onOpenDashboard, onOpenWizard, onRefreshBookings, sync, syncError, accessRole = 'owner' }) => {
+export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services, setServices, stylists, setStylists, ownerId, appointments, clients, setClients, loyaltyConfig, setLoyaltyConfig, extras, setExtras, published, onPublish, sessionEmail, templates, onOpenPreview, onOpenDashboard, onOpenWizard, onRefreshBookings, sync, syncError, accessRole = 'owner' }) => {
   const [active, setActive] = useState(() => {
     const requested = new URLSearchParams(location.search).get('module');
     // No explicit ?module: staff land on their own operational home instead
@@ -157,12 +162,33 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     if (!canAccessModule(next, active)) navigate(defaultModuleFor(next));
   };
   const [campaignAd,setCampaignAd]=useState<CampaignAd|null>(null);
+  const [settlingId,setSettlingId]=useState('');
+  const [settleError,setSettleError]=useState('');
   const accent = profile.customAccentColor || '#a21caf';
-  const revenue = appointments.reduce((sum, item) => sum + item.amountPaid, 0);
+  // Cancelled bookings (including refunded online advances) are not collected
+  // revenue — match the SaaSDashboard convention. amountPaid is already net of
+  // processed refunds, so partial refunds on live bookings stay accurate too.
+  const collectableAppointments = appointments.filter((item) => item.status !== 'cancelled');
+  const revenue = collectableAppointments.reduce((sum, item) => sum + (item.amountPaid || 0), 0);
   const completion = useMemo(() => Math.round(([profile.businessName, profile.phone, profile.email, profile.address, profile.coverImageUrl, services.length, stylists.length].filter(Boolean).length / 7) * 100), [profile, services.length, stylists.length]);
   const flash = (message: string) => { setNotice(message); window.setTimeout(() => setNotice(''), 2600); };
+  const handleMarkBalancePaid = async (apt: Appointment) => {
+    const due = bookingRemainingDue(apt);
+    if (due <= 0 || settlingId) return;
+    setSettlingId(apt.id);
+    setSettleError('');
+    try {
+      await collectBookingBalance(apt.id, 'cash', due);
+      await onRefreshBookings?.();
+      flash(`Balance of ₹${due.toLocaleString('en-IN', { maximumFractionDigits: 2 })} marked paid.`);
+    } catch (err) {
+      setSettleError(err instanceof Error ? err.message : 'Could not settle remaining balance.');
+    } finally {
+      setSettlingId('');
+    }
+  };
   const handleHeaderPublish = async () => {
-    if (headerPublishBusy.current || !isPublishingReady(profile, services)) return;
+    if (headerPublishBusy.current || (!isPublishingReady(profile, services) || (!published && !hasRealPublishingStaff(stylists)))) return;
     headerPublishBusy.current = true;
     setHeaderPublishing(true);
     setHeaderPublishError('');
@@ -179,10 +205,12 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
   };
   const saveExtras = (next: Extras) => setExtras(next);
   const patchProfile = (key: keyof SalonProfile, value: unknown) => setProfile((prev) => key === 'tagline' || key === 'about' ? patchOwnerCopy(prev, { [key]: String(value ?? '') }) : ({ ...prev, [key]: value }));
-  const chooseTemplate = (id: BusinessTypeId) => { const template = templates.find(t => t.id === id) || CATEGORY_TEMPLATES[id]; if (!template) return; setServices(servicesForTemplate(services,profile,template)); setProfile((prev) => ({...applyTemplateDesign(prev, template),serviceCatalogueInitialized:true})); if(!stylists.length)setStylists(template.stylists); else if(id==='beauty_parlour')setStylists(prev=>upgradeLegacyBeautyParlourStylists(prev,'beauty_parlour')); else if(id==='makeup_studio')setStylists(prev=>upgradeLegacyMakeupStudioStylists(prev,'makeup_studio')); flash(`${template.shortName} template applied`); };
+  const chooseTemplate = (id: BusinessTypeId) => { const template = templates.find(t => t.id === id) || CATEGORY_TEMPLATES[id]; if (!template) return; setServices(servicesForTemplate(services,profile,template)); setProfile((prev) => ({...applyTemplateDesign(prev, template),serviceCatalogueInitialized:true})); if(!stylists.length)setStylists(template.stylists.map(staff=>({...staff,isTemplateSeed:true}))); else if(id==='beauty_parlour')setStylists(prev=>upgradeLegacyBeautyParlourStylists(prev,'beauty_parlour')); else if(id==='makeup_studio')setStylists(prev=>upgradeLegacyMakeupStudioStylists(prev,'makeup_studio')); flash(`${template.shortName} template applied`); };
 
 
   const renderContent = () => {
+    if (active === 36 && actorRole === 'owner') return <PhoneReceptionistPanel profile={profile} publishedSlug={published?.slug || profile.subdomain} />;
+    if (active === 35 && actorRole === 'owner') return <StaffPayroll />;
     if (active === 34) return <NexoraWhatsAppPanel onBookingsChanged={onRefreshBookings}/>;
     if (active === 33) return profile.businessType === 'unisex_salon'
       ? <div className="stack space-y-6"><AuraContentManager profile={profile} onSaved={() => flash('Template 03 content saved to Supabase')}/><AuraPromotionsAdmin profile={profile} services={services}/></div>
@@ -199,13 +227,13 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     }
     if (active === 29) return profile.businessType==='hair_salon'?<div className="stack space-y-6"><ZiyaAdminPanel profile={profile} services={services} initialSubTab="loyalty"/></div>:<LoyaltyManagement clients={clients} setClients={setClients} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig} profile={profile} primaryAccentColor={accent} onNavigateToPreview={onOpenPreview}/>;
     if (active === 16) return <WebsiteContentManager services={services} showAbout={false} showGallery={false} profile={profile} setProfile={setProfile} gallery={extras.gallery} setGallery={gallery=>setExtras(prev=>({...prev,gallery}))}/>;
-    if (active === 31) return <SeoSettingsManager profile={profile} setProfile={setProfile}/>;
+    if (active === 31) return <SeoSettingsManager profile={profile} setProfile={setProfile} publishedSlug={published?.slug}/>;
     if(active===26)return <SalonCRM profile={profile}/>;
     if (active === 22) return <div className="stack"><PromoStudio profile={profile} setProfile={setProfile} services={services} onAdReady={setCampaignAd}/><OwnerCustomerContacts profile={profile} ad={campaignAd}/></div>;
     if (active === 1) return <section className="workspace-card"><p className="eyebrow">Secure owner access</p><h2>Signed in</h2><p className="muted">{sessionEmail}</p><p>Your profile and dashboard are saved to your Supabase account.</p></section>;
     if (active === 2) return <section className="workspace-card"><p className="eyebrow">Website editor</p><h2>Business details</h2><div className="form-grid"><Field label="Website address (3–63 lowercase letters, numbers or hyphens)" value={profile.subdomain} onChange={(v) => patchProfile('subdomain', normalizeWebsiteSlug(v))} /><Field label="Business name" value={profile.businessName} onChange={(v) => patchProfile('businessName', v)} /><Field label="Owner name" value={profile.ownerName} onChange={(v) => patchProfile('ownerName', v)} /><Field label="Business email" value={profile.email} onChange={(v) => patchProfile('email', v)} /><Field label="Phone" value={profile.phone} onChange={(v) => patchProfile('phone', v)} /><Field label="Tagline" value={profile.tagline} onChange={(v) => patchProfile('tagline', v)} /></div><p className="muted mt-4">Salon ki story aur owner photo ke liye next steps mein About our studio kholein.</p></section>;
     if (active === 3) return <div className="stack"><AddOnEditor profile={profile} setProfile={setProfile} services={services}/><ServiceManagement services={services} setServices={setServices} primaryAccentColor={accent} profile={profile} onNavigateToPreview={onOpenPreview} /></div>;
-    if (active === 4) return <div className="stack"><TeamManagement setServices={setServices} businessType={profile.businessType} stylists={stylists} setStylists={setStylists} services={services} primaryAccentColor={accent} onNavigateToPreview={onOpenPreview} /><StaffAccessPanel stylists={stylists} profile={profile} ownerEmail={sessionEmail} /><BranchStaffScheduleEditor branches={profile.branches || []} stylists={stylists} setStylists={setStylists}/></div>;
+    if (active === 4) return <div className="stack"><TeamManagement setServices={setServices} businessType={profile.businessType} stylists={stylists} setStylists={setStylists} services={services} primaryAccentColor={accent} onNavigateToPreview={onOpenPreview} /><StaffAccessPanel stylists={stylists} profile={profile} ownerEmail={sessionEmail} />{profile.businessType==='tattoo_studio'&&actorRole==='owner'&&<section className="workspace-card"><h3>Tattoo request availability</h3><p>Manage artist hours for the separate unpaid tattoo request calendar.</p><button type="button" onClick={()=>onOpenDashboard('iron_ink')}>Open Iron Ink artist availability</button></section>}<BranchStaffScheduleEditor ownerId={ownerId} branches={profile.branches} stylists={stylists} setStylists={setStylists} onLocationSetup={canAccessModule(actorRole,7)?()=>navigate(7):undefined}/></div>;
     if (active === 5) return <section className="workspace-card"><PhotoGalleryManager profile={profile} setProfile={setProfile} gallery={extras.gallery} setGallery={gallery=>setExtras(prev=>({...prev,gallery}))}/><ComparisonEditor profile={profile} setProfile={setProfile}/></section>;
     if (active === 6) return <SocialConnectivityStep profile={profile} setProfile={setProfile} onContinue={onOpenPreview}/>;
     if (active === 7) return <div className="stack"><InteractiveMapSetup profile={profile} setProfile={setProfile} themePrimaryColor={accent} /><section className="workspace-card"><h2>Operating hours</h2><div className="form-grid three"><Field label="Mon–Fri (except Tuesday)" value={profile.workingHoursMonFri || '10:00 AM – 8:00 PM'} onChange={(v) => patchProfile('workingHoursMonFri', v)} /><Field label="Tuesday" value={profile.workingHoursTue || ''} onChange={(v) => patchProfile('workingHoursTue', v)} /><Field label="Sunday" value={profile.workingHoursSun || '11:00 AM – 6:00 PM'} onChange={(v) => patchProfile('workingHoursSun', v)} /></div></section><BranchLocationsEditor profile={profile} setProfile={setProfile}/></div>;
@@ -214,11 +242,11 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     if (active === 10) return <div className="stack"><HeroBannerEditor profile={profile} setProfile={setProfile}/><section className="workspace-card"><p className="eyebrow">Website editor</p><h2>Customize appearance</h2><BrandIdentityPrompt profile={profile}/><div className="form-grid"><BrandImageField label="Brand logo" logo value={profile.logoUrl || ''} onChange={(v) => patchProfile('logoUrl', v)} /><BrandImageField label="Website favicon" logo uploadName="Favicon" hint="Use a square PNG, ideally 256 × 256 px. Shown in your published website’s browser tab. If empty, your salon logo is used." value={extras.whiteLabel.faviconUrl || ''} onChange={faviconUrl => setExtras(prev => ({...prev, whiteLabel: {...prev.whiteLabel, faviconUrl}}))} /><label><span className="field-label">Brand accent</span><input className="color-input" type="color" value={brandIdentityContext(profile).primary} onChange={(e) => patchProfile('customAccentColor', e.target.value)} /></label></div></section>{profile.businessType==='makeup_studio'&&<VogueNoirEditor profile={profile} setProfile={setProfile}/>}{profile.businessType==='massage_wellness'&&<BodhiTreeEditor profile={profile} setProfile={setProfile}/>}{profile.businessType==='hair_coloring'&&<PrismChromaEditor profile={profile} setProfile={setProfile}/ >}{profile.businessType==='tattoo_studio'&&<IronInkEditor profile={profile} setProfile={setProfile} services={services} setServices={setServices} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig}/>}</div>;
     if (active === 11) return <ContentReviewGuide profile={profile} services={services} stylists={stylists} onNavigate={navigate} onPreview={onOpenPreview} onAddAbout={() => { if (!profile.about?.trim()) patchProfile('about', `Welcome to ${profile.businessName || 'our salon'}, where thoughtful care and expert technique come together. Explore our signature services and book a time that works for you.`); }}/>;
     if (active === 12) return <ActionPage eyebrow="Website editor" title="Preview your website" text="Review the customer experience on desktop and mobile before publishing." icon="preview" action="Open interactive preview" onAction={onOpenPreview} />;
-    if (active === 13) return <WebsitePublishPanel published={published} onPublish={onPublish} profile={profile} services={services} />;
-    if (active === 18) return <section><div className="metric-grid"><Metric icon="payments" label="Revenue collected" value={`₹${revenue.toLocaleString('en-IN')}`} /><Metric icon="event_available" label="Bookings" value={String(appointments.length)} /><Metric icon="groups" label="Team members" value={String(stylists.length)} /><Metric icon="fact_check" label="Setup complete" value={`${completion}%`} /></div><div className="workspace-card intro-card"><div><p className="eyebrow">Business control centre</p><h2>Good to see you, {profile.ownerName.split(' ')[0]}</h2><p className="muted">Your website, bookings and brand are managed from one white-label workspace.</p></div><button className="primary-action" onClick={()=>onOpenDashboard()}>Open detailed dashboard</button></div><WebsitePublishPanel published={published} onPublish={onPublish} profile={profile} services={services} /></section>;
+    if (active === 13) return <WebsitePublishPanel published={published} onPublish={onPublish} profile={profile} services={services} stylists={stylists} />;
+    if (active === 18) return <section><div className="metric-grid"><Metric icon="payments" label="Revenue collected" value={`₹${revenue.toLocaleString('en-IN')}`} /><Metric icon="event_available" label="Bookings" value={String(appointments.length)} /><Metric icon="groups" label="Team members" value={String(stylists.length)} /><Metric icon="fact_check" label="Setup complete" value={`${completion}%`} /></div><div className="workspace-card intro-card"><div><p className="eyebrow">Business control centre</p><h2>Good to see you, {profile.ownerName.split(' ')[0]}</h2><p className="muted">Your website, bookings and brand are managed from one white-label workspace.</p></div><button className="primary-action" onClick={()=>onOpenDashboard()}>Open detailed dashboard</button></div><WebsitePublishPanel published={published} onPublish={onPublish} profile={profile} services={services} stylists={stylists} /></section>;
 
-    if (active === 20) return <section className="stack space-y-4"><section className="workspace-card"><p className="eyebrow">Business tools</p><h2>Bookings & calendar</h2><button className="primary-action" onClick={()=>onOpenDashboard('demo')}>₹0 Demo Bookings — View customer tests</button></section>{profile.businessType==='skincare_clinic'&&<ClinicEnquiries/>}{profile.businessType==='makeup_studio'&&<AcademyEnquiriesPanel/>}{profile.businessType==='hair_salon'&&<ZiyaAdminPanel profile={profile} services={services} initialSubTab="enquiries"/>}<OwnerPosPanel slug={published?.slug||profile.subdomain} services={profile.businessType==='skincare_clinic'?clinicPublicServices(profile,services).filter(clinicPriceIsVerified):services} stylists={stylists} appointments={appointments} branches={profile.branches||[]} onChanged={async()=>{await onRefreshBookings?.();}}/><div className="workspace-card table-wrap"><table><thead><tr><th>Client</th><th>Service</th><th>Date & time</th><th>Team</th><th>Status</th><th>Paid</th></tr></thead><tbody>{appointments.map((item) => <tr key={item.id}><td><strong>{item.clientName}</strong><small>{item.clientPhone}</small></td><td>{item.serviceName}</td><td>{item.date}<small>{item.time}</small></td><td>{item.stylistName}</td><td><span className={`status ${item.status}`}>{item.status}</span></td><td>₹{Number(item.amountPaid||0).toLocaleString('en-IN')} / ₹{Number(item.servicePrice||0).toLocaleString('en-IN')}</td></tr>)}</tbody></table></div></section>;
-    if (active === 21) return <section><div className="metric-grid"><Metric icon="account_balance_wallet" label="Collected" value={`₹${revenue.toLocaleString('en-IN')}`} /><Metric icon="receipt_long" label="Average ticket" value={`₹${appointments.length ? Math.round(revenue / appointments.length).toLocaleString('en-IN') : 0}`} /><Metric icon="pending_actions" label="Pending value" value={`₹${appointments.filter((a) => a.paymentStatus !== 'paid_full').reduce((s, a) => s + Math.max(0, a.servicePrice - a.amountPaid), 0).toLocaleString('en-IN')}`} /><Metric icon="trending_up" label="Paid bookings" value={`${appointments.filter((a) => a.amountPaid > 0).length}`} /></div><section className="workspace-card revenue-panel"><h2>Revenue mix</h2>{['paid_full', 'paid_deposit', 'pay_at_salon'].map((status) => { const count = appointments.filter((a) => a.paymentStatus === status).length; return <div className="revenue-row" key={status}><span>{status.replaceAll('_', ' ')}</span><div><i style={{ width: `${appointments.length ? Math.max(8, count / appointments.length * 100) : 0}%` }} /></div><strong>{count}</strong></div>; })}</section><OwnerPosPanel slug={published?.slug||profile.subdomain} services={profile.businessType==='skincare_clinic'?clinicPublicServices(profile,services).filter(clinicPriceIsVerified):services} stylists={stylists} appointments={appointments} branches={profile.branches||[]} onChanged={async()=>{await onRefreshBookings?.();}}/></section>;
+    if (active === 20) return <section className="stack space-y-4"><section className="workspace-card"><p className="eyebrow">Business tools</p><h2>Bookings & calendar</h2><button className="primary-action" onClick={()=>onOpenDashboard('demo')}>₹0 Demo Bookings — View customer tests</button></section>{profile.businessType==='skincare_clinic'&&<ClinicEnquiries/>}{profile.businessType==='makeup_studio'&&<AcademyEnquiriesPanel/>}{profile.businessType==='hair_salon'&&<ZiyaAdminPanel profile={profile} services={services} initialSubTab="enquiries"/>}<OwnerPosPanel slug={published?.slug||profile.subdomain} services={profile.businessType==='skincare_clinic'?clinicPublicServices(profile,services).filter(clinicPriceIsVerified):services} stylists={stylists} appointments={appointments} branches={profile.branches||[]} onChanged={async()=>{await onRefreshBookings?.();}}/>{accessRole==='owner'&&<OwnerBookingInvoicesPanel appointments={appointments} profile={profile}/>}{settleError&&<p role="alert" className="text-sm text-red-700">{settleError}</p>}<div className="workspace-card table-wrap"><table><thead><tr><th>Client</th><th>Service</th><th>Date & time</th><th>Team</th><th>Status</th><th>Paid</th></tr></thead><tbody>{appointments.map((item) => {const due=bookingRemainingDue(item);const partialPaid=isPartialAdvancePaid(item);return <tr key={item.id}><td><strong>{item.clientName}</strong><small>{item.clientPhone}</small></td><td>{item.serviceName}</td><td>{item.date}<small>{item.time}</small></td><td>{item.stylistName}</td><td><span className={`status ${item.status}`}>{item.status}</span></td><td><div>₹{Number(item.amountPaid||0).toLocaleString('en-IN')} / ₹{Number(item.servicePrice||0).toLocaleString('en-IN')}</div>{partialPaid&&<span className="inline-block mt-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{partialAdvanceBadgeText(due)}</span>}{(item.status==='confirmed'||item.status==='completed')&&due>0&&<div className="mt-1.5"><button type="button" className="secondary-action text-xs" disabled={!!settlingId} onClick={()=>void handleMarkBalancePaid(item)}>{settlingId===item.id?'Saving…':`Mark Balance Paid (₹${due.toLocaleString('en-IN',{maximumFractionDigits:2})})`}</button></div>}</td></tr>;})}</tbody></table></div></section>;
+    if (active === 21) return <section><div className="metric-grid"><Metric icon="account_balance_wallet" label="Collected" value={`₹${revenue.toLocaleString('en-IN')}`} /><Metric icon="receipt_long" label="Average ticket" value={`₹${collectableAppointments.length ? Math.round(revenue / collectableAppointments.length).toLocaleString('en-IN') : 0}`} /><Metric icon="pending_actions" label="Pending value" value={`₹${collectableAppointments.filter((a) => a.paymentStatus !== 'paid_full' && a.payment_status !== 'paid_full').reduce((s, a) => s + bookingRemainingDue(a), 0).toLocaleString('en-IN')}`} /><Metric icon="trending_up" label="Paid bookings" value={`${collectableAppointments.filter((a) => a.amountPaid > 0).length}`} /></div><section className="workspace-card revenue-panel"><h2>Revenue mix</h2>{['paid_full', 'partial_paid', 'pay_at_salon'].map((status) => { const count = appointments.filter((a) => status === 'partial_paid' ? isPartialAdvancePaid(a) : status === 'paid_full' ? (a.payment_status === 'paid_full' || a.paymentStatus === 'paid_full') : (!isPartialAdvancePaid(a) && a.payment_status !== 'paid_full' && a.paymentStatus !== 'paid_full')).length; return <div className="revenue-row" key={status}><span>{status.replaceAll('_', ' ')}</span><div><i style={{ width: `${appointments.length ? Math.max(8, count / appointments.length * 100) : 0}%` }} /></div><strong>{count}</strong></div>; })}</section><OwnerPosPanel slug={published?.slug||profile.subdomain} services={profile.businessType==='skincare_clinic'?clinicPublicServices(profile,services).filter(clinicPriceIsVerified):services} stylists={stylists} appointments={appointments} branches={profile.branches||[]} onChanged={async()=>{await onRefreshBookings?.();}}/></section>;
 
     if (active === 23) return <SalonPolicyEditor extras={extras} setExtras={setExtras}/>;
     if (active === 24) return <ReferralPanel />;
@@ -245,7 +273,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
   const stepCountLabel=visibleStepIndex>=0?`Step ${visibleStepIndex+1} / ${visibleSteps.length}`:'Business tools';
   const firstAllowedModule=defaultModuleFor(actorRole);
   // Publishing the live website is a Manager-level action.
-  const canPublish=can(actorRole==='owner'?'Manager (Full Access)':actorRole,'publish_website') && isPublishingReady(profile, services);
+  const canPublish=can(actorRole==='owner'?'Manager (Full Access)':actorRole,'publish_website') && isPublishingReady(profile, services) && (Boolean(published) || hasRealPublishingStaff(stylists));
 
   return <>
   <main className="min-h-screen bg-slate-50 text-slate-900 flex flex-col antialiased">
@@ -337,6 +365,13 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
               {visibleBusinessTools.map(tool=><Nav key={tool.id} {...tool} active={active} onClick={navigate}/>)}
             </nav>
           </details>
+          {actorRole === 'owner' && (
+            <a href="/owner/security-center" className="mt-4 flex items-center gap-2.5 rounded-xl border border-sky-800 bg-sky-950/50 px-3 py-2.5 text-xs font-bold text-sky-200 hover:bg-sky-900/70">
+              <span className="material-symbols-outlined text-base" aria-hidden="true">shield</span>
+              Security Center
+            </a>
+          )}
+
         </aside>
 
         {/* Mobile Section Dropdown Selector */}
@@ -352,6 +387,13 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
             <optgroup label="Business tools">{visibleBusinessTools.map(tool=><option key={tool.id} value={tool.id}>{tool.label}</option>)}</optgroup>
           </select>
         </div>
+
+        {actorRole === 'owner' && (
+          <a href="/owner/security-center" className="lg:hidden inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs font-bold text-sky-900">
+            <span className="material-symbols-outlined text-base" aria-hidden="true">shield</span>
+            Security Center
+          </a>
+        )}
 
         {/* Main Content Area */}
         <div className="min-w-0 space-y-6">

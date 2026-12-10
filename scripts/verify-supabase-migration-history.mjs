@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import {readFileSync,readdirSync} from 'node:fs';
+import {appendFileSync,readFileSync,readdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+
+const recordedSha256=(path)=>createHash('sha256')
+  .update(readFileSync(path,'utf8').replace(/\r\n?/g,'\n'))
+  .digest('hex');
 
 const raw=process.env.SUPABASE_MIGRATION_LIST_OUTPUT||'';
 const localFiles=readdirSync('supabase/migrations')
@@ -20,12 +25,52 @@ for (const pending of history.release_pending_migrations || []) {
   assert.equal(pending.approval, 'pending_owner_review',
     'Pending migration must remain behind explicit owner review: ' + pending.file);
 }
+const supplementalReleasePending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
+assert.equal(supplementalReleasePending.status,'pending_owner_review',
+  'Supplemental executable migrations must remain explicitly owner-review pending.');
+const pendingInReleaseOrder=[
+  ...(history.release_pending_migrations||[]).map(record=>record.file),
+  ...(supplementalReleasePending.migrations||[]).map(record=>record.file),
+];
+const bookingOrder=[
+  '20261127143001_booking_slot_availability_repair.sql',
+  '20261127143100_iron_ink_availability_ist.sql',
+  '20261127143200_cross_ledger_booking_conflicts.sql',
+];
+assert.deepEqual(pendingInReleaseOrder.filter(file=>bookingOrder.includes(file)),
+  bookingOrder.filter(file=>!appliedVersions.has(file.split('_',1)[0])),
+  'The protected remote migration check must preserve the pending booking, Ink, then cross-ledger order.');
+const listedPending=pendingInReleaseOrder.map(file=>file.split('_',1)[0]).sort();
 const localNotApplied=[...localSet].filter(version=>!appliedVersions.has(version)).sort();
 const appliedWithoutSource=[...appliedVersions].filter(version=>!localSet.has(version)).sort();
 assert.deepEqual(localNotApplied,listedPending,
   'Local migration files differ from the reviewed applied/pending migration ledger.');
 assert.deepEqual(appliedWithoutSource,[],
   'Migration ledger contains applied versions without local SQL source.');
+
+// An expired owner-review hold is quarantined outside the executable chain.
+const retimestampedPending=new Map(
+  (history.retimestamped_applied_migrations||[]).map(record=>[record.new_file,record]));
+const newestApplied=[...appliedVersions].sort().at(-1)||'';
+const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
+const deferred=(supplementalReleasePending.deferred_owner_review||[]).find(record=>record.file===heldFile);
+assert(deferred && deferred.path==='supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql','Preserve original ACL draft in quarantine');
+assert.match(deferred.reason,/do not apply/i);
+assert(!localFiles.includes(heldFile),'Deferred ACL migration must not be executable');
+assert(!appliedVersions.has(heldFile.slice(0,14)),'Deferred ACL migration unexpectedly recorded applied');
+assert(!(supplementalReleasePending.migrations||[]).some(record=>record.sequence_review_hold),'Expired sequence holds must not appear in executable migrations');
+for(const file of pendingInReleaseOrder){
+  const retimestamp=retimestampedPending.get(file);
+  if(retimestamp){
+    assert(retimestamp.archived_file,
+      'A retimestamped pending migration must record its archived original: '+file);
+    assert.equal(recordedSha256(retimestamp.archived_file),retimestamp.sha256,
+      'Archived retimestamped source changed: '+retimestamp.archived_file);
+    continue;
+  }
+  assert(file.split('_',1)[0]>newestApplied,
+    'Pending migration predates recorded live history: '+file);
+}
 
 if(!raw.trim()){
   console.log('PASS: '+localSet.size+' local migration sources match the reviewed history ledger; remote history check runs in the protected production workflow.');
@@ -97,6 +142,10 @@ for(const record of postExport){
     'Post-export version is recorded as applied in the ledger but missing from remote history: '+record.version);
   assert(localSet.has(record.version),
     'Post-export version is recorded as applied but its SQL source is missing locally: '+record.file);
+}
+
+if(process.env.GITHUB_OUTPUT){
+  appendFileSync(process.env.GITHUB_OUTPUT,`pending_migrations=${localOnly.length}\n`);
 }
 
 console.log(

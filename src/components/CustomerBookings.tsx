@@ -1,5 +1,6 @@
 import {BusinessNotificationLink} from './BusinessNotificationLink';
-import {payBookingDeposit,reconcileBookingPayment} from '../lib/platformPayments';
+import {BookingReceiptActions} from './customer/BookingReceiptActions';
+import {bookingRemainingAmount,bookingRemainingDue,isPartialAdvancePaid,partialAdvanceBadgeText,payBookingDeposit,reconcileBookingPayment} from '../lib/platformPayments';
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase, websiteLink } from '../lib/supabase';
@@ -15,7 +16,7 @@ export function CustomerBookings({ session,embedded=false,onClose }: { key?:Reac
   const requests=useRef(0);
   const refresh = useCallback(async () => {
     const ticket=++requests.current;setError(''); setLoading(true);setBookings([]);
-    try {const { data, error } = await supabase.from('studioflow_bookings').select('id,status,payload,owner_id,branch_id,hold_expires_at').eq('customer_id', session.user.id).order('starts_at', { ascending: false });
+    try {const { data, error } = await supabase.from('studioflow_bookings').select('*').eq('customer_id', session.user.id).order('starts_at', { ascending: false });
     if(ticket!==requests.current)return;
     if (error) setError('Could not load your bookings. Please try again.'); else setBookings(data || []); setLoading(false);
     } catch {if(ticket===requests.current){setError('Could not load your bookings. Please try again.');setLoading(false);}}
@@ -29,7 +30,7 @@ export function CustomerBookings({ session,embedded=false,onClose }: { key?:Reac
   };
 
   const handleSendEmail = async (bookingId: string, b: any, type: 'confirmation' | 'reminder') => {
-    const to = session.user.email || b.clientEmail || b.email;
+    const to = b.clientEmail || session.user.email || b.email;
     if (!to) {
       setEmailFeedback(prev => ({ ...prev, [bookingId]: 'No email address found on account' }));
       return;
@@ -41,7 +42,7 @@ export function CustomerBookings({ session,embedded=false,onClose }: { key?:Reac
         to,
         clientName: b.clientName || 'Valued Guest',
         clientPhone: b.clientPhone || '',
-        bookingRef: b.bookingRef || bookingId,
+        bookingRef: bookingId,
         serviceName: b.serviceName || 'Salon Service',
         servicePrice: b.servicePrice || 0,
         amountPaid: b.amountPaid || 0,
@@ -69,24 +70,27 @@ export function CustomerBookings({ session,embedded=false,onClose }: { key?:Reac
 
   return <main className={embedded?'sf-customer-bookings':'min-h-screen bg-[#f9f9ff] p-4 sm:p-8'}><section className={embedded?'sf-customer-bookings-content':'workspace-card max-w-4xl mx-auto'}>
     {!embedded&&<p className="eyebrow">NEXORA · Customer account</p>}{!embedded&&<h1 className="text-3xl font-bold">My bookings</h1>}<p className="muted my-3">{session.user.email}</p>
-    <div className="flex gap-3 flex-wrap mb-6">{embedded?<button className="secondary-action" onClick={onClose}>Back to salon</button>:returnSlug && <a className="primary-action" href={websiteLink(returnSlug)}>Return to salon / Book appointment</a>}<button className="secondary-action" onClick={() => void refresh()}>Refresh</button><BusinessNotificationLink/><button className="secondary-action" onClick={() => void supabase.auth.signOut()}>Sign out</button></div>
+    <div className="flex gap-3 flex-wrap mb-6">{embedded?<button className="secondary-action" onClick={onClose}>Back to salon</button>:returnSlug && <a className="primary-action" href={websiteLink(returnSlug)}>Return to salon / Book appointment</a>}<button className="secondary-action" onClick={() => void refresh()}>Refresh</button><BusinessNotificationLink session={session}/><a className="secondary-action" href="/login?security=1&amp;from=customer">Account security</a><button className="secondary-action" onClick={() => void supabase.auth.signOut()}>Sign out</button></div>
     {error && <p role="alert" className="text-red-700 my-4">{error}</p>}
-    {loading ? <p role="status">Loading bookings…</p> : error ? null : !bookings.length ? <p>You have no bookings yet. Choose a service at the salon to book your first appointment.</p> : <div data-testid="customer-bookings-list" className="space-y-4">{bookings.map(({ id, status, payload: b,hold_expires_at }) => <article key={id} data-testid="customer-booking-card" data-booking-id={id} data-booking-status={status} className="border rounded-xl p-4 bg-white shadow-xs">
-      <div className="flex justify-between gap-3"><h2 className="font-bold text-base text-slate-900">{b.serviceName}</h2><span className="capitalize font-semibold text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">{status}</span></div><p className="text-sm text-slate-600 mt-1">{b.date} · {b.time} IST · Specialist: {b.stylistName}</p><p className="text-sm font-medium text-slate-800 mt-0.5">₹{b.servicePrice} · Paid: ₹{b.amountPaid || 0}</p>
+    {loading ? <p role="status">Loading bookings…</p> : error ? null : !bookings.length ? <p>You have no bookings yet. Choose a service at the salon to book your first appointment.</p> : <div data-testid="customer-bookings-list" className="space-y-4">{bookings.map((row) => {const { id, status, payload: b,hold_expires_at,web_checkout_method } = row; const due = bookingRemainingDue(row); const partialPaid = isPartialAdvancePaid(row); return <article key={id} data-testid="customer-booking-card" data-booking-id={id} data-booking-status={status} className="border rounded-xl p-4 bg-white shadow-xs">
+      <div className="flex justify-between gap-3"><h2 className="font-bold text-base text-slate-900">{b.serviceName}</h2><span className="capitalize font-semibold text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">{status}</span></div>
+      {partialPaid && <p className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">{partialAdvanceBadgeText(due)}</p>}
+      <p className="text-sm text-slate-600 mt-1">{b.date} · {b.time} IST · Specialist: {b.stylistName}</p><p className="text-sm font-medium text-slate-800 mt-0.5">Total: ₹{b.servicePrice} · 25% Advance Paid: ₹{b.amountPaid || 0} · Balance Due at Salon: ₹{bookingRemainingAmount(b.servicePrice, b.amountPaid || 0)}</p>
+      {status==='confirmed'&&web_checkout_method&&<BookingReceiptActions booking={{...b,id}}/>}
       {emailFeedback[id] && (
         <div className="mt-2.5 p-2 bg-indigo-50 border border-indigo-100 text-indigo-900 text-xs rounded-lg flex items-center gap-1.5">
           <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
           <span>{emailFeedback[id]}</span>
         </div>
       )}
-      {status === 'pending' && <div className="mt-3"><p className="text-amber-800 text-sm">{hold_expires_at&&new Date(hold_expires_at).getTime()>Date.now()?'Reserved for payment. A verified 25% advance confirms your appointment.':'Payment reservation expired. Choose a new slot if you have not paid.'}</p>{hold_expires_at&&new Date(hold_expires_at).getTime()>Date.now()&&<button disabled={!!busy} className="primary-action mt-2 mr-2" onClick={()=>void payment(id,b)}>Pay 25% deposit</button>}<button disabled={!!busy} className="secondary-action mt-2" onClick={()=>void payment(id,b,true)}>Recheck payment status</button></div>}
+      {status === 'pending' && <div className="mt-3"><p className="text-amber-800 text-sm">{hold_expires_at&&new Date(hold_expires_at).getTime()>Date.now()?'Reserved until payment is verified.':'Payment reservation expired. Choose a new slot if you have not paid.'}</p>{hold_expires_at&&new Date(hold_expires_at).getTime()>Date.now()&&<button disabled={!!busy} className="primary-action mt-2 mr-2" onClick={()=>void payment(id,b,false)}>{web_checkout_method==='online'?'Retry 25% advance':'Pay 25% deposit'}</button>}<button disabled={!!busy} className="secondary-action mt-2" onClick={()=>void payment(id,b,true)}>Recheck payment status</button></div>}
       <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-slate-100">
         <button 
           disabled={sendingEmailId === id} 
           className="text-xs px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium transition-colors cursor-pointer"
           onClick={() => void handleSendEmail(id, b, 'confirmation')}
         >
-          {sendingEmailId === id ? 'Sending…' : '✉ Email Receipt'}
+          {sendingEmailId === id ? 'Sending…' : '✉ Email Confirmation'}
         </button>
         <button 
           disabled={sendingEmailId === id} 
@@ -101,7 +105,7 @@ export function CustomerBookings({ session,embedded=false,onClose }: { key?:Reac
           </button>
         )}
       </div>
-    </article>)}</div>}
+    </article>;})}</div>}
   </section></main>;
 }
 

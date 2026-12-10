@@ -32,7 +32,7 @@ assert.equal(slotMatchesPeriod({time:'12:00',label:'12 PM',stylistId:'a'},'morni
 const props:any={salons:all,loading:false,error:'',refresh(){},favorites:[],save(){},open(){},book(){},point:null,nearby(){}};
 const markup=renderToStaticMarkup(<CustomerExplore {...props}/>);assert.ok(markup.includes('2 published salons match your exact requirements'));assert.ok(markup.includes('1 labelled template demo'));assert.ok(!markup.includes('6 published'));
 let booked:any,tree:any;const calls:any[]=[];
-(supabase as any).rpc=async(name:string,args:any)=>{calls.push({name,args});if(name==='studioflow_public_branches')return {data:[],error:null};assert.equal(name,'studioflow_android_slots');return{data:args.p_slug==='a'&&args.p_services[0]==='cheap'?[{time:'11:00',label:'11:00 AM',stylistId:'a-staff'}]:[],error:null}};
+(supabase as any).rpc=async(name:string,args:any)=>{calls.push({name,args});if(name==='studioflow_public_branches')return {data:[],error:null};if(name==='studioflow_booking_specialists')return {data:{published:true,specialistIds:['a-staff']},error:null};assert.equal(name,'studioflow_android_slots');return{data:args.p_slug==='a'&&args.p_services[0]==='cheap'?[{time:'11:00',label:'11:00 AM',available:true,stylistId:'a-staff'}]:[],error:null}};
 await act(async()=>{tree=create(<CustomerExplore {...props} book={(...args:any[])=>booked=args}/>)});
 const text=(n:any):string=>typeof n==='string'?n:Array.isArray(n)?n.map(text).join(''):n?.props?text(n.props.children):'';
 let card=tree.root.findAllByProps({className:'cr-explore-card'})[0];
@@ -52,7 +52,7 @@ assert.ok(tree.root.findByProps({'aria-label':'Interactive OpenStreetMap salon m
 await act(async()=>tree.unmount());
 let flow:any;await act(async()=>{flow=create(<CustomerBookingFlow salon={first} initialIds={['cheap']} initialStylist="a-staff" initialDate={istDate(1)} initialSlot={{time:'11:00',label:'11:00 AM',stylistId:'a-staff'}} session={null} close={()=>{}} onCreated={()=>{}} onConfirmed={()=>{}}/>)});
 assert.equal(flow.root.findByProps({'aria-label':'Appointment date'}).props.value,istDate(1));
-assert.equal(flow.root.findAllByType('button').find((b:any)=>b.props.children==='Confirm Booking').props.disabled,false,'Explore slot is revalidated before being preselected');
+assert.equal(flow.root.findAllByType('button').find((b:any)=>b.props.children==='Review booking').props.disabled,false,'Explore slot is revalidated before being preselected');
 await act(async()=>flow.unmount());
 console.log('PASS: exact combined Explore filters, real/demo counts, nearest/price sort, owner offer/package filters, live-date slots exclude demos, matching-price booking service, selected date/staff/slot handoff with revalidation, and real-coordinate map.');
 
@@ -64,7 +64,7 @@ assert.ok(mapPlaceLabel({...ownerPin,accuracy:'area'}).includes('exact pin pendi
 console.log('PASS: owner pins exclude unknown and demo coordinates; address areas and demo cities have distinct labels; overlapping listings group at their true coordinates.');
 
 let searchAction:any,reelsOpened=false,typed='';
-let searchTree:any;await act(async()=>{searchTree=create(<CustomerHomeSearch name="Aarav" salons={all} loading={false} error="" query="Hair" setQuery={value=>{typed=value}} search={action=>{searchAction=action}} reels={()=>{reelsOpened=true}}/>)});
+let searchTree:any;await act(async()=>{searchTree=create(<CustomerHomeSearch salons={all} loading={false} error="" query="Hair" setQuery={value=>{typed=value}} search={action=>{searchAction=action}} reels={()=>{reelsOpened=true}}/>)});
 const shortcut=(label:string)=>searchTree.root.findAllByType('button').find((button:any)=>text(button)===label);
 await act(async()=>searchTree.root.findByType('form').props.onSubmit({preventDefault(){}}));assert.equal(searchAction.query,'Hair');
 await act(async()=>shortcut('Available Today').props.onClick());assert.equal(searchAction.today,true);

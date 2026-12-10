@@ -10,6 +10,7 @@ import { WebsiteSections } from './WebsiteSections';
 import { websiteSections, socialUrl } from '../lib/websiteContent';
 import type { LoyaltyConfig } from '../types';
 import { websiteLink } from '../lib/supabase';
+import { CUSTOMER_APP_PUBLIC_PATH } from '../lib/customerApp';
 import React, { useState, useEffect } from 'react';
 
 import { motion, AnimatePresence } from 'motion/react';
@@ -87,6 +88,15 @@ const PinkyNailsFaqEditor = React.lazy(() => import('./PinkyNailsFaqEditor').the
 const InteractiveMapSetup = React.lazy(() => import('./InteractiveMapSetup').then((module) => ({ default: module.InteractiveMapSetup })));
 const TestimonialModal = React.lazy(() => import('./ClientTestimonials').then((module) => ({ default: module.TestimonialModal })));
 
+function navigateCustomerAccount(url: string): void {
+ if (typeof window === 'undefined') return;
+ if (window.self !== window.top) {
+  window.open(url, '_blank', 'noopener,noreferrer');
+  return;
+ }
+ window.location.assign(url);
+}
+
 export interface SalonWebsitePreviewProps {
   profile: SalonProfile;
   setProfile?: React.Dispatch<React.SetStateAction<SalonProfile>>;
@@ -110,6 +120,7 @@ export interface SalonWebsitePreviewProps {
   customerSignedIn?:boolean;
   customerName?:string;
   customerPhotoUrl?:string;
+  onCustomerSignOut?:()=>void|Promise<void>;
   onSelectCategory?: (categoryId: BusinessTypeId) => void;
   /** Templates 13 & 14: opens the template's dedicated customizer drawer. */
   onOpenCustomizer?: () => void;
@@ -1083,7 +1094,7 @@ const SalonWebsiteEditor: React.FC<SalonWebsitePreviewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              {readOnly&&<nav aria-label="Customer account" className="flex flex-wrap items-center gap-2 text-xs"><button className="border rounded-xl px-3 py-2 font-semibold" onClick={()=>onCustomerAccount?onCustomerAccount('signin'):location.assign(`/?customer=1&return=${encodeURIComponent(activeProfile.subdomain||'')}`)}>Customer Login</button><button className="border rounded-xl px-3 py-2 font-semibold" onClick={()=>onCustomerAccount?onCustomerAccount('signup'):location.assign(`/?customer=1&auth=signup&return=${encodeURIComponent(activeProfile.subdomain||'')}`)}>Sign up</button>{customerSignedIn&&<a className="underline" href={`/?customer=1&return=${encodeURIComponent(activeProfile.subdomain||'')}`}>My bookings</a>}</nav>}
+              {readOnly&&<nav aria-label="Customer account" className="flex flex-wrap items-center gap-2 text-xs"><button className="border rounded-xl px-3 py-2 font-semibold" onClick={()=>onCustomerAccount?onCustomerAccount('signin'):navigateCustomerAccount(`${CUSTOMER_APP_PUBLIC_PATH}?auth=signin&site=${encodeURIComponent(activeProfile.subdomain||'')}`)}>Customer Login</button><button className="border rounded-xl px-3 py-2 font-semibold" onClick={()=>onCustomerAccount?onCustomerAccount('signup'):navigateCustomerAccount(`${CUSTOMER_APP_PUBLIC_PATH}?auth=signup&site=${encodeURIComponent(activeProfile.subdomain||'')}`)}>Sign up</button>{customerSignedIn&&<a className="underline" href={`${CUSTOMER_APP_PUBLIC_PATH}?tab=bookings`} target="_blank" rel="noopener noreferrer">My bookings</a>}</nav>}
               <div className="hidden lg:flex flex-col text-right">
                 <span className="text-[11px] font-mono text-slate-400">Direct Appointments</span>
                 <span className="text-xs font-bold font-mono">

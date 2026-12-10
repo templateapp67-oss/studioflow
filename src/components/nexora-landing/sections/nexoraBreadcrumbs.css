@@ -2,7 +2,9 @@
   max-width: 100%;
   margin: 0 0 0.75rem;
   color: inherit;
-  font-size: clamp(0.72rem, 0.8vw, 0.84rem);
+  /* 0.75rem is the public type floor (12px). The previous 0.72rem min
+     resolved to 11.52px on every phone width, which is below the floor. */
+  font-size: clamp(0.75rem, 0.8vw, 0.84rem);
   line-height: 1.4;
 }
 

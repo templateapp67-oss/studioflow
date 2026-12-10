@@ -27,7 +27,8 @@ export function isRecord(value: unknown): value is Record<string, any> {
 const list=(value:any)=>Array.isArray(value)?value.filter(item=>item&&typeof item==='object'&&!Array.isArray(item)):[];
 export function normalizeWorkspace(value:unknown, identity:Record<string,any>={}) {
  const draft=record(value);const raw=record(draft.profile);
- const base:SalonProfile={...INITIAL_SALON_PROFILE,businessName:identity.salon_name||'',ownerName:identity.full_name||'',phone:identity.phone_number||'',whatsapp:identity.whatsapp||'',email:identity.email||'',city:identity.city||'',postalCode:identity.postal_code||'',address:'',about:'',tagline:'',ownerPhotoUrl:'',subdomain:'',instagramHandle:'',requireDeposit:true,depositPercentage:25};
+ // A business email is an explicit draft field. Never seed it from the login identity.
+ const base:SalonProfile={...INITIAL_SALON_PROFILE,businessName:identity.salon_name||'',ownerName:identity.full_name||'',phone:identity.phone_number||'',whatsapp:identity.whatsapp||'',email:'',city:identity.city||'',postalCode:identity.postal_code||'',address:'',about:'',tagline:'',ownerPhotoUrl:'',subdomain:'',instagramHandle:'',requireDeposit:true,depositPercentage:25};
  const profile={...base,onboardingGeneratedTagline:undefined,onboardingSeededAbout:undefined,...raw,requireDeposit:true,depositPercentage:25};
  for(const [key,fallback] of Object.entries(base)) if(typeof fallback==='string'&&typeof profile[key]!=='string') profile[key]=fallback;
  if(!CATEGORY_TEMPLATES[profile.businessType])profile.businessType='hair_salon';

@@ -5,7 +5,12 @@ import { useLandingModel } from '../LandingContentProvider';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../../../lib/nexoraSupport';
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../../../lib/whatsappContact';
 
-const LEGAL_LINKS = ['Privacy Policy', 'Terms and Conditions', 'Refund Policy'];
+/**
+ * Legal documents NEXORA has not published yet. The published privacy notice
+ * is linked from the "Legal" footer navigation group above, so this column must
+ * never repeat it as unavailable.
+ */
+const UNPUBLISHED_LEGAL_DOCUMENTS = ['Terms and Conditions', 'Refund Policy'];
 
 export function SiteFooter() {
   const { openDemo } = useDemoDialog();
@@ -24,6 +29,7 @@ export function SiteFooter() {
               <NexoraMark tone="dark" />
             </a>
             <p>{footerDescription}</p>
+            <a href="/why-nexora">Compare Nexora</a>
             <div className="sl-footer__actions">
               <a className="sl-btn sl-btn--accent" href={cta.signup}>
                 Get Started <ArrowRight size={15} aria-hidden="true" />
@@ -52,7 +58,7 @@ export function SiteFooter() {
           <div>
             <h2>Legal</h2>
             <ul>
-              {LEGAL_LINKS.map((label) => (
+              {UNPUBLISHED_LEGAL_DOCUMENTS.map((label) => (
                 <li key={label} className="sl-footer__unavailable">
                   <span>{label}</span>
                   <small>Not published yet</small>

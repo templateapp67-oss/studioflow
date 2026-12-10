@@ -45,7 +45,7 @@
 
 .nx-compare {
   width: 100%;
-  min-width: 720px;
+  min-width: 880px;
   border-collapse: separate;
   border-spacing: 0;
   background: var(--nx-table-bg);
@@ -55,11 +55,11 @@
 }
 
 .nx-compare__col-feature {
-  width: 38%;
+  width: 30%;
 }
 
 .nx-compare__col-plan {
-  width: 15.5%;
+  width: 14%;
 }
 
 /* ---- header -------------------------------------------------------------- */
@@ -224,8 +224,10 @@
 .nx-info__trigger {
   display: inline-grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  /* WCAG 2.2 AA target size: the comparison-table info affordance is a real
+     touch target on a phone, so its box is 24px even though the icon stays 13px. */
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 1px solid var(--nx-table-info-border);
   border-radius: 50%;
@@ -335,7 +337,7 @@
 
 @media (max-width: 1024px) {
   .nx-compare__col-feature {
-    width: 40%;
+    width: 30%;
   }
 
   .nx-compare thead th,
@@ -346,14 +348,14 @@
 
 @media (max-width: 760px) {
   .nx-compare {
-    min-width: 640px;
+    min-width: 760px;
   }
 
   .nx-compare__col-feature {
-    width: 46%;
+    width: 28%;
   }
 
-  /* Let the four plan columns share the remaining width equally instead of
+  /* Let the plan columns share the remaining width equally instead of
      keeping the desktop percentage split. */
   .nx-compare__col-plan {
     width: auto;
@@ -406,11 +408,11 @@
 
 @media (max-width: 480px) {
   .nx-compare {
-    min-width: 560px;
+    min-width: 720px;
   }
 
   .nx-compare__col-feature {
-    width: 50%;
+    width: 27%;
   }
 
   .nx-compare__feature {
@@ -434,7 +436,7 @@
   background: linear-gradient(to right, var(--nx-table-bg) 0 69%, var(--nx-table-standard-bg) 69% 84.5%, var(--nx-table-bg) 84.5% 100%);
 }
 @media (max-width: 1024px) {
-  .nx-compare__col-plan { width: 15%; }
+  .nx-compare__col-plan { width: 14%; }
   .nx-compare tbody .nx-cat__cell { background: linear-gradient(to right, var(--nx-table-bg) 0 70%, var(--nx-table-standard-bg) 70% 85%, var(--nx-table-bg) 85% 100%); }
 }
 @media (max-width: 760px) {
@@ -443,4 +445,21 @@
 }
 @media (max-width: 480px) {
   .nx-compare tbody .nx-cat__cell { background: linear-gradient(to right, var(--nx-table-bg) 0 75%, var(--nx-table-standard-bg) 75% 87.5%, var(--nx-table-bg) 87.5% 100%); }
+}
+
+.nx-compare__wrap--commercial .nx-compare {
+  min-width: 980px;
+}
+
+.nx-compare__wrap--commercial .nx-compare__col-feature {
+  width: 24%;
+}
+
+.nx-compare__wrap--commercial .nx-compare__col-plan {
+  width: calc(76% / 6);
+}
+
+.nx-compare__wrap--commercial .nx-planhead__name,
+.nx-compare__wrap--commercial .nx-planhead__equivalent {
+  white-space: normal;
 }

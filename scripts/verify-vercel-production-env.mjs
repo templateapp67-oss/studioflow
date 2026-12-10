@@ -19,24 +19,24 @@ const RESEND_SENTINEL = 're_secret_resend_sentinel_do_not_leak_776655';
 const MALFORMED_47_CHAR_URL = 'https://zilwgiuiygqqardzutxi.supabase.co broken';
 assert.equal(MALFORMED_47_CHAR_URL.length, 47, 'test fixture reproduces exact 47-char production diagnostic');
 
-// 1. Verify the production job delegates its complete Vercel lifecycle to native Windows PowerShell.
+// 1. Render is the active production target; retain offline Vercel recovery-tool tests.
 const workflow = readFileSync('.github/workflows/production.yml', 'utf8').replace(/\r\n?/g, '\n');
 const deploySection = workflow.split('\n  deploy:\n')[1];
-assert(deploySection, 'Missing deploy job in .github/workflows/production.yml');
-assert(deploySection.includes('runs-on: windows-latest'),
-  'Production Vercel deployment must run on the Windows PowerShell runner.');
-assert(
-  deploySection.includes('Install pinned Vercel CLI') &&
-    deploySection.includes('npm.cmd install --global vercel@65.14.0'),
-  'Windows production deploy must install the pinned Vercel CLI.',
-);
-const powershellStepName = 'Run production deployment with native Windows PowerShell';
-const powershellStep = deploySection.split(`- name: ${powershellStepName}\n`)[1];
-assert(powershellStep, `Missing production step: ${powershellStepName}`);
-const powershellStepBody = powershellStep.split('\n      - ')[0];
-assert(powershellStepBody.includes('shell: pwsh') && powershellStepBody.includes('.\\scripts\\deploy-production.ps1'),
-  'Production deploy step must invoke scripts/deploy-production.ps1 with pwsh.');
+assert(deploySection, 'Missing production deploy job');
+assert(deploySection.includes('name: Deploy to Render'));
+assert(deploySection.includes('runs-on: ubuntu-latest'));
+assert(deploySection.includes('node scripts/deploy-render-production.mjs'));
+assert(deploySection.includes('RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}'));
+assert(deploySection.includes("needs.migrate.outputs.supabase_configured == 'true'"));
+assert(!/VERCEL_TOKEN|vercel@|deploy-production\.ps1/.test(deploySection),
+  'Active production workflow must not call Vercel');
+assert(deploySection.includes('node scripts/verify-live-seo-http.mjs'));
+const renderDeploy = readFileSync('scripts/deploy-render-production.mjs', 'utf8');
+assert(renderDeploy.includes("assert.equal(service.branch, 'main'"));
+assert(renderDeploy.includes("assert.equal(service.autoDeployTrigger, 'off'"));
+assert(renderDeploy.includes('assert.equal(body.commit, sha'));
 
+// Archived PowerShell tooling remains independently tested for recovery.
 const powershellDeploy = readFileSync('scripts/deploy-production.ps1', 'utf8').replace(/\r\n?/g, '\n');
 assert(powershellDeploy.includes(`$expectedSupabaseUrl = '${EXPECTED_PRODUCTION_SUPABASE_URL}'`),
   'PowerShell deployment must pin the canonical NEXORA Production Supabase URL.');

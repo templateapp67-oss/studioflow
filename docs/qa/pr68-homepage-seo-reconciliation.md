@@ -1,0 +1,5 @@
+# PR #68 — homepage SEO reconciliation
+
+The original November SEO changes are superseded by the current main implementation. Preserve main's prerender-public build, AppRouter hydration, dedicated login/customer app documents, published-storefront SSR, canonical-host redirects, public sitemap fallback and crawler-specific robots policy. Do not restore the obsolete Vercel rewrites, legacy sitemap query aliases, or duplicate prerender pipeline.
+
+Coverage retained: scripts/verify-public-homepage.mjs, scripts/verify-nexora-public-seo.mjs, scripts/verify-technical-seo.mjs and scripts/verify-sitemap-robots.mjs. These existing tests cover the original homepage H1/prerender, canonical, social metadata, structured data, robots and sitemap requirements. The original implementation remains in the PR's first-parent history. No old static sitemap or duplicate social image is needed. Main baseline: a302c412853c9027e46aee16214e7017052a6fda. This reconciliation is source-reviewed; fresh CI and live deployment verification are not claimed.

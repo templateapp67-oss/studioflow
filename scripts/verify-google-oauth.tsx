@@ -18,6 +18,8 @@ import {
 const localMap = new Map<string, string>();
 const sessionMap = new Map<string, string>();
 const listeners = new Map<string, Set<any>>();
+let updateOtpCountdown: (() => void) | undefined;
+let checkNamesAfterDebounce: (() => void) | undefined;
 (globalThis as any).localStorage = {
   getItem: (k: string) => localMap.get(k) ?? null,
   setItem: (k: string, v: string) => localMap.set(k, v),
@@ -29,6 +31,10 @@ const listeners = new Map<string, Set<any>>();
   removeItem: (k: string) => sessionMap.delete(k),
 };
 (globalThis as any).window = {
+  setInterval: (callback: () => void) => { updateOtpCountdown = callback; return 1; },
+  clearInterval: () => { updateOtpCountdown = undefined; },
+  setTimeout: (callback: () => void) => { checkNamesAfterDebounce = callback; return 2; },
+  clearTimeout: () => { checkNamesAfterDebounce = undefined; },
   addEventListener: (k: string, fn: any) => {
     if (!listeners.has(k)) listeners.set(k, new Set());
     listeners.get(k)!.add(fn);
@@ -49,6 +55,7 @@ const { supabase, captureReferral } = await import('../src/lib/supabase');
 const { captureCustomerReferral, clearCustomerReferral } = await import('../src/lib/customerReferral');
 const { readGoogleOAuthIntent, clearGoogleOAuthIntent } = await import('../src/lib/googleOAuth');
 const { AuthPage } = await import('../src/components/AuthPage');
+const { ownerPasswordExamples, ownerSignupPasswordError } = await import('../src/lib/ownerSignupPassword');
 const { useAuthSession } = await import('../src/lib/useAuthSession');
 
 const oauthCalls: any[] = [];
@@ -58,6 +65,8 @@ let mockSession: any = null;
 let mockOAuthError: any = null;
 let mockOAuthThrows = false;
 let validRefResult = true;
+let mockNameAvailability = { full_name_taken: false, salon_name_taken: false };
+let failNameLookup = false;
 
 (supabase.auth as any).getSession = async () => ({ data: { session: mockSession }, error: null });
 (supabase.auth as any).signOut = async (opts: any) => {
@@ -74,6 +83,9 @@ let validRefResult = true;
 };
 (supabase as any).rpc = async (name: string, args: any) => {
   rpcCalls.push([name, args]);
+  if (name === 'studioflow_owner_signup_name_availability') {
+    return { data: failNameLookup ? null : mockNameAvailability, error: failNameLookup ? { message: 'Database unavailable' } : null };
+  }
   return { data: validRefResult, error: null };
 };
 
@@ -241,7 +253,7 @@ await act(async () => {
 await fillCustomerSignup(view.root);
 await act(async () => findButton(view.root, 'Continue with Google').props.onClick());
 assert.deepEqual(events, ['signOut:local', 'signInWithOAuth']);
-assert.equal(oauthCalls[0].options.redirectTo, 'https://salon.test/?app=1&tab=rewards');
+assert.equal(oauthCalls[0].options.redirectTo, 'https://salon.test/customer-app?tab=rewards');
 assert.equal(readGoogleOAuthIntent()?.referralCode, 'SENDER12');
 await act(async () => view.unmount());
 clearCustomerReferral();
@@ -385,3 +397,192 @@ clearPendingBookingFlow();
 assert.equal(consumePendingBookingFlow(false), null);
 
 console.log('PASS: Google OAuth button visibility, owner /login redirect, template/pricing preservation, customer/invite/site flows, referral validation, error surfacing, session error preservation, and booking draft persistence.');
+
+// Email signup and unconfirmed sign-in share the verification screen.
+go('https://owner.test/login?auth=signup&template=hair_salon');
+const emailRedirects: string[] = [];
+let signupEmail: string | undefined;
+let verification: any;
+let resendRequest: any;
+let expired = true;
+let existingSignup = false;
+let signupError: { code: string; message: string } | null = null;
+let resendFailure: { code: string; status: number } | null = null;
+(supabase.auth as any).signUp = async (args: any) => {
+  signupEmail = args.email;
+  return {
+    data: { session: null, user: signupError ? null : { identities: existingSignup ? [] : [{ provider: 'email' }] } },
+    error: signupError,
+  };
+};
+(supabase.auth as any).verifyOtp = async (args: any) => {
+  verification = args;
+  return expired ? { data: { session: null }, error: { code: 'otp_expired' } }
+    : { data: { session: { user: { id: 'fixture-owner' } } }, error: null };
+};
+(supabase.auth as any).resend = async (args: any) => {
+  resendRequest = args;
+  return { data: {}, error: resendFailure };
+};
+await act(async () => { view = create(<AuthPage />); });
+await fillOwnerSignup(view.root);
+const fill = (testId: string, value: string) => act(async () => {
+  view.root.findByProps({ 'data-testid': testId }).props.onChange({ target: { value } });
+});
+const submit = () => act(async () => {
+  await view.root.findByType('form').props.onSubmit({ preventDefault() {} });
+});
+const passwordIdentity = { email: 'RoyalSalon2026@example.test', name: 'Priya Sharma', salon: 'Royal Salon 2026' };
+assert.equal(ownerSignupPasswordError('Quartz!Pine7', passwordIdentity), '');
+assert.equal(ownerSignupPasswordError('Blue!CedarTrail2026', passwordIdentity), '');
+for (const short of ['Salon@81', 'Short!7']) {
+  assert.match(ownerSignupPasswordError(short, passwordIdentity), /at least 12/);
+}
+for (const weak of ['aaaaaaaaaaaa', 'Ab12Ab12Ab12', '123456789012', 'Password123!', 'qwertyuiopas']) {
+  assert.match(ownerSignupPasswordError(weak, passwordIdentity), /repeated characters, sequences and common passwords/);
+}
+for (const example of ownerPasswordExamples) {
+  assert.equal([...example].length, 12);
+  assert.match(ownerSignupPasswordError(example, passwordIdentity), /instead of using one of the examples/);
+}
+assert.match(ownerSignupPasswordError('ROYAL-SALON-2026', passwordIdentity), /differs from your email/);
+assert.match(ownerSignupPasswordError('é'.repeat(37), passwordIdentity), /72 bytes/);
+assert.match(view.root.findByProps({ 'data-testid': 'auth-password-count' }).children.join(''), /0\/12/);
+await fill('auth-email', '  Owner@Example.test  ');
+await fill('auth-password', 'Ab12Ab12Ab12');
+assert.match(view.root.findByProps({ 'data-testid': 'auth-password-count' }).children.join(''), /12\/12/);
+assert.match(view.root.findByProps({ 'data-testid': 'auth-password-error' }).children.join(''), /Avoid repeated characters/);
+await submit();
+assert.equal(signupEmail, undefined, 'weak passwords must be rejected before calling Supabase');
+await fill('auth-password', 'Quartz!Pine7');
+await submit();
+assert.equal(signupEmail, 'owner@example.test');
+(location as any).assign = (path: string) => emailRedirects.push(path);
+assert.equal(findButton(view.root, 'Continue with Google'), undefined);
+assert.equal(view.root.findByProps({ 'data-testid': 'auth-submit' }).props.disabled, true);
+const otpInput = () => view.root.findByProps({ 'data-testid': 'auth-email-otp' });
+assert.equal(otpInput().props.autoComplete, 'one-time-code');
+await act(async () => {
+  otpInput().props.onPaste({ clipboardData: { getData: () => '012 345' }, preventDefault() {} });
+});
+assert.equal(otpInput().props.value, '012345');
+await submit();
+assert.deepEqual(verification, { email: 'owner@example.test', token: '012345', type: 'signup' });
+assert.equal(otpInput().props['aria-invalid'], true);
+assert.match(view.root.findByProps({ role: 'alert' }).children.join(''), /incorrect or expired/);
+assert.equal(findButton(view.root, 'Resend in 60s').props.disabled, true);
+const originalNow = Date.now;
+try {
+  Date.now = () => originalNow() + 61_000;
+  await act(async () => updateOtpCountdown?.());
+  resendFailure = { code: 'over_email_send_rate_limit', status: 429 };
+  await act(async () => { await findButton(view.root, 'Resend verification code').props.onClick(); });
+  assert.match(view.root.findByProps({ role: 'alert' }).children.join(''), /wait for the timer/i);
+  assert.equal(findButton(view.root, 'Resend in 60s').props.disabled, true);
+  assert.equal(otpInput().props.value, '012345', 'a failed resend must keep the previous code');
+  resendFailure = null;
+  Date.now = () => originalNow() + 122_000;
+  await act(async () => updateOtpCountdown?.());
+  await act(async () => { await findButton(view.root, 'Resend verification code').props.onClick(); });
+} finally {
+  Date.now = originalNow;
+}
+assert.equal(resendRequest.email, 'owner@example.test');
+assert.equal(resendRequest.type, 'signup');
+assert.equal(otpInput().props.value, '');
+expired = false;
+await fill('auth-email-otp', '567891');
+await submit();
+assert.deepEqual(emailRedirects, ['/?template=hair_salon&create=1']);
+await act(async () => view.unmount());
+
+for (const error of [null, { code: 'user_already_exists', message: 'User already registered' }]) {
+  go('https://owner.test/login?auth=signup&template=hair_salon');
+  signupError = error;
+  existingSignup = true;
+  resendRequest = undefined;
+  await act(async () => { view = create(<AuthPage />); });
+  await fillOwnerSignup(view.root);
+  await fill('auth-email', '  Registered@Gmail.com  ');
+  await fill('auth-password', 'fixture-only-password');
+  await submit();
+  assert.equal(signupEmail, 'registered@gmail.com');
+  assert.match(view.root.findByProps({ 'data-testid': 'auth-message' }).children.join(''), /already registered/i);
+  assert.equal(view.root.findAllByProps({ 'data-testid': 'auth-email-otp' }).length, 0);
+  assert.equal(view.root.findByProps({ 'data-testid': 'auth-submit' }).children.join(''), 'Sign in');
+  assert.equal(view.root.findByProps({ 'data-testid': 'auth-email' }).props.value, 'registered@gmail.com');
+  assert.equal(view.root.findByProps({ 'data-testid': 'auth-password' }).props.value, '');
+  assert.equal(resendRequest, undefined);
+  await act(async () => view.unmount());
+}
+
+go('https://owner.test/login?auth=signup');
+signupError = { code: 'unexpected_failure', message: 'Unexpected status code returned from hook: 500' };
+await act(async () => { view = create(<AuthPage />); });
+await fillOwnerSignup(view.root);
+await fill('auth-email', 'new@example.test');
+await fill('auth-password', 'fixture-only-password');
+await submit();
+assert.match(view.root.findByProps({ 'data-testid': 'auth-message' }).children.join(''), /registration may be saved/i);
+assert.match(view.root.findByProps({ 'data-testid': 'auth-message' }).children.join(''), /Inbox, Spam and Promotions/i);
+assert.equal(view.root.findAllByProps({ 'data-testid': 'auth-email-otp' }).length, 1,
+  'a transient signup email-hook failure must open the recoverable verification screen');
+assert.equal(findButton(view.root, 'Resend in 60s').props.disabled, true,
+  'signup verification resend must respect the 60-second cooldown after hook failure');
+await act(async () => view.unmount());
+
+go('https://owner.test/login?auth=signup');
+signupError = null;
+existingSignup = false;
+signupEmail = undefined;
+mockNameAvailability = { full_name_taken: true, salon_name_taken: true };
+await act(async () => { view = create(<AuthPage />); });
+await fillOwnerSignup(view.root, '  PRIYA   SHARMA  ', '  ROYAL   SALON  ');
+await act(async () => { checkNamesAfterDebounce?.(); });
+assert.deepEqual(rpcCalls.at(-1), [
+  'studioflow_owner_signup_name_availability', { p_full_name: 'PRIYA SHARMA', p_salon_name: 'ROYAL SALON' },
+]);
+assert.equal(view.root.findByProps({ 'data-testid': 'auth-full-name' }).props['aria-invalid'], true);
+assert.equal(view.root.findByProps({ 'data-testid': 'auth-salon-name' }).props['aria-invalid'], true);
+await fill('auth-email', 'new@example.test');
+await fill('auth-password', 'fixture-only-password');
+const lookupCount = rpcCalls.length;
+await submit();
+assert.ok(rpcCalls.length > lookupCount, 'submit must recheck even after the debounce');
+assert.equal(signupEmail, undefined);
+assert.match(JSON.stringify(view.toJSON()), /This salon name is already registered/);
+assert.match(JSON.stringify(view.toJSON()), /This full name is already in use/);
+
+failNameLookup = true;
+await fill('auth-salon-name', 'Another Salon');
+await submit();
+assert.equal(signupEmail, undefined);
+assert.match(JSON.stringify(view.toJSON()), /Name availability could not be checked/);
+failNameLookup = false;
+mockNameAvailability = { full_name_taken: false, salon_name_taken: false };
+(supabase.auth as any).signUp = async () => {
+  mockNameAvailability = { full_name_taken: false, salon_name_taken: true };
+  return { data: { session: null }, error: { code: 'unexpected_failure', status: 500, message: 'Database error saving new user' } };
+};
+await submit();
+assert.match(JSON.stringify(view.toJSON()), /This salon name is already registered/);
+assert.equal(view.root.findAllByProps({ 'data-testid': 'auth-email-otp' }).length, 0);
+await act(async () => view.unmount());
+mockNameAvailability = { full_name_taken: false, salon_name_taken: false };
+
+go('https://owner.test/login?auth=signin');
+(supabase.auth as any).signInWithPassword = async () => ({
+  data: { session: null }, error: { code: 'email_not_confirmed' },
+});
+await act(async () => { view = create(<AuthPage />); });
+await fill('auth-email', 'another@example.test');
+await fill('auth-password', 'fixture-only-password');
+await submit();
+assert.ok(otpInput());
+assert.match(JSON.stringify(view.toJSON()), /another@example.test/);
+await act(async () => { findButton(view.root, 'Change email address').props.onClick(); });
+assert.equal(view.root.findByProps({ 'data-testid': 'auth-email' }).props.value, 'another@example.test');
+assert.equal(view.root.findByProps({ 'data-testid': 'auth-password' }).props.value, '');
+await act(async () => view.unmount());
+console.log('PASS: owner password counter, 12-character minimum, predictable-password checks and personal-detail rejection.');
+console.log('PASS: signup verification screen, formatted code paste, expired-code recovery, resend, template continuation, existing-account sign-in handoff, delivery errors, and unconfirmed account re-entry.');

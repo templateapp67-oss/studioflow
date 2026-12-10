@@ -10,9 +10,11 @@ import { SiteHeader } from './sections/SiteHeader';
 import { NexoraBreadcrumbs } from './sections/NexoraBreadcrumbs';
 import './nexoraLanding.css';
 
-const PAGE_TITLE = 'Privacy notice — Nexora SalonOS demo requests';
+// Kept identical to the prerendered document so hydration cannot replace a
+// different headline in the tab and in the OG tags.
+const PAGE_TITLE = 'Privacy notice | NEXORA SalonOS';
 const PAGE_DESCRIPTION =
-  'How Nexora SalonOS collects, stores, uses and deletes the details you send with a demo request.';
+  'How NEXORA SalonOS collects, stores and deletes demo request details and Partner Rewards competition entries.';
 
 /**
  * Public privacy notice for the demo-request form.
@@ -87,7 +89,7 @@ export function NexoraPrivacyNoticePage() {
           <div className="sl-container">
             <NexoraBreadcrumbs path="/privacy" />
             <span className="sl-section-kicker">LEGAL</span>
-            <h1 className="sl-section__title">Privacy notice for demo requests</h1>
+            <h1 className="sl-section__title">Privacy notice</h1>
             <p className="sl-section__lead">
               This notice describes what happens to the details you send with a demo request on this website.
               Version {NEXORA_PRIVACY_NOTICE_VERSION}.
@@ -116,6 +118,23 @@ export function NexoraPrivacyNoticePage() {
                 and <a href="https://www.whatsapp.com/legal/" target="_blank" rel="noopener noreferrer">WhatsApp Legal Resources</a>
                 for information about those services.
               </p>
+              <h2>Partner Rewards competition entries</h2>
+              <p>
+                Entering the NEXORA Partner Rewards competition is separate from a demo request. The official
+                registration form stores the salon name, Jaipur area, complete address and salon category you
+                type, the short introduction you write, and the profile-visibility choices you make. The entry
+                is linked to the NEXORA owner account you are signed in to, so an authorised competitor report
+                card can be matched to the right salon.
+              </p>
+              <p>
+                Approved competitors always see each other&rsquo;s salon name, Competition ID, position, score and
+                verified performance metrics; that is the condition of entering. The public NEXORA Jaipur salon
+                directory is different: your salon appears there only while you keep the public profile switch on,
+                and switching it off again removes the public listing. An entry is kept with the competition cycle
+                it belongs to so past results stay verifiable, and the consent timestamps for report-card sharing
+                and public visibility are stored with it.
+              </p>
+
               <h2>Why it is collected</h2>
               <p>
                 The details are used for one purpose: to answer your demo request and to plan the conversation

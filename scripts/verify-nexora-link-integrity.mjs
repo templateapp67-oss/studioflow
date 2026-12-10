@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { CUSTOMER_APP_PUBLIC_PATH } from '../src/lib/customerApp.ts';
 
 /**
  * Internal link and anchor integrity for the public marketing pages.
@@ -9,11 +10,13 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
  * every same-page anchor must resolve to a rendered element id.
  */
 
-const ROUTES = new Set(['/', '/about', '/pricing', '/salon-os', '/privacy', '/admin/demo-leads', '/login', '/index.html', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards']);
+const ROUTES = new Set(['/', '/about', '/pricing', '/why-nexora', '/salon-os', '/privacy', '/admin/demo-leads', CUSTOMER_APP_PUBLIC_PATH, '/login', '/index.html', '/salon-onboarding', '/salon-growth', '/growth-partner-rewards', '/partner-rewards']);
 
+assert.ok(existsSync('dist/customer-app/index.html'), 'Customer App entry document must exist');
 const DOCUMENTS = [
   { path: '/', file: 'dist/index.html' },
   { path: '/pricing', file: 'dist/pricing/index.html' },
+  { path: '/why-nexora', file: 'dist/why-nexora/index.html' },
   { path: '/salon-os', file: 'dist/salon-os/index.html' },
   { path: '/privacy', file: 'dist/privacy/index.html' },
   { path: '/salon-onboarding', file: 'dist/salon-onboarding/index.html' },
@@ -55,7 +58,10 @@ for (const document of DOCUMENTS) {
     assert.ok(value.length > 0, `${document.path} contains a link without a destination`);
     assert.ok(value !== '#', `${document.path} contains a placeholder link`);
     assert.ok(!value.toLowerCase().startsWith('javascript:'), `${document.path} contains a javascript link`);
-    assert.ok(!value.toLowerCase().startsWith('mailto:') || value.length > 8, `${document.path} contains an empty mail link`);
+    if (value.toLowerCase().startsWith('mailto:')) {
+      assert.ok(/^mailto:[^\s@?]+@[^\s@?.]+(?:\.[^\s@?.]+)+(?:\?.*)?$/i.test(value), `${document.path} contains a malformed mail link`);
+      continue;
+    }
 
     if (value.startsWith('http://') || value.startsWith('https://')) {
       // External links are allowed, but they must point at a real host.
@@ -102,6 +108,37 @@ for (const document of DOCUMENTS) {
   }
 }
 
+// The customer app is a separately built app shell, so it has a destination
+// contract without the marketing-page navigation and privacy-link requirements.
+const customerAppShell = 'dist' + CUSTOMER_APP_PUBLIC_PATH + '/index.html';
+assert.ok(existsSync(customerAppShell), 'The Customer App entry has a built document');
+const customerAppHtml = readFileSync(customerAppShell, 'utf8');
+assert.match(customerAppHtml, /<title>Nexora Customer App<\/title>/, 'Customer entry must serve its own app shell');
+assert.match(customerAppHtml, /<div id="root"><\/div>/, 'Customer entry must expose the application mount');
+assert.match(customerAppHtml, /<link rel="manifest" href="\/customer\.webmanifest"\s*\/?>/, 'Customer entry must use its dedicated PWA manifest');
+assert.ok(existsSync('dist/customer.webmanifest'), 'Customer PWA manifest must exist in build output');
+assert.ok(
+  linksOf(readFileSync('dist/index.html', 'utf8')).includes(CUSTOMER_APP_PUBLIC_PATH),
+  'The Customer App can be reached from the homepage',
+);
+
+/* The published privacy notice must be reachable from every public marketing page. */
+const PRIVACY_NOTICE_PATH = '/privacy';
+const MARKETING_DOCUMENTS = DOCUMENTS.filter((document) => !document.path.startsWith('/template-pages/'));
+for (const document of MARKETING_DOCUMENTS) {
+  const html = readFileSync(document.file, 'utf8');
+  if (document.path !== PRIVACY_NOTICE_PATH) {
+    assert.ok(
+      linksOf(html).some((href) => href === PRIVACY_NOTICE_PATH),
+      `${document.path} must link the published privacy notice (${PRIVACY_NOTICE_PATH})`,
+    );
+  }
+  assert.ok(
+    !/Privacy Policy[\s\S]{0,240}?Not published yet/.test(html),
+    `${document.path} must not claim the published privacy notice is unpublished`,
+  );
+}
+
 /* Every public marketing/template document must be reachable from the public homepage. */
 const routeGraph = new Map(DOCUMENTS.map((document) => [document.path, new Set()]));
 for (const document of DOCUMENTS) {
@@ -132,6 +169,47 @@ for (const document of DOCUMENTS) {
 const demoProvider = readFileSync('src/components/nexora-pricing/DemoProvider.tsx', 'utf8');
 assert.ok(demoProvider.includes("postLeadToServerRoute('/api/nexora-demo-lead'"), 'The demo form posts to the real lead route');
 assert.ok(demoProvider.includes('href="/privacy"'), 'The demo form links to the published privacy notice');
+
+/* The notice itself must describe every public form that stores details. */
+const privacyNoticePage = readFileSync('src/components/nexora-landing/NexoraPrivacyNoticePage.tsx', 'utf8');
+// JSX copy wraps across lines, so compare on collapsed whitespace.
+const privacyNoticeCopy = privacyNoticePage.replace(/\s+/g, ' ');
+for (const disclosure of ['demo request form', 'Partner Rewards competition entries', 'public NEXORA Jaipur salon directory']) {
+  assert.ok(privacyNoticeCopy.includes(disclosure), `The privacy notice must disclose "${disclosure}"`);
+}
+assert.ok(
+  privacyNoticePage.includes('NEXORA_PRIVACY_NOTICE_VERSION'),
+  'The privacy notice must stamp the version it was published with',
+);
+
+/* The notice version is stamped on every stored lead, so all four copies must agree. */
+const noticeVersion = /NEXORA_PRIVACY_NOTICE_VERSION = '([^']+)'/.exec(
+  readFileSync('src/lib/nexoraPrivacyNotice.ts', 'utf8'),
+);
+assert.ok(noticeVersion, 'The privacy notice version constant must exist');
+const versionCopies = [
+  ['server/nexoraDemoLead.ts', /const PRIVACY_NOTICE_VERSION = '([^']+)'/.exec(readFileSync('server/nexoraDemoLead.ts', 'utf8'))],
+  ['supabase/functions/submit-landing-lead/index.ts', /'PRIVACY_NOTICE_VERSION'\) \|\| '([^']+)'/.exec(readFileSync('supabase/functions/submit-landing-lead/index.ts', 'utf8'))],
+  ['.env.example', /PRIVACY_NOTICE_VERSION=([^\s]+)/.exec(readFileSync('.env.example', 'utf8'))],
+];
+for (const [file, match] of versionCopies) {
+  assert.ok(match, `${file} must declare the privacy notice version`);
+  assert.equal(
+    match[1],
+    noticeVersion[1],
+    `${file} stamps privacy notice ${match[1]} but the published notice is ${noticeVersion[1]}`,
+  );
+}
+
+const partnerRewardsPage = readFileSync('src/components/nexora-landing/NexoraPartnerRewardsPage.tsx', 'utf8');
+assert.ok(
+  partnerRewardsPage.includes('href="#npa-rules"'),
+  'The competition consent must point at the rules rendered on the same page',
+);
+assert.ok(
+  partnerRewardsPage.includes('href="/privacy"'),
+  'The competition registration form must link the published privacy notice',
+);
 
 const pricingPage = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
 for (const route of ['/login?auth=signup', '/login', '/salon-os', '/privacy']) {

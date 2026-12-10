@@ -6,6 +6,7 @@ import {INITIAL_SALON_PROFILE} from '../src/mockData';import {DEFAULT_EXTRAS} fr
 assert.equal(new Set(steps.map(s=>s.id)).size,18);assert.equal(steps[0].id,2);assert.ok(steps.some(s=>s.id===31&&s.label==='SEO & Social Metadata'),'SEO is a distinct guided step');assert.equal(steps.at(-1)?.id,13);
 assert.equal(steps.some(s=>tools.some(t=>Number(t.id)===Number(s.id))),false);
 for(let i=0;i<steps.length;i++){assert.equal(adjacentOwnerStep(steps[i].id,-1),steps[i-1]?.id??null);assert.equal(adjacentOwnerStep(steps[i].id,1),steps[i+1]?.id??null);assert.equal(ownerModule(String(steps[i].id)),steps[i].id);}
+assert.equal(ownerModule('35'),35,'Payroll owns module 35');
 assert.equal(ownerModule('14'),13);assert.equal(ownerModule('15'),6);assert.equal(ownerModule('17'),4);assert.equal(ownerModule('19'),16);assert.equal(ownerModule('bad'),2);assert.equal(ownerModule(null),2);assert.equal(adjacentOwnerStep(20,1),null);
 let writes=0,preview=0,publishes=0;const listeners=new Map();
 (globalThis as any).location={href:'https://studio.test/?module=2&keep=value',search:'?module=2&keep=value'};
@@ -23,5 +24,9 @@ const select=ui.root.findByProps({'aria-label':'Choose a section'});await act(as
 await act(async()=>select.props.onChange({target:{value:'11'}}));await act(async()=>byText('Edit About').props.onClick());assert.equal(title(),'About our studio');
 location.search='?module=12';await act(async()=>listeners.get('popstate')());assert.equal(title(),'Preview website');await act(async()=>byText('Open interactive preview').props.onClick());assert.equal(preview,1);
 await act(async()=>select.props.onChange({target:{value:'14'}}));assert.equal(title(),'Publish & live website');assert.equal(ui.root.findAllByProps({'aria-label':'Publish and share website'}).length,1);assert.equal(byText('Back to step 1').props.disabled,undefined);
+const payrollOption=select.findAllByType('option').find((option:any)=>String(option.props.value)==='35');
+assert.equal(payrollOption?.children.join(''),'Staff Commission & Payroll');
+assert.equal(tools.some(tool=>String(tool.label)==='My Plan & Billing'),false,'Subscription billing must be absent from owner navigation');
+location.search='?module=35';await act(async()=>listeners.get('popstate')());assert.equal(title(),'Staff Commission & Payroll');
 assert.equal(writes,0,'Navigation must not change profile, services or rewards');assert.equal(publishes,0,'Next must not publish');
 await act(async()=>ui.unmount());assert.equal(listeners.has('popstate'),false);console.log('PASS: sequential 1–18, aliases, previous/next, mobile selector, URL preservation, Back handling, About routing and no save/publish side effects.');

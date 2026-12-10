@@ -1,11 +1,16 @@
+import {TemplateBookingPreview} from './lib/templateBookingPreview';
+import { OwnerDraftBookingPreview } from './lib/ownerBookingPreview';
+import { AuthMfaChallenge } from './components/AuthMfa';
 import './app.css';
-import {KeshKraftEditor,type MensWorkspace} from './components/keshkraft/KeshKraftEditor';
+import type { MensWorkspace } from './components/keshkraft/KeshKraftEditor';
 import {MENS_LOYALTY,MENS_STAFF} from './lib/keshkraft';
 import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { useAuthSession } from './lib/useAuthSession';
 import { appendAuthErrorParams, clearOAuthIntent, consumeOAuthCallbackForwarded, hasAuthCallbackFragment, hasAuthCallbackQuery, hasAuthErrorParams, hasOAuthExchangeParams, markOAuthCallbackForwarded, readAuthUrlError, readOAuthIntent } from './lib/authEntry';
 import { isBillingInterval, isPricingPlanId, pricingResumePath } from './lib/nexoraPricing';
+import { trackNexoraFunnel } from './lib/nexoraFunnelTracking';
+import { metadataRole, ownerDestination, ownerEntryView, readOwnerSiteState, roleMetadata } from './lib/authRole';
 import { workspaceSnapshot, sameWorkspace, mergeWorkspace, revisionConflict, conflictMessage, type ConflictChoice } from './lib/workspaceSync';
 import { parsePublishedWebsite, publishSalonWebsite, publishingErrorDiagnostics, runOptionalPublishTracking } from './lib/publishing';
 import { useCustomerProfile } from './components/customer/useCustomerProfile';
@@ -25,14 +30,17 @@ import { applyCustomizerConfig, isArchFlutterTemplate, type ArchFlutterCustomize
 import { isVedaTemplate } from './lib/vedaSanjeevaniCustomizer';
 import { developmentTemplateForSiteSlug, requestedTemplate, templateDraft } from './lib/templateEntry';
 import { BusinessNotificationLink } from './components/BusinessNotificationLink';
+
+import { isNotificationConnectPath } from './lib/notificationConnect';
 import { SalonBookingsDialog } from './components/SalonBookingsDialog';
 import { TawkPublicWidget } from './components/TawkPublicWidget';
+import VoiceAssistantWidget from './components/VoiceAssistantWidget';
 import { loadScreen } from './lib/loadScreen';
 import { ensureTemplate12Seeded, syncIronInkWorkspace } from './templates/iron-ink/api';
 import { useTemplate12Sync } from './hooks/useTemplate12Sync';
 import { SyncStatusBanner } from './components/SyncStatusBanner';
-import { WebsitePublishPanel } from './components/WebsitePublishPanel';
-import { WebsiteDeviceFrame } from './components/WebsiteDeviceFrame';
+
+
 import { Rocket, Sliders } from 'lucide-react';
 import { UnifiedTemplateActionButton, type TemplateAction } from './components/template-preview/TemplatePreviewChrome';
 import { servicesForTemplate, withPairedServiceImages } from './lib/serviceCatalogue';
@@ -50,16 +58,18 @@ import { Header } from './components/Header';
 import { DEFAULT_EXTRAS } from './lib/workspaceDefaults';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { AuthPage } from './components/AuthPage';
-import { CustomerBookings } from './components/CustomerBookings';
+
 import { useCustomerWelcomeDelivery } from './components/CustomerWelcomeDelivery';
-import { CustomerInvitePage } from './components/CustomerInvitePage';
+
 import { isCustomerInviteEntry, clearCustomerReferral } from './lib/customerReferral';
 import { CustomerReferralBridge } from './components/CustomerReferralBridge';
 import { readGoogleOAuthIntent, clearGoogleOAuthIntent, isNewGoogleAccount, type GoogleOAuthIntent } from './lib/googleOAuth';
 import { cleanGoogleSignupValues, googleSignupWhatsApp, missingGoogleSignupFields, type GoogleSignupValues } from './lib/googleProfileCompletion';
+import { checkOwnerSignupNames, normalizeOwnerSignupName, ownerSignupNameConflict, OwnerSignupNameConflict } from './lib/ownerSignupNames';
 import { ProfileCompletionGate } from './components/ProfileCompletionGate';
 import { authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from './lib/authRoutes';
-import { CustomerApp } from './components/CustomerApp';
+import { CUSTOMER_APP_PUBLIC_PATH, isCustomerAppPath } from './lib/customerApp';
+
 import { supabase, captureReferral } from './lib/supabase';
 import { applySeoMetadata } from './lib/useSeoMetadata';
 import { applyNoIndexMetadata, applyPublicSeoMetadata, hasNoIndexPathPrefix, hasNoIndexQueryParams, NEXORA_HOME_SEO, NEXORA_LOGIN_SEO } from './lib/publicSeo';
@@ -67,6 +77,16 @@ import { loadApplicationFonts } from './lib/loadApplicationFonts';
 import type { SalonWebsitePreviewProps } from './components/SalonWebsitePreview';
 
 type Template12WorkspaceDraft = { profile: SalonProfile; services: SalonService[]; stylists: Stylist[]; galleryUrls: string[] };
+
+// Secondary owner/customer views use the existing App Suspense boundary.
+// Keep PublishedWebsite's synchronous hydration dependencies unchanged.
+const KeshKraftEditor = lazy(() => loadScreen(() => import('./components/keshkraft/KeshKraftEditor').then(m => ({ default: m.KeshKraftEditor }))));
+const NotificationConnectPage = lazy(() => loadScreen(() => import('./components/NotificationConnectPage').then(m => ({ default: m.NotificationConnectPage }))));
+const CustomerBookings = lazy(() => loadScreen(() => import('./components/CustomerBookings').then(m => ({ default: m.CustomerBookings }))));
+const CustomerInvitePage = lazy(() => loadScreen(() => import('./components/CustomerInvitePage').then(m => ({ default: m.CustomerInvitePage }))));
+const CustomerApp = lazy(() => loadScreen(() => import('./components/CustomerApp').then(m => ({ default: m.CustomerApp }))));
+const WebsitePublishPanel = lazy(() => loadScreen(() => import('./components/WebsitePublishPanel').then(m => ({ default: m.WebsitePublishPanel }))));
+const WebsiteDeviceFrame = lazy(() => loadScreen(() => import('./components/WebsiteDeviceFrame').then(m => ({ default: m.WebsiteDeviceFrame }))));
 
 const WebsiteCustomerAccount = lazy(() => import('./components/WebsiteCustomerAccount').then(m => ({ default: m.WebsiteCustomerAccount })));
 const LandingPage = lazy(() => loadScreen(() => import('./components/LandingPage').then(m => ({ default: m.LandingPage ?? (m as unknown as { default: typeof m.LandingPage }).default }))));
@@ -97,7 +117,7 @@ function readRecoveryFlag(){try{return sessionStorage.getItem('studioflow_recove
 async function applyGoogleSignupProfile(intent:GoogleOAuthIntent,values:GoogleSignupValues,userId:string):Promise<void>{
  const missing=missingGoogleSignupFields(intent.role,values);
  if(missing.length)throw new Error(`Google sign-up is missing ${missing.join(', ')}.`);
- const fullName=values.fullName.trim();
+ const fullName=intent.role==='owner'?normalizeOwnerSignupName(values.fullName):values.fullName.trim();
  const whatsappNumber=googleSignupWhatsApp(values);
  if(intent.role==='customer'){
   const metadata={
@@ -105,6 +125,7 @@ async function applyGoogleSignupProfile(intent:GoogleOAuthIntent,values:GoogleSi
    date_of_birth:values.dateOfBirth,
    whatsapp_number:whatsappNumber,
    customer_referral_code:intent.referralCode,
+   role:'customer',
    source:'studioflow',
   };
   const updated=await supabase.auth.updateUser({data:metadata});
@@ -123,12 +144,35 @@ async function applyGoogleSignupProfile(intent:GoogleOAuthIntent,values:GoogleSi
   }
   return;
  }
- const salonName=values.salonName.trim();
- const updated=await supabase.auth.updateUser({data:{full_name:fullName,salon_name:salonName,source:'studioflow'}});
- if(updated.error)throw new Error(updated.error.message);
+ const salonName=normalizeOwnerSignupName(values.salonName);
+ const issues=await checkOwnerSignupNames(fullName,salonName);
+ if(issues.fullName||issues.salonName)throw new OwnerSignupNameConflict(issues);
  const profile=await supabase.from('profiles').update({full_name:fullName,salon_name:salonName}).eq('id',userId).select('id').maybeSingle();
- if(profile.error)throw new Error(profile.error.message);
+ if(profile.error){
+  const conflict=ownerSignupNameConflict(profile.error);
+  if(conflict.fullName||conflict.salonName)throw new OwnerSignupNameConflict(conflict);
+  throw new Error(profile.error.message);
+ }
  if(!profile.data)throw new Error('Your salon profile was not found. Please retry Google sign-up.');
+ const updated=await supabase.auth.updateUser({data:{full_name:fullName,salon_name:salonName,role:'owner',source:'studioflow'}});
+ if(updated.error)throw new Error(updated.error.message);
+}
+
+/**
+ * Record a finished onboarding wizard on the profile.
+ *
+ * `profiles.onboarding_completed` is the routing flag the sign-in redirect and
+ * `get_onboarding_progress()` read, but nothing in the app ever set it — it
+ * stayed false for every owner who finished the wizard. The website row stays
+ * the primary signal (`readOwnerSiteState`), so a failure here must never block
+ * the owner: the promise is deliberately fire-and-forget.
+ */
+async function markOwnerOnboardingComplete(userId:string):Promise<void>{
+ try{
+  // PostgREST reports the failure in `error` rather than rejecting; both outcomes
+  // are ignored here because routing reads the published website row first.
+  await supabase.from('profiles').update({onboarding_completed:true}).eq('id',userId);
+ }catch{/* routing falls back to the website row */}
 }
 
 /** Remove referral/auth entry parameters after their values have been captured.
@@ -156,7 +200,7 @@ function Application() {
  const [skipReferral,setSkipReferral]=useState(false);
  const [recovery,setRecovery]=useState(()=>readRecoveryFlag()||new URLSearchParams(location.search).has('recovery')||new URLSearchParams(location.hash.slice(1)).get('type')==='recovery');
  const [inviteEntry]=useState(isCustomerInviteEntry);
- const customerApp=new URLSearchParams(location.search).has('app');
+ const customerApp=isCustomerAppPath(location.pathname)||new URLSearchParams(location.search).has('app');
  const customer=new URLSearchParams(location.search).has('customer');
  // `/sign-in` and `/sign-up` are aliases of the same auth document, so all
  // three land on `AuthPage` and keep their own mode — even on salon subdomains
@@ -179,7 +223,7 @@ function Application() {
  const pricingPlanId=pricingParams.get('pricing_plan');
  const pricingBilling=pricingParams.get('billing_interval');
  const onRecovery=useCallback(()=>{try{sessionStorage.setItem('studioflow_recovery','1');}catch{}setRecovery(true);},[]);
- const {session,ready:authReady,error:authError}=useAuthSession(onRecovery);
+ const {session,ready:authReady,error:authError,mfa,retryMfa}=useAuthSession(onRecovery);
  const pricingRedirectTarget=session&&!recovery&&isPricingPlanId(pricingPlanId)?pricingResumePath({planId:pricingPlanId,billingInterval:isBillingInterval(pricingBilling)?pricingBilling:'annual'}):'';
  // Google owner sign-in returning to a plain platform /login, /sign-in or /sign-up callback
  // replaces history with `/` once the OAuth intent is consumed. Storefront subdomains (where `/`
@@ -224,11 +268,18 @@ function Application() {
   location.replace(pricingRedirectTarget);
  },[authReady,oauthIntentPending,pricingRedirectTarget,oauthCallbackReturn,session?.user?.id,pendingGoogleIntent?.mode,pendingGoogleIntent?.role,googleOAuthStatus]);
  useEffect(()=>{
-  if(!authReady||oauthIntentPending||!ownerSignInRedirectTarget)return;
-  clearGoogleOAuthIntent();
-  clearOAuthIntent();
-  location.replace(ownerSignInRedirectTarget);
- },[authReady,oauthIntentPending,ownerSignInRedirectTarget]);
+  if(!authReady||oauthIntentPending||!ownerSignInRedirectTarget||!session)return;
+  let active=true;
+  // Owners who have not finished a website continue into the creation wizard
+  // instead of landing on an empty workspace.
+  void readOwnerSiteState(session.user.id).then(state=>{
+   if(!active)return;
+   clearGoogleOAuthIntent();
+   clearOAuthIntent();
+   location.replace(ownerDestination(state));
+  });
+  return()=>{active=false;};
+ },[authReady,oauthIntentPending,ownerSignInRedirectTarget,session?.user?.id]);
  useEffect(()=>{
   if(!authReady||oauthIntentPending||ownerSignInRedirectTarget)return;
   if(!session){
@@ -268,6 +319,7 @@ function Application() {
      whatsappNumber:intent.whatsappNumber,
     });
     if(missingGoogleSignupFields(intent.role,values).length){
+      trackNexoraFunnel('form_validation_error', { form_type: 'account_signup', auth_method: 'google', error_code: 'required_profile_fields_missing' });
      // Google carried the identity but not the details this sign-up needs (for
      // example the account came from another device and the intent expired).
      // Collect the rest in place — the old behaviour threw an error and forced
@@ -276,12 +328,47 @@ function Application() {
      if(active){setGoogleProfileGate({intent,values});setGoogleOAuthStatus('incomplete');setGoogleOAuthMessage('');}
      return;
     }
-    await applyGoogleSignupProfile(intent,values,session.user.id);
+    try{
+     await applyGoogleSignupProfile(intent,values,session.user.id);
+    }catch(error){
+     if(!(error instanceof OwnerSignupNameConflict))throw error;
+     trackNexoraFunnel('form_validation_error', {
+      form_type: 'account_signup',
+      auth_method: 'google',
+      field: 'salon_or_owner_name',
+      error_code: 'account_name_conflict',
+     });
+     clearOAuthIntent();
+     if(active){
+      setGoogleProfileGate({intent,values});
+      setGoogleGateError(error.message);
+      setGoogleOAuthStatus('incomplete');
+      setGoogleOAuthMessage('');
+     }
+     return;
+    }
+   }
+   if(intent.mode === 'signup') {
+    trackNexoraFunnel('form_completion', {
+     form_type: 'account_signup',
+     auth_method: 'google',
+     outcome: 'google_profile_saved',
+    });
+   }
+   // Google sign-in backfills the role card the visitor used; an account that
+   // already records a role keeps it, exactly like password sign-in.
+   if(intent.mode==='signin'&&!metadataRole(session.user.user_metadata)){
+    try{await supabase.auth.updateUser({data:roleMetadata(intent.role)});}catch{}
    }
    clearGoogleOAuthIntent();
    if(active){setGoogleOAuthStatus('idle');setGoogleOAuthMessage('');}
   })().catch(error=>{
    const msg=error instanceof Error?error.message:(typeof (error as {message?:unknown})?.message==='string'&&(error as {message:string}).message)||'Google sign-in could not finish. Please retry.';
+   trackNexoraFunnel('form_error', {
+    form_type: pendingGoogleIntent?.mode === 'signup' ? 'account_signup' : 'sign_in',
+    auth_method: 'google',
+    error_code: 'oauth_callback_failed',
+   });
    if(active){setGoogleOAuthStatus('error');setGoogleOAuthMessage(msg);}
   });
   return()=>{active=false;};
@@ -345,6 +432,7 @@ function Application() {
   if(active){setTemplates(catalogue.templates.some(t=>t.id==='mens_hair_studio')?catalogue.templates:[...catalogue.templates,CATEGORY_TEMPLATES.mens_hair_studio]);setAccount({...bootstrap.account,identity:identity.error?null:identity.data});try{localStorage.removeItem('studioflow_pending_ref');}catch{}}
  })().catch(e=>{if(active)setError(e.message||'Could not load your account');});return()=>{active=false;};
  },[session?.user?.id,retry,slug,customer,customerApp,recovery,skipReferral,ownerSlug,publicHomeRoute,oauthIntentPending,pricingRedirectTarget,ownerSignInRedirectTarget,googleOAuthStatus]);
+  if (mfa) return <AuthMfaChallenge error={mfa.error} retry={retryMfa} />;
  if(oauthIntentPending||pricingRedirectTarget||ownerSignInRedirectTarget)return <Loading text="Continuing to your destination…" />;
  if(googleOAuthStatus==='incomplete'&&googleProfileGate){
   // The session exists but Google did not carry every mandatory detail back.
@@ -359,10 +447,14 @@ function Application() {
     setGoogleGateBusy(true);setGoogleGateError('');
     try{
      await applyGoogleSignupProfile(gate.intent,values,session?.user?.id||'');
+     trackNexoraFunnel('form_completion', { form_type: 'account_signup', auth_method: 'google', outcome: 'profile_completed' });
      clearGoogleOAuthIntent();
      setGoogleProfileGate(null);setGoogleOAuthStatus('idle');setGoogleOAuthMessage('');
      setRetry(n=>n+1);
-    }catch(caught){setGoogleGateError(messageOf(caught,'Your details could not be saved. Please retry.'));}
+    }catch(caught){
+     trackNexoraFunnel('form_error', { form_type: 'account_signup', auth_method: 'google', error_code: 'profile_completion_failed' });
+     setGoogleGateError(messageOf(caught,'Your details could not be saved. Please retry.'));
+    }
     finally{setGoogleGateBusy(false);}
    }}
    onSignOut={async()=>{
@@ -378,12 +470,17 @@ function Application() {
  if(customerApp&&!authReady)return <Loading text="Opening Nexora…" />;
  if(inviteEntry&&!recovery)return <CustomerInvitePage session={session}/>;
  if(customerApp)return <CustomerApp session={session}/>;
+ // The device-pairing deep link (/notifications/#connect=<64 hex>) is an app
+ // route, not a salon page: it must win over storefront resolution on salon
+ // subdomains and over the public homepage for signed-out visitors, otherwise
+ // the owner's "Connect notifications" click lands on the wrong screen.
+ if(isNotificationConnectPath(location.pathname))return <NotificationConnectPage session={session}/>;
  if(slug)return <AppErrorBoundary resetKey={slug}><PublishedWebsite key={slug} slug={slug} session={session} /></AppErrorBoundary>;
  if(entryTemplate&&!createTemplate&&!isLoginRoute&&!slug&&!customer&&!recovery)return <TemplateEntry templateId={entryTemplate.id} />;
  if(publicHomeRoute)return <PublicHomepage authenticated={Boolean(session)} />;
  if(!authReady)return <Loading text="Checking your session…" />;
  const urlAuthError=readAuthUrlError(location.search,location.hash);
- if(!session)return authEntry?<>{authError&&authError!==urlAuthError&&<p role="alert" className="p-4">{authError}</p>}<div className="bg-white border-b px-4 py-3 text-center text-sm">Looking for a salon appointment? <a className="text-violet-600 font-semibold" href="/?app=1">Open Nexora Customer App →</a></div><AuthPage initialMode={authModeForPath(location.pathname)||undefined} /></>:<PublicHomepage />;
+ if(!session)return authEntry?<>{authError&&authError!==urlAuthError&&<p role="alert" className="p-4">{authError}</p>}<AuthPage initialMode={authModeForPath(location.pathname)||undefined} /></>:<PublicHomepage />;
  if(customer)return <CustomerBookings session={session} />;
  if(error)return <main className="p-8"><h1 className="text-2xl font-bold">Account could not load</h1><p role="alert" className="my-4">{error.includes('database') || error.includes('connection') ? 'There was a database connection issue. Please check your internet or try again later.' : error}</p><button className="primary-action" onClick={()=>setRetry(r=>r+1)}>Retry</button><button className="secondary-action ml-3" onClick={()=>void supabase.auth.signOut()}>Sign out</button><button className="secondary-action ml-3" onClick={()=>{localStorage.removeItem('studioflow_pending_ref');const url=new URL(location.href);url.searchParams.delete('ref');history.replaceState(null,'',url);setSkipReferral(true);setRetry(r=>r+1);}}>Continue without pending referral</button></main>;
  if(!account||account.user_id!==session.user.id)return <AccountLoading profileState={account?'user-mismatch':'loading'} userId={session.user.id} onRetry={()=>setRetry(r=>r+1)} onSignOut={()=>void supabase.auth.signOut()} />;
@@ -405,7 +502,7 @@ function TemplateEntry({templateId}:{templateId:BusinessTypeId}){
   * the individual flows organised in its dropdown. */
  const canCustomize=templateId==='mens_hair_studio';
  const templateActions:TemplateAction[]=[...(canCustomize?[{id:'customize' as const,label:'Customize this template',description:'Open the Men’s Hair Studio editor before creating your website.',icon:Sliders,onSelect:()=>setMensEditing(true)}]:[]),{id:'build' as const,label:'Create my website with this template',description:'Take this demo into your dashboard as a starting point.',icon:Rocket,onSelect:create}];
- return <><div data-template-preview-toolbar className="sticky top-0 z-[90] bg-white border-b px-4 py-3 flex flex-wrap justify-between items-center gap-3"><a className="font-semibold" href="/#nexora-template-library">← All templates</a><span><strong>{nexoraName(templateId, template.shortName)}</strong> · Demo template</span><UnifiedTemplateActionButton actions={templateActions} label={canCustomize?'Customize & Build Website':'Create my website with this template'} defaultActionId={canCustomize?'customize':'build'} /></div>{mensEditing&&templateId==='mens_hair_studio'?<KeshKraftEditor workspace={mensDraft||draft} onSave={next=>setMensDraft(next)} onClose={()=>setMensEditing(false)}/>:<SalonWebsitePreview readOnly profile={mensDraft?.profile||draft.profile} services={mensDraft?.services||draft.services} stylists={mensDraft?.stylists||draft.stylists} loyaltyConfig={mensDraft?.loyaltyConfig} gallery={draft.extras.gallery} onCustomerAccount={create} onAddAppointment={async()=>{throw new Error('This is a template preview. Choose Create my website to set up your own bookings.');}} />}</>;
+ return <><div data-template-preview-toolbar className="sticky top-0 z-[90] bg-white border-b px-4 py-3 flex flex-wrap justify-between items-center gap-3"><a className="font-semibold" href="/#nexora-template-library">← All templates</a><span><strong>{nexoraName(templateId, template.shortName)}</strong> · Demo template</span><UnifiedTemplateActionButton actions={templateActions} label={canCustomize?'Customize & Build Website':'Create my website with this template'} defaultActionId={canCustomize?'customize':'build'} /></div>{mensEditing&&templateId==='mens_hair_studio'?<KeshKraftEditor workspace={mensDraft||draft} onSave={next=>setMensDraft(next)} onClose={()=>setMensEditing(false)}/>:<TemplateBookingPreview.Provider value><SalonWebsitePreview readOnly profile={mensDraft?.profile||draft.profile} services={mensDraft?.services||draft.services} stylists={mensDraft?.stylists||draft.stylists} loyaltyConfig={mensDraft?.loyaltyConfig} gallery={draft.extras.gallery} onCustomerAccount={create} onAddAppointment={async()=>{throw new Error('This is a template preview. Choose Create my website to set up your own bookings.');}} /></TemplateBookingPreview.Provider>}</>;
 }
 function Loading({text}:{text:string}){return <main role="status" className="min-h-screen flex items-center justify-center bg-[#f9f9ff]"><p>{text}</p></main>;}
 /**
@@ -418,12 +515,13 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const [cached]=useState(()=>{try{const draft=JSON.parse(localStorage.getItem(cacheKey)||'null');if(draft?.revision!==account.revision&&draft?.draft?.profile)localStorage.setItem(`${cacheKey}_conflict`,JSON.stringify(draft));return draft||JSON.parse(localStorage.getItem(`${cacheKey}_conflict`)||'null');}catch{return null;}});
  const [recoveryNotice,setRecoveryNotice]=useState(!!cached);
  const cloudDraft=account.draft||{};
- const baseInitial=normalizeWorkspace(cached?.revision===account.revision&&cached?.draft?.profile ? cached.draft : cloudDraft,{...account.identity,email:session.user.email,full_name:account.identity?.full_name||session.user.user_metadata?.full_name,salon_name:account.identity?.salon_name||session.user.user_metadata?.salon_name});
+ const baseInitial=normalizeWorkspace(cached?.revision===account.revision&&cached?.draft?.profile ? cached.draft : cloudDraft,{...account.identity,full_name:account.identity?.full_name||session.user.user_metadata?.full_name,salon_name:account.identity?.salon_name||session.user.user_metadata?.salon_name});
  const [entry]=useState(()=>{const query=new URLSearchParams(location.search);return query.get('create')==='1'?requestedTemplate(location.search):null;});
  const [mensEntryDraft]=useState<MensWorkspace|null>(()=>{if(entry?.id!=='mens_hair_studio')return null;try{const saved=JSON.parse(sessionStorage.getItem('studioflow_template15_draft')||'null');return saved?.profile?.businessType==='mens_hair_studio'?saved:null;}catch{return null;}});
- const seededInitial=entry?{...baseInitial,profile:{...applyTemplateDesign(baseInitial.profile,entry),serviceCatalogueInitialized:true},services:servicesForTemplate(baseInitial.services,baseInitial.profile,entry),stylists:entry.id==='mens_hair_studio'?[...baseInitial.stylists,...MENS_STAFF.filter(s=>!baseInitial.stylists.some(x=>x.id===s.id))]:baseInitial.stylists.length?baseInitial.stylists:entry.stylists,...(entry.id==='mens_hair_studio'?{loyaltyConfig:structuredClone(MENS_LOYALTY)}:{})}:baseInitial;
+ const seededInitial=entry?{...baseInitial,profile:{...applyTemplateDesign(baseInitial.profile,entry),serviceCatalogueInitialized:true},services:servicesForTemplate(baseInitial.services,baseInitial.profile,entry),stylists:entry.id==='mens_hair_studio'?[...baseInitial.stylists,...MENS_STAFF.filter(s=>!baseInitial.stylists.some(x=>x.id===s.id)).map(s=>({...s,isTemplateSeed:true}))]:baseInitial.stylists.length?baseInitial.stylists:entry.stylists.map(s=>({...s,isTemplateSeed:true})),...(entry.id==='mens_hair_studio'?{loyaltyConfig:structuredClone(MENS_LOYALTY)}:{})}:baseInitial;
  const initial=mensEntryDraft?{...seededInitial,profile:{...mensEntryDraft.profile,subdomain:''},services:[...baseInitial.services.filter(s=>s.mensTemplateId!=='mens_hair_studio'),...mensEntryDraft.services],stylists:[...baseInitial.stylists.filter(s=>s.businessType!=='mens_hair_studio'),...mensEntryDraft.stylists],loyaltyConfig:mensEntryDraft.loyaltyConfig||structuredClone(MENS_LOYALTY)}:seededInitial;
- const [currentView,setCurrentView]=useState<AppView>(entry?'wizard':new URLSearchParams(location.search).get('panel')==='demo'?'dashboard':'owner');
+ // `?create=1` alone is the post-sign-in website-creation entry: it must open the wizard even without a ?template= hint.
+ const [currentView,setCurrentView]=useState<AppView>(()=>ownerEntryView(location.search,Boolean(entry)) as AppView);
  useEffect(()=>{
   if(typeof location==='undefined'||!location.href||typeof history==='undefined'||typeof history.replaceState!=='function')return;
   const url=new URL(location.href);
@@ -515,15 +613,21 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  useEffect(()=>{if(!sameWorkspace(latest.current,JSON.parse(lastSaved.current))){setSync('Unsaved changes');try{localStorage.setItem(cacheKey,JSON.stringify({revision:revision.current,draft:latest.current}));}catch{}}const timer=setTimeout(()=>{void flush().catch(()=>{});},800);return()=>clearTimeout(timer);},[profile,services,stylists,clients,loyaltyConfig,extras,onboardingComplete,flush]);
   const refreshBookings=useCallback(async()=>{
     try {
-      const {data,error}=await supabase.from('studioflow_bookings').select('payload,status').eq('owner_id',session.user.id).order('created_at',{ascending:false});
+      const {data,error}=await supabase.from('studioflow_bookings').select('*').eq('owner_id',session.user.id).order('created_at',{ascending:false});
       if(error){
         setSyncError(error.message);
         return;
       }
       setAppointments((data||[]).map((r:any)=>({
         ...r.payload,
+        id:r.id||r.payload?.id,
         branchId:r.payload?.branchId||r.payload?.branch_id,
-        status:r.status
+        status:r.status,
+        total_amount:r.total_amount,
+        advance_paid:r.advance_paid,
+        paid_amount:r.paid_amount,
+        remaining_amount:r.remaining_amount,
+        payment_status:r.payment_status,
       })));
     } catch(err) {
       setSyncError(err instanceof Error ? err.message : 'Could not refresh bookings.');
@@ -548,7 +652,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  },[session.user.id,refreshBookings,applySnapshot]);
  useEffect(()=>{const onFocus=()=>void refreshBookings();window.addEventListener('focus',onFocus);return()=>window.removeEventListener('focus',onFocus);},[refreshBookings]);
  useEffect(()=>{const p=ACCENT_PALETTES[(profile.themeAccentKey as AccentPaletteKey)||'slate'];applyPrimaryAccentCssVar(profile.customAccentColor||p?.primaryHex||'#0f172a',p?.secondaryHex||'#334155');},[profile.customAccentColor,profile.themeAccentKey]);
- const applyTemplate=(id:BusinessTypeId)=>{const t=templates.find(t=>t.id===id)||CATEGORY_TEMPLATES[id];if(!t)return;setServices(servicesForTemplate(services,profile,t));setProfile(p=>({...applyTemplateDesign(p,t),serviceCatalogueInitialized:true}));if(id==='mens_hair_studio'){setStylists(prev=>[...prev,...MENS_STAFF.filter(s=>!prev.some(p=>p.id===s.id))]);setLoyaltyConfig(structuredClone(MENS_LOYALTY));}else if(!stylists.length)setStylists(t.stylists);else if(id==='beauty_parlour')setStylists(prev=>upgradeLegacyBeautyParlourStylists(prev,'beauty_parlour'));};
+ const applyTemplate=(id:BusinessTypeId)=>{const t=templates.find(t=>t.id===id)||CATEGORY_TEMPLATES[id];if(!t)return;setServices(servicesForTemplate(services,profile,t));setProfile(p=>({...applyTemplateDesign(p,t),serviceCatalogueInitialized:true}));if(id==='mens_hair_studio'){setStylists(prev=>[...prev,...MENS_STAFF.filter(s=>!prev.some(p=>p.id===s.id)).map(s=>({...s,isTemplateSeed:true}))]);setLoyaltyConfig(structuredClone(MENS_LOYALTY));}else if(!stylists.length)setStylists(t.stylists.map(s=>({...s,isTemplateSeed:true})));else if(id==='beauty_parlour')setStylists(prev=>upgradeLegacyBeautyParlourStylists(prev,'beauty_parlour'));};
  const ironInkSeeded=useRef('');
  useEffect(()=>{if(!onboardingComplete||profile.businessType!=='tattoo_studio')return;const payload:Template12WorkspaceDraft={profile,services,stylists,galleryUrls:extras.gallery||[]};const timer=setTimeout(()=>{void template12Sync.save(payload,async()=>{if(ironInkSeeded.current!==session.user.id){await ensureTemplate12Seeded();ironInkSeeded.current=session.user.id;}return syncIronInkWorkspace(session.user.id,payload.profile,payload.services,payload.stylists,payload.galleryUrls);});},900);return()=>clearTimeout(timer);},[onboardingComplete,profile,services,stylists,extras.gallery,session.user.id,template12Sync.save]);
  const chooseTemplate=(id:BusinessTypeId)=>{applyTemplate(id);setCurrentView('wizard');};
@@ -602,11 +706,13 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   const changes=updated.filter(apt=>appointments.some(old=>old.id===apt.id&&old.status!==apt.status));
   if(!changes.length)return;
   void (async()=>{for(const apt of changes){const {error}=await supabase.rpc(apt.status==='completed'?'studioflow_complete_visit':'studioflow_update_booking',apt.status==='completed'?{p_id:apt.id,p_method:apt.posMethod||'cash',p_amount:Math.max(0,apt.servicePrice-(apt.amountPaid||0))}:{p_id:apt.id,p_status:apt.status});if(error)throw error;
-    if(apt.status==='cancelled')await supabase.functions.invoke('studioflow-payments',{body:{action:'refundBooking',bookingId:apt.id}}).catch(()=>{});
+    if(apt.status==='cancelled'){const refund=await supabase.functions.invoke('studioflow-payments',{body:{action:'refundBooking',bookingId:apt.id}});if(refund.error)setSyncError('Booking cancelled, but the online-advance refund could not be started. It remains queued for retry — recheck Payments before telling the customer it is refunded.');}
     if(apt.status==='completed')setClients(prev=>prev.map(c=>{if(c.phone!==apt.clientPhone&&c.name.toLowerCase()!==apt.clientName.toLowerCase())return c;const earned=Math.round((loyaltyConfig.pointsPerVisit+Math.round(apt.servicePrice/100*loyaltyConfig.pointsPerHundredSpent))*(loyaltyConfig.tierMultipliers[c.loyaltyTier||'bronze']||1));const lifetime=(c.lifetimePoints||c.points||0)+earned;return {...c,points:(c.points||0)+earned,lifetimePoints:lifetime,loyaltyTier:calculateLoyaltyTier(lifetime,loyaltyConfig.tierThresholds),pointHistory:[{id:`booking-${apt.id}`,date:apt.date,description:`Completed Appointment: ${apt.serviceName}`,pointsChange:earned,type:'spend_earned' as const},...(c.pointHistory||[])]};}));
    }await refreshBookings();})().catch(error=>setSyncError(error.message));
  };
 
+ const navigateOwnerModule=(moduleId:number)=>{setCurrentView('owner');const url=new URL(window.location.href);url.searchParams.set('module',String(moduleId));window.history.pushState(null,'',url);window.dispatchEvent(new PopStateEvent('popstate'));};
+ const logout=async()=>{try{await flush();const result=await supabase.auth.signOut();if(result.error)throw result.error;}catch{setSyncError('Save failed. Your changes are still on this device. Save successfully before signing out.');}};
  return <div data-testid="owner-workspace-shell" data-workspace-sync={!syncError&&!recoveryNotice&&sameWorkspace(latest.current,JSON.parse(lastSaved.current))?'saved':'pending'} className="min-h-screen bg-slate-50 text-slate-900">
   {recoveryNotice && (
     <div className="bg-amber-50 border-b border-amber-200 px-4 py-3 text-xs sm:text-sm text-amber-900 font-medium flex items-center justify-between gap-3 flex-wrap shadow-2xs" role="status">
@@ -653,7 +759,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
     </div>
   )}
   {profile.businessType==='tattoo_studio'&&<SyncStatusBanner status={template12Sync.status} error={template12Sync.error} draftAt={template12Sync.draftAt} onRetry={()=>void template12Sync.retry()} />}
-  {!clientPreview&&<><div className="h-10 lg:hidden" /><Header brandName={extras.whiteLabel.platformName} currentView={currentView} setCurrentView={setCurrentView} salonName={profile.businessName} onBuildWebsiteClick={()=>setCurrentView(onboardingComplete?'preview':'wizard')} />
+  {!clientPreview&&<><Header brandName={extras.whiteLabel.platformName} currentView={currentView} setCurrentView={setCurrentView} salonName={profile.businessName} onBuildWebsiteClick={()=>setCurrentView(onboardingComplete?'preview':'wizard')} onNavigateModule={navigateOwnerModule} onLogout={logout} userLabel={session.user.user_metadata?.full_name||session.user.email||'Owner'} roleLabel="Owner" />
   <div className="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:w-auto z-[80] rounded-2xl bg-white/95 backdrop-blur-md shadow-xl border border-slate-200/80 p-3.5 text-xs flex flex-wrap items-center gap-2.5">
     <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold border border-slate-200/60 shrink-0">
       <span className={`w-2 h-2 rounded-full shrink-0 ${sync.includes('Saved') ? 'bg-emerald-500 animate-pulse' : sync.includes('Saving') ? 'bg-amber-500 animate-ping' : 'bg-slate-400'}`} />
@@ -674,27 +780,15 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
     >
       Refresh bookings
     </button>
-    <BusinessNotificationLink />
+    <BusinessNotificationLink session={session} />
+    <a className="secondary-action" href="/login?security=1">Account security</a>
     <a
       href="/?recovery=1"
       className="px-2.5 py-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg font-medium transition-colors"
     >
       Change password
     </a>
-    <button
-      type="button"
-      className="px-2.5 py-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg font-medium transition-colors cursor-pointer"
-      onClick={async () => {
-        try {
-          await flush();
-          await supabase.auth.signOut();
-        } catch {
-          setSyncError('Save failed. Save your changes before signing out.');
-        }
-      }}
-    >
-      Sign out
-    </button>
+
 
     {syncError && (
       <div role="alert" className="w-full max-w-lg mt-1 p-3 bg-red-50 border border-red-200/80 rounded-xl text-red-900 text-xs flex flex-wrap items-center justify-between gap-2 shadow-2xs">
@@ -734,15 +828,15 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   </div>
   </>}
   <AppErrorBoundary resetKey={currentView} onRecover={()=>setCurrentView('owner')}>
-  {currentView==='owner'&&<OwnerWorkspace clients={clients} setClients={setClients} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} appointments={appointments} extras={extras} setExtras={setExtras} published={published} onPublish={publish} sessionEmail={session.user.email||''} templates={templates} onOpenPreview={()=>setCurrentView('preview')} onOpenDashboard={openDashboard} onOpenWizard={()=>setCurrentView('wizard')} onRefreshBookings={refreshBookings} sync={sync} syncError={syncError} />}
+  {currentView==='owner'&&<OwnerWorkspace ownerId={account.user_id} clients={clients} setClients={setClients} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} appointments={appointments} extras={extras} setExtras={setExtras} published={published} onPublish={publish} sessionEmail={session.user.email||''} templates={templates} onOpenPreview={()=>setCurrentView('preview')} onOpenDashboard={openDashboard} onOpenWizard={()=>setCurrentView('wizard')} onRefreshBookings={refreshBookings} sync={sync} syncError={syncError} />}
 
   {currentView==='landing'&&<LandingPage setCurrentView={setCurrentView} onSelectCategory={chooseTemplate} onCustomizeTemplate={customizeTemplate} />}
-  {currentView==='wizard'&&<OnboardingWizard profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} templates={templates} onComplete={()=>{setOnboardingComplete(true);setCurrentView('preview');}} />}
-  {currentView==='preview'&&!clientPreview&&<><div className="max-w-6xl mx-auto px-4 pt-4"><WebsitePublishPanel published={published} onPublish={publish} profile={profile} services={services}/></div><SalonWebsitePreview onEnterClientPreview={()=>{setClientPreview(true);}} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} gallery={extras.gallery} policies={extras.policies} branding={extras.whiteLabel} loyaltyConfig={loyaltyConfig} onManageDashboard={openDashboard} onAddAppointment={book} onSelectCategory={applyTemplate} onMensLoyaltyChange={setLoyaltyConfig} onOpenCustomizer={isArchFlutterTemplate(profile.businessType)?()=>setArchCustomizer(true):isVedaTemplate(profile.businessType)?()=>setVedaCustomizer(true):undefined} /></>}
-  {currentView==='preview'&&clientPreview&&<div className="h-dvh flex flex-col"><div className="bg-white border-b p-3 flex flex-wrap items-center gap-3"><button className="secondary-action" onClick={()=>setClientPreview(false)}>Back to Workspace Edit View</button><span className="text-xs">Client Preview Mode</span><div className="flex gap-2">{(['desktop','tablet','mobile'] as const).map(mode=><button key={mode} className="secondary-action capitalize" aria-pressed={mode===clientDevice} onClick={()=>setClientDevice(mode)}>{mode}</button>)}</div></div><div className="flex-1 min-h-0"><WebsiteDeviceFrame mode={clientDevice} title="Client-facing salon preview">{doc=><SalonWebsitePreview previewDocument={doc} readOnly profile={{...profile,subdomain:published?.slug||''}} services={services} stylists={stylists} gallery={extras.gallery} policies={extras.policies} branding={extras.whiteLabel} loyaltyConfig={loyaltyConfig} onAddAppointment={book}/>}</WebsiteDeviceFrame></div></div>}
+  {currentView==='wizard'&&<OnboardingWizard profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} templates={templates} onComplete={()=>{setOnboardingComplete(true);setCurrentView('preview');void markOwnerOnboardingComplete(session.user.id);}} />}
+  {currentView==='preview'&&!clientPreview&&<OwnerDraftBookingPreview.Provider value={!published}><div className="max-w-6xl mx-auto px-4 pt-4"><WebsitePublishPanel published={published} onPublish={publish} profile={profile} services={services} stylists={stylists}/></div><SalonWebsitePreview onEnterClientPreview={()=>{setClientPreview(true);}} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} gallery={extras.gallery} policies={extras.policies} branding={extras.whiteLabel} loyaltyConfig={loyaltyConfig} onManageDashboard={openDashboard} onAddAppointment={book} onSelectCategory={applyTemplate} onMensLoyaltyChange={setLoyaltyConfig} onOpenCustomizer={isArchFlutterTemplate(profile.businessType)?()=>setArchCustomizer(true):isVedaTemplate(profile.businessType)?()=>setVedaCustomizer(true):undefined} /></OwnerDraftBookingPreview.Provider>}
+  {currentView==='preview'&&clientPreview&&<OwnerDraftBookingPreview.Provider value={!published}><div className="h-dvh flex flex-col"><div className="bg-white border-b p-3 flex flex-wrap items-center gap-3"><button className="secondary-action" onClick={()=>setClientPreview(false)}>Back to Workspace Edit View</button><span className="text-xs">Client Preview Mode</span><div className="flex gap-2">{(['desktop','tablet','mobile'] as const).map(mode=><button key={mode} className="secondary-action capitalize" aria-pressed={mode===clientDevice} onClick={()=>setClientDevice(mode)}>{mode}</button>)}</div></div><div className="flex-1 min-h-0"><WebsiteDeviceFrame mode={clientDevice} title="Client-facing salon preview">{doc=><SalonWebsitePreview previewDocument={doc} readOnly profile={{...profile,subdomain:published?.slug||''}} services={services} stylists={stylists} gallery={extras.gallery} policies={extras.policies} branding={extras.whiteLabel} loyaltyConfig={loyaltyConfig} onAddAppointment={book}/>}</WebsiteDeviceFrame></div></div></OwnerDraftBookingPreview.Provider>}
   {archCustomizer&&isArchFlutterTemplate(profile.businessType)&&<Suspense fallback={<p role="status" className="p-8 text-center">Loading the Template 13 customizer…</p>}><ArchFlutterCustomizerGate siteId={published?.slug||''} profile={profile} services={services} stylists={stylists} extras={extras} loyaltyConfig={loyaltyConfig} publishedSlug={published?.slug||null} initialTab="brand" onApply={applyCustomizerWorkspace} onPublish={async()=>{await publish();}} onOpenPayments={()=>{setArchCustomizer(false);setCurrentView('owner');}} onClose={()=>setArchCustomizer(false)} /></Suspense>}
   {vedaCustomizer&&isVedaTemplate(profile.businessType)&&<Suspense fallback={<p role="status" className="p-8 text-center">Loading the Template 14 customizer…</p>}><VedaCustomizerGate siteId={published?.slug||''} profile={profile} services={services} stylists={stylists} publishedSlug={published?.slug||null} initialTab="launch" onApply={next=>{setProfile(next.profile);setServiceState(next.services);setStylists(next.stylists);void flush().catch(()=>{});}} onPublish={async()=>{await publish();}} onClose={()=>setVedaCustomizer(false)} /></Suspense>}
-  {currentView==='dashboard'&&<SaaSDashboard templates={templates} onPreviewTemplate={id=>{location.assign(`/?template=${encodeURIComponent(id)}`);}} onCustomizeTemplate={id=>customizeTemplate(id)} ownerId={session.user.id} gallery={extras.gallery} setGallery={images=>setExtras(prev=>({...prev,gallery:images}))} initialTab={dashboardTab} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} appointments={appointments} setAppointments={updateAppointments} clients={clients} setClients={setClients} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig} onNavigateToPreview={()=>setCurrentView('preview')} onRefreshBookings={refreshBookings} />}
+  {currentView==='dashboard'&&<SaaSDashboard publishedSlug={published?.slug} templates={templates} onPreviewTemplate={id=>{location.assign(`/?template=${encodeURIComponent(id)}`);}} onCustomizeTemplate={id=>customizeTemplate(id)} ownerId={session.user.id} gallery={extras.gallery} setGallery={images=>setExtras(prev=>({...prev,gallery:images}))} initialTab={dashboardTab} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} appointments={appointments} setAppointments={updateAppointments} clients={clients} setClients={setClients} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig} onNavigateToPreview={()=>setCurrentView('preview')} onRefreshBookings={refreshBookings} />}
   </AppErrorBoundary>
  </div>;
 }
@@ -855,5 +949,6 @@ export function PublishedWebsite({slug,session,previewComponent}:{key?:React.Key
    whiteLabel:site.branding&&typeof site.branding==='object'?site.branding:{},
   },
  }:normalizeWorkspace({...site,extras:{gallery:site.gallery,policies:site.policies,whiteLabel:site.branding}});
- return <><div className="bg-white border-b px-4 py-2 flex justify-between gap-3 text-xs"><a className="text-violet-600 font-semibold" href={'/?app=1&site='+encodeURIComponent(slug)}>Open this salon in Nexora App ↗</a><a className="text-violet-600" href="/?app=1&tab=bookings">My Bookings</a></div>{showBookings&&<SalonBookingsDialog profile={{...content.profile,subdomain:slug}} onClose={()=>setShowBookings(false)}/>}{authMode&&<div className="fixed inset-0 z-[100] bg-black/50 p-4 flex items-center justify-center" onClick={()=>setAuthMode(null)}><section role="dialog" aria-modal="true" aria-label="Customer account" className="bg-white text-slate-900 rounded-2xl w-full max-w-lg max-h-[90dvh] overflow-y-auto p-4" onClick={e=>e.stopPropagation()}><button className="secondary-action mb-3" onClick={()=>setAuthMode(null)}>Close</button>{session?<Suspense fallback={<p role="status">Loading account settings…</p>}><WebsiteCustomerAccount session={session} account={customerAccount}/></Suspense>:<AuthPage key={authMode} compact customerMode initialMode={authMode} returnSlug={slug} redirectPathOverride={stayOnSitePath}/>}</section></div>}<Suspense fallback={<main role="status">Loading salon website…</main>}><PreviewComponent key={slug} customerSignedIn={customerReferralReady&&!!session} customerName={customerReferralReady?(customerAccount.profile.full_name||session?.user.user_metadata?.full_name||'My account'):'My account'} customerPhotoUrl={customerReferralReady?customerAccount.photoUrl:''} onCustomerAccount={mode=>setAuthMode(mode||'signin')} profile={{...content.profile,subdomain:slug}} services={!customerReferralReady&&hasServerRenderedSite.current?content.services:normalizeServices<SalonService>(content.services,'published site services')} stylists={content.stylists} gallery={content.extras.gallery} policies={site.policies} branding={site.branding} loyaltyConfig={site.loyaltyConfig} onAddAppointment={book} readOnly live /></Suspense><TawkPublicWidget slug={slug} />{customerReferralReady&&<CustomerReferralBridge/>}</>;
+ return <><div className="bg-white border-b px-4 py-2 flex justify-between gap-3 text-xs"><a className="text-violet-600 font-semibold" href={'/?app=1&site='+encodeURIComponent(slug)}>Open this salon in Nexora App ↗</a><a className="text-violet-600" href="/?app=1&tab=bookings">My Bookings</a></div>{showBookings&&<SalonBookingsDialog profile={{...content.profile,subdomain:slug}} onClose={()=>setShowBookings(false)}/>}{authMode&&<div className="fixed inset-0 z-[100] bg-black/50 p-4 flex items-center justify-center" onClick={()=>setAuthMode(null)}><section role="dialog" aria-modal="true" aria-label="Customer account" className="bg-white text-slate-900 rounded-2xl w-full max-w-lg max-h-[90dvh] overflow-y-auto p-4" onClick={e=>e.stopPropagation()}><button className="secondary-action mb-3" onClick={()=>setAuthMode(null)}>Close</button>{session?<Suspense fallback={<p role="status">Loading account settings…</p>}><WebsiteCustomerAccount session={session} account={customerAccount}/></Suspense>:<AuthPage key={authMode} compact customerMode initialMode={authMode} returnSlug={slug} redirectPathOverride={stayOnSitePath}/>}</section></div>}<Suspense fallback={<main role="status">Loading salon website…</main>}><PreviewComponent key={slug} customerSignedIn={customerReferralReady&&!!session} customerName={customerReferralReady?(customerAccount.profile.full_name||session?.user.user_metadata?.full_name||'My account'):'My account'} customerPhotoUrl={customerReferralReady?customerAccount.photoUrl:''} onCustomerSignOut={()=>{void supabase.auth.signOut();}} onCustomerAccount={mode=>setAuthMode(mode||'signin')} profile={{...content.profile,subdomain:slug}} services={!customerReferralReady&&hasServerRenderedSite.current?content.services:normalizeServices<SalonService>(content.services,'published site services')} stylists={content.stylists} gallery={content.extras.gallery} policies={site.policies} branding={site.branding} loyaltyConfig={site.loyaltyConfig} onAddAppointment={book} readOnly live /></Suspense><TawkPublicWidget slug={slug} /><VoiceAssistantWidget slug={slug} />{customerReferralReady&&<CustomerReferralBridge/>}</>;
+ return <><div className="bg-white border-b px-4 py-2 flex justify-between gap-3 text-xs"><a className="text-violet-600 font-semibold" href={CUSTOMER_APP_PUBLIC_PATH+'?site='+encodeURIComponent(slug)}>Open this salon in Nexora App ↗</a><a className="text-violet-600" href={CUSTOMER_APP_PUBLIC_PATH+'?tab=bookings'}>My Bookings</a></div>{showBookings&&<SalonBookingsDialog profile={{...content.profile,subdomain:slug}} onClose={()=>setShowBookings(false)}/>}{authMode&&<div className="fixed inset-0 z-[100] bg-black/50 p-4 flex items-center justify-center" onClick={()=>setAuthMode(null)}><section role="dialog" aria-modal="true" aria-label="Customer account" className="bg-white text-slate-900 rounded-2xl w-full max-w-lg max-h-[90dvh] overflow-y-auto p-4" onClick={e=>e.stopPropagation()}><button className="secondary-action mb-3" onClick={()=>setAuthMode(null)}>Close</button>{session?<Suspense fallback={<p role="status">Loading account settings…</p>}><WebsiteCustomerAccount session={session} account={customerAccount}/></Suspense>:<AuthPage key={authMode} compact customerMode initialMode={authMode} returnSlug={slug} redirectPathOverride={stayOnSitePath}/>}</section></div>}<Suspense fallback={<main role="status">Loading salon website…</main>}><PreviewComponent key={slug} customerSignedIn={customerReferralReady&&!!session} customerName={customerReferralReady?(customerAccount.profile.full_name||session?.user.user_metadata?.full_name||'My account'):'My account'} customerPhotoUrl={customerReferralReady?customerAccount.photoUrl:''} onCustomerSignOut={()=>{void supabase.auth.signOut();}} onCustomerAccount={mode=>setAuthMode(mode||'signin')} profile={{...content.profile,subdomain:slug}} services={!customerReferralReady&&hasServerRenderedSite.current?content.services:normalizeServices<SalonService>(content.services,'published site services')} stylists={content.stylists} gallery={content.extras.gallery} policies={site.policies} branding={site.branding} loyaltyConfig={site.loyaltyConfig} onAddAppointment={book} readOnly live /></Suspense><TawkPublicWidget slug={slug} />{customerReferralReady&&<CustomerReferralBridge/>}</>;
 }

@@ -181,6 +181,8 @@ const profileUpdates: any[] = [];
 (supabase.auth as any).mfa.listFactors = async () => ({
   data: { all: [], totp: [], phone: [] },
   error: null,
+(supabase.auth.mfa as any).getAuthenticatorAssuranceLevel = async () => ({
+  data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null,
 });
 (supabase.auth as any).signInWithPassword = async ({ email }: { email: string; password: string }) => {
   const session = { user: { id: 'owner-email-1', email, created_at: '2025-01-01T00:00:00Z', user_metadata: {} } };
@@ -204,18 +206,24 @@ const profileUpdates: any[] = [];
 });
 (supabase as any).rpc = async (name: string, args: any) => {
   rpcCalls.push([name, args]);
+  if (name === 'studioflow_owner_signup_name_availability') {
+    return { data: { full_name_taken: false, salon_name_taken: false }, error: null };
+  }
   if (name === 'studioflow_ensure_account') {
     return { data: { draft: { profile: INITIAL_SALON_PROFILE, services: [], stylists: [] }, revision: 1 }, error: null };
   }
   return { data: true, error: null };
 };
+// Owners in this suite already published a salon website; scenario 3c clears it
+// to prove the redirect asks for a website instead of trusting a flag alone.
+let websiteRowStub: Record<string, unknown> | null = { slug: 'my-salon' };
 (supabase as any).from = (table: string) => {
   const chain: any = {
     select: () => chain,
     eq: () => chain,
     order: () => Promise.resolve({ data: [], error: null }),
     maybeSingle: () => Promise.resolve({
-      data: table === 'studioflow_websites' ? { slug: 'my-salon' } : table === 'profiles' ? { full_name: 'Owner', salon_name: 'Glow Salon' } : { draft: { profile: INITIAL_SALON_PROFILE }, revision: 1 },
+      data: table === 'studioflow_websites' ? websiteRowStub : table === 'profiles' ? { full_name: 'Owner', salon_name: 'Glow Salon' } : { draft: { profile: INITIAL_SALON_PROFILE }, revision: 1 },
       error: null,
     }),
     single: () => Promise.resolve({ data: { draft: { profile: INITIAL_SALON_PROFILE }, revision: 1 }, error: null }),
@@ -325,7 +333,7 @@ for (const entryUrl of [
     inputs.find((i: any) => i.props.autoComplete === 'name').props.onChange({ target: { value: 'Asha' } });
     inputs.find((i: any) => i.props.maxLength === 150 && i.props.autoComplete !== 'name').props.onChange({ target: { value: 'Glow Salon' } });
   });
-  await fillSignIn(view.root, 'newowner@nexora.test', 'Password123!');
+  await fillSignIn(view.root, 'newowner@nexora.test', 'Quartz!Pine7');
   await submitAuthForm(view.root);
   assert.deepEqual(assignedUrls, [], 'Owner sign-up must not redirect away from Workspace onboarding');
   assert.deepEqual(replacedUrls, [], 'Plain auto-confirmed owner sign-up transitions in-place without a forced home redirect');
@@ -342,7 +350,7 @@ for (const entryUrl of [
     appSignupInputs.find((i: any) => i.props.autoComplete === 'name').props.onChange({ target: { value: 'Asha' } });
     appSignupInputs.find((i: any) => i.props.maxLength === 150 && i.props.autoComplete !== 'name').props.onChange({ target: { value: 'Glow Salon' } });
   });
-  await fillSignIn(view.root, 'appsignup@nexora.test', 'Password123!');
+  await fillSignIn(view.root, 'appsignup@nexora.test', 'Quartz!Pine7');
   await submitAuthForm(view.root);
   await flushEffects();
   assert.equal(rpcCalls.some(([name]) => name === 'studioflow_ensure_account'), true, 'Auto-confirmed sign-up session boots Workspace in App');
@@ -361,7 +369,7 @@ for (const entryUrl of [
     templateInputs.find((i: any) => i.props.autoComplete === 'name').props.onChange({ target: { value: 'Asha' } });
     templateInputs.find((i: any) => i.props.maxLength === 150 && i.props.autoComplete !== 'name').props.onChange({ target: { value: 'Glow Salon' } });
   });
-  await fillSignIn(view.root, 'templateowner@nexora.test', 'Password123!');
+  await fillSignIn(view.root, 'templateowner@nexora.test', 'Quartz!Pine7');
   await submitAuthForm(view.root);
   assert.deepEqual(replacedUrls, ['/?template=hair_salon&create=1'], 'Auto-confirmed template sign-up must preserve template and enter onboarding');
   await act(async () => view.unmount());
@@ -377,7 +385,7 @@ for (const entryUrl of [
     { url: 'https://nexorasalon.online/?app=1', props: { compact: true, customerMode: true }, expectedAssign: [] },
     { url: 'https://nexorasalon.online/login', props: { compact: true }, expectedAssign: [] },
     { url: 'https://nexorasalon.online/login', props: { redirectPathOverride: '/custom-return' }, expectedAssign: [] },
-    { url: 'https://nexorasalon.online/login', props: { customerMode: true, invitationMode: true }, expectedAssign: ['/?app=1&tab=rewards'] },
+    { url: 'https://nexorasalon.online/login', props: { customerMode: true, invitationMode: true }, expectedAssign: ['/customer-app?tab=rewards'] },
     { url: 'https://nexorasalon.online/?auth=signin', expectedAssign: [] },
   ];
   for (const testCase of nonHomeCases) {
@@ -505,6 +513,34 @@ for (const callbackUrl of [
   pendingGetSession = null;
   (supabase.auth as any).getSession = () => Promise.resolve({ data: { session: mockSession }, error: null });
   void resolveInitialSession;
+}
+
+{
+  // 3c. An owner with no studioflow_websites row goes to the creation wizard,
+  // even though the profile select itself succeeded.
+  replacedUrls.length = 0;
+  rpcCalls.length = 0;
+  websiteRowStub = null;
+  mockSession = { user: { id: 'google-owner-no-site', email: 'nosait@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } };
+  saveGoogleOAuthIntent({
+    role: 'owner',
+    mode: 'signin',
+    fullName: '',
+    salonName: '',
+    dateOfBirth: '',
+    whatsappNumber: '',
+    referralCode: '',
+    welcomeWhatsApp: false,
+  });
+  saveOAuthIntent({ path: '/login', flow: 'owner' });
+  go('https://nexorasalon.online/login?code=pkce-no-site');
+  let appView: any;
+  await act(async () => { appView = create(<App />); });
+  await flushEffects();
+  assert.deepEqual(replacedUrls, ['/?create=1'],
+    'a Google owner sign-in without a salon website opens the website creation wizard');
+  await act(async () => appView.unmount());
+  websiteRowStub = { slug: 'my-salon' };
 }
 
 // ---------------------------------------------------------------------------
@@ -718,6 +754,30 @@ for (const callbackUrl of [
   await act(async () => { appView = create(<App />); });
   await flushEffects();
   assert.match(textOf(appView.root), /Create your salon account/, '/sign-up renders AuthPage in sign-up mode');
+  await act(async () => appView.unmount());
+}
+
+// ---------------------------------------------------------------------------
+// 8. `/?create=1` — the destination the owner redirect now sends new owners to
+//    — opens the website wizard itself, with or without a ?template= hint.
+// ---------------------------------------------------------------------------
+{
+  mockSession = { user: { id: 'create-entry-owner', email: 'create@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } };
+  go('https://nexorasalon.online/?create=1');
+  let appView: any;
+  await act(async () => { appView = create(<App />); });
+  await flushEffects();
+  const wizard = (view: any) => view.root.findAll((node: any) => node.props?.['data-testid'] === 'onboarding-wizard');
+  assert.equal(wizard(appView).length > 0, true,
+    '?create=1 without a template opens the onboarding wizard instead of the empty owner workspace');
+  assert.match(textOf(appView.root), /Step \d+ of \d+/, 'the wizard renders its progress header');
+  await act(async () => appView.unmount());
+
+  go('https://nexorasalon.online/?create=1&template=hair_salon');
+  await act(async () => { appView = create(<App />); });
+  await flushEffects();
+  assert.equal(appView.root.findAll((node: any) => node.props?.['data-testid'] === 'onboarding-wizard').length > 0, true,
+    '?create=1 with a template keeps opening the wizard');
   await act(async () => appView.unmount());
 }
 

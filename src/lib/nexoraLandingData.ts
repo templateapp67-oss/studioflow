@@ -20,8 +20,7 @@ import { NEXORA_PRIVACY_NOTICE_VERSION } from './nexoraPrivacyNotice';
 
 export { NEXORA_PRIVACY_NOTICE_VERSION };
 
-/** Public marketing asset bucket. Only non-sensitive landing imagery belongs here. */
-export const NEXORA_PUBLIC_ASSET_BUCKET = 'nexora-public-assets';
+export { NEXORA_PUBLIC_ASSET_BUCKET, publicAssetUrl } from './nexoraPublicAssets';
 
 /* ---------------------------------------------------------------------------
  * Row shapes (mirrors SUPABASE_DATABASE.md)
@@ -279,13 +278,6 @@ export async function loadLandingDbContent(): Promise<LandingDbContent | null> {
  * Site-relative paths (for example the OG image served by the app itself) are
  * returned unchanged; bucket paths resolve against `nexora-public-assets`.
  */
-export function publicAssetUrl(path: string | null | undefined): string {
-  if (!path) return '';
-  if (path.startsWith('/')) return path;
-  const { data } = supabase.storage.from(NEXORA_PUBLIC_ASSET_BUCKET).getPublicUrl(path);
-  return data?.publicUrl ?? '';
-}
-
 /* ---------------------------------------------------------------------------
  * Lead submission
  * ------------------------------------------------------------------------ */
@@ -313,6 +305,8 @@ export interface LandingLeadInput {
   privacy_notice_version: string;
   /** Honeypot field. It must stay empty for a genuine enquiry. */
   website?: string;
+  /** Cloudflare Turnstile token (single-use), verified fail-closed by the Edge Function. */
+  turnstile_token?: string;
   /**
    * Per-submission key. The lead store uses it to collapse a retried request
    * onto the same row, so a double click or a network retry can never create
@@ -329,6 +323,18 @@ export interface LandingLeadResponse {
 }
 
 /**
+ * Visitor-facing text for a fail-closed Turnstile rejection (HTTP 403).
+ *
+ * The Edge Function never says *why* it rejected a token — a missing token, an
+ * expired one, a replayed one and an unconfigured secret all answer `403` with
+ * the same body. The form therefore states the one action that can fix it
+ * (complete the verification and send again) instead of a generic failure, and
+ * it does not retry: `shouldFallbackLead` refuses every 4xx, so a rejected
+ * verification is never re-posted through the same-origin server route.
+ */
+export const LEAD_VERIFICATION_RETRY_MESSAGE = 'Please complete the human verification, then send your request again.';
+
+/**
  * Submits a landing-page enquiry through the `submit-landing-lead` Edge
  * Function. The browser never writes to `public.landing_leads` directly.
  */
@@ -336,7 +342,12 @@ export async function submitLandingLead(input: LandingLeadInput): Promise<Landin
   const { data, error } = await supabase.functions.invoke('submit-landing-lead', { body: input });
   if (error) {
     const status = Number((error as { context?: { status?: unknown } }).context?.status);
-    throw new LeadSubmissionError(status === 429 ? 'Too many demo requests. Please try again later.' : 'We could not send your request. Please try again later.', Number.isInteger(status) ? status : 0);
+    const message = status === 429
+      ? 'Too many demo requests. Please try again later.'
+      : status === 403
+        ? LEAD_VERIFICATION_RETRY_MESSAGE
+        : 'We could not send your request. Please try again later.';
+    throw new LeadSubmissionError(message, Number.isInteger(status) ? status : 0);
   }
   const result = (data ?? {}) as LandingLeadResponse;
   if (!result.ok) {

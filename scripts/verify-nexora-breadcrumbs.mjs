@@ -43,7 +43,7 @@ const decode = (value) => value?.replace(/&(amp|lt|gt|quot|#39|#x27);/g, (_, ent
   amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", '#x27': "'",
 }[entity]));
 const jsonLdOf = (html) =>
-  Array.from(html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g), (match) => JSON.parse(match[1]));
+  Array.from(html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g), (match) => JSON.parse(match[1]));
 const sectioningContent = new Set(['article', 'aside', 'main', 'nav', 'section']);
 
 function elementsUnder(root) {

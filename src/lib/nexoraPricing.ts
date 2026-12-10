@@ -1,4 +1,4 @@
-import { addOnIncludedPlanIds, resolveApprovedEntitlements } from './nexoraPlanEntitlements';
+import { addOnIncludedPlanIds, resolveApprovedEntitlements } from './nexoraPlanEntitlements.js';
 
 export type BillingInterval = 'monthly' | 'annual';
 export type PricingPlanId = 'lite' | 'grow' | 'standard' | 'premium';
@@ -12,7 +12,7 @@ export const PRICING_PAGE_COPY = {
     title: 'The Right Tools to Grow Your',
     emphasis: 'Salon Business.',
     description: 'Whether you run an independent beauty studio or manage a growing salon chain, Nexora SalonOS gives you tools to manage bookings, customers, staff, payments and business operations from one platform.',
-    note: 'Simple pricing. Powerful salon management. Built for Indian businesses.',
+    note: 'Compare monthly and yearly GST-inclusive prices. Check payment availability after selecting a plan.',
   },
   benefits: {
     eyebrow: 'MADE FOR EVERYDAY SALON WORK',
@@ -55,11 +55,18 @@ export interface PricingPlan {
   popular?: boolean;
 }
 
+export const PRICING_VERSION = '2026-12-01';
+export const TRIAL_POLICY = { days: 14, planId: 'standard', planIds: ['standard'] as const, requiresCard: false, autoCharge: false, activationConfigured: true } as const;
+export const SUBSCRIPTION_COMMISSION_BPS = 0 as const;
+export const ENTRY_PLANS = [{ id: 'free', name: 'Free Forever', fixedPricePaise: 0 }] as const;
+// Separate commercial model; never include this record in subscription selection or checkout.
+export const MARKETPLACE_COMMISSION_MODEL = { id: 'marketplace_partner', name: 'Marketplace Partner', fixedPricePaise: 0, commissionBps: 1000, enrollmentConfigured: false } as const;
+export const PLAN_PRICE_PAISE = { lite: { monthly: 83229, annual: 799000, discount: 20 }, grow: { monthly: 166556, annual: 1499000, discount: 25 }, standard: { monthly: 297500, annual: 2499000, discount: 30 }, premium: { monthly: 694306, annual: 4999000, discount: 40 } } as const;
 export const PRICING_PLANS: PricingPlan[] = [
-  { id: 'lite', name: 'Lite', annualMonthlyEquivalent: 7990 / 12, annualTotal: 7990, monthlyPrice: 799, description: 'Great for Solopreneurs and Just Getting Started.', positioning: 'For independent beauty professionals who need an organized way to manage their everyday salon business.', cta: 'Get Started' },
-  { id: 'grow', name: 'Grow', annualMonthlyEquivalent: 14990 / 12, annualTotal: 14990, monthlyPrice: 1499, description: 'Great for small businesses with steady bookings.', positioning: 'For salons that want better customer management, booking control and business visibility.', cta: 'Choose Grow' },
-  { id: 'standard', name: 'Standard', annualMonthlyEquivalent: 24990 / 12, annualTotal: 24990, monthlyPrice: 2499, description: 'Growing businesses with automation, reminders & insights.', positioning: 'For growing teams looking for more connected day-to-day salon operations.', cta: 'Choose Standard', popular: true },
-  { id: 'premium', name: 'Premium', annualMonthlyEquivalent: 49990 / 12, annualTotal: 49990, monthlyPrice: 4999, description: 'For high-traffic businesses needing full control.', positioning: 'For established salons and larger beauty businesses requiring comprehensive management and advanced operational controls.', cta: 'Contact Sales' },
+  { id: 'lite', name: 'Lite', annualMonthlyEquivalent: 666, annualTotal: PLAN_PRICE_PAISE.lite.annual / 100, monthlyPrice: PLAN_PRICE_PAISE.lite.monthly / 100, description: 'For independent professionals getting started.', positioning: 'For independent beauty professionals who need an organized way to manage their everyday salon business.', cta: 'Continue with Lite' },
+  { id: 'grow', name: 'Grow', annualMonthlyEquivalent: 1249, annualTotal: PLAN_PRICE_PAISE.grow.annual / 100, monthlyPrice: PLAN_PRICE_PAISE.grow.monthly / 100, description: 'For small salons with steady bookings.', positioning: 'For salons that want better customer management, booking control and business visibility.', cta: 'Continue with Grow' },
+  { id: 'standard', name: 'Standard', annualMonthlyEquivalent: 2083, annualTotal: PLAN_PRICE_PAISE.standard.annual / 100, monthlyPrice: PLAN_PRICE_PAISE.standard.monthly / 100, description: 'For growing teams and connected operations.', positioning: 'For growing teams looking for more connected day-to-day salon operations.', cta: 'Continue with Standard', popular: true },
+  { id: 'premium', name: 'Premium', annualMonthlyEquivalent: 4166, annualTotal: PLAN_PRICE_PAISE.premium.annual / 100, monthlyPrice: PLAN_PRICE_PAISE.premium.monthly / 100, description: 'For established and multi-branch businesses.', positioning: 'For established salons and larger beauty businesses requiring comprehensive management and advanced operational controls.', cta: 'Continue with Premium' },
 ];
 
 export interface FeatureItem { id: string; label: string; description: string; }
@@ -143,6 +150,38 @@ export function readPendingPricingSelection(): PendingPricingSelection | null {
 export function clearPendingPricingSelection(): void {
   try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(PENDING_PRICING_SELECTION_KEY); } catch { /* Storage can be unavailable in privacy-restricted contexts. */ }
 }
+export const SUBSCRIPTION_CONFIRMATION_KEY = 'nexora_subscription_confirmation';
+export interface SubscriptionConfirmationSelection {
+  planId: PricingPlanId;
+  billingInterval: BillingInterval;
+  savedAt: number;
+}
+
+/** A return marker for the confirmation UI only; it never grants plan access. */
+export function saveSubscriptionConfirmation(selection: SubscriptionConfirmationSelection): void {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(SUBSCRIPTION_CONFIRMATION_KEY, JSON.stringify(selection));
+    }
+  } catch { /* The active plan remains available in the authenticated billing view. */ }
+}
+
+export function readSubscriptionConfirmation(): SubscriptionConfirmationSelection | null {
+  if (typeof sessionStorage === 'undefined') return null;
+  try {
+    const value = JSON.parse(sessionStorage.getItem(SUBSCRIPTION_CONFIRMATION_KEY) || 'null') as
+      Partial<SubscriptionConfirmationSelection> | null;
+    if (!value || !isPricingPlanId(value.planId) || !isBillingInterval(value.billingInterval) ||
+        !Number.isFinite(value.savedAt)) return null;
+    if (Date.now() - Number(value.savedAt) > 7 * 24 * 60 * 60 * 1000) return null;
+    return { planId: value.planId, billingInterval: value.billingInterval, savedAt: Number(value.savedAt) };
+  } catch { return null; }
+}
+
+export function clearSubscriptionConfirmation(): void {
+  try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(SUBSCRIPTION_CONFIRMATION_KEY); } catch { /* Storage can be unavailable. */ }
+}
+
 export function pricingAuthPath(selection: Pick<PendingPricingSelection, 'planId' | 'billingInterval'>): string {
   const params = new URLSearchParams({ auth: 'signup', pricing_plan: selection.planId, billing_interval: selection.billingInterval });
   return `/login?${params.toString()}`;
@@ -150,6 +189,20 @@ export function pricingAuthPath(selection: Pick<PendingPricingSelection, 'planId
 export function pricingResumePath(selection: Pick<PendingPricingSelection, 'planId' | 'billingInterval'>): string {
   const params = new URLSearchParams({ resume_plan: selection.planId, billing_interval: selection.billingInterval });
   return `/pricing?${params.toString()}`;
+}
+
+export type EntryPlanId = 'free' | 'marketplace_partner' | 'trial';
+
+export function isEntryPlanId(value: string | null): value is EntryPlanId {
+  return value === 'free' || value === 'marketplace_partner' || value === 'trial';
+}
+
+export function entryPlanResumePath(plan: EntryPlanId): string {
+  return `/pricing?entry_plan=${plan}`;
+}
+
+export function entryPlanAuthPath(plan: EntryPlanId): string {
+  return `/login?auth=signup&pricing_entry=${plan}`;
 }
 
 export type AddOn = { id: string; name: string; description: string; price: number | null; availability: 'unconfigured' | 'available'; includedPlanIds: PricingPlanId[]; };
@@ -170,16 +223,17 @@ export const PRICING_FAQS = [
   ['What is Nexora SalonOS?', 'Nexora SalonOS is a connected platform for creating a salon website and managing supported salon workflows such as services, staff and appointments. Available features can vary by workspace configuration.'],
   ['Which plan is right for my salon?', 'Lite is positioned for independent professionals, Grow for small salons with steady bookings, Standard for growing businesses and Premium for established or higher-traffic operations. The comparison table lists the approved feature entitlements for each plan.'],
   ['Can I switch plans later?', 'Plan changes are not currently handled by a configured subscription workflow. Please confirm plan-change terms with Nexora before purchasing.'],
-  ['Is there a monthly billing option?', 'Yes. Monthly billing is available at the rates shown on this page. Yearly plans are billed once for the full year and include GST. Selecting a plan does not charge you or activate a subscription: subscription checkout is not available on this page yet.'],
-  ['How does annual billing work?', 'The approved annual prices include GST and are billed once for the full year. The per-month figure shown with annual billing is a monthly equivalent, not an installment. Monthly billing is available at the rates shown; subscription checkout is not available on this page, so no subscription charge is made here.'],
+  ['Is there a monthly billing option?', 'Monthly and yearly prices are published for comparison. Select a plan to review billing details and check payment availability. Annual monthly equivalents are not instalments.'],
+  ['How does annual billing work?', 'The annual price is billed once for the full year and includes GST. Lite is ₹7,990/year (₹666/month equivalent), Grow is ₹14,990/year (₹1,249/month equivalent), Standard is ₹24,990/year (₹2,083/month equivalent) and Premium is ₹49,990/year (₹4,166/month equivalent). Selecting a plan does not charge you or activate a subscription.'],
+  ['Can I cancel or request a refund?', 'Selecting a plan does not charge you. Contact Nexora for the applicable cancellation, renewal and refund terms before paying.'],
   ['Is WhatsApp API included?', 'The approved plan entitlements include the official WhatsApp Business API from the Standard plan onward, at no separate add-on charge. Lite and Grow do not include it. API credentials, delivery setup and subscription checkout are separate platform configuration and are not activated by this pricing page.'],
-  ['Does Nexora provide a mini website?', 'Yes. A mini website for the store is included in every plan, Lite through Premium, built from Nexora\u2019s existing salon templates.'],
+  ['Which plans include a branded website?', 'Lite, Grow, Standard and Premium include the no-code website builder and 16 salon template choices. Custom domain connection starts with Grow.'],
   ['Can customers book appointments online?', 'Yes. Online booking, booking availability and owner-side booking management are included in every plan, Lite through Premium.'],
-  ['Can I manage multiple staff members?', 'Grow, Standard and Premium include staff profiles, staff access, scheduling and staff management. Lite is a single-operator plan for independent professionals and does not include team management.'],
+  ['Can I manage multiple staff members?', 'Team seats include the salon owner. See the Staff Limit row to compare capacity and the Multi-Staff Services row to compare service assignment tools.'],
   ['Does Nexora support salon billing and POS?', 'Yes. Owner-side POS billing, service billing, invoices, payment tracking and day-level sales reports are included in every plan. Expense management and revenue reporting start from Grow.'],
   ['Is inventory management available?', 'Inventory tracking, stock management, low-stock alerts and product sales are included from the Grow plan onward. Inventory reports start from Standard. Lite does not include inventory management.'],
   ['Can I collect payments through my own salon QR code?', 'Salon QR payment collection is included in every plan, and it stays separate from Nexora subscription payments. QR collection is not a subscription payment method.'],
-  ['What happens when my subscription expires?', 'Subscription lifecycle and expiry behavior have not been configured for this pricing page. No plan activation or expiry change is performed here.'],
+  ['What happens after I select a plan?', 'After signing in, return here with your selected plan and billing cycle. Review the total and save billing details before continuing to Razorpay when checkout is available.'],
   ['Can I contact support?', 'Support service levels are not configured yet, so no plan currently promises Priority or Premium Support. Please use the support channel already provided to your Nexora account.'],
-  ['Are there additional charges?', 'Add-on rates, GST treatment and any additional fees have not been configured. Confirm the complete amount with Nexora before payment.'],
+  ['Are there additional charges?', 'The annual plan prices displayed on this page include GST. Add-on rates and any optional setup or third-party charges are not configured here; ask NEXORA for a written total before making a separate purchase.'],
 ] as const;

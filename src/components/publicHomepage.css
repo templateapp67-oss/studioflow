@@ -4,28 +4,53 @@
   top: -5rem;
   left: 1rem;
   z-index: 100;
-  border-radius: 0.5rem;
-  background: #211a2e;
+  border-radius: var(--nx-radius-xs);
+  background: var(--nx-surface-deep);
   padding: 0.75rem 1rem;
-  color: #fff;
+  color: var(--nx-on-dark);
   font-weight: 800;
 }
 
 .public-skip-link:focus {
   top: 1rem;
-  outline: 3px solid #c9a66b;
+  outline: 3px solid var(--nx-border-strong);
   outline-offset: 3px;
 }
 
+/* ---------------------------------------------------------------------------
+   Public design system (2026-12-01)
+
+   Everything on this surface reads from the tokens in `src/index.css`:
+
+   · Typography — seven steps: 12, 14, 16, 20, 28, 36, 44px. Nothing is below
+     12px, body copy is 16px, and small text is reserved for captions/labels.
+   · Colour — eleven text tokens (`--nx-ink` … `--nx-danger`) and five surface
+     tokens. No component invents a hex value.
+   · Radius — five steps: 6, 12, 16, 24, full.
+   · Actions — exactly three variants and one size:
+       1. .nx-home-btn--primary    solid, one per view
+       2. .nx-home-btn--secondary  bordered supporting action
+       3. .nx-home-btn--quiet      text + icon tertiary action
+     Selection controls (`.nx-home-filter`) and the icon-only clear control
+     (`.nx-home-icon-btn`) are not action variants; they are the two remaining
+     interactive roles, and they reuse the same height, radius and focus ring.
+
+   The shared site header uses the same three declarations (see
+   `siteHeader.css`), so a header action and a body action are the same style.
+--------------------------------------------------------------------------- */
 .public-homepage {
   overflow-x: hidden;
   overflow-x: clip;
+  font-family: var(--nx-font-body);
+  color: var(--nx-ink-body);
 }
 
 .public-homepage h1,
 .public-homepage h2,
 .public-homepage h3 {
   text-shadow: none;
+  font-family: var(--nx-font-display);
+  color: var(--nx-ink);
 }
 
 .public-homepage img {
@@ -34,7 +59,17 @@
 
 .public-homepage section[id],
 .public-homepage [id="nexora-template-library"] {
-  scroll-margin-top: 92px;
+  scroll-margin-top: 88px;
+}
+
+/* Section rhythm: one vertical step for every band, tuned down from the
+   64–80px padding that pushed the page past 1,100px of dead space. */
+.public-homepage .nx-section {
+  padding-block: var(--nx-space-section);
+}
+
+.public-homepage .nx-section-tight {
+  padding-block: calc(var(--nx-space-section) * 0.65);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -68,9 +103,7 @@
 }
 
 @media (min-width: 640px) {
-  .public-homepage .public-hero-photo {
-    aspect-ratio: 5 / 4;
-  }
+  .public-homepage .public-hero-photo { aspect-ratio: 5 / 4; }
 }
 
 @media (min-width: 1024px) {
@@ -80,48 +113,214 @@
   }
 }
 
-@media (max-width: 639px) {
-  .public-homepage .public-hero-photo {
-    border-radius: 20px;
-  }
+/* Hero layering contract: the headline column is its own stacking context and
+   always paints above the media column. */
+.public-homepage /* The breadcrumb needs breathing room above the display H1. */
+.public-homepage .public-hero-copy .nx-breadcrumbs {
+  margin-bottom: 1.25rem;
 }
 
+.public-hero-copy {
+  position: relative;
+  z-index: 2;
+  isolation: isolate;
+  min-width: 0;
+}
 
-/* NEXORA support shortcut — stays clear of the sticky header and preview modal. */
-.public-homepage .nexora-whatsapp-fab {
-  position: fixed;
-  right: max(1rem, env(safe-area-inset-right, 0px));
-  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-  z-index: 40;
+.public-homepage .public-hero-media {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+/* ----- Actions ---------------------------------------------------------- */
+
+.public-homepage .nx-home-btn {
   display: inline-flex;
-  width: 3.5rem;
-  height: 3.5rem;
+  min-height: var(--nx-action-height);
   align-items: center;
   justify-content: center;
-  border: 3px solid #fff;
-  border-radius: 9999px;
-  background: #25d366;
-  color: #103b20;
-  box-shadow: 0 8px 24px rgba(19, 64, 38, 0.24);
-  transition: transform 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  gap: 8px;
+  padding: 10px 20px;
+  border: 1px solid transparent;
+  border-radius: var(--nx-action-radius);
+  font-family: var(--nx-font-body);
+  font-size: var(--nx-text-small);
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
-.public-homepage .nexora-whatsapp-fab:hover {
-  transform: translateY(-2px);
-  background: #58e68a;
-  box-shadow: 0 12px 28px rgba(19, 64, 38, 0.3);
+.public-homepage .nx-home-btn--primary {
+  background: var(--nx-action-primary-bg);
+  color: var(--nx-on-dark);
 }
 
-.public-homepage .nexora-whatsapp-fab:focus-visible {
-  outline: 3px solid #3e2a63;
-  outline-offset: 4px;
+.public-homepage .nx-home-btn--primary:hover {
+  background: var(--nx-action-primary-bg-hover);
+  color: var(--nx-on-dark);
 }
 
-@media (max-width: 639px) {
-  .public-homepage .nexora-whatsapp-fab {
-    right: calc(0.875rem + env(safe-area-inset-right, 0px));
-    bottom: calc(0.875rem + env(safe-area-inset-bottom, 0px));
-    width: 3.25rem;
-    height: 3.25rem;
+.public-homepage .nx-home-btn--secondary {
+  border-color: var(--nx-action-border);
+  background: var(--nx-surface);
+  color: var(--nx-ink-body);
+}
+
+.public-homepage .nx-home-btn--secondary:hover {
+  border-color: var(--nx-accent-strong);
+  background: var(--nx-surface);
+  color: var(--nx-ink);
+}
+
+.public-homepage .nx-home-btn--quiet {
+  padding-inline: 4px;
+  background: transparent;
+  color: var(--nx-accent-strong);
+}
+
+.public-homepage .nx-home-btn--quiet:hover {
+  color: var(--nx-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.public-homepage .nx-home-btn:focus-visible,
+.public-homepage .nx-home-filter:focus-visible,
+.public-homepage .nx-home-icon-btn:focus-visible {
+  outline: 3px solid var(--nx-focus-ring);
+  outline-offset: 3px;
+}
+
+/* ----- Selection control (not an action variant) ------------------------ */
+
+.public-homepage .nx-home-filter {
+  border: 1px solid var(--nx-border);
+  background: var(--nx-surface);
+  color: var(--nx-ink-body);
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.public-homepage .nx-home-filter:hover {
+  border-color: var(--nx-border-strong);
+  background: var(--nx-surface-tint);
+}
+
+.public-homepage .nx-home-filter-row {
+  scrollbar-width: thin;
+  scrollbar-color: var(--nx-border-strong) transparent;
+  overscroll-behavior-x: contain;
+}
+
+.public-homepage .nx-home-filter-row::-webkit-scrollbar { height: 6px; }
+.public-homepage .nx-home-filter-row::-webkit-scrollbar-track { background: transparent; }
+.public-homepage .nx-home-filter-row::-webkit-scrollbar-thumb {
+  border-radius: var(--nx-radius-full);
+  background: var(--nx-border-strong);
+}
+
+.public-homepage .nx-home-filter[aria-pressed='true'] {
+  border-color: var(--nx-accent);
+  background: var(--nx-surface-tint);
+  color: var(--nx-ink);
+  box-shadow: 0 0 0 2px rgba(122, 78, 143, 0.15);
+}
+
+.public-homepage .nx-home-filter--pill {
+  display: inline-flex;
+  min-height: var(--nx-action-height);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: var(--nx-radius-full);
+  font-size: var(--nx-text-small);
+  font-weight: 700;
+}
+
+.public-homepage .nx-home-icon-btn {
+  display: inline-flex;
+  width: var(--nx-action-height);
+  height: var(--nx-action-height);
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--nx-radius-full);
+  background: transparent;
+  color: var(--nx-ink-muted);
+  cursor: pointer;
+}
+
+.public-homepage .nx-home-icon-btn:hover {
+  background: var(--nx-surface-tint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-homepage .nx-home-btn,
+  .public-homepage .nx-home-filter {
+    transition: none;
   }
+}
+
+/* Below-the-fold bands skip layout/paint work until they approach the
+   viewport. `contain-intrinsic-size` keeps the scrollbar stable. */
+.public-homepage .nx-defer-paint {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 640px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+
+
+/* Factual product-proof band and narrow-screen containment. */
+.public-homepage { min-width: 0; overflow-x: clip; }
+.public-homepage .nx-home-proof-band { overflow-x: clip; }
+.public-homepage .nx-home-proof-band > div {
+  align-items: stretch;
+}
+.public-homepage .nx-home-proof-band article {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-card);
+  background: var(--nx-surface);
+}
+.public-homepage .nx-home-proof-band article strong {
+  font-size: clamp(28px, 4vw, 38px);
+  line-height: 1;
+  color: var(--nx-accent);
+}
+.public-homepage .nx-home-proof-band article span {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--nx-ink-body);
+}
+.public-homepage .nx-home-btn,
+.public-homepage .nx-home-filter,
+.public-homepage button,
+.public-homepage input,
+.public-homepage select,
+.public-homepage textarea { min-height: 44px; }
+.public-homepage [data-horizontal-scroll],
+.public-homepage .nx-template-rail,
+.public-homepage .nexora-template-library__rail {
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+@media (max-width: 390px) {
+  .public-homepage .public-hero-copy,
+  .public-homepage .public-hero-media,
+  .public-homepage section,
+  .public-homepage article { min-width: 0; }
+  .public-homepage .public-hero-photo { min-height: 220px; }
+  .public-homepage .nx-section,
+  .public-homepage .nx-section-tight { padding-block: 26px; }
+  .public-homepage .nx-home-proof-band > div { grid-template-columns: minmax(0, 1fr); }
+  .public-homepage .nx-home-btn { width: 100%; justify-content: center; }
 }

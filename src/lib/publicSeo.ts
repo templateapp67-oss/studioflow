@@ -1,11 +1,11 @@
 /** Canonical public production origin already used by NEXORA account and customer links. */
-import { nexoraOrganizationSchema } from './nexoraOrganization.js';
+import { NEXORA_HOME_JSONLD_ID, nexoraHomeSchema } from './nexoraHomeSchema.js';
 
 export const NEXORA_PUBLIC_ORIGIN = 'https://nexorasalon.online';
 export const NEXORA_HOME_OG_IMAGE = `${NEXORA_PUBLIC_ORIGIN}/nexora-homepage-og.jpg`;
 
-const NEXORA_HOME_TITLE = 'NEXORA SalonOS | Salon Website Builder';
-const NEXORA_HOME_DESCRIPTION = 'Create a salon website with 16 NEXORA templates and manage appointments, customers, billing, staff, inventory and marketing.';
+const NEXORA_HOME_TITLE = 'NEXORA SalonOS | Salon Website Builder & Management Software';
+const NEXORA_HOME_DESCRIPTION = 'Create a salon website with 16 NEXORA templates, then manage appointments, customers, billing, staff, inventory and WhatsApp reminders in one place.';
 
 export const NEXORA_HOME_SEO = {
   title: NEXORA_HOME_TITLE,
@@ -34,7 +34,9 @@ export type PublicSeoPage = typeof NEXORA_HOME_SEO | typeof NEXORA_LOGIN_SEO;
 export const NOINDEX_ROBOTS = 'noindex, nofollow';
 
 /** Path prefixes that must never be indexed on either server or client. */
-export const NOINDEX_PATH_PREFIXES = ['/api', '/admin', '/owner', '/staff'] as const;
+// `/notifications` carries a one-time device-pairing secret in the fragment and
+// must never be indexed, crawled or cached as a page.
+export const NOINDEX_PATH_PREFIXES = ['/api', '/admin', '/owner', '/staff', '/notifications', '/customer-app'] as const;
 
 /** Query parameters that switch a URL into a non-indexable app or session flow. */
 export const NOINDEX_QUERY_KEYS = [
@@ -61,32 +63,11 @@ const ROUTE_MANAGED_JSONLD_IDS = [
 
 const ROUTE_MANAGED_JSONLD_SET = new Set<string>(ROUTE_MANAGED_JSONLD_IDS);
 
-const NEXORA_HOME_JSONLD = {
-  '@context': 'https://schema.org',
-  '@graph': [
-    nexoraOrganizationSchema(NEXORA_PUBLIC_ORIGIN),
-    {
-      '@type': 'SoftwareApplication',
-      name: 'NEXORA Salon OS',
-      applicationCategory: 'BusinessApplication',
-      operatingSystem: 'Web',
-      url: `${NEXORA_PUBLIC_ORIGIN}/`,
-      description: 'Create and manage a salon website with customisable salon, spa and beauty-business templates.',
-    },
-    {
-      '@type': 'BreadcrumbList',
-      '@id': `${NEXORA_PUBLIC_ORIGIN}/#breadcrumb`,
-      itemListElement: [
-        {
-          '@type': 'ListItem',
-          position: 1,
-          name: 'Home',
-          item: `${NEXORA_PUBLIC_ORIGIN}/`,
-        },
-      ],
-    },
-  ],
-} as const;
+// The homepage graph is built once in `nexoraHomeSchema` so the prerendered
+// document, the client-side head writer and the verification suite all publish
+// the same Organization/WebSite/SoftwareApplication/ItemList/HowTo/FAQPage graph.
+const NEXORA_HOME_JSONLD = nexoraHomeSchema(NEXORA_PUBLIC_ORIGIN);
+
 
 /** Case- and slash-normalised check for private/admin/owner/staff/API paths. */
 export function hasNoIndexPathPrefix(pathname?: string | null): boolean {
@@ -263,13 +244,13 @@ export function applyPublicSeoMetadata(page: PublicSeoPage) {
 
   // Published salon & sub-route schemas must not leak back into root/login routes.
   if (page === NEXORA_HOME_SEO) {
-    clearRouteJsonLd('nexora-home-jsonld');
+    clearRouteJsonLd(NEXORA_HOME_JSONLD_ID);
     let homeSchema = typeof document.getElementById === 'function'
-      ? (document.getElementById('nexora-home-jsonld') as HTMLScriptElement | null)
+      ? (document.getElementById(NEXORA_HOME_JSONLD_ID) as HTMLScriptElement | null)
       : null;
     if (!homeSchema) {
       homeSchema = document.createElement('script');
-      homeSchema.id = 'nexora-home-jsonld';
+      homeSchema.id = NEXORA_HOME_JSONLD_ID;
       homeSchema.type = 'application/ld+json';
       document.head.appendChild(homeSchema);
     }

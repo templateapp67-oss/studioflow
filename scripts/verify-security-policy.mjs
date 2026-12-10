@@ -4,12 +4,30 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const config = JSON.parse(readFileSync('vercel.json', 'utf8'));
-const globalHeaders = config.headers.find((entry) => entry.source === '/(.*)');
-assert.ok(globalHeaders, 'global security headers must exist');
+const globalHeaders = config.headers.find((entry) => entry.source === '/:path(.+)');
+assert.ok(globalHeaders, 'global security headers must cover every non-root path');
+assert.equal(globalHeaders.source, '/:path(.+)', 'the static deny policy must not also match the root app routes');
+const { default: routeStorefrontRequest } = await import('../middleware.js');
 const header = (key) => globalHeaders.headers.find((entry) => entry.key.toLowerCase() === key.toLowerCase())?.value;
 assert.equal(header('X-Content-Type-Options'), 'nosniff');
-assert.equal(header('X-Frame-Options'), 'SAMEORIGIN');
+assert.equal(header('X-Frame-Options'), 'DENY');
 assert.equal(header('Referrer-Policy'), 'strict-origin-when-cross-origin');
+assert.equal(header('Strict-Transport-Security'), 'max-age=63072000; includeSubDomains; preload');
+const permissionsPolicy = header('Permissions-Policy');
+assert.ok(permissionsPolicy, 'Permissions-Policy must be enforced');
+for (const required of [
+  'camera=()', 'microphone=()', 'geolocation=()',
+  'autoplay=(self "https://www.youtube.com" "https://player.vimeo.com")',
+  'encrypted-media=(self "https://www.youtube.com" "https://player.vimeo.com")',
+  'fullscreen=(self "https://www.youtube.com" "https://www.youtube-nocookie.com" "https://player.vimeo.com")',
+  'payment=(self "https://api.razorpay.com" "https://checkout.razorpay.com")',
+  'picture-in-picture=(self "https://www.youtube.com" "https://player.vimeo.com")',
+]) {
+  assert.ok(permissionsPolicy.includes(required), `Permissions-Policy must include ${required}`);
+}
+
+assert.doesNotMatch(permissionsPolicy, /(?:^|[,( ]+)https:\/\//, 'external origins must be double quoted');
+assert.doesNotMatch(permissionsPolicy, /\bbrowsing-topics=/, 'omit the retired Chromium directive');
 
 const csp = header('Content-Security-Policy');
 assert.ok(csp, 'CSP must be enforcing, not report-only');
@@ -32,14 +50,16 @@ const forbids = (name, values) => {
 requires('default-src', ["'self'"]);
 requires('base-uri', ["'self'"]);
 requires('object-src', ["'none'"]);
-requires('frame-ancestors', ["'self'"]);
+requires('frame-ancestors', ["'none'"]);
 requires('form-action', ["'self'", 'https://*.supabase.co', 'https://*.razorpay.com']);
-requires('script-src', ["'self'", 'https://checkout.razorpay.com', 'https://unpkg.com', 'https://embed.tawk.to']);
-forbids('script-src', ["'unsafe-inline'", "'unsafe-eval'", '*']);
+requires('script-src', ["'self'", 'https://checkout.razorpay.com', 'https://unpkg.com', 'https://embed.tawk.to', 'https://cdn.jsdelivr.net/emojione/2.2.7/lib/js/emojione.min.js']);
+forbids('script-src', ["'unsafe-inline'", "'unsafe-eval'", '*', 'https:', 'https://cdn.jsdelivr.net']);
 requires('script-src-attr', ["'none'"]);
-requires('style-src', ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://unpkg.com']);
+requires('style-src', ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://unpkg.com', 'https://embed.tawk.to/_s/v4/app/']);
+forbids('style-src', ['https:', '*', 'https://*.tawk.to', 'https://embed.tawk.to']);
 requires('style-src-attr', ["'unsafe-inline'"]);
-requires('font-src', ["'self'", 'data:', 'https://fonts.gstatic.com', 'https://unpkg.com']);
+requires('font-src', ["'self'", 'data:', 'https://fonts.gstatic.com', 'https://unpkg.com', 'https://embed.tawk.to/_s/v4/assets/fonts/']);
+forbids('font-src', ['https:', '*', 'https://*.tawk.to', 'https://embed.tawk.to']);
 requires('connect-src', [
   "'self'", 'https://*.supabase.co', 'wss://*.supabase.co', 'https://*.razorpay.com',
   'https://nominatim.openstreetmap.org', 'https://images.unsplash.com', 'https://*.tawk.to', 'wss://*.tawk.to',
@@ -51,8 +71,10 @@ requires('img-src', [
   'https://raw.githubusercontent.com', 'https://*.pexels.com', 'https://img.youtube.com',
   'https://i.ytimg.com', 'https://*.fbcdn.net', 'https://*.cdninstagram.com', 'https://*.instagram.com',
   'https://tile.openstreetmap.org', 'https://*.tile.openstreetmap.org', 'https://unpkg.com',
-  'https://www.google.com', 'https://maps.google.com', 'https://*.tawk.to',
+  'https://www.google.com', 'https://maps.google.com', 'https://*.tawk.to', 'https://cdn.jsdelivr.net/emojione/assets/png/', 'https://tawk.link',
 ]);
+forbids('img-src', ['https:', '*', 'https://cdn.jsdelivr.net', 'https://*.tawk.link', 'https://s3.amazonaws.com']);
+forbids('script-src', ['https://tawk.link']);
 requires('media-src', [
   "'self'", 'data:', 'blob:', 'https://*.supabase.co', 'https://*.fbcdn.net',
   'https://*.cdninstagram.com', 'https://*.googlevideo.com', 'https://www.youtube.com',
@@ -65,6 +87,7 @@ requires('frame-src', [
 ]);
 requires('worker-src', ["'self'", 'blob:']);
 requires('manifest-src', ["'self'"]);
+assert.ok(csp.includes('upgrade-insecure-requests'), 'CSP must upgrade insecure requests behind Vercel TLS');
 
 // The policy must match the actual runtime loaders, not just a wishlist.
 const whatsAppPanel = readFileSync('src/components/NexoraWhatsAppPanel.tsx', 'utf8');
@@ -112,6 +135,8 @@ const requiredRewrites = [
   ['/staff', '/index.html'],
   ['/staff/login', '/index.html'],
   ['/staff/accept', '/index.html'],
+  ['/notifications', '/index.html'],
+  ['/notifications/(.*)', '/index.html'],
   ['/sitemap.xml', '/api/sitemap'],
   ['/salon-os', '/salon-os/index.html'],
   ['/pricing', '/pricing/index.html'],
@@ -154,7 +179,6 @@ assert.ok(
 );
 
 // Exercise the actual Vercel Routing Middleware contract without a network call.
-const { default: routeStorefrontRequest } = await import('../middleware.js');
 const queryResponse = routeStorefrontRequest(new Request('https://preview.example/?site=Salon-Preview-01'));
 const rewriteTarget = queryResponse.headers.get('x-middleware-rewrite');
 assert.ok(rewriteTarget, 'a published salon root URL must rewrite to the SSR function');
@@ -177,21 +201,91 @@ assert.ok(wwwRedirect, 'the www host must redirect to the canonical origin');
 assert.equal(wwwRedirect.permanent, true, 'the canonical redirect must be permanent (308)');
 assert.equal(wwwRedirect.destination, 'https://nexorasalon.online/$1', 'the canonical redirect must preserve the path');
 
+
+// Only same-origin public salon storefront root documents can be framed.
+for (const [sampleUrl, expectedFrame] of [
+  ['/?app=1', 'DENY'],
+  ['/?app=1&install=1', 'DENY'],
+  ['/customer-app', 'DENY'],
+  ['/customer-app?auth=signup', 'DENY'],
+  ['/customer-app?install=1', 'DENY'],
+
+  ['/?site=salon-preview-01', 'SAMEORIGIN'],
+  ['/?site=salon-preview-01&auth=signup', 'DENY'],
+  ['/?site=salon-preview-01&admin=1', 'DENY'],
+  ['/?site=salon-preview-01&staff=1', 'DENY'],
+  ['/?site=salon-preview-01&owner=1', 'DENY'],
+  ['/?site=salon-preview-01&passwordUpdated=1', 'DENY'],
+  ['/?site=salon-preview-01&error_code=otp_expired', 'DENY'],
+  ['/?site=salon-preview-01&ADMIN=1', 'DENY'],
+  ['/?s=salon-preview-01', 'SAMEORIGIN'],
+  ['/?subdomain=salon-preview-01', 'SAMEORIGIN'],
+  ['/', 'DENY'],
+  ['/?app=0', 'DENY'],
+  ['/?customer=1', 'DENY'],
+  ['/?customer_ref=abc', 'DENY'],
+  ['/?app=1&customer_ref=abc', 'DENY'],
+  ['/?site=salon-preview-01&app=1', 'DENY'],
+  ['/?app=1&owner=1', 'DENY'],
+  ['/?app=1&panel=security', 'DENY'],
+  ['/?app=1&create=1', 'DENY'],
+  ['/?app=1&module=1', 'DENY'],
+  ['/?app=1&invite=1', 'DENY'],
+  ['/?app=1&recovery=1', 'DENY'],
+  ['/?app=1&auth=signup', 'DENY'],
+  ['/?app=1&token=secret-like-value', 'DENY'],
+  ['/?site=bad%2Fslug', 'DENY'],
+]) {
+  const response = routeStorefrontRequest(new Request(new URL(sampleUrl, 'https://nexorasalon.online')));
+  assert.equal(response.headers.get('X-Frame-Options'), expectedFrame, `frame policy for ${sampleUrl}`);
+  const frameAncestors = response.headers.get('Content-Security-Policy')
+    .split(';').map((part) => part.trim()).find((part) => part.startsWith('frame-ancestors '));
+  assert.equal(frameAncestors, expectedFrame === 'SAMEORIGIN' ? "frame-ancestors 'self'" : "frame-ancestors 'none'");
+  assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.equal(response.headers.get('Strict-Transport-Security'), 'max-age=63072000; includeSubDomains; preload');
+}
+
+const nonGetRoot = routeStorefrontRequest(new Request('https://nexorasalon.online/?site=salon-preview-01', { method: 'POST' }));
+assert.equal(nonGetRoot.headers.get('X-Frame-Options'), 'DENY', 'non-GET/HEAD root requests must not be frameable');
+
 // Private/app paths and query flows must send X-Robots-Tag headers on Vercel too,
 // with rule precedence evaluated sequentially exactly as Vercel merges headers.
 const evaluateVercelHeaders = (rawUrl) => {
   const url = new URL(rawUrl, 'https://nexorasalon.online');
   const resolved = new Map();
   for (const entry of config.headers) {
-    const pattern = new RegExp(`^${entry.source}$`, 'i');
-    if (!pattern.test(url.pathname)) continue;
+    const matches = entry.source === '/:path(.+)'
+      ? url.pathname.length > 1
+      : new RegExp('^' + entry.source + '$', 'i').test(url.pathname);
+    if (!matches) continue;
     if (entry.has && !entry.has.every((cond) => cond.type === 'query' && url.searchParams.has(cond.key))) continue;
-    for (const h of entry.headers) {
-      resolved.set(h.key.toLowerCase(), h.value);
+    for (const h of entry.headers) resolved.set(h.key.toLowerCase(), h.value);
+  }
+
+  if (url.pathname === '/') {
+    // Root requests get their complete security header set from Vercel Routing Middleware.
+    const response = routeStorefrontRequest(new Request(url.toString()));
+    for (const key of [
+      'Strict-Transport-Security',
+      'X-Content-Type-Options',
+      'X-Frame-Options',
+      'Referrer-Policy',
+      'Permissions-Policy',
+      'Content-Security-Policy',
+    ]) {
+      const value = response.headers.get(key);
+      if (value) resolved.set(key.toLowerCase(), value);
     }
   }
   return resolved;
 };
+
+// Non-root application, account and API routes always retain the clickjacking deny policy.
+for (const path of ['/login', '/owner', '/staff/login', '/admin/demo-leads', '/api/storefront', '/pricing']) {
+  const headers = evaluateVercelHeaders(path);
+  assert.equal(headers.get('x-frame-options'), 'DENY', `X-Frame-Options must deny framing for ${path}`);
+  assert.ok(headers.get('content-security-policy')?.includes("frame-ancestors 'none'"), `CSP must deny framing for ${path}`);
+}
 
 assert.equal(globalHeaders.headers.find((entry) => entry.key.toLowerCase() === 'x-robots-tag'), undefined, 'catch-all /(.*) rule must not set or overwrite X-Robots-Tag');
 for (const [sampleUrl, expectedRobots] of [
@@ -208,6 +302,9 @@ for (const [sampleUrl, expectedRobots] of [
   ['/staff/', 'noindex, nofollow'],
   ['/staff/login', 'noindex, nofollow'],
   ['/staff/accept?token=abc', 'noindex, nofollow'],
+  ['/notifications', 'noindex, nofollow'],
+  ['/notifications/', 'noindex, nofollow'],
+  ['/NOTIFICATIONS/#connect=' + 'a'.repeat(64), 'noindex, nofollow'],
   ['/login', 'noindex, follow'],
   ['/login/', 'noindex, follow'],
   ['/login.html', 'noindex, follow'],
@@ -217,6 +314,10 @@ for (const [sampleUrl, expectedRobots] of [
   ['/sign-up', 'noindex, follow'],
   ['/sign-up/', 'noindex, follow'],
   ['/login?app=1', 'noindex, nofollow'],
+  ['/customer-app', 'noindex, nofollow'],
+  ['/customer-app?auth=signup', 'noindex, nofollow'],
+  ['/customer-app?install=1', 'noindex, nofollow'],
+
   ['/login?auth=signup&template=hair_salon&create=1', 'noindex, nofollow'],
   ['/?app=1', 'noindex, nofollow'],
   ['/?site=glow&app=1', 'noindex, nofollow'],
@@ -273,4 +374,23 @@ const seoUpdater = readFileSync('src/lib/useSeoMetadata.ts', 'utf8');
 assert.ok(seoUpdater.includes('let existingSchema:'), 'client SEO updater must parse the existing server schema');
 assert.ok(seoUpdater.includes('...existingSchema'), 'client SEO updater must preserve SSR business subtype and offers');
 
-console.log('PASS: enforcing CSP matches runtime integrations; legacy routes remain intact; root salon selectors reach SSR before index.html while app/customer routes stay on the SPA shell.');
+const appInstallSource = readFileSync('src/components/AppInstallSection.tsx', 'utf8');
+assert.ok(appInstallSource.includes('noopener noreferrer'), 'external app/install overrides must open in a protected new tab');
+assert.ok(appInstallSource.includes("target: '_blank'"), 'external app/install overrides must not navigate the preview iframe');
+assert.ok(appInstallSource.includes("resolved.protocol !== 'https:' && resolved.protocol !== 'http:'"), 'app/install URLs must reject executable and non-web schemes');
+assert.ok(appInstallSource.includes("if (resolved.protocol !== 'https:') return { href: '#' }"), 'external HTTP overrides must not be opened from a secure site');
+assert.ok(appInstallSource.includes("resolved.searchParams.get('app') === '1'"), 'customer app routes must open outside the template preview frame');
+const announcementSource = readFileSync('src/components/PromotionalBanner.tsx', 'utf8');
+assert.ok(announcementSource.includes('customerAppRoute'), 'the app announcement action must not navigate the template preview iframe');
+assert.ok(announcementSource.includes("rel: 'noopener noreferrer'"), 'new-tab promotional actions must use noopener noreferrer');
+const customerWebsiteSource = readFileSync('src/components/CustomerSalonWebsite.tsx', 'utf8');
+assert.ok(customerWebsiteSource.includes('navigateCustomerAccount(`/customer-app?auth=${mode}&site='), 'customer sign-in/signup routes must leave the embedded preview through the dedicated app');
+const salonPreviewSource = readFileSync('src/components/SalonWebsitePreview.tsx', 'utf8');
+assert.ok(salonPreviewSource.includes('navigateCustomerAccount(`${CUSTOMER_APP_PUBLIC_PATH}?auth=signin&site='), 'read-only preview sign-in must use the dedicated app route');
+assert.ok(salonPreviewSource.includes('navigateCustomerAccount(`${CUSTOMER_APP_PUBLIC_PATH}?auth=signup&site='), 'read-only preview sign-up must use the dedicated app route');
+const customerHeaderSource = readFileSync('src/components/CustomerWebsiteHeader.tsx', 'utf8');
+assert.ok(customerHeaderSource.includes("window.self !== window.top"), 'embedded customer headers must detect preview frames');
+assert.equal((customerHeaderSource.match(/\.\.\.appInstallLinkProps/g) || []).length, 4, 'all four template mobile app links must use the frame-safe target');
+assert.ok(customerWebsiteSource.includes("window.open(url, '_blank', 'noopener,noreferrer')"), 'shared customer website auth links must open a new tab when framed');
+assert.ok(salonPreviewSource.includes("window.open(url, '_blank', 'noopener,noreferrer')"), 'template editor preview auth links must open a new tab when framed');
+console.log('PASS: enforcing CSP matches runtime integrations; same-origin public root app/storefront routes frame safely; private roots and every non-root route remain blocked.');

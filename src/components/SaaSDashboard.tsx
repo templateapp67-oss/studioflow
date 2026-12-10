@@ -20,6 +20,7 @@ import { LoyaltyManagement } from './LoyaltyManagement';
 import { SocialConnectivityStep } from './SocialConnectivityStep';
 import { DEFAULT_LOYALTY_CONFIG, TIER_METADATA, calculateLoyaltyTier, calculateRewardProgress } from '../loyaltyData';
 import { OwnerPosPanel } from './OwnerPosPanel';
+import { bookingRemainingDue, collectBookingBalance, isPartialAdvancePaid, partialAdvanceBadgeText } from '../lib/platformPayments';
 import { SeoSettingsManager } from './SeoSettingsManager';
 import { PrismChromaOwnerPanel } from './prism-chroma/PrismChromaOwnerPanel';
 import { IronInkAdminPanel } from '../templates/iron-ink/AdminPanel';
@@ -31,6 +32,7 @@ import { patchOwnerCopy } from '../lib/copyProvenance';
 
 interface SaaSDashboardProps {
   ownerId?:string;
+  publishedSlug?: string;
   profile: SalonProfile;
   setProfile: React.Dispatch<React.SetStateAction<SalonProfile>>;
   services: SalonService[];
@@ -57,6 +59,7 @@ type TabType = 'ziya_studio' | 'aura_offers' | 'iron_ink' | 'contacts' | 'demo' 
 
 export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
   profile,
+  publishedSlug,
   setProfile,
   services,
   setServices,
@@ -83,6 +86,22 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
   const [sendingAptEmailId, setSendingAptEmailId] = useState<string>('');
   const [customAptEmail, setCustomAptEmail] = useState<Record<string, string>>({});
   const [showEmailInputForId, setShowEmailInputForId] = useState<string | null>(null);
+  const [settlingAptId, setSettlingAptId] = useState<string>('');
+
+  const handleMarkAptBalancePaid = async (apt: Appointment) => {
+    const due = bookingRemainingDue(apt);
+    if (due <= 0 || settlingAptId) return;
+    setSettlingAptId(apt.id);
+    try {
+      await collectBookingBalance(apt.id, 'cash', due);
+      await onRefreshBookings?.();
+      setAptEmailFeedback(prev => ({ ...prev, [apt.id]: `Remaining salon balance of ₹${due.toLocaleString('en-IN', { maximumFractionDigits: 2 })} marked paid.` }));
+    } catch (err) {
+      setAptEmailFeedback(prev => ({ ...prev, [apt.id]: err instanceof Error ? err.message : 'Could not mark balance paid.' }));
+    } finally {
+      setSettlingAptId('');
+    }
+  };
 
   const handleSendAptEmail = async (apt: Appointment, type: 'confirmation' | 'reminder') => {
     const targetEmail = (customAptEmail[apt.id] || apt.clientEmail || '').trim();
@@ -220,7 +239,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                 </span>
               </div>
               <p className="text-xs text-gray-500 font-mono mt-0.5">
-                {profile?.subdomain ? websiteLink(profile.subdomain) : 'Website not published'} • {profile?.city || 'India'}
+                {publishedSlug ? websiteLink(publishedSlug) : 'Website not published'} • {profile?.city || 'India'}
               </p>
             </div>
           </div>
@@ -319,7 +338,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
             onCustomize={onCustomizeTemplate}
           />
         )}
-        {activeTab === 'seo' && <SeoSettingsManager profile={profile} setProfile={setProfile} />}
+        {activeTab === 'seo' && <SeoSettingsManager profile={profile} setProfile={setProfile} publishedSlug={publishedSlug} />}
         {activeTab==='website_sections'&&<WebsiteContentManager services={services} profile={profile} setProfile={setProfile} gallery={gallery} setGallery={setGallery}/>}
         {activeTab==='ziya_studio'&&profile.businessType==='hair_salon'&&<ZiyaAdminPanel profile={profile} services={services}/>}
         {activeTab==='aura_offers'&&profile.businessType==='unisex_salon'&&<AuraPromotionsAdmin profile={profile} services={services}/>}
@@ -386,7 +405,10 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                     </tr>
                   </thead>
                   <tbody>
-                    {appointments.map((apt) => (
+                    {appointments.map((apt) => {
+                      const due = bookingRemainingDue(apt);
+                      const partialPaid = isPartialAdvancePaid(apt);
+                      return (
                       <tr key={apt.id} className="border-b border-gray-100 hover:bg-gray-50">
                         <td className="py-3 px-2 font-bold">{apt.clientName}</td>
                         <td className="py-3 px-2">{apt.serviceName} (₹{apt.servicePrice.toLocaleString('en-IN')})</td>
@@ -394,29 +416,42 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                         <td className="py-3 px-2 font-mono">{apt.date} at {apt.time}</td>
                         <td className="py-3 px-2">
                           <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                            apt.paymentStatus === 'paid_full' 
+                            apt.paymentStatus === 'paid_full' || apt.payment_status === 'paid_full'
                               ? 'bg-emerald-100 text-emerald-700' 
-                              : apt.paymentStatus === 'paid_deposit'
-                                ? 'bg-amber-100 text-amber-700'
+                              : partialPaid
+                                ? 'bg-amber-100 text-amber-800'
                                 : 'bg-slate-100 text-slate-700'
                           }`}>
-                            {apt.paymentStatus.replace('_', ' ').toUpperCase()} (₹{apt.amountPaid})
+                            {partialPaid ? partialAdvanceBadgeText(due) : `${apt.paymentStatus.replace('_', ' ').toUpperCase()} (₹${apt.amountPaid})`}
                           </span>
                         </td>
                         <td className="py-3 px-2 text-right">
-                          {apt.status === 'confirmed' ? (
-                            <button
-                              onClick={() => setActiveTab('calendar')}
-                              className="text-xs bg-emerald-600 text-white font-bold px-2.5 py-1 rounded hover:bg-emerald-700 cursor-pointer"
-                            >
-                              Collect / Complete
-                            </button>
-                          ) : (
-                            <span className="text-slate-400 font-bold">{apt.status}</span>
-                          )}
+                          <div className="inline-flex flex-wrap justify-end gap-1.5">
+                            {(apt.status === 'confirmed' || apt.status === 'completed') && due > 0 && (
+                              <button
+                                type="button"
+                                disabled={!!settlingAptId}
+                                onClick={() => void handleMarkAptBalancePaid(apt)}
+                                className="text-xs bg-amber-600 text-white font-bold px-2.5 py-1 rounded hover:bg-amber-700 cursor-pointer disabled:opacity-50"
+                              >
+                                {settlingAptId === apt.id ? 'Saving…' : `Mark Balance Paid (₹${due.toLocaleString('en-IN', { maximumFractionDigits: 2 })})`}
+                              </button>
+                            )}
+                            {apt.status === 'confirmed' ? (
+                              <button
+                                onClick={() => setActiveTab('calendar')}
+                                className="text-xs bg-emerald-600 text-white font-bold px-2.5 py-1 rounded hover:bg-emerald-700 cursor-pointer"
+                              >
+                                Collect / Complete
+                              </button>
+                            ) : (
+                              <span className="text-slate-400 font-bold">{apt.status}</span>
+                            )}
+                          </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -436,20 +471,28 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
             <h2 className="font-display font-bold text-xl mb-4">Calendar & Appointment Schedule</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {appointments.length===0&&<p className="text-sm text-gray-500 col-span-full">No appointments yet. Use walk-in booking above for guests at the salon.</p>}
-              {appointments.map((apt) => (
+              {appointments.map((apt) => {
+                const due = bookingRemainingDue(apt);
+                const partialPaid = isPartialAdvancePaid(apt);
+                return (
                 <div key={apt.id} className="p-4 rounded-xl border border-gray-200 bg-white hover:border-gray-300 shadow-xs flex flex-col justify-between gap-3 text-xs">
                   <div className="flex justify-between items-start">
                     <div>
                       <div className="font-bold text-sm text-gray-900">{apt.clientName}</div>
                       <div className="text-xs text-gray-500 mt-0.5">{apt.serviceName} with {apt.stylistName}</div>
                       <div className="text-xs font-mono font-bold text-[#b0004a] mt-1">{apt.date} @ {apt.time} IST</div>
+                      {partialPaid && (
+                        <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 font-semibold text-[11px]">
+                          {partialAdvanceBadgeText(due)}
+                        </span>
+                      )}
                       {apt.consultationMessage && <p className="text-sm mt-2 whitespace-pre-wrap">Consultation message: {apt.consultationMessage}</p>}
                       {apt.clientEmail && <div className="text-[11px] text-gray-500 font-mono mt-0.5">✉ {apt.clientEmail}</div>}
                     </div>
                     <div className="text-right">
                       <div className="font-bold text-base text-gray-900 font-mono">₹{apt.servicePrice.toLocaleString('en-IN')}</div>
                       <div className="text-[10px] text-gray-500 font-mono mt-0.5">
-                        {apt.paymentStatus === 'paid_full' ? 'Paid in full' : 'Collected'}: ₹{apt.amountPaid}
+                        {apt.paymentStatus === 'paid_full' || apt.payment_status === 'paid_full' ? 'Paid in full' : 'Collected'}: ₹{apt.amountPaid}
                       </div>
                       <span className={`inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 rounded-full capitalize ${
                         apt.status === 'confirmed' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
@@ -460,6 +503,19 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                       </span>
                     </div>
                   </div>
+
+                  {(apt.status === 'confirmed' || apt.status === 'completed') && due > 0 && (
+                    <div className="pt-2 border-t border-gray-100">
+                      <button
+                        type="button"
+                        disabled={!!settlingAptId}
+                        onClick={() => void handleMarkAptBalancePaid(apt)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                      >
+                        {settlingAptId === apt.id ? 'Saving…' : `Mark Balance Paid (₹${due.toLocaleString('en-IN', { maximumFractionDigits: 2 })})`}
+                      </button>
+                    </div>
+                  )}
 
                   {/* Email Feedback Banner */}
                   {aptEmailFeedback[apt.id] && (
@@ -513,7 +569,8 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
             </div>
           </div>

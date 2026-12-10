@@ -16,7 +16,9 @@ let bypassLeaked = false;
 let bypassReceived = false;
 const redirectServer = createServer((req, res) => {
   if (req.headers['x-vercel-protection-bypass']) bypassLeaked = true;
-  res.writeHead(mode === 'redirect' ? 301 : 308, { Location: `${origin}${req.url}` });
+  const status = mode === 'pass-301' ? 301 : mode === 'redirect' ? 302 : mode === 'redirect-307' ? 307 : 308;
+  const location = mode === 'wrong-destination' ? `${origin}/wrong-destination` : `${origin}${req.url}`;
+  res.writeHead(status, { Location: location });
   res.end();
 });
 const server = createServer((req, res) => {
@@ -40,6 +42,13 @@ const server = createServer((req, res) => {
   if (isPrivate && mode !== 'private-header') res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   if (isAuth && mode !== 'auth-header') res.setHeader('X-Robots-Tag', 'noindex, follow');
   if (mode === 'public-header' && path === '/pricing') res.setHeader('X-Robots-Tag', 'noindex');
+  if (path === '/assets/main-fixture.css') {
+    const status = mode === 'missing-stylesheet' ? 404 : 200;
+    const contentType = mode === 'stylesheet-mime' || status === 404 ? 'text/plain' : 'text/css; charset=utf-8';
+    res.writeHead(status, { 'Content-Type': contentType });
+    return res.end(status === 404 ? 'Not found' : 'body{color:#111}');
+  }
+  if (path === '/' && !request.search) return res.end('<link href="/assets/main-fixture.css" rel="stylesheet">');
   if (path === '/robots.txt') {
     // A valid robots.txt groups search crawlers (allow public, block API),
     // training crawlers (block all), and a default group, then points at the
@@ -76,7 +85,12 @@ try {
   redirectPort = redirectServer.address().port;
   const scenarios = {
     pass: null,
-    redirect: /must return HTTP 308/,
+    'pass-301': null,
+    redirect: /must return HTTP 301 or 308/,
+    'redirect-307': /must return HTTP 301 or 308/,
+    'wrong-destination': /did not reach .* within .* permanent redirect hops/,
+    'missing-stylesheet': /Homepage stylesheet .* returned HTTP 404/,
+    'stylesheet-mime': /Homepage stylesheet .* must serve text\/css \(got text\/plain\)/,
     'external-redirect': /refused a cross-origin redirect/,
     robots: /default crawlers can access public pages but not APIs/,
     'robots-lowercase': /default crawlers can access public pages but not APIs/,
@@ -108,18 +122,22 @@ try {
     });
     const rawReport = readFileSync(reportPath, 'utf8');
     const report = JSON.parse(rawReport);
-    assert.equal(result.code === 0, mode === 'pass', `${mode}: ${result.stderr}`);
-    assert.equal(report.overallStatus, mode === 'pass' ? 'PASS' : 'FAIL', `${mode} report status`);
+    const shouldPass = expectedError === null;
+    assert.equal(result.code === 0, shouldPass, `${mode}: ${result.stderr}`);
+    assert.equal(report.overallStatus, shouldPass ? 'PASS' : 'FAIL', `${mode} report status`);
     if (expectedError) assert.match(report.error, expectedError, `${mode} must fail for the intended reason`);
     if (mode === 'credential') assert(!`${rawReport}\n${result.stderr}`.includes('private-sentinel'), 'invalid sitemap credentials must not leak');
-    if (mode === 'pass') {
+    if (shouldPass) {
+      assert.deepEqual(report.homepageStylesheets, [
+        { path: '/assets/main-fixture.css', status: 200, contentType: 'text/css; charset=utf-8' },
+      ]);
       assert.equal(report.sitemapXml.totalUrls, urls.length);
       assert.equal(report.redirects.length, 4, 'four www redirect paths must be checked');
     }
   }
   assert.equal(bypassReceived, true, 'preview bypass must reach its intended target');
   assert.equal(bypassLeaked, false, 'preview bypass must never be sent to a different origin');
-  console.log('PASS: live SEO checker accepts a valid fixture, rejects fourteen targeted regressions, and protects the preview bypass.');
+  console.log('PASS: live SEO checker accepts both 301 and 308 permanent redirects, rejects temporary redirects, incorrect destinations and other targeted regressions, and protects the preview bypass.');
 } finally {
   await new Promise((resolve) => server.close(resolve));
   await new Promise((resolve) => redirectServer.close(resolve));

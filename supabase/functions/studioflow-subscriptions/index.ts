@@ -1,0 +1,1815 @@
+
+import { createClient } from "npm:@supabase/supabase-js@2.117.3";
+import { safeLogger } from "../_shared/safeLogger.ts";
+import { sanitizeRazorpayFailure } from "../_shared/razorpayProviderDiagnostics.mjs";
+import { findOrderByReceipt } from "../_shared/razorpayOrderRecovery.ts";
+import { buildSubscriptionPdf } from "../_shared/subscriptionPdf.ts";
+import { calculateSubscriptionGst, formatPaise } from "../_shared/subscriptionTax.ts";
+import { isAllowedSubscriptionOrigin, subscriptionModeRequestError, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from "../_shared/subscriptionEnvironment.mjs";
+import { sendTransactionalEmail } from "../_shared/resendEmail.ts";
+import { subscriptionPaymentSuccessTemplate } from "../_shared/subscriptionPaymentEmail.ts";
+import { SUBSCRIPTION_FEATURE_CATALOG } from "../_shared/subscriptionFeatureCatalog.ts";
+
+const PLANS = [
+  "lite",
+  "grow",
+  "standard",
+  "premium",
+];
+
+const PERIODS = ["days_30", "annual"];
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const ORDER_PATTERN = /^order_[A-Za-z0-9]+$/;
+const PAYMENT_PATTERN = /^pay_[A-Za-z0-9]+$/;
+
+type RazorpayProviderFailure = {
+  providerStatus: number | null;
+  providerCode: string;
+  providerRequestId: string | null;
+};
+
+class RazorpayProviderError extends Error {
+  constructor(readonly diagnostics: RazorpayProviderFailure) {
+    super("RAZORPAY_PROVIDER_REQUEST_FAILED");
+    this.name = "RazorpayProviderError";
+  }
+};
+
+function safeDatabaseErrorCode(error: unknown): string {
+  if (!error || typeof error !== "object" || !("code" in error)) {
+    return "DATABASE_RPC_FAILED";
+  }
+  const value = (error as { code?: unknown }).code;
+  return typeof value === "string" && /^[A-Z0-9_]{1,24}$/.test(value)
+    ? value
+    : "DATABASE_RPC_FAILED";
+}
+
+function env(name: string): string {
+  return Deno.env.get(name)?.trim() || "";
+}
+
+function getPublishableKey(): string {
+  const legacy = env("SUPABASE_ANON_KEY");
+  if (legacy) return legacy;
+
+  // Supabase now injects named publishable keys as a JSON object.
+  try {
+    const keys = JSON.parse(
+      Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") || "{}",
+    );
+    return typeof keys.default === "string"
+      ? keys.default.trim()
+      : "";
+  } catch {
+    return "";
+  }
+}
+
+async function signatureMatches(
+  secret: string,
+  message: string | Uint8Array<ArrayBuffer>,
+  signature: string,
+): Promise<boolean> {
+
+  if (
+    !secret ||
+    !/^[a-f0-9]{64}$/i.test(signature)
+  ) {
+    return false;
+  }
+
+  const encoder = new TextEncoder();
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    {
+      name: "HMAC",
+      hash: "SHA-256",
+    },
+    false,
+    ["sign"],
+  );
+
+  const digest = new Uint8Array(
+    await crypto.subtle.sign(
+      "HMAC",
+      key,
+      typeof message === "string"
+        ? encoder.encode(message)
+        : message,
+    ),
+  );
+
+  const hex = Array.from(digest)
+    .map(value =>
+      value.toString(16).padStart(2, "0")
+    )
+    .join("");
+
+  let difference = 0;
+
+  const received = signature.toLowerCase();
+
+  for (let i = 0; i < hex.length; i++) {
+    difference |=
+      hex.charCodeAt(i) ^
+      received.charCodeAt(i);
+  }
+
+  return difference === 0;
+}
+
+Deno.serve(async (request: Request) => {
+
+  const requestId = crypto.randomUUID();
+  let diagnosticStage = "request_validation";
+  const origin =
+    request.headers.get("origin");
+
+  if (
+    origin &&
+    !isAllowedSubscriptionOrigin(origin)
+  ) {
+    return new Response(
+      JSON.stringify({
+        error: "ORIGIN_NOT_ALLOWED",
+      }),
+      {
+        status: 403,
+        headers: {
+          "Content-Type": "application/json",
+        },
+      },
+    );
+  }
+
+  const cors: Record<string, string> = {
+    "Access-Control-Allow-Headers":
+      "authorization, apikey, content-type, x-client-info, x-razorpay-signature, x-razorpay-event-id",
+
+    "Access-Control-Allow-Methods":
+      "POST, OPTIONS",
+
+    // Reuse the safe preflight result for subsequent checkout/verification POSTs.
+    "Access-Control-Max-Age": "600",
+    "Vary": "Origin",
+    "Access-Control-Expose-Headers": "X-Request-ID",
+  };
+
+  if (origin) {
+    cors["Access-Control-Allow-Origin"] =
+      origin;
+  }
+
+  const respond = (
+    data: unknown,
+    status = 200,
+  ) =>
+    new Response(
+      JSON.stringify(data),
+      {
+        status,
+        headers: {
+          ...cors,
+          "Content-Type":
+            "application/json",
+          "Cache-Control":
+            "no-store",
+          "X-Request-ID": requestId,
+        },
+      },
+    );
+
+  if (request.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: cors,
+    });
+  }
+
+  if (request.method !== "POST") {
+    return respond({
+      error: "METHOD_NOT_ALLOWED",
+    }, 405);
+  }
+
+  const keyId = env(
+    "SUBSCRIPTION_RAZORPAY_KEY_ID"
+  );
+
+  const keySecret = env(
+    "SUBSCRIPTION_RAZORPAY_KEY_SECRET"
+  );
+
+  const webhookSecret = env(
+    "SUBSCRIPTION_RAZORPAY_WEBHOOK_SECRET"
+  );
+
+  const mode = env(
+    "SUBSCRIPTION_RAZORPAY_MODE"
+  ).trim().toLowerCase();
+
+  const requestOrigin = request.headers.get("origin") || "";
+
+  const checkoutEnabled =
+    env("SUBSCRIPTION_CHECKOUT_ENABLED")
+      === "true";
+
+  // Auth and commercial operations always use the same verified project.
+  const authProjectUrl = env("SUPABASE_URL");
+  const authServiceKey = env("SUPABASE_SERVICE_ROLE_KEY");
+  const databaseTarget = resolveSubscriptionDatabaseTarget({
+    authProjectUrl,
+    authServiceKey,
+    gatewayMode: mode,
+    gatewayKeyId: keyId,
+    requestOrigin,
+  });
+  const databaseSafe = databaseTarget.allowed;
+  const supplierTaxReady =
+    env("SUBSCRIPTION_INVOICE_ISSUANCE_ENABLED") === "true" &&
+    env("SUBSCRIPTION_SUPPLIER_DETAILS_VERIFIED") === "true" &&
+    env("SUBSCRIPTION_TAX_CLASSIFICATION_VERIFIED") === "true" &&
+    validGstin(env("SUBSCRIPTION_SUPPLIER_GSTIN").toUpperCase()) &&
+    Boolean(env("SUBSCRIPTION_SUPPLIER_LEGAL_NAME")) &&
+    env("SUBSCRIPTION_SUPPLIER_ADDRESS").length >= 5 &&
+    /^\d{2}$/.test(env("SUBSCRIPTION_SUPPLIER_STATE_CODE")) &&
+    env("SUBSCRIPTION_SUPPLIER_GSTIN").slice(0, 2) === env("SUBSCRIPTION_SUPPLIER_STATE_CODE") &&
+    /^\d{6}$/.test(env("SUBSCRIPTION_SAC_CODE")) &&
+    Number.isSafeInteger(Number(env("SUBSCRIPTION_GST_RATE_BPS"))) &&
+    Number(env("SUBSCRIPTION_GST_RATE_BPS")) > 0 &&
+    Number(env("SUBSCRIPTION_GST_RATE_BPS")) <= 10000;
+  const isTestMode = databaseTarget.mode === "production-test";
+  const { configured, webhookConfigured, checkoutReady } = resolveSubscriptionGatewayState({
+    databaseTarget, keySecret, webhookSecret, checkoutEnabled,
+    liveReleaseApproved: env("SUBSCRIPTION_LIVE_RELEASE_APPROVED") === "true",
+    supplierTaxReady,
+  });
+
+  if (!authProjectUrl || !authServiceKey) {
+    return respond({
+      error: "AUTH_BACKEND_NOT_CONFIGURED",
+    }, 503);
+  }
+
+  const authDb = createClient(
+    authProjectUrl,
+    authServiceKey,
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    },
+  );
+
+  // No cross-project credentials or fallback. Existing signed events remain
+  // processable when checkout is disabled; disabling new orders is not a refund kill switch.
+  const db = databaseSafe ? authDb : null;
+
+  async function provider(
+    path: string,
+    options: RequestInit = {},
+    stage = "razorpay_api",
+  ) {
+    let response: Response;
+    try {
+      response = await fetch(
+        `https://api.razorpay.com/v1/${path}`,
+        {
+          ...options,
+          headers: {
+            Authorization:
+              `Basic ${btoa(`${keyId}:${keySecret}`)}`,
+            "Content-Type": "application/json",
+          },
+          signal: AbortSignal.timeout(15000),
+        },
+      );
+    } catch (error) {
+      const timedOut = error instanceof Error &&
+        (error.name === "TimeoutError" || error.name === "AbortError");
+      const diagnostics: RazorpayProviderFailure = {
+        providerStatus: null,
+        providerCode: timedOut ? "RAZORPAY_TIMEOUT" : "RAZORPAY_NETWORK_ERROR",
+        providerRequestId: null,
+      };
+      safeLogger.error("Razorpay API transport failed", {
+        request_id: requestId,
+        stage,
+        provider_code: diagnostics.providerCode,
+      });
+      throw new RazorpayProviderError(diagnostics);
+    }
+
+    let payload: unknown = null;
+    const raw = await response.text();
+    try {
+      payload = raw ? JSON.parse(raw) : null;
+    } catch {
+      payload = null;
+    }
+    const diagnostics = sanitizeRazorpayFailure(
+      response.status,
+      response.headers,
+      payload,
+    );
+
+    if (!response.ok) {
+      safeLogger.error("Razorpay API rejected request", {
+        request_id: requestId,
+        stage,
+        provider_status: diagnostics.providerStatus,
+        provider_code: diagnostics.providerCode,
+        provider_request_id: diagnostics.providerRequestId,
+      });
+      throw new RazorpayProviderError(diagnostics);
+    }
+
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      const invalidResponse: RazorpayProviderFailure = {
+        providerStatus: response.status,
+        providerCode: "RAZORPAY_INVALID_RESPONSE",
+        providerRequestId: diagnostics.providerRequestId,
+      };
+      safeLogger.error("Razorpay API returned an invalid response", {
+        request_id: requestId,
+        stage,
+        provider_status: invalidResponse.providerStatus,
+        provider_code: invalidResponse.providerCode,
+        provider_request_id: invalidResponse.providerRequestId,
+      });
+      throw new RazorpayProviderError(invalidResponse);
+    }
+
+    return payload as Record<string, any>;
+  }
+  async function sha256Hex(bytes: Uint8Array): Promise<string> {
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest))
+      .map(value => value.toString(16).padStart(2, "0"))
+      .join("");
+  }
+
+  async function reconcileProviderOrder(order: {
+    id: string;
+    amount_paise: number;
+    created_at: string;
+  }, ownerId: string) {
+    const createdAt = Date.parse(order.created_at);
+    if (!Number.isFinite(createdAt)) {
+      throw new Error("ORDER_RECONCILIATION_REQUIRED");
+    }
+    const from = Math.max(0, Math.floor(createdAt / 1000) - 60);
+    const to = Math.floor(Date.now() / 1000) + 60;
+
+    return await findOrderByReceipt(
+      async (skip, count) => {
+        const query = new URLSearchParams({
+          from: String(from),
+          to: String(to),
+          count: String(count),
+          skip: String(skip),
+        });
+        return await provider("orders?" + query.toString(), {}, "razorpay_order_reconcile");
+      },
+      {
+        receipt: order.id,
+        amountPaise: Number(order.amount_paise),
+        ownerId,
+        purpose: isTestMode ? "nexora_subscription_test" : "nexora_subscription",
+      },
+    );
+  }
+
+  function currentFinancialYear(now = new Date()): string {
+    const startYear = now.getUTCMonth() >= 3 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+    return `${startYear}-${String((startYear + 1) % 100).padStart(2, "0")}`;
+  }
+
+  function validGstin(value: string): boolean {
+    return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value);
+  }
+
+  async function issueSubscriptionInvoiceIfEligible(paymentId: string) {
+    if (!db) return { issued: false, reason: "SUBSCRIPTION_DATABASE_REQUIRED" };
+    try {
+      const { data: existingInvoice, error: existingInvoiceError } = await db.rpc(
+        "get_subscription_invoice_email_document",
+        { p_provider_payment_id: paymentId },
+      );
+      if (existingInvoiceError) throw new Error("INVOICE_LOOKUP_FAILED");
+      if (existingInvoice?.id) {
+        if (!existingInvoice.pdf_storage_path) {
+          return { issued: false, reason: "EXISTING_INVOICE_DOCUMENT_INCOMPLETE" };
+        }
+        return {
+          issued: true,
+          already_issued: true,
+          invoice_id: existingInvoice.id,
+          invoice_number: existingInvoice.invoice_number,
+        };
+      }
+    } catch (error) {
+      safeLogger.error("Existing subscription invoice lookup pending", error instanceof Error ? error.name : "UnknownError");
+      return { issued: false, reason: "INVOICE_LOOKUP_FAILED" };
+    }
+
+    if (
+      env("SUBSCRIPTION_INVOICE_ISSUANCE_ENABLED") !== "true" ||
+      env("SUBSCRIPTION_SUPPLIER_DETAILS_VERIFIED") !== "true" ||
+      env("SUBSCRIPTION_TAX_CLASSIFICATION_VERIFIED") !== "true"
+    ) {
+      safeLogger.error("Subscription invoice issuance deferred", "SUPPLIER_TAX_CONFIGURATION_UNVERIFIED");
+      return { issued: false, reason: "SUPPLIER_TAX_CONFIGURATION_UNVERIFIED" };
+    }
+    try {
+      const supplierGstin = env("SUBSCRIPTION_SUPPLIER_GSTIN").toUpperCase();
+      const supplierLegalName = env("SUBSCRIPTION_SUPPLIER_LEGAL_NAME");
+      const supplierAddress = env("SUBSCRIPTION_SUPPLIER_ADDRESS");
+      const supplierState = env("SUBSCRIPTION_SUPPLIER_STATE_CODE");
+      const sacCode = env("SUBSCRIPTION_SAC_CODE");
+      const rateBps = Number(env("SUBSCRIPTION_GST_RATE_BPS") || "1800");
+
+      if (
+        !validGstin(supplierGstin) ||
+        !supplierLegalName ||
+        supplierAddress.length < 5 ||
+        !/^\d{2}$/.test(supplierState) ||
+        supplierGstin.slice(0, 2) !== supplierState ||
+        !/^\d{6}$/.test(sacCode) ||
+        !Number.isSafeInteger(rateBps) ||
+        rateBps <= 0 ||
+        rateBps > 10000
+      ) {
+        safeLogger.error("Subscription invoice issuance deferred", "SUPPLIER_TAX_DETAILS_INVALID");
+        return { issued: false, reason: "SUPPLIER_TAX_DETAILS_INVALID" };
+      }
+
+      const { data: context, error: contextError } = await db.rpc(
+        "get_subscription_payment_context",
+        { p_provider_payment_id: paymentId },
+      );
+      if (contextError || !context?.payment_event_id || !context?.billing_profile) {
+        safeLogger.error("Subscription invoice issuance deferred", "INVOICE_CONTEXT_NOT_AVAILABLE");
+        return { issued: false, reason: "INVOICE_CONTEXT_NOT_AVAILABLE" };
+      }
+
+      const profile = context.billing_profile;
+      const recipientState = String(profile.state_code || "");
+      const recipientGstin = String(profile.gstin || "").toUpperCase();
+      if (!/^\d{2}$/.test(recipientState)) {
+        safeLogger.error("Subscription invoice issuance deferred", "RECIPIENT_STATE_REQUIRED");
+        return { issued: false, reason: "RECIPIENT_STATE_REQUIRED" };
+      }
+      if (recipientGstin && (!validGstin(recipientGstin) || recipientGstin.slice(0, 2) !== recipientState)) {
+        safeLogger.error("Subscription invoice issuance deferred", "RECIPIENT_GSTIN_INVALID");
+        return { issued: false, reason: "RECIPIENT_GSTIN_INVALID" };
+      }
+
+      const supplyKind = recipientState === supplierState ? "intra_state" : "inter_state";
+      const breakdown = calculateSubscriptionGst(Number(context.amount_paise), supplyKind, rateBps);
+      const invoiceType = recipientGstin ? "b2b" : "b2c";
+      const environment = mode === "test" ? "test" : "live";
+      const { data: invoiceNumber, error: numberError } = await db.rpc(
+        "reserve_subscription_invoice_number",
+        { p_prefix: "NEXORA", p_financial_year: currentFinancialYear() },
+      );
+      if (numberError || typeof invoiceNumber !== "string") {
+        throw new Error("INVOICE_NUMBER_RESERVATION_FAILED");
+      }
+
+      const issuedAt = new Date().toISOString();
+      const issuerSnapshot = {
+        legal_name: supplierLegalName,
+        gstin: supplierGstin,
+        address: supplierAddress,
+        state_code: supplierState,
+      };
+      const recipientSnapshot = {
+        legal_name: String(profile.legal_name || ""),
+        gstin: recipientGstin || null,
+        address: String(profile.billing_address || ""),
+        state_code: recipientState,
+        postal_code: String(profile.postal_code || ""),
+      };
+      const serviceSnapshot = {
+        product: "NEXORA SalonOS",
+        plan_key: String(context.plan_key),
+        billing_period: String(context.billing_period),
+        description: `${String(context.plan_key).toUpperCase()} ${String(context.billing_period)} subscription`,
+        gross_paise: breakdown.grossPaise,
+        currency: "INR",
+      };
+
+      const pdf = buildSubscriptionPdf([
+        "NEXORA SUBSCRIPTION TAX INVOICE",
+        `Invoice number: ${invoiceNumber}`,
+        `Issued at: ${issuedAt}`,
+        `Environment: ${environment.toUpperCase()}`,
+        `Supplier: ${supplierLegalName}`,
+        `Supplier GSTIN: ${supplierGstin}`,
+        `Supplier state: ${supplierState}`,
+        `Supplier address: ${supplierAddress}`,
+        `Customer: ${recipientSnapshot.legal_name}`,
+        `Customer GSTIN: ${recipientGstin || "B2C"}`,
+        `Customer state: ${recipientState}`,
+        `Customer address: ${recipientSnapshot.address}`,
+        `Customer pincode: ${recipientSnapshot.postal_code}`,
+        `Service: ${serviceSnapshot.description}`,
+        `SAC: ${sacCode}`,
+        `Tax rate: ${rateBps / 100}%`,
+        `Taxable amount: INR ${formatPaise(breakdown.taxablePaise)}`,
+        `CGST: INR ${formatPaise(breakdown.cgstPaise)}`,
+        `SGST: INR ${formatPaise(breakdown.sgstPaise)}`,
+        `IGST: INR ${formatPaise(breakdown.igstPaise)}`,
+        `Total (GST inclusive): INR ${formatPaise(breakdown.grossPaise)}`,
+      ]);
+      const pdfHash = await sha256Hex(pdf);
+      const storagePath = `${environment}/${context.owner_id}/${invoiceNumber.replaceAll("/", "-")}.pdf`;
+      const { error: uploadError } = await db.storage
+        .from("subscription-invoices")
+        .upload(storagePath, pdf, {
+          contentType: "application/pdf",
+          upsert: false,
+          cacheControl: "no-store",
+        });
+      if (uploadError) throw new Error("INVOICE_PDF_UPLOAD_FAILED");
+
+      const { data: invoice, error: invoiceError } = await db.rpc(
+        "record_subscription_invoice",
+        {
+          p_invoice_number: invoiceNumber,
+          p_owner_id: context.owner_id,
+          p_workspace_term_id: context.workspace_term_id,
+          p_payment_event_id: context.payment_event_id,
+          p_invoice_type: invoiceType,
+          p_environment: environment,
+          p_issuer_snapshot: issuerSnapshot,
+          p_recipient_snapshot: recipientSnapshot,
+          p_service_snapshot: serviceSnapshot,
+          p_sac_code: sacCode,
+          p_place_of_supply_state_code: recipientState,
+          p_supply_kind: supplyKind,
+          p_tax_rate_bps: rateBps,
+          p_taxable_paise: breakdown.taxablePaise,
+          p_cgst_paise: breakdown.cgstPaise,
+          p_sgst_paise: breakdown.sgstPaise,
+          p_igst_paise: breakdown.igstPaise,
+          p_gross_paise: breakdown.grossPaise,
+          p_pdf_storage_path: storagePath,
+          p_pdf_sha256: pdfHash,
+        },
+      );
+      if (invoiceError || !invoice?.id) {
+        await db.storage.from("subscription-invoices").remove([storagePath]);
+        // A concurrent webhook or browser verification may have recorded the
+        // same immutable invoice after our initial lookup. Reconcile it.
+        const { data: racedInvoice, error: racedLookupError } = await db.rpc(
+          "get_subscription_invoice_for_payment",
+          { p_provider_payment_id: paymentId },
+        );
+        if (!racedLookupError && racedInvoice?.id) {
+          return { issued: true, duplicate: true, invoice_id: racedInvoice.id, invoice_number: racedInvoice.invoice_number };
+        }
+        throw new Error("INVOICE_LEDGER_WRITE_FAILED");
+      }
+      return { issued: true, invoice_number: invoice.invoice_number, invoice_id: invoice.id };
+    } catch (error) {
+      safeLogger.error("Subscription invoice issuance pending", error instanceof Error ? error.message : "UnknownError");
+      return { issued: false, reason: "INVOICE_ISSUANCE_FAILED" };
+    }
+  }
+
+
+  async function finishSubscriptionPaymentSuccessEmailJob(
+    paymentId: string,
+    success: boolean,
+    retryable: boolean,
+    errorCode: string | null,
+    resendEmailId: string | null = null,
+  ): Promise<boolean> {
+    const { data, error } = await db.rpc("finish_subscription_payment_success_email_job", {
+      p_payment_id: paymentId,
+      p_success: success,
+      p_retryable: retryable,
+      p_error_code: errorCode,
+      p_resend_email_id: resendEmailId,
+    });
+    if (error || data !== true) {
+      safeLogger.error("Subscription payment email job state update pending", "PAYMENT_EMAIL_JOB_UPDATE_FAILED");
+      return false;
+    }
+    return true;
+  }
+
+  async function processSubscriptionPaymentSuccessEmail(
+    paymentId: string,
+    invoiceAttempt?: Record<string, unknown>,
+  ) {
+    if (isTestMode || !databaseSafe || !db) {
+      return { sent: false, pending: false, reason: "LIVE_SUBSCRIPTION_PAYMENT_REQUIRED" };
+    }
+
+    try {
+      const { data: job, error: jobError } = await db
+        .from("studioflow_subscription_payment_success_email_jobs")
+        .select("payment_id,status")
+        .eq("payment_id", paymentId)
+        .maybeSingle();
+      if (jobError || !job) throw new Error("PAYMENT_EMAIL_JOB_NOT_FOUND");
+      if (job.status !== "sending") {
+        return { sent: job.status === "sent", duplicate: true, pending: job.status !== "sent" };
+      }
+
+      const invoiceResult = invoiceAttempt ?? await issueSubscriptionInvoiceIfEligible(paymentId);
+      if (invoiceResult.issued !== true) {
+        const reason = String(invoiceResult.reason || "INVOICE_PENDING").slice(0, 80);
+        await finishSubscriptionPaymentSuccessEmailJob(paymentId, false, true, reason);
+        safeLogger.error("Subscription success email deferred until invoice is ready", reason);
+        return { sent: false, pending: true, reason };
+      }
+
+      const [
+        { data: context, error: contextError },
+        { data: invoice, error: invoiceError },
+      ] = await Promise.all([
+        db.rpc("get_subscription_payment_success_email_context", {
+          p_provider_payment_id: paymentId,
+        }),
+        db.rpc("get_subscription_invoice_email_document", {
+          p_provider_payment_id: paymentId,
+        }),
+      ]);
+      if (contextError || !context) throw new Error("PAYMENT_EMAIL_CONTEXT_UNAVAILABLE");
+      if (
+        invoiceError ||
+        invoice?.environment !== "live" ||
+        invoice?.pdf_bucket !== "subscription-invoices" ||
+        typeof invoice?.pdf_storage_path !== "string" ||
+        typeof invoice?.invoice_number !== "string" ||
+        !invoice.invoice_number
+      ) {
+        throw new Error("LIVE_SUBSCRIPTION_INVOICE_DOCUMENT_UNAVAILABLE");
+      }
+
+      const recipientEmail = String(context.recipient_email || "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+        throw new Error("PAYMENT_EMAIL_RECIPIENT_UNAVAILABLE");
+      }
+      if (
+        context.provider_payment_id !== paymentId ||
+        typeof context.provider_order_id !== "string" ||
+        !ORDER_PATTERN.test(context.provider_order_id) ||
+        context.currency !== "INR" ||
+        !Number.isSafeInteger(Number(context.amount_paise)) ||
+        Number(context.amount_paise) <= 0
+      ) {
+        throw new Error("PAYMENT_EMAIL_CONTEXT_INVALID");
+      }
+
+      const ownerId = String(context.owner_id || "");
+      const workspaceTermId = String(context.workspace_term_id || "");
+      const invoiceNumber = String(invoice.invoice_number);
+      const invoiceAmounts = [
+        Number(invoice.taxable_paise),
+        Number(invoice.cgst_paise),
+        Number(invoice.sgst_paise),
+        Number(invoice.igst_paise),
+      ];
+      const invoiceGrossPaise = Number(invoice.gross_paise);
+      const expectedInvoicePath = `live/${ownerId}/${invoiceNumber.replaceAll("/", "-")}.pdf`;
+      if (
+        !UUID_PATTERN.test(ownerId) ||
+        !UUID_PATTERN.test(workspaceTermId) ||
+        invoice.owner_id !== ownerId ||
+        invoice.workspace_term_id !== workspaceTermId ||
+        invoice.currency !== context.currency ||
+        invoice.currency !== "INR" ||
+        !Number.isSafeInteger(invoiceGrossPaise) ||
+        invoiceGrossPaise !== Number(context.amount_paise) ||
+        !invoiceAmounts.every(amount => Number.isSafeInteger(amount) && amount >= 0) ||
+        invoiceAmounts[0] <= 0 ||
+        invoiceAmounts.reduce((sum, amount) => sum + amount, 0) !== invoiceGrossPaise ||
+        invoice.pdf_storage_path !== expectedInvoicePath ||
+        !/^[a-f0-9]{64}$/i.test(String(invoice.pdf_sha256 || ""))
+      ) {
+        throw new Error("SUBSCRIPTION_INVOICE_DOCUMENT_MISMATCH");
+      }
+
+      const startsAtMs = Date.parse(String(context.starts_at || ""));
+      const endsAtMs = Date.parse(String(context.ends_at || ""));
+      const paidAtMs = Date.parse(String(context.payment_at || ""));
+      if (
+        !Number.isFinite(startsAtMs) ||
+        !Number.isFinite(endsAtMs) ||
+        endsAtMs <= startsAtMs ||
+        !Number.isFinite(paidAtMs)
+      ) {
+        throw new Error("SUBSCRIPTION_TERM_DATES_INVALID");
+      }
+
+      const entitlements = context.entitlements && typeof context.entitlements === "object"
+        ? context.entitlements
+        : {};
+      const features = entitlements.features && typeof entitlements.features === "object"
+        ? entitlements.features
+        : {};
+      const includedFeatureKeys = Object.entries(features)
+        .filter(([, enabled]) => enabled === true)
+        .map(([key]) => key);
+      const unknownFeatureKeys = includedFeatureKeys.filter(key => !SUBSCRIPTION_FEATURE_CATALOG[key]);
+      if (unknownFeatureKeys.length) {
+        safeLogger.error("Subscription plan contains feature IDs without catalogue metadata", {
+          count: unknownFeatureKeys.length,
+          keys: unknownFeatureKeys.slice(0, 20),
+        });
+      }
+      const includedFeatures = includedFeatureKeys.map(key => {
+        const descriptor = SUBSCRIPTION_FEATURE_CATALOG[key];
+        return descriptor
+          ? descriptor.label + " — " + descriptor.description
+          : key.replace(/[-_]+/g, " ").replace(/\b[a-z]/g, letter => letter.toUpperCase());
+      });
+      if (includedFeatures.length === 0) throw new Error("PLAN_FEATURE_SNAPSHOT_MISSING");
+
+      const limits = entitlements.limits && typeof entitlements.limits === "object"
+        ? entitlements.limits
+        : {};
+      const quotaDetails: string[] = [];
+      for (const [key, value] of Object.entries(limits)) {
+        if (!value || typeof value !== "object") continue;
+        const limit = value as Record<string, unknown>;
+        const label = key.replace(/[-_]+/g, " ").replace(/\b[a-z]/g, letter => letter.toUpperCase());
+        if (limit.configured === false) quotaDetails.push(label + ": not configured for this plan");
+        else if (typeof limit.maximum === "number" && Number.isFinite(limit.maximum)) quotaDetails.push(label + ": maximum " + String(limit.maximum));
+        else if (limit.maximum === null) quotaDetails.push(label + ": no maximum recorded");
+      }
+
+      const { data: invoiceFile, error: downloadError } = await db.storage
+        .from(String(invoice.pdf_bucket))
+        .download(String(invoice.pdf_storage_path));
+      if (downloadError || !invoiceFile) throw new Error("SUBSCRIPTION_INVOICE_DOWNLOAD_FAILED");
+      const pdfBytes = new Uint8Array(await invoiceFile.arrayBuffer());
+      if (
+        pdfBytes.length < 10 ||
+        pdfBytes.length > 5 * 1024 * 1024 ||
+        new TextDecoder().decode(pdfBytes.subarray(0, 5)) !== "%PDF-"
+      ) {
+        throw new Error("SUBSCRIPTION_INVOICE_PDF_INVALID");
+      }
+      if (await sha256Hex(pdfBytes) !== invoice.pdf_sha256) {
+        throw new Error("SUBSCRIPTION_INVOICE_HASH_MISMATCH");
+      }
+
+      const billingCycle = context.billing_period === "annual"
+        ? "Annual (12 months)"
+        : context.billing_period === "days_30"
+          ? "30-day"
+          : String(context.billing_period);
+      const actualDays = Math.round((endsAtMs - startsAtMs) / 86400000);
+      const duration = (context.billing_period === "annual" ? "12 months; " : "") +
+        actualDays + " calendar days";
+      const planName = String(context.plan_key || "Subscription")
+        .replace(/[-_]+/g, " ")
+        .replace(/\b[a-z]/g, letter => letter.toUpperCase());
+      const emailFeatures = Object.fromEntries(includedFeatureKeys.map(key => {
+        const descriptor = SUBSCRIPTION_FEATURE_CATALOG[key];
+        const label = descriptor?.label || key.replace(/[-_]+/g, " ").replace(/\\b[a-z]/g, letter => letter.toUpperCase());
+        return [label, { label, description: descriptor?.description || "" }];
+      }));
+      const billingPeriod = context.billing_period === "annual"
+        ? "annual"
+        : context.billing_period === "days_30"
+          ? "days_30"
+          : null;
+      if (!billingPeriod) throw new Error("SUBSCRIPTION_BILLING_PERIOD_INVALID");
+      if (invoice.invoice_type !== "b2b" && invoice.invoice_type !== "b2c") {
+        throw new Error("SUBSCRIPTION_INVOICE_TYPE_INVALID");
+      }
+      if (!Number.isSafeInteger(Number(invoice.tax_rate_bps)) || Number(invoice.tax_rate_bps) < 0 || Number(invoice.tax_rate_bps) > 10000) {
+        throw new Error("SUBSCRIPTION_INVOICE_TAX_RATE_INVALID");
+      }
+      const content = subscriptionPaymentSuccessTemplate({
+        customerName: String(context.recipient_name || "there"),
+        planKey: String(context.plan_key || ""),
+        billingPeriod,
+        activationStatus: startsAtMs > Date.now() ? "scheduled" : "active",
+        startsAt: String(context.starts_at),
+        endsAt: String(context.ends_at),
+        paymentId,
+        orderId: String(context.provider_order_id),
+        paymentAmountPaise: Number(context.amount_paise),
+        paidAt: String(context.payment_at || ""),
+        features: emailFeatures,
+        limits: limits as Record<string, unknown>,
+        commissionBps: Number(entitlements.commission_bps ?? 0),
+        invoice: {
+          invoiceNumber,
+          invoiceType: invoice.invoice_type,
+          taxRateBps: Number(invoice.tax_rate_bps),
+          taxablePaise: Number(invoice.taxable_paise),
+          cgstPaise: Number(invoice.cgst_paise),
+          sgstPaise: Number(invoice.sgst_paise),
+          igstPaise: Number(invoice.igst_paise),
+          grossPaise: invoiceGrossPaise,
+          currency: String(invoice.currency),
+        },
+      });
+      const fileName = "NEXORA-" + String(invoice.invoice_number).replace(/[^A-Za-z0-9._-]/g, "-") + ".pdf";
+      const result = await sendTransactionalEmail(db, {
+        eventKey: "subscription-payment-success/" + paymentId,
+        kind: "subscription_payment_success",
+        recipientEmail,
+        paymentId,
+        content,
+        attachments: [{
+          bucket: "subscription-invoices",
+          path: String(invoice.pdf_storage_path),
+          filename: fileName,
+          contentType: "application/pdf",
+        }],
+      });
+
+      if (result.accepted === true || result.success === true) {
+        const marked = await finishSubscriptionPaymentSuccessEmailJob(
+          paymentId,
+          true,
+          false,
+          null,
+          result.emailId || null,
+        );
+        return { sent: true, accepted: true, duplicate: Boolean(result.duplicate), trackingPending: !marked, emailId: result.emailId };
+      }
+
+      const retryable = !result.suppressed && (result.retryable ?? Boolean(result.error));
+      await finishSubscriptionPaymentSuccessEmailJob(
+        paymentId,
+        false,
+        retryable,
+        result.suppressed ? "recipient_suppressed" : "resend_send_failed",
+      );
+      safeLogger.error("Subscription payment success email deferred", result.suppressed ? "RECIPIENT_SUPPRESSED" : "RESEND_SEND_FAILED");
+      return { sent: false, pending: retryable, suppressed: Boolean(result.suppressed) };
+    } catch (error) {
+      const code = error instanceof Error && /^[A-Z][A-Z0-9_]{1,79}$/.test(error.message)
+        ? error.message
+        : "SUBSCRIPTION_PAYMENT_EMAIL_FAILED";
+      await finishSubscriptionPaymentSuccessEmailJob(paymentId, false, true, code);
+      safeLogger.error("Subscription payment success email processing failed", code);
+      return { sent: false, pending: true, reason: code };
+    }
+  }
+
+  async function issueSubscriptionCreditNoteIfEligible(refund: {
+    id: string;
+    provider_refund_id: string;
+    amount_paise: number;
+    status: string;
+    reason?: string | null;
+  }, paymentId: string) {
+    if (refund.status !== "processed" || !db) {
+      return { issued: false, reason: "REFUND_NOT_PROCESSED" };
+    }
+    try {
+      const { data: invoice, error: invoiceError } = await db.rpc(
+        "get_subscription_invoice_for_payment",
+        { p_provider_payment_id: paymentId },
+      );
+      if (invoiceError || !invoice?.id) {
+        return { issued: false, reason: "ORIGINAL_TAX_INVOICE_NOT_AVAILABLE" };
+      }
+      const breakdown = calculateSubscriptionGst(
+        Number(refund.amount_paise),
+        invoice.supply_kind,
+        Number(invoice.tax_rate_bps),
+      );
+      const { data: creditNumber, error: numberError } = await db.rpc(
+        "reserve_subscription_invoice_number",
+        { p_prefix: "NEXORA-CN", p_financial_year: currentFinancialYear() },
+      );
+      if (numberError || typeof creditNumber !== "string") {
+        throw new Error("CREDIT_NOTE_NUMBER_RESERVATION_FAILED");
+      }
+      const issuedAt = new Date().toISOString();
+      const pdf = buildSubscriptionPdf([
+        "NEXORA SUBSCRIPTION REFUND CREDIT NOTE",
+        `Credit note number: ${creditNumber}`,
+        `Original invoice: ${invoice.invoice_number}`,
+        `Issued at: ${issuedAt}`,
+        `Reason: ${String(refund.reason || "Subscription refund")}`,
+        `Environment: ${String(invoice.environment).toUpperCase()}`,
+        `Taxable credit: INR ${formatPaise(breakdown.taxablePaise)}`,
+        `CGST credit: INR ${formatPaise(breakdown.cgstPaise)}`,
+        `SGST credit: INR ${formatPaise(breakdown.sgstPaise)}`,
+        `IGST credit: INR ${formatPaise(breakdown.igstPaise)}`,
+        `Gross credit: INR ${formatPaise(breakdown.grossPaise)}`,
+      ]);
+      const pdfHash = await sha256Hex(pdf);
+      const storagePath = `${invoice.environment}/${invoice.owner_id}/${creditNumber.replaceAll("/", "-")}.pdf`;
+      const { error: uploadError } = await db.storage
+        .from("subscription-invoices")
+        .upload(storagePath, pdf, {
+          contentType: "application/pdf",
+          upsert: false,
+          cacheControl: "no-store",
+        });
+      if (uploadError) throw new Error("CREDIT_NOTE_PDF_UPLOAD_FAILED");
+      const { data: note, error: noteError } = await db.rpc(
+        "record_subscription_credit_note",
+        {
+          p_credit_note_number: creditNumber,
+          p_invoice_id: invoice.id,
+          p_refund_id: refund.id,
+          p_reason: String(refund.reason || "Subscription refund"),
+          p_taxable_paise: breakdown.taxablePaise,
+          p_cgst_paise: breakdown.cgstPaise,
+          p_sgst_paise: breakdown.sgstPaise,
+          p_igst_paise: breakdown.igstPaise,
+          p_gross_paise: breakdown.grossPaise,
+          p_pdf_storage_path: storagePath,
+          p_pdf_sha256: pdfHash,
+        },
+      );
+      if (noteError || !note?.id) {
+        await db.storage.from("subscription-invoices").remove([storagePath]);
+        throw new Error("CREDIT_NOTE_LEDGER_WRITE_FAILED");
+      }
+      return { issued: true, credit_note_number: note.credit_note_number };
+    } catch (error) {
+      safeLogger.error("Subscription credit note issuance pending", error instanceof Error ? error.name : "UnknownError");
+      return { issued: false, reason: "CREDIT_NOTE_ISSUANCE_FAILED" };
+    }
+  }
+
+  async function activateVerifiedPayment(
+    paymentId: string,
+    orderId: string,
+  ) {
+    if (!databaseSafe || !db) throw new Error("SUBSCRIPTION_DATABASE_REQUIRED");
+    if (!PAYMENT_PATTERN.test(paymentId) || !ORDER_PATTERN.test(orderId)) {
+      throw new Error("INVALID_PAYMENT_REFERENCE");
+    }
+
+    const payment = await provider(`payments/${encodeURIComponent(paymentId)}`);
+    if (
+      payment.id !== paymentId ||
+      payment.order_id !== orderId ||
+      payment.status !== "captured" ||
+      payment.captured !== true ||
+      payment.currency !== "INR" ||
+      !Number.isSafeInteger(payment.amount) ||
+      payment.amount <= 0 ||
+      Number(payment.amount_refunded ?? 0) !== 0
+    ) {
+      throw new Error("PAYMENT_NOT_VERIFIED");
+    }
+
+    const providerOrder = await provider(`orders/${encodeURIComponent(orderId)}`);
+    if (
+      providerOrder.notes?.purpose !== "nexora_subscription" ||
+      providerOrder.receipt !== providerOrder.notes?.subscription_order ||
+      typeof providerOrder.receipt !== "string" ||
+      !UUID_PATTERN.test(providerOrder.receipt)
+    ) {
+      throw new Error("SUBSCRIPTION_ORDER_RECEIPT_INVALID");
+    }
+
+    const { data, error } = await db.rpc(
+      "studioflow_activate_paid_subscription",
+      {
+        p_provider_order: orderId,
+        p_provider_payment: paymentId,
+        p_amount_paise: payment.amount,
+        p_currency: "INR",
+      },
+    );
+    if (error) throw new Error("SUBSCRIPTION_ACTIVATION_FAILED");
+
+    const { error: attemptError } = await db.rpc(
+      "record_subscription_payment_attempt",
+      {
+        p_order_id: providerOrder.receipt,
+        p_provider_payment_id: paymentId,
+        p_status: "captured",
+        p_amount_paise: payment.amount,
+        p_currency: "INR",
+        p_error_code: null,
+        p_error_description: null,
+      },
+    );
+    if (attemptError) safeLogger.error("Subscription captured-attempt ledger pending", "PAYMENT_ATTEMPT_LEDGER_FAILED");
+
+    let invoice: Record<string, unknown> = { issued: false, reason: "SUBSCRIPTION_NOT_ACTIVATED" };
+    let email: Record<string, unknown> = { queued: false };
+    if (data?.success === true) {
+      invoice = await issueSubscriptionInvoiceIfEligible(paymentId);
+      const { data: jobClaim, error: jobClaimError } = await db.rpc(
+        "claim_subscription_payment_success_email_job",
+        { p_payment_id: paymentId },
+      );
+      if (jobClaimError) {
+        safeLogger.error("Subscription payment email queue claim pending", "PAYMENT_EMAIL_JOB_CLAIM_FAILED");
+        email = { queued: true, pending: true };
+      } else if (jobClaim?.claimed === true) {
+        email = await processSubscriptionPaymentSuccessEmail(paymentId, invoice);
+      } else {
+        email = { queued: true, pending: jobClaim?.status !== "sent", duplicate: true };
+      }
+    }
+    return { activation: data, invoice, email };
+  }
+
+  async function recordVerifiedTestPayment(
+    paymentId: string,
+    orderId: string,
+    ownerId: string,
+    attemptStatus: "authorized" | "failed" | "captured" = "captured",
+  ) {
+    if (!isTestMode || !databaseSafe || !db) {
+      throw new Error("SUBSCRIPTION_TEST_DATABASE_REQUIRED");
+    }
+    if (!PAYMENT_PATTERN.test(paymentId) || !ORDER_PATTERN.test(orderId) || !UUID_PATTERN.test(ownerId)) {
+      throw new Error("INVALID_TEST_PAYMENT_REFERENCE");
+    }
+
+    const payment = await provider(`payments/${encodeURIComponent(paymentId)}`);
+    const expectedStatus = attemptStatus;
+    if (
+      payment.id !== paymentId ||
+      payment.order_id !== orderId ||
+      payment.status !== expectedStatus ||
+      (attemptStatus === "captured" && payment.captured !== true) ||
+      payment.currency !== "INR" ||
+      !Number.isSafeInteger(payment.amount) ||
+      payment.amount <= 0 ||
+      Number(payment.amount_refunded ?? 0) !== 0
+    ) {
+      throw new Error("TEST_PAYMENT_NOT_VERIFIED");
+    }
+
+    const providerOrder = await provider(`orders/${encodeURIComponent(orderId)}`);
+    if (
+      providerOrder.notes?.purpose !== "nexora_subscription_test" ||
+      providerOrder.receipt !== providerOrder.notes?.subscription_order ||
+      typeof providerOrder.receipt !== "string" ||
+      !UUID_PATTERN.test(providerOrder.receipt) ||
+      providerOrder.notes?.workspace_owner !== ownerId
+    ) {
+      throw new Error("TEST_SUBSCRIPTION_ORDER_RECEIPT_INVALID");
+    }
+
+    const { data, error } = await db.rpc(
+      "record_subscription_test_payment_attempt",
+      {
+        p_owner: ownerId,
+        p_order_id: providerOrder.receipt,
+        p_provider_order_id: orderId,
+        p_provider_payment_id: paymentId,
+        p_status: attemptStatus,
+        p_amount_paise: payment.amount,
+        p_currency: "INR",
+        p_error_code: typeof payment.error_code === "string" ? payment.error_code : null,
+        p_error_description: typeof payment.error_description === "string" ? payment.error_description : null,
+      },
+    );
+    if (error || !data) throw new Error("TEST_PAYMENT_LEDGER_FAILED");
+
+    return {
+      test_payment_recorded: data.test_payment_recorded === true,
+      test_order_id: providerOrder.receipt,
+      live_subscription_activated: false,
+      live_invoice_issued: false,
+    };
+  }
+
+  try {
+
+    const raw = new Uint8Array(
+      await request.arrayBuffer()
+    );
+
+    if (raw.byteLength > 65536) {
+      return respond({
+        error: "REQUEST_TOO_LARGE",
+      }, 413);
+    }
+
+    let body;
+
+    try {
+      body = JSON.parse(
+        new TextDecoder().decode(raw)
+      );
+    } catch {
+      return respond({
+        error: "INVALID_JSON",
+      }, 400);
+    }
+
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      return respond({
+        error: "INVALID_REQUEST",
+      }, 400);
+    }
+
+    // ======================================
+    // RAZORPAY WEBHOOK
+    // ======================================
+
+    const webhookSignature = request.headers.get("x-razorpay-signature");
+
+    if (webhookSignature !== null) {
+      if (!webhookSecret) {
+        return respond({ error: "WEBHOOK_NOT_CONFIGURED" }, 503);
+      }
+
+      // Signature verification always precedes event-ledger writes or other side effects.
+      const validSignature = await signatureMatches(
+        webhookSecret,
+        raw,
+        webhookSignature,
+      );
+      if (!validSignature) {
+        return respond({ error: "INVALID_WEBHOOK_SIGNATURE" }, 401);
+      }
+      if (!databaseSafe || !db) {
+        return respond({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
+      }
+      if (!configured) return respond({ error: "GATEWAY_NOT_CONFIGURED" }, 503);
+
+      const eventId =
+        request.headers.get("x-razorpay-event-id") ||
+        (typeof body.id === "string" ? body.id : "") ||
+        `sha256_${await sha256Hex(raw)}`;
+      if (eventId.length < 4 || eventId.length > 255) {
+        return respond({ error: "INVALID_WEBHOOK_EVENT_ID" }, 400);
+      }
+      const payloadHash = await sha256Hex(raw);
+      const claimRpc = isTestMode
+        ? "claim_subscription_test_webhook_event"
+        : "claim_subscription_webhook_event";
+      const { data: claim, error: claimError } = await db.rpc(
+        claimRpc,
+        {
+          p_provider_event_id: eventId,
+          p_event_type: typeof body.event === "string" ? body.event : "unknown",
+          p_payload_sha256: payloadHash,
+        },
+      );
+      if (claimError || !claim) {
+        return respond({ error: "WEBHOOK_LEDGER_UNAVAILABLE" }, 503);
+      }
+      if (claim.claimed !== true) {
+        if (claim.reason === "in_progress") {
+          return respond({ received: true, retry: true }, 409);
+        }
+        return respond({
+          received: true,
+          duplicate: true,
+          reason: claim.reason || "already_processed",
+        });
+      }
+
+      try {
+        const eventType = String(body.event || "");
+        let result: unknown = { ignored: true };
+
+        if (eventType === "payment.captured" || eventType === "payment.failed" || eventType === "payment.authorized") {
+          const payment = body.payload?.payment?.entity;
+          if (
+            !payment ||
+            typeof payment.id !== "string" ||
+            typeof payment.order_id !== "string" ||
+            !PAYMENT_PATTERN.test(payment.id) ||
+            !ORDER_PATTERN.test(payment.order_id)
+          ) {
+            throw new Error("INVALID_WEBHOOK_PAYLOAD");
+          }
+
+          if (isTestMode) {
+            const testOrder = await provider(`orders/${encodeURIComponent(payment.order_id)}`);
+            if (
+              testOrder.notes?.purpose !== "nexora_subscription_test" ||
+              typeof testOrder.notes?.workspace_owner !== "string" ||
+              !UUID_PATTERN.test(testOrder.notes.workspace_owner)
+            ) {
+              result = { ignored: true, reason: "not_subscription_test_order" };
+            } else {
+              const attemptStatus =
+                eventType === "payment.captured" ? "captured" :
+                eventType === "payment.authorized" ? "authorized" : "failed";
+              result = await recordVerifiedTestPayment(
+                payment.id,
+                payment.order_id,
+                testOrder.notes.workspace_owner,
+                attemptStatus,
+              );
+            }
+          } else {
+            const providerOrder = await provider(
+              `orders/${encodeURIComponent(payment.order_id)}`,
+            );
+            if (
+              providerOrder.notes?.purpose !== "nexora_subscription" ||
+              typeof providerOrder.receipt !== "string" ||
+              !UUID_PATTERN.test(providerOrder.receipt)
+            ) {
+              result = { ignored: true, reason: "not_subscription_order" };
+            } else {
+              const attemptStatus =
+                eventType === "payment.captured" ? "captured" :
+                eventType === "payment.authorized" ? "authorized" : "failed";
+
+              const { error: attemptError } = await db.rpc(
+                "record_subscription_payment_attempt",
+                {
+                  p_order_id: providerOrder.receipt,
+                  p_provider_payment_id: payment.id,
+                  p_status: attemptStatus,
+                  p_amount_paise: Number(payment.amount),
+                  p_currency: String(payment.currency || "INR"),
+                  p_error_code: typeof payment.error_code === "string" ? payment.error_code : null,
+                  p_error_description: typeof payment.error_description === "string" ? payment.error_description : null,
+                },
+              );
+              if (attemptError) throw new Error("PAYMENT_ATTEMPT_LEDGER_FAILED");
+
+              if (eventType === "payment.captured") {
+                result = await activateVerifiedPayment(payment.id, payment.order_id);
+              } else {
+                result = { payment_attempt: attemptStatus, subscription_activated: false };
+              }
+            }
+          }
+        } else if (eventType.startsWith("refund.") && isTestMode) {
+          result = { ignored: true, reason: "test_mode_refund_not_recorded_in_live_ledger" };
+        } else if (eventType.startsWith("refund.")) {
+          const payloadRefund = body.payload?.refund?.entity;
+          if (!payloadRefund || typeof payloadRefund.id !== "string" || !/^rfnd_[A-Za-z0-9]+$/.test(payloadRefund.id)) {
+            throw new Error("INVALID_REFUND_WEBHOOK");
+          }
+          const refund = await provider(
+            `refunds/${encodeURIComponent(payloadRefund.id)}`,
+          );
+          if (
+            refund.id !== payloadRefund.id ||
+            typeof refund.payment_id !== "string" ||
+            !PAYMENT_PATTERN.test(refund.payment_id) ||
+            !Number.isSafeInteger(refund.amount) ||
+            refund.amount <= 0
+          ) {
+            throw new Error("REFUND_PROVIDER_VERIFICATION_FAILED");
+          }
+          const payment = await provider(
+            `payments/${encodeURIComponent(refund.payment_id)}`,
+          );
+          const orderId = payment.order_id;
+          if (payment.status !== "captured" || !ORDER_PATTERN.test(String(orderId || ""))) {
+            throw new Error("REFUND_CAPTURE_NOT_VERIFIED");
+          }
+          const providerOrder = await provider(
+            `orders/${encodeURIComponent(orderId)}`,
+          );
+          if (providerOrder.notes?.purpose !== "nexora_subscription") {
+            result = { ignored: true, reason: "not_subscription_order" };
+          } else {
+            const refundStatus =
+              eventType === "refund.processed" ? "processed" :
+              eventType === "refund.failed" ? "failed" : "created";
+            const { data: refundRecord, error: refundError } = await db.rpc(
+              "record_subscription_refund",
+              {
+                p_provider_refund_id: refund.id,
+                p_provider_payment_id: refund.payment_id,
+                p_amount_paise: Number(refund.amount),
+                p_status: refundStatus,
+                p_reason: typeof refund.notes?.reason === "string" ? refund.notes.reason : null,
+              },
+            );
+            if (refundError) throw new Error("SUBSCRIPTION_REFUND_LEDGER_FAILED");
+            let creditNote: unknown = null;
+            if (refundStatus === "processed" && refundRecord?.id) {
+              creditNote = await issueSubscriptionCreditNoteIfEligible({
+                id: refundRecord.id,
+                provider_refund_id: refund.id,
+                amount_paise: Number(refund.amount),
+                status: refundStatus,
+                reason: typeof refund.notes?.reason === "string" ? refund.notes.reason : null,
+              }, refund.payment_id);
+            }
+            result = { refund: refundRecord, status: refundStatus, credit_note: creditNote };
+          }
+        }
+
+        const finishRpc = isTestMode
+          ? "finish_subscription_test_webhook_event"
+          : "finish_subscription_webhook_event";
+        const { error: finishError } = await db.rpc(
+          finishRpc,
+          {
+            p_provider_event_id: eventId,
+            p_processed: true,
+            p_error: null,
+          },
+        );
+        if (finishError) throw new Error("WEBHOOK_LEDGER_FINISH_FAILED");
+        return respond({ received: true, result });
+      } catch (error) {
+        await db.rpc(isTestMode
+          ? "finish_subscription_test_webhook_event"
+          : "finish_subscription_webhook_event", {
+          p_provider_event_id: eventId,
+          p_processed: false,
+          p_error: error instanceof Error ? error.name : "PROCESSING_FAILED",
+        });
+        throw error;
+      }
+    }
+
+    if (body.action === "retry_subscription_payment_success_email") {
+      const expectedToken = env("EMAIL_RETRY_WORKER_TOKEN");
+      const suppliedToken = request.headers.get("x-email-worker-token") || "";
+      let difference = expectedToken.length ^ suppliedToken.length;
+      for (let i = 0; i < Math.min(expectedToken.length, suppliedToken.length); i++) {
+        difference |= expectedToken.charCodeAt(i) ^ suppliedToken.charCodeAt(i);
+      }
+      if (!expectedToken || difference !== 0) return respond({ error: "UNAUTHORIZED" }, 401);
+      if (isTestMode) return respond({ error: "TEST_MODE_OPERATION_NOT_SUPPORTED" }, 403);
+      if (!databaseSafe || !db) return respond({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
+      if (typeof body.payment_id !== "string" || !PAYMENT_PATTERN.test(body.payment_id)) {
+        return respond({ error: "INVALID_PAYMENT_REFERENCE" }, 400);
+      }
+      const result = await processSubscriptionPaymentSuccessEmail(body.payment_id);
+      return respond({ success: result.sent === true, ...result }, result.pending ? 202 : 200);
+    }
+
+    // ======================================
+    // AUTHENTICATED OWNER REQUEST
+    // ======================================
+
+    const authorization =
+      request.headers.get(
+        "Authorization"
+      ) || "";
+
+    if (!authorization.startsWith("Bearer ")) {
+      return respond({
+        error: "SIGN_IN_REQUIRED",
+      }, 401);
+    }
+
+    const token =
+      authorization.slice(7).trim();
+
+    const {
+      data: authData,
+      error: authError,
+    } = await authDb.auth.getUser(token);
+
+    const user = authData?.user;
+
+    if (authError || !user) {
+      return respond({
+        error: "INVALID_SESSION",
+      }, 401);
+    }
+
+    // Existing owner authorization relies on auth.uid(); it must execute
+    // with the verified user's JWT, not the service-role Auth client.
+    const ownerPublishableKey = getPublishableKey();
+    if (!ownerPublishableKey) {
+      return respond({
+        error: "OWNER_AUTHORIZATION_NOT_CONFIGURED",
+      }, 503);
+    }
+
+    const ownerDb = createClient(
+      authProjectUrl,
+      ownerPublishableKey,
+      {
+        global: {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      },
+    );
+
+    // Enforce MFA for users with verified authentication factors before
+    // starting any checkout authorization or rate-limit work.
+    if (
+      user.factors?.some(
+        factor =>
+          factor.status === "verified"
+      )
+    ) {
+      try {
+        const encoded = token
+          .split(".")[1]
+          .replace(/-/g, "+")
+          .replace(/_/g, "/");
+        const payload = JSON.parse(atob(encoded));
+
+        if (payload.aal !== "aal2") {
+          return respond({ error: "MFA_REQUIRED" }, 403);
+        }
+      } catch {
+        return respond({ error: "MFA_REQUIRED" }, 403);
+      }
+    }
+
+    // Owner authorization must still execute with the verified user's JWT.
+    // The independent per-user rate-limit claim can run alongside it to avoid
+    // serial database round trips on the checkout critical path.
+    const [
+      { data: ownerAuthorized, error: ownerAuthorizationError },
+      { data: quota, error: quotaError },
+    ] = await Promise.all([
+      ownerDb.rpc("studioflow_is_salon_owner", { p_owner: user.id }),
+      authDb.rpc("studioflow_edge_rate_limit_claim", {
+        p_bucket_key: `subscription-checkout:${user.id}`,
+        p_window_seconds: 600,
+        p_max_attempts: 20,
+      }),
+    ]);
+
+    if (ownerAuthorizationError || ownerAuthorized !== true) {
+      return respond({ error: "WORKSPACE_ACCESS_DENIED" }, 403);
+    }
+
+    // Existing server-side rate limiter remains mandatory.
+
+    if (
+      quotaError ||
+      typeof quota?.allowed !== "boolean"
+    ) {
+      return respond({
+        error: "RATE_LIMIT_UNAVAILABLE",
+      }, 503);
+    }
+
+    if (!quota.allowed) {
+      return respond({
+        error: "TOO_MANY_REQUESTS",
+      }, 429);
+    }
+
+    // ======================================
+    // SERVICE STATUS
+    // ======================================
+
+    if (body.action === "status") {
+      return respond({
+        success: true,
+        mode: mode || "unconfigured",
+        configured,
+        gateway_configured: configured,
+        webhook_configured: webhookConfigured,
+        database_safe: databaseSafe,
+        checkout_enabled: checkoutReady,
+        auth_verified: true,
+      });
+    }
+
+    const modeRequestError = subscriptionModeRequestError({
+      action: String(body.action || ""),
+      gatewayMode: mode,
+      requestOrigin,
+    });
+    if (modeRequestError) {
+      return respond({ error: modeRequestError },
+        modeRequestError === "PRODUCTION_REQUIRES_LIVE_RAZORPAY" ? 503 : 403);
+    }
+
+    if (!databaseSafe || !db) {
+      return respond({
+        error: "SUBSCRIPTION_DATABASE_REQUIRED",
+      }, 503);
+    }
+
+    if (isTestMode && !["create_order", "verify_payment"].includes(String(body.action))) {
+      return respond({ error: "TEST_MODE_OPERATION_NOT_SUPPORTED" }, 403);
+    }
+
+    if (body.action === "download_invoice" || body.action === "download_credit_note") {
+      if (typeof body.document_id !== "string" || !UUID_PATTERN.test(body.document_id)) {
+        return respond({ error: "INVALID_DOCUMENT_REFERENCE" }, 400);
+      }
+      const isInvoice = body.action === "download_invoice";
+      const { data: document, error: documentError } = await db.rpc(
+        isInvoice ? "get_subscription_invoice_download" : "get_subscription_credit_note_download",
+        {
+          p_owner_id: user.id,
+          [isInvoice ? "p_invoice_id" : "p_credit_note_id"]: body.document_id,
+        },
+      );
+      if (documentError || !document?.bucket || !document?.path) {
+        return respond({ error: "DOCUMENT_NOT_FOUND" }, 404);
+      }
+      const { data: signed, error: signedError } = await db.storage
+        .from(document.bucket)
+        .createSignedUrl(document.path, 60);
+      if (signedError || !signed?.signedUrl) {
+        return respond({ error: "DOCUMENT_DOWNLOAD_UNAVAILABLE" }, 503);
+      }
+      return respond({ success: true, signed_url: signed.signedUrl, expires_in: 60 });
+    }
+
+    // ======================================
+    // CREATE SUBSCRIPTION ORDER
+    // ======================================
+
+    if (body.action === "create_order") {
+      diagnosticStage = isTestMode ? "test_order_create_rpc" : "live_order_create_rpc";
+      if (!configured) return respond({ error: "GATEWAY_NOT_CONFIGURED" }, 503);
+      if (!checkoutReady) return respond({ error: "CHECKOUT_DISABLED" }, 503);
+
+      if (
+        !PLANS.includes(body.plan) ||
+        !PERIODS.includes(body.period) ||
+        typeof body.request_key !== "string" ||
+        !UUID_PATTERN.test(body.request_key)
+      ) {
+        return respond({ error: "INVALID_SUBSCRIPTION_REQUEST" }, 400);
+      }
+
+      const { data: order, error: orderError } = await db.rpc(
+        isTestMode
+          ? "studioflow_create_subscription_test_order"
+          : "studioflow_create_subscription_order",
+        {
+          p_owner: user.id,
+          p_plan: body.plan,
+          p_period: body.period,
+          p_request_key: body.request_key,
+        },
+      );
+      if (orderError || !order?.id) {
+        safeLogger.error("Subscription order RPC failed", {
+          request_id: requestId,
+          stage: diagnosticStage,
+          database_error_code: safeDatabaseErrorCode(orderError),
+        });
+        return respond({ error: "ORDER_CREATION_FAILED", code: safeDatabaseErrorCode(orderError) }, 409);
+      }
+
+      if (order.status === "pending" && order.provider_order_id) {
+        return respond({
+          success: true,
+          mode,
+          key_id: keyId,
+          order_id: order.provider_order_id,
+          amount: order.amount_paise,
+          currency: "INR",
+        });
+      }
+      if (order.status !== "created") {
+        return respond({ error: "ORDER_ALREADY_PROCESSED" }, 409);
+      }
+
+      diagnosticStage = isTestMode ? "test_order_claim_rpc" : "live_order_claim_rpc";
+      const { data: claim, error: claimError } = await db.rpc(
+        isTestMode
+          ? "studioflow_claim_subscription_test_order"
+          : "studioflow_claim_subscription_order",
+        {
+          p_order: order.id,
+          p_owner: user.id,
+        },
+      );
+      if (claimError) {
+        safeLogger.error("Subscription order claim RPC failed", {
+          request_id: requestId,
+          stage: diagnosticStage,
+          database_error_code: safeDatabaseErrorCode(claimError),
+        });
+        return respond({ error: "ORDER_CLAIM_FAILED", code: safeDatabaseErrorCode(claimError) }, 409);
+      }
+
+      if (!claim?.claimed) {
+        if (claim?.order?.status === "pending" && claim?.order?.provider_order_id) {
+          return respond({
+            success: true,
+            mode,
+            key_id: keyId,
+            order_id: claim.order.provider_order_id,
+            amount: claim.order.amount_paise,
+            currency: "INR",
+          });
+        }
+        return respond({ error: "ORDER_RECONCILIATION_REQUIRED" }, 409);
+      }
+
+      let providerOrder = null;
+      if (claim.reclaimed === true) {
+        diagnosticStage = "razorpay_order_reconcile";
+        // The previous worker may have timed out after Razorpay accepted the create.
+        // Reconcile using the immutable receipt before any second create attempt.
+        providerOrder = await reconcileProviderOrder(order, user.id);
+      }
+
+      if (!providerOrder) {
+        diagnosticStage = isTestMode ? "razorpay_test_order_create" : "razorpay_live_order_create";
+        // Razorpay's unique receipt rejects a duplicate order-create request. We
+        // still search first on reclaimed leases so normal retries do not rely on 400.
+        providerOrder = await provider(
+          "orders",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              amount: order.amount_paise,
+              currency: "INR",
+              receipt: order.id,
+              partial_payment: false,
+              notes: {
+                purpose: isTestMode ? "nexora_subscription_test" : "nexora_subscription",
+                subscription_order: order.id,
+                workspace_owner: user.id,
+              },
+            }),
+          },
+          diagnosticStage,
+        );
+      }
+
+      diagnosticStage = "provider_order_validation";
+      if (
+        !ORDER_PATTERN.test(providerOrder.id || "") ||
+        providerOrder.amount !== Number(order.amount_paise) ||
+        providerOrder.currency !== "INR" ||
+        providerOrder.receipt !== order.id ||
+        providerOrder.notes?.purpose !== (isTestMode ? "nexora_subscription_test" : "nexora_subscription") ||
+        providerOrder.notes?.workspace_owner !== user.id
+      ) {
+        throw new Error("INVALID_PROVIDER_ORDER");
+      }
+
+      diagnosticStage = isTestMode ? "test_order_bind_rpc" : "live_order_bind_rpc";
+      const { error: bindError } = await db.rpc(
+        isTestMode
+          ? "studioflow_bind_subscription_test_order"
+          : "studioflow_bind_subscription_order",
+        {
+          p_order: order.id,
+          p_provider_order: providerOrder.id,
+        },
+      );
+      if (bindError) {
+        safeLogger.error("Subscription order bind RPC failed", {
+          request_id: requestId,
+          stage: diagnosticStage,
+          database_error_code: safeDatabaseErrorCode(bindError),
+        });
+        throw new Error("ORDER_RECONCILIATION_REQUIRED");
+      }
+
+      if (providerOrder.status === "paid") {
+        diagnosticStage = "razorpay_paid_order_reconcile";
+        const paymentList = await provider(
+          `orders/${encodeURIComponent(providerOrder.id)}/payments`,
+        );
+        const captured = (paymentList.items || []).find((payment: {status?: string}) => payment.status === "captured");
+        if (captured?.id) {
+          if (isTestMode) {
+            await recordVerifiedTestPayment(captured.id, providerOrder.id, user.id);
+          } else {
+            await activateVerifiedPayment(captured.id, providerOrder.id);
+          }
+        }
+      }
+
+      return respond({
+        success: true,
+        mode,
+        key_id: keyId,
+        order_id: providerOrder.id,
+        amount: order.amount_paise,
+        currency: "INR",
+      });
+    }
+
+    // ======================================
+    // VERIFY PAYMENT CALLBACK
+    // ======================================
+
+    if (body.action === "verify_payment") {
+      if (!configured) {
+        return respond({
+          error: "GATEWAY_NOT_CONFIGURED",
+        }, 503);
+      }
+
+      const orderId =
+        body.razorpay_order_id;
+
+      const paymentId =
+        body.razorpay_payment_id;
+
+      const signature =
+        body.razorpay_signature;
+
+      if (
+        typeof orderId !== "string" ||
+        typeof paymentId !== "string" ||
+        typeof signature !== "string" ||
+        !ORDER_PATTERN.test(orderId) ||
+        !PAYMENT_PATTERN.test(paymentId)
+      ) {
+        return respond({
+          error: "INVALID_PAYMENT_REQUEST",
+        }, 400);
+      }
+
+      const providerOrder = await provider(
+        `orders/${encodeURIComponent(orderId)}`
+      );
+
+      if (
+        providerOrder.notes?.purpose !==
+          (isTestMode ? "nexora_subscription_test" : "nexora_subscription") ||
+
+        providerOrder.notes?.workspace_owner !==
+          user.id
+      ) {
+        return respond({
+          error: "ORDER_ACCESS_DENIED",
+        }, 403);
+      }
+
+      const validSignature =
+        await signatureMatches(
+          keySecret,
+          `${orderId}|${paymentId}`,
+          signature,
+        );
+
+      if (!validSignature) {
+        return respond({
+          error: "INVALID_PAYMENT_SIGNATURE",
+        }, 401);
+      }
+
+      const result = isTestMode
+        ? await recordVerifiedTestPayment(paymentId, orderId, user.id)
+        : await activateVerifiedPayment(paymentId, orderId);
+
+      return respond({
+        result,
+      });
+    }
+
+    return respond({
+      error: "INVALID_ACTION",
+    }, 400);
+
+  } catch (error) {
+    if (error instanceof RazorpayProviderError) {
+      const diagnostics = error.diagnostics;
+      safeLogger.error("Subscription operation failed", {
+        request_id: requestId,
+        stage: diagnosticStage,
+        provider_status: diagnostics.providerStatus,
+        provider_code: diagnostics.providerCode,
+        provider_request_id: diagnostics.providerRequestId,
+      });
+      return respond({
+        error: "RAZORPAY_PROVIDER_REJECTED",
+        provider_status: diagnostics.providerStatus,
+        provider_code: diagnostics.providerCode,
+        provider_request_id: diagnostics.providerRequestId,
+        stage: diagnosticStage,
+        request_id: requestId,
+      }, diagnostics.providerCode === "RAZORPAY_TIMEOUT" ? 504 : 502);
+    }
+
+    const operationCode = error instanceof Error &&
+      /^[A-Z][A-Z0-9_]{1,63}$/.test(error.message)
+      ? error.message
+      : "SUBSCRIPTION_OPERATION_FAILED";
+    safeLogger.error("Subscription operation failed", {
+      request_id: requestId,
+      stage: diagnosticStage,
+      error_code: operationCode,
+      error_type: error instanceof Error ? error.name : "UnknownError",
+    });
+    return respond({
+      error: operationCode,
+      stage: diagnosticStage,
+      request_id: requestId,
+    }, 500);
+  }
+});
