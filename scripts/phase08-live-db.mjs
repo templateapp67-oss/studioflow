@@ -4,6 +4,17 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 
+function reportFatal(error) {
+  const message = String(error?.stack || error?.message || error)
+    .replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]')
+    .replace(/(SUPABASE_ACCESS_TOKEN|SUPABASE_DB_PASSWORD)(?:=|:)\s*\S+/gi, '$1=[redacted]');
+  const escaped = message.slice(-3000).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  console.error(`::error title=Phase 08 live smoke diagnostic::${escaped}`);
+  process.exitCode = 1;
+}
+process.on('uncaughtException', reportFatal);
+process.on('unhandledRejection', reportFatal);
+
 const projectRef = process.env.SUPABASE_PROJECT_REF;
 assert.equal(projectRef, 'zilwgiuiygqqardzutxi', 'Refusing to smoke-test an unreviewed Supabase project.');
 assert(process.env.SUPABASE_ACCESS_TOKEN, 'SUPABASE_ACCESS_TOKEN is required.');
