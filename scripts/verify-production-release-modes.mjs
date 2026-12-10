@@ -615,7 +615,6 @@ if(argv[0] === 'migration' && argv[1] === 'list'){
       return migration + ' | ' + remote + ' | ' + appliedAt;
     })
   ];
-  process.stderr.write('MOCK_OBSERVED_ROWS='+JSON.stringify(rows.filter(row => row.includes('20261210120300') || row.includes('20261210120400')))+'\\n');
   process.stdout.write(rows.join('\\n')+'\\n');
 }
 `,'utf8');
