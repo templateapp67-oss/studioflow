@@ -25,7 +25,7 @@ Status legend used throughout: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCK
 | `scripts/verify-release-gate.mjs` | Suite: fixtures, CLI fail-closed behaviour, inventory integrity, workflow invites, documentation | PASS — 9 checks (part of `verify-*` discovery, so `npm test` and CI run it) |
 | `scripts/check-branch-protection.mjs` | Reads real rulesets/branch protection and reports ENFORCED / PARTIAL / NOT_ENFORCED / BLOCKED | PASS — real repository read, status NOT_ENFORCED |
 | `scripts/apply-main-protection.mjs` | Generates and (with admin rights) applies the exact ruleset from the manifest | PASS — `--print` and `--diff` verified; `--apply` BLOCKED (no admin scope) |
-| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `workflow_run` + `workflow_dispatch` + daily `schedule` enforcement probe | PASS — see §8 |
+| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `workflow_run` + `workflow_dispatch` + daily `schedule` (branch-mode evaluation of `main` and the enforcement probe) | PASS — see §8, §10 |
 | `docs/qa/nexora-stabilization/05-required-checks.md` | This document | PASS |
 
 No existing workflow was deleted, renamed or weakened. No merge, no production deployment, no
@@ -430,3 +430,76 @@ turns that blocker into a warning; nothing else changes.
 Next phase eligibility: Phase 05 is **BLOCKED — ACTION REQUIRED** on enforcement only. The gate,
 its tests, its inventory and its evidence are complete; no automatic merge or production
 deployment was performed or enabled.
+
+---
+
+## 10. P05-08 — a red run that was not `main` failing, and the three fixes it produced
+
+### 10.1 What actually happened
+
+`Release gate` runs on `main` exited 1 at 17:42:20 and 17:50:30 on 10 Dec 2026 and passed at
+17:59:17. The runs are `workflow_run` events on branch `main`, so they looked like "the gate fails
+on main". They did not: the artifact names of all three runs are
+`release-gate-dd2fb19afd91…`, i.e. the gate evaluated **PR #314's head**, discovered from
+`github.event.workflow_run.head_sha`, while that pull request's checks were still running. The
+first two runs blocked because the evidence really was incomplete (pending/missing checks), the
+third passed because the checks had finished. PR-mode blocking was correct; the *reporting* was
+not — nothing in the checks UI said which revision had been evaluated.
+
+Two real defects were found while proving this:
+
+1. **Branch mode could block.** Required checks were already reported as
+   `NOT_APPLICABLE_WITHOUT_MERGE` when no pull request proposes a revision, but the tamper guard
+   and the revision checks still produced blockers, so a branch evaluation could exit 1 for a
+   state nobody can fix by editing the branch.
+2. **`--sha` runs lost the changed-file list.** `observe()` resolved the open pull request from the
+   SHA, then unconditionally overwrote `changedFiles` with `[]` when `--pr` was not passed. For
+   every `workflow_run`/manual run that meant the tamper guard and the `paths:` filter were
+   silently skipped — a fail-open bug in the gate itself.
+
+### 10.2 What changed
+
+| Change | File |
+| --- | --- |
+| Branch mode demotes every blocker to a `branch-mode` finding: `blockers: []`, `verdict: NOT_APPLICABLE`, `demotedBlockers` kept in the report for audit. Statuses stay truthful (`FAILED` still reads `FAILED`). | `scripts/release-gate.mjs` |
+| `exitCodeFor(report)` is the single exit-code rule: `0` nothing to block, `1` blocked pull request, `2` unevaluable. Branch mode can only return `0` or `2`, by construction. | `scripts/release-gate.mjs` |
+| `annotationsFor(report)` emits `::notice` (target: PR number + revision + mode + event), one `::error` per blocker and `::warning` for branch-mode findings; printed automatically when `GITHUB_ACTIONS=true` or with `--annotate`. Declared-disabled workflows stay in the summary only. | `scripts/release-gate.mjs`, `.github/workflows/release-gate.yml` (no change needed: the variable is already set) |
+| `selectChangedFilesPull({ pr, pullRequest })` decides which pull request's file list is authoritative, so a SHA-resolved pull request keeps its tamper/path-filter evidence. | `scripts/release-gate.mjs` |
+| `event` is now the real event (`GITHUB_EVENT_NAME`) instead of a hard-coded `pull_request`. | `scripts/release-gate.mjs` |
+| 26 fixture scenarios (+2 branch-mode) and a new `branchModeContract()` asserting exit codes, annotation shape and the changed-file selector. | `scripts/release-gate-fixtures.mjs`, `scripts/verify-release-gate.mjs` |
+
+### 10.3 Proof
+
+```
+$ node scripts/release-gate-fixtures.mjs
+27 release-gate fixture scenarios passed.
+
+$ node scripts/verify-release-gate.mjs
+PASS: branch mode reports an edited gate definition without blocking -> NOT_APPLICABLE
+PASS: branch mode reports a failed required check without blocking -> NOT_APPLICABLE
+PASS: all fixture scenarios decide as specified
+… 9 checks, 11 required checks, 13 workflows
+
+$ GITHUB_ACTIONS=true GITHUB_EVENT_NAME=workflow_run node scripts/release-gate.mjs --sha e276ca42…
+release-gate: NOT_APPLICABLE (mode branch) for e276ca429a10 (0 blocker(s))          exit 0
+::notice title=Release gate target::Evaluated revision e276ca429a10 (no pull request) in branch mode on event workflow_run — NOT_APPLICABLE, 0 blocker(s), 3 warning(s).
+
+$ node scripts/release-gate.mjs --pr 308 --annotate                                   exit 1
+::notice title=Release gate target::Evaluated PR #308 at c6030e5bed1b in pull-request mode on event pull_request — BLOCK, 2 blocker(s), 4 warning(s).
+::error title=Release gate blocker (FAILED) — Render exact-commit local browser and health::conclusion failure
+::error title=Release gate blocker (GATE_FILES_MODIFIED)::pull request modifies merge-evidence definitions (.github/workflows/ci.yml, .github/workflows/render-preview.yml); …
+
+$ node scripts/release-gate.mjs --pr 314 --annotate                                   exit 0
+::notice title=Release gate target::Evaluated PR #314 at dd2fb19afd91 in pull-request mode on event pull_request — PASS, 0 blocker(s), 3 warning(s).
+```
+
+The confusion that created P05-08 is now impossible: the first line of every gate run in the
+checks UI states which pull request and revision were evaluated, in which mode.
+
+### 10.4 Remaining gate follow-ups
+
+| ID | Item | Owner |
+| --- | --- | --- |
+| P05-08 | *(resolved)* branch mode cannot block; blockers and the evaluated target are annotations | gate owner |
+| P05-09 | `release-gate-reviewed` does not exist in the repository, so the tamper override cannot be applied — create it (admin action in the companion report) | repository administrator |
+| P05-11 | *(resolved)* a `workflow_run` on `main` evaluates the upstream pull request head (intended: that is the merge gate) and previously nothing evaluated `main` itself. The gate job now also runs on the daily schedule and on manual dispatch, evaluating the default branch in branch mode — visible, never blocking | gate owner |

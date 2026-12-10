@@ -265,6 +265,7 @@ function evaluateCheck(entry, observations, config) {
  *   { sha, event, checkRuns, changedFiles, pullRequest: { number, headSha, fromFork, labels } }
  */
 export function evaluateGate(observations, config = GATE_CONFIG) {
+  const mode = observations.mode || 'pull-request';
   const checks = config.checks.map((entry) => evaluateCheck(entry, observations, config));
   const tamper = tamperVerdict(observations, config);
   const blockers = [];
@@ -296,12 +297,28 @@ export function evaluateGate(observations, config = GATE_CONFIG) {
   const notes = observations.notes || [];
   for (const note of notes) warnings.push({ kind: 'note', detail: note });
 
+  // A branch evaluation answers "is this revision mergeable?", and a revision
+  // with no pull request has no merge to gate. Blocking there can only be fixed
+  // by opening a pull request, so it would paint `main` red for work in
+  // progress and teach everyone to ignore the gate. Every blocker is therefore
+  // demoted to a finding: the underlying statuses stay visible (a FAILED check
+  // still reads FAILED), only the verdict and the exit code change. Pull-request
+  // evaluation keeps the fail-closed behaviour.
+  const demotedBlockers = mode === 'branch' ? blockers.splice(0) : [];
+  for (const blocker of demotedBlockers) {
+    warnings.push({
+      kind: 'branch-mode',
+      status: blocker.status,
+      name: blocker.name,
+      detail: `${blocker.detail} (recorded, not blocking: no pull request proposes this revision)`,
+    });
+  }
+
   const counts = checks.reduce((acc, check) => {
     acc[check.status] = (acc[check.status] || 0) + 1;
     return acc;
   }, {});
 
-  const mode = observations.mode || 'pull-request';
   return {
     schemaVersion: 1,
     kind: 'studioflow-release-gate',
@@ -312,11 +329,59 @@ export function evaluateGate(observations, config = GATE_CONFIG) {
     event: observations.event || null,
     counts,
     blockers,
+    demotedBlockers,
     warnings,
     checks,
     tamperGuard: { blocked: tamper.blocked, files: tamper.files, overridden: Boolean(tamper.overridden) },
     evaluatedAt: new Date().toISOString(),
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Presentation: exit codes and CI annotations                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Exit codes: 0 = nothing to block, 1 = merge evidence incomplete,
+ * 2 = the gate could not evaluate (never a pass). Branch mode can only ever
+ * return 0 or 2, by construction: every blocker is demoted to a finding there.
+ */
+export function exitCodeFor(report) {
+  if (!report || report.verdict === 'ERROR') return 2;
+  return report.verdict === 'BLOCK' ? 1 : 0;
+}
+
+const escapeAnnotation = (value) =>
+  String(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+
+/**
+ * Check-run annotations. A workflow_run evaluation of a pull request head looks
+ * identical to a `main` evaluation from the outside unless the target is stated,
+ * so the first annotation always names the revision and the mode, and every
+ * blocker/warning becomes its own annotation instead of hiding inside a log.
+ */
+export function annotationsFor(report) {
+  if (!report) return [];
+  if (report.verdict === 'ERROR') {
+    return [`::error title=Release gate error::${escapeAnnotation(report.error || 'the gate could not evaluate merge evidence')}`];
+  }
+  const target = report.pullRequest
+    ? `PR #${report.pullRequest} at ${(report.sha || 'unknown').slice(0, 12)}`
+    : `revision ${(report.sha || 'unknown').slice(0, 12)} (no pull request)`;
+  const lines = [
+    `::notice title=Release gate target::Evaluated ${target} in ${report.mode} mode on event ${report.event || 'unknown'} — ${report.verdict}, ${report.blockers.length} blocker(s), ${report.warnings.length} warning(s).`,
+  ];
+  for (const blocker of report.blockers) {
+    const name = blocker.name ? ` — ${blocker.name}` : '';
+    lines.push(`::error title=Release gate blocker (${blocker.status})${name}::${escapeAnnotation(blocker.detail)}`);
+  }
+  // Declared-disabled workflows are reported in the summary of every run; the
+  // annotation stream carries only what changed a decision.
+  for (const warning of report.warnings.filter((entry) => entry.kind !== 'declared-disabled').slice(0, 20)) {
+    const name = warning.name ? ` — ${warning.name}` : '';
+    lines.push(`::warning title=Release gate warning (${warning.kind})${name}::${escapeAnnotation(warning.detail)}`);
+  }
+  return lines;
 }
 
 /* ------------------------------------------------------------------ */
@@ -361,6 +426,17 @@ async function paginate(path, { token }) {
 
 function config_defaultBranch() {
   return GATE_CONFIG.defaultBranch;
+}
+
+/**
+ * Which pull request's changed files describe the revision under evaluation.
+ * Explicit `--pr <n>` wins; otherwise the open pull request resolved from the
+ * SHA; otherwise there is no pull request and therefore no changed-file list
+ * (branch mode).
+ */
+export function selectChangedFilesPull({ pr, pullRequest }) {
+  if (pr) return Number(pr);
+  return pullRequest?.number ?? null;
 }
 
 /** Collects trusted observations for a revision. Throws on any API failure. */
@@ -411,11 +487,19 @@ async function observe({ repo, token, sha, pr }) {
     }
   }
   observations.mode = observations.pullRequest ? 'pull-request' : 'branch';
+  observations.event = process.env.GITHUB_EVENT_NAME
+    || (observations.pullRequest ? 'pull_request' : 'branch');
 
-  const files = pr ? await paginate(`/repos/${repo}/pulls/${pr}/files`, { token }) : [];
-  observations.changedFiles = files.map((file) => file.filename);
-
-  observations.mode = observations.pullRequest ? 'pull-request' : 'branch';
+  // The pull whose file list defines the changed paths is the one under
+  // evaluation, whichever way it was discovered. `--sha` runs (workflow_run,
+  // manual) resolve the open pull request above, and that file list must not be
+  // thrown away: dropping it silently disabled the tamper guard and the
+  // path-filter rule.
+  const filesPull = selectChangedFilesPull({ pr, pullRequest: observations.pullRequest });
+  if (filesPull) {
+    const files = await paginate(`/repos/${repo}/pulls/${filesPull}/files`, { token });
+    observations.changedFiles = files.map((file) => file.filename);
+  }
 
   const checkRuns = await paginate(`/repos/${repo}/commits/${sha}/check-runs`, { token });
   observations.checkRuns = checkRuns.map((run) => ({
@@ -511,12 +595,17 @@ async function main() {
       const report = evaluateGate(observations);
       writeReport(report, jsonPath);
       console.log(`release-gate: ${report.verdict} (mode ${report.mode}) for ${(report.sha || '').slice(0, 12)} (${report.blockers.length} blocker(s))`);
-    if (report.verdict === 'NOT_APPLICABLE') {
-      console.log('release-gate: no pull request proposes this revision, so there is no merge to gate. Required pre-merge checks are reported as NOT_APPLICABLE_WITHOUT_MERGE.');
-    }
+      if (report.verdict === 'NOT_APPLICABLE') {
+        console.log('release-gate: no pull request proposes this revision, so there is no merge to gate. Required pre-merge checks are reported as NOT_APPLICABLE_WITHOUT_MERGE.');
+      }
       for (const blocker of report.blockers) console.error(`BLOCK ${blocker.status} ${blocker.name || ''} — ${blocker.detail}`);
       for (const warning of report.warnings) console.log(`WARN ${warning.kind} ${warning.name || ''} — ${warning.detail}`);
-      process.exit(report.verdict === 'BLOCK' ? 1 : 0);
+      // Annotations are how the decision becomes readable from the checks UI,
+      // where the log archive may not be available to a reviewer.
+      if (process.env.GITHUB_ACTIONS === 'true' || has('annotate')) {
+        for (const line of annotationsFor(report)) console.log(line);
+      }
+      process.exit(exitCodeFor(report));
     } catch (error) {
       // Fail closed: an unevaluable gate is never a pass.
       const report = {
@@ -527,6 +616,9 @@ async function main() {
         evaluatedAt: new Date().toISOString(),
       };
       try { writeReport(report, jsonPath); } catch { /* report writing is best-effort on error */ }
+      if (process.env.GITHUB_ACTIONS === 'true' || has('annotate')) {
+        for (const line of annotationsFor(report)) console.log(line);
+      }
       console.error(`release-gate: ERROR ${error.message}`);
       process.exit(2);
     }

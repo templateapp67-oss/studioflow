@@ -65,7 +65,10 @@ concurrency:
 jobs:
   release-gate:
     name: Release gate
-    if: github.event_name != 'schedule'
+    # Runs on every pull request, after every upstream workflow, on manual
+    # dispatch and once a day on the schedule. The scheduled run evaluates the
+    # default branch itself in branch mode, so drift on `main` is visible without
+    # blocking anything (a branch evaluation can only exit 0 or 2).
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -105,7 +108,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GATE_PR: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr }}
-          GATE_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || inputs.sha }}
+          GATE_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || inputs.sha || github.sha }}
         run: |
           set -euo pipefail
           mkdir -p test-results/release-gate
