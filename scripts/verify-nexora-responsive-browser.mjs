@@ -1020,6 +1020,7 @@ try {
   assert.equal(await page.locator('.public-homepage').count(), 1, 'an owner session leaves the public homepage in its public shell');
   assert.equal(await page.locator('.nexora-site-header').count(), 1, 'an owner session leaves one public banner landmark');
   assert.equal(await page.locator('.nx-breadcrumbs').count(), 1, 'an owner session keeps the public breadcrumb');
+  // The live compact CTA and hidden measurement span share a class; select the anchor only.
   assert.equal(await page.locator('.nexora-site-header__actions a.nexora-site-header__primary').getAttribute('href'), '/login',
     'the signed-in workspace action remains in the header action group');
   assert.equal(await page.locator('a.nexora-site-header__compact-primary').getAttribute('href'), '/customer-app',
