@@ -19,11 +19,11 @@ jobs:
     timeout-minutes: 10
     environment: production-db
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: true
 
-      - uses: supabase/setup-cli@v3
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           version: 3.0.0
 
@@ -62,7 +62,7 @@ jobs:
           git commit -m "chore: temporary Phase 08 production source backup"
           git push origin HEAD:arena/2e7e9d34-studioflow
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: phase08-edge-source-backup
           path: edge-backup/supabase/functions/

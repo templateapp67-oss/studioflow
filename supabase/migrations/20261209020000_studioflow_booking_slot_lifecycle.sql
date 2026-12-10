@@ -157,9 +157,14 @@ begin
            retryable=false,updated_at=now()
      where booking_id=new.id and status in ('pending','sending')
        and kind like 'booking_%'
-       and event_key<>new.id::text||':'||new.slot_revision::text
-       and event_key not like new.id::text||':%:'||new.slot_revision::text
-       and event_key not like '%:r'||new.slot_revision::text;
+       and (
+         v_closed
+         or (
+           event_key<>new.id::text||':'||new.slot_revision::text
+           and event_key not like new.id::text||':%:'||new.slot_revision::text
+           and event_key not like '%:r'||new.slot_revision::text
+         )
+       );
   end if;
 
   if v_closed or v_moved then

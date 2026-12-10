@@ -89,6 +89,7 @@ assert.equal((await one("select status from public.studioflow_payment_orders whe
 assert.equal((await one("select status from public.studioflow_booking_receipts where booking_id=$1 and channel='customer_email'",[bookingId])).status,'accepted','accepted provider message is not recalled');
 assert.equal((await one("select status,skip_reason from public.studioflow_booking_receipts where booking_id=$1 and channel='admin_email'",[bookingId])).skip_reason,'booking_cancelled');
 assert.equal((await one("select status from public.studioflow_booking_lifecycle_deliveries where booking_id=$1 and channel='customer_cancellation'",[bookingId])).status,'pending');
+assert.equal((await one("select status from public.studioflow_transactional_email_outbox where event_key=$1",['booking-reminder:'+bookingId])).status,'suppressed','cancellation suppresses the current revision reminder immediately');
 assert.equal((await one('select invalidated_reason from public.studioflow_booking_slot_passes where booking_id=$1',[bookingId])).invalidated_reason,'cancelled');
 assert.equal((await one('select kind from public.studioflow_booking_lifecycle_events where booking_id=$1',[bookingId])).kind,'cancelled');
 await actor(customer);
@@ -106,6 +107,7 @@ const secondPass=(await one('select slot_pass_code from public.studioflow_bookin
 await db.query("select public.studioflow_update_booking($1,'cancelled')",[booking2]);
 await db.exec('reset role');
 assert.equal((await one("select status,skip_reason from public.studioflow_booking_receipts where booking_id=$1 and channel='customer_email'",[booking2])).skip_reason,'booking_cancelled');
+assert.equal((await one("select status from public.studioflow_transactional_email_outbox where event_key=$1",['booking-reminder:'+booking2])).status,'suppressed','cancellation before send suppresses the current reminder');
 await actor(owner);
 assert.equal((await one('select public.studioflow_owner_verify_slot_pass($1,$2,$3,$4) result',[owner,secondPass,booking2,1])).result.verified,false);
 
