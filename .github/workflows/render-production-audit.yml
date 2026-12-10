@@ -9,9 +9,7 @@ on:
     types: [completed]
     branches: [main]
 
-permissions:
-  actions: read
-  contents: read
+permissions: {}
 
 concurrency:
   group: render-production-audit
@@ -20,6 +18,14 @@ concurrency:
 jobs:
   classify-release:
     name: Classify Production Render deployment outcome
+    if: >-
+      github.event.workflow_run.repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     outputs:
       decision: ${{ steps.classify.outputs.decision }}
@@ -30,7 +36,7 @@ jobs:
       # workflow_run runs with the default-branch context and repository secrets.
       # Check out only that trusted workflow revision, never the triggering run's
       # head_sha, so an untrusted workflow_run payload cannot supply executable code.
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -45,7 +51,11 @@ jobs:
               `file://${process.env.GITHUB_WORKSPACE}/scripts/lib/render-deployment-gate.mjs`
             );
             const source = context.payload.workflow_run;
-            const repository = source.repository?.full_name || source.head_repository?.full_name || '';
+            if (!Number.isSafeInteger(source.id) || source.id <= 0 || !/^[0-9a-f]{40}$/.test(source.head_sha)) {
+              throw new Error('Production run must provide a valid run ID and commit SHA.');
+            }
+            const repository = source.head_repository.full_name;
+            const runUrl = `${process.env.GITHUB_SERVER_URL}/${context.repo.owner}/${context.repo.repo}/actions/runs/${source.id}`;
             const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -64,8 +74,8 @@ jobs:
 
             core.setOutput('decision', decision.decision);
             core.setOutput('reason', decision.reason);
-            core.setOutput('head_sha', source.head_sha || '');
-            core.setOutput('run_url', source.html_url || '');
+            core.setOutput('head_sha', source.head_sha);
+            core.setOutput('run_url', runUrl);
 
             const pending = JSON.parse(fs.readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
             const pendingNames = (pending.migrations || []).map(item => item.file);
@@ -73,8 +83,8 @@ jobs:
               .addHeading(`Render production audit: ${decision.decision.toUpperCase()}`)
               .addRaw(`${decision.reason}\n\n`)
               .addList([
-                `Production run: ${source.html_url || source.id}`,
-                `Source SHA: ${source.head_sha || 'missing'}`,
+                `Production run: ${runUrl}`,
+                `Source SHA: ${source.head_sha}`,
                 `Production workflow conclusion: ${source.conclusion || 'unknown'}`,
                 `Deploy to Render job: ${renderJob?.conclusion || 'not present'}`,
                 `Deploy reviewed commit step: ${deploymentStep?.conclusion || 'not run'}`,
@@ -125,6 +135,8 @@ jobs:
 
   live:
     name: Render exact-commit live browser and health
+    permissions:
+      contents: read
     needs: [classify-release]
     if: needs.classify-release.outputs.decision == 'audit'
     runs-on: ubuntu-latest
@@ -139,11 +151,11 @@ jobs:
       # Execute audit code from the trusted workflow revision. The source SHA
       # from Production remains data passed to the health/browser checks below,
       # never the ref whose code is checked out by this privileged workflow_run.
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: '24.22.1'
       - name: Wait for exact Render deployment and health

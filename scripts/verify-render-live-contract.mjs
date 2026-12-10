@@ -26,14 +26,26 @@ assert.match(productionWorkflow, /^on:\s*\n\s{2}workflow_run:\s*\n\s{4}workflows
   'production audit must follow completion of the Production workflow');
 assert.match(productionWorkflow, /branches: \[main\]/,
   'production audit must only follow main releases');
-assert.equal([...productionWorkflow.matchAll(/ref: \$\{\{ github\.sha \}\}/g)].length, 2,
-  'workflow_run jobs must execute only the trusted default-branch revision, never check out source-run code');
-assert.doesNotMatch(productionWorkflow, /ref:\s*\$\{\{\s*(?:github\.event\.workflow_run\.head_sha|needs\.classify-release\.outputs\.head_sha)/,
-  'the untrusted workflow_run payload SHA is audit data only and must never select checked-out code');
-assert.match(productionWorkflow, /actions\/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8\.0\.0/,
-  'privileged workflow actions must be pinned to immutable commit SHAs');
-assert.match(productionWorkflow, /actions: read/,
-  'audit gate needs read-only access to the source run job outcomes');
+const productionActions = [...productionWorkflow.matchAll(/^\s*-?\s*uses: ([^\n]+)$/gm)].map(([, uses]) => uses);
+assert.ok(productionActions.length > 0);
+for (const uses of productionActions) {
+  assert.match(uses, /^[\w.-]+\/[\w.-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/,
+    'every privileged workflow action must be pinned to an immutable SHA with its release tag');
+}
+const auditCheckouts = [...productionWorkflow.matchAll(/uses: actions\/checkout@[^\n]+\n([\s\S]*?)(?=^      - |^  \w|(?![\s\S]))/gm)];
+assert.equal(auditCheckouts.length, 2);
+for (const [, checkout] of auditCheckouts) {
+  assert.deepEqual([...checkout.matchAll(/^\s+ref:\s*(.+)$/gm)].map(([, ref]) => ref), ['${{ github.sha }}'],
+    'checkout must select only the trusted default-branch revision');
+  assert.match(checkout, /^\s+persist-credentials: false$/m);
+}
+assert.match(productionWorkflow, /^permissions: \{\}$/m,
+  'jobs must opt into only the token permissions they need');
+assert.match(productionWorkflow, /^  classify-release:\n[\s\S]*?^    permissions:\n      actions: read\n      contents: read\n/m);
+assert.match(productionWorkflow, /^  live:\n[\s\S]*?^    permissions:\n      contents: read\n/m);
+assert.match(productionWorkflow, /head_repository\.full_name == github\.repository/);
+assert.match(productionWorkflow, /workflow_run\.event == 'push' \|\| github\.event\.workflow_run\.event == 'workflow_dispatch'/);
+assert.doesNotMatch(productionWorkflow, /\$\{\{\s*secrets\./);
 assert.match(productionWorkflow, /name: Classify Production Render deployment outcome/);
 assert.match(productionWorkflow, /needs\.classify-release\.outputs\.decision == 'audit'/,
   'live checks run only after the upstream Render deploy step succeeds');
