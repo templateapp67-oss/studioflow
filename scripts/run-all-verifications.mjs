@@ -18,6 +18,7 @@ const OPTIONAL_ENV = new Map([
   ['verify-live-seo-http.mjs', ['LIVE_SEO_URL']],
   ['verify-nexora-responsive-browser.mjs', ['BROWSER_TOOLS_ROOT', 'PREVIEW_URL']],
   ['verify-preview-browser-e2e.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
+  ['verify-qa-cross-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-nexora-interaction-responsiveness.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-booking-preview-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   // Runs as a dedicated required CI job against a throwaway PostgreSQL service.
@@ -33,6 +34,8 @@ const SERIAL_SUITES = new Set([
   'verify-nexora-responsive-browser.mjs',
   'verify-preview-browser-e2e.mjs',
   'verify-booking-preview-browser.mjs',
+  // Phase 03 browser suites: serial so engines do not compete for memory.
+  'verify-qa-cross-browser.mjs',
 ]);
 
 const allSuites = readdirSync('scripts')
@@ -48,6 +51,9 @@ const REQUIRED_LOCAL_AUDITS = new Set([
   'verify-nexora-responsive-browser.mjs',
   'verify-preview-browser-e2e.mjs',
   'verify-booking-preview-browser.mjs',
+  'verify-qa-cross-browser.mjs',
+  'verify-provider-webhook-concurrency.mjs',
+  'verify-qa-plan-coverage.mjs',
   'verify-staff-attendance.mjs',
   'verify-staff-attendance-db.mjs',
   'verify-sql-migrations.mjs',
@@ -95,6 +101,7 @@ const HOSTED_BROWSER_AUDITS = new Set([
   'verify-booking-preview-browser.mjs',
   'verify-preview-browser-e2e.mjs',
   'verify-nexora-interaction-responsiveness.mjs',
+  'verify-qa-cross-browser.mjs',
 ]);
 const runnable = [];
 const skipped = [...SKIP].map((suite) =>

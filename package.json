@@ -38,9 +38,12 @@
     "verify:security": "node scripts/master-security-check.mjs",
     "test:aarti": "node --import tsx --test tests/aartiSarvam.test.ts",
     "test:built": "node scripts/run-all-verifications.mjs && node --import tsx --test tests/bookingReceipts.test.ts && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti",
-    "qa:full": "npm test",
-    "qa:targeted": "npm run typecheck && npm run test:voice && npm run test:phone-receptionist && node scripts/verify-whatsapp-booking-api.mjs",
-    "qa:regression": "npm run test:built && node scripts/verify-postgres-booking-concurrency.mjs"
+    "qa:full": "node scripts/run-qa.mjs --mode=full",
+    "qa:targeted": "node scripts/run-qa.mjs --mode=targeted",
+    "qa:regression": "node scripts/run-qa.mjs --mode=regression",
+    "qa:plan": "node scripts/run-qa.mjs --mode=full --list",
+    "qa:browser": "node scripts/verify-qa-cross-browser.mjs",
+    "qa:webhooks": "node scripts/verify-provider-webhook-concurrency.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
