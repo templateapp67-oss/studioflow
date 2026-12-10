@@ -455,10 +455,44 @@ function sameOriginOnly(request) {
   }
 }
 
+// Reviewed read-only fixture endpoints, shared with the existing preview E2E contract.
+const fixtureHost = 'zilwgiuiygqqardzutxi.supabase.co';
+const publicReadTables = new Set([
+  'site_settings', 'landing_sections', 'navigation_items', 'business_categories',
+  'feature_categories', 'features', 'pricing_plans', 'promotional_creatives',
+  'testimonials', 'faqs', 'plan_features',
+]);
+const readRpcFixtures = new Map([
+  ['studioflow_public_commercial_catalog', []],
+  ['studioflow_list_reviews', { reviews: [], ownReview: null, canReview: false }],
+  ['studioflow_tawk_public_config', {}],
+]);
+function fixtureFor(request) {
+  const url = new URL(request.url());
+  if (url.protocol !== 'https:' || url.hostname !== fixtureHost) return null;
+  const method = request.method().toUpperCase();
+  const table = url.pathname.match(/^\/rest\/v1\/([^/]+)$/)?.[1];
+  const rpc = url.pathname.match(/^\/rest\/v1\/rpc\/([^/]+)$/)?.[1];
+  const allowedMethod = publicReadTables.has(table) ? 'GET' : readRpcFixtures.has(rpc) ? 'POST' : null;
+  if (!allowedMethod) return null;
+  const headers = {
+    'access-control-allow-origin': previewBase.origin,
+    'access-control-allow-credentials': 'true',
+    'access-control-allow-methods': allowedMethod + ', OPTIONS',
+    'access-control-allow-headers': request.headers()['access-control-request-headers'] || 'apikey, authorization, content-type, x-client-info, accept, accept-profile, prefer',
+    vary: 'Origin',
+  };
+  if (method === 'OPTIONS') return { status: 204, headers };
+  if (method !== allowedMethod) return null;
+  return { status: 200, headers, contentType: 'application/json',
+    body: JSON.stringify(rpc ? readRpcFixtures.get(rpc) : table === 'site_settings' ? null : []) };
+}
+
 async function auditRoute(browser, engine, viewportName, viewport, route) {
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
-    isMobile: viewport.isMobile,
+    ...(engine === 'firefox' ? {} : { isMobile: viewport.isMobile }),
+    serviceWorkers: 'block',
     hasTouch: viewport.hasTouch,
     deviceScaleFactor: viewport.isMobile ? 3 : 1,
     reducedMotion: 'reduce',
@@ -468,6 +502,8 @@ async function auditRoute(browser, engine, viewportName, viewport, route) {
   const consoleErrors = [];
   const failedRequests = [];
   const blockedExternal = [];
+  const fixtureRequests = [];
+  const unexpectedSupabaseRequests = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
@@ -492,7 +528,16 @@ async function auditRoute(browser, engine, viewportName, viewport, route) {
   await page.route('**/*', (routeHandler) => {
     const request = routeHandler.request();
     if (!sameOriginOnly(request)) {
-      blockedExternal.push(new URL(request.url()).origin);
+      const fixture = fixtureFor(request);
+      if (fixture) {
+        fixtureRequests.push(request.method() + ' ' + new URL(request.url()).pathname);
+        return routeHandler.fulfill(fixture);
+      }
+      const url = new URL(request.url());
+      if (url.hostname.endsWith('.supabase.co')) {
+        unexpectedSupabaseRequests.push(request.method() + ' ' + url.pathname);
+      }
+      blockedExternal.push(url.origin);
       return routeHandler.abort();
     }
     const headers = { ...request.headers() };
@@ -551,6 +596,10 @@ async function auditRoute(browser, engine, viewportName, viewport, route) {
   for (const message of failedRequests) {
     record({ engine, viewport: viewportLabel, route: route.path, check: 'runtime.request-failed', status: 'FAIL', detail: message });
   }
+  for (const detail of unexpectedSupabaseRequests) {
+    record({ engine, viewport: viewportLabel, route: route.path, check: 'runtime.unexpected-supabase-request', status: 'FAIL', detail });
+  }
+  record({ engine, viewport: viewportLabel, route: route.path, check: 'runtime.fixture-isolation', status: unexpectedSupabaseRequests.length ? 'FAIL' : 'PASS', detail: fixtureRequests.length + ' reviewed synthetic API responses; ' + unexpectedSupabaseRequests.length + ' unexpected Supabase requests' });
   if (blockedExternal.length) {
     record({ engine, viewport: viewportLabel, route: route.path, check: 'runtime.external-requests-blocked', status: 'PASS', detail: `${blockedExternal.length} cross-origin request(s) aborted: ${[...new Set(blockedExternal)].slice(0, 5).join(', ')}` });
   }
