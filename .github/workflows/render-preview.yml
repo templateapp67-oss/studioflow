@@ -97,14 +97,25 @@ jobs:
           # verification below prove the installation is usable.
           /tmp/pw-render/node_modules/.bin/playwright install chromium firefox webkit
 
-      - name: Verify 16 templates and synthetic booking
+      # One step per engine: the same coverage as a loop, but a failure names the
+      # engine in the checks UI instead of hiding it behind a single exit code.
+      - name: Verify 16 templates and synthetic booking (chromium)
         env:
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
-        run: |
-          set -euo pipefail
-          for engine in chromium firefox webkit; do
-            QA_BROWSER="$engine" node scripts/verify-booking-preview-browser.mjs
-          done
+          QA_BROWSER: chromium
+        run: node scripts/verify-booking-preview-browser.mjs
+
+      - name: Verify 16 templates and synthetic booking (firefox)
+        env:
+          STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
+          QA_BROWSER: firefox
+        run: node scripts/verify-booking-preview-browser.mjs
+
+      - name: Verify 16 templates and synthetic booking (webkit)
+        env:
+          STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
+          QA_BROWSER: webkit
+        run: node scripts/verify-booking-preview-browser.mjs
 
       # Phase 03: the same public-route contract is audited in every engine and
       # at phone widths, with JSON evidence retained for review.
