@@ -615,6 +615,7 @@ if(argv[0] === 'migration' && argv[1] === 'list'){
       return migration + ' | ' + remote + ' | ' + appliedAt;
     })
   ];
+  process.stderr.write('MOCK_TARGET_STATES=' + JSON.stringify(versions.filter(version => observedApplied.has(version)).map(version => ({version, observed: observedApplied.has(version), pending: pending.has(version), remote: observedApplied.has(version) || !pending.has(version)}))) + String.fromCharCode(10));
   process.stdout.write(rows.join(String.fromCharCode(10)) + String.fromCharCode(10));
 }
 `,'utf8');
