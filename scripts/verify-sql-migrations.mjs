@@ -12,7 +12,7 @@ const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb({in
 // before COMMIT. Execute the actual migration twice in disposable PGlite.
 const socialPublicationMigrationFile='supabase/migrations/20261210120300_harden_public_social_video_publication.sql';
 const socialPublicationMigrationSql=readFileSync(socialPublicationMigrationFile,'utf8');
-await db.exec(\`
+await db.exec(`
   create table if not exists public.salon_social_videos (
     id uuid primary key,
     salon_id uuid not null,
@@ -23,10 +23,10 @@ await db.exec(\`
     is_active boolean not null default true,
     created_at timestamptz not null default now()
   );
-\`);
+`);
 await db.exec(socialPublicationMigrationSql);
 await db.exec(socialPublicationMigrationSql);
-await db.exec(\`
+await db.exec(`
   insert into public.studioflow_websites(owner_id,slug,content,published_at) values
     ('e1000000-0000-4000-8000-000000000001','nexora-social-published','{}'::jsonb,now()-interval '1 hour'),
     ('e1000000-0000-4000-8000-000000000002','nexora-social-unpublished','{}'::jsonb,null),
@@ -36,13 +36,13 @@ await db.exec(\`
     ('e2000000-0000-4000-8000-000000000002','e1000000-0000-4000-8000-000000000001','youtube','https://youtube.com/watch?v=inactive','inactive',2,false),
     ('e2000000-0000-4000-8000-000000000003','e1000000-0000-4000-8000-000000000002','youtube','https://youtube.com/watch?v=unpublished','unpublished',1,true),
     ('e2000000-0000-4000-8000-000000000004','e1000000-0000-4000-8000-000000000003','youtube','https://youtube.com/watch?v=future','future',1,true);
-\`);
-const {rows:[socialPublicationVisibility]}=await db.query(\`
+`);
+const {rows:[socialPublicationVisibility]}=await db.query(`
   select
     (select count(*)::int from public.get_salon_social_videos('nexora-social-published')) as published,
     (select count(*)::int from public.get_salon_social_videos('nexora-social-unpublished')) as unpublished,
     (select count(*)::int from public.get_salon_social_videos('nexora-social-future')) as future
-\`);
+`);
 assert.deepEqual(socialPublicationVisibility,{published:1,unpublished:0,future:0},
   'social video RPC exposes active videos only for currently published salon websites');
 console.log('PASS: social-video publication migration executes twice and hides videos for unpublished/future storefronts.');
