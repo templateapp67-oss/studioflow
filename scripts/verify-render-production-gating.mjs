@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -8,7 +8,10 @@ import { waitForExactCommitHealth } from './render-production-health.mjs';
 
 const expectedSha = '27761bf3c41788550d6de9fa1ea3979941ba9c01';
 const pending = JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
-const ownerReviewVersions = pending.migrations.map(item => item.file.slice(0, 14)).sort();
+const observations = JSON.parse(readFileSync('docs/integrations/observed-production-migration-applications.json', 'utf8'));
+const observedVersions = new Set(observations.migrations.map(item => item.version));
+const ownerReviewVersions = pending.migrations.map(item => item.file.slice(0, 14))
+  .filter(version => !observedVersions.has(version)).sort();
 
 const scenarios = [
   [{ repository: 'templateapp67-oss/studioflow', branch: 'main', productionRunConclusion: 'success', deployJobConclusion: 'skipped' }, 'pending'],
@@ -69,6 +72,7 @@ const history = JSON.parse(readFileSync('docs/integrations/restored-supabase-his
 const applied = new Set([
   ...history.applied_versions,
   ...(history.post_export_applied_versions || []).map(item => item.version),
+  ...observedVersions,
 ]);
 const versions = readdirSync('supabase/migrations')
   .filter(name => /^\d{14}_.+\.sql$/.test(name))
@@ -92,6 +96,23 @@ try {
   assert.ok(outputLines.includes(`pending_migrations=${pendingVersions.length}`));
   assert.ok(outputLines.includes(`pending_owner_review_count=${ownerReviewVersions.length}`));
   assert.ok(outputLines.includes(`pending_owner_review_versions=${ownerReviewVersions.join(',')}`));
+  // An observation is not a substitute for remote evidence: if any recorded
+  // application disappears from the CLI history, fail closed without outputs.
+  for (const version of observedVersions) {
+    const missing = migrationList.replace(
+      `\`${version}\` | \`${version}\` | \`2026-11-19 00:00:00\``,
+      `\`${version}\` |  | `,
+    );
+    assert.notEqual(missing, migrationList, 'observed version must exist in fixture');
+    const rejectedPath = join(temp, 'rejected-' + version);
+    const rejected = spawnSync(process.execPath, ['scripts/verify-supabase-migration-history.mjs'], {
+      cwd: process.cwd(), encoding: 'utf8',
+      env: { ...process.env, SUPABASE_MIGRATION_LIST_OUTPUT: missing, GITHUB_OUTPUT: rejectedPath },
+    });
+    assert.notEqual(rejected.status, 0, 'missing observed remote version must fail closed');
+    assert.match(rejected.stderr || '', new RegExp(version));
+    assert.equal(existsSync(rejectedPath), false, 'failed verification must not emit release outputs');
+  }
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
