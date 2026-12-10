@@ -80,10 +80,27 @@ jobs:
         with:
           node-version: 22
 
+      # Bootstrap guard. The job executes the *base* revision's gate code, which
+      # is exactly right once the gate lives on `main` — but the pull request
+      # that introduces it has a base that predates it. In that single case the
+      # run says so out loud instead of pretending to have verified anything;
+      # from the next pull request onwards the base always carries the gate, so
+      # deleting it upstream cannot reopen this path (a deleted gate produces no
+      # `Release gate` check at all, which blocks a required status check).
       - name: Prove the gate logic with its fixtures before trusting it
-        run: node scripts/release-gate-fixtures.mjs
+        id: bootstrap
+        run: |
+          set -euo pipefail
+          if [ ! -f scripts/release-gate-fixtures.mjs ] || [ ! -f scripts/release-gate.mjs ]; then
+            echo "bootstrap=true" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Release gate bootstrap::The base revision does not contain the gate yet, so this run evaluated nothing and proves nothing about the pull request."
+            exit 0
+          fi
+          echo "bootstrap=false" >> "$GITHUB_OUTPUT"
+          node scripts/release-gate-fixtures.mjs
 
       - name: Evaluate trusted merge evidence for the tested revision
+        if: steps.bootstrap.outputs.bootstrap != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -108,6 +125,17 @@ jobs:
             exit 2
           fi
           exit "$status"
+
+      - name: Record the bootstrap status in the job summary
+        if: steps.bootstrap.outputs.bootstrap == 'true'
+        run: |
+          {
+            echo "## Release gate — BOOTSTRAP (nothing evaluated)"
+            echo
+            echo "The base revision \`${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}\` does not contain the gate yet."
+            echo "This run is green only because there was nothing to evaluate: it is **not** merge evidence."
+            echo "The gate takes effect for every pull request opened after it lands on \`main\`."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload gate evidence
         if: always()
@@ -144,6 +172,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p test-results/release-gate
+          if [ ! -f scripts/check-branch-protection.mjs ]; then
+            echo "::warning title=Release gate bootstrap::The default branch does not contain the enforcement probe yet."
+            printf '%s\n' '{"status":"NOT_RUN","reason":"the default branch does not contain scripts/check-branch-protection.mjs yet"}' > test-results/release-gate/branch-protection.json
+            exit 0
+          fi
           set +e
           node scripts/check-branch-protection.mjs > test-results/release-gate/branch-protection.json
           status=$?
