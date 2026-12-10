@@ -23,7 +23,7 @@ if (!rawBase) {
 }
 const baseUrl = new URL(rawBase);
 const isVercelPreviewHost = baseUrl.hostname.toLowerCase().endsWith('.vercel.app');
-const isScopedStudioflowPreviewHost = /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\\.vercel\\.app$/i.test(baseUrl.hostname);
+const isScopedStudioflowPreviewHost = /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\.vercel\.app$/i.test(baseUrl.hostname);
 const localAudit = process.env.STUDIOFLOW_LOCAL_AUDIT === '1';
 const previewAudit = !localAudit && isScopedStudioflowPreviewHost;
 if (localAudit) {
