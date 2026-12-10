@@ -54,6 +54,8 @@ function saveReport() {
     `- Preview URL: ${report.previewUrl || 'missing'}`,
     `- Blocked backend write requests: ${report.blockedWriteRequests.length}`,
     `- Failed requests: ${report.failedRequests.length}`,
+    `- Unexpected Supabase requests: ${report.unexpectedSupabaseRequests.length}`,
+    `- Synthetic Auth user fixtures: ${report.stubbedAuthUserRequests.length}`,
     `- Anonymous public table reads: ${report.publicTableReadRequests.length}`,
     `- Console errors: ${report.consoleErrors.length}`,
     `- Page errors: ${report.pageErrors.length}`,
@@ -393,8 +395,8 @@ try {
       if (publicTableRead) {
         // The test seeds a synthetic owner token only to exercise the pricing
         // checkout hand-off. It is not a real Supabase JWT and must never be
-        // attached to public marketing reads. Keep the publishable API key and
-        // evaluate these allow-listed reads with the anonymous role instead.
+        // attached to public marketing reads. Preserve the publishable-key
+        // identity, but fulfill all catalogue reads from fixtures in both modes.
         const headers = { ...req.headers() };
         delete headers.authorization;
         assert.equal(headers.authorization, undefined,
