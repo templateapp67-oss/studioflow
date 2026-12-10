@@ -323,7 +323,7 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
   // Preserve selectors and app/customer flags across a Vercel rewrite. Without
   // the flags, a vanity URL such as /salon?app=1 can be mistaken for a public
   // storefront even though resolveStorefrontSlug deliberately excludes apps.
-  for (const key of ['site', 's', 'subdomain', 'app', 'customer', 'customer_ref']) {
+  for (const key of ['site', 's', 'subdomain', 'app', 'customer', 'customer_ref', '__studioflow_ssr_fixture']) {
     const value = requestUrl.searchParams.get(key);
     if (value !== null && !pageUrl.searchParams.has(key)) pageUrl.searchParams.set(key, value);
   }
@@ -345,14 +345,20 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
   }
   const localAuditRequest = process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
     && (hostname === 'localhost' || hostname === '127.0.0.1');
-  res.setHeader('X-NEXORA-SSR-Stage', localAuditRequest ? 'local-fixture-lookup' : 'public-database-lookup');
+  const scopedPreviewHost = /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\\.vercel\\.app$/i.test(hostname);
+  const previewAuditRequest = process.env.VERCEL === '1'
+    && process.env.VERCEL_ENV === 'preview'
+    && scopedPreviewHost
+    && pageUrl.searchParams.get('__studioflow_ssr_fixture') === '1';
+  const syntheticAuditRequest = localAuditRequest || previewAuditRequest;
+  res.setHeader('X-NEXORA-SSR-Stage', syntheticAuditRequest ? 'local-fixture-lookup' : 'public-database-lookup');
   let data: any = null;
   let error: any = null;
-  if (localAuditRequest) {
-    // Local PR browser E2E must never reach the production Supabase project.
-    // All local audit slugs resolve against deterministic in-memory fixtures;
-    // only the single reviewed fixture slug is published.
-    res.setHeader('X-NEXORA-SSR-Lookup', 'local-fixture');
+  if (syntheticAuditRequest) {
+    // PR browser E2E must never read the production Supabase project. Local
+    // CI uses the loopback-only guard; scoped Vercel Preview runs additionally
+    // require VERCEL_ENV=preview and an explicit synthetic-fixture query flag.
+    res.setHeader('X-NEXORA-SSR-Lookup', localAuditRequest ? 'local-fixture' : 'preview-fixture');
     if (slug === 'nexora-ssr-preview-published-fixture') {
       data = {
         slug,
