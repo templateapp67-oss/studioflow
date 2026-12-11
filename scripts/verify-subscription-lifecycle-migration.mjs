@@ -147,8 +147,44 @@ try {
            (select count(*)::int from public.studioflow_subscription_payment_success_email_jobs where owner_id=$1) as email_jobs
   `, [ownerId]);
   assert.deepEqual(counts, { terms: 2, captures: 2, email_jobs: 2 });
+  const { rows: [{ id: captureId }] } = await db.query(
+    "select id from studioflow_commercial.subscription_payment_events where provider_reference='pay_queueFixture'",
+  );
+  const taxable = Math.round(paymentAmount * 10_000 / 11_800);
+  const cgst = Math.floor((paymentAmount - taxable) / 2);
+  const sgst = paymentAmount - taxable - cgst;
+  const recordInvoice = async (invoiceNumber) => (await db.query(`
+    select public.record_subscription_invoice($1,$2,$3,$4,'b2c','live','{}','{}','{}',
+      '998314','08','intra_state',1800,$5,$6,$7,0,$8,$9,$10) as invoice
+  `, [invoiceNumber, ownerId, initialTerm.term_id, captureId, taxable, cgst, sgst,
+    paymentAmount, 'fixture-private-invoice.pdf', 'a'.repeat(64)])).rows[0].invoice;
+  const invoice = await recordInvoice('NEXORA/2026-27/000001');
+  assert.ok(invoice.id);
+  await assert.rejects(recordInvoice('NEXORA/2026-27/000002'), /duplicate key/);
+
+  const recordRefund = async (status) => (await db.query(
+    "select public.record_subscription_refund('rfnd_queueFixture','pay_queueFixture',1180,$1,null) as refund",
+    [status],
+  )).rows[0].refund;
+  const refund = await recordRefund('processed');
+  const staleRefund = await recordRefund('created');
+  assert.equal(staleRefund.status, 'processed');
+  assert.equal(staleRefund.id, refund.id);
+  const { rows: [{ number: creditNumber }] } = await db.query(
+    "select public.reserve_subscription_invoice_number('NEXORA-CN','2026-27') as number",
+  );
+  assert.equal(creditNumber, 'NEXORA-CN/2026-27/000001');
+  const recordCredit = (number) => db.query(`
+    select public.record_subscription_credit_note($1,$2,$3,'verified refund',
+      1000,90,90,0,1180,'fixture-private-credit.pdf',$4) as credit
+  `, [number, invoice.id, refund.id, 'b'.repeat(64)]);
+  await recordCredit(creditNumber);
+  assert.equal((await db.query('select public.find_subscription_credit_note($1) as number', [refund.id])).rows[0].number,
+    creditNumber);
+  await assert.rejects(recordCredit('NEXORA-CN/2026-27/000002'), /duplicate key/);
+
 
 } finally {
   await db.close();
 }
-console.log('PASS: subscription lifecycle schema, durable webhook/refund ledgers, cancellation, expiry notices, immutable tax documents, verified capture deduplication, non-overlapping order renewal, and one email job per payment.');
+console.log('PASS: subscription lifecycle schema, durable webhook/refund ledgers, cancellation, expiry notices, immutable tax documents, verified capture deduplication, non-overlapping order renewal, one email job per payment, and duplicate invoice/credit-note rejection.');

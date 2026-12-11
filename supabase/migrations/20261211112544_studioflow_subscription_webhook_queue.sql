@@ -215,6 +215,28 @@ begin
 end
 $$;
 
+-- The existing credit-note path uses this series. Preserve the invoice
+-- counter and its ACLs while permitting the exact credit-note prefix.
+create or replace function studioflow_commercial.reserve_subscription_invoice_number(
+  p_prefix text,p_financial_year text
+) returns text language plpgsql security definer set search_path to ''
+as $function$
+declare v_number bigint;
+begin
+  if p_prefix is null or (p_prefix <> 'NEXORA-CN' and p_prefix !~ '^[A-Z0-9]{2,10}$')
+     or p_financial_year is null or p_financial_year !~ '^[0-9]{4}-[0-9]{2}$' then
+    raise exception 'INVALID_INVOICE_NUMBER_PREFIX';
+  end if;
+  insert into studioflow_commercial.subscription_invoice_counters(invoice_prefix,financial_year,last_number)
+  values(p_prefix,p_financial_year,1)
+  on conflict(invoice_prefix,financial_year) do update
+    set last_number=studioflow_commercial.subscription_invoice_counters.last_number+1,
+        updated_at=now()
+  returning last_number into v_number;
+  return p_prefix||'/'||p_financial_year||'/'||lpad(v_number::text,6,'0');
+end;
+$function$;
+
 create function public.find_subscription_credit_note(p_refund_id uuid)
 returns text language plpgsql stable security invoker set search_path = '' as $$
 begin

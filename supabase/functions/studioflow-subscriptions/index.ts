@@ -1195,7 +1195,7 @@ Deno.serve(async (request: Request) => {
       p_provider_payment_id: refund.payment_id,
       p_amount_paise: refund.amount,
       p_status: refundStatus,
-      p_reason: null,
+      p_reason: typeof refund.notes?.reason === "string" ? refund.notes.reason : null,
     });
     if (error || !refundRecord?.id) throw new Error("SUBSCRIPTION_REFUND_LEDGER_FAILED");
     if (refundRecord.status === "processed") {
