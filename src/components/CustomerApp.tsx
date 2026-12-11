@@ -30,6 +30,7 @@ import {useCustomerProfile} from './customer/useCustomerProfile';
 import {useCustomerCatalog} from './customer/useCustomerCatalog';
 import {CustomerProfilePage} from './customer/Profile';
 import './customer-app.css';
+import './customer/booking-first.css';
 import './customer/zip-ui.css';
 import './customer/reference-layout.css';
 import './customer/touch-targets.css';
