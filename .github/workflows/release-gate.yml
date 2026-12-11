@@ -128,7 +128,7 @@ jobs:
           const apiBase = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
           const timeoutMs = Number(process.env.RELEASE_GATE_WAIT_SECONDS || 7200) * 1000;
           const pollMs = Number(process.env.RELEASE_GATE_POLL_SECONDS || 60) * 1000;
-          if (!repo || !pr || !sha || !token) throw new Error('release-gate preflight requires repository, PR, SHA and GITHUB_TOKEN');
+          if (!repo || !sha || !token) throw new Error('release-gate preflight requires repository, SHA and GITHUB_TOKEN');
 
           async function api(path) {
             const response = await fetch(apiBase + path, {
@@ -163,77 +163,74 @@ jobs:
               pull.state === 'open' && pull.base?.ref === 'main' && pull.head?.sha === sha);
             if (matchingPull) resolvedPr = String(matchingPull.number);
           }
-          if (!resolvedPr) {
-            console.log('No open main-targeting PR is associated with this workflow_run SHA; continue in branch mode.');
-            break;
-          }
-
-          const currentPr = await api('/repos/' + repo + '/pulls/' + resolvedPr);
-          if (currentPr.state !== 'open') {
-            console.log('Associated pull request is no longer open; continue in branch mode.');
-            break;
-          }
-          if (currentPr.draft) {
-            console.log('Associated pull request is still Draft; defer aggregate evaluation until ready_for_review.');
-            appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\\n');
-            break;
-          }
-          if (currentPr.head?.sha !== sha) {
-            console.log('PR head changed during preflight; the trusted evaluator will report the tested SHA as stale.');
-            break;
-          }
-
-          const changedFileRecords = await paginate('/repos/' + repo + '/pulls/' + resolvedPr + '/files');
-          const changedFiles = changedFileRecords.map((file) => file.filename);
-          const applicable = REQUIRED_CHECKS.filter((entry) => {
-            if (!['required', 'conditional'].includes(entry.classification) || entry.selfEvaluating) return false;
-            if (entry.events && !entry.events.includes('pull_request')) return false;
-            if (entry.paths?.length && !entry.paths.some((pattern) => changedFiles.some((file) => pathMatches(pattern, file)))) return false;
-            return true;
-          });
-          const deadline = Date.now() + timeoutMs;
-
-          while (true) {
+          let shouldWaitForPullChecks = false;
+          if (resolvedPr) {
             const currentPr = await api('/repos/' + repo + '/pulls/' + resolvedPr);
-            if (currentPr.state !== 'open' || currentPr.head?.sha !== sha) {
-              console.log('PR head changed or closed during preflight; the trusted evaluator will report stale evidence.');
-              break;
-            }
-            if (currentPr.draft) {
-              console.log('Pull request became Draft during preflight; defer aggregate evaluation.');
+            if (currentPr.state === 'open' && currentPr.draft) {
+              console.log('Associated pull request is still Draft; defer aggregate evaluation until ready_for_review.');
               appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\\n');
-              break;
+            } else if (currentPr.state === 'open' && currentPr.head?.sha === sha) {
+              shouldWaitForPullChecks = true;
+            } else {
+              console.log('Associated pull request is closed or its head changed; the trusted evaluator will handle branch/stale semantics.');
             }
+          } else {
+            console.log('No open main-targeting PR is associated with this workflow_run SHA; continue in branch mode.');
+          }
 
-            const checkRuns = await paginate('/repos/' + repo + '/commits/' + sha + '/check-runs');
-            const waiting = [];
-            for (const entry of applicable) {
-              const producers = [entry.producer || TRUSTED_PRODUCERS[0]];
-              for (const trusted of TRUSTED_PRODUCERS) if (!producers.includes(trusted)) producers.push(trusted);
-              const candidates = checkRuns.filter((run) =>
-                run.name === entry.name && run.head_sha === sha && producers.includes(run.app?.slug));
-              candidates.sort((a, b) => {
-                const left = Date.parse(a.started_at || a.completed_at || 0) || 0;
-                const right = Date.parse(b.started_at || b.completed_at || 0) || 0;
-                return right - left || (b.id || 0) - (a.id || 0);
-              });
-              const latest = candidates[0];
-              if (!latest || latest.status !== 'completed') {
-                waiting.push(entry.name + ': ' + (latest?.status || 'missing'));
+          if (shouldWaitForPullChecks) {
+            const changedFileRecords = await paginate('/repos/' + repo + '/pulls/' + resolvedPr + '/files');
+            const changedFiles = changedFileRecords.map((file) => file.filename);
+            const applicable = REQUIRED_CHECKS.filter((entry) => {
+              if (!['required', 'conditional'].includes(entry.classification) || entry.selfEvaluating) return false;
+              if (entry.events && !entry.events.includes('pull_request')) return false;
+              if (entry.paths?.length && !entry.paths.some((pattern) => changedFiles.some((file) => pathMatches(pattern, file)))) return false;
+              return true;
+            });
+            const deadline = Date.now() + timeoutMs;
+
+            while (true) {
+              const currentPr = await api('/repos/' + repo + '/pulls/' + resolvedPr);
+              if (currentPr.state !== 'open' || currentPr.head?.sha !== sha) {
+                console.log('PR head changed or closed during preflight; the trusted evaluator will report the tested SHA as stale.');
+                break;
               }
-            }
+              if (currentPr.draft) {
+                console.log('Pull request became Draft during preflight; defer aggregate evaluation.');
+                appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\\n');
+                break;
+              }
 
-            if (!waiting.length) {
-              console.log('All ' + applicable.length + ' applicable required/PR-conditional check runs are terminal on ' + sha + '.');
-              break;
+              const checkRuns = await paginate('/repos/' + repo + '/commits/' + sha + '/check-runs');
+              const waiting = [];
+              for (const entry of applicable) {
+                const producers = [entry.producer || TRUSTED_PRODUCERS[0]];
+                for (const trusted of TRUSTED_PRODUCERS) if (!producers.includes(trusted)) producers.push(trusted);
+                const candidates = checkRuns.filter((run) =>
+                  run.name === entry.name && run.head_sha === sha && producers.includes(run.app?.slug));
+                candidates.sort((a, b) => {
+                  const left = Date.parse(a.started_at || a.completed_at || 0) || 0;
+                  const right = Date.parse(b.started_at || b.completed_at || 0) || 0;
+                  return right - left || (b.id || 0) - (a.id || 0);
+                });
+                const latest = candidates[0];
+                if (!latest || latest.status !== 'completed') {
+                  waiting.push(entry.name + ': ' + (latest?.status || 'missing'));
+                }
+              }
+
+              if (!waiting.length) {
+                console.log('All ' + applicable.length + ' applicable required/PR-conditional check runs are terminal on ' + sha + '.');
+                break;
+              }
+              const remaining = deadline - Date.now();
+              if (remaining <= 0) {
+                console.warn('Timed out waiting for: ' + waiting.join(', ') + '. The trusted evaluator will keep missing/pending checks blocking.');
+                break;
+              }
+              console.log('Waiting for ' + waiting.length + ' check run(s): ' + waiting.join(', ') + '; ' + Math.ceil(remaining / 1000) + 's remain.');
+              await new Promise((resolve) => setTimeout(resolve, Math.min(pollMs, remaining)));
             }
-            const remaining = deadline - Date.now();
-            if (remaining <= 0) {
-              console.warn('Timed out waiting for: ' + waiting.join(', ') + '. The trusted evaluator will keep missing/pending checks blocking.');
-              break;
-            }
-            console.log('Waiting for ' + waiting.length + ' check run(s): ' + waiting.join(', ') + '; ' + Math.ceil(remaining / 1000) + 's remain.');
-            await new Promise((resolve) => setTimeout(resolve, Math.min(pollMs, remaining)));
           }
           NODE
 
