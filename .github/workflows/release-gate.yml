@@ -4,7 +4,7 @@ name: Release gate
 #
 # Trust model (why this file is safe even though PRs can edit it):
 #   * The job always checks out the *base* commit (`github.event.pull_request.base.sha`
-#     for PRs, the default branch for workflow_run/manual runs), so the gate code
+#     for PRs, the default branch for workflow_run/manual/scheduled runs), so the gate code
 #     that executes is the reviewed version from the target branch, never the
 #     pull request's copy.
 #   * The gate reads GitHub check-run evidence restricted to the trusted
@@ -17,9 +17,9 @@ name: Release gate
 #     the `Release gate` check, and a missing required check blocks the merge.
 #   * `pull_request` (not `pull_request_target`) is used on purpose so the check
 #     run attaches to the pull request head SHA, which is what a required status
-#     check evaluates. `workflow_run` re-evaluates the merged revision after each
-#     upstream workflow finishes. Post-merge production checks are excluded by the
-#     manifest, so the gate can never deadlock waiting for them.
+#     check evaluates. The trusted-base preflight polls every applicable required
+#     check run on that exact SHA. `workflow_run` notifications resolve the source
+#     PR by exact SHA and use the same barrier; they never replace the PR-head check.
 on:
   pull_request:
     branches: [main]
@@ -51,32 +51,27 @@ permissions:
   pull-requests: read
   actions: read
 
+# The pull_request run publishes the authoritative PR-head required check.
+# workflow_run runs are secondary diagnostics/re-evaluations and must pass the
+# same exact-SHA barrier before evaluating a PR.
 concurrency:
-  group: >-
-    release-gate-${{
-      github.event.pull_request.number
-      || github.event.workflow_run.pull_requests[0].number
-      || inputs.pr
-      || github.event.workflow_run.head_sha
-      || github.sha
-    }}
-  # Do not cancel a running evaluation. A cancelled run that never starts its job
-  # publishes no check-run at all, so with a required `Release gate` context the
-  # pull request sits on "Expected — waiting for status to be reported" until
-  # somebody pushes again. Push + workflow_run bursts cancel each other, which is
-  # exactly how PR #316 lost its gate check on b4da4a97 (docs/qa §13.9). The job
-  # takes seconds; letting every evaluation finish is cheaper than a stuck merge.
+  group: release-gate-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr || github.event.workflow_run.head_sha || github.sha }}-${{ github.event_name }}
+  # One active exact-SHA preflight absorbs upstream workflow completion races.
+  # Never cancel it; a newer PR head is detected by the running preflight.
   cancel-in-progress: false
-
 jobs:
   release-gate:
     name: Release gate
-    # Runs on every pull request, after every upstream workflow, on manual
-    # dispatch and once a day on the schedule. The scheduled run evaluates the
+    # Draft PRs are review staging only and cannot be merged in GitHub.
+    # Defer enforcement until ready_for_review, an enabled event below.
+    # Ready PRs and non-PR runs still execute the complete fail-closed gate.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # Runs on every pull request, on manual dispatch and once a day on the
+    # schedule. The scheduled run evaluates the
     # default branch itself in branch mode, so drift on `main` is visible without
     # blocking anything (a branch evaluation can only exit 0 or 2).
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 130
     steps:
       - name: Check out the trusted gate definition from the base branch
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -108,13 +103,145 @@ jobs:
           echo "bootstrap=false" >> "$GITHUB_OUTPUT"
           node scripts/release-gate-fixtures.mjs
 
+      - name: Wait for all applicable exact-SHA check runs to finish
+        id: preflight
+        if: steps.bootstrap.outputs.bootstrap != 'true' && (github.event_name == 'pull_request' || github.event_name == 'workflow_run')
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GATE_PR: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}
+          GATE_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
+          RELEASE_GATE_WAIT_SECONDS: '7200'
+          RELEASE_GATE_POLL_SECONDS: '60'
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          import { REQUIRED_CHECKS, TRUSTED_PRODUCERS } from './scripts/release-checks.mjs';
+          import { pathMatches } from './scripts/release-gate.mjs';
+
+          const repo = process.env.GITHUB_REPOSITORY;
+          const pr = process.env.GATE_PR;
+          const sha = process.env.GATE_SHA;
+          const token = process.env.GITHUB_TOKEN;
+          const apiBase = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
+          const timeoutMs = Number(process.env.RELEASE_GATE_WAIT_SECONDS || 7200) * 1000;
+          const pollMs = Number(process.env.RELEASE_GATE_POLL_SECONDS || 60) * 1000;
+          if (!repo || !sha || !token) throw new Error('release-gate preflight requires repository, SHA and GITHUB_TOKEN');
+
+          async function api(path) {
+            const response = await fetch(apiBase + path, {
+              headers: {
+                accept: 'application/vnd.github+json',
+                authorization: 'Bearer ' + token,
+                'x-github-api-version': '2022-11-28',
+                'user-agent': 'studioflow-release-gate-preflight',
+              },
+              signal: AbortSignal.timeout(30000),
+            });
+            if (!response.ok) throw new Error('GitHub API ' + path + ' returned HTTP ' + response.status + ': ' + (await response.text()).slice(0, 300));
+            return response.json();
+          }
+
+          async function paginate(path) {
+            const results = [];
+            for (let page = 1; page <= 20; page += 1) {
+              const separator = path.includes('?') ? '&' : '?';
+              const data = await api(path + separator + 'per_page=100&page=' + page);
+              const items = Array.isArray(data) ? data : (data.check_runs || []);
+              results.push(...items);
+              if (items.length < 100) break;
+            }
+            return results;
+          }
+
+          let resolvedPr = pr;
+          if (!resolvedPr) {
+            const associatedPulls = await paginate('/repos/' + repo + '/commits/' + sha + '/pulls');
+            const matchingPull = associatedPulls.find((pull) =>
+              pull.state === 'open' && pull.base?.ref === 'main' && pull.head?.sha === sha);
+            if (matchingPull) resolvedPr = String(matchingPull.number);
+          }
+          let shouldWaitForPullChecks = false;
+          if (resolvedPr) {
+            const currentPr = await api('/repos/' + repo + '/pulls/' + resolvedPr);
+            if (currentPr.state === 'open' && currentPr.draft) {
+              console.log('Associated pull request is still Draft; defer aggregate evaluation until ready_for_review.');
+              appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\n');
+            } else if (currentPr.state === 'open' && currentPr.head?.sha === sha) {
+              shouldWaitForPullChecks = true;
+            } else {
+              console.log('Associated pull request is closed or its head changed; the trusted evaluator will handle branch/stale semantics.');
+            }
+          } else {
+            console.log('No open main-targeting PR is associated with this workflow_run SHA; continue in branch mode.');
+          }
+
+          if (shouldWaitForPullChecks) {
+            const changedFileRecords = await paginate('/repos/' + repo + '/pulls/' + resolvedPr + '/files');
+            const changedFiles = changedFileRecords.map((file) => file.filename);
+            const applicable = REQUIRED_CHECKS.filter((entry) => {
+              if (!['required', 'conditional'].includes(entry.classification) || entry.selfEvaluating) return false;
+              if (entry.events && !entry.events.includes('pull_request')) return false;
+              if (entry.paths?.length && !entry.paths.some((pattern) => changedFiles.some((file) => pathMatches(pattern, file)))) return false;
+              return true;
+            });
+            const deadline = Date.now() + timeoutMs;
+
+            while (true) {
+              const currentPr = await api('/repos/' + repo + '/pulls/' + resolvedPr);
+              if (currentPr.state !== 'open' || currentPr.head?.sha !== sha) {
+                console.log('PR head changed or closed during preflight; the trusted evaluator will report the tested SHA as stale.');
+                break;
+              }
+              if (currentPr.draft) {
+                console.log('Pull request became Draft during preflight; defer aggregate evaluation.');
+                appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\n');
+                break;
+              }
+
+              const checkRuns = await paginate('/repos/' + repo + '/commits/' + sha + '/check-runs');
+              const waiting = [];
+              for (const entry of applicable) {
+                const producers = [entry.producer || TRUSTED_PRODUCERS[0]];
+                for (const trusted of TRUSTED_PRODUCERS) if (!producers.includes(trusted)) producers.push(trusted);
+                const candidates = checkRuns.filter((run) =>
+                  run.name === entry.name && run.head_sha === sha && producers.includes(run.app?.slug));
+                candidates.sort((a, b) => {
+                  const left = Date.parse(a.started_at || a.completed_at || 0) || 0;
+                  const right = Date.parse(b.started_at || b.completed_at || 0) || 0;
+                  return right - left || (b.id || 0) - (a.id || 0);
+                });
+                const latest = candidates[0];
+                if (!latest || latest.status !== 'completed') {
+                  waiting.push(entry.name + ': ' + (latest?.status || 'missing'));
+                }
+              }
+
+              if (!waiting.length) {
+                console.log('All ' + applicable.length + ' applicable required/PR-conditional check runs are terminal on ' + sha + '.');
+                break;
+              }
+              const remaining = deadline - Date.now();
+              if (remaining <= 0) {
+                console.warn('Timed out waiting for: ' + waiting.join(', ') + '. The trusted evaluator will keep missing/pending checks blocking.');
+                break;
+              }
+              console.log('Waiting for ' + waiting.length + ' check run(s): ' + waiting.join(', ') + '; ' + Math.ceil(remaining / 1000) + 's remain.');
+              await new Promise((resolve) => setTimeout(resolve, Math.min(pollMs, remaining)));
+            }
+          }
+          NODE
+
       - name: Evaluate trusted merge evidence for the tested revision
-        if: steps.bootstrap.outputs.bootstrap != 'true'
+        if: steps.bootstrap.outputs.bootstrap != 'true' && steps.preflight.outputs.skip != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GATE_PR: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr }}
           GATE_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || inputs.sha || github.sha }}
+          GATE_SOURCE_EVENT: ${{ github.event.workflow_run.event || github.event_name }}
         run: |
           set -euo pipefail
           mkdir -p test-results/release-gate
@@ -150,7 +277,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-gate-${{ github.event.pull_request.number || github.event.workflow_run.head_sha || github.sha }}
+          name: release-gate-${{ github.event.pull_request.number || inputs.pr || github.sha }}
           path: test-results/release-gate/
           retention-days: 30
           if-no-files-found: warn

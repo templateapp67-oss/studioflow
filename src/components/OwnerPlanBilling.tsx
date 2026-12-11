@@ -174,7 +174,7 @@ function loadRazorpayCheckout(): Promise<void> {
   return razorpayLoader;
 }
 
-/** Warm the hosted Checkout SDK while the customer reviews the pricing page. */
+/** Warm the hosted Checkout SDK after the customer selects a plan and opens billing. */
 export function warmRazorpayCheckout(): void {
   if (typeof window === 'undefined') return;
   if (!document.head.querySelector('link[rel="preconnect"][href="https://checkout.razorpay.com"]')) {
