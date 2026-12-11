@@ -225,14 +225,34 @@ export function migrateSessionAuthTokens(currentKey: string = AUTH_STORAGE_KEY):
     }
   }
 
-  // PKCE verifiers survive the OAuth redirect in this tab, but never become
-  // durable login credentials. Keep one sessionStorage copy and remove any
-  // legacy localStorage duplicate only after the tab-scoped copy exists.
+  // Supabase derives the PKCE key from storageKey. Re-home legacy verifier
+  // names to the exact current key while keeping the value in sessionStorage.
+  // The verifier is short-lived OAuth transaction state, not a login token.
   if (session) {
-    for (const key of storageKeys(persistent).filter(isOAuthVerifierKey)) {
+    const currentVerifierKey = `${currentKey}-code-verifier`;
+    for (const key of storageKeys(session).filter(isOAuthVerifierKey)) {
+      if (key === currentVerifierKey) continue;
+      const value = tryGet(session, key);
+      if (value !== null) {
+        if (tryGet(session, currentVerifierKey) === null) {
+          if (trySet(session, currentVerifierKey, value)) {
+            tryRemove(session, key);
+            migrated += 1;
+          }
+        } else {
+          tryRemove(session, key);
+        }
+      }
+    }
+    const persistentVerifierKeys = storageKeys(persistent)
+      .filter(isOAuthVerifierKey)
+      .sort((a, b) => Number(b === currentVerifierKey) - Number(a === currentVerifierKey));
+    for (const key of persistentVerifierKeys) {
       const value = tryGet(persistent, key);
       if (value === null) continue;
-      if (tryGet(session, key) !== null || trySet(session, key, value)) {
+      if (tryGet(session, currentVerifierKey) !== null) {
+        tryRemove(persistent, key);
+      } else if (trySet(session, currentVerifierKey, value)) {
         tryRemove(persistent, key);
         migrated += 1;
       }
