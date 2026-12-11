@@ -604,16 +604,40 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const lastSaved=useRef(JSON.stringify(savedBaseline));
  const snapshot={profile:{...profile,bookingRules:{leadHours:extras.bookingLeadHours,cancellationWindow:extras.cancellationWindow}},services,stylists,clients,loyaltyConfig,extras,onboardingComplete};const latest=useRef<ReturnType<typeof workspaceSnapshot>>(snapshot);latest.current=snapshot;
  const applySnapshot=useCallback((next:ReturnType<typeof workspaceSnapshot>)=>{if(!isRecord(next)||!isRecord(next.profile))throw new Error('The saved workspace is incomplete. Your local edits are kept; retry loading.');latest.current=next;setProfile(next.profile);setServiceState(next.services);setStylists(next.stylists);setClients(next.clients);setLoyaltyConfig(next.loyaltyConfig);setExtras(next.extras);setOnboardingComplete(next.onboardingComplete);},[]);
+ const localDraftWrite=useRef(Promise.resolve());
+ const localDraftWriteVersion=useRef(0);
+ useEffect(()=>{
+  let active=true;
+  void readWorkspaceRecovery(session.user.id,cacheKey).then(record=>{
+   if(!active||!record||!isRecord(record.draft)||!isRecord(record.draft.profile))return;
+   if(cached&&Number(cached.savedAt||0)>=record.savedAt)return;
+   setCached(record);
+   const alreadyDirty=unverifiedBaseline.current||!sameWorkspace(latest.current,JSON.parse(lastSaved.current));
+   if(alreadyDirty){setRecoveryNotice(true);return;}
+   const remote=workspaceSnapshot(cloudDraft);
+   if(record.revision===revision.current){applySnapshot(workspaceSnapshot(record.draft));setRecoveryNotice(false);return;}
+   if(isRecord(record.base?.profile)){
+    const merged=mergeWorkspace(workspaceSnapshot(record.base),workspaceSnapshot(record.draft),remote);
+    if(!merged.conflicts.length){applySnapshot(merged.draft);setRecoveryNotice(false);return;}
+   }
+   setRecoveryNotice(true);
+  }).catch(()=>{});
+  return()=>{active=false;};
+ },[session.user.id,cacheKey,account.revision,applySnapshot]);
  const persistLocal=useCallback((draft:ReturnType<typeof workspaceSnapshot>)=>{
-  try {
-   localStorage.setItem(cacheKey,JSON.stringify({
-    revision:revision.current,draft,...(unverifiedBaseline.current?{}:{base:JSON.parse(lastSaved.current)}),
-   }));
-   setLocalDraftSaved(true);
-  } catch {
-   setLocalDraftSaved(false);
-  }
- },[cacheKey]);
+  const value={revision:revision.current,draft,savedAt:Date.now(),...(unverifiedBaseline.current?{}:{base:JSON.parse(lastSaved.current)})};
+  let localSaved=false;
+  try{localStorage.setItem(cacheKey,JSON.stringify(value));localSaved=true;}catch{}
+  if(workspaceActive.current)setLocalDraftSaved(localSaved);
+  const version=++localDraftWriteVersion.current;
+  localDraftWrite.current=localDraftWrite.current.catch(()=>{}).then(async()=>{
+   const indexedSaved=await saveWorkspaceRecovery(session.user.id,cacheKey,value);
+   if(!workspaceActive.current||version!==localDraftWriteVersion.current)return;
+   setLocalDraftSaved(localSaved||indexedSaved);
+   if(typeof navigator!=='undefined'&&navigator.onLine===false&&(localSaved||indexedSaved))setSync('Offline – Saved on this device');
+  });
+  return localSaved;
+ },[cacheKey,session.user.id]);
  const flush=useCallback((choice:ConflictChoice='error')=>{
   if(pendingSave.current) return pendingSave.current;
   const pending=queue.current.catch(()=>{}).then(async()=>{
@@ -621,7 +645,16 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
     for(let attempt=0;attempt<3;attempt++){
      if(!unverifiedBaseline.current && sameWorkspace(latest.current,JSON.parse(lastSaved.current))){
       setSync('Saved');setSyncError('');setSaveConflicts([]);
-      try{localStorage.removeItem(cacheKey);}catch{}
+      await localDraftWrite.current.catch(()=>{});
+      try{localStorage.removeItem(cacheKey);localStorage.removeItem(`${cacheKey}_conflict`);}catch{}
+      await clearWorkspaceRecovery(session.user.id,cacheKey);
+      setLocalDraftSaved(false);
+      return;
+     }
+     if(typeof navigator!=='undefined'&&navigator.onLine===false){
+      const onDevice=persistLocal(latest.current);
+      setSync(onDevice?'Offline – Saved on this device':'Sync pending');
+      setSyncError('');
       return;
      }
      if(!workspaceActive.current)return;
@@ -659,7 +692,10 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
      revision.current=data.revision;unverifiedBaseline.current=false;lastSaved.current=JSON.stringify(saved);setSaveConflicts([]);setSyncError('');
      if(!sameWorkspace(latest.current,merged.draft))applySnapshot(merged.draft);
      if(sameWorkspace(merged.draft,saved)){
-      try{localStorage.removeItem(cacheKey);}catch{}
+      await localDraftWrite.current.catch(()=>{});
+      try{localStorage.removeItem(cacheKey);localStorage.removeItem(`${cacheKey}_conflict`);}catch{}
+      await clearWorkspaceRecovery(session.user.id,cacheKey);
+      setLocalDraftSaved(false);
       setSync('Saved');return;
      }
      persistLocal(merged.draft);
@@ -712,6 +748,15 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   window.addEventListener('online',save);
   return()=>{clearTimeout(timer);window.removeEventListener('online',save);};
  },[profile,services,stylists,clients,loyaltyConfig,extras,onboardingComplete,flush,persistLocal,dirty]);
+ useEffect(()=>{
+  const saveLocal=()=>persistLocal(latest.current);
+  const onVisibility=()=>{if(document.visibilityState==='hidden')saveLocal();};
+  const onFocusOut=()=>{saveLocal();if(typeof navigator==='undefined'||navigator.onLine!==false)void flush().catch(()=>{});};
+  window.addEventListener('pagehide',saveLocal);
+  document.addEventListener('visibilitychange',onVisibility);
+  document.addEventListener('focusout',onFocusOut);
+  return()=>{window.removeEventListener('pagehide',saveLocal);document.removeEventListener('visibilitychange',onVisibility);document.removeEventListener('focusout',onFocusOut);};
+ },[persistLocal,flush]);
  useEffect(()=>{
   if(!dirty||localDraftSaved)return;
   const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
@@ -836,19 +881,23 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
 
  const navigateOwnerModule=(moduleId:number)=>{setCurrentView('owner');const url=new URL(window.location.href);url.searchParams.set('module',String(moduleId));window.history.pushState(null,'',url);window.dispatchEvent(new PopStateEvent('popstate'));};
  const logout=async()=>{
+  let cloudSaved=true;
   try{await flush();}catch{
+   cloudSaved=false;
    let kept=false;
    try{kept=sameWorkspace(JSON.parse(localStorage.getItem(cacheKey)||'null')?.draft,latest.current);}catch{}
    const warning=kept?'Your latest changes are pending sync. Sign out and keep the draft on this device?':'Your latest changes could not be saved. Sign out and discard them?';
    if(!window.confirm(warning))return;
   }
   const result=await supabase.auth.signOut();
-  if(result.error)setBookingError('Could not sign out. Please try again.');
+  if(result.error){setBookingError('Could not sign out. Please try again.');return;}
+  if(cloudSaved){try{localStorage.removeItem(uiStorageKey);localStorage.removeItem(marketingDraftKey);localStorage.removeItem(`${cacheKey}_wizard_step`);localStorage.removeItem(`studioflow_template15_draft_${session.user.id}`);}catch{}}
  };
  const templateSyncProblem=profile.businessType==='tattoo_studio'&&['error','draft'].includes(template12Sync.status);
  const notice=recoveryNotice?'A local draft differs from the latest saved website.':syncError||publishError||bookingError||bookingRefreshError||(templateSyncProblem?'Could not sync the tattoo website.': '');
  const visibleNotice=notice&&!dismissedNotices.includes(notice);
- const status=sync==='Saving…'?'Saving…':dirty?localDraftSaved?'Draft on this device':'Unsaved changes':recoveryNotice?'Local draft available':'Saved';
+ const offline=typeof navigator!=='undefined'&&navigator.onLine===false;
+ const status=sync==='Saving…'?'Saving…':dirty?(offline?(localDraftSaved?'Offline – Saved on this device':'Offline – Recovery save pending'):(sync==='Sync pending'?'Sync failed – Retry':localDraftSaved?'Saved on this device · Sync pending':'Unsaved changes')):recoveryNotice?'Local draft available':'Saved';
  return <div id="owner-workspace" data-testid="owner-workspace-shell" data-website-setup={!published&&(currentView==='wizard'||currentView==='preview')?'in-progress':undefined} data-workspace-sync={!dirty&&!recoveryNotice?'saved':'pending'} className="min-h-screen bg-white text-slate-900">
   {!clientPreview&&<><Header brandName={extras.whiteLabel.platformName} currentView={currentView} setCurrentView={view=>view==='dashboard'?openDashboard():setCurrentView(view)} salonName={profile.businessName} canCreateWebsite={canCreateWebsite} websiteUrl={published?websiteLink(published.slug):undefined} onOpenWorkspace={()=>navigateOwnerModule(OWNER_OVERVIEW_MODULE)} onBuildWebsiteClick={()=>{if(canCreateWebsite||currentView==='wizard')setCurrentView('wizard');else navigateOwnerModule(2);}} onPreviewWebsite={openClientPreview} onNavigateModule={navigateOwnerModule} onLogout={logout} userLabel={session.user.user_metadata?.full_name||session.user.email||'Owner'} settings={<>
     <button type="button" className="secondary-action justify-start" onClick={()=>void refreshBookings()}>Refresh bookings</button>
