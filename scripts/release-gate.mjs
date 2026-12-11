@@ -368,13 +368,6 @@ export function exitCodeFor(report) {
   return report.verdict === 'BLOCK' ? 1 : 0;
 }
 
-/** Only incomplete observations may be retried; substantive blockers fail now. */
-export function shouldRetryPendingReport(report) {
-  return report?.verdict === 'BLOCK' && Array.isArray(report.blockers) &&
-    report.blockers.length > 0 &&
-    report.blockers.every((blocker) => ['PENDING', 'MISSING'].includes(blocker.status));
-}
-
 const escapeAnnotation = (value) =>
   String(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 

@@ -27,7 +27,7 @@ import {
   parseCodeowners,
 } from './release-checks.mjs';
 import { assertPathMatcher, runSelfTest, offlineSubstitutionScenario, branchModeContract, fixture as makeGateFixture } from './release-gate-fixtures.mjs';
-import { evaluateGate, waitForEvidence, unsettledEvidence, shouldRetryPendingReport } from './release-gate.mjs';
+import { evaluateGate, waitForEvidence, unsettledEvidence } from './release-gate.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (relative) => readFileSync(join(root, relative), 'utf8');
@@ -57,12 +57,6 @@ check('all fixture scenarios decide as specified', () => {
   assert.equal(substitution.checks[0].status, 'EVIDENCE_KIND_MISMATCH');
   // Exit codes and annotations are the gate's external contract.
   assert.ok(branchModeContract() > 2, 'branch mode announces its target and never raises an error annotation');
-  assert.equal(shouldRetryPendingReport({ verdict: 'BLOCK', blockers: [{ status: 'PENDING' }, { status: 'MISSING' }] }), true,
-    'the PR workflow waits while required check runs are pending or have not been published yet');
-  assert.equal(shouldRetryPendingReport({ verdict: 'BLOCK', blockers: [{ status: 'PENDING' }, { status: 'FAILED' }] }), false,
-    'a completed failing required check is never retried as though it were incomplete');
-  assert.equal(shouldRetryPendingReport({ verdict: 'ERROR', blockers: [{ status: 'MISSING' }] }), false,
-    'an unevaluable gate remains fail-closed instead of being converted into a wait or pass');
 });
 
 await checkAsync('release gate waits for complete evidence despite failures and policy blockers', async () => {
