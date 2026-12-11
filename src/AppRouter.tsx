@@ -109,8 +109,8 @@ const FullApplication = lazy(() =>
   loadScreen(() => import('./App').then((module) => ({ default: module.default }))),
 );
 
-// Session tokens live in sessionStorage now; the helper migrates any legacy
-// localStorage copy before reporting, and never throws.
+// Supabase sessions are durably stored across tabs and browser restarts.
+// The helper first migrates a session from the previous tab-only storage.
 function hasPersistedOwnerSession(): boolean {
   return hasPersistedAuthSession('studioflow_supabase_session');
 }
