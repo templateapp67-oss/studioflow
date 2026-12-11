@@ -141,7 +141,7 @@ const {
 /* 1. Pure helpers                                                     */
 /* ------------------------------------------------------------------ */
 assert.equal(DEFAULT_AUTH_ROLE, 'owner', 'the owner card is the documented default');
-assert.equal(OWNER_DASHBOARD_PATH, '/', 'existing owners return to the root CRM workspace');
+assert.equal(OWNER_DASHBOARD_PATH, '/login', 'existing owners open the authenticated CRM workspace');
 assert.equal(resolveSelectedRole({ search: '' }), 'owner', 'a plain /login entry defaults to the owner card');
 assert.equal(resolveSelectedRole({ search: '?customer=1' }), 'customer', 'the legacy ?customer link still opens the customer role');
 assert.equal(resolveSelectedRole({ search: '?app=1' }), 'customer', 'the customer app entry opens the customer role');
