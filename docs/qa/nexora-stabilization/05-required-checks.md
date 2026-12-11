@@ -740,6 +740,8 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | 21 | Semgrep / Gitleaks / dependency audit / render-bun / Jaipur / Supabase Preview on the merged tree | **PASS** | PR #314: 11 pass, 2 skip (declared-disabled Vercel jobs), 0 fail |
 | 22 | Scheduled branch-mode evaluation of `main` | **NOT RUN** | added in #315 (`50733cfd`); the daily `schedule` run is the first opportunity, and it now reports enforcement instead of failing (§13.3) |
 | 22a | `Release gate` on PR #315 (the merge that produced `50733cfd`) | **PASS** | 13 required checks PASS; `Release gate` failed `GATE_FILES_MODIFIED` → label applied → [run 48622988713](https://github.com/templateapp67-oss/studioflow/actions/runs/48622988713) PASS |
+| 22b | `Release gate` on PR #316 | **PASS** | 12 required checks PASS; gate blocked on pending/missing evidence at open, then PASS after `release-gate-reviewed` — [run 48716372575](https://github.com/templateapp67-oss/studioflow/actions/runs/48716372575) (§13.5) |
+| 22c | `Branch protection enforcement` job under the new report-only rule | **NOT RUN** | `schedule`/`dispatch` only; dispatch returned HTTP 403 (no *Actions: write*), so the next nightly run is the first observation (§13.5) |
 
 ### 11.4 Enforcement
 
@@ -848,7 +850,16 @@ Not applied. Required administrator permission: "Administration: write".   exit 
 **Status: BLOCKED — unchanged from §7.1; requires a repository administrator.** No merge of PR #316
 can satisfy this, and no claim of "enforcement active" is made anywhere in this document.
 
-### 13.5 Verification run in PR #316
+### 13.5 Live evidence from PR #316
+
+| Moment | Check | Result |
+| --- | --- | --- |
+| PR opened (`pull_request`) | `Release gate` | **BLOCK, 12 blockers** — 11 × `PENDING` (`check is in_progress`) + 1 × `MISSING` (`Render exact-commit local browser and health`, not yet started). Fail-closed on a PR that opened seconds earlier: no evidence is not evidence. |
+| after the 12 checks finished, label `release-gate-reviewed` applied (`labeled` event) | `Release gate` | **PASS**, 0 blockers, 21s — [run 48716372575](https://github.com/templateapp67-oss/studioflow/actions/runs/48716372575). The tamper guard cleared on the label and on nothing else, which is the P05-05 mechanism working end-to-end on a live pull request. |
+| same revision | 12 required checks | all **PASS** — incl. `Render exact-commit local browser and health` 8m22s (this is a same-repo PR, so the browser job ran for real; the fork path is only exercised by fixtures) |
+| manual dispatch of `release-gate.yml` on this branch | — | **BLOCKED**: `HTTP 403 Resource not accessible by integration` on `POST /actions/workflows/…/dispatches` (token lacks *Actions: write*). The `Branch protection enforcement` job is `schedule`-only, so the report-only behaviour of §13.3 cannot be demonstrated from here; the first proof is the next nightly run. |
+
+### 13.6 Local verification run in PR #316
 
 ```
 node scripts/release-gate-fixtures.mjs           PASS  28 scenarios
