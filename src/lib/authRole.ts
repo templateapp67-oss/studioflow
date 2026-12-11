@@ -38,8 +38,8 @@ const ROLE_QUERY_KEY = 'role';
 export const CUSTOMER_APP_PATH = '/customer-app';
 /** Website-creation entry: opens the onboarding wizard. */
 export const OWNER_ONBOARDING_PATH = '/?create=1';
-/** Owner CRM/workspace home. Existing website owners land on the root workspace. */
-export const OWNER_DASHBOARD_PATH = '/';
+/** Owner CRM/workspace route. Existing website owners enter the authenticated workspace directly. */
+export const OWNER_DASHBOARD_PATH = '/login';
 
 function isAuthRole(value: unknown): value is AuthRole {
   return value === 'customer' || value === 'owner';
