@@ -632,9 +632,10 @@ assert.equal(saveCustomizerDraft('arch-and-flutter-jaipur', edited, ownerScopedA
 assert.equal(loadCustomizerDraft('arch-and-flutter-jaipur', ownerScopedArchKey)?.config.brand.businessName, 'Meher Lash & Brow Studio');
 const legacyPublishedDraftKey = customizerDraftKey('legacy-published-salon');
 store.set(legacyPublishedDraftKey, json({ savedAt: Date.now(), config: edited }));
-const migratedPublishedDraft = loadCustomizerDraft('legacy-published-salon', ownerScopedArchKey);
+const legacyOwnerArchKey = 'studioflow_draft_owner-1_legacy_arch_customizer';
+const migratedPublishedDraft = loadCustomizerDraft('legacy-published-salon', legacyOwnerArchKey);
 assert.equal(migratedPublishedDraft?.config.brand.businessName, edited.brand.businessName, 'a published slug migrates its existing legacy draft');
-assert.ok(store.has(ownerScopedArchKey), 'legacy published draft is copied into owner scope');
+assert.ok(store.has(legacyOwnerArchKey), 'legacy published draft is copied into owner scope');
 assert.equal(store.has(legacyPublishedDraftKey), false, 'legacy published draft source is removed after migration');
 const legacyUnsavedDraftKey = customizerDraftKey('');
 store.set(legacyUnsavedDraftKey, json({ savedAt: Date.now(), config: edited }));
