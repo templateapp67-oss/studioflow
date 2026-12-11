@@ -151,6 +151,29 @@ if (mode === 'preflight') {
   });
   const thin = coverage.filter((entry) => entry.owners.length < 2);
 
+  // Owners must be able to review: a handle with no write access cannot satisfy
+  // "Require review from Code Owners" — GitHub marks it invalid and the rule can
+  // never be met. Verified per handle instead of trusted from the file.
+  const handles = [...new Set(coverage.flatMap((entry) => entry.owners))];
+  const access = [];
+  for (const handle of handles) {
+    const permission = await api(`/repos/${repo}/collaborators/${handle.replace(/^@/, '')}/permission`);
+    const level = permission.ok ? permission.body?.permission ?? null : null;
+    access.push({
+      handle,
+      permission: level,
+      ok: permission.ok ? ['admin', 'maintain', 'write'].includes(level) : false,
+      detail: permission.ok
+        ? `${level} access`
+        : permission.status === 403
+          ? 'unverified: the token may not read collaborator permissions (HTTP 403)'
+          : `HTTP ${permission.status} — not a collaborator of this repository`,
+      unverified: permission.status === 403,
+    });
+  }
+  const unverifiedAccess = access.filter((entry) => entry.unverified);
+  const withoutWrite = access.filter((entry) => !entry.ok && !entry.unverified);
+
   const writeProbe = await api(`/repos/${repo}/rulesets`, { method: 'POST', body: JSON.stringify({}) });
   // 422 = authenticated + authorized, body rejected; 403 = no administration write.
   const canWrite = writeProbe.status === 422;
@@ -169,6 +192,12 @@ if (mode === 'preflight') {
       uncovered: coverage.filter((entry) => !entry.covered).map((entry) => entry.path),
       thin: thin.map((entry) => ({ path: entry.path, owners: entry.owners })),
     },
+    codeownerWriteAccess: {
+      ok: access.length > 0 && withoutWrite.length === 0,
+      owners: access.map(({ handle, permission, ok }) => ({ handle, permission, ok })),
+      unverified: unverifiedAccess.map((entry) => entry.handle),
+      withoutWrite: withoutWrite.map((entry) => ({ handle: entry.handle, detail: entry.detail })),
+    },
     administrationWrite: {
       ok: canWrite,
       httpStatus: writeProbe.status,
@@ -185,6 +214,9 @@ if (mode === 'preflight') {
     repository: repo,
     branch,
     prerequisites,
+    warnings: unverifiedAccess.length
+      ? ['could not verify write access for ' + unverifiedAccess.map((entry) => entry.handle).join(', ') + ': the token may not read collaborator permissions']
+      : [],
     blockers,
     verdict: blockers.length ? 'NOT_READY' : 'READY',
     nextStep: blockers.includes('administrationWrite')

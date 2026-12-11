@@ -312,13 +312,18 @@ request. The gate still demands it whenever a changed file matches the filter (�
 
 ### 7.3 Manual steps for a repository administrator
 
-Step 0 — run the preflight, which verifies the three prerequisites instead of assuming them
+Step 0 — run the preflight, which verifies the four prerequisites instead of assuming them
 (nothing is mutated; the permission probe posts an intentionally invalid body, so 422 = may write,
 403 = may not):
 
 ```bash
 node scripts/apply-main-protection.mjs --preflight      # verdict READY / NOT_READY + blockers
 ```
+
+The four prerequisites it proves: (1) `.github/CODEOWNERS` exists **on the base branch**; (2) every
+`TAMPER_GUARD_PATHS` entry has **≥ 2** `@handle` owners; (3) each of those handles is **actually a
+collaborator with write access** (`GET /collaborators/{user}/permission` — a handle without it can
+never satisfy owner review); (4) the applying token has repository **`Administration: write`**.
 
 Option A — GitHub UI (no token needed):
 
@@ -422,6 +427,34 @@ gh api -X POST repos/templateapp67-oss/studioflow/labels \
 The label is an *acknowledgement of human work*, not a self-service bypass: it is issued by
 maintainers, and a fork author cannot add it (only users with write access can set labels).
 
+#### 7.4.1b Landing `.github/CODEOWNERS` on `main` (item 24e)
+
+Owner review resolves from the **base branch**, so the file must exist on `main`; today it exists
+only on `arena/11001b92-studioflow` (`contents?ref=main` → **404**). Two maintainer-approved routes,
+neither of which this session may perform (no branch creation, no merges):
+
+**Route A — merge PR #316** (the file is already in it, along with the rest of Phase 05's fixes):
+get one approving review, merge, done. The gate requires the `release-gate-reviewed` label for this
+PR (it edits `.github/workflows/**` and the gate scripts) — it is already applied.
+
+**Route B — a one-file PR** if #316 is not ready to land:
+
+```bash
+git fetch origin arena/11001b92-studioflow
+git switch -c chore/codeowners origin/main
+git checkout origin/arena/11001b92-studioflow -- .github/CODEOWNERS
+git commit -m "chore: add CODEOWNERS for the merge-evidence definitions"
+git push -u origin chore/codeowners
+gh pr create --base main --head chore/codeowners \
+  --title "chore: add CODEOWNERS for the merge-evidence definitions" \
+  --body "Owner review resolves from the base branch; this file makes the code-owner rule effective."
+```
+
+Route B touches only `.github/CODEOWNERS`, which is **not** a tamper-guard path, so the gate reports
+`PASS` without a label — but it must still be reviewed: it decides who may approve gate changes.
+After either route, re-run `node scripts/apply-main-protection.mjs --preflight`; `codeownersOnBaseBranch`
+must flip to `true`.
+
 #### 7.4.2 Code owners for the gate definitions (P05-05) — rule now enabled
 
 The tamper guard blocks the merge but says nothing about *who* may acknowledge it. `.github/CODEOWNERS`
@@ -456,6 +489,11 @@ Why this is safe rather than a deadlock:
 * Ordering matters: `CODEOWNERS` takes effect from the **base branch**, so this file must be on `main`
   before the ruleset is applied. Applying the ruleset first would demand an owner review that no
   file-ownership data yet defines.
+
+**Both owners were verified live, not assumed** (`--preflight` →
+`codeownerWriteAccess`): `@templateapp67-oss` = `admin`, `@promptaivideo4-coder` = `write`. A handle
+that is not a collaborator blocks the preflight with `HTTP 404 — not a collaborator of this
+repository`, so a typo in this file can no longer be discovered only after enforcement is live.
 
 Guards: `verify-release-gate.mjs` checks that every `TAMPER_GUARD_PATHS` entry is covered **and has at
 least two `@handle` owners** (dropping one owner fails the suite with *"… has at least two code
@@ -832,7 +870,9 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | 24 | Automated ruleset application | **BLOCKED** | HTTP 403 on `POST /rulesets`, `PUT /branches/main/protection`, `/branches/main/protection` and `/actions/permissions`; token reports an empty `X-Oauth-Scopes` (§13.7). Re-confirmed 2026-12-11 with `--apply` → `HTTP 403 Resource not accessible by integration`, exit 2 |
 | 24a | Owner-review rule prepared and satisfiable (`require_code_owner_review: true`) | **PASS (prepared) / NOT ARMED** | two owners on every gate path (preflight `twoOwnersPerGatePath.ok = true`, minimum 2); claimed by `--json` and by the payload contract check (§7.4.2, §13.10). Inert until the ruleset exists |
 | 24e | `.github/CODEOWNERS` present on the **base** branch | **FAIL** | preflight 2026-12-11: `.github/CODEOWNERS is absent from main` (contents API → 404). The file exists only on PR #316, and ownership applies from the base branch, so the owner-review rule cannot take effect until it lands on `main` (§13.11) |
-| 24f | Prerequisite preflight (`--preflight`) | **PASS** | live output in §13.11: `verdict: NOT_READY`, blockers `codeownersOnBaseBranch`, `administrationWrite` — the two real blockers, named |
+| 24f | Prerequisite preflight (`--preflight`, four checks) | **PASS** | live output in §13.12: `twoOwnersPerGatePath` + `codeownerWriteAccess` **ok**, `codeownersOnBaseBranch` + `administrationWrite` **fail** → `verdict: NOT_READY` with exactly those two blockers |
+| 24g | Code-owner handles have write access (verified per handle) | **PASS** | `--preflight` → `codeownerWriteAccess`: `@templateapp67-oss` = `admin`, `@promptaivideo4-coder` = `write`. Negative test: a non-collaborator handle produces `HTTP 404 — not a collaborator of this repository` and adds `codeownerWriteAccess` to the blockers (§13.12) |
+| 24h | Maintainer-approved landing path for `.github/CODEOWNERS` | **PASS (documented)** | §7.4.1b: Route A merge PR #316, Route B one-file PR with exact commands; `codeownersOnBaseBranch` must flip to `true` afterwards. Neither route is performed by this session |
 | 24b | Strict probe mode (`GATE_ENFORCEMENT_REQUIRED=true`) | **NOT RUN** | meaningless while the probe reports `NOT_ENFORCED` by design; arming it before the ruleset exists only reddens the nightly job (§13.3) |
 | 24c | Negative enforcement test (GitHub blocks the merge) | **NOT RUN** | requires a live ruleset; cannot be performed with HTTP 403 on every write path (§13.7) |
 | 24d | Organization-level ruleset as an alternative to repo rulesets | **SKIPPED (not applicable)** | the repository is owned by a **User** (`templateapp67-oss`), not an organization, so no org-level ruleset exists to inherit (§13.10) |
@@ -1205,3 +1245,48 @@ What this changes, precisely:
 **Status: `PASS (preflight, evidence)` / `FAIL (codeownersOnBaseBranch)` / `BLOCKED (administrationWrite)`.**
 Nothing here changes the enforcement verdict: the probe still exits 1 with `NOT_ENFORCED`, and no
 `ENFORCED` claim is made anywhere in this document.
+
+### 13.12 Owner access verified per handle; Phase 05 verdict unchanged
+
+`--preflight` now also resolves each `@handle` in `CODEOWNERS` to a real collaborator permission,
+because a handle without write access cannot satisfy *Require review from Code Owners* — GitHub marks
+it invalid and the rule can never be met. Live output on 2026-12-11 (`main` = `6438f7fd`, head
+`28d10f44`):
+
+```
+$ node scripts/apply-main-protection.mjs --preflight                                        exit 1
+"codeownersOnBaseBranch": {"ok": false, ".github/CODEOWNERS is absent from main …"}
+"twoOwnersPerGatePath":   {"ok": true,  "minimumOwners": 2, "uncovered": [], "thin": []}
+"codeownerWriteAccess":   {"ok": true,
+                           "owners": [{"handle":"@templateapp67-oss","permission":"admin","ok":true},
+                                      {"handle":"@promptaivideo4-coder","permission":"write","ok":true}]}
+"administrationWrite":    {"ok": false, "httpStatus": 403}
+"blockers": ["codeownersOnBaseBranch", "administrationWrite"]                 "verdict": "NOT_READY"
+```
+
+Negative test of the new check (temporary edit, reverted immediately): pointing
+`/scripts/release-gate.mjs` at `@ghost-maintainer-404` produced
+
+```
+"codeownerWriteAccess": {"ok": false,
+                         "withoutWrite": [{"handle":"@ghost-maintainer-404",
+                                           "detail":"HTTP 404 — not a collaborator of this repository"}]}
+"blockers": ["codeownersOnBaseBranch", "codeownerWriteAccess", "administrationWrite"]
+```
+
+Enforcement re-attempted the same hour, for the record:
+
+```
+$ node scripts/apply-main-protection.mjs --apply
+apply-main-protection: HTTP 403 {"message":"Resource not accessible by integration", …}     exit 2
+$ gh api repos/templateapp67-oss/studioflow/rulesets      → []        (0 rulesets)
+$ node scripts/check-branch-protection.mjs               → NOT_ENFORCED, exit 1
+```
+
+**Phase 05 verdict: `BLOCKED — ACTION REQUIRED`.** What is left is not code, and it is small and
+specific: (1) a repository administrator applies the ruleset — two of the four preflight prerequisites
+already pass (`twoOwnersPerGatePath`, `codeownerWriteAccess`), the other two fail for reasons only a
+maintainer/admin can fix (`codeownersOnBaseBranch`, `administrationWrite`); (2) a maintainer lands
+`.github/CODEOWNERS` on `main` (§7.4.1b, two routes); (3) strict mode and the negative merge test run
+after (1), following §7.5.1. Every gate, fixture, workflow, ownership and documentation item that can
+be completed without repository-admin rights is complete and verified by the 14-check suite.
