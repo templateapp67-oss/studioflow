@@ -55,17 +55,9 @@ jobs:
           QA_RUN_ID: ${{ github.run_id }}
         run: |
           mkdir -p test-results/qa
-          node --input-type=module <<'NODE'
-          import { writeFileSync } from 'node:fs';
-          writeFileSync(
-            'test-results/qa/render-preview-context.json',
-            JSON.stringify({
-              commit: process.env.QA_COMMIT_SHA,
-              runId: process.env.QA_RUN_ID,
-              event: process.env.GITHUB_EVENT_NAME,
-            }, null, 2) + '\\n',
-          );
-          NODE
+          printf 'commit_sha=%s\\nworkflow_run_id=%s\\nevent=%s\\n' \
+            "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_EVENT_NAME" \
+            > test-results/qa/render-preview-context.txt
 
       - name: Install dependencies and build exact PR commit
         if: github.event_name == 'pull_request'
