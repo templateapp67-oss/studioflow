@@ -54,6 +54,37 @@ export const TAMPER_GUARD_PATHS = [
 ];
 
 /** Label that a reviewer may apply to acknowledge a deliberate gate change. */
+export const CODEOWNERS_PATH = '.github/CODEOWNERS';
+
+/**
+ * Parse a CODEOWNERS file into `{ pattern, owners }` entries.
+ *
+ * Deliberately small and line-oriented (no dependency): comments skipped, the
+ * first token is the pattern, every `@handle` after it is an owner. The same
+ * parser is used by the verifier and by `apply-main-protection.mjs --preflight`
+ * so the documented rule and the checked rule cannot disagree.
+ */
+export function parseCodeowners(text) {
+  return String(text)
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'))
+    .map((line) => {
+      const [rawPattern, ...rest] = line.split(/\s+/);
+      return {
+        pattern: rawPattern.replace(/^\//, '').replace(/\/$/, ''),
+        owners: rest.filter((token) => token.startsWith('@')),
+      };
+    });
+}
+
+/** True when `pattern` (a CODEOWNERS entry) covers the repository path `target`. */
+export function codeownerPatternCovers(pattern, target) {
+  const normalized = target.replace(/\/$/, '');
+  return normalized === pattern || normalized.startsWith(`${pattern}/`) || pattern.startsWith(`${normalized}/`);
+}
+
 export const GATE_OVERRIDE_LABEL = 'release-gate-reviewed';
 
 /**

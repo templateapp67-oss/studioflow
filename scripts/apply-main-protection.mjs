@@ -10,9 +10,18 @@
 //   node scripts/apply-main-protection.mjs --json             # the payload alone (pipeable)
 //   node scripts/apply-main-protection.mjs --print            # payload + admin command
 //   node scripts/apply-main-protection.mjs --diff              # compare with live rulesets
+//   node scripts/apply-main-protection.mjs --preflight         # check the three prerequisites
 //   node scripts/apply-main-protection.mjs --apply             # create/update (admin only)
 // Env: GITHUB_TOKEN/GH_TOKEN with repository administration write permission.
-import { GATE_CONFIG, REQUIRED_CHECK_NAMES } from './release-checks.mjs';
+import { existsSync, readFileSync } from 'node:fs';
+import {
+  CODEOWNERS_PATH,
+  GATE_CONFIG,
+  REQUIRED_CHECK_NAMES,
+  TAMPER_GUARD_PATHS,
+  codeownerPatternCovers,
+  parseCodeowners,
+} from './release-checks.mjs';
 
 const RULESET_NAME = 'main release protection';
 const apiBase = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
@@ -25,7 +34,9 @@ const mode = process.argv.includes('--apply')
     ? 'diff'
     : process.argv.includes('--json')
       ? 'json'
-      : 'print';
+      : process.argv.includes('--preflight')
+        ? 'preflight'
+        : 'print';
 
 /** The aggregate gate is required alongside every job check it aggregates. */
 export const AGGREGATE_GATE_CHECK = 'Release gate';
@@ -107,12 +118,82 @@ if (mode === 'print') {
   console.log(`gh api -X POST repos/${repo}/rulesets --input /tmp/main-protection.json   # create`);
   console.log(`gh api -X PUT  repos/${repo}/rulesets/<id>  --input /tmp/main-protection.json   # update an existing ruleset`);
   console.log(`\n# Required contexts (${requiredContexts.length}): ${requiredContexts.join(' | ')}`);
+  console.log('\n# Prerequisites — run `node scripts/apply-main-protection.mjs --preflight`:');
+  console.log('#   1. .github/CODEOWNERS must already exist on the base branch (ownership applies from there, not from a PR);');
+  console.log('#   2. every TAMPER_GUARD_PATHS entry needs >= 2 @handle owners with write access (GitHub never counts a self-approval);');
+  console.log('#   3. the applying token needs repository "Administration: write" (a repo role of admin is not enough).');
   process.exit(0);
 }
 
 if (!token) {
   console.error('apply-main-protection: GITHUB_TOKEN/GH_TOKEN with administration write is required.');
   process.exit(2);
+}
+
+if (mode === 'preflight') {
+  // Three prerequisites, each verified rather than assumed. Nothing is mutated:
+  // the permission probe posts an intentionally invalid ruleset body, which
+  // answers 422 when the token may write and 403 when it may not.
+  const baseFile = await api(`/repos/${repo}/contents/${CODEOWNERS_PATH}?ref=${encodeURIComponent(branch)}`);
+  const baseText = baseFile.ok && baseFile.body?.content
+    ? Buffer.from(baseFile.body.content, 'base64').toString('utf8')
+    : null;
+  const localPath = CODEOWNERS_PATH;
+  const localText = existsSync(localPath) ? readFileSync(localPath, 'utf8') : null;
+
+  const sourceText = baseText ?? localText;
+  const source = baseText ? `default branch ${branch}` : localText ? 'working tree (NOT on the default branch yet)' : null;
+  const entries = sourceText ? parseCodeowners(sourceText) : [];
+  const coverage = TAMPER_GUARD_PATHS.map((guarded) => {
+    const target = guarded.replace(/\/$/, '');
+    const match = entries.find(({ pattern }) => codeownerPatternCovers(pattern, target));
+    return { path: guarded, owners: match?.owners ?? [], covered: Boolean(match) };
+  });
+  const thin = coverage.filter((entry) => entry.owners.length < 2);
+
+  const writeProbe = await api(`/repos/${repo}/rulesets`, { method: 'POST', body: JSON.stringify({}) });
+  // 422 = authenticated + authorized, body rejected; 403 = no administration write.
+  const canWrite = writeProbe.status === 422;
+
+  const prerequisites = {
+    codeownersOnBaseBranch: {
+      ok: Boolean(baseText),
+      detail: baseText
+        ? `${CODEOWNERS_PATH} exists on ${branch}`
+        : `${CODEOWNERS_PATH} is absent from ${branch}: ownership only applies from the base branch, so merge it there first`,
+    },
+    twoOwnersPerGatePath: {
+      ok: Boolean(entries.length) && thin.length === 0,
+      minimumOwners: coverage.length ? Math.min(...coverage.map((entry) => entry.owners.length)) : 0,
+      source,
+      uncovered: coverage.filter((entry) => !entry.covered).map((entry) => entry.path),
+      thin: thin.map((entry) => ({ path: entry.path, owners: entry.owners })),
+    },
+    administrationWrite: {
+      ok: canWrite,
+      httpStatus: writeProbe.status,
+      detail: canWrite
+        ? 'token may create rulesets'
+        : `HTTP ${writeProbe.status} — requires repository "Administration: write"; a role of admin on the repository is not sufficient for an installation token`,
+    },
+  };
+  const blockers = Object.entries(prerequisites)
+    .filter(([, value]) => !value.ok)
+    .map(([name]) => name);
+
+  console.log(JSON.stringify({
+    repository: repo,
+    branch,
+    prerequisites,
+    blockers,
+    verdict: blockers.length ? 'NOT_READY' : 'READY',
+    nextStep: blockers.includes('administrationWrite')
+      ? 'A repository administrator must apply the ruleset: Settings -> Rules -> Rulesets -> New branch ruleset (see docs §7.3 Option A), or run --apply with an admin-capable token.'
+      : blockers.length
+        ? 'Resolve the failing prerequisites, then re-run --preflight.'
+        : 'Run --apply (or follow the UI steps), then --diff (IN_SYNC) and check-branch-protection.mjs (ENFORCED).',
+  }, null, 2));
+  process.exit(blockers.length ? 1 : 0);
 }
 
 const list = await api(`/repos/${repo}/rulesets`);

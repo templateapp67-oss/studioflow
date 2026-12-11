@@ -312,6 +312,14 @@ request. The gate still demands it whenever a changed file matches the filter (�
 
 ### 7.3 Manual steps for a repository administrator
 
+Step 0 — run the preflight, which verifies the three prerequisites instead of assuming them
+(nothing is mutated; the permission probe posts an intentionally invalid body, so 422 = may write,
+403 = may not):
+
+```bash
+node scripts/apply-main-protection.mjs --preflight      # verdict READY / NOT_READY + blockers
+```
+
 Option A — GitHub UI (no token needed):
 
 1. Repository → **Settings → Rules → Rulesets → New branch ruleset**.
@@ -786,7 +794,9 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | --- | --- | --- | --- |
 | 23 | `main` protected / ruleset present / required checks live | **FAIL** | re-measured 2026-12-11 on branch `arena/11001b92-studioflow`: `NOT_ENFORCED`, `protected:false`, 0 rulesets, 11 of 12 contexts missing, `--diff` → `DRIFTED` (§7.1, §13.7) |
 | 24 | Automated ruleset application | **BLOCKED** | HTTP 403 on `POST /rulesets`, `PUT /branches/main/protection`, `/branches/main/protection` and `/actions/permissions`; token reports an empty `X-Oauth-Scopes` (§13.7). Re-confirmed 2026-12-11 with `--apply` → `HTTP 403 Resource not accessible by integration`, exit 2 |
-| 24a | Owner-review rule prepared and satisfiable (`require_code_owner_review: true`) | **PASS (prepared) / NOT ARMED** | two write-access collaborators exist; both named on every gate path; claimed by `--json` and by the payload contract check (§7.4.2, §13.10). Not in force until P05-01 is applied |
+| 24a | Owner-review rule prepared and satisfiable (`require_code_owner_review: true`) | **PASS (prepared) / NOT ARMED** | two owners on every gate path (preflight `twoOwnersPerGatePath.ok = true`, minimum 2); claimed by `--json` and by the payload contract check (§7.4.2, §13.10). Inert until the ruleset exists |
+| 24e | `.github/CODEOWNERS` present on the **base** branch | **FAIL** | preflight 2026-12-11: `.github/CODEOWNERS is absent from main` (contents API → 404). The file exists only on PR #316, and ownership applies from the base branch, so the owner-review rule cannot take effect until it lands on `main` (§13.11) |
+| 24f | Prerequisite preflight (`--preflight`) | **PASS** | live output in §13.11: `verdict: NOT_READY`, blockers `codeownersOnBaseBranch`, `administrationWrite` — the two real blockers, named |
 | 24b | Strict probe mode (`GATE_ENFORCEMENT_REQUIRED=true`) | **NOT RUN** | meaningless while the probe reports `NOT_ENFORCED` by design; arming it before the ruleset exists only reddens the nightly job (§13.3) |
 | 24c | Negative enforcement test (GitHub blocks the merge) | **NOT RUN** | requires a live ruleset; cannot be performed with HTTP 403 on every write path (§13.7) |
 | 24d | Organization-level ruleset as an alternative to repo rulesets | **SKIPPED (not applicable)** | the repository is owned by a **User** (`templateapp67-oss`), not an organization, so no org-level ruleset exists to inherit (§13.10) |
@@ -816,7 +826,8 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | Repository enforcement | **NOT ACTIVE** — `main` unprotected, 0 rulesets, token cannot write them (403) |
 | Tamper acknowledgement | **AVAILABLE** — `release-gate-reviewed` (gate edits) and `browser-revalidated` (fork PR browser re-run) exist (§7.4); applying either still needs a maintainer |
 | Ownership of gate definitions | **PREPARED** — `.github/CODEOWNERS` gives every `TAMPER_GUARD_PATHS` entry **two** owners (`templateapp67-oss`, `promptaivideo4-coder`) and the payload now sets `require_code_owner_review: true`; the rule takes effect only when the ruleset is applied (§7.4.2, §13.10) |
-| Blocking owner | repository administrator (P05-01 only) |
+| Ownership on base branch | **FAIL** — `.github/CODEOWNERS` lives only in PR #316; until it is on `main` the owner-review rule is inert (not harmful, not effective) |
+| Blocking owner | repository administrator (P05-01) **and** a maintainer merge of the `CODEOWNERS` file |
 | Scheduled probe noise | **FIXED** — the daily run reports enforcement as a warning + job summary and only fails when `GATE_ENFORCEMENT_REQUIRED=true` (§13.3) |
 | Next phase eligibility | A phase that only *consumes* gate output can start now, provided it treats the gate as advisory and cites `check-branch-protection.mjs`. Any phase that relies on merges being blocked — release candidates, production promotion, "gate-verified" claims — is **not eligible** until §7.2 is applied and the probe prints `ENFORCED`. |
 
@@ -1071,3 +1082,59 @@ repository is owned by a **User**, so there is no organization-level ruleset tha
 instead. Strict mode (`GATE_ENFORCEMENT_REQUIRED=true`) and the negative enforcement test stay
 `NOT RUN` for the same reason — arming the probe before the ruleset exists would only turn the nightly
 job red without proving anything.
+
+### 13.11 Prerequisite preflight (2026-12-11) — the two blockers, measured
+
+`apply-main-protection.mjs --preflight` checks the three prerequisites the runbook depended on
+prose for. It mutates nothing: the permission probe posts an intentionally invalid ruleset body, so
+`422` means *authorized, body rejected* and `403` means *no write permission*.
+
+```
+$ node scripts/apply-main-protection.mjs --preflight                                  exit 1
+{
+  "repository": "templateapp67-oss/studioflow",
+  "branch": "main",
+  "prerequisites": {
+    "codeownersOnBaseBranch": {
+      "ok": false,
+      "detail": ".github/CODEOWNERS is absent from main: ownership only applies from the base branch, so merge it there first"
+    },
+    "twoOwnersPerGatePath": {
+      "ok": true, "minimumOwners": 2,
+      "source": "working tree (NOT on the default branch yet)",
+      "uncovered": [], "thin": []
+    },
+    "administrationWrite": {
+      "ok": false, "httpStatus": 403,
+      "detail": "HTTP 403 — requires repository \"Administration: write\"; a role of admin on the repository is not sufficient for an installation token"
+    }
+  },
+  "blockers": ["codeownersOnBaseBranch", "administrationWrite"],
+  "verdict": "NOT_READY"
+}
+```
+
+Cross-check with the API, so this is not the script marking its own homework:
+
+```
+$ gh api "repos/templateapp67-oss/studioflow/contents/.github/CODEOWNERS?ref=main"
+{"message":"Not Found","status":"404"}
+$ gh api "repos/templateapp67-oss/studioflow/contents/.github/CODEOWNERS?ref=arena/11001b92-studioflow"
+{"path":".github/CODEOWNERS","sha":"4358d791…"}
+```
+
+What this changes, precisely:
+
+* **Owner-review is inert, not harmful.** GitHub resolves code owners from the base branch; with no
+  `CODEOWNERS` there, *Require review from Code Owners* defines no requirement. Applying the ruleset
+  today would therefore not block anything on ownership — it would simply not deliver the governance
+  until the file lands. So the ordering is: allow the ruleset (checks + review + no bypass are the
+  load-bearing parts), then get `CODEOWNERS` onto `main`, at which point owner review activates.
+  `PR #316` carries the file but is a draft and unmerged, and this session does not merge.
+* **Two owners per gate path is satisfied in the file** (minimum 2, no uncovered path), and the
+  verifier fails if a path drops below two.
+* **The permission blocker is unchanged** and is the only one that stops the ruleset from existing.
+
+**Status: `PASS (preflight, evidence)` / `FAIL (codeownersOnBaseBranch)` / `BLOCKED (administrationWrite)`.**
+Nothing here changes the enforcement verdict: the probe still exits 1 with `NOT_ENFORCED`, and no
+`ENFORCED` claim is made anywhere in this document.

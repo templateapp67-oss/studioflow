@@ -16,11 +16,14 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  CODEOWNERS_PATH,
   GATE_CONFIG,
   REQUIRED_CHECKS,
   REQUIRED_CHECK_NAMES,
   TAMPER_GUARD_PATHS,
   TRUSTED_PRODUCERS,
+  codeownerPatternCovers,
+  parseCodeowners,
 } from './release-checks.mjs';
 import { assertPathMatcher, runSelfTest, offlineSubstitutionScenario, branchModeContract } from './release-gate-fixtures.mjs';
 
@@ -213,24 +216,16 @@ check('post-merge checks are excluded so the gate cannot deadlock', () => {
 });
 
 check('every tamper-guarded path has two or more code owners', () => {
-  const codeownersPath = join(root, '.github/CODEOWNERS');
-  assert.ok(existsSync(codeownersPath), '.github/CODEOWNERS exists');
-  const entries = readFileSync(codeownersPath, 'utf8')
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('#'))
-    .map((line) => {
-      const [rawPattern, ...owners] = line.split(/\s+/);
-      return { pattern: rawPattern.replace(/^\//, '').replace(/\/$/, ''), owners };
-    });
+  const codeownersPath = join(root, CODEOWNERS_PATH);
+  assert.ok(existsSync(codeownersPath), `${CODEOWNERS_PATH} exists`);
+  const entries = parseCodeowners(readFileSync(codeownersPath, 'utf8'));
   assert.ok(entries.length > 0, 'CODEOWNERS declares at least one pattern');
   // `require_code_owner_review` is enabled, and GitHub never counts a self-approval:
   // a single owner per gate path would demand that one account approve its own pull
   // request, i.e. a deadlock on every gate change.
   for (const guarded of TAMPER_GUARD_PATHS) {
     const target = guarded.replace(/\/$/, '');
-    const match = entries.find(({ pattern }) => target === pattern || target.startsWith(`${pattern}/`) || pattern.startsWith(`${target}/`));
+    const match = entries.find(({ pattern }) => codeownerPatternCovers(pattern, target));
     assert.ok(match, `CODEOWNERS covers ${guarded} (a change here can weaken the gate)`);
     assert.ok(match.owners.length >= 2, `${guarded} has at least two code owners so the owner review can be satisfied (found ${match.owners.length})`);
     for (const owner of match.owners) assert.match(owner, /^@[A-Za-z0-9-]+$/, `code owner ${owner} is a plain @handle`);
@@ -258,6 +253,24 @@ check('the administrator payload matches the manifest contract', () => {
   assert.equal(statuses.parameters.strict_required_status_checks_policy, true, 'branches must be up to date before merging');
   const contexts = statuses.parameters.required_status_checks.map((entry) => entry.context);
   assert.deepEqual(contexts, [...REQUIRED_CHECK_NAMES, 'Release gate'], 'the payload requires exactly the manifest contexts plus the aggregate gate');
+});
+
+check('the shared CODEOWNERS parser behaves like CODEOWNERS', () => {
+  const entries = parseCodeowners('# comment\n\n/.github/workflows/ @a @b\n* @fallback\n');
+  assert.deepEqual(entries[0], { pattern: '.github/workflows', owners: ['@a', '@b'] }, 'a directory pattern keeps its owners');
+  assert.deepEqual(entries[1], { pattern: '*', owners: ['@fallback'] }, 'a fallback pattern parses too');
+  assert.ok(codeownerPatternCovers('.github/workflows', '.github/workflows/'), 'a directory pattern covers itself');
+  assert.ok(codeownerPatternCovers('.github/workflows', '.github/workflows/ci.yml'), 'a directory pattern covers files below it');
+  assert.ok(!codeownerPatternCovers('scripts/release-gate.mjs', 'scripts/verify-release-gate.mjs'), 'a sibling file is not covered');
+});
+
+check('the administrator runbook names the preflight prerequisites', () => {
+  const printed = spawnSync(process.execPath, ['scripts/apply-main-protection.mjs', '--print'], { cwd: root, encoding: 'utf8' });
+  assert.equal(printed.status, 0, `--print must exit 0, received ${printed.status}`);
+  assert.match(printed.stdout, /--preflight/, 'the runbook points at the preflight command');
+  assert.match(printed.stdout, /CODEOWNERS must already exist on the base branch/, 'the base-branch ordering is stated');
+  assert.match(printed.stdout, />= 2 @handle owners/, 'the two-owner requirement is stated');
+  assert.match(printed.stdout, /Administration: write/, 'the permission requirement is stated');
 });
 
 check('tamper-guard paths all exist in the repository', () => {
