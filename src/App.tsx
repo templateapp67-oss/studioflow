@@ -12,6 +12,7 @@ import { isBillingInterval, isPricingPlanId, pricingResumePath } from './lib/nex
 import { trackNexoraFunnel } from './lib/nexoraFunnelTracking';
 import { metadataRole, ownerDestination, ownerEntryView, readOwnerSiteState, roleMetadata } from './lib/authRole';
 import { workspaceSnapshot, sameWorkspace, mergeWorkspace, revisionConflict, conflictMessage, type ConflictChoice } from './lib/workspaceSync';
+import { readWorkspaceRecoveryDraft, saveWorkspaceRecoveryDraft, clearWorkspaceRecoveryDraft } from './lib/workspaceDraftStore';
 import { parsePublishedWebsite, publishSalonWebsite, publishingErrorDiagnostics, runOptionalPublishTracking } from './lib/publishing';
 import { useCustomerProfile } from './components/customer/useCustomerProfile';
 import { applyWebsiteFavicon, websiteFavicon } from './lib/websiteFavicon';
@@ -511,8 +512,11 @@ function Loading({text}:{text:string}){return <main role="status" className="min
  */
 export function Workspace({session,account,templates}:{key?:React.Key;session:Session;account:any;templates:CategoryTemplateConfig[]}) {
  const cacheKey=`studioflow_draft_${session.user.id}`;
- const [cached]=useState(()=>{try{const draft=JSON.parse(localStorage.getItem(cacheKey)||'null');if(draft?.revision!==account.revision&&draft?.draft?.profile)localStorage.setItem(`${cacheKey}_conflict`,JSON.stringify(draft));return draft||JSON.parse(localStorage.getItem(`${cacheKey}_conflict`)||'null');}catch{return null;}});
+ const uiCacheKey=`studioflow_workspace_ui_${session.user.id}`;
+ const [cached,setCached]=useState<any>(()=>{try{const draft=JSON.parse(localStorage.getItem(cacheKey)||'null');if(draft?.revision!==account.revision&&draft?.draft?.profile)localStorage.setItem(cacheKey+'_conflict',JSON.stringify(draft));return draft||JSON.parse(localStorage.getItem(cacheKey+'_conflict')||'null');}catch{return null;}});
  const [recoveryNotice,setRecoveryNotice]=useState(Boolean(cached?.draft?.profile && cached.revision!==account.revision));
+ const [recoveryCheckReady,setRecoveryCheckReady]=useState(false);
+ const [savedUiState]=useState(()=>{try{const value=JSON.parse(localStorage.getItem(uiCacheKey)||'null');return {view:['owner','wizard','preview','dashboard','landing'].includes(value?.view)?value.view:null,clientPreview:value?.clientPreview===true,clientDevice:['desktop','tablet','mobile'].includes(value?.clientDevice)?value.clientDevice:'desktop',dashboardTab:['overview','demo'].includes(value?.dashboardTab)?value.dashboardTab:'overview'};}catch{return {view:null,clientPreview:false,clientDevice:'desktop',dashboardTab:'overview'};}});
  const cloudDraft=account.draft||{};
  const baseInitial=normalizeWorkspace(cached?.revision===account.revision&&cached?.draft?.profile ? cached.draft : cloudDraft,{...account.identity,full_name:account.identity?.full_name||session.user.user_metadata?.full_name,salon_name:account.identity?.salon_name||session.user.user_metadata?.salon_name});
  const [entry]=useState(()=>{const query=new URLSearchParams(location.search);return query.get('create')==='1'?requestedTemplate(location.search):null;});
@@ -520,7 +524,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const seededInitial=entry?{...baseInitial,profile:{...applyTemplateDesign(baseInitial.profile,entry),serviceCatalogueInitialized:true},services:servicesForTemplate(baseInitial.services,baseInitial.profile,entry),stylists:entry.id==='mens_hair_studio'?[...baseInitial.stylists,...MENS_STAFF.filter(s=>!baseInitial.stylists.some(x=>x.id===s.id)).map(s=>({...s,isTemplateSeed:true}))]:baseInitial.stylists.length?baseInitial.stylists:entry.stylists.map(s=>({...s,isTemplateSeed:true})),...(entry.id==='mens_hair_studio'?{loyaltyConfig:structuredClone(MENS_LOYALTY)}:{})}:baseInitial;
  const initial=mensEntryDraft?{...seededInitial,profile:{...mensEntryDraft.profile,subdomain:''},services:[...baseInitial.services.filter(s=>s.mensTemplateId!=='mens_hair_studio'),...mensEntryDraft.services],stylists:[...baseInitial.stylists.filter(s=>s.businessType!=='mens_hair_studio'),...mensEntryDraft.stylists],loyaltyConfig:mensEntryDraft.loyaltyConfig||structuredClone(MENS_LOYALTY)}:seededInitial;
  // `?create=1` alone is the post-sign-in website-creation entry: it must open the wizard even without a ?template= hint.
- const [currentView,setCurrentView]=useState<AppView>(()=>ownerEntryView(location.search,Boolean(entry)) as AppView);
+ const [currentView,setCurrentView]=useState<AppView>(()=>{const query=new URLSearchParams(location.search);if(query.get('create')==='1')return 'wizard';if(query.get('panel')==='demo')return 'dashboard';return (savedUiState.view||ownerEntryView(location.search,Boolean(entry))) as AppView;});
  useEffect(()=>{
   if(typeof location==='undefined'||!location.href||typeof history==='undefined'||typeof history.replaceState!=='function')return;
   const url=new URL(location.href);
@@ -532,9 +536,9 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   if(url.searchParams.has('auth')){url.searchParams.delete('auth');changed=true;}
   if(changed)history.replaceState(null,'',url);
  },[entry]);
- const [clientPreview,setClientPreview]=useState(false);
- const [clientDevice,setClientDevice]=useState<'desktop'|'tablet'|'mobile'>('desktop');
- const [dashboardTab,setDashboardTab]=useState(new URLSearchParams(location.search).get('panel')==='demo'?'demo':'overview');
+ const [clientPreview,setClientPreview]=useState(Boolean(savedUiState.clientPreview&&savedUiState.view==='preview'));
+ const [clientDevice,setClientDevice]=useState<'desktop'|'tablet'|'mobile'>(savedUiState.clientDevice);
+ const [dashboardTab,setDashboardTab]=useState<'overview'|'demo'>(new URLSearchParams(location.search).get('panel')==='demo'?'demo':savedUiState.dashboardTab);
  const openDashboard=(section='overview')=>{setDashboardTab(section);setCurrentView('dashboard');};
  const [profile,setProfile]=useState<SalonProfile>(initial.profile);
  const [services,setServiceState]=useState<SalonService[]>(initial.services||[]);
