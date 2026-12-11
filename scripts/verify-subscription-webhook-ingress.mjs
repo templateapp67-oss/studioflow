@@ -99,15 +99,26 @@ const refund = await webhook.validateRazorpayWebhookMetadata({ event: 'refund.pr
 assert.equal(refund.eventType, 'refund.processed');
 pass('provider/header IDs, deterministic body-hash fallback, supported event metadata, Unicode hash and payload validation work');
 
-// Verify the live handler wires verification before parsing and retains the
-// existing multipurpose auth/worker paths. This does not assert a Phase 02
-// durable queue exists; that is a separate prerequisite check below.
+// Verify the handler wires verification before parsing, persists the raw
+// receipt before returning, and isolates financial processing behind a tokenized worker.
 const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts', 'utf8');
 const verifyIndex = edge.indexOf('if (webhookSignature !== null && !await signatureMatches');
 const parseIndex = edge.indexOf('body = parseJsonObject(raw)');
 assert.ok(verifyIndex >= 0 && parseIndex > verifyIndex, 'raw-body signature check must precede JSON parsing');
 assert.ok(edge.includes('request.headers.has("x-email-worker-token")'), 'existing email retry worker path remains available');
+assert.ok(edge.includes('request.headers.has("x-subscription-webhook-worker-token")'), 'webhook worker uses a distinct token header');
+assert.ok(edge.includes('enqueue_subscription_test_webhook') && edge.includes('enqueue_subscription_webhook'), 'Test and Live ingress use separate durable receipt RPCs');
+assert.ok(edge.includes('p_raw_payload: rawPayload'), 'the authenticated raw payload is included in the durable receipt');
+assert.ok(edge.includes('process_subscription_webhook_events'), 'worker action is present');
+assert.ok(edge.includes('SUBSCRIPTION_WEBHOOK_WORKER_TOKEN'), 'worker requires an independent secret');
+assert.ok(edge.includes('claim_subscription_test_webhook_events') && edge.includes('claim_subscription_webhook_events'), 'worker claims from mode-isolated ledgers');
+assert.ok(edge.includes('storedHash !== queued.payload_sha256'), 'worker re-hashes payload before processing');
 assert.ok(edge.includes('Authorization'), 'existing owner JWT path remains present');
+const ingressStart = edge.indexOf('if (webhookSignature !== null) {', parseIndex);
+const workerStart = edge.indexOf('if (body.action === "process_subscription_webhook_events")', ingressStart);
+assert.ok(ingressStart >= 0 && workerStart > ingressStart, 'ingress and processing worker remain distinct operations');
+assert.doesNotMatch(edge.slice(ingressStart, workerStart), /processRazorpaySubscriptionEvent\(body\)/, 'ingress must only enqueue and acknowledge, never run financial processing inline');
+assert.ok(edge.includes('await processRazorpaySubscriptionEvent(storedBody)'), 'financial processing runs in the separate worker path');
 assert.ok(edge.includes('studioflow_is_salon_owner'), 'existing owner authorization remains present');
 assert.ok(edge.includes('user.factors?.some'), 'existing MFA enforcement remains present');
 assert.match(edge, /if \(request\.method === "OPTIONS"\)[\s\S]*?status: 204/);
