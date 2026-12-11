@@ -493,34 +493,49 @@ export function vedaRedo(history: VedaHistory): VedaHistory {
   return { past: [...history.past, history.present].slice(-VEDA_HISTORY_LIMIT), present, future };
 }
 
-export function vedaDraftKey(siteId: string): string {
-  return `veda_sanjeevani_draft_${siteId || 'new'}`;
+export type VedaEditorDraft = {
+  business?: Record<string, unknown>;
+  serviceList?: SalonService[];
+  team?: Stylist[];
+  tab?: string;
+  previewOpen?: boolean;
+  previewPage?: 'home' | 'therapies' | 'packages' | 'contact';
+  previewDevice?: 'desktop' | 'mobile';
+};
+
+export function vedaDraftKey(siteId: string, storageKey?: string): string {
+  // The caller supplies a user-scoped key for an unpublished workspace. A
+  // published site remains scoped to its unique slug.
+  return storageKey || `veda_sanjeevani_draft_${siteId || 'new'}`;
 }
-export function saveVedaDraft(siteId: string, config: VedaConfig): boolean {
+export function saveVedaDraft(siteId: string, config: VedaConfig, editor?: VedaEditorDraft, storageKey?: string): boolean {
   if (typeof localStorage === 'undefined') return false;
   try {
-    localStorage.setItem(vedaDraftKey(siteId), JSON.stringify({ savedAt: Date.now(), config }));
+    localStorage.setItem(vedaDraftKey(siteId, storageKey), JSON.stringify({ savedAt: Date.now(), config, ...(editor ? { editor } : {}) }));
     return true;
   } catch {
     return false;
   }
 }
-export function loadVedaDraft(siteId: string): { savedAt: number; config: VedaConfig } | null {
+export function loadVedaDraft(siteId: string, storageKey?: string): { savedAt: number; config: VedaConfig; editor?: VedaEditorDraft } | null {
   if (typeof localStorage === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(vedaDraftKey(siteId));
+    const raw = localStorage.getItem(vedaDraftKey(siteId, storageKey));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed?.config) return null;
-    return { savedAt: Number(parsed.savedAt) || 0, config: resolveVedaConfig(parsed.config) };
+    const editor = parsed.editor && typeof parsed.editor === 'object' && !Array.isArray(parsed.editor)
+      ? parsed.editor as VedaEditorDraft
+      : undefined;
+    return { savedAt: Number(parsed.savedAt) || 0, config: resolveVedaConfig(parsed.config), ...(editor ? { editor } : {}) };
   } catch {
     return null;
   }
 }
-export function clearVedaDraft(siteId: string): void {
+export function clearVedaDraft(siteId: string, storageKey?: string): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    localStorage.removeItem(vedaDraftKey(siteId));
+    localStorage.removeItem(vedaDraftKey(siteId, storageKey));
   } catch {
     /* storage may be blocked; nothing to clear */
   }
