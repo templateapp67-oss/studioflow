@@ -4,12 +4,12 @@
 
 The code path in this branch now implements durable, asynchronous webhook ingestion in the existing multipurpose `studioflow-subscriptions` Edge Function. The implementation is **not production-active**: the database migration is not applied to the live project, the worker secret/scheduler are not configured, and the Edge Function is not deployed. Keep Razorpay ingestion disabled until the operational gates below are completed and verified.
 
-The existing Supabase project `zilwgiuiygqqardzutxi` was queried read-only. At the time of verification, its production and Test Mode webhook ledgers contained payload hashes but no `raw_payload` column; the new enqueue/claim RPCs were absent. The live migration history also did not include `20261211100000_subscription_webhook_durable_ingress`. No live schema mutation or function deployment was performed.
+The existing Supabase project `zilwgiuiygqqardzutxi` was queried read-only. At the time of verification, its production and Test Mode webhook ledgers contained payload hashes but no `raw_payload` column; the new enqueue/claim RPCs were absent. The live migration history also did not include `20261211100000_subscription_webhook_durable_ingress`. A fresh function metadata query reports `studioflow-subscriptions` ACTIVE at version 44 with JWT gateway verification disabled. Supabase's function-source response is an ESZIP binary bundle (not source text), so a textual deployed-source diff could not be independently established from that response. No live schema mutation or function deployment was performed.
 
 ## Implemented in the branch
 
 - `supabase/functions/_shared/subscriptionWebhook.ts` bounds reads to 64 KiB, rejects invalid UTF-8/JSON and malformed event metadata, validates HMAC-SHA256 over the exact original bytes before parsing, and hashes those same bytes.
-- The signed webhook path invokes a mode-specific durable enqueue RPC with the raw UTF-8 payload and SHA-256 hash. It returns HTTP 200 only after the database confirms the receipt; conflicting reuse of an event ID returns 409, and database errors return 503 for provider retry.
+- The signed webhook path verifies the raw bytes with HMAC-SHA256 before decoding or parsing, then invokes a mode-specific durable enqueue RPC with the original UTF-8 payload and SHA-256 hash. PostgREST is abort-bounded at 1.6 seconds; timeout/error returns retryable 503, event-ID/payload conflict returns 409, and only a confirmed receipt gets HTTP 200 with the exact body `{"status":"ok"}`. Accepted duplicates use the same response.
 - `supabase/migrations/20261211100000_subscription_webhook_durable_ingress.sql` extends the existing production and Test Mode ledgers, adds conflict-safe enqueue and `SKIP LOCKED` worker-claim RPCs, and never creates a second ledger. Old rows remain valid; a duplicate delivery cannot rewrite the event's identity/hash.
 - Successful processing clears raw payload text while preserving the SHA-256, event metadata and status. Failed events retain their payload for retry. Raw payloads are never added to application logs or worker responses.
 - The separate `process_subscription_webhook_events` action requires `SUBSCRIPTION_WEBHOOK_WORKER_TOKEN` via `x-subscription-webhook-worker-token`. It claims one receipt per call, re-hashes and re-validates it, then reuses the existing provider-verified payment/refund business logic and finishes the same ledger row. A stale processing lease can be recovered after five minutes.
@@ -28,6 +28,9 @@ The existing Supabase project `zilwgiuiygqqardzutxi` was queried read-only. At t
 
 - `npm run test:subscription-webhook-ingress`
 - `npm run test:subscription-webhook-queue`
+- `npx deno fmt --check supabase/functions/_shared/subscriptionWebhook.ts tests/subscriptionWebhook.deno.test.ts`
+- `npx deno check --node-modules-dir=auto supabase/functions/studioflow-subscriptions/index.ts tests/subscriptionWebhook.deno.test.ts`
+- `npx deno test tests/subscriptionWebhook.deno.test.ts`
 - `npm run lint:edge`
 - Existing subscription lifecycle, webhook-security, payment, refund and invoice verifiers.
 

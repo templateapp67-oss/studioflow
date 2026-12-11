@@ -178,8 +178,10 @@ assert.match(edge, /webhook_configured:\s*webhookConfigured/, 'webhook configura
 assert.match(edge, /checkout_enabled: checkoutReady/, 'checkout status uses the guarded server decision');
 assert.match(edge, /if \(!checkoutReady\) return respond\(\{ error: "CHECKOUT_DISABLED"/, 'order creation cannot bypass the live release and tax gates');
 assert.match(edge, /SUBSCRIPTION_LIVE_RELEASE_APPROVED/, 'live checkout requires explicit release approval');
-const statusBlock = edge.slice(edge.indexOf('if (body.action === "status")'), edge.indexOf('if (body.action === "download_invoice"'));
-assert.ok(statusBlock.startsWith('if (body.action === "status")'), 'status action exists');
+const statusStart = edge.indexOf('if (body.action === "status")');
+const downloadInvoiceMatch = /if \(\s*body\.action === "download_invoice"/.exec(edge);
+const statusBlock = edge.slice(statusStart, downloadInvoiceMatch?.index ?? -1);
+assert.ok(statusStart >= 0 && downloadInvoiceMatch && statusBlock.startsWith('if (body.action === "status")'), 'status action exists');
 assert.doesNotMatch(statusBlock, /GATEWAY_NOT_CONFIGURED/, 'billing status must not be blocked by missing gateway credentials');
 assert.match(edge, /if \(body\.action === "verify_payment"\)\s*\{/, 'payment verification must be explicitly dispatched');
 

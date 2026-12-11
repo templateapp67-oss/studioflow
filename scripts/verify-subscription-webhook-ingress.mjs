@@ -37,6 +37,71 @@ const cryptoThrows = { subtle: { importKey: async () => { throw new Error('inter
 assert.equal(await webhook.verifyHmacSha256Hex(secret, raw, signature, cryptoThrows), false);
 pass('HMAC accepts the correct raw-byte SHA-256 signature and rejects missing, malformed, changed-body and crypto-error cases');
 
+// End-to-end signed ingress helper contract with deterministic durable-RPC doubles.
+const ingressRaw = new TextEncoder().encode('{\n "id":"evt_ingress_fixture_01",\n "event":"payment.captured",\n "note":"Jaipur नमस्ते café",\n "payload":{"payment":{"entity":{"id":"pay_fixture123","order_id":"order_fixture123"}}}\n}');
+const ingressSignature = Buffer.from(await webcrypto.subtle.sign('HMAC', key, ingressRaw)).toString('hex');
+let enqueueCalls = 0;
+let capturedArgs;
+const persistedReceipt = { accepted: true, duplicate: false, status: 'received' };
+const ingressStartedAt = performance.now();
+const acceptedIngress = await webhook.acceptSubscriptionWebhookIngress({
+  raw: ingressRaw,
+  signature: ingressSignature,
+  secret,
+  headerEventId: 'evt_ingress_fixture_01',
+  enqueue: async (args, signal) => {
+    enqueueCalls++;
+    capturedArgs = args;
+    assert.equal(signal.aborted, false);
+    return { data: persistedReceipt, error: null };
+  },
+});
+const localMockAckMs = performance.now() - ingressStartedAt;
+assert.deepEqual(acceptedIngress, {
+  status: 200,
+  body: { status: 'ok' },
+  eventId: 'evt_ingress_fixture_01',
+  eventType: 'payment.captured',
+  duplicate: false,
+});
+assert.deepEqual(capturedArgs, {
+  p_provider_event_id: 'evt_ingress_fixture_01',
+  p_event_type: 'payment.captured',
+  p_payload_sha256: Buffer.from(await webcrypto.subtle.digest('SHA-256', ingressRaw)).toString('hex'),
+  p_raw_payload: new TextDecoder().decode(ingressRaw),
+});
+assert.ok(localMockAckMs < 200, `deterministic in-process receipt mock should ack promptly (${localMockAckMs.toFixed(1)}ms)`);
+const beforeRejected = enqueueCalls;
+const tamperedIngress = await webhook.acceptSubscriptionWebhookIngress({
+  raw: new Uint8Array([...ingressRaw, 0x20]), signature: ingressSignature, secret,
+  headerEventId: 'evt_ingress_fixture_01', enqueue: async () => { enqueueCalls++; return { data: persistedReceipt, error: null }; },
+});
+assert.deepEqual(tamperedIngress, { status: 401, body: { error: 'INVALID_WEBHOOK_SIGNATURE' } });
+assert.equal(enqueueCalls, beforeRejected, 'signature failure must never reach persistence');
+assert.deepEqual(await webhook.acceptSubscriptionWebhookIngress({ raw: ingressRaw, signature: null, secret, headerEventId: null, enqueue: async () => { throw new Error('must not execute'); } }), { status: 401, body: { error: 'MISSING_WEBHOOK_SIGNATURE' } });
+assert.deepEqual(await webhook.acceptSubscriptionWebhookIngress({ raw: ingressRaw, signature: ingressSignature, secret: '', headerEventId: null, enqueue: async () => { throw new Error('must not execute'); } }), { status: 503, body: { error: 'WEBHOOK_NOT_CONFIGURED' } });
+const duplicateIngress = await webhook.acceptSubscriptionWebhookIngress({
+  raw: ingressRaw, signature: ingressSignature, secret, headerEventId: 'evt_ingress_fixture_01',
+  enqueue: async () => ({ data: { accepted: true, duplicate: true, status: 'processing' }, error: null }),
+});
+assert.deepEqual(duplicateIngress, { status: 200, body: { status: 'ok' }, eventId: 'evt_ingress_fixture_01', eventType: 'payment.captured', duplicate: true });
+const conflictIngress = await webhook.acceptSubscriptionWebhookIngress({
+  raw: ingressRaw, signature: ingressSignature, secret, headerEventId: 'evt_ingress_fixture_01',
+  enqueue: async () => ({ data: null, error: { message: 'WEBHOOK_EVENT_PAYLOAD_CONFLICT' } }),
+});
+assert.deepEqual(conflictIngress, { status: 409, body: { error: 'WEBHOOK_EVENT_CONFLICT' } });
+const databaseFailureIngress = await webhook.acceptSubscriptionWebhookIngress({
+  raw: ingressRaw, signature: ingressSignature, secret, headerEventId: 'evt_ingress_fixture_01',
+  enqueue: async () => { throw new Error('private db diagnostic'); },
+});
+assert.deepEqual(databaseFailureIngress, { status: 503, body: { error: 'WEBHOOK_LEDGER_UNAVAILABLE' } });
+const timeoutIngress = await webhook.acceptSubscriptionWebhookIngress({
+  raw: ingressRaw, signature: ingressSignature, secret, headerEventId: 'evt_ingress_fixture_01', enqueueTimeoutMs: 5,
+  enqueue: async (_args, signal) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))),
+});
+assert.deepEqual(timeoutIngress, { status: 503, body: { error: 'WEBHOOK_LEDGER_TIMEOUT' } });
+pass(`signed ingress persists the exact UTF-8 bytes/hash before exact HTTP 200, acknowledges duplicates, rejects tampering/conflicts and maps DB failures/timeouts (local mocked ack ${localMockAckMs.toFixed(1)}ms)`);
+
 // Durable enqueue response mapping: only confirmed receipts can become HTTP 200;
 // conflicts are 409 and all returned/thrown database failures are retryable 503s.
 assert.deepEqual(webhook.resolveSubscriptionWebhookReceipt({ accepted: true, duplicate: false, status: 'received' }, null), { accepted: true, duplicate: false });
@@ -118,30 +183,39 @@ pass('provider/header IDs, deterministic body-hash fallback, supported event met
 // Verify the handler wires verification before parsing, persists the raw
 // receipt before returning, and isolates financial processing behind a tokenized worker.
 const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts', 'utf8');
-const verifyIndex = edge.indexOf('if (webhookSignature !== null && !await signatureMatches');
-const parseIndex = edge.indexOf('body = parseJsonObject(raw)');
+const ingressHelperSource = readFileSync('supabase/functions/_shared/subscriptionWebhook.ts', 'utf8');
+const verifyIndex = ingressHelperSource.indexOf('if (!await verifyHmacSha256Hex(input.secret, input.raw, input.signature))');
+const parseIndex = ingressHelperSource.indexOf('body = parseJsonObject(input.raw)');
 assert.ok(verifyIndex >= 0 && parseIndex > verifyIndex, 'raw-body signature check must precede JSON parsing');
-assert.ok(edge.includes('request.headers.has("x-email-worker-token")'), 'existing email retry worker path remains available');
-assert.ok(edge.includes('request.headers.has("x-subscription-webhook-worker-token")'), 'webhook worker uses a distinct token header');
+assert.ok(edge.includes('acceptSubscriptionWebhookIngress({'), 'the actual request handler uses the tested ingress orchestration');
+assert.ok(edge.includes('enqueueTimeoutMs: 1600'), 'the durable RPC wait has a bounded timeout');
+assert.match(edge, /Access-Control-Allow-Headers[\s\S]*x-razorpay-signature[\s\S]*x-razorpay-event-id[\s\S]*x-subscription-webhook-worker-token[\s\S]*x-email-worker-token/);
+assert.match(edge, /request\.headers\.has\(\s*"x-email-worker-token"\s*,?\s*\)/, 'existing email retry worker path remains available');
+assert.match(edge, /request\.headers\.has\(\s*"x-subscription-webhook-worker-token"\s*,?\s*\)/, 'webhook worker uses a distinct token header');
 assert.ok(edge.includes('enqueue_subscription_test_webhook') && edge.includes('enqueue_subscription_webhook'), 'Test and Live ingress use separate durable receipt RPCs');
-assert.ok(edge.includes('p_raw_payload: rawPayload'), 'the authenticated raw payload is included in the durable receipt');
-assert.ok(edge.includes('resolveSubscriptionWebhookReceipt(enqueueResponse.data, enqueueResponse.error)'), 'only explicit durable enqueue success maps to HTTP 200');
-assert.match(edge, /catch\s*\{\s*return respond\(\{ error: "WEBHOOK_LEDGER_UNAVAILABLE" \}, 503\);\s*\}/);
+assert.ok(ingressHelperSource.includes('p_raw_payload: rawPayload'), 'the authenticated raw payload is included in the durable receipt');
+assert.match(ingressHelperSource, /resolveSubscriptionWebhookReceipt\(\s*response\?\.data,\s*response\?\.error,\s*\)/, 'only explicit durable enqueue success maps to HTTP 200');
+assert.ok(ingressHelperSource.includes('controller.signal.aborted') && ingressHelperSource.includes('"WEBHOOK_LEDGER_TIMEOUT"') && ingressHelperSource.includes('"WEBHOOK_LEDGER_UNAVAILABLE"'), 'database timeout and unavailable paths both fail closed with 503');
 assert.ok(edge.includes('process_subscription_webhook_events'), 'worker action is present');
 assert.ok(edge.includes('SUBSCRIPTION_WEBHOOK_WORKER_TOKEN'), 'worker requires an independent secret');
 assert.ok(edge.includes('claim_subscription_test_webhook_events') && edge.includes('claim_subscription_webhook_events'), 'worker claims from mode-isolated ledgers');
 assert.ok(edge.includes('storedHash !== queued.payload_sha256'), 'worker re-hashes payload before processing');
 assert.ok(edge.includes('Authorization'), 'existing owner JWT path remains present');
-const ingressStart = edge.indexOf('if (webhookSignature !== null) {', parseIndex);
-const workerStart = edge.indexOf('if (body.action === "process_subscription_webhook_events")', ingressStart);
-assert.ok(ingressStart >= 0 && workerStart > ingressStart, 'ingress and processing worker remain distinct operations');
-assert.doesNotMatch(edge.slice(ingressStart, workerStart), /processRazorpaySubscriptionEvent\(body\)/, 'ingress must only enqueue and acknowledge, never run financial processing inline');
+const rawReadIndex = edge.indexOf('raw = await readBoundedRequestBody(request)');
+const ingressStart = edge.indexOf('if (webhookSignature !== null) {', rawReadIndex);
+const ingressEnd = edge.indexOf('\n    let body;', ingressStart);
+const workerStart = edge.indexOf('if (body.action === "process_subscription_webhook_events")', ingressEnd);
+assert.ok(rawReadIndex >= 0 && ingressStart > rawReadIndex && ingressEnd > ingressStart && workerStart > ingressEnd, 'raw-byte ingress, ordinary action parsing, and processing worker remain distinct operations');
+assert.doesNotMatch(edge.slice(ingressStart, ingressEnd), /processRazorpaySubscriptionEvent\(|\bprovider\(/, 'ingress must only enqueue and acknowledge, never call provider APIs or financial processing inline');
+assert.match(edge.slice(ingressStart, ingressEnd), /return respond\(ingress\.body, ingress\.status\)/);
+assert.match(ingressHelperSource, /body: \{ status: "ok" \}/);
 assert.ok(edge.includes('await processRazorpaySubscriptionEvent(storedBody)'), 'financial processing runs in the separate worker path');
 assert.ok(edge.includes('studioflow_is_salon_owner'), 'existing owner authorization remains present');
 assert.ok(edge.includes('user.factors?.some'), 'existing MFA enforcement remains present');
 assert.match(edge, /if \(request\.method === "OPTIONS"\)[\s\S]*?status: 204/);
 assert.match(edge, /if \(request\.method !== "POST"\)[\s\S]*?\}, 405\)/);
-assert.match(edge, /!isAllowedSubscriptionOrigin\(origin\)[\s\S]*?status: 403/);
+assert.match(edge, /origin && isAllowedSubscriptionOrigin\(origin\)[\s\S]*?cors\["Access-Control-Allow-Origin"\] = origin/);
+assert.match(edge, /origin && !isAllowedSubscriptionOrigin\(origin\)[\s\S]*?respond\(\{ error: "ORIGIN_NOT_ALLOWED" \}, 403\)/);
 assert.match(edge, /"Vary": "Origin"/);
 assert.match(edge, /"Access-Control-Allow-Methods"[\s\S]*?"POST, OPTIONS"/);
 assert.doesNotMatch(edge, /Access-Control-Allow-Origin"\s*:\s*"\*"/);
