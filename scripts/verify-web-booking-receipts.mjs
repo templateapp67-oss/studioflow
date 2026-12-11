@@ -13,10 +13,12 @@ const late = '10000000-0000-4000-8000-000000000005';
 const legacy = '10000000-0000-4000-8000-000000000006';
 const sixHundred = '10000000-0000-4000-8000-000000000007';
 const freeCoupon = '10000000-0000-4000-8000-000000000008';
+const noEmail = '10000000-0000-4000-8000-000000000009';
+const invalidEmail = '10000000-0000-4000-8000-00000000000a';
 const row = async (query, parameters = []) => (await db.query(query, parameters)).rows[0]?.result;
-const prepare = (id, method, consent, who = customer) => row(
+const prepare = (id, method, consent, who = customer, email = 'customer@example.invalid') => row(
   'select public.studioflow_prepare_web_checkout($1,$2,$3,$4,$5) as result',
-  [id, who, 'customer@example.invalid', method, consent]);
+  [id, who, email, method, consent]);
 
 try {
   await db.exec(`
@@ -42,6 +44,10 @@ try {
   await db.exec(await sql('backend/studioflow-payments-realtime.sql'));
   await db.exec(await sql('supabase/migrations/20261127143000_studioflow_web_checkout_receipts.sql'));
   await db.exec(await sql('supabase/migrations/20261128120000_studioflow_web_checkout_advance_deposit.sql'));
+  // The fast customer flow may omit receipt email after Supabase phone OTP.
+  // Exercise the exact forward migration in this isolated database before
+  // asserting the checkout contract and its service_role-only execution.
+  await db.exec(await sql('supabase/migrations/20261211000100_customer_booking_optional_receipt_email.sql'));
   // Phase 05: transactional outbox (sendTransactionalEmail) + skip_reason /
   // skipped receipts state and the non-web confirmation enqueue trigger.
   await db.exec(await sql('supabase/migrations/20261127140000_studioflow_resend_transactional_email.sql'));
@@ -66,6 +72,8 @@ try {
     [late, 'three', 1080.25],
     [legacy, 'four', 1080.25],
     [sixHundred, 'five', 600],
+    [noEmail, 'six', 350],
+    [invalidEmail, 'seven', 350],
   ]) {
     await db.query(`insert into public.studioflow_bookings
       (id, owner_id, customer_id, stylist_id, status, starts_at, ends_at, hold_expires_at, payload) values
@@ -75,12 +83,37 @@ try {
       servicePrice: price, date: '2026-11-28', time: '14:30', paymentStatus: 'pay_at_salon', amountPaid: 0,
     })]);
   }
+  // Replacing the function must retain the original executable boundary:
+  // only service_role can call the SECURITY DEFINER checkout preparation RPC.
+  const privileges = await db.query(`
+    select
+      has_function_privilege('anon', 'public.studioflow_prepare_web_checkout(uuid, uuid, text, text, boolean)', 'EXECUTE') as anon,
+      has_function_privilege('authenticated', 'public.studioflow_prepare_web_checkout(uuid, uuid, text, text, boolean)', 'EXECUTE') as authenticated,
+      has_function_privilege('service_role', 'public.studioflow_prepare_web_checkout(uuid, uuid, text, text, boolean)', 'EXECUTE') as service_role
+  `);
+  assert.deepEqual(privileges.rows[0], { anon: false, authenticated: false, service_role: true });
+  assert.ok(await db.query(`select 'public.studioflow_prepare_web_checkout(uuid, uuid, text, text, boolean)'::regprocedure`));
   await assert.rejects(prepare(online, 'online', true, owner), /Booking not found/);
   await db.exec('set role authenticated');
   await assert.rejects(prepare(online, 'online', true), /permission denied/);
   await db.exec('reset role');
   await prepare(online, 'online', true);
   await assert.rejects(prepare(online, 'venue', true), /method is locked/);
+
+  // Email is now genuinely optional, but a supplied address remains validated.
+  await assert.rejects(prepare(invalidEmail, 'online', false, customer, 'not-an-email'), /valid receipt email/);
+  const preparedWithoutEmail = await prepare(noEmail, 'online', false, customer, null);
+  assert.equal(preparedWithoutEmail.status, 'pending');
+  assert.equal(preparedWithoutEmail.clientEmail, undefined, 'no empty or placeholder receipt email is written');
+  const { rows: [noEmailRow] } = await db.query(
+    `select payload ? 'clientEmail' as has_email, web_checkout_method, status
+       from public.studioflow_bookings where id = $1`, [noEmail]);
+  assert.deepEqual(noEmailRow, { has_email: false, web_checkout_method: 'online', status: 'pending' });
+  assert.deepEqual(await prepare(noEmail, 'online', false, customer, null), preparedWithoutEmail,
+    'retrying checkout with no receipt email is idempotent');
+  assert.equal(await row('select count(*)::int as result from public.studioflow_payment_orders where booking_id=$1', [noEmail]), 0,
+    'preparing a booking without email does not create a payment order');
+
   const register = (id, order, amount) => row('select public.studioflow_register_web_advance_payment($1,$2,$3) as result', [id, order, amount]);
   const registerCompat = (id, order, amount) => row('select public.studioflow_register_full_web_payment($1,$2,$3) as result', [id, order, amount]);
   const settle = (order, payment, amount) => row('select public.studioflow_settle_payment($1,$2,$3) as result', [order, payment, amount]);
