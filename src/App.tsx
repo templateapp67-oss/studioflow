@@ -745,23 +745,27 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
    else void flush().catch(()=>{});
   };
   const timer=setTimeout(save,800);
-  window.addEventListener('online',save);
-  return()=>{clearTimeout(timer);window.removeEventListener('online',save);};
+  const browserWindow=typeof window!=='undefined'&&typeof window.addEventListener==='function'?window:null;
+  browserWindow?.addEventListener('online',save);
+  return()=>{clearTimeout(timer);browserWindow?.removeEventListener('online',save);};
  },[profile,services,stylists,clients,loyaltyConfig,extras,onboardingComplete,flush,persistLocal,dirty]);
  useEffect(()=>{
   const saveLocal=()=>persistLocal(latest.current);
-  const onVisibility=()=>{if(document.visibilityState==='hidden')saveLocal();};
+  const onVisibility=()=>{if(typeof document==='undefined'||document.visibilityState==='hidden')saveLocal();};
   const onFocusOut=()=>{saveLocal();if(typeof navigator==='undefined'||navigator.onLine!==false)void flush().catch(()=>{});};
-  window.addEventListener('pagehide',saveLocal);
-  document.addEventListener('visibilitychange',onVisibility);
-  document.addEventListener('focusout',onFocusOut);
-  return()=>{window.removeEventListener('pagehide',saveLocal);document.removeEventListener('visibilitychange',onVisibility);document.removeEventListener('focusout',onFocusOut);};
+  const browserWindow=typeof window!=='undefined'&&typeof window.addEventListener==='function'?window:null;
+  const browserDocument=typeof document!=='undefined'&&typeof document.addEventListener==='function'?document:null;
+  browserWindow?.addEventListener('pagehide',saveLocal);
+  browserDocument?.addEventListener('visibilitychange',onVisibility);
+  browserDocument?.addEventListener('focusout',onFocusOut);
+  return()=>{browserWindow?.removeEventListener('pagehide',saveLocal);browserDocument?.removeEventListener('visibilitychange',onVisibility);browserDocument?.removeEventListener('focusout',onFocusOut);};
  },[persistLocal,flush]);
  useEffect(()=>{
   if(!dirty||localDraftSaved)return;
   const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
-  window.addEventListener('beforeunload',warn);
-  return()=>window.removeEventListener('beforeunload',warn);
+  const browserWindow=typeof window!=='undefined'&&typeof window.addEventListener==='function'?window:null;
+  browserWindow?.addEventListener('beforeunload',warn);
+  return()=>browserWindow?.removeEventListener('beforeunload',warn);
  },[dirty,localDraftSaved]);
   const refreshBookings=useCallback(async()=>{
     try {
@@ -1068,7 +1072,7 @@ export function PublishedWebsite({slug,session,previewComponent}:{key?:React.Key
    }
    if(!isRecord(parsedContent)||!isRecord(parsedContent.profile)){if(!loaded)setError('The salon profile is missing from this website. Please ask the owner to publish it again.');return;}
    loaded=true;setError('');hasServerRenderedSite.current=false;setSite((prev:any)=>JSON.stringify(prev)===JSON.stringify(parsedContent)?prev:parsedContent);};
-  void refresh();const channel=supabase.channel(`public-site-${slug}`).on('postgres_changes',{event:'UPDATE',schema:'public',table:'studioflow_websites',filter:`slug=eq.${slug}`},()=>void refresh()).subscribe();const interval=setInterval(()=>void refresh(),15000);window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);return()=>{active=false;void supabase.removeChannel(channel);clearInterval(interval);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
+  void refresh();const channel=supabase.channel(`public-site-${slug}`).on('postgres_changes',{event:'UPDATE',schema:'public',table:'studioflow_websites',filter:`slug=eq.${slug}`},()=>void refresh()).subscribe();const interval=setInterval(()=>void refresh(),15000);const browserWindow=typeof window!=='undefined'&&typeof window.addEventListener==='function'?window:null;const browserDocument=typeof document!=='undefined'&&typeof document.addEventListener==='function'?document:null;browserWindow?.addEventListener('focus',refresh);browserDocument?.addEventListener('visibilitychange',refresh);return()=>{active=false;void supabase.removeChannel(channel);clearInterval(interval);browserWindow?.removeEventListener('focus',refresh);browserDocument?.removeEventListener('visibilitychange',refresh);};
  },[slug,retry]);
   const locationKey = typeof window !== 'undefined' ? `${window.location.pathname}|${window.location.search}` : '';
   useEffect(()=>{
