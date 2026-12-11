@@ -159,6 +159,29 @@ export async function readOwnerWebsite(userId: string) {
 }
 
 /**
+ * Reads the website slug owned by this account, whether or not the storefront
+ * is currently published. Ownership checks must not depend on published_at:
+ * an existing owner's CRM remains accessible while a site is unpublished.
+ *
+ * null means no website row exists; undefined means the lookup failed.
+ */
+export async function readOwnerWebsiteSlug(userId: string): Promise<string | null | undefined> {
+  try {
+    const { data, error } = await withTimeout(
+      supabase.from('studioflow_websites').select('slug').eq('owner_id', userId).maybeSingle(),
+      12000,
+      'Checking your website ownership',
+    );
+    if (error) return undefined;
+    if (!data) return null;
+    const slug = typeof data.slug === 'string' ? data.slug.trim().toLowerCase() : '';
+    return slug || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Reads the signed-in owner's profile flag and website row.
  *
  * Both selects are covered by existing RLS (`profiles_select_owner` and
