@@ -42,6 +42,28 @@ await db.exec(`
   );
 `);
 await db.exec(migration);
+await db.exec(migration); // idempotent re-application in the disposable database.
+const { rows: acl } = await db.query(`
+  select
+    has_function_privilege('anon','public.enqueue_subscription_webhook(text,text,text,text)','EXECUTE') as anon_enqueue,
+    has_function_privilege('authenticated','public.enqueue_subscription_webhook(text,text,text,text)','EXECUTE') as auth_enqueue,
+    has_function_privilege('service_role','public.enqueue_subscription_webhook(text,text,text,text)','EXECUTE') as service_enqueue,
+    has_function_privilege('anon','public.claim_subscription_test_webhook_events(integer)','EXECUTE') as anon_claim,
+    has_function_privilege('authenticated','public.claim_subscription_test_webhook_events(integer)','EXECUTE') as auth_claim,
+    has_function_privilege('service_role','public.claim_subscription_test_webhook_events(integer)','EXECUTE') as service_claim,
+    has_table_privilege('anon','studioflow_commercial.subscription_webhook_events','SELECT') as anon_table_read,
+    has_table_privilege('authenticated','studioflow_commercial.subscription_webhook_events','SELECT') as auth_table_read
+`);
+assert.deepEqual(acl[0], {
+  anon_enqueue: false,
+  auth_enqueue: false,
+  service_enqueue: true,
+  anon_claim: false,
+  auth_claim: false,
+  service_claim: true,
+  anon_table_read: false,
+  auth_table_read: false,
+}, 'raw payload receipt and claim RPCs remain service-role-only');
 
 const eventId = 'evt_queue_fixture_0001';
 const payload = '{"id":"evt_queue_fixture_0001","event":"payment.captured","payload":{"payment":{"entity":{"id":"pay_fixture123","order_id":"order_fixture123"}}}}';
@@ -68,6 +90,7 @@ const liveRow = (await db.query(
 )).rows[0];
 assert.equal(liveRow.status, 'processing');
 assert.equal(liveRow.attempts, 1);
+assert.equal((await claim('claim_subscription_webhook_events')).events.length, 0, 'fresh processing lease cannot be claimed concurrently');
 
 const duplicate = await enqueue('enqueue_subscription_webhook', eventId, 'payment.captured', hash, payload);
 assert.equal(duplicate.accepted, true);

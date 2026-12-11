@@ -119,6 +119,33 @@ export function parseJsonObject(raw: Uint8Array): Record<string, any> {
   return value as Record<string, any>;
 }
 
+export type SubscriptionWebhookReceiptDecision =
+  | { accepted: true; duplicate: boolean }
+  | { accepted: false; status: 409 | 503; error: 'WEBHOOK_EVENT_CONFLICT' | 'WEBHOOK_LEDGER_UNAVAILABLE' };
+
+/** Convert Supabase RPC outcomes into fail-closed ingress acknowledgement states. */
+export function resolveSubscriptionWebhookReceipt(
+  data: unknown,
+  error: unknown,
+): SubscriptionWebhookReceiptDecision {
+  if (!error && data && typeof data === 'object' && !Array.isArray(data)) {
+    const receipt = data as Record<string, unknown>;
+    if (receipt.accepted === true && typeof receipt.duplicate === 'boolean' &&
+        ['received', 'processing', 'processed', 'failed'].includes(String(receipt.status))) {
+      return { accepted: true, duplicate: receipt.duplicate };
+    }
+  }
+  const message = error && typeof error === 'object' && 'message' in error &&
+      typeof (error as { message?: unknown }).message === 'string'
+    ? (error as { message: string }).message
+    : '';
+  if (message.includes('WEBHOOK_EVENT_PAYLOAD_CONFLICT') ||
+      message.includes('TEST_WEBHOOK_EVENT_PAYLOAD_CONFLICT')) {
+    return { accepted: false, status: 409, error: 'WEBHOOK_EVENT_CONFLICT' };
+  }
+  return { accepted: false, status: 503, error: 'WEBHOOK_LEDGER_UNAVAILABLE' };
+}
+
 export async function sha256Hex(raw: Uint8Array): Promise<string> {
   try {
     const digest = await globalThis.crypto.subtle.digest('SHA-256', raw);
@@ -162,6 +189,9 @@ export async function validateRazorpayWebhookMetadata(
       throw new SubscriptionWebhookInputError('INVALID_WEBHOOK_EVENT_PAYLOAD', 400);
     }
   } else if (body.event.startsWith('refund.')) {
+    if (!['refund.created', 'refund.processed', 'refund.failed'].includes(body.event)) {
+      throw new SubscriptionWebhookInputError('UNSUPPORTED_WEBHOOK_EVENT_TYPE', 400);
+    }
     const refund = body.payload?.refund?.entity;
     if (!refund || typeof refund !== 'object' || typeof refund.id !== 'string' || !REFUND_ID_PATTERN.test(refund.id)) {
       throw new SubscriptionWebhookInputError('INVALID_WEBHOOK_EVENT_PAYLOAD', 400);

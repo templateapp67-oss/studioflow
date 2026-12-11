@@ -32,9 +32,24 @@ assert.equal(await webhook.verifyHmacSha256Hex(secret, raw, 'g'.repeat(64), webc
 assert.equal(await webhook.verifyHmacSha256Hex(secret, raw, null, webcrypto), false);
 assert.equal(await webhook.verifyHmacSha256Hex('', raw, signature, webcrypto), false);
 assert.equal(await webhook.verifyHmacSha256Hex(secret, new Uint8Array([...raw, 0x20]), signature, webcrypto), false);
+assert.equal(await webhook.verifyHmacSha256Hex(secret, raw, '0'.repeat(64), webcrypto), false, 'well-formed but incorrect signatures fail');
 const cryptoThrows = { subtle: { importKey: async () => { throw new Error('internal crypto failure'); } } };
 assert.equal(await webhook.verifyHmacSha256Hex(secret, raw, signature, cryptoThrows), false);
 pass('HMAC accepts the correct raw-byte SHA-256 signature and rejects missing, malformed, changed-body and crypto-error cases');
+
+// Durable enqueue response mapping: only confirmed receipts can become HTTP 200;
+// conflicts are 409 and all returned/thrown database failures are retryable 503s.
+assert.deepEqual(webhook.resolveSubscriptionWebhookReceipt({ accepted: true, duplicate: false, status: 'received' }, null), { accepted: true, duplicate: false });
+assert.deepEqual(webhook.resolveSubscriptionWebhookReceipt({ accepted: true, duplicate: true, status: 'processed' }, null), { accepted: true, duplicate: true });
+assert.deepEqual(webhook.resolveSubscriptionWebhookReceipt({ accepted: false }, { message: 'WEBHOOK_EVENT_PAYLOAD_CONFLICT' }), { accepted: false, status: 409, error: 'WEBHOOK_EVENT_CONFLICT' });
+assert.deepEqual(webhook.resolveSubscriptionWebhookReceipt(null, { message: 'TEST_WEBHOOK_EVENT_PAYLOAD_CONFLICT' }), { accepted: false, status: 409, error: 'WEBHOOK_EVENT_CONFLICT' });
+assert.deepEqual(webhook.resolveSubscriptionWebhookReceipt(null, { message: 'database unavailable with private detail' }), { accepted: false, status: 503, error: 'WEBHOOK_LEDGER_UNAVAILABLE' });
+assert.deepEqual(webhook.resolveSubscriptionWebhookReceipt({ accepted: false }, null), { accepted: false, status: 503, error: 'WEBHOOK_LEDGER_UNAVAILABLE' });
+assert.deepEqual(webhook.resolveSubscriptionWebhookReceipt({ accepted: 'true' }, null), { accepted: false, status: 503, error: 'WEBHOOK_LEDGER_UNAVAILABLE' });
+
+assert.deepEqual(webhook.resolveSubscriptionWebhookReceipt({ accepted: true, duplicate: false, status: 'unknown' }, null), { accepted: false, status: 503, error: 'WEBHOOK_LEDGER_UNAVAILABLE' });
+assert.deepEqual(webhook.resolveSubscriptionWebhookReceipt({ accepted: true, duplicate: false, status: 'received', detail: 'sensitive database diagnostic' }, { message: 'database error with sensitive details' }), { accepted: false, status: 503, error: 'WEBHOOK_LEDGER_UNAVAILABLE' });
+pass('enqueue response mapping acknowledges only confirmed durable receipts and sanitizes conflict, malformed-result and database-error paths');
 
 // Bounded stream reading: byte-for-byte, exact limit, overflow, bad length,
 // and a stream that fails while being consumed.
@@ -95,6 +110,7 @@ await assert.rejects(() => webhook.validateRazorpayWebhookMetadata(parsed, 'evt_
 await assert.rejects(() => webhook.validateRazorpayWebhookMetadata({ ...parsed, event: 'Payment Captured' }, null, signedBytes), error => error.code === 'INVALID_WEBHOOK_EVENT_TYPE');
 await assert.rejects(() => webhook.validateRazorpayWebhookMetadata({ event: 'payment.captured' }, null, signedBytes), error => error.code === 'INVALID_WEBHOOK_EVENT_PAYLOAD');
 await assert.rejects(() => webhook.validateRazorpayWebhookMetadata({ event: 'refund.processed', payload: { refund: { entity: { id: 'not-refund' } } } }, null, signedBytes), error => error.code === 'INVALID_WEBHOOK_EVENT_PAYLOAD');
+await assert.rejects(() => webhook.validateRazorpayWebhookMetadata({ event: 'refund.unexpected', payload: { refund: { entity: { id: 'rfnd_fixture123' } } } }, null, signedBytes), error => error.code === 'UNSUPPORTED_WEBHOOK_EVENT_TYPE');
 const refund = await webhook.validateRazorpayWebhookMetadata({ event: 'refund.processed', payload: { refund: { entity: { id: 'rfnd_fixture123' } } } }, null, signedBytes);
 assert.equal(refund.eventType, 'refund.processed');
 pass('provider/header IDs, deterministic body-hash fallback, supported event metadata, Unicode hash and payload validation work');
@@ -109,6 +125,8 @@ assert.ok(edge.includes('request.headers.has("x-email-worker-token")'), 'existin
 assert.ok(edge.includes('request.headers.has("x-subscription-webhook-worker-token")'), 'webhook worker uses a distinct token header');
 assert.ok(edge.includes('enqueue_subscription_test_webhook') && edge.includes('enqueue_subscription_webhook'), 'Test and Live ingress use separate durable receipt RPCs');
 assert.ok(edge.includes('p_raw_payload: rawPayload'), 'the authenticated raw payload is included in the durable receipt');
+assert.ok(edge.includes('resolveSubscriptionWebhookReceipt(enqueueResponse.data, enqueueResponse.error)'), 'only explicit durable enqueue success maps to HTTP 200');
+assert.match(edge, /catch\s*\{\s*return respond\(\{ error: "WEBHOOK_LEDGER_UNAVAILABLE" \}, 503\);\s*\}/);
 assert.ok(edge.includes('process_subscription_webhook_events'), 'worker action is present');
 assert.ok(edge.includes('SUBSCRIPTION_WEBHOOK_WORKER_TOKEN'), 'worker requires an independent secret');
 assert.ok(edge.includes('claim_subscription_test_webhook_events') && edge.includes('claim_subscription_webhook_events'), 'worker claims from mode-isolated ledgers');

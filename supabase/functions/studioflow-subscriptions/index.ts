@@ -9,7 +9,7 @@ import { isAllowedSubscriptionOrigin, subscriptionModeRequestError, resolveSubsc
 import { sendTransactionalEmail } from "../_shared/resendEmail.ts";
 import { subscriptionPaymentSuccessTemplate } from "../_shared/subscriptionPaymentEmail.ts";
 import { SUBSCRIPTION_FEATURE_CATALOG } from "../_shared/subscriptionFeatureCatalog.ts";
-import { parseJsonObject, readBoundedRequestBody, sha256Hex, SubscriptionWebhookInputError, validateRazorpayWebhookMetadata, verifyHmacSha256Hex } from "../_shared/subscriptionWebhook.ts";
+import { parseJsonObject, readBoundedRequestBody, resolveSubscriptionWebhookReceipt, sha256Hex, SubscriptionWebhookInputError, validateRazorpayWebhookMetadata, verifyHmacSha256Hex } from "../_shared/subscriptionWebhook.ts";
 
 const PLANS = [
   "lite",
@@ -1258,26 +1258,25 @@ Deno.serve(async (request: Request) => {
       } catch {
         return respond({ error: "INVALID_UTF8" }, 400);
       }
-      const { data: receipt, error: enqueueError } = await db.rpc(
-        enqueueRpc,
-        {
-          p_provider_event_id: eventId,
-          p_event_type: eventType,
-          p_payload_sha256: payloadHash,
-          p_raw_payload: rawPayload,
-        },
-      );
-      if (enqueueError || receipt?.accepted !== true) {
-        const databaseMessage = typeof enqueueError?.message === "string" ? enqueueError.message : "";
-        if (databaseMessage.includes("WEBHOOK_EVENT_PAYLOAD_CONFLICT") ||
-            databaseMessage.includes("TEST_WEBHOOK_EVENT_PAYLOAD_CONFLICT")) {
-          return respond({ error: "WEBHOOK_EVENT_CONFLICT" }, 409);
-        }
+      let enqueueResponse: { data: unknown; error: unknown };
+      try {
+        enqueueResponse = await db.rpc(
+          enqueueRpc,
+          {
+            p_provider_event_id: eventId,
+            p_event_type: eventType,
+            p_payload_sha256: payloadHash,
+            p_raw_payload: rawPayload,
+          },
+        );
+      } catch {
         return respond({ error: "WEBHOOK_LEDGER_UNAVAILABLE" }, 503);
       }
+      const receipt = resolveSubscriptionWebhookReceipt(enqueueResponse.data, enqueueResponse.error);
+      if (receipt.accepted === false) return respond({ error: receipt.error }, receipt.status);
       // HTTP 200 is sent only after the exact authenticated payload and hash
       // have been committed to the mode-specific durable ledger.
-      return respond({ status: "ok", duplicate: receipt.duplicate === true });
+      return respond({ status: "ok", duplicate: receipt.duplicate });
 
     }
 
@@ -1296,8 +1295,14 @@ Deno.serve(async (request: Request) => {
       const finishRpc = isTestMode
         ? "finish_subscription_test_webhook_event"
         : "finish_subscription_webhook_event";
-      const { data: claim, error: claimError } = await db.rpc(claimRpc, { p_limit: 1 });
-      if (claimError || !Array.isArray(claim?.events)) {
+      let claimResponse: { data: any; error: unknown };
+      try {
+        claimResponse = await db.rpc(claimRpc, { p_limit: 1 });
+      } catch {
+        return respond({ error: "WEBHOOK_QUEUE_UNAVAILABLE" }, 503);
+      }
+      const claim = claimResponse.data;
+      if (claimResponse.error || !Array.isArray(claim?.events)) {
         return respond({ error: "WEBHOOK_QUEUE_UNAVAILABLE" }, 503);
       }
 
