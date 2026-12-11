@@ -252,6 +252,12 @@ const PARTNER_REWARDS_CSS = uniqueLinks(
   routeStylesheets('src/components/nexora-landing/NexoraPartnerRewardsPage.tsx'),
   ECOSYSTEM_CSS,
 );
+
+// Pricing is a critical above-the-fold document. Let the browser discover both
+// its entry stylesheet and route-specific stylesheet before it starts fetching
+// the module graph; the matching stylesheet links below reuse these preloads.
+const PRICING_STYLE_PRELOADS = uniqueLinks(stylesheet, PRICING_CSS)
+  .replace(/<link rel="stylesheet"/g, '<link rel="preload" as="style"');
 const landingCanonical = `${NEXORA_PUBLIC_ORIGIN}${NEXORA_LANDING_SEO.canonicalPath}`;
 const landingHtml = `<!doctype html>
 <html lang="en">
@@ -332,10 +338,11 @@ const pricingHtml = `<!doctype html>
 <meta name="twitter:description" content="${escapeHtml(NEXORA_PRICING_SEO.description)}" />
 <meta name="twitter:image" content="${escapeHtml(`${NEXORA_PUBLIC_ORIGIN}${NEXORA_PRICING_SEO.ogImagePath}`)}" />
 <script type="application/ld+json">${safeJson(nexoraPricingSchema(NEXORA_PUBLIC_ORIGIN))}</script>
-${clarityScript}
-${moduleScript}
+${PRICING_STYLE_PRELOADS}
 ${stylesheet}
 ${PRICING_CSS}
+${clarityScript}
+${moduleScript}
 ${NO_SCRIPT_HEADER_FALLBACK}
 <meta name="nexora-route-module" content="${escapeHtml(routeModule('src/components/nexora-landing/NexoraPricingLandingPage.tsx'))}" />
 </head>
