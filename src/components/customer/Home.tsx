@@ -8,7 +8,7 @@ import {SalonDirectoryCards} from './SalonDirectoryCards';
 import {CustomerAIRecommendations} from './AIRecommendations';
 import React,{useEffect,useRef,useState} from 'react';
 import {ArrowRight,ArrowUpRight,ChevronLeft,ChevronRight,Clock,Building2,RefreshCw,Sparkles,Lightbulb,Search,Scissors,MapPin,Play,Tag,X} from 'lucide-react';
-import {Salon,menu,rupees,Service,distanceFrom,Booking} from './model';
+import {Salon,menu,rupees,Service,distanceFrom,Booking,findSalonForBooking} from './model';
 import {Empty,SalonCard} from './Parts';
 import type {CustomerTemplate} from './useCustomerCatalog';
 import {secureMediaUrl,socialVideoEmbedUrl,socialVideoSource} from '../../lib/socialVideoSource';
@@ -33,8 +33,19 @@ export function CustomerHome({templates=[],salons,favorites,bookings=[],savedOnl
  const videos=filtered.flatMap(s=>(s.content.profile.socialVideos||[]).map((v:any)=>({v,s}))).filter(({v})=>secureMediaUrl(v.previewVideoUrl)||socialVideoSource(v.youtubeUrl));
  const reset=()=>{setQuery('');setTemplateFilter('all');setGroup('all');setCategory('All Picks')};
  const recommended=[...filtered].sort((a,b)=>Number(!!a.demoTemplateId)-Number(!!b.demoTemplateId)||Number(favorites.includes(b.slug))-Number(favorites.includes(a.slug))).slice(0,6);
+ const previousBooking=[...bookings].filter(booking=>{
+  const status=String(booking.status||'').toLowerCase();
+  const start=booking.starts_at?Date.parse(booking.starts_at):NaN;
+  return ['completed','complete','visited'].includes(status)||(status==='confirmed'&&Number.isFinite(start)&&start<Date.now());
+ }).sort((a,b)=>Date.parse(b.starts_at||'')-Date.parse(a.starts_at||''))
+  .find(booking=>!!findSalonForBooking(salons,booking));
+ const previousSalon=previousBooking?findSalonForBooking(salons,previousBooking):undefined;
+ const previousServiceIds=previousBooking
+  ?[...new Set([...(Array.isArray(previousBooking.payload?.serviceItems)?previousBooking.payload.serviceItems.map((item:any)=>typeof item==='string'?item:item?.id):[]),previousBooking.payload?.serviceId].filter((id):id is string=>typeof id==='string'&&id.length>0))]
+  :[];
  const nearby=point?[...filtered].sort((a,b)=>distanceFrom(point,a)-distanceFrom(point,b)):filtered;
  return <div className="cr-zip-home cr-booking-home">
+ {!savedOnly&&previousBooking&&previousSalon&&<section className="cr-book-again" aria-label="Book your previous salon visit"><div className="cr-book-again-copy"><span>YOUR LAST VISIT</span><h2>Book again</h2><strong>{previousSalon.content.profile.businessName}</strong><small>{previousServiceIds.length?previousServiceIds.map(id=>menu(previousSalon).find(service=>service.id===id)?.name).filter(Boolean).join(' · '):'Choose your favourite services again'}</small></div><button type="button" className="cr-primary" onClick={()=>book(previousSalon,previousServiceIds.length?previousServiceIds:undefined)}>Book Again <ArrowRight size={15}/></button></section>}
  {!savedOnly&&<section className="cr-main-categories" aria-label="Salon and wellness categories"><div className="cr-row"><div><h2>Browse by service</h2></div><button className="cr-text-button cr-purple" onClick={reset} aria-pressed={group==='all'&&templateFilter==='all'}>See All <ArrowRight size={12}/></button></div><div className="cr-category-grid">{CUSTOMER_CATEGORY_GROUPS.map(g=><button key={g.id} className={group===g.id?'active':''} aria-pressed={group===g.id} onClick={()=>{setGroup(g.id);setTemplateFilter('all');setCategory('All Picks');setQuery('')}}><span><img src={g.image} alt="" loading="lazy"/></span><b>{g.label}</b><small>{salons.filter(s=>matchesCustomerCategory(s,g.id)).length} {salons.filter(s=>matchesCustomerCategory(s,g.id)).length===1?'salon':'salons'}</small></button>)}</div>{group!=='all'&&!filtered.length&&<div className="cr-notice">No salons match this category. Try another search.</div>}</section>}
  <section className="cr-discover"><div className="cr-row"><h2><MapPin size={16}/>{savedOnly?'Your favorite salons':group==='all'?(point?'Salons Near You':'Explore Salons'):CUSTOMER_CATEGORY_GROUPS.find(g=>g.id===group)?.label||'Explore Salons'}</h2><div className="cr-salon-scroll-tools"><span className="cr-muted">{filtered.filter(s=>!s.demoTemplateId).length} live · {filtered.filter(s=>s.demoTemplateId).length} demo</span>{filtered.length>1&&<div className="cr-salon-scroll-buttons"><button className="cr-outline cr-icon" aria-label="Scroll to previous salons" onClick={()=>scrollSalons(-1)}><ChevronLeft size={18}/></button><button className="cr-outline cr-icon" aria-label="Scroll to next salons" onClick={()=>scrollSalons(1)}><ChevronRight size={18}/></button></div>}</div></div><label className="cr-search"><Search size={15}/><input placeholder="Search salon, service or city…" aria-label="Search salon, service or city" value={query} onChange={e=>setQuery(e.target.value)}/></label><div key={[group,templateFilter,query,savedOnly].join('|')} className="cr-salons-grid cr-salon-scroll" ref={salonRow} role="region" aria-label="Salon listings, scroll horizontally" tabIndex={0} onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();scrollSalons(e.key==='ArrowRight'?1:-1)}}}>{nearby.map(s=><SalonCard key={s.slug} salon={s} saved={favorites.includes(s.slug)} onSave={()=>save(s.slug)} onOpen={()=>open(s)}/>)}</div>{filtered.length===0&&<Empty>{savedOnly?'Tap a salon’s heart to save it here.':'No published salons match. Search another city or service.'}</Empty>}</section>
  {!savedOnly&&<HomeHeaderCarousel salons={filtered} open={open} browse={()=>{reset();document.querySelector('.cr-discover')?.scrollIntoView({behavior:'smooth',block:'start'})}}/>}

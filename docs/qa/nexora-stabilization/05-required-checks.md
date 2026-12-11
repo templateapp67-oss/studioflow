@@ -27,7 +27,7 @@ Status legend used throughout — **PASS**, **FAIL**, **SKIPPED (reason)**, **BL
 | `scripts/verify-release-gate.mjs` | Suite: fixtures, CLI fail-closed behaviour, inventory integrity, workflow invites, documentation | PASS — 9 checks (part of `verify-*` discovery, so `npm test` and CI run it) |
 | `scripts/check-branch-protection.mjs` | Reads real rulesets/branch protection and reports ENFORCED / PARTIAL / NOT_ENFORCED / BLOCKED | PASS — real repository read, status NOT_ENFORCED |
 | `scripts/apply-main-protection.mjs` | Generates and (with admin rights) applies the exact ruleset from the manifest | PASS — `--print` and `--diff` verified; `--apply` BLOCKED (no admin scope) |
-| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `workflow_dispatch` + daily `schedule`; the PR-attached run waits for exact-head upstream evidence, while schedule/manual runs inspect `main` in branch mode | PASS — see §8, §10 |
+| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `workflow_run` + `workflow_dispatch` + daily `schedule` (branch-mode evaluation of `main` and the enforcement probe) | PASS — see §8, §10 |
 | `docs/qa/nexora-stabilization/05-required-checks.md` | This document | PASS |
 
 No existing workflow was deleted, renamed or weakened. No merge, no production deployment, no
@@ -64,7 +64,7 @@ job appears.
 | Check | Workflow file | Condition | Why it is not unconditional |
 | --- | --- | --- | --- |
 | `TypeScript, build and offline verification suite` | [nexora-jaipur-competition.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/nexora-jaipur-competition.yml) | `paths:` filter (13 paths) | Verified against real PRs: #308 matched the filter and produced the check; #312 did not match and legitimately never produced it. The gate requires it exactly when a changed file matches the filter, and prints `NOT_TRIGGERED_BY_PATHS` otherwise. |
-| `Full QA matrix (scheduled or manual)` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `schedule`, `workflow_dispatch` | Nightly/manual only (all browser engines + Lighthouse). Never valid as PR evidence. |
+| `Full QA matrix (PR, scheduled or manual)` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/feat/customer-fast-booking-flow/.github/workflows/ci.yml) | `pull_request`, `schedule`, `workflow_dispatch` | Full multi-browser + Lighthouse matrix runs on PRs and on the nightly/manual schedule; on PRs the check is required merge evidence. |
 | `android` | [nexora-android-qa.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/nexora-android-qa.yml) | `push`, `workflow_dispatch` | Android verification runs on main and on demand, not per PR. |
 | `Branch protection enforcement` | [release-gate.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/release-gate.yml) | `schedule`, `workflow_dispatch` | Daily enforcement probe; never runs on PRs (it would be permanently red while enforcement is blocked). |
 
@@ -1377,16 +1377,93 @@ Not complete, and not completable from a session without repository-admin rights
 still has no ruleset, so nothing forces a green gate before a merge. Until `check-branch-protection.mjs`
 prints `ENFORCED`, no phase may claim that merges are gated.
 
-### 14.5 PR-attached gate polling (2026-12-11)
 
-PR #319 exposed a race: the `pull_request` release-gate job evaluated in roughly 10 seconds while
-upstream CI and browser jobs were still publishing, so it reported `PENDING`/`MISSING` and failed.
-Detached `workflow_run` evaluations also made repeated default-branch checks against the PR head,
-including an eventual genuine WebKit failure, but did not replace the already-failed PR-attached gate.
-The gate now uses one `pull_request` run attached to the exact head SHA and polls only while every
-blocker is `PENDING` or `MISSING` (30-second cadence, 60-minute ceiling). Any failed, skipped,
-untrusted, stale, tamper, or API-error result still blocks immediately; missing evidence at the time
-ceiling remains a failure. Branch/scheduled and manual evaluations remain non-blocking and read-only.
-The failing WebKit browser step is an independent blocker and must pass; the gate does not translate it
-into a skip or an override. Browser failures now emit sanitized phase/engine diagnostics and preserve
-an artifact for follow-up without recording credentials or query strings.
+### 14.5 Release-gate evidence synchronization (2026-12-11)
+
+The aggregate gate is attached directly to a pull-request head by the
+`pull_request` event. Independent required workflows start asynchronously, and
+job-level check runs may not exist yet when the first gate step starts. The gate
+therefore re-queries GitHub check runs every 60 seconds for up to 120 minutes,
+until every applicable required / PR-conditional entry is observable and
+terminal. The 130-minute job limit leaves time for the final report and artifact
+upload.
+
+This is a synchronization barrier, **not** a pass condition or a grace-based
+skip. The workflow checks out the trusted base revision, reads its
+`REQUIRED_CHECKS` manifest and polls GitHub check runs for the exact PR-head
+SHA. Missing and in-progress evidence is polled even when a terminal failure or
+a separate policy blocker (for example, `GATE_FILES_MODIFIED`) is already
+known. This avoids an early failure that hides other jobs which are still
+starting or running. A successful verdict still requires the same complete,
+trusted, exact-SHA evidence as before. Failures, cancellations, timeouts, skips,
+neutral results, stale SHAs, unexpected producers and the gate-file review guard
+remain blockers. If evidence is still missing or running after 120 minutes, it
+remains a blocker and the job fails; API errors remain fail-closed. A newly
+pushed PR head stops the old-SHA wait immediately and the trusted evaluator
+reports the old revision as stale.
+
+The `workflow_run` trigger is retained as a secondary re-evaluation path,
+but it no longer evaluates immediately when a single upstream workflow
+finishes. The workflow resolves the source PR from
+`workflow_run.pull_requests[0]`, or looks it up by the exact
+`workflow_run.head_sha` when GitHub supplies an empty PR list. It then polls
+the trusted check manifest for that SHA until every applicable required and
+PR-conditional check is terminal. A workflow_run for a Draft PR detects the
+current PR draft state and skips aggregate evaluation cleanly; it does not
+produce a misleading failure during review staging.
+
+The direct `pull_request` run remains the authoritative required check attached
+to the PR head. The `workflow_run` run is a secondary report and uses the
+original workflow event when deciding which conditional requirements apply.
+Both paths use the same exact-SHA evidence barrier. Concurrency is keyed by PR
+or source SHA and event, active preflights are not cancelled, and a newer PR
+head is detected before stale evidence can be treated as current.
+
+The Render local browser job starts independently of the separate regression
+job, so its own check run is created promptly and can complete even when
+regression fails. Browser failures emit sanitized phase/engine diagnostics and
+preserve an artifact for follow-up without recording credentials or query
+strings. Manual-dispatch and scheduled evaluations remain available for their
+original purposes. No required evidence is removed or downgraded.
+
+The optional `GATE_SOURCE_EVENT` support remains in the evaluator for delegated
+callers, and its behavior is covered by regression tests. No check inventory,
+trusted producer, evidence source, fork acknowledgement, tamper guard, human
+review label, branch-protection rule or production gate was removed or relaxed.
+
+The required CI job `Lint, typecheck, test and build` runs
+`node scripts/verify-release-gate.mjs` directly on the pull-request head before
+installing application dependencies, so these gate-specific regression tests
+are part of the normal merge evidence rather than an optional manual check.
+
+Verify the behavior with:
+
+```sh
+node scripts/release-gate-fixtures.mjs
+node scripts/verify-release-gate.mjs
+```
+
+
+### 14.6 Draft pull-request behavior
+
+The job-level condition on `.github/workflows/release-gate.yml` skips only
+`pull_request` events while `github.event.pull_request.draft == true`.
+This is an explicit deferral, not a passing merge evaluation: GitHub does not
+allow a Draft PR to be merged. The `Release gate` job name is unchanged, and
+`ready_for_review` remains an enabled event. Converting a draft to Ready for
+review therefore starts the full aggregate gate on the exact PR head SHA.
+
+Non-draft pull requests, manual evaluations and scheduled default-branch
+evaluations still execute the same fail-closed gate. Required CI, browser,
+security, migration, trusted-producer, protected-file review and branch
+protection requirements are not skipped or relaxed for a mergeable PR. A Draft
+PR's gate check appears as skipped until the author marks it Ready for review;
+at that point the prior skipped result is superseded by the new required gate
+evaluation.
+
+The failure in run `48814966250` was not a missing release tag, changelog,
+version, deployment artifact or production environment. Its log showed
+`MISSING` / `PENDING` check-run evidence and the existing
+`GATE_FILES_MODIFIED` owner-review requirement. Draft deferral prevents those
+merge-only requirements from producing a misleading red result during
+non-mergeable review staging; they still apply once the PR is marked Ready.

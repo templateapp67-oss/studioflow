@@ -15,6 +15,10 @@
       "purpose": "Capture ownership snapshots on the existing revisioned slot-pass history and backfill current associations for historical rows. Pending owner approval."
     },
     {
+      "file": "20261211000100_customer_booking_optional_receipt_email.sql",
+      "purpose": "Allow verified-mobile customer bookings to omit receipt email in the existing web checkout RPC. Additive forward migration; pending explicit owner approval and NOT applied to production."
+    },
+    {
       "file": "20261211100000_subscription_webhook_durable_ingress.sql",
       "purpose": "Add raw-payload durable enqueue and worker claims to existing Live/Test subscription webhook ledgers. Offline validation only; NOT applied to production. Requires explicit owner approval and Phase 01 worker-secret/scheduler verification before activation.",
       "sha256": "cee11854f66f69d87eda3d06fa1237b12d0b6ef0995fb2f32bcf8cb403e8a9ff"

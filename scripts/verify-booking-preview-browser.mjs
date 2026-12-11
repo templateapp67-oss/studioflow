@@ -51,7 +51,9 @@ if (engine === 'chromium' && packagedChromium) {
 const bypass = (process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '').trim();
 const selectors = {
   hair_salon: /^Book Haircut$/i,
-  barber: /^Book$/i,
+  // The barber hero's actual primary action is labelled "Book Appointment".
+  // Keep the selector tied to that CTA rather than another incidental "Book" control.
+  barber: /^Book Appointment$/i,
   beauty_parlour: /^Request Appointment$/i,
   nail_studio: /^Request Appointment$/i,
   unisex_salon: /^Book Now$/i,
@@ -425,17 +427,26 @@ try {
   const flow = page.getByRole('dialog');
   await flow.waitFor({ state: 'visible' });
   assert.match(await flow.innerText(), /Synthetic Haircut/, 'directory selects the synthetic service');
-  await flow.getByRole('heading', { name: 'Choose a date and time' }).waitFor({ state: 'visible' });
+  await flow.getByRole('heading', { name: 'Choose a date' }).waitFor({ state: 'visible' });
   await flow.getByRole('button', { name: /11:00 AM/ }).click();
-  await flow.getByRole('button', { name: 'Review booking' }).click();
+  await flow.getByRole('button', { name: 'Continue →' }).click();
   assert.match(await flow.innerText(), /Synthetic Haircut/);
-  assert.match(await flow.innerText(), /Final payable amount/);
-  await flow.getByText('Payment options').waitFor({ state: 'visible' });
-  const razorpayOption = flow.getByRole('radio', { name: /Online payment.*Razorpay/ });
+  assert.match(await flow.innerText(), /BOOKING DETAILS/);
+  assert.match(await flow.innerText(), /YOUR DETAILS/);
+  assert.match(await flow.innerText(), /PAYMENT/);
+  const razorpayOption = flow.getByRole('button', { name: 'Pay Advance' });
   assert.equal(await razorpayOption.isDisabled(), false, 'server-ready Razorpay option renders enabled in /customer-app checkout');
   assert.ok(supabaseCalls.slice(requestStart).includes('GET /functions/v1/studioflow-payments'), 'customer flow checks server-side Razorpay readiness');
-  await flow.getByRole('button', { name: 'Sign in to continue' }).click();
-  assert.match(await flow.innerText(), /Sign in with email/i, 'a guest must authenticate before reservation');
+  await flow.locator('input[autocomplete="name"]').fill('Browser Guest');
+  await flow.locator('input[autocomplete="tel"]').fill('9000000000');
+  await flow.getByRole('button', { name: 'Verify mobile & book' }).click();
+  await flow.getByRole('button', { name: 'Send verification code' }).waitFor({ state: 'visible' });
+  await flow.locator('input[autocomplete="name"]').waitFor({ state: 'visible' });
+  await flow.locator('input[autocomplete="tel-national"]').waitFor({ state: 'visible' });
+  assert.match(await flow.innerText(), /Only your name and mobile number are needed/i, 'guest booking explains the minimal identity requirements');
+  assert.equal(await flow.locator('input[autocomplete="name"]').count(), 1, 'guest flow asks for one name field');
+  assert.equal(await flow.locator('input[autocomplete="tel-national"]').count(), 1, 'guest flow asks for one mobile field');
+  assert.equal(await flow.locator('input[type="password"], input[type="email"]').count(), 0, 'guest OTP flow does not ask for a password or email');
   assert.ok(supabaseCalls.slice(requestStart).includes('POST /rest/v1/rpc/studioflow_android_slots'), 'directory used the synthetic availability fixture');
   assert.deepEqual(deniedWrites.slice(writeStart), [], 'directory guest path attempted no write');
   assert.deepEqual(pageErrors.slice(errorStart), [], 'directory reports no unhandled browser errors');
