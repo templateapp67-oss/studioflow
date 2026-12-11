@@ -33,8 +33,7 @@ jobs:
   local_browser:
     name: Render exact-commit local browser and health
     if: github.event_name == 'pull_request'
-    needs: regression
-    # Keep all three engines on a supported, stable Playwright Linux image.
+    # This job builds and audits the exact PR commit independently; do not    # Keep all three engines on a supported, stable Playwright Linux image.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
