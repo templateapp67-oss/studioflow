@@ -382,7 +382,26 @@ try {
       await exerciseSharedPreview(id);
       scenario = 'tattoo example request and non-paying shared preview';
     } else {
-      await page.getByRole('button', { name: selectors[id] }).first().click();
+      const bookingButton = (id === 'massage_wellness' ? page.locator('section[data-layout="services"]') : page)
+        .getByRole('button', { name: selectors[id] }).first();
+      if (id === 'massage_wellness') {
+        // The Bodhi Tree service cards reveal on scroll. Bring the card clear
+        // of the sticky preview headers and wait for the reveal and hit target
+        // to settle before WebKit dispatches the real pointer click.
+        await bookingButton.evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        const target = await bookingButton.elementHandle();
+        try {
+          await page.waitForFunction(button => {
+            const card = button.closest('article');
+            const { x, y, width, height } = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+            return card && Number(getComputedStyle(card).opacity) >= 0.99 && hit && button.contains(hit);
+          }, target);
+        } finally {
+          await target.dispose();
+        }
+      }
+      await bookingButton.click();
       await exerciseSharedPreview(id);
       scenario = 'service, example slot and disabled payment';
     }
