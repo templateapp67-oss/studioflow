@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { NEXORA_PROJECT_HOST, resolveSupabaseConfig } from './nexoraEnv';
-import { AUTH_STORAGE_KEY, createSessionAuthStorage, removeLegacyAuthTokens } from './authStorage';
+import { AUTH_STORAGE_KEY, createPersistentAuthStorage, removeLegacyAuthTokens } from './authStorage';
 import { buildStorageFileName, validateUploadFile } from '../utils/fileSignature';
 
 // The existing StudioFlow Supabase project. The URL and the publishable (anon)
@@ -24,9 +24,13 @@ const resolved = resolveSupabaseConfig(env, PROJECT_URL, PUBLISHABLE_KEY);
 const supabaseUrl: string = resolved.url;
 const supabasePublishableKey: string = resolved.publishableKey;
 
-// Session tokens are kept in sessionStorage (never localStorage) via a
-// storage adapter that migrates any legacy localStorage session on first read.
-// See src/lib/authStorage.ts.
+// Supabase needs durable browser storage to refresh sessions after a tab or
+// browser restart. Migrate only old tab-scoped values; preserve any existing
+// localStorage session. See src/lib/authStorage.ts.
+try {
+  if (typeof window !== 'undefined') removeLegacyAuthTokens(AUTH_STORAGE_KEY);
+} catch { /* storage may be unavailable */ }
+
 /** The single browser Supabase client used by the whole application. */
 export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
   auth: {
@@ -34,15 +38,10 @@ export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
     autoRefreshToken: true,
     detectSessionInUrl: true,
     storageKey: AUTH_STORAGE_KEY,
-    storage: createSessionAuthStorage(),
+    storage: createPersistentAuthStorage(),
   },
 });
 
-// Best-effort sweep of legacy localStorage token copies on module load; guarded
-// so server-side rendering and tests never touch Web Storage. Never throws.
-try {
-  if (typeof window !== 'undefined') removeLegacyAuthTokens(AUTH_STORAGE_KEY);
-} catch { /* storage may be unavailable */ }
 
 /** Project URL the browser client is pointed at. */
 export const SUPABASE_PROJECT_URL = supabaseUrl;
