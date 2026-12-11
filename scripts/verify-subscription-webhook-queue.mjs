@@ -12,18 +12,42 @@ await db.exec(`
   create role authenticated;
   create role service_role;
   create schema studioflow_commercial;
+  create function studioflow_commercial.claim_subscription_webhook_event(text,text,text)
+  returns jsonb language sql as $$ select '{}'::jsonb $$;
+  create function studioflow_commercial.claim_subscription_test_webhook_event(text,text,text)
+  returns jsonb language sql as $$ select '{}'::jsonb $$;
   create schema vault;
   create table vault.secrets(name text primary key, secret text not null);
   create view vault.decrypted_secrets as select name, secret as decrypted_secret from vault.secrets;
   create schema net;
-  create table net.test_http_requests(url text, headers jsonb, body jsonb, timeout_milliseconds integer);
+  create table net.test_http_requests(id bigint generated always as identity primary key,url text,headers jsonb,body jsonb,timeout_milliseconds integer);
   create function net.http_post(url text, headers jsonb default null, body jsonb default null, timeout_milliseconds integer default null)
   returns bigint language plpgsql as $$
   begin
-    insert into net.test_http_requests values(url,headers,body,timeout_milliseconds);
+    insert into net.test_http_requests(url,headers,body,timeout_milliseconds) values(url,headers,body,timeout_milliseconds);
     return 1;
   end;
   $$;
+  -- Simulate the pre-existing production-compatible RPC overloads which the
+  -- additive migration must reconcile without leaving duplicate write paths.
+  create function public.enqueue_subscription_webhook(p_mode text,p_event_id text,p_event_type text,p_payload_hash text,p_raw_payload text)
+  returns jsonb language sql as $$ select '{}'::jsonb $$;
+  create function public.claim_subscription_webhook_event(text,text,text)
+  returns jsonb language sql as $$ select '{}'::jsonb $$;
+  create function public.finish_subscription_webhook_event(text,boolean,text)
+  returns boolean language sql as $$ select false $$;
+  create function public.claim_subscription_test_webhook_event(text,text,text)
+  returns jsonb language sql as $$ select '{}'::jsonb $$;
+  create function public.finish_subscription_test_webhook_event(text,boolean,text)
+  returns boolean language sql as $$ select false $$;
+  create function public.requeue_subscription_webhook(text,text)
+  returns boolean language sql as $$ select false $$;
+  grant execute on function public.enqueue_subscription_webhook(text,text,text,text,text) to service_role;
+  grant execute on function public.claim_subscription_webhook_event(text,text,text) to service_role;
+  grant execute on function public.finish_subscription_webhook_event(text,boolean,text) to service_role;
+  grant execute on function public.claim_subscription_test_webhook_event(text,text,text) to service_role;
+  grant execute on function public.finish_subscription_test_webhook_event(text,boolean,text) to service_role;
+  grant execute on function public.requeue_subscription_webhook(text,text) to service_role;
   create table studioflow_commercial.subscription_webhook_events (
     id uuid primary key default gen_random_uuid(),
     provider text not null check (provider='razorpay'),
@@ -54,6 +78,35 @@ await db.exec(`
   );
 `);
 await db.exec(ingressMigration);
+// Reproduce the live project's partially present dispatch columns/default:
+// pre-existing durable receipts defaulted to legacy and would be stranded by
+// the old one-minute dispatcher unless Phase 05 explicitly backfills them.
+const preexistingId='evt_live_schema_reconcile_01';
+const preexistingRaw=JSON.stringify({id:preexistingId,event:'payment.captured'});
+await db.query(
+  'select public.enqueue_subscription_webhook($1,$2,$3,$4) as result',
+  [preexistingId,'payment.captured',createHash('sha256').update(preexistingRaw).digest('hex'),preexistingRaw],
+);
+await db.exec(`
+  alter table studioflow_commercial.subscription_webhook_events
+    add column retry_count integer not null default 0,
+    add column next_retry_at timestamptz,
+    add column dispatch_status text not null default 'legacy',
+    add column dispatch_token uuid,
+    add column dispatch_expires_at timestamptz,
+    add column dispatch_error text,
+    add column dispatch_completed_at timestamptz,
+    add column last_dispatch_at timestamptz;
+  alter table studioflow_commercial.subscription_test_webhook_events
+    add column retry_count integer not null default 0,
+    add column next_retry_at timestamptz,
+    add column dispatch_status text not null default 'legacy',
+    add column dispatch_token uuid,
+    add column dispatch_expires_at timestamptz,
+    add column dispatch_error text,
+    add column dispatch_completed_at timestamptz,
+    add column last_dispatch_at timestamptz;
+`);
 try {
   await db.exec(dispatchMigration);
   await db.exec(dispatchMigration); // idempotent against an existing Live/Test schema.
@@ -67,12 +120,25 @@ const { rows: acl } = await db.query(`
     has_function_privilege('anon','public.enqueue_subscription_webhook(text,text,text,text)','EXECUTE') as anon_enqueue,
     has_function_privilege('authenticated','public.enqueue_subscription_webhook(text,text,text,text)','EXECUTE') as auth_enqueue,
     has_function_privilege('service_role','public.enqueue_subscription_webhook(text,text,text,text)','EXECUTE') as service_enqueue,
+    has_function_privilege('service_role','public.enqueue_subscription_webhook(text,text,text,text,text)','EXECUTE') as service_legacy_enqueue_compat,
+    has_function_privilege('service_role','public.claim_subscription_webhook_event(text,text,text)','EXECUTE') as legacy_singular_claim,
+    has_function_privilege('service_role','public.claim_subscription_test_webhook_event(text,text,text)','EXECUTE') as legacy_singular_test_claim,
+    has_function_privilege('service_role','public.finish_subscription_webhook_event(text,boolean,text)','EXECUTE') as legacy_singular_finish,
+    has_function_privilege('service_role','public.finish_subscription_test_webhook_event(text,boolean,text)','EXECUTE') as legacy_singular_test_finish,
+    has_function_privilege('service_role','public.requeue_subscription_webhook(text,text)','EXECUTE') as legacy_unlogged_requeue,
+    has_function_privilege('service_role','studioflow_commercial.claim_subscription_webhook_event(text,text,text)','EXECUTE') as legacy_internal_claim,
+    has_function_privilege('service_role','studioflow_commercial.claim_subscription_test_webhook_event(text,text,text)','EXECUTE') as legacy_internal_test_claim,
+    has_function_privilege('service_role','studioflow_commercial.finish_subscription_webhook_event(text,boolean,text)','EXECUTE') as legacy_internal_finish,
+    has_function_privilege('service_role','studioflow_commercial.finish_subscription_test_webhook_event(text,boolean,text)','EXECUTE') as legacy_internal_test_finish,
     has_function_privilege('anon','public.claim_subscription_webhook_dispatch(text)','EXECUTE') as anon_claim,
     has_function_privilege('authenticated','public.claim_subscription_webhook_dispatch(text)','EXECUTE') as auth_claim,
     has_function_privilege('service_role','public.claim_subscription_webhook_dispatch(text)','EXECUTE') as service_claim,
     has_function_privilege('anon','studioflow_commercial.dispatch_subscription_webhook_worker()','EXECUTE') as anon_cron_dispatch,
     has_function_privilege('service_role','studioflow_commercial.dispatch_subscription_webhook_worker()','EXECUTE') as service_cron_dispatch,
     has_function_privilege('postgres','studioflow_commercial.dispatch_subscription_webhook_worker()','EXECUTE') as postgres_cron_dispatch,
+    has_function_privilege('anon','studioflow_commercial.verify_subscription_webhook_worker_token()','EXECUTE') as anon_token_probe,
+    has_function_privilege('service_role','studioflow_commercial.verify_subscription_webhook_worker_token()','EXECUTE') as service_token_probe,
+    has_function_privilege('postgres','studioflow_commercial.verify_subscription_webhook_worker_token()','EXECUTE') as postgres_token_probe,
     has_function_privilege('service_role','public.claim_subscription_webhook_events(integer)','EXECUTE') as legacy_claim,
     has_function_privilege('anon','public.finish_subscription_webhook_dispatch(text,uuid,uuid,text,text)','EXECUTE') as anon_finish_legacy_api,
     has_function_privilege('service_role','public.finish_subscription_webhook_dispatch(text,uuid,uuid,text,text)','EXECUTE') as service_finish_legacy_api,
@@ -87,14 +153,54 @@ const { rows: acl } = await db.query(`
 `);
 assert.deepEqual(acl[0], {
   anon_enqueue: false, auth_enqueue: false, service_enqueue: true,
+  service_legacy_enqueue_compat: true,
+  legacy_singular_claim: false, legacy_singular_test_claim: false,
+  legacy_singular_finish: false, legacy_singular_test_finish: false,
+  legacy_unlogged_requeue: false,
+  legacy_internal_claim: false, legacy_internal_test_claim: false,
+  legacy_internal_finish: false, legacy_internal_test_finish: false,
   anon_claim: false, auth_claim: false, service_claim: true,
   anon_cron_dispatch: false, service_cron_dispatch: false, postgres_cron_dispatch: true,
+  anon_token_probe: false, service_token_probe: false, postgres_token_probe: true,
   legacy_claim: false,
   anon_finish_legacy_api: false, service_finish_legacy_api: true,
   anon_finish: false, customer_finish: false, service_finish: true,
   anon_requeue: false, customer_requeue: false, service_requeue: true,
   anon_table_read: false, auth_table_read: false,
 }, 'receipt is service-only and dispatch requires database-issued claim token');
+
+const reconciledLegacy=(await db.query(
+  'select dispatch_status,next_retry_at,raw_payload from studioflow_commercial.subscription_webhook_events where provider_event_id=$1',
+  [preexistingId],
+)).rows[0];
+assert.equal(reconciledLegacy.dispatch_status,'queued',
+  'partially migrated live receipts in legacy status are backfilled into the new queue');
+assert.ok(reconciledLegacy.next_retry_at);
+assert.equal(reconciledLegacy.raw_payload,preexistingRaw);
+const recoveredLegacy=(await db.query(
+  'select public.claim_subscription_webhook_dispatch($1) as result',['live'],
+)).rows[0].result;
+assert.equal(recoveredLegacy.provider_event_id,preexistingId);
+assert.equal((await db.query(
+  'select public.finish_subscription_webhook_dispatch($1,$2,$3,$4,$5,$6) as result',
+  ['live',recoveredLegacy.id,recoveredLegacy.dispatch_token,'completed',null,{source:'reconciled_live_receipt'}],
+)).rows[0].result,true);
+const compatibilityId='evt_unified_enqueue_compat_01';
+const compatibilityRaw=JSON.stringify({id:compatibilityId,event:'payment.captured'});
+const compatibilityReceipt=(await db.query(
+  'select public.enqueue_subscription_webhook($1,$2,$3,$4,$5) as result',
+  ['live',compatibilityId,'payment.captured',createHash('sha256').update(compatibilityRaw).digest('hex'),compatibilityRaw],
+)).rows[0].result;
+assert.equal(compatibilityReceipt.accepted,true,
+  'deployed five-argument enqueue signature remains compatible but delegates to the one durable write path');
+const compatibilityJob=(await db.query(
+  'select public.claim_subscription_webhook_dispatch($1) as result',['live'],
+)).rows[0].result;
+assert.equal(compatibilityJob.provider_event_id,compatibilityId);
+assert.equal((await db.query(
+  'select public.finish_subscription_webhook_dispatch($1,$2,$3,$4,$5,$6) as result',
+  ['live',compatibilityJob.id,compatibilityJob.dispatch_token,'completed',null,{source:'compatibility_adapter'}],
+)).rows[0].result,true);
 
 const payload = (id) => JSON.stringify({
   id,
@@ -121,10 +227,22 @@ assert.equal(receipt.duplicate, false);
 await db.exec('select studioflow_commercial.dispatch_subscription_webhook_worker()');
 assert.equal((await db.query('select count(*)::int as count from net.test_http_requests')).rows[0].count, 0,
   'Cron dispatcher does not call the worker while the required Vault secret is absent');
+await assert.rejects(
+  () => db.query('select studioflow_commercial.verify_subscription_webhook_worker_token()'),
+  /SUBSCRIPTION_WEBHOOK_WORKER_VAULT_SECRET_MISSING/,
+  'Phase 07 token parity probe fails closed when Vault is not provisioned',
+);
 const testWorkerToken = 'fixture-only-subscription-worker-token-32-chars';
 await db.query('insert into vault.secrets(name,secret) values($1,$2)', ['studioflow_subscription_webhook_worker', testWorkerToken]);
+await db.exec('select studioflow_commercial.verify_subscription_webhook_worker_token()');
 await db.exec('select studioflow_commercial.dispatch_subscription_webhook_worker()');
-const dispatchRequest = (await db.query('select url,headers,body,timeout_milliseconds from net.test_http_requests')).rows[0];
+const dispatchRequests = (await db.query('select url,headers,body,timeout_milliseconds from net.test_http_requests order by id')).rows;
+const parityProbe=dispatchRequests[0];
+assert.equal(parityProbe.url, 'https://zilwgiuiygqqardzutxi.supabase.co/functions/v1/studioflow-subscriptions');
+assert.equal(parityProbe.headers['x-subscription-webhook-worker-token'], testWorkerToken);
+assert.deepEqual(parityProbe.body, {action:'verify_subscription_webhook_worker_token'});
+assert.equal(parityProbe.timeout_milliseconds, 10000);
+const dispatchRequest=dispatchRequests[1];
 assert.equal(dispatchRequest.url, 'https://zilwgiuiygqqardzutxi.supabase.co/functions/v1/studioflow-subscriptions');
 assert.equal(dispatchRequest.headers['x-subscription-webhook-worker-token'], testWorkerToken);
 assert.deepEqual(dispatchRequest.body, {action:'process_subscription_webhook_events'});
@@ -220,7 +338,7 @@ assert.equal(testJob.provider_event_id,eventId);
 assert.equal(await finish('live',testJob,'completed',{event_type:'payment.captured'}),false,'mode and token jointly bind finalization');
 assert.equal(await finish('test',testJob,'review',null,testJob.dispatch_token,'PAYLOAD_REVIEW_REQUIRED'),true);
 assert.equal((await db.query('select dispatch_status,raw_payload from studioflow_commercial.subscription_test_webhook_events where provider_event_id=$1',[eventId])).rows[0].dispatch_status,'review');
-assert.equal((await db.query('select count(*)::int as count from studioflow_commercial.subscription_webhook_events')).rows[0].count,3);
+assert.equal((await db.query('select count(*)::int as count from studioflow_commercial.subscription_webhook_events')).rows[0].count,5);
 assert.equal((await db.query('select count(*)::int as count from studioflow_commercial.subscription_test_webhook_events')).rows[0].count,1);
 
 await assert.rejects(() => enqueue('enqueue_subscription_webhook','evt_bad_payload_0001','payment.captured',hash('{}'),'{}'),/INVALID_WEBHOOK_RECEIPT/);

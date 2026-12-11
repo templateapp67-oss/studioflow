@@ -25,18 +25,20 @@ alter table studioflow_commercial.subscription_test_webhook_events
 
 update studioflow_commercial.subscription_webhook_events
    set retry_count=coalesce(retry_count,0),
-       dispatch_status=coalesce(dispatch_status,
-         case when status='processed' then 'completed'
-              when raw_payload is null then 'legacy'
-              when status='failed' then 'retry' else 'queued' end),
+       dispatch_status=case when dispatch_status is null or dispatch_status='legacy'
+         then case when status='processed' then 'completed'
+                   when raw_payload is null then 'legacy'
+                   when status='failed' then 'retry' else 'queued' end
+         else dispatch_status end,
        next_retry_at=case when raw_payload is not null and status<>'processed'
                           then coalesce(next_retry_at,clock_timestamp()) else next_retry_at end;
 update studioflow_commercial.subscription_test_webhook_events
    set retry_count=coalesce(retry_count,0),
-       dispatch_status=coalesce(dispatch_status,
-         case when status='processed' then 'completed'
-              when raw_payload is null then 'legacy'
-              when status='failed' then 'retry' else 'queued' end),
+       dispatch_status=case when dispatch_status is null or dispatch_status='legacy'
+         then case when status='processed' then 'completed'
+                   when raw_payload is null then 'legacy'
+                   when status='failed' then 'retry' else 'queued' end
+         else dispatch_status end,
        next_retry_at=case when raw_payload is not null and status<>'processed'
                           then coalesce(next_retry_at,clock_timestamp()) else next_retry_at end;
 
@@ -117,6 +119,56 @@ end;
 $function$;
 revoke all on function studioflow_commercial.dispatch_subscription_webhook_worker() from public,anon,authenticated,service_role;
 grant execute on function studioflow_commercial.dispatch_subscription_webhook_worker() to postgres;
+
+-- No-side-effect Phase 07 probe. It posts only the Vault-held credential to
+-- the Edge Function's token-check action; callers receive a request ID, never
+-- the credential. Check net._http_response.status_code/body for HTTP 200 and
+-- {"authorized":true} before relying on the active Cron schedule.
+create or replace function studioflow_commercial.verify_subscription_webhook_worker_token()
+returns bigint language plpgsql security definer set search_path = ''
+as $verify$
+declare v_token text; v_request_id bigint;
+begin
+  select decrypted_secret into v_token
+    from vault.decrypted_secrets
+   where name='studioflow_subscription_webhook_worker'
+   limit 1;
+  if v_token is null or length(v_token)<32 then
+    raise exception 'SUBSCRIPTION_WEBHOOK_WORKER_VAULT_SECRET_MISSING';
+  end if;
+  select net.http_post(
+    url := 'https://zilwgiuiygqqardzutxi.supabase.co/functions/v1/studioflow-subscriptions',
+    headers := jsonb_build_object(
+      'Content-Type','application/json',
+      'x-subscription-webhook-worker-token',v_token
+    ),
+    body := jsonb_build_object('action','verify_subscription_webhook_worker_token'),
+    timeout_milliseconds := 10000
+  ) into v_request_id;
+  return v_request_id;
+end;
+$verify$;
+revoke all on function studioflow_commercial.verify_subscription_webhook_worker_token() from public,anon,authenticated,service_role;
+grant execute on function studioflow_commercial.verify_subscription_webhook_worker_token() to postgres;
+
+-- Preserve the currently deployed unified five-argument ingress RPC during
+-- Edge version cutover, but route it through the same validated Live/Test
+-- enqueue implementations so there is never a second receipt write path.
+create or replace function public.enqueue_subscription_webhook(
+  p_mode text,p_event_id text,p_event_type text,p_payload_hash text,p_raw_payload text
+) returns jsonb language plpgsql security definer set search_path = ''
+as $compat$
+begin
+  if p_mode='live' then
+    return public.enqueue_subscription_webhook(p_event_id,p_event_type,p_payload_hash,p_raw_payload);
+  elsif p_mode='test' then
+    return public.enqueue_subscription_test_webhook(p_event_id,p_event_type,p_payload_hash,p_raw_payload);
+  end if;
+  raise exception 'INVALID_GATEWAY_MODE';
+end;
+$compat$;
+revoke all on function public.enqueue_subscription_webhook(text,text,text,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.enqueue_subscription_webhook(text,text,text,text,text) to service_role;
 
 create or replace function public.claim_subscription_webhook_dispatch(p_mode text)
 returns jsonb language plpgsql security definer set search_path = ''
@@ -212,14 +264,24 @@ $function$;
 -- durable receipt RPCs, but disable the older tokenless claim/finalize grants.
 revoke all on function public.claim_subscription_webhook_events(integer) from public,anon,authenticated,service_role;
 revoke all on function public.claim_subscription_test_webhook_events(integer) from public,anon,authenticated,service_role;
-DO $revoke_legacy_public_finish$ begin
-  if to_regprocedure('public.finish_subscription_webhook_event(text,boolean,text)') is not null then
-    execute 'revoke all on function public.finish_subscription_webhook_event(text,boolean,text) from public,anon,authenticated,service_role';
-  end if;
-  if to_regprocedure('public.finish_subscription_test_webhook_event(text,boolean,text)') is not null then
-    execute 'revoke all on function public.finish_subscription_test_webhook_event(text,boolean,text) from public,anon,authenticated,service_role';
-  end if;
-end $revoke_legacy_public_finish$;
+DO $revoke_legacy_webhook_paths$ declare v_signature text;
+begin
+  foreach v_signature in array array[
+    'public.claim_subscription_webhook_event(text,text,text)',
+    'public.claim_subscription_test_webhook_event(text,text,text)',
+    'public.finish_subscription_webhook_event(text,boolean,text)',
+    'public.finish_subscription_test_webhook_event(text,boolean,text)',
+    'studioflow_commercial.claim_subscription_webhook_event(text,text,text)',
+    'studioflow_commercial.claim_subscription_test_webhook_event(text,text,text)',
+    'studioflow_commercial.finish_subscription_webhook_event(text,boolean,text)',
+    'studioflow_commercial.finish_subscription_test_webhook_event(text,boolean,text)',
+    'public.requeue_subscription_webhook(text,text)'
+  ] loop
+    if to_regprocedure(v_signature) is not null then
+      execute format('revoke all on function %s from public,anon,authenticated,service_role',v_signature);
+    end if;
+  end loop;
+end $revoke_legacy_webhook_paths$;
 revoke all on function studioflow_commercial.claim_subscription_webhook_events(integer) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.claim_subscription_test_webhook_events(integer) from public,anon,authenticated,service_role;
 revoke all on function studioflow_commercial.finish_subscription_webhook_event(text,boolean,text) from public,anon,authenticated,service_role;

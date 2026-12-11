@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import { provisionRazorpaySubscriptionMapping } from '../supabase/functions/_shared/razorpaySubscriptionMapping.mjs';
+import { processSubscriptionLifecycleWebhook } from '../supabase/functions/_shared/subscriptionLifecycleWebhook.mjs';
 
 const migration = readFileSync('supabase/migrations/20261211110000_razorpay_subscription_event_processing.sql', 'utf8');
 const db = new PGlite({ extensions: { pgcrypto } });
@@ -140,5 +142,78 @@ const acl = (await db.query(`select
  has_function_privilege('anon','public.register_razorpay_subscription_mapping(text,text,text,uuid,uuid,uuid,bigint,text)','EXECUTE') as anonymous_map,
  has_function_privilege('service_role','public.register_razorpay_subscription_mapping(text,text,text,uuid,uuid,uuid,bigint,text)','EXECUTE') as backend_map`)).rows[0];
 assert.deepEqual(acl,{anonymous_activate:false,customer_activate:false,backend_activate:true,anonymous_map:false,backend_map:true});
+
+// Exercise canonical lifecycle webhook verification and stale/invalid event guards.
+const lifecycleCalls=[];
+const lifecycleDeps={
+  body:{event:'subscription.updated',payload:{subscription:{entity:{id:'sub_fixture01'}}}},
+  environment:'live',
+  provider:async(path)=>{lifecycleCalls.push(path);return {id:'sub_fixture01',plan_id:'plan_fixture01',status:'paused',updated_at:1770000000};},
+  rpc:async(name,args)=>{lifecycleCalls.push([name,args]);return {data:name==='get_razorpay_subscription_mapping'?{provider_subscription_id:'sub_fixture01',provider_plan_id:'plan_fixture01',environment:'live'}:null,error:null};},
+  processCharge:async()=>{throw new Error('charge callback must not run for lifecycle-only update');},
+};
+assert.deepEqual(await processSubscriptionLifecycleWebhook(lifecycleDeps),{subscription_status:'paused',mapping_synced:true});
+assert.equal(lifecycleCalls[0],'subscriptions/sub_fixture01');
+assert.equal(lifecycleCalls[2][0],'sync_razorpay_subscription_mapping');
+assert.equal(lifecycleCalls[2][1].p_status,'paused');
+assert.equal(lifecycleCalls[2][1].p_provider_updated_at,new Date(1770000000*1000).toISOString());
+await assert.rejects(()=>processSubscriptionLifecycleWebhook({...lifecycleDeps,body:{event:'subscription.updated',payload:{subscription:{entity:{id:'sub_fixture01'}}}},provider:async()=>({id:'sub_fixture01',plan_id:'plan_fixture01',status:'cancelled',updated_at:1770000000}),rpc:async(name)=>({data:name==='get_razorpay_subscription_mapping'?{provider_subscription_id:'sub_fixture01',provider_plan_id:'plan_fixture01',environment:'live'}:null,error:name==='sync_razorpay_subscription_mapping'?new Error('stale timestamp'):null})}),/SUBSCRIPTION_MAPPING_SYNC_FAILED/,'stale canonical state does not revive a terminal mapping');
+await assert.rejects(()=>processSubscriptionLifecycleWebhook({...lifecycleDeps,body:{event:'subscription.charged',payload:{subscription:{entity:{id:'sub_fixture01'}},payment:{entity:{id:'invalid'}}}},processCharge:async()=>({activated:true})}),/INVALID_SUBSCRIPTION_CHARGE_PAYMENT/,'lifecycle charge requires a valid payment ID');
+const charged=await processSubscriptionLifecycleWebhook({...lifecycleDeps,body:{event:'subscription.charged',payload:{subscription:{entity:{id:'sub_fixture01'}},payment:{entity:{id:'pay_fixture01'}}}},processCharge:async(subscriptionId,paymentId)=>({subscriptionId,paymentId})});
+assert.deepEqual(charged,{subscriptionId:'sub_fixture01',paymentId:'pay_fixture01'});
+
+// Simulate the trusted application provisioner: canonical provider subscription
+// and plan are fetched server-side, then the restricted SQL registration RPC
+// commits the exact Test mapping without making a charge or Live entitlement.
+const provisionId='sub_provisionfixture01';
+const providerCalls=[];
+const providerFixture=async(path)=>{
+  providerCalls.push(path);
+  if(path===`subscriptions/${provisionId}`) return {id:provisionId,plan_id:'plan_fixture01',status:'authenticated'};
+  if(path==='plans/plan_fixture01') return {id:'plan_fixture01',amount:10000,currency:'INR'};
+  throw new Error('UNEXPECTED_PROVIDER_PATH');
+};
+let registrationCalls=0;
+const registerMapping=async(args)=>{
+  registrationCalls++;
+  const result=(await db.query(
+    'select public.register_razorpay_subscription_mapping($1,$2,$3,$4,$5,$6,$7,$8) as result',
+    [args.p_environment,args.p_provider_subscription_id,args.p_provider_plan_id,args.p_owner_id,
+      args.p_plan_version_id,args.p_policy_version_id,args.p_provider_plan_amount_paise,args.p_provider_plan_currency],
+  )).rows[0].result;
+  return {data:result,error:null};
+};
+const provisioned=await provisionRazorpaySubscriptionMapping({
+  mode:'test',providerSubscriptionId:provisionId,ownerId:owner,
+  planVersionId:plan,policyVersionId:policy,provider:providerFixture,registerMapping,
+});
+assert.deepEqual(providerCalls,[`subscriptions/${provisionId}`,'plans/plan_fixture01']);
+assert.equal(provisioned.environment,'test');
+assert.equal(provisioned.provider_subscription_id,provisionId);
+assert.equal(provisioned.provisioned,true);
+assert.equal((await db.query('select environment from studioflow_commercial.razorpay_subscription_mappings where provider_subscription_id=$1',[provisionId])).rows[0].environment,'test');
+const repeatedProvision=await provisionRazorpaySubscriptionMapping({
+  mode:'test',providerSubscriptionId:provisionId,ownerId:owner,
+  planVersionId:plan,policyVersionId:policy,provider:providerFixture,registerMapping,
+});
+assert.equal(repeatedProvision.provisioned,true,'repeated trusted registration is idempotent at the database mapping key');
+assert.equal(registrationCalls,2);
+assert.equal((await db.query('select count(*)::int as n from studioflow_commercial.workspace_terms')).rows[0].n,2,
+  'mapping provisioner does not create entitlements or financial rows');
+await assert.rejects(()=>provisionRazorpaySubscriptionMapping({
+  mode:'live',providerSubscriptionId:'sub_unmatchedfixture',ownerId:owner,
+  planVersionId:plan,policyVersionId:policy,
+  provider:async()=>({id:'sub_anotherfixture',plan_id:'plan_fixture01',status:'active'}),
+  registerMapping,
+}),/RAZORPAY_SUBSCRIPTION_PROVIDER_MISMATCH/);
+await assert.rejects(()=>provisionRazorpaySubscriptionMapping({
+  mode:'live',providerSubscriptionId:'sub_badcurrencyfixture',ownerId:owner,
+  planVersionId:plan,policyVersionId:policy,
+  provider:async(path)=>path.startsWith('subscriptions/')
+    ? {id:'sub_badcurrencyfixture',plan_id:'plan_fixture01',status:'active'}
+    : {id:'plan_fixture01',amount:10000,currency:'USD'},
+  registerMapping,
+}),/RAZORPAY_SUBSCRIPTION_PLAN_PROVIDER_MISMATCH/);
+assert.equal(registrationCalls,2,'invalid provider metadata never reaches the service registration RPC');
 await db.close();
-console.log('PASS: mapped live subscription charges create exact sequential terms and one capture per invoice/payment/period; stale mapping updates cannot regress state; Test Mode duplicates are isolated from Live entitlements and ledgers; backend-only RPC permissions hold.');
+console.log('PASS: trusted provider-verified mapping provisioner registers existing subscriptions via the service-only RPC, rejects canonical mismatches, and creates no charge or entitlement; mapped live/test recurring charge, lifecycle monotonicity, renewal sequence, refund replay, and ACL tests pass.');

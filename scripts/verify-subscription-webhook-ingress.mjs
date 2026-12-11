@@ -202,6 +202,7 @@ assert.match(edge, /body\.action === "requeue_subscription_webhook"[\s\S]*?\.fro
 assert.ok(edge.includes('body.mode !== mode') && edge.includes('p_mode: mode'), 'manual requeue is confined to the currently configured Live/Test ledger');
 assert.match(edge, /WEBHOOK_REQUEUE_UNAVAILABLE"\s*\},\s*503/, 'manual requeue RPC failures and timeouts fail closed with HTTP 503');
 assert.ok(edge.includes('SUBSCRIPTION_WEBHOOK_WORKER_TOKEN'), 'worker requires an independent secret');
+assert.match(edge, /body\.action === "verify_subscription_webhook_worker_token"[\s\S]*?secretMatches\(expectedToken, suppliedToken\)[\s\S]*?return respond\(\{ authorized: true \}\)/, 'no-side-effect probe proves Vault/Edge token parity without exposing either value');
 assert.ok(edge.includes('awaitSubscriptionWebhookRpc') && edge.includes('}),\n          10_000,'), 'worker claim/finalize/manual-requeue RPC waits are explicitly abort-bounded');
 assert.match(readFileSync('supabase/functions/_shared/subscriptionWebhookRpc.mjs', 'utf8'), /AbortSignal\.timeout\(timeoutMs\)/, 'RPC timeout helper rejects rather than reporting a false success');
 assert.ok(edge.includes('claim_subscription_webhook_dispatch') && edge.includes('p_mode: mode'), 'worker claims through one mode-isolated tokenized dispatcher');
@@ -212,7 +213,8 @@ assert.ok(edge.includes('await processRazorpaySubscriptionEvent(storedBody)'), '
 assert.ok(edge.includes('storedHash !== queued.payload_sha256'), 'worker re-hashes payload before processing');
 assert.match(edge, /eventType === "order\.paid"[\s\S]*?PAID_ORDER_CAPTURE_NOT_UNIQUE/);
 assert.match(edge, /payments\/\$\{encodeURIComponent\(paymentPayload\.id\)\}[\s\S]*?SUBSCRIPTION_ORDER_OWNERSHIP_OR_AMOUNT_MISMATCH/);
-assert.ok(edge.includes('get_razorpay_subscription_mapping') && edge.includes('sync_razorpay_subscription_mapping'), 'lifecycle worker verifies the registered mapping and syncs only provider-canonical subscription state');
+const lifecycleSource = readFileSync('supabase/functions/_shared/subscriptionLifecycleWebhook.mjs', 'utf8');
+assert.ok(lifecycleSource.includes('get_razorpay_subscription_mapping') && lifecycleSource.includes('sync_razorpay_subscription_mapping'), 'lifecycle worker verifies the registered mapping and syncs only provider-canonical subscription state');
 assert.ok(edge.includes('processVerifiedRecurringCharge') && edge.includes('activate_razorpay_subscription_charge'), 'subscription.charged and payment.captured renewals share the idempotent verified charge path');
 assert.ok(edge.includes('record_test_razorpay_subscription_charge') && edge.includes('record_razorpay_subscription_attempt'), 'Test Mode and payment attempts use separate mapped ledgers');
 assert.ok(edge.includes('record_razorpay_subscription_refund'), 'recurring refund events require verified subscription mapping and use a refund ledger');

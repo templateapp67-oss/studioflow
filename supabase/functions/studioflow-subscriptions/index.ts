@@ -19,6 +19,8 @@ import {
 import { sendTransactionalEmail } from "../_shared/resendEmail.ts";
 import { subscriptionPaymentSuccessTemplate } from "../_shared/subscriptionPaymentEmail.ts";
 import { SUBSCRIPTION_FEATURE_CATALOG } from "../_shared/subscriptionFeatureCatalog.ts";
+import { provisionRazorpaySubscriptionMapping } from "../_shared/razorpaySubscriptionMapping.mjs";
+import { processSubscriptionLifecycleWebhook } from "../_shared/subscriptionLifecycleWebhook.mjs";
 import { awaitSubscriptionWebhookRpc } from "../_shared/subscriptionWebhookRpc.mjs";
 import {
   acceptSubscriptionWebhookIngress,
@@ -1647,83 +1649,16 @@ Deno.serve(async (request: Request) => {
         result = activation;
       }
     } else if (eventType.startsWith("subscription.")) {
-      const subscriptionPayload = body.payload?.subscription?.entity;
-      if (
-        !subscriptionPayload || typeof subscriptionPayload.id !== "string" ||
-        !/^sub_[A-Za-z0-9]+$/.test(subscriptionPayload.id)
-      ) {
-        throw new Error("INVALID_SUBSCRIPTION_WEBHOOK");
-      }
-      const subscription = await provider(
-        `subscriptions/${encodeURIComponent(subscriptionPayload.id)}`,
-      );
-      if (
-        subscription.id !== subscriptionPayload.id ||
-        typeof subscription.plan_id !== "string" ||
-        !/^plan_[A-Za-z0-9]+$/.test(subscription.plan_id)
-      ) {
-        throw new Error("RAZORPAY_SUBSCRIPTION_NOT_VERIFIED");
-      }
-      const { data: mapping, error: mappingError } = await db.rpc(
-        "get_razorpay_subscription_mapping",
-        {
-          p_environment: isTestMode ? "test" : "live",
-          p_provider_subscription_id: subscription.id,
+      result = await processSubscriptionLifecycleWebhook({
+        body,
+        environment: isTestMode ? "test" : "live",
+        provider,
+        rpc: async (name: string, args: Record<string, unknown>) => {
+          const { data, error } = await db!.rpc(name, args);
+          return { data, error };
         },
-      );
-      if (mappingError) throw new Error("SUBSCRIPTION_MAPPING_LOOKUP_FAILED");
-      if (
-        !mapping || mapping.provider_subscription_id !== subscription.id ||
-        mapping.provider_plan_id !== subscription.plan_id ||
-        mapping.environment !== (isTestMode ? "test" : "live")
-      ) {
-        throw new Error("SUBSCRIPTION_MAPPING_NOT_FOUND_OR_MISMATCHED");
-      }
-
-      const lifecycleEvents = new Set([
-        "subscription.activated", "subscription.charged", "subscription.halted",
-        "subscription.cancelled", "subscription.pending", "subscription.completed",
-        "subscription.authenticated", "subscription.paused", "subscription.resumed",
-        "subscription.updated",
-      ]);
-      const providerStatus = String(subscription.status || "");
-      const updatedAtSeconds = Number(subscription.updated_at);
-      if (!lifecycleEvents.has(eventType) ||
-          !Number.isSafeInteger(updatedAtSeconds) || updatedAtSeconds <= 0) {
-        throw new Error("SUBSCRIPTION_PROVIDER_TIMESTAMP_OR_EVENT_INVALID");
-      }
-      const status = providerStatus === "resumed" ? "active" : providerStatus;
-      const allowedStatuses = [
-        "created", "authenticated", "active", "pending", "halted",
-        "paused", "cancelled", "completed",
-      ];
-      if (!allowedStatuses.includes(status)) {
-        throw new Error("SUBSCRIPTION_PROVIDER_STATUS_INVALID");
-      }
-      const { error: syncError } = await db.rpc(
-        "sync_razorpay_subscription_mapping",
-        {
-          p_environment: isTestMode ? "test" : "live",
-          p_provider_subscription_id: subscription.id,
-          p_provider_plan_id: subscription.plan_id,
-          p_status: status,
-          p_provider_updated_at: new Date(updatedAtSeconds * 1000).toISOString(),
-        },
-      );
-      if (syncError) throw new Error("SUBSCRIPTION_MAPPING_SYNC_FAILED");
-
-      if (eventType === "subscription.charged") {
-        const paymentPayload = body.payload?.payment?.entity;
-        if (!paymentPayload || typeof paymentPayload.id !== "string" ||
-            !PAYMENT_PATTERN.test(paymentPayload.id)) {
-          throw new Error("INVALID_SUBSCRIPTION_CHARGE_PAYMENT");
-        }
-        result = await processVerifiedRecurringCharge(subscription.id, paymentPayload.id);
-      } else if (eventType === "subscription.activated" || eventType === "subscription.authenticated") {
-        result = { subscription_status: status, subscription_activated: false };
-      } else {
-        result = { subscription_status: status, mapping_synced: true };
-      }
+        processCharge: processVerifiedRecurringCharge,
+      });
     } else if (eventType.startsWith("refund.")) {
       const payloadRefund = body.payload?.refund?.entity;
       if (
@@ -1970,6 +1905,22 @@ Deno.serve(async (request: Request) => {
         return respond({ error: error.code }, error.status);
       }
       return respond({ error: "INVALID_JSON" }, 400);
+    }
+
+    if (body.action === "verify_subscription_webhook_worker_token") {
+      const expectedToken = env("SUBSCRIPTION_WEBHOOK_WORKER_TOKEN");
+      const suppliedToken =
+        request.headers.get("x-subscription-webhook-worker-token") || "";
+      if (!expectedToken) {
+        return respond({ error: "WEBHOOK_WORKER_NOT_CONFIGURED" }, 503);
+      }
+      if (!secretMatches(expectedToken, suppliedToken)) {
+        return respond({ error: "UNAUTHORIZED" }, 401);
+      }
+      // Phase 07 may call this no-side-effect probe using the Vault copy to
+      // verify Edge/Vault token parity before allowing the active Cron job to
+      // process any pending Live or Test receipt.
+      return respond({ authorized: true });
     }
 
     if (body.action === "process_subscription_webhook_events") {
@@ -2249,6 +2200,70 @@ Deno.serve(async (request: Request) => {
       }
     }
 
+    const privilegedWebhookAdminAction = [
+      "provision_razorpay_subscription_mapping",
+      "requeue_subscription_webhook",
+    ].includes(String(body.action));
+    if (
+      privilegedWebhookAdminAction &&
+      !user.factors?.some((factor) => factor.status === "verified")
+    ) {
+      return respond({ error: "ADMIN_MFA_ENROLLMENT_REQUIRED" }, 403);
+    }
+
+    if (body.action === "provision_razorpay_subscription_mapping") {
+      if (!databaseSafe || !db) {
+        return respond({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
+      }
+      const { data: adminRecord, error: adminError } = await ownerDb
+        .from("app_admins")
+        .select("user_id")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (adminError) {
+        return respond({ error: "ADMIN_AUTHORIZATION_UNAVAILABLE" }, 503);
+      }
+      if (!adminRecord) return respond({ error: "ADMIN_ACCESS_REQUIRED" }, 403);
+
+      diagnosticStage = "subscription_mapping_provision";
+      try {
+        const provisioned = await provisionRazorpaySubscriptionMapping({
+          mode: isTestMode ? "test" : "live",
+          providerSubscriptionId: body.provider_subscription_id,
+          ownerId: body.owner_id,
+          planVersionId: body.plan_version_id,
+          policyVersionId: body.policy_version_id,
+          provider: (path: string) => provider(path, {}, diagnosticStage),
+          registerMapping: (args: Record<string, unknown>) => awaitSubscriptionWebhookRpc(
+            db.rpc("register_razorpay_subscription_mapping", args),
+            10_000,
+          ),
+        });
+        return respond({ success: true, mapping: provisioned });
+      } catch (error) {
+        const code = error instanceof Error &&
+            /^[A-Z][A-Z0-9_]{1,63}$/.test(error.message)
+          ? error.message
+          : "SUBSCRIPTION_MAPPING_PROVISION_FAILED";
+        safeLogger.error("Razorpay subscription mapping provision failed", {
+          request_id: requestId,
+          stage: diagnosticStage,
+          error_code: code,
+          error_type: error instanceof Error ? error.name : "UnknownError",
+        });
+        const unavailable = code === "RAZORPAY_PROVIDER_REQUEST_FAILED" ||
+          code === "SUBSCRIPTION_MAPPING_PROVIDER_UNAVAILABLE" ||
+          code === "RAZORPAY_SUBSCRIPTION_MAPPING_REGISTRATION_FAILED" ||
+          (error instanceof Error && error.name === "TimeoutError");
+        return respond({
+          error: unavailable
+            ? "SUBSCRIPTION_MAPPING_PROVIDER_UNAVAILABLE"
+            : "SUBSCRIPTION_MAPPING_REJECTED",
+          request_id: requestId,
+        }, unavailable ? 503 : 409);
+      }
+    }
+
     if (body.action === "requeue_subscription_webhook") {
       if (!databaseSafe || !db) {
         return respond({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
@@ -2372,7 +2387,11 @@ Deno.serve(async (request: Request) => {
 
     if (
       isTestMode &&
-      !["create_order", "verify_payment"].includes(String(body.action))
+      ![
+        "create_order",
+        "verify_payment",
+        "provision_razorpay_subscription_mapping",
+      ].includes(String(body.action))
     ) {
       return respond({ error: "TEST_MODE_OPERATION_NOT_SUPPORTED" }, 403);
     }

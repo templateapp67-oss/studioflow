@@ -21,6 +21,7 @@
     "test:subscription-webhook-ingress": "node scripts/verify-subscription-webhook-ingress.mjs",
     "test:subscription-webhook-queue": "node scripts/verify-subscription-webhook-queue.mjs",
   "test:subscription-webhook-rpc": "node scripts/verify-subscription-webhook-rpc.mjs",
+  "test:subscription-pending-migrations": "node scripts/verify-subscription-pending-migration-chain.mjs",
     "test:subscription-event-idempotency": "node scripts/verify-subscription-event-idempotency.mjs",
     "test:unified": "node scripts/verify-unified-wiring.mjs",
     "test:debug": "node scripts/verify-debug-boundary.mjs",

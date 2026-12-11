@@ -1,5 +1,7 @@
 # Razorpay subscription webhook ingress — Phase 03 implementation
 
+For production/branch schema reconciliation, the trusted recurring mapping provisioner, and the gated Phase 07 Vault/Edge token-parity procedure, see [the Phase 02–05 reconciliation runbook](phase02-05-live-reconciliation.md).
+
 ## Implementation status
 
 The code path in this branch implements durable, asynchronous webhook ingestion in the existing multipurpose `studioflow-subscriptions` Edge Function. Production readiness is **not verified**: no Phase 05 migration, Edge deployment, secret provisioning, or scheduler mutation was performed. A read-only production inspection found an active one-minute retry Cron job, but its current dispatcher is misaligned with the worker contract and the required Vault/Edge worker secrets are absent. Keep the retry worker disabled until the release gates below are explicitly approved and verified.

@@ -169,6 +169,9 @@ assert.match(edge, /studioflow_create_subscription_test_order/, 'Test Mode must 
 assert.match(edge, /studioflow_claim_subscription_test_order/, 'Test Mode must have its own order-creation lease');
 assert.match(edge, /studioflow_bind_subscription_test_order/, 'Test Mode must bind orders in the test ledger');
 assert.match(edge, /const mode = isTestMode \? "test" : "live"[\s\S]*?claim_subscription_webhook_dispatch[\s\S]*?p_mode: mode/, 'Test and Live receipts use one idempotent dispatcher with strict ledger isolation by mode');
+assert.match(edge, /body\.action === "provision_razorpay_subscription_mapping"[\s\S]*?\.from\("app_admins"\)[\s\S]*?provisionRazorpaySubscriptionMapping[\s\S]*?register_razorpay_subscription_mapping/, 'subscription mappings are provisioned by an authenticated app-admin backend flow after canonical provider reads, never from webhook notes');
+assert.match(edge, /provisionRazorpaySubscriptionMapping\([\s\S]*?mode: isTestMode \? "test" : "live"/, 'mapping provisioning cannot select a different gateway environment from the server configuration');
+assert.match(edge, /privilegedWebhookAdminAction[\s\S]*?ADMIN_MFA_ENROLLMENT_REQUIRED/, 'mapping and dead-letter requeue require admin MFA enrollment');
 assert.match(edge, /finish_subscription_webhook_dispatch[\s\S]*?p_mode: mode[\s\S]*?p_dispatch_token: dispatchToken/, 'both modes finalize only through the token-bound dispatch RPC');
 assert.match(edge, /PAID_ORDER_CAPTURE_NOT_UNIQUE[\s\S]*?ORDER_PAYMENT_HISTORY_MISMATCH[\s\S]*?dispatchResult = requiresReview\.has\(dispatchError\) \? "review" : "retry"/, 'ambiguous paid-order captures and mismatched payment histories are routed to manual review');
 assert.match(edge, /recordVerifiedTestPayment/, 'Test Mode callback must use the verified test-payment recorder');
