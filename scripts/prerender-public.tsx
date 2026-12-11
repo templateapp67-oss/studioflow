@@ -317,6 +317,7 @@ const pricingHtml = `<!doctype html>
 <meta name="theme-color" content="#FF2323" />
 <link rel="preload" href="/fonts/poppins/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="/fonts/poppins/poppins-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/fonts/poppins/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="NEXORA SALONOS" />
 <meta property="og:title" content="${escapeHtml(NEXORA_PRICING_SEO.title)}" />
