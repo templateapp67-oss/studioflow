@@ -12,14 +12,14 @@ import { build } from 'esbuild';
  *  1. Static scan of every browser-served source (root app, Veda Sanjeevani
  *     frontend): no localStorage access with a token-like key, no privileged
  *     secret/credential values shipped to the client.
- *  2. Configuration checks: the browser Supabase clients use the
- *     sessionStorage-backed adapter, .env.example never assigns a privileged
- *     value to a VITE_* variable, and .env files stay gitignored.
- *  3. Behavioural test of the storage adapter itself: legacy localStorage
- *     tokens migrate to sessionStorage exactly once, writes purge the
- *     localStorage copy, sign-out removes both copies, the module-load sweep
- *     deletes legacy keys, and storage-blocked environments fall back to
- *     memory.
+ *  2. Configuration checks: both browser Supabase clients use the durable
+ *     Supabase Auth storage adapter, .env.example never assigns privileged
+ *     values to VITE_* variables, and .env files stay gitignored.
+ *  3. Behavioural tests prove localStorage survives a new-tab adapter instance,
+ *     the previous sessionStorage-only build migrates without deleting the only
+ *     copy, a newer durable token wins over a stale tab token, explicit sign-out
+ *     removes all copies, unrelated cached data stays intact and blocked storage
+ *     falls back only to tab/memory storage (not a false persistence guarantee).
  *
  * No network access, no real credentials.
  */
