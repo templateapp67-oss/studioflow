@@ -25,7 +25,7 @@ const templateTiles=()=>app.root.findAll((node:any)=>typeof node.props?.classNam
 await act(async()=>{app=create(<CustomerApp session={user}/>);await new Promise(resolve=>setImmediate(resolve))});
 assert.ok(calls.some(x=>x.kind==='rpc'&&x.name==='studioflow_customer_catalog'),'Customer app requests the database template catalogue');
 assert.equal(templateTiles().length,templates.length,'All database template categories appear');
-await click('Book');assert.ok(JSON.stringify(app.toJSON()).includes('Explore & Discover Salons'));assert.equal(app.root.findByProps({'aria-label':'Customer app navigation'}).findAllByType('button').length,4);
+await click('Book');assert.ok(JSON.stringify(app.toJSON()).includes('Browse by service'));assert.equal(app.root.findByProps({'aria-label':'Customer app navigation'}).findAllByType('button').length,4);
 await nav(2);for(const label of ['Booking History','Saved Addresses','Favourite Salons','Loyalty & Points (0 pts)','Refer & Earn','Notifications, Language & Settings','Help & Support','Terms of Service & Privacy'])assert.ok(app.root.findAllByType('button').some((x:any)=>text(x.props.children).trim()===label),label);
 assert.ok(!JSON.stringify(app.toJSON()).includes('My Salon Dashboard'),'Customer must not see owner dashboard');
 const photoFile=webpFile('profile.webp');
