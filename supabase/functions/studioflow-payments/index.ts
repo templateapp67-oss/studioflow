@@ -912,7 +912,7 @@ const expireUnpaidHolds=async()=>{
     if(body.action==='prepareWebCheckout'){
       if(typeof body.bookingId!=='string'||!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(body.bookingId)||
         (body.email!==undefined&&body.email!==null&&typeof body.email!=='string')||(typeof body.email==='string'&&body.email.trim().length>254)||(typeof body.email==='string'&&body.email.trim()!==''&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim()))||
-        !['online','venue'].includes(body.method))return respond({error:'Enter a valid email and payment method.'},400);
+        !['online','venue'].includes(body.method))return respond({error:'Choose a valid payment method and check any receipt email you provide.'},400);
       let isZeroCouponFree=false;
       if(body.method==='online'&&!webOnline){
         const {data:held}=await service.from('studioflow_bookings')
