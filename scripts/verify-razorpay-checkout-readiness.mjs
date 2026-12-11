@@ -44,8 +44,8 @@ assert.ok(customerFlow.includes(">Pay at Salon</button>") && customerFlow.includ
 assert.ok(customerFlow.includes('disabled={busy||!!reserved||!checkout?.venue}'), 'Pay at Salon is disabled unless the server confirms availability');
 assert.ok(customerFlow.includes('disabled={busy||!!reserved||(!zeroCouponFree&&(!checkout?.online||!validCheckoutAmount))}'), 'Pay Advance is disabled unless Razorpay and the amount are valid');
 assert.ok(customerFlow.includes('if(!session){setAuth(true);return;}'), 'guest reaches passwordless verification before any booking RPC');
-assert.ok(phoneOtp.includes('supabase.auth.signInWithOtp') && phoneOtp.includes("type:'sms'"), 'guest booking sends and verifies a Supabase SMS OTP');
-assert.ok(phoneOtp.includes('shouldCreateUser:true'), 'phone OTP may create a new authenticated customer identity');
+assert.ok(phoneOtp.includes('supabase.auth.signInWithOtp') && phoneOtp.includes("type: 'sms'"), 'guest booking sends and verifies a Supabase SMS OTP');
+assert.ok(phoneOtp.includes('shouldCreateUser: true'), 'phone OTP may create a new authenticated customer identity');
 
 const websiteRecheck = modal.indexOf('await webCheckoutStatus()', submit);
 assert.ok(websiteRecheck > authGate && websiteRecheck < createBooking, 'website rechecks server readiness before reservation');
