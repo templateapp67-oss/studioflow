@@ -175,9 +175,10 @@ await assert.rejects(() => webhook.validateRazorpayWebhookMetadata(parsed, 'evt_
 await assert.rejects(() => webhook.validateRazorpayWebhookMetadata({ ...parsed, event: 'Payment Captured' }, null, signedBytes), error => error.code === 'INVALID_WEBHOOK_EVENT_TYPE');
 await assert.rejects(() => webhook.validateRazorpayWebhookMetadata({ event: 'payment.captured' }, null, signedBytes), error => error.code === 'INVALID_WEBHOOK_EVENT_PAYLOAD');
 await assert.rejects(() => webhook.validateRazorpayWebhookMetadata({ event: 'refund.processed', payload: { refund: { entity: { id: 'not-refund' } } } }, null, signedBytes), error => error.code === 'INVALID_WEBHOOK_EVENT_PAYLOAD');
-await assert.rejects(() => webhook.validateRazorpayWebhookMetadata({ event: 'refund.unexpected', payload: { refund: { entity: { id: 'rfnd_fixture123' } } } }, null, signedBytes), error => error.code === 'UNSUPPORTED_WEBHOOK_EVENT_TYPE');
+await assert.rejects(() => webhook.validateRazorpayWebhookMetadata({ event: 'refund.unexpected', payload: { refund: { entity: { id: 'rfnd_fixture123' } } } }, null, signedBytes), error => error.code === 'INVALID_WEBHOOK_EVENT_TYPE');
 const refund = await webhook.validateRazorpayWebhookMetadata({ event: 'refund.processed', payload: { refund: { entity: { id: 'rfnd_fixture123' } } } }, null, signedBytes);
 assert.equal(refund.eventType, 'refund.processed');
+assert.equal(webhook.SUPPORTED_RAZORPAY_WEBHOOK_EVENTS.length, 17);
 pass('provider/header IDs, deterministic body-hash fallback, supported event metadata, Unicode hash and payload validation work');
 
 // Verify the handler wires verification before parsing, persists the raw
@@ -200,6 +201,10 @@ assert.ok(edge.includes('process_subscription_webhook_events'), 'worker action i
 assert.ok(edge.includes('SUBSCRIPTION_WEBHOOK_WORKER_TOKEN'), 'worker requires an independent secret');
 assert.ok(edge.includes('claim_subscription_test_webhook_events') && edge.includes('claim_subscription_webhook_events'), 'worker claims from mode-isolated ledgers');
 assert.ok(edge.includes('storedHash !== queued.payload_sha256'), 'worker re-hashes payload before processing');
+assert.match(edge, /eventType === "order\.paid"[\s\S]*?PAID_ORDER_CAPTURE_NOT_UNIQUE/);
+assert.match(edge, /payments\/\$\{encodeURIComponent\(paymentPayload\.id\)\}[\s\S]*?SUBSCRIPTION_ORDER_OWNERSHIP_OR_AMOUNT_MISMATCH/);
+assert.match(edge, /SUBSCRIPTION_MAPPING_OR_RENEWAL_LEDGER_NOT_CONFIGURED/, 'subscription lifecycle and charged events fail closed until a provider-to-workspace mapping and renewal transaction exist');
+assert.ok(edge.includes('get_subscription_credit_note_for_refund'), 'refund replays look up an existing credit note before reserving a new number');
 assert.ok(edge.includes('Authorization'), 'existing owner JWT path remains present');
 const rawReadIndex = edge.indexOf('raw = await readBoundedRequestBody(request)');
 const ingressStart = edge.indexOf('if (webhookSignature !== null) {', rawReadIndex);

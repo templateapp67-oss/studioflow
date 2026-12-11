@@ -3,6 +3,8 @@ import {
   parseJsonObject,
   readBoundedRequestBody,
   type SubscriptionWebhookEnqueueArgs,
+  SUPPORTED_RAZORPAY_WEBHOOK_EVENTS,
+  validateRazorpayWebhookMetadata,
 } from "../supabase/functions/_shared/subscriptionWebhook.ts";
 
 const SECRET = "deno-runtime-fixture-webhook-secret";
@@ -219,6 +221,56 @@ Deno.test("Deno request body parser rejects invalid UTF-8, empty JSON and overfl
   } catch (error) {
     if (
       !(error instanceof Error) || !error.message.includes("REQUEST_TOO_LARGE")
+    ) throw error;
+  }
+});
+
+Deno.test("Razorpay webhook metadata accepts exactly the 17 supported payment, order, subscription and refund events", async () => {
+  for (const [index, event] of SUPPORTED_RAZORPAY_WEBHOOK_EVENTS.entries()) {
+    const payload = event.startsWith("payment.")
+      ? {
+        payment: {
+          entity: { id: `pay_fixture${index}`, order_id: "order_fixture123" },
+        },
+      }
+      : event === "order.paid"
+      ? { order: { entity: { id: "order_fixture123" } } }
+      : event.startsWith("subscription.")
+      ? {
+        subscription: { entity: { id: `sub_fixture${index}` } },
+        ...(event === "subscription.charged"
+          ? { payment: { entity: { id: `pay_fixture${index}` } } }
+          : {}),
+      }
+      : { refund: { entity: { id: `rfnd_fixture${index}` } } };
+    const body = { id: `evt_fixture_${index}`, event, payload };
+    const raw = new TextEncoder().encode(JSON.stringify(body));
+    const result = await validateRazorpayWebhookMetadata(
+      body,
+      body.id,
+      raw,
+    );
+    if (result.eventType !== event || result.eventId !== body.id) {
+      throw new Error(`supported event was not validated: ${event}`);
+    }
+  }
+
+  const unsupported = {
+    id: "evt_unconfigured_01",
+    event: "subscription.paused_unknown",
+    payload: { subscription: { entity: { id: "sub_fixture1" } } },
+  };
+  try {
+    await validateRazorpayWebhookMetadata(
+      unsupported,
+      unsupported.id,
+      new TextEncoder().encode(JSON.stringify(unsupported)),
+    );
+    throw new Error("unsupported event unexpectedly accepted");
+  } catch (error) {
+    if (
+      !(error instanceof Error) ||
+      !error.message.includes("INVALID_WEBHOOK_EVENT_TYPE")
     ) throw error;
   }
 });

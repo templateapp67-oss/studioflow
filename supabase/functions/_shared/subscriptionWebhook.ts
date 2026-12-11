@@ -302,6 +302,30 @@ const EVENT_TYPE_PATTERN = /^[a-z][a-z0-9]*(?:[._][a-z0-9]+)*$/;
 const PAYMENT_ID_PATTERN = /^pay_[A-Za-z0-9]+$/;
 const ORDER_ID_PATTERN = /^order_[A-Za-z0-9]+$/;
 const REFUND_ID_PATTERN = /^rfnd_[A-Za-z0-9]+$/;
+const SUBSCRIPTION_ID_PATTERN = /^sub_[A-Za-z0-9]+$/;
+
+export const SUPPORTED_RAZORPAY_WEBHOOK_EVENTS = [
+  "payment.authorized",
+  "payment.captured",
+  "payment.failed",
+  "order.paid",
+  "subscription.activated",
+  "subscription.charged",
+  "subscription.halted",
+  "subscription.cancelled",
+  "subscription.pending",
+  "subscription.completed",
+  "subscription.authenticated",
+  "subscription.paused",
+  "subscription.resumed",
+  "subscription.updated",
+  "refund.created",
+  "refund.processed",
+  "refund.failed",
+] as const;
+
+export type SupportedRazorpayWebhookEvent =
+  typeof SUPPORTED_RAZORPAY_WEBHOOK_EVENTS[number];
 
 export async function validateRazorpayWebhookMetadata(
   body: Record<string, any>,
@@ -310,7 +334,10 @@ export async function validateRazorpayWebhookMetadata(
 ): Promise<{ eventId: string; eventType: string; payloadSha256: string }> {
   if (
     typeof body.event !== "string" || body.event.length > 100 ||
-    !EVENT_TYPE_PATTERN.test(body.event)
+    !EVENT_TYPE_PATTERN.test(body.event) ||
+    !SUPPORTED_RAZORPAY_WEBHOOK_EVENTS.includes(
+      body.event as SupportedRazorpayWebhookEvent,
+    )
   ) {
     throw new SubscriptionWebhookInputError("INVALID_WEBHOOK_EVENT_TYPE", 400);
   }
@@ -345,17 +372,42 @@ export async function validateRazorpayWebhookMetadata(
         400,
       );
     }
-  } else if (body.event.startsWith("refund.")) {
+  } else if (body.event === "order.paid") {
+    const order = body.payload?.order?.entity;
     if (
-      !["refund.created", "refund.processed", "refund.failed"].includes(
-        body.event,
-      )
+      !order || typeof order !== "object" || typeof order.id !== "string" ||
+      !ORDER_ID_PATTERN.test(order.id)
     ) {
       throw new SubscriptionWebhookInputError(
-        "UNSUPPORTED_WEBHOOK_EVENT_TYPE",
+        "INVALID_WEBHOOK_EVENT_PAYLOAD",
         400,
       );
     }
+  } else if (body.event.startsWith("subscription.")) {
+    const subscription = body.payload?.subscription?.entity;
+    if (
+      !subscription || typeof subscription !== "object" ||
+      typeof subscription.id !== "string" ||
+      !SUBSCRIPTION_ID_PATTERN.test(subscription.id)
+    ) {
+      throw new SubscriptionWebhookInputError(
+        "INVALID_WEBHOOK_EVENT_PAYLOAD",
+        400,
+      );
+    }
+    if (body.event === "subscription.charged") {
+      const payment = body.payload?.payment?.entity;
+      if (
+        !payment || typeof payment !== "object" ||
+        typeof payment.id !== "string" || !PAYMENT_ID_PATTERN.test(payment.id)
+      ) {
+        throw new SubscriptionWebhookInputError(
+          "INVALID_WEBHOOK_EVENT_PAYLOAD",
+          400,
+        );
+      }
+    }
+  } else if (body.event.startsWith("refund.")) {
     const refund = body.payload?.refund?.entity;
     if (
       !refund || typeof refund !== "object" || typeof refund.id !== "string" ||

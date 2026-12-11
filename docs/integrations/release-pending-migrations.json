@@ -17,6 +17,11 @@
     {
       "file": "20261211100000_subscription_webhook_durable_ingress.sql",
       "purpose": "Add raw-payload durable enqueue and worker claims to existing Live/Test subscription webhook ledgers. Offline validation only; NOT applied to production. Requires explicit owner approval and Phase 01 worker-secret/scheduler verification before activation."
+    },
+    {
+      "file": "20261211103000_subscription_event_idempotency.sql",
+      "purpose": "Make payment-attempt/refund states monotonic and add a service-role-only credit-note replay lookup for Phase 04. Offline PGlite validation only; NOT applied to production. Requires explicit owner approval.",
+      "sha256": "5e2b827eb497f73e63ae916422fd8fb67da5ffe5de7ebb28dba9ffd3d8a0c969"
     }
   ],
   "deferred_owner_review": [

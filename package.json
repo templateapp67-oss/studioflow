@@ -20,6 +20,7 @@
     "test:draft-preview": "node scripts/verify-draft-preview-whatsapp.mjs",
     "test:subscription-webhook-ingress": "node scripts/verify-subscription-webhook-ingress.mjs",
     "test:subscription-webhook-queue": "node scripts/verify-subscription-webhook-queue.mjs",
+    "test:subscription-event-idempotency": "node scripts/verify-subscription-event-idempotency.mjs",
     "test:unified": "node scripts/verify-unified-wiring.mjs",
     "test:debug": "node scripts/verify-debug-boundary.mjs",
     "test:live": "node scripts/verify-supabase.mjs",

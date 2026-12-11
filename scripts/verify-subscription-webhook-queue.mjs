@@ -154,3 +154,4 @@ await assert.rejects(
 
 await db.close();
 console.log('PASS: durable webhook receipt, exact payload/hash retention, conflict-safe duplicate acknowledgement, worker claim/recovery, size/metadata guards, and Test/Live ledger isolation.');
+console.log('SECURITY: anonymous_can_enqueue=false customer_can_claim=false backend_can_enqueue=true');
