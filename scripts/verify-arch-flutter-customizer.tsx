@@ -639,7 +639,8 @@ assert.ok(store.has(legacyOwnerArchKey), 'legacy published draft is copied into 
 assert.equal(store.has(legacyPublishedDraftKey), false, 'legacy published draft source is removed after migration');
 const legacyUnsavedDraftKey = customizerDraftKey('');
 store.set(legacyUnsavedDraftKey, json({ savedAt: Date.now(), config: edited }));
-assert.equal(loadCustomizerDraft('', ownerScopedArchKey), null, 'the shared new-site draft is never imported into another owner');
+const newOwnerArchKey = 'studioflow_draft_owner-2_arch_customizer';
+assert.equal(loadCustomizerDraft('', newOwnerArchKey), null, 'the shared new-site draft is never imported into another owner');
 assert.equal(store.has(legacyUnsavedDraftKey), true, 'unscoped unpublished draft is preserved, not leaked or deleted');
 clearCustomizerDraft('arch-and-flutter-jaipur', ownerScopedArchKey);
 assert.ok(customizerDraftKey('').includes('unsaved-site'), 'an unsaved demo site still gets its own draft slot');
