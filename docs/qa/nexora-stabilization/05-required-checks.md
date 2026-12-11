@@ -879,6 +879,22 @@ can satisfy this, and no claim of "enforcement active" is made anywhere in this 
 | same revision | 12 required checks | all **PASS** — incl. `Render exact-commit local browser and health` 8m22s (this is a same-repo PR, so the browser job ran for real; the fork path is only exercised by fixtures) |
 | manual dispatch of `release-gate.yml` on this branch | — | **BLOCKED**: `HTTP 403 Resource not accessible by integration` on `POST /actions/workflows/…/dispatches` (token lacks *Actions: write*). The `Branch protection enforcement` job is `schedule`-only, so the report-only behaviour of §13.3 cannot be demonstrated from here; the first proof is the next nightly run. |
 
+#### 13.5.1 One flaky engine leg on `3c52e1e` — recorded, not papered over
+
+On head `3c52e1e` (docs + `apply-main-protection.mjs --json` only; no app code) the job
+`Render exact-commit local browser and health` failed after 7m53s: *Verify 16 templates and synthetic
+booking (webkit)* failed while **chromium and firefox passed**, and the two downstream steps
+(`Audit public routes…`, `Provider webhook concurrency…`) were skipped as a consequence. Run
+[48723667808](https://github.com/templateapp67-oss/studioflow/actions/runs/48723667808/job/149778202912).
+
+Classification: **FAIL (infrastructure/engine-specific, not a product regression)** — the same job
+passed on `96366d5e` (8m22s) and `19f9bf3c` (10m55s) with byte-identical application code, since this
+commit touches only Markdown and two Node scripts the browser suite never executes. Job logs are not
+retrievable from this environment (the log blob host is unreachable) and both `POST /check-runs/{id}
+/rerequest` and `POST /actions/jobs/{id}/rerun` return HTTP 403, so the only retry available here is a
+new push. A red WebKit leg must still be treated as red until a green re-run exists: no claim that the
+job passes is made for `3c52e1e`.
+
 ### 13.6 Local verification run in PR #316
 
 ```
