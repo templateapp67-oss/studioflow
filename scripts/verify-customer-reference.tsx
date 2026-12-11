@@ -42,6 +42,8 @@ assert.ok(rendered.includes('₹112'),'The 25% advance payable now is displayed'
 assert.ok(rendered.includes('₹336'),'The 75% remaining salon balance is displayed');
 assert.ok(rendered.includes('25% advance')&&rendered.includes('remaining'),'Checkout explains the advance and remaining salon balance.');
 assert.ok(!rendered.includes('CONTACT FOR THIS APPOINTMENT'),'Guests enter contact details after sign-in');
+await act(async()=>booking.root.findByProps({autoComplete:'name'}).props.onChange({target:{value:'Guest Customer'}}));
+await act(async()=>booking.root.findByProps({autoComplete:'tel'}).props.onChange({target:{value:'9000000000'}}));
 const verifyMobile=booking.root.findAllByType('button').find((b:any)=>b.props.children==='Verify mobile & book');
 assert.ok(verifyMobile,'Guest confirmation asks for mobile verification');
 await act(async()=>verifyMobile.props.onClick());
