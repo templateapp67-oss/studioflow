@@ -105,6 +105,8 @@ const application = read('src/App.tsx');
 assert.ok(application.includes('resumeWorkspaceEntry'), 'saved owner workspace resumes from the platform root');
 assert.ok(application.includes('saveWorkspaceRecoveryDraft(session.user.id,recoveryRecord)'), 'workspace autosave mirrors the user-owned draft into IndexedDB');
 assert.ok(application.includes('readWorkspaceRecoveryDraft(session.user.id)'), 'workspace boot and offline account fallback read IndexedDB recovery drafts');
+assert.ok(application.includes('initialRecoverySnapshot') && application.includes('workspaceUnchangedSinceMount'), 'late IndexedDB recovery never overwrites edits made after workspace mount');
+assert.ok(!application.includes('recoveryCheckReady'), 'optional IndexedDB opening never blocks the existing cloud/local workspace render');
 assert.ok(application.includes('clearWorkspaceRecoveryDraft(session.user.id)'), 'successful cloud saves and explicit discard clear only the current user recovery record');
 assert.ok(application.includes('setTimeout(save,800)'), 'workspace autosave retains the 800ms debounce');
 assert.ok(application.includes("window.addEventListener('focusout',saveOnBlur)"), 'workspace autosave flushes when a user leaves a form field');
