@@ -209,7 +209,7 @@ check('existing CI workflows execute a QA mode and retain JSON evidence', () => 
 check('Full QA provisions disposable loopback PostgreSQL for the real concurrency layers', () => {
   const ci = workflowText.get('ci.yml');
   const start = ci.indexOf('  qa-full:');
-  const end = ci.indexOf('\\n  postgres-booking-concurrency:', start);
+  const end = ci.indexOf('\n  postgres-booking-concurrency:', start);
   assert.ok(start >= 0 && end > start, 'ci.yml has a bounded qa-full job');
   const qaFull = ci.slice(start, end);
   assert.match(qaFull, /STUDIOFLOW_TEST_POSTGRES_URL:\\s*postgresql:\\/\\/postgres:disposable-test-only@127\\.0\\.0\\.1:55432\\/postgres/,
