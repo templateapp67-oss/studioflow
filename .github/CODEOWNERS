@@ -1,0 +1,20 @@
+# Code ownership for the merge-evidence definitions.
+#
+# Anything that can weaken the release gate lives in these paths, so a change
+# needs an owner review in addition to the `release-gate-reviewed` tamper-guard
+# label (see scripts/release-checks.mjs → TAMPER_GUARD_PATHS and
+# docs/qa/nexora-stabilization/05-required-checks.md §7).
+#
+# `require_code_owner_review` is deliberately still false in the generated
+# ruleset payload: turn it on only after the owner below is a confirmed
+# collaborator, otherwise every pull request deadlocks.
+
+/.github/workflows/                                @templateapp67-oss
+/.github/CODEOWNERS                                @templateapp67-oss
+/scripts/release-checks.mjs                        @templateapp67-oss
+/scripts/release-gate.mjs                          @templateapp67-oss
+/scripts/release-gate-fixtures.mjs                 @templateapp67-oss
+/scripts/verify-release-gate.mjs                   @templateapp67-oss
+/scripts/check-branch-protection.mjs               @templateapp67-oss
+/scripts/apply-main-protection.mjs                 @templateapp67-oss
+/docs/qa/nexora-stabilization/05-required-checks.md @templateapp67-oss

@@ -246,7 +246,7 @@ provider behaviour stays in post-deployment verification (§2.3).
 
 ## 7. Enforcement — BLOCKED (repository administration)
 
-### 7.1 Measured state (2026-12-10, this session)
+### 7.1 Measured state (2026-12-10, this session — re-measured after PR #315 merged as `50733cfd`)
 
 | Probe | Result | Status |
 | --- | --- | --- |
@@ -256,7 +256,11 @@ provider behaviour stays in post-deployment verification (§2.3).
 | `GET /repos/…/branches/main/protection` | **HTTP 403** `Resource not accessible by integration` | **BLOCKED** (cannot read) |
 | `GET /repos/…/actions/permissions` | **HTTP 403** `Resource not accessible by integration` | **BLOCKED** (cannot read) |
 | `node scripts/apply-main-protection.mjs --diff` | `{"verdict":"DRIFTED"}`, 0 of 12 contexts live | **FAIL** (drift) |
-| `node scripts/check-branch-protection.mjs` | `status: NOT_ENFORCED`, exit 1 | **FAIL** |
+| `node scripts/check-branch-protection.mjs` | `status: NOT_ENFORCED`, exit 1 (re-run on `50733cfd`, PR #316) | **FAIL** |
+| `node scripts/apply-main-protection.mjs --apply` | **HTTP 403** `Resource not accessible by integration` (exit 2) | **BLOCKED** (cannot write) |
+
+Merging PR #315 therefore changed nothing here: enforcement is still absent, and the merge of a
+pull request whose gate had to be unblocked by hand is exactly the failure mode §8.6 describes.
 
 The repository role says "admin", but the token still lacks the **Administration** permission the
 protection endpoints require, so it cannot read or write them. Merge is possible today without
@@ -335,7 +339,7 @@ requirement and no bypass list. Note that the automation token cannot even *read
 `check-branch-protection.mjs` will report it as unreadable — an administrator has to confirm it
 by hand and record the screenshot alongside this document.
 
-### 7.4 The `release-gate-reviewed` label
+### 7.4 Labels and code owners — how a gate change is acknowledged (P05-04, P05-05)
 
 The tamper guard (`scripts/release-checks.mjs` → `TAMPER_GUARD_PATHS`) blocks any pull request that
 edits `.github/workflows/**`, `scripts/release-gate.mjs`, `scripts/release-checks.mjs`,
@@ -358,6 +362,64 @@ gh label create release-gate-reviewed \
 gh api -X POST repos/templateapp67-oss/studioflow/labels \
   -f name=release-gate-reviewed -f color=B60205 \
   -f description="Reviewer acknowledgement: PR modifies the release gate / merge-evidence definitions"
+```
+
+#### 7.4.1 Fork pull requests — `browser-revalidated` (P05-04)
+
+GitHub does not run the `render-preview` workflow for a pull request opened from a fork (secrets are
+not handed to fork code), so `Render exact-commit local browser and health` legitimately arrives as
+`skipped`. Before this change the gate simply recorded a skip warning and passed — a fork PR could
+merge with the browser journey never having run. Now:
+
+| Situation | Gate status | Blocks? |
+| --- | --- | --- |
+| fork PR, browser check `skipped`, no acknowledgement label | `SKIPPED_FORK_UNVERIFIED` | **yes** (exit 1) |
+| fork PR, browser check `skipped`, PR carries `browser-revalidated` | `SKIPPED_ALLOWED_FORK` | no (warning only) |
+| same-repo PR, browser check `skipped` (and not allow-listed) | `SKIPPED_UNEXPECTED` | **yes** |
+| fork PR, a check that is *not* fork-allow-listed skips (`Semgrep SAST`, …) | `SKIPPED_UNEXPECTED` | **yes** |
+
+The blocker detail names the label, so a maintainer reading the failing check knows the single
+action required. A maintainer who has actually re-run the journey adds the label:
+
+```bash
+gh api -X POST repos/templateapp67-oss/studioflow/labels \
+  -f name=browser-revalidated -f color=1d76db \
+  -f description="Maintainer re-ran the browser journey for a fork PR."
+```
+
+**Status: PASS** — label created in the repository; four fixtures cover the matrix (§11.1 item 2).
+The label is an *acknowledgement of human work*, not a self-service bypass: it is issued by
+maintainers, and a fork author cannot add it (only users with write access can set labels).
+
+#### 7.4.2 Code owners for the gate definitions (P05-05)
+
+The tamper guard blocks the merge but says nothing about *who* may acknowledge it. `.github/CODEOWNERS`
+now names the owner of every path whose change can weaken the gate:
+
+```
+/.github/workflows/                                 @templateapp67-oss
+/.github/CODEOWNERS                                 @templateapp67-oss
+/scripts/release-checks.mjs                         @templateapp67-oss
+/scripts/release-gate.mjs                           @templateapp67-oss
+/scripts/release-gate-fixtures.mjs                  @templateapp67-oss
+/scripts/verify-release-gate.mjs                     @templateapp67-oss
+/scripts/check-branch-protection.mjs                @templateapp67-oss
+/scripts/apply-main-protection.mjs                  @templateapp67-oss
+/docs/qa/nexora-stabilization/05-required-checks.md @templateapp67-oss
+```
+
+`verify-release-gate.mjs` asserts that every `TAMPER_GUARD_PATHS` entry has a matching code-owner
+pattern, so a new guarded path cannot be added without an owner.
+
+`require_code_owner_review` is deliberately **not** switched on in the generated ruleset payload:
+today the only owner is the repository owner account, and enabling the rule before a second
+collaborator exists would deadlock every pull request. The documented order is: add a reviewer with
+write access → set `require_code_owner_review: true` in `scripts/apply-main-protection.mjs` → re-run
+`--apply` and `check-branch-protection.mjs`. Until then the review obligation is social, enforced by
+the label requirement and by §7.5 step 3b.
+
+**Status: PASS (file + assertion) / BLOCKED (routing to a second human — depends on P05-01 and on
+adding a collaborator).**
 
 gh label list --repo templateapp67-oss/studioflow --search release-gate-reviewed   # verify
 ```
@@ -642,7 +704,7 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | # | Item | Status | Evidence |
 | --- | --- | --- | --- |
 | 1 | Check inventory (`scripts/release-checks.mjs`) matches the real workflows and jobs | **PASS** | `node scripts/verify-release-gate.mjs` → "every manifest entry matches a real workflow, job id and job name"; "every job of every pull-request workflow is classified" |
-| 2 | Decision table: required / conditional / post-merge / disabled / third-party | **PASS** | `node scripts/release-gate-fixtures.mjs` → 27 scenarios |
+| 2 | Decision table: required / conditional / post-merge / disabled / third-party | **PASS** | `node scripts/release-gate-fixtures.mjs` → 28 scenarios (27 in-suite + 1 offline), including both fork cases |
 | 3 | Branch mode can never block (`blockers: []`, exit 0) | **PASS** | 2 scenarios + `branchModeContract()`; `--sha e276ca42…` → `NOT_APPLICABLE`, exit 0 |
 | 4 | Pull-request mode stays fail-closed (1 blocker ⇒ exit 1) | **PASS** | `--pr 308` → `BLOCK`, 2 blockers, exit 1 |
 | 5 | Blockers/warnings emitted as `::error` / `::warning`, target as `::notice` | **PASS** | `branchModeContract()`; real output in §10.3 |
@@ -652,7 +714,11 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | 9 | `--sha` runs keep the changed-file list (tamper + `paths:` evidence) | **PASS** | `selectChangedFilesPull()` assertions (314 / 308 / null) |
 | 10 | Workflow release-safety guard (no Node 20-only actions, pinned refs) | **PASS** | `node scripts/verify-workflow-release-safety.mjs` → PASS across 13 workflows |
 | 11 | QA plan coverage includes the new suite | **PASS** | `node scripts/verify-qa-plan-coverage.mjs` → 10 checks, 287 suites, 13 workflows |
-| 12 | Aggregate suite | **PASS** | `node scripts/verify-release-gate.mjs` → "9 checks, 11 required checks, 13 workflows" |
+| 12 | Aggregate suite | **PASS** | `node scripts/verify-release-gate.mjs` → "10 checks, 11 required checks, 13 workflows" |
+| 12a | No duplicate mapping key in any workflow (P05-03) | **PASS** | `duplicateMappingKeys()` in `verify-workflow-release-safety.mjs`; it flags the pre-fix `preview.yml` (`line 153 "continue-on-error"`) and returns `[]` for the fixed file |
+| 12b | Fork PR cannot merge with an unverified browser journey (P05-04) | **PASS** | fixtures → `SKIPPED_FORK_UNVERIFIED` (blocks) and `SKIPPED_ALLOWED_FORK` with `browser-revalidated` (§7.4.1) |
+| 12c | Every gate-definition path has a code owner (P05-05) | **PASS** | `.github/CODEOWNERS` + `verify-release-gate.mjs` → "every tamper-guarded path has a code owner" (§7.4.2) |
+| 12d | Enforcement probe is report-only until enforcement is expected (P05-12) | **PASS** | `release-gate.yml` → `GATE_ENFORCEMENT_REQUIRED`; warns + writes a job summary, fails only when the repository variable is `"true"` (§13.3) |
 
 ### 11.2 Real evaluations
 
@@ -672,7 +738,8 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | 19 | CI (`Lint, typecheck, test and build` + PostgreSQL + Windows + Supabase Free Plan) on the merged tree | **PASS** | PR #314 run, `17:50:26Z`; main push [48574617678](https://github.com/templateapp67-oss/studioflow/actions/runs/48574617678) |
 | 20 | `Render exact-commit local browser and health` on the merged tree | **PASS** | PR #314, [48607113799](https://github.com/templateapp67-oss/studioflow/actions/runs/48607113799), `17:59:12Z` |
 | 21 | Semgrep / Gitleaks / dependency audit / render-bun / Jaipur / Supabase Preview on the merged tree | **PASS** | PR #314: 11 pass, 2 skip (declared-disabled Vercel jobs), 0 fail |
-| 22 | Scheduled branch-mode evaluation of `main` | **NOT RUN** | added in this branch (§10.2); first scheduled run after this branch lands |
+| 22 | Scheduled branch-mode evaluation of `main` | **NOT RUN** | added in #315 (`50733cfd`); the daily `schedule` run is the first opportunity, and it now reports enforcement instead of failing (§13.3) |
+| 22a | `Release gate` on PR #315 (the merge that produced `50733cfd`) | **PASS** | 13 required checks PASS; `Release gate` failed `GATE_FILES_MODIFIED` → label applied → [run 48622988713](https://github.com/templateapp67-oss/studioflow/actions/runs/48622988713) PASS |
 
 ### 11.4 Enforcement
 
@@ -680,7 +747,8 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | --- | --- | --- | --- |
 | 23 | `main` protected / ruleset present / required checks live | **FAIL** | §7.1: `protected:false`, 0 rulesets, `--diff` → `DRIFTED` |
 | 24 | Automated ruleset application | **BLOCKED** | HTTP 403 on `/branches/main/protection` and `/actions/permissions` |
-| 25 | `release-gate-reviewed` label exists | **PASS** | `gh label list --search release-gate-reviewed` → `release-gate-reviewed / B60205 / "Approved gate/workflow modification"` |
+| 25 | `release-gate-reviewed` and `browser-revalidated` labels exist | **PASS** | `gh label list --limit 200 --json name` → both present (`release-gate-reviewed / B60205`, `browser-revalidated / 1d76db`) |
+| 25a | `main` enforcement re-probe after #315 | **FAIL** | `check-branch-protection.mjs` → `NOT_ENFORCED`, exit 1; `--diff` → `DRIFTED`; `--apply` → HTTP 403 (§7.1) |
 | 26 | Negative test of enforcement (merge blocked until checks pass) | **NOT RUN** | requires the ruleset from §7.2 |
 | 27 | Live hosted production verification | **SKIPPED (out of scope)** | belongs to post-deployment verification; no production/Render/Supabase/Hostinger change was made in this phase |
 
@@ -702,10 +770,90 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | Status | **BLOCKED — ACTION REQUIRED** |
 | Gate implementation | **COMPLETE** — fail-closed, fixture-tested, invoked by CI, exercised on real pull requests |
 | Repository enforcement | **NOT ACTIVE** — `main` unprotected, 0 rulesets, token cannot write them (403) |
-| Tamper acknowledgement | **AVAILABLE** — `release-gate-reviewed` exists (§7.4); applying it still needs a reviewer (P05-05) |
+| Tamper acknowledgement | **AVAILABLE** — `release-gate-reviewed` (gate edits) and `browser-revalidated` (fork PR browser re-run) exist (§7.4); applying either still needs a maintainer |
+| Ownership of gate definitions | **DECLARED** — `.github/CODEOWNERS` covers every `TAMPER_GUARD_PATHS` entry and `verify-release-gate.mjs` enforces that (§7.4.2); `require_code_owner_review` stays off until a second collaborator exists |
 | Blocking owner | repository administrator (P05-01 only) |
+| Scheduled probe noise | **FIXED** — the daily run reports enforcement as a warning + job summary and only fails when `GATE_ENFORCEMENT_REQUIRED=true` (§13.3) |
 | Next phase eligibility | A phase that only *consumes* gate output can start now, provided it treats the gate as advisory and cites `check-branch-protection.mjs`. Any phase that relies on merges being blocked — release candidates, production promotion, "gate-verified" claims — is **not eligible** until §7.2 is applied and the probe prints `ENFORCED`. |
 
 The only remaining closure step is enforcement: (1) grant `Administration: write` or use the UI,
 (2) apply the ruleset from §7.2 with an empty bypass list, (3) run the verification in §7.5. Then
 append the `ENFORCED` probe output and the negative-test result — no code changes are needed.
+
+---
+
+## 13. Post-merge follow-up — PR #316 (branch `arena/11001b92-studioflow`, base `50733cfd`)
+
+PR #315 merged the Phase 05 gate as `50733cfd`. The four residual defects diagnosed after that merge
+are addressed here; nothing in this section changes the enforcement verdict from §7.1.
+
+### 13.1 P05-03 — duplicate `continue-on-error` in the disabled preview workflow
+
+`.github/workflows/preview.yml` declared `continue-on-error` twice on the same `preview` job (a second
+`continue-on-error: true` guarded by `github.head_ref == 'fix/render-auth-verification'`). The workflow
+is disabled, so it was harmless in practice and invisible in the UI — YAML simply takes the last key,
+which is exactly why a silently dropped condition is worth a guard rather than a fix alone.
+
+* Fixed: one `continue-on-error: true` with a comment explaining that Vercel is optional for this repo.
+* Guarded: `scripts/verify-workflow-release-safety.mjs` exports `duplicateMappingKeys(source)` — a
+  dependency-free, line-oriented mapping analyser (block mappings and one-line list items, honours
+  comments/quotes/flow collections) — and asserts an empty result for every workflow.
+* Two self-tests keep the detector honest: duplicates are found, and the same key in two list items is
+  *not* reported. It flags the pre-fix file at `line 153 "continue-on-error"` and returns `[]` after.
+
+**Status: PASS.**
+
+### 13.2 P05-04 / P05-05 — fork pull requests and label governance
+
+See §7.4.1 and §7.4.2 for the decision table, the label commands and the code-owner list. Summary:
+
+| Item | Status | Note |
+| --- | --- | --- |
+| Fork PR with a skipped browser job blocks (`SKIPPED_FORK_UNVERIFIED`) | **PASS** | fixture + `check.blocking === true` + detail names the label |
+| `browser-revalidated` label unblocks it (`SKIPPED_ALLOWED_FORK`) | **PASS** | fixture; label exists in the repository |
+| CODEOWNERS covering every gate-definition path | **PASS** | `.github/CODEOWNERS` + assertion in `verify-release-gate.mjs` |
+| `require_code_owner_review` enabled in the ruleset | **BLOCKED** | needs a second collaborator *and* `Administration: write` (P05-01) |
+
+### 13.3 P05-12 — the scheduled enforcement probe
+
+The probe used to `exit "$status"`, so on every scheduled run the `Release gate` workflow went red for
+a condition no one in CI can fix. A nightly red job trains people to ignore the gate. The step now:
+
+1. writes the probe JSON to the log and to `test-results/release-gate/branch-protection.json` (uploaded);
+2. emits `::warning title=Repository enforcement::…` and appends a **"Repository enforcement — NOT ACTIVE"**
+   block to the job summary, naming §7.3 as the administrator action;
+3. exits 0 — unless the repository variable `GATE_ENFORCEMENT_REQUIRED` is set to `"true"`, in which case
+   it emits `::error` and exits with the probe's status.
+
+`verify-release-gate.mjs` asserts the `GATE_ENFORCEMENT_REQUIRED` gate exists, so the strict mode cannot
+be removed silently. When §7.2 is applied, set the variable to `true` and the probe becomes a hard
+guarantee that protection never regresses.
+
+**Status: PASS (report-only behaviour) / NOT ARMED (variable unset until enforcement exists).**
+
+### 13.4 Re-measured enforcement state
+
+```
+$ node scripts/check-branch-protection.mjs
+status: NOT_ENFORCED | enforcement: none | rulesets: 0 | protected: false | missing checks: 11   exit 1
+
+$ node scripts/apply-main-protection.mjs --diff
+{ "verdict": "DRIFTED", "bypassActors": 0, ... }
+
+$ node scripts/apply-main-protection.mjs --apply
+apply-main-protection: HTTP 403 {"message":"Resource not accessible by integration", ...}
+Not applied. Required administrator permission: "Administration: write".   exit 2
+```
+
+**Status: BLOCKED — unchanged from §7.1; requires a repository administrator.** No merge of PR #316
+can satisfy this, and no claim of "enforcement active" is made anywhere in this document.
+
+### 13.5 Verification run in PR #316
+
+```
+node scripts/release-gate-fixtures.mjs           PASS  28 scenarios
+node scripts/release-gate.mjs --self-test        exit 0
+node scripts/verify-release-gate.mjs             exit 0  10 checks, 11 required checks, 13 workflows
+node scripts/verify-workflow-release-safety.mjs  exit 0
+node scripts/verify-qa-plan-coverage.mjs         exit 0
+```

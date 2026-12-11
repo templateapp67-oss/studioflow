@@ -39,7 +39,7 @@ const check = (label, fn) => {
 // ---------------------------------------------------------------------------
 check('all fixture scenarios decide as specified', () => {
   const passed = runSelfTest();
-  assert.equal(passed, 26, `expected 26 fixture scenarios, ran ${passed}`);
+  assert.equal(passed, 27, `expected 27 fixture scenarios, ran ${passed}`);
   assert.equal(assertPathMatcher(), 14, 'the path-filter matcher matches GitHub semantics');
   const substitution = offlineSubstitutionScenario();
   assert.equal(substitution.verdict, 'BLOCK');
@@ -212,6 +212,23 @@ check('post-merge checks are excluded so the gate cannot deadlock', () => {
   }
 });
 
+check('every tamper-guarded path has a code owner', () => {
+  const codeownersPath = join(root, '.github/CODEOWNERS');
+  assert.ok(existsSync(codeownersPath), '.github/CODEOWNERS exists');
+  const patterns = readFileSync(codeownersPath, 'utf8')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'))
+    .map((line) => line.split(/\s+/)[0].replace(/^\//, '').replace(/\/$/, ''));
+  assert.ok(patterns.length > 0, 'CODEOWNERS declares at least one pattern');
+  for (const guarded of TAMPER_GUARD_PATHS) {
+    const target = guarded.replace(/\/$/, '');
+    const covered = patterns.some((pattern) => target === pattern || target.startsWith(`${pattern}/`) || pattern.startsWith(`${target}/`));
+    assert.ok(covered, `CODEOWNERS covers ${guarded} (a change here can weaken the gate)`);
+  }
+});
+
 check('tamper-guard paths all exist in the repository', () => {
   for (const path of TAMPER_GUARD_PATHS) {
     assert.ok(existsSync(join(root, path)), `tamper-guard path ${path} exists`);
@@ -240,6 +257,7 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.ok(gate.jobs['release-gate'].name === 'Release gate', 'the check is named "Release gate"');
   assert.ok(gate.jobs['protection-status'], 'enforcement is probed on schedule/manual runs');
   assert.match(gate.jobs['protection-status'].if, /schedule/, 'the enforcement probe is not run on every pull request');
+  assert.match(text, /GATE_ENFORCEMENT_REQUIRED/, 'the enforcement probe is report-only until a repository variable makes it strict');
 });
 
 // ---------------------------------------------------------------------------
