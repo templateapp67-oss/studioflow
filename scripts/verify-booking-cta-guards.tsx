@@ -69,7 +69,7 @@ await act(async()=>directory.unmount());
 // service, either in the directory or after the shared modal's open effect.
 await act(async()=>{directory=create(<CustomerBookingFlow salon={salon} initialIds={['archived-service']} session={null} close={()=>{}} onCreated={()=>{}} onConfirmed={()=>{}}/>)});
 assert.match(text(directory.toJSON()),/0\s+selected/);
-assert.equal(buttons(directory.root,'Continue to Specialist & Slot')[0].props.disabled,true);
+assert.equal(buttons(directory.root,'Select Slot')[0].props.disabled,true);
 await act(async()=>directory.unmount());
 
 // A resumed directory summary must not start a demo write, payment, or even
@@ -84,7 +84,7 @@ let resolveSlot!:(result:any)=>void;
 const restoredSlot={time:'11:00',label:'11:00 AM',stylistId:'artist'};
 const restoredProps={salon,initialIds:[lash[0].id],initialStylist:'artist',initialDate:'2099-01-01',initialSlot:restoredSlot,initialStage:'summary' as const,session:{user:{id:'customer',email:'guest@example.test',user_metadata:{full_name:'Test Guest'}}} as any,customerProfile:{full_name:'Test Guest',phone:'9876543210'},demo:true,close:()=>{},onCreated:()=>{},onConfirmed:()=>{}};
 await act(async()=>{directory=create(<CustomerBookingFlow {...restoredProps}/>)});
-assert.equal(buttons(directory.root,'Confirm Demo Booking')[0].props.disabled,true,'restored slot is disabled while its request is pending');
+assert.equal(buttons(directory.root,'Confirm demo booking')[0].props.disabled,true,'restored slot is disabled while its request is pending');
 await act(async()=>buttons(directory.root,'Confirm Demo Booking')[0].props.onClick());
 assert.equal(writes,0,'even an invoked handler cannot write before revalidation');
 assert.equal(typeof resolveSlot,'function','Restored published professional must trigger slot verification');
@@ -99,7 +99,7 @@ await act(async()=>directory.unmount());
 await act(async()=>{directory=create(<CustomerBookingFlow {...restoredProps}/>)});
 await act(async()=>{resolveSlot({data:[],error:null});await Promise.resolve();});
 assert.match(text(directory.toJSON()),/selected slot is no longer available/i,'a stale restored slot returns to selection');
-assert.equal(buttons(directory.root,'Review booking')[0].props.disabled,true);
+assert.equal(buttons(directory.root,'Continue →')[0].props.disabled,true);
 await act(async()=>directory.unmount());
 
 // The merged full-payment checkout must keep the same guard: a live restored
