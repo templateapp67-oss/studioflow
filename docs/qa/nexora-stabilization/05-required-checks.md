@@ -1397,20 +1397,26 @@ remains a blocker and the job fails; API errors remain exit code 2. A newly
 pushed PR head stops the old-SHA wait immediately and leaves the new
 `synchronize` run to evaluate the current revision.
 
-For `workflow_run` notifications, `GATE_SOURCE_EVENT` carries the event that
-created the upstream workflow run (for example, `pull_request`). The report
-continues to identify `workflow_run` as the gate invocation while evaluating
-event-conditional requirements against the source event. This prevents the
-PR-required Full QA matrix from being silently classified as not applicable
-during downstream re-evaluation.
+The `workflow_run` fan-out has been removed from the aggregate gate.
+Observed notification runs had an empty `pull_requests` array and were attached
+to the default-branch SHA, not the PR head. They therefore could not publish or
+refresh the required `Release gate` context for the PR. A burst of upstream
+completions also competed for the same concurrency slot: GitHub can replace an
+older **pending** run even when `cancel-in-progress: false`; that setting only
+protects the active run.
 
-The concurrency key is partitioned by pull request/revision **and event kind**.
-Repeated `workflow_run` notifications may replace a pending notification in
-their own queue, but cannot replace the direct `pull_request` run that publishes
-the required status on the PR head. Active evaluations are never cancelled.
-No check inventory, trusted producer, evidence source, fork acknowledgement,
-tamper guard, human review label, branch-protection rule or production gate was
-removed or relaxed.
+The direct `pull_request` run is now the sole authoritative pre-merge gate.
+It polls the exact PR-head check-runs until every applicable required and
+conditional check is terminal. This avoids redundant default-branch
+re-evaluations and their cancellations without dropping any required evidence.
+Manual-dispatch and scheduled evaluations remain available for their original
+purposes. A newer PR head supersedes an old wait, and active evaluations are
+never cancelled.
+
+The optional `GATE_SOURCE_EVENT` support remains in the evaluator for delegated
+callers, and its behavior is covered by regression tests. No check inventory,
+trusted producer, evidence source, fork acknowledgement, tamper guard, human
+review label, branch-protection rule or production gate was removed or relaxed.
 
 The required CI job `Lint, typecheck, test and build` runs
 `node scripts/verify-release-gate.mjs` directly on the pull-request head before
