@@ -114,7 +114,7 @@ async function openCheckout(){
  await act(async()=>checkout.root.findAllByType('button').find((b:any)=>b.props.children==='Continue →').props.onClick());
  await act(async()=>checkout.root.findByProps({autoComplete:'tel'}).props.onChange({target:{value:'9000000000'}}));
 }
-const payButton=()=>checkout.root.findAllByType('button').find((b:any)=>typeof b.props.children==='string'&&b.props.children.startsWith('Pay ₹'));
+const payButton=()=>checkout.root.findAllByType('button').find((b:any)=>b.props.children==='Pay advance with Razorpay');
 await openCheckout();
 assert.equal(payButton().props.disabled,true);
 assert.equal(created,0,'Disabled payment configuration must not reserve a slot');
@@ -192,7 +192,7 @@ assert.ok(branchSlotQueries>0);
 await act(async()=>branchContinue().props.onClick());
 await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children?.[0]?.props?.children==='11:00 AM').props.onClick());
 await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Continue →').props.onClick());
-await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Confirm demo booking — ₹0').props.onClick());
+await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Confirm demo booking').props.onClick());
 assert.ok(branchDemo);assert.equal(confirmed,2);await act(async()=>demoFlow.unmount());
 const demoCard=renderToStaticMarkup(<CustomerAppointments bookings={[{id:'demo-1',owner_id:'owner',status:'confirmed',payload:{demo:true,serviceName:'Demo haircut',servicePrice:0,amountPaid:0}}]} salons={[salon]} loading={false} error="" refresh={()=>{}} rebook={()=>{}} pay={()=>{throw new Error('Demo cannot pay')}} signIn={()=>{}} signedIn/>);
 assert.ok(demoCard.includes('₹0 DEMO'));assert.ok(!demoCard.includes('Pay 25% advance'));assert.ok(!demoCard.includes('Reschedule'));
