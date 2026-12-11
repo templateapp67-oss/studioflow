@@ -795,7 +795,7 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 
 | Field | Value |
 | --- | --- |
-| Status | **BLOCKED — ACTION REQUIRED** (P05-01) — 2026-12-11 re-measurement: `check-branch-protection.mjs` exit 1 / `NOT_ENFORCED`; `--apply` HTTP 403 (§13.7) |
+| Status | **BLOCKED — ACTION REQUIRED** (P05-01) — 2026-12-11 on `main` `c7185710`: `check-branch-protection.mjs` exit 1 / `NOT_ENFORCED`, `--diff` `DRIFTED`, `--apply` HTTP 403 (§13.7) |
 | Gate implementation | **COMPLETE** — fail-closed, fixture-tested, invoked by CI, exercised on real pull requests |
 | Repository enforcement | **NOT ACTIVE** — `main` unprotected, 0 rulesets, token cannot write them (403) |
 | Tamper acknowledgement | **AVAILABLE** — `release-gate-reviewed` (gate edits) and `browser-revalidated` (fork PR browser re-run) exist (§7.4); applying either still needs a maintainer |
