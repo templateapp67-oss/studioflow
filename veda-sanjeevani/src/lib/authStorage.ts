@@ -1,19 +1,10 @@
 /**
- * Browser auth-token storage for the Veda Sanjeevani admin app.
- *
- * A session token must never live in `localStorage`: anything there is
- * readable by every script on the origin and survives restarts. The Supabase
- * session is stored in `sessionStorage` (per tab, cleared on tab close) with an
- * in-memory fallback for privacy-restricted environments.
- *
- * supabase-js persists the session under `sb-<ref>-auth-token` by default in
- * localStorage. `createSessionAuthStorage` migrates that legacy copy into
- * sessionStorage exactly once (on first read) and `removeLegacyAuthTokens`
- * sweeps localStorage on module load, so existing visitors stay signed in
- * while no token remains in localStorage. `removeItem` deletes the key from
- * both stores, so sign-out purges every copy.
+ * Persistent browser auth storage for the Veda Sanjeevani admin SPA.
+ * Supabase Auth owns refresh-token rotation. localStorage is durable across
+ * browser restarts; sessionStorage is read only to migrate the old tab-scoped
+ * session written by the previous build. Passwords and privileged keys are
+ * never stored here.
  */
-
 const LEGACY_AUTH_KEY_PATTERNS = [
   /^sb-[a-z0-9]+-auth-token(\.\d+)?$/,
   /^sb-[a-z0-9]+-auth-token-code-verifier$/,
@@ -26,7 +17,6 @@ export function isLegacyAuthStorageKey(key: string): boolean {
 }
 
 const memoryStore = new Map<string, string>();
-
 type WebStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 function webStorage(kind: 'sessionStorage' | 'localStorage'): WebStorage | null {
@@ -54,68 +44,69 @@ const tryRemove = (storage: WebStorage | null, key: string): void => {
   try { storage.removeItem(key); } catch { /* storage may be restricted */ }
 };
 
-/** supabase-js `storage` adapter: sessionStorage-backed, migrates legacy copies. */
-export function createSessionAuthStorage() {
+export function createPersistentAuthStorage() {
   return {
     getItem(key: string): string | null {
-      const session = webStorage('sessionStorage');
-      const fromSession = tryGet(session, key);
-      if (fromSession !== null) return fromSession;
-      const legacy = webStorage('localStorage');
-      const fromLegacy = tryGet(legacy, key);
-      if (fromLegacy !== null) {
-        trySet(session, key, fromLegacy);
-        tryRemove(legacy, key);
-        return fromLegacy;
+      const persistent = tryGet(webStorage('localStorage'), key);
+      if (persistent !== null) {
+        memoryStore.delete(key);
+        return persistent;
       }
-      return memoryStore.get(key) ?? null;
+      const memory = memoryStore.get(key);
+      if (memory !== undefined) return memory;
+      const tabStore = webStorage('sessionStorage');
+      const legacy = tryGet(tabStore, key);
+      if (legacy !== null) {
+        if (trySet(webStorage('localStorage'), key, legacy)) tryRemove(tabStore, key);
+        return legacy;
+      }
+      return null;
     },
     setItem(key: string, value: string): void {
-      const session = webStorage('sessionStorage');
-      if (trySet(session, key, value)) {
+      if (trySet(webStorage('localStorage'), key, value)) {
+        memoryStore.delete(key);
+        tryRemove(webStorage('sessionStorage'), key);
+      } else if (trySet(webStorage('sessionStorage'), key, value)) {
         memoryStore.delete(key);
       } else {
         memoryStore.set(key, value);
       }
-      tryRemove(webStorage('localStorage'), key);
     },
     removeItem(key: string): void {
       memoryStore.delete(key);
-      tryRemove(webStorage('sessionStorage'), key);
       tryRemove(webStorage('localStorage'), key);
+      tryRemove(webStorage('sessionStorage'), key);
     },
   };
 }
 
-/**
- * Best-effort sweep of localStorage for legacy token keys. Enumerates keys
- * when the environment exposes `length`/`key()`; otherwise removes nothing.
- * Returns the number of localStorage keys removed. Never throws.
- */
+/** @deprecated Import-compatible alias; this adapter is now durable. */
+export const createSessionAuthStorage = createPersistentAuthStorage;
+
+/** Move previous-build sessionStorage tokens to localStorage without data loss. */
 export function removeLegacyAuthTokens(): number {
-  const legacy = webStorage('localStorage');
-  if (!legacy) return 0;
-  const session = webStorage('sessionStorage');
-  let removed = 0;
+  const persistent = webStorage('localStorage');
+  const tabStore = webStorage('sessionStorage');
+  if (!tabStore) return 0;
+  let migrated = 0;
   try {
-    const length = (legacy as Partial<Storage>).length;
+    const length = (tabStore as Partial<Storage>).length;
     const count = typeof length === 'number' ? length : NaN;
-    if (!Number.isFinite(count) || typeof (legacy as Partial<Storage>).key !== 'function') return 0;
+    if (!Number.isFinite(count) || typeof (tabStore as Partial<Storage>).key !== 'function') return 0;
     const keys: string[] = [];
     for (let index = 0; index < count; index += 1) {
       try {
-        const key = (legacy as Partial<Storage>).key!(index);
+        const key = (tabStore as Partial<Storage>).key!(index);
         if (key && isLegacyAuthStorageKey(key)) keys.push(key);
-      } catch { /* key() may throw in restricted environments */ }
+      } catch { /* storage may be restricted */ }
     }
     for (const key of keys) {
-      const value = tryGet(legacy, key);
-      if (value !== null) {
-        if (tryGet(session, key) === null) trySet(session, key, value);
-        tryRemove(legacy, key);
-        removed += 1;
+      const value = tryGet(tabStore, key);
+      if (value !== null && trySet(persistent, key, value)) {
+        tryRemove(tabStore, key);
+        migrated += 1;
       }
     }
   } catch { /* storage unavailable */ }
-  return removed;
+  return migrated;
 }
