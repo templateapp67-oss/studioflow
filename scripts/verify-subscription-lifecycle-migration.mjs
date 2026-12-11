@@ -49,8 +49,11 @@ assert.match(lifecycle, /subscription-invoices/, 'PDF storage bucket must be pri
 assert.match(lifecycle, /studioflow-subscription-notifications/, 'expiry notices must have a database schedule');
 assert.match(lifecycle, /studioflow_private\.owner_billing\s*\(/i, 'owner snapshot must expose cancellation and document history');
 
-assert.match(edge, /claim_subscription_webhook_event/, 'webhooks must claim an idempotent event before side effects');
-assert.match(edge, /finish_subscription_webhook_event/, 'webhook event must end processed or failed');
+assert.match(edge, /claim_subscription_webhook_dispatch/, 'webhooks must use the centralized tokenized dispatch claim before side effects');
+assert.match(edge, /queued\.dispatch_token[\s\S]*?p_dispatch_token: dispatchToken/, 'the claim token is carried into the atomic finalization RPC');
+assert.match(edge, /finish_subscription_webhook_dispatch/, 'webhook dispatch must finalize under its claim token');
+assert.match(edge, /p_processing_result: processingResult/, 'summarized processing results are persisted with successful event completion');
+assert.match(edge, /dispatchResult = requiresReview\.has\(dispatchError\) \? "review" : "retry"/, 'recoverable failures schedule retry and corrupted receipts go to review');
 assert.match(edge, /record_subscription_refund/, 'refunds must be provider-verified and persisted');
 assert.match(edge, /issueSubscriptionCreditNoteIfEligible/, 'processed refunds must enqueue/issue a credit note when an original tax invoice exists');
 assert.match(edge, /findOrderByReceipt/, 'stale Razorpay creates must reconcile by receipt');

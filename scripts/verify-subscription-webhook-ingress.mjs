@@ -198,8 +198,14 @@ assert.ok(ingressHelperSource.includes('p_raw_payload: rawPayload'), 'the authen
 assert.match(ingressHelperSource, /resolveSubscriptionWebhookReceipt\(\s*response\?\.data,\s*response\?\.error,\s*\)/, 'only explicit durable enqueue success maps to HTTP 200');
 assert.ok(ingressHelperSource.includes('controller.signal.aborted') && ingressHelperSource.includes('"WEBHOOK_LEDGER_TIMEOUT"') && ingressHelperSource.includes('"WEBHOOK_LEDGER_UNAVAILABLE"'), 'database timeout and unavailable paths both fail closed with 503');
 assert.ok(edge.includes('process_subscription_webhook_events'), 'worker action is present');
+assert.match(edge, /body\.action === "requeue_subscription_webhook"[\s\S]*?\.from\("app_admins"\)[\s\S]*?p_actor: user\.id[\s\S]*?p_reason_code: reasonCode/, 'manual webhook retry requires an authenticated app administrator and records an actor/reason audit code');
+assert.ok(edge.includes('body.mode !== mode') && edge.includes('p_mode: mode'), 'manual requeue is confined to the currently configured Live/Test ledger');
 assert.ok(edge.includes('SUBSCRIPTION_WEBHOOK_WORKER_TOKEN'), 'worker requires an independent secret');
-assert.ok(edge.includes('claim_subscription_test_webhook_events') && edge.includes('claim_subscription_webhook_events'), 'worker claims from mode-isolated ledgers');
+assert.ok(edge.includes('claim_subscription_webhook_dispatch') && edge.includes('p_mode: mode'), 'worker claims through one mode-isolated tokenized dispatcher');
+assert.ok(edge.includes('queued.dispatch_token') && edge.includes('p_dispatch_token: dispatchToken'), 'worker validates and returns the database claim token during finalization');
+assert.ok(edge.includes('finish_subscription_webhook_dispatch') && edge.includes('p_processing_result: processingResult'), 'worker records a summarized result and finalizes only under the exact claim token');
+assert.ok(edge.includes('dispatchResult = requiresReview.has(dispatchError) ? "review" : "retry"'), 'integrity/metadata failures enter review while recoverable provider and mapping failures receive scheduled retry');
+assert.ok(edge.includes('await processRazorpaySubscriptionEvent(storedBody)'), 'all financial event handling is centralized in the one processor');
 assert.ok(edge.includes('storedHash !== queued.payload_sha256'), 'worker re-hashes payload before processing');
 assert.match(edge, /eventType === "order\.paid"[\s\S]*?PAID_ORDER_CAPTURE_NOT_UNIQUE/);
 assert.match(edge, /payments\/\$\{encodeURIComponent\(paymentPayload\.id\)\}[\s\S]*?SUBSCRIPTION_ORDER_OWNERSHIP_OR_AMOUNT_MISMATCH/);

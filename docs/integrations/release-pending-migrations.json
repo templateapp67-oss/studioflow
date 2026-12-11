@@ -27,6 +27,11 @@
       "file": "20261211110000_razorpay_subscription_event_processing.sql",
       "purpose": "Add service-role-only Razorpay subscription mapping, monotonic lifecycle synchronization, transactional recurring charge/period activation, duplicate-protected Live/Test attempt and charge ledgers, subscription refund recording, and recurring invoice/email job integration. Offline PGlite verification only; NOT applied to production. Requires explicit owner approval and a verified backend mapping provisioner before Razorpay Subscriptions are used.",
       "sha256": "048c332df7813f448f69712283369897f1eb75abfad2d8e67ba8fb1e904fb2ac"
+    },
+    {
+      "file": "20261211113000_subscription_webhook_dispatch_claims.sql",
+      "purpose": "Reconcile Live/Test durable webhook receipts with tokenized dispatch/finalize/retry, persist processing summaries, enforce leases/backoff/dead-letter, audit app-admin manual requeue reason codes without modifying payloads, and align the existing Cron dispatcher URL/action/header with the deployed Edge Function contract without changing its schedule. Offline PGlite verification only; NOT applied to production. Requires owner approval and Phase 07 secret/Cron verification.",
+      "sha256": "fafcec4642212878b4289cc8d5cf2862f1cc25b77043fdb0e19735a08c038a1a"
     }
   ],
   "deferred_owner_review": [

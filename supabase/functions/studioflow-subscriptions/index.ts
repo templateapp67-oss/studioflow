@@ -1,6 +1,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import { safeLogger } from "../_shared/safeLogger.ts";
-import { sanitizeRazorpayFailure } from "../_shared/razorpayProviderDiagnostics.mjs";
+import {
+  sanitizeRazorpayFailure,
+  sanitizeRazorpayPaymentFailure,
+} from "../_shared/razorpayProviderDiagnostics.mjs";
 import { findOrderByReceipt } from "../_shared/razorpayOrderRecovery.ts";
 import { buildSubscriptionPdf } from "../_shared/subscriptionPdf.ts";
 import {
@@ -70,6 +73,11 @@ function env(name: string): string {
 
 function isCapturedPayment(value: unknown): boolean {
   return value === true || value === 1 || value === "1";
+}
+
+function hasNoRefundedAmount(payment: Record<string, any>): boolean {
+  return Number.isSafeInteger(payment.amount_refunded) &&
+    payment.amount_refunded === 0;
 }
 
 function secretMatches(expected: string, supplied: string): boolean {
@@ -1103,7 +1111,7 @@ Deno.serve(async (request: Request) => {
       payment.currency !== "INR" ||
       !Number.isSafeInteger(payment.amount) ||
       payment.amount <= 0 ||
-      Number(payment.amount_refunded ?? 0) !== 0
+      !hasNoRefundedAmount(payment)
     ) {
       throw new Error("PAYMENT_NOT_VERIFIED");
     }
@@ -1112,10 +1120,13 @@ Deno.serve(async (request: Request) => {
       `orders/${encodeURIComponent(orderId)}`,
     );
     if (
+      providerOrder.id !== orderId ||
       providerOrder.notes?.purpose !== "nexora_subscription" ||
       providerOrder.receipt !== providerOrder.notes?.subscription_order ||
       typeof providerOrder.receipt !== "string" ||
-      !UUID_PATTERN.test(providerOrder.receipt)
+      !UUID_PATTERN.test(providerOrder.receipt) ||
+      providerOrder.currency !== "INR" ||
+      providerOrder.amount !== payment.amount
     ) {
       throw new Error("SUBSCRIPTION_ORDER_RECEIPT_INVALID");
     }
@@ -1148,6 +1159,11 @@ Deno.serve(async (request: Request) => {
         "Subscription captured-attempt ledger pending",
         "PAYMENT_ATTEMPT_LEDGER_FAILED",
       );
+      // The activation RPC has already committed the unique capture event,
+      // paid order, entitlement and audit row. Retry this idempotent flow so
+      // the attempt ledger can catch up; the commercial RPC returns duplicate
+      // success rather than applying the payment or term a second time.
+      throw new Error("PAYMENT_ATTEMPT_LEDGER_FAILED");
     }
 
     let invoice: Record<string, unknown> = {
@@ -1209,7 +1225,7 @@ Deno.serve(async (request: Request) => {
       payment.currency !== "INR" ||
       !Number.isSafeInteger(payment.amount) ||
       payment.amount <= 0 ||
-      Number(payment.amount_refunded ?? 0) !== 0
+      (attemptStatus === "captured" && !hasNoRefundedAmount(payment))
     ) {
       throw new Error("TEST_PAYMENT_NOT_VERIFIED");
     }
@@ -1227,6 +1243,10 @@ Deno.serve(async (request: Request) => {
       throw new Error("TEST_SUBSCRIPTION_ORDER_RECEIPT_INVALID");
     }
 
+    const failure = sanitizeRazorpayPaymentFailure(
+      payment.error_code,
+      payment.error_description,
+    );
     const { data, error } = await db.rpc(
       "record_subscription_test_payment_attempt",
       {
@@ -1237,17 +1257,14 @@ Deno.serve(async (request: Request) => {
         p_status: attemptStatus,
         p_amount_paise: payment.amount,
         p_currency: "INR",
-        p_error_code: typeof payment.error_code === "string"
-          ? payment.error_code
-          : null,
-        p_error_description: typeof payment.error_description === "string"
-          ? payment.error_description
-          : null,
+        p_error_code: failure.errorCode,
+        p_error_description: failure.errorDescription,
       },
     );
     if (error || !data) throw new Error("TEST_PAYMENT_LEDGER_FAILED");
 
     return {
+      payment_attempt: data.payment_attempt,
       test_payment_recorded: data.test_payment_recorded === true,
       test_order_id: providerOrder.receipt,
       live_subscription_activated: false,
@@ -1267,7 +1284,7 @@ Deno.serve(async (request: Request) => {
       payment.subscription_id !== subscriptionId || payment.status !== "captured" ||
       !isCapturedPayment(payment.captured) || payment.currency !== "INR" ||
       !Number.isSafeInteger(payment.amount) || payment.amount <= 0 ||
-      Number(payment.amount_refunded ?? 0) !== 0
+      !hasNoRefundedAmount(payment)
     ) throw new Error("SUBSCRIPTION_CHARGE_NOT_VERIFIED");
     const { data: mapping, error: mappingError } = await db.rpc(
       "get_razorpay_subscription_mapping",
@@ -1391,7 +1408,7 @@ Deno.serve(async (request: Request) => {
         (expectedStatus === "captured" && verifiedStatus !== "captured") ||
         payment.currency !== "INR" ||
         !Number.isSafeInteger(payment.amount) || payment.amount <= 0 ||
-        Number(payment.amount_refunded ?? 0) !== 0
+        (verifiedStatus === "captured" && !hasNoRefundedAmount(payment))
       ) {
         throw new Error("PAYMENT_NOT_VERIFIED");
       }
@@ -1420,6 +1437,10 @@ Deno.serve(async (request: Request) => {
         if (verifiedStatus === "captured") {
           result = await processVerifiedRecurringCharge(subscription.id, payment.id);
         } else {
+          const failure = sanitizeRazorpayPaymentFailure(
+            payment.error_code,
+            payment.error_description,
+          );
           const { data: attempt, error: attemptError } = await db.rpc(
             "record_razorpay_subscription_attempt",
             {
@@ -1430,7 +1451,7 @@ Deno.serve(async (request: Request) => {
               p_status: verifiedStatus,
               p_amount_paise: payment.amount,
               p_currency: payment.currency,
-              p_error_code: typeof payment.error_code === "string" ? payment.error_code : null,
+              p_error_code: failure.errorCode,
             },
           );
           if (attemptError) throw new Error("SUBSCRIPTION_PAYMENT_ATTEMPT_LEDGER_FAILED");
@@ -1470,7 +1491,14 @@ Deno.serve(async (request: Request) => {
         // payment IDs as duplicates; invoice and email jobs key on payment ID.
         result = await activateVerifiedPayment(payment.id, payment.order_id);
       } else {
-        const { error: attemptError } = await db.rpc(
+        const failure = sanitizeRazorpayPaymentFailure(
+          payment.error_code,
+          payment.error_description,
+        );
+        // Record this failed provider attempt without mutating the parent
+        // pending order or existing workspace terms; another payment attempt
+        // can still use the order and valid subscription access is preserved.
+        const { data: attempt, error: attemptError } = await db.rpc(
           "record_subscription_payment_attempt",
           {
             p_order_id: providerOrder.receipt,
@@ -1478,17 +1506,18 @@ Deno.serve(async (request: Request) => {
             p_status: verifiedStatus,
             p_amount_paise: payment.amount,
             p_currency: payment.currency,
-            p_error_code: typeof payment.error_code === "string"
-              ? payment.error_code
-              : null,
-            p_error_description: typeof payment.error_description === "string"
-              ? payment.error_description
-              : null,
+            p_error_code: failure.errorCode,
+            p_error_description: failure.errorDescription,
           },
         );
-        if (attemptError) throw new Error("PAYMENT_ATTEMPT_LEDGER_FAILED");
+        if (attemptError || !attempt) {
+          throw new Error("PAYMENT_ATTEMPT_LEDGER_FAILED");
+        }
+        // Authorization is a durable attempt, not a paid subscription. The
+        // existing RPC deduplicates on provider payment ID and keeps status
+        // transitions monotonic until an authoritative capture is verified.
         result = {
-          payment_attempt: verifiedStatus,
+          payment_attempt: attempt,
           subscription_activated: false,
         };
       }
@@ -1507,6 +1536,7 @@ Deno.serve(async (request: Request) => {
       const expectedPurpose = isTestMode
         ? "nexora_subscription_test"
         : "nexora_subscription";
+      const providerOwner = String(order.notes?.workspace_owner || "");
       if (
         order.id !== orderPayload.id || order.status !== "paid" ||
         order.currency !== "INR" || !Number.isSafeInteger(order.amount) ||
@@ -1515,9 +1545,7 @@ Deno.serve(async (request: Request) => {
         typeof order.receipt !== "string" ||
         !UUID_PATTERN.test(order.receipt) ||
         order.notes?.subscription_order !== order.receipt ||
-        (isTestMode && !UUID_PATTERN.test(
-          String(order.notes?.workspace_owner || ""),
-        ))
+        !UUID_PATTERN.test(providerOwner)
       ) {
         throw new Error("PAID_ORDER_NOT_VERIFIED");
       }
@@ -1531,18 +1559,91 @@ Deno.serve(async (request: Request) => {
           item.currency === "INR" && PAYMENT_PATTERN.test(String(item.id || ""))
         )
         : [];
+      // Subscription checkout is created with partial_payment=false. Multiple
+      // or split/partial captures are ambiguous and must not activate access.
       if (captured.length !== 1) {
         throw new Error("PAID_ORDER_CAPTURE_NOT_UNIQUE");
       }
-      if (isTestMode) {
+
+      const capturedPayment = await provider(
+        `payments/${encodeURIComponent(captured[0].id)}`,
+      );
+      if (
+        capturedPayment.id !== captured[0].id ||
+        capturedPayment.order_id !== order.id ||
+        capturedPayment.status !== "captured" ||
+        !isCapturedPayment(capturedPayment.captured) ||
+        capturedPayment.currency !== "INR" ||
+        capturedPayment.amount !== order.amount ||
+        !Number.isSafeInteger(capturedPayment.amount_refunded) ||
+        capturedPayment.amount_refunded < 0 ||
+        capturedPayment.amount_refunded > capturedPayment.amount
+      ) {
+        throw new Error("PAID_ORDER_CAPTURE_NOT_VERIFIED");
+      }
+
+      // payment.captured may already have committed the commercial transaction.
+      // Reconcile against its durable payment/term/order context first; only a
+      // genuinely unprocessed capture reaches the activation RPC below.
+      const { data: existingCapture, error: captureLookupError } = await db.rpc(
+        "get_subscription_payment_success_email_context",
+        { p_provider_payment_id: capturedPayment.id },
+      );
+      if (captureLookupError) {
+        throw new Error("ORDER_PAYMENT_HISTORY_LOOKUP_FAILED");
+      }
+      if (existingCapture) {
+        const startsAt = Date.parse(String(existingCapture.starts_at || ""));
+        const endsAt = Date.parse(String(existingCapture.ends_at || ""));
+        if (
+          existingCapture.provider_payment_id !== capturedPayment.id ||
+          existingCapture.provider_order_id !== order.id ||
+          String(existingCapture.owner_id || "").toLowerCase() !== providerOwner.toLowerCase() ||
+          existingCapture.currency !== "INR" ||
+          Number(existingCapture.amount_paise) !== order.amount ||
+          !UUID_PATTERN.test(String(existingCapture.workspace_term_id || "")) ||
+          !PLANS.includes(String(existingCapture.plan_key)) ||
+          !PERIODS.includes(String(existingCapture.billing_period)) ||
+          !Number.isFinite(startsAt) || !Number.isFinite(endsAt) ||
+          endsAt <= startsAt
+        ) {
+          throw new Error("ORDER_PAYMENT_HISTORY_MISMATCH");
+        }
+        result = {
+          reconciled: true,
+          duplicate: true,
+          activation: {
+            success: true,
+            duplicate: true,
+            term_id: existingCapture.workspace_term_id,
+            plan: existingCapture.plan_key,
+            starts_at: existingCapture.starts_at,
+            ends_at: existingCapture.ends_at,
+          },
+          payment_id: capturedPayment.id,
+          refunded_amount_paise: capturedPayment.amount_refunded,
+        };
+      } else if (isTestMode) {
         result = await recordVerifiedTestPayment(
-          captured[0].id,
+          capturedPayment.id,
           order.id,
-          order.notes.workspace_owner,
+          providerOwner,
           "captured",
         );
       } else {
-        result = await activateVerifiedPayment(captured[0].id, order.id);
+        const activation = await activateVerifiedPayment(
+          capturedPayment.id,
+          order.id,
+        );
+        if (
+          activation?.activation?.duplicate === true
+        ) {
+          // A captured order without its expected immutable capture context is
+          // inconsistent; preserve it for reconciliation rather than claiming
+          // a fresh activation or silently acknowledging incomplete history.
+          throw new Error("ORDER_PAYMENT_HISTORY_UNRESOLVED");
+        }
+        result = activation;
       }
     } else if (eventType.startsWith("subscription.")) {
       const subscriptionPayload = body.payload?.subscription?.entity;
@@ -1886,80 +1987,150 @@ Deno.serve(async (request: Request) => {
       }
       if (!configured) return respond({ error: "GATEWAY_NOT_CONFIGURED" }, 503);
 
-      const claimRpc = isTestMode
-        ? "claim_subscription_test_webhook_events"
-        : "claim_subscription_webhook_events";
-      const finishRpc = isTestMode
-        ? "finish_subscription_test_webhook_event"
-        : "finish_subscription_webhook_event";
+      const mode = isTestMode ? "test" : "live";
       let claimResponse: { data: any; error: unknown };
       try {
-        claimResponse = await db.rpc(claimRpc, { p_limit: 1 });
+        claimResponse = await db.rpc("claim_subscription_webhook_dispatch", {
+          p_mode: mode,
+        });
       } catch {
         return respond({ error: "WEBHOOK_QUEUE_UNAVAILABLE" }, 503);
       }
-      const claim = claimResponse.data;
-      if (claimResponse.error || !Array.isArray(claim?.events)) {
+      const queued = claimResponse.data;
+      if (claimResponse.error) {
         return respond({ error: "WEBHOOK_QUEUE_UNAVAILABLE" }, 503);
       }
-
-      let processed = 0;
-      let failed = 0;
-      for (const queued of claim.events as Array<Record<string, unknown>>) {
-        const eventId = typeof queued.provider_event_id === "string"
-          ? queued.provider_event_id
-          : "";
-        try {
-          if (
-            !eventId || typeof queued.event_type !== "string" ||
-            typeof queued.payload_sha256 !== "string" ||
-            typeof queued.raw_payload !== "string"
-          ) {
-            throw new Error("INVALID_QUEUED_WEBHOOK");
-          }
-          const storedBytes = new TextEncoder().encode(queued.raw_payload);
-          const storedHash = await sha256Hex(storedBytes);
-          if (storedHash !== queued.payload_sha256) {
-            throw new Error("QUEUED_WEBHOOK_HASH_MISMATCH");
-          }
-          const storedBody = parseJsonObject(storedBytes);
-          const storedMetadata = await validateRazorpayWebhookMetadata(
-            storedBody,
-            eventId,
-            storedBytes,
-          );
-          if (
-            storedMetadata.eventType !== queued.event_type ||
-            storedMetadata.payloadSha256 !== queued.payload_sha256
-          ) {
-            throw new Error("QUEUED_WEBHOOK_METADATA_MISMATCH");
-          }
-
-          await processRazorpaySubscriptionEvent(storedBody);
-          const { data: finished, error: finishError } = await db.rpc(
-            finishRpc,
-            {
-              p_provider_event_id: eventId,
-              p_processed: true,
-              p_error: null,
-            },
-          );
-          if (finishError || finished !== true) {
-            throw new Error("WEBHOOK_LEDGER_FINISH_FAILED");
-          }
-          processed++;
-        } catch {
-          failed++;
-          if (eventId) {
-            await db.rpc(finishRpc, {
-              p_provider_event_id: eventId,
-              p_processed: false,
-              p_error: "WORKER_PROCESSING_FAILED",
-            });
-          }
-        }
+      if (queued === null) return respond({ processed: 0, failed: 0 });
+      if (!queued || typeof queued !== "object" || Array.isArray(queued)) {
+        return respond({ error: "INVALID_WEBHOOK_CLAIM" }, 503);
       }
-      return respond({ processed, failed });
+
+      const eventId = typeof queued.provider_event_id === "string"
+        ? queued.provider_event_id
+        : "";
+      const dispatchId = typeof queued.id === "string" ? queued.id : "";
+      const dispatchToken = typeof queued.dispatch_token === "string"
+        ? queued.dispatch_token
+        : "";
+      // The claim token is opaque authority returned by the database. Validate
+      // its shape here and require the same token on the atomic finalize RPC.
+      if (
+        !eventId || !UUID_PATTERN.test(dispatchId) ||
+        !UUID_PATTERN.test(dispatchToken)
+      ) {
+        safeLogger.error("Webhook dispatcher returned an invalid claim", {
+          request_id: requestId,
+          stage: "webhook_claim_validation",
+        });
+        return respond({ error: "INVALID_WEBHOOK_CLAIM" }, 503);
+      }
+
+      let dispatchResult: "completed" | "retry" | "review" = "completed";
+      let dispatchError: string | null = null;
+      let processingResult: Record<string, unknown> | null = null;
+      try {
+        if (
+          typeof queued.event_type !== "string" ||
+          typeof queued.payload_sha256 !== "string" ||
+          typeof queued.raw_payload !== "string"
+        ) {
+          throw new Error("INVALID_QUEUED_WEBHOOK");
+        }
+        const storedBytes = new TextEncoder().encode(queued.raw_payload);
+        const storedHash = await sha256Hex(storedBytes);
+        if (storedHash !== queued.payload_sha256) {
+          throw new Error("QUEUED_WEBHOOK_HASH_MISMATCH");
+        }
+        const storedBody = parseJsonObject(storedBytes);
+        const storedMetadata = await validateRazorpayWebhookMetadata(
+          storedBody,
+          eventId,
+          storedBytes,
+        );
+        if (
+          storedMetadata.eventType !== queued.event_type ||
+          storedMetadata.payloadSha256 !== queued.payload_sha256
+        ) {
+          throw new Error("QUEUED_WEBHOOK_METADATA_MISMATCH");
+        }
+
+        // This is the single business-event processor for all payment, order,
+        // subscription lifecycle, and refund deliveries. Receipt is already
+        // durable; financial side effects happen only in this worker path.
+        const eventResult = await processRazorpaySubscriptionEvent(storedBody);
+        const asRecord = (value: unknown): Record<string, unknown> =>
+          value && typeof value === "object" && !Array.isArray(value)
+            ? value as Record<string, unknown>
+            : {};
+        const outcome = asRecord(eventResult);
+        const activation = asRecord(outcome.activation);
+        const invoice = asRecord(outcome.invoice);
+        const email = asRecord(outcome.email);
+        const attempt = asRecord(outcome.payment_attempt);
+        processingResult = {
+          event_type: storedMetadata.eventType,
+          duplicate: outcome.duplicate === true || activation.duplicate === true,
+          entitlement_created: activation.success === true && activation.duplicate !== true,
+          invoice_issued: invoice.issued === true,
+          email_sent: email.sent === true,
+          credit_note_recorded: Boolean(outcome.credit_note),
+          ...(typeof outcome.status === "string" ? { status: outcome.status } : {}),
+          ...(typeof outcome.subscription_status === "string"
+            ? { subscription_status: outcome.subscription_status }
+            : {}),
+          ...(typeof attempt.status === "string" ? { payment_attempt_status: attempt.status } : {}),
+        };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        dispatchError = /^[A-Z0-9_:-]{1,120}$/.test(message)
+          ? message
+          : "WEBHOOK_PROCESSING_FAILED";
+        const requiresReview = new Set([
+          "INVALID_QUEUED_WEBHOOK",
+          "QUEUED_WEBHOOK_HASH_MISMATCH",
+          "QUEUED_WEBHOOK_METADATA_MISMATCH",
+          "INVALID_WEBHOOK_PAYLOAD",
+          "INVALID_JSON",
+          "SUBSCRIPTION_ORDER_OWNERSHIP_OR_AMOUNT_MISMATCH",
+          "SUBSCRIPTION_ORDER_RECEIPT_INVALID",
+          "SUBSCRIPTION_ORDER_MISMATCH",
+          "PAYMENT_REFERENCE_CONFLICT",
+          "PAYMENT_ALREADY_USED",
+          "PAID_ORDER_NOT_VERIFIED",
+          "PAID_ORDER_CAPTURE_NOT_UNIQUE",
+          "PAID_ORDER_CAPTURE_NOT_VERIFIED",
+          "ORDER_PAYMENT_HISTORY_MISMATCH",
+          "ORDER_PAYMENT_HISTORY_UNRESOLVED",
+        ]);
+        dispatchResult = requiresReview.has(dispatchError) ? "review" : "retry";
+        safeLogger.error("Subscription webhook processing deferred", {
+          request_id: requestId,
+          stage: "webhook_event_processing",
+          error_code: dispatchError,
+        });
+      }
+
+      let finishResponse: { data: any; error: unknown };
+      try {
+        finishResponse = await db.rpc("finish_subscription_webhook_dispatch", {
+          p_mode: mode,
+          p_id: dispatchId,
+          p_dispatch_token: dispatchToken,
+          p_result: dispatchResult,
+          p_error: dispatchError,
+          p_processing_result: processingResult,
+        });
+      } catch {
+        return respond({ error: "WEBHOOK_FINALIZATION_UNAVAILABLE" }, 503);
+      }
+      if (finishResponse.error || finishResponse.data !== true) {
+        return respond({ error: "WEBHOOK_CLAIM_NOT_FINALIZED" }, 503);
+      }
+      return respond({
+        processed: dispatchResult === "completed" ? 1 : 0,
+        failed: dispatchResult === "completed" ? 0 : 1,
+        dispatch_status: dispatchResult,
+      });
     }
 
     if (body.action === "retry_subscription_payment_success_email") {
@@ -2071,6 +2242,48 @@ Deno.serve(async (request: Request) => {
       } catch {
         return respond({ error: "MFA_REQUIRED" }, 403);
       }
+    }
+
+    if (body.action === "requeue_subscription_webhook") {
+      if (!databaseSafe || !db) {
+        return respond({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
+      }
+      const mode = isTestMode ? "test" : "live";
+      const eventId = typeof body.provider_event_id === "string"
+        ? body.provider_event_id.trim()
+        : "";
+      const reasonCode = body.reason_code;
+      if (
+        body.mode !== mode || eventId.length < 4 || eventId.length > 255 ||
+        !/^[A-Za-z0-9_.:-]+$/.test(eventId) ||
+        !["operator_review", "provider_recovered", "data_reconciled", "other"]
+          .includes(reasonCode)
+      ) {
+        return respond({ error: "INVALID_WEBHOOK_REQUEUE_REQUEST" }, 400);
+      }
+      const { data: adminRecord, error: adminError } = await ownerDb
+        .from("app_admins")
+        .select("user_id")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (adminError) {
+        return respond({ error: "ADMIN_AUTHORIZATION_UNAVAILABLE" }, 503);
+      }
+      if (!adminRecord) return respond({ error: "ADMIN_ACCESS_REQUIRED" }, 403);
+
+      const { data: requeued, error: requeueError } = await db.rpc(
+        "requeue_subscription_webhook",
+        {
+          p_mode: mode,
+          p_event_id: eventId,
+          p_actor: user.id,
+          p_reason_code: reasonCode,
+        },
+      );
+      if (requeueError) {
+        return respond({ error: "WEBHOOK_REQUEUE_UNAVAILABLE" }, 503);
+      }
+      return respond({ success: requeued === true, requeued: requeued === true });
     }
 
     // Owner authorization must still execute with the verified user's JWT.
