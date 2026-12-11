@@ -531,6 +531,8 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
     'workflow_run uses its exact source commit rather than the default branch tip');
   assert.match(text, /GATE_SOURCE_EVENT: \$\{\{ github\.event\.workflow_run\.event \|\| github\.event_name \}\}/,
     'conditional requirements are evaluated against the upstream workflow source event');
+  assert.match(text, /if \(!repo \|\| !sha \|\| !token\)/,
+    'workflow_run does not require pull_requests metadata to be present in the webhook payload');
   assert.match(text, /associatedPulls\.find/,
     'workflow_run resolves an empty pull_requests array by exact commit SHA');
   assert.match(text, /currentPr\.draft/,
