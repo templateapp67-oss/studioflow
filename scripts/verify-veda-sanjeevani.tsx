@@ -457,12 +457,14 @@ assert.equal(ownerVedaDraft?.editor?.previewDevice, 'mobile');
 assert.equal(ownerVedaDraft?.editor?.serviceList?.length, services.length, 'service edits are retained with the visual config');
 const legacyVedaKey = 'veda_sanjeevani_draft_legacy-veda-site';
 store.set(legacyVedaKey, JSON.stringify({ savedAt: Date.now(), config: changed, editor: editorRecovery }));
-assert.equal(loadVedaDraft('legacy-veda-site', ownerVedaKey)?.editor?.tab, 'services', 'a published Veda draft migrates into owner scope');
+const legacyOwnerVedaKey = 'studioflow_draft_owner-1_legacy_veda_customizer';
+assert.equal(loadVedaDraft('legacy-veda-site', legacyOwnerVedaKey)?.editor?.tab, 'services', 'a published Veda draft migrates into owner scope');
 assert.equal(store.has(legacyVedaKey), false, 'published legacy Veda draft is removed only after migration');
 store.set('veda_sanjeevani_draft_new', JSON.stringify({ savedAt: Date.now(), config: changed }));
 assert.equal(loadVedaDraft('', ownerVedaKey), null, 'unpublished Veda drafts are never migrated across user accounts');
 assert.equal(store.has('veda_sanjeevani_draft_new'), true, 'the unscoped unpublished draft is preserved');
 clearVedaDraft('veda-site', ownerVedaKey);
+clearVedaDraft('legacy-veda-site', legacyOwnerVedaKey);
 store.set(`veda_sanjeevani_draft_veda-site`, '{not json');
 assert.equal(loadVedaDraft('veda-site'), null, 'a corrupt draft is ignored instead of crashing');
 
