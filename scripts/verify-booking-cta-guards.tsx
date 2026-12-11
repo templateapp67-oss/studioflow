@@ -111,7 +111,7 @@ functionsPrototype.invoke=async(name:string,options:any)=>{
  return{data:{webCheckout:{online:true,venue:false,mode:'test'}},error:null};
 };
 await act(async()=>{directory=create(<CustomerBookingFlow {...restoredProps} demo={false}/>)});
-const livePay=()=>buttons(directory.root,'Pay ₹')[0];
+const livePay=()=>buttons(directory.root,'Pay advance with Razorpay')[0];
 assert.ok(checkoutReads>0);assert.equal(livePay().props.disabled,true);
 await act(async()=>livePay().props.onClick());
 assert.equal(writes,0,'live checkout handler cannot reserve before slot revalidation');
