@@ -3,8 +3,8 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  # Manual and scheduled runs execute the full QA matrix (npm run qa:full)
-  # instead of the per-PR gate; see the qa-full job below.
+  # Pull requests, manual runs and the schedule execute the full QA matrix
+  # in addition to the required per-PR CI gate; see the qa-full job below.
   workflow_dispatch:
   schedule:
     - cron: '0 2 * * 1-5'
@@ -131,8 +131,8 @@ jobs:
           if-no-files-found: warn
 
   qa-full:
-    name: Full QA matrix (scheduled or manual)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Full QA matrix (PR, scheduled or manual)
+    if: github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
