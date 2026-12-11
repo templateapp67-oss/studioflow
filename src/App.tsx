@@ -624,7 +624,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
     for(let attempt=0;attempt<3;attempt++){
      if(!unverifiedBaseline.current && sameWorkspace(latest.current,JSON.parse(lastSaved.current))){
       setSync('Saved');setSyncError('');setSaveConflicts([]);
-      try{localStorage.removeItem(cacheKey);}catch{}void clearWorkspaceRecoveryDraft(session.user.id);void clearWorkspaceRecoveryDraft(session.user.id);
+      try{localStorage.removeItem(cacheKey);}catch{}void clearWorkspaceRecoveryDraft(session.user.id);
       return;
      }
      if(!workspaceActive.current)return;
@@ -698,9 +698,17 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
    if(activeSave)void activeSave.then(()=>flush()).catch(()=>{});
    else void flush().catch(()=>{});
   };
+  const saveOnBlur=(event:FocusEvent)=>{
+   const target=event.target;
+   if(!(target instanceof HTMLElement))return;
+   if(!target.matches('input,textarea,select,[contenteditable="true"]'))return;
+   // Let the control's React onBlur/onChange update commit before snapshotting.
+   window.setTimeout(save,50);
+  };
   const timer=setTimeout(save,800);
   window.addEventListener('online',save);
-  return()=>{clearTimeout(timer);window.removeEventListener('online',save);};
+  window.addEventListener('focusout',saveOnBlur);
+  return()=>{clearTimeout(timer);window.removeEventListener('online',save);window.removeEventListener('focusout',saveOnBlur);};
  },[profile,services,stylists,clients,loyaltyConfig,extras,onboardingComplete,flush,persistLocal,dirty]);
  useEffect(()=>{
   if(!dirty||localDraftSaved)return;
