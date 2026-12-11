@@ -12,8 +12,11 @@ import { GATE_CONFIG, REQUIRED_CHECKS } from './release-checks.mjs';
 export const SHA = 'a'.repeat(40);
 const OLD_SHA = 'b'.repeat(40);
 
-const requiredNames = REQUIRED_CHECKS
-  .filter((entry) => entry.classification === 'required' && !entry.selfEvaluating)
+const pullRequestCheckNames = REQUIRED_CHECKS
+  .filter((entry) => !entry.selfEvaluating && (
+    entry.classification === 'required'
+    || (entry.classification === 'conditional' && entry.events?.includes('pull_request'))
+  ))
   .map((entry) => entry.name);
 
 /**
@@ -25,7 +28,7 @@ export function fixture({ sha = SHA, conclusions = {}, omit = [], apps = {}, pr 
   const checkRuns = [];
   // A conclusion implies the check exists, even for conditional checks that the
   // default fixture does not create.
-  const created = [...new Set([...requiredNames, ...Object.keys(conclusions)])];
+  const created = [...new Set([...pullRequestCheckNames, ...Object.keys(conclusions)])];
   for (const name of created) {
     if (omit.includes(name)) continue;
     const override = typeof conclusions[name] === 'object' ? conclusions[name] : null;
@@ -68,8 +71,16 @@ const statusOf = (report, name) => report.checks.find((check) => check.name === 
 export const SCENARIOS = [
   scenario('every required check succeeded', fixture(), {
     verdict: 'PASS', expect: (report) => {
-      assert.equal(report.counts.PASSED, requiredNames.length, 'every required check is PASSED');
+      assert.equal(report.counts.PASSED, pullRequestCheckNames.length, 'every required check is PASSED');
       assert.equal(report.blockers.length, 0);
+    },
+  }),
+  scenario('a PR-applicable conditional check is required when its workflow runs on pull requests', fixture({
+    omit: ['Full QA matrix (PR, scheduled or manual)'],
+  }), {
+    verdict: 'BLOCK', expect: (report) => {
+      assert.equal(statusOf(report, 'Full QA matrix (PR, scheduled or manual)'), 'MISSING');
+      assert.ok(report.blockers.some((blocker) => blocker.name === 'Full QA matrix (PR, scheduled or manual)'));
     },
   }),
   scenario('a required check failed', fixture({ conclusions: { 'Render exact-commit local browser and health': 'failure' } }), {
