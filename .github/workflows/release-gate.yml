@@ -168,7 +168,7 @@ jobs:
             const currentPr = await api('/repos/' + repo + '/pulls/' + resolvedPr);
             if (currentPr.state === 'open' && currentPr.draft) {
               console.log('Associated pull request is still Draft; defer aggregate evaluation until ready_for_review.');
-              appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\\n');
+              appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\n');
             } else if (currentPr.state === 'open' && currentPr.head?.sha === sha) {
               shouldWaitForPullChecks = true;
             } else {
@@ -197,7 +197,7 @@ jobs:
               }
               if (currentPr.draft) {
                 console.log('Pull request became Draft during preflight; defer aggregate evaluation.');
-                appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\\n');
+                appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\n');
                 break;
               }
 
