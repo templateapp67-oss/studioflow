@@ -922,23 +922,24 @@ export function resetHistory(history: ConfigHistory, config: ArchFlutterCustomiz
  * Autosaved draft (site id + template id)
  * ------------------------------------------------------------------ */
 
-export function customizerDraftKey(siteId: string, templateId = ARCH_FLUTTER_BUSINESS_TYPE): string {
+export function customizerDraftKey(siteId: string, templateId = ARCH_FLUTTER_BUSINESS_TYPE, storageKey?: string): string {
+  if (storageKey) return storageKey;
   const site = sanitizeText(siteId, 80).replace(/\s+/g, '-') || 'unsaved-site';
   return `studioflow_arch_flutter_customizer_${site}_${templateId}_v${CUSTOMIZER_SCHEMA_VERSION}`;
 }
 
-export function saveCustomizerDraft(siteId: string, config: ArchFlutterCustomizerConfig): boolean {
+export function saveCustomizerDraft(siteId: string, config: ArchFlutterCustomizerConfig, storageKey?: string): boolean {
   try {
-    localStorage.setItem(customizerDraftKey(siteId), JSON.stringify({ savedAt: Date.now(), config }));
+    localStorage.setItem(customizerDraftKey(siteId, ARCH_FLUTTER_BUSINESS_TYPE, storageKey), JSON.stringify({ savedAt: Date.now(), config }));
     return true;
   } catch {
     return false;
   }
 }
 
-export function loadCustomizerDraft(siteId: string): { savedAt: number; config: ArchFlutterCustomizerConfig } | null {
+export function loadCustomizerDraft(siteId: string, storageKey?: string): { savedAt: number; config: ArchFlutterCustomizerConfig } | null {
   try {
-    const raw = localStorage.getItem(customizerDraftKey(siteId));
+    const raw = localStorage.getItem(customizerDraftKey(siteId, ARCH_FLUTTER_BUSINESS_TYPE, storageKey));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed?.config || Number(parsed.config.version) !== CUSTOMIZER_SCHEMA_VERSION) return null;
@@ -948,9 +949,9 @@ export function loadCustomizerDraft(siteId: string): { savedAt: number; config: 
   }
 }
 
-export function clearCustomizerDraft(siteId: string): void {
+export function clearCustomizerDraft(siteId: string, storageKey?: string): void {
   try {
-    localStorage.removeItem(customizerDraftKey(siteId));
+    localStorage.removeItem(customizerDraftKey(siteId, ARCH_FLUTTER_BUSINESS_TYPE, storageKey));
   } catch {
     /* storage disabled — the draft is simply not remembered */
   }
