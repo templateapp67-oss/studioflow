@@ -10,7 +10,7 @@ import { useAuthSession } from './lib/useAuthSession';
 import { appendAuthErrorParams, clearOAuthIntent, consumeOAuthCallbackForwarded, hasAuthCallbackFragment, hasAuthCallbackQuery, hasAuthErrorParams, hasOAuthExchangeParams, markOAuthCallbackForwarded, readAuthUrlError, readOAuthIntent } from './lib/authEntry';
 import { isBillingInterval, isPricingPlanId, pricingResumePath } from './lib/nexoraPricing';
 import { trackNexoraFunnel } from './lib/nexoraFunnelTracking';
-import { metadataRole, OWNER_DASHBOARD_PATH, ownerDestination, ownerEntryView, readOwnerSiteState, readOwnerWebsite, roleMetadata } from './lib/authRole';
+import { metadataRole, OWNER_DASHBOARD_PATH, ownerDestination, ownerEntryView, readOwnerSiteState, readOwnerWebsite, readOwnerWebsiteSlug, roleMetadata } from './lib/authRole';
 import { OWNER_OVERVIEW_MODULE } from './lib/ownerNavigation';
 import { workspaceSnapshot, sameWorkspace, mergeWorkspace, revisionConflict, conflictMessage, type ConflictChoice } from './lib/workspaceSync';
 import { parsePublishedWebsite, publishSalonWebsite, publishingErrorDiagnostics, runOptionalPublishTracking } from './lib/publishing';
@@ -401,9 +401,9 @@ function Application() {
  (async()=>{
   const websiteRequest=readOwnerWebsite(session.user.id);
   if(ownerSlug){
-   const website=await websiteRequest;
-   if(website===undefined)throw new Error('Could not check this salon website. Please try again.');
-   if(website?.slug!==ownerSlug)throw new Error('Sign in with the owner account for this salon to manage its website.');
+   const ownedWebsiteSlug=await readOwnerWebsiteSlug(session.user.id);
+   if(ownedWebsiteSlug===undefined)throw new Error('Could not check this salon website. Please try again.');
+   if(ownedWebsiteSlug!==ownerSlug.trim().toLowerCase())throw new Error('Sign in with the owner account for this salon to manage its website.');
   }
   // Bounded, self-healing bootstrap: the RPC is tried first, the already-saved
   // workspace row is used when it fails or stalls, and only a total failure
