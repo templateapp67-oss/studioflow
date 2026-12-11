@@ -22,12 +22,12 @@ export function CustomerPhoneOtp({ name, phone, onNameChange, onPhoneChange }: P
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const digits = phone.replace(/\\D/g, '');
+  const digits = phone.replace(/\D/g, '');
   const mobile = digits.length >= 10 ? digits.slice(-10) : digits;
   const e164 = mobile.length === 10 ? '+91' + mobile : '';
 
   function changePhone(value: string) {
-    onPhoneChange(value.replace(/[^+\\d]/g, '').slice(0, 15));
+    onPhoneChange(value.replace(/[^+\d]/g, '').slice(0, 15));
     setSentTo('');
     setCode('');
     setError('');
@@ -132,7 +132,7 @@ export function CustomerPhoneOtp({ name, phone, onNameChange, onPhoneChange }: P
             Verification code
             <input
               value={code}
-              onChange={event => setCode(event.target.value.replace(/\\D/g, '').slice(0, 6))}
+              onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={6}
