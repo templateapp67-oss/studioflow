@@ -27,7 +27,8 @@ Status legend used throughout — **PASS**, **FAIL**, **SKIPPED (reason)**, **BL
 | `scripts/verify-release-gate.mjs` | Suite: fixtures, CLI fail-closed behaviour, inventory integrity, workflow invites, documentation | PASS — 9 checks (part of `verify-*` discovery, so `npm test` and CI run it) |
 | `scripts/check-branch-protection.mjs` | Reads real rulesets/branch protection and reports ENFORCED / PARTIAL / NOT_ENFORCED / BLOCKED | PASS — real repository read, status NOT_ENFORCED |
 | `scripts/apply-main-protection.mjs` | Generates and (with admin rights) applies the exact ruleset from the manifest | PASS — `--print` and `--diff` verified; `--apply` BLOCKED (no admin scope) |
-| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `workflow_run` + `workflow_dispatch` + daily `schedule` (branch-mode evaluation of `main` and the enforcement probe) | PASS — see §8, §10 |
+| `.github/workflows/release-gate.yml` | `Release gate` runs on pull requests and manual dispatch. Pull request evaluations wait for required checks on the tested revision. | See §8, §10 |
+| `.github/workflows/release-gate-enforcement.yml` | Branch protection enforcement runs daily and on manual dispatch. | See §7 |
 | `docs/qa/nexora-stabilization/05-required-checks.md` | This document | PASS |
 
 No existing workflow was deleted, renamed or weakened. No merge, no production deployment, no
@@ -66,7 +67,7 @@ job appears.
 | `TypeScript, build and offline verification suite` | [nexora-jaipur-competition.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/nexora-jaipur-competition.yml) | `paths:` filter (13 paths) | Verified against real PRs: #308 matched the filter and produced the check; #312 did not match and legitimately never produced it. The gate requires it exactly when a changed file matches the filter, and prints `NOT_TRIGGERED_BY_PATHS` otherwise. |
 | `Full QA matrix (scheduled or manual)` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `schedule`, `workflow_dispatch` | Nightly/manual only (all browser engines + Lighthouse). Never valid as PR evidence. |
 | `android` | [nexora-android-qa.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/nexora-android-qa.yml) | `push`, `workflow_dispatch` | Android verification runs on main and on demand, not per PR. |
-| `Branch protection enforcement` | [release-gate.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/release-gate.yml) | `schedule`, `workflow_dispatch` | Daily enforcement probe; never runs on PRs (it would be permanently red while enforcement is blocked). |
+| `Branch protection enforcement` | [release-gate-enforcement.yml](../../../.github/workflows/release-gate-enforcement.yml) | `schedule`, `workflow_dispatch` | Daily enforcement probe, with strict mode controlled by `GATE_ENFORCEMENT_REQUIRED`. |
 
 ### 2.3 Post-merge only — explicitly excluded from the pre-merge gate (8)
 
@@ -1376,3 +1377,16 @@ checklist are exact and executable.
 Not complete, and not completable from a session without repository-admin rights: **P05-01** — `main`
 still has no ruleset, so nothing forces a green gate before a merge. Until `check-branch-protection.mjs`
 prints `ENFORCED`, no phase may claim that merges are gated.
+
+### Release gate run timing
+
+The gate polls required checks on the PR head every 30 seconds for up to 115
+minutes. This budget covers the sequential Render regression (45 minutes) and
+browser (60 minutes) jobs plus registration and queueing time. A real failure,
+unexpected skip, or stale PR revision blocks immediately. Pending or missing
+evidence at the deadline also blocks.
+
+After retrying a failed upstream job, re-run the original Release gate job for
+that PR revision. Dispatching the workflow with a PR number produces an
+evaluation report for that PR. To update the original PR check, re-run its job.
+Run **Release gate enforcement** to check the repository ruleset on demand.

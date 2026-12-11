@@ -20,7 +20,7 @@
 //     is fail-closed by construction.
 //
 // Usage:
-//   node scripts/release-gate.mjs --pr 308 [--sha <sha>] [--json <path>] [--summary <path>]
+//   node scripts/release-gate.mjs --pr 308 [--sha <sha>] [--json <path>] [--wait-for-checks]
 //   node scripts/release-gate.mjs --sha <sha>            # branch/revision without a PR
 //   node scripts/release-gate.mjs --self-test             # built-in fixture smoke test
 // Env: GITHUB_TOKEN / GH_TOKEN, GITHUB_REPOSITORY (owner/name), GITHUB_API_URL.
@@ -29,6 +29,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   GATE_CONFIG,
   REQUIRED_CHECKS,
@@ -176,7 +177,8 @@ function evaluateCheck(entry, observations, config) {
     result.detail = 'recorded for visibility only; not merge evidence';
     return result;
   }
-  if (entry.classification === 'conditional' && entry.events && !entry.events.includes(observations.event || 'pull_request')) {
+  const evidenceEvent = observations.pullRequest ? 'pull_request' : observations.event || 'pull_request';
+  if (entry.classification === 'conditional' && entry.events && !entry.events.includes(evidenceEvent)) {
     result.status = 'NOT_REQUIRED_FOR_EVENT';
     result.blocking = false;
     result.detail = `only runs for ${(entry.events || []).join('/')}`;
@@ -196,7 +198,9 @@ function evaluateCheck(entry, observations, config) {
   const candidates = (observations.checkRuns || []).filter((run) => run.name === entry.name);
   const trusted = candidates.filter((run) => producers.includes(run.app?.slug));
 
-  if (!candidates.length) {
+  const companion = config.checks.find((check) => check.classification === 'third-party' && check.name === entry.name);
+  const onlyCompanion = companion && candidates.every((run) => run.app?.slug === companion.producer);
+  if (!candidates.length || onlyCompanion) {
     if (pathFiltered && !pathMatched) {
       result.status = 'NOT_TRIGGERED_BY_PATHS';
       result.blocking = false;
@@ -369,10 +373,7 @@ const escapeAnnotation = (value) =>
   String(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 
 /**
- * Check-run annotations. A workflow_run evaluation of a pull request head looks
- * identical to a `main` evaluation from the outside unless the target is stated,
- * so the first annotation always names the revision and the mode, and every
- * blocker/warning becomes its own annotation instead of hiding inside a log.
+ * State the tested revision and evaluation mode in the first annotation.
  */
 export function annotationsFor(report) {
   if (!report) return [];
@@ -474,13 +475,12 @@ async function observe({ repo, token, sha, pr }) {
   }
   if (!sha) throw new Error('no revision to evaluate: pass --sha or --pr');
 
-  // workflow_run and manual runs only know the SHA; resolve the open pull
-  // request from it so tamper detection and head-staleness still apply.
+  // When only a SHA is supplied, resolve the open pull request for that revision.
   if (!pr) {
     try {
       const pulls = await api(`/repos/${repo}/commits/${sha}/pulls`, { token });
       const open = (Array.isArray(pulls) ? pulls : []).find((pull) =>
-        pull.state === 'open' && pull.base?.ref === (config_defaultBranch()));
+        pull.state === 'open' && pull.head?.sha === sha && pull.base?.ref === config_defaultBranch());
       if (open) {
         observations.pullRequest = {
           number: open.number,
@@ -491,8 +491,6 @@ async function observe({ repo, token, sha, pr }) {
           draft: Boolean(open.draft),
           state: open.state,
         };
-        observations.changedFiles = (await paginate(`/repos/${repo}/pulls/${open.number}/files`, { token }))
-          .map((file) => file.filename);
       }
     } catch (error) {
       // A failed lookup must not become a silent "no pull request": that would
@@ -504,11 +502,7 @@ async function observe({ repo, token, sha, pr }) {
   observations.event = process.env.GITHUB_EVENT_NAME
     || (observations.pullRequest ? 'pull_request' : 'branch');
 
-  // The pull whose file list defines the changed paths is the one under
-  // evaluation, whichever way it was discovered. `--sha` runs (workflow_run,
-  // manual) resolve the open pull request above, and that file list must not be
-  // thrown away: dropping it silently disabled the tamper guard and the
-  // path-filter rule.
+  // Use the same pull request for the changed paths and the tamper guard.
   const filesPull = selectChangedFilesPull({ pr, pullRequest: observations.pullRequest });
   if (filesPull) {
     const files = await paginate(`/repos/${repo}/pulls/${filesPull}/files`, { token });
@@ -545,6 +539,32 @@ async function observe({ repo, token, sha, pr }) {
   return observations;
 }
 
+const CHECK_POLL_INTERVAL_MS = 30_000;
+const CHECK_WAIT_MS = 115 * 60_000;
+
+export async function waitForGateEvidence(readObservations, {
+  waitMs = 0,
+  now = Date.now,
+  sleep = delay,
+  onWait = () => {},
+} = {}) {
+  const deadline = now() + waitMs;
+  let observations = await readObservations();
+  while (true) {
+    const report = evaluateGate(observations);
+    const remaining = deadline - now();
+    if (remaining <= 0 || report.verdict !== 'BLOCK' || observations.pullRequest?.state === 'closed'
+      || !report.blockers.every(({ status }) => status === 'MISSING' || status === 'PENDING')) {
+      return report;
+    }
+
+    onWait(report);
+    await sleep(Math.min(CHECK_POLL_INTERVAL_MS, remaining));
+    // Manual evaluations without --sha lock to the first observed PR head.
+    observations = await readObservations(report.sha);
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* CLI                                                                 */
 /* ------------------------------------------------------------------ */
@@ -554,6 +574,12 @@ const args = process.argv.slice(2);
 function writeReport(report, jsonPath) {
   mkdirSync(dirname(jsonPath), { recursive: true });
   writeFileSync(jsonPath, `${JSON.stringify(report, null, 2)}\n`);
+  if (report.verdict === 'ERROR') {
+    const summary = `## Release gate: ERROR\n\n${report.error}\n`;
+    writeFileSync(resolve(dirname(jsonPath), 'summary.md'), summary);
+    if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, summary, { flag: 'a' });
+    return;
+  }
   const lines = [
     `## Release gate: ${report.verdict}`,
     '',
@@ -606,13 +632,18 @@ async function main() {
       process.exit(2);
     }
     try {
-      const observations = await observe({
-        repo,
-        token,
-        sha: value('sha'),
-        pr: value('pr') ? Number(value('pr')) : null,
-      });
-      const report = evaluateGate(observations);
+      const prArg = value('pr');
+      if (has('pr') && !/^[1-9]\d*$/.test(prArg || '')) throw new Error('--pr must be a positive pull request number');
+      const pr = prArg ? Number(prArg) : null;
+      const report = await waitForGateEvidence(
+        (sha = value('sha')) => observe({ repo, token, sha, pr }),
+        {
+          waitMs: has('wait-for-checks') ? CHECK_WAIT_MS : 0,
+          onWait: ({ sha, blockers }) => {
+            console.log(`release-gate: waiting on ${sha.slice(0, 12)}: ${blockers.map(({ name, status }) => `${name} (${status})`).join(', ')}`);
+          },
+        },
+      );
       writeReport(report, jsonPath);
       console.log(`release-gate: ${report.verdict} (mode ${report.mode}) for ${(report.sha || '').slice(0, 12)} (${report.blockers.length} blocker(s))`);
       if (report.verdict === 'NOT_APPLICABLE') {

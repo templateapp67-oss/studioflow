@@ -27,6 +27,7 @@ import {
   parseCodeowners,
 } from './release-checks.mjs';
 import { assertPathMatcher, runSelfTest, offlineSubstitutionScenario, branchModeContract } from './release-gate-fixtures.mjs';
+import { waitForGateEvidence } from './release-gate.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (relative) => readFileSync(join(root, relative), 'utf8');
@@ -76,6 +77,62 @@ check('the gate CLI fails closed when it cannot evaluate', () => {
   assert.match(selfTest.stdout, /branch mode never blocks/, '--self-test covers the branch-mode contract');
   assert.doesNotMatch(selfTest.stderr, /unsettled top-level await/, '--self-test must not deadlock on the import cycle');
 });
+
+const sha = 'a'.repeat(40);
+const reports = REQUIRED_CHECKS.filter(({ classification, selfEvaluating }) =>
+  classification === 'required' && !selfEvaluating).map(({ name }, id) => ({
+  id,
+  name,
+  head_sha: sha,
+  app: { slug: 'github-actions' },
+  status: 'completed',
+  conclusion: 'success',
+}));
+const lastCheck = reports.at(-1);
+const observed = (checkRuns, headSha = sha) => ({
+  sha,
+  mode: 'pull-request',
+  event: 'workflow_dispatch',
+  pullRequest: { number: 123, headSha, state: 'open' },
+  checkRuns,
+});
+
+const pending = observed([...reports.slice(0, -1), { ...lastCheck, status: 'in_progress', conclusion: null }]);
+const onlyThirdParty = observed([...reports.slice(0, -1), { ...lastCheck, app: { slug: 'supabase' }, conclusion: 'skipped' }]);
+const passed = observed(reports);
+const failed = observed([...reports.slice(0, -1), { ...lastCheck, conclusion: 'failure' }]);
+const skipped = observed([...reports.slice(0, -1), { ...lastCheck, conclusion: 'skipped' }]);
+const stale = observed(reports, 'b'.repeat(40));
+
+let elapsed;
+let revisions;
+async function poll(samples, waitMs = 60_000) {
+  elapsed = 0;
+  revisions = [];
+  return waitForGateEvidence(async (revision) => {
+    revisions.push(revision);
+    return samples[Math.min(revisions.length - 1, samples.length - 1)];
+  }, {
+    waitMs,
+    now: () => elapsed,
+    sleep: async (ms) => { elapsed += ms; },
+  });
+}
+
+const waited = await poll([onlyThirdParty, pending, passed]);
+assert.equal(waited.verdict, 'PASS');
+assert.deepEqual(revisions, [undefined, sha, sha], 'dispatch keeps the revision pinned while polling');
+assert.equal(waited.checks.find(({ name }) => name === 'Full QA matrix (scheduled or manual)').status, 'NOT_REQUIRED_FOR_EVENT');
+const timedOut = await poll([pending], 45_000);
+assert.equal(elapsed, 45_000);
+assert.equal(timedOut.blockers[0].status, 'PENDING');
+for (const [sample, status] of [[failed, 'FAILED'], [skipped, 'SKIPPED_UNEXPECTED'], [stale, 'STALE_PULL_REQUEST_HEAD']]) {
+  const blocked = await poll([sample, passed]);
+  assert.equal(blocked.blockers[0].status, status);
+  assert.equal(elapsed, 0, 'terminal evidence blocks without waiting');
+}
+console.log('PASS: gate waits for trusted PR checks, pins the revision and blocks on timeouts or terminal failures');
+checks += 1;
 
 // ---------------------------------------------------------------------------
 // 2. Inventory integrity against the real workflow files
@@ -279,7 +336,7 @@ check('the scheduled enforcement probe is report-only unless armed, and strict w
   // Extract the run block and execute it against a stub probe: three outcomes must
   // hold — unarmed warning path exits 0, armed path exits with the probe status,
   // and an ENFORCED probe passes with a notice.
-  const workflow = read('.github/workflows/release-gate.yml').replace(/\r\n?/g, '\n');
+  const workflow = read('.github/workflows/release-gate-enforcement.yml').replace(/\r\n?/g, '\n');
   const lines = workflow.split('\n');
   const startIndex = lines.findIndex((line) => line.trim() === '- name: Probe repository enforcement');
   assert.ok(startIndex >= 0, 'the probe step exists');
@@ -314,12 +371,16 @@ check('the scheduled enforcement probe is report-only unless armed, and strict w
   const unarmed = runProbe({ probeExit: 1 });
   assert.equal(unarmed.result.status, 0, `unarmed probe must not fail the job (exit ${unarmed.result.status}): ${unarmed.result.stderr}`);
   assert.match(unarmed.result.stdout, /::warning title=Repository enforcement::/, 'the unarmed path warns');
-  assert.match(unarmed.summary, /Repository enforcement — NOT ACTIVE/, 'the unarmed path writes a job summary');
+  assert.match(unarmed.summary, /Repository enforcement — NOT VERIFIED/, 'the unarmed path writes a job summary');
   assert.match(unarmed.result.stdout, /GATE_ENFORCEMENT_REQUIRED=true/, 'the unarmed path says how to arm it');
 
   const armed = runProbe({ probeExit: 1, required: 'true' });
   assert.equal(armed.result.status, 1, `armed probe must exit with the probe status (got ${armed.result.status})`);
   assert.match(armed.result.stdout, /::error title=Repository enforcement required::/, 'the armed path is an error annotation');
+
+  const inaccessible = runProbe({ probeExit: 2, required: 'true' });
+  assert.equal(inaccessible.result.status, 2, 'strict mode fails when the API cannot verify enforcement');
+  assert.match(inaccessible.summary, /NOT VERIFIED/, 'API errors report unverified enforcement');
 
   const enforced = runProbe({ probeExit: 0, required: 'true' });
   assert.equal(enforced.result.status, 0, `an ENFORCED probe must pass (exit ${enforced.result.status})`);
@@ -339,7 +400,7 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   const triggers = gate.triggers;
   assert.ok(triggers.includes('pull_request'), 'runs on pull_request so the check attaches to the head SHA');
   assert.ok(!triggers.includes('pull_request_target'), 'does not use pull_request_target');
-  assert.ok(triggers.includes('workflow_run'), 're-evaluates after upstream workflows finish');
+  assert.ok(!triggers.includes('workflow_run'), 'upstream notifications cannot start redundant evaluations');
   assert.ok(triggers.includes('workflow_dispatch'), 'can be verified manually');
   const permissionText = read('.github/workflows/release-gate.yml').split(/\r?\n/)
     .filter((line) => /^\s{2}[a-z-]+:\s*write\s*$/.test(line));
@@ -350,18 +411,17 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.doesNotMatch(text, /github\.event\.pull_request\.head\.sha \}\}\s*$[\s\S]*?ref:/, 'never checks out head sha');
   assert.match(text, /node scripts\/release-gate\.mjs/, 'runs the evaluator');
   assert.match(text, /node scripts\/release-gate-fixtures\.mjs/, 'proves the gate logic before trusting it');
-  assert.match(text, /node scripts\/check-branch-protection\.mjs/, 'probes real enforcement');
-  assert.ok(gate.jobs['release-gate'].name === 'Release gate', 'the check is named "Release gate"');
-  assert.ok(gate.jobs['protection-status'], 'enforcement is probed on schedule/manual runs');
-  assert.match(gate.jobs['protection-status'].if, /schedule/, 'the enforcement probe is not run on every pull request');
-  assert.match(text, /GATE_ENFORCEMENT_REQUIRED/, 'the enforcement probe is report-only until a repository variable makes it strict');
-  // A cancelled run that never starts its job publishes no check-run, which
-  // turns a required context into a permanent "Expected" state (§13.9). The
-  // workflow parser is line-oriented, so this asserts on the file text.
-  const concurrencyBlock = text.slice(text.indexOf('concurrency:'), text.indexOf('jobs:'));
-  assert.match(concurrencyBlock, /pull_request\.number|workflow_run\.pull_requests/, 'gate evaluations are grouped per pull request');
-  assert.match(concurrencyBlock, /cancel-in-progress: false/, 'gate evaluations are never cancelled: a cancelled run publishes no check-run');
-  assert.doesNotMatch(concurrencyBlock, /cancel-in-progress: true/, 'no evaluation may be cancelled');
+  assert.match(text, /--wait-for-checks/, 'the PR gate waits for required checks');
+  assert.equal(gate.jobs['release-gate'].name, 'Release gate');
+  assert.deepEqual(Object.keys(gate.jobs), ['release-gate'], 'the enforcement probe never appears skipped on a PR');
+  assert.doesNotMatch(text, /^concurrency:/m, 'a shared concurrency group can evict queued evaluations');
+
+  const enforcement = parsed.get('release-gate-enforcement.yml');
+  assert.ok(enforcement?.jobs['protection-status'], 'the standalone enforcement probe exists');
+  assert.deepEqual(enforcement.triggers.sort(), ['schedule', 'workflow_dispatch']);
+  const probe = read('.github/workflows/release-gate-enforcement.yml');
+  assert.match(probe, /node scripts\/check-branch-protection\.mjs/, 'probes real enforcement');
+  assert.match(probe, /GATE_ENFORCEMENT_REQUIRED/, 'the enforcement probe retains its strict mode');
 });
 
 // ---------------------------------------------------------------------------
