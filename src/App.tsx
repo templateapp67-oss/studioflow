@@ -222,7 +222,7 @@ function Application() {
  const pricingPlanId=pricingParams.get('pricing_plan');
  const pricingBilling=pricingParams.get('billing_interval');
  const onRecovery=useCallback(()=>{try{sessionStorage.setItem('studioflow_recovery','1');}catch{}setRecovery(true);},[]);
- const {session,ready:authReady,error:authError,mfa,retryMfa}=useAuthSession(onRecovery);
+ const {session,ready:authReady,error:authError,mfa,retryMfa,retrySession}=useAuthSession(onRecovery);
  const pricingRedirectTarget=session&&!recovery&&isPricingPlanId(pricingPlanId)?pricingResumePath({planId:pricingPlanId,billingInterval:isBillingInterval(pricingBilling)?pricingBilling:'annual'}):'';
  // Google owner sign-in returning to a plain platform /login, /sign-in or /sign-up callback
  // replaces history with `/` once the OAuth intent is consumed. Storefront subdomains (where `/`
@@ -477,7 +477,7 @@ function Application() {
  if(slug)return <AppErrorBoundary resetKey={slug}><PublishedWebsite key={slug} slug={slug} session={session} /></AppErrorBoundary>;
  if(entryTemplate&&!createTemplate&&!isLoginRoute&&!slug&&!customer&&!recovery)return <TemplateEntry templateId={entryTemplate.id} />;
  if(publicHomeRoute)return <PublicHomepage authenticated={Boolean(session)} />;
- if(!authReady)return <Loading text="Checking your session…" />;
+ if(!authReady)return <main className="min-h-screen grid place-items-center bg-slate-50 px-4"><section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm"><p role="status" className="font-semibold text-slate-900">Restoring your workspace...</p>{authError&&<><p role="alert" className="mt-3 text-sm text-amber-800">{authError}</p><button type="button" className="primary-action mt-4" onClick={retrySession}>Retry session restore</button></>}</section></main>;
  const urlAuthError=readAuthUrlError(location.search,location.hash);
  if(!session)return authEntry?<>{authError&&authError!==urlAuthError&&<p role="alert" className="p-4">{authError}</p>}<AuthPage initialMode={authModeForPath(location.pathname)||undefined} /></>:<PublicHomepage />;
  if(customer)return <CustomerBookings session={session} />;
