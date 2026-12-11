@@ -137,7 +137,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     <main className="sf-owner-editor min-h-screen bg-white pb-12 pt-4 text-slate-900 sm:pt-8" data-testid="onboarding-wizard">
       <div className="mx-auto w-full max-w-4xl px-3 sm:px-6">
         <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-          <h1 ref={heading} tabIndex={-1} className="mb-2 text-2xl font-bold outline-none">Create your salon website</h1>
+          <h1 ref={heading} tabIndex={-1} className="mb-2 text-2xl font-bold outline-none">Create Your Website</h1>
           <p className="mb-2 text-sm font-medium text-slate-700">Step {stepIndex+1} of {totalSteps} · {creationSteps[stepIndex].title}</p>
           <progress className="block h-2 w-full accent-emerald-700" value={stepIndex+1} max={totalSteps} aria-label="Website creation progress" />
         </div>

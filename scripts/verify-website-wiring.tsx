@@ -73,7 +73,8 @@ assert.ok(!header.includes('SaaS Dashboard'));
 const workspaceNavs=[...header.matchAll(/<nav\b([^>]*aria-label="Workspace navigation"[^>]*)>/g)].map(match=>match[1]);
 assert.equal(workspaceNavs.length,1,'desktop and mobile share one owner navigation');
 assert.equal((header.match(/data-testid="header-nav-dashboard"/g)||[]).length,1,'the menu includes a single Home action');
-assert.match(header,/Create Website/);
+assert.match(header, /data-testid="header-nav-owner"[^>]*>.*Create Your Website/);
+assert.match(header, /Preview Draft/);
 assert.doesNotMatch(header,/overflow-x-auto|>Live</);
 console.log('PASS: templates render saved promo, social links and policies; videos remain in other templates; toggles hide content; empty services are safe; duplicate dashboard action removed.');
 
