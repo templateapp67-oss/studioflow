@@ -430,7 +430,10 @@ try {
   await flow.getByRole('button', { name: 'Send verification code' }).waitFor({ state: 'visible' });
   await flow.locator('input[autocomplete="name"]').waitFor({ state: 'visible' });
   await flow.locator('input[autocomplete="tel-national"]').waitFor({ state: 'visible' });
-  assert.doesNotMatch(await flow.innerText(), /Sign in with email|Password/i, 'guest booking collects only name and mobile before OTP');
+  assert.match(await flow.innerText(), /Only your name and mobile number are needed/i, 'guest booking explains the minimal identity requirements');
+  assert.equal(await flow.locator('input[autocomplete="name"]').count(), 1, 'guest flow asks for one name field');
+  assert.equal(await flow.locator('input[autocomplete="tel-national"]').count(), 1, 'guest flow asks for one mobile field');
+  assert.equal(await flow.locator('input[type="password"], input[type="email"]').count(), 0, 'guest OTP flow does not ask for a password or email');
   assert.ok(supabaseCalls.slice(requestStart).includes('POST /rest/v1/rpc/studioflow_android_slots'), 'directory used the synthetic availability fixture');
   assert.deepEqual(deniedWrites.slice(writeStart), [], 'directory guest path attempted no write');
   assert.deepEqual(pageErrors.slice(errorStart), [], 'directory reports no unhandled browser errors');
