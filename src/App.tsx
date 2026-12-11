@@ -534,7 +534,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const [recoveryNotice,setRecoveryNotice]=useState(restored.needsReview);
  const identity={...account.identity,full_name:account.identity?.full_name||session.user.user_metadata?.full_name,salon_name:account.identity?.salon_name||session.user.user_metadata?.salon_name};
  const baseInitial=normalizeWorkspace(restored.draft,identity);
- const [canStartWebsite]=useState(()=>account.website===null&&!isRecord(restored.draft.profile)&&!recoveryNotice);
+ const [canStartWebsite]=useState(()=>account.website===null&&!recoveryNotice);
  const [entry]=useState(()=>{const query=new URLSearchParams(location.search);return canStartWebsite&&query.get('create')==='1'?requestedTemplate(location.search):null;});
  const [mensEntryDraft]=useState<MensWorkspace|null>(()=>{if(entry?.id!=='mens_hair_studio')return null;try{const saved=JSON.parse(sessionStorage.getItem('studioflow_template15_draft')||'null');return saved?.profile?.businessType==='mens_hair_studio'?saved:null;}catch{return null;}});
  const seededInitial=entry?{...baseInitial,profile:{...applyTemplateDesign(baseInitial.profile,entry),serviceCatalogueInitialized:true},services:servicesForTemplate(baseInitial.services,baseInitial.profile,entry),stylists:entry.id==='mens_hair_studio'?[...baseInitial.stylists,...MENS_STAFF.filter(s=>!baseInitial.stylists.some(x=>x.id===s.id)).map(s=>({...s,isTemplateSeed:true}))]:baseInitial.stylists.length?baseInitial.stylists:entry.stylists.map(s=>({...s,isTemplateSeed:true})),...(entry.id==='mens_hair_studio'?{loyaltyConfig:structuredClone(MENS_LOYALTY)}:{})}:baseInitial;
