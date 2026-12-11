@@ -51,6 +51,9 @@ permissions:
   pull-requests: read
   actions: read
 
+# Keep the direct PR evaluation separate from each upstream completion
+# event. A PR can fan out several workflow_run notifications in seconds; each
+# one must not cancel the required Release gate check or its sibling evaluations.
 concurrency:
   group: >-
     release-gate-${{
@@ -58,6 +61,11 @@ concurrency:
       || github.event.workflow_run.pull_requests[0].number
       || inputs.pr
       || github.event.workflow_run.head_sha
+      || github.sha
+    }}-${{ github.event_name }}-${{
+      github.event.workflow_run.id
+      || github.event.pull_request.head.sha
+      || inputs.sha
       || github.sha
     }}
   cancel-in-progress: true
