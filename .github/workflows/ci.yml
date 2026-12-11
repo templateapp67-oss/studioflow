@@ -33,6 +33,13 @@ jobs:
           node-version: 22
           cache: npm
 
+      # This contract test runs on the PR head (unlike the trusted aggregate
+      # gate, which intentionally executes the base-branch implementation).
+      # It covers synchronization, timeout fail-closed behavior, source-event
+      # handling, the check inventory and the workflow's trust boundaries.
+      - name: Verify Release gate implementation and workflow inventory
+        run: node scripts/verify-release-gate.mjs
+
       - name: Install locked dependencies
         run: npm ci
 

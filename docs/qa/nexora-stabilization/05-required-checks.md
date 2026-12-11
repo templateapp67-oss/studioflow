@@ -1412,6 +1412,11 @@ No check inventory, trusted producer, evidence source, fork acknowledgement,
 tamper guard, human review label, branch-protection rule or production gate was
 removed or relaxed.
 
+The required CI job `Lint, typecheck, test and build` runs
+`node scripts/verify-release-gate.mjs` directly on the pull-request head before
+installing application dependencies, so these gate-specific regression tests
+are part of the normal merge evidence rather than an optional manual check.
+
 Verify the behavior with:
 
 ```sh
