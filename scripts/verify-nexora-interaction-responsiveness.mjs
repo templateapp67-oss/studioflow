@@ -527,6 +527,10 @@ try {
   const response = await page.goto(origin.toString(), { waitUntil: 'domcontentloaded' });
   assert.equal(response?.status(), 200, 'NEXORA homepage loads with HTTP 200');
   await page.locator('[data-nexora-template-library]').waitFor({ state: 'visible' });
+  // The high-priority homepage hero is a real above-the-fold asset, not an
+  // optional request. Let it finish before this audit deliberately navigates
+  // across routes; otherwise Chromium can report a benign ERR_ABORTED for it.
+  await page.locator('.public-hero-photo img').evaluate((image) => image.decode());
   await installInteractionObserver(page);
 
   const cards = page.locator('article[data-template-id]');
