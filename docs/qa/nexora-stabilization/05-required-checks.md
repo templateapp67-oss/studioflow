@@ -246,7 +246,11 @@ provider behaviour stays in post-deployment verification (§2.3).
 
 ## 7. Enforcement — BLOCKED (repository administration)
 
-### 7.1 Measured state (2026-12-10, this session — re-measured after PR #315 merged as `50733cfd`)
+### 7.1 Measured state
+
+Measured on 2026-12-10 after PR #315 merged (`50733cfd`), and again on 2026-12-11 with `main` at
+`c7185710` (PR #318) and this branch merged up to date (§13.8). **The result has not changed**: no
+ruleset, no legible classic protection, no required checks.
 
 | Probe | Result | Status |
 | --- | --- | --- |
@@ -759,6 +763,8 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | 21 | Semgrep / Gitleaks / dependency audit / render-bun / Jaipur / Supabase Preview on the merged tree | **PASS** | PR #314: 11 pass, 2 skip (declared-disabled Vercel jobs), 0 fail |
 | 22 | Scheduled branch-mode evaluation of `main` | **NOT RUN** | added in #315 (`50733cfd`); the daily `schedule` run is the first opportunity, and it now reports enforcement instead of failing (§13.3) |
 | 22a | `Release gate` on PR #315 (the merge that produced `50733cfd`) | **PASS** | 13 required checks PASS; `Release gate` failed `GATE_FILES_MODIFIED` → label applied → [run 48622988713](https://github.com/templateapp67-oss/studioflow/actions/runs/48622988713) PASS |
+| 22d | `Release gate` on PR #318 (merged into `main` as `c7185710`) | **PASS** | 12 required checks PASS incl. `Release gate`; merged 2026-12-11T05:20:32Z by `promptaivideo4-coder`. The gate passed *on merit* — #318 touched no gate file — but nothing **forced** it to: enforcement is still absent (§13.8) |
+| 22e | `Release gate` blocking a foreign gate-file PR (PR #317) | **PASS** (guard) | `workflow_run` run [48728687687](https://github.com/templateapp67-oss/studioflow/actions/runs/48728687687) evaluated PR #317 at `01bbce534e05` → `BLOCK`, 4 blockers: `GATE_FILES_MODIFIED` (`.github/workflows/ci.yml`, `.github/workflows/release-gate.yml`), `SKIPPED_UNEXPECTED` (browser), 2 × `FAILED` |
 | 22b | `Release gate` on PR #316 | **PASS** | 12 required checks PASS; gate blocked on pending/missing evidence at open, then PASS after `release-gate-reviewed` — [run 48716372575](https://github.com/templateapp67-oss/studioflow/actions/runs/48716372575) (§13.5) |
 | 22c | `Branch protection enforcement` job under the new report-only rule | **NOT RUN** | `schedule`/`dispatch` only; dispatch returned HTTP 403 (no *Actions: write*), so the next nightly run is the first observation (§13.5) |
 
@@ -962,3 +968,26 @@ identically — there is no undocumented path around it, and none was attempted 
 Rollback, if the ruleset proves too strict for an emergency: Settings → Rules → `main release
 protection` → *Disable* (do not add a bypass actor — a bypass list is how an aggregate gate quietly
 stops being a gate); record the disable action and the reason in this document.
+
+### 13.8 `main` moved to `c7185710` while PR #316 was open (PR #318)
+
+| Fact | Value |
+| --- | --- |
+| Merge | PR #318 "Simplify mobile salon website creation", `fix/mobile-website-creation` → `main`, by `promptaivideo4-coder` |
+| New `main` | `c7185710` (parents `50733cfd` + `8aaf2e80`), 2026-12-11T05:20:32Z |
+| Checks on #318 | 12 required PASS, including `Release gate`; 3 skipped by design |
+| Gate enforcement | **still absent** — nothing required #318 to pass its checks; the author waited anyway |
+
+Two consequences for this document:
+
+1. **The base moved.** Statements above that name `50733cfd` describe the merge of PR #315, not the
+   current tip of `main`. This branch was merged up to `c7185710` (`git merge origin/main`, clean —
+   #318 touched `src/**` only) and every suite was re-run on the merged tree before this line was
+   written, so the evidence applies to the base PR #316 will actually land on.
+2. **The gate proved itself on a *foreign* pull request.** PR #317 (draft, same author as this
+   branch) edits `.github/workflows/ci.yml` and `.github/workflows/release-gate.yml`; the
+   `workflow_run` gate evaluated it at `01bbce534e05` and blocked with 4 blockers, led by
+   `GATE_FILES_MODIFIED` — the tamper guard firing on somebody else's pull request, not on its own
+   test fixtures. That is the strongest P05-05 evidence in this document, and it also shows the
+   failure mode P05-01 leaves open: a blocked `Release gate` **check** is advisory while `main` has
+   no ruleset, so a merge is still possible for anyone with write access who ignores it.
