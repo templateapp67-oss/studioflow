@@ -636,7 +636,7 @@ for (const callbackUrl of [
   await act(async () => { appView = create(<App />); });
   await flushEffects();
   assert.equal(readGoogleOAuthIntent(), null, 'Cancelled Google callback clears stale GoogleOAuthIntent');
-  assert.deepEqual(replacedUrls, []);
+  assert.deepEqual(replacedUrls, [], 'a cancelled Google callback does not trigger an automatic navigation');
   // If a new signup session arrives afterwards on the same mounted tree, it stays in Workspace.
   rpcCalls.length = 0;
   const newSignupSession = { user: { id: 'after-cancel-signup', email: 'new@nexora.test', created_at: new Date().toISOString(), user_metadata: {} } };
@@ -646,7 +646,7 @@ for (const callbackUrl of [
   });
   await flushEffects();
   assert.deepEqual(replacedUrls, [], 'Subsequent sign-up after cancelled Google sign-in stays in Workspace');
-  assert.equal(rpcCalls.some(([name]) => name === 'studioflow_ensure_account'), true);
+  assert.equal(rpcCalls.some(([name]) => name === 'studioflow_ensure_account'), true, 'a fresh SIGNED_IN event after cancellation bootstraps the owner workspace');
   await act(async () => appView.unmount());
 
   // 5b. Google owner sign-in on /login?owner=my-salon stays in Workspace
@@ -667,8 +667,8 @@ for (const callbackUrl of [
   await act(async () => { appView = create(<App />); });
   await flushEffects();
   assert.deepEqual(replacedUrls, [], 'Google sign-in with ?owner=my-salon must open the salon workspace, not /');
-  assert.equal(readGoogleOAuthIntent(), null);
-  assert.equal(rpcCalls.some(([name]) => name === 'studioflow_ensure_account'), true);
+  assert.equal(readGoogleOAuthIntent(), null, 'a targeted Google owner sign-in consumes its OAuth intent');
+  assert.equal(rpcCalls.some(([name]) => name === 'studioflow_ensure_account'), true, 'a targeted Google owner sign-in bootstraps the CRM workspace');
   await act(async () => appView.unmount());
 
   // 5c. Brand-new Google owner sign-up (mode: 'signup') saves profile and opens Workspace
@@ -690,8 +690,8 @@ for (const callbackUrl of [
   await act(async () => { appView = create(<App />); });
   await flushEffects();
   assert.deepEqual(replacedUrls, [], 'Google owner sign-up opens Workspace instead of redirecting to /');
-  assert.equal(profileUpdates.some(([table, payload]) => table === 'profiles' && payload.salon_name === 'Glow Salon'), true);
-  assert.equal(rpcCalls.some(([name]) => name === 'studioflow_ensure_account'), true);
+  assert.equal(profileUpdates.some(([table, payload]) => table === 'profiles' && payload.salon_name === 'Glow Salon'), true, 'Google owner signup persists the new salon identity');
+  assert.equal(rpcCalls.some(([name]) => name === 'studioflow_ensure_account'), true, 'Google owner signup bootstraps the CRM workspace');
   await act(async () => appView.unmount());
 }
 
