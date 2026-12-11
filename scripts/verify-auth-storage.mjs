@@ -224,12 +224,13 @@ const sessionJson = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'refr
   });
   const restore = stubGlobals(session, persistent);
   const migrated = migrateSessionAuthTokens();
-  assert.equal(migrated, 1, 'the selected tab session is promoted once');
+  assert.equal(migrated, 2, 'the selected tab session and PKCE verifier are re-homed once');
   assert.equal(persistent.getItem('studioflow_supabase_session'), sessionJson);
   assert.equal(persistent.getItem('sb-ziexample-auth-token'), null, 'obsolete default session key is not retained');
   assert.equal(session.getItem('studioflow_supabase_session'), null);
   assert.equal(session.getItem('sb-ziexample-auth-token'), null, 'duplicate tab token is removed after durable copy exists');
-  assert.equal(session.getItem('sb-ziexample-auth-token-code-verifier'), 'verifier-value', 'PKCE verifier remains tab-scoped');
+  assert.equal(session.getItem('sb-ziexample-auth-token-code-verifier'), null, 'old PKCE key is removed after the current key is written');
+  assert.equal(session.getItem('studioflow_supabase_session-code-verifier'), 'verifier-value', 'PKCE verifier is available under the current key but remains tab-scoped');
   assert.equal(persistent.getItem('salon_guest_booking_info'), '{"name":"Keep Me"}', 'guest details are preserved');
   assert.equal(persistent.getItem('studioflow_draft_123'), '{"draft":true}', 'workspace drafts are preserved');
   assert.equal(persistent.getItem('studioflow_pending_ref'), 'REF123', 'referral attribution is preserved');
@@ -249,7 +250,8 @@ const sessionJson = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'refr
   assert.equal(migrated, 2, 'legacy session and verifier are safely migrated');
   assert.equal(persistent.getItem('studioflow_supabase_session'), sessionJson, 'old default-key session is rehomed to current key');
   assert.equal(persistent.getItem('sb-ziexample-auth-token'), null, 'old default session key is removed after promotion');
-  assert.equal(session.getItem('sb-ziexample-auth-token-code-verifier'), 'legacy-verifier', 'old PKCE verifier moves to sessionStorage');
+  assert.equal(session.getItem('studioflow_supabase_session-code-verifier'), 'legacy-verifier', 'old PKCE verifier is re-keyed into sessionStorage for the current Supabase client');
+  assert.equal(session.getItem('sb-ziexample-auth-token-code-verifier'), null, 'old PKCE key is removed only after the current key is written');
   assert.equal(persistent.getItem('sb-ziexample-auth-token-code-verifier'), null, 'PKCE verifier is not kept in localStorage');
   assert.equal(persistent.getItem('salon_guest_booking_info'), '{"name":"Keep Me"}', 'unrelated data remains untouched');
   restore();
