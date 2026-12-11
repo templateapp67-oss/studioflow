@@ -37,4 +37,18 @@ const pricingHeadingCssStart = landingCss.indexOf('#sl-hero-title {');
 const pricingHeadingCss = pricingHeadingCssStart < 0 ? '' : landingCss.slice(pricingHeadingCssStart, landingCss.indexOf('}', pricingHeadingCssStart));
 assert.ok(pricingHeadingCss.includes('font-weight: var(--nx-weight-medium)'), 'the pricing LCP heading explicitly uses the preloaded Poppins 500 face instead of the browser default bold weight');
 assert.ok(!/NEXORA_PRICING_SEO\.title[\s\S]*?poppins-latin-700-normal\.woff2/.test(prerenderSource), 'the dedicated pricing document does not preload the unused bold heading weight ahead of its critical 500-weight font');
+const pricingHtmlStart = prerenderSource.indexOf('const pricingHtml = `');
+const pricingHtmlEnd = prerenderSource.indexOf('`;
+await mkdir(join(dist, 'pricing')', pricingHtmlStart);
+const pricingDocumentSource = pricingHtmlStart < 0 || pricingHtmlEnd < 0
+  ? ''
+  : prerenderSource.slice(pricingHtmlStart, pricingHtmlEnd);
+assert.ok(prerenderSource.includes('const PRICING_STYLE_PRELOADS = uniqueLinks(stylesheet, PRICING_CSS)'), 'pricing entry and route stylesheets have early style preloads');
+assert.ok(
+  pricingDocumentSource.indexOf('${PRICING_STYLE_PRELOADS}') >= 0
+  && pricingDocumentSource.indexOf('${PRICING_STYLE_PRELOADS}') < pricingDocumentSource.indexOf('${stylesheet}')
+  && pricingDocumentSource.indexOf('${stylesheet}') < pricingDocumentSource.indexOf('${PRICING_CSS}')
+  && pricingDocumentSource.indexOf('${PRICING_CSS}') < pricingDocumentSource.indexOf('${moduleScript}'),
+  'pricing document discovers both blocking stylesheets before its module scripts',
+);
 console.log('PASS: pricing route contains plan cards, billing, comparison, pricing FAQs and no displaced marketing sections.');
