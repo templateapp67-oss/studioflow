@@ -571,7 +571,7 @@ async function observe({ repo, token, sha, pr }) {
     try {
       const pulls = await api(`/repos/${repo}/commits/${sha}/pulls`, { token });
       const open = (Array.isArray(pulls) ? pulls : []).find((pull) =>
-        pull.state === 'open' && pull.base?.ref === (config_defaultBranch()));
+        pull.state === 'open' && pull.head?.sha === sha && pull.base?.ref === config_defaultBranch());
       if (open) {
         observations.pullRequest = {
           number: open.number,
@@ -582,8 +582,6 @@ async function observe({ repo, token, sha, pr }) {
           draft: Boolean(open.draft),
           state: open.state,
         };
-        observations.changedFiles = (await paginate(`/repos/${repo}/pulls/${open.number}/files`, { token }))
-          .map((file) => file.filename);
       }
     } catch (error) {
       // A failed lookup must not become a silent "no pull request": that would
@@ -594,10 +592,11 @@ async function observe({ repo, token, sha, pr }) {
   observations.mode = observations.pullRequest ? 'pull-request' : 'branch';
   const triggerEvent = process.env.GITHUB_EVENT_NAME
     || (observations.pullRequest ? 'pull_request' : 'branch');
-  // A workflow_run notification is downstream of the originating workflow.
-  // Evaluate event-conditional requirements against that source event, while
-  // retaining the actual invocation event separately for reporting.
-  observations.event = process.env.GATE_SOURCE_EVENT || triggerEvent;
+  // A PR always needs its PR checks, including when evaluated on demand.
+  // For branch evidence use the source workflow event when available.
+  observations.event = observations.pullRequest
+    ? 'pull_request'
+    : process.env.GATE_SOURCE_EVENT || triggerEvent;
   observations.triggerEvent = triggerEvent;
 
   // The pull whose file list defines the changed paths is the one under

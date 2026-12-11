@@ -76,6 +76,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - name: Start exact-commit local app and verify health
+        id: local_health
         if: github.event_name == 'pull_request'
         env:
           # The loopback server must render only synthetic SSR fixtures; it
@@ -101,6 +102,7 @@ jobs:
           NODE
 
       - name: Install pinned browsers
+        id: browsers
         run: |
           mkdir -p /tmp/pw-render
           echo '{"private":true}' > /tmp/pw-render/package.json
@@ -111,7 +113,7 @@ jobs:
           /tmp/pw-render/node_modules/.bin/playwright install --with-deps chromium firefox webkit
 
       # One step per engine: the same coverage as a loop, but a failure names the
-      # engine in the checks UI instead of hiding it behind a single exit code.
+      # engine in the checks UI. Run the remaining audits even if an engine fails.
       - name: Verify 16 templates and synthetic booking (chromium)
         env:
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
@@ -119,12 +121,14 @@ jobs:
         run: node scripts/verify-booking-preview-browser.mjs
 
       - name: Verify 16 templates and synthetic booking (firefox)
+        if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
         env:
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
           QA_BROWSER: firefox
         run: node scripts/verify-booking-preview-browser.mjs
 
       - name: Verify 16 templates and synthetic booking (webkit)
+        if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
         env:
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
           QA_BROWSER: webkit
@@ -133,6 +137,7 @@ jobs:
       # Phase 03: the same public-route contract is audited in every engine and
       # at phone widths, with JSON evidence retained for review.
       - name: Audit public routes across Chromium, Firefox, WebKit and mobile viewports
+        if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
         env:
           QA_BROWSERS: chromium,firefox,webkit
           QA_REQUIRE_ALL_BROWSERS: '1'
@@ -140,6 +145,7 @@ jobs:
         run: node scripts/verify-qa-cross-browser.mjs
 
       - name: Provider webhook concurrency and QA plan coverage gate
+        if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
         env:
           QA_AGGREGATE_REPORT_PATH: test-results/qa/regression-targeted.json
           QA_WEBHOOK_CONCURRENCY_REPORT_PATH: test-results/qa/provider-webhook-concurrency.json
