@@ -939,7 +939,18 @@ export function saveCustomizerDraft(siteId: string, config: ArchFlutterCustomize
 
 export function loadCustomizerDraft(siteId: string, storageKey?: string): { savedAt: number; config: ArchFlutterCustomizerConfig } | null {
   try {
-    const raw = localStorage.getItem(customizerDraftKey(siteId, ARCH_FLUTTER_BUSINESS_TYPE, storageKey));
+    const targetKey = customizerDraftKey(siteId, ARCH_FLUTTER_BUSINESS_TYPE, storageKey);
+    let raw = localStorage.getItem(targetKey);
+    // Migrate a legacy per-published-site draft only. Never import the former
+    // "unsaved-site" shared key into a different authenticated owner account.
+    if (!raw && storageKey && siteId.trim()) {
+      const legacyKey = customizerDraftKey(siteId);
+      raw = localStorage.getItem(legacyKey);
+      if (raw) {
+        localStorage.setItem(targetKey, raw);
+        localStorage.removeItem(legacyKey);
+      }
+    }
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed?.config || Number(parsed.config.version) !== CUSTOMIZER_SCHEMA_VERSION) return null;
@@ -952,6 +963,7 @@ export function loadCustomizerDraft(siteId: string, storageKey?: string): { save
 export function clearCustomizerDraft(siteId: string, storageKey?: string): void {
   try {
     localStorage.removeItem(customizerDraftKey(siteId, ARCH_FLUTTER_BUSINESS_TYPE, storageKey));
+    if (storageKey && siteId.trim()) localStorage.removeItem(customizerDraftKey(siteId));
   } catch {
     /* storage disabled — the draft is simply not remembered */
   }
