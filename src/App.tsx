@@ -38,7 +38,6 @@ import VoiceAssistantWidget from './components/VoiceAssistantWidget';
 import { loadScreen } from './lib/loadScreen';
 import { ensureTemplate12Seeded, syncIronInkWorkspace } from './templates/iron-ink/api';
 import { useTemplate12Sync } from './hooks/useTemplate12Sync';
-import { SyncStatusBanner } from './components/SyncStatusBanner';
 
 
 import { Rocket, Sliders } from 'lucide-react';
@@ -416,7 +415,7 @@ function Application() {
    const cachedDraft=(()=>{try{const raw=localStorage.getItem(`studioflow_draft_${session.user.id}`);const parsed=raw?JSON.parse(raw):null;return parsed?.draft?.profile?parsed:null;}catch{return null;}})();
    if(!cachedDraft)throw new Error(bootstrap.error||'Could not load your account');
    setTemplates(Object.values(CATEGORY_TEMPLATES));
-   setAccount({user_id:session.user.id,draft:cachedDraft.draft,revision:Number(cachedDraft.revision||0),identity:null});
+   setAccount({user_id:session.user.id,draft:cachedDraft.base||{},revision:Number(cachedDraft.revision||0),identity:null,offline:!cachedDraft.base});
    return;
   }
   // Templates and profile details are conveniences: a slow or failing read
@@ -430,7 +429,7 @@ function Application() {
    withTimeout(supabase.from('profiles').select('full_name,salon_name,phone_number,whatsapp,city,postal_code').eq('id',session.user.id).maybeSingle(),12000,'Loading your profile').then(({data,error:identityError})=>({data,error:identityError})).catch(()=>({data:null,error:null})),
   ]);
   if(active){setTemplates(catalogue.templates.some(t=>t.id==='mens_hair_studio')?catalogue.templates:[...catalogue.templates,CATEGORY_TEMPLATES.mens_hair_studio]);setAccount({...bootstrap.account,identity:identity.error?null:identity.data});try{localStorage.removeItem('studioflow_pending_ref');}catch{}}
- })().catch(e=>{if(active)setError(e.message||'Could not load your account');});return()=>{active=false;};
+ })().catch(e=>{if(active){const issues=ownerSignupNameConflict(e||{});setError(issues.salonName||issues.fullName||e?.message||'Could not load your account');}});return()=>{active=false;};
  },[session?.user?.id,retry,slug,customer,customerApp,recovery,skipReferral,ownerSlug,publicHomeRoute,oauthIntentPending,pricingRedirectTarget,ownerSignInRedirectTarget,googleOAuthStatus]);
   if (mfa) return <AuthMfaChallenge error={mfa.error} retry={retryMfa} />;
  if(oauthIntentPending||pricingRedirectTarget||ownerSignInRedirectTarget)return <Loading text="Continuing to your destination…" />;
@@ -513,7 +512,7 @@ function Loading({text}:{text:string}){return <main role="status" className="min
 export function Workspace({session,account,templates}:{key?:React.Key;session:Session;account:any;templates:CategoryTemplateConfig[]}) {
  const cacheKey=`studioflow_draft_${session.user.id}`;
  const [cached]=useState(()=>{try{const draft=JSON.parse(localStorage.getItem(cacheKey)||'null');if(draft?.revision!==account.revision&&draft?.draft?.profile)localStorage.setItem(`${cacheKey}_conflict`,JSON.stringify(draft));return draft||JSON.parse(localStorage.getItem(`${cacheKey}_conflict`)||'null');}catch{return null;}});
- const [recoveryNotice,setRecoveryNotice]=useState(!!cached);
+ const [recoveryNotice,setRecoveryNotice]=useState(Boolean(cached?.draft?.profile && cached.revision!==account.revision));
  const cloudDraft=account.draft||{};
  const baseInitial=normalizeWorkspace(cached?.revision===account.revision&&cached?.draft?.profile ? cached.draft : cloudDraft,{...account.identity,full_name:account.identity?.full_name||session.user.user_metadata?.full_name,salon_name:account.identity?.salon_name||session.user.user_metadata?.salon_name});
  const [entry]=useState(()=>{const query=new URLSearchParams(location.search);return query.get('create')==='1'?requestedTemplate(location.search):null;});
@@ -565,23 +564,50 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   })();
   return()=>{active=false;};
  },[session.user.id]);
- const [sync,setSync]=useState('Saved to Supabase');const [syncError,setSyncError]=useState('');const [saveConflicts,setSaveConflicts]=useState<string[]>([]);
+ const [sync,setSync]=useState('Saved');
+ const [syncError,setSyncError]=useState('');
+ const [bookingError,setBookingError]=useState('');
+ const [bookingRefreshError,setBookingRefreshError]=useState('');
+ const [publishError,setPublishError]=useState('');
+ const [dismissedNotices,setDismissedNotices]=useState<string[]>([]);
+ const [localDraftSaved,setLocalDraftSaved]=useState(false);
+ const [saveConflicts,setSaveConflicts]=useState<string[]>([]);
  const workspaceActive=useRef(true);useEffect(()=>{workspaceActive.current=true;return()=>{workspaceActive.current=false}},[]);
- const revision=useRef(account.revision);const queue=useRef(Promise.resolve());const lastSaved=useRef(JSON.stringify(workspaceSnapshot(cloudDraft)));
+ const revision=useRef(account.revision);
+ const queue=useRef(Promise.resolve());
+ const pendingSave=useRef<Promise<void>|null>(null);
+ const unverifiedBaseline=useRef(Boolean(account.offline));
+ const lastSaved=useRef(JSON.stringify(workspaceSnapshot(cloudDraft)));
  const snapshot={profile:{...profile,bookingRules:{leadHours:extras.bookingLeadHours,cancellationWindow:extras.cancellationWindow}},services,stylists,clients,loyaltyConfig,extras,onboardingComplete};const latest=useRef<ReturnType<typeof workspaceSnapshot>>(snapshot);latest.current=snapshot;
  const applySnapshot=useCallback((next:ReturnType<typeof workspaceSnapshot>)=>{if(!isRecord(next)||!isRecord(next.profile))throw new Error('The saved workspace is incomplete. Your local edits are kept; retry loading.');latest.current=next;setProfile(next.profile);setServiceState(next.services);setStylists(next.stylists);setClients(next.clients);setLoyaltyConfig(next.loyaltyConfig);setExtras(next.extras);setOnboardingComplete(next.onboardingComplete);},[]);
- const flush=useCallback(async(choice:ConflictChoice='error')=>{
+ const persistLocal=useCallback((draft:ReturnType<typeof workspaceSnapshot>)=>{
+  try {
+   localStorage.setItem(cacheKey,JSON.stringify({
+    revision:revision.current,draft,...(unverifiedBaseline.current?{}:{base:JSON.parse(lastSaved.current)}),
+   }));
+   setLocalDraftSaved(true);
+  } catch {
+   setLocalDraftSaved(false);
+  }
+ },[cacheKey]);
+ const flush=useCallback((choice:ConflictChoice='error')=>{
+  if(pendingSave.current) return pendingSave.current;
   const pending=queue.current.catch(()=>{}).then(async()=>{
    try{
     for(let attempt=0;attempt<3;attempt++){
+     if(!unverifiedBaseline.current && sameWorkspace(latest.current,JSON.parse(lastSaved.current))){
+      setSync('Saved');setSyncError('');setSaveConflicts([]);
+      try{localStorage.removeItem(cacheKey);}catch{}
+      return;
+     }
      if(!workspaceActive.current)return;
      const currentAuth=await supabase.auth.getSession();
      if(!workspaceActive.current)return;
-     if(currentAuth.error||currentAuth.data?.session?.user?.id!==session.user.id)throw new Error('Your sign-in changed. Local edits are kept for the original account.');
+     if(currentAuth.error||currentAuth.data?.session?.user?.id!==session.user.id)throw new Error('Your sign-in changed. Sign in to the original account to sync edits.');
      const draft=latest.current;
-     if(sameWorkspace(draft,JSON.parse(lastSaved.current))){setSync('Saved to Supabase');setSyncError('');setSaveConflicts([]);return;}
-     setSync('Saving…');setSyncError('');
+     setSync('Saving…');
      const {data,error}=await supabase.rpc('studioflow_save_workspace',{p_draft:withPairedServiceImages(draft),p_revision:revision.current});
+     if(!workspaceActive.current)return;
      if(error){
       if(!revisionConflict(error))throw error;
       const fresh=await supabase.from('studioflow_accounts').select('draft,revision').eq('user_id',session.user.id).single();
@@ -589,35 +615,77 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
       if(!workspaceActive.current)return;
       if(!isRecord(fresh.data?.draft)||!isRecord(fresh.data.draft.profile))throw new Error('Could not read the latest saved workspace profile. Your edits are kept; retry saving.');
       const remote=workspaceSnapshot(fresh.data.draft);
-      const merged=mergeWorkspace(workspaceSnapshot(JSON.parse(lastSaved.current)),latest.current,remote,choice);
+      if(unverifiedBaseline.current && choice==='error'){
+       setSaveConflicts(['workspace']);
+       throw new Error(conflictMessage);
+      }
+      const merged=unverifiedBaseline.current
+       ? {draft:choice==='remote'?remote:latest.current,conflicts:[]}
+       : mergeWorkspace(workspaceSnapshot(JSON.parse(lastSaved.current)),latest.current,remote,choice);
       if(merged.conflicts.length&&choice==='error'){setSaveConflicts(merged.conflicts);throw new Error(conflictMessage);}
-      revision.current=fresh.data.revision;lastSaved.current=JSON.stringify(remote);applySnapshot(merged.draft);setSaveConflicts([]);
+      revision.current=fresh.data.revision;unverifiedBaseline.current=false;lastSaved.current=JSON.stringify(remote);applySnapshot(merged.draft);setSaveConflicts([]);
       continue;
      }
      if(!data||typeof data.revision!=='number')throw new Error('The save response was incomplete. Your edits are kept; retry saving.');
-     revision.current=data.revision;
      // Clinic approval metadata is generated by the database, not the browser.
      // Merge it back without discarding edits made while this request was pending.
      if(data.draft&&(!isRecord(data.draft)||!isRecord(data.draft.profile)))throw new Error('The save returned an incomplete workspace profile. Your local edits are kept; retry saving.');
      const saved=draft.profile.businessType==='skincare_clinic'&&data?.draft?workspaceSnapshot(data.draft):workspaceSnapshot(draft);
      const merged=mergeWorkspace(workspaceSnapshot(draft),workspaceSnapshot(latest.current),saved,'local');
-     lastSaved.current=JSON.stringify(saved);setSaveConflicts([]);setSyncError('');
+     revision.current=data.revision;unverifiedBaseline.current=false;lastSaved.current=JSON.stringify(saved);setSaveConflicts([]);setSyncError('');
      if(!sameWorkspace(latest.current,merged.draft))applySnapshot(merged.draft);
-     try{if(sameWorkspace(merged.draft,saved))localStorage.removeItem(cacheKey);else localStorage.setItem(cacheKey,JSON.stringify({revision:data.revision,draft:merged.draft}));}catch{}
-     setSync(sameWorkspace(merged.draft,saved)?'Saved to Supabase':'Unsaved changes');return;
+     if(sameWorkspace(merged.draft,saved)){
+      try{localStorage.removeItem(cacheKey);}catch{}
+      setSync('Saved');return;
+     }
+     persistLocal(merged.draft);
+     setSync('Unsaved changes');return;
     }
     throw new Error('Workspace is still updating in another tab. Your edits are kept. Click Save now to retry.');
-   }catch(error){setSync('Not saved');setSyncError(error instanceof Error?error.message:(error as any)?.message||'Save failed. Your edits are kept; retry saving.');throw error;}
-  });queue.current=pending;return pending;
- },[session.user.id,applySnapshot]);
- useEffect(()=>{if(!sameWorkspace(latest.current,JSON.parse(lastSaved.current))){setSync('Unsaved changes');try{localStorage.setItem(cacheKey,JSON.stringify({revision:revision.current,draft:latest.current}));}catch{}}const timer=setTimeout(()=>{void flush().catch(()=>{});},800);return()=>clearTimeout(timer);},[profile,services,stylists,clients,loyaltyConfig,extras,onboardingComplete,flush]);
+   }catch(error){
+    if(!workspaceActive.current)throw error;
+    persistLocal(latest.current);
+    const issues=error && typeof error==='object'?ownerSignupNameConflict(error):{};
+    const nameIssue=issues.salonName||issues.fullName;
+    const message=error instanceof Error?error.message:'';
+    const knownIssue=message===conflictMessage||message.startsWith('Your sign-in changed');
+    setSync('Sync pending');
+    setSyncError(nameIssue || (knownIssue?message:'Could not sync your changes to your account.'));
+    if(nameIssue)throw new Error(nameIssue);
+    throw error;
+   }
+  });
+  queue.current=pending;
+  pendingSave.current=pending;
+  const release=()=>{if(pendingSave.current===pending)pendingSave.current=null;};
+  void pending.then(release,release);
+  return pending;
+ },[session.user.id,applySnapshot,cacheKey,persistLocal]);
+ const dirty=unverifiedBaseline.current||!sameWorkspace(snapshot,JSON.parse(lastSaved.current));
+ useEffect(()=>{
+  if(!unverifiedBaseline.current && sameWorkspace(latest.current,JSON.parse(lastSaved.current)))return;
+  persistLocal(latest.current);
+  const save=()=>{
+   if(typeof navigator!=='undefined' && navigator.onLine===false)return;
+   const activeSave=pendingSave.current;
+   if(activeSave)void activeSave.then(()=>flush()).catch(()=>{});
+   else void flush().catch(()=>{});
+  };
+  const timer=setTimeout(save,800);
+  window.addEventListener('online',save);
+  return()=>{clearTimeout(timer);window.removeEventListener('online',save);};
+ },[profile,services,stylists,clients,loyaltyConfig,extras,onboardingComplete,flush,persistLocal,dirty]);
+ useEffect(()=>{
+  if(!dirty||localDraftSaved)return;
+  const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+  window.addEventListener('beforeunload',warn);
+  return()=>window.removeEventListener('beforeunload',warn);
+ },[dirty,localDraftSaved]);
   const refreshBookings=useCallback(async()=>{
     try {
       const {data,error}=await supabase.from('studioflow_bookings').select('*').eq('owner_id',session.user.id).order('created_at',{ascending:false});
-      if(error){
-        setSyncError(error.message);
-        return;
-      }
+      if(error)throw error;
+      setBookingRefreshError('');
       setAppointments((data||[]).map((r:any)=>({
         ...r.payload,
         payload:{...r.payload,bookingReference:r.booking_reference||r.payload?.bookingReference||r.id,slotPassCode:r.slot_pass_code||r.payload?.slotPassCode},
@@ -636,8 +704,8 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
         remaining_amount:r.remaining_amount,
         payment_status:r.payment_status,
       })));
-    } catch(err) {
-      setSyncError(err instanceof Error ? err.message : 'Could not refresh bookings.');
+    } catch {
+      setBookingRefreshError('Could not refresh bookings. Please try again.');
     }
   },[session.user.id]);
  useEffect(()=>{
@@ -646,18 +714,18 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'studioflow_accounts',filter:`user_id=eq.${session.user.id}`},event=>{
     const row=event.new as any;
     const pending=queue.current.catch(()=>{}).then(()=>{
-     if(!workspaceActive.current||!row||!Number.isFinite(row.revision)||row.revision<=revision.current)return;
+     if(!workspaceActive.current||unverifiedBaseline.current||!row||!Number.isFinite(row.revision)||row.revision<=revision.current)return;
      if(!isRecord(row.draft)||!isRecord(row.draft.profile)){setSyncError('The updated workspace profile is incomplete. Your local edits are kept; retry loading.');return;}
      const remote=workspaceSnapshot(row.draft);
      const merged=mergeWorkspace(workspaceSnapshot(JSON.parse(lastSaved.current)),latest.current,remote);
-     if(merged.conflicts.length){setSaveConflicts(merged.conflicts);setSync('Not saved');setSyncError(conflictMessage);return;}
-     revision.current=row.revision;lastSaved.current=JSON.stringify(remote);applySnapshot(merged.draft);setSaveConflicts([]);setSyncError('');setSync(sameWorkspace(merged.draft,remote)?'Synced from Supabase':'Unsaved changes');
+     if(merged.conflicts.length){setSaveConflicts(merged.conflicts);setSync('Sync pending');setSyncError(conflictMessage);return;}
+     revision.current=row.revision;lastSaved.current=JSON.stringify(remote);applySnapshot(merged.draft);setSaveConflicts([]);setSyncError('');setSync(sameWorkspace(merged.draft,remote)?'Saved':'Unsaved changes');
     });queue.current=pending;
 
    }).subscribe();
   return()=>{void supabase.removeChannel(channel);};
  },[session.user.id,refreshBookings,applySnapshot]);
- useEffect(()=>{const onFocus=()=>void refreshBookings();window.addEventListener('focus',onFocus);return()=>window.removeEventListener('focus',onFocus);},[refreshBookings]);
+ useEffect(()=>{void refreshBookings();const onFocus=()=>void refreshBookings();window.addEventListener('focus',onFocus);return()=>window.removeEventListener('focus',onFocus);},[refreshBookings]);
  useEffect(()=>{const p=ACCENT_PALETTES[(profile.themeAccentKey as AccentPaletteKey)||'slate'];applyPrimaryAccentCssVar(profile.customAccentColor||p?.primaryHex||'#0f172a',p?.secondaryHex||'#334155');},[profile.customAccentColor,profile.themeAccentKey]);
  const applyTemplate=(id:BusinessTypeId)=>{const t=templates.find(t=>t.id===id)||CATEGORY_TEMPLATES[id];if(!t)return;setServices(servicesForTemplate(services,profile,t));setProfile(p=>({...applyTemplateDesign(p,t),serviceCatalogueInitialized:true}));if(id==='mens_hair_studio'){setStylists(prev=>[...prev,...MENS_STAFF.filter(s=>!prev.some(p=>p.id===s.id)).map(s=>({...s,isTemplateSeed:true}))]);setLoyaltyConfig(structuredClone(MENS_LOYALTY));}else if(!stylists.length)setStylists(t.stylists.map(s=>({...s,isTemplateSeed:true})));else if(id==='beauty_parlour')setStylists(prev=>upgradeLegacyBeautyParlourStylists(prev,'beauty_parlour'));};
  const ironInkSeeded=useRef('');
@@ -672,7 +740,11 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const customizeTemplate=(id:BusinessTypeId,config?:ArchFlutterCustomizerConfig,workspace?:MensWorkspace)=>{pendingCustomizerConfig.current=config??null;pendingVedaWorkspace.current=workspace??null;chooseTemplate(id);};
  useEffect(()=>{const workspace=pendingVedaWorkspace.current;if(!workspace||!isVedaTemplate(profile.businessType)&&profile.businessType!=='mens_hair_studio')return;pendingVedaWorkspace.current=null;setProfile(workspace.profile);setServiceState(workspace.services);setStylists(workspace.stylists);if(workspace.loyaltyConfig)setLoyaltyConfig(workspace.loyaltyConfig);void flush().catch(()=>{});},[profile,services,stylists,flush]);
  useEffect(()=>{const config=pendingCustomizerConfig.current;if(!config||!isArchFlutterTemplate(profile.businessType))return;pendingCustomizerConfig.current=null;applyCustomizerWorkspace(applyCustomizerConfig(config,{profile,services,stylists,extras}));},[profile,services,stylists,extras,applyCustomizerWorkspace]);
+ const publishing=useRef(false);
+ useEffect(()=>{setPublishError('');},[currentView]);
  const publish=async()=>{
+  if(publishing.current)throw new Error('Your website is already being published.');
+  publishing.current=true;
   try{
     const persisted=await publishSalonWebsite({
       expectedWorkspaceOwnerId:account.user_id,
@@ -689,7 +761,13 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
         if(error)throw error;
         return data?.user_id??null;
       },
-      flush,
+      flush:async()=>{
+       for(let attempt=0;attempt<3;attempt++){
+        await flush();
+        if(!unverifiedBaseline.current&&sameWorkspace(latest.current,JSON.parse(lastSaved.current)))return;
+       }
+       throw new Error('Your edits are still syncing. Try publishing again after they are saved.');
+      },
       publishRpc:async()=>await supabase.rpc('studioflow_publish'),
     });
     // Re-parse at the state boundary so only confirmed database fields can
@@ -705,142 +783,87 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   }catch(error){
     console.error('[StudioFlow] Publish website failed',publishingErrorDiagnostics(error));
     throw error;
-  }
+  }finally{publishing.current=false;}
 };
  const book=async(apt:Appointment)=>{await flush();if(!published)throw new Error('Publish your salon website before accepting bookings.');const isAura=profile.businessType==='unisex_salon';const isMens=profile.businessType==='mens_hair_studio';const rpc=isMens?'studioflow_mens_book':apt.branchId?(apt.couponCode?'studioflow_branch_coupon_book':'studioflow_branch_book'):(apt.couponCode?(isAura?'studioflow_aura_coupon_book':'studioflow_coupon_book'):'studioflow_book');const {data,error}=await supabase.rpc(rpc,{p_slug:published.slug,p_request:apt});if(error)throw error;await refreshBookings();return (data?.payload||data) as Appointment;};
  const updateAppointments:React.Dispatch<React.SetStateAction<Appointment[]>>=next=>{
   const updated=typeof next==='function'?next(appointments):next;
   const changes=updated.filter(apt=>appointments.some(old=>old.id===apt.id&&old.status!==apt.status));
   if(!changes.length)return;
+  setBookingError('');
   void (async()=>{for(const apt of changes){const {error}=await supabase.rpc(apt.status==='completed'?'studioflow_complete_visit':'studioflow_update_booking',apt.status==='completed'?{p_id:apt.id,p_method:apt.posMethod||'cash',p_amount:Math.max(0,apt.servicePrice-(apt.amountPaid||0))}:{p_id:apt.id,p_status:apt.status});if(error)throw error;
-    if(apt.status==='cancelled'){const refund=await supabase.functions.invoke('studioflow-payments',{body:{action:'refundBooking',bookingId:apt.id}});if(refund.error)setSyncError('Booking cancelled, but the online-advance refund could not be started. It remains queued for retry — recheck Payments before telling the customer it is refunded.');}
+    if(apt.status==='cancelled'){const refund=await supabase.functions.invoke('studioflow-payments',{body:{action:'refundBooking',bookingId:apt.id}});if(refund.error)setBookingError('Booking cancelled, but the online-advance refund could not be started. It remains queued for retry — recheck Payments before telling the customer it is refunded.');}
     if(apt.status==='completed')setClients(prev=>prev.map(c=>{if(c.phone!==apt.clientPhone&&c.name.toLowerCase()!==apt.clientName.toLowerCase())return c;const earned=Math.round((loyaltyConfig.pointsPerVisit+Math.round(apt.servicePrice/100*loyaltyConfig.pointsPerHundredSpent))*(loyaltyConfig.tierMultipliers[c.loyaltyTier||'bronze']||1));const lifetime=(c.lifetimePoints||c.points||0)+earned;return {...c,points:(c.points||0)+earned,lifetimePoints:lifetime,loyaltyTier:calculateLoyaltyTier(lifetime,loyaltyConfig.tierThresholds),pointHistory:[{id:`booking-${apt.id}`,date:apt.date,description:`Completed Appointment: ${apt.serviceName}`,pointsChange:earned,type:'spend_earned' as const},...(c.pointHistory||[])]};}));
-   }await refreshBookings();})().catch(error=>setSyncError(error.message));
+   }await refreshBookings();})().catch(()=>setBookingError('Could not update the booking. Refresh bookings and try again.'));
  };
 
  const navigateOwnerModule=(moduleId:number)=>{setCurrentView('owner');const url=new URL(window.location.href);url.searchParams.set('module',String(moduleId));window.history.pushState(null,'',url);window.dispatchEvent(new PopStateEvent('popstate'));};
- const logout=async()=>{try{await flush();const result=await supabase.auth.signOut();if(result.error)throw result.error;}catch{setSyncError('Save failed. Your changes are still on this device. Save successfully before signing out.');}};
- return <div data-testid="owner-workspace-shell" data-workspace-sync={!syncError&&!recoveryNotice&&sameWorkspace(latest.current,JSON.parse(lastSaved.current))?'saved':'pending'} className="min-h-screen bg-slate-50 text-slate-900">
-  {recoveryNotice && (
-    <div className="bg-amber-50 border-b border-amber-200 px-4 py-3 text-xs sm:text-sm text-amber-900 font-medium flex items-center justify-between gap-3 flex-wrap shadow-2xs" role="status">
-      <div className="flex items-center gap-2">
-        <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
-        <span>
-          {cached.revision === account.revision
-            ? 'Recovered unsaved changes from this browser session.'
-            : 'A previous local draft differs from the latest cloud version.'}
-        </span>
-      </div>
-      <div className="flex items-center gap-2">
-        {cached.revision !== account.revision && (
-          <button
-            type="button"
-            className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs transition-colors cursor-pointer"
-            onClick={() => {
-              const d = normalizeWorkspace(cached.draft);
-              setProfile(d.profile);
-              setServiceState(normalizeServices<SalonService>(d.services,'realtime services'));
-              setStylists(d.stylists || []);
-              setClients(d.clients || []);
-              setLoyaltyConfig(d.loyaltyConfig || DEFAULT_LOYALTY_CONFIG);
-              setExtras({ ...DEFAULT_EXTRAS, ...d.extras });
-              setOnboardingComplete(!!d.onboardingComplete);
-              localStorage.removeItem(`${cacheKey}_conflict`);
-              setRecoveryNotice(false);
-            }}
-          >
-            Restore local draft over cloud
-          </button>
-        )}
-        <button
-          type="button"
-          className="px-3 py-1 bg-white hover:bg-amber-100 border border-amber-300 rounded-lg font-semibold text-amber-900 text-xs transition-colors cursor-pointer"
-          onClick={() => {
+ const logout=async()=>{
+  try{await flush();}catch{
+   let kept=false;
+   try{kept=sameWorkspace(JSON.parse(localStorage.getItem(cacheKey)||'null')?.draft,latest.current);}catch{}
+   const warning=kept?'Your latest changes are pending sync. Sign out and keep the draft on this device?':'Your latest changes could not be saved. Sign out and discard them?';
+   if(!window.confirm(warning))return;
+  }
+  const result=await supabase.auth.signOut();
+  if(result.error)setBookingError('Could not sign out. Please try again.');
+ };
+ const templateSyncProblem=profile.businessType==='tattoo_studio'&&['error','draft'].includes(template12Sync.status);
+ const notice=recoveryNotice?'A local draft differs from the latest saved website.':syncError||publishError||bookingError||bookingRefreshError||(templateSyncProblem?'Could not sync the tattoo website.': '');
+ const visibleNotice=notice&&!dismissedNotices.includes(notice);
+ const status=sync==='Saving…'?'Saving…':dirty?localDraftSaved?'Draft on this device':'Unsaved changes':recoveryNotice?'Local draft available':'Saved';
+ return <div id="owner-workspace" data-testid="owner-workspace-shell" data-website-setup={!published&&(currentView==='wizard'||currentView==='preview')?'in-progress':undefined} data-workspace-sync={!dirty&&!recoveryNotice?'saved':'pending'} className="min-h-screen bg-white text-slate-900">
+  {!clientPreview&&<><Header brandName={extras.whiteLabel.platformName} currentView={currentView} setCurrentView={view=>view==='dashboard'?openDashboard():setCurrentView(view)} salonName={profile.businessName} published={Boolean(published)} onBuildWebsiteClick={()=>published?navigateOwnerModule(2):setCurrentView('wizard')} onNavigateModule={navigateOwnerModule} onLogout={logout} userLabel={session.user.user_metadata?.full_name||session.user.email||'Owner'} settings={<>
+    <button type="button" className="secondary-action justify-start" onClick={()=>void refreshBookings()}>Refresh bookings</button>
+    <div className="px-3 py-1"><BusinessNotificationLink session={session} /></div>
+    <a className="secondary-action justify-start" href="/login?security=1">Account security</a>
+    <a className="secondary-action justify-start" href="/?recovery=1">Change password</a>
+    <div id="owner-app-update-settings" className="empty:hidden" />
+  </>} />
+  <div className="mx-auto max-w-7xl px-3 sm:px-6">
+    <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-3 py-1 text-xs text-slate-600">
+      {visibleNotice?null:<span role="status">{status}</span>}
+      {!visibleNotice&&(recoveryNotice||saveConflicts.length>0)&&<button type="button" className="min-h-11 font-semibold underline" onClick={()=>setDismissedNotices(previous=>previous.filter(item=>item!==notice))}>Review draft</button>}
+      {dirty&&sync!=='Saving…'&&<button type="button" data-testid="workspace-save-now" className="min-h-11 rounded-lg px-2 font-semibold text-emerald-800 hover:bg-emerald-50" onClick={()=>void flush().catch(()=>{})}>Save now</button>}
+    </div>
+    {visibleNotice&&<section className="mb-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2 text-sm text-amber-950" aria-label="Workspace notification">
+      <div className="min-w-0 flex-1 px-1.5 py-1">
+        <p role="alert" className="break-words"><span>{notice}</span>{syncError&&!recoveryNotice&&localDraftSaved&&' Your draft is on this device.'}</p>
+        {recoveryNotice?<div className="flex flex-wrap gap-2">
+          <button type="button" className="min-h-11 font-semibold underline" onClick={()=>{
+           if(!window.confirm('Replace the current workspace with the draft on this device?'))return;
+           applySnapshot(workspaceSnapshot(cached.draft));
+           try{localStorage.removeItem(`${cacheKey}_conflict`);}catch{}
+           setRecoveryNotice(false);
+          }}>Restore local draft</button>
+          <button type="button" className="min-h-11 font-semibold underline" onClick={()=>{
+           if(!window.confirm('Discard the draft on this device? This cannot be undone.'))return;
+           try{
             localStorage.removeItem(`${cacheKey}_conflict`);
-            setRecoveryNotice(false);
-          }}
-        >
-          Dismiss
-        </button>
+            if(!dirty)localStorage.removeItem(cacheKey);
+           }catch{}
+           setRecoveryNotice(false);
+          }}>Discard draft</button>
+        </div>:saveConflicts.length>0?<div className="flex flex-wrap gap-3">
+          <button type="button" className="min-h-11 font-semibold underline" onClick={()=>void flush('local').catch(()=>{})}>Keep my edits &amp; merge</button>
+          <button type="button" className="min-h-11 font-semibold underline" onClick={()=>{if(window.confirm('Replace conflicting local edits with the saved version?'))void flush('remote').catch(()=>{});}}>Use cloud edits &amp; merge</button>
+        </div>:(syncError||(!publishError&&!bookingError))&&<button type="button" className="min-h-11 font-semibold underline disabled:no-underline" disabled={sync==='Saving…'} onClick={()=>{
+          if(syncError)void flush().catch(()=>{});
+          else if(bookingRefreshError)void refreshBookings();
+          else void template12Sync.retry();
+        }}>{sync==='Saving…'?'Saving…':'Try again'}</button>}
       </div>
-    </div>
-  )}
-  {profile.businessType==='tattoo_studio'&&<SyncStatusBanner status={template12Sync.status} error={template12Sync.error} draftAt={template12Sync.draftAt} onRetry={()=>void template12Sync.retry()} />}
-  {!clientPreview&&<><Header brandName={extras.whiteLabel.platformName} currentView={currentView} setCurrentView={setCurrentView} salonName={profile.businessName} onBuildWebsiteClick={()=>setCurrentView(onboardingComplete?'preview':'wizard')} onNavigateModule={navigateOwnerModule} onLogout={logout} userLabel={session.user.user_metadata?.full_name||session.user.email||'Owner'} roleLabel="Owner" />
-  <div className="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:w-auto z-[80] rounded-2xl bg-white/95 backdrop-blur-md shadow-xl border border-slate-200/80 p-3.5 text-xs flex flex-wrap items-center gap-2.5">
-    <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold border border-slate-200/60 shrink-0">
-      <span className={`w-2 h-2 rounded-full shrink-0 ${sync.includes('Saved') ? 'bg-emerald-500 animate-pulse' : sync.includes('Saving') ? 'bg-amber-500 animate-ping' : 'bg-slate-400'}`} />
-      <span>{sync}</span>
-    </div>
-    <button
-      type="button"
-      data-testid="workspace-save-now"
-      className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold shadow-xs transition-all cursor-pointer active:scale-95"
-      onClick={() => void flush().catch(() => {})}
-    >
-      Save now
-    </button>
-    <button
-      type="button"
-      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg font-semibold transition-all cursor-pointer active:scale-95"
-      onClick={() => void refreshBookings()}
-    >
-      Refresh bookings
-    </button>
-    <BusinessNotificationLink session={session} />
-    <a className="secondary-action" href="/login?security=1">Account security</a>
-    <a
-      href="/?recovery=1"
-      className="px-2.5 py-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg font-medium transition-colors"
-    >
-      Change password
-    </a>
-
-
-    {syncError && (
-      <div role="alert" className="w-full max-w-lg mt-1 p-3 bg-red-50 border border-red-200/80 rounded-xl text-red-900 text-xs flex flex-wrap items-center justify-between gap-2 shadow-2xs">
-        <div className="flex items-center gap-2 font-medium">
-          <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
-          <span>{syncError}</span>
-        </div>
-        <button
-          type="button"
-          className="text-red-700 hover:text-red-950 font-bold underline text-xs cursor-pointer ml-auto"
-          onClick={() => void supabase.auth.signOut()}
-        >
-          Sign out keeping local draft
-        </button>
-      </div>
-    )}
-
-    {saveConflicts.length > 0 && (
-      <div className="w-full max-w-lg mt-1 p-3 bg-amber-50 border border-amber-200/80 rounded-xl text-amber-900 text-xs flex flex-wrap gap-2 shadow-2xs">
-        <p className="w-full font-medium">Changed fields: {saveConflicts.slice(0, 5).join(', ')}</p>
-        <button
-          type="button"
-          className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold cursor-pointer"
-          onClick={() => void flush('local').catch(() => {})}
-        >
-          Keep my edits & merge
-        </button>
-        <button
-          type="button"
-          className="px-3 py-1.5 bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 rounded-lg font-semibold cursor-pointer"
-          onClick={() => void flush('remote').catch(() => {})}
-        >
-          Use cloud edits & merge
-        </button>
-      </div>
-    )}
+      <button type="button" className="min-h-11 min-w-11 rounded-lg text-lg hover:bg-amber-100" aria-label="Dismiss notification" onClick={()=>setDismissedNotices(previous=>[...previous,notice])}>×</button>
+    </section>}
   </div>
   </>}
   <AppErrorBoundary resetKey={currentView} onRecover={()=>setCurrentView('owner')}>
-  {currentView==='owner'&&<OwnerWorkspace ownerId={account.user_id} clients={clients} setClients={setClients} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} appointments={appointments} extras={extras} setExtras={setExtras} published={published} onPublish={publish} sessionEmail={session.user.email||''} templates={templates} onOpenPreview={()=>setCurrentView('preview')} onOpenDashboard={openDashboard} onOpenWizard={()=>setCurrentView('wizard')} onRefreshBookings={refreshBookings} sync={sync} syncError={syncError} />}
+  {currentView==='owner'&&<OwnerWorkspace ownerId={account.user_id} clients={clients} setClients={setClients} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} appointments={appointments} extras={extras} setExtras={setExtras} published={published} onPublish={publish} onPublishProblem={setPublishError} sessionEmail={session.user.email||''} templates={templates} onOpenPreview={()=>setCurrentView('preview')} onOpenDashboard={openDashboard} onOpenWizard={()=>setCurrentView('wizard')} onRefreshBookings={refreshBookings} sync={sync} syncError={syncError} />}
 
   {currentView==='landing'&&<LandingPage setCurrentView={setCurrentView} onSelectCategory={chooseTemplate} onCustomizeTemplate={customizeTemplate} />}
-  {currentView==='wizard'&&<OnboardingWizard profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} templates={templates} onComplete={()=>{setOnboardingComplete(true);setCurrentView('preview');void markOwnerOnboardingComplete(session.user.id);}} />}
-  {currentView==='preview'&&!clientPreview&&<OwnerDraftBookingPreview.Provider value={!published}><div className="max-w-6xl mx-auto px-4 pt-4"><WebsitePublishPanel published={published} onPublish={publish} profile={profile} services={services} stylists={stylists}/></div><SalonWebsitePreview onEnterClientPreview={()=>{setClientPreview(true);}} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} gallery={extras.gallery} policies={extras.policies} branding={extras.whiteLabel} loyaltyConfig={loyaltyConfig} onManageDashboard={openDashboard} onAddAppointment={book} onSelectCategory={applyTemplate} onMensLoyaltyChange={setLoyaltyConfig} onOpenCustomizer={isArchFlutterTemplate(profile.businessType)?()=>setArchCustomizer(true):isVedaTemplate(profile.businessType)?()=>setVedaCustomizer(true):undefined} /></OwnerDraftBookingPreview.Provider>}
-  {currentView==='preview'&&clientPreview&&<OwnerDraftBookingPreview.Provider value={!published}><div className="h-dvh flex flex-col"><div className="bg-white border-b p-3 flex flex-wrap items-center gap-3"><button className="secondary-action" onClick={()=>setClientPreview(false)}>Back to Workspace Edit View</button><span className="text-xs">Client Preview Mode</span><div className="flex gap-2">{(['desktop','tablet','mobile'] as const).map(mode=><button key={mode} className="secondary-action capitalize" aria-pressed={mode===clientDevice} onClick={()=>setClientDevice(mode)}>{mode}</button>)}</div></div><div className="flex-1 min-h-0"><WebsiteDeviceFrame mode={clientDevice} title="Client-facing salon preview">{doc=><SalonWebsitePreview previewDocument={doc} readOnly profile={{...profile,subdomain:published?.slug||''}} services={services} stylists={stylists} gallery={extras.gallery} policies={extras.policies} branding={extras.whiteLabel} loyaltyConfig={loyaltyConfig} onAddAppointment={book}/>}</WebsiteDeviceFrame></div></div></OwnerDraftBookingPreview.Provider>}
+  {currentView==='wizard'&&<OnboardingWizard profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} templates={templates} draftNameKey={`${cacheKey}_salon_name`} gallery={extras.gallery} setGallery={gallery=>setExtras(prev=>({...prev,gallery}))} onComplete={()=>{setOnboardingComplete(true);setCurrentView('preview');void markOwnerOnboardingComplete(session.user.id);}} />}
+  {currentView==='preview'&&!clientPreview&&<OwnerDraftBookingPreview.Provider value={!published}><div className="max-w-6xl mx-auto px-4 pt-4"><WebsitePublishPanel published={published} onPublish={publish} onPublishProblem={setPublishError} onEdit={()=>published?navigateOwnerModule(2):setCurrentView('wizard')} profile={profile} services={services} stylists={stylists}/></div><Suspense fallback={<p role="status" className="p-4 text-center">Loading website preview…</p>}><SalonWebsitePreview onEnterClientPreview={()=>{setClientPreview(true);}} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} gallery={extras.gallery} policies={extras.policies} branding={extras.whiteLabel} loyaltyConfig={loyaltyConfig} onManageDashboard={openDashboard} onAddAppointment={book} onSelectCategory={applyTemplate} onMensLoyaltyChange={setLoyaltyConfig} onOpenCustomizer={isArchFlutterTemplate(profile.businessType)?()=>setArchCustomizer(true):isVedaTemplate(profile.businessType)?()=>setVedaCustomizer(true):undefined} /></Suspense></OwnerDraftBookingPreview.Provider>}
+  {currentView==='preview'&&clientPreview&&<OwnerDraftBookingPreview.Provider value={!published}><div className="h-dvh flex flex-col"><div className="bg-white border-b p-3 flex flex-wrap items-center gap-3"><button className="secondary-action" onClick={()=>setClientPreview(false)}>Back to website editor</button><span className="text-xs">Client Preview Mode</span><div className="flex flex-wrap gap-2">{(['desktop','tablet','mobile'] as const).map(mode=><button key={mode} className="secondary-action capitalize" aria-pressed={mode===clientDevice} onClick={()=>setClientDevice(mode)}>{mode}</button>)}</div></div><div className="flex-1 min-h-0"><WebsiteDeviceFrame mode={clientDevice} title="Client-facing salon preview">{doc=><SalonWebsitePreview previewDocument={doc} readOnly profile={{...profile,subdomain:published?.slug||''}} services={services} stylists={stylists} gallery={extras.gallery} policies={extras.policies} branding={extras.whiteLabel} loyaltyConfig={loyaltyConfig} onAddAppointment={book}/>}</WebsiteDeviceFrame></div></div></OwnerDraftBookingPreview.Provider>}
   {archCustomizer&&isArchFlutterTemplate(profile.businessType)&&<Suspense fallback={<p role="status" className="p-8 text-center">Loading the Template 13 customizer…</p>}><ArchFlutterCustomizerGate siteId={published?.slug||''} profile={profile} services={services} stylists={stylists} extras={extras} loyaltyConfig={loyaltyConfig} publishedSlug={published?.slug||null} initialTab="brand" onApply={applyCustomizerWorkspace} onPublish={async()=>{await publish();}} onOpenPayments={()=>{setArchCustomizer(false);setCurrentView('owner');}} onClose={()=>setArchCustomizer(false)} /></Suspense>}
   {vedaCustomizer&&isVedaTemplate(profile.businessType)&&<Suspense fallback={<p role="status" className="p-8 text-center">Loading the Template 14 customizer…</p>}><VedaCustomizerGate siteId={published?.slug||''} profile={profile} services={services} stylists={stylists} publishedSlug={published?.slug||null} initialTab="launch" onApply={next=>{setProfile(next.profile);setServiceState(next.services);setStylists(next.stylists);void flush().catch(()=>{});}} onPublish={async()=>{await publish();}} onClose={()=>setVedaCustomizer(false)} /></Suspense>}
   {currentView==='dashboard'&&<SaaSDashboard publishedSlug={published?.slug} templates={templates} onPreviewTemplate={id=>{location.assign(`/?template=${encodeURIComponent(id)}`);}} onCustomizeTemplate={id=>customizeTemplate(id)} ownerId={session.user.id} gallery={extras.gallery} setGallery={images=>setExtras(prev=>({...prev,gallery:images}))} initialTab={dashboardTab} profile={profile} setProfile={setProfile} services={services} setServices={setServices} stylists={stylists} setStylists={setStylists} appointments={appointments} setAppointments={updateAppointments} clients={clients} setClients={setClients} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig} onNavigateToPreview={()=>setCurrentView('preview')} onRefreshBookings={refreshBookings} />}
