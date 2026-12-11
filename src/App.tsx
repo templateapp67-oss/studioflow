@@ -413,8 +413,9 @@ function Application() {
   if(!bootstrap.account){
    // Last resort: a draft this browser already cached. The workspace opens on
    // it (the save path then reconciles with the cloud) instead of failing.
-   const cachedDraft=(()=>{try{const raw=localStorage.getItem(`studioflow_draft_${session.user.id}`);const parsed=raw?JSON.parse(raw):null;return parsed?.draft?.profile?parsed:null;}catch{return null;}})();
-   if(!cachedDraft)throw new Error(bootstrap.error||'Could not load your account');
+   let cachedDraft=(()=>{try{const raw=localStorage.getItem(`studioflow_draft_${session.user.id}`);const parsed=raw?JSON.parse(raw):null;return parsed?.draft?.profile?parsed:null;}catch{return null;}})();
+   if(!cachedDraft)cachedDraft=await readWorkspaceRecoveryDraft(session.user.id);
+   if(!cachedDraft?.draft?.profile)throw new Error(bootstrap.error||'Could not load your account');
    setTemplates(Object.values(CATEGORY_TEMPLATES));
    setAccount({user_id:session.user.id,draft:cachedDraft.base||{},revision:Number(cachedDraft.revision||0),identity:null,offline:!cachedDraft.base});
    return;
