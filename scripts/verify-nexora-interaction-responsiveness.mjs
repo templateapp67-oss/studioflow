@@ -259,6 +259,11 @@ await page.route('**/*', async (route) => {
 });
 
 const failedRequests = [];
+// Responsive <picture> sources and hydrated iframe previews can supersede an
+// in-flight WebP request. Track those cancellations separately; an abort is
+// tolerated only when the same path is later proven to return HTTP 200 with
+// image/webp content. Unfulfilled/broken image loads still fail the audit.
+const abortedPreviewImagePaths = new Set();
 const pendingVersionReads = new Set();
 function isVersionRead(request) {
   const url = new URL(request.url());
@@ -415,6 +420,17 @@ page.on('requestfailed', (request) => {
   const failure = request.failure()?.errorText || 'request failed';
   try {
     const requestUrl = new URL(request.url());
+    // Chromium cancels a superseded responsive WebP candidate with
+    // ERR_ABORTED (for example while an iframe hydrates or changes its image
+    // candidate). Defer this narrow case until the response audit below can
+    // prove that the exact image path was successfully served later.
+    if (failure === 'net::ERR_ABORTED'
+      && request.resourceType() === 'image'
+      && requestUrl.origin === origin.origin
+      && requestUrl.pathname.endsWith('.webp')) {
+      abortedPreviewImagePaths.add(requestUrl.pathname);
+      return;
+    }
     // Preserve the failing host/path, but never emit query strings or fragments.
     failedRequests.push(requestUrl.hostname + requestUrl.pathname + ' — ' + failure);
   } catch {
@@ -795,6 +811,10 @@ try {
     : -1;
   const p75 = p75Index >= 0 ? interactionDurations[p75Index] : null;
   const longTasks = await page.evaluate(() => window.__nexoraLongTasks || []);
+  const unverifiedAbortedPreviewImages = [...abortedPreviewImagePaths].filter((path) => {
+    const response = webpResponses.get(path);
+    return !response || response.status !== 200 || !/^image\/webp(?:;|$)/i.test(response.contentType);
+  });
   const result = {
     templatesChecked: imageStats.length,
     webpResponses: webpResponses.size,
@@ -815,6 +835,9 @@ try {
     unexpectedSupabaseRequests: unexpectedSupabaseRequests.length,
     readOnlyPostRequestTypes: readOnlyPostRequests.map((entry) => entry.replace(/^POST [^ ]+/, 'POST <Supabase endpoint>')),
     failedRequests: failedRequests.length,
+    abortedResponsiveWebpRequests: abortedPreviewImagePaths.size,
+    abortedResponsiveWebpRequestsLaterVerified: abortedPreviewImagePaths.size - unverifiedAbortedPreviewImages.length,
+    unverifiedAbortedPreviewImages,
     pageErrors: pageErrors.length,
     pageErrorDetails: pageErrors.map(safePageError),
   };
@@ -836,7 +859,9 @@ try {
     'unexpected app/Supabase writes were blocked locally before reaching a backend: ' + blockedMutationRequests.join(', '));
   assert.equal(writeRequests.length, 0,
     'the preview interaction audit performs no app/Supabase mutations or test transactions: ' + writeRequests.join(', '));
-  assert.equal(failedRequests.length, 0, 'all browser requests succeed');
+  assert.deepEqual(unverifiedAbortedPreviewImages, [],
+    'every superseded responsive WebP request must be backed by a successful HTTP 200 image/webp response');
+  assert.equal(failedRequests.length, 0, 'all non-superseded browser requests succeed');
   assert.equal(pageErrors.length, 0, 'browser reports no unhandled page errors');
   console.log(JSON.stringify({ status: 'PASS', ...result }, null, 2));
   console.log('NOTE: Event Timing is a synthetic preview measurement, not field INP from real production users.');
