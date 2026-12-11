@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createOfflineMigratedDb } from './lib/offline-migrated-db.mjs';
 
@@ -49,8 +50,10 @@ assert.match(lifecycle, /subscription-invoices/, 'PDF storage bucket must be pri
 assert.match(lifecycle, /studioflow-subscription-notifications/, 'expiry notices must have a database schedule');
 assert.match(lifecycle, /studioflow_private\.owner_billing\s*\(/i, 'owner snapshot must expose cancellation and document history');
 
-assert.match(edge, /claim_subscription_webhook_event/, 'webhooks must claim an idempotent event before side effects');
-assert.match(edge, /finish_subscription_webhook_event/, 'webhook event must end processed or failed');
+assert.match(edge, /enqueue_subscription_webhook[\s\S]+webhookResponse\(\{ status: "ok" \}, 200\)/,
+  'webhooks must persist the event before acknowledgement');
+assert.match(edge, /claim_subscription_webhook_queue[\s\S]+processWebhookEvent[\s\S]+finish_subscription_webhook_queue/,
+  'worker must claim before side effects and finalize with the claim token');
 assert.match(edge, /record_subscription_refund/, 'refunds must be provider-verified and persisted');
 assert.match(edge, /issueSubscriptionCreditNoteIfEligible/, 'processed refunds must enqueue/issue a credit note when an original tax invoice exists');
 assert.match(edge, /findOrderByReceipt/, 'stale Razorpay creates must reconcile by receipt');
@@ -80,7 +83,72 @@ try {
   const {rows} = await db.query(`select pg_get_constraintdef(oid) as definition from pg_constraint
     where conrelid='studioflow_commercial.subscription_webhook_events'::regclass and contype='u'`);
   assert.ok(rows.some(r => /UNIQUE \(provider,\s*provider_event_id\)/i.test(r.definition)), 'webhook event uniqueness must exist in the migrated database');
+  await db.exec("alter table public.profiles add column if not exists email text, add column if not exists user_id uuid");
+  for (const migration of [
+    '20261127140000_studioflow_resend_transactional_email.sql',
+    '20261204070000_studioflow_subscription_test_checkout_ledger.sql',
+    '20261204152000_studioflow_subscription_payment_success_email.sql',
+    '20261211112544_studioflow_subscription_webhook_queue.sql',
+  ]) {
+    await db.exec(readFileSync('supabase/migrations/' + migration, 'utf8'));
+  }
+  const ownerId = 'ae4d2bfa-ffce-41cf-998e-a144580ae4df';
+  await db.query("insert into auth.users(id,email) values ($1,'subscription-fixture@example.test')", [ownerId]);
+  await db.query('insert into public.studioflow_accounts(user_id) values ($1) on conflict do nothing', [ownerId]);
+  const addOrder = async (providerOrder) => {
+    const { rows: [order] } = await db.query(`
+      insert into studioflow_commercial.subscription_orders
+        (owner_id, plan_version_id, policy_version_id, request_key, amount_paise,
+         provider_order_id, status, billing_snapshot)
+      select $1, p.id, v.id, gen_random_uuid(), p.price_paise, $2, 'pending', '{}'
+      from studioflow_commercial.plan_versions p
+      cross join lateral (select id from studioflow_commercial.policy_versions order by version desc limit 1) v
+      where p.plan_key='standard' and p.billing_period='days_30' order by p.version desc limit 1
+      returning amount_paise
+    `, [ownerId, providerOrder]);
+    return Number(order.amount_paise);
+  };
+  const paymentAmount = await addOrder('order_queueFixture');
+  const activate = async (orderId, paymentId, amount) => (await db.query(
+    "select public.studioflow_activate_paid_subscription($1,$2,$3,'INR') as outcome",
+    [orderId, paymentId, amount],
+  )).rows[0].outcome;
+  const eventTypes = ['payment.captured', 'order.paid'];
+  for (const type of eventTypes) {
+    const raw = JSON.stringify({ event: type, payload: {} });
+    const id = type.replace('.', '_');
+    await db.query(
+      'select public.enqueue_subscription_webhook(false,$1,$2,$3,$4,$5)',
+      [id, type, createHash('sha256').update(raw).digest('hex'), raw, 'pay_queueFixture'],
+    );
+  }
+  let initialTerm;
+  for (let i = 0; i < eventTypes.length; i++) {
+    const { rows: [{ job }] } = await db.query('select public.claim_subscription_webhook_queue(false) as job');
+    assert.ok(job);
+    const outcome = await activate('order_queueFixture', 'pay_queueFixture', paymentAmount);
+    if (initialTerm) {
+      assert.equal(outcome.duplicate, true);
+      assert.equal(outcome.term_id, initialTerm.term_id);
+    } else {
+      assert.equal(outcome.success, true);
+      initialTerm = outcome;
+    }
+    await db.query("select public.finish_subscription_webhook_queue(false,$1,$2,'processed',null)", [job.id, job.token]);
+  }
+  const renewalAmount = await addOrder('order_queueRenewal');
+  await assert.rejects(activate('order_queueRenewal', 'pay_queueFixture', renewalAmount), /PAYMENT_ALREADY_USED/);
+  const renewal = await activate('order_queueRenewal', 'pay_queueRenewal', renewalAmount);
+  assert.equal(renewal.status, 'scheduled');
+  assert.equal(renewal.starts_at, initialTerm.ends_at);
+  const { rows: [counts] } = await db.query(`
+    select (select count(*)::int from studioflow_commercial.workspace_terms where owner_id=$1) as terms,
+           (select count(*)::int from studioflow_commercial.subscription_payment_events where owner_id=$1) as captures,
+           (select count(*)::int from public.studioflow_subscription_payment_success_email_jobs where owner_id=$1) as email_jobs
+  `, [ownerId]);
+  assert.deepEqual(counts, { terms: 2, captures: 2, email_jobs: 2 });
+
 } finally {
   await db.close();
 }
-console.log('PASS: subscription lifecycle schema, durable webhook/refund ledgers, cancellation, expiry notices, immutable tax documents, owner downloads and fail-closed tax configuration.');
+console.log('PASS: subscription lifecycle schema, durable webhook/refund ledgers, cancellation, expiry notices, immutable tax documents, verified capture deduplication, non-overlapping order renewal, and one email job per payment.');
