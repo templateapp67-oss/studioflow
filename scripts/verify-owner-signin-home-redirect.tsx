@@ -749,9 +749,11 @@ for (const callbackUrl of [
 
 // ---------------------------------------------------------------------------
 // 8. `/?create=1` — the destination the owner redirect now sends new owners to
-//    — opens the website wizard itself, with or without a ?template= hint.
+//    — opens the website wizard itself, with or without a ?template= hint,
+//    even when the new account already has a starter draft profile.
 // ---------------------------------------------------------------------------
 {
+  websiteRowStub = null;
   mockSession = { user: { id: 'create-entry-owner', email: 'create@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } };
   go('https://nexorasalon.online/?create=1');
   let appView: any;
@@ -769,6 +771,7 @@ for (const callbackUrl of [
   assert.equal(appView.root.findAll((node: any) => node.props?.['data-testid'] === 'onboarding-wizard').length > 0, true,
     '?create=1 with a template keeps opening the wizard');
   await act(async () => appView.unmount());
+  websiteRowStub = { slug: 'my-salon' };
 }
 
 console.log('PASS: plain owner email & Google sign-ins from /login, /sign-in and /sign-up redirect to /login, while new-owner onboarding and targeted flows preserve their destinations.');
