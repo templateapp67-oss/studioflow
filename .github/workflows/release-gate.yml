@@ -4,7 +4,7 @@ name: Release gate
 #
 # Trust model (why this file is safe even though PRs can edit it):
 #   * The job always checks out the *base* commit (`github.event.pull_request.base.sha`
-#     for PRs, the default branch for workflow_run/manual runs), so the gate code
+#     for PRs, the default branch for manual/scheduled runs), so the gate code
 #     that executes is the reviewed version from the target branch, never the
 #     pull request's copy.
 #   * The gate reads GitHub check-run evidence restricted to the trusted
@@ -17,23 +17,13 @@ name: Release gate
 #     the `Release gate` check, and a missing required check blocks the merge.
 #   * `pull_request` (not `pull_request_target`) is used on purpose so the check
 #     run attaches to the pull request head SHA, which is what a required status
-#     check evaluates. `workflow_run` re-evaluates the merged revision after each
-#     upstream workflow finishes. Post-merge production checks are excluded by the
-#     manifest, so the gate can never deadlock waiting for them.
+#     check evaluates. It waits for required upstream checks to publish and
+#     complete on that exact SHA, then fails closed if any are missing or fail.
+#     Post-merge production checks are excluded by the manifest.
 on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
-  workflow_run:
-    workflows:
-      - CI
-      - NEXORA Jaipur Competition CI
-      - Render Bun verification
-      - Render Preview CI
-      - Security scans
-      - StudioFlow dependency audit
-      - Supabase Preview
-    types: [completed]
   workflow_dispatch:
     inputs:
       pr:
@@ -55,28 +45,24 @@ concurrency:
   group: >-
     release-gate-${{
       github.event.pull_request.number
-      || github.event.workflow_run.pull_requests[0].number
       || inputs.pr
-      || github.event.workflow_run.head_sha
       || github.sha
     }}
   # Do not cancel a running evaluation. A cancelled run that never starts its job
   # publishes no check-run at all, so with a required `Release gate` context the
   # pull request sits on "Expected — waiting for status to be reported" until
-  # somebody pushes again. Push + workflow_run bursts cancel each other, which is
-  # exactly how PR #316 lost its gate check on b4da4a97 (docs/qa §13.9). The job
-  # takes seconds; letting every evaluation finish is cheaper than a stuck merge.
+  # somebody pushes again. Keep the one PR evaluation alive while it waits for
+  # upstream check runs; do not cancel it on a burst of label/synchronize events.
   cancel-in-progress: false
 
 jobs:
   release-gate:
     name: Release gate
-    # Runs on every pull request, after every upstream workflow, on manual
-    # dispatch and once a day on the schedule. The scheduled run evaluates the
-    # default branch itself in branch mode, so drift on `main` is visible without
-    # blocking anything (a branch evaluation can only exit 0 or 2).
+    # Runs on each pull request and keeps the head-SHA check alive while
+    # required workflows start and finish. Manual/scheduled runs inspect the
+    # default branch in non-blocking branch mode.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 65
     steps:
       - name: Check out the trusted gate definition from the base branch
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -113,27 +99,67 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          GATE_PR: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr }}
-          GATE_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || inputs.sha || github.sha }}
+          GATE_PR: ${{ github.event.pull_request.number || inputs.pr }}
+          GATE_SHA: ${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}
         run: |
           set -euo pipefail
           mkdir -p test-results/release-gate
           args=(--json test-results/release-gate/report.json)
-          if [ -n "${GATE_PR}" ]; then
-            args+=(--pr "${GATE_PR}")
-          fi
-          if [ -n "${GATE_SHA}" ]; then
-            args+=(--sha "${GATE_SHA}")
-          fi
-          set +e
-          node scripts/release-gate.mjs "${args[@]}"
-          status=$?
-          set -e
-          if [ "$status" -eq 2 ]; then
-            echo "::error::Release gate could not evaluate merge evidence (exit 2). An unevaluable gate is never a pass."
-            exit 2
-          fi
-          exit "$status"
+          if [ -n "${GATE_PR}" ]; then args+=(--pr "${GATE_PR}"); fi
+          if [ -n "${GATE_SHA}" ]; then args+=(--sha "${GATE_SHA}"); fi
+          report=test-results/release-gate/report.json
+          attempt_log=/tmp/release-gate-attempt.log
+          for attempt in $(seq 1 120); do
+            set +e
+            GITHUB_ACTIONS=false GITHUB_STEP_SUMMARY=/dev/null node scripts/release-gate.mjs "${args[@]}" >"${attempt_log}" 2>&1
+            status=$?
+            set -e
+            if [ "$status" -eq 2 ]; then
+              cat "${attempt_log}"
+              echo "::error::Release gate could not evaluate merge evidence. An unevaluable gate is never a pass."
+              exit 2
+            fi
+            if [ "$status" -eq 0 ]; then
+              cat "${attempt_log}"
+              cat test-results/release-gate/summary.md >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$status" -ne 1 ]; then
+              cat "${attempt_log}"
+              echo "::error::Release gate exited unexpectedly with status ${status}."
+              exit 2
+            fi
+            if node --input-type=module - "${report}" <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+          const retryable = report.verdict === 'BLOCK' && Array.isArray(report.blockers)
+            && report.blockers.length > 0
+            && report.blockers.every(({status}) => ['PENDING', 'MISSING'].includes(status));
+          process.exit(retryable ? 0 : 1);
+          NODE
+            then
+              echo "Release evidence is still pending/missing on the tested SHA (attempt ${attempt}/120); waiting 30 seconds."
+              sleep 30
+              continue
+            fi
+            cat "${attempt_log}"
+            node --input-type=module - "${report}" <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import { annotationsFor } from './scripts/release-gate.mjs';
+          for (const line of annotationsFor(JSON.parse(readFileSync(process.argv[2], 'utf8')))) console.log(line);
+          NODE
+            cat test-results/release-gate/summary.md >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          done
+          cat "${attempt_log}"
+          node --input-type=module - "${report}" <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import { annotationsFor } from './scripts/release-gate.mjs';
+          for (const line of annotationsFor(JSON.parse(readFileSync(process.argv[2], 'utf8')))) console.log(line);
+          NODE
+          echo "::error::Required merge evidence did not settle within 60 minutes; gate remains blocked."
+          cat test-results/release-gate/summary.md >> "$GITHUB_STEP_SUMMARY"
+          exit 1
 
       - name: Record the bootstrap status in the job summary
         if: steps.bootstrap.outputs.bootstrap == 'true'
@@ -150,7 +176,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-gate-${{ github.event.pull_request.number || github.event.workflow_run.head_sha || github.sha }}
+          name: release-gate-${{ github.event.pull_request.number || github.sha }}
           path: test-results/release-gate/
           retention-days: 30
           if-no-files-found: warn

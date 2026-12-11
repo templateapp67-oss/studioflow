@@ -26,6 +26,7 @@ import {
   codeownerPatternCovers,
   parseCodeowners,
 } from './release-checks.mjs';
+import { shouldRetryPendingReport } from './release-gate.mjs';
 import { assertPathMatcher, runSelfTest, offlineSubstitutionScenario, branchModeContract } from './release-gate-fixtures.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -50,6 +51,12 @@ check('all fixture scenarios decide as specified', () => {
   assert.equal(substitution.checks[0].status, 'EVIDENCE_KIND_MISMATCH');
   // Exit codes and annotations are the gate's external contract.
   assert.ok(branchModeContract() > 2, 'branch mode announces its target and never raises an error annotation');
+  assert.equal(shouldRetryPendingReport({ verdict: 'BLOCK', blockers: [{ status: 'PENDING' }, { status: 'MISSING' }] }), true,
+    'the PR workflow waits while required check runs are pending or have not been published yet');
+  assert.equal(shouldRetryPendingReport({ verdict: 'BLOCK', blockers: [{ status: 'PENDING' }, { status: 'FAILED' }] }), false,
+    'a completed failing required check is never retried as though it were incomplete');
+  assert.equal(shouldRetryPendingReport({ verdict: 'ERROR', blockers: [{ status: 'MISSING' }] }), false,
+    'an unobservable GitHub API/gate error is never converted into a wait or pass');
 });
 
 check('the gate CLI fails closed when it cannot evaluate', () => {
@@ -339,7 +346,7 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   const triggers = gate.triggers;
   assert.ok(triggers.includes('pull_request'), 'runs on pull_request so the check attaches to the head SHA');
   assert.ok(!triggers.includes('pull_request_target'), 'does not use pull_request_target');
-  assert.ok(triggers.includes('workflow_run'), 're-evaluates after upstream workflows finish');
+  assert.ok(!triggers.includes('workflow_run'), 'avoids detached default-branch runs; the pull_request check itself waits for exact-head evidence');
   assert.ok(triggers.includes('workflow_dispatch'), 'can be verified manually');
   const permissionText = read('.github/workflows/release-gate.yml').split(/\r?\n/)
     .filter((line) => /^\s{2}[a-z-]+:\s*write\s*$/.test(line));
@@ -359,7 +366,10 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   // turns a required context into a permanent "Expected" state (§13.9). The
   // workflow parser is line-oriented, so this asserts on the file text.
   const concurrencyBlock = text.slice(text.indexOf('concurrency:'), text.indexOf('jobs:'));
-  assert.match(concurrencyBlock, /pull_request\.number|workflow_run\.pull_requests/, 'gate evaluations are grouped per pull request');
+  assert.match(concurrencyBlock, /pull_request\.number/, 'gate evaluations are grouped per pull request');
+  assert.match(text, /PENDING.*MISSING|MISSING.*PENDING/, 'the gate retries only unpublished/in-progress required evidence');
+  assert.match(text, /waiting 30 seconds/, 'the bounded polling cadence gives upstream CI time to finish');
+  assert.match(text, /within 60 minutes/, 'the gate remains fail-closed after a finite wait budget');
   assert.match(concurrencyBlock, /cancel-in-progress: false/, 'gate evaluations are never cancelled: a cancelled run publishes no check-run');
   assert.doesNotMatch(concurrencyBlock, /cancel-in-progress: true/, 'no evaluation may be cancelled');
 });

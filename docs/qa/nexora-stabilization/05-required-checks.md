@@ -27,7 +27,7 @@ Status legend used throughout — **PASS**, **FAIL**, **SKIPPED (reason)**, **BL
 | `scripts/verify-release-gate.mjs` | Suite: fixtures, CLI fail-closed behaviour, inventory integrity, workflow invites, documentation | PASS — 9 checks (part of `verify-*` discovery, so `npm test` and CI run it) |
 | `scripts/check-branch-protection.mjs` | Reads real rulesets/branch protection and reports ENFORCED / PARTIAL / NOT_ENFORCED / BLOCKED | PASS — real repository read, status NOT_ENFORCED |
 | `scripts/apply-main-protection.mjs` | Generates and (with admin rights) applies the exact ruleset from the manifest | PASS — `--print` and `--diff` verified; `--apply` BLOCKED (no admin scope) |
-| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `workflow_run` + `workflow_dispatch` + daily `schedule` (branch-mode evaluation of `main` and the enforcement probe) | PASS — see §8, §10 |
+| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `workflow_dispatch` + daily `schedule`; the PR-attached run waits for exact-head upstream evidence, while schedule/manual runs inspect `main` in branch mode | PASS — see §8, §10 |
 | `docs/qa/nexora-stabilization/05-required-checks.md` | This document | PASS |
 
 No existing workflow was deleted, renamed or weakened. No merge, no production deployment, no
@@ -1376,3 +1376,17 @@ checklist are exact and executable.
 Not complete, and not completable from a session without repository-admin rights: **P05-01** — `main`
 still has no ruleset, so nothing forces a green gate before a merge. Until `check-branch-protection.mjs`
 prints `ENFORCED`, no phase may claim that merges are gated.
+
+### 14.5 PR-attached gate polling (2026-12-11)
+
+PR #319 exposed a race: the `pull_request` release-gate job evaluated in roughly 10 seconds while
+upstream CI and browser jobs were still publishing, so it reported `PENDING`/`MISSING` and failed.
+Detached `workflow_run` evaluations also made repeated default-branch checks against the PR head,
+including an eventual genuine WebKit failure, but did not replace the already-failed PR-attached gate.
+The gate now uses one `pull_request` run attached to the exact head SHA and polls only while every
+blocker is `PENDING` or `MISSING` (30-second cadence, 60-minute ceiling). Any failed, skipped,
+untrusted, stale, tamper, or API-error result still blocks immediately; missing evidence at the time
+ceiling remains a failure. Branch/scheduled and manual evaluations remain non-blocking and read-only.
+The failing WebKit browser step is an independent blocker and must pass; the gate does not translate it
+into a skip or an override. Browser failures now emit sanitized phase/engine diagnostics and preserve
+an artifact for follow-up without recording credentials or query strings.
