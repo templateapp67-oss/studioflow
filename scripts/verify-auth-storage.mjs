@@ -94,6 +94,30 @@ for (const token of ['sessionStorage', 'localStorage', 'migrateSessionAuthTokens
 const appRouter = read('src/AppRouter.tsx');
 assert.ok(appRouter.includes('hasPersistedAuthSession'), 'router reads the persisted session through the shared helper');
 assert.ok(!appRouter.includes("localStorage.getItem('studioflow_supabase_session')"), 'router never reads tokens from localStorage');
+assert.ok(appRouter.includes("window.addEventListener('storage', refreshAuthentication)"), 'router reacts to cross-tab auth storage changes');
+const authSessionHook = read('src/lib/useAuthSession.ts');
+assert.ok(authSessionHook.includes('sessionCheckInFlight'), 'auth initialization shares a single in-flight session request');
+assert.ok(authSessionHook.includes('isDefinitiveSessionFailure'), 'definitively revoked refresh tokens are distinguished from transient errors');
+assert.ok(authSessionHook.includes('ready: previous.ready && Boolean(previous.session)'), 'temporary refresh/network errors do not eject an already-authenticated workspace');
+assert.ok(authSessionHook.includes("event !== 'INITIAL_SESSION' || session?.user?.id"), 'initial unauthenticated callback cannot race and erase a restored session');
+const application = read('src/App.tsx');
+assert.ok(application.includes('resumeWorkspaceEntry'), 'saved owner workspace resumes from the platform root');
+assert.ok(application.includes('saveWorkspaceRecoveryDraft(session.user.id,recoveryRecord)'), 'workspace autosave mirrors the user-owned draft into IndexedDB');
+assert.ok(application.includes('readWorkspaceRecoveryDraft(session.user.id)'), 'workspace boot and offline account fallback read IndexedDB recovery drafts');
+assert.ok(application.includes('clearWorkspaceRecoveryDraft(session.user.id)'), 'successful cloud saves and explicit discard clear only the current user recovery record');
+assert.ok(application.includes('setTimeout(save,800)'), 'workspace autosave retains the 800ms debounce');
+assert.ok(application.includes('Offline – Saved on this device'), 'offline state distinguishes local persistence from cloud save');
+const ownerWorkspace = read('src/components/OwnerWorkspace.tsx');
+assert.ok(ownerWorkspace.includes('initialModuleId'), 'owner editor accepts a previously selected safe module');
+assert.ok(ownerWorkspace.includes('studioflow_workspace_ui_'), 'owner editor stores its active module by user ID');
+const wizard = read('src/components/OnboardingWizard.tsx');
+assert.ok(wizard.includes('progressKey') && wizard.includes('localStorage.setItem(progressKey'), 'website builder restores its validated current step');
+const draftStore = read('src/lib/workspaceDraftStore.ts');
+assert.ok(draftStore.includes('serialize(') && draftStore.includes('db.put(STORE_NAME, record, userId)'), 'IndexedDB recovery writes and clears are serialized and user scoped');
+const signOutCalls = [...application.matchAll(/supabase\\.auth\\.signOut\\(([^)]*)\\)/g)];
+assert.ok(signOutCalls.length >= 5, 'all app-level explicit sign-out paths are checked');
+for (const call of signOutCalls) assert.match(call[1], /scope\\s*:\\s*['"]local['"]/, 'app-level sign-out must clear the browser session without revoking other devices');
+
 const vedaApi = read('veda-sanjeevani/src/lib/api.ts');
 assert.ok(vedaApi.includes('createSessionAuthStorage'), 'Veda Sanjeevani browser client must use the sessionStorage auth adapter');
 const vedaAuthStorage = read('veda-sanjeevani/src/lib/authStorage.ts');
@@ -149,7 +173,17 @@ const sessionJson = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'refr
   assert.equal(hasPersistedAuthSession(), true, 'persisted session detected after migration');
   restore();
 }
-// 2. New token writes prefer localStorage and remain available to a new app instance.
+// Existing pre-persistence localStorage sessions remain available as legacy sessions.
+{
+  const session = makeStorage();
+  const persistent = makeStorage({ studioflow_supabase_session: sessionJson });
+  const restore = stubGlobals(session, persistent);
+  const storage = createPersistentAuthStorage();
+  assert.equal(storage.getItem('studioflow_supabase_session'), sessionJson, 'existing localStorage session is retained');
+  assert.equal(persistent.getItem('studioflow_supabase_session'), sessionJson, 'legacy durable session is not deleted or downgraded');
+  restore();
+}
+// 3. New token writes prefer localStorage and remain available to a new app instance.
 {
   const session = makeStorage();
   const persistent = makeStorage();
@@ -162,7 +196,7 @@ const sessionJson = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'refr
   assert.equal(hasPersistedAuthSession(), true, 'router detects durable session');
   restore();
 }
-// 3. Supabase sign-out storage removal clears persistent, fallback and memory copies.
+// 4. Supabase sign-out storage removal clears persistent, fallback and memory copies.
 {
   const session = makeStorage({ studioflow_supabase_session: sessionJson });
   const persistent = makeStorage({ studioflow_supabase_session: sessionJson });
@@ -173,7 +207,7 @@ const sessionJson = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'refr
   assert.equal(persistent.getItem('studioflow_supabase_session'), null, 'durable session removed on sign-out');
   restore();
 }
-// 4. Startup migration moves only auth tokens; OAuth verifier and unrelated user data remain intact.
+// 5. Startup migration moves only auth tokens; OAuth verifier and unrelated user data remain intact.
 {
   const session = makeStorage({
     studioflow_supabase_session: sessionJson,
@@ -198,7 +232,7 @@ const sessionJson = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'refr
   assert.equal(persistent.getItem('studioflow_pending_ref'), 'REF123', 'referral attribution is preserved');
   restore();
 }
-// 5. When durable storage is blocked, sessionStorage works for this tab; if both are blocked, memory remains the final fallback.
+// 6. When durable storage is blocked, sessionStorage works for this tab; if both are blocked, memory remains the final fallback.
 {
   const session = makeStorage();
   const blockedLocal = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
