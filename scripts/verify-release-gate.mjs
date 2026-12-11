@@ -463,9 +463,9 @@ check('Render exact-commit browser evidence starts for every PR independently of
   assert.equal(renderWorkflow.jobs.local_browser?.if, "github.event_name == 'pull_request'",
     'the local-browser job runs for pull_request events');
   const renderSource = read('.github/workflows/render-preview.yml');
-  const localBrowserBlock = renderSource.match(/(?:^|\\n)  local_browser:\\n([\\s\\S]*?)(?=\\n  [A-Za-z0-9_-]+:\\n|$)/)?.[1];
+  const localBrowserBlock = renderSource.match(/(?:^|\n)  local_browser:\n([\s\S]*?)(?=\n  [A-Za-z0-9_-]+:\n|$)/)?.[1];
   assert.ok(localBrowserBlock, 'the local_browser job block exists');
-  assert.doesNotMatch(localBrowserBlock, /^\\s+needs:/m,
+  assert.doesNotMatch(localBrowserBlock, /^\s+needs:/m,
     'the exact-commit browser check is not hidden behind the regression job');
 
   const entry = REQUIRED_CHECKS.find((item) => item.name === 'Render exact-commit local browser and health');
@@ -517,7 +517,7 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.match(text, /timeout-minutes: 130/, 'the gate job deadline exceeds the bounded evidence wait');
   assert.match(text, /Wait for all applicable exact-SHA check runs to finish/,
     'the trusted-base workflow has a preflight barrier even when the base evaluator predates polling support');
-  assert.match(text, /import \\{ REQUIRED_CHECKS, TRUSTED_PRODUCERS \\}/,
+  assert.match(text, /import \{ REQUIRED_CHECKS, TRUSTED_PRODUCERS \}/,
     'the preflight reads the trusted base-branch check manifest');
   assert.match(text, /check-runs/,
     'the preflight polls GitHub check runs for the exact PR-head SHA');
@@ -526,9 +526,9 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.match(text, /RELEASE_GATE_WAIT_SECONDS/,
     'the preflight has a bounded wait');
 
-  const waitStep = text.match(/      - name: Wait for all applicable exact-SHA check runs to finish([\\s\\S]*?)(?=\\n      - name: Evaluate trusted merge evidence)/)?.[1];
+  const waitStep = text.match(/      - name: Wait for all applicable exact-SHA check runs to finish([\s\S]*?)(?=\n      - name: Evaluate trusted merge evidence)/)?.[1];
   assert.ok(waitStep, 'the preflight step is present before trusted gate evaluation');
-  const nodeSource = waitStep.match(/node --input-type=module <<'NODE'\\n([\\s\\S]*?)\\n          NODE/)?.[1];
+  const nodeSource = waitStep.match(/node --input-type=module <<'NODE'\n([\s\S]*?)\n          NODE/)?.[1];
   assert.ok(nodeSource, 'the preflight contains an inline Node module');
   const syntax = spawnSync(process.execPath, ['--check', '--input-type=module'], { input: nodeSource, encoding: 'utf8' });
   assert.equal(syntax.status, 0, 'the inline preflight JavaScript parses: '+syntax.stderr);
