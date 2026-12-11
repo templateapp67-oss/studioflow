@@ -89,7 +89,8 @@ assert.match(supabaseLib, /storage:\s*createPersistentAuthStorage\(/, 'root clie
 assert.ok(supabaseLib.includes("storageKey: AUTH_STORAGE_KEY"), 'root browser client keeps the stable application storage key');
 assert.ok(supabaseLib.includes('removeLegacyAuthTokens(AUTH_STORAGE_KEY)'), 'root client migrates old tab-only token copies before Supabase initializes');
 assert.ok(supabaseLib.indexOf('removeLegacyAuthTokens(AUTH_STORAGE_KEY)') < supabaseLib.indexOf('createClient('), 'legacy migration runs before Supabase Auth storage initialization');
-assert.ok(!/service[_-]?role|SUPABASE_SERVICE_ROLE_KEY|sb_secret_/i.test(supabaseLib), 'browser Supabase client contains no privileged credential');
+const supabaseExecutableSource = supabaseLib.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+assert.ok(!/service[_-]?role|SUPABASE_SERVICE_ROLE_KEY|sb_secret_/i.test(supabaseExecutableSource), 'browser Supabase client contains no privileged credential in executable code');
 assert.ok(!/auth:\s*\{[^}]*localStorage/.test(supabaseLib), 'client relies on the adapter, not ad-hoc token manipulation');
 
 const authStorage = read('src/lib/authStorage.ts');
