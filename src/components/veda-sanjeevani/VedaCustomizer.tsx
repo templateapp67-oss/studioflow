@@ -27,7 +27,6 @@ import {
   resolveVedaConfig,
   vedaFormatInr,
   type VedaConfig,
-  type VedaEditorDraft,
   type VedaFaq,
   type VedaGalleryImage,
   type VedaOffer,
@@ -57,6 +56,7 @@ import {
   vedaResetSection,
   vedaUndo,
   validateVedaConfig,
+  type VedaEditorDraft,
   type VedaLaunchStep,
 } from '../../lib/vedaSanjeevaniCustomizer';
 import { VedaImageField } from './VedaImageField';
