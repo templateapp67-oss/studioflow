@@ -114,9 +114,9 @@ const wizard = read('src/components/OnboardingWizard.tsx');
 assert.ok(wizard.includes('progressKey') && wizard.includes('localStorage.setItem(progressKey'), 'website builder restores its validated current step');
 const draftStore = read('src/lib/workspaceDraftStore.ts');
 assert.ok(draftStore.includes('serialize(') && draftStore.includes('db.put(STORE_NAME, record, userId)'), 'IndexedDB recovery writes and clears are serialized and user scoped');
-const signOutCalls = [...application.matchAll(/supabase\\.auth\\.signOut\\(([^)]*)\\)/g)];
+const signOutCalls = [...application.matchAll(/supabase\.auth\.signOut\(([^)]*)\)/g)];
 assert.ok(signOutCalls.length >= 5, 'all app-level explicit sign-out paths are checked');
-for (const call of signOutCalls) assert.match(call[1], /scope\\s*:\\s*['"]local['"]/, 'app-level sign-out must clear the browser session without revoking other devices');
+for (const call of signOutCalls) assert.match(call[1], /scope\s*:\s*['"]local['"]/, 'app-level sign-out must clear the browser session without revoking other devices');
 
 const vedaApi = read('veda-sanjeevani/src/lib/api.ts');
 assert.ok(vedaApi.includes('createSessionAuthStorage'), 'Veda Sanjeevani browser client must use the sessionStorage auth adapter');
