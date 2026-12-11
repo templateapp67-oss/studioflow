@@ -881,16 +881,26 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
 
  const navigateOwnerModule=(moduleId:number)=>{setCurrentView('owner');const url=new URL(window.location.href);url.searchParams.set('module',String(moduleId));window.history.pushState(null,'',url);window.dispatchEvent(new PopStateEvent('popstate'));};
  const logout=async()=>{
-  let keepLocalDraft=false;
   const editorDraftExists=(()=>{try{return Boolean(localStorage.getItem(`${cacheKey}_arch_customizer`)||localStorage.getItem(`${cacheKey}_veda_customizer`));}catch{return false;}})();
+  let flushFailed=false;
   try{await flush();}catch{
-   let kept=false;
-   try{kept=sameWorkspace(JSON.parse(localStorage.getItem(cacheKey)||'null')?.draft,latest.current);}catch{}
-   const warning=kept||editorDraftExists
-     ?'Some changes are not synced. Sign out and keep the recovery draft on this device?'
-     :'Your latest changes could not be saved. Sign out and discard them?';
-   if(!window.confirm(warning))return;
-   keepLocalDraft=kept||editorDraftExists;
+   flushFailed=true;
+   persistLocal(latest.current);
+   await localDraftWrite.current.catch(()=>{});
+  }
+  const indexedRecovery=await readWorkspaceRecovery(session.user.id,cacheKey);
+  const localWorkspaceDraft=(()=>{try{return JSON.parse(localStorage.getItem(cacheKey)||'null')?.draft;}catch{return null;}})();
+  const hasDeviceRecovery=Boolean(
+   isRecord(localWorkspaceDraft)&&sameWorkspace(localWorkspaceDraft,latest.current)
+   || indexedRecovery&&isRecord(indexedRecovery.draft)&&sameWorkspace(indexedRecovery.draft,latest.current)
+  );
+  const hasPendingWork=editorDraftExists||hasDeviceRecovery;
+  if(flushFailed||hasPendingWork){
+   const message=hasPendingWork
+    ?'Some changes are not synced. Click OK to sign out and keep the recovery draft on this device. Click Cancel to discard the draft and sign out.'
+    :'The cloud save failed and no device recovery copy is available. Sign out and discard the unsaved changes?';
+   if(!window.confirm(message))return;
+   keepLocalDraft=hasPendingWork;
   }
   const result=await supabase.auth.signOut();
   if(result.error){setBookingError('Could not sign out. Please try again.');return;}
