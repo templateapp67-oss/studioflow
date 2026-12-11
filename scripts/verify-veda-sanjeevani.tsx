@@ -448,7 +448,7 @@ assert.ok(Number(reloaded?.savedAt) > 0, 'the draft records when it was saved');
 clearVedaDraft('veda-site');
 assert.equal(loadVedaDraft('veda-site'), null);
 const ownerVedaKey = 'studioflow_draft_owner-1_veda_customizer';
-const editorRecovery = { business: { businessName: 'Veda Demo' }, serviceList: services, team: stylists, tab: 'services', previewOpen: true, previewPage: 'therapies', previewDevice: 'mobile' } as const;
+const editorRecovery = { business: { businessName: 'Veda Demo' }, serviceList: services, team: stylists, tab: 'services', previewOpen: true, previewPage: 'therapies', previewDevice: 'mobile' };
 assert.equal(saveVedaDraft('veda-site', changed, editorRecovery, ownerVedaKey), true, 'full Veda editor state writes to the authenticated workspace key');
 const ownerVedaDraft = loadVedaDraft('veda-site', ownerVedaKey);
 assert.equal(ownerVedaDraft?.editor?.tab, 'services');
