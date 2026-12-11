@@ -27,6 +27,7 @@ import {
   resolveVedaConfig,
   vedaFormatInr,
   type VedaConfig,
+  type VedaEditorDraft,
   type VedaFaq,
   type VedaGalleryImage,
   type VedaOffer,
@@ -79,6 +80,7 @@ const TABS: Array<{ id: VedaCustomizerTab; label: string }> = [
 
 export type VedaCustomizerProps = {
   siteId: string;
+  draftStorageKey?: string;
   profile: SalonProfile;
   services: SalonService[];
   stylists: Stylist[];
@@ -124,7 +126,7 @@ const readBusiness = (profile: SalonProfile): BusinessDraft => ({
  * change is kept in a draft with undo/redo and an autosave, then applied through
  * the workspace's normal save when the owner presses Save.
  */
-export function VedaCustomizer({ siteId, profile, services, stylists, publishedSlug, access, initialTab = 'launch', onApply, onPublish, onClose }: VedaCustomizerProps) {
+export function VedaCustomizer({ siteId, draftStorageKey, profile, services, stylists, publishedSlug, access, initialTab = 'launch', onApply, onPublish, onClose }: VedaCustomizerProps) {
   const [tab, setTab] = useState<VedaCustomizerTab>(initialTab);
   const [config, setConfig] = useState<VedaConfig>(() => resolveVedaConfig((profile as any).veda));
   const [history, setHistory] = useState(() => vedaHistory(config));
@@ -146,6 +148,7 @@ export function VedaCustomizer({ siteId, profile, services, stylists, publishedS
   /** Desktop or phone rendering of the same live website. */
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [draftPrompt, setDraftPrompt] = useState<{ savedAt: number } | null>(null);
+  const [draftReady, setDraftReady] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const allowed = access ? access.allowed : vedaCustomizerAccess({ templateId: profile.businessType }).allowed;
@@ -153,32 +156,67 @@ export function VedaCustomizer({ siteId, profile, services, stylists, publishedS
 
   /* ---------- draft persistence ---------- */
   useEffect(() => {
-    const saved = loadVedaDraft(siteId);
-    if (saved && JSON.stringify(saved.config) !== JSON.stringify(resolveVedaConfig((profile as any).veda))) {
-      setDraftPrompt({ savedAt: saved.savedAt });
+    let active = true;
+    const saved = loadVedaDraft(siteId, draftStorageKey);
+    if (saved) {
+      const savedEditor = saved.editor;
+      const configChanged = JSON.stringify(saved.config) !== JSON.stringify(resolveVedaConfig((profile as any).veda));
+      const editorChanged = Boolean(savedEditor) && (
+        JSON.stringify(savedEditor.business) !== JSON.stringify(readBusiness(profile))
+        || JSON.stringify(savedEditor.serviceList) !== JSON.stringify(services)
+        || JSON.stringify(savedEditor.team) !== JSON.stringify(stylists)
+      );
+      if (savedEditor && (configChanged || editorChanged)) {
+        setConfig(saved.config);
+        setHistory(vedaHistory(saved.config));
+        if (savedEditor.business && typeof savedEditor.business === 'object') setBusiness(savedEditor.business as BusinessDraft);
+        if (Array.isArray(savedEditor.serviceList)) setServiceList(savedEditor.serviceList as SalonService[]);
+        if (Array.isArray(savedEditor.team)) setTeam(savedEditor.team as Stylist[]);
+        if (TABS.some(item => item.id === savedEditor.tab)) setTab(savedEditor.tab as VedaCustomizerTab);
+        if (typeof savedEditor.previewOpen === 'boolean') setPreviewOpen(savedEditor.previewOpen);
+        if (savedEditor.previewPage === 'home' || savedEditor.previewPage === 'therapies' || savedEditor.previewPage === 'packages' || savedEditor.previewPage === 'contact') setPreviewPage(savedEditor.previewPage);
+        if (savedEditor.previewDevice === 'desktop' || savedEditor.previewDevice === 'mobile') setPreviewDevice(savedEditor.previewDevice);
+        setDirty(true);
+        setNotice('Recovered your unsaved Veda website editor draft. Review it and press Save to sync it to your workspace.');
+      } else if (!savedEditor && configChanged) {
+        // Older config-only drafts remain explicitly recoverable rather than
+        // being silently discarded by the richer editor snapshot format.
+        setDraftPrompt({ savedAt: saved.savedAt });
+      }
     }
+    if (active) setDraftReady(true);
+    return () => { active = false; };
+    // Site changes reload a separately scoped draft; profile/services are the server baseline.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [siteId]);
+  }, [siteId, draftStorageKey]);
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || !draftReady || draftPrompt) return;
+    const editor: VedaEditorDraft = { business, serviceList, team, tab, previewOpen, previewPage, previewDevice };
     const timer = window.setTimeout(() => {
-      if (saveVedaDraft(siteId, config)) setDraftPrompt(null);
+      if (saveVedaDraft(siteId, config, editor, draftStorageKey)) setDraftPrompt(null);
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [config, dirty, siteId]);
+  }, [business, config, dirty, draftPrompt, draftReady, previewDevice, previewOpen, previewPage, serviceList, siteId, tab, team, draftStorageKey]);
 
   const restoreDraft = () => {
-    const saved = loadVedaDraft(siteId);
+    const saved = loadVedaDraft(siteId, draftStorageKey);
     if (!saved) return;
     setConfig(saved.config);
     setHistory(vedaHistory(saved.config));
+    if (saved.editor?.business) setBusiness(saved.editor.business as BusinessDraft);
+    if (Array.isArray(saved.editor?.serviceList)) setServiceList(saved.editor.serviceList);
+    if (Array.isArray(saved.editor?.team)) setTeam(saved.editor.team);
+    if (TABS.some(item => item.id === saved.editor?.tab)) setTab(saved.editor?.tab as VedaCustomizerTab);
+    if (typeof saved.editor?.previewOpen === 'boolean') setPreviewOpen(saved.editor.previewOpen);
+    if (saved.editor?.previewPage === 'home' || saved.editor?.previewPage === 'therapies' || saved.editor?.previewPage === 'packages' || saved.editor?.previewPage === 'contact') setPreviewPage(saved.editor.previewPage);
+    if (saved.editor?.previewDevice === 'desktop' || saved.editor?.previewDevice === 'mobile') setPreviewDevice(saved.editor.previewDevice);
     setDirty(true);
     setDraftPrompt(null);
     setNotice('Unsaved draft restored. Review it before saving.');
   };
   const discardDraft = () => {
-    clearVedaDraft(siteId);
+    clearVedaDraft(siteId, draftStorageKey);
     setDraftPrompt(null);
     setNotice('Saved draft discarded.');
   };
@@ -252,7 +290,7 @@ export function VedaCustomizer({ siteId, profile, services, stylists, publishedS
         veda: vedaConfigPatch(config).veda,
       } as SalonProfile;
       onApply({ profile: nextProfile, services: serviceList, stylists: team });
-      clearVedaDraft(siteId);
+      clearVedaDraft(siteId, draftStorageKey);
       setDirty(false);
       setNotice('Saved to your workspace. Publish when you are ready to make it live.');
       if (thenPublish && onPublish) {
