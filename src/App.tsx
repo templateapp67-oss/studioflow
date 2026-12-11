@@ -616,7 +616,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
    if(alreadyDirty){setRecoveryNotice(true);return;}
    const remote=workspaceSnapshot(cloudDraft);
    if(record.revision===revision.current){applySnapshot(workspaceSnapshot(record.draft));setRecoveryNotice(false);return;}
-   if(isRecord(record.base?.profile)){
+   if(isRecord(record.base)&&isRecord(record.base.profile)){
     const merged=mergeWorkspace(workspaceSnapshot(record.base),workspaceSnapshot(record.draft),remote);
     if(!merged.conflicts.length){applySnapshot(merged.draft);setRecoveryNotice(false);return;}
    }
