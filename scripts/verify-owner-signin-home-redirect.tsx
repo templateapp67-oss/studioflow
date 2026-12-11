@@ -398,14 +398,14 @@ for (const entryUrl of [
 // Host classification and redirect-target defenses: only recognized platform roots use `/`;
 // salon/custom domains stay in the same-origin workspace and unsafe URL forms are rejected.
 {
-  assert.equal(isPlatformRootHost({ hostname: 'nexorasalon.online' }), true);
+  assert.equal(isPlatformRootHost({ hostname: 'nexorasalon.online' }), true, 'the apex salon host is a platform root');
   assert.equal(isPlatformRootHost({ hostname: 'nexorasalon.online.' }), true, 'DNS root-dot host spelling is normalized');
-  assert.equal(isStorefrontRootHost({ hostname: 'nexorasalon.online' }), false);
-  assert.equal(isStorefrontRootHost({ hostname: 'vijaysalojaipur.nexorasalon.online' }), true);
-  assert.equal(isPlatformRootHost({ hostname: 'vijaysalojaipur.nexorasalon.online' }), false);
+  assert.equal(isStorefrontRootHost({ hostname: 'nexorasalon.online' }), false, 'the apex salon host is not a storefront');
+  assert.equal(isStorefrontRootHost({ hostname: 'vijaysalojaipur.nexorasalon.online' }), true, 'a salon subdomain is detected as a storefront root');
+  assert.equal(isPlatformRootHost({ hostname: 'vijaysalojaipur.nexorasalon.online' }), false, 'a salon subdomain is not a platform root');
   assert.equal(isPlatformRootHost({ hostname: 'glow.example' }), false, 'Unknown custom domains are not assumed to be platform homepages');
-  assert.equal(isSafeRelativePath('/workspace?tab=preview'), true);
-  assert.equal(isSafeRelativePath('//evil.com'), false);
+  assert.equal(isSafeRelativePath('/workspace?tab=preview'), true, 'safe relative CRM destinations are allowed');
+  assert.equal(isSafeRelativePath('//evil.com'), false, 'scheme-relative external destinations are rejected');
   assert.equal(isSafeRelativePath('/\\evil.com'), false, 'Backslash URL authority forms are rejected');
 
   for (const host of ['vijaysalojaipur.nexorasalon.online', 'glow.example']) {
