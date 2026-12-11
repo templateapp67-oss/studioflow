@@ -23,6 +23,7 @@ const a=user('customer-a'),b=user('customer-b');
 const listeners=new Set<Function>();let unsubscribed=0;
 (supabase.auth as any).onAuthStateChange=(callback:Function)=>{listeners.add(callback);return{data:{subscription:{unsubscribe(){listeners.delete(callback);unsubscribed++}}}}};
 let initial=deferred();(supabase.auth as any).getSession=()=>initial.promise;
+(supabase.auth as any).getUser=async()=>({data:{user:a.user},error:null});
 const emit=(event:string,session:any)=>{for(const listener of listeners)listener(event,session)};
 let auth:any,view:any;
 function AuthHarness(){auth=useAuthSession();return <p>{auth.ready?auth.session?.user.id||'signed out':'loading'}</p>}
