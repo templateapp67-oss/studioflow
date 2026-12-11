@@ -23,6 +23,7 @@ assert.equal(calls,1);assert.equal(root.root.findByType('button').props.disabled
 assert.equal(root.root.findAllByProps({role:'status'}).length,0,'Publish success is not shown before the RPC completes');
 await act(async()=>release());assert.equal(success,1);
 await act(async()=>root.update(<WebsitePublishPanel published={{slug:'my-salon',published_at:'2026-10-11'}}/>));
+assert.ok(root.root.findByType('h2').children.includes('Your Website Is Ready!'));
 assert.equal(root.root.findAllByType('a')[1].props.href,'https://studioflow.example/?site=my-salon');
 await act(async()=>root.root.findByType('button').props.onClick());assert.equal(copied,'https://studioflow.example/?site=my-salon');
 await act(async()=>root.unmount());
@@ -30,7 +31,7 @@ const successBeforeFailure=success;
 await act(async()=>{root=create(<WebsitePublishPanel published={null} profile={profile} services={services} onPublish={async()=>{throw {message:'duplicate key value violates unique constraint',code:'23505',details:'Key (slug) already exists',hint:'Choose another website address'};}} onPublished={()=>success++}/>);});
 await act(async()=>root.root.findByType('button').props.onClick());
 assert.equal(success,successBeforeFailure,'Failed publish must not call the success callback');
-assert.deepEqual(root.root.findByProps({role:'alert'}).children,['duplicate key value violates unique constraint · Details: Key (slug) already exists · Hint: Choose another website address · Code: 23505']);
+assert.deepEqual(root.root.findByProps({role:'alert'}).children,['This website address is already in use. Change the website address and try again.']);
 await act(async()=>root.unmount());
 assert.equal(formatPublishingError({message:'row-level security policy violation',code:'42501'}),'row-level security policy violation · Code: 42501');
 assert.equal(formatPublishingError(new Error('Sign in required')),'Sign in required');

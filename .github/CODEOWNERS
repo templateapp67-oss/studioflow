@@ -1,0 +1,28 @@
+# Code ownership for the merge-evidence definitions.
+#
+# Anything that can weaken the release gate lives in these paths, so a change here
+# needs an owner review in addition to the `release-gate-reviewed` tamper-guard label
+# (see scripts/release-checks.mjs → TAMPER_GUARD_PATHS and
+# docs/qa/nexora-stabilization/05-required-checks.md §7.4).
+#
+# `require_code_owner_review` IS enabled in the generated ruleset payload
+# (scripts/apply-main-protection.mjs). That is only safe because:
+#   * two accounts with write access exist — @templateapp67-oss (admin) and
+#     @promptaivideo4-coder (write), verified 2026-12-11 with
+#     `gh api repos/templateapp67-oss/studioflow/collaborators`;
+#   * both are listed on every pattern below, so a pull request authored by one
+#     can be approved by the other (GitHub never counts a self-approval);
+#   * the patterns cover ONLY gate definitions, so ordinary `src/**` pull requests
+#     need no code-owner review and cannot deadlock on it.
+# Keep it that way: adding a third owner, or narrowing these paths, is a decision
+# that belongs in the PR that changes them.
+
+/.github/workflows/                                @templateapp67-oss @promptaivideo4-coder
+/.github/CODEOWNERS                                @templateapp67-oss @promptaivideo4-coder
+/scripts/release-checks.mjs                        @templateapp67-oss @promptaivideo4-coder
+/scripts/release-gate.mjs                          @templateapp67-oss @promptaivideo4-coder
+/scripts/release-gate-fixtures.mjs                 @templateapp67-oss @promptaivideo4-coder
+/scripts/verify-release-gate.mjs                   @templateapp67-oss @promptaivideo4-coder
+/scripts/check-branch-protection.mjs               @templateapp67-oss @promptaivideo4-coder
+/scripts/apply-main-protection.mjs                 @templateapp67-oss @promptaivideo4-coder
+/docs/qa/nexora-stabilization/05-required-checks.md @templateapp67-oss @promptaivideo4-coder

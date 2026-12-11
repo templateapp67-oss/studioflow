@@ -247,6 +247,20 @@ function evaluateCheck(entry, observations, config) {
   if (conclusion === 'skipped' || conclusion === 'neutral') {
     const fromFork = observations.pullRequest?.fromFork === true;
     const allowed = fromFork && (entry.allowSkippedWhen || []).includes('fork');
+    if (allowed && entry.forkAcknowledgementLabel) {
+      // A fork cannot run pull-request jobs, but "the fork could not run it" is
+      // not evidence. The gap is closed by a maintainer running the job against
+      // the merge head and acknowledging it with a label; until then it blocks.
+      const labels = (observations.pullRequest?.labels || [])
+        .map((label) => (typeof label === 'string' ? label : label.name));
+      const acknowledged = labels.includes(entry.forkAcknowledgementLabel);
+      result.status = acknowledged ? 'SKIPPED_ALLOWED_FORK' : 'SKIPPED_FORK_UNVERIFIED';
+      result.blocking = !acknowledged;
+      result.detail = acknowledged
+        ? `skipped for a fork pull request and acknowledged with the "${entry.forkAcknowledgementLabel}" label`
+        : `a fork pull request cannot run this job; a maintainer must run it against the merge head and apply the "${entry.forkAcknowledgementLabel}" label`;
+      return result;
+    }
     result.status = allowed ? 'SKIPPED_ALLOWED_FORK' : (conclusion === 'neutral' ? 'UNEXPECTED_NEUTRAL' : 'SKIPPED_UNEXPECTED');
     result.blocking = !allowed;
     result.detail = allowed

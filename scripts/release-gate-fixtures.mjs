@@ -109,9 +109,21 @@ export const SCENARIOS = [
   scenario('a required check was skipped without a documented reason', fixture({ conclusions: { 'Supabase Preview': 'skipped' } }), {
     verdict: 'BLOCK', expect: (report) => assert.equal(statusOf(report, 'Supabase Preview'), 'SKIPPED_UNEXPECTED'),
   }),
-  scenario('a fork pull request legitimately skips the browser journey', fixture({
+  scenario('a fork pull request that skipped the browser journey blocks until a maintainer re-runs it', fixture({
     conclusions: { 'Render exact-commit local browser and health': 'skipped' },
     pr: { fromFork: true },
+  }), {
+    verdict: 'BLOCK', expect: (report) => {
+      const check = report.checks.find((entry) => entry.name === 'Render exact-commit local browser and health');
+      assert.equal(check.status, 'SKIPPED_FORK_UNVERIFIED');
+      assert.equal(check.blocking, true);
+      assert.match(check.detail, /browser-revalidated/);
+      assert.ok(report.blockers.some((blocker) => blocker.status === 'SKIPPED_FORK_UNVERIFIED'));
+    },
+  }),
+  scenario('a fork pull request is accepted once a maintainer acknowledges the re-run', fixture({
+    conclusions: { 'Render exact-commit local browser and health': 'skipped' },
+    pr: { fromFork: true, labels: ['browser-revalidated'] },
   }), {
     verdict: 'PASS', expect: (report) => {
       assert.equal(statusOf(report, 'Render exact-commit local browser and health'), 'SKIPPED_ALLOWED_FORK');

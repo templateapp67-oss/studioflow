@@ -145,11 +145,11 @@ jobs:
           printf '### NEXORA template heroes\n\n%s\n' "$summary" | tee -a "$GITHUB_STEP_SUMMARY"
 
   preview:
-    # Temporary hosting outage: only deployment availability is optional on the isolated Render branch.
-    # Build and regression checks remain mandatory in Render Preview CI.
-    continue-on-error: ${{ github.head_ref == 'fix/render-auth-verification' }}
     name: Deploy preview
-    # Vercel is optional while account access is unavailable; keep self-contained PR verification authoritative.
+    # Exactly one `continue-on-error` for this job. Vercel account access is unavailable, so
+    # deployment availability is optional and self-contained PR verification (CI + Render Preview
+    # CI) stays authoritative. The previous duplicate key made this condition dead config —
+    # `scripts/verify-workflow-release-safety.mjs` now fails on any duplicate mapping key.
     continue-on-error: true
     needs: [prepare-assets]
     if: ${{ !cancelled() && github.head_ref != 'fix/render-auth-verification' && needs.prepare-assets.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}

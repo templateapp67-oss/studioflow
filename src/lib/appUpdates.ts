@@ -23,6 +23,7 @@ export function updateReadiness(dirty:Set<Element>){
   if(!node.isConnected||((input.tagName==='INPUT'||input.tagName==='TEXTAREA')&&input.value==='')||(node.closest('[data-workspace-sync="saved"]')&&active!==node))dirty.delete(node);
  }
  const editing=!!active?.matches('input,textarea,select,[contenteditable="true"]');
+ const creating=!!document.querySelector('[data-website-setup="in-progress"]');
  const busy=!!blocking;
- return {busy,safe:!busy&&!editing&&!dirty.size,reason:busy?'Booking, payment ya form khula hai. Pehle complete/save karke close karein.':dirty.size||editing?'Form mein edits hain. Pehle save karein; Update now page reload karega.':''};
+ return {busy:busy||creating,safe:!busy&&!creating&&!editing&&!dirty.size,reason:creating?'Finish website setup before updating.':busy?'Booking, payment ya form khula hai. Pehle complete/save karke close karein.':dirty.size||editing?'Form mein edits hain. Pehle save karein; Update now page reload karega.':''};
 }
