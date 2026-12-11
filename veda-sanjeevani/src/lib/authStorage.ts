@@ -102,9 +102,14 @@ export function removeLegacyAuthTokens(): number {
     }
     for (const key of keys) {
       const value = tryGet(tabStore, key);
-      if (value !== null && trySet(persistent, key, value)) {
-        tryRemove(tabStore, key);
-        migrated += 1;
+      if (value !== null) {
+        const durableValue = tryGet(persistent, key);
+        if (durableValue !== null) {
+          tryRemove(tabStore, key);
+        } else if (trySet(persistent, key, value)) {
+          tryRemove(tabStore, key);
+          migrated += 1;
+        }
       }
     }
   } catch { /* storage unavailable */ }
