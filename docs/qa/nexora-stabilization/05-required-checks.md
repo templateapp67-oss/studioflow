@@ -491,6 +491,41 @@ gh api repos/templateapp67-oss/studioflow/branches/main --jq '{protected, protec
 Only after step 1 prints `ENFORCED` and step 3 behaves as described may Phase 05 be reported as
 enforcement-complete. Until then it stays **BLOCKED — ACTION REQUIRED**.
 
+### 7.5.1 Post-enforcement checklist — exact commands, in order
+
+For whoever applies the ruleset, the whole sequence after `--apply` (or the UI equivalent):
+
+```bash
+# 1. the ruleset matches the manifest
+node scripts/apply-main-protection.mjs --diff          # expect "verdict": "IN_SYNC", exit 0
+# 2. enforcement is real
+node scripts/check-branch-protection.mjs               # expect ENFORCED, exit 0
+# 3. owner review can only work once CODEOWNERS is on main (item 24e):
+#    merge the file (e.g. via PR #316 after explicit approval), then re-run 1 and 2
+gh api "repos/templateapp67-oss/studioflow/contents/.github/CODEOWNERS?ref=main" --jq .path
+# 4. arm the nightly probe so protection cannot silently disappear
+gh variable set GATE_ENFORCEMENT_REQUIRED --body true
+gh variable list                                        # confirm
+# 5. negative enforcement test on a throwaway pull request — never merge it
+git switch -c throwaway/enforcement-negative-test
+printf '\nnegative enforcement probe %s\n' "$(date -u +%FT%TZ)" >> docs/qa/nexora-stabilization/05-required-checks.md
+git commit -am "test: negative enforcement probe (do not merge)" && git push -u origin throwaway/enforcement-negative-test
+gh pr create --draft --base main --head throwaway/enforcement-negative-test \
+  --title "test: negative enforcement probe (do not merge)" --body "Throwaway: verifies the ruleset blocks a merge."
+gh pr view <n> --json mergeable,mergeStateStatus        # expect MERGEABLE + BLOCKED
+#    expected in the UI: "Required status checks" pending, "Review required" (1 approval, and a
+#    CODEOWNERS review once 24e is done), no bypass available to the operator
+gh pr close <n> --delete-branch                          # cleanup: close, never merge
+# 6. record the outputs of 1, 2, 5 and the variable in §11.4 and §12
+```
+
+Why step 3 is ordered before the ruleset is *effective*: GitHub resolves code owners from the base
+branch, so `require_code_owner_review` is **inert** while `main` has no `CODEOWNERS`. Applying the
+ruleset first is safe — it does not deadlock — but owner governance only starts when the file lands.
+And there is no organization fallback here: the repository is owned by a **User**
+(`templateapp67-oss`), so `Settings → Rules → Rulesets` is the only place a repository ruleset can be
+defined; organization-level rulesets do not exist for a user-owned repository.
+
 ### 7.6 Why the checkout is safe to enforce
 
 `release-gate.yml` runs on `pull_request` (not `pull_request_target`), so the `Release gate` check
@@ -761,7 +796,7 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | 12a | No duplicate mapping key in any workflow (P05-03) | **PASS** | `duplicateMappingKeys()` in `verify-workflow-release-safety.mjs`; it flags the pre-fix `preview.yml` (`line 153 "continue-on-error"`) and returns `[]` for the fixed file |
 | 12b | Fork PR cannot merge with an unverified browser journey (P05-04) | **PASS** | fixtures → `SKIPPED_FORK_UNVERIFIED` (blocks) and `SKIPPED_ALLOWED_FORK` with `browser-revalidated` (§7.4.1) |
 | 12c | Every gate-definition path has **two** code owners and the payload requires their review (P05-05) | **PASS** | `.github/CODEOWNERS` (2 owners per path) + `verify-release-gate.mjs` → "every tamper-guarded path has two or more code owners"; payload assertion `require_code_owner_review: true` (§7.4.2) |
-| 12d | Enforcement probe is report-only until enforcement is expected (P05-12) | **PASS** | `release-gate.yml` → `GATE_ENFORCEMENT_REQUIRED`; warns + writes a job summary, fails only when the repository variable is `"true"` (§13.3) |
+| 12d | Enforcement probe is report-only until enforcement is expected (P05-12) | **PASS** | the step's shell is **executed** by `verify-release-gate.mjs` → "the scheduled enforcement probe is report-only unless armed, and strict when armed" (three branches: unarmed → exit 0 + summary, armed → exit 1 + `::error`, ENFORCED → exit 0 + `::notice`); transcript in §13.3.1 |
 
 ### 11.2 Real evaluations
 
@@ -786,7 +821,8 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | 22d | `Release gate` on PR #318 (merged into `main` as `c7185710`) | **PASS** | 12 required checks PASS incl. `Release gate`; merged 2026-12-11T05:20:32Z by `promptaivideo4-coder`. The gate passed *on merit* — #318 touched no gate file — but nothing **forced** it to: enforcement is still absent (§13.8) |
 | 22e | `Release gate` blocking a foreign gate-file PR (PR #317) | **PASS** (guard) | `workflow_run` run [48728687687](https://github.com/templateapp67-oss/studioflow/actions/runs/48728687687) evaluated PR #317 at `01bbce534e05` → `BLOCK`, 4 blockers: `GATE_FILES_MODIFIED` (`.github/workflows/ci.yml`, `.github/workflows/release-gate.yml`), `SKIPPED_UNEXPECTED` (browser), 2 × `FAILED` |
 | 22b | `Release gate` on PR #316 | **PASS** | 12 required checks PASS; gate blocked on pending/missing evidence at open, then PASS after `release-gate-reviewed` — [run 48716372575](https://github.com/templateapp67-oss/studioflow/actions/runs/48716372575) (§13.5) |
-| 22c | `Branch protection enforcement` job under the new report-only rule | **NOT RUN** | `schedule`/`dispatch` only; dispatch returned HTTP 403 (no *Actions: write*), so the next nightly run is the first observation (§13.5) |
+| 22c | `Branch protection enforcement` step logic under the report-only rule | **PASS (executed locally)** | `verify-release-gate.mjs` extracts the run block from `release-gate.yml` and runs it against a stub probe for all three outcomes (§13.3.1); the check fails if the armed branch stops failing (`armed probe must exit with the probe status (got 0)`) |
+| 22f | `Branch protection enforcement` job in the live nightly schedule | **NOT RUN** | `schedule`/`dispatch` only; workflow dispatch returns HTTP 403 (no *Actions: write*), so the next scheduled run is the first live observation (§13.5) |
 
 ### 11.4 Enforcement
 
@@ -828,6 +864,7 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | Ownership of gate definitions | **PREPARED** — `.github/CODEOWNERS` gives every `TAMPER_GUARD_PATHS` entry **two** owners (`templateapp67-oss`, `promptaivideo4-coder`) and the payload now sets `require_code_owner_review: true`; the rule takes effect only when the ruleset is applied (§7.4.2, §13.10) |
 | Ownership on base branch | **FAIL** — `.github/CODEOWNERS` lives only in PR #316; until it is on `main` the owner-review rule is inert (not harmful, not effective) |
 | Blocking owner | repository administrator (P05-01) **and** a maintainer merge of the `CODEOWNERS` file |
+| Post-enforcement checklist | **READY** — §7.5.1 lists the exact commands (diff → probe → CODEOWNERS-on-main → arm the variable → throwaway negative test → cleanup) so enforcement can be closed without re-deriving the procedure |
 | Scheduled probe noise | **FIXED** — the daily run reports enforcement as a warning + job summary and only fails when `GATE_ENFORCEMENT_REQUIRED=true` (§13.3) |
 | Next phase eligibility | A phase that only *consumes* gate output can start now, provided it treats the gate as advisory and cites `check-branch-protection.mjs`. Any phase that relies on merges being blocked — release candidates, production promotion, "gate-verified" claims — is **not eligible** until §7.2 is applied and the probe prints `ENFORCED`. |
 
@@ -885,6 +922,36 @@ be removed silently. When §7.2 is applied, set the variable to `true` and the p
 guarantee that protection never regresses.
 
 **Status: PASS (report-only behaviour) / NOT ARMED (variable unset until enforcement exists).**
+
+#### 13.3.1 The step is executed, not just read
+
+`verify-release-gate.mjs` (check *"the scheduled enforcement probe is report-only unless armed, and
+strict when armed"*) pulls the `run:` block out of `release-gate.yml`, writes a stub
+`scripts/check-branch-protection.mjs` into a temporary directory and runs the shell with real `bash`.
+Three outcomes are required; the real transcript, with the stub reporting `NOT_ENFORCED` / `ENFORCED`:
+
+```
+$ bash step.sh                                             # unarmed, probe exit 1
+{"status":"NOT_ENFORCED","rulesetCount":0,"protectedFlag":false}
+::warning title=Repository enforcement::main is not protected (probe exit 1); merges can land without a green gate.
+Report-only run: set the repository variable GATE_ENFORCEMENT_REQUIRED=true to make this job fail while main is unprotected.
+exit=0        job summary: "## Repository enforcement — NOT ACTIVE" + admin action
+
+$ GATE_ENFORCEMENT_REQUIRED=true bash step.sh              # armed, probe exit 1
+{"status":"NOT_ENFORCED",...}
+::warning title=Repository enforcement::main is not protected (probe exit 1); merges can land without a green gate.
+::error title=Repository enforcement required::GATE_ENFORCEMENT_REQUIRED=true and main is still unprotected.
+exit=1
+
+$ GATE_ENFORCEMENT_REQUIRED=true bash step.sh              # armed, probe exit 0
+{"status":"ENFORCED","rulesetCount":1,"protectedFlag":true}
+::notice title=Repository enforcement::ENFORCED — required checks and review are active on main.
+exit=0
+```
+
+Guard proven: replacing `exit "$status"` with `exit 0` in the armed branch makes the suite fail with
+*"armed probe must exit with the probe status (got 0)"*. What is still unproven is the **live**
+scheduled run (no *Actions: write* to dispatch one) — recorded as NOT RUN in §11.3, not as PASS.
 
 ### 13.4 Re-measured enforcement state
 

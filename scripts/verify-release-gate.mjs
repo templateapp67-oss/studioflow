@@ -12,7 +12,8 @@
 //      exists.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -271,6 +272,58 @@ check('the administrator runbook names the preflight prerequisites', () => {
   assert.match(printed.stdout, /CODEOWNERS must already exist on the base branch/, 'the base-branch ordering is stated');
   assert.match(printed.stdout, />= 2 @handle owners/, 'the two-owner requirement is stated');
   assert.match(printed.stdout, /Administration: write/, 'the permission requirement is stated');
+});
+
+check('the scheduled enforcement probe is report-only unless armed, and strict when armed', () => {
+  // The probe step is shell embedded in YAML, so "it looks right" is not evidence.
+  // Extract the run block and execute it against a stub probe: three outcomes must
+  // hold — unarmed warning path exits 0, armed path exits with the probe status,
+  // and an ENFORCED probe passes with a notice.
+  const workflow = read('.github/workflows/release-gate.yml').replace(/\r\n?/g, '\n');
+  const lines = workflow.split('\n');
+  const startIndex = lines.findIndex((line) => line.trim() === '- name: Probe repository enforcement');
+  assert.ok(startIndex >= 0, 'the probe step exists');
+  const runIndex = lines.findIndex((line, index) => index > startIndex && line.trim() === 'run: |');
+  assert.ok(runIndex > startIndex, 'the probe step has a run block');
+  const blockIndent = lines[runIndex].search(/\S/);
+  const body = [];
+  for (let index = runIndex + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line.trim() && line.search(/\S/) <= blockIndent) break;
+    body.push(line.slice(blockIndent + 2));
+  }
+  const script = body.join('\n');
+  assert.match(script, /GATE_ENFORCEMENT_REQUIRED/, 'the run block reads the arming variable');
+
+  const runProbe = ({ probeExit, required }) => {
+    const workspace = mkdtempSync(join(tmpdir(), 'enforcement-probe-'));
+    mkdirSync(join(workspace, 'scripts'), { recursive: true });
+    writeFileSync(
+      join(workspace, 'scripts', 'check-branch-protection.mjs'),
+      `console.log(JSON.stringify({ status: ${probeExit === 0 ? "'ENFORCED'" : "'NOT_ENFORCED'"} }));\nprocess.exit(${probeExit});\n`,
+    );
+    const summary = join(workspace, 'summary.md');
+    writeFileSync(summary, '');
+    const env = { ...process.env, GITHUB_STEP_SUMMARY: summary, GITHUB_REPOSITORY: 'owner/repo' };
+    if (required === undefined) delete env.GATE_ENFORCEMENT_REQUIRED;
+    else env.GATE_ENFORCEMENT_REQUIRED = required;
+    const result = spawnSync('bash', ['-c', script], { cwd: workspace, env, encoding: 'utf8' });
+    return { result, summary: readFileSync(summary, 'utf8') };
+  };
+
+  const unarmed = runProbe({ probeExit: 1 });
+  assert.equal(unarmed.result.status, 0, `unarmed probe must not fail the job (exit ${unarmed.result.status}): ${unarmed.result.stderr}`);
+  assert.match(unarmed.result.stdout, /::warning title=Repository enforcement::/, 'the unarmed path warns');
+  assert.match(unarmed.summary, /Repository enforcement — NOT ACTIVE/, 'the unarmed path writes a job summary');
+  assert.match(unarmed.result.stdout, /GATE_ENFORCEMENT_REQUIRED=true/, 'the unarmed path says how to arm it');
+
+  const armed = runProbe({ probeExit: 1, required: 'true' });
+  assert.equal(armed.result.status, 1, `armed probe must exit with the probe status (got ${armed.result.status})`);
+  assert.match(armed.result.stdout, /::error title=Repository enforcement required::/, 'the armed path is an error annotation');
+
+  const enforced = runProbe({ probeExit: 0, required: 'true' });
+  assert.equal(enforced.result.status, 0, `an ENFORCED probe must pass (exit ${enforced.result.status})`);
+  assert.match(enforced.result.stdout, /::notice title=Repository enforcement::ENFORCED/, 'the protected path is a notice');
 });
 
 check('tamper-guard paths all exist in the repository', () => {
