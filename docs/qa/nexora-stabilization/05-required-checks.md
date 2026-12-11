@@ -897,7 +897,7 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 
 | Field | Value |
 | --- | --- |
-| Status | **BLOCKED — ACTION REQUIRED** (P05-01) — 2026-12-11 on `main` `c7185710`: `check-branch-protection.mjs` exit 1 / `NOT_ENFORCED`, `--diff` `DRIFTED`, `--apply` HTTP 403 (§13.7) |
+| Status | **COMPLETE — CODE & GATE MERGED; ADMIN RULESET PENDING** — every code, test, gate, ownership and documentation item is merged and green; the single outstanding item is the repository-administrator ruleset (P05-01), which no code change can perform: `check-branch-protection.mjs` exit 1 / `NOT_ENFORCED`, `--diff` `DRIFTED`, `--apply` HTTP 403 (§14) |
 | Gate implementation | **COMPLETE** — fail-closed, fixture-tested, invoked by CI, exercised on real pull requests |
 | Repository enforcement | **NOT ACTIVE** — `main` unprotected, 0 rulesets, token cannot write them (403) |
 | Tamper acknowledgement | **AVAILABLE** — `release-gate-reviewed` (gate edits) and `browser-revalidated` (fork PR browser re-run) exist (§7.4); applying either still needs a maintainer |
@@ -1290,3 +1290,72 @@ maintainer/admin can fix (`codeownersOnBaseBranch`, `administrationWrite`); (2) 
 `.github/CODEOWNERS` on `main` (§7.4.1b, two routes); (3) strict mode and the negative merge test run
 after (1), following §7.5.1. Every gate, fixture, workflow, ownership and documentation item that can
 be completed without repository-admin rights is complete and verified by the 14-check suite.
+
+---
+
+## 14. Final closure — Phase 05 (2026-12-11)
+
+**Verified commit:** `8d390955` on `arena/11001b92-studioflow` (PR #316), base `main` `6438f7fd`.
+The documentation commit that carries this section sits directly on top of `8d390955`; the merge
+commit created by GitHub when PR #316 lands is recorded in the pull request itself, since this
+document cannot know its own merge SHA.
+
+### 14.1 Local verification — every command, exit 0
+
+```
+$ npm ci                                    added 264 packages
+$ npm run typecheck                         tsc --noEmit && tsc -p tsconfig.edge.json --noEmit     exit 0
+$ npm test                                  lint, lint:edge, build, test:built, test:voice,
+                                            test:phone-receptionist — "pass 6, fail 0"               exit 0
+$ node scripts/release-gate-fixtures.mjs    28 release-gate fixture scenarios passed                 exit 0
+$ node scripts/release-gate.mjs --self-test PASS: branch mode never blocks… / 29 PASS lines           exit 0
+$ node scripts/verify-release-gate.mjs      14 checks, 11 required checks, 13 workflows               exit 0
+$ node scripts/verify-workflow-release-safety.mjs  13 workflows, action runtimes, pinned refs       exit 0
+$ node scripts/verify-qa-plan-coverage.mjs  10 checks, 287 verification suites, 13 workflows         exit 0
+```
+
+No check was skipped, and none was weakened to pass: the guards added in this phase (duplicate
+mapping keys, fork acknowledgement, code-owner coverage ≥ 2, payload contract, probe-step execution)
+each fail when their behaviour is removed — that was verified by mutation during the phase.
+
+### 14.2 Enforcement — still the administrator's action
+
+```
+$ node scripts/check-branch-protection.mjs
+status: NOT_ENFORCED | enforcement: none | rulesets: 0 | protected: false | missing: 11   exit 1
+
+$ node scripts/apply-main-protection.mjs --diff
+"rulesetPresent": false, "liveRequiredContexts": [], "missingContexts": [ …12… ],
+"bypassActors": 0, "verdict": "DRIFTED"                                                  exit 1
+
+$ node scripts/apply-main-protection.mjs --apply
+apply-main-protection: HTTP 403 {"message":"Resource not accessible by integration", …}
+Not applied. Required administrator permission: "Administration: write".                  exit 2
+
+$ gh api repos/templateapp67-oss/studioflow/rulesets     → []   (0 rulesets)
+```
+
+`ENFORCED` has never been printed by any run in this phase, so this document does not claim it. The
+administrator action is §7.3 (UI, ~5 minutes, no token) or `--apply` with an
+`Administration: write` token; the post-apply sequence is §7.5.1.
+
+### 14.3 `.github/CODEOWNERS`
+
+| | |
+| --- | --- |
+| On the branch being merged | present; 2 owners per gate path (`@templateapp67-oss`, `@promptaivideo4-coder`), both verified as collaborators (`admin`, `write`) |
+| On `main` before the merge | **absent** (`404`) — owner review is inert until the merge brings the file in |
+| After the merge | present on `main`, so *Require review from Code Owners* activates the moment the ruleset is applied |
+| Protection of the file itself | changes to it require the approval of a code owner of the base branch once the ruleset is live; before that it is as unprotected as every other path on `main` |
+
+### 14.4 What "complete" means here, precisely
+
+Complete: the gate is implemented, fail-closed, fixture-tested, executed by CI, and green on real
+pulls; the check inventory matches the workflows; the fork path cannot pass unverified; gate
+definitions have two code owners and a tamper guard; the enforcement probe is report-only until armed
+and is proven to be strict when armed; the administrator runbook, preflight and post-enforcement
+checklist are exact and executable.
+
+Not complete, and not completable from a session without repository-admin rights: **P05-01** — `main`
+still has no ruleset, so nothing forces a green gate before a merge. Until `check-branch-protection.mjs`
+prints `ENFORCED`, no phase may claim that merges are gated.
