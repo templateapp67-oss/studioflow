@@ -33,7 +33,8 @@ jobs:
   local_browser:
     name: Render exact-commit local browser and health
     if: github.event_name == 'pull_request'
-    needs: regression
+    # This job builds and audits the exact PR commit independently; it does
+    # not need the separate regression job to start or finish.
     # Keep all three engines on a supported, stable Playwright Linux image.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -47,6 +48,17 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '24.22.1'
+
+      - name: Initialize exact-commit QA evidence directory
+        if: github.event_name == 'pull_request'
+        env:
+          QA_COMMIT_SHA: ${{ github.sha }}
+          QA_RUN_ID: ${{ github.run_id }}
+        run: |
+          mkdir -p test-results/qa
+          printf 'commit_sha=%s\nworkflow_run_id=%s\nevent=%s\n' \
+            "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_EVENT_NAME" \
+            > test-results/qa/render-preview-context.txt
 
       - name: Install dependencies and build exact PR commit
         if: github.event_name == 'pull_request'
@@ -71,7 +83,7 @@ jobs:
           # must never query the production published-site catalogue.
           STUDIOFLOW_LOCAL_AUDIT: '1'
         run: |
-          NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
+          RENDER_GIT_COMMIT="$GITHUB_SHA" NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
           server_pid=$!
           echo "$server_pid" > /tmp/render-pr-server.pid
           for i in $(seq 1 60); do
@@ -84,7 +96,9 @@ jobs:
           assert.equal(response.status, 200);
           const health = await response.json();
           assert.equal(health.status, 'ok');
-          console.log('Verified local PR build health for exact checked-out commit ' + process.env.GITHUB_SHA);
+          assert.equal(health.commit, process.env.GITHUB_SHA,
+            'local Render preview health must identify the exact checked-out PR commit');
+          console.log('Verified local PR build health for exact checked-out commit ' + health.commit);
           NODE
 
       - name: Install pinned browsers

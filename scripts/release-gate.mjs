@@ -20,7 +20,7 @@
 //     is fail-closed by construction.
 //
 // Usage:
-//   node scripts/release-gate.mjs --pr 308 [--sha <sha>] [--json <path>] [--wait-for-checks]
+//   node scripts/release-gate.mjs --pr 308 [--sha <sha>] [--json <path>] [--summary <path>]
 //   node scripts/release-gate.mjs --sha <sha>            # branch/revision without a PR
 //   node scripts/release-gate.mjs --self-test             # built-in fixture smoke test
 // Env: GITHUB_TOKEN / GH_TOKEN, GITHUB_REPOSITORY (owner/name), GITHUB_API_URL.
@@ -29,7 +29,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { setTimeout as delay } from 'node:timers/promises';
 import {
   GATE_CONFIG,
   REQUIRED_CHECKS,
@@ -177,8 +176,7 @@ function evaluateCheck(entry, observations, config) {
     result.detail = 'recorded for visibility only; not merge evidence';
     return result;
   }
-  const evidenceEvent = observations.pullRequest ? 'pull_request' : observations.event || 'pull_request';
-  if (entry.classification === 'conditional' && entry.events && !entry.events.includes(evidenceEvent)) {
+  if (entry.classification === 'conditional' && entry.events && !entry.events.includes(observations.event || 'pull_request')) {
     result.status = 'NOT_REQUIRED_FOR_EVENT';
     result.blocking = false;
     result.detail = `only runs for ${(entry.events || []).join('/')}`;
@@ -198,9 +196,7 @@ function evaluateCheck(entry, observations, config) {
   const candidates = (observations.checkRuns || []).filter((run) => run.name === entry.name);
   const trusted = candidates.filter((run) => producers.includes(run.app?.slug));
 
-  const companion = config.checks.find((check) => check.classification === 'third-party' && check.name === entry.name);
-  const onlyCompanion = companion && candidates.every((run) => run.app?.slug === companion.producer);
-  if (!candidates.length || onlyCompanion) {
+  if (!candidates.length) {
     if (pathFiltered && !pathMatched) {
       result.status = 'NOT_TRIGGERED_BY_PATHS';
       result.blocking = false;
@@ -344,7 +340,10 @@ export function evaluateGate(observations, config = GATE_CONFIG) {
     verdict: blockers.length ? 'BLOCK' : (mode === 'branch' ? 'NOT_APPLICABLE' : 'PASS'),
     sha: observations.sha || null,
     pullRequest: observations.pullRequest?.number ?? null,
-    event: observations.event || null,
+    // event is the invocation event; sourceEvent created upstream checks and
+    // controls conditional requirement applicability.
+    event: observations.triggerEvent || observations.event || null,
+    sourceEvent: observations.event || null,
     counts,
     blockers,
     demotedBlockers,
@@ -373,7 +372,10 @@ const escapeAnnotation = (value) =>
   String(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 
 /**
- * State the tested revision and evaluation mode in the first annotation.
+ * Check-run annotations. A workflow_run evaluation of a pull request head looks
+ * identical to a `main` evaluation from the outside unless the target is stated,
+ * so the first annotation always names the revision and the mode, and every
+ * blocker/warning becomes its own annotation instead of hiding inside a log.
  */
 export function annotationsFor(report) {
   if (!report) return [];
@@ -397,6 +399,94 @@ export function annotationsFor(report) {
     lines.push(`::warning title=Release gate warning (${warning.kind})${name}::${escapeAnnotation(warning.detail)}`);
   }
   return lines;
+}
+
+/* ------------------------------------------------------------------ */
+/* Evidence synchronization                                            */
+/* ------------------------------------------------------------------ */
+
+const defaultSleep = (milliseconds) =>
+  new Promise((resolvePromise) => setTimeout(resolvePromise, milliseconds));
+
+/**
+ * Missing and in-progress check runs are not terminal evidence. The workflow
+ * waits for them to appear/finish, even when a separate policy blocker (such as
+ * an unacknowledged gate-file change) or a terminal check failure is already
+ * known. This produces a complete report without changing the fail-closed
+ * verdict; timeout leaves every missing/pending requirement blocking.
+ */
+export function unsettledEvidence(report) {
+  return (report?.blockers || []).filter((blocker) =>
+    blocker.kind === 'check' && ['MISSING', 'PENDING'].includes(blocker.status));
+}
+
+/**
+ * Re-observe GitHub until all applicable check evidence is terminal, the PR head
+ * is superseded, or the bounded deadline expires. Injectable clock/sleep make
+ * the synchronization contract deterministic in offline tests.
+ */
+export async function waitForEvidence({
+  observe: observeEvidence,
+  timeoutMs = 7_200_000,
+  pollIntervalMs = 60_000,
+  now = Date.now,
+  sleep = defaultSleep,
+  onWait = null,
+} = {}) {
+  if (typeof observeEvidence !== 'function') throw new TypeError('waitForEvidence requires an observe function');
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 0) throw new RangeError('timeoutMs must be a non-negative finite number');
+  if (!Number.isFinite(pollIntervalMs) || pollIntervalMs <= 0) throw new RangeError('pollIntervalMs must be a positive finite number');
+  if (typeof now !== 'function' || typeof sleep !== 'function') throw new TypeError('now and sleep must be functions');
+  if (onWait !== null && typeof onWait !== 'function') throw new TypeError('onWait must be a function when provided');
+
+  const deadline = now() + timeoutMs;
+  let attempts = 0;
+
+  for (;;) {
+    const observations = await observeEvidence();
+    attempts += 1;
+    const report = evaluateGate(observations);
+
+    // A newer push supersedes this run. Do not spend the full wait window
+    // collecting evidence for an obsolete SHA; the queued synchronize event
+    // must evaluate the new head instead.
+    const superseded = Boolean(
+      observations.pullRequest?.headSha
+      && observations.sha
+      && observations.pullRequest.headSha !== observations.sha
+    );
+    if (report.mode !== 'pull-request' || superseded) {
+      return { observations, report, attempts, timedOut: false, superseded };
+    }
+
+    const waiting = unsettledEvidence(report);
+    // A policy blocker (for example GATE_FILES_MODIFIED) does not mean that
+    // upstream CI has settled. Keep polling so the final report includes every
+    // applicable check. Terminal failures remain blocking; they simply do not
+    // hide other checks that are still queued or running.
+    if (!waiting.length) {
+      return { observations, report, attempts, timedOut: false, superseded: false };
+    }
+
+    const remainingMs = deadline - now();
+    if (remainingMs <= 0) {
+      const note = `Timed out waiting for terminal check evidence after ${Math.ceil(timeoutMs / 1000)} seconds; still missing/in-progress: ${waiting.map((item) => item.name).join(', ')}. These requirements remain blocking.`;
+      const timedOutObservations = {
+        ...observations,
+        notes: [...(observations.notes || []), note],
+      };
+      return {
+        observations: timedOutObservations,
+        report: evaluateGate(timedOutObservations),
+        attempts,
+        timedOut: true,
+        superseded: false,
+      };
+    }
+
+    if (onWait) onWait({ attempts, waiting, remainingMs });
+    await sleep(Math.min(pollIntervalMs, remainingMs));
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -475,7 +565,8 @@ async function observe({ repo, token, sha, pr }) {
   }
   if (!sha) throw new Error('no revision to evaluate: pass --sha or --pr');
 
-  // When only a SHA is supplied, resolve the open pull request for that revision.
+  // workflow_run and manual runs only know the SHA; resolve the open pull
+  // request from it so tamper detection and head-staleness still apply.
   if (!pr) {
     try {
       const pulls = await api(`/repos/${repo}/commits/${sha}/pulls`, { token });
@@ -499,10 +590,20 @@ async function observe({ repo, token, sha, pr }) {
     }
   }
   observations.mode = observations.pullRequest ? 'pull-request' : 'branch';
-  observations.event = process.env.GITHUB_EVENT_NAME
+  const triggerEvent = process.env.GITHUB_EVENT_NAME
     || (observations.pullRequest ? 'pull_request' : 'branch');
+  // A PR always needs its PR checks, including when evaluated on demand.
+  // For branch evidence use the source workflow event when available.
+  observations.event = observations.pullRequest
+    ? 'pull_request'
+    : process.env.GATE_SOURCE_EVENT || triggerEvent;
+  observations.triggerEvent = triggerEvent;
 
-  // Use the same pull request for the changed paths and the tamper guard.
+  // The pull whose file list defines the changed paths is the one under
+  // evaluation, whichever way it was discovered. `--sha` runs (workflow_run,
+  // manual) resolve the open pull request above, and that file list must not be
+  // thrown away: dropping it silently disabled the tamper guard and the
+  // path-filter rule.
   const filesPull = selectChangedFilesPull({ pr, pullRequest: observations.pullRequest });
   if (filesPull) {
     const files = await paginate(`/repos/${repo}/pulls/${filesPull}/files`, { token });
@@ -539,32 +640,6 @@ async function observe({ repo, token, sha, pr }) {
   return observations;
 }
 
-const CHECK_POLL_INTERVAL_MS = 30_000;
-const CHECK_WAIT_MS = 115 * 60_000;
-
-export async function waitForGateEvidence(readObservations, {
-  waitMs = 0,
-  now = Date.now,
-  sleep = delay,
-  onWait = () => {},
-} = {}) {
-  const deadline = now() + waitMs;
-  let observations = await readObservations();
-  while (true) {
-    const report = evaluateGate(observations);
-    const remaining = deadline - now();
-    if (remaining <= 0 || report.verdict !== 'BLOCK' || observations.pullRequest?.state === 'closed'
-      || !report.blockers.every(({ status }) => status === 'MISSING' || status === 'PENDING')) {
-      return report;
-    }
-
-    onWait(report);
-    await sleep(Math.min(CHECK_POLL_INTERVAL_MS, remaining));
-    // Manual evaluations without --sha lock to the first observed PR head.
-    observations = await readObservations(report.sha);
-  }
-}
-
 /* ------------------------------------------------------------------ */
 /* CLI                                                                 */
 /* ------------------------------------------------------------------ */
@@ -574,12 +649,6 @@ const args = process.argv.slice(2);
 function writeReport(report, jsonPath) {
   mkdirSync(dirname(jsonPath), { recursive: true });
   writeFileSync(jsonPath, `${JSON.stringify(report, null, 2)}\n`);
-  if (report.verdict === 'ERROR') {
-    const summary = `## Release gate: ERROR\n\n${report.error}\n`;
-    writeFileSync(resolve(dirname(jsonPath), 'summary.md'), summary);
-    if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, summary, { flag: 'a' });
-    return;
-  }
   const lines = [
     `## Release gate: ${report.verdict}`,
     '',
@@ -632,18 +701,41 @@ async function main() {
       process.exit(2);
     }
     try {
-      const prArg = value('pr');
-      if (has('pr') && !/^[1-9]\d*$/.test(prArg || '')) throw new Error('--pr must be a positive pull request number');
-      const pr = prArg ? Number(prArg) : null;
-      const report = await waitForGateEvidence(
-        (sha = value('sha')) => observe({ repo, token, sha, pr }),
-        {
-          waitMs: has('wait-for-checks') ? CHECK_WAIT_MS : 0,
-          onWait: ({ sha, blockers }) => {
-            console.log(`release-gate: waiting on ${sha.slice(0, 12)}: ${blockers.map(({ name, status }) => `${name} (${status})`).join(', ')}`);
+      const observeArgs = {
+        repo,
+        token,
+        sha: value('sha'),
+        pr: value('pr') ? Number(value('pr')) : null,
+      };
+      let observations;
+      if (has('wait-for-evidence')) {
+        const waitSeconds = Number(value('wait-seconds') || process.env.RELEASE_GATE_WAIT_SECONDS || 7200);
+        const pollSeconds = Number(value('poll-seconds') || process.env.RELEASE_GATE_POLL_SECONDS || 60);
+        if (!Number.isSafeInteger(waitSeconds) || waitSeconds < 1) {
+          throw new Error('--wait-seconds / RELEASE_GATE_WAIT_SECONDS must be a positive integer');
+        }
+        if (!Number.isSafeInteger(pollSeconds) || pollSeconds < 1) {
+          throw new Error('--poll-seconds / RELEASE_GATE_POLL_SECONDS must be a positive integer');
+        }
+        const synchronized = await waitForEvidence({
+          observe: () => observe(observeArgs),
+          timeoutMs: waitSeconds * 1000,
+          pollIntervalMs: pollSeconds * 1000,
+          onWait: ({ attempts, waiting, remainingMs }) => {
+            const names = waiting.map((item) => item.name).join(', ');
+            console.log(`release-gate: poll ${attempts}; waiting for ${waiting.length} check(s): ${names}; ${Math.ceil(remainingMs / 1000)}s remain`);
           },
-        },
-      );
+        });
+        observations = synchronized.observations;
+        if (synchronized.timedOut) {
+          console.error('release-gate: evidence wait timed out; unresolved requirements remain BLOCKING.');
+        } else if (synchronized.superseded) {
+          console.error('release-gate: tested SHA was superseded by a newer PR head; this run remains BLOCKED as stale evidence.');
+        }
+      } else {
+        observations = await observe(observeArgs);
+      }
+      const report = evaluateGate(observations);
       writeReport(report, jsonPath);
       console.log(`release-gate: ${report.verdict} (mode ${report.mode}) for ${(report.sha || '').slice(0, 12)} (${report.blockers.length} blocker(s))`);
       if (report.verdict === 'NOT_APPLICABLE') {

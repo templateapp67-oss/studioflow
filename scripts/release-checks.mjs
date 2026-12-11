@@ -247,22 +247,22 @@ export const REQUIRED_CHECKS = [
     job: 'release-gate',
     classification: 'required',
     evidence: 'offline',
-    timeoutMinutes: 125,
+    timeoutMinutes: 130,
     selfEvaluating: true,
     notes: 'The aggregate gate itself. It cannot use its own in-progress run as evidence, so the evaluator marks it SELF_NOT_EVALUATED and the ruleset enforces the finished check instead.',
   },
 
   // --- conditional ---------------------------------------------------------
   {
-    name: 'Full QA matrix (scheduled or manual)',
+    name: 'Full QA matrix (PR, scheduled or manual)',
     workflow: 'CI',
     workflowFile: '.github/workflows/ci.yml',
     job: 'qa-full',
     classification: 'conditional',
     evidence: 'offline',
     timeoutMinutes: 90,
-    events: ['schedule', 'workflow_dispatch'],
-    notes: 'Nightly/manual only: every browser engine, Lighthouse budgets, strict prerequisites. Not valid pre-merge evidence for PRs.',
+    events: ['pull_request', 'schedule', 'workflow_dispatch'],
+    notes: 'Runs the strict multi-browser and Lighthouse matrix on pull requests, on the nightly schedule and manually. On pull requests this conditional check is required evidence.',
   },
   {
     name: 'Branch protection enforcement',
