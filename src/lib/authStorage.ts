@@ -201,7 +201,7 @@ export function migrateSessionAuthTokens(currentKey: string = AUTH_STORAGE_KEY):
   // If no tab-scoped session was available, adopt the oldest default supabase-js
   // key into the current application key. Existing app-specific localStorage
   // sessions already use currentKey and are intentionally left in place.
-  const durableCurrent = tryGet(persistent, currentKey);
+  let durableCurrent = tryGet(persistent, currentKey);
   if (durableCurrent === null) {
     const legacyPersistentKey = storageKeys(persistent).find((key) => key !== currentKey && /^sb-[a-z0-9]+-auth-token(\.\d+)?$/.test(key));
     if (legacyPersistentKey) {
@@ -209,21 +209,31 @@ export function migrateSessionAuthTokens(currentKey: string = AUTH_STORAGE_KEY):
       if (value !== null && trySet(persistent, currentKey, value)) {
         tryRemove(persistent, legacyPersistentKey);
         migrated += 1;
+        durableCurrent = value;
       }
-    }
-  } else {
-    // A current StudioFlow session wins over older default-key leftovers.
-    for (const key of storageKeys(persistent)) {
-      if (key !== currentKey && /^sb-[a-z0-9]+-auth-token(\.\d+)?$/.test(key)) tryRemove(persistent, key);
     }
   }
 
-  // PKCE verifiers must survive an OAuth redirect in the same tab, but must not
-  // be promoted to durable login credentials. Keep them tab-scoped.
+  // Once the selected current session is durable, remove obsolete duplicate
+  // token keys from both stores. Do not delete any source if the durable write
+  // failed: keeping an old session is safer than silently losing it.
+  if (durableCurrent !== null) {
+    for (const key of storageKeys(persistent)) {
+      if (key !== currentKey && /^sb-[a-z0-9]+-auth-token(\.\d+)?$/.test(key)) tryRemove(persistent, key);
+    }
+    for (const key of storageKeys(session).filter(isLegacySessionTokenKey)) {
+      tryRemove(session, key);
+    }
+  }
+
+  // PKCE verifiers survive the OAuth redirect in this tab, but never become
+  // durable login credentials. Keep one sessionStorage copy and remove any
+  // legacy localStorage duplicate only after the tab-scoped copy exists.
   if (session) {
     for (const key of storageKeys(persistent).filter(isOAuthVerifierKey)) {
       const value = tryGet(persistent, key);
-      if (value !== null && tryGet(session, key) === null && trySet(session, key, value)) {
+      if (value === null) continue;
+      if (tryGet(session, key) !== null || trySet(session, key, value)) {
         tryRemove(persistent, key);
         migrated += 1;
       }
