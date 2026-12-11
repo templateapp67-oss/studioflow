@@ -37,8 +37,8 @@ export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
   },
 });
 
-// Best-effort sweep of legacy localStorage token copies on module load; guarded
-// so server-side rendering and tests never touch Web Storage. Never throws.
+// Best-effort migration of tab-only sessions to durable storage on module load;
+// guarded so server-side rendering and tests never touch Web Storage. Never throws.
 try {
   if (typeof window !== 'undefined') migrateSessionAuthTokens(AUTH_STORAGE_KEY);
 } catch { /* storage may be unavailable */ }
