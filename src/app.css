@@ -904,3 +904,17 @@
 [data-salon-whatsapp-site] .aurelia-whatsapp {
   display: none !important;
 }
+
+/* Owner website creation and editing share the same responsive controls. */
+.sf-owner-editor{min-width:0;overflow-wrap:anywhere}
+.sf-owner-editor :where(fieldset,input,select,textarea,.workspace-card,.sf-brand-image-field,.sf-brand-url-row){min-width:0;max-width:100%}
+.sf-owner-editor .primary-action{background:#047857;border-color:#047857;box-shadow:0 2px 5px #065f4626}
+.sf-owner-editor :where(.primary-action,.secondary-action){white-space:normal;text-align:center}
+.sf-owner-editor :where(.primary-action,.secondary-action):focus-visible{outline-color:#34d399}
+.sf-owner-editor .sf-brand-url-row{flex-wrap:wrap}
+.sf-owner-editor .sf-brand-url-row .workspace-input{flex:1 1 12rem}
+@media (max-width: 639px){
+ .sf-owner-editor .workspace-card{padding:12px}
+ .sf-owner-editor :where(input:not([type=checkbox],[type=radio],[type=color],[type=range],[type=file]),select,textarea){font-size:16px;min-height:44px}
+ .sf-owner-editor .sf-brand-url-row .secondary-action{width:100%}
+}

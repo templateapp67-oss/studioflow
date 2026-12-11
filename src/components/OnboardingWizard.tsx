@@ -2,7 +2,7 @@ import {ServiceManagement} from './ServiceManagement';
 import {servicesForTemplate} from '../lib/serviceCatalogue';
 import { applyTemplateDesign } from '../lib/templateSelection';
 import { websiteLink } from '../lib/supabase';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { SalonProfile, SalonService, Stylist, BusinessTypeId, CategoryTemplateConfig } from '../types';
 import { nexoraName, nexoraCategoryLabel } from './nexora/NexoraBrand';
 import { sortTemplatesByPriority, nexoraTemplateMeta } from '../lib/nexoraTemplateCatalogue';
@@ -18,6 +18,23 @@ import { IronInkEditor } from './iron-ink/IronInkEditor';
 import { ArchFlutterEditor } from './arch-flutter/ArchFlutterEditor';
 import { BranchLocationsEditor } from './BranchLocationsEditor';
 import { BranchStaffScheduleEditor } from './BranchStaffScheduleEditor';
+import { BrandImageField } from './BrandImageField';
+import { PhotoGalleryManager } from './PhotoGalleryManager';
+import { checkOwnerSignupNames, normalizeOwnerSignupName } from '../lib/ownerSignupNames';
+
+const creationSteps = [
+  { id: 3, title: 'Business details' },
+  { id: 2, title: 'Website template' },
+  { id: 4, title: 'Branding and photos' },
+  { id: 5, title: 'Services and prices' },
+  { id: 12, title: 'Booking locations' },
+  { id: 7, title: 'Team and availability' },
+  { id: 8, title: 'Booking rules' },
+  { id: 6, title: 'Social links' },
+  { id: 9, title: 'Payments' },
+  { id: 10, title: 'Website address' },
+  { id: 11, title: 'Review' },
+];
 
 interface OnboardingWizardProps {
   profile: SalonProfile;
@@ -28,6 +45,9 @@ interface OnboardingWizardProps {
   setStylists: React.Dispatch<React.SetStateAction<Stylist[]>>;
   templates: CategoryTemplateConfig[];
   onComplete: () => void;
+  draftNameKey?: string;
+  gallery?: string[];
+  setGallery?: (images: string[]) => void;
 }
 
 export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
@@ -39,15 +59,31 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   setStylists,
   onComplete,
   templates,
+  draftNameKey,
+  gallery,
+  setGallery,
 }) => {
-  const [currentStep, setCurrentStep] = useState<number>(2); // Start at Step 2 (Business Type)
+  const [currentStep, setCurrentStep] = useState(3);
   const [photoError, setPhotoError] = useState('');
-  const copy = useOnboardingCopy(profile, setProfile, currentStep === 3);
-  const [isGenerating, setIsGenerating] = useState<boolean>(false);
-  const [generationProgress, setGenerationProgress] = useState<number>(0);
+  const [draftName, setDraftName] = useState<string|null>(() => {
+    try { return draftNameKey ? localStorage.getItem(draftNameKey) : null; }
+    catch { return null; }
+  });
+  const candidate = draftName ?? profile.businessName;
+  const [nameError, setNameError] = useState('');
+  const [checkingName, setCheckingName] = useState(false);
+  const [brandUploading, setBrandUploading] = useState(false);
+  const checking = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const copy = useOnboardingCopy({ ...profile, businessName: candidate }, setProfile, currentStep === 3);
+  const stepIndex = creationSteps.findIndex(step => step.id === currentStep);
+  const totalSteps = creationSteps.length;
 
-  const totalSteps = 12; // 12-step guided flow for maximum ease
-  const progressPercent = Math.round((currentStep / totalSteps) * 100);
+  const changeStep = (step: number) => {
+    setCurrentStep(step);
+    heading.current?.focus();
+    heading.current?.scrollIntoView?.({ block: 'start' });
+  };
 
   const handleBusinessTypeSelect = (typeId: BusinessTypeId) => {
     const tmpl = templates.find(t => t.id === typeId);
@@ -60,103 +96,67 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     // Add your actual team in the next steps; sample identities are not imported.
   };
 
-  const startAIGeneration = () => { onComplete(); };
-
-  const nextStep = () => {
-    if (currentStep === totalSteps - 1) {
-      setCurrentStep(totalSteps);
-      startAIGeneration();
-    } else if (currentStep < totalSteps) {
-      setCurrentStep((prev) => prev + 1);
+  const nextStep = async () => {
+    if (checking.current || brandUploading) return;
+    if (currentStep === 3) {
+      const businessName = normalizeOwnerSignupName(candidate || '');
+      if (!businessName) {
+        setNameError('Enter your salon or business name.');
+        return;
+      }
+      checking.current = true;
+      setCheckingName(true);
+      try {
+        if (businessName !== profile.businessName && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+          const issues = await checkOwnerSignupNames('', businessName);
+          if (issues.salonName) {
+            setNameError(issues.salonName);
+            return;
+          }
+        }
+        setProfile(prev => ({ ...prev, businessName }));
+        setDraftName(null);
+        try { if (draftNameKey) localStorage.removeItem(draftNameKey); } catch {}
+      } catch {
+        setNameError('Could not check your salon name. Please try again.');
+        return;
+      } finally {
+        checking.current = false;
+        setCheckingName(false);
+      }
     }
+    if (stepIndex === totalSteps - 1) onComplete();
+    else changeStep(creationSteps[stepIndex+1].id);
   };
 
   const prevStep = () => {
-    if (currentStep > 1) {
-      setCurrentStep((prev) => prev - 1);
-    }
+    if (stepIndex > 0 && !brandUploading) changeStep(creationSteps[stepIndex-1].id);
   };
 
   return (
-    <div className="min-h-screen pt-24 pb-16 flex flex-col items-center justify-start bg-[#f9f9ff] text-[#151c27]" data-testid="onboarding-wizard">
-      <div className={`${currentStep === 6 || currentStep === 7 || (currentStep === 4 && profile.businessType === 'makeup_studio') ? 'max-w-7xl' : 'max-w-4xl'} w-full px-4 sm:px-6 transition-all duration-300`}>
-        {/* Progress Header */}
-        <div className="mb-8 bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">
-          <div className="flex justify-between items-center mb-3">
-            <div className="flex items-center gap-2">
-              <span className="w-7 h-7 rounded-full bg-[#b0004a] text-white text-xs font-bold flex items-center justify-center">
-                {currentStep}
-              </span>
-              <span className="font-display font-bold text-sm text-gray-800">
-                Step {currentStep} of {totalSteps}
-              </span>
-            </div>
-            <span className="font-mono-caps text-xs font-bold text-[#b0004a]">
-              {progressPercent}% Completed
-            </span>
-          </div>
-
-          {/* Progress Bar */}
-          <div className="w-full bg-gray-100 h-2.5 rounded-full overflow-hidden">
-            <div
-              className="bg-[#b0004a] h-full transition-all duration-300 rounded-full"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
+    <main className="sf-owner-editor min-h-screen bg-white pb-12 pt-4 text-slate-900 sm:pt-8" data-testid="onboarding-wizard">
+      <div className="mx-auto w-full max-w-4xl px-3 sm:px-6">
+        <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+          <h1 ref={heading} tabIndex={-1} className="mb-2 text-2xl font-bold outline-none">Create Your Website</h1>
+          <p className="mb-2 text-sm font-medium text-slate-700">Step {stepIndex+1} of {totalSteps} · {creationSteps[stepIndex].title}</p>
+          <progress className="block h-2 w-full accent-emerald-700" value={stepIndex+1} max={totalSteps} aria-label="Website creation progress" />
         </div>
-
-        {/* STEP CONTENT CONTAINER */}
-        <div className="bg-white border border-gray-200 rounded-2xl p-6 sm:p-8 shadow-xl min-h-[460px] flex flex-col justify-between">
-          
-          {/* STEP 1: Welcome & Goal */}
-          {currentStep === 1 && (
-            <div className="flex flex-col gap-6 animate-fade-in">
-              <div>
-                <span className="font-mono-caps text-xs font-bold text-[#b0004a] tracking-widest">
-                  GET STARTED
-                </span>
-                <h2 className="font-display text-3xl font-bold mt-1">What is your primary goal today?</h2>
-                <p className="text-gray-600 text-sm mt-1">
-                  We'll customize your website template and booking options based on your target setup.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 my-4">
-                {[
-                  { title: 'Launch New Salon Site', icon: 'web', desc: 'Create a full mobile-friendly website with online bookings.' },
-                  { title: 'Enable Online Bookings', icon: 'calendar_month', desc: 'Accept client appointments and deposits 24/7.' },
-                  { title: 'Replace Existing Site', icon: 'published_with_changes', desc: 'Upgrade to NEXORA with automated retention tools.' }
-                ].map((item, idx) => (
-                  <div
-                    key={idx}
-                    onClick={nextStep}
-                    className="p-5 rounded-2xl border-2 border-gray-200 hover:border-[#b0004a] hover:bg-[#b0004a]/5 cursor-pointer transition-all flex flex-col gap-3 group"
-                  >
-                    <div className="w-10 h-10 rounded-xl bg-[#b0004a]/10 text-[#b0004a] flex items-center justify-center group-hover:scale-110 transition-transform">
-                      <span className="material-symbols-outlined text-2xl">{item.icon}</span>
-                    </div>
-                    <h3 className="font-display font-bold text-base text-gray-900">{item.title}</h3>
-                    <p className="text-xs text-gray-500">{item.desc}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+        <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-8">
 
           {/* STEP 2: Business Type Grid (Matches Screenshot 2) */}
           {currentStep === 2 && (
             <div className="flex flex-col gap-6 animate-fade-in">
               <div>
-                <span className="font-mono-caps text-xs font-bold text-[#b0004a] tracking-widest">
+                <span className="font-mono-caps text-xs font-bold text-emerald-800 tracking-widest">
                   BUSINESS TYPE
                 </span>
-                <h2 className="font-display text-3xl font-bold mt-1">Select your salon category</h2>
+                <h2 className="font-display text-3xl font-bold mt-1">Choose a website template</h2>
                 <p className="text-gray-600 text-sm mt-1">
                   Your category guides the website layout, service list and AI copy. Visual palettes are chosen separately.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 my-2 max-h-[360px] overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 my-2 sm:max-h-[440px] sm:overflow-y-auto sm:pr-1">
                 {sortTemplatesByPriority(templates).map(t => ({ id: t.id, title: nexoraName(t.id, t.shortName), icon: t.icon, paletteName: nexoraCategoryLabel(t.id, t.paletteLabel), aestheticDescription: nexoraTemplateMeta(t.id)?.shortDescription || t.tagline, description: t.about, rank: nexoraTemplateMeta(t.id)?.templateNumber || '' })).map((bt) => {
                   const isSelected = profile.businessType === bt.id;
                   return (
@@ -169,12 +169,12 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       onClick={() => handleBusinessTypeSelect(bt.id)}
                       className={`text-left p-4 rounded-xl border-2 cursor-pointer transition-all flex items-start gap-3 relative ${
                         isSelected
-                          ? 'border-[#b0004a] bg-[#b0004a]/5 text-[#b0004a] font-bold shadow-md'
+                          ? 'border-emerald-700 bg-emerald-700/5 text-emerald-800 font-bold shadow-md'
                           : 'border-gray-200 hover:border-gray-300 text-gray-800'
                       }`}
                     >
                       <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
-                        isSelected ? 'bg-[#b0004a] text-white' : 'bg-gray-100 text-gray-700'
+                        isSelected ? 'bg-emerald-700 text-white' : 'bg-gray-100 text-gray-700'
                       }`}>
                         <span className="material-symbols-outlined text-2xl">{bt.icon}</span>
                       </div>
@@ -193,7 +193,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                         </div>
                       </div>
                       {isSelected && (
-                        <span className="material-symbols-outlined text-[#b0004a] text-lg absolute top-3 right-3 fill-1">
+                        <span className="material-symbols-outlined text-emerald-800 text-lg absolute top-3 right-3 fill-1">
                           check_circle
                         </span>
                       )}
@@ -232,7 +232,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           {currentStep === 3 && (
             <div className="flex flex-col gap-6 animate-fade-in">
               <div>
-                <span className="font-mono-caps text-xs font-bold text-[#b0004a] tracking-widest">
+                <span className="font-mono-caps text-xs font-bold text-emerald-800 tracking-widest">
                   SALON INFORMATION
                 </span>
                 <h2 className="font-display text-3xl font-bold mt-1">Tell us about your business</h2>
@@ -244,7 +244,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6 my-2">
                 {/* Left: Founder Photo Upload Card */}
                 <div className="p-4 rounded-xl border border-gray-200 bg-gray-50 flex flex-col items-center justify-center text-center gap-3">
-                  <div className="w-24 h-24 rounded-xl overflow-hidden border-2 border-[#b0004a] shadow-md relative group">
+                  <div className="w-24 h-24 rounded-xl overflow-hidden border-2 border-emerald-700 shadow-md relative group">
                     <img
                       src={profile.ownerPhotoUrl}
                       alt={profile.ownerName}
@@ -255,7 +255,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     <div className="font-display text-sm font-bold">{profile.ownerName || 'Salon Owner'}</div>
                     <div className="text-xs text-gray-500">{profile.ownerRole || 'Founder'}</div>
                   </div>
-                  <label className="text-xs font-bold text-[#b0004a] cursor-pointer">
+                  <label className="text-xs font-bold text-emerald-800 cursor-pointer">
                     Upload public profile photo
                     <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={async(e)=>{const file=e.target.files?.[0];if(!file)return;try{const url=await uploadSalonImage(file);setProfile(p=>({...p,ownerPhotoUrl:url}));setPhotoError('');}catch(error){setPhotoError(error instanceof Error?error.message:'Photo upload failed');}}} />
                   </label>
@@ -265,19 +265,26 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 {/* Right: Input fields */}
                 <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
-                    <label className="font-bold text-gray-700">Salon Name</label>
+                    <label htmlFor="wizard-salon-name" className="font-bold text-gray-700">Salon name</label>
                     <input
                       type="text"
                       data-testid="wizard-salon-name"
+                      id="wizard-salon-name"
                       maxLength={120}
-                      value={profile?.businessName || ''}
+                      value={candidate || ''}
+                      disabled={checkingName}
+                      aria-invalid={Boolean(nameError)}
+                      aria-describedby={nameError ? 'wizard-salon-name-error' : undefined}
                       onChange={(e) => {
                         const val = e.target.value;
                         copy.cancelTagline(); copy.cancelAbout();
-                        setProfile((prev) => ({ ...prev, businessName: val }));
+                        setDraftName(val);
+                        setNameError('');
+                        try { if (draftNameKey) localStorage.setItem(draftNameKey,val); } catch {}
                       }}
                       className="w-full mt-1 p-2.5 rounded-lg border border-gray-300 bg-gray-50 text-gray-900"
                     />
+                    {nameError && <p id="wizard-salon-name-error" role="alert" className="mt-2 text-sm text-rose-700">{nameError}{nameError.includes('already registered') && ' Try including your neighbourhood or speciality.'}</p>}
                   </div>
 
                   <div>
@@ -370,7 +377,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <div className="sm:col-span-2">
                     <div className="flex justify-between items-center mb-1">
                       <label htmlFor="wizard-tagline" className="font-bold text-gray-700">Business Tagline</label>
-                      <button type="button" onClick={copy.regenerateTagline} disabled={!profile.businessName?.trim() || !profile.businessType || copy.taglineStatus === 'loading'} className="text-[#b0004a] font-bold hover:underline disabled:opacity-50">Regenerate tagline</button>
+                      <button type="button" onClick={copy.regenerateTagline} disabled={!profile.businessName?.trim() || !profile.businessType || copy.taglineStatus === 'loading'} className="text-emerald-800 font-bold hover:underline disabled:opacity-50">Regenerate tagline</button>
                     </div>
                     <input id="wizard-tagline" type="text" maxLength={160} value={profile.tagline || ''} onChange={e => copy.editTagline(e.target.value)} className="w-full p-2.5 rounded-lg border border-gray-300 bg-gray-50 text-gray-900" />
                     {copy.taglineStatus === 'loading' && <p role="status" className="mt-1 text-gray-600">Generating tagline…</p>}
@@ -379,7 +386,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   <div className="sm:col-span-2">
                     <div className="flex justify-between items-center mb-1">
                       <label htmlFor="wizard-about" className="font-bold text-gray-700">Tell customers about your business</label>
-                      <button type="button" onClick={() => void copy.writeAbout()} disabled={copy.aboutStatus === 'loading'} className="text-[#b0004a] font-bold text-xs hover:underline disabled:opacity-50">{copy.aboutStatus === 'loading' ? 'Writing…' : 'Write with AI'}</button>
+                      <button type="button" onClick={() => void copy.writeAbout()} disabled={copy.aboutStatus === 'loading'} className="text-emerald-800 font-bold text-xs hover:underline disabled:opacity-50">{copy.aboutStatus === 'loading' ? 'Writing…' : 'Write with AI'}</button>
                     </div>
                     <textarea id="wizard-about" rows={5} maxLength={5000} value={profile.about || ''} onChange={e => copy.editAbout(e.target.value)} className="w-full p-2.5 rounded-lg border border-gray-300 bg-gray-50 text-gray-900" />
                     {copy.aboutStatus === 'loading' && <p role="status" className="mt-1 text-gray-600">Writing your description…</p>}
@@ -388,7 +395,6 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   </div>
                 </div>
               </div>
-              <BranchLocationsEditor profile={profile} setProfile={setProfile} />
             </div>
           )}
 
@@ -396,7 +402,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           {currentStep === 4 && (
             <div className="flex flex-col gap-6 animate-fade-in">
               <div>
-                <span className="font-mono-caps text-xs font-bold text-[#b0004a] tracking-widest">
+                <span className="font-mono-caps text-xs font-bold text-emerald-800 tracking-widest">
                   VISUAL STYLE
                 </span>
                 <h2 className="font-display text-3xl font-bold mt-1">Choose your website aesthetic</h2>
@@ -405,26 +411,33 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 </p>
               </div>
 
+              <BrandImageField label="Salon logo" logo value={profile.logoUrl || ''} onChange={logoUrl => setProfile(prev => ({ ...prev, logoUrl }))} onBusyChange={setBrandUploading} />
+              <label className="flex flex-wrap items-center gap-3 text-sm font-semibold">Custom brand color
+                <input className="h-11 w-14" type="color" value={profile.customAccentColor || '#047857'} onChange={event => setProfile(prev => ({ ...prev, customAccentColor:event.target.value }))} />
+              </label>
+              <PhotoGalleryManager profile={profile} setProfile={setProfile} gallery={gallery} setGallery={setGallery} />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 my-2">
                 {[
-                  { id: 'luxe_light', name: 'Luxe Light', bg: 'bg-[#f9f9ff]', accent: 'bg-[#b0004a]', text: 'text-gray-900', desc: 'Clean, elegant, high-contrast rose accent.' },
+                  { id: 'luxe_light', name: 'Luxe Light', bg: 'bg-[#f9f9ff]', accent: 'bg-emerald-700', text: 'text-gray-900', desc: 'Clean, elegant, high-contrast rose accent.' },
                   { id: 'champagne_gold', name: 'Champagne Gold', bg: 'bg-[#fbf8f2]', accent: 'bg-[#c59b27]', text: 'text-gray-900', desc: 'Refined, golden warm luxury salon theme.' },
                   { id: 'velvet_rose', name: 'Velvet Rose', bg: 'bg-[#fff5f7]', accent: 'bg-[#d81b60]', text: 'text-gray-900', desc: 'Warm rose tones for high-end boutique salons.' },
                   { id: 'emerald_botanical', name: 'Emerald Botanical', bg: 'bg-[#f2f7f4]', accent: 'bg-[#1b5e20]', text: 'text-gray-900', desc: 'Calming organic green tones for spas & wellness.' }
                 ].map((tp) => (
-                  <div
+                  <button
+                    type="button"
                     key={tp.id}
+                    aria-pressed={profile.themePreset === tp.id}
                     onClick={() => setProfile((p) => ({ ...p, themePreset: tp.id as any }))}
-                    className={`p-4 rounded-xl border-2 cursor-pointer transition-all flex flex-col gap-3 ${
+                    className={`p-4 text-left rounded-xl border-2 cursor-pointer transition-all flex flex-col gap-3 ${
                       profile.themePreset === tp.id
-                        ? 'border-[#b0004a] ring-2 ring-[#b0004a]/30 shadow-md'
+                        ? 'border-emerald-700 ring-2 ring-emerald-700/30 shadow-md'
                         : 'border-gray-200 hover:border-gray-300'
                     }`}
                   >
                     <div className="flex justify-between items-center">
                       <span className="font-display font-bold text-base">{tp.name}</span>
                       {profile.themePreset === tp.id && (
-                        <span className="material-symbols-outlined text-[#b0004a] text-xl fill-1">
+                        <span className="material-symbols-outlined text-emerald-800 text-xl fill-1">
                           check_circle
                         </span>
                       )}
@@ -434,7 +447,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       <span className={`text-xs font-bold ${tp.text}`}>Preview Text</span>
                       <div className={`w-6 h-6 rounded-full ${tp.accent}`} />
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
 
@@ -457,25 +470,22 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
           )}
 
           {/* STEP 5: Shared business service catalogue */}
-          {currentStep === 5 && <ServiceManagement services={services} setServices={setServices} profile={profile} primaryAccentColor="#b0004a"/>}
+          {currentStep === 5 && <ServiceManagement services={services} setServices={setServices} profile={profile} primaryAccentColor="#047857"/>}
 
-          {/* STEP 06: SOCIAL CONNECTIVITY */}
+          {currentStep === 12 && <BranchLocationsEditor profile={profile} setProfile={setProfile} />}
+
           {currentStep === 6 && (
-            <div className="animate-fade-in w-full">
-              <SocialConnectivityStep
-                profile={profile}
-                setProfile={setProfile}
-                onBack={prevStep}
-                onContinue={nextStep}
-              />
-            </div>
+            <details className="min-w-0 rounded-xl border border-slate-200 px-3">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Connect social accounts (optional)</summary>
+              <SocialConnectivityStep profile={profile} setProfile={setProfile} />
+            </details>
           )}
 
           {/* STEP 7-10: Booking Rules, Payments, Domain */}
           {currentStep >= 7 && currentStep <= 10 && (
             <div className="flex flex-col gap-6 animate-fade-in">
               <div>
-                <span className="font-mono-caps text-xs font-bold text-[#b0004a] tracking-widest">
+                <span className="font-mono-caps text-xs font-bold text-emerald-800 tracking-widest">
                   CONFIGURATION
                 </span>
                 <h2 className="font-display text-3xl font-bold mt-1">
@@ -509,7 +519,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                         const val = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '');
                         setProfile((prev) => ({ ...prev, subdomain: val }));
                       }}
-                      className="p-3 rounded-xl border border-gray-300 bg-white text-gray-900 font-mono font-bold text-sm flex-1"
+                      className="min-w-0 p-3 rounded-xl border border-gray-300 bg-white text-gray-900 font-mono font-bold text-sm flex-1"
                     />
                     <span className="font-mono text-sm text-gray-500">website slug</span>
                   </div>
@@ -522,7 +532,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
 
               {currentStep === 7 && (
                 <div className="space-y-4">
-                  <TeamManagement setServices={setServices} businessType={profile.businessType} stylists={stylists} setStylists={setStylists} services={services} primaryAccentColor="#b0004a" />
+                  <TeamManagement setServices={setServices} businessType={profile.businessType} stylists={stylists} setStylists={setStylists} services={services} primaryAccentColor="#047857" />
                   <BranchStaffScheduleEditor branches={profile.branches || []} stylists={stylists} setStylists={setStylists}/>
                   <p className="text-xs text-gray-500">Team changes and branch schedules sync to your published website. Remove sample specialists, add your team, then assign each person to the locations where they work.</p>
                 </div>
@@ -549,7 +559,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <div className="space-y-4">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="rounded-2xl border border-gray-200 p-5 space-y-3">
-                      <span className="material-symbols-outlined text-[#b0004a]">storefront</span>
+                      <span className="material-symbols-outlined text-emerald-800">storefront</span>
                       <h3 className="font-bold">Pay at salon</h3>
                       <p className="text-sm text-gray-600">Customers can choose to pay at reception. Accept cash, UPI or card using your own payment facilities.</p>
                       <span className="inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs text-emerald-700 font-bold">Available in booking</span>
@@ -562,64 +572,35 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                     </div>
                   </div>
                   <p className="rounded-xl border border-gray-200 p-4 text-sm text-gray-600">No live gateway is connected by this setup step. Connect and verify a payment provider before collecting real online payments.</p>
-                  <button type="button" onClick={() => setCurrentStep(8)} className="text-sm font-bold text-[#b0004a] underline">Edit deposit rules</button>
+                  <button type="button" onClick={() => changeStep(8)} className="text-sm font-bold text-emerald-800 underline">Edit deposit rules</button>
                 </div>
               )}
             </div>
           )}
 
           {/* STEP 11 & 12: Realtime Generation Progress */}
-          {currentStep === 11 && !isGenerating && (
+          {currentStep === 11 && (
             <div className="space-y-5">
-              <div><span className="text-xs font-bold text-[#b0004a]">FINAL REVIEW</span><h2 className="text-3xl font-bold mt-1">Your salon setup is ready to review</h2><p className="text-sm text-gray-500 mt-2">Confirm your details before creating the website preview.</p></div>
+              <div><span className="text-xs font-bold text-emerald-800">FINAL REVIEW</span><h2 className="text-3xl font-bold mt-1">Your salon setup is ready to review</h2><p className="text-sm text-gray-500 mt-2">Confirm your details before creating the website preview.</p></div>
               <dl className="grid sm:grid-cols-2 gap-3">
                 {[
                   ['Business', profile.businessName], ['Contact', profile.phone],
                   ['Services', `${services.length} services`], ['Team', `${stylists.length} specialists`],
                   ['Booking deposit', '25% · Platform policy'],
-                  ['Payment gateway', 'Not connected — demonstration only'],
                 ].map(([label, value]) => <div key={label} className="border border-gray-200 rounded-xl p-4"><dt className="text-xs text-gray-500">{label}</dt><dd className="font-bold mt-1">{value || 'Not entered'}</dd></div>)}
               </dl>
-              <p className="text-xs text-gray-500">Your configuration is stored on this device. Creating a preview does not connect a payment gateway or register a domain.</p>
+              <p className="text-xs text-gray-500">Open the preview to check your site as a customer before publishing.</p>
             </div>
           )}
 
-          {(currentStep === 12 || isGenerating) && (
-            <div className="flex flex-col items-center justify-center py-12 text-center gap-6 animate-fade-in">
-              <div className="w-20 h-20 rounded-full bg-[#b0004a]/10 text-[#b0004a] flex items-center justify-center relative">
-                <span className="material-symbols-outlined text-4xl animate-spin">auto_awesome</span>
-              </div>
-
-              <div>
-                <h2 className="font-display text-3xl font-bold">Generating Your Salon Website...</h2>
-                <p className="text-xs text-gray-500 mt-2 font-mono-caps">
-                  Building layout, palette, and booking engine for {profile?.businessName || 'your salon'}
-                </p>
-              </div>
-
-              <div className="w-full max-w-md bg-gray-100 h-3 rounded-full overflow-hidden">
-                <div
-                  className="bg-[#b0004a] h-full transition-all duration-300 rounded-full"
-                  style={{ width: `${generationProgress}%` }}
-                />
-              </div>
-
-              <div className="text-xs font-bold text-[#b0004a]">
-                {generationProgress}% - {generationProgress < 40 ? 'Analyzing brand aesthetic' : generationProgress < 80 ? 'Setting up calendar & booking system' : 'Finalizing live preview...'}
-              </div>
-            </div>
-          )}
-
-          {/* BOTTOM CONTROLS (Hidden on step 6 since SocialConnectivityStep includes its own nav footer) */}
-          {!isGenerating && currentStep !== 6 && (
-            <div className="flex justify-between items-center border-t border-gray-100 pt-6 mt-6">
+            <div className="mt-6 flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-4">
               <button
                 type="button"
                 onClick={prevStep}
-                disabled={currentStep === 1}
-                className="px-5 py-2.5 rounded-lg border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-30 disabled:pointer-events-none flex items-center gap-1"
+                disabled={stepIndex === 0 || checkingName || brandUploading}
+                className="min-h-11 px-4 py-2.5 rounded-lg border border-gray-300 text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-30 disabled:pointer-events-none flex items-center gap-1"
               >
-                <span className="material-symbols-outlined text-sm">arrow_back</span>
+                <span aria-hidden="true" className="material-symbols-outlined text-sm">arrow_back</span>
                 <span>Back</span>
               </button>
 
@@ -627,17 +608,17 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                 <button
                   type="button"
                   data-testid="wizard-continue"
-                  onClick={nextStep}
-                  className="bg-[#b0004a] hover:bg-[#d81b60] text-white text-xs font-bold px-7 py-3 rounded-lg shadow-md shadow-[#b0004a]/20 hover:shadow-lg flex items-center gap-1.5 transition-all cursor-pointer"
+                  onClick={() => void nextStep()}
+                  disabled={checkingName || brandUploading}
+                  className="primary-action"
                 >
-                  <span>{currentStep === totalSteps - 1 ? 'Generate Website' : 'Continue'}</span>
-                  <span className="material-symbols-outlined text-sm">arrow_forward</span>
+                  <span>{checkingName ? 'Checking name…' : stepIndex === totalSteps-1 ? 'Preview website' : 'Continue'}</span>
+                  <span aria-hidden="true" className="material-symbols-outlined text-sm">arrow_forward</span>
                 </button>
               </div>
             </div>
-          )}
         </div>
       </div>
-    </div>
+    </main>
   );
 };

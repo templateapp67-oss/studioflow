@@ -2430,13 +2430,13 @@ const SalonWebsiteEditor: React.FC<SalonWebsitePreviewProps> = ({
 
       {/* Booking Confirmation Toast */}
       {toastMessage && (
-        <div className="fixed bottom-6 left-6 z-50 max-w-sm w-full bg-slate-900 text-white p-4 rounded-2xl shadow-2xl border border-slate-700 flex flex-col gap-2.5 animate-in slide-in-from-bottom">
+        <div className="fixed bottom-3 left-3 right-3 z-50 max-w-sm sm:bottom-6 sm:left-6 sm:right-auto sm:w-full bg-slate-900 text-white p-4 rounded-2xl shadow-2xl border border-slate-700 flex flex-col gap-2.5 animate-in slide-in-from-bottom">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
               <CheckCircle2 className="w-4 h-4" />
               <span>{toastMessage.title}</span>
             </div>
-            <button onClick={() => setToastMessage(null)} className="text-slate-400 hover:text-white p-1">
+            <button type="button" aria-label="Dismiss booking confirmation" onClick={() => setToastMessage(null)} className="grid size-11 place-items-center text-slate-400 hover:text-white">
               <X className="w-4 h-4" />
             </button>
           </div>

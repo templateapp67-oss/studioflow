@@ -24,7 +24,22 @@ cloud={...cloud,profile:{...cloud.profile,city:'REMOTE CITY'},stylists:cloud.sty
 await act(async()=>owner().props.setStylists((rows:any[])=>rows.map(s=>({...s,avatarUrl:'https://example.com/local-choice.jpg'}))));await act(async()=>save().props.onClick());assert.equal(cloud.stylists[0].avatarUrl,'https://example.com/other-tab.jpg');assert.ok(view.root.findAllByProps({role:'alert'}).some((a:any)=>a.findAllByType('span').some((span:any)=>span.children.join('').includes('same fields'))));
 await act(async()=>view.root.findAllByType('button').find((b:any)=>b.props.children==='Keep my edits & merge').props.onClick());assert.equal(cloud.stylists[0].avatarUrl,'https://example.com/local-choice.jpg');assert.equal(cloud.profile.city,'REMOTE CITY');
 // Ordinary failures keep edits available for retry.
-failNetwork=true;await act(async()=>owner().props.setStylists((rows:any[])=>rows.map(s=>({...s,role:'Senior'}))));await act(async()=>save().props.onClick());assert.equal(cloud.stylists[0].role,'Stylist');assert.equal(owner().props.stylists[0].role,'Senior');failNetwork=false;await act(async()=>save().props.onClick());assert.equal(cloud.stylists[0].role,'Senior');
+failNetwork=true;
+await act(async()=>owner().props.setStylists((rows:any[])=>rows.map(s=>({...s,role:'Senior'}))));
+await act(async()=>save().props.onClick());
+assert.equal(cloud.stylists[0].role,'Stylist');
+assert.equal(owner().props.stylists[0].role,'Senior');
+assert.equal(view.root.findAllByProps({role:'alert'}).length,1);
+assert.match(view.root.findByProps({role:'alert'}).findByType('span').children.join(''),/Could not sync/);
+assert.ok(storage.has('studioflow_draft_workspace-owner'),'device copy is retained during a failed save');
+await act(async()=>view.root.findByProps({'aria-label':'Dismiss notification'}).props.onClick());
+await act(async()=>save().props.onClick());
+assert.equal(view.root.findAllByProps({role:'alert'}).length,0,'retrying the same failure does not reopen a dismissed notice');
+failNetwork=false;
+await act(async()=>save().props.onClick());
+assert.equal(cloud.stylists[0].role,'Senior');
+assert.equal(save(),undefined,'success hides the save button after the backend confirms');
+assert.ok(!storage.has('studioflow_draft_workspace-owner'),'confirmed draft is removed from device storage');
 // New local edits made during a save remain pending and are included in the next queued save.
 inFlight=true;await act(async()=>owner().props.setStylists((rows:any[])=>rows.map(s=>({...s,avatarUrl:'https://example.com/pending.jpg'}))));let saving:any;await act(async()=>{saving=save().props.onClick();await Promise.resolve()});await act(async()=>owner().props.setStylists((rows:any[])=>rows.map(s=>({...s,role:'Lead'}))));inFlight=false;await act(async()=>{finish();await saving});assert.equal(owner().props.stylists[0].role,'Lead');await act(async()=>save().props.onClick());assert.equal(cloud.stylists[0].role,'Lead');assert.equal(cloud.stylists[0].avatarUrl,'https://example.com/pending.jpg');
 const savedCount=saves;authSession=null;await act(async()=>owner().props.setStylists((rows:any[])=>rows.map(s=>({...s,role:'Pending local edit'}))));await act(async()=>save().props.onClick());assert.equal(saves,savedCount);assert.equal(owner().props.stylists[0].role,'Pending local edit');assert.equal(cloud.stylists[0].role,'Lead');
