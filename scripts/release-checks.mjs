@@ -15,6 +15,8 @@
 //                 recorded for visibility and never used as merge evidence.
 //   conditional   exists but is not required for every PR (guarded by an event
 //                 or fork condition); skipping is only allowed where this file
+//                 says so AND, for checks with `forkAcknowledgementLabel`, only
+//                 once a maintainer has re-run it and applied that label;
 //                 documents the exact condition.
 //   post-merge    runs only on push/dispatch to main (deployment or production
 //                 audit). It is explicitly NOT evaluated pre-merge, so the gate
@@ -52,6 +54,37 @@ export const TAMPER_GUARD_PATHS = [
 ];
 
 /** Label that a reviewer may apply to acknowledge a deliberate gate change. */
+export const CODEOWNERS_PATH = '.github/CODEOWNERS';
+
+/**
+ * Parse a CODEOWNERS file into `{ pattern, owners }` entries.
+ *
+ * Deliberately small and line-oriented (no dependency): comments skipped, the
+ * first token is the pattern, every `@handle` after it is an owner. The same
+ * parser is used by the verifier and by `apply-main-protection.mjs --preflight`
+ * so the documented rule and the checked rule cannot disagree.
+ */
+export function parseCodeowners(text) {
+  return String(text)
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'))
+    .map((line) => {
+      const [rawPattern, ...rest] = line.split(/\s+/);
+      return {
+        pattern: rawPattern.replace(/^\//, '').replace(/\/$/, ''),
+        owners: rest.filter((token) => token.startsWith('@')),
+      };
+    });
+}
+
+/** True when `pattern` (a CODEOWNERS entry) covers the repository path `target`. */
+export function codeownerPatternCovers(pattern, target) {
+  const normalized = target.replace(/\/$/, '');
+  return normalized === pattern || normalized.startsWith(`${pattern}/`) || pattern.startsWith(`${normalized}/`);
+}
+
 export const GATE_OVERRIDE_LABEL = 'release-gate-reviewed';
 
 /**
@@ -159,6 +192,10 @@ export const REQUIRED_CHECKS = [
     timeoutMinutes: 60,
     events: ['pull_request'],
     allowSkippedWhen: ['fork'],
+    // A fork cannot run the pull-request browser job, but a fork pull request
+    // must not merge on that basis alone: a maintainer has to run the job
+    // against the merge head and say so with this label.
+    forkAcknowledgementLabel: 'browser-revalidated',
     notes: 'Exact-commit SSR health plus the 16-template and synthetic booking browser journey. Fails closed on a stale dist/ or a non-matching commit.',
   },
   {

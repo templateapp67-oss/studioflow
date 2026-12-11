@@ -12,15 +12,19 @@
 //      exists.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  CODEOWNERS_PATH,
   GATE_CONFIG,
   REQUIRED_CHECKS,
   REQUIRED_CHECK_NAMES,
   TAMPER_GUARD_PATHS,
   TRUSTED_PRODUCERS,
+  codeownerPatternCovers,
+  parseCodeowners,
 } from './release-checks.mjs';
 import { assertPathMatcher, runSelfTest, offlineSubstitutionScenario, branchModeContract } from './release-gate-fixtures.mjs';
 
@@ -39,7 +43,7 @@ const check = (label, fn) => {
 // ---------------------------------------------------------------------------
 check('all fixture scenarios decide as specified', () => {
   const passed = runSelfTest();
-  assert.equal(passed, 26, `expected 26 fixture scenarios, ran ${passed}`);
+  assert.equal(passed, 27, `expected 27 fixture scenarios, ran ${passed}`);
   assert.equal(assertPathMatcher(), 14, 'the path-filter matcher matches GitHub semantics');
   const substitution = offlineSubstitutionScenario();
   assert.equal(substitution.verdict, 'BLOCK');
@@ -212,6 +216,116 @@ check('post-merge checks are excluded so the gate cannot deadlock', () => {
   }
 });
 
+check('every tamper-guarded path has two or more code owners', () => {
+  const codeownersPath = join(root, CODEOWNERS_PATH);
+  assert.ok(existsSync(codeownersPath), `${CODEOWNERS_PATH} exists`);
+  const entries = parseCodeowners(readFileSync(codeownersPath, 'utf8'));
+  assert.ok(entries.length > 0, 'CODEOWNERS declares at least one pattern');
+  // `require_code_owner_review` is enabled, and GitHub never counts a self-approval:
+  // a single owner per gate path would demand that one account approve its own pull
+  // request, i.e. a deadlock on every gate change.
+  for (const guarded of TAMPER_GUARD_PATHS) {
+    const target = guarded.replace(/\/$/, '');
+    const match = entries.find(({ pattern }) => codeownerPatternCovers(pattern, target));
+    assert.ok(match, `CODEOWNERS covers ${guarded} (a change here can weaken the gate)`);
+    assert.ok(match.owners.length >= 2, `${guarded} has at least two code owners so the owner review can be satisfied (found ${match.owners.length})`);
+    for (const owner of match.owners) assert.match(owner, /^@[A-Za-z0-9-]+$/, `code owner ${owner} is a plain @handle`);
+  }
+});
+
+check('the administrator payload matches the manifest contract', () => {
+  // The ruleset an administrator is told to apply must be exactly the manifest:
+  // 12 contexts including the aggregate gate, strict up-to-date policy, one
+  // approval and an empty bypass list. Spawned, because importing the script
+  // would execute its CLI and exit this process.
+  const printed = spawnSync(process.execPath, ['scripts/apply-main-protection.mjs', '--json'], { cwd: root, encoding: 'utf8' });
+  assert.equal(printed.status, 0, `--json must exit 0, received ${printed.status}`);
+  let payload;
+  assert.doesNotThrow(() => { payload = JSON.parse(printed.stdout); }, '--json emits parseable JSON and nothing else');
+  assert.equal(payload.enforcement, 'active', 'the ruleset is active, not evaluate-only');
+  assert.deepEqual(payload.conditions.ref_name.include, ['refs/heads/main'], 'the ruleset targets main only');
+  assert.deepEqual(payload.bypass_actors, [], 'no bypass actors: administrators are bound by the gate');
+  const review = payload.rules.find((rule) => rule.type === 'pull_request');
+  assert.equal(review.parameters.required_approving_review_count, 1, 'one approving review is required');
+  assert.equal(review.parameters.require_code_owner_review, true, 'a code owner of the changed gate path must approve (enabled once a second collaborator existed)');
+  assert.equal(review.parameters.dismiss_stale_reviews_on_push, true, 'stale approvals are dismissed on push');
+  assert.equal(review.parameters.require_last_push_approval, true, 'the last push needs its own approval');
+  const statuses = payload.rules.find((rule) => rule.type === 'required_status_checks');
+  assert.equal(statuses.parameters.strict_required_status_checks_policy, true, 'branches must be up to date before merging');
+  const contexts = statuses.parameters.required_status_checks.map((entry) => entry.context);
+  assert.deepEqual(contexts, [...REQUIRED_CHECK_NAMES, 'Release gate'], 'the payload requires exactly the manifest contexts plus the aggregate gate');
+});
+
+check('the shared CODEOWNERS parser behaves like CODEOWNERS', () => {
+  const entries = parseCodeowners('# comment\n\n/.github/workflows/ @a @b\n* @fallback\n');
+  assert.deepEqual(entries[0], { pattern: '.github/workflows', owners: ['@a', '@b'] }, 'a directory pattern keeps its owners');
+  assert.deepEqual(entries[1], { pattern: '*', owners: ['@fallback'] }, 'a fallback pattern parses too');
+  assert.ok(codeownerPatternCovers('.github/workflows', '.github/workflows/'), 'a directory pattern covers itself');
+  assert.ok(codeownerPatternCovers('.github/workflows', '.github/workflows/ci.yml'), 'a directory pattern covers files below it');
+  assert.ok(!codeownerPatternCovers('scripts/release-gate.mjs', 'scripts/verify-release-gate.mjs'), 'a sibling file is not covered');
+});
+
+check('the administrator runbook names the preflight prerequisites', () => {
+  const printed = spawnSync(process.execPath, ['scripts/apply-main-protection.mjs', '--print'], { cwd: root, encoding: 'utf8' });
+  assert.equal(printed.status, 0, `--print must exit 0, received ${printed.status}`);
+  assert.match(printed.stdout, /--preflight/, 'the runbook points at the preflight command');
+  assert.match(printed.stdout, /CODEOWNERS must already exist on the base branch/, 'the base-branch ordering is stated');
+  assert.match(printed.stdout, />= 2 @handle owners/, 'the two-owner requirement is stated');
+  assert.match(printed.stdout, /Administration: write/, 'the permission requirement is stated');
+});
+
+check('the scheduled enforcement probe is report-only unless armed, and strict when armed', () => {
+  // The probe step is shell embedded in YAML, so "it looks right" is not evidence.
+  // Extract the run block and execute it against a stub probe: three outcomes must
+  // hold — unarmed warning path exits 0, armed path exits with the probe status,
+  // and an ENFORCED probe passes with a notice.
+  const workflow = read('.github/workflows/release-gate.yml').replace(/\r\n?/g, '\n');
+  const lines = workflow.split('\n');
+  const startIndex = lines.findIndex((line) => line.trim() === '- name: Probe repository enforcement');
+  assert.ok(startIndex >= 0, 'the probe step exists');
+  const runIndex = lines.findIndex((line, index) => index > startIndex && line.trim() === 'run: |');
+  assert.ok(runIndex > startIndex, 'the probe step has a run block');
+  const blockIndent = lines[runIndex].search(/\S/);
+  const body = [];
+  for (let index = runIndex + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line.trim() && line.search(/\S/) <= blockIndent) break;
+    body.push(line.slice(blockIndent + 2));
+  }
+  const script = body.join('\n');
+  assert.match(script, /GATE_ENFORCEMENT_REQUIRED/, 'the run block reads the arming variable');
+
+  const runProbe = ({ probeExit, required }) => {
+    const workspace = mkdtempSync(join(tmpdir(), 'enforcement-probe-'));
+    mkdirSync(join(workspace, 'scripts'), { recursive: true });
+    writeFileSync(
+      join(workspace, 'scripts', 'check-branch-protection.mjs'),
+      `console.log(JSON.stringify({ status: ${probeExit === 0 ? "'ENFORCED'" : "'NOT_ENFORCED'"} }));\nprocess.exit(${probeExit});\n`,
+    );
+    const summary = join(workspace, 'summary.md');
+    writeFileSync(summary, '');
+    const env = { ...process.env, GITHUB_STEP_SUMMARY: summary, GITHUB_REPOSITORY: 'owner/repo' };
+    if (required === undefined) delete env.GATE_ENFORCEMENT_REQUIRED;
+    else env.GATE_ENFORCEMENT_REQUIRED = required;
+    const result = spawnSync('bash', ['-c', script], { cwd: workspace, env, encoding: 'utf8' });
+    return { result, summary: readFileSync(summary, 'utf8') };
+  };
+
+  const unarmed = runProbe({ probeExit: 1 });
+  assert.equal(unarmed.result.status, 0, `unarmed probe must not fail the job (exit ${unarmed.result.status}): ${unarmed.result.stderr}`);
+  assert.match(unarmed.result.stdout, /::warning title=Repository enforcement::/, 'the unarmed path warns');
+  assert.match(unarmed.summary, /Repository enforcement — NOT ACTIVE/, 'the unarmed path writes a job summary');
+  assert.match(unarmed.result.stdout, /GATE_ENFORCEMENT_REQUIRED=true/, 'the unarmed path says how to arm it');
+
+  const armed = runProbe({ probeExit: 1, required: 'true' });
+  assert.equal(armed.result.status, 1, `armed probe must exit with the probe status (got ${armed.result.status})`);
+  assert.match(armed.result.stdout, /::error title=Repository enforcement required::/, 'the armed path is an error annotation');
+
+  const enforced = runProbe({ probeExit: 0, required: 'true' });
+  assert.equal(enforced.result.status, 0, `an ENFORCED probe must pass (exit ${enforced.result.status})`);
+  assert.match(enforced.result.stdout, /::notice title=Repository enforcement::ENFORCED/, 'the protected path is a notice');
+});
+
 check('tamper-guard paths all exist in the repository', () => {
   for (const path of TAMPER_GUARD_PATHS) {
     assert.ok(existsSync(join(root, path)), `tamper-guard path ${path} exists`);
@@ -240,6 +354,14 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.ok(gate.jobs['release-gate'].name === 'Release gate', 'the check is named "Release gate"');
   assert.ok(gate.jobs['protection-status'], 'enforcement is probed on schedule/manual runs');
   assert.match(gate.jobs['protection-status'].if, /schedule/, 'the enforcement probe is not run on every pull request');
+  assert.match(text, /GATE_ENFORCEMENT_REQUIRED/, 'the enforcement probe is report-only until a repository variable makes it strict');
+  // A cancelled run that never starts its job publishes no check-run, which
+  // turns a required context into a permanent "Expected" state (§13.9). The
+  // workflow parser is line-oriented, so this asserts on the file text.
+  const concurrencyBlock = text.slice(text.indexOf('concurrency:'), text.indexOf('jobs:'));
+  assert.match(concurrencyBlock, /pull_request\.number|workflow_run\.pull_requests/, 'gate evaluations are grouped per pull request');
+  assert.match(concurrencyBlock, /cancel-in-progress: false/, 'gate evaluations are never cancelled: a cancelled run publishes no check-run');
+  assert.doesNotMatch(concurrencyBlock, /cancel-in-progress: true/, 'no evaluation may be cancelled');
 });
 
 // ---------------------------------------------------------------------------
