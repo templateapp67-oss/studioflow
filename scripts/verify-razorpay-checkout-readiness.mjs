@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const read = path => readFile(path, 'utf8');
-const [edge, payments, options, modal, customerFlow, templates, aurelia, kesh] = await Promise.all([
+const [edge, payments, options, modal, customerFlow, phoneOtp, templates, aurelia, kesh] = await Promise.all([
   read('supabase/functions/studioflow-payments/index.ts'),
   read('src/lib/platformPayments.ts'),
   read('src/components/customer/BookingReceiptActions.tsx'),
   read('src/components/BookingModal.tsx'),
   read('src/components/customer/BookingFlow.tsx'),
+  read('src/components/customer/PhoneOtp.tsx'),
   read('src/components/CustomerSalonWebsite.tsx'),
   read('src/components/aurelia/AureliaBeautyWebsite.tsx'),
   read('src/components/keshkraft/KeshKraftWebsite.tsx'),
@@ -37,10 +38,14 @@ assert.ok(modal.includes('validCheckoutAmount=Number.isFinite(Number(totalPrice)
 assert.ok(modal.includes('Payments are activated after this salon website is published.'), 'draft preview explains its payment gate');
 assert.ok(modal.includes('gatewayChecking'), 'website checkout has a loading state');
 
-assert.ok(customerFlow.includes('onlineAvailable={Boolean(checkout?.online)&&validCheckoutAmount}'), 'customer app uses the same Razorpay readiness and amount gate');
-assert.ok(customerFlow.includes('validCheckoutAmount=Number.isFinite(total)&&total>0'), 'customer app validates the payable amount');
-assert.ok(customerFlow.includes("onlineMessage={!validCheckoutAmount ? 'Razorpay requires a payable amount above ₹0.' : checkout?.online ? undefined"), 'customer app explains unavailable Razorpay');
-assert.ok(customerFlow.includes('if(!session){setAuth(true);return;}'), 'customer app keeps authentication ahead of reservation');
+assert.ok(customerFlow.includes('validCheckoutAmount=Number.isFinite(total)&&total>0&&advanceNow>=1'), 'customer app rejects invalid totals and advances below one rupee');
+assert.ok(customerFlow.includes('className="cr-fast-payment-choice"'), 'customer app uses the simplified payment choice');
+assert.ok(customerFlow.includes(">Pay at Salon</button>") && customerFlow.includes(">Pay Advance</button>"), 'customer can choose Pay at Salon or Razorpay advance');
+assert.ok(customerFlow.includes('disabled={busy||!!reserved||!checkout?.venue}'), 'Pay at Salon is disabled unless the server confirms availability');
+assert.ok(customerFlow.includes('disabled={busy||!!reserved||(!zeroCouponFree&&(!checkout?.online||!validCheckoutAmount))}'), 'Pay Advance is disabled unless Razorpay and the amount are valid');
+assert.ok(customerFlow.includes('if(!session){setAuth(true);return;}'), 'guest reaches passwordless verification before any booking RPC');
+assert.ok(phoneOtp.includes('supabase.auth.signInWithOtp') && phoneOtp.includes("type:'sms'"), 'guest booking sends and verifies a Supabase SMS OTP');
+assert.ok(phoneOtp.includes('shouldCreateUser:true'), 'phone OTP may create a new authenticated customer identity');
 
 const websiteRecheck = modal.indexOf('await webCheckoutStatus()', submit);
 assert.ok(websiteRecheck > authGate && websiteRecheck < createBooking, 'website rechecks server readiness before reservation');
