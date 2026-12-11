@@ -40,6 +40,11 @@ try {
   assert.equal(meta.db,'postgres'); assert.equal(meta.super,true,'temporary database creation requires a disposable superuser');
   assert.ok(meta.version>=150000,`PostgreSQL 15+ required, received ${meta.version}`);
   assert.ok(meta.address==='127.0.0.1/32'||meta.address==='127.0.0.1'||meta.address==='::1/128'||meta.address==='::1','server must itself be loopback');
+  // Both disposable PostgreSQL suites use the same cluster-wide roles.
+  // Hold the lock on the maintenance connection through database and role cleanup.
+  await admin.query("set lock_timeout = '90s'");
+  await admin.query("select pg_advisory_lock(hashtext('studioflow-disposable-test-roles'))");
+  await admin.query('reset lock_timeout');
   for(const role of ['anon','authenticated','service_role']){
     if(!(await admin.query('select 1 from pg_roles where rolname=$1',[role])).rowCount){await admin.query(`create role ${role} nologin`);createdRoles.push(role);}
   }
@@ -848,7 +853,10 @@ try {
   console.log(`PASS: real PostgreSQL ${Math.floor(meta.version/10000)} multi-session integration; all three actual booking migrations applied and replayed in a disposable database.`);
 } finally {
   await Promise.allSettled(clients.reverse().map(c=>c.end()));
-  if(createdDb) await admin.query(`drop database ${dbName} with (force)`);
-  for(const role of createdRoles.reverse()) await admin.query(`drop role ${role}`);
-  await admin.end();
+  try {
+    if(createdDb) await admin.query(`drop database ${dbName} with (force)`);
+    for(const role of createdRoles.reverse()) await admin.query(`drop role ${role}`);
+  } finally {
+    await admin.end();
+  }
 }
