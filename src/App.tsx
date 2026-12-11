@@ -518,7 +518,6 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const uiCacheKey=`studioflow_workspace_ui_${session.user.id}`;
  const [cached,setCached]=useState<any>(()=>{try{const draft=JSON.parse(localStorage.getItem(cacheKey)||'null');if(draft?.revision!==account.revision&&draft?.draft?.profile)localStorage.setItem(cacheKey+'_conflict',JSON.stringify(draft));return draft||JSON.parse(localStorage.getItem(cacheKey+'_conflict')||'null');}catch{return null;}});
  const [recoveryNotice,setRecoveryNotice]=useState(Boolean(cached?.draft?.profile && cached.revision!==account.revision));
- const [recoveryCheckReady,setRecoveryCheckReady]=useState(false);
  const [savedUiState]=useState(()=>{try{const value=JSON.parse(localStorage.getItem(uiCacheKey)||'null');return {view:['owner','wizard','preview','dashboard','landing'].includes(value?.view)?value.view:null,module:Number.isInteger(value?.module)&&value.module>=0&&value.module<=99?value.module:null,clientPreview:value?.clientPreview===true,clientDevice:['desktop','tablet','mobile'].includes(value?.clientDevice)?value.clientDevice:'desktop',dashboardTab:['overview','demo'].includes(value?.dashboardTab)?value.dashboardTab:'overview'};}catch{return {view:null,clientPreview:false,clientDevice:'desktop',dashboardTab:'overview'};}});
  const cloudDraft=account.draft||{};
  const baseInitial=normalizeWorkspace(cached?.revision===account.revision&&cached?.draft?.profile ? cached.draft : cloudDraft,{...account.identity,full_name:account.identity?.full_name||session.user.user_metadata?.full_name,salon_name:account.identity?.salon_name||session.user.user_metadata?.salon_name});
@@ -588,6 +587,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const unverifiedBaseline=useRef(Boolean(account.offline));
  const lastSaved=useRef(JSON.stringify(workspaceSnapshot(cloudDraft)));
  const snapshot={profile:{...profile,bookingRules:{leadHours:extras.bookingLeadHours,cancellationWindow:extras.cancellationWindow}},services,stylists,clients,loyaltyConfig,extras,onboardingComplete};const latest=useRef<ReturnType<typeof workspaceSnapshot>>(snapshot);latest.current=snapshot;
+ const initialRecoverySnapshot=useRef(workspaceSnapshot(initial));
  const applySnapshot=useCallback((next:ReturnType<typeof workspaceSnapshot>)=>{if(!isRecord(next)||!isRecord(next.profile))throw new Error('The saved workspace is incomplete. Your local edits are kept; retry loading.');latest.current=next;setProfile(next.profile);setServiceState(next.services);setStylists(next.stylists);setClients(next.clients);setLoyaltyConfig(next.loyaltyConfig);setExtras(next.extras);setOnboardingComplete(next.onboardingComplete);},[]);
  const persistLocal=useCallback((draft:ReturnType<typeof workspaceSnapshot>)=>{
   const recoveryRecord={revision:revision.current,draft,...(unverifiedBaseline.current?{}:{base:JSON.parse(lastSaved.current)}),updatedAt:Date.now()};
@@ -605,13 +605,16 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   void readWorkspaceRecoveryDraft(session.user.id).then(record=>{
    if(!active||!record||record.updatedAt<=Number(cached?.updatedAt||0))return;
    setCached(record);
-   if(record.revision===account.revision){
+   const workspaceUnchangedSinceMount=sameWorkspace(latest.current,initialRecoverySnapshot.current);
+   if(record.revision===account.revision&&workspaceUnchangedSinceMount){
     try{applySnapshot(workspaceSnapshot(record.draft));}catch{}
    }else{
+    // Preserve a local recovery record as a visible conflict rather than
+    // overwriting edits made while IndexedDB was opening.
     setRecoveryNotice(true);
     try{localStorage.setItem(cacheKey+'_conflict',JSON.stringify(record));}catch{}
    }
-  }).finally(()=>{if(active)setRecoveryCheckReady(true);});
+  });
   return()=>{active=false;};
  },[session.user.id,account.revision,cached?.updatedAt,applySnapshot,cacheKey]);
  useEffect(()=>{
