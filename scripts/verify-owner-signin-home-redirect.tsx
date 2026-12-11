@@ -171,6 +171,10 @@ const profileUpdates: any[] = [];
   }
   return Promise.resolve({ data: { session: mockSession }, error: null });
 };
+(supabase.auth as any).getUser = async () => ({
+  data: { user: mockSession?.user || null },
+  error: null,
+});
 (supabase.auth.mfa as any).getAuthenticatorAssuranceLevel = async () => ({
   data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null,
 });
@@ -471,13 +475,11 @@ for (const callbackUrl of [
   let triggerDeferred!: () => void;
   (supabase.auth as any).getSession = () =>
     new Promise((resolve) => {
-      triggerDeferred = () =>
-        resolve({
-          data: {
-            session: { user: { id: 'google-owner-async', email: 'async@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } },
-          },
-          error: null,
-        });
+      triggerDeferred = () => {
+        const session = { user: { id: 'google-owner-async', email: 'async@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } };
+        mockSession = session;
+        resolve({ data: { session }, error: null });
+      };
     });
   saveGoogleOAuthIntent({
     role: 'owner',
