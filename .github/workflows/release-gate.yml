@@ -113,7 +113,7 @@ jobs:
           const pr = process.env.GATE_PR;
           const sha = process.env.GATE_SHA;
           const token = process.env.GITHUB_TOKEN;
-          const apiBase = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\\/+$/, '');
+          const apiBase = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
           const timeoutMs = Number(process.env.RELEASE_GATE_WAIT_SECONDS || 7200) * 1000;
           const pollMs = Number(process.env.RELEASE_GATE_POLL_SECONDS || 60) * 1000;
           if (!repo || !pr || !sha || !token) throw new Error('release-gate preflight requires repository, PR, SHA and GITHUB_TOKEN');
