@@ -24,6 +24,16 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  workflow_run:
+    workflows:
+      - CI
+      - NEXORA Jaipur Competition CI
+      - Render Bun verification
+      - Render Preview CI
+      - Security scans
+      - StudioFlow dependency audit
+      - Supabase Preview
+    types: [completed]
   workflow_dispatch:
     inputs:
       pr:
@@ -45,9 +55,9 @@ permissions:
 # It waits on exact-SHA check-runs instead of spawning auxiliary default-branch
 # evaluations that cannot publish the required status on the PR head.
 concurrency:
-  group: release-gate-${{ github.event.pull_request.number || inputs.pr || github.sha }}-${{ github.event_name }}
-  # Never cancel an active gate. A newer PR head is detected during polling;
-  # the queued synchronize event then evaluates that new SHA.
+  group: release-gate-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr || github.event.workflow_run.head_sha || github.sha }}-${{ github.event_name }}
+  # One active exact-SHA preflight absorbs upstream workflow completion races.
+  # Never cancel it; a newer PR head is detected by the running preflight.
   cancel-in-progress: false
 jobs:
   release-gate:
@@ -94,18 +104,20 @@ jobs:
           node scripts/release-gate-fixtures.mjs
 
       - name: Wait for all applicable exact-SHA check runs to finish
-        if: steps.bootstrap.outputs.bootstrap != 'true' && github.event_name == 'pull_request'
+        id: preflight
+        if: steps.bootstrap.outputs.bootstrap != 'true' && (github.event_name == 'pull_request' || github.event_name == 'workflow_run')
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_API_URL: ${{ github.api_url }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          GATE_PR: ${{ github.event.pull_request.number }}
-          GATE_SHA: ${{ github.event.pull_request.head.sha }}
+          GATE_PR: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}
+          GATE_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha }}
           RELEASE_GATE_WAIT_SECONDS: '7200'
           RELEASE_GATE_POLL_SECONDS: '60'
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
           import { REQUIRED_CHECKS, TRUSTED_PRODUCERS } from './scripts/release-checks.mjs';
           import { pathMatches } from './scripts/release-gate.mjs';
 
@@ -144,7 +156,34 @@ jobs:
             return results;
           }
 
-          const changedFileRecords = await paginate('/repos/' + repo + '/pulls/' + pr + '/files');
+          let resolvedPr = pr;
+          if (!resolvedPr) {
+            const associatedPulls = await paginate('/repos/' + repo + '/commits/' + sha + '/pulls');
+            const matchingPull = associatedPulls.find((pull) =>
+              pull.state === 'open' && pull.base?.ref === 'main' && pull.head?.sha === sha);
+            if (matchingPull) resolvedPr = String(matchingPull.number);
+          }
+          if (!resolvedPr) {
+            console.log('No open main-targeting PR is associated with this workflow_run SHA; continue in branch mode.');
+            break;
+          }
+
+          const currentPr = await api('/repos/' + repo + '/pulls/' + resolvedPr);
+          if (currentPr.state !== 'open') {
+            console.log('Associated pull request is no longer open; continue in branch mode.');
+            break;
+          }
+          if (currentPr.draft) {
+            console.log('Associated pull request is still Draft; defer aggregate evaluation until ready_for_review.');
+            appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\\n');
+            break;
+          }
+          if (currentPr.head?.sha !== sha) {
+            console.log('PR head changed during preflight; the trusted evaluator will report the tested SHA as stale.');
+            break;
+          }
+
+          const changedFileRecords = await paginate('/repos/' + repo + '/pulls/' + resolvedPr + '/files');
           const changedFiles = changedFileRecords.map((file) => file.filename);
           const applicable = REQUIRED_CHECKS.filter((entry) => {
             if (!['required', 'conditional'].includes(entry.classification) || entry.selfEvaluating) return false;
@@ -155,9 +194,14 @@ jobs:
           const deadline = Date.now() + timeoutMs;
 
           while (true) {
-            const currentPr = await api('/repos/' + repo + '/pulls/' + pr);
-            if (currentPr.head?.sha !== sha) {
+            const currentPr = await api('/repos/' + repo + '/pulls/' + resolvedPr);
+            if (currentPr.state !== 'open' || currentPr.head?.sha !== sha) {
               console.log('PR head changed or closed during preflight; the trusted evaluator will report stale evidence.');
+              break;
+            }
+            if (currentPr.draft) {
+              console.log('Pull request became Draft during preflight; defer aggregate evaluation.');
+              appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\\n');
               break;
             }
 
@@ -194,12 +238,12 @@ jobs:
           NODE
 
       - name: Evaluate trusted merge evidence for the tested revision
-        if: steps.bootstrap.outputs.bootstrap != 'true'
+        if: steps.bootstrap.outputs.bootstrap != 'true' && steps.preflight.outputs.skip != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          GATE_PR: ${{ github.event.pull_request.number || inputs.pr }}
-          GATE_SHA: ${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}
+          GATE_PR: ${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || inputs.pr }}
+          GATE_SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || inputs.sha || github.sha }}
         run: |
           set -euo pipefail
           mkdir -p test-results/release-gate
