@@ -195,8 +195,8 @@ export const SCENARIOS = [
       assert.equal(report.checks.find((entry) => entry.name === 'TypeScript, build and offline verification suite').status, 'FAILED');
     },
   }),
-  scenario('the scheduled full matrix is not required for a pull request', fixture({ omit: ['Full QA matrix (scheduled or manual)'] }), {
-    verdict: 'PASS', expect: (report) => assert.equal(statusOf(report, 'Full QA matrix (scheduled or manual)'), 'NOT_REQUIRED_FOR_EVENT'),
+  scenario('branch protection enforcement is not required for a pull request', fixture({ omit: ['Branch protection enforcement'] }), {
+    verdict: 'PASS', expect: (report) => assert.equal(statusOf(report, 'Branch protection enforcement'), 'NOT_REQUIRED_FOR_EVENT'),
   }),
   scenario('a disabled workflow is reported but does not block', fixture({ omit: ['Deploy preview'] }), {
     verdict: 'PASS', expect: (report) => {
