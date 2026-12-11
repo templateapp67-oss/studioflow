@@ -13,12 +13,12 @@ import { build } from 'esbuild';
  *     frontend): no localStorage access with a token-like key, no privileged
  *     secret/credential values shipped to the client.
  *  2. Configuration checks: the browser Supabase clients use the
- *     sessionStorage-backed adapter, .env.example never assigns a privileged
+ *     persistent localStorage-backed adapter, .env.example never assigns a privileged
  *     value to a VITE_* variable, and .env files stay gitignored.
  *  3. Behavioural test of the storage adapter itself: legacy localStorage
- *     tokens migrate to sessionStorage exactly once, writes purge the
- *     localStorage copy, sign-out removes both copies, the module-load sweep
- *     deletes legacy keys, and storage-blocked environments fall back to
+ *     tokens migrate from sessionStorage to localStorage, writes prefer the
+ *     persistent store, sign-out removes every copy, startup migration leaves
+ *     transient OAuth verifier keys untouched, and storage-blocked environments fall back to
  *     memory.
  *
  * No network access, no real credentials.
@@ -83,12 +83,12 @@ console.log('ok: .env.example carries no privileged VITE_* values and .env stays
 /* ---------- structural wiring ---------- */
 const read = (relative) => readFileSync(join(root, relative), 'utf8');
 const supabaseLib = read('src/lib/supabase.ts');
-assert.match(supabaseLib, /storage:\s*createSessionAuthStorage\(/, 'root browser client must use the sessionStorage auth adapter');
+assert.match(supabaseLib, /storage:\s*createPersistentAuthStorage\(/, 'root browser client must use persistent Supabase auth storage');
 assert.ok(supabaseLib.includes("storageKey: AUTH_STORAGE_KEY"), 'root browser client keeps the stable application storage key');
-assert.ok(supabaseLib.includes('removeLegacyAuthTokens'), 'root browser client sweeps legacy localStorage tokens');
+assert.ok(supabaseLib.includes('migrateSessionAuthTokens'), 'root browser client migrates sessions from the previous tab-only store');
 assert.ok(!/auth:\s*\{[^}]*localStorage/.test(supabaseLib), 'root browser client must not reference localStorage');
 const authStorage = read('src/lib/authStorage.ts');
-for (const token of ['sessionStorage', 'localStorage', 'removeLegacyAuthTokens', 'createSessionAuthStorage', 'hasPersistedAuthSession']) {
+for (const token of ['sessionStorage', 'localStorage', 'migrateSessionAuthTokens', 'createPersistentAuthStorage', 'hasPersistedAuthSession']) {
   assert.ok(authStorage.includes(token), `src/lib/authStorage.ts exports ${token}`);
 }
 const appRouter = read('src/AppRouter.tsx');
@@ -98,7 +98,7 @@ const vedaApi = read('veda-sanjeevani/src/lib/api.ts');
 assert.ok(vedaApi.includes('createSessionAuthStorage'), 'Veda Sanjeevani browser client must use the sessionStorage auth adapter');
 const vedaAuthStorage = read('veda-sanjeevani/src/lib/authStorage.ts');
 assert.ok(vedaAuthStorage.includes('sessionStorage'), 'Veda Sanjeevani ships the sessionStorage auth adapter');
-console.log('ok: browser clients are wired to sessionStorage auth storage');
+console.log('ok: root browser client uses durable session storage; Veda keeps its independent session adapter');
 
 /* ---------- behavioural audit of the adapter ---------- */
 const workdir = mkdtempSync(join(tmpdir(), 'auth-storage-audit-'));
@@ -111,7 +111,7 @@ const bundle = await build({
 });
 const bundlePath = join(workdir, 'authStorage.mjs');
 writeFileSync(bundlePath, bundle.outputFiles[0].text);
-const { createSessionAuthStorage, removeLegacyAuthTokens, hasPersistedAuthSession } = await import(pathToFileURL(bundlePath).href);
+const { createPersistentAuthStorage, migrateSessionAuthTokens, hasPersistedAuthSession } = await import(pathToFileURL(bundlePath).href);
 
 const makeStorage = (seed = {}) => {
   const map = new Map(Object.entries(seed));
@@ -137,66 +137,84 @@ const stubGlobals = (session, local) => {
 };
 const sessionJson = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'refresh-value', expires_at: 4_000_000_000 });
 
-// 1. A legacy localStorage token migrates to sessionStorage exactly once.
+// 1. A valid session from the old tab-only store migrates to persistent storage.
 {
-  const session = makeStorage(); const legacy = makeStorage({ studioflow_supabase_session: sessionJson });
-  const restore = stubGlobals(session, legacy);
-  const storage = createSessionAuthStorage();
-  assert.equal(storage.getItem('studioflow_supabase_session'), sessionJson, 'legacy token is honoured');
-  assert.equal(session.getItem('studioflow_supabase_session'), sessionJson, 'legacy token is copied into sessionStorage');
-  assert.equal(legacy.getItem('studioflow_supabase_session'), null, 'legacy localStorage copy is deleted');
+  const session = makeStorage({ studioflow_supabase_session: sessionJson });
+  const persistent = makeStorage();
+  const restore = stubGlobals(session, persistent);
+  const storage = createPersistentAuthStorage();
+  assert.equal(storage.getItem('studioflow_supabase_session'), sessionJson, 'old tab session remains usable');
+  assert.equal(persistent.getItem('studioflow_supabase_session'), sessionJson, 'session migrates to durable localStorage');
+  assert.equal(session.getItem('studioflow_supabase_session'), null, 'old tab-only copy is deleted only after durable write');
   assert.equal(hasPersistedAuthSession(), true, 'persisted session detected after migration');
   restore();
 }
-// 2. Writes land in sessionStorage and purge any localStorage copy.
-{
-  const session = makeStorage(); const legacy = makeStorage({ studioflow_supabase_session: 'stale-local' });
-  const restore = stubGlobals(session, legacy);
-  const storage = createSessionAuthStorage();
-  storage.setItem('studioflow_supabase_session', sessionJson);
-  assert.equal(session.getItem('studioflow_supabase_session'), sessionJson);
-  assert.equal(legacy.getItem('studioflow_supabase_session'), null, 'localStorage copy is purged on write');
-  restore();
-}
-// 3. Sign-out removes the key from both stores.
-{
-  const session = makeStorage({ studioflow_supabase_session: sessionJson });
-  const legacy = makeStorage({ studioflow_supabase_session: sessionJson });
-  const restore = stubGlobals(session, legacy);
-  const storage = createSessionAuthStorage();
-  storage.removeItem('studioflow_supabase_session');
-  assert.equal(session.getItem('studioflow_supabase_session'), null);
-  assert.equal(legacy.getItem('studioflow_supabase_session'), null);
-  restore();
-}
-// 4. The module-load sweep migrates and deletes only token-like keys.
+// 2. New token writes prefer localStorage and remain available to a new app instance.
 {
   const session = makeStorage();
-  const legacy = makeStorage({
+  const persistent = makeStorage();
+  const restore = stubGlobals(session, persistent);
+  const storage = createPersistentAuthStorage();
+  storage.setItem('studioflow_supabase_session', sessionJson);
+  assert.equal(persistent.getItem('studioflow_supabase_session'), sessionJson, 'new writes use localStorage');
+  assert.equal(session.getItem('studioflow_supabase_session'), null, 'no tab-only copy is required when persistent storage works');
+  assert.equal(createPersistentAuthStorage().getItem('studioflow_supabase_session'), sessionJson, 'a fresh client instance restores the same session');
+  assert.equal(hasPersistedAuthSession(), true, 'router detects durable session');
+  restore();
+}
+// 3. Supabase sign-out storage removal clears persistent, fallback and memory copies.
+{
+  const session = makeStorage({ studioflow_supabase_session: sessionJson });
+  const persistent = makeStorage({ studioflow_supabase_session: sessionJson });
+  const restore = stubGlobals(session, persistent);
+  const storage = createPersistentAuthStorage();
+  storage.removeItem('studioflow_supabase_session');
+  assert.equal(session.getItem('studioflow_supabase_session'), null, 'session fallback removed on sign-out');
+  assert.equal(persistent.getItem('studioflow_supabase_session'), null, 'durable session removed on sign-out');
+  restore();
+}
+// 4. Startup migration moves only auth tokens; OAuth verifier and unrelated user data remain intact.
+{
+  const session = makeStorage({
     studioflow_supabase_session: sessionJson,
     'sb-ziexample-auth-token': sessionJson,
     'sb-ziexample-auth-token-code-verifier': 'verifier-value',
+  });
+  const persistent = makeStorage({
     salon_guest_booking_info: '{"name":"Keep Me"}',
     studioflow_draft_123: '{"draft":true}',
     studioflow_pending_ref: 'REF123',
   });
-  const restore = stubGlobals(session, legacy);
-  const removed = removeLegacyAuthTokens();
-  assert.equal(removed, 3, 'sweep removes exactly the token-like keys');
-  assert.equal(legacy.getItem('studioflow_supabase_session'), null);
-  assert.equal(legacy.getItem('sb-ziexample-auth-token'), null);
-  assert.equal(legacy.getItem('sb-ziexample-auth-token-code-verifier'), null);
-  assert.equal(session.getItem('studioflow_supabase_session'), sessionJson, 'sweep migrates the session for seamless sign-in continuity');
-  assert.equal(legacy.getItem('salon_guest_booking_info'), '{"name":"Keep Me"}', 'guest details are preserved');
-  assert.equal(legacy.getItem('studioflow_draft_123'), '{"draft":true}', 'workspace drafts are preserved');
-  assert.equal(legacy.getItem('studioflow_pending_ref'), 'REF123', 'referral attribution is preserved');
+  const restore = stubGlobals(session, persistent);
+  const migrated = migrateSessionAuthTokens();
+  assert.equal(migrated, 2, 'only the two auth session keys are migrated');
+  assert.equal(persistent.getItem('studioflow_supabase_session'), sessionJson);
+  assert.equal(persistent.getItem('sb-ziexample-auth-token'), sessionJson);
+  assert.equal(session.getItem('studioflow_supabase_session'), null);
+  assert.equal(session.getItem('sb-ziexample-auth-token'), null);
+  assert.equal(session.getItem('sb-ziexample-auth-token-code-verifier'), 'verifier-value', 'transient OAuth verifier remains tab-scoped');
+  assert.equal(persistent.getItem('salon_guest_booking_info'), '{"name":"Keep Me"}', 'guest details are preserved');
+  assert.equal(persistent.getItem('studioflow_draft_123'), '{"draft":true}', 'workspace drafts are preserved');
+  assert.equal(persistent.getItem('studioflow_pending_ref'), 'REF123', 'referral attribution is preserved');
   restore();
 }
-// 5. Storage-blocked environments fall back to memory without throwing.
+// 5. When durable storage is blocked, sessionStorage works for this tab; if both are blocked, memory remains the final fallback.
+{
+  const session = makeStorage();
+  const blockedLocal = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
+  const restore = stubGlobals(session, blockedLocal);
+  const storage = createPersistentAuthStorage();
+  storage.setItem('studioflow_supabase_session', sessionJson);
+  assert.equal(session.getItem('studioflow_supabase_session'), sessionJson, 'sessionStorage fallback retains this tab session');
+  assert.equal(storage.getItem('studioflow_supabase_session'), sessionJson);
+  storage.removeItem('studioflow_supabase_session');
+  assert.equal(storage.getItem('studioflow_supabase_session'), null);
+  restore();
+}
 {
   const blocked = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
   const restore = stubGlobals(blocked, blocked);
-  const storage = createSessionAuthStorage();
+  const storage = createPersistentAuthStorage();
   storage.setItem('studioflow_supabase_session', sessionJson);
   assert.equal(storage.getItem('studioflow_supabase_session'), sessionJson, 'memory fallback keeps the session for the tab');
   storage.removeItem('studioflow_supabase_session');
@@ -205,5 +223,5 @@ const sessionJson = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'refr
   restore();
 }
 rmSync(workdir, { recursive: true, force: true });
-console.log('ok: storage adapter migrates legacy tokens, purges localStorage on write/sign-out, sweeps legacy keys and falls back to memory');
+console.log('ok: durable auth storage migration, restart restoration, cross-instance reads and sign-out cleanup');
 console.log('PASS: secrets and auth-token storage audit');
