@@ -1,9 +1,9 @@
 /**
- * Verification suite for plain owner sign-in landing on the home page (`/`).
+ * Verification suite for plain owner sign-in landing in the CRM workspace (`/login`).
  *
  * Covers:
  *  1. Email/password owner sign-in on `/login`, `/sign-in` and `/sign-up`
- *     (switched to Sign in) replaces history with `/` on platform hosts and
+ *     (switched to Sign in) replaces history with `/login` on platform hosts and
  *     clears stale OAuth intents.
  *  2. Email/password owner sign-up (even with an immediate session) and every
  *     targeted flow (`?owner`, `?panel`, `?module`, `?template`, `?pricing_plan`,
@@ -12,7 +12,7 @@
  *  3. Google OAuth owner sign-in returning to `/login` (both synchronous and
  *     asynchronous session resolution, plus `/sign-in` and `/sign-up` alias
  *     returns) consumes `GoogleOAuthIntent`, skips unnecessary workspace
- *     bootstrap RPCs and calls `location.replace('/')`.
+ *     bootstrap RPCs and calls `location.replace('/login')`.
  *  4. A signed-in owner opening `/login` directly ("Open Workspace" from `/`)
  *     has no OAuth intent and reaches the workspace without redirecting to `/`.
  *  5. A cancelled Google OAuth attempt (`/login?error=access_denied`) clears
@@ -269,7 +269,7 @@ const flushEffects = async () => {
 };
 
 // ---------------------------------------------------------------------------
-// 1. Plain owner email sign-in on /login, /sign-in and /sign-up -> '/'
+// 1. Plain owner email sign-in on /login, /sign-in and /sign-up -> '/login'
 // ---------------------------------------------------------------------------
 for (const entryUrl of [
   'https://nexorasalon.online/login',
@@ -301,7 +301,7 @@ for (const entryUrl of [
   }
   await fillSignIn(view.root);
   await submitAuthForm(view.root);
-  assert.deepEqual(replacedUrls, ['/'], `Plain owner email sign-in from ${entryUrl} must replace history with /`);
+  assert.deepEqual(replacedUrls, ['/login'], `Plain owner email sign-in from ${entryUrl} must open the CRM workspace`);
   assert.deepEqual(assignedUrls, [], 'Plain owner sign-in does not add a login history entry');
   assert.equal(readGoogleOAuthIntent(), null, 'Email sign-in clears any stale Google OAuth intent');
   await act(async () => view.unmount());
@@ -450,7 +450,7 @@ for (const callbackUrl of [
   let appView: any;
   await act(async () => { appView = create(<App />); });
   await flushEffects();
-  assert.deepEqual(replacedUrls, ['/'], `Google owner sign-in at ${callbackUrl} must replace location with /`);
+  assert.deepEqual(replacedUrls, ['/login'], `Google owner sign-in at ${callbackUrl} must open the CRM workspace`);
   assert.equal(readGoogleOAuthIntent(), null, 'GoogleOAuthIntent is consumed before redirecting to /');
   assert.equal(readOAuthIntent(), null, 'OAuthIntent is cleared before redirecting to /');
   assert.equal(
@@ -497,7 +497,7 @@ for (const callbackUrl of [
   assert.ok(readGoogleOAuthIntent(), 'GoogleOAuthIntent stays intact while PKCE exchange is in flight');
   await act(async () => { triggerDeferred(); });
   await flushEffects();
-  assert.deepEqual(replacedUrls, ['/'], 'Deferred PKCE Google owner sign-in redirects to / once session arrives');
+  assert.deepEqual(replacedUrls, ['/login'], 'Deferred PKCE Google owner sign-in opens the CRM workspace once session arrives');
   assert.equal(readGoogleOAuthIntent(), null, 'Deferred PKCE consumes GoogleOAuthIntent');
   await act(async () => appView.unmount());
   pendingGetSession = null;
@@ -771,5 +771,5 @@ for (const callbackUrl of [
   await act(async () => appView.unmount());
 }
 
-console.log('PASS: plain owner email & Google sign-ins from /login, /sign-in and /sign-up redirect to /, while Open Workspace, sign-ups and targeted flows preserve their destinations.');
+console.log('PASS: plain owner email & Google sign-ins from /login, /sign-in and /sign-up redirect to /login, while new-owner onboarding and targeted flows preserve their destinations.');
 process.exit(0);
