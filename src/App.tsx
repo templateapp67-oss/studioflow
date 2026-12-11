@@ -896,12 +896,12 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
    || indexedRecovery&&isRecord(indexedRecovery.draft)&&sameWorkspace(indexedRecovery.draft,latest.current)
   );
   const hasPendingWork=editorDraftExists||hasDeviceRecovery;
-  if(flushFailed||hasPendingWork){
-   const message=hasPendingWork
-    ?'Some changes are not synced. Click OK to sign out and keep the recovery draft on this device. Click Cancel to discard the draft and sign out.'
-    :'The cloud save failed and no device recovery copy is available. Sign out and discard the unsaved changes?';
-   if(!window.confirm(message))return;
-   keepLocalDraft=hasPendingWork;
+  if(hasPendingWork){
+   // OK keeps the local recovery copy; Cancel explicitly discards it and
+   // continues logout. Both choices are deliberate and must not trap the user.
+   keepLocalDraft=window.confirm('Some changes are not synced. Click OK to sign out and keep the recovery draft on this device. Click Cancel to discard the draft and sign out.');
+  }else if(flushFailed){
+   if(!window.confirm('The cloud save failed and no device recovery copy is available. Sign out and discard the unsaved changes?'))return;
   }
   const result=await supabase.auth.signOut();
   if(result.error){setBookingError('Could not sign out. Please try again.');return;}
