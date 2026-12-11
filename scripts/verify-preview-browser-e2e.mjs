@@ -839,18 +839,13 @@ try {
     const pricing = page.getByRole('region', { name: 'Pricing plans' });
     const cards = pricing.locator('article.sl-compact-card');
     await cards.first().waitFor();
-    activeStage = 'razorpay-checkout-sdk-preload';
-    await page.waitForFunction(() => typeof window.Razorpay === 'function');
-    assert.equal(
-      await page.locator('script[src="https://checkout.razorpay.com/v1/checkout.js"]').getAttribute('fetchpriority'),
-      'high',
-      'Razorpay SDK must be preloaded with high priority before plan selection',
-    );
-    assert.equal(
-      await page.locator('link[rel="preconnect"][href="https://checkout.razorpay.com"]').count(),
-      1,
-      'Razorpay checkout origin must be preconnected before plan selection',
-    );
+    activeStage = 'razorpay-checkout-sdk-lazy-loading';
+    assert.equal(typeof await page.evaluate(() => window.Razorpay), 'undefined',
+      'Public pricing must not download the Razorpay SDK before a plan is selected');
+    assert.equal(await page.locator('script[src="https://checkout.razorpay.com/v1/checkout.js"]').count(), 0,
+      'Public pricing must not insert the Razorpay SDK script before plan selection');
+    assert.equal(await page.locator('link[rel="preconnect"][href="https://checkout.razorpay.com"]').count(), 0,
+      'Public pricing must not preconnect to Razorpay before plan selection');
     assert.equal(await cards.count(), 4);
     assert.equal(await pricing.getByRole('table').count(), 0, 'Savings must appear inside the cards');
     assert.equal(await pricing.getByRole('button', { name: 'Yearly', exact: true }).getAttribute('aria-pressed'), 'true');
@@ -903,6 +898,18 @@ try {
     await initialOrderRequest;
     const directCheckout = page.locator('section.sl-direct-test-checkout');
     await directCheckout.waitFor({ state: 'visible' });
+    activeStage = 'razorpay-checkout-sdk-loaded-after-selection';
+    await page.waitForFunction(() => typeof window.Razorpay === 'function');
+    assert.equal(
+      await page.locator('script[src="https://checkout.razorpay.com/v1/checkout.js"]').getAttribute('fetchpriority'),
+      'high',
+      'Razorpay SDK is warmed with high priority after checkout is selected',
+    );
+    assert.equal(
+      await page.locator('link[rel="preconnect"][href="https://checkout.razorpay.com"]').count(),
+      1,
+      'Razorpay checkout origin is preconnected after checkout is selected',
+    );
     const preOpenStatus = directCheckout.getByRole('status');
     await preOpenStatus.waitFor({ state: 'visible' });
     const preOpenStatusText = await preOpenStatus.innerText();
