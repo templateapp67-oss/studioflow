@@ -410,9 +410,10 @@ const defaultSleep = (milliseconds) =>
 
 /**
  * Missing and in-progress check runs are not terminal evidence. The workflow
- * waits for them to appear/finish, but never changes the verdict: timeout leaves
- * every missing/pending requirement blocking. Terminal failures, skips,
- * cancellations, stale revisions and trust failures remain blockers.
+ * waits for them to appear/finish, even when a separate policy blocker (such as
+ * an unacknowledged gate-file change) or a terminal check failure is already
+ * known. This produces a complete report without changing the fail-closed
+ * verdict; timeout leaves every missing/pending requirement blocking.
  */
 export function unsettledEvidence(report) {
   return (report?.blockers || []).filter((blocker) =>
@@ -459,9 +460,11 @@ export async function waitForEvidence({
     }
 
     const waiting = unsettledEvidence(report);
-    const unrecoverable = (report.blockers || []).some((blocker) =>
-      blocker.kind !== 'check' || !['MISSING', 'PENDING'].includes(blocker.status));
-    if (!waiting.length || unrecoverable) {
+    // A policy blocker (for example GATE_FILES_MODIFIED) does not mean that
+    // upstream CI has settled. Keep polling so the final report includes every
+    // applicable check. Terminal failures remain blocking; they simply do not
+    // hide other checks that are still queued or running.
+    if (!waiting.length) {
       return { observations, report, attempts, timedOut: false, superseded: false };
     }
 
