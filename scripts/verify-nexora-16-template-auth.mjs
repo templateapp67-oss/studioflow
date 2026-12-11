@@ -85,8 +85,8 @@ assert.match(ownerHeader, /id: 20, label: 'Bookings'/, 'owner header must expose
 assert.match(ownerHeader, /id: 21, label: 'Payments'/, 'owner header must expose direct payments');
 assert.match(ownerHeader, /id: 26, label: 'Customers'/, 'owner header must expose direct customers');
 assert.match(ownerHeader, /id: 1, label: 'Profile'/, 'owner header must expose direct profile');
-assert.match(ownerHeader, /header-logout/, 'owner header must expose desktop logout');
-assert.match(ownerHeader, /header-logout-mobile/, 'owner header must expose mobile logout');
+assert.match(ownerHeader, /<details ref=\{menu\} className="group"[\s\S]*?<summary[^>]*>Menu<\/summary>[\s\S]*?aria-label="Account settings"[\s\S]*?data-testid="header-logout"[\s\S]*?onLogout\(\)[\s\S]*?<\/details>/,
+  'both desktop and mobile owners can sign out from the shared account menu');
 assert.match(app, /onNavigateModule=\{navigateOwnerModule\}/, 'quick actions must route through owner navigation');
 const keshHeader = read('src/components/keshkraft/KeshKraftWebsite.tsx');
 const aureliaHeader = read('src/components/aurelia/AureliaBeautyWebsite.tsx');
