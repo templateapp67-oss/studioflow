@@ -109,9 +109,9 @@ const member:any={user:{id:'member',email:'member@example.test',user_metadata:{f
 let checkout:any;
 async function openCheckout(){
  await act(async()=>{checkout=create(<CustomerBookingFlow salon={salon} initialIds={['cut','spa']} session={member} close={()=>{}} onCreated={()=>{}} onConfirmed={()=>{confirmed++}}/>)});
- await act(async()=>checkout.root.findAllByType('button').find((b:any)=>b.props.children==='Continue to Specialist & Slot').props.onClick());
+ await act(async()=>checkout.root.findAllByType('button').find((b:any)=>b.props.children==='Select Slot →').props.onClick());
  await act(async()=>checkout.root.findAllByType('button').find((b:any)=>b.props.children?.[0]?.props?.children==='11:00 AM').props.onClick());
- await act(async()=>checkout.root.findAllByType('button').find((b:any)=>b.props.children==='Review booking').props.onClick());
+ await act(async()=>checkout.root.findAllByType('button').find((b:any)=>b.props.children==='Continue →').props.onClick());
  await act(async()=>checkout.root.findByProps({autoComplete:'tel'}).props.onChange({target:{value:'9000000000'}}));
 }
 const payButton=()=>checkout.root.findAllByType('button').find((b:any)=>typeof b.props.children==='string'&&b.props.children.startsWith('Pay ₹'));
@@ -164,7 +164,7 @@ functionPrototype.invoke=async()=>{throw new Error('Demo must never invoke payme
 let demoFlow:any;await act(async()=>{demoFlow=create(<CustomerBookingFlow demo salon={salon} initialIds={['cut']} session={member} customerProfile={{full_name:'Demo Member',phone:'9876543210'}} close={()=>{}} onCreated={()=>{}} onConfirmed={()=>confirmed++}/>)});
 assert.equal(demoFlow.root.findAllByProps({className:'cr-selection-panel'})[1].props.hidden,false,'A preselected service opens on date and time');
 await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children?.[0]?.props?.children==='11:00 AM').props.onClick());
-await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Review booking').props.onClick());
+await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Continue →').props.onClick());
 assert.ok(JSON.stringify(demoFlow.toJSON()).includes('DEMO — NO PAYMENT'));
 assert.ok(!JSON.stringify(demoFlow.toJSON()).includes('Nexora QR Payment'));
 await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Confirm demo booking').props.onClick());
@@ -185,13 +185,13 @@ let branchDemo:any,branchSlotQueries=0;
  branchDemo=args;return{data:{id:'branch-demo',payload:{demo:true,servicePrice:0}},error:null};
 };
 await act(async()=>{demoFlow=create(<CustomerBookingFlow demo salon={branchSalon} initialIds={['cut']} session={member} customerProfile={{full_name:'Demo Member',phone:'9876543210'}} close={()=>{}} onCreated={()=>{}} onConfirmed={()=>confirmed++}/>)});
-const branchContinue=()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Continue to Specialist & Slot');
+const branchContinue=()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Select Slot →');
 assert.equal(branchContinue().props.disabled,true,'choose a branch before practice-slot lookup');
 await act(async()=>demoFlow.root.findByType('select').props.onChange({target:{value:'branch-two'}}));
 assert.ok(branchSlotQueries>0);
 await act(async()=>branchContinue().props.onClick());
 await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children?.[0]?.props?.children==='11:00 AM').props.onClick());
-await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Review booking').props.onClick());
+await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Continue →').props.onClick());
 await act(async()=>demoFlow.root.findAllByType('button').find((b:any)=>b.props.children==='Confirm demo booking — ₹0').props.onClick());
 assert.ok(branchDemo);assert.equal(confirmed,2);await act(async()=>demoFlow.unmount());
 const demoCard=renderToStaticMarkup(<CustomerAppointments bookings={[{id:'demo-1',owner_id:'owner',status:'confirmed',payload:{demo:true,serviceName:'Demo haircut',servicePrice:0,amountPaid:0}}]} salons={[salon]} loading={false} error="" refresh={()=>{}} rebook={()=>{}} pay={()=>{throw new Error('Demo cannot pay')}} signIn={()=>{}} signedIn/>);
@@ -230,8 +230,8 @@ let locationBooking:any;
 const openLocationBooking=async(initialIds=['cut'])=>{
  await act(async()=>{locationBooking=create(<CustomerBookingFlow salon={replacedBranchSalon} initialIds={initialIds} session={null} close={()=>{}} onCreated={()=>{}} onConfirmed={()=>{}}/>)});
  const buttons=()=>locationBooking.root.findAllByType('button');
- if(initialIds.length>1)await act(async()=>buttons().find((b:any)=>b.props.children==='Continue to Specialist & Slot').props.onClick());
- await act(async()=>buttons().find((b:any)=>b.props.children?.[0]==='Tomorrow').props.onClick());
+ if(initialIds.length>1)await act(async()=>buttons().find((b:any)=>b.props.children==='Select Slot →').props.onClick());
+ await act(async()=>buttons().find((b:any)=>b.props.children?.[0]?.props?.children==='TOMORROW').props.onClick());
 };
 await openLocationBooking();
 assert.ok(slotDates.length>0,'dated authoritative slots are queried even when the rolling staff hint is empty');
@@ -264,10 +264,10 @@ await act(async()=>findLocationButton('Continue with Published Haircut only').pr
 assert.equal(slotDates.at(-1),istDate(1));
 await act(async()=>findLocationButton('Find next available date').props.onClick());
 assert.equal(slotDates.at(-1),istDate(2));
-assert.equal(locationBooking.root.findByProps({'aria-label':'Appointment date'}).props.value,istDate(1),
+assert.equal(locationBooking.root.findByProps({'aria-label':'Choose another appointment date'}).props.value,istDate(1),
  'finding the first opening cannot change the customer’s selected date');
 await act(async()=>findLocationButton('Show slots for').props.onClick());
-assert.equal(locationBooking.root.findByProps({'aria-label':'Appointment date'}).props.value,istDate(2));
+assert.equal(locationBooking.root.findByProps({'aria-label':'Choose another appointment date'}).props.value,istDate(2));
 assert.match(JSON.stringify(locationBooking.toJSON()),/11:00 AM/);
 await act(async()=>locationBooking.unmount());
 console.log('PASS: an unstaffed service can be excluded explicitly and the earliest verified future date is actionable.');
