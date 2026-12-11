@@ -26,8 +26,7 @@ function isTransientAuthError(error: unknown): boolean {
   const status = typeof candidate.status === 'number' ? candidate.status : 0;
   if (status === 408 || status === 429 || status >= 500) return true;
   if (name === 'AuthRetryableFetchError' || name === 'TimeoutError' || name === 'AbortError') return true;
-  return error instanceof TypeError
-    || /failed to fetch|network request failed|fetch failed|timed? ?out|temporarily unavailable|network error/i.test(message);
+  return /failed to fetch|network request failed|fetch failed|load failed|networkerror|timed? ?out|temporarily unavailable|network error/i.test(message);
 }
 
 /**
@@ -73,17 +72,20 @@ export function useAuthSession(onRecovery?: () => void) {
       });
 
     const retryWhenConnected = () => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
+      if (visible) {
         setAssurance((current) => current?.key === key && current.retryable ? undefined : current);
         setAttempt((value) => value + 1);
       }
     };
-    window.addEventListener('online', retryWhenConnected);
-    document.addEventListener('visibilitychange', retryWhenConnected);
+    const browserWindow = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null;
+    const browserDocument = typeof document !== 'undefined' && typeof document.addEventListener === 'function' ? document : null;
+    browserWindow?.addEventListener('online', retryWhenConnected);
+    browserDocument?.addEventListener('visibilitychange', retryWhenConnected);
     return () => {
       active = false;
-      window.removeEventListener('online', retryWhenConnected);
-      document.removeEventListener('visibilitychange', retryWhenConnected);
+      browserWindow?.removeEventListener('online', retryWhenConnected);
+      browserDocument?.removeEventListener('visibilitychange', retryWhenConnected);
     };
   }, [token, key, attempt]);
 
@@ -141,7 +143,7 @@ export function useAuthSession(onRecovery?: () => void) {
               'Verifying your account',
             );
             if (!authChanged) {
-              if (!verification.error && verification.data.user?.id === candidateSession.user.id) {
+              if (!verification.error && verification.data?.user?.id === candidateSession.user.id) {
                 accept(candidateSession);
               } else if (verification.error && isTransientAuthError(verification.error)) {
                 const stillUnexpired = Number(candidateSession.expires_at || 0) > Math.floor(Date.now() / 1000);
@@ -188,15 +190,17 @@ export function useAuthSession(onRecovery?: () => void) {
       if (typeof navigator === 'undefined' || navigator.onLine !== false) void restore();
     };
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') void restore();
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') void restore();
     };
-    window.addEventListener('online', retryWhenConnected);
-    document.addEventListener('visibilitychange', onVisibility);
+    const browserWindow = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null;
+    const browserDocument = typeof document !== 'undefined' && typeof document.addEventListener === 'function' ? document : null;
+    browserWindow?.addEventListener('online', retryWhenConnected);
+    browserDocument?.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       active = false;
-      window.removeEventListener('online', retryWhenConnected);
-      document.removeEventListener('visibilitychange', onVisibility);
+      browserWindow?.removeEventListener('online', retryWhenConnected);
+      browserDocument?.removeEventListener('visibilitychange', onVisibility);
       data.subscription.unsubscribe();
     };
   }, [onRecovery]);
