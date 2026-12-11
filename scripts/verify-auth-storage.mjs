@@ -17,9 +17,9 @@ import { build } from 'esbuild';
  *     value to a VITE_* variable, and .env files stay gitignored.
  *  3. Behavioural test of the storage adapter itself: legacy localStorage
  *     tokens migrate from sessionStorage to localStorage, writes prefer the
- *     persistent store, sign-out removes every copy, startup migration leaves
- *     transient OAuth verifier keys untouched, and storage-blocked environments fall back to
- *     memory.
+ *     persistent store, sign-out removes every copy, startup migration carries
+ *     legacy Supabase sessions forward while keeping PKCE verifiers tab-scoped,
+ *     and storage-blocked environments fall back to memory.
  *
  * No network access, no real credentials.
  */
@@ -207,7 +207,8 @@ const sessionJson = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'refr
   assert.equal(persistent.getItem('studioflow_supabase_session'), null, 'durable session removed on sign-out');
   restore();
 }
-// 5. Startup migration moves only auth tokens; OAuth verifier and unrelated user data remain intact.
+// 5. Startup migration selects the active tab session, removes duplicate token copies,
+// preserves a tab-scoped PKCE verifier, and leaves unrelated user data untouched.
 {
   const session = makeStorage({
     studioflow_supabase_session: sessionJson,
@@ -221,18 +222,37 @@ const sessionJson = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'refr
   });
   const restore = stubGlobals(session, persistent);
   const migrated = migrateSessionAuthTokens();
-  assert.equal(migrated, 2, 'only the two auth session keys are migrated');
+  assert.equal(migrated, 1, 'the selected tab session is promoted once');
   assert.equal(persistent.getItem('studioflow_supabase_session'), sessionJson);
-  assert.equal(persistent.getItem('sb-ziexample-auth-token'), sessionJson);
+  assert.equal(persistent.getItem('sb-ziexample-auth-token'), null, 'obsolete default session key is not retained');
   assert.equal(session.getItem('studioflow_supabase_session'), null);
-  assert.equal(session.getItem('sb-ziexample-auth-token'), null);
-  assert.equal(session.getItem('sb-ziexample-auth-token-code-verifier'), 'verifier-value', 'transient OAuth verifier remains tab-scoped');
+  assert.equal(session.getItem('sb-ziexample-auth-token'), null, 'duplicate tab token is removed after durable copy exists');
+  assert.equal(session.getItem('sb-ziexample-auth-token-code-verifier'), 'verifier-value', 'PKCE verifier remains tab-scoped');
   assert.equal(persistent.getItem('salon_guest_booking_info'), '{"name":"Keep Me"}', 'guest details are preserved');
   assert.equal(persistent.getItem('studioflow_draft_123'), '{"draft":true}', 'workspace drafts are preserved');
   assert.equal(persistent.getItem('studioflow_pending_ref'), 'REF123', 'referral attribution is preserved');
   restore();
 }
-// 6. When durable storage is blocked, sessionStorage works for this tab; if both are blocked, memory remains the final fallback.
+// 6. An older Supabase default localStorage session and PKCE verifier migrate
+// to the current app session key and tab-scoped verifier respectively.
+{
+  const session = makeStorage();
+  const persistent = makeStorage({
+    'sb-ziexample-auth-token': sessionJson,
+    'sb-ziexample-auth-token-code-verifier': 'legacy-verifier',
+    salon_guest_booking_info: '{"name":"Keep Me"}',
+  });
+  const restore = stubGlobals(session, persistent);
+  const migrated = migrateSessionAuthTokens();
+  assert.equal(migrated, 2, 'legacy session and verifier are safely migrated');
+  assert.equal(persistent.getItem('studioflow_supabase_session'), sessionJson, 'old default-key session is rehomed to current key');
+  assert.equal(persistent.getItem('sb-ziexample-auth-token'), null, 'old default session key is removed after promotion');
+  assert.equal(session.getItem('sb-ziexample-auth-token-code-verifier'), 'legacy-verifier', 'old PKCE verifier moves to sessionStorage');
+  assert.equal(persistent.getItem('sb-ziexample-auth-token-code-verifier'), null, 'PKCE verifier is not kept in localStorage');
+  assert.equal(persistent.getItem('salon_guest_booking_info'), '{"name":"Keep Me"}', 'unrelated data remains untouched');
+  restore();
+}
+// 7. When durable storage is blocked, sessionStorage works for this tab; if both are blocked, memory remains the final fallback.
 {
   const session = makeStorage();
   const blockedLocal = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
