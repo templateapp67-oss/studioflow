@@ -134,6 +134,12 @@ export function removeLegacyAuthTokens(currentKey: string = AUTH_STORAGE_KEY): n
     if (!isLegacyAuthStorageKey(key) && key !== currentKey) return;
     const value = tryGet(legacyTabStore, key);
     if (value === null) return;
+    const durableValue = tryGet(persistent, key);
+    if (durableValue !== null) {
+      // A durable session wins if an older tab still has a stale copy.
+      tryRemove(legacyTabStore, key);
+      return;
+    }
     if (trySet(persistent, key, value)) {
       tryRemove(legacyTabStore, key);
       migrated += 1;
