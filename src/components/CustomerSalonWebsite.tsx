@@ -67,7 +67,7 @@ import {BARBER_REFERENCE_IMAGES} from '../lib/barberReference';
 import {SALON_IMAGES} from '../assets/images';
 import {CustomerReviewPanel} from './CustomerReviewPanel';
 import {clientExperiences} from '../lib/demoWebsiteContent';
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {CalendarCheck,MapPin,MessageCircle,ShieldCheck,Clock,ArrowUpRight,Check,ChevronLeft,ChevronRight,X} from 'lucide-react';
 import type {SalonWebsitePreviewProps} from './SalonWebsitePreview';
 import type {SalonProfile,SalonService,Stylist} from '../types';
@@ -93,14 +93,50 @@ import {AuraUnisexWebsite} from './AuraUnisexWebsite';
 
 const money=(value:number)=>'₹'+Number(value||0).toLocaleString('en-IN');
 
-function SalonWhatsAppFloatingButton({profile}:{profile:SalonWebsitePreviewProps['profile']}) {
+function SalonWhatsAppFloatingButton({profile,live}:{profile:SalonWebsitePreviewProps['profile'];live?:boolean}) {
+ const [blocked,setBlocked]=useState(false);
+ const anchor=useRef<HTMLAnchorElement>(null);
  const salonName=profile.businessName||'the salon';
  const href=salonWhatsAppUrl(
   profile.whatsapp,
   'Hello '+salonName+', I would like to book an appointment. Please share your available slots.',
  );
- if(!href)return null;
- return <a data-salon-whatsapp-booking href={href} target="_blank" rel="noopener noreferrer" aria-label={'Send an appointment enquiry to '+salonName+' on WhatsApp'} onClick={()=>trackNexoraFunnel('cta_click',{cta_id:'salon_whatsapp_enquiry',placement:'floating_storefront',destination:'whatsapp_click_to_chat'})} className="sf-whatsapp-floating fixed bottom-5 right-5 z-[96] inline-flex min-h-14 items-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-sm font-bold text-white shadow-xl transition hover:scale-105 hover:bg-[#1fbd5b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700">
+ useEffect(()=>{
+  // Draft previews and owner workspaces intentionally keep all workspace
+  // controls free of floating customer CTAs. This is only enabled on the live
+  // published storefront, where the contact shortcut remains available when safe.
+  if(!live||!href){setBlocked(false);return;}
+  const target=anchor.current;
+  if(!target)return;
+  const importantSelector='[data-important-action], [data-sticky-cta], [data-sticky-navigation], [data-booking-confirmation-action], [data-testid="workspace-save-now"], [data-testid="header-nav-owner"], .sf-mobile-tabs, .primary-action, button[type="submit"]';
+  let intersection:IntersectionObserver|undefined;
+  const watched=new Set<Element>();
+  let intersecting=new Set<Element>();
+  const watchVisibleActions=()=>{
+   intersection?.disconnect();watched.clear();intersecting=new Set<Element>();
+   if(typeof IntersectionObserver==='undefined'){setBlocked(true);return;}
+   intersection=new IntersectionObserver(entries=>{
+    // Monitor the bottom 220px of the viewport, where a safe-area-positioned
+    // floating contact button lives. IntersectionObserver updates on scroll,
+    // resize, and layout shifts; a visible important action wins over contact.
+    for(const entry of entries){if(entry.isIntersecting)intersecting.add(entry.target);else intersecting.delete(entry.target);}
+    setBlocked(intersecting.size>0);
+   },{root:null,rootMargin:`-${Math.max(0,window.innerHeight-220)}px 0px 0px 0px`,threshold:0});
+   document.querySelectorAll(importantSelector).forEach(element=>{
+    if(element===target||element.closest('.sf-whatsapp-floating'))return;
+    watched.add(element);intersection?.observe(element);
+   });
+   if(watched.size===0)setBlocked(false);
+  };
+  watchVisibleActions();
+  const onResize=()=>watchVisibleActions();
+  window.addEventListener('resize',onResize);
+  const mutations=new MutationObserver(()=>watchVisibleActions());
+  mutations.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-important-action','data-sticky-cta','data-sticky-navigation','data-booking-confirmation-action']});
+  return()=>{mutations.disconnect();intersection?.disconnect();window.removeEventListener('resize',onResize);watched.clear();};
+ },[live,href]);
+ if(!live||!href||blocked)return null;
+ return <a ref={anchor} data-salon-whatsapp-booking data-salon-whatsapp-floating href={href} target="_blank" rel="noopener noreferrer" aria-label={'Send an appointment enquiry to '+salonName+' on WhatsApp'} onClick={()=>trackNexoraFunnel('cta_click',{cta_id:'salon_whatsapp_enquiry',placement:'floating_storefront',destination:'whatsapp_click_to_chat'})} className="sf-whatsapp-floating fixed bottom-5 right-5 z-40 inline-flex min-h-14 items-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-sm font-bold text-white shadow-xl transition hover:scale-105 hover:bg-[#1fbd5b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700" style={{bottom:'calc(1.25rem + env(safe-area-inset-bottom, 0px))',right:'calc(1.25rem + env(safe-area-inset-right, 0px))'}}>
   <MessageCircle size={20} aria-hidden="true"/>
   <span>Enquire on WhatsApp</span>
  </a>;
@@ -882,5 +918,5 @@ export function CustomerSalonWebsite(props:SalonWebsitePreviewProps){
  const stylists=useMemo(()=>Array.isArray(props.stylists)?props.stylists:[],[props.stylists]);
  // The profile can be briefly unavailable while the account or site is still loading.
  if(!props.profile||typeof props.profile!=='object')return <main role="status" aria-live="polite" className="min-h-screen flex items-center justify-center"><p>Loading website… The salon profile is unavailable right now; this page retries automatically.</p></main>;
- return <WebsiteLanguageProvider key={props.profile.subdomain||props.profile.businessType} defaultLanguage={props.profile.defaultWebsiteLanguage}><div className="contents" data-salon-whatsapp-site>{props.profile.businessType==='aurelia_beauty_parlour'?<AureliaBeautyWebsite {...props} services={services} stylists={stylists}/>:props.profile.businessType==='mens_hair_studio'?<KeshKraftWebsite {...props} services={services} stylists={stylists}/>:<CustomerSalonWebsiteContent {...props} services={services} stylists={stylists}/>}<SalonWhatsAppFloatingButton profile={props.profile}/><AartiVoiceAssistantWidget slug={props.profile.subdomain||''} salonName={props.profile.businessName||'the salon'} visible={Boolean(props.live&&props.profile.subdomain)}/>{props.live && props.readOnly && props.profile.subdomain?.trim() ? <NexoraTawkWidget salonContext={{slug:props.profile.subdomain,name:props.profile.businessName,businessType:props.profile.businessType,city:props.profile.city,whatsapp:props.profile.whatsapp}}/> : null}</div></WebsiteLanguageProvider>;
+ return <WebsiteLanguageProvider key={props.profile.subdomain||props.profile.businessType} defaultLanguage={props.profile.defaultWebsiteLanguage}><div className="contents" data-salon-whatsapp-site>{props.profile.businessType==='aurelia_beauty_parlour'?<AureliaBeautyWebsite {...props} services={services} stylists={stylists}/>:props.profile.businessType==='mens_hair_studio'?<KeshKraftWebsite {...props} services={services} stylists={stylists}/>:<CustomerSalonWebsiteContent {...props} services={services} stylists={stylists}/>}<SalonWhatsAppFloatingButton profile={props.profile} live={props.live}/><AartiVoiceAssistantWidget slug={props.profile.subdomain||''} salonName={props.profile.businessName||'the salon'} visible={Boolean(props.live&&props.profile.subdomain)}/>{props.live && props.readOnly && props.profile.subdomain?.trim() ? <NexoraTawkWidget salonContext={{slug:props.profile.subdomain,name:props.profile.businessName,businessType:props.profile.businessType,city:props.profile.city,whatsapp:props.profile.whatsapp}}/> : null}</div></WebsiteLanguageProvider>;
 }
