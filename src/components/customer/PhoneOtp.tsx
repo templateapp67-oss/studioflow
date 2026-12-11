@@ -27,7 +27,8 @@ export function CustomerPhoneOtp({ name, phone, onNameChange, onPhoneChange }: P
   const e164 = mobile.length === 10 ? '+91' + mobile : '';
 
   function changePhone(value: string) {
-    onPhoneChange(value.replace(/[^+\d]/g, '').slice(0, 15));
+    const nextDigits = value.replace(/\D/g, '');
+    onPhoneChange(nextDigits.length > 10 ? nextDigits.slice(-10) : nextDigits);
     setSentTo('');
     setCode('');
     setError('');
@@ -118,7 +119,7 @@ export function CustomerPhoneOtp({ name, phone, onNameChange, onPhoneChange }: P
             inputMode="numeric"
             autoComplete="tel-national"
             maxLength={15}
-            value={phone}
+            value={mobile}
             disabled={busy}
             onChange={event => changePhone(event.target.value)}
             placeholder="10-digit mobile number"
