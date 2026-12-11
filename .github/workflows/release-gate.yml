@@ -17,9 +17,9 @@ name: Release gate
 #     the `Release gate` check, and a missing required check blocks the merge.
 #   * `pull_request` (not `pull_request_target`) is used on purpose so the check
 #     run attaches to the pull request head SHA, which is what a required status
-#     check evaluates. `workflow_run` re-evaluates the merged revision after each
-#     upstream workflow finishes. Post-merge production checks are excluded by the
-#     manifest, so the gate can never deadlock waiting for them.
+#     check evaluates. The trusted-base preflight polls every applicable required
+#     check run on that exact SHA. `workflow_run` is intentionally not used: its
+#     run context can point at the default-branch SHA rather than the PR head.
 on:
   pull_request:
     branches: [main]
@@ -93,6 +93,106 @@ jobs:
           echo "bootstrap=false" >> "$GITHUB_OUTPUT"
           node scripts/release-gate-fixtures.mjs
 
+      - name: Wait for all applicable exact-SHA check runs to finish
+        if: steps.bootstrap.outputs.bootstrap != 'true' && github.event_name == 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GATE_PR: ${{ github.event.pull_request.number }}
+          GATE_SHA: ${{ github.event.pull_request.head.sha }}
+          RELEASE_GATE_WAIT_SECONDS: '7200'
+          RELEASE_GATE_POLL_SECONDS: '60'
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { REQUIRED_CHECKS, TRUSTED_PRODUCERS } from './scripts/release-checks.mjs';
+          import { pathMatches } from './scripts/release-gate.mjs';
+
+          const repo = process.env.GITHUB_REPOSITORY;
+          const pr = process.env.GATE_PR;
+          const sha = process.env.GATE_SHA;
+          const token = process.env.GITHUB_TOKEN;
+          const apiBase = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\\/+$/, '');
+          const timeoutMs = Number(process.env.RELEASE_GATE_WAIT_SECONDS || 7200) * 1000;
+          const pollMs = Number(process.env.RELEASE_GATE_POLL_SECONDS || 60) * 1000;
+          if (!repo || !pr || !sha || !token) throw new Error('release-gate preflight requires repository, PR, SHA and GITHUB_TOKEN');
+
+          async function api(path) {
+            const response = await fetch(apiBase + path, {
+              headers: {
+                accept: 'application/vnd.github+json',
+                authorization: 'Bearer ' + token,
+                'x-github-api-version': '2022-11-28',
+                'user-agent': 'studioflow-release-gate-preflight',
+              },
+              signal: AbortSignal.timeout(30000),
+            });
+            if (!response.ok) throw new Error('GitHub API ' + path + ' returned HTTP ' + response.status + ': ' + (await response.text()).slice(0, 300));
+            return response.json();
+          }
+
+          async function paginate(path) {
+            const results = [];
+            for (let page = 1; page <= 20; page += 1) {
+              const separator = path.includes('?') ? '&' : '?';
+              const data = await api(path + separator + 'per_page=100&page=' + page);
+              const items = Array.isArray(data) ? data : (data.check_runs || []);
+              results.push(...items);
+              if (items.length < 100) break;
+            }
+            return results;
+          }
+
+          const changedFileRecords = await paginate('/repos/' + repo + '/pulls/' + pr + '/files');
+          const changedFiles = changedFileRecords.map((file) => file.filename);
+          const applicable = REQUIRED_CHECKS.filter((entry) => {
+            if (!['required', 'conditional'].includes(entry.classification) || entry.selfEvaluating) return false;
+            if (entry.events && !entry.events.includes('pull_request')) return false;
+            if (entry.paths?.length && !entry.paths.some((pattern) => changedFiles.some((file) => pathMatches(pattern, file)))) return false;
+            return true;
+          });
+          const deadline = Date.now() + timeoutMs;
+
+          while (true) {
+            const currentPr = await api('/repos/' + repo + '/pulls/' + pr);
+            if (currentPr.head?.sha !== sha) {
+              console.log('PR head changed or closed during preflight; the trusted evaluator will report stale evidence.');
+              break;
+            }
+
+            const checkRuns = await paginate('/repos/' + repo + '/commits/' + sha + '/check-runs');
+            const waiting = [];
+            for (const entry of applicable) {
+              const producers = [entry.producer || TRUSTED_PRODUCERS[0]];
+              for (const trusted of TRUSTED_PRODUCERS) if (!producers.includes(trusted)) producers.push(trusted);
+              const candidates = checkRuns.filter((run) =>
+                run.name === entry.name && run.head_sha === sha && producers.includes(run.app?.slug));
+              candidates.sort((a, b) => {
+                const left = Date.parse(a.started_at || a.completed_at || 0) || 0;
+                const right = Date.parse(b.started_at || b.completed_at || 0) || 0;
+                return right - left || (b.id || 0) - (a.id || 0);
+              });
+              const latest = candidates[0];
+              if (!latest || latest.status !== 'completed') {
+                waiting.push(entry.name + ': ' + (latest?.status || 'missing'));
+              }
+            }
+
+            if (!waiting.length) {
+              console.log('All ' + applicable.length + ' applicable required/PR-conditional check runs are terminal on ' + sha + '.');
+              break;
+            }
+            const remaining = deadline - Date.now();
+            if (remaining <= 0) {
+              console.warn('Timed out waiting for: ' + waiting.join(', ') + '. The trusted evaluator will keep missing/pending checks blocking.');
+              break;
+            }
+            console.log('Waiting for ' + waiting.length + ' check run(s): ' + waiting.join(', ') + '; ' + Math.ceil(remaining / 1000) + 's remain.');
+            await new Promise((resolve) => setTimeout(resolve, Math.min(pollMs, remaining)));
+          }
+          NODE
+
       - name: Evaluate trusted merge evidence for the tested revision
         if: steps.bootstrap.outputs.bootstrap != 'true'
         env:
@@ -100,8 +200,6 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GATE_PR: ${{ github.event.pull_request.number || inputs.pr }}
           GATE_SHA: ${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}
-          RELEASE_GATE_WAIT_SECONDS: '7200'
-          RELEASE_GATE_POLL_SECONDS: '60'
         run: |
           set -euo pipefail
           mkdir -p test-results/release-gate
