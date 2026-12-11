@@ -1,5 +1,6 @@
 import React from 'react';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NexoraPricingLandingPage } from '../src/components/nexora-landing/NexoraPricingLandingPage';
 import { PRICING_PLANS, PRICING_FAQS } from '../src/lib/nexoraPricing';
@@ -19,4 +20,14 @@ for (const excluded of ['BusinessTypesSection', 'PlatformOverviewSection', 'Cust
 assert.ok(html.includes('href="#pricing"'), 'Pricing navigation targets plans');
 assert.ok(html.includes('href="#comparison"'), 'Pricing navigation targets the comparison');
 assert.ok(html.includes('href="#faq"'), 'Pricing navigation targets FAQs');
+const [pricingSource, billingSource, homepageSource, sharedHtml] = await Promise.all([
+  readFile('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8'),
+  readFile('src/components/OwnerPlanBilling.tsx', 'utf8'),
+  readFile('src/components/PublicHomepage.tsx', 'utf8'),
+  readFile('index.html', 'utf8'),
+]);
+assert.ok(!pricingSource.includes('warmRazorpayCheckout'), 'pricing page does not fetch the hosted payment SDK before a customer selects a plan');
+assert.ok(billingSource.includes('warmRazorpayCheckout();') && billingSource.includes('loadRazorpayCheckout()'), 'Razorpay SDK still warms and loads inside the mounted billing checkout before payment');
+assert.ok(!sharedHtml.includes('/templates/luxury-editorial/hero-960.webp'), 'homepage-only hero image is not preloaded on every route');
+assert.ok(homepageSource.includes('fetchPriority="high"'), 'homepage hero retains high fetch priority when the browser discovers its actual image');
 console.log('PASS: pricing route contains plan cards, billing, comparison, pricing FAQs and no displaced marketing sections.');
