@@ -525,6 +525,8 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
     'the preflight honours manifest path filters instead of waiting for unrelated jobs');
   assert.match(text, /RELEASE_GATE_WAIT_SECONDS/,
     'the preflight has a bounded wait');
+  assert.doesNotMatch(text, /--wait-for-evidence|--wait-seconds|--poll-seconds/,
+    'the trusted base evaluator is not passed unsupported wait flags or step-scoped variables');
 
   const waitStep = text.match(/      - name: Wait for all applicable exact-SHA check runs to finish([\s\S]*?)(?=\n      - name: Evaluate trusted merge evidence)/)?.[1];
   assert.ok(waitStep, 'the preflight step is present before trusted gate evaluation');
