@@ -414,9 +414,9 @@ try {
   const flow = page.getByRole('dialog');
   await flow.waitFor({ state: 'visible' });
   assert.match(await flow.innerText(), /Synthetic Haircut/, 'directory selects the synthetic service');
-  await flow.getByRole('heading', { name: 'Choose a date and time' }).waitFor({ state: 'visible' });
+  await flow.getByRole('heading', { name: 'Choose a date' }).waitFor({ state: 'visible' });
   await flow.getByRole('button', { name: /11:00 AM/ }).click();
-  await flow.getByRole('button', { name: 'Review booking' }).click();
+  await flow.getByRole('button', { name: 'Continue →' }).click();
   assert.match(await flow.innerText(), /Synthetic Haircut/);
   assert.match(await flow.innerText(), /Final payable amount/);
   await flow.getByText('Payment options').waitFor({ state: 'visible' });
