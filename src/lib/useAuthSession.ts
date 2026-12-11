@@ -18,7 +18,7 @@ function assuranceKey(token: string): string {
 
 function isTransientAuthError(error: unknown): boolean {
   const candidate = error && typeof error === 'object'
-    ? error as { name?: unknown; message?: unknown }
+    ? error as { name?: unknown; message?: unknown; status?: unknown }
     : {};
   const name = typeof candidate.name === 'string' ? candidate.name : '';
   const message = typeof candidate.message === 'string' ? candidate.message : String(error ?? '');
