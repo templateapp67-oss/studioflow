@@ -48,7 +48,14 @@ export function buildRulesetPayload() {
         parameters: {
           required_approving_review_count: 1,
           dismiss_stale_reviews_on_push: true,
-          require_code_owner_review: false,
+          // Enabled on 2026-12-11 once a second collaborator with write access
+          // existed (@promptaivideo4-coder). Safe because .github/CODEOWNERS
+          // lists both accounts on the gate paths only: ordinary source pull
+          // requests need no code-owner review, and a gate-file pull request
+          // authored by one owner is approved by the other. Rollback is one
+          // checkbox in the ruleset UI (or `false` here + --apply), not a
+          // bypass actor.
+          require_code_owner_review: true,
           require_last_push_approval: true,
           required_review_thread_resolution: true,
           allowed_merge_methods: ['merge', 'squash', 'rebase'],
@@ -138,6 +145,7 @@ if (mode === 'diff') {
     rulesetEnforcement: live?.enforcement || null,
     liveRuleTypes: rules.map((rule) => rule.type),
     liveRequiredApprovals: reviewRule?.parameters?.required_approving_review_count ?? null,
+    liveRequireCodeOwnerReview: reviewRule?.parameters?.require_code_owner_review ?? null,
     liveStrictPolicy: statusRule?.parameters?.strict_required_status_checks_policy ?? null,
     liveRequiredContexts: [...liveContexts],
     missingContexts: missing,

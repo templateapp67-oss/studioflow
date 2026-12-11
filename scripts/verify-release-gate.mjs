@@ -212,20 +212,28 @@ check('post-merge checks are excluded so the gate cannot deadlock', () => {
   }
 });
 
-check('every tamper-guarded path has a code owner', () => {
+check('every tamper-guarded path has two or more code owners', () => {
   const codeownersPath = join(root, '.github/CODEOWNERS');
   assert.ok(existsSync(codeownersPath), '.github/CODEOWNERS exists');
-  const patterns = readFileSync(codeownersPath, 'utf8')
+  const entries = readFileSync(codeownersPath, 'utf8')
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith('#'))
-    .map((line) => line.split(/\s+/)[0].replace(/^\//, '').replace(/\/$/, ''));
-  assert.ok(patterns.length > 0, 'CODEOWNERS declares at least one pattern');
+    .map((line) => {
+      const [rawPattern, ...owners] = line.split(/\s+/);
+      return { pattern: rawPattern.replace(/^\//, '').replace(/\/$/, ''), owners };
+    });
+  assert.ok(entries.length > 0, 'CODEOWNERS declares at least one pattern');
+  // `require_code_owner_review` is enabled, and GitHub never counts a self-approval:
+  // a single owner per gate path would demand that one account approve its own pull
+  // request, i.e. a deadlock on every gate change.
   for (const guarded of TAMPER_GUARD_PATHS) {
     const target = guarded.replace(/\/$/, '');
-    const covered = patterns.some((pattern) => target === pattern || target.startsWith(`${pattern}/`) || pattern.startsWith(`${target}/`));
-    assert.ok(covered, `CODEOWNERS covers ${guarded} (a change here can weaken the gate)`);
+    const match = entries.find(({ pattern }) => target === pattern || target.startsWith(`${pattern}/`) || pattern.startsWith(`${target}/`));
+    assert.ok(match, `CODEOWNERS covers ${guarded} (a change here can weaken the gate)`);
+    assert.ok(match.owners.length >= 2, `${guarded} has at least two code owners so the owner review can be satisfied (found ${match.owners.length})`);
+    for (const owner of match.owners) assert.match(owner, /^@[A-Za-z0-9-]+$/, `code owner ${owner} is a plain @handle`);
   }
 });
 
@@ -243,6 +251,9 @@ check('the administrator payload matches the manifest contract', () => {
   assert.deepEqual(payload.bypass_actors, [], 'no bypass actors: administrators are bound by the gate');
   const review = payload.rules.find((rule) => rule.type === 'pull_request');
   assert.equal(review.parameters.required_approving_review_count, 1, 'one approving review is required');
+  assert.equal(review.parameters.require_code_owner_review, true, 'a code owner of the changed gate path must approve (enabled once a second collaborator existed)');
+  assert.equal(review.parameters.dismiss_stale_reviews_on_push, true, 'stale approvals are dismissed on push');
+  assert.equal(review.parameters.require_last_push_approval, true, 'the last push needs its own approval');
   const statuses = payload.rules.find((rule) => rule.type === 'required_status_checks');
   assert.equal(statuses.parameters.strict_required_status_checks_policy, true, 'branches must be up to date before merging');
   const contexts = statuses.parameters.required_status_checks.map((entry) => entry.context);

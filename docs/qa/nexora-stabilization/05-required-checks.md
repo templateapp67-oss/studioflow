@@ -287,6 +287,7 @@ is hand-maintained.
 | Restrict deletions | on |
 | Block force pushes | on |
 | Require a pull request | 1 approving review, dismiss stale reviews on push, require approval of the most recent push, require conversation resolution, merge/squash/rebase allowed |
+| Require review from Code Owners | **on** — `.github/CODEOWNERS` names both write-access accounts on the gate paths only (§7.4.2), so source-only pull requests are unaffected |
 | Require status checks | `strict_required_status_checks_policy: true` (branch must be up to date) + the 12 contexts below |
 | Do not enforce on create | off (new branches are covered) |
 
@@ -319,8 +320,8 @@ Option A — GitHub UI (no token needed):
 4. **Bypass list: leave empty.** Do not add "Repository admin", "Organization admin" or any app.
 5. Enable: *Restrict deletions*, *Block force pushes*, *Require a pull request before merging*
    (1 approval, dismiss stale approvals, require approval of the last push, require conversation
-   resolution), *Require status checks to pass* (add the 12 contexts above, tick **Require branches
-   to be up to date before merging**).
+   resolution, **Require review from Code Owners**), *Require status checks to pass* (add the 12
+   contexts above, tick **Require branches to be up to date before merging**).
 6. **Create**. Then run the verification in §7.5.
 
 Option B — CLI with an `Administration: write` token (fine-grained PAT/App permission, or a
@@ -413,42 +414,52 @@ gh api -X POST repos/templateapp67-oss/studioflow/labels \
 The label is an *acknowledgement of human work*, not a self-service bypass: it is issued by
 maintainers, and a fork author cannot add it (only users with write access can set labels).
 
-#### 7.4.2 Code owners for the gate definitions (P05-05)
+#### 7.4.2 Code owners for the gate definitions (P05-05) — rule now enabled
 
 The tamper guard blocks the merge but says nothing about *who* may acknowledge it. `.github/CODEOWNERS`
-now names the owner of every path whose change can weaken the gate:
+names **two** owners on every path whose change can weaken the gate:
 
 ```
-/.github/workflows/                                 @templateapp67-oss
-/.github/CODEOWNERS                                 @templateapp67-oss
-/scripts/release-checks.mjs                         @templateapp67-oss
-/scripts/release-gate.mjs                           @templateapp67-oss
-/scripts/release-gate-fixtures.mjs                  @templateapp67-oss
-/scripts/verify-release-gate.mjs                     @templateapp67-oss
-/scripts/check-branch-protection.mjs                @templateapp67-oss
-/scripts/apply-main-protection.mjs                  @templateapp67-oss
-/docs/qa/nexora-stabilization/05-required-checks.md @templateapp67-oss
+/.github/workflows/                                @templateapp67-oss @promptaivideo4-coder
+/.github/CODEOWNERS                                @templateapp67-oss @promptaivideo4-coder
+/scripts/release-checks.mjs                        @templateapp67-oss @promptaivideo4-coder
+/scripts/release-gate.mjs                          @templateapp67-oss @promptaivideo4-coder
+/scripts/release-gate-fixtures.mjs                 @templateapp67-oss @promptaivideo4-coder
+/scripts/verify-release-gate.mjs                   @templateapp67-oss @promptaivideo4-coder
+/scripts/check-branch-protection.mjs               @templateapp67-oss @promptaivideo4-coder
+/scripts/apply-main-protection.mjs                 @templateapp67-oss @promptaivideo4-coder
+/docs/qa/nexora-stabilization/05-required-checks.md @templateapp67-oss @promptaivideo4-coder
 ```
 
-`verify-release-gate.mjs` asserts that every `TAMPER_GUARD_PATHS` entry has a matching code-owner
-pattern, so a new guarded path cannot be added without an owner.
+`require_code_owner_review` is **on** in the generated payload, because on 2026-12-11 the repository
+had two accounts with write access (`gh api repos/…/collaborators`):
 
-`require_code_owner_review` is deliberately **not** switched on in the generated ruleset payload:
-today the only owner is the repository owner account, and enabling the rule before a second
-collaborator exists would deadlock every pull request. The documented order is: add a reviewer with
-write access → set `require_code_owner_review: true` in `scripts/apply-main-protection.mjs` → re-run
-`--apply` and `check-branch-protection.mjs`. Until then the review obligation is social, enforced by
-the label requirement and by §7.5 step 3b.
+| Account | Role | Permissions |
+| --- | --- | --- |
+| `templateapp67-oss` | admin | `admin: true` |
+| `promptaivideo4-coder` | write | `push: true` |
 
-**Status: PASS (file + assertion) / BLOCKED (routing to a second human — depends on P05-01 and on
-adding a collaborator).**
+Why this is safe rather than a deadlock:
 
-gh label list --repo templateapp67-oss/studioflow --search release-gate-reviewed   # verify
-```
+* GitHub never counts a self-approval, so a **single** owner would demand that one account approve its
+  own pull request. Two owners, each able to approve the other's, removes that.
+* The patterns cover **gate definitions only**. A pull request that touches `src/**` and nothing else
+  changes no code-owned path and needs no code-owner review — ordinary product work cannot stall.
+* Ordering matters: `CODEOWNERS` takes effect from the **base branch**, so this file must be on `main`
+  before the ruleset is applied. Applying the ruleset first would demand an owner review that no
+  file-ownership data yet defines.
 
-Applying it (`gh pr edit <n> --add-label release-gate-reviewed`) turns `GATE_FILES_MODIFIED` into a
-recorded warning; it does **not** satisfy the required checks and does not replace the approving
-review. Keep it in the hands of code owners (see P05-05).
+Guards: `verify-release-gate.mjs` checks that every `TAMPER_GUARD_PATHS` entry is covered **and has at
+least two `@handle` owners** (dropping one owner fails the suite with *"… has at least two code
+owners so the owner review can be satisfied (found 1)"*), and the payload contract check asserts
+`require_code_owner_review: true` alongside the 1-approval, stale-dismissal and last-push rules.
+
+Rollback, if owner review turns out to be unworkable: uncheck **Require review from Code Owners** in
+the ruleset (or set `require_code_owner_review: false` and re-run `--apply`). Do **not** add a bypass
+actor; a bypass list is how an aggregate gate quietly stops being a gate.
+
+**Status: PASS (file, payload, assertions) / NOT ARMED (needs P05-01 — the ruleset is still absent, so
+the rule is prepared but not in force).**
 
 ### 7.5 Verifying the gate after the ruleset is enabled
 
@@ -741,7 +752,7 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | 12f | Gate evaluations cannot be cancelled (a cancelled run publishes no check-run) | **PASS** | `release-gate.yml` → `cancel-in-progress: false` + `verify-release-gate.mjs` assertion; proven to fail when flipped back to `true` (§13.9) |
 | 12a | No duplicate mapping key in any workflow (P05-03) | **PASS** | `duplicateMappingKeys()` in `verify-workflow-release-safety.mjs`; it flags the pre-fix `preview.yml` (`line 153 "continue-on-error"`) and returns `[]` for the fixed file |
 | 12b | Fork PR cannot merge with an unverified browser journey (P05-04) | **PASS** | fixtures → `SKIPPED_FORK_UNVERIFIED` (blocks) and `SKIPPED_ALLOWED_FORK` with `browser-revalidated` (§7.4.1) |
-| 12c | Every gate-definition path has a code owner (P05-05) | **PASS** | `.github/CODEOWNERS` + `verify-release-gate.mjs` → "every tamper-guarded path has a code owner" (§7.4.2) |
+| 12c | Every gate-definition path has **two** code owners and the payload requires their review (P05-05) | **PASS** | `.github/CODEOWNERS` (2 owners per path) + `verify-release-gate.mjs` → "every tamper-guarded path has two or more code owners"; payload assertion `require_code_owner_review: true` (§7.4.2) |
 | 12d | Enforcement probe is report-only until enforcement is expected (P05-12) | **PASS** | `release-gate.yml` → `GATE_ENFORCEMENT_REQUIRED`; warns + writes a job summary, fails only when the repository variable is `"true"` (§13.3) |
 
 ### 11.2 Real evaluations
@@ -774,7 +785,11 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | # | Item | Status | Evidence |
 | --- | --- | --- | --- |
 | 23 | `main` protected / ruleset present / required checks live | **FAIL** | re-measured 2026-12-11 on branch `arena/11001b92-studioflow`: `NOT_ENFORCED`, `protected:false`, 0 rulesets, 11 of 12 contexts missing, `--diff` → `DRIFTED` (§7.1, §13.7) |
-| 24 | Automated ruleset application | **BLOCKED** | HTTP 403 on `POST /rulesets`, `PUT /branches/main/protection`, `/branches/main/protection` and `/actions/permissions`; token reports an empty `X-Oauth-Scopes` (§13.7) |
+| 24 | Automated ruleset application | **BLOCKED** | HTTP 403 on `POST /rulesets`, `PUT /branches/main/protection`, `/branches/main/protection` and `/actions/permissions`; token reports an empty `X-Oauth-Scopes` (§13.7). Re-confirmed 2026-12-11 with `--apply` → `HTTP 403 Resource not accessible by integration`, exit 2 |
+| 24a | Owner-review rule prepared and satisfiable (`require_code_owner_review: true`) | **PASS (prepared) / NOT ARMED** | two write-access collaborators exist; both named on every gate path; claimed by `--json` and by the payload contract check (§7.4.2, §13.10). Not in force until P05-01 is applied |
+| 24b | Strict probe mode (`GATE_ENFORCEMENT_REQUIRED=true`) | **NOT RUN** | meaningless while the probe reports `NOT_ENFORCED` by design; arming it before the ruleset exists only reddens the nightly job (§13.3) |
+| 24c | Negative enforcement test (GitHub blocks the merge) | **NOT RUN** | requires a live ruleset; cannot be performed with HTTP 403 on every write path (§13.7) |
+| 24d | Organization-level ruleset as an alternative to repo rulesets | **SKIPPED (not applicable)** | the repository is owned by a **User** (`templateapp67-oss`), not an organization, so no org-level ruleset exists to inherit (§13.10) |
 | 25 | `release-gate-reviewed` and `browser-revalidated` labels exist | **PASS** | `gh label list --limit 200 --json name` → both present (`release-gate-reviewed / B60205`, `browser-revalidated / 1d76db`) |
 | 25a | `main` enforcement re-probe after #315 | **FAIL** | `check-branch-protection.mjs` → `NOT_ENFORCED`, exit 1; `--diff` → `DRIFTED`; `--apply` → HTTP 403 (§7.1) |
 | 26 | Negative test of enforcement (merge blocked until checks pass) | **NOT RUN** | requires the ruleset from §7.2; cannot be performed from a session without `Administration: write` |
@@ -800,7 +815,7 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | Gate implementation | **COMPLETE** — fail-closed, fixture-tested, invoked by CI, exercised on real pull requests |
 | Repository enforcement | **NOT ACTIVE** — `main` unprotected, 0 rulesets, token cannot write them (403) |
 | Tamper acknowledgement | **AVAILABLE** — `release-gate-reviewed` (gate edits) and `browser-revalidated` (fork PR browser re-run) exist (§7.4); applying either still needs a maintainer |
-| Ownership of gate definitions | **DECLARED** — `.github/CODEOWNERS` covers every `TAMPER_GUARD_PATHS` entry and `verify-release-gate.mjs` enforces that (§7.4.2); `require_code_owner_review` stays off until a second collaborator exists |
+| Ownership of gate definitions | **PREPARED** — `.github/CODEOWNERS` gives every `TAMPER_GUARD_PATHS` entry **two** owners (`templateapp67-oss`, `promptaivideo4-coder`) and the payload now sets `require_code_owner_review: true`; the rule takes effect only when the ruleset is applied (§7.4.2, §13.10) |
 | Blocking owner | repository administrator (P05-01 only) |
 | Scheduled probe noise | **FIXED** — the daily run reports enforcement as a warning + job summary and only fails when `GATE_ENFORCEMENT_REQUIRED=true` (§13.3) |
 | Next phase eligibility | A phase that only *consumes* gate output can start now, provided it treats the gate as advisory and cites `check-branch-protection.mjs`. Any phase that relies on merges being blocked — release candidates, production promotion, "gate-verified" claims — is **not eligible** until §7.2 is applied and the probe prints `ENFORCED`. |
@@ -1018,3 +1033,41 @@ per-pull-request group and the non-cancelling behaviour, and flipping the value 
 the suite fail (`AssertionError: gate evaluations are never cancelled: a cancelled run publishes no
 check-run`). Fixtures already treat a *cancelled* check as blocking (`a required check was cancelled
 -> BLOCK`); this closes the remaining hole where no check exists at all.
+
+### 13.10 `require_code_owner_review` — enabled 2026-12-11, with the evidence that made it safe
+
+The rule was previously left **off** on the grounds that a second collaborator did not exist. That
+premise changed and was re-checked before touching the payload:
+
+```
+$ gh api repos/templateapp67-oss/studioflow/collaborators \
+    --jq '.[] | "\(.login) role=\(.role_name) admin=\(.permissions.admin)"'
+promptaivideo4-coder role=write  admin=false
+templateapp67-oss     role=admin  admin=true
+```
+
+Two accounts with write access, so a pull request authored by one can be approved by the other.
+
+| Change | Value |
+| --- | --- |
+| `scripts/apply-main-protection.mjs` | `require_code_owner_review: false` → `true` |
+| `.github/CODEOWNERS` | one owner per gate path → **two**: `@templateapp67-oss @promptaivideo4-coder` |
+| `verify-release-gate.mjs` | payload contract asserts `require_code_owner_review: true`; the owner check now demands **≥ 2** `@handle` owners per `TAMPER_GUARD_PATHS` entry and fails with *"… has at least two code owners so the owner review can be satisfied (found 1)"* when one is removed |
+| `apply-main-protection.mjs --diff` | also reports `liveRequireCodeOwnerReview`, so a half-applied ruleset is visible |
+
+Scope reasoning, stated explicitly so it can be challenged: the code-owner patterns cover gate
+definitions only — `.github/workflows/`, the gate scripts and this document. A pull request that
+changes `src/**` and nothing else touches **no** code-owned path, so ordinary product work cannot be
+blocked, reviewed, or slowed by this rule. Only a change that can weaken the gate needs an owner's
+approval, and the two owners are the two accounts with write access.
+
+Precondition that a future editor must not skip: `.github/CODEOWNERS` applies from the **base**
+branch. It must be on `main` before the ruleset is created, otherwise the rule is live while no
+ownership data defines who may satisfy it.
+
+**Status: `PASS (prepared)` / `NOT ARMED`.** Enforcement itself remains `BLOCKED — ACTION REQUIRED`
+(§13.7): the ruleset cannot be created from this session (HTTP 403 on every write path), and the
+repository is owned by a **User**, so there is no organization-level ruleset that could be inherited
+instead. Strict mode (`GATE_ENFORCEMENT_REQUIRED=true`) and the negative enforcement test stay
+`NOT RUN` for the same reason — arming the probe before the ruleset exists would only turn the nightly
+job red without proving anything.
