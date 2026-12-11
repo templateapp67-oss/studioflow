@@ -204,7 +204,6 @@ jobs:
           set -euo pipefail
           mkdir -p test-results/release-gate
           args=(--json test-results/release-gate/report.json)
-          args+=(--wait-for-evidence --wait-seconds "$RELEASE_GATE_WAIT_SECONDS" --poll-seconds "$RELEASE_GATE_POLL_SECONDS")
           if [ -n "${GATE_PR}" ]; then
             args+=(--pr "${GATE_PR}")
           fi
