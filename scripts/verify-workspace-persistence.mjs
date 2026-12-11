@@ -14,6 +14,10 @@ const persistence = read('src/lib/workspacePersistence.ts');
 const app = read('src/App.tsx');
 const wizard = read('src/components/OnboardingWizard.tsx');
 const dashboard = read('src/components/SaaSDashboard.tsx');
+const archCustomizer = read('src/components/arch-flutter-customizer/ArchFlutterCustomizer.tsx');
+const archPersistence = read('src/lib/archFlutterCustomizer.ts');
+const vedaCustomizer = read('src/components/veda-sanjeevani/VedaCustomizer.tsx');
+const vedaPersistence = read('src/lib/vedaSanjeevaniCustomizer.ts');
 
 for (const token of [
   "openDB(DATABASE_NAME, DATABASE_VERSION",
@@ -49,6 +53,16 @@ assert.ok(app.includes('explicitEntry?requestedEntryView:restoredView'), 'explic
 assert.ok(app.includes("stepStorageKey={`${cacheKey}_wizard_step`}"), 'wizard step storage key is owner-scoped');
 assert.ok(app.includes('onTabChange={setDashboardTab}'), 'dashboard tab changes update the persisted workspace route');
 assert.ok(app.includes('draftStorageKey={marketingDraftKey}'), 'campaign draft storage is owner-scoped');
+assert.ok(app.includes('draftStorageKey={`${cacheKey}_arch_customizer`}'), 'Template 13 draft storage is owner-scoped');
+assert.ok(app.includes('draftStorageKey={`${cacheKey}_veda_customizer`}'), 'Template 14 draft storage is owner-scoped');
+assert.ok(archCustomizer.includes('loadCustomizerDraft(siteId, draftStorageKey)'), 'Template 13 loads the owner-scoped draft');
+assert.ok(archCustomizer.includes('saveCustomizerDraft(siteId, config, draftStorageKey)'), 'Template 13 autosaves to the owner-scoped draft');
+assert.ok(archCustomizer.includes('setHistory((current) => pushHistory(current, draft.config))'), 'Template 13 restores an authenticated owner draft automatically');
+assert.ok(archPersistence.includes('storageKey?: string'), 'Template 13 persistence accepts an owner-scoped key');
+assert.ok(vedaCustomizer.includes('loadVedaDraft(siteId, draftStorageKey)'), 'Template 14 loads its owner-scoped editor draft');
+assert.ok(vedaCustomizer.includes('serviceList, team, tab, previewOpen, previewPage, previewDevice'), 'Template 14 saves form, service, team and editor state');
+assert.ok(vedaCustomizer.includes('setServiceList(savedEditor.serviceList as SalonService[])'), 'Template 14 restores its service list');
+assert.ok(vedaPersistence.includes('export type VedaEditorDraft'), 'Template 14 editor recovery schema is explicit');
 
 assert.ok(wizard.includes('stepStorageKey?: string'), 'wizard accepts a persisted step key');
 assert.ok(wizard.includes('creationSteps.some(step => step.id === stored)'), 'wizard restores only known step identifiers');
