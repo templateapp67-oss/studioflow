@@ -124,12 +124,14 @@ export function useAuthSession(onRecovery?: () => void) {
         );
         if (!authChanged) {
           if (result.error) {
-            if (hasPersistedAuthSession() && isTransientAuthError(result.error)) {
+            const storedSessionExists = hasPersistedAuthSession();
+            if (storedSessionExists && isTransientAuthError(result.error)) {
               // Supabase returns network failures in { error } as well as throwing
               // them. Keep a recoverable session pending until refresh is possible.
               setState((current) => ({ session: current.session, ready: false, error: '' }));
             } else {
-              accept(null, result.error.message || '');
+              if (storedSessionExists) await supabase.auth.signOut({ scope: 'local' });
+              if (!authChanged) accept(null, result.error.message || '');
             }
           } else if (result.data?.session?.user?.id) {
             const candidateSession = result.data.session;
