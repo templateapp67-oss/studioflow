@@ -881,17 +881,32 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
 
  const navigateOwnerModule=(moduleId:number)=>{setCurrentView('owner');const url=new URL(window.location.href);url.searchParams.set('module',String(moduleId));window.history.pushState(null,'',url);window.dispatchEvent(new PopStateEvent('popstate'));};
  const logout=async()=>{
-  let cloudSaved=true;
+  let keepLocalDraft=false;
+  const editorDraftExists=(()=>{try{return Boolean(localStorage.getItem(`${cacheKey}_arch_customizer`)||localStorage.getItem(`${cacheKey}_veda_customizer`));}catch{return false;}})();
   try{await flush();}catch{
-   cloudSaved=false;
    let kept=false;
    try{kept=sameWorkspace(JSON.parse(localStorage.getItem(cacheKey)||'null')?.draft,latest.current);}catch{}
-   const warning=kept?'Your latest changes are pending sync. Sign out and keep the draft on this device?':'Your latest changes could not be saved. Sign out and discard them?';
+   const warning=kept||editorDraftExists
+     ?'Some changes are not synced. Sign out and keep the recovery draft on this device?'
+     :'Your latest changes could not be saved. Sign out and discard them?';
    if(!window.confirm(warning))return;
+   keepLocalDraft=kept||editorDraftExists;
   }
   const result=await supabase.auth.signOut();
   if(result.error){setBookingError('Could not sign out. Please try again.');return;}
-  if(cloudSaved){try{localStorage.removeItem(uiStorageKey);localStorage.removeItem(marketingDraftKey);localStorage.removeItem(`${cacheKey}_wizard_step`);localStorage.removeItem(`studioflow_template15_draft_${session.user.id}`);}catch{}}
+  try{
+   localStorage.removeItem(uiStorageKey);
+   localStorage.removeItem(marketingDraftKey);
+   localStorage.removeItem(`${cacheKey}_wizard_step`);
+   localStorage.removeItem(`studioflow_template15_draft_${session.user.id}`);
+   if(!keepLocalDraft){
+    localStorage.removeItem(cacheKey);
+    localStorage.removeItem(`${cacheKey}_conflict`);
+    localStorage.removeItem(`${cacheKey}_arch_customizer`);
+    localStorage.removeItem(`${cacheKey}_veda_customizer`);
+   }
+  }catch{}
+  if(!keepLocalDraft)await clearWorkspaceRecovery(session.user.id,cacheKey);
  };
  const templateSyncProblem=profile.businessType==='tattoo_studio'&&['error','draft'].includes(template12Sync.status);
  const notice=recoveryNotice?'A local draft differs from the latest saved website.':syncError||publishError||bookingError||bookingRefreshError||(templateSyncProblem?'Could not sync the tattoo website.': '');
