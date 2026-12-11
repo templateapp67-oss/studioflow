@@ -50,7 +50,7 @@ await act(async()=>verifyMobile.props.onClick());
 assert.equal(calls.some(x=>x.name==='studioflow_android_book'),false,'No anonymous booking reservation before OTP');
 const guestOtp=JSON.stringify(booking.toJSON());assert.match(guestOtp,/Send verification code/);assert.match(guestOtp,/Mobile number/);assert.doesNotMatch(guestOtp,/Sign in with email/);
 await act(async()=>booking.update(<CustomerBookingFlow salon={salon} initialIds={['cut','spa']} session={{user:{id:'verified-member',email:'member@example.test',phone:'9000000000'}} as any} customerProfile={{full_name:'Verified Member',phone:'9000000000'}} close={()=>{}} onCreated={()=>{}} onConfirmed={()=>{}}/>));
-assert.equal(booking.root.findByProps({autoComplete:'name'}).props.value,'Verified Member','The verified customer name is prefilled');
+assert.equal(booking.root.findByProps({autoComplete:'name'}).props.value,'Guest Customer','The name entered before verification is retained');
 assert.equal(booking.root.findByProps({autoComplete:'tel'}).props.value,'9000000000','The verified customer mobile is prefilled');
 assert.match(JSON.stringify(booking.toJSON()),/11:00 AM/,'The selected time survives sign-in');
 assert.equal(calls.some(x=>x.name==='studioflow_android_book'),false,'Sign-in does not reserve or charge');
