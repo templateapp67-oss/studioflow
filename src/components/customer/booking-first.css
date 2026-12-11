@@ -649,3 +649,65 @@
   font-weight: 650;
 }
 .cr-booking-coupon-details[open] > summary { border-bottom: 1px solid #e5e7eb; }
+
+.cr-fast-confirmation {
+  display: grid;
+  gap: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  padding: 16px;
+  background: #fff;
+  color: #172033;
+}
+.cr-fast-confirmation > header {
+  display: grid;
+  gap: 5px;
+  border-bottom: 1px solid #eef0f4;
+  padding-bottom: 12px;
+}
+.cr-fast-confirmation > header span {
+  color: #087443;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+}
+.cr-fast-confirmation > header strong {
+  font-size: 16px;
+  font-weight: 800;
+}
+.cr-fast-confirmation dl {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.cr-fast-confirmation dl > div { display: grid; gap: 4px; }
+.cr-fast-confirmation dt {
+  color: #667085;
+  font-size: 11px;
+  font-weight: 700;
+}
+.cr-fast-confirmation dd {
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: #172033;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.cr-fast-confirmation-map {
+  width: fit-content;
+  color: #5131bd;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cr-fast-confirmation-share {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  border-radius: 12px;
+  font-size: 13px !important;
+  font-weight: 750;
+  text-decoration: none;
+}
