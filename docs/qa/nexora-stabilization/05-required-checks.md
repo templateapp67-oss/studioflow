@@ -1389,15 +1389,18 @@ terminal. The 130-minute job limit leaves time for the final report and artifact
 upload.
 
 This is a synchronization barrier, **not** a pass condition or a grace-based
-skip. A successful verdict still requires the same complete, trusted, exact-SHA
-evidence as before. Missing and in-progress check-runs are polled; once any
-terminal failure or non-check blocker (for example, an unacknowledged gate-file
-change) is known, polling stops because waiting cannot make that revision
-mergeable. Failures, cancellations, timeouts, skips, neutral results, stale SHAs,
-unexpected producers and the gate-file review guard remain blockers. If evidence is still missing or running after 120 minutes, it
-remains a blocker and the job fails; API errors remain exit code 2. A newly
-pushed PR head stops the old-SHA wait immediately and leaves the new
-`synchronize` run to evaluate the current revision.
+skip. The workflow checks out the trusted base revision, reads its
+`REQUIRED_CHECKS` manifest and polls GitHub check runs for the exact PR-head
+SHA. Missing and in-progress evidence is polled even when a terminal failure or
+a separate policy blocker (for example, `GATE_FILES_MODIFIED`) is already
+known. This avoids an early failure that hides other jobs which are still
+starting or running. A successful verdict still requires the same complete,
+trusted, exact-SHA evidence as before. Failures, cancellations, timeouts, skips,
+neutral results, stale SHAs, unexpected producers and the gate-file review guard
+remain blockers. If evidence is still missing or running after 120 minutes, it
+remains a blocker and the job fails; API errors remain fail-closed. A newly
+pushed PR head stops the old-SHA wait immediately and the trusted evaluator
+reports the old revision as stale.
 
 The `workflow_run` fan-out has been removed from the aggregate gate.
 Observed notification runs had an empty `pull_requests` array and were attached
@@ -1408,8 +1411,10 @@ older **pending** run even when `cancel-in-progress: false`; that setting only
 protects the active run.
 
 The direct `pull_request` run is now the sole authoritative pre-merge gate.
-It polls the exact PR-head check-runs until every applicable required and
-conditional check is terminal. This avoids redundant default-branch
+A trusted-base preflight polls the exact PR-head check-runs until every
+applicable required and PR-conditional check is terminal. The Render local
+browser job starts independently of the separate regression job, so its own
+check run is created promptly and can complete even when regression fails. This avoids redundant default-branch
 re-evaluations and their cancellations without dropping any required evidence.
 Manual-dispatch and scheduled evaluations remain available for their original
 purposes. A newer PR head supersedes an old wait, and active evaluations are
