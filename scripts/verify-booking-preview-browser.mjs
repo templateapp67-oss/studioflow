@@ -424,6 +424,8 @@ try {
   const razorpayOption = flow.getByRole('button', { name: 'Pay Advance' });
   assert.equal(await razorpayOption.isDisabled(), false, 'server-ready Razorpay option renders enabled in /customer-app checkout');
   assert.ok(supabaseCalls.slice(requestStart).includes('GET /functions/v1/studioflow-payments'), 'customer flow checks server-side Razorpay readiness');
+  await flow.locator('input[autocomplete="name"]').fill('Browser Guest');
+  await flow.locator('input[autocomplete="tel"]').fill('9000000000');
   await flow.getByRole('button', { name: 'Verify mobile & book' }).click();
   await flow.getByRole('button', { name: 'Send verification code' }).waitFor({ state: 'visible' });
   await flow.locator('input[autocomplete="name"]').waitFor({ state: 'visible' });
