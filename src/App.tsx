@@ -576,6 +576,8 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const [publishError,setPublishError]=useState('');
  const [dismissedNotices,setDismissedNotices]=useState<string[]>([]);
  const [localDraftSaved,setLocalDraftSaved]=useState(false);
+ const [isOnline,setIsOnline]=useState(()=>typeof navigator==='undefined'||navigator.onLine!==false);
+ useEffect(()=>{const online=()=>setIsOnline(true);const offline=()=>setIsOnline(false);window.addEventListener('online',online);window.addEventListener('offline',offline);return()=>{window.removeEventListener('online',online);window.removeEventListener('offline',offline);};},[]);
  const [saveConflicts,setSaveConflicts]=useState<string[]>([]);
  const workspaceActive=useRef(true);useEffect(()=>{workspaceActive.current=true;return()=>{workspaceActive.current=false}},[]);
  const revision=useRef(account.revision);
@@ -586,15 +588,33 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const snapshot={profile:{...profile,bookingRules:{leadHours:extras.bookingLeadHours,cancellationWindow:extras.cancellationWindow}},services,stylists,clients,loyaltyConfig,extras,onboardingComplete};const latest=useRef<ReturnType<typeof workspaceSnapshot>>(snapshot);latest.current=snapshot;
  const applySnapshot=useCallback((next:ReturnType<typeof workspaceSnapshot>)=>{if(!isRecord(next)||!isRecord(next.profile))throw new Error('The saved workspace is incomplete. Your local edits are kept; retry loading.');latest.current=next;setProfile(next.profile);setServiceState(next.services);setStylists(next.stylists);setClients(next.clients);setLoyaltyConfig(next.loyaltyConfig);setExtras(next.extras);setOnboardingComplete(next.onboardingComplete);},[]);
  const persistLocal=useCallback((draft:ReturnType<typeof workspaceSnapshot>)=>{
-  try {
-   localStorage.setItem(cacheKey,JSON.stringify({
-    revision:revision.current,draft,...(unverifiedBaseline.current?{}:{base:JSON.parse(lastSaved.current)}),
-   }));
-   setLocalDraftSaved(true);
-  } catch {
-   setLocalDraftSaved(false);
-  }
- },[cacheKey]);
+  const recoveryRecord={revision:revision.current,draft,...(unverifiedBaseline.current?{}:{base:JSON.parse(lastSaved.current)}),updatedAt:Date.now()};
+  let localSaved=false;
+  try{localStorage.setItem(cacheKey,JSON.stringify(recoveryRecord));localSaved=true;}catch{}
+  if(localSaved)setLocalDraftSaved(true);
+  void saveWorkspaceRecoveryDraft(session.user.id,recoveryRecord).then(()=>{
+   if(!localSaved)setLocalDraftSaved(true);
+  }).catch(()=>{
+   if(!localSaved)setLocalDraftSaved(false);
+  });
+ },[cacheKey,session.user.id]);
+ useEffect(()=>{
+  let active=true;
+  void readWorkspaceRecoveryDraft(session.user.id).then(record=>{
+   if(!active||!record||record.updatedAt<=Number(cached?.updatedAt||0))return;
+   setCached(record);
+   if(record.revision===account.revision){
+    try{applySnapshot(workspaceSnapshot(record.draft));}catch{}
+   }else{
+    setRecoveryNotice(true);
+    try{localStorage.setItem(cacheKey+'_conflict',JSON.stringify(record));}catch{}
+   }
+  }).finally(()=>{if(active)setRecoveryCheckReady(true);});
+  return()=>{active=false;};
+ },[session.user.id,account.revision,cached?.updatedAt,applySnapshot,cacheKey]);
+ useEffect(()=>{
+  try{localStorage.setItem(uiCacheKey,JSON.stringify({view:currentView,clientPreview,clientDevice,dashboardTab,savedAt:Date.now()}));}catch{}
+ },[uiCacheKey,currentView,clientPreview,clientDevice,dashboardTab]);
  const flush=useCallback((choice:ConflictChoice='error')=>{
   if(pendingSave.current) return pendingSave.current;
   const pending=queue.current.catch(()=>{}).then(async()=>{
