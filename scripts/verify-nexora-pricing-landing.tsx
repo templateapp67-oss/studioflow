@@ -33,6 +33,8 @@ assert.ok(billingSource.includes('warmRazorpayCheckout();') && billingSource.inc
 assert.ok(!sharedHtml.includes('/templates/luxury-editorial/hero-960.webp'), 'homepage-only hero image is not preloaded on every route');
 assert.ok(homepageSource.includes('fetchPriority="high"'), 'homepage hero retains high fetch priority when the browser discovers its actual image');
 assert.ok(prerenderSource.includes('poppins-latin-500-normal.woff2'), 'the dedicated pricing document preloads Poppins 500 for its medium-weight LCP heading');
-assert.match(landingCss, /#sl-hero-title\\s*\\{[^}]*font-weight:\\s*var\\(--nx-weight-medium\\)/s, 'the pricing LCP heading explicitly uses the preloaded Poppins 500 face instead of the browser default bold weight');
+const pricingHeadingCssStart = landingCss.indexOf('#sl-hero-title {');
+const pricingHeadingCss = pricingHeadingCssStart < 0 ? '' : landingCss.slice(pricingHeadingCssStart, landingCss.indexOf('}', pricingHeadingCssStart));
+assert.ok(pricingHeadingCss.includes('font-weight: var(--nx-weight-medium)'), 'the pricing LCP heading explicitly uses the preloaded Poppins 500 face instead of the browser default bold weight');
 assert.ok(!/NEXORA_PRICING_SEO\.title[\s\S]*?poppins-latin-700-normal\.woff2/.test(prerenderSource), 'the dedicated pricing document does not preload the unused bold heading weight ahead of its critical 500-weight font');
 console.log('PASS: pricing route contains plan cards, billing, comparison, pricing FAQs and no displaced marketing sections.');
