@@ -37,7 +37,11 @@ function isDefinitiveSessionFailure(error: unknown): boolean {
     || message.includes('invalid refresh token')
     || message.includes('refresh token not found')
     || message.includes('refresh token revoked')
-    || message.includes('session has been revoked');
+    || message.includes('session has been revoked')
+    // A failed PKCE/OAuth code exchange is a completed auth callback error,
+    // not a network timeout that should hold the app on the restore screen.
+    || code.startsWith('authpkce')
+    || message.includes('unable to exchange external code');
 }
 
 /** Auth callbacks stay synchronous; profile/database work runs in separate effects. */
