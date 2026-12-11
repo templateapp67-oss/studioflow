@@ -4,6 +4,8 @@ import { isProductionSubscriptionOrigin, isScopedSubscriptionPreviewOrigin, subs
 import { sanitizeRazorpayFailure } from '../supabase/functions/_shared/razorpayProviderDiagnostics.mjs';
 
 const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts', 'utf8').replace(/\r\n/g, '\n');
+const webhook = readFileSync('supabase/functions/studioflow-subscriptions/webhook.ts', 'utf8');
+const webhookQueue = readFileSync('supabase/migrations/20261211112544_studioflow_subscription_webhook_queue.sql', 'utf8');
 const config = readFileSync('supabase/config.toml', 'utf8');
 const ownerBilling = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8');
 const pricingLanding = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
@@ -159,19 +161,22 @@ assert.match(edge, /const isTestMode = databaseTarget\.mode === "production-test
 assert.match(edge, /studioflow_create_subscription_test_order/, 'Test Mode must not call the live order-creation RPC');
 assert.match(edge, /studioflow_claim_subscription_test_order/, 'Test Mode must have its own order-creation lease');
 assert.match(edge, /studioflow_bind_subscription_test_order/, 'Test Mode must bind orders in the test ledger');
-assert.match(edge, /claim_subscription_test_webhook_event/, 'Test Mode must use a separate idempotent webhook ledger');
-assert.match(edge, /finish_subscription_test_webhook_event/, 'Test Mode webhook completion must stay in the test ledger');
+assert.match(webhookQueue, /when p_test then 'studioflow_commercial\.subscription_test_webhook_events'::regclass/,
+  'Test Mode must use a separate idempotent webhook ledger');
+for (const rpc of ['enqueue_subscription_webhook', 'claim_subscription_webhook_queue', 'finish_subscription_webhook_queue']) {
+  assert.match(edge, new RegExp(`"${rpc}",\\s*\\{\\s*p_test: isTestMode`), 'enqueue, claim and completion must use the server-selected ledger');
+}
 assert.match(edge, /recordVerifiedTestPayment/, 'Test Mode callback must use the verified test-payment recorder');
 assert.match(edge, /nexora_subscription_test/, 'Razorpay Test orders must use a distinct provider purpose');
 const testPaymentStart = edge.indexOf('async function recordVerifiedTestPayment');
-const testPaymentEnd = edge.indexOf("\n  try {", testPaymentStart);
+const testPaymentEnd = edge.indexOf("async function processWebhookEvent", testPaymentStart);
 assert.ok(testPaymentStart >= 0 && testPaymentEnd > testPaymentStart, 'test-only payment verification function exists');
 const testPaymentBlock = edge.slice(testPaymentStart, testPaymentEnd);
 assert.doesNotMatch(testPaymentBlock, /studioflow_activate_paid_subscription|issueSubscriptionInvoiceIfEligible/, 'test payment must never activate live terms or issue tax invoices');
 
 assert.match(edge, /payment\.status !== "captured"/, 'activation requires a captured provider payment');
 assert.match(edge, /payment\.captured/, 'webhook handling must recognize captured payments');
-assert.match(edge, /if \(!webhookSecret\)/, 'webhooks fail closed when their signing secret is not configured');
+assert.match(webhook, /if \(!secret\)/, 'webhooks fail closed when their signing secret is not configured');
 assert.match(edge, /gateway_configured:\s*configured/, 'status reports gateway configuration separately from Auth');
 assert.match(edge, /webhook_configured:\s*webhookConfigured/, 'webhook configuration is reported separately from TEST checkout');
 

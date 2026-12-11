@@ -8,6 +8,15 @@ import { calculateSubscriptionGst, formatPaise } from "../_shared/subscriptionTa
 import { isAllowedSubscriptionOrigin, subscriptionModeRequestError, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from "../_shared/subscriptionEnvironment.mjs";
 import { sendTransactionalEmail } from "../_shared/resendEmail.ts";
 import { subscriptionPaymentSuccessTemplate } from "../_shared/subscriptionPaymentEmail.ts";
+import {
+  parseSubscriptionRequest,
+  readSubscriptionRequest,
+  sha256Hex,
+  signatureMatches,
+  SubscriptionWebhookError,
+  verifyRazorpaySubscriptionEvent,
+  workerTokenMatches,
+} from "./webhook.ts";
 import { SUBSCRIPTION_FEATURE_CATALOG } from "../_shared/subscriptionFeatureCatalog.ts";
 
 const PLANS = [
@@ -67,61 +76,6 @@ function getPublishableKey(): string {
   } catch {
     return "";
   }
-}
-
-async function signatureMatches(
-  secret: string,
-  message: string | Uint8Array<ArrayBuffer>,
-  signature: string,
-): Promise<boolean> {
-
-  if (
-    !secret ||
-    !/^[a-f0-9]{64}$/i.test(signature)
-  ) {
-    return false;
-  }
-
-  const encoder = new TextEncoder();
-
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(secret),
-    {
-      name: "HMAC",
-      hash: "SHA-256",
-    },
-    false,
-    ["sign"],
-  );
-
-  const digest = new Uint8Array(
-    await crypto.subtle.sign(
-      "HMAC",
-      key,
-      typeof message === "string"
-        ? encoder.encode(message)
-        : message,
-    ),
-  );
-
-  const hex = Array.from(digest)
-    .map(value =>
-      value.toString(16).padStart(2, "0")
-    )
-    .join("");
-
-  let difference = 0;
-
-  const received = signature.toLowerCase();
-
-  for (let i = 0; i < hex.length; i++) {
-    difference |=
-      hex.charCodeAt(i) ^
-      received.charCodeAt(i);
-  }
-
-  return difference === 0;
 }
 
 Deno.serve(async (request: Request) => {
@@ -349,13 +303,6 @@ Deno.serve(async (request: Request) => {
 
     return payload as Record<string, any>;
   }
-  async function sha256Hex(bytes: Uint8Array): Promise<string> {
-    const digest = await crypto.subtle.digest("SHA-256", bytes);
-    return Array.from(new Uint8Array(digest))
-      .map(value => value.toString(16).padStart(2, "0"))
-      .join("");
-  }
-
   async function reconcileProviderOrder(order: {
     id: string;
     amount_paise: number;
@@ -594,6 +541,7 @@ Deno.serve(async (request: Request) => {
     errorCode: string | null,
     resendEmailId: string | null = null,
   ): Promise<boolean> {
+    if (!db) return false;
     const { data, error } = await db.rpc("finish_subscription_payment_success_email_job", {
       p_payment_id: paymentId,
       p_success: success,
@@ -877,6 +825,12 @@ Deno.serve(async (request: Request) => {
       return { issued: false, reason: "REFUND_NOT_PROCESSED" };
     }
     try {
+      const { data: existing, error: lookupError } = await db.rpc(
+        "find_subscription_credit_note", { p_refund_id: refund.id },
+      );
+      if (lookupError) throw new Error("CREDIT_NOTE_LOOKUP_FAILED");
+      if (existing) return { issued: true, duplicate: true, credit_note_number: existing };
+
       const { data: invoice, error: invoiceError } = await db.rpc(
         "get_subscription_invoice_for_payment",
         { p_provider_payment_id: paymentId },
@@ -937,7 +891,13 @@ Deno.serve(async (request: Request) => {
         },
       );
       if (noteError || !note?.id) {
-        await db.storage.from("subscription-invoices").remove([storagePath]);
+        const { data: racedNote, error: racedLookupError } = await db.rpc(
+          "find_subscription_credit_note", { p_refund_id: refund.id },
+        );
+        if (!racedLookupError && racedNote !== creditNumber) {
+          await db.storage.from("subscription-invoices").remove([storagePath]);
+        }
+        if (racedNote) return { issued: true, duplicate: true, credit_note_number: racedNote };
         throw new Error("CREDIT_NOTE_LEDGER_WRITE_FAILED");
       }
       return { issued: true, credit_note_number: note.credit_note_number };
@@ -950,13 +910,16 @@ Deno.serve(async (request: Request) => {
   async function activateVerifiedPayment(
     paymentId: string,
     orderId: string,
+    preverifiedPayment?: Record<string, any>,
+    preverifiedOrder?: Record<string, any>,
+    fromWorker = false,
   ) {
     if (!databaseSafe || !db) throw new Error("SUBSCRIPTION_DATABASE_REQUIRED");
     if (!PAYMENT_PATTERN.test(paymentId) || !ORDER_PATTERN.test(orderId)) {
       throw new Error("INVALID_PAYMENT_REFERENCE");
     }
 
-    const payment = await provider(`payments/${encodeURIComponent(paymentId)}`);
+    const payment = preverifiedPayment ?? await provider(`payments/${encodeURIComponent(paymentId)}`);
     if (
       payment.id !== paymentId ||
       payment.order_id !== orderId ||
@@ -970,7 +933,7 @@ Deno.serve(async (request: Request) => {
       throw new Error("PAYMENT_NOT_VERIFIED");
     }
 
-    const providerOrder = await provider(`orders/${encodeURIComponent(orderId)}`);
+    const providerOrder = preverifiedOrder ?? await provider(`orders/${encodeURIComponent(orderId)}`);
     if (
       providerOrder.notes?.purpose !== "nexora_subscription" ||
       providerOrder.receipt !== providerOrder.notes?.subscription_order ||
@@ -1003,6 +966,7 @@ Deno.serve(async (request: Request) => {
         p_error_description: null,
       },
     );
+    if (attemptError && fromWorker) throw new Error("PAYMENT_ATTEMPT_LEDGER_FAILED");
     if (attemptError) safeLogger.error("Subscription captured-attempt ledger pending", "PAYMENT_ATTEMPT_LEDGER_FAILED");
 
     let invoice: Record<string, unknown> = { issued: false, reason: "SUBSCRIPTION_NOT_ACTIVATED" };
@@ -1014,6 +978,7 @@ Deno.serve(async (request: Request) => {
         { p_payment_id: paymentId },
       );
       if (jobClaimError) {
+        if (fromWorker) throw new Error("PAYMENT_EMAIL_JOB_CLAIM_FAILED");
         safeLogger.error("Subscription payment email queue claim pending", "PAYMENT_EMAIL_JOB_CLAIM_FAILED");
         email = { queued: true, pending: true };
       } else if (jobClaim?.claimed === true) {
@@ -1030,6 +995,8 @@ Deno.serve(async (request: Request) => {
     orderId: string,
     ownerId: string,
     attemptStatus: "authorized" | "failed" | "captured" = "captured",
+    preverifiedPayment?: Record<string, any>,
+    preverifiedOrder?: Record<string, any>,
   ) {
     if (!isTestMode || !databaseSafe || !db) {
       throw new Error("SUBSCRIPTION_TEST_DATABASE_REQUIRED");
@@ -1038,7 +1005,7 @@ Deno.serve(async (request: Request) => {
       throw new Error("INVALID_TEST_PAYMENT_REFERENCE");
     }
 
-    const payment = await provider(`payments/${encodeURIComponent(paymentId)}`);
+    const payment = preverifiedPayment ?? await provider(`payments/${encodeURIComponent(paymentId)}`);
     const expectedStatus = attemptStatus;
     if (
       payment.id !== paymentId ||
@@ -1053,7 +1020,7 @@ Deno.serve(async (request: Request) => {
       throw new Error("TEST_PAYMENT_NOT_VERIFIED");
     }
 
-    const providerOrder = await provider(`orders/${encodeURIComponent(orderId)}`);
+    const providerOrder = preverifiedOrder ?? await provider(`orders/${encodeURIComponent(orderId)}`);
     if (
       providerOrder.notes?.purpose !== "nexora_subscription_test" ||
       providerOrder.receipt !== providerOrder.notes?.subscription_order ||
@@ -1088,252 +1055,260 @@ Deno.serve(async (request: Request) => {
     };
   }
 
-  try {
+  async function processWebhookEvent(body: Record<string, any>) {
+    if (!db) throw new Error("SUBSCRIPTION_DATABASE_REQUIRED");
 
-    const raw = new Uint8Array(
-      await request.arrayBuffer()
-    );
-
-    if (raw.byteLength > 65536) {
-      return respond({
-        error: "REQUEST_TOO_LARGE",
-      }, 413);
+    const eventType = body.event;
+    if (typeof eventType === "string" && eventType.startsWith("subscription.")) {
+      // Current checkout creates Orders, with each paid renewal linked to a
+      // local order. A Razorpay subscription ID has no trusted owner mapping.
+      // Retain these events for authorized reconciliation instead of granting
+      // or revoking paid periods from an unmapped recurring contract.
+      throw new SubscriptionWebhookError("RECURRING_SUBSCRIPTION_MAPPING_REQUIRED", 422);
     }
 
-    let body;
-
-    try {
-      body = JSON.parse(
-        new TextDecoder().decode(raw)
-      );
-    } catch {
-      return respond({
-        error: "INVALID_JSON",
-      }, 400);
-    }
-
-    if (
-      !body ||
-      typeof body !== "object" ||
-      Array.isArray(body)
-    ) {
-      return respond({
-        error: "INVALID_REQUEST",
-      }, 400);
-    }
-
-    // ======================================
-    // RAZORPAY WEBHOOK
-    // ======================================
-
-    const webhookSignature = request.headers.get("x-razorpay-signature");
-
-    if (webhookSignature !== null) {
-      if (!webhookSecret) {
-        return respond({ error: "WEBHOOK_NOT_CONFIGURED" }, 503);
+    if (["payment.captured", "payment.failed", "payment.authorized", "order.paid"].includes(eventType)) {
+      const payload = body.payload;
+      const orderId = eventType === "order.paid" ? payload.order?.entity?.id : payload.payment?.entity?.order_id;
+      if (typeof orderId !== "string" || !ORDER_PATTERN.test(orderId)) {
+        throw new SubscriptionWebhookError("INVALID_WEBHOOK_ORDER", 422);
+      }
+      const providerOrder = await provider(`orders/${orderId}`);
+      const purpose = isTestMode ? "nexora_subscription_test" : "nexora_subscription";
+      if (providerOrder.notes?.purpose !== purpose) return;
+      if (providerOrder.id !== orderId || typeof providerOrder.receipt !== "string" ||
+          !UUID_PATTERN.test(providerOrder.receipt) ||
+          providerOrder.receipt !== providerOrder.notes?.subscription_order) {
+        throw new SubscriptionWebhookError("SUBSCRIPTION_ORDER_RECEIPT_INVALID", 422);
       }
 
-      // Signature verification always precedes event-ledger writes or other side effects.
-      const validSignature = await signatureMatches(
-        webhookSecret,
-        raw,
-        webhookSignature,
-      );
-      if (!validSignature) {
-        return respond({ error: "INVALID_WEBHOOK_SIGNATURE" }, 401);
+      let paymentId = payload.payment?.entity?.id;
+      if (eventType === "order.paid" && !paymentId) {
+        if (providerOrder.status !== "paid") throw new Error("PROVIDER_ORDER_NOT_PAID");
+        const payments = await provider(`orders/${orderId}/payments`);
+        const captures = Array.isArray(payments.items) ? payments.items.filter((payment) =>
+          payment.order_id === orderId && payment.status === "captured" &&
+          payment.currency === "INR" && payment.amount === providerOrder.amount
+        ) : [];
+        if (captures.length !== 1) throw new Error("ORDER_CAPTURE_NOT_UNAMBIGUOUS");
+        paymentId = captures[0].id;
       }
-      if (!databaseSafe || !db) {
-        return respond({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
+      if (typeof paymentId !== "string" || !PAYMENT_PATTERN.test(paymentId)) {
+        throw new SubscriptionWebhookError("INVALID_WEBHOOK_PAYMENT", 422);
       }
-      if (!configured) return respond({ error: "GATEWAY_NOT_CONFIGURED" }, 503);
+      const payment = await provider(`payments/${paymentId}`);
+      if (payment.id !== paymentId || payment.order_id !== orderId ||
+          payment.currency !== "INR" || providerOrder.currency !== "INR" ||
+          !Number.isSafeInteger(payment.amount) || payment.amount <= 0 ||
+          payment.amount !== providerOrder.amount) {
+        throw new SubscriptionWebhookError("PAYMENT_ORDER_MISMATCH", 422);
+      }
 
-      const eventId =
-        request.headers.get("x-razorpay-event-id") ||
-        (typeof body.id === "string" ? body.id : "") ||
-        `sha256_${await sha256Hex(raw)}`;
-      if (eventId.length < 4 || eventId.length > 255) {
-        return respond({ error: "INVALID_WEBHOOK_EVENT_ID" }, 400);
+      // Resolve late authorized/failed deliveries against current provider
+      // state. A stale snapshot cannot move a captured payment backwards.
+      const status = payment.status;
+      if (["order.paid", "payment.captured"].includes(eventType) && status !== "captured") {
+        throw new Error("CAPTURE_NOT_YET_VERIFIED");
       }
-      const payloadHash = await sha256Hex(raw);
-      const claimRpc = isTestMode
-        ? "claim_subscription_test_webhook_event"
-        : "claim_subscription_webhook_event";
-      const { data: claim, error: claimError } = await db.rpc(
-        claimRpc,
-        {
-          p_provider_event_id: eventId,
-          p_event_type: typeof body.event === "string" ? body.event : "unknown",
-          p_payload_sha256: payloadHash,
-        },
-      );
-      if (claimError || !claim) {
-        return respond({ error: "WEBHOOK_LEDGER_UNAVAILABLE" }, 503);
+      if (status !== "authorized" && status !== "failed" && status !== "captured") {
+        throw new Error("PAYMENT_STATUS_NOT_VERIFIED");
       }
-      if (claim.claimed !== true) {
-        if (claim.reason === "in_progress") {
-          return respond({ received: true, retry: true }, 409);
+      if (isTestMode) {
+        const ownerId = providerOrder.notes?.workspace_owner;
+        if (typeof ownerId !== "string" || !UUID_PATTERN.test(ownerId)) {
+          throw new SubscriptionWebhookError("TEST_SUBSCRIPTION_OWNER_INVALID", 422);
         }
-        return respond({
-          received: true,
-          duplicate: true,
-          reason: claim.reason || "already_processed",
+        await recordVerifiedTestPayment(paymentId, orderId, ownerId, status, payment, providerOrder);
+      } else if (status === "captured") {
+        const result = await activateVerifiedPayment(paymentId, orderId, payment, providerOrder, true);
+        if (result.activation?.success !== true) throw new Error("SUBSCRIPTION_ACTIVATION_FAILED");
+        if (supplierTaxReady && result.invoice.issued !== true) {
+          throw new Error(String(result.invoice.reason || "INVOICE_ISSUANCE_FAILED"));
+        }
+      } else {
+        const { error } = await db.rpc("record_subscription_payment_attempt", {
+          p_order_id: providerOrder.receipt,
+          p_provider_payment_id: paymentId,
+          p_status: status,
+          p_amount_paise: payment.amount,
+          p_currency: "INR",
+          p_error_code: typeof payment.error_code === "string" ? payment.error_code : null,
+          p_error_description: null,
         });
+        if (error) throw new Error("PAYMENT_ATTEMPT_LEDGER_FAILED");
       }
+      return;
+    }
 
+    if (!["refund.created", "refund.processed", "refund.failed"].includes(eventType)) return;
+    const refundId = body.payload.refund?.entity?.id;
+    if (typeof refundId !== "string" || !/^rfnd_[A-Za-z0-9]+$/.test(refundId)) {
+      throw new SubscriptionWebhookError("INVALID_REFUND_WEBHOOK", 422);
+    }
+    const refund = await provider(`refunds/${refundId}`);
+    if (refund.id !== refundId || typeof refund.payment_id !== "string" ||
+        !PAYMENT_PATTERN.test(refund.payment_id) ||
+        !Number.isSafeInteger(refund.amount) || refund.amount <= 0) {
+      throw new SubscriptionWebhookError("REFUND_PROVIDER_VERIFICATION_FAILED", 422);
+    }
+    const payment = await provider(`payments/${refund.payment_id}`);
+    if (payment.id !== refund.payment_id || payment.captured !== true ||
+        typeof payment.order_id !== "string" || !ORDER_PATTERN.test(payment.order_id) ||
+        payment.currency !== "INR" || !Number.isSafeInteger(payment.amount) ||
+        payment.amount < refund.amount) {
+      throw new Error("REFUND_CAPTURE_NOT_VERIFIED");
+    }
+    const providerOrder = await provider(`orders/${payment.order_id}`);
+    const purpose = isTestMode ? "nexora_subscription_test" : "nexora_subscription";
+    if (providerOrder.notes?.purpose !== purpose) return;
+    if (providerOrder.id !== payment.order_id || providerOrder.currency !== "INR" ||
+        providerOrder.amount !== payment.amount ||
+        providerOrder.receipt !== providerOrder.notes?.subscription_order ||
+        typeof providerOrder.receipt !== "string" || !UUID_PATTERN.test(providerOrder.receipt)) {
+      throw new SubscriptionWebhookError("SUBSCRIPTION_ORDER_RECEIPT_INVALID", 422);
+    }
+    // Razorpay reports a newly created refund as pending. The authoritative
+    // current status prevents a late created/failed event undoing a refund.
+    const refundStatus = refund.status === "pending" ? "created" : refund.status;
+    if (!["created", "processed", "failed"].includes(refundStatus) ||
+        (eventType === "refund.processed" && refundStatus !== "processed")) {
+      throw new Error("REFUND_STATUS_NOT_VERIFIED");
+    }
+    if (isTestMode) {
+      const ownerId = providerOrder.notes?.workspace_owner;
+      if (typeof ownerId !== "string" || !UUID_PATTERN.test(ownerId)) {
+        throw new SubscriptionWebhookError("TEST_SUBSCRIPTION_OWNER_INVALID", 422);
+      }
+      const { data: captured, error } = await db.rpc("has_subscription_test_refund_capture", {
+        p_order_id: providerOrder.receipt,
+        p_provider_order_id: payment.order_id,
+        p_provider_payment_id: refund.payment_id,
+        p_owner_id: ownerId,
+        p_captured_amount: payment.amount,
+      });
+      if (error || captured !== true) throw new Error("TEST_REFUND_CAPTURE_NOT_VERIFIED");
+      // Its verified evidence and completion stay in the test webhook ledger.
+      return;
+    }
+    const { data: refundRecord, error } = await db.rpc("record_subscription_refund", {
+      p_provider_refund_id: refundId,
+      p_provider_payment_id: refund.payment_id,
+      p_amount_paise: refund.amount,
+      p_status: refundStatus,
+      p_reason: typeof refund.notes?.reason === "string" ? refund.notes.reason : null,
+    });
+    if (error || !refundRecord?.id) throw new Error("SUBSCRIPTION_REFUND_LEDGER_FAILED");
+    if (refundRecord.status === "processed") {
+      const creditNote = await issueSubscriptionCreditNoteIfEligible({
+        id: refundRecord.id,
+        provider_refund_id: refundId,
+        amount_paise: refund.amount,
+        status: refundRecord.status,
+        reason: refundRecord.reason,
+      }, refund.payment_id);
+      if (creditNote.reason === "CREDIT_NOTE_ISSUANCE_FAILED" ||
+          (supplierTaxReady && creditNote.reason === "ORIGINAL_TAX_INVOICE_NOT_AVAILABLE")) {
+        throw new Error("CREDIT_NOTE_ISSUANCE_PENDING");
+      }
+    }
+  }
+
+  async function runWebhookWorker() {
+    const expected = env("SUBSCRIPTION_WEBHOOK_WORKER_TOKEN");
+    const supplied = request.headers.get("x-subscription-worker-token") || "";
+    if (!await workerTokenMatches(expected, supplied)) return respond({ error: "UNAUTHORIZED" }, 401);
+    if (!db || !configured) return respond({ error: "WORKER_NOT_CONFIGURED" }, 503);
+    const counts = { processed: 0, retry: 0, dead_letter: 0 };
+    const startedAt = performance.now();
+    for (let i = 0; i < 6 && performance.now() - startedAt < 15_000; i++) {
+      const { data: job, error } = await db.rpc("claim_subscription_webhook_queue", { p_test: isTestMode });
+      if (error) throw new Error("WEBHOOK_CLAIM_FAILED");
+      if (!job) break;
+
+      let outcome: keyof typeof counts = "processed";
+      let code: string | null = null;
       try {
-        const eventType = String(body.event || "");
-        let result: unknown = { ignored: true };
-
-        if (eventType === "payment.captured" || eventType === "payment.failed" || eventType === "payment.authorized") {
-          const payment = body.payload?.payment?.entity;
-          if (
-            !payment ||
-            typeof payment.id !== "string" ||
-            typeof payment.order_id !== "string" ||
-            !PAYMENT_PATTERN.test(payment.id) ||
-            !ORDER_PATTERN.test(payment.order_id)
-          ) {
-            throw new Error("INVALID_WEBHOOK_PAYLOAD");
-          }
-
-          if (isTestMode) {
-            const testOrder = await provider(`orders/${encodeURIComponent(payment.order_id)}`);
-            if (
-              testOrder.notes?.purpose !== "nexora_subscription_test" ||
-              typeof testOrder.notes?.workspace_owner !== "string" ||
-              !UUID_PATTERN.test(testOrder.notes.workspace_owner)
-            ) {
-              result = { ignored: true, reason: "not_subscription_test_order" };
-            } else {
-              const attemptStatus =
-                eventType === "payment.captured" ? "captured" :
-                eventType === "payment.authorized" ? "authorized" : "failed";
-              result = await recordVerifiedTestPayment(
-                payment.id,
-                payment.order_id,
-                testOrder.notes.workspace_owner,
-                attemptStatus,
-              );
-            }
-          } else {
-            const providerOrder = await provider(
-              `orders/${encodeURIComponent(payment.order_id)}`,
-            );
-            if (
-              providerOrder.notes?.purpose !== "nexora_subscription" ||
-              typeof providerOrder.receipt !== "string" ||
-              !UUID_PATTERN.test(providerOrder.receipt)
-            ) {
-              result = { ignored: true, reason: "not_subscription_order" };
-            } else {
-              const attemptStatus =
-                eventType === "payment.captured" ? "captured" :
-                eventType === "payment.authorized" ? "authorized" : "failed";
-
-              const { error: attemptError } = await db.rpc(
-                "record_subscription_payment_attempt",
-                {
-                  p_order_id: providerOrder.receipt,
-                  p_provider_payment_id: payment.id,
-                  p_status: attemptStatus,
-                  p_amount_paise: Number(payment.amount),
-                  p_currency: String(payment.currency || "INR"),
-                  p_error_code: typeof payment.error_code === "string" ? payment.error_code : null,
-                  p_error_description: typeof payment.error_description === "string" ? payment.error_description : null,
-                },
-              );
-              if (attemptError) throw new Error("PAYMENT_ATTEMPT_LEDGER_FAILED");
-
-              if (eventType === "payment.captured") {
-                result = await activateVerifiedPayment(payment.id, payment.order_id);
-              } else {
-                result = { payment_attempt: attemptStatus, subscription_activated: false };
-              }
-            }
-          }
-        } else if (eventType.startsWith("refund.") && isTestMode) {
-          result = { ignored: true, reason: "test_mode_refund_not_recorded_in_live_ledger" };
-        } else if (eventType.startsWith("refund.")) {
-          const payloadRefund = body.payload?.refund?.entity;
-          if (!payloadRefund || typeof payloadRefund.id !== "string" || !/^rfnd_[A-Za-z0-9]+$/.test(payloadRefund.id)) {
-            throw new Error("INVALID_REFUND_WEBHOOK");
-          }
-          const refund = await provider(
-            `refunds/${encodeURIComponent(payloadRefund.id)}`,
-          );
-          if (
-            refund.id !== payloadRefund.id ||
-            typeof refund.payment_id !== "string" ||
-            !PAYMENT_PATTERN.test(refund.payment_id) ||
-            !Number.isSafeInteger(refund.amount) ||
-            refund.amount <= 0
-          ) {
-            throw new Error("REFUND_PROVIDER_VERIFICATION_FAILED");
-          }
-          const payment = await provider(
-            `payments/${encodeURIComponent(refund.payment_id)}`,
-          );
-          const orderId = payment.order_id;
-          if (payment.status !== "captured" || !ORDER_PATTERN.test(String(orderId || ""))) {
-            throw new Error("REFUND_CAPTURE_NOT_VERIFIED");
-          }
-          const providerOrder = await provider(
-            `orders/${encodeURIComponent(orderId)}`,
-          );
-          if (providerOrder.notes?.purpose !== "nexora_subscription") {
-            result = { ignored: true, reason: "not_subscription_order" };
-          } else {
-            const refundStatus =
-              eventType === "refund.processed" ? "processed" :
-              eventType === "refund.failed" ? "failed" : "created";
-            const { data: refundRecord, error: refundError } = await db.rpc(
-              "record_subscription_refund",
-              {
-                p_provider_refund_id: refund.id,
-                p_provider_payment_id: refund.payment_id,
-                p_amount_paise: Number(refund.amount),
-                p_status: refundStatus,
-                p_reason: typeof refund.notes?.reason === "string" ? refund.notes.reason : null,
-              },
-            );
-            if (refundError) throw new Error("SUBSCRIPTION_REFUND_LEDGER_FAILED");
-            let creditNote: unknown = null;
-            if (refundStatus === "processed" && refundRecord?.id) {
-              creditNote = await issueSubscriptionCreditNoteIfEligible({
-                id: refundRecord.id,
-                provider_refund_id: refund.id,
-                amount_paise: Number(refund.amount),
-                status: refundStatus,
-                reason: typeof refund.notes?.reason === "string" ? refund.notes.reason : null,
-              }, refund.payment_id);
-            }
-            result = { refund: refundRecord, status: refundStatus, credit_note: creditNote };
-          }
+        await processWebhookEvent(JSON.parse(job.raw_payload));
+      } catch (failure) {
+        if (failure instanceof SubscriptionWebhookError) {
+          outcome = "dead_letter";
+          code = failure.code;
+        } else {
+          outcome = job.attempts >= 10 ? "dead_letter" : "retry";
+          const message = failure instanceof RazorpayProviderError
+            ? failure.diagnostics.providerStatus === 429 ? "RAZORPAY_RATE_LIMIT" : failure.diagnostics.providerCode
+            : failure instanceof Error ? failure.message : "";
+          code = /^[A-Z0-9_]{1,80}$/.test(message) ? message : "PROCESSING_FAILED";
         }
-
-        const finishRpc = isTestMode
-          ? "finish_subscription_test_webhook_event"
-          : "finish_subscription_webhook_event";
-        const { error: finishError } = await db.rpc(
-          finishRpc,
-          {
-            p_provider_event_id: eventId,
-            p_processed: true,
-            p_error: null,
-          },
-        );
-        if (finishError) throw new Error("WEBHOOK_LEDGER_FINISH_FAILED");
-        return respond({ received: true, result });
-      } catch (error) {
-        await db.rpc(isTestMode
-          ? "finish_subscription_test_webhook_event"
-          : "finish_subscription_webhook_event", {
-          p_provider_event_id: eventId,
-          p_processed: false,
-          p_error: error instanceof Error ? error.name : "PROCESSING_FAILED",
-        });
-        throw error;
       }
+      const { data: finished, error: finishError } = await db.rpc("finish_subscription_webhook_queue", {
+        p_test: isTestMode, p_id: job.id, p_token: job.token, p_outcome: outcome, p_error: code,
+      });
+      if (finishError || finished !== true) throw new Error("WEBHOOK_FINISH_FAILED");
+      counts[outcome]++;
+      if (code) safeLogger.warn("Subscription webhook processing failed", {
+        mode, outcome, code, attempts: job.attempts,
+      });
+      // Rate limits apply to the account, so wait until the next scheduled run.
+      if (code === "RAZORPAY_RATE_LIMIT") break;
+    }
+    const { data: health, error: healthError } = await db.rpc(
+      "subscription_webhook_queue_health", { p_test: isTestMode },
+    );
+    if (healthError) safeLogger.warn("Subscription webhook health unavailable", { mode });
+    const alertEmail = env("SUBSCRIPTION_WEBHOOK_ALERT_EMAIL");
+    if (alertEmail && !healthError &&
+        (health?.dead_letter > 0 || health?.expired_leases > 0 || health?.oldest_pending_seconds >= 900)) {
+      const { error: alertError } = await db.rpc("queue_subscription_webhook_alert", {
+        p_test: isTestMode, p_recipient: alertEmail,
+      });
+      if (alertError) safeLogger.error("Subscription webhook alert enqueue failed", { mode });
+    }
+    safeLogger.info("Subscription webhook worker finished", { mode, ...counts, health });
+    return respond({ status: "ok", ...counts });
+  }
+
+  const pathname = new URL(request.url).pathname;
+  const webhookRequest = /\/webhook\/?$/.test(pathname) ||
+    request.headers.has("x-razorpay-signature") || request.headers.has("x-razorpay-event-id");
+  const startedAt = performance.now();
+  let webhookStatus = 500;
+  const webhookResponse = (data: unknown, status: number) => {
+    webhookStatus = status;
+    return respond(data, status);
+  };
+
+  try {
+    if (pathname.endsWith("/webhook-worker")) {
+      diagnosticStage = "webhook_worker";
+      return await runWebhookWorker();
+    }
+    if (webhookRequest) {
+      diagnosticStage = "webhook_ingress";
+      const event = await verifyRazorpaySubscriptionEvent(
+        request, webhookSecret, env("SUBSCRIPTION_RAZORPAY_WEBHOOK_PREVIOUS_SECRET"),
+      );
+      if (!db) return webhookResponse({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
+      const { data: acceptance, error } = await db.rpc("enqueue_subscription_webhook", {
+        p_test: isTestMode,
+        p_event_id: event.eventId,
+        p_event_type: event.eventType,
+        p_sha256: event.hash,
+        p_raw_payload: event.text,
+        p_payment_reference: event.paymentId,
+      }).abortSignal(AbortSignal.timeout(1700));
+      if (acceptance === "conflict") {
+        return webhookResponse({ error: "WEBHOOK_EVENT_PAYLOAD_CONFLICT" }, 409);
+      }
+      if (error || !["accepted", "duplicate"].includes(acceptance)) {
+        return webhookResponse({ error: "WEBHOOK_LEDGER_UNAVAILABLE" }, 503);
+      }
+      return webhookResponse({ status: "ok" }, 200);
+    }
+
+    const { body } = parseSubscriptionRequest(await readSubscriptionRequest(request));
+    if (typeof body.event === "string" && body.payload && !body.action) {
+      return respond({ error: "MISSING_WEBHOOK_SIGNATURE" }, 401);
     }
 
     if (body.action === "retry_subscription_payment_success_email") {
@@ -1777,6 +1752,19 @@ Deno.serve(async (request: Request) => {
     }, 400);
 
   } catch (error) {
+    if (error instanceof SubscriptionWebhookError) {
+      if (webhookRequest) {
+        safeLogger.warn("Subscription webhook rejected", { code: error.code, status: error.status });
+        return webhookResponse({ error: error.code }, error.status);
+      }
+      return respond({ error: error.code }, error.status);
+    }
+    if (diagnosticStage === "webhook_ingress" || diagnosticStage === "webhook_worker") {
+      safeLogger.error("Subscription webhook service unavailable", { stage: diagnosticStage });
+      if (webhookRequest) return webhookResponse({ error: "WEBHOOK_LEDGER_UNAVAILABLE" }, 503);
+      return respond({ error: "WORKER_UNAVAILABLE" }, 503);
+    }
+
     if (error instanceof RazorpayProviderError) {
       const diagnostics = error.diagnostics;
       safeLogger.error("Subscription operation failed", {
@@ -1811,5 +1799,11 @@ Deno.serve(async (request: Request) => {
       stage: diagnosticStage,
       request_id: requestId,
     }, 500);
+  } finally {
+    if (webhookRequest) {
+      safeLogger.info("Subscription webhook acknowledgement", {
+        status: webhookStatus, duration_ms: Math.round(performance.now() - startedAt), mode,
+      });
+    }
   }
 });
