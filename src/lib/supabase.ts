@@ -26,6 +26,13 @@ const supabasePublishableKey: string = resolved.publishableKey;
 
 // Supabase refreshable sessions use durable origin-scoped storage so they survive
 // tab/browser restarts. See src/lib/authStorage.ts for migration and security notes.
+// Migrate legacy keys before Supabase reads its storage adapter. This keeps
+// both the old app-specific session and older default Supabase sessions usable,
+// and makes the tab-scoped PKCE verifier available to an OAuth callback.
+try {
+  if (typeof window !== 'undefined') migrateSessionAuthTokens(AUTH_STORAGE_KEY);
+} catch { /* storage may be unavailable */ }
+
 /** The single browser Supabase client used by the whole application. */
 export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
   auth: {
@@ -36,12 +43,6 @@ export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
     storage: createPersistentAuthStorage(),
   },
 });
-
-// Best-effort migration of tab-only sessions to durable storage on module load;
-// guarded so server-side rendering and tests never touch Web Storage. Never throws.
-try {
-  if (typeof window !== 'undefined') migrateSessionAuthTokens(AUTH_STORAGE_KEY);
-} catch { /* storage may be unavailable */ }
 
 /** Project URL the browser client is pointed at. */
 export const SUPABASE_PROJECT_URL = supabaseUrl;
