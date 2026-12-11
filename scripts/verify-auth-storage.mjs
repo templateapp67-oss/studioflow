@@ -86,6 +86,7 @@ const supabaseLib = read('src/lib/supabase.ts');
 assert.match(supabaseLib, /storage:\s*createPersistentAuthStorage\(/, 'root browser client must use persistent Supabase auth storage');
 assert.ok(supabaseLib.includes("storageKey: AUTH_STORAGE_KEY"), 'root browser client keeps the stable application storage key');
 assert.ok(supabaseLib.includes('migrateSessionAuthTokens'), 'root browser client migrates sessions from the previous tab-only store');
+assert.ok(supabaseLib.indexOf('migrateSessionAuthTokens(AUTH_STORAGE_KEY)') < supabaseLib.indexOf('export const supabase = createClient'), 'legacy sessions and PKCE verifier migrate before the Supabase client initializes');
 assert.ok(!/auth:\s*\{[^}]*localStorage/.test(supabaseLib), 'root browser client must not reference localStorage');
 const authStorage = read('src/lib/authStorage.ts');
 for (const token of ['sessionStorage', 'localStorage', 'migrateSessionAuthTokens', 'createPersistentAuthStorage', 'hasPersistedAuthSession']) {
@@ -106,6 +107,7 @@ assert.ok(application.includes('saveWorkspaceRecoveryDraft(session.user.id,recov
 assert.ok(application.includes('readWorkspaceRecoveryDraft(session.user.id)'), 'workspace boot and offline account fallback read IndexedDB recovery drafts');
 assert.ok(application.includes('clearWorkspaceRecoveryDraft(session.user.id)'), 'successful cloud saves and explicit discard clear only the current user recovery record');
 assert.ok(application.includes('setTimeout(save,800)'), 'workspace autosave retains the 800ms debounce');
+assert.ok(application.includes("window.addEventListener('focusout',saveOnBlur)"), 'workspace autosave flushes when a user leaves a form field');
 assert.ok(application.includes('Offline – Saved on this device'), 'offline state distinguishes local persistence from cloud save');
 const ownerWorkspace = read('src/components/OwnerWorkspace.tsx');
 assert.ok(ownerWorkspace.includes('initialModuleId'), 'owner editor accepts a previously selected safe module');
@@ -252,7 +254,18 @@ const sessionJson = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'refr
   assert.equal(persistent.getItem('salon_guest_booking_info'), '{"name":"Keep Me"}', 'unrelated data remains untouched');
   restore();
 }
-// 7. When durable storage is blocked, sessionStorage works for this tab; if both are blocked, memory remains the final fallback.
+// 7. An active tab session wins over a stale durable copy.
+{
+  const tabSession = JSON.stringify({ access_token: 'new-tab', refresh_token: 'active-refresh' });
+  const session = makeStorage({ studioflow_supabase_session: tabSession });
+  const persistent = makeStorage({ studioflow_supabase_session: JSON.stringify({ access_token: 'stale', refresh_token: 'old-refresh' }) });
+  const restore = stubGlobals(session, persistent);
+  migrateSessionAuthTokens();
+  assert.equal(JSON.parse(persistent.getItem('studioflow_supabase_session')).refresh_token, 'active-refresh', 'active tab session takes precedence over a stale durable session');
+  assert.equal(session.getItem('studioflow_supabase_session'), null, 'active tab copy is removed only after durable replacement succeeds');
+  restore();
+}
+// 8. When durable storage is blocked, sessionStorage works for this tab; if both are blocked, memory remains the final fallback.
 {
   const session = makeStorage();
   const blockedLocal = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); }, removeItem() { throw new Error('blocked'); } };
