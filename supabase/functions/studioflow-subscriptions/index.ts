@@ -19,6 +19,7 @@ import {
 import { sendTransactionalEmail } from "../_shared/resendEmail.ts";
 import { subscriptionPaymentSuccessTemplate } from "../_shared/subscriptionPaymentEmail.ts";
 import { SUBSCRIPTION_FEATURE_CATALOG } from "../_shared/subscriptionFeatureCatalog.ts";
+import { awaitSubscriptionWebhookRpc } from "../_shared/subscriptionWebhookRpc.mjs";
 import {
   acceptSubscriptionWebhookIngress,
   parseJsonObject,
@@ -1990,9 +1991,10 @@ Deno.serve(async (request: Request) => {
       const mode = isTestMode ? "test" : "live";
       let claimResponse: { data: any; error: unknown };
       try {
-        claimResponse = await db.rpc("claim_subscription_webhook_dispatch", {
-          p_mode: mode,
-        });
+        claimResponse = await awaitSubscriptionWebhookRpc(
+          db.rpc("claim_subscription_webhook_dispatch", { p_mode: mode }),
+          10_000,
+        );
       } catch {
         return respond({ error: "WEBHOOK_QUEUE_UNAVAILABLE" }, 503);
       }
@@ -2112,14 +2114,17 @@ Deno.serve(async (request: Request) => {
 
       let finishResponse: { data: any; error: unknown };
       try {
-        finishResponse = await db.rpc("finish_subscription_webhook_dispatch", {
-          p_mode: mode,
-          p_id: dispatchId,
-          p_dispatch_token: dispatchToken,
-          p_result: dispatchResult,
-          p_error: dispatchError,
-          p_processing_result: processingResult,
-        });
+        finishResponse = await awaitSubscriptionWebhookRpc(
+          db.rpc("finish_subscription_webhook_dispatch", {
+            p_mode: mode,
+            p_id: dispatchId,
+            p_dispatch_token: dispatchToken,
+            p_result: dispatchResult,
+            p_error: dispatchError,
+            p_processing_result: processingResult,
+          }),
+          10_000,
+        );
       } catch {
         return respond({ error: "WEBHOOK_FINALIZATION_UNAVAILABLE" }, 503);
       }
@@ -2271,19 +2276,27 @@ Deno.serve(async (request: Request) => {
       }
       if (!adminRecord) return respond({ error: "ADMIN_ACCESS_REQUIRED" }, 403);
 
-      const { data: requeued, error: requeueError } = await db.rpc(
-        "requeue_subscription_webhook",
-        {
-          p_mode: mode,
-          p_event_id: eventId,
-          p_actor: user.id,
-          p_reason_code: reasonCode,
-        },
-      );
-      if (requeueError) {
+      let requeueResponse: { data: any; error: unknown };
+      try {
+        requeueResponse = await awaitSubscriptionWebhookRpc(
+          db.rpc("requeue_subscription_webhook", {
+            p_mode: mode,
+            p_event_id: eventId,
+            p_actor: user.id,
+            p_reason_code: reasonCode,
+          }),
+          10_000,
+        );
+      } catch {
         return respond({ error: "WEBHOOK_REQUEUE_UNAVAILABLE" }, 503);
       }
-      return respond({ success: requeued === true, requeued: requeued === true });
+      if (requeueResponse.error) {
+        return respond({ error: "WEBHOOK_REQUEUE_UNAVAILABLE" }, 503);
+      }
+      return respond({
+        success: requeueResponse.data === true,
+        requeued: requeueResponse.data === true,
+      });
     }
 
     // Owner authorization must still execute with the verified user's JWT.

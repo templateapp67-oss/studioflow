@@ -72,6 +72,7 @@ const { rows: acl } = await db.query(`
     has_function_privilege('service_role','public.claim_subscription_webhook_dispatch(text)','EXECUTE') as service_claim,
     has_function_privilege('anon','studioflow_commercial.dispatch_subscription_webhook_worker()','EXECUTE') as anon_cron_dispatch,
     has_function_privilege('service_role','studioflow_commercial.dispatch_subscription_webhook_worker()','EXECUTE') as service_cron_dispatch,
+    has_function_privilege('postgres','studioflow_commercial.dispatch_subscription_webhook_worker()','EXECUTE') as postgres_cron_dispatch,
     has_function_privilege('service_role','public.claim_subscription_webhook_events(integer)','EXECUTE') as legacy_claim,
     has_function_privilege('anon','public.finish_subscription_webhook_dispatch(text,uuid,uuid,text,text)','EXECUTE') as anon_finish_legacy_api,
     has_function_privilege('service_role','public.finish_subscription_webhook_dispatch(text,uuid,uuid,text,text)','EXECUTE') as service_finish_legacy_api,
@@ -87,7 +88,7 @@ const { rows: acl } = await db.query(`
 assert.deepEqual(acl[0], {
   anon_enqueue: false, auth_enqueue: false, service_enqueue: true,
   anon_claim: false, auth_claim: false, service_claim: true,
-  anon_cron_dispatch: false, service_cron_dispatch: false,
+  anon_cron_dispatch: false, service_cron_dispatch: false, postgres_cron_dispatch: true,
   legacy_claim: false,
   anon_finish_legacy_api: false, service_finish_legacy_api: true,
   anon_finish: false, customer_finish: false, service_finish: true,

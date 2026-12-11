@@ -200,7 +200,10 @@ assert.ok(ingressHelperSource.includes('controller.signal.aborted') && ingressHe
 assert.ok(edge.includes('process_subscription_webhook_events'), 'worker action is present');
 assert.match(edge, /body\.action === "requeue_subscription_webhook"[\s\S]*?\.from\("app_admins"\)[\s\S]*?p_actor: user\.id[\s\S]*?p_reason_code: reasonCode/, 'manual webhook retry requires an authenticated app administrator and records an actor/reason audit code');
 assert.ok(edge.includes('body.mode !== mode') && edge.includes('p_mode: mode'), 'manual requeue is confined to the currently configured Live/Test ledger');
+assert.match(edge, /WEBHOOK_REQUEUE_UNAVAILABLE"\s*\},\s*503/, 'manual requeue RPC failures and timeouts fail closed with HTTP 503');
 assert.ok(edge.includes('SUBSCRIPTION_WEBHOOK_WORKER_TOKEN'), 'worker requires an independent secret');
+assert.ok(edge.includes('awaitSubscriptionWebhookRpc') && edge.includes('}),\n          10_000,'), 'worker claim/finalize/manual-requeue RPC waits are explicitly abort-bounded');
+assert.match(readFileSync('supabase/functions/_shared/subscriptionWebhookRpc.mjs', 'utf8'), /AbortSignal\.timeout\(timeoutMs\)/, 'RPC timeout helper rejects rather than reporting a false success');
 assert.ok(edge.includes('claim_subscription_webhook_dispatch') && edge.includes('p_mode: mode'), 'worker claims through one mode-isolated tokenized dispatcher');
 assert.ok(edge.includes('queued.dispatch_token') && edge.includes('p_dispatch_token: dispatchToken'), 'worker validates and returns the database claim token during finalization');
 assert.ok(edge.includes('finish_subscription_webhook_dispatch') && edge.includes('p_processing_result: processingResult'), 'worker records a summarized result and finalizes only under the exact claim token');

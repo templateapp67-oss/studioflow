@@ -116,6 +116,7 @@ begin
 end;
 $function$;
 revoke all on function studioflow_commercial.dispatch_subscription_webhook_worker() from public,anon,authenticated,service_role;
+grant execute on function studioflow_commercial.dispatch_subscription_webhook_worker() to postgres;
 
 create or replace function public.claim_subscription_webhook_dispatch(p_mode text)
 returns jsonb language plpgsql security definer set search_path = ''
