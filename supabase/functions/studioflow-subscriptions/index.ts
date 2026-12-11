@@ -1255,6 +1255,93 @@ Deno.serve(async (request: Request) => {
     };
   }
 
+  async function processVerifiedRecurringCharge(subscriptionId: string, paymentId: string) {
+    if (!db) throw new Error("SUBSCRIPTION_DATABASE_REQUIRED");
+    const [subscription, payment] = await Promise.all([
+      provider(`subscriptions/${encodeURIComponent(subscriptionId)}`),
+      provider(`payments/${encodeURIComponent(paymentId)}`),
+    ]);
+    if (
+      subscription.id !== subscriptionId || typeof subscription.plan_id !== "string" ||
+      !/^plan_[A-Za-z0-9]+$/.test(subscription.plan_id) || payment.id !== paymentId ||
+      payment.subscription_id !== subscriptionId || payment.status !== "captured" ||
+      !isCapturedPayment(payment.captured) || payment.currency !== "INR" ||
+      !Number.isSafeInteger(payment.amount) || payment.amount <= 0 ||
+      Number(payment.amount_refunded ?? 0) !== 0
+    ) throw new Error("SUBSCRIPTION_CHARGE_NOT_VERIFIED");
+    const { data: mapping, error: mappingError } = await db.rpc(
+      "get_razorpay_subscription_mapping",
+      { p_environment: isTestMode ? "test" : "live", p_provider_subscription_id: subscription.id },
+    );
+    if (mappingError) throw new Error("SUBSCRIPTION_MAPPING_LOOKUP_FAILED");
+    if (!mapping || mapping.provider_plan_id !== subscription.plan_id ||
+        mapping.environment !== (isTestMode ? "test" : "live")) {
+      throw new Error("SUBSCRIPTION_MAPPING_NOT_FOUND_OR_MISMATCHED");
+    }
+    const invoiceId = payment.invoice_id || subscription.latest_invoice_id;
+    if (typeof invoiceId !== "string" || !/^inv_[A-Za-z0-9]+$/.test(invoiceId)) {
+      throw new Error("SUBSCRIPTION_INVOICE_REFERENCE_MISSING");
+    }
+    const invoice = await provider(`invoices/${encodeURIComponent(invoiceId)}`);
+    if (
+      invoice.id !== invoiceId || invoice.status !== "paid" ||
+      invoice.subscription_id !== subscription.id || invoice.payment_id !== payment.id ||
+      invoice.currency !== "INR" || !Number.isSafeInteger(invoice.amount) ||
+      invoice.amount !== payment.amount ||
+      (invoice.amount_paid !== undefined && invoice.amount_paid !== payment.amount)
+    ) throw new Error("SUBSCRIPTION_INVOICE_NOT_VERIFIED");
+    const startSeconds = Number(subscription.current_start);
+    const endSeconds = Number(subscription.current_end);
+    if (!Number.isSafeInteger(startSeconds) || startSeconds <= 0 ||
+        !Number.isSafeInteger(endSeconds) || endSeconds <= startSeconds) {
+      throw new Error("SUBSCRIPTION_BILLING_PERIOD_NOT_VERIFIED");
+    }
+    const periodStart = new Date(startSeconds * 1000).toISOString();
+    const periodEnd = new Date(endSeconds * 1000).toISOString();
+    if (isTestMode) {
+      const { data, error } = await db.rpc("record_test_razorpay_subscription_charge", {
+        p_provider_subscription_id: subscription.id,
+        p_provider_plan_id: subscription.plan_id,
+        p_provider_invoice_id: invoice.id,
+        p_provider_payment_id: payment.id,
+        p_period_start: periodStart,
+        p_period_end: periodEnd,
+        p_amount_paise: payment.amount,
+        p_currency: payment.currency,
+      });
+      if (error) throw new Error("TEST_SUBSCRIPTION_CHARGE_LEDGER_FAILED");
+      return { ...data, live_subscription_activated: false };
+    }
+    const { data: charge, error: chargeError } = await db.rpc(
+      "activate_razorpay_subscription_charge",
+      {
+        p_environment: "live",
+        p_provider_subscription_id: subscription.id,
+        p_provider_plan_id: subscription.plan_id,
+        p_provider_invoice_id: invoice.id,
+        p_provider_payment_id: payment.id,
+        p_period_start: periodStart,
+        p_period_end: periodEnd,
+        p_amount_paise: payment.amount,
+        p_currency: payment.currency,
+      },
+    );
+    if (chargeError) throw new Error("SUBSCRIPTION_CHARGE_ACTIVATION_FAILED");
+    let invoiceWork: Record<string, unknown> = { issued: false, reason: "DUPLICATE_CHARGE" };
+    let emailWork: Record<string, unknown> = { queued: true, duplicate: true };
+    if (charge?.duplicate !== true && charge?.success === true) {
+      invoiceWork = await issueSubscriptionInvoiceIfEligible(payment.id);
+      const { data: jobClaim, error: jobClaimError } = await db.rpc(
+        "claim_subscription_payment_success_email_job", { p_payment_id: payment.id },
+      );
+      if (jobClaimError) emailWork = { queued: true, pending: true };
+      else if (jobClaim?.claimed === true) {
+        emailWork = await processSubscriptionPaymentSuccessEmail(payment.id, invoiceWork);
+      } else emailWork = { queued: true, pending: jobClaim?.status !== "sent", duplicate: true };
+    }
+    return { activation: charge, invoice: invoiceWork, email: emailWork };
+  }
+
   async function processRazorpaySubscriptionEvent(
     body: Record<string, any>,
   ): Promise<unknown> {
@@ -1269,9 +1356,13 @@ Deno.serve(async (request: Request) => {
       const paymentPayload = body.payload?.payment?.entity;
       if (
         !paymentPayload || typeof paymentPayload.id !== "string" ||
-        typeof paymentPayload.order_id !== "string" ||
         !PAYMENT_PATTERN.test(paymentPayload.id) ||
-        !ORDER_PATTERN.test(paymentPayload.order_id)
+        (typeof paymentPayload.order_id !== "string" &&
+          typeof paymentPayload.subscription_id !== "string") ||
+        (paymentPayload.order_id !== undefined &&
+          !ORDER_PATTERN.test(String(paymentPayload.order_id))) ||
+        (paymentPayload.subscription_id !== undefined &&
+          !/^sub_[A-Za-z0-9]+$/.test(String(paymentPayload.subscription_id)))
       ) {
         throw new Error("INVALID_WEBHOOK_PAYLOAD");
       }
@@ -1290,7 +1381,10 @@ Deno.serve(async (request: Request) => {
       const verifiedStatus = payment.status;
       if (
         payment.id !== paymentPayload.id ||
-        payment.order_id !== paymentPayload.order_id ||
+        (paymentPayload.order_id !== undefined &&
+          payment.order_id !== paymentPayload.order_id) ||
+        (paymentPayload.subscription_id !== undefined &&
+          payment.subscription_id !== paymentPayload.subscription_id) ||
         !["authorized", "failed", "captured"].includes(verifiedStatus) ||
         (verifiedStatus === "captured" &&
           !isCapturedPayment(payment.captured)) ||
@@ -1301,6 +1395,48 @@ Deno.serve(async (request: Request) => {
       ) {
         throw new Error("PAYMENT_NOT_VERIFIED");
       }
+      if (typeof payment.subscription_id === "string" &&
+          /^sub_[A-Za-z0-9]+$/.test(payment.subscription_id)) {
+        const subscription = await provider(
+          `subscriptions/${encodeURIComponent(payment.subscription_id)}`,
+        );
+        if (subscription.id !== payment.subscription_id ||
+            typeof subscription.plan_id !== "string" ||
+            !/^plan_[A-Za-z0-9]+$/.test(subscription.plan_id)) {
+          throw new Error("RAZORPAY_SUBSCRIPTION_NOT_VERIFIED");
+        }
+        const { data: mapping, error: mappingError } = await db.rpc(
+          "get_razorpay_subscription_mapping",
+          {
+            p_environment: isTestMode ? "test" : "live",
+            p_provider_subscription_id: subscription.id,
+          },
+        );
+        if (mappingError) throw new Error("SUBSCRIPTION_MAPPING_LOOKUP_FAILED");
+        if (!mapping || mapping.provider_plan_id !== subscription.plan_id ||
+            mapping.environment !== (isTestMode ? "test" : "live")) {
+          throw new Error("SUBSCRIPTION_MAPPING_NOT_FOUND_OR_MISMATCHED");
+        }
+        if (verifiedStatus === "captured") {
+          result = await processVerifiedRecurringCharge(subscription.id, payment.id);
+        } else {
+          const { data: attempt, error: attemptError } = await db.rpc(
+            "record_razorpay_subscription_attempt",
+            {
+              p_environment: isTestMode ? "test" : "live",
+              p_provider_subscription_id: subscription.id,
+              p_provider_plan_id: subscription.plan_id,
+              p_provider_payment_id: payment.id,
+              p_status: verifiedStatus,
+              p_amount_paise: payment.amount,
+              p_currency: payment.currency,
+              p_error_code: typeof payment.error_code === "string" ? payment.error_code : null,
+            },
+          );
+          if (attemptError) throw new Error("SUBSCRIPTION_PAYMENT_ATTEMPT_LEDGER_FAILED");
+          result = { payment_attempt: attempt, subscription_activated: false };
+        }
+      } else {
       const providerOrder = await provider(
         `orders/${encodeURIComponent(payment.order_id)}`,
       );
@@ -1355,6 +1491,7 @@ Deno.serve(async (request: Request) => {
           payment_attempt: verifiedStatus,
           subscription_activated: false,
         };
+      }
       }
     } else if (eventType === "order.paid") {
       const orderPayload = body.payload?.order?.entity;
@@ -1425,33 +1562,66 @@ Deno.serve(async (request: Request) => {
       ) {
         throw new Error("RAZORPAY_SUBSCRIPTION_NOT_VERIFIED");
       }
+      const { data: mapping, error: mappingError } = await db.rpc(
+        "get_razorpay_subscription_mapping",
+        {
+          p_environment: isTestMode ? "test" : "live",
+          p_provider_subscription_id: subscription.id,
+        },
+      );
+      if (mappingError) throw new Error("SUBSCRIPTION_MAPPING_LOOKUP_FAILED");
+      if (
+        !mapping || mapping.provider_subscription_id !== subscription.id ||
+        mapping.provider_plan_id !== subscription.plan_id ||
+        mapping.environment !== (isTestMode ? "test" : "live")
+      ) {
+        throw new Error("SUBSCRIPTION_MAPPING_NOT_FOUND_OR_MISMATCHED");
+      }
+
+      const lifecycleEvents = new Set([
+        "subscription.activated", "subscription.charged", "subscription.halted",
+        "subscription.cancelled", "subscription.pending", "subscription.completed",
+        "subscription.authenticated", "subscription.paused", "subscription.resumed",
+        "subscription.updated",
+      ]);
+      const providerStatus = String(subscription.status || "");
+      const updatedAtSeconds = Number(subscription.updated_at);
+      if (!lifecycleEvents.has(eventType) ||
+          !Number.isSafeInteger(updatedAtSeconds) || updatedAtSeconds <= 0) {
+        throw new Error("SUBSCRIPTION_PROVIDER_TIMESTAMP_OR_EVENT_INVALID");
+      }
+      const status = providerStatus === "resumed" ? "active" : providerStatus;
+      const allowedStatuses = [
+        "created", "authenticated", "active", "pending", "halted",
+        "paused", "cancelled", "completed",
+      ];
+      if (!allowedStatuses.includes(status)) {
+        throw new Error("SUBSCRIPTION_PROVIDER_STATUS_INVALID");
+      }
+      const { error: syncError } = await db.rpc(
+        "sync_razorpay_subscription_mapping",
+        {
+          p_environment: isTestMode ? "test" : "live",
+          p_provider_subscription_id: subscription.id,
+          p_provider_plan_id: subscription.plan_id,
+          p_status: status,
+          p_provider_updated_at: new Date(updatedAtSeconds * 1000).toISOString(),
+        },
+      );
+      if (syncError) throw new Error("SUBSCRIPTION_MAPPING_SYNC_FAILED");
+
       if (eventType === "subscription.charged") {
         const paymentPayload = body.payload?.payment?.entity;
-        if (
-          !paymentPayload || typeof paymentPayload.id !== "string" ||
-          !PAYMENT_PATTERN.test(paymentPayload.id)
-        ) {
+        if (!paymentPayload || typeof paymentPayload.id !== "string" ||
+            !PAYMENT_PATTERN.test(paymentPayload.id)) {
           throw new Error("INVALID_SUBSCRIPTION_CHARGE_PAYMENT");
         }
-        const payment = await provider(
-          `payments/${encodeURIComponent(paymentPayload.id)}`,
-        );
-        if (
-          payment.id !== paymentPayload.id || payment.status !== "captured" ||
-          !isCapturedPayment(payment.captured) || payment.currency !== "INR" ||
-          !Number.isSafeInteger(payment.amount) || payment.amount <= 0 ||
-          Number(payment.amount_refunded ?? 0) !== 0
-        ) {
-          throw new Error("SUBSCRIPTION_CHARGE_NOT_VERIFIED");
-        }
+        result = await processVerifiedRecurringCharge(subscription.id, paymentPayload.id);
+      } else if (eventType === "subscription.activated" || eventType === "subscription.authenticated") {
+        result = { subscription_status: status, subscription_activated: false };
+      } else {
+        result = { subscription_status: status, mapping_synced: true };
       }
-      // This application currently provisions Razorpay Orders, not Razorpay
-      // Subscriptions, and has no persisted provider-subscription-to-workspace
-      // mapping or recurring-period activation RPC. Never infer ownership from
-      // webhook notes or grant a term on a subscription event. Keep the receipt
-      // failed (and raw payload durable) so Phase 05 can retry after mapping and
-      // transactional renewal handling are provisioned.
-      throw new Error("SUBSCRIPTION_MAPPING_OR_RENEWAL_LEDGER_NOT_CONFIGURED");
     } else if (eventType.startsWith("refund.")) {
       const payloadRefund = body.payload?.refund?.entity;
       if (
@@ -1483,6 +1653,7 @@ Deno.serve(async (request: Request) => {
         `payments/${encodeURIComponent(refund.payment_id)}`,
       );
       const orderId = payment.order_id;
+      const recurringSubscriptionId = payment.subscription_id;
       if (
         payment.status !== "captured" || !isCapturedPayment(payment.captured) ||
         payment.currency !== "INR" ||
@@ -1490,70 +1661,109 @@ Deno.serve(async (request: Request) => {
         refund.amount > payment.amount ||
         (eventType === "refund.processed" &&
           Number(payment.amount_refunded ?? 0) < refund.amount) ||
-        !ORDER_PATTERN.test(String(orderId || ""))
+        (!ORDER_PATTERN.test(String(orderId || "")) &&
+          (typeof recurringSubscriptionId !== "string" ||
+            !/^sub_[A-Za-z0-9]+$/.test(recurringSubscriptionId)))
       ) {
         throw new Error("REFUND_CAPTURE_NOT_VERIFIED");
       }
-      const providerOrder = await provider(
-        `orders/${encodeURIComponent(orderId)}`,
-      );
-      const expectedPurpose = isTestMode
-        ? "nexora_subscription_test"
-        : "nexora_subscription";
-      if (
-        providerOrder.id !== orderId ||
-        providerOrder.notes?.purpose !== expectedPurpose ||
-        typeof providerOrder.receipt !== "string" ||
-        !UUID_PATTERN.test(providerOrder.receipt) ||
-        providerOrder.notes?.subscription_order !== providerOrder.receipt ||
-        providerOrder.currency !== "INR" ||
-        providerOrder.amount !== payment.amount ||
-        (isTestMode && !UUID_PATTERN.test(
-          String(providerOrder.notes?.workspace_owner || ""),
-        ))
-      ) {
-        result = { ignored: true, reason: "not_mapped_subscription_order" };
-      } else if (isTestMode) {
-        result = {
-          test_refund_verified: true,
-          live_refund_recorded: false,
-          reason: "test_refunds_are_isolated_from_live_refund_ledger",
-        };
-      } else {
-        const refundStatus = eventType === "refund.processed"
-          ? "processed"
-          : eventType === "refund.failed"
-          ? "failed"
-          : "created";
-        const { data: refundRecord, error: refundError } = await db.rpc(
-          "record_subscription_refund",
+      const refundStatus = eventType === "refund.processed"
+        ? "processed"
+        : eventType === "refund.failed"
+        ? "failed"
+        : "created";
+      let refundRecord: Record<string, unknown> | null = null;
+      let mappedSubscriptionRefund = false;
+      if (typeof recurringSubscriptionId === "string" &&
+          /^sub_[A-Za-z0-9]+$/.test(recurringSubscriptionId)) {
+        const subscription = await provider(
+          `subscriptions/${encodeURIComponent(recurringSubscriptionId)}`,
+        );
+        if (
+          subscription.id !== recurringSubscriptionId ||
+          typeof subscription.plan_id !== "string" ||
+          !/^plan_[A-Za-z0-9]+$/.test(subscription.plan_id)
+        ) throw new Error("REFUND_SUBSCRIPTION_NOT_VERIFIED");
+        const { data: mapping, error: mappingError } = await db.rpc(
+          "get_razorpay_subscription_mapping",
           {
+            p_environment: isTestMode ? "test" : "live",
+            p_provider_subscription_id: recurringSubscriptionId,
+          },
+        );
+        if (mappingError) throw new Error("REFUND_SUBSCRIPTION_MAPPING_LOOKUP_FAILED");
+        if (
+          !mapping || mapping.provider_plan_id !== subscription.plan_id ||
+          mapping.environment !== (isTestMode ? "test" : "live")
+        ) throw new Error("REFUND_SUBSCRIPTION_MAPPING_NOT_FOUND");
+        const { data, error } = await db.rpc(
+          "record_razorpay_subscription_refund",
+          {
+            p_environment: isTestMode ? "test" : "live",
+            p_provider_subscription_id: recurringSubscriptionId,
             p_provider_refund_id: refund.id,
             p_provider_payment_id: refund.payment_id,
             p_amount_paise: Number(refund.amount),
             p_status: refundStatus,
-            p_reason: typeof refund.notes?.reason === "string"
-              ? refund.notes.reason
-              : null,
+            p_reason: typeof refund.notes?.reason === "string" ? refund.notes.reason : null,
           },
         );
-        if (refundError) throw new Error("SUBSCRIPTION_REFUND_LEDGER_FAILED");
+        if (error) throw new Error("RECURRING_SUBSCRIPTION_REFUND_LEDGER_FAILED");
+        refundRecord = data;
+        mappedSubscriptionRefund = true;
+      } else if (ORDER_PATTERN.test(String(orderId || ""))) {
+        const providerOrder = await provider(`orders/${encodeURIComponent(orderId)}`);
+        const expectedPurpose = isTestMode
+          ? "nexora_subscription_test"
+          : "nexora_subscription";
+        if (
+          providerOrder.id !== orderId ||
+          providerOrder.notes?.purpose !== expectedPurpose ||
+          typeof providerOrder.receipt !== "string" ||
+          !UUID_PATTERN.test(providerOrder.receipt) ||
+          providerOrder.notes?.subscription_order !== providerOrder.receipt ||
+          providerOrder.currency !== "INR" || providerOrder.amount !== payment.amount ||
+          (isTestMode && !UUID_PATTERN.test(String(providerOrder.notes?.workspace_owner || "")))
+        ) {
+          result = { ignored: true, reason: "not_mapped_subscription_order" };
+        } else if (isTestMode) {
+          result = {
+            test_refund_verified: true,
+            live_refund_recorded: false,
+            reason: "test_refunds_are_isolated_from_live_refund_ledger",
+          };
+        } else {
+          const { data, error } = await db.rpc("record_subscription_refund", {
+            p_provider_refund_id: refund.id,
+            p_provider_payment_id: refund.payment_id,
+            p_amount_paise: Number(refund.amount),
+            p_status: refundStatus,
+            p_reason: typeof refund.notes?.reason === "string" ? refund.notes.reason : null,
+          });
+          if (error) throw new Error("SUBSCRIPTION_REFUND_LEDGER_FAILED");
+          refundRecord = data;
+        }
+      } else {
+        result = { ignored: true, reason: "not_mapped_subscription_refund" };
+      }
+      if (refundRecord) {
         let creditNote: unknown = null;
-        if (refundStatus === "processed" && refundRecord?.id) {
+        if (!isTestMode && refundStatus === "processed" &&
+            typeof refundRecord.id === "string") {
           creditNote = await issueSubscriptionCreditNoteIfEligible({
             id: refundRecord.id,
             provider_refund_id: refund.id,
             amount_paise: Number(refund.amount),
             status: refundStatus,
-            reason: typeof refund.notes?.reason === "string"
-              ? refund.notes.reason
-              : null,
+            reason: typeof refund.notes?.reason === "string" ? refund.notes.reason : null,
           }, refund.payment_id);
         }
         result = {
           refund: refundRecord,
           status: refundStatus,
           credit_note: creditNote,
+          recurring_subscription: mappedSubscriptionRefund,
+          live_refund_recorded: !isTestMode,
         };
       }
     }

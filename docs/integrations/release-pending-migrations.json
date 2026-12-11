@@ -22,6 +22,11 @@
       "file": "20261211103000_subscription_event_idempotency.sql",
       "purpose": "Make payment-attempt/refund states monotonic and add a service-role-only credit-note replay lookup for Phase 04. Offline PGlite validation only; NOT applied to production. Requires explicit owner approval.",
       "sha256": "5e2b827eb497f73e63ae916422fd8fb67da5ffe5de7ebb28dba9ffd3d8a0c969"
+    },
+    {
+      "file": "20261211110000_razorpay_subscription_event_processing.sql",
+      "purpose": "Add service-role-only Razorpay subscription mapping, monotonic lifecycle synchronization, transactional recurring charge/period activation, duplicate-protected Live/Test attempt and charge ledgers, subscription refund recording, and recurring invoice/email job integration. Offline PGlite verification only; NOT applied to production. Requires explicit owner approval and a verified backend mapping provisioner before Razorpay Subscriptions are used.",
+      "sha256": "048c332df7813f448f69712283369897f1eb75abfad2d8e67ba8fb1e904fb2ac"
     }
   ],
   "deferred_owner_review": [

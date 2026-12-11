@@ -54,7 +54,7 @@ assert.match(migration, /attempts<12/, "Automatic email attempts are bounded");
 assert.match(migration, /interval '14 days'/, "Invoice preparation retry window is bounded");
 
 const testPaymentStart = subscription.indexOf("async function recordVerifiedTestPayment");
-const testPaymentEnd = subscription.indexOf("\n  try {", testPaymentStart);
+const testPaymentEnd = subscription.indexOf("\n  async function processVerifiedRecurringCharge", testPaymentStart);
 assert.ok(testPaymentStart >= 0 && testPaymentEnd > testPaymentStart, "TEST payment handler must be located");
 const testPayment = subscription.slice(testPaymentStart, testPaymentEnd);
 assert.doesNotMatch(

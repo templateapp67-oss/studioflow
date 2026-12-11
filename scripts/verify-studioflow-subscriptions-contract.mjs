@@ -164,7 +164,7 @@ assert.match(edge, /finish_subscription_test_webhook_event/, 'Test Mode webhook 
 assert.match(edge, /recordVerifiedTestPayment/, 'Test Mode callback must use the verified test-payment recorder');
 assert.match(edge, /nexora_subscription_test/, 'Razorpay Test orders must use a distinct provider purpose');
 const testPaymentStart = edge.indexOf('async function recordVerifiedTestPayment');
-const testPaymentEnd = edge.indexOf("\n  try {", testPaymentStart);
+const testPaymentEnd = edge.indexOf("\n  async function processVerifiedRecurringCharge", testPaymentStart);
 assert.ok(testPaymentStart >= 0 && testPaymentEnd > testPaymentStart, 'test-only payment verification function exists');
 const testPaymentBlock = edge.slice(testPaymentStart, testPaymentEnd);
 assert.doesNotMatch(testPaymentBlock, /studioflow_activate_paid_subscription|issueSubscriptionInvoiceIfEligible/, 'test payment must never activate live terms or issue tax invoices');

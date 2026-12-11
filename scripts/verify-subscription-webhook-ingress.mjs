@@ -203,7 +203,11 @@ assert.ok(edge.includes('claim_subscription_test_webhook_events') && edge.includ
 assert.ok(edge.includes('storedHash !== queued.payload_sha256'), 'worker re-hashes payload before processing');
 assert.match(edge, /eventType === "order\.paid"[\s\S]*?PAID_ORDER_CAPTURE_NOT_UNIQUE/);
 assert.match(edge, /payments\/\$\{encodeURIComponent\(paymentPayload\.id\)\}[\s\S]*?SUBSCRIPTION_ORDER_OWNERSHIP_OR_AMOUNT_MISMATCH/);
-assert.match(edge, /SUBSCRIPTION_MAPPING_OR_RENEWAL_LEDGER_NOT_CONFIGURED/, 'subscription lifecycle and charged events fail closed until a provider-to-workspace mapping and renewal transaction exist');
+assert.ok(edge.includes('get_razorpay_subscription_mapping') && edge.includes('sync_razorpay_subscription_mapping'), 'lifecycle worker verifies the registered mapping and syncs only provider-canonical subscription state');
+assert.ok(edge.includes('processVerifiedRecurringCharge') && edge.includes('activate_razorpay_subscription_charge'), 'subscription.charged and payment.captured renewals share the idempotent verified charge path');
+assert.ok(edge.includes('record_test_razorpay_subscription_charge') && edge.includes('record_razorpay_subscription_attempt'), 'Test Mode and payment attempts use separate mapped ledgers');
+assert.ok(edge.includes('record_razorpay_subscription_refund'), 'recurring refund events require verified subscription mapping and use a refund ledger');
+assert.ok(edge.includes('SUBSCRIPTION_MAPPING_NOT_FOUND_OR_MISMATCHED'), 'missing mappings fail recoverably without inferring workspace ownership');
 assert.ok(edge.includes('get_subscription_credit_note_for_refund'), 'refund replays look up an existing credit note before reserving a new number');
 assert.ok(edge.includes('Authorization'), 'existing owner JWT path remains present');
 const rawReadIndex = edge.indexOf('raw = await readBoundedRequestBody(request)');
