@@ -629,3 +629,23 @@
     border-radius: 22px;
   }
 }
+
+/* Keep the booking menu limited to the requested four service fields. */
+.cr-quick-booking .cr-service-photo { display: none; }
+.cr-quick-booking .cr-service { gap: 10px; }
+.cr-booking-coupon-details {
+  margin: 4px 0 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 0 12px;
+  background: #fff;
+}
+.cr-booking-coupon-details > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: #475467;
+  font-size: 12px;
+  font-weight: 650;
+}
+.cr-booking-coupon-details[open] > summary { border-bottom: 1px solid #e5e7eb; }
