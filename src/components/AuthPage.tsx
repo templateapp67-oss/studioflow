@@ -431,7 +431,7 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       // normalises onto the template creation entry so OnboardingWizard seeds it.
       if(signup&&result.data.session&&!compact&&!customer&&!invitationMode&&selectedTemplate&&loginParams.get('create')!=='1'){replaceLocation(redirectPath);return;}
       // Owner sign-in from the plain /login, /sign-in or /sign-up entry on a platform host
-      // replaces history with the home page (no Back-button loop). Storefront subdomains,
+      // replaces history with the workspace or onboarding entry. Storefront subdomains,
       // customer, invitation, template, pricing, workspace deep-link and ?app flows keep their targets.
       const currentLocation = typeof location === 'undefined' ? undefined : location;
       const storefrontHost = isStorefrontRootHost(currentLocation);

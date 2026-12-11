@@ -150,8 +150,10 @@ assert.equal(resolveSelectedRole({ search: '?role=owner&customer=1' }), 'owner',
 assert.equal(resolveSelectedRole({ search: '?role=admin' }), 'owner', 'an unknown role value falls back to the default');
 
 const siteState = (onboardingCompleted: boolean | null, hasWebsite: boolean | null) => ({ onboardingCompleted, hasWebsite });
-assert.equal(ownerDestination(siteState(false, true)), OWNER_ONBOARDING_PATH,
-  'an owner whose wizard is unfinished opens the creation wizard even with a website row');
+assert.equal(ownerDestination(siteState(false, true)), OWNER_DASHBOARD_PATH,
+  'a published website takes precedence over an unfinished onboarding flag');
+assert.equal(ownerDestination(siteState(false, null)), OWNER_DASHBOARD_PATH,
+  'an unreadable website lookup does not start creation even with an unfinished onboarding flag');
 assert.equal(ownerDestination(siteState(false, false)), OWNER_ONBOARDING_PATH,
   'an owner with neither a finished wizard nor a website opens the creation wizard');
 assert.equal(ownerDestination(siteState(true, false)), OWNER_ONBOARDING_PATH,
@@ -511,8 +513,8 @@ const render = async () => {
 /* 5. Role-based redirects                                             */
 /* ------------------------------------------------------------------ */
 {
-  // Owner with a finished website -> workspace.
-  reset('https://nexorasalon.online/login', { onboarding_completed: true });
+  // A legacy owner with a published site can still have an unfinished flag.
+  reset('https://nexorasalon.online/login', { onboarding_completed: false });
   let view = await render();
   await fillSignIn(view.root);
   await submit(view.root);
@@ -520,12 +522,12 @@ const render = async () => {
   await act(async () => view.unmount());
 
   // Owner without a website -> creation wizard.
-  reset('https://nexorasalon.online/login', { onboarding_completed: false });
+  reset('https://nexorasalon.online/login', { onboarding_completed: false }, {}, null);
   view = await render();
   await fillSignIn(view.root);
   await submit(view.root);
   assert.deepEqual(replacedUrls, [OWNER_ONBOARDING_PATH], 'an owner without a website lands in the creation wizard');
-  assert.equal(profileReads > 0, true, 'the destination is decided from the owner profile, not guessed');
+  assert.equal(websiteReads > 0, true, 'the destination checks whether the owner has a website');
   await act(async () => view.unmount());
 
   // An unreadable profile keeps the previous workspace behaviour.
@@ -613,7 +615,7 @@ const render = async () => {
 /* 6. Owner sign-up with an unfinished website                         */
 /* ------------------------------------------------------------------ */
 {
-  reset('https://nexorasalon.online/login?auth=signup', { onboarding_completed: false });
+  reset('https://nexorasalon.online/login?auth=signup', { onboarding_completed: false }, {}, null);
   const view = await render();
   const inputs = view.root.findAllByType('input');
   await act(async () => {

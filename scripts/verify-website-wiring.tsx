@@ -76,6 +76,11 @@ assert.equal((header.match(/data-testid="header-nav-dashboard"/g)||[]).length,1,
 assert.match(header, /data-testid="header-nav-owner"[^>]*>.*Create Your Website/);
 assert.match(header, /Preview Draft/);
 assert.doesNotMatch(header,/overflow-x-auto|>Live</);
+const existingHeader=renderToStaticMarkup(<Header currentView="owner" setCurrentView={()=>{}} salonName="Actual Salon" websiteUrl="https://studioflow.example/?site=actual-salon" />);
+assert.match(existingHeader, /Actual Salon/);
+assert.match(existingHeader, /Edit Website/);
+assert.match(existingHeader, /href="https:\/\/studioflow\.example\/\?site=actual-salon"[^>]*>Open Live Website/);
+assert.doesNotMatch(existingHeader, /Create Your Website/);
 console.log('PASS: templates render saved promo, social links and policies; videos remain in other templates; toggles hide content; empty services are safe; duplicate dashboard action removed.');
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
