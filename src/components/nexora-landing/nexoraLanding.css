@@ -466,6 +466,19 @@
   text-wrap: balance;
 }
 
+/* The dedicated /pricing document has its own top-level heading rather than
+   the marketing hero wrapper. Keep its weight aligned with the preloaded
+   Poppins 500 face so the first meaningful paint does not wait for a late
+   browser-default bold-font swap. */
+#sl-hero-title {
+  margin: var(--nx-space-4) 0 var(--nx-space-4);
+  font-size: var(--nx-type-h1-display);
+  font-weight: var(--nx-weight-medium);
+  line-height: var(--nx-leading-tight);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
 .sl-hero__lead {
   margin: 0;
   max-width: 520px;

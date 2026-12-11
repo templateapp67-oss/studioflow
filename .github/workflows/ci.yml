@@ -3,8 +3,8 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  # Manual and scheduled runs execute the full QA matrix (npm run qa:full)
-  # instead of the per-PR gate; see the qa-full job below.
+  # Pull requests, manual runs and the schedule execute the full QA matrix
+  # in addition to the required per-PR CI gate; see the qa-full job below.
   workflow_dispatch:
   schedule:
     - cron: '0 2 * * 1-5'
@@ -32,6 +32,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      # This contract test runs on the PR head (unlike the trusted aggregate
+      # gate, which intentionally executes the base-branch implementation).
+      # It covers synchronization, timeout fail-closed behavior, source-event
+      # handling, the check inventory and the workflow's trust boundaries.
+      - name: Verify Release gate implementation and workflow inventory
+        run: node scripts/verify-release-gate.mjs
 
       - name: Install locked dependencies
         run: npm ci
@@ -131,8 +138,8 @@ jobs:
           if-no-files-found: warn
 
   qa-full:
-    name: Full QA matrix (scheduled or manual)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Full QA matrix (PR, scheduled or manual)
+    if: github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -153,6 +160,8 @@ jobs:
       RESPONSIVE_REPORT_PATH: test-results/qa/responsive.json
       LIGHTHOUSE_REPORT_DIR: test-results/qa/lighthouse
       E2E_ARTIFACTS_DIR: test-results/qa/preview-browser
+      STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55432/postgres
+      STUDIOFLOW_DISPOSABLE_POSTGRES: "yes"
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
     steps:
@@ -167,6 +176,16 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci
+
+      # The real PostgreSQL concurrency suites create/drop unique databases and
+      # synthetic roles. Host networking keeps the server-side address loopback,
+      # which the destructive harness explicitly requires.
+      - name: Start disposable PostgreSQL 17 for full QA
+        run: |
+          docker run --detach --name studioflow-full-qa-test-pg --network host \
+            -e POSTGRES_PASSWORD=disposable-test-only postgres:17 \
+            -c listen_addresses=127.0.0.1 -c port=55432
+          timeout 90s bash -c 'until docker exec studioflow-full-qa-test-pg pg_isready -q -U postgres -h 127.0.0.1 -p 55432; do sleep 1; done'
 
       # Firefox and WebKit are required here: QA_REQUIRE_ALL_BROWSERS=1 turns a
       # missing engine into a failure instead of a silent downgrade to Chromium.
@@ -218,6 +237,10 @@ jobs:
           # `--skip=build` reuses the bundle built in the previous step so the
           # running server and the audited assets are the same bytes.
           node scripts/run-qa.mjs --mode=full --skip=build --strict
+
+      - name: Remove disposable PostgreSQL for full QA
+        if: always()
+        run: docker rm -f studioflow-full-qa-test-pg || true
 
       - name: Upload full QA evidence
         if: always()
