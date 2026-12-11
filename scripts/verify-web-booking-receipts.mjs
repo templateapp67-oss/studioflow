@@ -72,8 +72,8 @@ try {
     [late, 'three', 1080.25],
     [legacy, 'four', 1080.25],
     [sixHundred, 'five', 600],
-    [noEmail, 'six', 350],
-    [invalidEmail, 'seven', 350],
+    [noEmail, 'no-email-fixture', 350],
+    [invalidEmail, 'invalid-email-fixture', 350],
   ]) {
     await db.query(`insert into public.studioflow_bookings
       (id, owner_id, customer_id, stylist_id, status, starts_at, ends_at, hold_expires_at, payload) values
