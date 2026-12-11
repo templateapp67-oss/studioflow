@@ -38,8 +38,8 @@ const ROLE_QUERY_KEY = 'role';
 export const CUSTOMER_APP_PATH = '/customer-app';
 /** Website-creation entry: opens the onboarding wizard. */
 export const OWNER_ONBOARDING_PATH = '/?create=1';
-/** Owner workspace/dashboard. */
-export const OWNER_DASHBOARD_PATH = '/login';
+/** Owner CRM/workspace home. Existing website owners land on the root workspace. */
+export const OWNER_DASHBOARD_PATH = '/';
 
 function isAuthRole(value: unknown): value is AuthRole {
   return value === 'customer' || value === 'owner';
@@ -172,7 +172,11 @@ export async function readOwnerSiteState(userId: string | undefined): Promise<Ow
   const [profile, website] = await Promise.all([
     (async () => {
       try {
-        const { data, error } = await supabase.from('profiles').select('onboarding_completed').eq('id', userId).maybeSingle();
+        const { data, error } = await withTimeout(
+          supabase.from('profiles').select('onboarding_completed').eq('id', userId).maybeSingle(),
+          12000,
+          'Loading your profile',
+        );
         if (error || !data) return null;
         const value = (data as { onboarding_completed?: unknown }).onboarding_completed;
         return value === true || value === false ? value : null;
@@ -182,7 +186,11 @@ export async function readOwnerSiteState(userId: string | undefined): Promise<Ow
     })(),
     (async () => {
       try {
-        const { data, error } = await supabase.from('studioflow_websites').select('slug').eq('owner_id', userId).maybeSingle();
+        const { data, error } = await withTimeout(
+          supabase.from('studioflow_websites').select('slug').eq('owner_id', userId).maybeSingle(),
+          12000,
+          'Loading your website',
+        );
         if (error) return null;
         return Boolean(data);
       } catch {
