@@ -19,6 +19,9 @@ import {supabase} from '../lib/supabase';
 import {clearPendingBookingFlow,consumePendingBookingFlow,hasAuthErrorParams} from '../lib/authEntry';
 import {canInstallCustomerApp,installCustomerApp} from '../lib/customerPwa';
 import {customerReferralLink,isCustomerInviteEntry} from '../lib/customerReferral';
+import {customerToday,validCustomerBirthDate} from '../lib/customerBirthDate';
+import {customerWhatsApp,validCustomerWhatsApp,whatsappNational} from '../lib/customerWhatsApp';
+import {clearGoogleOAuthIntent,isNewGoogleAccount,readGoogleOAuthIntent} from '../lib/googleOAuth';
 import {CustomerEmailSignIn} from './customer/EmailSignIn';
 import {CustomerHome} from './customer/Home';
 import {CustomerSalon} from './customer/Salon';
@@ -34,7 +37,6 @@ import './customer/booking-first.css';
 import './customer/zip-ui.css';
 import './customer/reference-layout.css';
 import './customer/touch-targets.css';
-import './customer/booking-first.css';
 type Tab='explore'|'home'|'bookings'|'favorites'|'rewards'|'profile';
 export function CustomerInstall({iconOnly=false}:{iconOnly?:boolean}){
  const [ready,setReady]=useState(canInstallCustomerApp),[help,setHelp]=useState(false),[installed,setInstalled]=useState(()=>window.matchMedia('(display-mode: standalone)').matches);
@@ -49,6 +51,8 @@ export function CustomerApp({session}:{session:Session|null}){
  const installGuide=new URLSearchParams(location.search).get('install')==='1';
  const {salons,templates,loading,error}=useCustomerCatalog(revision);
  const account=useCustomerProfile(session,revision);
+ const googleIntent=session?readGoogleOAuthIntent():null;
+ const needsGoogleProfileCompletion=Boolean(session&&googleIntent?.role==='customer'&&googleIntent.mode==='signup'&&isNewGoogleAccount(googleIntent,session.user.created_at)&&account.loaded&&!account.failed&&(!account.profile.full_name||!account.profile.date_of_birth||!account.profile.whatsapp_number));
  useEffect(()=>{if(account.loaded)setDark(account.preferences.theme==='dark')},[account.loaded,account.preferences.theme,session?.user.id]);
  const req=useRef(0),uid=session?.user.id||'',mine=userData.uid===uid?userData:{uid,favorites:[],bookings:[],rewards:[]};
  const refresh=useCallback(()=>setRevision(n=>n+1),[]);
@@ -73,6 +77,7 @@ export function CustomerApp({session}:{session:Session|null}){
  const name=fullName.split(' ')[0]||'Guest';
  const hindi=account.preferences.language==='hi';
  const share=()=>shareLink(customerReferralLink(referral),'Nexora',referral?`Discover your next salon. My referral code: ${referral}`:undefined).then(text=>{if(text)setNotice(text)}).catch(e=>{if(e.name!=='AbortError')setNotice('Copy this page’s link from your browser to share.')});
+ if(needsGoogleProfileCompletion)return <GoogleCustomerProfileCompletion account={account} initialName={account.profile.full_name||googleIntent?.fullName||String(session?.user.user_metadata?.full_name||'')} initialBirthDate={account.profile.date_of_birth||googleIntent?.dateOfBirth||''} initialWhatsApp={account.profile.whatsapp_number||googleIntent?.whatsappNumber||''}/>;
  if(session&&account.loaded&&account.failed)return <div className="cr-app cr-zip-ui"><main className="cr-main" style={{maxWidth:560,margin:'0 auto',padding:'32px 20px'}}><h1 className="text-2xl font-bold mb-3">Could not load your customer profile</h1><p role="alert" className="mb-4">{account.error||'Please check your connection and try again.'}</p><button className="cr-outline" onClick={()=>void account.reload()}>Retry</button></main></div>;
 
  return <div className={'cr-app cr-zip-ui '+(dark?'cr-dark':'')+(tab==='explore'&&!slug?' cr-explore-active':'')} >
@@ -100,4 +105,23 @@ function CustomerAuth({close}:{close:()=>void}){
    <div className="cr-dialog-content"><CustomerEmailSignIn initialAccountForm={accountForm}/></div>
   </section>
  </div>;
+}
+
+function GoogleCustomerProfileCompletion({account,initialName,initialBirthDate,initialWhatsApp}:{account:ReturnType<typeof useCustomerProfile>;initialName:string;initialBirthDate:string;initialWhatsApp:string}){
+ const [name,setName]=useState(initialName);
+ const [birthDate,setBirthDate]=useState(initialBirthDate);
+ const [whatsapp,setWhatsApp]=useState(whatsappNational(initialWhatsApp));
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ const save=async(event:React.FormEvent<HTMLFormElement>)=>{
+  event.preventDefault();setError('');
+  if(name.trim().length<2){setError('Enter your full name.');return;}
+  if(!birthDate||!validCustomerBirthDate(birthDate)){setError('Enter a valid date of birth from 1900 through today.');return;}
+  if(!whatsapp||!validCustomerWhatsApp(whatsapp)){setError('Enter a valid 10-digit WhatsApp number.');return;}
+  const wa=customerWhatsApp(whatsapp)||'';setBusy(true);
+  try{await account.saveDetails(name.trim(),account.profile.phone||wa,wa,birthDate);await account.reload();clearGoogleOAuthIntent();}
+  catch(cause){setError(message(cause));}
+  finally{setBusy(false);}
+ };
+ return <div className="cr-app cr-zip-ui"><main className="cr-main" style={{maxWidth:560,margin:'0 auto',padding:'32px 20px'}}><p className="text-xs font-bold tracking-widest text-violet-700 mb-2">NEXORA CUSTOMER ACCOUNT</p><h1 className="text-3xl font-bold mb-2">One last step</h1><p className="mb-6 text-slate-600">Complete your Google sign-up profile. These details are used for customer account and rewards features.</p><form onSubmit={event=>void save(event)} className="space-y-4 rounded-2xl bg-white p-5 shadow-sm"><label className="block text-sm font-semibold">Full name<input required minLength={2} maxLength={150} autoComplete="name" value={name} onChange={event=>setName(event.target.value)} style={{display:'block',width:'100%',marginTop:6,border:'1px solid #cbd5e1',borderRadius:12,padding:12}}/></label><label className="block text-sm font-semibold">Date of birth<input required type="date" min="1900-01-01" max={customerToday()} autoComplete="bday" value={birthDate} onChange={event=>setBirthDate(event.target.value)} style={{display:'block',width:'100%',marginTop:6,border:'1px solid #cbd5e1',borderRadius:12,padding:12}}/></label><label className="block text-sm font-semibold">WhatsApp number<div style={{display:'flex',gap:8,marginTop:6,alignItems:'center'}}><span style={{border:'1px solid #cbd5e1',borderRadius:12,padding:12,background:'#f8fafc'}}>+91</span><input required inputMode="numeric" autoComplete="tel-national" placeholder="10-digit WhatsApp number" value={whatsapp} onChange={event=>setWhatsApp(whatsappNational(event.target.value))} style={{minWidth:0,flex:1,border:'1px solid #cbd5e1',borderRadius:12,padding:12}}/></div></label>{error&&<p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{error}</p>}<button type="submit" disabled={busy||account.busy} className="cr-primary" style={{width:'100%',padding:14,borderRadius:12,fontWeight:700,opacity:busy||account.busy?0.6:1}}>{busy||account.busy?'Saving…':'Save and continue'}</button></form></main></div>;
 }
