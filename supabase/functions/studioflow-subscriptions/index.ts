@@ -9,6 +9,7 @@ import { isAllowedSubscriptionOrigin, subscriptionModeRequestError, resolveSubsc
 import { sendTransactionalEmail } from "../_shared/resendEmail.ts";
 import { subscriptionPaymentSuccessTemplate } from "../_shared/subscriptionPaymentEmail.ts";
 import { SUBSCRIPTION_FEATURE_CATALOG } from "../_shared/subscriptionFeatureCatalog.ts";
+import { parseJsonObject, readBoundedRequestBody, SubscriptionWebhookInputError, validateRazorpayWebhookMetadata, verifyHmacSha256Hex } from "../_shared/subscriptionWebhook.ts";
 
 const PLANS = [
   "lite",
@@ -74,54 +75,8 @@ async function signatureMatches(
   message: string | Uint8Array<ArrayBuffer>,
   signature: string,
 ): Promise<boolean> {
-
-  if (
-    !secret ||
-    !/^[a-f0-9]{64}$/i.test(signature)
-  ) {
-    return false;
-  }
-
-  const encoder = new TextEncoder();
-
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(secret),
-    {
-      name: "HMAC",
-      hash: "SHA-256",
-    },
-    false,
-    ["sign"],
-  );
-
-  const digest = new Uint8Array(
-    await crypto.subtle.sign(
-      "HMAC",
-      key,
-      typeof message === "string"
-        ? encoder.encode(message)
-        : message,
-    ),
-  );
-
-  const hex = Array.from(digest)
-    .map(value =>
-      value.toString(16).padStart(2, "0")
-    )
-    .join("");
-
-  let difference = 0;
-
-  const received = signature.toLowerCase();
-
-  for (let i = 0; i < hex.length; i++) {
-    difference |=
-      hex.charCodeAt(i) ^
-      received.charCodeAt(i);
-  }
-
-  return difference === 0;
+  const raw = typeof message === "string" ? new TextEncoder().encode(message) : message;
+  return verifyHmacSha256Hex(secret, raw, signature);
 }
 
 Deno.serve(async (request: Request) => {
@@ -1089,72 +1044,69 @@ Deno.serve(async (request: Request) => {
   }
 
   try {
+    const webhookSignature = request.headers.get("x-razorpay-signature");
+    const authorizationHeader = request.headers.get("Authorization") || "";
+    const emailWorkerHeaderPresent = request.headers.has("x-email-worker-token");
 
-    const raw = new Uint8Array(
-      await request.arrayBuffer()
-    );
+    // This multipurpose endpoint permits only signed Razorpay webhooks, a
+    // bearer-authenticated owner, or the existing separately-tokened email
+    // retry worker to proceed to body parsing.
+    if (webhookSignature === null && !authorizationHeader && !emailWorkerHeaderPresent) {
+      return respond({ error: "MISSING_WEBHOOK_SIGNATURE" }, 401);
+    }
+    if (webhookSignature !== null && !webhookSecret) {
+      return respond({ error: "WEBHOOK_NOT_CONFIGURED" }, 503);
+    }
 
-    if (raw.byteLength > 65536) {
-      return respond({
-        error: "REQUEST_TOO_LARGE",
-      }, 413);
+    let raw: Uint8Array;
+    try {
+      raw = await readBoundedRequestBody(request);
+    } catch (error) {
+      if (error instanceof SubscriptionWebhookInputError) {
+        return respond({ error: error.code }, error.status);
+      }
+      return respond({ error: "REQUEST_BODY_READ_FAILED" }, 400);
+    }
+
+    // Authenticate the exact bytes before UTF-8 decoding or JSON parsing.
+    if (webhookSignature !== null && !await signatureMatches(webhookSecret, raw, webhookSignature)) {
+      return respond({ error: "INVALID_WEBHOOK_SIGNATURE" }, 401);
     }
 
     let body;
-
     try {
-      body = JSON.parse(
-        new TextDecoder().decode(raw)
-      );
-    } catch {
-      return respond({
-        error: "INVALID_JSON",
-      }, 400);
-    }
-
-    if (
-      !body ||
-      typeof body !== "object" ||
-      Array.isArray(body)
-    ) {
-      return respond({
-        error: "INVALID_REQUEST",
-      }, 400);
+      body = parseJsonObject(raw);
+    } catch (error) {
+      if (error instanceof SubscriptionWebhookInputError) {
+        return respond({ error: error.code }, error.status);
+      }
+      return respond({ error: "INVALID_JSON" }, 400);
     }
 
     // ======================================
     // RAZORPAY WEBHOOK
     // ======================================
 
-    const webhookSignature = request.headers.get("x-razorpay-signature");
-
     if (webhookSignature !== null) {
-      if (!webhookSecret) {
-        return respond({ error: "WEBHOOK_NOT_CONFIGURED" }, 503);
-      }
-
-      // Signature verification always precedes event-ledger writes or other side effects.
-      const validSignature = await signatureMatches(
-        webhookSecret,
-        raw,
-        webhookSignature,
-      );
-      if (!validSignature) {
-        return respond({ error: "INVALID_WEBHOOK_SIGNATURE" }, 401);
-      }
       if (!databaseSafe || !db) {
         return respond({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
       }
       if (!configured) return respond({ error: "GATEWAY_NOT_CONFIGURED" }, 503);
 
-      const eventId =
-        request.headers.get("x-razorpay-event-id") ||
-        (typeof body.id === "string" ? body.id : "") ||
-        `sha256_${await sha256Hex(raw)}`;
-      if (eventId.length < 4 || eventId.length > 255) {
-        return respond({ error: "INVALID_WEBHOOK_EVENT_ID" }, 400);
+      let metadata: Awaited<ReturnType<typeof validateRazorpayWebhookMetadata>>;
+      try {
+        metadata = await validateRazorpayWebhookMetadata(
+          body,
+          request.headers.get("x-razorpay-event-id"),
+          raw,
+        );
+      } catch (error) {
+        if (error instanceof SubscriptionWebhookInputError) {
+          return respond({ error: error.code }, error.status);
+        }
+        return respond({ error: "WEBHOOK_VALIDATION_FAILED" }, 400);
       }
-      const payloadHash = await sha256Hex(raw);
+      const { eventId, eventType, payloadSha256: payloadHash } = metadata;
       const claimRpc = isTestMode
         ? "claim_subscription_test_webhook_event"
         : "claim_subscription_webhook_event";
@@ -1162,22 +1114,24 @@ Deno.serve(async (request: Request) => {
         claimRpc,
         {
           p_provider_event_id: eventId,
-          p_event_type: typeof body.event === "string" ? body.event : "unknown",
+          p_event_type: eventType,
           p_payload_sha256: payloadHash,
         },
       );
       if (claimError || !claim) {
+        const databaseMessage = typeof claimError?.message === "string" ? claimError.message : "";
+        if (databaseMessage.includes("WEBHOOK_EVENT_PAYLOAD_CONFLICT")) {
+          return respond({ error: "WEBHOOK_EVENT_CONFLICT" }, 409);
+        }
         return respond({ error: "WEBHOOK_LEDGER_UNAVAILABLE" }, 503);
       }
       if (claim.claimed !== true) {
-        if (claim.reason === "in_progress") {
-          return respond({ received: true, retry: true }, 409);
+        if (claim.reason === "conflict") {
+          return respond({ error: "WEBHOOK_EVENT_CONFLICT" }, 409);
         }
-        return respond({
-          received: true,
-          duplicate: true,
-          reason: claim.reason || "already_processed",
-        });
+        // The database claim already durably accepted this event. A duplicate
+        // currently being processed must not provoke concurrent retries.
+        return respond({ status: "ok" });
       }
 
       try {

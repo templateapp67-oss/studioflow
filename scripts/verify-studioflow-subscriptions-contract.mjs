@@ -171,7 +171,7 @@ assert.doesNotMatch(testPaymentBlock, /studioflow_activate_paid_subscription|iss
 
 assert.match(edge, /payment\.status !== "captured"/, 'activation requires a captured provider payment');
 assert.match(edge, /payment\.captured/, 'webhook handling must recognize captured payments');
-assert.match(edge, /if \(!webhookSecret\)/, 'webhooks fail closed when their signing secret is not configured');
+assert.match(edge, /if \(webhookSignature !== null && !webhookSecret\)/, 'signed webhooks fail closed when their signing secret is not configured before body parsing');
 assert.match(edge, /gateway_configured:\s*configured/, 'status reports gateway configuration separately from Auth');
 assert.match(edge, /webhook_configured:\s*webhookConfigured/, 'webhook configuration is reported separately from TEST checkout');
 

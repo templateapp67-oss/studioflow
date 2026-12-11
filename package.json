@@ -18,6 +18,7 @@
     "test:address": "node scripts/verify-address-stability.mjs",
     "test:wiring": "node scripts/verify-website-wiring.mjs",
     "test:draft-preview": "node scripts/verify-draft-preview-whatsapp.mjs",
+    "test:subscription-webhook-ingress": "node scripts/verify-subscription-webhook-ingress.mjs",
     "test:unified": "node scripts/verify-unified-wiring.mjs",
     "test:debug": "node scripts/verify-debug-boundary.mjs",
     "test:live": "node scripts/verify-supabase.mjs",
