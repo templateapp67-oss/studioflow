@@ -183,7 +183,6 @@ export function migrateSessionAuthTokens(currentKey: string = AUTH_STORAGE_KEY):
   if (!persistent) return 0;
 
   let migrated = 0;
-  const currentPersistent = tryGet(persistent, currentKey);
   const sessionCandidates = storageKeys(session)
     .filter((key) => key === currentKey || isLegacySessionTokenKey(key))
     .sort((a, b) => Number(b === currentKey) - Number(a === currentKey));
@@ -249,8 +248,6 @@ export function migrateSessionAuthTokens(currentKey: string = AUTH_STORAGE_KEY):
     }
   }
 
-  // A pre-existing current session in localStorage is deliberately preserved.
-  void currentPersistent;
   return migrated;
 }
 
