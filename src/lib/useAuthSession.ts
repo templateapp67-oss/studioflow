@@ -23,9 +23,11 @@ function isTransientAuthError(error: unknown): boolean {
   const name = typeof candidate.name === 'string' ? candidate.name : '';
   const message = typeof candidate.message === 'string' ? candidate.message : String(error ?? '');
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  const status = typeof candidate.status === 'number' ? candidate.status : 0;
+  if (status === 408 || status === 429 || status >= 500) return true;
   if (name === 'AuthRetryableFetchError' || name === 'TimeoutError' || name === 'AbortError') return true;
   return error instanceof TypeError
-    || /failed to fetch|network request failed|fetch failed|timed? ?out|temporarily unavailable/i.test(message);
+    || /failed to fetch|network request failed|fetch failed|timed? ?out|temporarily unavailable|network error/i.test(message);
 }
 
 /**
@@ -98,13 +100,13 @@ export function useAuthSession(onRecovery?: () => void) {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'PASSWORD_RECOVERY') onRecovery?.();
-      // Do not let an unauthenticated INITIAL_SESSION hide a callback error.
-      // Real auth transitions (including revoked SIGNED_OUT) win over a delayed
-      // getSession() result and cannot be resurrected by it.
-      if (event !== 'INITIAL_SESSION' || session?.user?.id) {
-        authChanged = true;
-        accept(session);
-      }
+      // INITIAL_SESSION is only a storage notification. The restore path below
+      // verifies it with getUser() before exposing an authenticated workspace.
+      if (event === 'INITIAL_SESSION') return;
+      // Real auth transitions (including revoked SIGNED_OUT) win over slower
+      // startup verification and cannot be resurrected by an older request.
+      authChanged = true;
+      accept(session);
     });
 
     const restore = async () => {
@@ -121,14 +123,42 @@ export function useAuthSession(onRecovery?: () => void) {
           'Restoring your workspace',
         );
         if (!authChanged) {
-          // getSession() reads Supabase's persistent storage and refreshes an
-          // expired access token with the saved refresh token when possible.
-          if (result.error && hasPersistedAuthSession() && isTransientAuthError(result.error)) {
-            // Supabase returns network failures in { error } as well as throwing
-            // them. Do not turn either form into SIGNED_OUT.
-            setState((current) => ({ session: current.session, ready: false, error: '' }));
+          if (result.error) {
+            if (hasPersistedAuthSession() && isTransientAuthError(result.error)) {
+              // Supabase returns network failures in { error } as well as throwing
+              // them. Keep a recoverable session pending until refresh is possible.
+              setState((current) => ({ session: current.session, ready: false, error: '' }));
+            } else {
+              accept(null, result.error.message || '');
+            }
+          } else if (result.data?.session?.user?.id) {
+            const candidateSession = result.data.session;
+            const verification = await withTimeout(
+              Promise.resolve().then(() => supabase.auth.getUser(candidateSession.access_token)),
+              12000,
+              'Verifying your account',
+            );
+            if (!authChanged) {
+              if (!verification.error && verification.data.user?.id === candidateSession.user.id) {
+                accept(candidateSession);
+              } else if (verification.error && isTransientAuthError(verification.error)) {
+                const stillUnexpired = Number(candidateSession.expires_at || 0) > Math.floor(Date.now() / 1000);
+                if (hasPersistedAuthSession() && stillUnexpired) {
+                  // An unexpired signed token may continue to serve cached work
+                  // offline; online backend access remains subject to server RLS.
+                  accept(candidateSession);
+                } else {
+                  setState((current) => ({ session: current.session, ready: false, error: '' }));
+                }
+              } else {
+                // A server-rejected access token is revoked/invalid. Remove only
+                // this browser's stored session; do not revoke other devices.
+                await supabase.auth.signOut({ scope: 'local' });
+                if (!authChanged) accept(null, 'Your session is no longer valid. Please sign in again.');
+              }
+            }
           } else {
-            accept(result.error ? null : result.data?.session, result.error?.message || '');
+            accept(null, '');
           }
         }
       } catch (error) {
