@@ -26,7 +26,8 @@ import {
   codeownerPatternCovers,
   parseCodeowners,
 } from './release-checks.mjs';
-import { assertPathMatcher, runSelfTest, offlineSubstitutionScenario, branchModeContract } from './release-gate-fixtures.mjs';
+import { assertPathMatcher, runSelfTest, offlineSubstitutionScenario, branchModeContract, fixture as makeGateFixture } from './release-gate-fixtures.mjs';
+import { evaluateGate, waitForEvidence, unsettledEvidence } from './release-gate.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (relative) => readFileSync(join(root, relative), 'utf8');
@@ -34,6 +35,12 @@ const read = (relative) => readFileSync(join(root, relative), 'utf8');
 let checks = 0;
 const check = (label, fn) => {
   fn();
+  checks += 1;
+  console.log(`PASS: ${label}`);
+};
+
+const checkAsync = async (label, fn) => {
+  await fn();
   checks += 1;
   console.log(`PASS: ${label}`);
 };
@@ -50,6 +57,82 @@ check('all fixture scenarios decide as specified', () => {
   assert.equal(substitution.checks[0].status, 'EVIDENCE_KIND_MISMATCH');
   // Exit codes and annotations are the gate's external contract.
   assert.ok(branchModeContract() > 2, 'branch mode announces its target and never raises an error annotation');
+});
+
+await checkAsync('release gate synchronizes incomplete evidence without relaxing terminal failures', async () => {
+  let clock = 0;
+  let polls = 0;
+  const pending = makeGateFixture({
+    conclusions: {
+      'Lint, typecheck, test and build': { status: 'in_progress', conclusion: null },
+    },
+  });
+  const complete = makeGateFixture();
+  const synchronized = await waitForEvidence({
+    observe: async () => (++polls === 1 ? pending : complete),
+    timeoutMs: 100,
+    pollIntervalMs: 10,
+    now: () => clock,
+    sleep: async (milliseconds) => { clock += milliseconds; },
+  });
+  assert.equal(synchronized.timedOut, false);
+  assert.equal(synchronized.attempts, 2, 'pending evidence is re-observed after the check settles');
+  assert.equal(synchronized.report.verdict, 'PASS', 'only terminal successful evidence passes');
+  assert.deepEqual(unsettledEvidence(synchronized.report), []);
+
+  let failurePolls = 0;
+  const failed = await waitForEvidence({
+    observe: async () => {
+      failurePolls += 1;
+      return makeGateFixture({ conclusions: { 'Semgrep SAST': 'failure' } });
+    },
+    timeoutMs: 100,
+    pollIntervalMs: 10,
+    now: () => clock,
+    sleep: async (milliseconds) => { clock += milliseconds; },
+  });
+  assert.equal(failurePolls, 1, 'a terminal security failure remains immediately blocking');
+  assert.equal(failed.report.verdict, 'BLOCK');
+  assert.equal(failed.report.blockers.find((item) => item.name === 'Semgrep SAST')?.status, 'FAILED');
+
+  clock = 0;
+  const timedOut = await waitForEvidence({
+    observe: async () => pending,
+    timeoutMs: 20,
+    pollIntervalMs: 10,
+    now: () => clock,
+    sleep: async (milliseconds) => { clock += milliseconds; },
+  });
+  assert.equal(timedOut.timedOut, true);
+  assert.equal(timedOut.report.verdict, 'BLOCK', 'timeout cannot turn missing/pending evidence into a pass');
+  assert.ok(unsettledEvidence(timedOut.report).some((item) => item.name === 'Lint, typecheck, test and build'));
+  assert.ok(timedOut.report.warnings.some((item) => /Timed out waiting/.test(item.detail)));
+
+  const superseded = makeGateFixture({ pr: { headSha: 'b'.repeat(40) } });
+  const staleResult = await waitForEvidence({
+    observe: async () => superseded,
+    timeoutMs: 100_000,
+    pollIntervalMs: 10_000,
+    now: () => clock,
+    sleep: async (milliseconds) => { clock += milliseconds; },
+  });
+  assert.equal(staleResult.superseded, true, 'a newer PR head stops obsolete-SHA polling');
+  assert.equal(staleResult.report.verdict, 'BLOCK');
+  assert.ok(staleResult.report.blockers.some((item) => item.status === 'STALE_PULL_REQUEST_HEAD'));
+
+  const workflowRunObservation = makeGateFixture({
+    omit: ['Full QA matrix (PR, scheduled or manual)'],
+  });
+  workflowRunObservation.event = 'pull_request';
+  workflowRunObservation.triggerEvent = 'workflow_run';
+  const workflowRunReport = evaluateGate(workflowRunObservation);
+  assert.equal(workflowRunReport.event, 'workflow_run', 'report records the notifier event');
+  assert.equal(workflowRunReport.sourceEvent, 'pull_request', 'conditional requirements use the originating event');
+  assert.equal(
+    workflowRunReport.checks.find((item) => item.name === 'Full QA matrix (PR, scheduled or manual)')?.status,
+    'MISSING',
+    'workflow_run re-evaluation preserves the PR-required Full QA matrix',
+  );
 });
 
 check('the gate CLI fails closed when it cannot evaluate', () => {
@@ -355,13 +438,17 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.ok(gate.jobs['protection-status'], 'enforcement is probed on schedule/manual runs');
   assert.match(gate.jobs['protection-status'].if, /schedule/, 'the enforcement probe is not run on every pull request');
   assert.match(text, /GATE_ENFORCEMENT_REQUIRED/, 'the enforcement probe is report-only until a repository variable makes it strict');
-  // A cancelled run that never starts its job publishes no check-run, which
-  // turns a required context into a permanent "Expected" state (§13.9). The
-  // workflow parser is line-oriented, so this asserts on the file text.
+  // PR-head checks and workflow_run notifications use separate queues;
+  // completion bursts cannot replace the direct PR status-check evaluation.
   const concurrencyBlock = text.slice(text.indexOf('concurrency:'), text.indexOf('jobs:'));
-  assert.match(concurrencyBlock, /pull_request\.number|workflow_run\.pull_requests/, 'gate evaluations are grouped per pull request');
-  assert.match(concurrencyBlock, /cancel-in-progress: false/, 'gate evaluations are never cancelled: a cancelled run publishes no check-run');
-  assert.doesNotMatch(concurrencyBlock, /cancel-in-progress: true/, 'no evaluation may be cancelled');
+  assert.ok(concurrencyBlock.includes('pull_request.number') || concurrencyBlock.includes('workflow_run.pull_requests'), 'gate evaluations are grouped per PR/revision');
+  assert.ok(concurrencyBlock.includes('$' + '{{ github.event_name }}'), 'PR and workflow_run events have independent queues');
+  assert.ok(!concurrencyBlock.includes('workflow_run.id'), 'individual completion events coalesce inside their event queue');
+  assert.match(concurrencyBlock, /cancel-in-progress: false/, 'active gate evaluations are never cancelled');
+  assert.doesNotMatch(concurrencyBlock, /cancel-in-progress: true/, 'no evaluation may cancel another active evaluation');
+  assert.match(text, /timeout-minutes: 130/, 'the gate job deadline exceeds the bounded evidence wait');
+  assert.ok(text.includes('GATE_SOURCE_EVENT: ' + '$' + '{{ github.event.workflow_run.event || github.event_name }}'), 'workflow_run preserves the originating event for conditional checks');
+  assert.match(text, /--wait-for-evidence --wait-seconds/, 'the workflow waits for applicable checks to reach terminal states');
 });
 
 // ---------------------------------------------------------------------------

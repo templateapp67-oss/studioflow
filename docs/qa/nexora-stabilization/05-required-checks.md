@@ -1376,3 +1376,45 @@ checklist are exact and executable.
 Not complete, and not completable from a session without repository-admin rights: **P05-01** — `main`
 still has no ruleset, so nothing forces a green gate before a merge. Until `check-branch-protection.mjs`
 prints `ENFORCED`, no phase may claim that merges are gated.
+
+
+### 14.5 Release-gate evidence synchronization (2026-12-11)
+
+The aggregate gate is attached directly to a pull-request head by the
+`pull_request` event. Independent required workflows start asynchronously, and
+job-level check runs may not exist yet when the first gate step starts. The gate
+therefore re-queries GitHub check runs every 60 seconds for up to 120 minutes,
+until every applicable required / PR-conditional entry is observable and
+terminal. The 130-minute job limit leaves time for the final report and artifact
+upload.
+
+This is a synchronization barrier, **not** a pass condition or a grace-based
+skip. A successful verdict still requires the same complete, trusted, exact-SHA
+evidence as before. Once terminal, failures, cancellations, timeouts, skips,
+neutral results, stale SHAs, unexpected producers and the gate-file review guard
+remain blockers. If evidence is still missing or running after 120 minutes, it
+remains a blocker and the job fails; API errors remain exit code 2. A newly
+pushed PR head stops the old-SHA wait immediately and leaves the new
+`synchronize` run to evaluate the current revision.
+
+For `workflow_run` notifications, `GATE_SOURCE_EVENT` carries the event that
+created the upstream workflow run (for example, `pull_request`). The report
+continues to identify `workflow_run` as the gate invocation while evaluating
+event-conditional requirements against the source event. This prevents the
+PR-required Full QA matrix from being silently classified as not applicable
+during downstream re-evaluation.
+
+The concurrency key is partitioned by pull request/revision **and event kind**.
+Repeated `workflow_run` notifications may replace a pending notification in
+their own queue, but cannot replace the direct `pull_request` run that publishes
+the required status on the PR head. Active evaluations are never cancelled.
+No check inventory, trusted producer, evidence source, fork acknowledgement,
+tamper guard, human review label, branch-protection rule or production gate was
+removed or relaxed.
+
+Verify the behavior with:
+
+```sh
+node scripts/release-gate-fixtures.mjs
+node scripts/verify-release-gate.mjs
+```
