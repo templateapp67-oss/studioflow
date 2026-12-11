@@ -98,7 +98,7 @@ assert.equal(buttons(directory.root,'Confirm demo booking')[0].props.disabled,fa
 await act(async()=>directory.unmount());
 await act(async()=>{directory=create(<CustomerBookingFlow {...restoredProps}/>)});
 await act(async()=>{resolveSlot({data:[],error:null});await Promise.resolve();});
-assert.match(text(directory.toJSON()),/selected slot is no longer available/i,'a stale restored slot returns to selection');
+assert.match(text(directory.toJSON()),/previous slot is no longer available/i,'a stale restored slot returns to selection');
 assert.equal(buttons(directory.root,'Continue →')[0].props.disabled,true);
 await act(async()=>directory.unmount());
 
