@@ -229,6 +229,26 @@ check('every tamper-guarded path has a code owner', () => {
   }
 });
 
+check('the administrator payload matches the manifest contract', () => {
+  // The ruleset an administrator is told to apply must be exactly the manifest:
+  // 12 contexts including the aggregate gate, strict up-to-date policy, one
+  // approval and an empty bypass list. Spawned, because importing the script
+  // would execute its CLI and exit this process.
+  const printed = spawnSync(process.execPath, ['scripts/apply-main-protection.mjs', '--json'], { cwd: root, encoding: 'utf8' });
+  assert.equal(printed.status, 0, `--json must exit 0, received ${printed.status}`);
+  let payload;
+  assert.doesNotThrow(() => { payload = JSON.parse(printed.stdout); }, '--json emits parseable JSON and nothing else');
+  assert.equal(payload.enforcement, 'active', 'the ruleset is active, not evaluate-only');
+  assert.deepEqual(payload.conditions.ref_name.include, ['refs/heads/main'], 'the ruleset targets main only');
+  assert.deepEqual(payload.bypass_actors, [], 'no bypass actors: administrators are bound by the gate');
+  const review = payload.rules.find((rule) => rule.type === 'pull_request');
+  assert.equal(review.parameters.required_approving_review_count, 1, 'one approving review is required');
+  const statuses = payload.rules.find((rule) => rule.type === 'required_status_checks');
+  assert.equal(statuses.parameters.strict_required_status_checks_policy, true, 'branches must be up to date before merging');
+  const contexts = statuses.parameters.required_status_checks.map((entry) => entry.context);
+  assert.deepEqual(contexts, [...REQUIRED_CHECK_NAMES, 'Release gate'], 'the payload requires exactly the manifest contexts plus the aggregate gate');
+});
+
 check('tamper-guard paths all exist in the repository', () => {
   for (const path of TAMPER_GUARD_PATHS) {
     assert.ok(existsSync(join(root, path)), `tamper-guard path ${path} exists`);

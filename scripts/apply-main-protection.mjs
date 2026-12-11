@@ -7,6 +7,7 @@
 // documented in docs/qa/nexora-stabilization/05-required-checks.md §7.
 //
 // Usage:
+//   node scripts/apply-main-protection.mjs --json             # the payload alone (pipeable)
 //   node scripts/apply-main-protection.mjs --print            # payload + admin command
 //   node scripts/apply-main-protection.mjs --diff              # compare with live rulesets
 //   node scripts/apply-main-protection.mjs --apply             # create/update (admin only)
@@ -18,7 +19,13 @@ const apiBase = (process.env.GITHUB_API_URL || 'https://api.github.com').replace
 const repo = process.env.GITHUB_REPOSITORY || 'templateapp67-oss/studioflow';
 const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
 const branch = GATE_CONFIG.defaultBranch;
-const mode = process.argv.includes('--apply') ? 'apply' : process.argv.includes('--diff') ? 'diff' : 'print';
+const mode = process.argv.includes('--apply')
+  ? 'apply'
+  : process.argv.includes('--diff')
+    ? 'diff'
+    : process.argv.includes('--json')
+      ? 'json'
+      : 'print';
 
 /** The aggregate gate is required alongside every job check it aggregates. */
 export const AGGREGATE_GATE_CHECK = 'Release gate';
@@ -79,10 +86,19 @@ async function api(path, init = {}) {
 
 const payload = buildRulesetPayload();
 
+if (mode === 'json') {
+  // Machine-readable only: no comments, no hints, so it can be piped into
+  // `gh api --input` without a sed filter stripping a doc line.
+  console.log(JSON.stringify(payload, null, 2));
+  process.exit(0);
+}
+
 if (mode === 'print') {
   console.log(JSON.stringify(payload, null, 2));
   console.log(`\n# Administrator command (requires repository administration write):`);
-  console.log(`gh api -X POST repos/${repo}/rulesets --input <(node scripts/apply-main-protection.mjs --print | sed '/^\\n# Administrator/,$d')`);
+  console.log(`node scripts/apply-main-protection.mjs --json > /tmp/main-protection.json`);
+  console.log(`gh api -X POST repos/${repo}/rulesets --input /tmp/main-protection.json   # create`);
+  console.log(`gh api -X PUT  repos/${repo}/rulesets/<id>  --input /tmp/main-protection.json   # update an existing ruleset`);
   console.log(`\n# Required contexts (${requiredContexts.length}): ${requiredContexts.join(' | ')}`);
   process.exit(0);
 }
@@ -111,11 +127,18 @@ if (mode === 'diff') {
     }
   }
   const missing = requiredContexts.filter((context) => !liveContexts.has(context));
+  const rules = live?.rules || [];
+  const reviewRule = rules.find((rule) => rule.type === 'pull_request');
+  const statusRule = rules.find((rule) => rule.type === 'required_status_checks');
   console.log(JSON.stringify({
     repository: repo,
     branch,
     rulesetPresent: Boolean(existing),
+    rulesetId: existing?.id ?? null,
     rulesetEnforcement: live?.enforcement || null,
+    liveRuleTypes: rules.map((rule) => rule.type),
+    liveRequiredApprovals: reviewRule?.parameters?.required_approving_review_count ?? null,
+    liveStrictPolicy: statusRule?.parameters?.strict_required_status_checks_policy ?? null,
     liveRequiredContexts: [...liveContexts],
     missingContexts: missing,
     bypassActors: (live?.bypass_actors || []).length,

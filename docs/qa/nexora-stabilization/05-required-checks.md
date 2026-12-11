@@ -258,6 +258,9 @@ provider behaviour stays in post-deployment verification (§2.3).
 | `node scripts/apply-main-protection.mjs --diff` | `{"verdict":"DRIFTED"}`, 0 of 12 contexts live | **FAIL** (drift) |
 | `node scripts/check-branch-protection.mjs` | `status: NOT_ENFORCED`, exit 1 (re-run on `50733cfd`, PR #316) | **FAIL** |
 | `node scripts/apply-main-protection.mjs --apply` | **HTTP 403** `Resource not accessible by integration` (exit 2) | **BLOCKED** (cannot write) |
+| `POST /repos/…/rulesets` (raw `gh api`) | **HTTP 403** `Resource not accessible by integration` | **BLOCKED** (cannot write) |
+| `PUT /repos/…/branches/main/protection` (classic fallback) | **HTTP 403** `Resource not accessible by integration` | **BLOCKED** (cannot write) |
+| `GET /user` → `X-Oauth-Scopes` | empty — the sandbox uses an Arena-issued installation token with no classic scopes | explains the 403s (P05-01, §13.7) |
 
 Merging PR #315 therefore changed nothing here: enforcement is still absent, and the merge of a
 pull request whose gate had to be unblocked by hand is exactly the failure mode §8.6 describes.
@@ -326,12 +329,27 @@ node scripts/apply-main-protection.mjs --apply      # create/update the ruleset
 node scripts/check-branch-protection.mjs            # must exit 0 with status ENFORCED
 ```
 
-Raw equivalent:
+Raw equivalent (the payload alone, pipe-safe — `--print` appends admin hints, `--json` does not):
 
 ```bash
-gh api -X POST repos/templateapp67-oss/studioflow/rulesets \
-  --input <(node scripts/apply-main-protection.mjs --print | sed '/^\n# Administrator/,$d')
+node scripts/apply-main-protection.mjs --json > /tmp/main-protection.json
+gh api -X POST repos/templateapp67-oss/studioflow/rulesets --input /tmp/main-protection.json          # create
+gh api -X PUT  repos/templateapp67-oss/studioflow/rulesets/<id> --input /tmp/main-protection.json     # update existing
 ```
+
+Expected payload (asserted by `verify-release-gate.mjs` → "the administrator payload matches the
+manifest contract", so it cannot drift from `scripts/release-checks.mjs`): enforcement `active`,
+target `refs/heads/main`, `bypass_actors: []`, `required_approving_review_count: 1`,
+`strict_required_status_checks_policy: true`, and exactly these **12 contexts**:
+
+`Lint, typecheck, test and build` · `PostgreSQL booking concurrency` · `Production release-mode and
+deploy contract (Windows PowerShell)` · `Supabase Free Plan migration validation` · `render-bun` ·
+`Render required build and regression` · `Render exact-commit local browser and health` ·
+`Semgrep SAST` · `Gitleaks secret detection` · `High and critical dependency audit` ·
+`Supabase Preview` · `Release gate`
+
+After applying, `node scripts/apply-main-protection.mjs --diff` must print `"verdict": "IN_SYNC"`
+(exit 0) and `node scripts/check-branch-protection.mjs` must print `ENFORCED` (exit 0).
 
 Classic branch protection (Settings → Branches) is an acceptable fallback if rulesets are
 unavailable on the plan; it must carry the same 12 contexts, the same 1-approval review
@@ -714,7 +732,8 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | 9 | `--sha` runs keep the changed-file list (tamper + `paths:` evidence) | **PASS** | `selectChangedFilesPull()` assertions (314 / 308 / null) |
 | 10 | Workflow release-safety guard (no Node 20-only actions, pinned refs) | **PASS** | `node scripts/verify-workflow-release-safety.mjs` → PASS across 13 workflows |
 | 11 | QA plan coverage includes the new suite | **PASS** | `node scripts/verify-qa-plan-coverage.mjs` → 10 checks, 287 suites, 13 workflows |
-| 12 | Aggregate suite | **PASS** | `node scripts/verify-release-gate.mjs` → "10 checks, 11 required checks, 13 workflows" |
+| 12 | Aggregate suite | **PASS** | `node scripts/verify-release-gate.mjs` → "11 checks, 11 required checks, 13 workflows" |
+| 12e | Administrator payload equals the manifest (12 contexts, strict, 1 approval, no bypass) | **PASS** | `--json` + `verify-release-gate.mjs` → "the administrator payload matches the manifest contract" (§7.3) |
 | 12a | No duplicate mapping key in any workflow (P05-03) | **PASS** | `duplicateMappingKeys()` in `verify-workflow-release-safety.mjs`; it flags the pre-fix `preview.yml` (`line 153 "continue-on-error"`) and returns `[]` for the fixed file |
 | 12b | Fork PR cannot merge with an unverified browser journey (P05-04) | **PASS** | fixtures → `SKIPPED_FORK_UNVERIFIED` (blocks) and `SKIPPED_ALLOWED_FORK` with `browser-revalidated` (§7.4.1) |
 | 12c | Every gate-definition path has a code owner (P05-05) | **PASS** | `.github/CODEOWNERS` + `verify-release-gate.mjs` → "every tamper-guarded path has a code owner" (§7.4.2) |
@@ -747,11 +766,12 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 
 | # | Item | Status | Evidence |
 | --- | --- | --- | --- |
-| 23 | `main` protected / ruleset present / required checks live | **FAIL** | §7.1: `protected:false`, 0 rulesets, `--diff` → `DRIFTED` |
-| 24 | Automated ruleset application | **BLOCKED** | HTTP 403 on `/branches/main/protection` and `/actions/permissions` |
+| 23 | `main` protected / ruleset present / required checks live | **FAIL** | re-measured 2026-12-11 on branch `arena/11001b92-studioflow`: `NOT_ENFORCED`, `protected:false`, 0 rulesets, 11 of 12 contexts missing, `--diff` → `DRIFTED` (§7.1, §13.7) |
+| 24 | Automated ruleset application | **BLOCKED** | HTTP 403 on `POST /rulesets`, `PUT /branches/main/protection`, `/branches/main/protection` and `/actions/permissions`; token reports an empty `X-Oauth-Scopes` (§13.7) |
 | 25 | `release-gate-reviewed` and `browser-revalidated` labels exist | **PASS** | `gh label list --limit 200 --json name` → both present (`release-gate-reviewed / B60205`, `browser-revalidated / 1d76db`) |
 | 25a | `main` enforcement re-probe after #315 | **FAIL** | `check-branch-protection.mjs` → `NOT_ENFORCED`, exit 1; `--diff` → `DRIFTED`; `--apply` → HTTP 403 (§7.1) |
-| 26 | Negative test of enforcement (merge blocked until checks pass) | **NOT RUN** | requires the ruleset from §7.2 |
+| 26 | Negative test of enforcement (merge blocked until checks pass) | **NOT RUN** | requires the ruleset from §7.2; cannot be performed from a session without `Administration: write` |
+| 26a | Administrator runbook (CLI + UI steps, pipe-safe payload, verification, rollback) | **PASS** | §7.3 (CLI `--json`/`--apply`), §7.3 Option A (UI steps), §7.5 (verification + negative test) |
 | 27 | Live hosted production verification | **SKIPPED (out of scope)** | belongs to post-deployment verification; no production/Render/Supabase/Hostinger change was made in this phase |
 
 ### 11.5 Evidence paths
@@ -769,7 +789,7 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 
 | Field | Value |
 | --- | --- |
-| Status | **BLOCKED — ACTION REQUIRED** |
+| Status | **BLOCKED — ACTION REQUIRED** (P05-01) — 2026-12-11 re-measurement: `check-branch-protection.mjs` exit 1 / `NOT_ENFORCED`; `--apply` HTTP 403 (§13.7) |
 | Gate implementation | **COMPLETE** — fail-closed, fixture-tested, invoked by CI, exercised on real pull requests |
 | Repository enforcement | **NOT ACTIVE** — `main` unprotected, 0 rulesets, token cannot write them (403) |
 | Tamper acknowledgement | **AVAILABLE** — `release-gate-reviewed` (gate edits) and `browser-revalidated` (fork PR browser re-run) exist (§7.4); applying either still needs a maintainer |
@@ -868,3 +888,61 @@ node scripts/verify-release-gate.mjs             exit 0  10 checks, 11 required 
 node scripts/verify-workflow-release-safety.mjs  exit 0
 node scripts/verify-qa-plan-coverage.mjs         exit 0
 ```
+
+### 13.7 P05-01 re-measurement (2026-12-11) — still BLOCKED, administrator action outstanding
+
+Re-run on `arena/11001b92-studioflow` @ `19f9bf3c` (PR #316 open) to answer one question: can this
+session now enforce `main`? **No.** Every write path is denied; nothing was applied and nothing is
+claimed.
+
+```
+$ node scripts/check-branch-protection.mjs
+status: NOT_ENFORCED | enforcement: none | rulesets: 0 | protected: false | missing checks: 11   exit 1
+
+$ node scripts/apply-main-protection.mjs --diff
+"rulesetPresent": false, "liveRequiredContexts": [], "missingContexts": [ …12… ],
+"bypassActors": 0, "verdict": "DRIFTED"                                                         exit 1
+
+$ node scripts/apply-main-protection.mjs --apply
+apply-main-protection: HTTP 403 {"message":"Resource not accessible by integration", …}
+Not applied. Required administrator permission: "Administration: write".                        exit 2
+
+$ gh api -X POST repos/templateapp67-oss/studioflow/rulesets -f name=probe -f target=branch
+{"message":"Resource not accessible by integration", …, "status":"403"}
+
+$ gh api -X PUT repos/templateapp67-oss/studioflow/branches/main/protection …
+{"message":"Resource not accessible by integration", …, "status":"403"}
+
+$ gh api -i user | grep -i x-oauth-scopes
+X-Oauth-Scopes:                                                                   (empty)
+
+$ gh api repos/templateapp67-oss/studioflow --jq .permissions
+{"admin":true,"maintain":true,"pull":true,"push":true,"triage":true}
+```
+
+Interpretation, stated plainly so it cannot be misread: the **role** flags say admin, but the
+credential is an Arena-issued installation token with no classic scopes and no *Administration*
+permission on the GitHub App, so the protection endpoints answer 403. `admin:true` in
+`permissions` is not permission to write protection; the 403 is the authoritative result. Ruleset
+creation via the API, the classic-protection fallback via the API, and the helper script all fail
+identically — there is no undocumented path around it, and none was attempted repeatedly.
+
+#### What remains, in order, for a repository administrator
+
+1. `node scripts/apply-main-protection.mjs --print` — read the payload and the 12 contexts (§7.2).
+2. Either **UI**: Settings → Rules → Rulesets → New branch ruleset (§7.3 Option A, ~5 minutes,
+   no token required); **or CLI** with an admin-capable token:
+   `node scripts/apply-main-protection.mjs --apply`.
+3. `node scripts/apply-main-protection.mjs --diff` → must be `"verdict": "IN_SYNC"`, exit 0.
+4. `node scripts/check-branch-protection.mjs` → must print `ENFORCED`, exit 0. **Only this line
+   retires P05-01.**
+5. Set the repository variable `GATE_ENFORCEMENT_REQUIRED=true` so the nightly probe of §13.3 stops
+   being report-only.
+6. Negative test (§7.5 step 3): open a throwaway draft PR, confirm the merge box requires the 12
+   checks and that editing `.github/workflows/**` blocks without `release-gate-reviewed`; delete the
+   branch, merge nothing.
+7. Append the `ENFORCED` output and the negative-test result to §11.4 and §12 of this document.
+
+Rollback, if the ruleset proves too strict for an emergency: Settings → Rules → `main release
+protection` → *Disable* (do not add a bypass actor — a bypass list is how an aggregate gate quietly
+stops being a gate); record the disable action and the reason in this document.
