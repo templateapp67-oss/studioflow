@@ -541,7 +541,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const [clientPreview,setClientPreview]=useState(Boolean(savedUiState.clientPreview&&savedUiState.view==='preview'));
  const [clientDevice,setClientDevice]=useState<'desktop'|'tablet'|'mobile'>(savedUiState.clientDevice);
  const [dashboardTab,setDashboardTab]=useState<'overview'|'demo'>(new URLSearchParams(location.search).get('panel')==='demo'?'demo':savedUiState.dashboardTab);
- const openDashboard=(section='overview')=>{setDashboardTab(section);setCurrentView('dashboard');};
+ const openDashboard=(section:'overview'|'demo'='overview')=>{setDashboardTab(section);setCurrentView('dashboard');};
  const [profile,setProfile]=useState<SalonProfile>(initial.profile);
  const [services,setServiceState]=useState<SalonService[]>(initial.services||[]);
  const setServices:React.Dispatch<React.SetStateAction<SalonService[]>>=useCallback(next=>{setProfile(prev=>({...prev,serviceCatalogueInitialized:true}));setServiceState(next);},[]);
@@ -861,7 +861,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const notice=recoveryNotice?'A local draft differs from the latest saved website.':syncError||publishError||bookingError||bookingRefreshError||(templateSyncProblem?'Could not sync the tattoo website.': '');
  const visibleNotice=notice&&!dismissedNotices.includes(notice);
  const status=sync==='Saving…'?'Saving…':!isOnline?localDraftSaved?'Offline – Saved on this device':'Offline – changes not yet saved':syncError?'Sync failed – Retry':dirty?localDraftSaved?'Draft on this device':'Unsaved changes':recoveryNotice?'Local draft available':'Saved';
- return <div id="owner-workspace" data-testid="owner-workspace-shell" data-website-setup={!published&&(currentView==='wizard'||currentView==='preview')?'in-progress':undefined} data-workspace-sync={!dirty&&!recoveryNotice?'saved':'pending'} className="min-h-screen bg-white text-slate-900">
+ return <div id="owner-workspace" data-testid="owner-workspace-shell" data-workspace-view={currentView} data-website-setup={!published&&(currentView==='wizard'||currentView==='preview')?'in-progress':undefined} data-workspace-sync={!dirty&&!recoveryNotice?'saved':'pending'} className="min-h-screen bg-white text-slate-900">
   {!clientPreview&&<><Header brandName={extras.whiteLabel.platformName} currentView={currentView} setCurrentView={view=>view==='dashboard'?openDashboard():setCurrentView(view)} salonName={profile.businessName} published={Boolean(published)} onBuildWebsiteClick={()=>published?navigateOwnerModule(2):setCurrentView('wizard')} onNavigateModule={navigateOwnerModule} onLogout={logout} userLabel={session.user.user_metadata?.full_name||session.user.email||'Owner'} settings={<>
     <button type="button" className="secondary-action justify-start" onClick={()=>void refreshBookings()}>Refresh bookings</button>
     <div className="px-3 py-1"><BusinessNotificationLink session={session} /></div>
