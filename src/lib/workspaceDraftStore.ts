@@ -28,6 +28,14 @@ const DATABASE_VERSION = 1;
 const STORE_NAME = 'drafts';
 
 let databasePromise: Promise<IDBPDatabase<WorkspaceDraftDatabase>> | null = null;
+let operationQueue: Promise<void> = Promise.resolve();
+
+/** Serialize writes/clears so a delayed autosave cannot recreate a deleted draft. */
+function serialize<T>(operation: () => Promise<T>): Promise<T> {
+  const result = operationQueue.then(operation, operation);
+  operationQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
 
 function database(): Promise<IDBPDatabase<WorkspaceDraftDatabase>> {
   if (typeof indexedDB === 'undefined') {
@@ -76,17 +84,21 @@ export async function saveWorkspaceRecoveryDraft(
     ...(isRecord(value.base) ? { base: value.base } : {}),
     updatedAt: Number.isFinite(value.updatedAt) ? Number(value.updatedAt) : Date.now(),
   };
-  const db = await database();
-  await db.put(STORE_NAME, record, userId);
+  await serialize(async () => {
+    const db = await database();
+    await db.put(STORE_NAME, record, userId);
+  });
 }
 
 /** Read only the requested user's latest device-local recovery record. */
 export async function readWorkspaceRecoveryDraft(userId: string): Promise<WorkspaceRecoveryRecord | null> {
   if (!userId) return null;
   try {
-    const db = await database();
-    const value = await db.get(STORE_NAME, userId);
-    return validRecord(userId, value) ? value : null;
+    return await serialize(async () => {
+      const db = await database();
+      const value = await db.get(STORE_NAME, userId);
+      return validRecord(userId, value) ? value : null;
+    });
   } catch {
     return null;
   }
@@ -96,8 +108,10 @@ export async function readWorkspaceRecoveryDraft(userId: string): Promise<Worksp
 export async function clearWorkspaceRecoveryDraft(userId: string): Promise<void> {
   if (!userId) return;
   try {
-    const db = await database();
-    await db.delete(STORE_NAME, userId);
+    await serialize(async () => {
+      const db = await database();
+      await db.delete(STORE_NAME, userId);
+    });
   } catch {
     // Browser privacy mode or quota errors must not turn logout into a crash.
   }
