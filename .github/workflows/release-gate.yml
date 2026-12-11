@@ -60,7 +60,13 @@ concurrency:
       || github.event.workflow_run.head_sha
       || github.sha
     }}
-  cancel-in-progress: true
+  # Do not cancel a running evaluation. A cancelled run that never starts its job
+  # publishes no check-run at all, so with a required `Release gate` context the
+  # pull request sits on "Expected — waiting for status to be reported" until
+  # somebody pushes again. Push + workflow_run bursts cancel each other, which is
+  # exactly how PR #316 lost its gate check on b4da4a97 (docs/qa §13.9). The job
+  # takes seconds; letting every evaluation finish is cheaper than a stuck merge.
+  cancel-in-progress: false
 
 jobs:
   release-gate:

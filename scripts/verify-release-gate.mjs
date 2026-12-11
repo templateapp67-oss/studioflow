@@ -278,6 +278,13 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.ok(gate.jobs['protection-status'], 'enforcement is probed on schedule/manual runs');
   assert.match(gate.jobs['protection-status'].if, /schedule/, 'the enforcement probe is not run on every pull request');
   assert.match(text, /GATE_ENFORCEMENT_REQUIRED/, 'the enforcement probe is report-only until a repository variable makes it strict');
+  // A cancelled run that never starts its job publishes no check-run, which
+  // turns a required context into a permanent "Expected" state (§13.9). The
+  // workflow parser is line-oriented, so this asserts on the file text.
+  const concurrencyBlock = text.slice(text.indexOf('concurrency:'), text.indexOf('jobs:'));
+  assert.match(concurrencyBlock, /pull_request\.number|workflow_run\.pull_requests/, 'gate evaluations are grouped per pull request');
+  assert.match(concurrencyBlock, /cancel-in-progress: false/, 'gate evaluations are never cancelled: a cancelled run publishes no check-run');
+  assert.doesNotMatch(concurrencyBlock, /cancel-in-progress: true/, 'no evaluation may be cancelled');
 });
 
 // ---------------------------------------------------------------------------

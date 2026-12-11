@@ -738,6 +738,7 @@ evidence path. Statuses: **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**, 
 | 11 | QA plan coverage includes the new suite | **PASS** | `node scripts/verify-qa-plan-coverage.mjs` → 10 checks, 287 suites, 13 workflows |
 | 12 | Aggregate suite | **PASS** | `node scripts/verify-release-gate.mjs` → "11 checks, 11 required checks, 13 workflows" |
 | 12e | Administrator payload equals the manifest (12 contexts, strict, 1 approval, no bypass) | **PASS** | `--json` + `verify-release-gate.mjs` → "the administrator payload matches the manifest contract" (§7.3) |
+| 12f | Gate evaluations cannot be cancelled (a cancelled run publishes no check-run) | **PASS** | `release-gate.yml` → `cancel-in-progress: false` + `verify-release-gate.mjs` assertion; proven to fail when flipped back to `true` (§13.9) |
 | 12a | No duplicate mapping key in any workflow (P05-03) | **PASS** | `duplicateMappingKeys()` in `verify-workflow-release-safety.mjs`; it flags the pre-fix `preview.yml` (`line 153 "continue-on-error"`) and returns `[]` for the fixed file |
 | 12b | Fork PR cannot merge with an unverified browser journey (P05-04) | **PASS** | fixtures → `SKIPPED_FORK_UNVERIFIED` (blocks) and `SKIPPED_ALLOWED_FORK` with `browser-revalidated` (§7.4.1) |
 | 12c | Every gate-definition path has a code owner (P05-05) | **PASS** | `.github/CODEOWNERS` + `verify-release-gate.mjs` → "every tamper-guarded path has a code owner" (§7.4.2) |
@@ -977,6 +978,7 @@ stops being a gate); record the disable action and the reason in this document.
 | New `main` | `c7185710` (parents `50733cfd` + `8aaf2e80`), 2026-12-11T05:20:32Z |
 | Checks on #318 | 12 required PASS, including `Release gate`; 3 skipped by design |
 | Gate enforcement | **still absent** — nothing required #318 to pass its checks; the author waited anyway |
+| Moved again | `main` → `6438f7fd` at 2026-12-11T06:41:00Z (PR #312 "Keep simulated preview failures out of GitHub job summaries"). PR #316 was verified on the merged tree of `c7185710`; every later commit of `main` is a further merge commit, and the gate re-evaluates the branch tip on arrival |
 
 Two consequences for this document:
 
@@ -991,3 +993,28 @@ Two consequences for this document:
    test fixtures. That is the strongest P05-05 evidence in this document, and it also shows the
    failure mode P05-01 leaves open: a blocked `Release gate` **check** is advisory while `main` has
    no ruleset, so a merge is still possible for anyone with write access who ignores it.
+
+### 13.9 A gate check that never appears — `cancel-in-progress: true` (fixed here)
+
+While verifying this branch, PR #316 temporarily had **no `Release gate` check-run at all** for head
+`b4da4a97`. Two pushes four seconds apart produced:
+
+```
+48728869783 pull_request cancelled  b4da4a97  06:30:40Z
+48728858539 pull_request cancelled  505edaef  06:30:36Z
+48728550409 pull_request success    6dc5689e  06:28:20Z
+```
+
+The workflow used `concurrency.group = release-gate-<pr>` with `cancel-in-progress: true`. Each push
+and each `workflow_run` completion for the same pull request shares that group, so a burst cancels
+its own evaluations — and a run cancelled **while queued never starts its job, therefore never
+publishes a check-run**. The pull request then shows `Expected — waiting for status to be reported`,
+and with a ruleset in place that state blocks the merge until somebody pushes again. It is the
+"required check that cannot report" failure mode, and it was caused by the gate itself.
+
+Fix: `cancel-in-progress: false`. The job takes seconds, evaluations are idempotent, and the newest
+completed evaluation is the one the pull request shows. `verify-release-gate.mjs` now asserts both the
+per-pull-request group and the non-cancelling behaviour, and flipping the value back to `true` makes
+the suite fail (`AssertionError: gate evaluations are never cancelled: a cancelled run publishes no
+check-run`). Fixtures already treat a *cancelled* check as blocking (`a required check was cancelled
+-> BLOCK`); this closes the remaining hole where no check exists at all.
