@@ -51,7 +51,9 @@ if (engine === 'chromium' && packagedChromium) {
 const bypass = (process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '').trim();
 const selectors = {
   hair_salon: /^Book Haircut$/i,
-  barber: /^Book$/i,
+  // The barber hero's actual primary action is labelled "Book Appointment".
+  // Keep the selector tied to that CTA rather than another incidental "Book" control.
+  barber: /^Book Appointment$/i,
   beauty_parlour: /^Request Appointment$/i,
   nail_studio: /^Request Appointment$/i,
   unisex_salon: /^Book Now$/i,
