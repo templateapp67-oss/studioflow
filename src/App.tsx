@@ -881,6 +881,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
 
  const navigateOwnerModule=(moduleId:number)=>{setCurrentView('owner');const url=new URL(window.location.href);url.searchParams.set('module',String(moduleId));window.history.pushState(null,'',url);window.dispatchEvent(new PopStateEvent('popstate'));};
  const logout=async()=>{
+  let keepLocalDraft=false;
   const editorDraftExists=(()=>{try{return Boolean(localStorage.getItem(`${cacheKey}_arch_customizer`)||localStorage.getItem(`${cacheKey}_veda_customizer`));}catch{return false;}})();
   let flushFailed=false;
   try{await flush();}catch{
