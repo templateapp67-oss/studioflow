@@ -911,7 +911,7 @@ const expireUnpaidHolds=async()=>{
     if (protection) return protectedResponse(respond({ error: protection.error }, protection.status), protection);
     if(body.action==='prepareWebCheckout'){
       if(typeof body.bookingId!=='string'||!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(body.bookingId)||
-        typeof body.email!=='string'||body.email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)||
+        (body.email!==undefined&&body.email!==null&&typeof body.email!=='string')||(typeof body.email==='string'&&body.email.trim().length>254)||(typeof body.email==='string'&&body.email.trim()!==''&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim()))||
         !['online','venue'].includes(body.method))return respond({error:'Enter a valid email and payment method.'},400);
       let isZeroCouponFree=false;
       if(body.method==='online'&&!webOnline){
@@ -923,7 +923,7 @@ const expireUnpaidHolds=async()=>{
       }
       if(body.method==='venue'&&!webVenue)return respond({error:'Pay at Venue is unavailable.'},409);
       const {data,error}=await service.rpc('studioflow_prepare_web_checkout',{
-        p_booking:body.bookingId,p_customer:auth.data.user.id,p_email:body.email,p_method:body.method,
+        p_booking:body.bookingId,p_customer:auth.data.user.id,p_email:typeof body.email==='string'&&body.email.trim()?body.email.trim().toLowerCase():null,p_method:body.method,
         p_whatsapp:body.whatsapp===true
       });
       if(error)return respond({error:'Could not prepare checkout. Check your contact details and slot, or reopen the reservation.'},409);
