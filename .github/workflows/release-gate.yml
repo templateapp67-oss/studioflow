@@ -4,7 +4,7 @@ name: Release gate
 #
 # Trust model (why this file is safe even though PRs can edit it):
 #   * The job always checks out the *base* commit (`github.event.pull_request.base.sha`
-#     for PRs, the default branch for manual/scheduled runs), so the gate code
+#     for PRs, the default branch for workflow_run/manual/scheduled runs), so the gate code
 #     that executes is the reviewed version from the target branch, never the
 #     pull request's copy.
 #   * The gate reads GitHub check-run evidence restricted to the trusted
