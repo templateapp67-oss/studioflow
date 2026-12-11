@@ -48,6 +48,25 @@ jobs:
         with:
           node-version: '24.22.1'
 
+      - name: Initialize exact-commit QA evidence directory
+        if: github.event_name == 'pull_request'
+        env:
+          QA_COMMIT_SHA: ${{ github.sha }}
+          QA_RUN_ID: ${{ github.run_id }}
+        run: |
+          mkdir -p test-results/qa
+          node --input-type=module <<'NODE'
+          import { writeFileSync } from 'node:fs';
+          writeFileSync(
+            'test-results/qa/render-preview-context.json',
+            JSON.stringify({
+              commit: process.env.QA_COMMIT_SHA,
+              runId: process.env.QA_RUN_ID,
+              event: process.env.GITHUB_EVENT_NAME,
+            }, null, 2) + '\\n',
+          );
+          NODE
+
       - name: Install dependencies and build exact PR commit
         if: github.event_name == 'pull_request'
         env:
@@ -70,7 +89,7 @@ jobs:
           # must never query the production published-site catalogue.
           STUDIOFLOW_LOCAL_AUDIT: '1'
         run: |
-          NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
+          RENDER_GIT_COMMIT="$GITHUB_SHA" NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
           server_pid=$!
           echo "$server_pid" > /tmp/render-pr-server.pid
           for i in $(seq 1 60); do
@@ -83,7 +102,9 @@ jobs:
           assert.equal(response.status, 200);
           const health = await response.json();
           assert.equal(health.status, 'ok');
-          console.log('Verified local PR build health for exact checked-out commit ' + process.env.GITHUB_SHA);
+          assert.equal(health.commit, process.env.GITHUB_SHA,
+            'local Render preview health must identify the exact checked-out PR commit');
+          console.log('Verified local PR build health for exact checked-out commit ' + health.commit);
           NODE
 
       - name: Install pinned browsers
