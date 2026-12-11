@@ -1318,6 +1318,23 @@ No check was skipped, and none was weakened to pass: the guards added in this ph
 mapping keys, fork acknowledgement, code-owner coverage ≥ 2, payload contract, probe-step execution)
 each fail when their behaviour is removed — that was verified by mutation during the phase.
 
+#### 14.1b CI flake policy, and the two flakes observed
+
+The cross-engine job (`Render exact-commit local browser and health`) drives chromium, firefox and
+webkit against the exact-commit build. Two engine legs failed during this phase while the other two
+passed, with **no application change** in the commit being tested:
+
+| Commit | Failing leg | Same-code comparison |
+| --- | --- | --- |
+| `3c52e1e` (docs + one script) | webkit, 7m53s | `19f9bf3c` and `96366d5e` passed the same job (10m55s / 8m22s) |
+| `6e6f47c` (docs only) | firefox, ~11m | `8d390955` passed the same job |
+
+Policy applied, and the one to keep: a red leg **blocks the merge** until a green re-run exists on the
+same code; a retry is only ever a re-run, never a claim that the failure was not real. Where the
+failure is engine-specific and the other two engines pass on byte-identical application code, it is
+recorded here as a flake and the merge waits for the re-run — it is never merged on a red check, and
+`Actions: write` is unavailable to this session, so the retry is a new commit rather than a re-run.
+
 ### 14.2 Enforcement — still the administrator's action
 
 ```
