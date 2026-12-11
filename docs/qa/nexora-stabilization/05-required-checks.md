@@ -1402,23 +1402,27 @@ remains a blocker and the job fails; API errors remain fail-closed. A newly
 pushed PR head stops the old-SHA wait immediately and the trusted evaluator
 reports the old revision as stale.
 
-The `workflow_run` fan-out has been removed from the aggregate gate.
-Observed notification runs had an empty `pull_requests` array and were attached
-to the default-branch SHA, not the PR head. They therefore could not publish or
-refresh the required `Release gate` context for the PR. A burst of upstream
-completions also competed for the same concurrency slot: GitHub can replace an
-older **pending** run even when `cancel-in-progress: false`; that setting only
-protects the active run.
+The `workflow_run` trigger is retained as a secondary re-evaluation path,
+but it no longer evaluates immediately when a single upstream workflow
+finishes. The workflow resolves the source PR from
+`workflow_run.pull_requests[0]`, or looks it up by the exact
+`workflow_run.head_sha` when GitHub supplies an empty PR list. It then polls
+the trusted check manifest for that SHA until every applicable required and
+PR-conditional check is terminal. A workflow_run for a Draft PR detects the
+current PR draft state and skips aggregate evaluation cleanly; it does not
+produce a misleading failure during review staging.
 
-The direct `pull_request` run is now the sole authoritative pre-merge gate.
-A trusted-base preflight polls the exact PR-head check-runs until every
-applicable required and PR-conditional check is terminal. The Render local
-browser job starts independently of the separate regression job, so its own
-check run is created promptly and can complete even when regression fails. This avoids redundant default-branch
-re-evaluations and their cancellations without dropping any required evidence.
-Manual-dispatch and scheduled evaluations remain available for their original
-purposes. A newer PR head supersedes an old wait, and active evaluations are
-never cancelled.
+The direct `pull_request` run remains the authoritative required check attached
+to the PR head. The `workflow_run` run is a secondary report and uses the
+original workflow event when deciding which conditional requirements apply.
+Both paths use the same exact-SHA evidence barrier. Concurrency is keyed by PR
+or source SHA and event, active preflights are not cancelled, and a newer PR
+head is detected before stale evidence can be treated as current.
+
+The Render local browser job starts independently of the separate regression
+job, so its own check run is created promptly and can complete even when
+regression fails. Manual-dispatch and scheduled evaluations remain available
+for their original purposes. No required evidence is removed or downgraded.
 
 The optional `GATE_SOURCE_EVENT` support remains in the evaluator for delegated
 callers, and its behavior is covered by regression tests. No check inventory,
