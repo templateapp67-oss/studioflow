@@ -520,7 +520,18 @@ export function saveVedaDraft(siteId: string, config: VedaConfig, editor?: VedaE
 export function loadVedaDraft(siteId: string, storageKey?: string): { savedAt: number; config: VedaConfig; editor?: VedaEditorDraft } | null {
   if (typeof localStorage === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(vedaDraftKey(siteId, storageKey));
+    const targetKey = vedaDraftKey(siteId, storageKey);
+    let raw = localStorage.getItem(targetKey);
+    // Existing published slugs are unique and can safely migrate their legacy
+    // customizer draft. Do not migrate "new" drafts across owner accounts.
+    if (!raw && storageKey && siteId.trim()) {
+      const legacyKey = vedaDraftKey(siteId);
+      raw = localStorage.getItem(legacyKey);
+      if (raw) {
+        localStorage.setItem(targetKey, raw);
+        localStorage.removeItem(legacyKey);
+      }
+    }
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed?.config) return null;
@@ -536,6 +547,7 @@ export function clearVedaDraft(siteId: string, storageKey?: string): void {
   if (typeof localStorage === 'undefined') return;
   try {
     localStorage.removeItem(vedaDraftKey(siteId, storageKey));
+    if (storageKey && siteId.trim()) localStorage.removeItem(vedaDraftKey(siteId));
   } catch {
     /* storage may be blocked; nothing to clear */
   }
