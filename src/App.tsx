@@ -663,6 +663,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
      if(!sameWorkspace(latest.current,merged.draft))applySnapshot(merged.draft);
      if(sameWorkspace(merged.draft,saved)){
       try{localStorage.removeItem(cacheKey);}catch{}
+      void clearWorkspaceRecoveryDraft(session.user.id);
       setSync('Saved');return;
      }
      persistLocal(merged.draft);
