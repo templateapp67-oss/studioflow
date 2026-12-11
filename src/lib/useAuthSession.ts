@@ -28,6 +28,18 @@ function assuranceKey(token: string): string {
   }
 }
 
+function isDefinitiveSessionFailure(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const value = error as { code?: unknown; message?: unknown };
+  const code = typeof value.code === 'string' ? value.code.toLowerCase() : '';
+  const message = typeof value.message === 'string' ? value.message.toLowerCase() : '';
+  return ['refresh_token_not_found', 'invalid_refresh_token', 'session_not_found'].includes(code)
+    || message.includes('invalid refresh token')
+    || message.includes('refresh token not found')
+    || message.includes('refresh token revoked')
+    || message.includes('session has been revoked');
+}
+
 /** Auth callbacks stay synchronous; profile/database work runs in separate effects. */
 export function useAuthSession(onRecovery?: () => void) {
   const [state, setState] = useState<{session: Session | null; ready: boolean; error: string}>({session: null, ready: false, error: ''});
@@ -87,13 +99,19 @@ export function useAuthSession(onRecovery?: () => void) {
       .then(({data: sessionData, error}) => {
         if (!active || authChanged) return;
         if (error) {
-          // A transient refresh/network failure is not a logout. Keep the
-          // persisted refresh token and leave auth initialization retryable.
-          setState(previous => ({
-            session: previous.session,
-            ready: false,
-            error: messageOf(error, 'Your session could not be restored. Check your connection and retry.'),
-          }));
+          // Supabase clears/announces definitively invalid refresh tokens. Treat
+          // those as a real revocation, but never convert a network failure into
+          // a logout. Keep an already-open workspace mounted while retrying.
+          const message = messageOf(error, 'Your session could not be restored. Check your connection and retry.');
+          if (isDefinitiveSessionFailure(error)) {
+            accept(null, message);
+          } else {
+            setState(previous => ({
+              session: previous.session,
+              ready: previous.ready && Boolean(previous.session),
+              error: message,
+            }));
+          }
           return;
         }
         accept(sessionData?.session);
@@ -103,7 +121,7 @@ export function useAuthSession(onRecovery?: () => void) {
         // Never clear a persisted session because an initial read timed out.
         setState(previous => ({
           session: previous.session,
-          ready: false,
+          ready: previous.ready && Boolean(previous.session),
           error: messageOf(error, 'Your session could not be restored. Check your connection and retry.'),
         }));
       });
@@ -126,7 +144,7 @@ export function useAuthSession(onRecovery?: () => void) {
     mfa,
     retryMfa: () => { setAssurance(undefined); setAttempt(value => value + 1); },
     retrySession: () => {
-      setState(previous => ({...previous, ready: false, error: ''}));
+      setState(previous => ({...previous, error: ''}));
       setAttempt(value => value + 1);
     },
   };
