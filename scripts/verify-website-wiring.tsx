@@ -51,6 +51,7 @@ for(const template of Object.values(CATEGORY_TEMPLATES).filter(t=>t.id!=='mens_h
  const loyaltyConfig={...DEFAULT_LOYALTY_CONFIG,programEnabled:true,rewards:[{id:'qa-reward',isActive:true,title:'Saved customer reward',description:'Reward description',requiredPoints:100}]};
  const publishedProps={...props,profile:publishedProfile,loyaltyConfig};
  const html=renderToStaticMarkup(<SalonWebsitePreview {...publishedProps}/>);
+ assert.doesNotMatch(html, /data-salon-whatsapp-booking/, `${template.id}: the floating WhatsApp button belongs on the live storefront`);
  for(const text of [...(template.id==='skincare_clinic'?[]:['Saved video heading','Saved video introduction']),'Saved social heading','Saved policies heading','Saved customer reward','#123456'])assert.ok(html.includes(text),`${template.id}: ${text} missing`);
  for(const key of ['videos','promo','social','loyalty','policies']) {
    const off=renderToStaticMarkup(<SalonWebsitePreview {...publishedProps} profile={{...publishedProfile,websiteSections:{[key]:false}}}/>);

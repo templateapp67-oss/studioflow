@@ -11,6 +11,7 @@ interface HeaderProps {
   websiteUrl?: string;
   onOpenWorkspace?: () => void;
   onBuildWebsiteClick?: () => void;
+  onPreviewWebsite?: () => void;
   onNavigateModule?: (moduleId: number) => void;
   onLogout?: () => void | Promise<void>;
   userLabel?: string;
@@ -27,7 +28,7 @@ const modules = [
 const menuItem = 'flex min-h-11 items-center rounded-lg px-3 text-left text-sm font-medium hover:bg-slate-100';
 
 export const Header: React.FC<HeaderProps> = ({
-  currentView, setCurrentView, salonName, brandName, websiteUrl, canCreateWebsite = !websiteUrl, onOpenWorkspace, onBuildWebsiteClick,
+  currentView, setCurrentView, salonName, brandName, websiteUrl, canCreateWebsite = !websiteUrl, onOpenWorkspace, onBuildWebsiteClick, onPreviewWebsite,
   onNavigateModule, onLogout, userLabel, settings,
 }) => {
   const menu = React.useRef<HTMLDetailsElement>(null);
@@ -46,8 +47,8 @@ export const Header: React.FC<HeaderProps> = ({
         <button type="button" data-testid="header-nav-owner" aria-current={currentView === 'wizard' ? 'page' : undefined} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800" onClick={build}>
           <Globe aria-hidden="true" className="size-4" />{canCreateWebsite ? 'Create Your Website' : 'Edit Website'}
         </button>
-        <button type="button" data-testid="header-nav-preview" className="min-h-11 rounded-xl px-2 text-sm font-semibold hover:bg-slate-100" aria-current={currentView === 'preview' ? 'page' : undefined} onClick={() => navigate('preview')}>
-          {websiteUrl ? 'Manage Website' : 'Preview Draft'}
+        <button type="button" data-testid="header-nav-preview" className="min-h-11 rounded-xl px-2 text-sm font-semibold hover:bg-slate-100" onClick={() => { close(); if (onPreviewWebsite) onPreviewWebsite(); else navigate('preview'); }}>
+          Preview Draft
         </button>
         {websiteUrl && <a href={websiteUrl} target="_blank" rel="noopener noreferrer" title={websiteUrl} className="inline-flex min-h-11 items-center rounded-xl px-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">Open Live Website</a>}
       </div>
