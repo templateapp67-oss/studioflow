@@ -459,7 +459,9 @@ export async function waitForEvidence({
     }
 
     const waiting = unsettledEvidence(report);
-    if (!waiting.length) {
+    const unrecoverable = (report.blockers || []).some((blocker) =>
+      blocker.kind !== 'check' || !['MISSING', 'PENDING'].includes(blocker.status));
+    if (!waiting.length || unrecoverable) {
       return { observations, report, attempts, timedOut: false, superseded: false };
     }
 

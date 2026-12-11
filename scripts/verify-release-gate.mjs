@@ -62,6 +62,9 @@ check('all fixture scenarios decide as specified', () => {
 await checkAsync('release gate synchronizes incomplete evidence without relaxing terminal failures', async () => {
   let clock = 0;
   let polls = 0;
+  const missing = makeGateFixture({
+    omit: ['Lint, typecheck, test and build'],
+  });
   const pending = makeGateFixture({
     conclusions: {
       'Lint, typecheck, test and build': { status: 'in_progress', conclusion: null },
@@ -69,14 +72,17 @@ await checkAsync('release gate synchronizes incomplete evidence without relaxing
   });
   const complete = makeGateFixture();
   const synchronized = await waitForEvidence({
-    observe: async () => (++polls === 1 ? pending : complete),
+    observe: async () => {
+      polls += 1;
+      return polls === 1 ? missing : (polls === 2 ? pending : complete);
+    },
     timeoutMs: 100,
     pollIntervalMs: 10,
     now: () => clock,
     sleep: async (milliseconds) => { clock += milliseconds; },
   });
   assert.equal(synchronized.timedOut, false);
-  assert.equal(synchronized.attempts, 2, 'pending evidence is re-observed after the check settles');
+  assert.equal(synchronized.attempts, 3, 'missing evidence is observed, then polled until it becomes terminal');
   assert.equal(synchronized.report.verdict, 'PASS', 'only terminal successful evidence passes');
   assert.deepEqual(unsettledEvidence(synchronized.report), []);
 
@@ -84,16 +90,22 @@ await checkAsync('release gate synchronizes incomplete evidence without relaxing
   const failed = await waitForEvidence({
     observe: async () => {
       failurePolls += 1;
-      return makeGateFixture({ conclusions: { 'Semgrep SAST': 'failure' } });
+      return makeGateFixture({
+        conclusions: {
+          'Semgrep SAST': 'failure',
+          'Lint, typecheck, test and build': { status: 'in_progress', conclusion: null },
+        },
+      });
     },
     timeoutMs: 100,
     pollIntervalMs: 10,
     now: () => clock,
     sleep: async (milliseconds) => { clock += milliseconds; },
   });
-  assert.equal(failurePolls, 1, 'a terminal security failure remains immediately blocking');
+  assert.equal(failurePolls, 1, 'a terminal security failure stops polling even when another check is pending');
   assert.equal(failed.report.verdict, 'BLOCK');
   assert.equal(failed.report.blockers.find((item) => item.name === 'Semgrep SAST')?.status, 'FAILED');
+  assert.equal(failed.report.blockers.find((item) => item.name === 'Lint, typecheck, test and build')?.status, 'PENDING');
 
   clock = 0;
   const timedOut = await waitForEvidence({

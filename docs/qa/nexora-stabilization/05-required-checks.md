@@ -1390,9 +1390,11 @@ upload.
 
 This is a synchronization barrier, **not** a pass condition or a grace-based
 skip. A successful verdict still requires the same complete, trusted, exact-SHA
-evidence as before. Once terminal, failures, cancellations, timeouts, skips,
-neutral results, stale SHAs, unexpected producers and the gate-file review guard
-remain blockers. If evidence is still missing or running after 120 minutes, it
+evidence as before. Missing and in-progress check-runs are polled; once any
+terminal failure or non-check blocker (for example, an unacknowledged gate-file
+change) is known, polling stops because waiting cannot make that revision
+mergeable. Failures, cancellations, timeouts, skips, neutral results, stale SHAs,
+unexpected producers and the gate-file review guard remain blockers. If evidence is still missing or running after 120 minutes, it
 remains a blocker and the job fails; API errors remain exit code 2. A newly
 pushed PR head stops the old-SHA wait immediately and leaves the new
 `synchronize` run to evaluate the current revision.
