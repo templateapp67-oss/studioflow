@@ -20,14 +20,17 @@ for (const excluded of ['BusinessTypesSection', 'PlatformOverviewSection', 'Cust
 assert.ok(html.includes('href="#pricing"'), 'Pricing navigation targets plans');
 assert.ok(html.includes('href="#comparison"'), 'Pricing navigation targets the comparison');
 assert.ok(html.includes('href="#faq"'), 'Pricing navigation targets FAQs');
-const [pricingSource, billingSource, homepageSource, sharedHtml] = await Promise.all([
+const [pricingSource, billingSource, homepageSource, sharedHtml, prerenderSource] = await Promise.all([
   readFile('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8'),
   readFile('src/components/OwnerPlanBilling.tsx', 'utf8'),
   readFile('src/components/PublicHomepage.tsx', 'utf8'),
   readFile('index.html', 'utf8'),
+  readFile('scripts/prerender-public.tsx', 'utf8'),
 ]);
 assert.ok(!pricingSource.includes('warmRazorpayCheckout'), 'pricing page does not fetch the hosted payment SDK before a customer selects a plan');
 assert.ok(billingSource.includes('warmRazorpayCheckout();') && billingSource.includes('loadRazorpayCheckout()'), 'Razorpay SDK still warms and loads inside the mounted billing checkout before payment');
 assert.ok(!sharedHtml.includes('/templates/luxury-editorial/hero-960.webp'), 'homepage-only hero image is not preloaded on every route');
 assert.ok(homepageSource.includes('fetchPriority="high"'), 'homepage hero retains high fetch priority when the browser discovers its actual image');
+assert.ok(prerenderSource.includes('poppins-latin-500-normal.woff2'), 'the dedicated pricing document preloads Poppins 500 for its medium-weight LCP heading');
+assert.ok(!/NEXORA_PRICING_SEO\.title[\s\S]*?poppins-latin-700-normal\.woff2/.test(prerenderSource), 'the dedicated pricing document does not preload the unused bold heading weight ahead of its critical 500-weight font');
 console.log('PASS: pricing route contains plan cards, billing, comparison, pricing FAQs and no displaced marketing sections.');
