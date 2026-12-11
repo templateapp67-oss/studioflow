@@ -52,6 +52,10 @@ concurrency:
 jobs:
   release-gate:
     name: Release gate
+    # Draft PRs are review staging only and cannot be merged in GitHub.
+    # Defer enforcement until ready_for_review, an enabled event below.
+    # Ready PRs and non-PR runs still execute the complete fail-closed gate.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Runs on every pull request, on manual dispatch and once a day on the
     # schedule. The scheduled run evaluates the
     # default branch itself in branch mode, so drift on `main` is visible without

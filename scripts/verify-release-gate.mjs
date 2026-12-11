@@ -447,6 +447,13 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.match(text, /node scripts\/release-gate-fixtures\.mjs/, 'proves the gate logic before trusting it');
   assert.match(text, /node scripts\/check-branch-protection\.mjs/, 'probes real enforcement');
   assert.ok(gate.jobs['release-gate'].name === 'Release gate', 'the check is named "Release gate"');
+  assert.equal(
+    gate.jobs['release-gate'].if,
+    "github.event_name != 'pull_request' || github.event.pull_request.draft == false",
+    'draft PRs defer the gate; ready PRs and non-PR evaluations enforce it',
+  );
+  assert.match(text, /ready_for_review/, 'converting a draft to Ready for review triggers full gate enforcement');
+
   assert.ok(gate.jobs['protection-status'], 'enforcement is probed on schedule/manual runs');
   assert.match(gate.jobs['protection-status'].if, /schedule/, 'the enforcement probe is not run on every pull request');
   assert.match(text, /GATE_ENFORCEMENT_REQUIRED/, 'the enforcement probe is report-only until a repository variable makes it strict');

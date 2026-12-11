@@ -1431,3 +1431,28 @@ Verify the behavior with:
 node scripts/release-gate-fixtures.mjs
 node scripts/verify-release-gate.mjs
 ```
+
+
+### 14.6 Draft pull-request behavior
+
+The job-level condition on `.github/workflows/release-gate.yml` skips only
+`pull_request` events while `github.event.pull_request.draft == true`.
+This is an explicit deferral, not a passing merge evaluation: GitHub does not
+allow a Draft PR to be merged. The `Release gate` job name is unchanged, and
+`ready_for_review` remains an enabled event. Converting a draft to Ready for
+review therefore starts the full aggregate gate on the exact PR head SHA.
+
+Non-draft pull requests, manual evaluations and scheduled default-branch
+evaluations still execute the same fail-closed gate. Required CI, browser,
+security, migration, trusted-producer, protected-file review and branch
+protection requirements are not skipped or relaxed for a mergeable PR. A Draft
+PR's gate check appears as skipped until the author marks it Ready for review;
+at that point the prior skipped result is superseded by the new required gate
+evaluation.
+
+The failure in run `48814966250` was not a missing release tag, changelog,
+version, deployment artifact or production environment. Its log showed
+`MISSING` / `PENDING` check-run evidence and the existing
+`GATE_FILES_MODIFIED` owner-review requirement. Draft deferral prevents those
+merge-only requirements from producing a misleading red result during
+non-mergeable review staging; they still apply once the PR is marked Ready.
