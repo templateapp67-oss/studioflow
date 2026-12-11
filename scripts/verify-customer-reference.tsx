@@ -46,7 +46,7 @@ const verifyMobile=booking.root.findAllByType('button').find((b:any)=>b.props.ch
 assert.ok(verifyMobile,'Guest confirmation asks for mobile verification');
 await act(async()=>verifyMobile.props.onClick());
 assert.equal(calls.some(x=>x.name==='studioflow_android_book'),false,'No anonymous booking reservation before OTP');
-const guestOtp=JSON.stringify(booking.toJSON());assert.match(guestOtp,/Send verification code/);assert.match(guestOtp,/one-time-code/);assert.doesNotMatch(guestOtp,/Sign in with email/);
+const guestOtp=JSON.stringify(booking.toJSON());assert.match(guestOtp,/Send verification code/);assert.match(guestOtp,/Mobile number/);assert.doesNotMatch(guestOtp,/Sign in with email/);
 await act(async()=>booking.update(<CustomerBookingFlow salon={salon} initialIds={['cut','spa']} session={{user:{id:'verified-member',email:'member@example.test',phone:'9000000000'}} as any} customerProfile={{full_name:'Verified Member',phone:'9000000000'}} close={()=>{}} onCreated={()=>{}} onConfirmed={()=>{}}/>));
 assert.equal(booking.root.findByProps({autoComplete:'name'}).props.value,'Verified Member','The verified customer name is prefilled');
 assert.equal(booking.root.findByProps({autoComplete:'tel'}).props.value,'9000000000','The verified customer mobile is prefilled');
@@ -54,6 +54,20 @@ assert.match(JSON.stringify(booking.toJSON()),/11:00 AM/,'The selected time surv
 assert.equal(calls.some(x=>x.name==='studioflow_android_book'),false,'Sign-in does not reserve or charge');
 await act(async()=>booking.unmount());
 // Exercise the same email-code form used inside the guest booking modal.
+const {CustomerPhoneOtp}=await import('../src/components/customer/PhoneOtp');
+const smsCalls:any[]=[];
+supabase.auth.signInWithOtp=async credentials=>{smsCalls.push({kind:'send',credentials});return{data:{user:null,session:null},error:null}};
+supabase.auth.verifyOtp=async credentials=>{smsCalls.push({kind:'verify',credentials});return{data:{user:{id:'sms-customer'} as any,session:{access_token:'verified-session'} as any},error:null}};
+let phoneOtp:any;
+await act(async()=>{phoneOtp=create(<CustomerPhoneOtp name="SMS Customer" phone="9000000000" onNameChange={()=>{}} onPhoneChange={()=>{}}/>)});
+await act(async()=>phoneOtp.root.findAllByType('button').find((button:any)=>button.props.children==='Send verification code').props.onClick());
+assert.deepEqual(smsCalls[0],{kind:'send',credentials:{phone:'+919000000000',options:{shouldCreateUser:true,data:{full_name:'SMS Customer'}}}});
+await act(async()=>phoneOtp.root.findByProps({autoComplete:'one-time-code'}).props.onChange({target:{value:'123 456'}}));
+await act(async()=>phoneOtp.root.findAllByType('button').find((button:any)=>button.props.children==='Verify mobile').props.onClick());
+assert.deepEqual(smsCalls[1],{kind:'verify',credentials:{phone:'+919000000000',token:'123456',type:'sms'}});
+assert.match(JSON.stringify(phoneOtp.toJSON()),/Mobile verified/);
+await act(async()=>phoneOtp.unmount());
+console.log('PASS: SMS OTP sends a +91 number, normalizes the six-digit code, verifies through Supabase Auth.');
 const {CustomerEmailSignIn}=await import('../src/components/customer/EmailSignIn');
 Object.assign(window,{setInterval,clearInterval});
 const authCalls:unknown[]=[];
