@@ -89,6 +89,7 @@ export function useAuthSession(onRecovery?: () => void) {
     let active = true;
     let authChanged = false;
     let restoreInFlight = false;
+    let restoreRequested = false;
 
     const accept = (session: Session | null | undefined, error = '') => {
       if (active) setState({ session: session?.user?.id ? session : null, ready: true, error });
@@ -107,7 +108,11 @@ export function useAuthSession(onRecovery?: () => void) {
     });
 
     const restore = async () => {
-      if (!active || authChanged || restoreInFlight) return;
+      if (!active || authChanged) return;
+      if (restoreInFlight) {
+        restoreRequested = true;
+        return;
+      }
       restoreInFlight = true;
       try {
         const result = await withTimeout(
@@ -118,7 +123,13 @@ export function useAuthSession(onRecovery?: () => void) {
         if (!authChanged) {
           // getSession() reads Supabase's persistent storage and refreshes an
           // expired access token with the saved refresh token when possible.
-          accept(result.error ? null : result.data?.session, result.error?.message || '');
+          if (result.error && hasPersistedAuthSession() && isTransientAuthError(result.error)) {
+            // Supabase returns network failures in { error } as well as throwing
+            // them. Do not turn either form into SIGNED_OUT.
+            setState((current) => ({ session: current.session, ready: false, error: '' }));
+          } else {
+            accept(result.error ? null : result.data?.session, result.error?.message || '');
+          }
         }
       } catch (error) {
         if (!authChanged) {
@@ -133,6 +144,10 @@ export function useAuthSession(onRecovery?: () => void) {
         }
       } finally {
         restoreInFlight = false;
+        if (active && restoreRequested && !authChanged) {
+          restoreRequested = false;
+          void restore();
+        }
       }
     };
 
