@@ -127,7 +127,7 @@ assert.ok(
   'the authenticated owner-profile read has a deadline',
 );
 assert.ok(app.includes('developmentTemplateForSiteSlug'), 'unpublished slugs still resolve a template preview');
-console.log('PASS: no code path in App.tsx can leave the owner on an endless loading screen.');
+console.log('PASS: workspace bootstrap and authenticated owner site-state reads have bounded waits.');
 
 // ---------------------------------------------------------------------------
 // 5. Template 06 header: a link whose section is missing still navigates.
