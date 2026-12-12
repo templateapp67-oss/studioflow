@@ -120,7 +120,6 @@ export function subscriptionPaymentSuccessTemplate(
       "</ul>"
     : "<p>No additional quotas were configured for this plan version.</p>";
 
-  const invoice = data.invoice;
   const invoiceRows = invoice ? [
     emailRow("Invoice number", invoice.invoiceNumber),
     emailRow("Invoice type", invoice.invoiceType.toUpperCase()),
@@ -183,7 +182,7 @@ export function subscriptionPaymentSuccessTemplate(
     (isScheduled
       ? "<p style=\"margin-top:20px;color:#16845b;font-weight:700;\">Your paid plan is scheduled to begin on " + escapeEmailHtml(startLabel) + ".</p>"
       : "<p style=\"margin-top:20px;color:#16845b;font-weight:700;\">Your paid plan is active on your workspace.</p>") +
-    "<p style=\"font-size:13px;color:#777;\">Please keep this email and the attached PDF for your records. The invoice follows the verified billing profile and GST configuration saved for this purchase.</p>",
+    "<p style=\"font-size:13px;color:#777;\">Please keep this payment confirmation for your records. Any tax invoice issued for this purchase is a separate document and is identified above.</p>",
   );
 
   const text = [
