@@ -672,7 +672,7 @@ Deno.serve(async (request: Request) => {
         taxRateBps: number; taxablePaise: number; cgstPaise: number; sgstPaise: number;
         igstPaise: number; grossPaise: number; currency: string;
       } | undefined;
-      let invoiceAttachments: Array<{ bucket: string; path: string; filename: string; contentType: string }> = [];
+      let invoiceAttachments: Array<{ bucket: "subscription-invoices"; path: string; filename: string; contentType: string }> = [];
 
       if (invoiceError) {
         safeLogger.error("Tax invoice lookup could not be confirmed for payment receipt", "SUBSCRIPTION_INVOICE_LOOKUP_UNAVAILABLE");
