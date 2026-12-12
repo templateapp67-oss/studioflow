@@ -96,6 +96,9 @@ const appRouter = read('src/AppRouter.tsx');
 assert.ok(appRouter.includes('hasPersistedAuthSession'), 'router reads the persisted session through the shared helper');
 assert.ok(!appRouter.includes("localStorage.getItem('studioflow_supabase_session')"), 'router never reads tokens from localStorage');
 assert.ok(appRouter.includes("window.addEventListener('storage', refreshAuthentication)"), 'router reacts to cross-tab auth storage changes');
+assert.ok(appRouter.includes('shouldLoadAuthenticatedRootApplication(window.location, authenticated)'), 'a persisted session on the platform root loads the full app after hydration');
+const publicRoutePolicy = read('src/lib/publicRoutePolicy.ts');
+assert.ok(publicRoutePolicy.includes('export function shouldLoadAuthenticatedRootApplication'), 'authenticated root restoration is isolated to the route policy');
 const authSessionHook = read('src/lib/useAuthSession.ts');
 assert.ok(authSessionHook.includes('sessionCheckInFlight'), 'auth initialization shares a single in-flight session request');
 assert.ok(authSessionHook.includes('isDefinitiveSessionFailure'), 'definitively revoked refresh tokens are distinguished from transient errors');
@@ -127,6 +130,26 @@ assert.ok(vedaApi.includes('createSessionAuthStorage'), 'Veda Sanjeevani browser
 const vedaAuthStorage = read('veda-sanjeevani/src/lib/authStorage.ts');
 assert.ok(vedaAuthStorage.includes('sessionStorage'), 'Veda Sanjeevani ships the sessionStorage auth adapter');
 console.log('ok: root browser client uses durable session storage; Veda keeps its independent session adapter');
+
+/* ---------- authenticated platform-root restoration ---------- */
+const routeWorkdir = mkdtempSync(join(tmpdir(), 'auth-root-route-audit-'));
+const routeBundle = await build({
+  entryPoints: [join(root, 'src/lib/publicRoutePolicy.ts')],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  write: false,
+});
+const routeBundlePath = join(routeWorkdir, 'publicRoutePolicy.mjs');
+writeFileSync(routeBundlePath, routeBundle.outputFiles[0].text);
+const { shouldLoadAuthenticatedRootApplication } = await import(pathToFileURL(routeBundlePath).href);
+assert.equal(shouldLoadAuthenticatedRootApplication({ pathname: '/', hostname: 'nexorasalon.online' }, true), true, 'signed-in owner opening platform root restores the app');
+assert.equal(shouldLoadAuthenticatedRootApplication({ pathname: '/index.html', hostname: 'nexorasalon.online' }, true), true, 'platform index document restores the app');
+assert.equal(shouldLoadAuthenticatedRootApplication({ pathname: '/', hostname: 'nexorasalon.online' }, false), false, 'signed-out visitors keep the public homepage');
+assert.equal(shouldLoadAuthenticatedRootApplication({ pathname: '/', hostname: 'salon.nexorasalon.online' }, true), false, 'salon storefront subdomains are never hijacked');
+assert.equal(shouldLoadAuthenticatedRootApplication({ pathname: '/pricing', hostname: 'nexorasalon.online' }, true), false, 'marketing routes remain public');
+rmSync(routeWorkdir, { recursive: true, force: true });
+console.log('ok: authenticated platform-root sessions resume the app without changing public or storefront routes');
 
 /* ---------- behavioural audit of the adapter ---------- */
 const workdir = mkdtempSync(join(tmpdir(), 'auth-storage-audit-'));
