@@ -4,7 +4,7 @@
 // app/backend writes and external traffic are intercepted. No real appointment
 // or payment is made.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 
@@ -85,6 +85,12 @@ const tomorrow = new Intl.DateTimeFormat('en-CA', {
 }).format(new Date(Date.now() + 86400000));
 
 const browser = await browserType.launch(launch);
+let diagnosticPage = null;
+let auditStage = 'browser setup';
+let auditTemplate = null;
+let pageErrors = [];
+let consoleErrors = [];
+let failedRequests = [];
 try {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 960 }, reducedMotion: 'reduce', serviceWorkers: 'block',
@@ -175,10 +181,8 @@ try {
     return route.abort('blockedbyclient');
   });
   const page = await context.newPage();
+  diagnosticPage = page;
   page.setDefaultTimeout(30000);
-  const pageErrors = [];
-  const consoleErrors = [];
-  const failedRequests = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
   page.on('requestfailed', request => failedRequests.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText || 'request failed'}`));
@@ -192,6 +196,7 @@ try {
     // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection
     return page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: 60000 });
   }
+  auditStage = 'template library homepage';
   const homepage = await openPreview('/');
   assert.equal(homepage?.status(), 200, 'homepage loads');
   await page.locator('[data-nexora-template-library]').waitFor({ state: 'visible' });
@@ -202,6 +207,8 @@ try {
   // only the direct storefront query route. Public salon preview content stays
   // in the iframe; customer app/auth entry points must leave it in a new tab.
   for (const id of expectedIds) {
+    auditStage = 'template preview iframe';
+    auditTemplate = id;
     const card = page.locator(`article[data-template-id="${id}"]`);
     const previewButton = card.locator('button[aria-label^="Open full preview of"]').first();
     await previewButton.waitFor({ state: 'visible' });
@@ -339,6 +346,8 @@ try {
   }
 
   for (const id of ids) {
+    auditStage = 'template demo booking journey';
+    auditTemplate = id;
     const writeStart = deniedWrites.length;
     const requestStart = supabaseCalls.length;
     const errorStart = pageErrors.length;
@@ -373,7 +382,26 @@ try {
       await exerciseSharedPreview(id);
       scenario = 'tattoo example request and non-paying shared preview';
     } else {
-      await page.getByRole('button', { name: selectors[id] }).first().click();
+      const bookingButton = (id === 'massage_wellness' ? page.locator('section[data-layout="services"]') : page)
+        .getByRole('button', { name: selectors[id] }).first();
+      if (id === 'massage_wellness') {
+        // The Bodhi Tree service cards reveal on scroll. Bring the card clear
+        // of the sticky preview headers and wait for the reveal and hit target
+        // to settle before WebKit dispatches the real pointer click.
+        await bookingButton.evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        const target = await bookingButton.elementHandle();
+        try {
+          await page.waitForFunction(button => {
+            const card = button.closest('article');
+            const { x, y, width, height } = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+            return card && Number(getComputedStyle(card).opacity) >= 0.99 && hit && button.contains(hit);
+          }, target);
+        } finally {
+          await target.dispose();
+        }
+      }
+      await bookingButton.click();
       await exerciseSharedPreview(id);
       scenario = 'service, example slot and disabled payment';
     }
@@ -386,6 +414,8 @@ try {
   }
   // The directory is a separate path from the template preview. Its live-salon
   // flow is exercised only against the exact synthetic catalogue/slot fixtures.
+  auditStage = 'synthetic customer-app directory and booking flow';
+  auditTemplate = null;
   directoryPhase = true;
   await page.setViewportSize({ width: 390, height: 844 });
   const writeStart = deniedWrites.length;
@@ -442,6 +472,35 @@ try {
   assert.deepEqual(deniedWrites, []);
   console.log('PASS /customer-app on mobile: synthetic salon → validated slot → checkout summary → guest sign-in; no reservation or payment');
   console.log('PASS: all 16 direct templates and the customer directory checked with isolated browser fixtures; no real bookings or payments.');
+} catch (error) {
+  const currentUrl = diagnosticPage?.url() || '';
+  let currentPath = '';
+  try { currentPath = currentUrl ? new URL(currentUrl).pathname : ''; } catch { /* omit malformed/non-URL values */ }
+  const diagnostics = {
+    browser: engine,
+    stage: auditStage,
+    template: auditTemplate,
+    path: currentPath,
+    error: error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 1200) : String(error).slice(0, 1200),
+    pageErrorCount: pageErrors.length,
+    consoleErrorCount: consoleErrors.length,
+    failedRequests: failedRequests.slice(-12).map(item => {
+      const match = item.match(/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(https?:\/\/[^/?#]+)([^?#]*)/i);
+      return match ? `${match[1]} ${match[2]}${match[3]}` : item.split(/[?#]/, 1)[0].slice(0, 300);
+    }),
+  };
+  const json = JSON.stringify(diagnostics);
+  console.error(`BOOKING_BROWSER_FAILURE ${json}`);
+  console.log(`::error title=Local browser audit failure::${json.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}`);
+  const reportPath = join(process.cwd(), 'test-results', 'qa', 'booking-preview-browser-failure.json');
+  mkdirSync(join(process.cwd(), 'test-results', 'qa'), { recursive: true });
+  writeFileSync(reportPath, `${JSON.stringify(diagnostics, null, 2)}\n`);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    writeFileSync(process.env.GITHUB_STEP_SUMMARY,
+      `\n## Local browser failure\n\n- Browser: ${engine}\n- Stage: ${auditStage}\n- Template: ${auditTemplate || 'n/a'}\n- Path: ${currentPath || 'n/a'}\n- Error: ${diagnostics.error.replace(/[\r\n]/g, ' ')}\n`,
+      { flag: 'a' });
+  }
+  throw error;
 } finally {
   await browser.close();
 }

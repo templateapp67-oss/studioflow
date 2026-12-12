@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isProductionSubscriptionOrigin, isScopedSubscriptionPreviewOrigin, subscriptionModeRequestError, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
-import { sanitizeRazorpayFailure } from '../supabase/functions/_shared/razorpayProviderDiagnostics.mjs';
+import { sanitizeRazorpayFailure, sanitizeRazorpayPaymentFailure } from '../supabase/functions/_shared/razorpayProviderDiagnostics.mjs';
 
 const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts', 'utf8').replace(/\r\n/g, '\n');
 const config = readFileSync('supabase/config.toml', 'utf8');
@@ -10,6 +10,8 @@ const pricingLanding = readFileSync('src/components/nexora-landing/NexoraPricing
 const pricing = readFileSync('src/lib/nexoraPricing.ts', 'utf8');
 const testLedger = readFileSync('supabase/migrations/20261204070000_studioflow_subscription_test_checkout_ledger.sql', 'utf8');
 const productionRelease = readFileSync('.github/workflows/production.yml', 'utf8');
+const manualSubscriptionMigration = readFileSync('supabase/migrations/20261203093000_studioflow_subscription_manual_backfill.sql', 'utf8').replace(/\r\n/g, '\n');
+const paymentSuccessMigration = readFileSync('supabase/migrations/20261204152000_studioflow_subscription_payment_success_email.sql', 'utf8');
 const sanitizedProviderFailure = sanitizeRazorpayFailure(
   401,
   new Headers({ 'x-razorpay-request-id': 'rzp-request-123456' }),
@@ -30,7 +32,14 @@ assert.deepEqual(hostileProviderFailure, {
   providerCode: 'UNKNOWN_PROVIDER_ERROR',
   providerRequestId: null,
 }, 'provider codes and request IDs are allowlisted before they can reach logs or the browser');
-
+const sanitizedPaymentFailure = sanitizeRazorpayPaymentFailure(
+  'bad_request_error',
+  'Declined for owner@example.com, phone +91 98765 43210, card 4111 1111 1111 1111, key rzp_live_AbCdEf1234567890',
+);
+assert.equal(sanitizedPaymentFailure.errorCode, 'BAD_REQUEST_ERROR');
+assert.ok(sanitizedPaymentFailure.errorDescription.includes('[redacted]'));
+assert.doesNotMatch(sanitizedPaymentFailure.errorDescription, /owner@example\.com|98765|4111|rzp_live_AbCdEf1234567890/i, 'attempt descriptions redact personal/payment identifiers and credentials');
+assert.ok(sanitizedPaymentFailure.errorDescription.length <= 240);
 
 assert.match(config, /\[functions\.studioflow-subscriptions\]\s*\nverify_jwt\s*=\s*false/m);
 assert.match(edge, /authDb\.auth\.getUser\(token\)/, 'owner bearer must be checked by the Auth project');
@@ -159,27 +168,82 @@ assert.match(edge, /const isTestMode = databaseTarget\.mode === "production-test
 assert.match(edge, /studioflow_create_subscription_test_order/, 'Test Mode must not call the live order-creation RPC');
 assert.match(edge, /studioflow_claim_subscription_test_order/, 'Test Mode must have its own order-creation lease');
 assert.match(edge, /studioflow_bind_subscription_test_order/, 'Test Mode must bind orders in the test ledger');
-assert.match(edge, /claim_subscription_test_webhook_event/, 'Test Mode must use a separate idempotent webhook ledger');
-assert.match(edge, /finish_subscription_test_webhook_event/, 'Test Mode webhook completion must stay in the test ledger');
+assert.match(edge, /const mode = isTestMode \? "test" : "live"[\s\S]*?claim_subscription_webhook_dispatch[\s\S]*?p_mode: mode/, 'Test and Live receipts use one idempotent dispatcher with strict ledger isolation by mode');
+assert.match(edge, /body\.action === "provision_razorpay_subscription_mapping"[\s\S]*?\.from\("app_admins"\)[\s\S]*?provisionRazorpaySubscriptionMapping[\s\S]*?register_razorpay_subscription_mapping/, 'subscription mappings are provisioned by an authenticated app-admin backend flow after canonical provider reads, never from webhook notes');
+assert.match(edge, /provisionRazorpaySubscriptionMapping\([\s\S]*?mode: isTestMode \? "test" : "live"/, 'mapping provisioning cannot select a different gateway environment from the server configuration');
+assert.match(edge, /privilegedWebhookAdminAction[\s\S]*?ADMIN_MFA_ENROLLMENT_REQUIRED/, 'mapping and dead-letter requeue require admin MFA enrollment');
+assert.match(edge, /finish_subscription_webhook_dispatch[\s\S]*?p_mode: mode[\s\S]*?p_dispatch_token: dispatchToken/, 'both modes finalize only through the token-bound dispatch RPC');
+assert.match(edge, /PAID_ORDER_CAPTURE_NOT_UNIQUE[\s\S]*?ORDER_PAYMENT_HISTORY_MISMATCH[\s\S]*?dispatchResult = requiresReview\.has\(dispatchError\) \? "review" : "retry"/, 'ambiguous paid-order captures and mismatched payment histories are routed to manual review');
 assert.match(edge, /recordVerifiedTestPayment/, 'Test Mode callback must use the verified test-payment recorder');
 assert.match(edge, /nexora_subscription_test/, 'Razorpay Test orders must use a distinct provider purpose');
 const testPaymentStart = edge.indexOf('async function recordVerifiedTestPayment');
-const testPaymentEnd = edge.indexOf("\n  try {", testPaymentStart);
+const testPaymentEnd = edge.indexOf("\n  async function processVerifiedRecurringCharge", testPaymentStart);
 assert.ok(testPaymentStart >= 0 && testPaymentEnd > testPaymentStart, 'test-only payment verification function exists');
 const testPaymentBlock = edge.slice(testPaymentStart, testPaymentEnd);
 assert.doesNotMatch(testPaymentBlock, /studioflow_activate_paid_subscription|issueSubscriptionInvoiceIfEligible/, 'test payment must never activate live terms or issue tax invoices');
 
 assert.match(edge, /payment\.status !== "captured"/, 'activation requires a captured provider payment');
 assert.match(edge, /payment\.captured/, 'webhook handling must recognize captured payments');
-assert.match(edge, /if \(!webhookSecret\)/, 'webhooks fail closed when their signing secret is not configured');
+const paymentEventStart = edge.indexOf('if (\n      eventType === "payment.captured"');
+const orderPaidStart = edge.indexOf('} else if (eventType === "order.paid")', paymentEventStart);
+assert.ok(paymentEventStart >= 0 && orderPaidStart > paymentEventStart, 'payment event processing block exists');
+const paymentEventBlock = edge.slice(paymentEventStart, orderPaidStart);
+assert.match(paymentEventBlock, /eventType === "payment.authorized"[\s\S]*?payments\/\$\{encodeURIComponent\(paymentPayload\.id\)\}/, 'authorization requires a provider lookup by the supplied payment ID');
+assert.match(paymentEventBlock, /expectedStatus = eventType === "payment.captured"[\s\S]*?eventType === "payment.authorized"\s*\? "authorized"/, 'authorization event status is explicitly distinguished');
+assert.match(paymentEventBlock, /orders\/\$\{encodeURIComponent\(payment\.order_id\)\}[\s\S]*?providerOrder\.notes\?\.purpose !== expectedPurpose[\s\S]*?UUID_PATTERN\.test\(providerOrder\.receipt\)[\s\S]*?providerOrder\.amount !== payment\.amount/, 'the Razorpay order, gateway mode purpose, amount, and existing StudioFlow receipt are verified');
+assert.match(paymentEventBlock, /else if \(verifiedStatus === "captured"\)\s*\{[\s\S]*?activateVerifiedPayment\(payment\.id, payment\.order_id\)[\s\S]*?\} else \{[\s\S]*?record_subscription_payment_attempt[\s\S]*?p_status: verifiedStatus[\s\S]*?payment_attempt: attempt[\s\S]*?subscription_activated: false/, 'authorized attempts are recorded without activation; activation is gated on verified capture');
+assert.match(paymentEventBlock, /if \(isTestMode\)\s*\{\s*result = await recordVerifiedTestPayment\([\s\S]*?verifiedStatus/, 'Test Mode authorization uses its separate attempt recorder');
+assert.match(testPaymentBlock, /payment_attempt: data\.payment_attempt[\s\S]*?live_subscription_activated: false[\s\S]*?live_invoice_issued: false/, 'Test Mode returns the authorization attempt while explicitly avoiding live entitlement/invoice writes');
+assert.match(paymentEventBlock, /eventType === "payment.failed"[\s\S]*?verifiedStatus === "captured"[\s\S]*?activateVerifiedPayment[\s\S]*?sanitizeRazorpayPaymentFailure[\s\S]*?record_subscription_payment_attempt[\s\S]*?p_status: verifiedStatus[\s\S]*?p_error_code: failure\.errorCode[\s\S]*?p_error_description: failure\.errorDescription/, 'failure processing follows authoritative state, records sanitized provider details and never treats a non-captured failure as activation');
+assert.match(paymentEventBlock, /pending order[\s\S]*?existing workspace terms/, 'failed attempts keep the parent order retryable and preserve current subscription terms');
+const oneTimePaymentStart = paymentEventBlock.indexOf('const providerOrder = await provider(');
+const failedAttemptStart = paymentEventBlock.indexOf('const failure = sanitizeRazorpayPaymentFailure(', oneTimePaymentStart);
+const failedAttemptEnd = paymentEventBlock.indexOf('subscription_activated: false', failedAttemptStart);
+assert.ok(oneTimePaymentStart >= 0 && failedAttemptStart > oneTimePaymentStart && failedAttemptEnd > failedAttemptStart);
+assert.doesNotMatch(paymentEventBlock.slice(failedAttemptStart, failedAttemptEnd), /activateVerifiedPayment|issueSubscriptionInvoiceIfEligible|claim_subscription_payment_success_email_job/, 'a provider-confirmed failed attempt cannot activate, invoice, extend access, or schedule a paid notification');
+
+const orderPaidEnd = edge.indexOf('} else if (eventType.startsWith("subscription."))', orderPaidStart);
+const orderPaidBlock = edge.slice(orderPaidStart, orderPaidEnd);
+assert.match(orderPaidBlock, /orders\/\$\{encodeURIComponent\(orderPayload\.id\)\}[\s\S]*?order\.status !== "paid"[\s\S]*?order\.amount_paid !== order\.amount[\s\S]*?expectedPurpose[\s\S]*?order\.notes\?\.subscription_order !== order\.receipt[\s\S]*?!UUID_PATTERN\.test\(providerOwner\)/, 'order.paid verifies the authoritative order, full paid amount, gateway purpose, local receipt, and workspace owner reference');
+assert.match(orderPaidBlock, /orders\/\$\{encodeURIComponent\(order\.id\)\}\/payments[\s\S]*?item\.status === "captured"[\s\S]*?item\.order_id === order\.id[\s\S]*?item\.amount === order\.amount[\s\S]*?item\.currency === "INR"[\s\S]*?captured\.length !== 1/, 'only one exact full-value captured payment under the non-partial subscription checkout policy is eligible');
+assert.match(orderPaidBlock, /payments\/\$\{encodeURIComponent\(captured\[0\]\.id\)\}[\s\S]*?capturedPayment\.id !== captured\[0\]\.id[\s\S]*?capturedPayment\.status !== "captured"[\s\S]*?capturedPayment\.amount !== order\.amount[\s\S]*?capturedPayment\.amount_refunded > capturedPayment\.amount/, 'the associated captured payment is fetched and its status, amount, currency, order, and refund bounds are checked');
+assert.match(orderPaidBlock, /get_subscription_payment_success_email_context[\s\S]*?existingCapture\.provider_order_id !== order\.id[\s\S]*?existingCapture\.owner_id \|\| \"\"\)\.toLowerCase\(\) !== providerOwner\.toLowerCase[\s\S]*?existingCapture\.plan_key[\s\S]*?existingCapture\.billing_period[\s\S]*?reconciled: true[\s\S]*?duplicate: true/, 'prior capture history is validated against provider order, owner, plan and billing cycle then reconciled without activation');
+const reconciledStart = orderPaidBlock.indexOf('if (existingCapture) {');
+const reconcileOnly = orderPaidBlock.slice(reconciledStart, orderPaidBlock.indexOf('} else if (isTestMode)', reconciledStart));
+assert.doesNotMatch(reconcileOnly, /activateVerifiedPayment|recordVerifiedTestPayment|studioflow_activate_paid_subscription/, 'already processed order.paid events never call an activation pathway');
+assert.match(orderPaidBlock, /else if \(isTestMode\)[\s\S]*?recordVerifiedTestPayment[\s\S]*?else \{[\s\S]*?activateVerifiedPayment[\s\S]*?ORDER_PAYMENT_HISTORY_UNRESOLVED/, 'a missing capture is recovered through the normal idempotent activation pathway and incomplete history is not silently acknowledged');
+
+const captureStart = edge.indexOf('async function activateVerifiedPayment(');
+const captureEnd = edge.indexOf('async function recordVerifiedTestPayment(', captureStart);
+const captureFlow = edge.slice(captureStart, captureEnd);
+assert.ok(captureStart >= 0 && captureEnd > captureStart, 'the existing paid-subscription capture function exists');
+assert.match(captureFlow, /payments\/\$\{encodeURIComponent\(paymentId\)\}[\s\S]*?payment\.id !== paymentId[\s\S]*?payment\.order_id !== orderId[\s\S]*?payment\.status !== "captured"[\s\S]*?payment\.currency !== "INR"[\s\S]*?!Number\.isSafeInteger\(payment\.amount\)[\s\S]*?!hasNoRefundedAmount\(payment\)/, 'capture requires authoritative matching payment/order IDs, captured status, INR amount, and zero refunded amount');
+assert.match(edge, /function hasNoRefundedAmount\(payment:[\s\S]*?Number\.isSafeInteger\(payment\.amount_refunded\)[\s\S]*?payment\.amount_refunded === 0/, 'missing or malformed refund totals fail closed instead of being treated as zero');
+assert.match(captureFlow, /orders\/\$\{encodeURIComponent\(orderId\)\}[\s\S]*?providerOrder\.id !== orderId[\s\S]*?purpose !== "nexora_subscription"[\s\S]*?UUID_PATTERN\.test\(providerOrder\.receipt\)[\s\S]*?providerOrder\.currency !== "INR"[\s\S]*?providerOrder\.amount !== payment\.amount/, 'capture verifies the provider order and ties its immutable receipt to the local order');
+assert.match(captureFlow, /db\.rpc\([\s\S]*?"studioflow_activate_paid_subscription"[\s\S]*?p_provider_order: orderId[\s\S]*?p_provider_payment: paymentId[\s\S]*?p_amount_paise: payment\.amount[\s\S]*?p_currency: "INR"/, 'capture invokes the existing four-argument commercial activation RPC');
+assert.match(captureFlow, /studioflow_activate_paid_subscription[\s\S]*?record_subscription_payment_attempt[\s\S]*?issueSubscriptionInvoiceIfEligible\(paymentId\)[\s\S]*?claim_subscription_payment_success_email_job/, 'only a successful committed capture proceeds to attempt reconciliation, invoice issuance, and the idempotent notification job');
+assert.match(captureFlow, /PAYMENT_ATTEMPT_LEDGER_FAILED[\s\S]*?throw new Error\("PAYMENT_ATTEMPT_LEDGER_FAILED"\)/, 'a missing capture-attempt row is retried after the idempotent activation commit rather than silently accepted');
+
+const activateStart = manualSubscriptionMigration.indexOf('CREATE OR REPLACE FUNCTION studioflow_commercial.activate_paid_subscription(');
+const activateEnd = manualSubscriptionMigration.indexOf('CREATE OR REPLACE FUNCTION studioflow_commercial.effective_entitlements(', activateStart);
+const activationSql = manualSubscriptionMigration.slice(activateStart, activateEnd);
+assert.match(manualSubscriptionMigration, /CREATE OR REPLACE FUNCTION public\.studioflow_activate_paid_subscription\(p_provider_order text, p_provider_payment text, p_amount_paise bigint, p_currency text\)/, 'the public RPC signature remains order, payment, amount and currency');
+assert.match(activationSql, /select owner_id[\s\S]*?where provider_order_id = p_provider_order[\s\S]*?for update/, 'the commercial transaction resolves and locks the local order owner');
+assert.match(activationSql, /WORKSPACE_NOT_FOUND[\s\S]*?selected_order\.amount_paise[\s\S]*?selected_order\.currency[\s\S]*?selected_order\.status <> 'pending'/, 'the activation RPC checks workspace existence, local expected amount/currency, and pending order state');
+assert.match(activationSql, /PAYMENT_ALREADY_USED[\s\S]*?selected_order\.plan_version_id[\s\S]*?selected_plan\.billing_period[\s\S]*?selected_plan\.price_paise/, 'prior capture history, selected plan version, billing cycle and catalog price are checked transactionally');
+assert.match(activationSql, /insert into studioflow_commercial\.workspace_terms[\s\S]*?selected_order\.plan_version_id[\s\S]*?selected_order\.policy_version_id[\s\S]*?insert into\s+studioflow_commercial\.subscription_payment_events[\s\S]*?'capture'[\s\S]*?set status = 'captured'[\s\S]*?subscription\.payment_captured/, 'the transaction records the plan term, unique capture event, paid order state and financial audit event');
+assert.match(paymentSuccessMigration, /after insert on studioflow_commercial\.subscription_payment_events[\s\S]*?execute function studioflow_commercial\.queue_subscription_payment_success_email\(\)/, 'the payment confirmation job is enqueued transactionally by the capture-event trigger');
+assert.match(edge, /if \(webhookSignature !== null && !webhookSecret\)/, 'signed webhooks fail closed when their signing secret is not configured before body parsing');
 assert.match(edge, /gateway_configured:\s*configured/, 'status reports gateway configuration separately from Auth');
 assert.match(edge, /webhook_configured:\s*webhookConfigured/, 'webhook configuration is reported separately from TEST checkout');
 
 assert.match(edge, /checkout_enabled: checkoutReady/, 'checkout status uses the guarded server decision');
 assert.match(edge, /if \(!checkoutReady\) return respond\(\{ error: "CHECKOUT_DISABLED"/, 'order creation cannot bypass the live release and tax gates');
 assert.match(edge, /SUBSCRIPTION_LIVE_RELEASE_APPROVED/, 'live checkout requires explicit release approval');
-const statusBlock = edge.slice(edge.indexOf('if (body.action === "status")'), edge.indexOf('if (body.action === "download_invoice"'));
-assert.ok(statusBlock.startsWith('if (body.action === "status")'), 'status action exists');
+const statusStart = edge.indexOf('if (body.action === "status")');
+const downloadInvoiceMatch = /if \(\s*body\.action === "download_invoice"/.exec(edge);
+const statusBlock = edge.slice(statusStart, downloadInvoiceMatch?.index ?? -1);
+assert.ok(statusStart >= 0 && downloadInvoiceMatch && statusBlock.startsWith('if (body.action === "status")'), 'status action exists');
 assert.doesNotMatch(statusBlock, /GATEWAY_NOT_CONFIGURED/, 'billing status must not be blocked by missing gateway credentials');
 assert.match(edge, /if \(body\.action === "verify_payment"\)\s*\{/, 'payment verification must be explicitly dispatched');
 

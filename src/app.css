@@ -469,6 +469,12 @@
 
 .sf-update-notification-settings{margin-top:10px;font-size:12px}.sf-update-notification-settings p{margin:4px 0 8px}.sf-app-update .sf-update-notification-settings button{background:#86198f;color:#fff;border:1px solid #86198f;min-height:40px;padding:8px 12px;border-radius:9px;font-weight:600;cursor:pointer}.sf-app-update .sf-update-notification-settings button:focus-visible{outline:3px solid #f472b6;outline-offset:2px}
 
+/* Draft editor previews are allowed to scroll vertically, never sideways. Keep
+   workspace actions inside the visual viewport on compact mobile screens. */
+#owner-workspace{width:100%;max-width:100vw;overflow-x:clip}
+.sf-whatsapp-floating{bottom:calc(1.25rem + env(safe-area-inset-bottom,0px));right:calc(1.25rem + env(safe-area-inset-right,0px));z-index:40}
+@media(max-width:480px){#owner-workspace{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}.sf-whatsapp-floating{max-width:calc(100vw - 24px);min-height:48px;padding-inline:14px}}
+
 /* Shared owner-workspace actions used across auth, setup, publishing and dashboard flows. */
 .primary-action{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:12px 20px;border:1px solid #a21c75;border-radius:13px;background:linear-gradient(110deg,#86198f,#be185d);color:#fff;font-weight:750;font-size:14px;cursor:pointer;box-shadow:0 6px 16px #a21c7528;text-decoration:none;transition:filter .15s,box-shadow .15s}
 .primary-action:hover:not(:disabled){filter:brightness(.93);box-shadow:0 8px 20px #a21c7538}

@@ -1,18 +1,26 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Phase 08 versions 20261210120000/20100/20200 and customer-pass strict ownership 20261210110000 were observed applied in production and are reconciled in restored production history. The executable migrations listed below remain pending production approval. Deferred ACL review remains separate.",
+  "purpose": "Read-only production migration history confirms versions 20261210120300, 20261210120400, 20261210120500, and 20261211000100 are applied; those entries are excluded from this pending ledger. The four subscription webhook migrations listed below remain pending production approval. Deferred ACL review remains separate.",
   "migrations": [
     {
-      "file": "20261210120300_harden_public_social_video_publication.sql",
-      "purpose": "Require a published storefront for public social-video reads. Renumbered after the already-applied Phase 08 20261210120000 migration; pending separate production approval."
+      "file": "20261211100000_subscription_webhook_durable_ingress.sql",
+      "purpose": "Add raw-payload durable enqueue and worker claims to existing Live/Test subscription webhook ledgers. Offline validation only; NOT applied to production. Requires explicit owner approval and Phase 01 worker-secret/scheduler verification before activation.",
+      "sha256": "cee11854f66f69d87eda3d06fa1237b12d0b6ef0995fb2f32bcf8cb403e8a9ff"
     },
     {
-      "file": "20261210120400_staff_attendance.sql",
-      "purpose": "NEXORA staff attendance, shifts, breaks, leave, reports, and historical checkout correction. Retimestamped unchanged after recorded live history; offline validation only, NOT applied to production. Requires explicit owner approval."
+      "file": "20261211103000_subscription_event_idempotency.sql",
+      "purpose": "Make payment-attempt/refund states monotonic and add a service-role-only credit-note replay lookup for Phase 04. Offline PGlite validation only; NOT applied to production. Requires explicit owner approval.",
+      "sha256": "5e2b827eb497f73e63ae916422fd8fb67da5ffe5de7ebb28dba9ffd3d8a0c969"
     },
     {
-      "file": "20261210120500_studioflow_slot_pass_ownership_history.sql",
-      "purpose": "Capture ownership snapshots on the existing revisioned slot-pass history and backfill current associations for historical rows. Pending owner approval."
+      "file": "20261211110000_razorpay_subscription_event_processing.sql",
+      "purpose": "Add service-role-only Razorpay subscription mapping, monotonic lifecycle synchronization, transactional recurring charge/period activation, duplicate-protected Live/Test attempt and charge ledgers, subscription refund recording, and recurring invoice/email job integration. Offline PGlite verification only; NOT applied to production. Requires explicit owner approval and a verified backend mapping provisioner before Razorpay Subscriptions are used.",
+      "sha256": "048c332df7813f448f69712283369897f1eb75abfad2d8e67ba8fb1e904fb2ac"
+    },
+    {
+      "file": "20261211113000_subscription_webhook_dispatch_claims.sql",
+      "purpose": "Reconcile Live/Test durable webhook receipts with tokenized dispatch/finalize/retry, persist processing summaries, enforce leases/backoff/dead-letter, audit app-admin manual requeue reason codes without modifying payloads, and align the existing Cron dispatcher URL/action/header with the deployed Edge Function contract without changing its schedule. Offline PGlite verification only; NOT applied to production. Requires owner approval and Phase 07 secret/Cron verification.",
+      "sha256": "7f8fb2487b0b7396043d2a2b89333746b08f47336a931cbfe25759592d08577d"
     }
   ],
   "deferred_owner_review": [

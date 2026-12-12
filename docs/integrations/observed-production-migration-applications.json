@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "project_ref": "zilwgiuiygqqardzutxi",
-  "observed_at": "2026-12-10",
+  "observed_at": "2026-12-12",
   "status": "observed_applied_in_production",
-  "provenance": "Read-only Supabase list_migrations and direct supabase_migrations.schema_migrations reads both reported these versions as applied. The post-merge production workflow independently parsed zero local-only versions but stopped because the protected release-pending ledger still labels these entries pending. This records observed database state only; it does not attribute who applied the SQL. The third entry uses protected production CLI history from run 48555570615; direct SQL confirmation is pending and no statement count is inferred.",
+  "provenance": "Read-only Supabase queries of supabase_migrations.schema_migrations confirmed the versions below as applied. Observed versions are history evidence, not pending-release approvals and do not attribute who applied SQL. The exact-version query did not inspect SQL statement counts or prove the full live schema.",
   "migrations": [
     {
       "version": "20261210120300",
@@ -30,8 +30,18 @@
       "evidence_kind": "protected_production_cli_history",
       "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/48555570615/job/149198645173",
       "observed_at": "2026-12-10T13:45:31.9510917Z",
-      "direct_sql_verification": "pending_permission",
+      "direct_sql_verification": "A fresh exact-version read-only query returned this version; statement count and full schema state were not queried.",
       "validation": "Protected production migration-list job validated the reviewed project and returned matching local and remote timestamps 20261210120500; the subsequent assertion reported no local-only versions. Direct migration-table statement count was not accessible."
+    },
+    {
+      "version": "20261211000100",
+      "name": "customer_booking_optional_receipt_email",
+      "file": "20261211000100_customer_booking_optional_receipt_email.sql",
+      "git_blob_sha": "32e7565feaf597925cadd9950749fe6bdf02cf41",
+      "database_statement_count": null,
+      "evidence_kind": "direct_read_only_schema_migrations_query",
+      "direct_sql_verification": "The exact version row was returned by a read-only query of supabase_migrations.schema_migrations; statement count and full schema state were not queried.",
+      "validation": "Production migration history records this version as applied. This observation does not attribute who applied the SQL or establish full schema parity."
     }
   ]
 }

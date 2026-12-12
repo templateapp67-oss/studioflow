@@ -34,15 +34,43 @@ function safeRequestId(value) {
 }
 
 /**
- * Extract only the provider's machine-readable diagnostic fields.
- * Do not persist or log the provider response body: it can contain
- * descriptions, request payload fragments, or other account information.
- *
- * @param {number} status
- * @param {Headers} headers
- * @param {unknown} payload
- * @returns {RazorpayFailureDetails}
+ * @typedef {{errorCode: string | null, errorDescription: string | null}} RazorpayPaymentFailureDetails
  */
+
+/**
+ * Return only bounded, redacted provider payment failure fields.
+ *
+ * @param {unknown} errorCode
+ * @param {unknown} errorDescription
+ * @returns {RazorpayPaymentFailureDetails}
+ */
+export function sanitizeRazorpayPaymentFailure(errorCode, errorDescription) {
+  const safeCode = typeof errorCode === "string"
+    ? safeProviderCode(errorCode)
+    : null;
+  if (typeof errorDescription !== "string") {
+    return { errorCode: safeCode, errorDescription: null };
+  }
+
+  const safeDescription = errorDescription
+    .normalize("NFKC")
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted]")
+    .replace(/\+?\d[\d ().-]{7,}\d/g, "[redacted]")
+    .replace(/\b(?:rzp|sk|pk|secret|token)[_-][A-Z0-9_-]{6,}\b/gi, "[redacted]")
+    .replace(/\b(?:bearer|basic)\s+[A-Z0-9+/=_-]+/gi, "[redacted]")
+    .replace(/[^\x20-\x7e]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 240);
+
+  return {
+    errorCode: safeCode,
+    errorDescription: safeDescription || null,
+  };
+}
+
 export function sanitizeRazorpayFailure(status, headers, payload) {
   const safeStatus = Number.isInteger(status) && status >= 100 && status <= 599
     ? status
