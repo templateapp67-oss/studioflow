@@ -19,6 +19,10 @@ import {
 import { sendTransactionalEmail } from "../_shared/resendEmail.ts";
 import { subscriptionPaymentSuccessTemplate } from "../_shared/subscriptionPaymentEmail.ts";
 import { SUBSCRIPTION_FEATURE_CATALOG } from "../_shared/subscriptionFeatureCatalog.ts";
+import {
+  DEFAULT_RECURRING_RETRY_POLICY,
+  RECURRING_PLAN_CATALOG,
+} from "../_shared/recurringPlanCatalog.ts";
 import { provisionRazorpaySubscriptionMapping } from "../_shared/razorpaySubscriptionMapping.mjs";
 import { processSubscriptionLifecycleWebhook } from "../_shared/subscriptionLifecycleWebhook.mjs";
 import { awaitSubscriptionWebhookRpc } from "../_shared/subscriptionWebhookRpc.mjs";
@@ -2364,6 +2368,17 @@ Deno.serve(async (request: Request) => {
         database_safe: databaseSafe,
         checkout_enabled: checkoutReady,
         auth_verified: true,
+      });
+    }
+
+    if (body.action === "recurring_catalog") {
+      return respond({
+        success: true,
+        plans: RECURRING_PLAN_CATALOG,
+        retry_policy: DEFAULT_RECURRING_RETRY_POLICY,
+        recurring_checkout_enabled: false,
+        disabled_reason: "RENEWAL_AND_MANDATE_POLICY_PENDING",
+        mandate_authorization: "razorpay_hosted_only",
       });
     }
 
