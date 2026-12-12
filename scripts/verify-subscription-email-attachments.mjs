@@ -84,8 +84,11 @@ const template = subscriptionPaymentSuccessTemplate({
   features: { "online-booking": { label: "Online Booking", description: "Appointment booking from a salon website." } },
   limits: { active_staff: { maximum: 8 } },
   commissionBps: 0,
+  invoiceStatus: "issued",
+  invoicePdfAttached: true,
   invoice: {
-    invoiceNumber: "NX-2026-0001", invoiceType: "b2c", taxRateBps: 1800,
+    invoiceNumber: "NX-2026-0001", invoiceType: "b2c",
+    issuedAt: "2026-12-05T04:05:00.000Z", taxRateBps: 1800,
     taxablePaise: 2117797, cgstPaise: 190602, sgstPaise: 190601,
     igstPaise: 0, grossPaise: 2499000, currency: "INR",
   },
@@ -93,11 +96,34 @@ const template = subscriptionPaymentSuccessTemplate({
 assert.ok(template.html.includes("&lt;owner&gt;"), "owner names must be HTML escaped");
 assert.ok(template.text.includes("₹24,990.00"));
 assert.ok(template.text.includes("NX-2026-0001"));
-assert.ok(template.text.includes("GST-inclusive total: ₹24,990.00"));
-assert.ok(template.text.includes("The GST invoice PDF is attached."));
+assert.ok(template.text.includes("GST-inclusive invoice total: ₹24,990.00"));
+assert.ok(template.text.includes("The separate GST tax invoice PDF is attached."));
+assert.ok(template.text.includes("This payment confirmation is a receipt and is not itself a tax invoice."));
 assert.ok(template.html.includes("scheduled to begin on"));
 
-console.log("PASS: private invoice attachment validation, bounded PDF downloads, retryable storage failure, subscription success template and HTML escaping.");
+const paymentOnlyReceipt = subscriptionPaymentSuccessTemplate({
+  customerName: "Owner",
+  planKey: "lite",
+  billingPeriod: "days_30",
+  activationStatus: "active",
+  startsAt: "2026-12-12T00:00:00.000Z",
+  endsAt: "2027-01-11T00:00:00.000Z",
+  paymentId: "pay_noinvoice",
+  orderId: "order_noinvoice",
+  paymentAmountPaise: 799000,
+  paidAt: "2026-12-12T00:05:00.000Z",
+  features: { "online-booking": { label: "Online Booking", description: "Appointments." } },
+  limits: {},
+  commissionBps: 0,
+  invoiceStatus: "not_issued",
+  invoicePdfAttached: false,
+});
+assert.ok(paymentOnlyReceipt.text.includes("No tax invoice was issued for this payment."));
+assert.ok(paymentOnlyReceipt.text.includes("This payment receipt is not a tax invoice."));
+assert.ok(!paymentOnlyReceipt.text.includes("GST-inclusive invoice total"));
+assert.ok(paymentOnlyReceipt.html.includes("Not issued for this payment."));
+
+console.log("PASS: private invoice attachment validation, bounded PDF downloads, retryable storage failure, issued-invoice and payment-only receipt templates, and HTML escaping.");
 } finally {
   await unregister();
 }
