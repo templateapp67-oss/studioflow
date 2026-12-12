@@ -24,8 +24,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: nexora-jaipur-competition-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: nexora-jaipur-competition-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   full-verification:

@@ -11,8 +11,8 @@ on:
   workflow_call:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ github.sha }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -59,6 +59,13 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
 
+      - name: Start disposable PostgreSQL 17 for regression QA
+        run: |
+          docker run --detach --name studioflow-regression-test-pg --network host \
+            -e POSTGRES_PASSWORD=disposable-test-only postgres:17 \
+            -c listen_addresses=127.0.0.1 -c port=55432
+          timeout 90s bash -c 'until docker exec studioflow-regression-test-pg pg_isready -q -U postgres -h 127.0.0.1 -p 55432; do sleep 1; done'
+
       - name: Run required tests, type checks and browser/SEO audits against local SSR preview
         env:
           PREVIEW_URL: http://127.0.0.1:4179
@@ -71,6 +78,9 @@ jobs:
           E2E_OFFLINE_ORIGIN_ONLY: '1'
           QA_REPORT_PATH: test-results/qa-verifications.json
           QA_AGGREGATE_REPORT_PATH: test-results/qa/regression.json
+          QA_STRICT: '1'
+          STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55432/postgres
+          STUDIOFLOW_DISPOSABLE_POSTGRES: "yes"
           QA_CROSS_BROWSER_REPORT_PATH: test-results/qa/cross-browser.json
           SEO_REPORT_PATH: test-results/local-preview-seo.json
           RESPONSIVE_REPORT_PATH: test-results/local-preview-responsive.json
@@ -116,6 +126,10 @@ jobs:
           # cross-browser/mobile/a11y/SEO/perf audit, with machine-readable
           # evidence in test-results/qa/regression.json.
           npm run qa:regression
+      - name: Remove disposable PostgreSQL for regression QA
+        if: always()
+        run: docker rm -f studioflow-regression-test-pg || true
+
       - name: Upload quality suite results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
