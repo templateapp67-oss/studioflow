@@ -224,8 +224,10 @@ function Application() {
  const pricingBilling=pricingParams.get('billing_interval');
  const onRecovery=useCallback(()=>{try{sessionStorage.setItem('studioflow_recovery','1');}catch{}setRecovery(true);},[]);
  const {session,ready:authReady,error:authError,mfa,retryMfa,retrySession}=useAuthSession(onRecovery);
- // Resume the previous authenticated owner route after a browser restores the bare root URL.
- const resumeWorkspaceEntry=Boolean(session?.user?.id&&publicHomeRoute&&(()=>{try{const state=JSON.parse(localStorage.getItem(`studioflow_workspace_ui_${session.user.id}`)||'null');return ['owner','wizard','preview','dashboard'].includes(state?.view);}catch{return false;}})());
+ // Resume authenticated owners at the workspace root. Saved UI state (view, module,
+ // wizard step, preview and dashboard tab) is applied below when it exists; older
+ // owners without that cache still enter their existing workspace rather than the marketing page.
+ const resumeWorkspaceEntry=Boolean(session?.user?.id&&publicHomeRoute&&metadataRole(session.user.user_metadata)!=='customer');
  const pricingRedirectTarget=session&&!recovery&&isPricingPlanId(pricingPlanId)?pricingResumePath({planId:pricingPlanId,billingInterval:isBillingInterval(pricingBilling)?pricingBilling:'annual'}):'';
  // Google owner sign-in returning to a plain platform /login, /sign-in or /sign-up callback
  // replaces history with `/` once the OAuth intent is consumed. Storefront subdomains (where `/`
