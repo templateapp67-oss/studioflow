@@ -27,7 +27,7 @@ Status legend used throughout — **PASS**, **FAIL**, **SKIPPED (reason)**, **BL
 | `scripts/verify-release-gate.mjs` | Suite: fixtures, CLI fail-closed behaviour, inventory integrity, workflow invites, documentation | PASS — 9 checks (part of `verify-*` discovery, so `npm test` and CI run it) |
 | `scripts/check-branch-protection.mjs` | Reads real rulesets/branch protection and reports ENFORCED / PARTIAL / NOT_ENFORCED / BLOCKED | PASS — real repository read, status NOT_ENFORCED |
 | `scripts/apply-main-protection.mjs` | Generates and (with admin rights) applies the exact ruleset from the manifest | PASS — `--print` and `--diff` verified; `--apply` BLOCKED (no admin scope) |
-| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `workflow_run` + `workflow_dispatch` + daily `schedule` (branch-mode evaluation of `main` and the enforcement probe) | PASS — see §8, §10 |
+| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `workflow_run` + `workflow_dispatch` + daily `schedule` (branch-mode evaluation of `main`) | PASS — see §8, §10 |
 | `docs/qa/nexora-stabilization/05-required-checks.md` | This document | PASS |
 
 No existing workflow was deleted, renamed or weakened. No merge, no production deployment, no
@@ -66,7 +66,7 @@ job appears.
 | `TypeScript, build and offline verification suite` | [nexora-jaipur-competition.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/nexora-jaipur-competition.yml) | `paths:` filter (13 paths) | Verified against real PRs: #308 matched the filter and produced the check; #312 did not match and legitimately never produced it. The gate requires it exactly when a changed file matches the filter, and prints `NOT_TRIGGERED_BY_PATHS` otherwise. |
 | `Full QA matrix (PR, scheduled or manual)` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/feat/customer-fast-booking-flow/.github/workflows/ci.yml) | `pull_request`, `schedule`, `workflow_dispatch` | Full multi-browser + Lighthouse matrix runs on PRs and on the nightly/manual schedule; on PRs the check is required merge evidence. |
 | `android` | [nexora-android-qa.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/nexora-android-qa.yml) | `push`, `workflow_dispatch` | Android verification runs on main and on demand, not per PR. |
-| `Branch protection enforcement` | [release-gate.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/release-gate.yml) | `schedule`, `workflow_dispatch` | Daily enforcement probe; never runs on PRs (it would be permanently red while enforcement is blocked). |
+| `Branch protection enforcement` | [release-gate-enforcement.yml](../../../.github/workflows/release-gate-enforcement.yml) | `schedule`, `workflow_dispatch` | Daily enforcement probe, with strict mode controlled by `GATE_ENFORCEMENT_REQUIRED`. |
 
 ### 2.3 Post-merge only — explicitly excluded from the pre-merge gate (8)
 
@@ -1465,3 +1465,12 @@ version, deployment artifact or production environment. Its log showed
 `GATE_FILES_MODIFIED` owner-review requirement. Draft deferral prevents those
 merge-only requirements from producing a misleading red result during
 non-mergeable review staging; they still apply once the PR is marked Ready.
+
+The standalone `Release gate enforcement` workflow runs daily or on demand.
+The aggregate gate retains the trusted-base preflight and requires the PR Full QA
+matrix. PR-triggered gate runs use their own concurrency lane. Secondary
+notifications can share a lane only when they concern the same commit.
+
+To evaluate a PR on demand, dispatch `Release gate` with its PR number and an
+optional SHA. When no SHA is supplied the evaluator resolves the current PR head
+and uses PR requirements. Dispatch evaluates the available evidence at that time.
