@@ -716,7 +716,7 @@ Deno.serve(async (request: Request) => {
                   new TextDecoder().decode(bytes.subarray(0,5)) !== "%PDF-" ||
                   await sha256Hex(bytes) !== invoice.pdf_sha256) throw new Error("SUBSCRIPTION_INVOICE_PDF_INVALID");
               invoiceAttachments = [{
-                bucket: "subscription-invoices", path: String(invoice.pdf_storage_path),
+                bucket: "subscription-invoices" as const, path: String(invoice.pdf_storage_path),
                 filename: "NEXORA-" + number.replace(/[^A-Za-z0-9._-]/g, "-") + ".pdf",
                 contentType: "application/pdf",
               }];
