@@ -197,18 +197,22 @@ export async function syncNotificationPreference(enabled: boolean): Promise<void
   const ownerId = userData?.user?.id;
   if (!ownerId) throw new Error('Not signed in');
 
-  const { error: tableError } = await supabase
+  const preferences = { booking_enabled: enabled, reminder_enabled: enabled, payment_enabled: enabled };
+  const { data: inserted, error: insertError } = await supabase
     .from(NOTIFICATION_PREFERENCE_TABLE)
-    .upsert(
-      {
-        owner_id: ownerId,
-        booking_enabled: enabled,
-        reminder_enabled: enabled,
-        payment_enabled: enabled,
-      },
-      { onConflict: 'owner_id' },
-    );
-  if (tableError) throw tableError;
+    .upsert({ owner_id: ownerId, ...preferences }, { onConflict: 'owner_id', ignoreDuplicates: true })
+    .select('owner_id')
+    .maybeSingle();
+  if (insertError) throw insertError;
+  if (!inserted) {
+    // PostgREST merge-upsert includes owner_id in the UPDATE clause. That
+    // column is insert-only, so write only the flags for an existing row.
+    const { error: updateError } = await supabase
+      .from(NOTIFICATION_PREFERENCE_TABLE)
+      .update(preferences)
+      .eq('owner_id', ownerId);
+    if (updateError) throw updateError;
+  }
 
   const { error } = await supabase.auth.updateUser({
     data: { [NOTIFICATION_PREFERENCE_METADATA_KEY]: enabled },
@@ -449,6 +453,7 @@ export function useNotificationPreference(session?: Session | null): Notificatio
   }, [enabled, signedIn]);
 
   const status = (() => {
+    if (signedIn && (saving || syncError === NOTIFICATION_SYNC_ERROR_MESSAGE)) return 'Account preference sync pending.';
     if (!enabled) return 'Notifications turned off. No booking, reminder or payment alerts will be sent to you.';
     if (permission === 'denied') return NOTIFICATION_PERMISSION_DENIED_MESSAGE;
     if (permission === 'default') return NOTIFICATION_PERMISSION_PENDING_MESSAGE;

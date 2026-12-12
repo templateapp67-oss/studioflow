@@ -11,6 +11,7 @@ const fixture = {
     city: 'Jaipur',
     address: 'Test Road',
     phone: '+91 90000 00000',
+    whatsapp: '+91 90000 00000',
     tagline: 'A test salon rendered on the server.',
     serviceCatalogueInitialized: true,
   },
@@ -33,6 +34,7 @@ assert.match(assetTags, /<script type="module"/, 'embedded assets contain the Vi
 assert.match(assetTags, /rel="stylesheet"/, 'embedded assets contain the built stylesheet');
 assert.match(result.html, /NEXORA SSR Test Salon/, 'server HTML contains the salon name');
 assert.match(result.html, /data-salon-whatsapp-site/, 'server HTML contains the real customer salon template');
+assert.match(result.html, /data-salon-whatsapp-booking[^>]+https:\/\/wa\.me\//, 'the published customer storefront keeps its WhatsApp enquiry button');
 assert.ok(!result.html.startsWith('<!--$-->'), 'PublishedWebsite must not have an unmatched outer Suspense boundary during hydration');
 assert.ok(Array.isArray(result.preloadTags), 'React resource hints are returned separately for document head placement');
 assert.ok(result.preloadTags.length > 0, 'server-rendered image resource hints are preserved');

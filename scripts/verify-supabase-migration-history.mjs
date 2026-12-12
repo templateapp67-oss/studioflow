@@ -45,6 +45,13 @@ for(const record of observedApplications){
       record.evidence_kind === 'protected_production_cli_history' &&
       record.evidence_url === 'https://github.com/templateapp67-oss/studioflow/actions/runs/48555570615/job/149198645173' &&
       record.observed_at === '2026-12-10T13:45:31.9510917Z' &&
+      record.direct_sql_verification === 'pending_permission') ||
+    (record.version === '20261211000100' &&
+      record.database_statement_count === null &&
+      record.evidence_kind === 'protected_production_cli_history' &&
+      record.evidence_url === 'https://github.com/templateapp67-oss/studioflow/actions/runs/48860866413/job/150252173557' &&
+      record.observed_at === '2026-12-11T19:43:31.2052933Z' &&
+      record.git_blob_sha === '32e7565feaf597925cadd9950749fe6bdf02cf41' &&
       record.direct_sql_verification === 'pending_permission'),
     'Observed production migration requires a verified statement count or the exact protected CLI history observation: '+record.file);
   assert(record.validation && record.validation.length>=20,

@@ -92,6 +92,27 @@ try {
     'the failed claim rolls back the draft and leaves the same revision available for retry');
   await db.exec('reset role');
   assert.equal((await db.query('select salon_name from public.profiles where id = $1', [ownerThree])).rows[0].salon_name, 'Available Salon');
+
+  // A legacy website may already display a name different from its signup
+  // claim. Reproduce the failed save while changing an unrelated field.
+  await db.query(`update public.studioflow_accounts
+    set draft = jsonb_set(draft, '{profile,businessName}', '"Taken Salon"')
+    where user_id = $1`, [ownerThree]);
+  await db.query(`insert into public.studioflow_websites (owner_id, slug, content)
+    select user_id, 'existing-salon', draft from public.studioflow_accounts where user_id = $1`, [ownerThree]);
+  await db.exec('set role authenticated');
+  await assert.rejects(save('Taken Salon', 3), conflict('salon_name'));
+  await db.exec('reset role');
+  await db.exec(readFileSync('supabase/migrations/20261211173000_preserve_existing_workspace_name_claims.sql', 'utf8'));
+  await insert(ownerTwo, 'Another Owner', 'Different Salon');
+  await db.exec('set role authenticated');
+  assert.equal((await save('Taken Salon', 3)).rows[0].result.revision, 4, 'an existing site can save with its own display name');
+  await assert.rejects(save('Different Salon', 4), conflict('salon_name'));
+  await assert.rejects(save('Taken Salon', 3), { code: 'P0001' }, 'stale saves still fail the revision check');
+  await db.exec('reset role');
+  assert.equal((await db.query('select salon_name from public.profiles where id = $1', [ownerThree])).rows[0].salon_name, 'Available Salon');
+  assert.deepEqual((await db.query("select slug, content->'profile'->>'businessName' as name from public.studioflow_websites where owner_id = $1", [ownerThree])).rows[0],
+    {slug:'existing-salon', name:'Taken Salon'}, 'the same storefront keeps its saved name and address');
   console.log('PASS: owner name claims normalize input, prevent duplicate inserts and updates, preserve legacy profiles, and expose availability only.');
 } finally {
   await db.close();

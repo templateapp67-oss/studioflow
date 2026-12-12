@@ -39,7 +39,7 @@ import { CATEGORY_TEMPLATES } from '../categoryTemplates';
 import { SocialConnectivityStep } from './SocialConnectivityStep';
 import { SeoSettingsManager } from './SeoSettingsManager';
 import { type Extras } from '../lib/workspaceDefaults';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Appointment, BusinessTypeId, SalonProfile, SalonService, Stylist } from '../types';
 import { ServiceManagement } from './ServiceManagement';
 import { TeamManagement } from './TeamManagement';
@@ -94,6 +94,7 @@ type Props = {
    * modules its permissions allow (see `src/lib/staffPermissions.ts`).
    */
   accessRole?: StaffAccessRole | 'owner';
+  defaultOwnerModule?: number;
 };
 
 const Field = ({ label, value, onChange, type = 'text' }: { label: string; value: string | number; onChange: (value: string) => void; type?: string }) => <label className="block"><span className="field-label">{label}</span><input type={type} value={value} onChange={(e) => onChange(e.target.value)} className="workspace-input" /></label>;
@@ -125,17 +126,18 @@ const Nav = ({id,label,icon,active,onClick,number}:{key?:React.Key;id:number;lab
 
 const ActionPage = ({ eyebrow, title, text, icon, action, onAction, secondary, onSecondary }: { eyebrow: string; title: string; text: string; icon: string; action: string; onAction: () => void; secondary?: string; onSecondary?: () => void }) => <section className="workspace-card action-page"><div className="action-icon"><span className="material-symbols-outlined">{icon}</span></div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2><p className="muted">{text}</p><div className="action-buttons"><button className="primary-action" onClick={onAction}>{action}</button>{secondary && <button className="secondary-action" onClick={onSecondary}>{secondary}</button>}</div></section>;
 
-export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services, setServices, stylists, setStylists, ownerId, appointments, clients, setClients, loyaltyConfig, setLoyaltyConfig, extras, setExtras, published, onPublish, onPublishProblem, sessionEmail, templates, onOpenPreview, onOpenDashboard, onRefreshBookings, accessRole = 'owner' }) => {
-  const [active, setActive] = useState(() => {
+export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services, setServices, stylists, setStylists, ownerId, appointments, clients, setClients, loyaltyConfig, setLoyaltyConfig, extras, setExtras, published, onPublish, onPublishProblem, sessionEmail, templates, onOpenPreview, onOpenDashboard, onRefreshBookings, accessRole = 'owner', defaultOwnerModule = 2 }) => {
+  const readLocationModule = useCallback(() => {
     const requested = new URLSearchParams(location.search).get('module');
     // No explicit ?module: staff land on their own operational home instead
     // of opening the website editor they may not have permission for.
-    if (requested === null && accessRole !== 'owner') return defaultModuleFor(accessRole);
-    return ownerModule(requested);
-  });
+    if (requested !== null) return ownerModule(requested);
+    return accessRole === 'owner' ? defaultOwnerModule : defaultModuleFor(accessRole);
+  }, [accessRole, defaultOwnerModule]);
+  const [active, setActive] = useState(readLocationModule);
   const headingRef=useRef<HTMLHeadingElement>(null);
   const navigate=(id:number)=>{const next=ownerModule(String(id));setActive(next);const url=new URL(location.href);url.searchParams.set('module',String(next));history.pushState(null,'',url);};
-  useEffect(()=>{const back=()=>setActive(ownerModule(new URLSearchParams(location.search).get('module')));window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);},[]);
+  useEffect(()=>{const back=()=>setActive(readLocationModule());window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);},[readLocationModule]);
   useEffect(()=>{headingRef.current?.focus({preventScroll:true});headingRef.current?.scrollIntoView({block:'start'});},[active]);
   const [notice, setNotice] = useState('');
   const [headerPublishing, setHeaderPublishing] = useState(false);

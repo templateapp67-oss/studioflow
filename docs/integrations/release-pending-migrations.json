@@ -1,6 +1,6 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Phase 08 versions 20261210120000/20100/20200 and customer-pass strict ownership 20261210110000 were observed applied in production and are reconciled in restored production history. The executable migrations listed below remain pending production approval. Deferred ACL review remains separate.",
+  "purpose": "Phase 08 versions 20261210120000/20100/20200 and customer-pass strict ownership 20261210110000 were observed applied in production and are reconciled in restored production history. The executable migrations listed below remain pending production approval. Deferred ACL review remains separate. Observed entries are reconciled by the protected migration history verifier; unobserved entries remain pending owner approval.",
   "migrations": [
     {
       "file": "20261210120300_harden_public_social_video_publication.sql",
@@ -16,7 +16,11 @@
     },
     {
       "file": "20261211000100_customer_booking_optional_receipt_email.sql",
-      "purpose": "Allow verified-mobile customer bookings to omit receipt email in the existing web checkout RPC. Additive forward migration; pending explicit owner approval and NOT applied to production."
+      "purpose": "Allow verified-mobile customer bookings to omit receipt email. Protected production CLI history records this version; direct SQL confirmation remains pending permission. Reconciled separately without retroactive approval."
+    },
+    {
+      "file": "20261211173000_preserve_existing_workspace_name_claims.sql",
+      "purpose": "Preserve existing website display names and account name claims during workspace saves. Pending owner approval."
     }
   ],
   "deferred_owner_review": [

@@ -145,8 +145,8 @@ Object.defineProperty(globalThis, 'navigator', {
 const authCalls: any[] = [];
 /** Every REST call the preference layer makes, in order (`/rest/v1/...`). */
 const restCalls: any[] = [];
-/** Only the POST (upsert) writes, ignoring hydration SELECTs. */
-const tableWrites = () => restCalls.filter((call) => call.method === 'POST');
+/** Successful inserts and updates, excluding reads and duplicate inserts. */
+const tableWrites = () => restCalls.filter((call) => call.saved);
 let updateUserShouldFail = false;
 /** Rows the stubbed `public.notification_preferences` table holds. */
 let preferenceRows: Record<string, any>[] = [];
@@ -160,7 +160,8 @@ Object.defineProperty(globalThis, 'fetch', {
     // The typed preference table lives at /rest/v1/notification_preferences.
     if (url.includes('/rest/v1/notification_preferences')) {
       const body = init?.body ? JSON.parse(String(init.body)) : null;
-      restCalls.push({ url, method, body });
+      const call = { url, method, body, saved: false };
+      restCalls.push(call);
       if (preferenceTableShouldFail) {
         return new Response(JSON.stringify({ message: 'permission denied', code: '42501' }), {
           status: 403,
@@ -168,14 +169,22 @@ Object.defineProperty(globalThis, 'fetch', {
         });
       }
       if (method === 'POST') {
-        // PostgREST upsert: on_conflict=owner_id merges on the primary key.
-        const incoming = Array.isArray(body) ? body : [body];
-        for (const row of incoming) {
-          const index = preferenceRows.findIndex((existing) => existing.owner_id === row.owner_id);
-          if (index >= 0) preferenceRows[index] = { ...preferenceRows[index], ...row };
-          else preferenceRows.push({ ...row });
+        if (preferenceRows.some((row) => row.owner_id === body.owner_id)) {
+          if (!new Headers(init.headers).get('Prefer')?.includes('resolution=ignore-duplicates')) {
+            return Response.json({ code: '42501', message: 'owner_id is insert-only' }, { status: 403 });
+          }
+          return Response.json([], { status: 200 });
         }
-        return new Response('', { status: 201, headers: { 'content-type': 'application/json' } });
+        preferenceRows.push({ ...body });
+        call.saved = true;
+        return Response.json([{ owner_id: body.owner_id }], { status: 201 });
+      }
+      if (method === 'PATCH') {
+        const ownerFilter = new URL(url).searchParams.get('owner_id');
+        if ('owner_id' in body) return Response.json({ code: '42501' }, { status: 403 });
+        preferenceRows = preferenceRows.map((row) => ownerFilter === 'eq.' + row.owner_id ? { ...row, ...body } : row);
+        call.saved = true;
+        return new Response(null, { status: 204 });
       }
       // Select path: honour ?owner_id=eq.<id> and return a single object or [].
       // postgrest-js `maybeSingle()` only tolerates a 0-or-1-row *array*; it does
@@ -594,6 +603,8 @@ ok('turning OFF mirrors OFF to the account',
   authCalls.length === 2 && authCalls[1]?.body?.data?.booking_notifications_enabled === false);
 ok('turning OFF writes all three flags to the preference table',
   tableWrites().length === 2
+  && tableWrites()[1]?.method === 'PATCH'
+  && tableWrites()[1]?.body?.owner_id === undefined
   && tableWrites()[1]?.body?.booking_enabled === false
   && tableWrites()[1]?.body?.reminder_enabled === false
   && tableWrites()[1]?.body?.payment_enabled === false);
@@ -809,13 +820,11 @@ const writeAll = render('', session);
 await act(async () => { await switchOf(writeAll).props.onClick(); });
 await flushMirror();
 const onWrite = tableWrites().at(-1);
-ok('turning ON upserts the three category flags for this owner',
-  onWrite?.body?.owner_id === 'owner-1'
+ok('turning ON stores the three category flags for this owner',
+  onWrite?.method === 'POST' && onWrite?.body?.owner_id === 'owner-1'
   && onWrite?.body?.booking_enabled === true
   && onWrite?.body?.reminder_enabled === true
   && onWrite?.body?.payment_enabled === true);
-ok('the upsert targets the owner_id primary key',
-  String(onWrite?.url).includes('on_conflict=owner_id'));
 ok('turning ON still mirrors the legacy metadata copy',
   authCalls.length === 1
   && authCalls[0]?.body?.data?.[NOTIFICATION_PREFERENCE_METADATA_KEY] === true);

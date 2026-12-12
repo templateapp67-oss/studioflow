@@ -428,6 +428,20 @@ await denied('an owner cannot re-point their row at another account',
       [OWNER_B, OWNER_A]);
   });
 
+await denied('PostgREST merge-upsert cannot rewrite the insert-only owner ID',
+  /permission denied/, async () => {
+    await db.query(`insert into public.notification_preferences (owner_id, booking_enabled)
+      values ($1, true) on conflict (owner_id)
+      do update set owner_id = excluded.owner_id, booking_enabled = excluded.booking_enabled`, [OWNER_A]);
+  });
+const ignoredPreferenceInsert = await db.query(`insert into public.notification_preferences (owner_id, booking_enabled)
+  values ($1, true) on conflict (owner_id) do nothing returning owner_id`, [OWNER_A]);
+assert.equal(ignoredPreferenceInsert.rows.length, 0);
+const updatedPreference = await db.query(`update public.notification_preferences set booking_enabled = true
+  where owner_id = $1 returning booking_enabled`, [OWNER_A]);
+assert.deepEqual(updatedPreference.rows, [{ booking_enabled: true }]);
+ok('existing preferences save through an insert-only conflict check and a flag-only update');
+
 await denied('an owner cannot delete their preference row',
   /permission denied/, async () => {
     await db.query('delete from public.notification_preferences where owner_id = $1', [OWNER_A]);

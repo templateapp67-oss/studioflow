@@ -13,6 +13,7 @@
  * visitor picked in this session.
  */
 import { supabase } from './supabase';
+import { withTimeout } from './asyncDeadline';
 
 export type AuthRole = 'customer' | 'owner';
 
@@ -37,8 +38,8 @@ const ROLE_QUERY_KEY = 'role';
 export const CUSTOMER_APP_PATH = '/customer-app';
 /** Website-creation entry: opens the onboarding wizard. */
 export const OWNER_ONBOARDING_PATH = '/?create=1';
-/** Owner workspace/dashboard. */
-export const OWNER_DASHBOARD_PATH = '/';
+/** Owner CRM/workspace route. Existing website owners enter the authenticated workspace directly. */
+export const OWNER_DASHBOARD_PATH = '/login';
 
 function isAuthRole(value: unknown): value is AuthRole {
   return value === 'customer' || value === 'owner';
@@ -112,21 +113,11 @@ export type OwnerSiteState = {
 /**
  * Where an owner goes after authentication.
  *
- * The workspace is reached only on positive evidence: a salon website row
- * exists and the wizard is not marked unfinished. Everything that says "no
- * website yet" — a missing website row, an unfinished onboarding, or a completed
- * profile with no site — goes to the website-creation wizard, so a new owner
- * never lands on an empty dashboard.
+ * A missing website row can start onboarding. An existing row takes
+ * precedence over the profile flag, including on older accounts.
  */
 export function ownerDestination(state: OwnerSiteState | null | undefined): string {
-  if (!state) return OWNER_DASHBOARD_PATH;
-  // An unfinished wizard always means "keep going", whatever else is stored.
-  if (state.onboardingCompleted === false) return OWNER_ONBOARDING_PATH;
-  // A finished wizard without a salon website is still a missing website.
-  if (state.hasWebsite === false) return OWNER_ONBOARDING_PATH;
-  // Website state unreadable: trust a finished onboarding instead of bouncing
-  // an existing owner through the wizard on a transient network failure.
-  return OWNER_DASHBOARD_PATH;
+  return state?.hasWebsite === false ? OWNER_ONBOARDING_PATH : OWNER_DASHBOARD_PATH;
 }
 
 /**
@@ -138,15 +129,56 @@ export function ownerDestination(state: OwnerSiteState | null | undefined): stri
  * present when a visitor came from a template landing page). `?panel=demo` is
  * the only other entry that changes the starting view.
  */
-export function ownerEntryView(search: string, hasTemplateEntry: boolean): 'wizard' | 'dashboard' | 'owner' {
+export function ownerEntryView(search: string, hasTemplateEntry: boolean, canCreateWebsite = true): 'wizard' | 'dashboard' | 'owner' {
   let params: URLSearchParams;
   try {
     params = new URLSearchParams(search || '');
   } catch {
     params = new URLSearchParams('');
   }
-  if (hasTemplateEntry || params.get('create') === '1') return 'wizard';
+  if (canCreateWebsite && (hasTemplateEntry || params.get('create') === '1')) return 'wizard';
   return params.get('panel') === 'demo' ? 'dashboard' : 'owner';
+}
+
+/** Null means no website was found. Undefined means the lookup failed. */
+export async function readOwnerWebsite(userId: string) {
+  try {
+    const { data, error } = await withTimeout(
+      supabase.from('studioflow_websites').select('slug,published_at').eq('owner_id', userId).maybeSingle(),
+      12000,
+      'Loading your website',
+    );
+    if (error) return undefined;
+    if (!data) return null;
+    const slug = typeof data.slug === 'string' ? data.slug.trim() : '';
+    const publishedAt = typeof data.published_at === 'string' ? data.published_at : '';
+    return slug && publishedAt ? { slug, published_at: publishedAt } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Reads the website slug owned by this account, whether or not the storefront
+ * is currently published. Ownership checks must not depend on published_at:
+ * an existing owner's CRM remains accessible while a site is unpublished.
+ *
+ * null means no website row exists; undefined means the lookup failed.
+ */
+export async function readOwnerWebsiteSlug(userId: string): Promise<string | null | undefined> {
+  try {
+    const { data, error } = await withTimeout(
+      supabase.from('studioflow_websites').select('slug').eq('owner_id', userId).maybeSingle(),
+      12000,
+      'Checking your website ownership',
+    );
+    if (error) return undefined;
+    if (!data) return null;
+    const slug = typeof data.slug === 'string' ? data.slug.trim().toLowerCase() : '';
+    return slug || undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -163,7 +195,11 @@ export async function readOwnerSiteState(userId: string | undefined): Promise<Ow
   const [profile, website] = await Promise.all([
     (async () => {
       try {
-        const { data, error } = await supabase.from('profiles').select('onboarding_completed').eq('id', userId).maybeSingle();
+        const { data, error } = await withTimeout(
+          supabase.from('profiles').select('onboarding_completed').eq('id', userId).maybeSingle(),
+          12000,
+          'Loading your profile',
+        );
         if (error || !data) return null;
         const value = (data as { onboarding_completed?: unknown }).onboarding_completed;
         return value === true || value === false ? value : null;
@@ -173,7 +209,11 @@ export async function readOwnerSiteState(userId: string | undefined): Promise<Ow
     })(),
     (async () => {
       try {
-        const { data, error } = await supabase.from('studioflow_websites').select('slug').eq('owner_id', userId).maybeSingle();
+        const { data, error } = await withTimeout(
+          supabase.from('studioflow_websites').select('slug').eq('owner_id', userId).maybeSingle(),
+          12000,
+          'Loading your website',
+        );
         if (error) return null;
         return Boolean(data);
       } catch {

@@ -15,8 +15,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: supabase-preview-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: supabase-preview-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}-${{ github.sha }}
+  cancel-in-progress: false
 
 permissions:
   contents: read

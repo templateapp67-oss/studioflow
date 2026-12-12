@@ -8,6 +8,7 @@ import {WebsitePublishPanel} from '../src/components/WebsitePublishPanel';
 import {OwnerWorkspace} from '../src/components/OwnerWorkspace';
 import {SalonWebsitePreview} from '../src/components/SalonWebsitePreview';
 import {supabase} from '../src/lib/supabase';
+import {readOwnerWebsite} from '../src/lib/authRole';
 import {CATEGORY_TEMPLATES} from '../src/categoryTemplates';
 import {INITIAL_SALON_PROFILE} from '../src/mockData';
 import {formatPublishingError,isPublishingReady,normalizeWebsiteSlug,parsePublishedWebsite,publishSalonWebsite,runOptionalPublishTracking} from '../src/lib/publishing';
@@ -583,7 +584,8 @@ await db.query(`delete from public.studioflow_websites where owner_id=$1`,[owner
 const {rows:[latestAccount]}=await db.query(`select draft, revision from public.studioflow_accounts where user_id=$1`,[ownerA]);
 
 const sessionStub={user:{id:ownerA,email:'owner-a@example.com',user_metadata:{full_name:'Owner A',salon_name:'Glow & Shine Salon'}}} as any;
-const accountStub={user_id:ownerA,revision:latestAccount.revision,draft:{...latestAccount.draft,stylists:(latestAccount.draft.stylists||[]).map((s:any)=>({...s,isTemplateSeed:false}))},identity:{full_name:'Owner A',salon_name:'Glow & Shine Salon'}};
+const accountStub={user_id:ownerA,revision:latestAccount.revision,draft:{...latestAccount.draft,stylists:(latestAccount.draft.stylists||[]).map((s:any)=>({...s,isTemplateSeed:false}))},identity:{full_name:'Owner A',salon_name:'Glow & Shine Salon'},website:await readOwnerWebsite(ownerA)};
+assert.equal(accountStub.website,null,'an owner without a published site gets a confirmed empty result');
 const templatesStub=Object.values(CATEGORY_TEMPLATES);
 
 let mountedWorkspace:any;
@@ -609,18 +611,28 @@ await act(async()=>mountedWorkspace.unmount());
 
 // Simulate browser refresh: remount fresh Workspace with storedWebsite in PGlite.
 let reloadedWorkspace:any;
+const savedWebsite=await readOwnerWebsite(ownerA);
+mockLocation.search='?create=1&template=nail_studio';
 await act(async()=>{
-  reloadedWorkspace=create(<Workspace key="reloaded" session={sessionStub} account={accountStub} templates={templatesStub}/>);
+  reloadedWorkspace=create(<Workspace key="reloaded" session={sessionStub} account={{...accountStub,website:savedWebsite}} templates={templatesStub}/>);
 });
 await act(async()=>{await new Promise(r=>setTimeout(r,100));});
 assert.ok(reloadedWorkspace.root.findAllByType('span').some((s:any)=>s.children.includes('Published')),
   'Reloaded Workspace hydrates published state from studioflow_websites and shows Published badge');
+const workspaceMarkup=JSON.stringify(reloadedWorkspace.toJSON());
+assert.ok(reloadedWorkspace.root.findAllByType('h1').some((heading:any)=>heading.children.includes('Business overview')),
+  'returning owners land in the business overview');
+assert.match(workspaceMarkup,/Edit Website/);
+assert.doesNotMatch(workspaceMarkup,/Create Your Website/,'a stale website creation URL cannot start a new website');
+assert.ok(reloadedWorkspace.root.findAllByType('a').some((link:any)=>link.props.href==='https://studioflow.example/?site=glow-shine-salon' && link.props.children==='Open Live Website'),
+  'the workspace header links directly to the saved public website');
 const reloadPreviewBtn=reloadedWorkspace.root.findAllByType('button').find((b:any)=>b.children.includes('Preview Site'));
 await act(async()=>{reloadPreviewBtn.props.onClick();});
 await act(async()=>{await new Promise(r=>setTimeout(r,30));});
 assert.ok(reloadedWorkspace.root.findAllByProps({href:'https://studioflow.example/?site=glow-shine-salon'}).length>=1,
   'Reloaded Workspace retains live public URL in WebsitePublishPanel');
 await act(async()=>reloadedWorkspace.unmount());
+mockLocation.search='';
 
 // CustomerBookings UI cancellation -> studioflow_update_booking -> slot reopens in studioflow_available_slots.
 const {CustomerBookings}=await import('../src/components/CustomerBookings');

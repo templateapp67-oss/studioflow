@@ -1,9 +1,9 @@
 /**
- * Verification suite for plain owner sign-in landing on the home page (`/`).
+ * Verification suite for plain owner sign-in landing in the CRM workspace (`/login`).
  *
  * Covers:
  *  1. Email/password owner sign-in on `/login`, `/sign-in` and `/sign-up`
- *     (switched to Sign in) replaces history with `/` on platform hosts and
+ *     (switched to Sign in) replaces history with `/login` on platform hosts and
  *     clears stale OAuth intents.
  *  2. Email/password owner sign-up (even with an immediate session) and every
  *     targeted flow (`?owner`, `?panel`, `?module`, `?template`, `?pricing_plan`,
@@ -12,7 +12,7 @@
  *  3. Google OAuth owner sign-in returning to `/login` (both synchronous and
  *     asynchronous session resolution, plus `/sign-in` and `/sign-up` alias
  *     returns) consumes `GoogleOAuthIntent`, skips unnecessary workspace
- *     bootstrap RPCs and calls `location.replace('/')`.
+ *     bootstrap RPCs and calls `location.replace('/login')`.
  *  4. A signed-in owner opening `/login` directly ("Open Workspace" from `/`)
  *     has no OAuth intent and reaches the workspace without redirecting to `/`.
  *  5. A cancelled Google OAuth attempt (`/login?error=access_denied`) clears
@@ -171,6 +171,10 @@ const profileUpdates: any[] = [];
   }
   return Promise.resolve({ data: { session: mockSession }, error: null });
 };
+(supabase.auth as any).getUser = async () => ({
+  data: { user: mockSession?.user || null },
+  error: null,
+});
 (supabase.auth.mfa as any).getAuthenticatorAssuranceLevel = async () => ({
   data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null,
 });
@@ -269,7 +273,7 @@ const flushEffects = async () => {
 };
 
 // ---------------------------------------------------------------------------
-// 1. Plain owner email sign-in on /login, /sign-in and /sign-up -> '/'
+// 1. Plain owner email sign-in on /login, /sign-in and /sign-up -> '/login'
 // ---------------------------------------------------------------------------
 for (const entryUrl of [
   'https://nexorasalon.online/login',
@@ -301,7 +305,7 @@ for (const entryUrl of [
   }
   await fillSignIn(view.root);
   await submitAuthForm(view.root);
-  assert.deepEqual(replacedUrls, ['/'], `Plain owner email sign-in from ${entryUrl} must replace history with /`);
+  assert.deepEqual(replacedUrls, ['/login'], `Plain owner email sign-in from ${entryUrl} must open the CRM workspace`);
   assert.deepEqual(assignedUrls, [], 'Plain owner sign-in does not add a login history entry');
   assert.equal(readGoogleOAuthIntent(), null, 'Email sign-in clears any stale Google OAuth intent');
   await act(async () => view.unmount());
@@ -398,14 +402,14 @@ for (const entryUrl of [
 // Host classification and redirect-target defenses: only recognized platform roots use `/`;
 // salon/custom domains stay in the same-origin workspace and unsafe URL forms are rejected.
 {
-  assert.equal(isPlatformRootHost({ hostname: 'nexorasalon.online' }), true);
+  assert.equal(isPlatformRootHost({ hostname: 'nexorasalon.online' }), true, 'the apex salon host is a platform root');
   assert.equal(isPlatformRootHost({ hostname: 'nexorasalon.online.' }), true, 'DNS root-dot host spelling is normalized');
-  assert.equal(isStorefrontRootHost({ hostname: 'nexorasalon.online' }), false);
-  assert.equal(isStorefrontRootHost({ hostname: 'vijaysalojaipur.nexorasalon.online' }), true);
-  assert.equal(isPlatformRootHost({ hostname: 'vijaysalojaipur.nexorasalon.online' }), false);
+  assert.equal(isStorefrontRootHost({ hostname: 'nexorasalon.online' }), false, 'the apex salon host is not a storefront');
+  assert.equal(isStorefrontRootHost({ hostname: 'vijaysalojaipur.nexorasalon.online' }), true, 'a salon subdomain is detected as a storefront root');
+  assert.equal(isPlatformRootHost({ hostname: 'vijaysalojaipur.nexorasalon.online' }), false, 'a salon subdomain is not a platform root');
   assert.equal(isPlatformRootHost({ hostname: 'glow.example' }), false, 'Unknown custom domains are not assumed to be platform homepages');
-  assert.equal(isSafeRelativePath('/workspace?tab=preview'), true);
-  assert.equal(isSafeRelativePath('//evil.com'), false);
+  assert.equal(isSafeRelativePath('/workspace?tab=preview'), true, 'safe relative CRM destinations are allowed');
+  assert.equal(isSafeRelativePath('//evil.com'), false, 'scheme-relative external destinations are rejected');
   assert.equal(isSafeRelativePath('/\\evil.com'), false, 'Backslash URL authority forms are rejected');
 
   for (const host of ['vijaysalojaipur.nexorasalon.online', 'glow.example']) {
@@ -450,7 +454,7 @@ for (const callbackUrl of [
   let appView: any;
   await act(async () => { appView = create(<App />); });
   await flushEffects();
-  assert.deepEqual(replacedUrls, ['/'], `Google owner sign-in at ${callbackUrl} must replace location with /`);
+  assert.deepEqual(replacedUrls, ['/login'], `Google owner sign-in at ${callbackUrl} must open the CRM workspace`);
   assert.equal(readGoogleOAuthIntent(), null, 'GoogleOAuthIntent is consumed before redirecting to /');
   assert.equal(readOAuthIntent(), null, 'OAuthIntent is cleared before redirecting to /');
   assert.equal(
@@ -471,13 +475,11 @@ for (const callbackUrl of [
   let triggerDeferred!: () => void;
   (supabase.auth as any).getSession = () =>
     new Promise((resolve) => {
-      triggerDeferred = () =>
-        resolve({
-          data: {
-            session: { user: { id: 'google-owner-async', email: 'async@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } },
-          },
-          error: null,
-        });
+      triggerDeferred = () => {
+        const session = { user: { id: 'google-owner-async', email: 'async@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } };
+        mockSession = session;
+        resolve({ data: { session }, error: null });
+      };
     });
   saveGoogleOAuthIntent({
     role: 'owner',
@@ -497,7 +499,7 @@ for (const callbackUrl of [
   assert.ok(readGoogleOAuthIntent(), 'GoogleOAuthIntent stays intact while PKCE exchange is in flight');
   await act(async () => { triggerDeferred(); });
   await flushEffects();
-  assert.deepEqual(replacedUrls, ['/'], 'Deferred PKCE Google owner sign-in redirects to / once session arrives');
+  assert.deepEqual(replacedUrls, ['/login'], 'Deferred PKCE Google owner sign-in opens the CRM workspace once session arrives');
   assert.equal(readGoogleOAuthIntent(), null, 'Deferred PKCE consumes GoogleOAuthIntent');
   await act(async () => appView.unmount());
   pendingGetSession = null;
@@ -636,7 +638,7 @@ for (const callbackUrl of [
   await act(async () => { appView = create(<App />); });
   await flushEffects();
   assert.equal(readGoogleOAuthIntent(), null, 'Cancelled Google callback clears stale GoogleOAuthIntent');
-  assert.deepEqual(replacedUrls, []);
+  assert.deepEqual(replacedUrls, [], 'a cancelled Google callback does not trigger an automatic navigation');
   // If a new signup session arrives afterwards on the same mounted tree, it stays in Workspace.
   rpcCalls.length = 0;
   const newSignupSession = { user: { id: 'after-cancel-signup', email: 'new@nexora.test', created_at: new Date().toISOString(), user_metadata: {} } };
@@ -646,7 +648,7 @@ for (const callbackUrl of [
   });
   await flushEffects();
   assert.deepEqual(replacedUrls, [], 'Subsequent sign-up after cancelled Google sign-in stays in Workspace');
-  assert.equal(rpcCalls.some(([name]) => name === 'studioflow_ensure_account'), true);
+  assert.equal(rpcCalls.some(([name]) => name === 'studioflow_ensure_account'), true, 'a fresh SIGNED_IN event after cancellation bootstraps the owner workspace');
   await act(async () => appView.unmount());
 
   // 5b. Google owner sign-in on /login?owner=my-salon stays in Workspace
@@ -667,8 +669,8 @@ for (const callbackUrl of [
   await act(async () => { appView = create(<App />); });
   await flushEffects();
   assert.deepEqual(replacedUrls, [], 'Google sign-in with ?owner=my-salon must open the salon workspace, not /');
-  assert.equal(readGoogleOAuthIntent(), null);
-  assert.equal(rpcCalls.some(([name]) => name === 'studioflow_ensure_account'), true);
+  assert.equal(readGoogleOAuthIntent(), null, 'a targeted Google owner sign-in consumes its OAuth intent');
+  assert.equal(rpcCalls.some(([name]) => name === 'studioflow_ensure_account'), true, 'a targeted Google owner sign-in bootstraps the CRM workspace');
   await act(async () => appView.unmount());
 
   // 5c. Brand-new Google owner sign-up (mode: 'signup') saves profile and opens Workspace
@@ -690,8 +692,8 @@ for (const callbackUrl of [
   await act(async () => { appView = create(<App />); });
   await flushEffects();
   assert.deepEqual(replacedUrls, [], 'Google owner sign-up opens Workspace instead of redirecting to /');
-  assert.equal(profileUpdates.some(([table, payload]) => table === 'profiles' && payload.salon_name === 'Glow Salon'), true);
-  assert.equal(rpcCalls.some(([name]) => name === 'studioflow_ensure_account'), true);
+  assert.equal(profileUpdates.some(([table, payload]) => table === 'profiles' && payload.salon_name === 'Glow Salon'), true, 'Google owner signup persists the new salon identity');
+  assert.equal(rpcCalls.some(([name]) => name === 'studioflow_ensure_account'), true, 'Google owner signup bootstraps the CRM workspace');
   await act(async () => appView.unmount());
 }
 
@@ -749,9 +751,11 @@ for (const callbackUrl of [
 
 // ---------------------------------------------------------------------------
 // 8. `/?create=1` — the destination the owner redirect now sends new owners to
-//    — opens the website wizard itself, with or without a ?template= hint.
+//    — opens the website wizard itself, with or without a ?template= hint,
+//    even when the new account already has a starter draft profile.
 // ---------------------------------------------------------------------------
 {
+  websiteRowStub = null;
   mockSession = { user: { id: 'create-entry-owner', email: 'create@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } };
   go('https://nexorasalon.online/?create=1');
   let appView: any;
@@ -769,7 +773,8 @@ for (const callbackUrl of [
   assert.equal(appView.root.findAll((node: any) => node.props?.['data-testid'] === 'onboarding-wizard').length > 0, true,
     '?create=1 with a template keeps opening the wizard');
   await act(async () => appView.unmount());
+  websiteRowStub = { slug: 'my-salon' };
 }
 
-console.log('PASS: plain owner email & Google sign-ins from /login, /sign-in and /sign-up redirect to /, while Open Workspace, sign-ups and targeted flows preserve their destinations.');
+console.log('PASS: plain owner email & Google sign-ins from /login, /sign-in and /sign-up redirect to /login, while new-owner onboarding and targeted flows preserve their destinations.');
 process.exit(0);

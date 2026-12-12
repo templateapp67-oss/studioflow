@@ -50,6 +50,8 @@ interface SaaSDashboardProps {
   setLoyaltyConfig?: React.Dispatch<React.SetStateAction<LoyaltyConfig>>;
   onNavigateToPreview?: () => void;
   initialTab?:string;
+  onTabChange?:(tab:string)=>void;
+  draftStorageKey?:string;
   gallery?:string[];setGallery?:(images:string[])=>void;
   onRefreshBookings?:()=>Promise<void>|void;
   /** NEXORA template library: preview or customize a template from the dashboard. */
@@ -74,15 +76,17 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
   setClients = (_clients: React.SetStateAction<ClientRecord[]>) => {},
   loyaltyConfig: externalLoyaltyConfig,
   setLoyaltyConfig: externalSetLoyaltyConfig,
-  ownerId='',onNavigateToPreview,initialTab='overview',gallery,setGallery,onRefreshBookings,templates,onPreviewTemplate,onCustomizeTemplate,
+  ownerId='',onNavigateToPreview,initialTab='overview',onTabChange,draftStorageKey,gallery,setGallery,onRefreshBookings,templates,onPreviewTemplate,onCustomizeTemplate,
 }) => {
   const [internalLoyaltyConfig, setInternalLoyaltyConfig] = useState<LoyaltyConfig>(DEFAULT_LOYALTY_CONFIG);
   const loyaltyConfig = externalLoyaltyConfig || internalLoyaltyConfig;
   const setLoyaltyConfig = externalSetLoyaltyConfig || setInternalLoyaltyConfig;
 
   const [activeTab, setActiveTab] = useState<TabType>(initialTab as TabType);
+  const selectTab=(tab:TabType)=>{setActiveTab(tab);onTabChange?.(tab);};
   useEffect(()=>{setActiveTab(initialTab as TabType);},[initialTab]);
-  const [marketingSms, setMarketingSms] = useState<string>('');
+  const [marketingSms, setMarketingSms] = useState<string>(()=>{try{return draftStorageKey?localStorage.getItem(draftStorageKey)||'':'';}catch{return '';}});
+  useEffect(()=>{if(!draftStorageKey)return;try{localStorage.setItem(draftStorageKey,marketingSms);}catch{}},[draftStorageKey,marketingSms]);
   const [marketingLoading, setMarketingLoading] = useState<boolean>(false);
   const [smsSentNotice, setSmsSentNotice] = useState<string>('');
   const [aptEmailFeedback, setAptEmailFeedback] = useState<Record<string, string>>({});
@@ -296,7 +300,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
 
         <label className="mb-4 block sm:hidden">
           <span className="field-label">Dashboard section</span>
-          <select className="workspace-input" value={activeTab} onChange={event => setActiveTab(event.target.value as TabType)}>
+          <select className="workspace-input" value={activeTab} onChange={event => selectTab(event.target.value as TabType)}>
             {dashboardTabs.map(tab => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
           </select>
         </label>
@@ -306,7 +310,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id as TabType)}
+                onClick={() => selectTab(tab.id as TabType)}
                 className={`px-4 py-3 text-xs font-bold font-mono-caps border-b-2 flex items-center gap-2 transition-all whitespace-nowrap cursor-pointer ${
                   isTabActive
                     ? 'font-extrabold'
@@ -451,7 +455,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
                             )}
                             {apt.status === 'confirmed' ? (
                               <button
-                                onClick={() => setActiveTab('calendar')}
+                                onClick={() => selectTab('calendar')}
                                 className="text-xs bg-emerald-600 text-white font-bold px-2.5 py-1 rounded hover:bg-emerald-700 cursor-pointer"
                               >
                                 Collect / Complete
@@ -618,7 +622,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
         {/* Shared CRM workspace is available to every salon template. */}
         {activeTab === 'clients' && <SalonCRM profile={profile} />}
 
-        {(activeTab==='clients'||activeTab==='marketing')&&<section className="workspace-card mb-5"><h2>Customer exports & WhatsApp campaigns</h2><p className="muted">Manage real customer contacts, CSV/Excel/phone exports and permission-based campaign drafts.</p><button className="primary-action" onClick={()=>setActiveTab('contacts')}>Open Customers & WhatsApp</button></section>}
+        {(activeTab==='clients'||activeTab==='marketing')&&<section className="workspace-card mb-5"><h2>Customer exports & WhatsApp campaigns</h2><p className="muted">Manage real customer contacts, CSV/Excel/phone exports and permission-based campaign drafts.</p><button className="primary-action" onClick={()=>selectTab('contacts')}>Open Customers & WhatsApp</button></section>}
         {activeTab==='contacts'&&<OwnerCustomerContacts profile={profile}/>}
         {/* TAB CONTENT: LOYALTY & REWARDS PROGRAM */}
         {activeTab === 'loyalty' && (

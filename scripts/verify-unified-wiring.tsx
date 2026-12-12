@@ -355,6 +355,8 @@ assert.equal(ownerEntryView('?template=hair_salon', true), 'wizard', 'a template
 assert.equal(ownerEntryView('?panel=demo', false), 'dashboard', 'the demo panel keeps opening the dashboard');
 assert.equal(ownerEntryView('?create=0', false), 'owner', 'only create=1 opens the wizard');
 assert.equal(ownerEntryView('?create=1&panel=demo', false), 'wizard', 'an explicit create=1 beats the demo panel');
+assert.equal(ownerEntryView('?create=1&template=hair_salon', true, false), 'owner',
+  'an existing owner ignores stale website creation and template parameters');
 for (const search of ['?create=1', '?template=hair_salon&create=1']) {
   const view = ownerEntryView(search, search.includes('template'));
   assert.equal(view, 'wizard', `${search} reaches the wizard the sign-in redirect promises`);
@@ -362,7 +364,7 @@ for (const search of ['?create=1', '?template=hair_salon&create=1']) {
 // The redirect itself still asks for the website first.
 assert.equal(ownerDestination({ onboardingCompleted: true, hasWebsite: false }), '/?create=1',
   'a finished profile without a salon website still opens the wizard');
-assert.equal(ownerDestination({ onboardingCompleted: true, hasWebsite: true }), '/',
+assert.equal(ownerDestination({ onboardingCompleted: true, hasWebsite: true }), '/login',
   'a salon website keeps the owner in the workspace');
 const anonymousState = await readOwnerSiteState(undefined);
 assert.deepEqual(anonymousState, { onboardingCompleted: null, hasWebsite: null },
