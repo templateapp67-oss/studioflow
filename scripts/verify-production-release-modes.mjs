@@ -271,7 +271,7 @@ const expression=(job)=>{
 };
 // GitHub's expressions here deliberately use the JS-compatible comparison
 // subset. Exercise the actual folded job conditions, not a separate model.
-const run=(job,event,mode,changed,migrate='success',ci='success',changes='success',ref='refs/heads/main',pending='0',edgeDeploy='skipped',functionChanged=false,configured='true')=>{
+const run=(job,event,mode,changed,migrate='success',ci='success',changes='success',ref='refs/heads/main',pending='0',edgeDeploy='success',functionChanged=false,configured='true')=>{
   const github={ref,event_name:event};
   const inputs={release_mode:mode};
   const needs={
@@ -303,8 +303,8 @@ assert(!run('deploy','workflow_dispatch','invalid',false,'skipped'));
 assert(run('migrate','push',undefined,true));
 assert(run('deploy_subscription_function','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',true,'true'),
   'changed subscription function deploys after CI and a zero-pending-migration preflight');
-assert(!run('deploy_subscription_function','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',false,'true'),
-  'unchanged subscription function is not deployed');
+assert(run('deploy_subscription_function','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',false,'true'),
+  'an unchanged subscription function still records the checked release decision');
 assert(!run('deploy_subscription_function','push',undefined,false,'failure','success','success','refs/heads/main','0','skipped',true,'true'),
   'subscription Edge deploy is blocked when remote migration validation fails');
 assert(!run('deploy_subscription_function','push',undefined,false,'success','success','success','refs/heads/main','4','skipped',true,'true'),
@@ -317,8 +317,10 @@ assert(run('deploy','push',undefined,false,'success','success','success','refs/h
   'Render Production waits for a changed subscription function to deploy first');
 assert(!run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','failure',true,'true'),
   'Render Production is blocked when the required Edge Function deployment fails');
-assert(run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',false,'true'),
-  'website-only releases do not require an unchanged Edge Function deployment');
+assert(run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','success',false,'true'),
+  'website-only releases proceed after the verified no-deploy decision');
+assert(!run('deploy','push',undefined,false,'success','success','success','refs/heads/main','0','skipped',false,'true'),
+  'automatic Render deploy requires a successful subscription release check');
 assert(run('migrate','push',undefined,false,'success','failure'),
   'remote migration preflight must still run when application CI fails');
 assert(run('migrate','workflow_dispatch','dry_run',false,'success','failure'),
@@ -416,6 +418,31 @@ assert(deployFunctionJob.includes("environment:\n      name: production-db"), 'E
 assert(deployFunctionJob.includes("supabase functions deploy studioflow-subscriptions"), 'only the subscription Edge Function is deployed on this path');
 assert(!deployFunctionJob.includes("db push"), 'Edge deploy has no database write step');
 assert(deployFunctionJob.includes("needs.migrate.outputs.pending_migrations == '0'"), 'Edge deploy waits for clean migration history');
+const decisionStep=deployFunctionJob.split('- name: Verify subscription release decision')[1]?.split('\n      - ')[0];
+assert(decisionStep, 'subscription release check must execute an explicit deployment decision');
+assert.equal(
+  (deployFunctionJob.match(/if: steps\.release_decision\.outputs\.deploy == 'true'/g)||[]).length,3,
+  'checkout, CLI installation and deployment only run when the release decision requires a deploy',
+);
+if(bashRuntime.bin){
+  const decisionShell=decisionStep.split('        run: |\n')[1].split('\n').map(line=>line.replace(/^          /,'')).join('\n');
+  const dir=mkdtempSync(join(tmpdir(),'studioflow-subscription-release-'));
+  try{
+    const output=join(dir,'output'), summary=join(dir,'summary');
+    for(const changed of ['true','false','']){
+      writeFileSync(output,'');
+      writeFileSync(summary,'');
+      const result=runBash(bashRuntime,['-eu','-c',decisionShell],{
+        SUBSCRIPTION_FUNCTION_CHANGED:changed,GITHUB_OUTPUT:output,GITHUB_STEP_SUMMARY:summary,
+      },{wslEnvKeys:['GITHUB_OUTPUT/p','GITHUB_STEP_SUMMARY/p']});
+      assert.equal(result.status,changed ? 0 : 1,formatSpawnFailure(result));
+      assert.equal(readFileSync(output,'utf8'),changed ? 'deploy='+changed+'\n' : '');
+      if(changed==='false') assert.match(readFileSync(summary,'utf8'),/No source changes require a deploy/);
+    }
+  } finally{
+    rmSync(dir,{recursive:true,force:true});
+  }
+}
 
 const migrateJob=workflow.split('\n  migrate:\n')[1].split('\n  deploy_subscription_function:\n')[0];
 assert(migrateJob.includes('environment:\n      name: production-db'),'migrate job must target production-db environment');
