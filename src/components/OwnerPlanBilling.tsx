@@ -871,7 +871,8 @@ export function OwnerPlanBilling({
       "Razorpay order: " + paymentReceipt.order_id,
       "Amount: " + paymentReceipt.currency + " " + formatNexoraMoney(paymentReceipt.amount_paise / 100),
       "Paid at: " + formatDate(paymentReceipt.paid_at),
-      "Plan: " + paymentReceipt.plan_key,
+      "Plan: " + humanizeEntitlementId(paymentReceipt.plan_key),
+      "Billing cycle: " + (paymentReceipt.billing_period === "annual" ? "Yearly" : "30 days"),
       "Validity: " + formatDate(paymentReceipt.starts_at) + " to " + formatDate(paymentReceipt.ends_at),
       taxMessage,
     ].join("\n");
@@ -994,6 +995,43 @@ export function OwnerPlanBilling({
                       <p><span className="muted">Razorpay order ID</span><br/><strong>{paymentReceipt.order_id}</strong></p>
                       <p><span className="muted">Amount confirmed</span><br/><strong>{paymentReceipt.currency} {formatNexoraMoney(paymentReceipt.amount_paise / 100)}</strong></p>
                       <p><span className="muted">Payment date</span><br/><strong>{formatDate(paymentReceipt.paid_at)}</strong></p>
+                      <p><span className="muted">Subscription plan</span><br/><strong>{humanizeEntitlementId(paymentReceipt.plan_key)}</strong></p>
+                      <p><span className="muted">Billing cycle</span><br/><strong>{paymentReceipt.billing_period === 'annual' ? 'Yearly' : '30 days'}</strong></p>
+                      <p><span className="muted">Plan validity</span><br/><strong>{formatDate(paymentReceipt.starts_at)} – {formatDate(paymentReceipt.ends_at)}</strong></p>
+                    </div>
+                    <div className="mt-4 rounded-lg border p-3">
+                      <strong>Included plan features</strong>
+                      {entitlements.some(feature => feature.included) ? (
+                        <ul className="mt-2 space-y-2 text-sm">
+                          {entitlements.filter(feature => feature.included).map(feature => (
+                            <li key={feature.id}>
+                              <strong>{feature.label}</strong>
+                              <p className="muted">{feature.description}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <p className="muted text-sm">No included feature snapshot was returned.</p>}
+                    </div>
+                    <div className="mt-4 rounded-lg border p-3">
+                      <strong>Plan limits and quotas</strong>
+                      {entitlementLimits.length ? (
+                        <ul className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+                          {entitlementLimits.map(limit => (
+                            <li key={limit.id}>
+                              <span>{limit.label}{limit.period ? ` · ${limit.period}` : ''}: </span>
+                              <strong>
+                                {!limit.configured
+                                  ? 'Not configured'
+                                  : limit.maximum === null
+                                    ? 'No maximum recorded'
+                                    : typeof limit.maximum === 'number'
+                                      ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
+                                      : 'Limit not specified'}
+                              </strong>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <p className="muted text-sm">No numeric quotas are configured.</p>}
                     </div>
                     <div className="mt-4 rounded-lg border p-3">
                       <strong>Tax invoice status</strong>
