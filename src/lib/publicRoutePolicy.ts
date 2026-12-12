@@ -60,3 +60,18 @@ export function requiresFullApplication(
 
   return false;
 }
+
+/**
+ * A signed-in owner who opens the platform root should return to the owner
+ * workspace instead of seeing the public marketing homepage again. The
+ * browser router calls this only after hydration, preserving the prerendered
+ * homepage on the first client render. Storefront subdomains are excluded.
+ */
+export function shouldLoadAuthenticatedRootApplication(
+  location: Pick<Location, 'pathname' | 'hostname'>,
+  authenticated: boolean,
+): boolean {
+  if (!authenticated || !isPlatformRootHost(location)) return false;
+  const path = location.pathname.replace(/\\/+$/, '') || '/';
+  return path === '/' || path === '/index.html';
+}
