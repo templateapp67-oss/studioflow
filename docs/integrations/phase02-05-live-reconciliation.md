@@ -1,10 +1,18 @@
 # Phases 02–05 live reconciliation and release gates
 
 **Project:** `zilwgiuiygqqardzutxi`
-**Observation date:** 2026-12-12
+**Observation date:** 2026-12-11
 **Branch:** `arena/90912979-studioflow`, PR #319
 
 This document records a read-only production inventory plus an offline-verified migration plan. In the latest setup attempt, one high-entropy worker token was generated inside PostgreSQL and stored in Vault as `studioflow_subscription_webhook_worker`; only a boolean presence result was returned, and its value was never read back or logged. No live migration, Cron change, Edge secret update/deployment, provider charge, or financial-record mutation was performed.
+
+## Latest release-source gap (2026-12-11)
+
+A fresh read-only reconciliation still finds zero history rows for the four webhook migration versions. The Vault secret exists exactly once; do not retrieve its value. The worker-token verifier and Test Mode enqueue RPCs are absent, and no Edge/Vault parity verification has occurred. Jobs 10, 12, and 13 remain unchanged; jobs 12 and 13 are active on their intended schedules, but neither command contains the expected worker URL, action, header, or Vault secret reference. No worker HTTP verification, Test Mode event, or Cron health check was run.
+
+The current PR #319 is OPEN, UNMERGED, and CONFLICTING. The observed `origin/main` revision `fd12bfc421833ac91a8114cf3d9ceb8fbfdef507` lacks the four migration files and does not contain the `process_subscription_webhook_events` action. Therefore a deployment from `main` cannot supply this branch's webhook worker implementation. Resolve that source/release discrepancy through the protected review path before applying production changes; do not bypass the workflow or write migration-history rows manually. If the release remains authorized after that review, paste the Vault value directly in Supabase Dashboard under Edge secret name `SUBSCRIPTION_WEBHOOK_WORKER_TOKEN` and verify only status/authorization booleans.
+
+**Cron semantics:** job 12 is the retry dispatcher; job 13 is the retention purge. They intentionally perform different tasks. Keep their current schedules and one-job-per-purpose invariant. Do not redirect the retention job to the webhook processing action unless a separately reviewed replacement still performs payload retention. Job 10 handles subscription notifications and is outside this webhook reconciliation.
 
 ## Read-only production observations
 
