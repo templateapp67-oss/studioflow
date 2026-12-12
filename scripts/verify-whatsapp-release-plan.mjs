@@ -6,7 +6,11 @@ const history=JSON.parse(readFileSync('docs/integrations/restored-supabase-histo
 const active=readdirSync('supabase/migrations').filter(name=>/^\d+_.+\.sql$/.test(name));
 const historicalApplied=new Set(history.applied_versions);
 const postExportApplied=history.post_export_applied_versions||[];
-const applied=new Set([...historicalApplied,...postExportApplied.map(record=>record.version)]);
+const observedProduction=JSON.parse(readFileSync('docs/integrations/observed-production-migration-applications.json','utf8'));
+assert.equal(observedProduction.project_ref,'zilwgiuiygqqardzutxi');
+assert.equal(observedProduction.status,'observed_applied_in_production');
+const observedApplied=(observedProduction.migrations||[]).map(record=>record.version);
+const applied=new Set([...historicalApplied,...postExportApplied.map(record=>record.version),...observedApplied]);
 assert.equal(history.applied_versions.length,history.applied_versions_in_export,
   'The exported migration baseline must remain an exact historical snapshot');
 assert.equal(new Set(history.applied_versions).size,history.applied_versions.length,
