@@ -516,24 +516,27 @@ export function OwnerPlanBilling({
     let active = true;
     setReceiptLoading(true);
     setReceiptError("");
-    void supabase.rpc("get_subscription_payment_receipt_context", {
-      p_provider_payment_id: receiptPaymentId,
-    }).then(({ data, error }) => {
-      if (!active) return;
-      setReceiptLoading(false);
-      if (error || !data || typeof data !== "object" ||
-        (data as Record<string, unknown>).payment_id !== receiptPaymentId) {
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc("get_subscription_payment_receipt_context", {
+          p_provider_payment_id: receiptPaymentId,
+        });
+        if (!active) return;
+        setReceiptLoading(false);
+        if (error || !data || typeof data !== "object" ||
+          (data as Record<string, unknown>).payment_id !== receiptPaymentId) {
+          setPaymentReceipt(null);
+          setReceiptError(error?.message || "The verified payment receipt could not be loaded for this owner account.");
+          return;
+        }
+        setPaymentReceipt(data as PaymentReceiptContext);
+      } catch {
+        if (!active) return;
+        setReceiptLoading(false);
         setPaymentReceipt(null);
-        setReceiptError(error?.message || "The verified payment receipt could not be loaded for this owner account.");
-        return;
+        setReceiptError("The verified payment receipt could not be loaded. Please retry.");
       }
-      setPaymentReceipt(data as PaymentReceiptContext);
-    }).catch(() => {
-      if (!active) return;
-      setReceiptLoading(false);
-      setPaymentReceipt(null);
-      setReceiptError("The verified payment receipt could not be loaded. Please retry.");
-    });
+    })();
     return () => { active = false; };
   }, [receiptPaymentId, refreshKey, showPostPaymentConfirmation]);
 
