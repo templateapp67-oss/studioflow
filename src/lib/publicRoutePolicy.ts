@@ -72,6 +72,6 @@ export function shouldLoadAuthenticatedRootApplication(
   authenticated: boolean,
 ): boolean {
   if (!authenticated || !isPlatformRootHost(location)) return false;
-  const path = location.pathname.replace(/\\/+$/, '') || '/';
+  const path = location.pathname.replace(/\/+$/, '') || '/';
   return path === '/' || path === '/index.html';
 }
