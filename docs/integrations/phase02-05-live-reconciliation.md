@@ -1,19 +1,20 @@
 # Phases 02–05 live reconciliation and release gates
 
 **Project:** `zilwgiuiygqqardzutxi`
-**Observation date:** 2026-12-11
+**Observation date:** 2026-12-12
 **Branch:** `arena/90912979-studioflow`, PR #319
 
 This is a read-only production inventory plus an offline-verified migration plan. No live migration, Cron change, secret update, Edge deployment, provider charge, or financial-record mutation was performed.
 
 ## Read-only production observations
 
-- Recorded migration history ends at `20261210120500_studioflow_slot_pass_ownership_history`. The four Phase 02–05 migration versions below are not present in the returned history. The live database nevertheless contains some untracked/partially reconciled webhook objects, so schema presence is not proof that the versioned migrations ran.
+- A read-only query of `supabase_migrations.schema_migrations` now returns `20261211000100_customer_booking_optional_receipt_email` as the latest applied version. It also shows `20261210120300_harden_public_social_video_publication`, `20261210120400_staff_attendance`, `20261210120500_studioflow_slot_pass_ownership_history`, and `20261211000100_customer_booking_optional_receipt_email` as applied. This conflicts with `release-pending-migrations.json`, which still marks those four as pending/not applied. Keep the release manifest and gate unchanged until an authorized code owner reconciles this evidence; this note is not migration approval. The four Phase 02–05 webhook migrations listed below (`20261211100000` through `20261211113000`) are not present in live migration history. The live database also contains untracked/partially reconciled webhook objects, so schema presence is not proof that a versioned migration ran.
 - Both existing webhook ledgers already have `raw_payload`, `retry_count`, `next_retry_at`, `dispatch_status`, dispatch token/lease/error/completion fields. Their observed `dispatch_status` default is `legacy`; `processing_result` was not present in the column inventory. The Phase 05 migration backfills raw-payload rows in `legacy` to `queued`/`retry`/`completed` as appropriate, adds missing columns, and changes the default to `queued`.
 - Live has a unified five-argument `public.enqueue_subscription_webhook(mode,event_id,event_type,payload_hash,raw_payload)`, a tokenized `claim_subscription_webhook_dispatch(text)`, a five-argument `finish_subscription_webhook_dispatch(text,uuid,uuid,text,text)`, and a two-argument `requeue_subscription_webhook(text,text)`. Live also exposes older singular tokenless claim/finalize functions to `service_role`.
 - The Phase 05 migration preserves the five-argument enqueue and finish entry points as compatibility adapters to the new mode-specific durable write/finalize logic. It disables the old tokenless singular claims/finalizers and the unaudited two-argument requeue, while retaining the active Cron role's ability to call the dispatcher. Existing rows and event identities are not deleted or rewritten.
-- `studioflow-subscription-webhook-retry` is active each minute; the retention job is active daily. The current live dispatcher targets the wrong Edge URL/action/header. The existing dispatcher is Vault-gated. The requested Vault secret and Edge secret were absent from the last metadata checks. These facts do not prove worker delivery.
-- The recurring-mapping tables and `register_razorpay_subscription_mapping` RPC were absent from live. The current deployed Edge Function is `studioflow-subscriptions`; deployed source parity was not verified.
+- The active matching Cron inventory contains only `studioflow-subscription-webhook-retry` (`* * * * *`) and `studioflow-subscription-webhook-retention` (`30 21 * * *`). A boolean-only command audit confirms neither currently targets `/functions/v1/studioflow-subscriptions`, invokes `process_subscription_webhook_events`, sends the worker-token header, reads Vault, or references `studioflow_subscription_webhook_worker`. Do not add a third job until an authorized operator reconciles the existing Cron definitions and approves the worker plan.
+- The deployed `studioflow-subscriptions` Edge Function is active at version 44; exact source parity with the PR head is not established. The Edge secret listing did not include `SUBSCRIPTION_WEBHOOK_WORKER_TOKEN`, and a metadata-only Vault query found no `studioflow_subscription_webhook_worker` row. No secret values were retrieved or changed. These observations do not prove worker delivery.
+- The unrecorded `20261211110000_razorpay_subscription_event_processing.sql` migration is the migration that creates the recurring-mapping schema and `register_razorpay_subscription_mapping` RPC. This read-only pass did not re-query individual table/function presence, so no stronger live-schema claim is made. Deployed source parity remains unverified.
 
 ## Versioned migration order and verification
 
