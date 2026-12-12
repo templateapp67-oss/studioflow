@@ -1,49 +1,55 @@
 /**
- * Browser auth-token storage.
+ * Persistent Supabase browser-session storage.
  *
- * A session token must never live in `localStorage`: anything there is
- * readable by every script on the origin and survives every restart, so a
- * single XSS or a stale bundle exfiltrates a long-lived session. The Supabase
- * session is therefore stored in `sessionStorage` — per tab, cleared when the
- * tab closes — with an in-memory fallback for privacy-restricted environments.
- * The token is still refreshed automatically while the tab is open.
+ * StudioFlow is a browser SPA using the supported Supabase JS
+ * persistSession/autoRefreshToken flow. HttpOnly cookie sessions require a
+ * server-managed SSR/API auth architecture that this application does not
+ * currently use; the current browser client therefore persists Supabase's
+ * refreshable session envelope in origin-scoped Web Storage.
  *
- * Migrating out of localStorage
- * -----------------------------
- * Earlier builds persisted the session in `localStorage` under the application
- * storage key (`studioflow_supabase_session`) and, before that, under
- * supabase-js's default `sb-<ref>-auth-token` keys. `createSessionAuthStorage`
- * migrates a legacy copy into `sessionStorage` exactly once (on first read) and
- * `removeLegacyAuthTokens` sweeps `localStorage` on module load, so existing
- * visitors stay signed in while no token remains in `localStorage`.
- * `removeItem` always deletes the key from both stores, so sign-out purges
- * every copy.
+ * localStorage survives tab closure and browser restarts. Supabase remains
+ * responsible for refresh-token rotation, access-token expiry and revocation.
+ * This is not a permanent token. JavaScript-readable storage remains exposed
+ * to successful same-origin XSS, so retain the app's strict script CSP,
+ * output encoding and dependency controls. Passwords and privileged keys are
+ * never stored here.
+ *
+ * Legacy migration:
+ * - The prior app-specific sessionStorage key is promoted to localStorage.
+ * - Older Supabase sb-<ref>-auth-token localStorage keys are moved to the
+ *   current StudioFlow key when no active-tab session takes precedence.
+ * - Legacy PKCE code-verifier values are kept in sessionStorage, not promoted
+ *   to durable session storage.
  */
 
 export const AUTH_STORAGE_KEY = 'studioflow_supabase_session';
 
-/** Key shapes that historically held an auth token in localStorage. */
-const LEGACY_AUTH_KEY_PATTERNS = [
+const LEGACY_SESSION_KEY_PATTERNS = [
   /^studioflow_supabase_session$/,
   /^sb-[a-z0-9]+-auth-token(\.\d+)?$/,
+];
+const LEGACY_VERIFIER_KEY_PATTERNS = [
   /^sb-[a-z0-9]+-auth-token-code-verifier$/,
+  /^studioflow_supabase_session-code-verifier$/,
 ];
 
-export function isLegacyAuthStorageKey(key: string): boolean {
-  return LEGACY_AUTH_KEY_PATTERNS.some((pattern) => pattern.test(key));
+function isLegacySessionTokenKey(key: string): boolean {
+  return LEGACY_SESSION_KEY_PATTERNS.some((pattern) => pattern.test(key));
 }
 
-/** In-memory fallback for environments where Web Storage is unavailable or throws. */
+function isOAuthVerifierKey(key: string): boolean {
+  return LEGACY_VERIFIER_KEY_PATTERNS.some((pattern) => pattern.test(key));
+}
+
+export function isLegacyAuthStorageKey(key: string): boolean {
+  return isLegacySessionTokenKey(key) || isOAuthVerifierKey(key);
+}
+
+/** In-memory fallback for environments where Web Storage is unavailable. */
 const memoryStore = new Map<string, string>();
 
 type WebStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-/**
- * Resolves a Web Storage object from whichever global the host exposes.
- * Tests stub `globalThis.sessionStorage`/`localStorage` directly; browsers
- * expose them on `window` as well. Returns null when storage is missing or
- * throws (for example when the user blocks cookies/storage).
- */
 function webStorage(kind: 'sessionStorage' | 'localStorage'): WebStorage | null {
   try {
     const direct = (globalThis as Record<string, unknown>)[kind] as WebStorage | undefined;
@@ -58,105 +64,221 @@ function webStorage(kind: 'sessionStorage' | 'localStorage'): WebStorage | null 
 
 const tryGet = (storage: WebStorage | null, key: string): string | null => {
   if (!storage) return null;
-  try { const value = storage.getItem(key); return typeof value === 'string' ? value : null; } catch { return null; }
+  try {
+    const value = storage.getItem(key);
+    return typeof value === 'string' ? value : null;
+  } catch {
+    return null;
+  }
 };
+
 const trySet = (storage: WebStorage | null, key: string, value: string): boolean => {
   if (!storage) return false;
-  try { storage.setItem(key, value); return true; } catch { return false; }
+  try {
+    storage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
 };
+
 const tryRemove = (storage: WebStorage | null, key: string): void => {
   if (!storage) return;
   try { storage.removeItem(key); } catch { /* storage may be restricted */ }
 };
 
+function storageKeys(storage: WebStorage | null): string[] {
+  if (!storage) return [];
+  try {
+    const candidate = storage as Partial<Storage>;
+    if (typeof candidate.length !== 'number' || !Number.isFinite(candidate.length) || typeof candidate.key !== 'function') return [];
+    const keys: string[] = [];
+    for (let index = 0; index < candidate.length; index += 1) {
+      try {
+        const key = candidate.key(index);
+        if (key) keys.push(key);
+      } catch { /* continue with the remaining keys */ }
+    }
+    return keys;
+  } catch {
+    return [];
+  }
+}
+
 /**
- * supabase-js `storage` adapter. Drop-in replacement for the default
- * (localStorage) backend: reads sessionStorage first, migrates a legacy
- * localStorage copy once, and keeps localStorage free of tokens on every write.
+ * Supabase Auth storage adapter. Durable sessions use localStorage; transient
+ * PKCE verifier values stay in sessionStorage when the browser permits it.
  */
-export function createSessionAuthStorage() {
+export function createPersistentAuthStorage() {
   return {
     getItem(key: string): string | null {
+      const persistent = webStorage('localStorage');
       const session = webStorage('sessionStorage');
-      const fromSession = tryGet(session, key);
-      if (fromSession !== null) return fromSession;
-      // One-time legacy migration: move the localStorage copy into sessionStorage and delete it there.
-      const legacy = webStorage('localStorage');
-      const fromLegacy = tryGet(legacy, key);
-      if (fromLegacy !== null) {
-        trySet(session, key, fromLegacy);
-        tryRemove(legacy, key);
-        return fromLegacy;
+
+      if (isOAuthVerifierKey(key)) {
+        const fromSession = tryGet(session, key);
+        if (fromSession !== null) return fromSession;
+        const fromPersistent = tryGet(persistent, key);
+        if (fromPersistent !== null) {
+          if (trySet(session, key, fromPersistent)) tryRemove(persistent, key);
+          return fromPersistent;
+        }
+      } else {
+        const fromPersistent = tryGet(persistent, key);
+        if (fromPersistent !== null) return fromPersistent;
+        const fromSession = tryGet(session, key);
+        if (fromSession !== null) {
+          if (trySet(persistent, key, fromSession)) tryRemove(session, key);
+          return fromSession;
+        }
       }
+
       return memoryStore.get(key) ?? null;
     },
+
     setItem(key: string, value: string): void {
-      const session = webStorage('sessionStorage');
-      if (trySet(session, key, value)) {
+      if (isOAuthVerifierKey(key)) {
+        if (trySet(webStorage('sessionStorage'), key, value)) {
+          memoryStore.delete(key);
+          tryRemove(webStorage('localStorage'), key);
+        } else if (trySet(webStorage('localStorage'), key, value)) {
+          memoryStore.delete(key);
+        } else {
+          memoryStore.set(key, value);
+        }
+        return;
+      }
+
+      if (trySet(webStorage('localStorage'), key, value)) {
+        memoryStore.delete(key);
+      } else if (trySet(webStorage('sessionStorage'), key, value)) {
+        // Keep the active tab usable when durable storage is blocked.
         memoryStore.delete(key);
       } else {
         memoryStore.set(key, value);
       }
-      // Never leave a token copy behind in localStorage.
-      tryRemove(webStorage('localStorage'), key);
     },
+
     removeItem(key: string): void {
       memoryStore.delete(key);
-      tryRemove(webStorage('sessionStorage'), key);
       tryRemove(webStorage('localStorage'), key);
+      tryRemove(webStorage('sessionStorage'), key);
     },
   };
 }
 
-/**
- * Best-effort sweep run at module load: migrates any known legacy auth keys it
- * finds in localStorage into sessionStorage and deletes the localStorage
- * copies. Enumerates keys when the environment exposes `length`/`key()`;
- * otherwise falls back to removing the known application storage key.
- * Returns the number of localStorage keys removed. Never throws.
- */
-export function removeLegacyAuthTokens(currentKey: string = AUTH_STORAGE_KEY): number {
-  const legacy = webStorage('localStorage');
-  if (!legacy) return 0;
-  const session = webStorage('sessionStorage');
-  let removed = 0;
-  const migrateAndDelete = (key: string) => {
-    const value = tryGet(legacy, key);
-    if (value !== null) {
-      if (tryGet(session, key) === null) trySet(session, key, value);
-      tryRemove(legacy, key);
-      removed += 1;
-    }
-  };
-  try {
-    const raw = (legacy as Partial<Storage>).length;
-    const count = typeof raw === 'number' ? raw : NaN;
-    if (Number.isFinite(count) && typeof (legacy as Partial<Storage>).key === 'function') {
-      const keys: string[] = [];
-      for (let index = 0; index < count; index += 1) {
-        try {
-          const key = (legacy as Partial<Storage>).key!(index);
-          if (key && isLegacyAuthStorageKey(key)) keys.push(key);
-        } catch { /* key() may throw in restricted environments */ }
-      }
-      for (const key of keys) migrateAndDelete(key);
-      return removed;
-    }
-  } catch { /* fall through to the known-key sweep */ }
-  // Keys cannot be enumerated (restricted mock/storage): still migrate and
-  // delete the application's known legacy key rather than dropping it silently.
-  migrateAndDelete(currentKey);
-  return removed;
-}
+/** @deprecated Use createPersistentAuthStorage. Kept for existing importers. */
+export const createSessionAuthStorage = createPersistentAuthStorage;
 
 /**
- * True when a (possibly legacy) persisted session exists. Used by the router to
- * decide whether browser entry points see the signed-in shell. Reads through the
- * migration path so a legacy visitor is recognised, and never throws.
+ * Migrate tab-only and legacy Supabase session keys to the current durable key.
+ * An active tab's old sessionStorage value is authoritative over a stale
+ * localStorage copy. A source is removed only after its destination write
+ * succeeds. PKCE verifier keys move in the opposite direction and stay
+ * tab-scoped.
  */
+export function migrateSessionAuthTokens(currentKey: string = AUTH_STORAGE_KEY): number {
+  const session = webStorage('sessionStorage');
+  const persistent = webStorage('localStorage');
+  if (!persistent) return 0;
+
+  let migrated = 0;
+  const sessionCandidates = storageKeys(session)
+    .filter((key) => key === currentKey || isLegacySessionTokenKey(key))
+    .sort((a, b) => Number(b === currentKey) - Number(a === currentKey));
+
+  // Preserve the old adapter's sessionStorage-first precedence during upgrade.
+  const activeSessionKey = sessionCandidates.find((key) => tryGet(session, key) !== null);
+  if (activeSessionKey) {
+    const value = tryGet(session, activeSessionKey);
+    if (value !== null && trySet(persistent, currentKey, value)) {
+      tryRemove(session, activeSessionKey);
+      migrated += 1;
+    }
+  }
+
+  // If no tab-scoped session was available, adopt the oldest default supabase-js
+  // key into the current application key. Existing app-specific localStorage
+  // sessions already use currentKey and are intentionally left in place.
+  let durableCurrent = tryGet(persistent, currentKey);
+  if (durableCurrent === null) {
+    const legacyPersistentKey = storageKeys(persistent).find((key) => key !== currentKey && /^sb-[a-z0-9]+-auth-token(\.\d+)?$/.test(key));
+    if (legacyPersistentKey) {
+      const value = tryGet(persistent, legacyPersistentKey);
+      if (value !== null && trySet(persistent, currentKey, value)) {
+        tryRemove(persistent, legacyPersistentKey);
+        migrated += 1;
+        durableCurrent = value;
+      }
+    }
+  }
+
+  // Once the selected current session is durable, remove obsolete duplicate
+  // token keys from both stores. Do not delete any source if the durable write
+  // failed: keeping an old session is safer than silently losing it.
+  if (durableCurrent !== null) {
+    for (const key of storageKeys(persistent)) {
+      if (key !== currentKey && /^sb-[a-z0-9]+-auth-token(\.\d+)?$/.test(key)) tryRemove(persistent, key);
+    }
+    for (const key of storageKeys(session).filter(isLegacySessionTokenKey)) {
+      tryRemove(session, key);
+    }
+  }
+
+  // Supabase derives the PKCE key from storageKey. Re-home legacy verifier
+  // names to the exact current key while keeping the value in sessionStorage.
+  // The verifier is short-lived OAuth transaction state, not a login token.
+  if (session) {
+    const currentVerifierKey = `${currentKey}-code-verifier`;
+    for (const key of storageKeys(session).filter(isOAuthVerifierKey)) {
+      if (key === currentVerifierKey) continue;
+      const value = tryGet(session, key);
+      if (value !== null) {
+        if (tryGet(session, currentVerifierKey) === null) {
+          if (trySet(session, currentVerifierKey, value)) {
+            tryRemove(session, key);
+            migrated += 1;
+          }
+        } else {
+          tryRemove(session, key);
+        }
+      }
+    }
+    const persistentVerifierKeys = storageKeys(persistent)
+      .filter(isOAuthVerifierKey)
+      .sort((a, b) => Number(b === currentVerifierKey) - Number(a === currentVerifierKey));
+    for (const key of persistentVerifierKeys) {
+      const value = tryGet(persistent, key);
+      if (value === null) continue;
+      if (tryGet(session, currentVerifierKey) !== null) {
+        tryRemove(persistent, key);
+      } else if (trySet(session, currentVerifierKey, value)) {
+        tryRemove(persistent, key);
+        migrated += 1;
+      }
+    }
+  }
+
+  // If enumeration is unavailable, still perform the known current-key move.
+  if (!sessionCandidates.length && session) {
+    const value = tryGet(session, currentKey);
+    if (value !== null && trySet(persistent, currentKey, value)) {
+      tryRemove(session, currentKey);
+      migrated += 1;
+    }
+  }
+
+  return migrated;
+}
+
+/** @deprecated Use migrateSessionAuthTokens. Kept for existing importers. */
+export const removeLegacyAuthTokens = migrateSessionAuthTokens;
+
+/** True when a persisted Supabase session exists; also performs safe legacy migration. */
 export function hasPersistedAuthSession(storageKey: string = AUTH_STORAGE_KEY): boolean {
   try {
-    return createSessionAuthStorage().getItem(storageKey) !== null;
+    migrateSessionAuthTokens(storageKey);
+    return createPersistentAuthStorage().getItem(storageKey) !== null;
   } catch {
     return false;
   }

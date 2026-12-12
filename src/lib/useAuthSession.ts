@@ -3,6 +3,20 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { messageOf, withTimeout } from './asyncDeadline';
 
+// React StrictMode can mount, clean up and remount this hook during startup.
+// Share the in-flight read so those mounts never race separate refresh checks.
+type SessionCheckResult = Awaited<ReturnType<typeof supabase.auth.getSession>>;
+let sessionCheckInFlight: Promise<SessionCheckResult> | null = null;
+function getSessionOnce(): Promise<SessionCheckResult> {
+  if (!sessionCheckInFlight) {
+    const request = Promise.resolve().then(() => supabase.auth.getSession());
+    sessionCheckInFlight = request.finally(() => {
+      sessionCheckInFlight = null;
+    });
+  }
+  return sessionCheckInFlight;
+}
+
 // Keep an already-checked UI mounted during a routine token refresh. The
 // server independently validates the signed token and current factor state.
 function assuranceKey(token: string): string {
@@ -14,6 +28,22 @@ function assuranceKey(token: string): string {
   }
 }
 
+function isDefinitiveSessionFailure(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const value = error as { code?: unknown; message?: unknown };
+  const code = typeof value.code === 'string' ? value.code.toLowerCase() : '';
+  const message = typeof value.message === 'string' ? value.message.toLowerCase() : '';
+  return ['refresh_token_not_found', 'invalid_refresh_token', 'session_not_found'].includes(code)
+    || message.includes('invalid refresh token')
+    || message.includes('refresh token not found')
+    || message.includes('refresh token revoked')
+    || message.includes('session has been revoked')
+    // A failed PKCE/OAuth code exchange is a completed auth callback error,
+    // not a network timeout that should hold the app on the restore screen.
+    || code.startsWith('authpkce')
+    || message.includes('unable to exchange external code');
+}
+
 /** Auth callbacks stay synchronous; profile/database work runs in separate effects. */
 export function useAuthSession(onRecovery?: () => void) {
   const [state, setState] = useState<{session: Session | null; ready: boolean; error: string}>({session: null, ready: false, error: ''});
@@ -21,6 +51,7 @@ export function useAuthSession(onRecovery?: () => void) {
   const [attempt, setAttempt] = useState(0);
   const token = state.session?.access_token;
   const key = token ? assuranceKey(token) : '';
+
   useEffect(() => {
     if (!token) return;
     let active = true;
@@ -49,31 +80,65 @@ export function useAuthSession(onRecovery?: () => void) {
       });
     return () => { active = false; };
   }, [token, key, attempt]);
+
   useEffect(() => {
-    let active = true, authChanged = false;
+    let active = true;
+    let authChanged = false;
     const accept = (session: Session | null | undefined, error = '') => {
       if (active) setState({session: session?.user?.id ? session : null, ready: true, error});
     };
     const {data} = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'PASSWORD_RECOVERY') onRecovery?.();
-      // Only treat real auth transitions or an authenticated INITIAL_SESSION as
-      // authoritative; an unauthenticated INITIAL_SESSION must not mask a URL
-      // exchange / OAuth callback error returned by getSession().
+      // Do not let an unauthenticated INITIAL_SESSION event win the race
+      // against getSession() / URL callback processing. A real SIGNED_OUT,
+      // TOKEN_REFRESHED or authenticated event is authoritative.
       if (event !== 'INITIAL_SESSION' || session?.user?.id) {
         authChanged = true;
         accept(session);
       }
     });
-    // Never let a delayed cached session resurrect an account after SIGNED_OUT.
-    void withTimeout(Promise.resolve().then(() => supabase.auth.getSession()), 15000, 'Checking your session')
-      .then(({data, error}) => {
-        if (!authChanged) accept(error ? null : data?.session, error?.message || '');
-      }).catch(error => {
-        if (!authChanged) accept(null, messageOf(error, 'Your session could not be checked. Please sign in again.'));
+
+    void withTimeout(getSessionOnce(), 15000, 'Restoring your workspace')
+      .then(({data: sessionData, error}) => {
+        if (!active || authChanged) return;
+        if (error) {
+          // Supabase clears/announces definitively invalid refresh tokens. Treat
+          // those as a real revocation, but never convert a network failure into
+          // a logout. Keep an already-open workspace mounted while retrying.
+          const message = messageOf(error, 'Your session could not be restored. Check your connection and retry.');
+          if (isDefinitiveSessionFailure(error)) {
+            accept(null, message);
+          } else {
+            setState(previous => ({
+              session: previous.session,
+              ready: previous.ready && Boolean(previous.session),
+              error: message,
+            }));
+          }
+          return;
+        }
+        accept(sessionData?.session);
+      })
+      .catch(error => {
+        if (!active || authChanged) return;
+        // Never clear a persisted session because an initial read timed out.
+        setState(previous => ({
+          session: previous.session,
+          ready: previous.ready && Boolean(previous.session),
+          error: messageOf(error, 'Your session could not be restored. Check your connection and retry.'),
+        }));
       });
-    return () => { active = false; data.subscription.unsubscribe(); };
-  }, [onRecovery]);
+
+    const retryWhenOnline = () => setAttempt(value => value + 1);
+    if (typeof window !== 'undefined') window.addEventListener('online', retryWhenOnline);
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+      if (typeof window !== 'undefined') window.removeEventListener('online', retryWhenOnline);
+    };
+  }, [onRecovery, attempt]);
+
   const checked = !token || assurance?.key === key;
   const mfa = token && checked && assurance?.required ? { error: assurance.error } : null;
   return {
@@ -82,5 +147,9 @@ export function useAuthSession(onRecovery?: () => void) {
     ready: state.ready && checked && !mfa,
     mfa,
     retryMfa: () => { setAssurance(undefined); setAttempt(value => value + 1); },
+    retrySession: () => {
+      setState(previous => ({...previous, error: ''}));
+      setAttempt(value => value + 1);
+    },
   };
 }

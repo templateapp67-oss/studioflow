@@ -62,10 +62,6 @@ concurrency:
 jobs:
   release-gate:
     name: Release gate
-    # Draft PRs are review staging only and cannot be merged in GitHub.
-    # Defer enforcement until ready_for_review, an enabled event below.
-    # Ready PRs and non-PR runs still execute the complete fail-closed gate.
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     # Runs on every pull request, on manual dispatch and once a day on the
     # schedule. The scheduled run evaluates the
     # default branch itself in branch mode, so drift on `main` is visible without
@@ -117,7 +113,6 @@ jobs:
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
-          import { appendFileSync } from 'node:fs';
           import { REQUIRED_CHECKS, TRUSTED_PRODUCERS } from './scripts/release-checks.mjs';
           import { pathMatches } from './scripts/release-gate.mjs';
 
@@ -166,10 +161,7 @@ jobs:
           let shouldWaitForPullChecks = false;
           if (resolvedPr) {
             const currentPr = await api('/repos/' + repo + '/pulls/' + resolvedPr);
-            if (currentPr.state === 'open' && currentPr.draft) {
-              console.log('Associated pull request is still Draft; defer aggregate evaluation until ready_for_review.');
-              appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\n');
-            } else if (currentPr.state === 'open' && currentPr.head?.sha === sha) {
+            if (currentPr.state === 'open' && currentPr.head?.sha === sha) {
               shouldWaitForPullChecks = true;
             } else {
               console.log('Associated pull request is closed or its head changed; the trusted evaluator will handle branch/stale semantics.');
@@ -195,12 +187,6 @@ jobs:
                 console.log('PR head changed or closed during preflight; the trusted evaluator will report the tested SHA as stale.');
                 break;
               }
-              if (currentPr.draft) {
-                console.log('Pull request became Draft during preflight; defer aggregate evaluation.');
-                appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\n');
-                break;
-              }
-
               const checkRuns = await paginate('/repos/' + repo + '/commits/' + sha + '/check-runs');
               const waiting = [];
               for (const entry of applicable) {
@@ -284,14 +270,14 @@ jobs:
 
   protection-status:
     name: Branch protection enforcement
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
           fetch-depth: 1
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
@@ -309,7 +295,7 @@ jobs:
           # red every single night is a job everybody learns to ignore. Set the
           # repository variable to "true" once enforcement is expected and this
           # probe becomes a hard failure again.
-          GATE_ENFORCEMENT_REQUIRED: ${{ vars.GATE_ENFORCEMENT_REQUIRED }}
+          GATE_ENFORCEMENT_REQUIRED: ${{ github.event_name == 'pull_request' && 'true' || vars.GATE_ENFORCEMENT_REQUIRED }}
         run: |
           set -euo pipefail
           mkdir -p test-results/release-gate
@@ -336,7 +322,7 @@ jobs:
               echo "::error title=Repository enforcement required::GATE_ENFORCEMENT_REQUIRED=true and main is still unprotected."
               exit "$status"
             fi
-            echo "Report-only run: set the repository variable GATE_ENFORCEMENT_REQUIRED=true to make this job fail while main is unprotected."
+            echo "The enforcement probe is fail-closed for pull requests; scheduled/manual runs follow GATE_ENFORCEMENT_REQUIRED."
             exit 0
           fi
           echo "::notice title=Repository enforcement::ENFORCED — required checks and review are active on main."

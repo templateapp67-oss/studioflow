@@ -681,7 +681,7 @@ const stripComments = (source: string) => source
 const app = stripComments(readFileSync('src/App.tsx', 'utf8'));
 const routeIndex = app.indexOf('isNotificationConnectPath(location.pathname)');
 const slugIndex = app.indexOf('if(slug)return <AppErrorBoundary');
-const homepageIndex = app.indexOf('if(publicHomeRoute)return');
+const homepageIndex = app.indexOf('if(publicHomeRoute&&authReady&&!resumeWorkspaceEntry)return');
 ok('App.tsx routes the pairing screen', routeIndex > 0);
 ok('the pairing route wins over storefront resolution on salon subdomains',
   routeIndex > 0 && slugIndex > 0 && routeIndex < slugIndex);

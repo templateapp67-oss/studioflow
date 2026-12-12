@@ -272,8 +272,8 @@ export const REQUIRED_CHECKS = [
     classification: 'conditional',
     evidence: 'offline',
     timeoutMinutes: 10,
-    events: ['schedule', 'workflow_dispatch'],
-    notes: 'Daily/manual probe of repository enforcement. Fails while main is unprotected so the gap stays visible; never runs on pull requests.',
+    events: ['pull_request', 'schedule', 'workflow_dispatch'],
+    notes: 'Runs on pull requests and daily/manual probes. Checks out the trusted base revision and fails closed on pull requests unless actual main-branch enforcement is readable and active.',
   },
   {
     name: 'android',

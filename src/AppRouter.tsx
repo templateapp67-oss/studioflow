@@ -4,7 +4,7 @@ import { NexoraTawkWidget } from './components/NexoraTawkWidget';
 import { loadScreen } from './lib/loadScreen';
 import { capturePublicReferral } from './lib/publicReferral';
 import { inviteTokenFrom } from './lib/staffRoutes';
-import { requiresFullApplication } from './lib/publicRoutePolicy';
+import { requiresFullApplication, shouldLoadAuthenticatedRootApplication } from './lib/publicRoutePolicy';
 export { requiresFullApplication };
 import { hasPersistedAuthSession } from './lib/authStorage';
 
@@ -109,8 +109,8 @@ const FullApplication = lazy(() =>
   loadScreen(() => import('./App').then((module) => ({ default: module.default }))),
 );
 
-// Session tokens live in sessionStorage now; the helper migrates any legacy
-// localStorage copy before reporting, and never throws.
+// Supabase sessions are durably stored across tabs and browser restarts.
+// The helper first migrates a session from the previous tab-only storage.
 function hasPersistedOwnerSession(): boolean {
   return hasPersistedAuthSession('studioflow_supabase_session');
 }
@@ -157,7 +157,10 @@ export function AppRouter() {
     };
   }, []);
 
-  const showApplication = typeof window !== 'undefined' && requiresFullApplication(window.location);
+  const showApplication = typeof window !== 'undefined' && (
+    requiresFullApplication(window.location)
+    || shouldLoadAuthenticatedRootApplication(window.location, authenticated)
+  );
   const publicPath = typeof window !== 'undefined' ? window.location.pathname.replace(/\/+$/, '') : '';
 
   if (publicPath === '/login' && new URLSearchParams(window.location.search).get('security') === '1') {

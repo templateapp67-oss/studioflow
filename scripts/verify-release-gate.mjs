@@ -496,16 +496,15 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.match(text, /node scripts\/release-gate-fixtures\.mjs/, 'proves the gate logic before trusting it');
   assert.match(text, /node scripts\/check-branch-protection\.mjs/, 'probes real enforcement');
   assert.ok(gate.jobs['release-gate'].name === 'Release gate', 'the check is named "Release gate"');
-  assert.equal(
-    gate.jobs['release-gate'].if,
-    "github.event_name != 'pull_request' || github.event.pull_request.draft == false",
-    'draft PRs defer the gate; ready PRs and non-PR evaluations enforce it',
-  );
-  assert.match(text, /ready_for_review/, 'converting a draft to Ready for review triggers full gate enforcement');
-
-  assert.ok(gate.jobs['protection-status'], 'enforcement is probed on schedule/manual runs');
-  assert.match(gate.jobs['protection-status'].if, /schedule/, 'the enforcement probe is not run on every pull request');
-  assert.match(text, /GATE_ENFORCEMENT_REQUIRED/, 'the enforcement probe is report-only until a repository variable makes it strict');
+  assert.equal(gate.jobs['release-gate'].if, undefined,
+    'the aggregate gate runs for Draft and Ready pull requests without a draft skip condition');
+  assert.ok(gate.jobs['protection-status'], 'enforcement is probed on pull requests and schedule/manual runs');
+  assert.match(gate.jobs['protection-status'].if, /pull_request/,
+    'the enforcement probe runs on every pull request');
+  assert.match(text, /GATE_ENFORCEMENT_REQUIRED:.*pull_request.*true/,
+    'the enforcement probe is always fail-closed on pull requests');
+  assert.doesNotMatch(text, /currentPr\.draft|skip=true/,
+    'Draft status never skips the trusted aggregate evaluator');
   // The pull_request check is authoritative on the PR head. workflow_run is
   // secondary and must resolve and poll the same exact PR-head SHA.
   const concurrencyBlock = text.slice(text.indexOf('concurrency:'), text.indexOf('jobs:'));
@@ -536,9 +535,6 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.match(text, /associatedPulls\.find/,
     'workflow_run resolves an empty pull_requests array by exact commit SHA');
   assert.match(text, /currentPr\.draft/,
-    'workflow_run re-evaluation defers Draft PRs cleanly');
-  assert.match(text, /appendFileSync\(process\.env\.GITHUB_OUTPUT, 'skip=true\\n'\)/,
-    'Draft workflow_run events skip the trusted evaluator without becoming a red gate');
   assert.doesNotMatch(text, /--wait-for-evidence|--wait-seconds|--poll-seconds/,
     'the trusted base evaluator is not passed unsupported wait flags or step-scoped variables');
 

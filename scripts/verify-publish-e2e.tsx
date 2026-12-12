@@ -523,6 +523,7 @@ const origRemoveChannel=supabase.removeChannel.bind(supabase);
 const origGetSession=supabase.auth.getSession.bind(supabase.auth);
 const origGetUser=supabase.auth.getUser.bind(supabase.auth);
 const stubStorage=new Map<string,string>();
+const workspaceUiKey=`studioflow_workspace_ui_${ownerA}`;
 Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
   getItem:(k:string)=>stubStorage.get(k)??null,
   setItem:(k:string,v:string)=>{stubStorage.set(k,v);},
@@ -606,6 +607,19 @@ await act(async()=>{await new Promise(r=>setTimeout(r,30));});
 assert.ok(mountedWorkspace.root.findAllByProps({href:'https://studioflow.example/?site=glow-shine-salon'}).length>=1,
   'Publishing inside Workspace reveals live public URL in WebsitePublishPanel');
 await act(async()=>mountedWorkspace.unmount());
+
+// Simulate a browser restart while the user is on Preview; the last view is restored.
+let resumedPreview:any;
+await act(async()=>{
+  resumedPreview=create(<Workspace key="resumed-preview" session={sessionStub} account={accountStub} templates={templatesStub}/>);
+});
+await act(async()=>{await new Promise(r=>setTimeout(r,30));});
+assert.equal(resumedPreview.root.findByProps({id:'owner-workspace'}).props['data-workspace-view'],'preview',
+  'Reloaded Workspace restores the last active Preview page');
+await act(async()=>resumedPreview.unmount());
+
+// Continue the published-state assertion from the owner editor, independent of the route restoration assertion.
+stubStorage.delete(workspaceUiKey);
 
 // Simulate browser refresh: remount fresh Workspace with storedWebsite in PGlite.
 let reloadedWorkspace:any;

@@ -46,6 +46,7 @@ interface OnboardingWizardProps {
   templates: CategoryTemplateConfig[];
   onComplete: () => void;
   draftNameKey?: string;
+  progressKey?: string;
   gallery?: string[];
   setGallery?: (images: string[]) => void;
 }
@@ -60,10 +61,16 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   onComplete,
   templates,
   draftNameKey,
+  progressKey,
   gallery,
   setGallery,
 }) => {
-  const [currentStep, setCurrentStep] = useState(3);
+  const [currentStep, setCurrentStep] = useState(() => {
+    try {
+      const saved = progressKey ? Number(localStorage.getItem(progressKey)) : NaN;
+      return creationSteps.some(step => step.id === saved) ? saved : 3;
+    } catch { return 3; }
+  });
   const [photoError, setPhotoError] = useState('');
   const [draftName, setDraftName] = useState<string|null>(() => {
     try { return draftNameKey ? localStorage.getItem(draftNameKey) : null; }
@@ -80,7 +87,9 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
   const totalSteps = creationSteps.length;
 
   const changeStep = (step: number) => {
+    if (!creationSteps.some(item => item.id === step)) return;
     setCurrentStep(step);
+    try { if (progressKey) localStorage.setItem(progressKey, String(step)); } catch { /* recovery cache is optional */ }
     heading.current?.focus();
     heading.current?.scrollIntoView?.({ block: 'start' });
   };

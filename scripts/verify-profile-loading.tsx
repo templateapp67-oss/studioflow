@@ -38,7 +38,7 @@ await act(async()=>view.unmount());assert.equal(listeners.size,0);assert.ok(unsu
 initial=deferred();
 await act(async()=>{view=create(<AuthHarness/>);await flush()});
 await act(async()=>{initial.reject(new Error('Session unavailable'));await flush()});
-assert.equal(auth.ready,true);assert.match(auth.error,/Session unavailable/);assert.equal(auth.session,null);
+assert.equal(auth.ready,false,'a transient restore failure must keep the auth gate initializing rather than show login prematurely');assert.match(auth.error,/Session unavailable/);assert.equal(auth.session,null);assert.equal(typeof auth.retrySession,'function','the user can retry session restoration');
 await act(async()=>view.unmount());
 // Reload/refresh with an existing session.
 (supabase.auth as any).getSession=async()=>({data:{session:a},error:null});
