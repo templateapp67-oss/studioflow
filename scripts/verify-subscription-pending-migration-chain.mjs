@@ -2,6 +2,24 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createOfflineMigratedDb } from './lib/offline-migrated-db.mjs';
 
+const orderedMigrations = [
+  '20261211100000_subscription_webhook_durable_ingress.sql',
+  '20261211103000_subscription_event_idempotency.sql',
+  '20261211110000_razorpay_subscription_event_processing.sql',
+  '20261211113000_subscription_webhook_dispatch_claims.sql',
+];
+const manualBundle = readFileSync(
+  'docs/integrations/manual-rollout/subscription-webhook-migrations.bundle.sql',
+  'utf8',
+);
+let previousBundleOffset = -1;
+for (const name of orderedMigrations) {
+  const migration = readFileSync(`supabase/migrations/${name}`, 'utf8');
+  const bundleOffset = manualBundle.indexOf(migration);
+  assert.ok(bundleOffset > previousBundleOffset, `${name} appears byte-for-byte in the manual bundle in dependency order`);
+  previousBundleOffset = bundleOffset;
+}
+
 // The shared isolated schema replay already applies 20261211100000 after the
 // production commercial and webhook prerequisites. Apply the remaining files
 // in their actual timestamp order twice to catch cross-migration conflicts and
