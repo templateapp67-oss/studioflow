@@ -350,6 +350,7 @@ assert.match(productionRelease, /supabase\/functions\/_shared\/subscriptionEnvir
 assert.match(edgeDeployJob, /supabase functions deploy studioflow-subscriptions/, 'production workflow deploys only the subscription Edge Function');
 assert.match(edgeDeployJob, /pending_migrations == '0'/, 'Edge Function deploy waits for the clean remote migration dry-run');
 assert.doesNotMatch(edgeDeployJob, /db push/, 'the Edge Function deploy job never applies SQL migrations');
-assert.match(productionRelease, /needs\.deploy_subscription_function\.result == 'success' \|\| needs\.deploy_subscription_function\.result == 'skipped'/, 'Vercel production deploy waits for any required Edge Function deploy');
+assert.match(edgeDeployJob, /if: steps\.release_decision\.outputs\.deploy == 'true'[\s\S]*?supabase functions deploy studioflow-subscriptions/, 'the release decision gates the actual Edge Function deploy');
+assert.match(productionRelease, /github\.event_name == 'push' &&\s+needs\.deploy_subscription_function\.result == 'success'/, 'automatic Render production releases require the subscription release check');
 
 console.log('PASS: owner session, exact-origin production Live/Test checkout, isolated Test ledger, Standard Checkout order integrity, UPI/QR placeholder guard, sanitized provider diagnostics, and safe production Edge Function release.');

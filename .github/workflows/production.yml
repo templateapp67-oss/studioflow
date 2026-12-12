@@ -466,7 +466,7 @@ jobs:
           --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 
   deploy_subscription_function:
-    name: Deploy studioflow-subscriptions Edge Function
+    name: Check studioflow-subscriptions Edge Function release
     needs: [ci, changes, migrate]
     if: >-
       always() &&
@@ -474,7 +474,6 @@ jobs:
       github.event_name == 'push' &&
       needs.ci.result == 'success' &&
       needs.changes.result == 'success' &&
-      needs.changes.outputs.subscription_function_changed == 'true' &&
       needs.migrate.result == 'success' &&
       needs.migrate.outputs.pending_migrations == '0' &&
       needs.migrate.outputs.supabase_configured == 'true'
@@ -482,20 +481,47 @@ jobs:
     timeout-minutes: 10
     environment:
       name: production-db
-    env:
-      SUPABASE_PROJECT_REF: zilwgiuiygqqardzutxi
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
     steps:
+      - name: Verify subscription release decision
+        id: release_decision
+        shell: bash
+        env:
+          SUBSCRIPTION_FUNCTION_CHANGED: ${{ needs.changes.outputs.subscription_function_changed }}
+        run: |
+          set -euo pipefail
+          case "$SUBSCRIPTION_FUNCTION_CHANGED" in
+            true)
+              echo 'deploy=true' >> "$GITHUB_OUTPUT"
+              message='Subscription Edge Function deploy required by source changes.'
+              ;;
+            false)
+              echo 'deploy=false' >> "$GITHUB_OUTPUT"
+              message='Subscription Edge Function check passed. No source changes require a deploy.'
+              ;;
+            *)
+              echo '::error::Missing or invalid subscription function change detection result.'
+              exit 1
+              ;;
+          esac
+          printf '%s\n' "$message"
+          printf '%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/checkout@v5 # nosemgrep
+        if: steps.release_decision.outputs.deploy == 'true'
         with:
           persist-credentials: false
 
       - name: Install Supabase CLI v3.0.0
+        if: steps.release_decision.outputs.deploy == 'true'
         uses: supabase/setup-cli@v3 # nosemgrep
         with:
           version: 3.0.0
 
       - name: Deploy only the reviewed subscription Edge Function
+        if: steps.release_decision.outputs.deploy == 'true'
+        env:
+          SUPABASE_PROJECT_REF: zilwgiuygqqardzutxi
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase functions deploy studioflow-subscriptions --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 
 
@@ -508,9 +534,9 @@ jobs:
       needs.ci.result == 'success' &&
       needs.changes.result == 'success' &&
       needs.migrate.outputs.supabase_configured == 'true' &&
-      (needs.deploy_subscription_function.result == 'success' || needs.deploy_subscription_function.result == 'skipped') &&
       (
         (github.event_name == 'push' &&
+          needs.deploy_subscription_function.result == 'success' &&
           needs.changes.outputs.migrations_changed == 'false' &&
           needs.migrate.result == 'success' &&
           needs.migrate.outputs.pending_migrations == '0') ||
