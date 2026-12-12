@@ -44,13 +44,57 @@ if (chromium) {
 const browser = await playwrightChromium.launch(launchOptions);
 
 async function routeToPreview(route) {
-  let requestOrigin;
+  let requestUrl;
   try {
-    requestOrigin = new URL(route.request().url()).origin;
+    requestUrl = new URL(route.request().url());
   } catch {
     return route.abort();
   }
-  if (requestOrigin !== origin) return route.abort();
+
+  const supabaseOrigin = 'https://zilwgiuiygqqardzutxi.supabase.co';
+  if (requestUrl.origin === supabaseOrigin) {
+    const corsHeaders = {
+      'access-control-allow-origin': origin,
+      'access-control-allow-credentials': 'true',
+      'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+      'access-control-allow-headers': 'apikey, authorization, content-type, x-client-info, x-supabase-api-version, accept, accept-profile, content-profile, range, prefer',
+      'access-control-max-age': '86400',
+      'vary': 'Origin',
+    };
+
+    if (route.request().method() === 'OPTIONS') {
+      return route.fulfill({ status: 204, headers: corsHeaders });
+    }
+
+    if (requestUrl.pathname === '/auth/v1/user') {
+      return route.fulfill({
+        status: 200,
+        headers: { ...corsHeaders, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          id: 'audit-owner',
+          aud: 'authenticated',
+          role: 'authenticated',
+          email: 'owner-audit@example.invalid',
+          app_metadata: { provider: 'email', providers: ['email'] },
+          user_metadata: { role: 'owner' },
+          created_at: '2026-12-12T00:00:00.000Z',
+        }),
+      });
+    }
+
+    if (requestUrl.pathname === '/auth/v1/factors/assurance/aal') {
+      return route.fulfill({
+        status: 200,
+        headers: { ...corsHeaders, 'content-type': 'application/json' },
+        body: JSON.stringify({ currentLevel: 'aal1', nextLevel: 'aal1' }),
+      });
+    }
+
+    return route.abort();
+  }
+
+  if (requestUrl.origin !== origin) return route.abort();
+
   const headers = { ...route.request().headers() };
   if (vercelBypassSecret) {
     headers['x-vercel-protection-bypass'] = vercelBypassSecret;
@@ -1004,28 +1048,60 @@ try {
 
   activeRoute = '/ signed-in owner homepage';
   await page.addInitScript(() => {
-    sessionStorage.setItem('studioflow_supabase_session', JSON.stringify({
-      access_token: 'audit.access.token',
+    const now = Math.floor(Date.now() / 1000);
+    const encode = (value) => window.btoa(JSON.stringify(value))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    const accessToken = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({
+      iss: 'https://zilwgiuiygqqardzutxi.supabase.co/auth/v1',
+      sub: 'audit-owner',
+      aud: 'authenticated',
+      role: 'authenticated',
+      email: 'owner-audit@example.invalid',
+      email_verified: true,
+      iat: now,
+      exp: now + 3600,
+      aal: 'aal1',
+      session_id: 'audit-owner-session',
+      app_metadata: { provider: 'email', providers: ['email'] },
+      user_metadata: { role: 'owner' },
+    })}.audit-signature`;
+
+    localStorage.setItem('studioflow_supabase_session', JSON.stringify({
+      access_token: accessToken,
       refresh_token: 'audit-refresh-token',
-      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      token_type: 'bearer',
+      expires_in: 3600,
+      expires_at: now + 3600,
+      user: {
+        id: 'audit-owner',
+        aud: 'authenticated',
+        role: 'authenticated',
+        email: 'owner-audit@example.invalid',
+        app_metadata: { provider: 'email', providers: ['email'] },
+        user_metadata: { role: 'owner' },
+        created_at: new Date().toISOString(),
+      },
     }));
   });
-  const signedInHomeResponse = await page.goto(new URL('/', origin).toString(), { waitUntil: 'domcontentloaded' });
-  assert.equal(signedInHomeResponse?.status(), 200, 'an authenticated owner can still open the public homepage');
-  await page.waitForFunction(() => {
-    const actions = document.querySelector('.nexora-site-header__actions');
-    return actions?.querySelector('.nexora-site-header__primary')?.textContent?.trim().startsWith('Open Workspace') === true
-      && actions.querySelector('.nexora-site-header__login')?.textContent?.trim() === 'Owner Workspace';
-  });
-  assert.equal(await page.locator('.public-homepage').count(), 1, 'an owner session leaves the public homepage in its public shell');
-  assert.equal(await page.locator('.nexora-site-header').count(), 1, 'an owner session leaves one public banner landmark');
-  assert.equal(await page.locator('.nx-breadcrumbs').count(), 1, 'an owner session keeps the public breadcrumb');
-  // The live compact CTA and hidden measurement span share a class; select the anchor only.
-  assert.equal(await page.locator('.nexora-site-header__actions a.nexora-site-header__primary').getAttribute('href'), '/login',
-    'the signed-in workspace action remains in the header action group');
-  assert.equal(await page.locator('a.nexora-site-header__compact-primary').getAttribute('href'), '/customer-app',
-    'the compact homepage CTA continues to prioritize the customer app');
 
+  const signedInHomeResponse = await page.goto(new URL('/', origin).toString(), { waitUntil: 'domcontentloaded' });
+  assert.equal(signedInHomeResponse?.status(), 200, 'an authenticated owner can open the platform root');
+
+  await page.waitForFunction(() => {
+    const body = document.body?.innerText ?? '';
+    const ownerApplicationStarted =
+      body.includes('Loading your salon from Supabase…')
+      || body.includes('Account could not load')
+      || body.includes('Two-step verification');
+    return ownerApplicationStarted && !document.querySelector('.public-homepage');
+  }, null, { timeout: 30000 }).catch(async (error) => {
+    const visibleText = await page.locator('body').innerText().catch(() => '');
+    throw new Error(`${error.message}; owner root visible text: ${visibleText.slice(0, 500)}`);
+  });
+
+  assert.equal(await page.locator('.public-homepage').count(), 0, 'a signed-in owner resumes the application instead of the public homepage');
+  assert.equal(await page.locator('.nexora-site-header').count(), 0, 'the owner application does not render the marketing header');
+  assert.equal(await page.locator('.nx-breadcrumbs').count(), 0, 'the owner application does not render public breadcrumbs');
   const signedInStorefrontPath = '/index.html?site=owner-isolation-audit';
   activeRoute = signedInStorefrontPath + ' (signed-in storefront)';
   const signedInStorefrontResponse = await page.goto(new URL(signedInStorefrontPath, origin).toString(), { waitUntil: 'domcontentloaded' });
