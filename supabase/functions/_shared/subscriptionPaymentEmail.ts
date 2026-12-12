@@ -177,7 +177,6 @@ export function subscriptionPaymentSuccessTemplate(
     "<h2 style=\"font-size:17px;margin:22px 0 8px;\">Plan quotas and limits</h2>" + limitHtml +
     "<p>NEXORA booking commission: " + escapeEmailHtml((data.commissionBps / 100).toFixed(2)) + "%.</p>" +
     "<h2 style=\"font-size:17px;margin:22px 0 8px;\">Tax invoice status</h2>" +
-    "<table role=\"presentation\" width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\">" +
     invoiceHtml + workspaceHtml +
     (isScheduled
       ? "<p style=\"margin-top:20px;color:#16845b;font-weight:700;\">Your paid plan is scheduled to begin on " + escapeEmailHtml(startLabel) + ".</p>"
