@@ -106,6 +106,8 @@ assert.ok(authSessionHook.includes('ready: previous.ready && Boolean(previous.se
 assert.ok(authSessionHook.includes("event !== 'INITIAL_SESSION' || session?.user?.id"), 'initial unauthenticated callback cannot race and erase a restored session');
 const application = read('src/App.tsx');
 assert.ok(application.includes('resumeWorkspaceEntry'), 'saved owner workspace resumes from the platform root');
+assert.ok(application.includes("metadataRole(session.user.user_metadata)!=='customer'"), 'owner sessions resume even when a legacy account has no saved UI-state cache');
+assert.ok(application.includes('if(publicHomeRoute&&authReady&&!resumeWorkspaceEntry)'), 'the public homepage cannot flash before a persisted session is restored');
 assert.ok(application.includes('saveWorkspaceRecoveryDraft(session.user.id,recoveryRecord)'), 'workspace autosave mirrors the user-owned draft into IndexedDB');
 assert.ok(application.includes('readWorkspaceRecoveryDraft(session.user.id)'), 'workspace boot and offline account fallback read IndexedDB recovery drafts');
 assert.ok(application.includes('initialRecoverySnapshot') && application.includes('workspaceUnchangedSinceMount'), 'late IndexedDB recovery never overwrites edits made after workspace mount');
