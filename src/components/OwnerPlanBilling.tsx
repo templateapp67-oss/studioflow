@@ -54,6 +54,24 @@ type InvoiceRecord = {
   pdf_available: boolean;
 };
 
+type PaymentReceiptContext = {
+  payment_id: string;
+  order_id: string;
+  amount_paise: number;
+  currency: string;
+  paid_at: string;
+  plan_key: string;
+  billing_period: string;
+  starts_at: string;
+  ends_at: string;
+  tax_invoice: {
+    status: "issued" | "not_issued" | "not_confirmed";
+    invoice_number?: string | null;
+    issued_at?: string | null;
+    pdf_available?: boolean;
+  };
+};
+
 type CreditNoteRecord = {
   id: string;
   credit_note_number: string;
@@ -354,6 +372,14 @@ export function OwnerPlanBilling({
   const [checkoutMessage, setCheckoutMessage] = useState('');
   const [checkoutRetryable, setCheckoutRetryable] = useState(false);
   const [testPaymentRecorded, setTestPaymentRecorded] = useState(false);
+  const [receiptPaymentId, setReceiptPaymentId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const value = new URLSearchParams(window.location.search).get("subscription_payment_id");
+    return value && /^pay_[A-Za-z0-9]+$/.test(value) ? value : null;
+  });
+  const [paymentReceipt, setPaymentReceipt] = useState<PaymentReceiptContext | null>(null);
+  const [receiptLoading, setReceiptLoading] = useState(false);
+  const [receiptError, setReceiptError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelMessage, setCancelMessage] = useState('');
@@ -479,6 +505,37 @@ export function OwnerPlanBilling({
       data.subscription.unsubscribe();
     };
   }, [loadBilling, refreshKey]);
+
+  useEffect(() => {
+    if (!showPostPaymentConfirmation || !receiptPaymentId) {
+      setPaymentReceipt(null);
+      setReceiptError("");
+      setReceiptLoading(false);
+      return;
+    }
+    let active = true;
+    setReceiptLoading(true);
+    setReceiptError("");
+    void supabase.rpc("get_subscription_payment_receipt_context", {
+      p_provider_payment_id: receiptPaymentId,
+    }).then(({ data, error }) => {
+      if (!active) return;
+      setReceiptLoading(false);
+      if (error || !data || typeof data !== "object" ||
+        (data as Record<string, unknown>).payment_id !== receiptPaymentId) {
+        setPaymentReceipt(null);
+        setReceiptError(error?.message || "The verified payment receipt could not be loaded for this owner account.");
+        return;
+      }
+      setPaymentReceipt(data as PaymentReceiptContext);
+    }).catch(() => {
+      if (!active) return;
+      setReceiptLoading(false);
+      setPaymentReceipt(null);
+      setReceiptError("The verified payment receipt could not be loaded. Please retry.");
+    });
+    return () => { active = false; };
+  }, [receiptPaymentId, refreshKey, showPostPaymentConfirmation]);
 
   const currentTerm = snapshot?.current_term ?? null;
   const currentPlan = PRICING_PLANS.find(plan => plan.id === currentTerm?.plan_key);
@@ -709,6 +766,19 @@ export function OwnerPlanBilling({
             } else {
               if (verified?.result?.activation?.success !== true) throw new Error(verified?.error || 'Payment verification failed.');
               setCheckoutMessage('Payment verified. Loading your activated plan and benefits…');
+              const verifiedPaymentId = typeof verified?.result?.payment_id === 'string'
+                ? verified.result.payment_id
+                : result.razorpay_payment_id;
+              if (/^pay_[A-Za-z0-9]+$/.test(verifiedPaymentId)) {
+                setReceiptPaymentId(verifiedPaymentId);
+                const receiptUrl = new URL(window.location.href);
+                receiptUrl.searchParams.set('subscription_payment_id', verifiedPaymentId);
+                window.history.replaceState(
+                  window.history.state,
+                  '',
+                  `${receiptUrl.pathname}${receiptUrl.search}${receiptUrl.hash}`,
+                );
+              }
               onSubscriptionActivated();
             }
             checkoutModalLifecycleRef.current = 'completed';
@@ -783,6 +853,30 @@ export function OwnerPlanBilling({
     }
     setCancelMessage(`Cancellation is scheduled for ${formatDate(data.effective_at)}. Your current access remains active until then; no automatic refund was requested.`);
     refresh();
+  };
+
+  const sharePaymentReceipt = () => {
+    if (!paymentReceipt) return;
+    const taxMessage = paymentReceipt.tax_invoice?.status === "issued"
+      ? "Tax invoice issued separately: " + (paymentReceipt.tax_invoice.invoice_number || "recorded")
+      : paymentReceipt.tax_invoice?.status === "not_issued"
+        ? "No tax invoice was issued for this payment. This is a payment receipt, not a tax invoice."
+        : "Tax invoice status could not be confirmed. This is a payment receipt, not a tax invoice.";
+    const message = [
+      "NEXORA SalonOS — Payment receipt",
+      "Payment: " + paymentReceipt.payment_id,
+      "Razorpay order: " + paymentReceipt.order_id,
+      "Amount: " + paymentReceipt.currency + " " + formatNexoraMoney(paymentReceipt.amount_paise / 100),
+      "Paid at: " + formatDate(paymentReceipt.paid_at),
+      "Plan: " + paymentReceipt.plan_key,
+      "Validity: " + formatDate(paymentReceipt.starts_at) + " to " + formatDate(paymentReceipt.ends_at),
+      taxMessage,
+    ].join("\n");
+    window.open("https://wa.me/?text=" + encodeURIComponent(message), "_blank", "noopener,noreferrer");
+  };
+
+  const printPaymentReceipt = () => {
+    if (paymentReceipt) window.print();
   };
 
   const downloadDocument = async (kind: 'invoice' | 'credit_note', id: string) => {
@@ -878,6 +972,46 @@ export function OwnerPlanBilling({
                   <strong>{confirmedTerm.currency || 'INR'} {formatNexoraMoney(Number(confirmedTerm.price_paise || 0) / 100)}</strong>
                 </article>
               </div>
+
+              <section className="mt-5 rounded-xl border p-4 subscription-payment-receipt" aria-label="Verified payment receipt">
+                <style>{`@media print {
+                  body * { visibility: hidden !important; }
+                  .subscription-payment-receipt, .subscription-payment-receipt * { visibility: visible !important; }
+                  .subscription-payment-receipt { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; border: 0 !important; box-shadow: none !important; }
+                  .subscription-payment-receipt-actions { display: none !important; }
+                }`}</style>
+                <p className="sl-eyebrow">PAYMENT RECEIPT</p>
+                <h3>Payment confirmation</h3>
+                {receiptLoading ? <p role="status">Loading payment details from the verified billing record…</p> : null}
+                {receiptError ? <p role="alert">{receiptError}</p> : null}
+                {paymentReceipt ? (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-sm">
+                      <p><span className="muted">Payment reference</span><br/><strong>{paymentReceipt.payment_id}</strong></p>
+                      <p><span className="muted">Razorpay order ID</span><br/><strong>{paymentReceipt.order_id}</strong></p>
+                      <p><span className="muted">Amount confirmed</span><br/><strong>{paymentReceipt.currency} {formatNexoraMoney(paymentReceipt.amount_paise / 100)}</strong></p>
+                      <p><span className="muted">Payment date</span><br/><strong>{formatDate(paymentReceipt.paid_at)}</strong></p>
+                    </div>
+                    <div className="mt-4 rounded-lg border p-3">
+                      <strong>Tax invoice status</strong>
+                      {paymentReceipt.tax_invoice?.status === "issued" ? (
+                        <>
+                          <p role="status">Tax invoice issued: {paymentReceipt.tax_invoice.invoice_number || "Verified invoice record"} · {formatDate(paymentReceipt.tax_invoice.issued_at)}</p>
+                          <p className="muted text-sm">{paymentReceipt.tax_invoice.pdf_available ? "The invoice PDF is available separately in Billing history." : "The invoice record is issued, but a PDF is not currently available."} This payment receipt is separate from the tax invoice.</p>
+                        </>
+                      ) : paymentReceipt.tax_invoice?.status === "not_issued" ? (
+                        <p role="status">No tax invoice was issued for this payment. This payment receipt is not a tax invoice.</p>
+                      ) : (
+                        <p role="status">Tax invoice status could not be confirmed. This payment receipt is not a tax invoice.</p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2 mt-4 subscription-payment-receipt-actions">
+                      <button type="button" className="secondary-action" onClick={sharePaymentReceipt}>Share on WhatsApp</button>
+                      <button type="button" className="secondary-action" onClick={printPaymentReceipt}>Print / Save as PDF</button>
+                    </div>
+                  </>
+                ) : null}
+              </section>
 
               <div className="mt-5">
                 <h3>Included features and workspace services</h3>

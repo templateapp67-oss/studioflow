@@ -105,11 +105,13 @@ Deno.serve(async (req: Request) => {
       deferred++;
       continue;
     }
-    if (job.kind === "subscription_payment_success" && (!Array.isArray(payload.attachments) || payload.attachments.length !== 1)) {
+    if (job.kind === "subscription_payment_success" &&
+      payload.attachments !== undefined &&
+      (!Array.isArray(payload.attachments) || payload.attachments.length > 1)) {
       await db.rpc("studioflow_email_mark_failed", {
-        p_event_key: eventKey, p_error_code: "subscription_invoice_attachment_missing", p_retryable: false,
+        p_event_key: eventKey, p_error_code: "invalid_subscription_receipt_attachments", p_retryable: false,
       });
-      safeLogger.error("Subscription payment email cannot send without its issued invoice", "SUBSCRIPTION_INVOICE_ATTACHMENT_MISSING");
+      safeLogger.error("Subscription receipt contains invalid invoice attachment references", "SUBSCRIPTION_RECEIPT_ATTACHMENT_INVALID");
       deferred++;
       continue;
     }
@@ -173,10 +175,10 @@ Deno.serve(async (req: Request) => {
         ? "invalid_invoice_attachment_reference"
         : error instanceof Error && error.message === "INVALID_EMAIL_ATTACHMENT_SIZE"
           ? "invalid_invoice_attachment_size"
-          : job.kind === "subscription_payment_success" ? "invoice_attachment_or_network_unavailable" : "network_or_timeout";
+          : job.kind === "subscription_payment_success" ? "receipt_attachment_or_network_unavailable" : "network_or_timeout";
       await db.rpc("studioflow_email_mark_failed", {
         p_event_key: eventKey, p_error_code: errorCode,
-        p_retryable: errorCode === "invoice_attachment_or_network_unavailable" || errorCode === "network_or_timeout",
+        p_retryable: errorCode === "receipt_attachment_or_network_unavailable" || errorCode === "network_or_timeout",
       });
       safeLogger.error("Transactional email send deferred", errorCode);
       deferred++;

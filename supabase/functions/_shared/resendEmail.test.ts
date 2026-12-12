@@ -107,8 +107,11 @@ Deno.test("subscription payment success email contains activation, validity, fea
     },
     limits: { active_staff: { maximum: 8 }, ai_credits: { configured: false } },
     commissionBps: 0,
+    invoiceStatus: "issued",
+    invoicePdfAttached: true,
     invoice: {
-      invoiceNumber: "NX-2026-0001", invoiceType: "b2c", taxRateBps: 1800,
+      invoiceNumber: "NX-2026-0001", invoiceType: "b2c",
+      issuedAt: "2026-12-05T04:05:00.000Z", taxRateBps: 1800,
       taxablePaise: 2117797, cgstPaise: 190602, sgstPaise: 190601,
       igstPaise: 0, grossPaise: 2499000, currency: "INR",
     },
@@ -119,13 +122,38 @@ Deno.test("subscription payment success email contains activation, validity, fea
     "Online Booking — Appointment booking from a salon website.",
     "Active Staff: 8 seats", "Ai Credits: Not configured",
     "NX-2026-0001", "GST rate: 18.00%", "Taxable amount:",
-    "CGST:", "SGST:", "IGST:", "GST-inclusive total:",
+    "CGST:", "SGST:", "IGST:", "GST-inclusive invoice total:",
+    "Tax invoice issued:", "The separately issued GST tax invoice PDF is attached.",
+    "This payment confirmation is a receipt of payment and is not itself a tax invoice.",
   ]) {
     if (!mail.text.includes(field) && !mail.html.includes(field)) throw new Error("Missing email field " + field);
   }
   if (!mail.html.includes("&lt;owner&gt;")) throw new Error("Owner name must be HTML escaped");
   if (!mail.html.includes("scheduled to begin on")) throw new Error("Future subscription must be described as scheduled");
-  if (!mail.text.includes("The GST invoice PDF is attached.")) throw new Error("Invoice attachment must be disclosed");
+  if (!mail.text.includes("The separate GST tax invoice PDF is attached.")) throw new Error("Invoice attachment must be disclosed");
+});
+Deno.test("subscription payment receipt does not pretend an unissued tax invoice exists", () => {
+  const mail = subscriptionPaymentSuccessTemplate({
+    customerName: "Salon Owner",
+    planKey: "lite",
+    billingPeriod: "days_30",
+    activationStatus: "active",
+    startsAt: "2026-12-12T00:00:00.000Z",
+    endsAt: "2027-01-11T00:00:00.000Z",
+    paymentId: "pay_noinvoice",
+    orderId: "order_noinvoice",
+    paymentAmountPaise: 799000,
+    paidAt: "2026-12-12T00:05:00.000Z",
+    features: { "online-booking": { label: "Online Booking", description: "Website appointments." } },
+    limits: {},
+    commissionBps: 0,
+    invoiceStatus: "not_issued",
+    invoicePdfAttached: false,
+  });
+  if (!mail.text.includes("No tax invoice was issued for this payment.")) throw new Error("Receipt must state no tax invoice was issued");
+  if (!mail.text.includes("This payment receipt is not a tax invoice.")) throw new Error("Receipt must never be represented as a tax invoice");
+  if (mail.text.includes("GST invoice PDF is attached")) throw new Error("No-invoice receipt must not claim an invoice attachment");
+  if (mail.html.includes("GST-inclusive invoice total")) throw new Error("No-invoice receipt must not show invented GST invoice breakdown");
 });
 Deno.test("INR formatter rejects invalid amounts", () => {
   let rejected = false;
