@@ -216,6 +216,15 @@ export function subscriptionPaymentSuccessTemplate(
       ? [
           "Tax invoice issued: " + (invoice?.invoiceNumber || "Verified invoice record"),
           invoice?.issuedAt ? "Issued at: " + dateTime(invoice.issuedAt) : "",
+          ...(invoice ? [
+            "Invoice type: " + invoice.invoiceType.toUpperCase(),
+            "GST rate: " + (invoice.taxRateBps / 100).toFixed(2) + "%",
+            "Taxable amount: " + formatINR(invoice.taxablePaise / 100),
+            "CGST: " + formatINR(invoice.cgstPaise / 100),
+            "SGST: " + formatINR(invoice.sgstPaise / 100),
+            "IGST: " + formatINR(invoice.igstPaise / 100),
+            "GST-inclusive invoice total: " + formatINR(invoice.grossPaise / 100),
+          ] : []),
           data.invoicePdfAttached ? "The separate GST tax invoice PDF is attached." : "The invoice PDF could not be attached to this email.",
           "This payment confirmation is a receipt and is not itself a tax invoice.",
         ]
