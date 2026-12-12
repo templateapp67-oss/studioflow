@@ -1,7 +1,7 @@
 import { protectSession, protectedResponse } from '../_shared/sessionProtection.ts';
 // @ts-ignore Pinned Deno runtime import.
 import {createClient} from 'npm:@supabase/supabase-js@2.117.3';
-import {sendWelcome,type WelcomeJob} from './core.ts';
+import {ACCOUNT_CONFIRMATION_TEMPLATE,sendWelcome,type WelcomeJob} from './core.ts';
 // Browser CORS: exact-origin only, same allowlist model as the campaign sender
 // and the AI image function. The canonical deployment is
 // https://nexorasalon.online (index.html canonical tag); pinning the legacy
@@ -41,7 +41,26 @@ Deno.serve(async(req:Request)=>{
  if(!token||!phoneId||!/^\d+$/.test(phoneId)||!template||!language||!version||!/^v\d+\.\d+$/.test(version))return json({status:'setup_required',error:'WhatsApp sender and approved welcome template are not configured'},503,origin);
  const {error:activateError}=await db.rpc('studioflow_welcome_activate_worker');if(activateError)return json({error:'Worker unavailable'},503,origin);
  const {data,error}=await db.rpc('studioflow_welcome_claim',{p_customer:customer,p_limit:customer?1:5});if(error)return json({error:'Welcome queue unavailable'},503,origin);
- const results=[];for(const job of (data||[]) as WelcomeJob[]){const result=await sendWelcome(job,{token,phoneId,template,language,version});const saved=await db.rpc('studioflow_welcome_complete',{p_customer:job.customer_id,p_status:result.status,p_message:result.id,p_error:result.error});if(saved.error)return json({error:'Welcome acknowledgement could not be saved'},503,origin);results.push({status:result.status})}
+ const results=[];
+ for(const job of (data||[]) as WelcomeJob[]){
+  let registrationLookupFailed=false;
+  if(template===ACCOUNT_CONFIRMATION_TEMPLATE){
+   const {data:account,error:accountError}=await db.auth.admin.getUserById(job.customer_id);
+   registrationLookupFailed=Boolean(accountError);
+   const user=account?.user;
+   const metadata=user?.user_metadata;
+   if(user?.email_confirmed_at && metadata?.whatsapp_welcome_opt_in===true && metadata.whatsapp_number===job.phone &&
+      typeof metadata.date_of_birth==='string'){
+    job.registration={created_at:user.created_at,date_of_birth:metadata.date_of_birth};
+   }
+  }
+  const result=registrationLookupFailed
+   ? {status:'retry',id:null,error:'account_template_registration_lookup_failed'}
+   : await sendWelcome(job,{token,phoneId,template,language,version});
+  const saved=await db.rpc('studioflow_welcome_complete',{p_customer:job.customer_id,p_status:result.status,p_message:result.id,p_error:result.error});
+  if(saved.error)return json({error:'Welcome acknowledgement could not be saved'},503,origin);
+  results.push({status:result.status});
+ }
  return json({results});
  }catch{return json({error:'Welcome service temporarily unavailable'},503,origin)}
 });

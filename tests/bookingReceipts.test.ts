@@ -11,7 +11,7 @@ type Job = {
   details?: Record<string, unknown> | null;
 };
 
-function serviceFor(jobs: Job[], failWrite = false) {
+function serviceFor(jobs: Job[], failWrite = false, booking?: Record<string, unknown>) {
   const updates: Array<Record<string, unknown>> = [];
   const service = {
     rpc: async (name: string) => {
@@ -21,6 +21,10 @@ function serviceFor(jobs: Job[], failWrite = false) {
       return { data: jobs, error: null };
     },
     from: (table: string) => {
+      if (table === 'studioflow_bookings' && booking) {
+        const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: booking, error: null }) };
+        return query;
+      }
       assert.equal(table, 'studioflow_booking_receipts');
       const builder: any = {
         update(values: Record<string, unknown>) {
@@ -63,6 +67,35 @@ const liveEmailEnv = (name: string) => ({
   RESEND_API_KEY: 'resend_test_key',
   RESEND_FROM_EMAIL: 'receipts@example.com',
 }[name] ?? '');
+
+test('approved WhatsApp booking template sends nine ordered values for a paid booking', async (t) => {
+  const job = emailJob({ channel: 'whatsapp' });
+  const { service, updates } = serviceFor([job], false, {
+    owner_id: 'salon-1', status: 'confirmed', slot_revision: 1, starts_at: '2026-12-08T06:00:00Z',
+    booking_reference: 'NX-123', payload: { clientName: 'Customer Name', salonName: 'Nexora Salon' },
+  });
+  const env = (name: string) => ({
+    WHATSAPP_API_TOKEN: 'mock-token', BOOKING_WHATSAPP_PHONE_NUMBER_ID: '123456',
+    BOOKING_WHATSAPP_GRAPH_VERSION: 'v24.0', BOOKING_WHATSAPP_TEMPLATE: '_nexora_booking_confirmed',
+  }[name] ?? liveEmailEnv(name));
+  const meta = t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const payload = JSON.parse(String(options?.body));
+    assert.equal(payload.template.name, '_nexora_booking_confirmed');
+    assert.deepEqual(payload.template.components[0].parameters.map((value: { text: string }) => value.text), [
+      'Customer Name', 'Nexora Salon', 'Haircut', 'Tue, 8 Dec, 2026', '11:30 am', 'NX-123', '1000.00', '250.00', '750.00',
+    ]);
+    assert.equal(payload.template.components.length, 1);
+    return Response.json({ messages: [{ id: 'wamid.booking-test' }] });
+  });
+  await sendBookingReceipts(service, env);
+  assert.equal(meta.mock.callCount(), 1);
+  assert.equal(updates[0].provider_message_id, 'wamid.booking-test');
+
+  const venue = serviceFor([{ ...job, details: { ...job.details, method: 'venue', paid: 0 } }]);
+  await sendBookingReceipts(venue.service, env);
+  assert.equal(meta.mock.callCount(), 1);
+  assert.equal(venue.updates[0].last_error_code, 'whatsapp_template_requires_advance_payment');
+});
 
 test('admin receipt email records provider acceptance', async () => {
   const { service, updates } = serviceFor([emailJob()]);

@@ -147,7 +147,7 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
     if (!date || !time) return review('missing_appointment_datetime');
     const appointmentText = `${date} ${time.slice(0, 5)} IST`;
     const method = details.method === 'venue' ? 'venue' : 'online';
-    const whatsappValues = [
+    let whatsappValues = [
       job.booking_id,
       cleanService,
       appointmentText,
@@ -175,6 +175,41 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
       const allowlist = env(whatsapp ? 'BOOKING_TEST_WHATSAPP_RECIPIENTS' : 'BOOKING_TEST_EMAIL_RECIPIENTS')
         .toLowerCase().split(',').map(value => value.trim()).filter(Boolean);
       if (!allowlist.includes(recipient.toLowerCase())) return review('test_recipient_not_allowlisted');
+    }
+
+    if (whatsapp && env('BOOKING_WHATSAPP_TEMPLATE') === '_nexora_booking_confirmed') {
+      // This approved template explicitly says an advance was received.
+      if (method !== 'online' || paid <= 0) return review('whatsapp_template_requires_advance_payment');
+      const { data: booking, error: bookingError } = await service.from('studioflow_bookings')
+        .select('owner_id, status, slot_revision, starts_at, booking_reference, payload')
+        .eq('id', job.booking_id).maybeSingle();
+      if (bookingError || !booking) return retry('whatsapp_booking_lookup_failed');
+      if (booking.status !== 'confirmed') return update('skipped', undefined, 'booking_not_confirmed');
+      if (Number(booking.slot_revision) > 1 && Number(details.revision) !== Number(booking.slot_revision)) {
+        return update('skipped', undefined, 'stale_receipt_revision');
+      }
+      const payload = booking.payload;
+      if (String(payload?.demo ?? '') === 'true') return update('skipped', undefined, 'demo_booking');
+      let salon = cleanText(payload?.salonName, 160);
+      if (!salon) {
+        const { data: website, error: websiteError } = await service.from('studioflow_websites')
+          .select('content').eq('owner_id', booking.owner_id)
+          .order('published_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+        if (websiteError) return retry('whatsapp_salon_lookup_failed');
+        salon = cleanText(website?.content?.profile?.businessName, 160);
+      }
+      if (!salon) return review('whatsapp_salon_name_missing');
+      whatsappValues = [
+        cleanText(details.customerName, 120) || cleanText(payload?.clientName, 120) || 'Customer',
+        salon,
+        cleanService,
+        formatIstDate(booking.starts_at) ?? date,
+        formatIstTime(booking.starts_at) ?? `${time.slice(0, 5)} IST`,
+        cleanText(booking.booking_reference, 80) || cleanText(details.bookingReference, 80) || job.booking_id,
+        total.toFixed(2),
+        paid.toFixed(2),
+        remaining.toFixed(2),
+      ];
     }
 
     const request = whatsapp
