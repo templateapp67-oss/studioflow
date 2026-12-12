@@ -37,7 +37,7 @@
     "brand:template15": "python3 scripts/brand-template15-media.py",
     "verify:security": "node scripts/master-security-check.mjs",
     "test:aarti": "node --import tsx --test tests/aartiSarvam.test.ts",
-    "test:built": "node scripts/run-all-verifications.mjs && node --import tsx --test tests/bookingReceipts.test.ts && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti",
+    "test:built": "node scripts/run-all-verifications.mjs && node --import tsx --test tests/bookingReceipts.test.ts tests/ownerExpenses.test.ts tests/salonCommerce.test.ts && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti",
     "qa:full": "node scripts/run-qa.mjs --mode=full",
     "qa:targeted": "node scripts/run-qa.mjs --mode=targeted",
     "qa:regression": "node scripts/run-qa.mjs --mode=regression",

@@ -483,6 +483,9 @@ function loadPaymentsHandler(options = {}) {
         return { data: { claimed: true, reason: prior ? 'reclaimed' : null }, error: null };
       }
       if (name === 'studioflow_finish_webhook_event') { state.claimedEvents.set(args.p_event_id, args.p_status); return { data: null, error: null }; }
+      if (name === 'studioflow_mark_salon_purchase_refund') {
+        return { data: args.p_order === 'order_salon_purchase' && args.p_payment === 'pay_salon_purchase', error: null };
+      }
       if (name === 'studioflow_record_refund_event') {
         // Mirror the released RPC's booking projection for fresh-read asserts.
         state.bookingPayload = {
@@ -528,6 +531,9 @@ function loadPaymentsHandler(options = {}) {
       if (/\/payments\/pay_pending_settle$/.test(target)) {
         return Response.json({ id: 'pay_pending_settle', status: 'captured', currency: 'INR', amount: 25000, order_id: 'order_pending_settle' });
       }
+      if (/\/payments\/pay_salon_purchase$/.test(target)) {
+        return Response.json({ id: 'pay_salon_purchase', status: 'refunded', currency: 'INR', amount: 45000, order_id: 'order_salon_purchase' });
+      }
       if (/\/payments\/pay_untracked$/.test(target)) {
         return Response.json({ id: 'pay_untracked', status: 'captured', currency: 'INR', amount: 25000, order_id: 'order_unknown' });
       }
@@ -550,6 +556,8 @@ function loadPaymentsHandler(options = {}) {
     ['../_shared/browserCors.ts', 'supabase/functions/_shared/browserCors.ts'],
     ['./payment-security.ts', 'supabase/functions/studioflow-payments/payment-security.ts'],
     ['./payment-link-security.ts', 'supabase/functions/studioflow-payments/payment-link-security.ts'],
+    ['./salonCommerce.ts', 'supabase/functions/_shared/razorpayOrderRecovery.ts'],
+    ['./salonCommerce.ts', 'supabase/functions/studioflow-payments/salonCommerce.ts'],
     ['../_shared/webhookSecurity.ts', 'supabase/functions/_shared/webhookSecurity.ts'],
     ['../_shared/safeLogger.ts', 'supabase/functions/_shared/safeLogger.ts'],
   ].filter(([needle]) => entry.includes(needle)).map(([, file]) => read(file));
@@ -619,6 +627,21 @@ const knownOrder = () => ({ order_id: 'order_known', payment_id: 'pay_known', bo
   assert.ok(!state.rpc.some(([name]) => name === 'studioflow_record_refund_event'));
   assert.equal(state.claimedEvents.get('evt_untracked_1'), 'processed');
   console.log('PASS: untracked provider refunds are acknowledged with an audit trail instead of retrying forever.');
+}
+
+// A salon purchase refund stays in its own ledger, including after disabling new online sales.
+{
+  const { handler, state } = loadPaymentsHandler({ orders: [] });
+  const response = await webhookCall(handler, 'refund.processed', {
+    id: 'rfnd_salon', payment_id: 'pay_salon_purchase', amount: 45000, status: 'processed',
+  }, 'evt_salon_refund');
+  assert.equal(response.status, 200);
+  assert.equal(state.claimedEvents.get('evt_salon_refund'), 'processed');
+  assert.deepEqual(state.rpc.filter(([name]) => name === 'studioflow_mark_salon_purchase_refund').map(([,args]) => ({ ...args })), [
+    { p_order: 'order_salon_purchase', p_payment: 'pay_salon_purchase' },
+  ]);
+  assert.ok(!state.rpc.some(([name]) => name === 'studioflow_record_refund_event'));
+  console.log('PASS: a signed salon purchase refund suspends its benefit without touching booking payments.');
 }
 
 // E9: a refund for an unsettled QR/UPI collect (no provider order_id) is

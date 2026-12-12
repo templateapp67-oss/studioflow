@@ -27,7 +27,10 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
   const [branchId,setBranchId]=useState(activeBranches.length===1?activeBranches[0].id:'');
   const [date,setDate]=useState(istDate());
   const [time,setTime]=useState('');
-  const [slots,setSlots]=useState<{time:string;label?:string;available?:boolean}[]>([]);
+  const [availability,setAvailability]=useState<{key:string;slots:{time:string;label?:string;available?:boolean}[]}>();
+  const slotKey=JSON.stringify([slug,serviceId,date,stylistId,branchId,activeBranches.length]);
+  const slots=availability?.key===slotKey?availability.slots:[];
+  const selectedTime=slots.some(slot=>slot.time===time)?time:'';
   const [name,setName]=useState('');
   const [phone,setPhone]=useState('');
   const [collectMode,setCollectMode]=useState<'none'|'deposit'|'full'>('deposit');
@@ -36,27 +39,36 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [completeId,setCompleteId]=useState('');
-  const [completeMethod,setCompleteMethod]=useState<'cash'|'upi'|'card'>('cash');
+  // Per-appointment collection method so one card's choice never leaks into another's payment record.
+  const [completeMethods,setCompleteMethods]=useState<Record<string,'cash'|'upi'|'card'>>({});
+  const methodFor=(id:string)=>completeMethods[id]||'cash';
   const service=useMemo(()=>services.find(s=>s.id===serviceId),[services,serviceId]);
   const deposit=service?bookingAdvanceAmount(service.price):0;
 
   useEffect(()=>{if(!services.some(s=>s.id===serviceId))setServiceId(services[0]?.id||'');},[services,serviceId]);
   useEffect(()=>{if(activeBranches.length===1)setBranchId(activeBranches[0].id);else if(!activeBranches.some(branch=>branch.id===branchId))setBranchId('');},[branches,branchId]);
   useEffect(()=>{
-    if(!slug||!serviceId||!date||(activeBranches.length>1&&!branchId)){setSlots([]);return;}
+    if(!slug||!serviceId||!date||(activeBranches.length>1&&!branchId))return;
     let active=true;
     const request=branchId
       ? supabase.rpc('studioflow_branch_available_slots',{p_slug:slug,p_service_id:serviceId,p_date:date,p_stylist:stylistId||'any',p_branch:branchId})
       : supabase.rpc('studioflow_available_slots',{p_slug:slug,p_service_id:serviceId,p_date:date,p_stylist_id:stylistId||'any'});
-    void request.then(({data,error})=>{if(!active)return;if(error)setError(error.message);else {setSlots((data||[]).filter((s:any)=>s.available));setError('');}});
+    void request.then(({data,error})=>{
+      if(!active)return;
+      const open=error?[]:(data||[]).filter((slot:{available?:boolean})=>slot.available);
+      setAvailability({key:slotKey,slots:open});
+      setError(error?.message||'');
+    });
     return()=>{active=false};
-  },[slug,serviceId,date,stylistId,branchId,branches.length]);
+  },[slug,serviceId,date,stylistId,branchId,activeBranches.length,slotKey]);
 
   async function bookWalkIn(e:React.FormEvent){
-    e.preventDefault();setBusy('walkin');setError('');setNotice('');
+    e.preventDefault();
+    if(busy||!selectedTime)return;
+    setBusy('walkin');setError('');setNotice('');
     try{
       if(!slug)throw new Error('Publish your salon website before accepting bookings.');
-      const {data,error}=await supabase.rpc('studioflow_owner_walk_in',{p_request:{serviceId,stylistId,date,time,branchId:branchId||undefined,clientName:name.trim(),clientPhone:phone.trim(),collectMode,posMethod:collectMode==='none'?'none':posMethod}});
+      const {data,error}=await supabase.rpc('studioflow_owner_walk_in',{p_request:{serviceId,stylistId,date,time:selectedTime,branchId:branchId||undefined,clientName:name.trim(),clientPhone:phone.trim(),collectMode,posMethod:collectMode==='none'?'none':posMethod}});
       if(error)throw error;
       setName('');setPhone('');setTime('');setNotice(`Walk-in booked${data?.clientName?` for ${data.clientName}`:''}.`);
       await onChanged();
@@ -68,7 +80,7 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
     setBusy(apt.id);setError('');setNotice('');
     try{
       const due=remainingDue(apt);
-      await collectBookingBalance(apt.id,completeMethod,due);
+      await collectBookingBalance(apt.id,methodFor(apt.id),due);
       setNotice(`Remaining salon balance of ₹${due.toLocaleString('en-IN',{maximumFractionDigits:2})} marked paid.`);
       await onChanged();
     }catch(e){setError(message(e));}
@@ -79,7 +91,7 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
     setBusy(apt.id);setError('');setNotice('');
     try{
       const due=remainingDue(apt);
-      const {data,error}=await supabase.rpc('studioflow_complete_visit',{p_id:apt.id,p_method:due>0?completeMethod:'cash',p_amount:due});
+      const {data,error}=await supabase.rpc('studioflow_complete_visit',{p_id:apt.id,p_method:due>0?methodFor(apt.id):'cash',p_amount:due});
       if(error)throw error;
       setCompleteId('');setNotice(`Visit completed. Recorded ₹${Number(data?.amountPaid||apt.servicePrice).toLocaleString('en-IN')}.`);
       await onChanged();
@@ -112,10 +124,10 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
       {!slug&&<p role="alert" className="text-sm text-amber-800">Publish the website before walk-in bookings can reserve a live slot.</p>}
       <form onSubmit={bookWalkIn} className="form-grid space-y-3">
         {activeBranches.length>0&&<label>Location<select className="workspace-input" required value={branchId} onChange={e=>{setBranchId(e.target.value);setTime('');}}>{activeBranches.length>1&&<option value="">Choose a location</option>}{activeBranches.map(branch=><option key={branch.id} value={branch.id}>{branch.name}{branch.city?` · ${branch.city}`:''}</option>)}</select></label>}
-        <label>Service<select className="workspace-input" value={serviceId} onChange={e=>setServiceId(e.target.value)} required>{services.map(s=><option key={s.id} value={s.id}>{s.name} · ₹{s.price.toLocaleString('en-IN')}</option>)}</select></label>
-        <label>Specialist<select className="workspace-input" value={stylistId} onChange={e=>setStylistId(e.target.value)}><option value="any">Any available</option>{published.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-        <label>Date<input className="workspace-input" type="date" min={istDate()} max={istDate(90)} value={date} onChange={e=>setDate(e.target.value)} required/></label>
-        <label>Time<select className="workspace-input" value={time} onChange={e=>setTime(e.target.value)} required><option value="">Choose an open slot</option>{slots.map(s=><option key={s.time} value={s.time}>{s.label||s.time}</option>)}</select></label>
+        <label>Service<select className="workspace-input" value={serviceId} onChange={e=>{setServiceId(e.target.value);setTime('');}} required>{services.map(s=><option key={s.id} value={s.id}>{s.name} · ₹{s.price.toLocaleString('en-IN')}</option>)}</select></label>
+        <label>Specialist<select className="workspace-input" value={stylistId} onChange={e=>{setStylistId(e.target.value);setTime('');}}><option value="any">Any available</option>{published.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label>Date<input className="workspace-input" type="date" min={istDate()} max={istDate(90)} value={date} onChange={e=>{setDate(e.target.value);setTime('');}} required/></label>
+        <label>Time<select className="workspace-input" value={selectedTime} onChange={e=>setTime(e.target.value)} required><option value="">Choose an open slot</option>{slots.map(s=><option key={s.time} value={s.time}>{s.label||s.time}</option>)}</select></label>
         <label>Guest name<input className="workspace-input" required minLength={2} maxLength={150} value={name} onChange={e=>setName(e.target.value)} autoComplete="name"/></label>
         <label>Phone<input className="workspace-input" required inputMode="tel" minLength={10} maxLength={15} value={phone} onChange={e=>setPhone(e.target.value)} autoComplete="tel"/></label>
         <fieldset className="col-span-full"><legend className="field-label">Collect now</legend>
@@ -124,7 +136,7 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
           <label className="workspace-toggle"><input type="radio" name="collect" checked={collectMode==='full'} onChange={()=>setCollectMode('full')}/> Full ticket (₹{(service?.price||0).toLocaleString('en-IN')})</label>
         </fieldset>
         {collectMode!=='none'&&<label>Method<select className="workspace-input" value={posMethod} onChange={e=>setPosMethod(e.target.value as 'cash'|'upi'|'card')}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select></label>}
-        <button className="primary-action" disabled={!!busy||!slug||!time||(activeBranches.length>1&&!branchId)}>{busy==='walkin'?'Saving walk-in…':'Save walk-in booking'}</button>
+        <button className="primary-action" disabled={!!busy||!slug||!selectedTime||(activeBranches.length>1&&!branchId)}>{busy==='walkin'?'Saving walk-in…':'Save walk-in booking'}</button>
       </form>
     </section>
     {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
@@ -141,9 +153,9 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
           <p>{apt.serviceName} · {apt.stylistName} · {apt.date} {apt.time}</p>
           <p>Ticket ₹{Number(apt.servicePrice||0).toLocaleString('en-IN')} · Collected ₹{Number(apt.amountPaid||0).toLocaleString('en-IN')}{due>0?` · Due ₹${due.toLocaleString('en-IN')}`:' · Paid in full'}{apt.walkIn?' · Walk-in':''}</p>
           {(apt.status==='confirmed'||(apt.status==='completed'&&due>0))&&<div className="flex flex-wrap gap-2 items-center">
+            {due>0&&<select className="workspace-input" aria-label={`Payment method for ${apt.clientName}`} value={methodFor(apt.id)} onChange={e=>{const value=e.target.value as 'cash'|'upi'|'card';setCompleteMethods(prev=>({...prev,[apt.id]:value}));}}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select>}
             {due>0&&<button className="primary-action" type="button" disabled={!!busy} onClick={()=>void markBalancePaid(apt)}>{busy===apt.id?'Saving…':`Mark Balance Paid (₹${due.toLocaleString('en-IN',{maximumFractionDigits:2})})`}</button>}
             {apt.status==='confirmed'&&(completeId===apt.id?<>
-              {due>0&&<select className="workspace-input" value={completeMethod} onChange={e=>setCompleteMethod(e.target.value as 'cash'|'upi'|'card')}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select>}
               <button className="primary-action" disabled={!!busy} onClick={()=>void collectAndComplete(apt)}>{busy===apt.id?'Saving…':due>0?`Collect ₹${due.toLocaleString('en-IN')} & complete`:'Mark visit complete'}</button>
               <button className="secondary-action" type="button" onClick={()=>setCompleteId('')}>Back</button>
             </>:<button className="secondary-action" type="button" onClick={()=>setCompleteId(apt.id)}>Complete visit</button>)}

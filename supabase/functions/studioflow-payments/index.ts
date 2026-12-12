@@ -6,6 +6,7 @@ import {paymentLinkOrderKey,verifiedLinkPaymentId,verifyLinkPayment} from './pay
 import { browserCorsHeaders, isAllowedBrowserOrigin } from '../_shared/browserCors.ts';
 import { claimWebhookEvent, finishWebhookEvent, resolveWebhookEventId, safeWebhookEventType, webhookReplayToleranceSeconds } from '../_shared/webhookSecurity.ts';
 import { safeLogger } from '../_shared/safeLogger.ts';
+import { captureSalonPurchase, handleSalonCommerceCheckout, holdRefundedSalonPurchase, type SalonOnlineMode } from './salonCommerce.ts';
 import { sendBookingReceipts } from './booking-receipts.ts';
 import { paymentReceiptTemplate, sendTransactionalEmail } from '../_shared/resendEmail.ts';
 const PAYMENT_CORS_HEADERS = 'authorization,apikey,content-type,x-client-info,x-razorpay-signature,x-razorpay-event-id,x-worker-token';
@@ -18,7 +19,7 @@ function razorpayCredentials(){
   const key=env('RAZORPAY_KEY_ID')||env('RZP_KEY_ID')||env('RAZORPAY_KEY');
   const secret=env('RAZORPAY_KEY_SECRET')||env('RZP_KEY_SECRET')||env('RAZORPAY_SECRET');
   const webhookSecret=env('RAZORPAY_WEBHOOK_SECRET')||env('RZP_WEBHOOK_SECRET');
-  return {key,secret,webhookSecret,configured:!!key&&!!secret,mode:key.startsWith('rzp_live_')?'live':'test'};
+  return {key,secret,webhookSecret,configured:!!key&&!!secret,mode:(key.startsWith('rzp_live_')?'live':'test') as SalonOnlineMode};
 }
 
 Deno.serve(async(req:Request)=>{
@@ -32,6 +33,10 @@ Deno.serve(async(req:Request)=>{
   const validWebMode=expectedWebMode==='test'||expectedWebMode==='live';
   const keyMatchesWebMode=validWebMode&&creds.key.startsWith(`rzp_${expectedWebMode}_`);
   const webOnline=creds.configured&&keyMatchesWebMode;
+  const requestedSalonMode=env('SALON_COMMERCE_RAZORPAY_MODE');
+  const salonMode: SalonOnlineMode | null = creds.configured && creds.webhookSecret && requestedSalonMode===creds.mode
+    && (requestedSalonMode==='test' || (requestedSalonMode==='live' && env('SALON_COMMERCE_LIVE_ENABLED')==='true'))
+    ? creds.mode : null;
   const webVenue=env('BOOKING_PAY_AT_VENUE_ENABLED')==='true';
   const onlineReason=webOnline?'available':!validWebMode?'invalid_mode':!creds.configured?'credentials_missing':'mode_mismatch';
   const onlineMessage=webOnline?'Razorpay checkout is ready.':
@@ -630,6 +635,10 @@ const expireUnpaidHolds=async()=>{
               // validation, row-locked settlement and receipt dispatch.
               await settle(p.order_id,p.id);
             }
+          }else{
+            const purchase=await service.rpc('studioflow_is_salon_online_order',{p_order:p.order_id,p_mode:creds.mode});
+            if(purchase.error)throw new Error('Salon purchase lookup failed.');
+            if(purchase.data===true)await captureSalonPurchase(service,provider,creds.mode,p.order_id,p.id,true);
           }
         }
       }
@@ -676,6 +685,11 @@ const expireUnpaidHolds=async()=>{
                 .select('order_id,payment_id').eq('order_id',providerOrderId).maybeSingle();
               if(byOrderError)throw new Error('Refund order lookup failed.');
               tracked=byOrder;
+              if(!tracked&&body.event==='refund.processed'
+                &&await holdRefundedSalonPurchase(service,providerOrderId,paymentId)){
+                await finishWebhookEvent(service,'razorpay',eventId,'processed');
+                return respond({received:true});
+              }
             }
             if(!tracked){
               // UPI QR collects have no Orders-API order_id, and a Payment Link
@@ -909,6 +923,9 @@ const expireUnpaidHolds=async()=>{
     const auth=await service.auth.getUser(token);if(auth.error||!auth.data.user)return respond({error:'Your session expired. Sign in again.'},401);
     const protection = await protectSession(service, token, auth.data.user, 'studioflow-payments', 100);
     if (protection) return protectedResponse(respond({ error: protection.error }, protection.status), protection);
+    if (['salonPurchaseStatus','salonPurchaseCreate','salonPurchaseVerify','salonPurchaseReconcile'].includes(body.action)) {
+      return await handleSalonCommerceCheckout(service,provider,salonMode,creds.key,creds.secret,auth.data.user.id,body,respond);
+    }
     if(body.action==='prepareWebCheckout'){
       if(typeof body.bookingId!=='string'||!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(body.bookingId)||
         (body.email!==undefined&&body.email!==null&&typeof body.email!=='string')||(typeof body.email==='string'&&body.email.trim().length>254)||(typeof body.email==='string'&&body.email.trim()!==''&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim()))||
@@ -921,11 +938,16 @@ const expireUnpaidHolds=async()=>{
         isZeroCouponFree=Number.isFinite(heldTotal)&&heldTotal===0&&(Number(held?.payload?.discountAmount)>0||Boolean(held?.payload?.coupon));
         if(!isZeroCouponFree)return respond({error:'Online checkout is unavailable in the configured payment mode.'},503);
       }
-      if(body.method==='venue'&&!webVenue)return respond({error:'Pay at Venue is unavailable.'},409);
-      const {data,error}=await service.rpc('studioflow_prepare_web_checkout',{
-        p_booking:body.bookingId,p_customer:auth.data.user.id,p_email:typeof body.email==='string'&&body.email.trim()?body.email.trim().toLowerCase():null,p_method:body.method,
-        p_whatsapp:body.whatsapp===true
-      });
+      const prepaid=body.method==='venue'&&body.prepaid===true;
+      if(body.method==='venue'&&!webVenue&&!prepaid)return respond({error:'Pay at Venue is unavailable.'},409);
+      const bookingArgs={
+        p_booking:body.bookingId,p_customer:auth.data.user.id,
+        p_email:typeof body.email==='string'&&body.email.trim()?body.email.trim().toLowerCase():null,
+        p_whatsapp:body.whatsapp===true,
+      };
+      const {data,error}=prepaid
+        ? await service.rpc('studioflow_prepare_salon_prepaid_checkout',bookingArgs)
+        : await service.rpc('studioflow_prepare_web_checkout',{...bookingArgs,p_method:body.method});
       if(error)return respond({error:'Could not prepare checkout. Check your contact details and slot, or reopen the reservation.'},409);
       if(data?.status==='confirmed')await dispatchReceipts(data.id);
       return respond({booking:data});

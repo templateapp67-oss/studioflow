@@ -79,6 +79,7 @@ let resolveSlot!:(result:any)=>void;
  if(name==='studioflow_public_branches')return Promise.resolve({data:[],error:null});
  if(name==='studioflow_booking_specialists')return Promise.resolve({data:{published:true,specialistIds:['artist']},error:null});
  if(name==='studioflow_android_slots')return new Promise(resolve=>{resolveSlot=resolve});
+ if(name==='studioflow_my_salon_purchases')return Promise.resolve({data:[],error:null});
  writes++;throw new Error(`Unexpected write RPC: ${name}`);
 };
 const restoredSlot={time:'11:00',label:'11:00 AM',stylistId:'artist'};

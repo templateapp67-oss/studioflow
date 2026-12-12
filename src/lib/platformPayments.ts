@@ -13,7 +13,7 @@ type Order = {
 };
 
 let sdk: Promise<void> | undefined;
-function loadRazorpay() {
+export function loadRazorpay() {
   if ((globalThis as any).Razorpay) return Promise.resolve();
   if (sdk) return sdk;
   sdk = new Promise<void>((resolve, reject) => {
@@ -154,8 +154,8 @@ export async function webCheckoutStatus(): Promise<WebCheckoutStatus> {
   return data.webCheckout as WebCheckoutStatus;
 }
 
-export async function prepareWebCheckout(bookingId: string, email: string, method: WebPaymentMethod, whatsapp: boolean): Promise<Appointment> {
-  const result = await paymentRequest('prepareWebCheckout', { bookingId, email: email.trim(), method, whatsapp });
+export async function prepareWebCheckout(bookingId: string, email: string, method: WebPaymentMethod, whatsapp: boolean, prepaid = false): Promise<Appointment> {
+  const result = await paymentRequest('prepareWebCheckout', { bookingId, email: email.trim(), method, whatsapp, ...(prepaid ? { prepaid: true } : {}) });
   return result.booking;
 }
 

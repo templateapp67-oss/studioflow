@@ -18,10 +18,15 @@ export const WEBSITE_EDIT_STEPS = [
  {id:12,label:'Preview website',icon:'preview',hint:'Publish se pehle mobile/desktop preview, images aur booking flow check karein.'},
  {id:13,label:'Publish & live website',icon:'publish',hint:'Website publish/update karein, phir isi page se live website kholein ya uska link copy karein.'},
 ] as const;
+export const EXPENSES_MODULE = 38;
+export const SALON_COMMERCE_MODULE = 39;
+
 export const OWNER_BUSINESS_TOOLS = [
  {id:18,label:'Business overview',icon:'monitoring'},
  {id:20,label:'Bookings & calendar',icon:'calendar_month'},
  {id:21,label:'Payments & revenue',icon:'payments'},
+ {id:EXPENSES_MODULE,label:'Expense management',icon:'receipt_long'},
+ {id:SALON_COMMERCE_MODULE,label:'Salon credit & memberships',icon:'loyalty'},
  {id:26,label:'Customer CRM',icon:'contacts'},
  {id:22,label:'Marketing campaigns',icon:'campaign'},
  {id:24,label:'Share & referral',icon:'redeem'},

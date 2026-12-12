@@ -40,8 +40,10 @@ assert.ok(modal.includes('gatewayChecking'), 'website checkout has a loading sta
 
 assert.ok(customerFlow.includes('validCheckoutAmount=Number.isFinite(total)&&total>0&&advanceNow>=1'), 'customer app rejects invalid totals and advances below one rupee');
 assert.ok(customerFlow.includes('className="cr-fast-payment-choice"'), 'customer app uses the simplified payment choice');
-assert.ok(customerFlow.includes(">Pay at Salon</button>") && customerFlow.includes(">Pay Advance</button>"), 'customer can choose Pay at Salon or Razorpay advance');
-assert.ok(customerFlow.includes('disabled={busy||!!reserved||!checkout?.venue}'), 'Pay at Salon is disabled unless the server confirms availability');
+assert.ok(customerFlow.includes("{prepaidVenue?'Use prepaid visit':'Pay at Salon'}") && customerFlow.includes(">Pay Advance</button>"), 'customer can choose a venue or prepaid option alongside Razorpay advance');
+assert.ok(customerFlow.includes('disabled={busy||!!reserved||!venueAvailable}'), 'Venue checkout is disabled without server capability or an eligible visit');
+assert.ok(edge.includes("if(body.method==='venue'&&!webVenue&&!prepaid)"), 'regular venue checkout still requires the configured capability');
+assert.ok(edge.includes("service.rpc('studioflow_prepare_salon_prepaid_checkout',bookingArgs)"), 'prepaid checkout is verified and applied by its own server-side transaction');
 assert.ok(customerFlow.includes('disabled={busy||!!reserved||(!zeroCouponFree&&(!checkout?.online||!validCheckoutAmount))}'), 'Pay Advance is disabled unless Razorpay and the amount are valid');
 assert.ok(customerFlow.includes('if(!session){setAuth(true);return;}'), 'guest reaches passwordless verification before any booking RPC');
 assert.ok(phoneOtp.includes('supabase.auth.signInWithOtp') && phoneOtp.includes("type: 'sms'"), 'guest booking sends and verifies a Supabase SMS OTP');

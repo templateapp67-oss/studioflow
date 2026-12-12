@@ -313,6 +313,8 @@ function loadPaymentsHandler(envOverrides = {}, claimNext = null, options = {}) 
     ['../_shared/sessionProtection.ts', 'supabase/functions/_shared/sessionProtection.ts'],
     ['../_shared/browserCors.ts', 'supabase/functions/_shared/browserCors.ts'],
     ['./payment-security.ts', 'supabase/functions/studioflow-payments/payment-security.ts'],
+    ['./salonCommerce.ts', 'supabase/functions/_shared/razorpayOrderRecovery.ts'],
+    ['./salonCommerce.ts', 'supabase/functions/studioflow-payments/salonCommerce.ts'],
     ['./payment-link-security.ts', 'supabase/functions/studioflow-payments/payment-link-security.ts'],
     ['../_shared/webhookSecurity.ts', 'supabase/functions/_shared/webhookSecurity.ts'],
     ['../_shared/safeLogger.ts', 'supabase/functions/_shared/safeLogger.ts'],

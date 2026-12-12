@@ -15,7 +15,7 @@ export type OrderPageFetcher = (skip: number, count: number) => Promise<OrderPag
 
 export async function findOrderByReceipt(
   fetchPage: OrderPageFetcher,
-  expected: { receipt: string; amountPaise: number; ownerId: string; purpose?: string },
+  expected: { receipt: string; amountPaise: number; ownerId: string; purpose?: string; receiptNote?: string; ownerNote?: string },
   options: { pageSize?: number; maxPages?: number } = {},
 ): Promise<RazorpayOrder | null> {
   const pageSize = options.pageSize ?? 100;
@@ -41,8 +41,8 @@ export async function findOrderByReceipt(
         order.amount !== expected.amountPaise ||
         order.currency !== 'INR' ||
         order.notes?.purpose !== (expected.purpose ?? 'nexora_subscription') ||
-        order.notes?.subscription_order !== expected.receipt ||
-        order.notes?.workspace_owner !== expected.ownerId
+        order.notes?.[expected.receiptNote ?? 'subscription_order'] !== expected.receipt ||
+        order.notes?.[expected.ownerNote ?? 'workspace_owner'] !== expected.ownerId
       ) {
         throw new Error('PROVIDER_ORDER_RECEIPT_CONFLICT');
       }

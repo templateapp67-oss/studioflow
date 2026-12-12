@@ -41,6 +41,16 @@ if (vercelBypassSecret) {
   });
 }
 
+// Local mode measures the application's fallback typography without the font CDN.
+if (localAudit) {
+  await page.route('https://fonts.googleapis.com/css2?**', async (route) => {
+    if (route.request().method() !== 'GET' || route.request().resourceType() !== 'stylesheet') {
+      return route.fallback();
+    }
+    return route.fulfill({ contentType: 'text/css; charset=utf-8', body: '' });
+  });
+}
+
 /**
  * The preview interaction audit exercises booking UI, not live payment or
  * production booking data. Stub exactly the two known read-only lookups so

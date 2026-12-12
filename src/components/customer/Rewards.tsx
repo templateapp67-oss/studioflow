@@ -11,7 +11,7 @@ export function CustomerRewards({points=0,rewards=[],referral,signedIn,error,sig
  const {data,loading,error:loadError,refresh}=useRewardsDashboard(uid);const [selected,setSelected]=useState(''),[copied,setCopied]=useState(''),[notice,setNotice]=useState(''),[target,setTarget]=useState<RewardVoucher|null>(null),[busy,setBusy]=useState(false);const request=useRef('');const actor=useRef(uid);actor.current=uid;useEffect(()=>{setTarget(null);setNotice('');setCopied('');setSelected('');setBusy(false)},[uid]);
  const wallet=data.wallets.find(w=>w.slug===selected)||data.wallets[0];const current=wallet?.slug||'';const vouchers=data.vouchers.filter(v=>!current||v.slug===current),ledger=signedIn?data.ledger.filter(e=>!current||e.slug===current):[],claims=data.claims.filter(c=>!current||c.slug===current);
  
- const fallbackTier=(!wallet||!wallet.nextAt)&&signedIn&&points>0?(
+ const fallbackTier=!wallet&&signedIn&&points>0?(
    points<300?{tier:'Bronze',nextTier:'Silver',tierAt:0,nextAt:300,earned:points}:
    points<800?{tier:'Silver',nextTier:'Gold',tierAt:300,nextAt:800,earned:points}:
    points<1800?{tier:'Gold',nextTier:'Platinum',tierAt:800,nextAt:1800,earned:points}:
@@ -52,7 +52,7 @@ export function CustomerRewards({points=0,rewards=[],referral,signedIn,error,sig
               <span className="text-xs text-slate-500 font-medium">{wallet?.salon||'Your salon program'}</span>
             </div>
             <h1 className="text-2xl sm:text-4xl font-black text-slate-900 flex items-center gap-2 mt-1">
-              <span>{signedIn&&!loading?wallet?.points||points||0:'—'}</span>
+              <span>{signedIn&&!loading?wallet?.points??points:'—'}</span>
               <Coins className="w-8 h-8 text-amber-500 inline" />
             </h1>
             <p className="text-xs text-slate-600 font-medium">

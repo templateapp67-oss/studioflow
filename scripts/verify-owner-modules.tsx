@@ -7,7 +7,7 @@ import {INITIAL_SALON_PROFILE} from '../src/mockData';
 import {DEFAULT_EXTRAS} from '../src/lib/workspaceDefaults';
 import {applyTemplateDesign} from '../src/lib/templateSelection';
 import {canAccessModule, STAFF_ACCESS_ROLES} from '../src/lib/staffPermissions';
-import {ownerModule,OWNER_BUSINESS_TOOLS} from '../src/lib/ownerNavigation';
+import {ownerModule,OWNER_BUSINESS_TOOLS,EXPENSES_MODULE,SALON_COMMERCE_MODULE} from '../src/lib/ownerNavigation';
 assert.equal(new Set(OWNER_BUSINESS_TOOLS.map(({id})=>id)).size,OWNER_BUSINESS_TOOLS.length,'Owner business tool IDs must be unique.');
 assert.equal(ownerModule('36'),36,'The established AI Phone Receptionist route keeps module 36.');
 assert.equal(ownerModule('37'),37,'Manual Staff Attendance uses its own module ID.');
@@ -16,6 +16,8 @@ assert.equal(canAccessModule('owner',37),true);
 for(const role of STAFF_ACCESS_ROLES){
  assert.equal(canAccessModule(role,36),false,`AI Phone Receptionist must remain owner-only: ${role}`);
  assert.equal(canAccessModule(role,37),false,`Staff Attendance must remain owner-only: ${role}`);
+ assert.equal(canAccessModule(role,EXPENSES_MODULE),false,`Expenses must remain owner-only: ${role}`);
+ assert.equal(canAccessModule(role,SALON_COMMERCE_MODULE),false,`Salon commerce must remain owner-only: ${role}`);
 }
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 (globalThis as any).location={search:'',href:'https://owner.test/',origin:'https://owner.test'};
@@ -29,13 +31,13 @@ for(const template of Object.values(CATEGORY_TEMPLATES)){
  const steps=view.root.findByProps({'aria-label':'Website editing steps'}).findAllByType('button');
  const tools=view.root.findByProps({'aria-label':'Business tools'}).findAllByType('button');
  const isAura = template.id === 'unisex_salon';
- // Subscription checkout remains on the pricing page; payroll adds one owner tool to each template.
- // Payroll and the TEST-only AI Phone Receptionist add two owner tools.
- // Attendance, payroll and AI Phone Receptionist are three distinct owner-only tools.
- const expectedTools = (isAura ? 12 : 11) + 3;
+ // This accountless fixture has no verified plan, so expenses are hidden.
+ const expectedTools = isAura ? 16 : 15;
  const buttons=[...steps,...tools];assert.equal(steps.length,18,template.id);assert.equal(tools.length,expectedTools,template.id);assert.equal(buttons.length,18+expectedTools,template.id);assert.ok(tools.some((b:any)=>b.props.title==='Branches & inventory'),template.id);
  assert.ok(tools.some((b:any)=>b.props.title==='WhatsApp Booking & Payments'),template.id);
  assert.ok(tools.some((b:any)=>b.props.title==='Staff Attendance'),template.id);
+ assert.ok(tools.some((b:any)=>b.props.title==='Salon credit & memberships'),template.id);
+ assert.equal(tools.some((b:any)=>b.props.title==='Expense management'),false,template.id);
  assert.ok(tools.some((b:any)=>b.props.title==='Staff Commission & Payroll'),template.id);
  assert.equal(tools.filter((b:any)=>b.props.title==='AI Phone Receptionist').length,1,template.id);
  assert.equal(tools.some((b:any)=>b.props.title==='My Plan & Billing'),false,template.id);
@@ -52,7 +54,7 @@ const template=Object.values(CATEGORY_TEMPLATES)[0];let team:any;
 await act(async()=>{team=create(<OwnerWorkspace profile={INITIAL_SALON_PROFILE} setProfile={()=>{}} services={template.services} setServices={()=>{}} stylists={template.stylists} setStylists={()=>{}} appointments={[]} extras={DEFAULT_EXTRAS} setExtras={()=>{}} published={null} onPublish={async()=>{}} sessionEmail="owner@example.com" templates={Object.values(CATEGORY_TEMPLATES)} onOpenPreview={()=>{}} onOpenDashboard={()=>{}} onOpenWizard={()=>{}}/>);});
 assert.ok(team.root.findAll((n:any)=>n.props['aria-current']==='page').some((n:any)=>n.props.title==='6. Team & specialists'));
 await act(async()=>team.unmount());
-console.log('PASS: all 14 templates expose 18 guided steps + 14 business tools (15 for Aura), including Attendance, Payroll and AI Phone Receptionist; hero upload controls and branding; owner module link opens Team step 06.');
+console.log('PASS: all 14 templates expose 18 guided steps + 15 business tools (16 for Aura) before expense plan verification, including Attendance, Payroll, AI Phone Receptionist and Salon commerce; hero upload controls and branding; owner module link opens Team step 06.');
 
 const { BranchStaffScheduleEditor } = await import('../src/components/BranchStaffScheduleEditor');
 const { supabase } = await import('../src/lib/supabase');

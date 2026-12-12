@@ -12,7 +12,7 @@ import {SalonPolicyEditor} from './SalonPolicyEditor';
 import {AddOnEditor,ComparisonEditor} from './ConversionEditors';
 import {LoyaltyManagement} from './LoyaltyManagement';
 import type {ClientRecord,LoyaltyConfig} from '../types';
-import {WEBSITE_EDIT_STEPS,OWNER_BUSINESS_TOOLS,ownerModule,adjacentOwnerStep} from '../lib/ownerNavigation';
+import {WEBSITE_EDIT_STEPS,OWNER_BUSINESS_TOOLS,EXPENSES_MODULE,SALON_COMMERCE_MODULE,ownerModule,adjacentOwnerStep} from '../lib/ownerNavigation';
 import {canAccessModule,can,ROLE_SHORT_LABELS,normalizeAccessRole,STAFF_ACCESS_ROLES,ROLE_PREVIEW_KEY,defaultModuleFor} from '../lib/staffPermissions';
 import type {StaffAccessRole} from '../types';
 import {ContentReviewGuide} from './ContentReviewGuide';
@@ -52,9 +52,12 @@ import { WebsitePublishPanel } from './WebsitePublishPanel';
 import { AuraContentManager } from './aura/AuraContentManager';
 import { AuraPromotionsAdmin } from './aura/AuraPromotionsAdmin';
 import { OwnerPosPanel } from './OwnerPosPanel';
+import { OwnerExpensesPanel } from './OwnerExpensesPanel';
+import { OwnerSalonCommerce } from './OwnerSalonCommerce';
+import { canManageExpenses } from '../lib/ownerExpenses';
 import { OwnerBookingInvoicesPanel } from './OwnerBookingInvoicesPanel';
 import { StaffPayroll } from './StaffPayroll';
-import { bookingRemainingDue, collectBookingBalance, isPartialAdvancePaid, partialAdvanceBadgeText } from '../lib/platformPayments';
+import { bookingRemainingDue, isPartialAdvancePaid, partialAdvanceBadgeText } from '../lib/platformPayments';
 import type { CategoryTemplateConfig } from '../types';
 import { nexoraName, nexoraCategoryLabel } from './nexora/NexoraBrand';
 import { sortTemplatesByPriority, nexoraTemplateMeta } from '../lib/nexoraTemplateCatalogue';
@@ -155,6 +158,21 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     return 'owner';
   });
   const actorRole: StaffAccessRole | 'owner' = accessRole === 'owner' ? previewRole : accessRole;
+  const [expenseAccess, setExpenseAccess] = useState<{ owner: string; allowed: boolean | 'error' }>();
+  const [expenseRetry, setExpenseRetry] = useState(0);
+  const viewingExpenses = active === EXPENSES_MODULE;
+  useEffect(() => {
+    if (actorRole !== 'owner' || !ownerId) return;
+    const controller = new AbortController();
+    setExpenseAccess(undefined);
+    void canManageExpenses(controller.signal).then(allowed => {
+      if (!controller.signal.aborted) setExpenseAccess({ owner: ownerId, allowed });
+    }).catch(() => {
+      if (!controller.signal.aborted) setExpenseAccess({ owner: ownerId, allowed: 'error' });
+    });
+    return () => controller.abort();
+  }, [actorRole, ownerId, expenseRetry, viewingExpenses]);
+  const expenseAllowed = expenseAccess?.owner === ownerId ? expenseAccess?.allowed : undefined;
   const switchRole = (next: StaffAccessRole | 'owner') => {
     if (accessRole !== 'owner') return;
     setPreviewRole(next);
@@ -165,8 +183,6 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     if (!canAccessModule(next, active)) navigate(defaultModuleFor(next));
   };
   const [campaignAd,setCampaignAd]=useState<CampaignAd|null>(null);
-  const [settlingId,setSettlingId]=useState('');
-  const [settleError,setSettleError]=useState('');
   const accent = profile.customAccentColor || '#a21caf';
   // Cancelled bookings (including refunded online advances) are not collected
   // revenue — match the SaaSDashboard convention. amountPaid is already net of
@@ -175,21 +191,6 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
   const revenue = collectableAppointments.reduce((sum, item) => sum + (item.amountPaid || 0), 0);
   const completion = useMemo(() => Math.round(([profile.businessName, profile.phone, profile.email, profile.address, profile.coverImageUrl, services.length, stylists.length].filter(Boolean).length / 7) * 100), [profile, services.length, stylists.length]);
   const flash = (message: string) => { setNotice(message); window.setTimeout(() => setNotice(''), 2600); };
-  const handleMarkBalancePaid = async (apt: Appointment) => {
-    const due = bookingRemainingDue(apt);
-    if (due <= 0 || settlingId) return;
-    setSettlingId(apt.id);
-    setSettleError('');
-    try {
-      await collectBookingBalance(apt.id, 'cash', due);
-      await onRefreshBookings?.();
-      flash(`Balance of ₹${due.toLocaleString('en-IN', { maximumFractionDigits: 2 })} marked paid.`);
-    } catch (err) {
-      setSettleError(err instanceof Error ? err.message : 'Could not settle remaining balance.');
-    } finally {
-      setSettlingId('');
-    }
-  };
   const handleHeaderPublish = async () => {
     if (headerPublishBusy.current || (!isPublishingReady(profile, services) || (!published && !hasRealPublishingStaff(stylists)))) return;
     headerPublishBusy.current = true;
@@ -214,6 +215,18 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
 
 
   const renderContent = () => {
+    if (active === SALON_COMMERCE_MODULE && actorRole === 'owner' && ownerId) {
+      return <OwnerSalonCommerce key={ownerId} ownerId={ownerId} services={services} onRedemption={() => void onRefreshBookings?.()}/>;
+    }
+    if (active === EXPENSES_MODULE && actorRole === 'owner') {
+      if (ownerId && expenseAllowed === true) return <OwnerExpensesPanel key={ownerId} ownerId={ownerId}/>;
+      return <section className="workspace-card">
+        <h2>Expense management</h2>
+        {expenseAllowed === 'error' ? <><p role="alert">Plan access could not be checked.</p><button type="button"
+          className="secondary-action" onClick={() => setExpenseRetry(current => current + 1)}>Retry</button></>
+          : <p role="status">{expenseAllowed === false ? 'Expense management is available on Grow, Standard and Premium.' : 'Checking plan access…'}</p>}
+      </section>;
+    }
     if (active === 36 && actorRole === 'owner') return <PhoneReceptionistPanel profile={profile} publishedSlug={published?.slug || profile.subdomain} />;
     if (active === 37 && actorRole === 'owner') return <StaffAttendancePanel profile={profile} stylists={stylists}/>;
     if (active === 35 && actorRole === 'owner') return <StaffPayroll />;
@@ -251,7 +264,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     if (active === 13) return <WebsitePublishPanel published={published} onPublish={onPublish} onPublishProblem={onPublishProblem} profile={profile} services={services} stylists={stylists} />;
     if (active === 18) return <section><div className="metric-grid"><Metric icon="payments" label="Revenue collected" value={`₹${revenue.toLocaleString('en-IN')}`} /><Metric icon="event_available" label="Bookings" value={String(appointments.length)} /><Metric icon="groups" label="Team members" value={String(stylists.length)} /><Metric icon="fact_check" label="Setup complete" value={`${completion}%`} /></div><div className="workspace-card intro-card"><div><p className="eyebrow">Business control centre</p><h2>Good to see you, {profile.ownerName.split(' ')[0]}</h2><p className="muted">Your website, bookings and brand are managed from one white-label workspace.</p></div><button className="primary-action" onClick={()=>onOpenDashboard()}>Open detailed dashboard</button></div><WebsitePublishPanel published={published} onPublish={onPublish} onPublishProblem={onPublishProblem} profile={profile} services={services} stylists={stylists} /></section>;
 
-    if (active === 20) return <section className="stack space-y-4"><section className="workspace-card"><p className="eyebrow">Business tools</p><h2>Bookings & calendar</h2><button className="primary-action" onClick={()=>onOpenDashboard('demo')}>₹0 Demo Bookings — View customer tests</button></section>{profile.businessType==='skincare_clinic'&&<ClinicEnquiries/>}{profile.businessType==='makeup_studio'&&<AcademyEnquiriesPanel/>}{profile.businessType==='hair_salon'&&<ZiyaAdminPanel profile={profile} services={services} initialSubTab="enquiries"/>}<OwnerPosPanel slug={published?.slug||profile.subdomain} services={profile.businessType==='skincare_clinic'?clinicPublicServices(profile,services).filter(clinicPriceIsVerified):services} stylists={stylists} appointments={appointments} branches={profile.branches||[]} onChanged={async()=>{await onRefreshBookings?.();}}/>{accessRole==='owner'&&<OwnerBookingInvoicesPanel appointments={appointments} profile={profile}/>}{settleError&&<p role="alert" className="text-sm text-red-700">{settleError}</p>}<div className="workspace-card table-wrap"><table><thead><tr><th>Client</th><th>Service</th><th>Date & time</th><th>Team</th><th>Status</th><th>Paid</th></tr></thead><tbody>{appointments.map((item) => {const due=bookingRemainingDue(item);const partialPaid=isPartialAdvancePaid(item);return <tr key={item.id}><td><strong>{item.clientName}</strong><small>{item.clientPhone}</small><OwnerBookingDetails appointment={item} ownerId={ownerId}/></td><td>{item.serviceName}</td><td>{item.date}<small>{item.time}</small></td><td>{item.stylistName}<small>{item.branchName||'Salon'}</small></td><td><span className={`status ${item.status}`}>{item.status}</span></td><td><div>₹{Number(item.amountPaid||0).toLocaleString('en-IN')} / ₹{Number(item.servicePrice||0).toLocaleString('en-IN')}</div>{partialPaid&&<span className="inline-block mt-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{partialAdvanceBadgeText(due)}</span>}{(item.status==='confirmed'||item.status==='completed')&&due>0&&<div className="mt-1.5"><button type="button" className="secondary-action text-xs" disabled={!!settlingId} onClick={()=>void handleMarkBalancePaid(item)}>{settlingId===item.id?'Saving…':`Mark Balance Paid (₹${due.toLocaleString('en-IN',{maximumFractionDigits:2})})`}</button></div>}</td></tr>;})}</tbody></table></div></section>;
+    if (active === 20) return <section className="stack space-y-4"><section className="workspace-card"><p className="eyebrow">Business tools</p><h2>Bookings & calendar</h2><button className="primary-action" onClick={()=>onOpenDashboard('demo')}>₹0 Demo Bookings — View customer tests</button></section>{profile.businessType==='skincare_clinic'&&<ClinicEnquiries/>}{profile.businessType==='makeup_studio'&&<AcademyEnquiriesPanel/>}{profile.businessType==='hair_salon'&&<ZiyaAdminPanel profile={profile} services={services} initialSubTab="enquiries"/>}<OwnerPosPanel slug={published?.slug||profile.subdomain} services={profile.businessType==='skincare_clinic'?clinicPublicServices(profile,services).filter(clinicPriceIsVerified):services} stylists={stylists} appointments={appointments} branches={profile.branches||[]} onChanged={async()=>{await onRefreshBookings?.();}}/>{accessRole==='owner'&&<OwnerBookingInvoicesPanel appointments={appointments} profile={profile}/>}<div className="workspace-card table-wrap"><table><thead><tr><th>Client</th><th>Service</th><th>Date & time</th><th>Team</th><th>Status</th><th>Paid</th></tr></thead><tbody>{appointments.map((item) => {const due=bookingRemainingDue(item);const partialPaid=isPartialAdvancePaid(item);return <tr key={item.id}><td><strong>{item.clientName}</strong><small>{item.clientPhone}</small><OwnerBookingDetails appointment={item} ownerId={ownerId}/></td><td>{item.serviceName}</td><td>{item.date}<small>{item.time}</small></td><td>{item.stylistName}<small>{item.branchName||'Salon'}</small></td><td><span className={`status ${item.status}`}>{item.status}</span></td><td><div>₹{Number(item.amountPaid||0).toLocaleString('en-IN')} / ₹{Number(item.servicePrice||0).toLocaleString('en-IN')}</div>{partialPaid&&<span className="inline-block mt-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{partialAdvanceBadgeText(due)}</span>}</td></tr>;})}</tbody></table></div></section>;
     if (active === 21) return <section><div className="metric-grid"><Metric icon="account_balance_wallet" label="Collected" value={`₹${revenue.toLocaleString('en-IN')}`} /><Metric icon="receipt_long" label="Average ticket" value={`₹${collectableAppointments.length ? Math.round(revenue / collectableAppointments.length).toLocaleString('en-IN') : 0}`} /><Metric icon="pending_actions" label="Pending value" value={`₹${collectableAppointments.filter((a) => a.paymentStatus !== 'paid_full' && a.payment_status !== 'paid_full').reduce((s, a) => s + bookingRemainingDue(a), 0).toLocaleString('en-IN')}`} /><Metric icon="trending_up" label="Paid bookings" value={`${collectableAppointments.filter((a) => a.amountPaid > 0).length}`} /></div><section className="workspace-card revenue-panel"><h2>Revenue mix</h2>{['paid_full', 'partial_paid', 'pay_at_salon'].map((status) => { const count = appointments.filter((a) => status === 'partial_paid' ? isPartialAdvancePaid(a) : status === 'paid_full' ? (a.payment_status === 'paid_full' || a.paymentStatus === 'paid_full') : (!isPartialAdvancePaid(a) && a.payment_status !== 'paid_full' && a.paymentStatus !== 'paid_full')).length; return <div className="revenue-row" key={status}><span>{status.replaceAll('_', ' ')}</span><div><i style={{ width: `${appointments.length ? Math.max(8, count / appointments.length * 100) : 0}%` }} /></div><strong>{count}</strong></div>; })}</section><OwnerPosPanel slug={published?.slug||profile.subdomain} services={profile.businessType==='skincare_clinic'?clinicPublicServices(profile,services).filter(clinicPriceIsVerified):services} stylists={stylists} appointments={appointments} branches={profile.branches||[]} onChanged={async()=>{await onRefreshBookings?.();}}/></section>;
 
     if (active === 23) return <SalonPolicyEditor extras={extras} setExtras={setExtras}/>;
@@ -264,7 +277,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
   // Role-level gating: staff roles only see modules their permissions allow.
   // The owner ('owner') sees everything, exactly as before.
   const visibleSteps=WEBSITE_EDIT_STEPS.filter(step=>canAccessModule(actorRole,step.id));
-  const visibleBusinessTools=OWNER_BUSINESS_TOOLS.filter(tool=>(tool.id!==33||profile.businessType==='unisex_salon')&&canAccessModule(actorRole,tool.id));
+  const visibleBusinessTools=OWNER_BUSINESS_TOOLS.filter(tool=>(tool.id!==33||profile.businessType==='unisex_salon')&&(tool.id!==EXPENSES_MODULE||expenseAllowed===true)&&canAccessModule(actorRole,tool.id));
   const activeAllowed=canAccessModule(actorRole,active);
 
   const currentLabel=currentStep?.label||OWNER_BUSINESS_TOOLS.find(tool=>tool.id===active)?.label||'Owner workspace';

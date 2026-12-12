@@ -74,6 +74,8 @@ for (const name of [
   '20261204125100_nexora_payroll_action_access.sql',
   '20261204140000_nexora_public_commercial_catalog.sql',
   '20261208180000_marketplace_route_preparation.sql',
+  '20261212000100_studioflow_expenses.sql',
+  '20261212000200_studioflow_salon_commerce.sql',
 ]) await db.exec(readFileSync(`supabase/migrations/${name}`, 'utf8'));
 
 const attendanceMigrationFile='supabase/migrations/20261210120400_staff_attendance.sql';

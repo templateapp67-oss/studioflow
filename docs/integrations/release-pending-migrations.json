@@ -17,6 +17,14 @@
     {
       "file": "20261211000100_customer_booking_optional_receipt_email.sql",
       "purpose": "Allow verified-mobile customer bookings to omit receipt email in the existing web checkout RPC. Additive forward migration; pending explicit owner approval and NOT applied to production."
+    },
+    {
+      "file": "20261212000100_studioflow_expenses.sql",
+      "purpose": "Add owner-only expense tracking with branch isolation and Grow, Standard and Premium plan access. Pending production approval."
+    },
+    {
+      "file": "20261212000200_studioflow_salon_commerce.sql",
+      "purpose": "Add salon-scoped paid credit and prepaid visits, venue receipts, provider order binding, and redemption history. Online checkout requires matching Razorpay mode and a verified linked account. Pending production approval."
     }
   ],
   "deferred_owner_review": [

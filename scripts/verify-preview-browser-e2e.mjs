@@ -156,6 +156,14 @@ try {
     // Keep service-worker fetches visible to the route interceptor so the
     // deployment-protection bypass header reaches every Preview request.
     const context = await browser.newContext({ viewport, serviceWorkers: 'block', baseURL: previewOrigin });
+    if (offlineOriginOnly) {
+      // The pricing UI can subscribe to updates while the checkout fixture is active.
+      // Keep its socket local and idle, since this audit exercises checkout, not Realtime.
+      await context.routeWebSocket(
+        /^wss:\/\/zilwgiuiygqqardzutxi\.supabase\.co\/realtime\/v1\/websocket(?:\?|$)/,
+        () => {},
+      );
+    }
     // A saved language preference must be applied after hydration, not while
     // React is producing the first client tree.
     await context.addInitScript(() => {
