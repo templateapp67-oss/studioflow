@@ -95,39 +95,25 @@ export function isRecurringInterval(value: unknown): value is RecurringBillingIn
 }
 
 export interface RetryPolicy {
-  /** Retry timing is delegated to Razorpay; these offsets describe app grace checkpoints only. */
-  providerRetryOffsetsDays: readonly number[];
-  graceDays: number;
-  retainPaidEntitlementDuringGrace: true;
-  afterGrace: "pause";
+  authorization: "razorpay_hosted_only";
+  appRetriesEnabled: false;
+  appGraceEnforcementEnabled: false;
 }
 
-// Conservative and configurable: the app never issues a payment retry itself.
-// Razorpay controls mandate retries; we retain paid access for one week while a
-// failed renewal is recovered, then pause access unless a verified event clears it.
+// Razorpay-hosted authorization is the only permitted authority for mandate
+// retries. This application does not schedule retries or suspend entitlements
+// due to failed recurring payments until a separate policy explicitly enables it.
 export const DEFAULT_RECURRING_RETRY_POLICY: RetryPolicy = Object.freeze({
-  providerRetryOffsetsDays: Object.freeze([1, 3, 5]),
-  graceDays: 7,
-  retainPaidEntitlementDuringGrace: true,
-  afterGrace: "pause",
+  authorization: "razorpay_hosted_only",
+  appRetriesEnabled: false,
+  appGraceEnforcementEnabled: false,
 });
 
 export function validateRetryPolicy(value: Partial<RetryPolicy>): RetryPolicy | null {
-  const offsets = value.providerRetryOffsetsDays;
-  const graceDays = value.graceDays;
-  if (!Array.isArray(offsets) || offsets.length < 1 || offsets.length > 5 ||
-      !offsets.every((day) => Number.isInteger(day) && day >= 1 && day <= 14) ||
-      offsets.some((day, index) => index > 0 && day <= offsets[index - 1]) ||
-      !Number.isInteger(graceDays) || graceDays! < offsets[offsets.length - 1] || graceDays! > 30 ||
-      value.retainPaidEntitlementDuringGrace !== true || value.afterGrace !== "pause") {
-    return null;
-  }
-  return {
-    providerRetryOffsetsDays: [...offsets],
-    graceDays: graceDays!,
-    retainPaidEntitlementDuringGrace: true,
-    afterGrace: "pause",
-  };
+  if (value.authorization !== "razorpay_hosted_only" ||
+      value.appRetriesEnabled !== false ||
+      value.appGraceEnforcementEnabled !== false) return null;
+  return DEFAULT_RECURRING_RETRY_POLICY;
 }
 
 export type RecurringSubscriptionState =
@@ -176,8 +162,10 @@ export function transitionRecurringState(
     case "subscription.charged":
     case "subscription.resumed": return "active";
     case "subscription.pending": return current === "active" ? "renewal_due" : "pending_mandate";
-    case "payment.failed": return "grace";
-    case "grace.expired": return "paused";
+    // Payment-failure retries/grace are delegated to hosted authorization; this
+    // client lifecycle model retains entitlement until a verified provider state arrives.
+    case "payment.failed":
+    case "grace.expired": return current;
     case "subscription.paused": return "paused";
     case "subscription.halted": return "halted";
     case "subscription.cancelled": return "cancelled";

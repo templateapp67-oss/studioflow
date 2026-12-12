@@ -238,8 +238,9 @@ assert.match(edge, /gateway_configured:\s*configured/, 'status reports gateway c
 assert.match(edge, /webhook_configured:\s*webhookConfigured/, 'webhook configuration is reported separately from TEST checkout');
 
 assert.match(edge, /checkout_enabled: checkoutReady/, 'checkout status uses the guarded server decision');
-assert.match(edge, /body\.action === "recurring_catalog"[\s\S]*?plans: RECURRING_PLAN_CATALOG[\s\S]*?recurring_checkout_enabled: false[\s\S]*?RENEWAL_AND_MANDATE_POLICY_PENDING/, 'server returns the typed catalog while fail-closing recurring checkout pending approved terms');
-assert.match(edge, /DEFAULT_RECURRING_RETRY_POLICY/, 'recurring status exposes the shared safe retry/grace policy without initiating payments');
+assert.match(edge, /body\.action === "recurring_catalog"[\s\S]*?plans: RECURRING_PLAN_CATALOG[\s\S]*?recurring_checkout_enabled: false[\s\S]*?RECURRING_CHECKOUT_NOT_IMPLEMENTED/, 'server returns the typed catalog while fail-closing recurring checkout until its provider flow is implemented');
+assert.match(edge, /DEFAULT_RECURRING_RETRY_POLICY/, 'recurring status exposes the shared hosted-authorization policy without initiating payments');
+assert.match(edge, /recurring_checkout_enabled: false[\s\S]*?RECURRING_CHECKOUT_NOT_IMPLEMENTED/, 'recurring checkout remains fail-closed');
 assert.match(edge, /if \(!checkoutReady\) return respond\(\{ error: "CHECKOUT_DISABLED"/, 'order creation cannot bypass the live release and tax gates');
 assert.match(edge, /SUBSCRIPTION_LIVE_RELEASE_APPROVED/, 'live checkout requires explicit release approval');
 const statusStart = edge.indexOf('if (body.action === "status")');

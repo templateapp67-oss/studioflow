@@ -1,29 +1,26 @@
-# Recurring subscription policy scaffold
+# Recurring subscription implementation status
 
-## Status and activation gate
+## Approved behavior and activation gate
 
-This document defines a **Test-Mode-only implementation scaffold**. It does not authorize a live recurring checkout, create a Razorpay mandate, or change an existing one-time Order flow. The browser pricing selection remains informational. The Edge Function may return the server-authoritative recurring catalog, but `recurring_checkout_enabled` remains `false` until the renewal-count, cancellation/plan-change, and mandate policies receive approval and provider mappings are configured. No production rollout is performed by this PR.
+Recurring checkout/mandate consent is approved for implementation and Test Mode validation. The customer policy decisions for this run are: automatic renewal has no fixed cycle count (subject to a verified Razorpay-supported representation), and cancellation is requested for the end of the current paid billing period. Payment-failure retries and application grace enforcement remain disabled. These decisions do **not** authorize a production rollout, live customer charges, or merging PR #319; required release review and the `release-gate-reviewed` label remain external governance steps.
 
-Plan prices and tier features mirror the approved public catalog in `src/lib/nexoraPricing.ts` and `src/lib/nexoraPlanEntitlements.ts`. Only INR monthly and annual prices are represented. Provider plan IDs are intentionally `null`; no external plan ID or unapproved price is invented. Server selection must be resolved by `(plan_key, interval)` and the provider plan must match the exact catalog amount, currency, and interval before use.
+The current branch is still a fail-closed catalog/preview scaffold. It does not create Razorpay Subscriptions or persist consent. Provider plan IDs remain unset. Do not enable checkout until all provider configuration and database-consent/state flows are implemented and verified. The pricing catalog is not a substitute for the Razorpay Plan objects.
 
-## Renewal and failure handling
+Plan prices and tier features mirror the published INR catalog in `src/lib/nexoraPricing.ts` and `src/lib/nexoraPlanEntitlements.ts`. Server selection must use `(plan_key, interval)` and compare the provider's canonical plan amount, currency, and interval. The browser must never choose a charge amount or grant entitlement.
 
-- Razorpay owns mandate authorization and any payment retry attempts. The application must not issue a second charge or payment retry in response to a failed renewal webhook.
-- The configurable application retry checkpoints default to days 1, 3, and 5 after a failed renewal. They are reconciliation/check-in windows, not instructions to issue a charge.
-- Preserve the already-paid entitlement during a 7-day grace window after a renewal failure. If a verified successful renewal arrives, restore `active`; once grace expires without recovery, transition to `paused`. Never create entitlement solely from a client return URL or checkout success callback.
-- The configurable retry policy accepts 1–5 strictly increasing checkpoints (1–14 days) and a grace period from the last checkpoint through 30 days. Invalid settings fail closed.
-- Renewal count (`total_count`), whether auto-renew is indefinite or fixed-term, cancellation timing, plan changes, refunds, and final grace policy remain **approval-pending**. The current implementation does not create a recurring subscription while these terms are unresolved.
+## Mandate, retries, and entitlement behavior
 
-## Lifecycle state model
+- Authorization must use Razorpay-hosted mandate authorization. The application must not collect card/UPI credentials.
+- Application-initiated payment retries and grace-based entitlement suspension are explicitly disabled. Failed payment events alone must not remove already-paid entitlement. Only a verified provider lifecycle state may update the subscription status; do not issue a second payment attempt from webhook processing.
+- Razorpay's exact API support for a no-fixed-cycle/indefinite subscription must be verified against the account's supported API contract before constructing a request. Do not substitute an arbitrary `total_count`, maximum-cycle count, or undocumented sentinel.
+- Cancellation is intended to take effect at the end of the current paid period. A customer-facing cancellation action must first verify the provider's supported cancel-at-cycle-end semantics and persist the request/audit before reporting success.
 
-`pending_mandate -> authenticated -> active -> renewal_due -> grace -> paused/halted`
+## Lifecycle and customer audit requirements
 
-A successful verified charge or authenticated provider resume returns a non-terminal state to `active`. Provider cancellation, expiry, and completion are terminal; stale events cannot reactivate them. Provider event IDs and subscription IDs still require the existing idempotency and exact environment/plan mapping checks before any state update.
+Before checkout can be enabled, persist consent server-side with the authenticated actor, timestamp, catalog plan key and interval, exact INR amount, provider plan ID, consent/disclosure version and affirmative acknowledgement. Bind that record to the created provider subscription idempotently. Failed/ambiguous provider calls must be recoverable without creating duplicate subscriptions or losing the consent audit.
 
-## Mandate and customer consent
+Status/management data must be derived from the service-side subscription mapping and verified provider state, never from checkout callbacks or customer-supplied notes. Display mandate/lifecycle status and provider billing-period dates. Only expose cancel-at-period-end when supported and record the resulting request.
 
-When separately approved, customer consent must name the plan, exact INR amount, monthly/annual billing frequency, renewal count, cancellation/plan-change rules, and the fact that the mandate authorizes future automatic debits. Razorpay-hosted authorization alone must present the payment methods and applicable limits supported for the configured account; the application must not claim or bypass unsupported UPI AutoPay/card limits. The customer must affirm consent before the server creates a provider subscription. No consent is recorded by the current pricing preview because final terms are not approved.
+## Verification boundary and remaining external work
 
-## Test expectations and remaining approval
-
-The local catalog/state tests verify published-price parity, server-side mapping checks, retry/grace defaults, explicit-consent gating, and terminal-state monotonicity. They are offline tests and do not prove provider authorization. Before enabling any Test Mode checkout, configure approved Razorpay Test plan IDs, the approved renewal count and mandate terms, and a non-production integration environment. Live checkout stays disabled until separately authorized by product, legal, and release owners.
+The offline catalog verifier checks published-price parity, provider mapping validation, disabled retry/grace enforcement, consent gating, and lifecycle transitions. It does not prove Razorpay's no-fixed-cycle support or exercise a provider subscription. Test Mode still requires approved provider plan IDs and credentials, a configured isolated database target, and a non-production end-to-end test. No production migration, Edge Function deployment, Vault change, or Cron change is authorized in this PR task. Live checkout remains behind release governance and must not be enabled by this code change.

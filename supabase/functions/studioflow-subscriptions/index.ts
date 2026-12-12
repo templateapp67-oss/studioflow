@@ -2377,7 +2377,7 @@ Deno.serve(async (request: Request) => {
         plans: RECURRING_PLAN_CATALOG,
         retry_policy: DEFAULT_RECURRING_RETRY_POLICY,
         recurring_checkout_enabled: false,
-        disabled_reason: "RENEWAL_AND_MANDATE_POLICY_PENDING",
+        disabled_reason: "RECURRING_CHECKOUT_NOT_IMPLEMENTED",
         mandate_authorization: "razorpay_hosted_only",
       });
     }

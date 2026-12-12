@@ -55,23 +55,20 @@ assert.equal(validateProviderPlanMapping({
   interval: "monthly",
 }, standardMonthly), false, "non-INR mappings fail closed");
 
-assert.deepEqual(DEFAULT_RECURRING_RETRY_POLICY.providerRetryOffsetsDays, [1, 3, 5]);
-assert.equal(DEFAULT_RECURRING_RETRY_POLICY.graceDays, 7);
-assert.equal(DEFAULT_RECURRING_RETRY_POLICY.retainPaidEntitlementDuringGrace, true);
-assert.equal(DEFAULT_RECURRING_RETRY_POLICY.afterGrace, "pause");
+assert.equal(DEFAULT_RECURRING_RETRY_POLICY.authorization, "razorpay_hosted_only");
+assert.equal(DEFAULT_RECURRING_RETRY_POLICY.appRetriesEnabled, false);
+assert.equal(DEFAULT_RECURRING_RETRY_POLICY.appGraceEnforcementEnabled, false);
 assert.ok(validateRetryPolicy(DEFAULT_RECURRING_RETRY_POLICY));
 assert.equal(validateRetryPolicy({
-  providerRetryOffsetsDays: [1, 5, 3],
-  graceDays: 7,
-  retainPaidEntitlementDuringGrace: true,
-  afterGrace: "pause",
-}), null, "retry checkpoints must be strictly ascending");
+  authorization: "razorpay_hosted_only",
+  appRetriesEnabled: true,
+  appGraceEnforcementEnabled: false,
+}), null, "application retries remain explicitly disabled");
 assert.equal(validateRetryPolicy({
-  providerRetryOffsetsDays: [1, 3, 5],
-  graceDays: 4,
-  retainPaidEntitlementDuringGrace: true,
-  afterGrace: "pause",
-}), null, "grace cannot end before the final retry checkpoint");
+  authorization: "razorpay_hosted_only",
+  appRetriesEnabled: false,
+  appGraceEnforcementEnabled: true,
+}), null, "application grace enforcement remains explicitly disabled");
 
 const approvedTestGate = {
   testMode: true,
@@ -92,8 +89,8 @@ assert.equal(recurringCheckoutBlockReason(approvedTestGate), null, "fully approv
 assert.equal(transitionRecurringState("pending_mandate", "subscription.authenticated"), "authenticated");
 assert.equal(transitionRecurringState("authenticated", "subscription.activated"), "active");
 assert.equal(transitionRecurringState("active", "subscription.pending"), "renewal_due");
-assert.equal(transitionRecurringState("renewal_due", "payment.failed"), "grace");
-assert.equal(transitionRecurringState("grace", "grace.expired"), "paused");
+assert.equal(transitionRecurringState("renewal_due", "payment.failed"), "renewal_due", "failed payment alone cannot suspend paid entitlement");
+assert.equal(transitionRecurringState("renewal_due", "grace.expired"), "renewal_due", "application grace enforcement remains disabled");
 assert.equal(transitionRecurringState("paused", "subscription.resumed"), "active");
 assert.equal(transitionRecurringState("active", "subscription.cancelled"), "cancelled");
 assert.equal(transitionRecurringState("cancelled", "subscription.resumed"), "cancelled", "terminal states cannot be reactivated by stale events");
