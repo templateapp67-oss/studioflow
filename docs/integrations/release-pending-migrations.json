@@ -13,6 +13,10 @@
     {
       "file": "20261210120500_studioflow_slot_pass_ownership_history.sql",
       "purpose": "Capture ownership snapshots on the existing revisioned slot-pass history and backfill current associations for historical rows. Pending owner approval."
+    },
+    {
+      "file": "20261212183000_studioflow_subscription_payment_receipt_invoice_separation.sql",
+      "purpose": "Separate owner-visible Razorpay subscription payment receipts from independently verified statutory tax invoices; permit the idempotent Live payment confirmation email without requiring a tax invoice; preserve optional verified private invoice PDF attachment. Additive SQL is pending owner review and must not be applied to production without explicit approval."
     }
   ],
   "deferred_owner_review": [
