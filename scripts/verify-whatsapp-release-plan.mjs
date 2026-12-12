@@ -6,7 +6,11 @@ const history=JSON.parse(readFileSync('docs/integrations/restored-supabase-histo
 const active=readdirSync('supabase/migrations').filter(name=>/^\d+_.+\.sql$/.test(name));
 const historicalApplied=new Set(history.applied_versions);
 const postExportApplied=history.post_export_applied_versions||[];
-const applied=new Set([...historicalApplied,...postExportApplied.map(record=>record.version)]);
+const observedProduction=JSON.parse(readFileSync('docs/integrations/observed-production-migration-applications.json','utf8'));
+assert.equal(observedProduction.project_ref,'zilwgiuiygqqardzutxi');
+assert.equal(observedProduction.status,'observed_applied_in_production');
+const observedVersions=new Set((observedProduction.migrations||[]).map(record=>record.version));
+const applied=new Set([...historicalApplied,...postExportApplied.map(record=>record.version),...observedVersions]);
 assert.equal(history.applied_versions.length,history.applied_versions_in_export,
   'The exported migration baseline must remain an exact historical snapshot');
 assert.equal(new Set(history.applied_versions).size,history.applied_versions.length,
@@ -43,7 +47,8 @@ const pendingInReleaseOrder=[
   ...history.release_pending_migrations.map(r=>r.file),
   ...(supplementalPending.migrations||[]).map(r=>r.file),
 ];
-const reviewedPending=[...pendingInReleaseOrder].sort();
+// The supplemental ledger retains observed entries for review traceability.
+const reviewedPending=pendingInReleaseOrder.filter(file=>!observedVersions.has(file.split('_',1)[0])).sort();
 assert.deepEqual(pending,reviewedPending,
   'Only explicitly listed release-pending migrations may be absent from the remote applied history');
 const bookingOrder=[
@@ -127,4 +132,4 @@ assert(workflow.includes('$SUPABASE_PROJECT_REF" != "zilwgiuiygqqardzutxi"'));
 const config=readFileSync('supabase/config.toml','utf8');
 assert(/\[functions\.nexora-whatsapp-connect\]\s*verify_jwt\s*=\s*true/.test(config));
 assert(/\[functions\.studioflow-whatsapp-booking\]\s*verify_jwt\s*=\s*false/.test(config));
-console.log(`PASS: ${applied.size} applied migration versions (captured export plus ${postExportApplied.length} post-export records), ${pending.length} listed pending migrations (production approval remains separate), ${reviewedFiles.size} reviewed feature records; 15 deferred feature drafts and the superseded test draft remain preserved. Live apply is not tested.`);
+console.log(`PASS: ${applied.size} applied migration versions (captured export, ${postExportApplied.length} post-export records and ${observedVersions.size} observations), ${pending.length} listed pending migrations (production approval remains separate), ${reviewedFiles.size} reviewed feature records; 15 deferred feature drafts and the superseded test draft remain preserved. Live apply is not tested.`);

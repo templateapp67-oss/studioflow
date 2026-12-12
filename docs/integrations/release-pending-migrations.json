@@ -13,10 +13,6 @@
     {
       "file": "20261210120500_studioflow_slot_pass_ownership_history.sql",
       "purpose": "Capture ownership snapshots on the existing revisioned slot-pass history and backfill current associations for historical rows. Pending owner approval."
-    },
-    {
-      "file": "20261211000100_customer_booking_optional_receipt_email.sql",
-      "purpose": "Allow verified-mobile customer bookings to omit receipt email in the existing web checkout RPC. Additive forward migration; pending explicit owner approval and NOT applied to production."
     }
   ],
   "deferred_owner_review": [
