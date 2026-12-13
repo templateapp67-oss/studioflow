@@ -34,7 +34,14 @@ assert.match(assetTags, /<script type="module"/, 'embedded assets contain the Vi
 assert.match(assetTags, /rel="stylesheet"/, 'embedded assets contain the built stylesheet');
 assert.match(result.html, /NEXORA SSR Test Salon/, 'server HTML contains the salon name');
 assert.match(result.html, /data-salon-whatsapp-site/, 'server HTML contains the real customer salon template');
-assert.match(result.html, /data-salon-whatsapp-booking[^>]+https:\/\/wa\.me\//, 'the published customer storefront keeps its WhatsApp enquiry button');
+const whatsappMarker = result.html.indexOf('data-salon-whatsapp-booking');
+assert.ok(whatsappMarker >= 0, 'the published customer storefront includes its WhatsApp enquiry link in SSR HTML');
+const whatsappTagStart = result.html.lastIndexOf('<a ', whatsappMarker);
+const whatsappTagEnd = result.html.indexOf('>', whatsappMarker);
+const whatsappTag = result.html.slice(whatsappTagStart, whatsappTagEnd + 1);
+assert.ok(whatsappTag.includes('href="https://wa.me/'), 'the SSR WhatsApp link uses the salon number');
+assert.ok(whatsappTag.includes('aria-hidden="true"'), 'the link is non-interactive until the client verifies it will not overlap important actions');
+assert.ok(whatsappTag.includes('visibility:hidden'), 'the link stays hidden during SSR and initial hydration');
 assert.ok(!result.html.startsWith('<!--$-->'), 'PublishedWebsite must not have an unmatched outer Suspense boundary during hydration');
 assert.ok(Array.isArray(result.preloadTags), 'React resource hints are returned separately for document head placement');
 assert.ok(result.preloadTags.length > 0, 'server-rendered image resource hints are preserved');
