@@ -45,11 +45,11 @@ on:
   schedule:
     - cron: '30 3 * * *'
 
-permissions:
-  contents: read
-  checks: read
-  pull-requests: read
-  actions: read
+# Least privilege: nothing is granted workflow-wide; the single job below declares
+# exactly what the evaluator reads (checkout, check runs, pull request metadata and
+# changed files). No write scope and no `actions` scope: the gate never calls the
+# Actions API, and nothing here needs to mutate the repository.
+permissions: {}
 
 # The pull_request run publishes the authoritative PR-head required check.
 # workflow_run runs are secondary diagnostics/re-evaluations and must pass the
@@ -72,6 +72,10 @@ jobs:
     # blocking anything (a branch evaluation can only exit 0 or 2).
     runs-on: ubuntu-latest
     timeout-minutes: 130
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
     steps:
       - name: Check out the trusted gate definition from the base branch
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -130,20 +134,35 @@ jobs:
           const pollMs = Number(process.env.RELEASE_GATE_POLL_SECONDS || 60) * 1000;
           if (!repo || !sha || !token) throw new Error('release-gate preflight requires repository, SHA and GITHUB_TOKEN');
 
+          // Transient failures (network, 429, 5xx) are retried a few times so a GitHub blip does not
+          // turn into a red gate; anything else, or retries exhausted, still throws and fails closed.
           async function api(path) {
-            const response = await fetch(apiBase + path, {
-              headers: {
-                accept: 'application/vnd.github+json',
-                authorization: 'Bearer ' + token,
-                'x-github-api-version': '2022-11-28',
-                'user-agent': 'studioflow-release-gate-preflight',
-              },
-              signal: AbortSignal.timeout(30000),
-            });
-            if (!response.ok) throw new Error('GitHub API ' + path + ' returned HTTP ' + response.status + ': ' + (await response.text()).slice(0, 300));
-            return response.json();
+            let failure;
+            for (let attempt = 1; attempt <= 3; attempt += 1) {
+              try {
+                const response = await fetch(apiBase + path, {
+                  headers: {
+                    accept: 'application/vnd.github+json',
+                    authorization: 'Bearer ' + token,
+                    'x-github-api-version': '2022-11-28',
+                    'user-agent': 'studioflow-release-gate-preflight',
+                  },
+                  signal: AbortSignal.timeout(30000),
+                });
+                if (response.ok) return await response.json();
+                failure = new Error('GitHub API ' + path + ' returned HTTP ' + response.status + ': ' + (await response.text()).slice(0, 300));
+                if (response.status !== 429 && response.status < 500) throw failure;
+              } catch (error) {
+                if (error === failure && !(failure.message.includes('HTTP 429') || /HTTP 5\d\d/.test(failure.message))) throw error;
+                failure = failure || error;
+              }
+              if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
+            }
+            throw failure;
           }
 
+          // A silently truncated list would make a finished check look "missing" (or hide a changed
+          // file), so hitting the page cap is an error rather than a quiet cut-off.
           async function paginate(path) {
             const results = [];
             for (let page = 1; page <= 20; page += 1) {
@@ -151,9 +170,9 @@ jobs:
               const data = await api(path + separator + 'per_page=100&page=' + page);
               const items = Array.isArray(data) ? data : (data.check_runs || []);
               results.push(...items);
-              if (items.length < 100) break;
+              if (items.length < 100) return results;
             }
-            return results;
+            throw new Error('GitHub API ' + path + ' returned more than 2000 entries; refusing to evaluate a truncated list');
           }
 
           let resolvedPr = pr;

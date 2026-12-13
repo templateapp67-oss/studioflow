@@ -5,14 +5,19 @@ on:
   schedule:
     - cron: '30 3 * * *'
 
-permissions:
-  contents: read
+# Least privilege: nothing workflow-wide. The probe only checks out the default branch
+# and reads repository settings; reading branch-protection detail needs "Administration:
+# read", which GITHUB_TOKEN cannot hold, so an unreadable result is reported as BLOCKED
+# (never as a verdict) rather than widening this token.
+permissions: {}
 
 jobs:
   protection-status:
     name: Branch protection enforcement
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -38,6 +43,11 @@ jobs:
           status=$?
           set -e
           cat test-results/release-gate/branch-protection.json
+          # A probe that crashed (non-JSON / empty output) is "could not determine", never a verdict.
+          if ! node -e "JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'))" test-results/release-gate/branch-protection.json 2>/dev/null; then
+            echo "::warning title=Repository enforcement::The probe produced no valid JSON evidence; treating it as BLOCKED (exit 2)."
+            status=2
+          fi
           if [ "$status" -ne 0 ]; then
             echo "::warning title=Repository enforcement::The probe could not verify all required rules on main (exit ${status})."
             {

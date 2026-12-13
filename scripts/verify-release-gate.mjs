@@ -448,6 +448,28 @@ check('the scheduled enforcement probe is report-only unless armed, and strict w
   assert.match(enforced.result.stdout, /::notice title=Repository enforcement::ENFORCED/, 'the protected path is a notice');
 });
 
+check('the enforcement probe never turns an API error, missing branch or unreadable rule into a verdict', () => {
+  // 28 scenarios against a fake GitHub API: API failures, dead branches, ruleset matching,
+  // bypass handling, stdout/summary separation. Run as a child so its exit code is the evidence.
+  const probe = spawnSync(process.execPath, ['scripts/verify-branch-protection-probe.mjs'], { cwd: root, encoding: 'utf8' });
+  assert.equal(probe.status, 0, `branch-protection probe scenarios must pass:\n${probe.stdout}\n${probe.stderr}`);
+  assert.match(probe.stdout, /Branch protection probe verified: \d+ scenarios/, 'the probe suite reports completion');
+});
+
+check('release-gate workflows grant least privilege: no workflow-wide scope, no write, no unused actions scope', () => {
+  for (const file of ['release-gate.yml', 'release-gate-enforcement.yml']) {
+    const text = read(`.github/workflows/${file}`).replace(/\r\n?/g, '\n');
+    assert.match(text, /^permissions: \{\}$/m, `${file} grants nothing workflow-wide`);
+    assert.doesNotMatch(text, /^\s+[a-z-]+:\s*write\s*$/m, `${file} requests no write scope`);
+    assert.doesNotMatch(text, /^\s+actions:\s*read\s*$/m, `${file} does not request the unused actions scope`);
+  }
+  const gate = read('.github/workflows/release-gate.yml').replace(/\r\n?/g, '\n');
+  const jobBlock = gate.slice(gate.indexOf('\njobs:'));
+  assert.match(jobBlock, /permissions:\n      contents: read\n      checks: read\n      pull-requests: read\n/, 'the gate job declares exactly contents/checks/pull-requests read');
+  const enforcement = read('.github/workflows/release-gate-enforcement.yml').replace(/\r\n?/g, '\n');
+  assert.match(enforcement.slice(enforcement.indexOf('\njobs:')), /permissions:\n      contents: read\n/, 'the probe job declares contents read only');
+});
+
 check('tamper-guard paths all exist in the repository', () => {
   for (const path of TAMPER_GUARD_PATHS) {
     assert.ok(existsSync(join(root, path)), `tamper-guard path ${path} exists`);
