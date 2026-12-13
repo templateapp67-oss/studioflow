@@ -1,6 +1,6 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Read-only production migration history confirms versions 20261210120300, 20261210120400, 20261210120500, and 20261211000100 are applied; those entries are excluded from this pending ledger. The five subscription webhook migrations listed below remain pending production approval. Deferred ACL review remains separate.",
+  "purpose": "Read-only production migration history confirms versions 20261210120300, 20261210120400, 20261210120500, and 20261211000100 are applied; those entries are excluded from this pending ledger. The five subscription webhook migrations and the subscription payment receipt/invoice separation migration listed below remain pending production approval. Deferred ACL review remains separate.",
   "migrations": [
     {
       "file": "20261211100000_subscription_webhook_durable_ingress.sql",
@@ -26,6 +26,10 @@
       "file": "20261211114000_subscription_webhook_queue_operations.sql",
       "purpose": "Validate durable receipt hashes, recover reviewed historical redeliveries into the existing Live/Test queue, and add restricted queue health, retention, and credit-note support. Offline verification only. Requires explicit owner approval and has not been applied to production.",
       "sha256": "e9b1f854343144dbeb6d2b7720ef55af60b4379e0323de606ffe1e2f41789c18"
+    },
+    {
+      "file": "20261212183000_studioflow_subscription_payment_receipt_invoice_separation.sql",
+      "purpose": "Separate owner-visible Razorpay subscription payment receipts from independently verified statutory tax invoices; permit the idempotent Live payment confirmation email without requiring a tax invoice; preserve optional verified private invoice PDF attachment. Additive SQL is pending owner review and must not be applied to production without explicit approval."
     }
   ],
   "deferred_owner_review": [
