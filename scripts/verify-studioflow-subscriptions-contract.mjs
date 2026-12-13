@@ -7,6 +7,7 @@ const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts'
 const config = readFileSync('supabase/config.toml', 'utf8');
 const ownerBilling = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8');
 const pricingLanding = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
+const pricingCards = readFileSync('src/components/nexora-landing/sections/PricingPlansSection.tsx', 'utf8');
 const pricing = readFileSync('src/lib/nexoraPricing.ts', 'utf8');
 const testLedger = readFileSync('supabase/migrations/20261204070000_studioflow_subscription_test_checkout_ledger.sql', 'utf8');
 const productionRelease = readFileSync('.github/workflows/production.yml', 'utf8');
@@ -277,8 +278,8 @@ assert.doesNotMatch(ownerBilling, /isProductionCheckoutHost\(\).*checkoutMode !=
   'the browser must not override a server-authorized Test checkout mode');
 assert.match(ownerBilling, /PRODUCTION_REQUIRES_LIVE_RAZORPAY/,
   'the owner UI provides a specific explanation when production Live Mode is not configured');
-assert.ok(ownerBilling.includes("if (autoStartCheckout && !showPostPaymentConfirmation) {") && ownerBilling.includes("setCheckoutMessage('Opening secure Razorpay Checkout…');"),
-  'direct checkout skips both billing-profile and gateway-status preflight calls while confirmation loads its owner snapshot');
+assert.ok(ownerBilling.includes("if (autoStartCheckout && !showPostPaymentConfirmation) {") && ownerBilling.includes('void startCheckout(planId);'),
+  'direct checkout skips both billing-profile and gateway-status preflight calls and starts from the selected plan');
 assert.match(ownerBilling, /if \(!autoStartCheckout \|\| loading \|\| attemptedDirectCheckout\.current\) return;/, 'direct checkout starts immediately after the owner session is confirmed');
 assert.match(ownerBilling, /checkoutOwnerIdRef\.current = sessionData\.session\.user\.id/, 'the verified owner ID is reused rather than reading the session a second time');
 assert.match(ownerBilling, /const sdkReady = loadRazorpayCheckout\(\)\.then\([\s\S]*?const \{ data: order, error \} = await supabase\.functions\.invoke\('studioflow-subscriptions'/, 'Razorpay SDK loading overlaps server order creation');
@@ -289,16 +290,23 @@ assert.match(ownerBilling, /description: .*checkoutMode === 'test'/,
 assert.match(ownerBilling, /export function warmRazorpayCheckout\(\)[\s\S]*?void loadRazorpayCheckout\(\)\.catch/, 'Razorpay SDK is warmed without blocking page rendering');
 assert.match(ownerBilling, /script\.setAttribute\('fetchpriority', 'high'\)/, 'Razorpay SDK receives high fetch priority');
 assert.doesNotMatch(ownerBilling, /await loadRazorpayCheckout\(\)/, 'the SDK is never awaited serially before the create_order request');
-assert.match(ownerBilling, /if \(autoStartCheckout\) \{[\s\S]*?SECURE RAZORPAY CHECKOUT[\s\S]*?Retry checkout[\s\S]*?\n  \}/,
-  'direct checkout renders a mode-neutral secure checkout state');
+assert.match(ownerBilling, /if \(autoStartCheckout\) return null;/,
+  'direct checkout keeps the pricing page visible and renders no intermediary screen');
+assert.match(ownerBilling, /modal:\s*\{\s*ondismiss:\s*\(\) => \{[\s\S]*?setCheckoutMessage\(''\);[\s\S]*?onCheckoutEnded\(\);/,
+  'closing Razorpay clears checkout state and returns silently to the plan grid');
+assert.match(pricingLanding, /<PricingPlansSection[\s\S]*busyPlanId=\{selectingPlanId \?\? \(autoStartCheckout \? selected\?\.id/,
+  'the clicked pricing-plan CTA shows its inline busy state while order creation and modal launch are active');
+assert.match(pricingCards, /<LoaderCircle className="h-4 w-4 animate-spin"/,
+  'the checkout spinner is rendered inside the Subscribe button');
+assert.doesNotMatch(ownerBilling + pricingLanding, /SECURE RAZORPAY\s+CHECKOUT|Opening secure\s+checkout|without creating a duplicate\s+order|Retry\s+checkout|Back to\s+plans/,
+  'the old direct-checkout interstitial and its copy are removed');
 assert.match(ownerBilling, /getCheckoutErrorDetails/, 'the UI surfaces safe Edge Function and Razorpay diagnostics');
 assert.match(ownerBilling, /type CheckoutModalLifecycle = 'idle' \| 'opening' \| 'open' \| 'payment-pending' \| 'completed' \| 'dismissed'/, 'checkout UI tracks modal initialization, active modal and payment lifecycle explicitly');
 assert.match(ownerBilling, /if \(checkoutModalLifecycleRef\.current !== 'open'\) return;/, 'modal dismiss is ignored unless an active unpaid modal is open');
 assert.match(ownerBilling, /checkoutModalLifecycleRef\.current = 'opening';\s*try \{\s*checkout\.open\(\);\s*if \(checkoutModalLifecycleRef\.current === 'opening'\) \{\s*checkoutModalLifecycleRef\.current = 'open';/, 'modal becomes dismissible only after the SDK open call returns successfully');
 assert.match(ownerBilling, /checkoutModalLifecycleRef\.current = 'payment-pending'/, 'payment callback wins over a later SDK dismiss event');
 assert.match(ownerBilling, /checkoutModalLifecycleRef\.current = 'completed'/, 'verified payment exits the active-modal lifecycle');
-assert.match(ownerBilling, /setCheckoutMessage\(''\)/, 'starting a retry clears a stale closed/error banner immediately');
-assert.match(ownerBilling, /checkoutRetryable && checkoutPlan === null/, 'retry appears only after a recoverable error or modal dismissal');
+assert.match(ownerBilling, /setCheckoutMessage\(''\)/, 'each checkout launch and modal dismissal clears stale status text');
 assert.doesNotMatch(ownerBilling, /Open Razorpay TEST Checkout/, 'normal plan selection must not require a second manual open click');
 assert.match(ownerBilling, /saveSubscriptionConfirmation\(\{/, 'verified live activation persists a non-authoritative confirmation return marker');
 assert.match(ownerBilling, /snapshot\?\.status === 'active' &&\s*currentTerm\?\.plan_key === planId/, 'the active confirmation screen is gated by the authenticated owner billing snapshot');
@@ -308,12 +316,13 @@ assert.match(ownerBilling, /formatTermDuration\(confirmedTerm\)/, 'confirmation 
 assert.match(ownerBilling, /Limits and quotas[\s\S]*?entitlementLimits/, 'confirmation includes all versioned server-side plan limits and quotas');
 assert.match(ownerBilling, /const features = snapshot\?\.entitlements\?\.features/, 'the owner confirmation reads its feature map from the authenticated server snapshot');
 assert.match(ownerBilling, /Included features and workspace services[\s\S]*?entitlements\.filter\(feature => feature\.included\)/, 'included service workflows are rendered from mapped, server-returned entitlements');
-assert.ok(ownerBilling.includes('if (autoStartCheckout && testPaymentRecorded)') && ownerBilling.includes('This was a test transaction only. It did not activate a paid subscription, extend your plan validity, issue a live invoice, or unlock paid workspace entitlements.'), 'sandbox payments must never be presented as an activated paid plan');
+assert.match(ownerBilling, /onCheckoutEnded\('Razorpay Test payment verified\. No live subscription was activated/, 'sandbox payment completion exits inline checkout without rendering an interstitial');
 assert.match(pricingLanding, /readSubscriptionConfirmation\(\)[\s\S]*?subscription_confirmed[\s\S]*?confirmed_plan/, 'pricing reload restores the pending confirmation view from its return marker and server lookup');
 assert.match(pricingLanding, /onSubscriptionActivated=\{\(\) => \{[\s\S]*?setShowPostPaymentConfirmation\(true\)/, 'successful paid activation transitions from checkout to the confirmation screen');
 
 assert.match(ownerBilling, /onRequireSignIn\(\)/, 'an expired owner session resumes through pricing sign-in');
-assert.match(pricingLanding, /if \(selected && \(autoStartCheckout \|\| showPostPaymentConfirmation\)\) \{[\s\S]*?sl-page--direct-test-checkout[\s\S]*?<OwnerPlanBilling/, 'direct checkout and persisted plan confirmation hide unrelated marketing sections');
+assert.match(pricingLanding, /if \(selected && showPostPaymentConfirmation\) \{[\s\S]*?sl-page--subscription-confirmation[\s\S]*?<OwnerPlanBilling/, 'only a completed subscription confirmation uses a dedicated view; checkout itself stays on pricing');
+assert.match(pricingLanding, /<PricingPlansSection[\s\S]*busyPlanId=\{selectingPlanId \?\? \(autoStartCheckout \? selected\?\.id/, 'pricing cards remain visible and expose the active plan CTA spinner');
 assert.match(pricingLanding, /onRequireSignIn=\{\(\) => \{[\s\S]*?savePendingPricingSelection\(selection\)[\s\S]*?pricingAuthPath\(selection\)/, 'reauthentication preserves the selected plan and billing interval');
 assert.doesNotMatch(pricingLanding, /warmRazorpayCheckout\(\)/, 'the public pricing page does not download Razorpay before plan selection');
 assert.match(ownerBilling, /useEffect\(\(\) => \{\s*warmRazorpayCheckout\(\);\s*\}, \[\]\)/,

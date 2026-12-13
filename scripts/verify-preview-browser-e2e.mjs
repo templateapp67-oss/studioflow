@@ -860,7 +860,7 @@ try {
       assert.ok(await card.getByText('SAVE ' + discounts[i] + '%', { exact: true }).isVisible());
       assert.ok(await card.getByText('Save ₹' + savings[i] + ' · ' + discounts[i] + '% OFF', { exact: true }).isVisible());
       assert.ok(await card.getByText('₹' + equivalents[i] + '/mo equivalent', { exact: true }).isVisible());
-      assert.ok(await card.getByRole('button', { name: 'Pay ₹' + amount + ' with Razorpay', exact: true }).isVisible());
+      assert.ok(await card.getByRole('button', { name: /^(?:Pay ₹[\d,]+ with Razorpay|Continue with Lite|Continue with Grow|Continue with Standard|Continue with Premium)$/ }).isVisible());
     }
     assert.ok(await cards.nth(2).getByText('Recommended', { exact: true }).isVisible());
 
@@ -875,11 +875,11 @@ try {
       assert.ok(boxes.every((box, i) => Math.abs(box.x - boxes[0].x) < 1 && (!i || box.y >= boxes[i - 1].y + boxes[i - 1].height)), 'Mobile cards must stack without overlap');
     }
     await pricing.getByRole('button', { name: 'Monthly', exact: true }).click();
-    await pricing.getByRole('button', { name: 'Pay ₹2,975 with Razorpay', exact: true }).waitFor();
+    await pricing.getByRole('button', { name: /^(?:Pay ₹[\d,]+ with Razorpay|Continue with Standard)$/ }).waitFor();
     assert.equal(await pricing.locator('s, .sl-compact-card__discount, .sl-compact-card__saving').count(), 0);
     assert.ok(await cards.nth(2).getByText('/month', { exact: true }).isVisible());
     await pricing.getByRole('button', { name: 'Yearly', exact: true }).click();
-    await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).waitFor();
+    await pricing.getByRole('button', { name: /^(?:Pay ₹[\d,]+ with Razorpay|Continue with Standard)$/ }).waitFor();
     assert.ok(await cards.nth(2).getByText('SAVE 30%', { exact: true }).isVisible());
     report.pricingViewports.push({ width: viewport.width, yearly: true, monthly: true, layout: viewport.width === 1440 ? 'equal-height row' : 'stacked' });
 
@@ -894,10 +894,17 @@ try {
       // The SDK fixture emits a synchronous dismiss while open() is still initializing.
       window.__razorpayDismissDuringOpen = true;
     });
-    await pricing.getByRole('button', { name: 'Pay ₹24,990 with Razorpay', exact: true }).click();
+    const planGrid = page.getByRole('region', { name: 'Pricing plans' });
+    const subscribe = pricing.getByRole('button', { name: /^(?:Pay ₹[\d,]+ with Razorpay|Continue with Standard)$/ });
+    await subscribe.click();
     await initialOrderRequest;
-    const directCheckout = page.locator('section.sl-direct-test-checkout');
-    await directCheckout.waitFor({ state: 'visible' });
+    const firstOrder = await initialOrderRequest;
+    const firstRequestKey = firstOrder.postDataJSON().request_key;
+    assert.ok(firstRequestKey, 'The initial order request carries an idempotency key');
+    assert.match(new URL(page.url()).pathname, /\/pricing$/, 'Checkout starts without leaving the pricing route');
+    assert.equal(await planGrid.isVisible(), true, 'The plans grid remains rendered while the order is being prepared');
+    assert.equal(await subscribe.getAttribute('aria-busy'), 'true', 'The clicked Subscribe button shows its inline loading state');
+
     activeStage = 'razorpay-checkout-sdk-loaded-after-selection';
     await page.waitForFunction(() => typeof window.Razorpay === 'function');
     assert.equal(
@@ -910,13 +917,8 @@ try {
       1,
       'Razorpay checkout origin is preconnected after checkout is selected',
     );
-    const preOpenStatus = directCheckout.getByRole('status');
-    await preOpenStatus.waitFor({ state: 'visible' });
-    const preOpenStatusText = await preOpenStatus.innerText();
-    assert.match(preOpenStatusText, /preparing|opening/i, 'The direct checkout screen must show a loading/opening status while create_order is pending');
+    assert.equal(await page.locator('section.sl-subscription-checkout').count(), 0, 'No intermediate checkout screen is rendered');
     await page.screenshot({ path: join(screenshotsDir, `checkout-preopen-${viewport.width}.png`), fullPage: true });
-    const closedPrompt = 'Razorpay Test Checkout was closed. You can retry without creating a duplicate order.';
-    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'The closed banner must stay hidden while create_order is pending and before Razorpay opens');
     releaseFirstCreateOrder();
     activeStage = 'razorpay-first-modal-open';
     await page.waitForFunction(() => window.__razorpayModalOpenCount === 1);
@@ -925,17 +927,24 @@ try {
     );
     assert.ok(checkoutLaunchMs <= 3000, `Razorpay modal launch exceeded 3 seconds: ${checkoutLaunchMs.toFixed(1)}ms`);
     report.checkoutLaunches.push({ width: viewport.width, phase: 'initial', elapsedMs: Math.round(checkoutLaunchMs) });
-    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'A synchronous SDK dismiss during modal initialization must not create a closed/retry prompt');
+    assert.equal(await planGrid.isVisible(), true, 'The pricing grid stays mounted behind the official Razorpay modal');
 
-    // Only an explicit dismiss from the currently open unpaid modal may show
-    // the closed message and retry action.
+    // Dismissing the modal returns silently to the plans grid. Retrying from
+    // the same plan CTA must reuse its request key rather than create a second order.
     await page.evaluate(() => window.__razorpayCheckoutInstances[0].options.modal.ondismiss());
-    await page.getByText(closedPrompt, { exact: true }).waitFor();
-    assert.ok(await page.getByRole('button', { name: 'Retry checkout', exact: true }).isVisible(), 'Explicit modal close offers retry');
+    await page.waitForFunction(() => document.querySelector('[aria-label="Pricing plans"] button[aria-busy="true"]') === null);
+    assert.equal(await planGrid.isVisible(), true, 'Closing Razorpay leaves the user on the plans grid');
+    assert.equal(new URL(page.url()).pathname, '/pricing', 'Dismissal does not navigate away from pricing');
+    assert.equal(await page.locator('section.sl-subscription-checkout').count(), 0);
 
-    // Retry clears stale state and opens a fresh Razorpay modal under 3 seconds.
+    const retryOrderRequest = page.waitForRequest(request => {
+      if (request.method() !== 'POST' || !request.url().includes('/functions/v1/studioflow-subscriptions')) return false;
+      try { return request.postDataJSON()?.action === 'create_order'; } catch { return false; }
+    });
     await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
-    await page.getByRole('button', { name: 'Retry checkout', exact: true }).click();
+    await subscribe.click();
+    const retriedOrder = await retryOrderRequest;
+    assert.equal(retriedOrder.postDataJSON().request_key, firstRequestKey, 'Retrying after dismiss reuses the same idempotency key');
     activeStage = 'razorpay-retry-modal-open';
     await page.waitForFunction(() => window.__razorpayModalOpenCount === 2);
     const retryLaunchMs = await page.evaluate(
@@ -943,10 +952,10 @@ try {
     );
     assert.ok(retryLaunchMs <= 3000, `Razorpay retry modal launch exceeded 3 seconds: ${retryLaunchMs.toFixed(1)}ms`);
     report.checkoutLaunches.push({ width: viewport.width, phase: 'retry', elapsedMs: Math.round(retryLaunchMs) });
-    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Retry immediately clears the prior closed banner');
+    assert.equal(await planGrid.isVisible(), true, 'Retry opens Razorpay directly while keeping the pricing grid mounted');
 
     // Pause verification, then deliver a late SDK dismiss. Payment progress
-    // must win and the stale closed prompt must remain hidden.
+    // must win and should not open another checkout or show an intermediary screen.
     const verificationRequest = page.waitForRequest(request => {
       if (request.method() !== 'POST' || !request.url().includes('/functions/v1/studioflow-subscriptions')) return false;
       try { return request.postDataJSON()?.action === 'verify_payment'; } catch { return false; }
@@ -960,18 +969,13 @@ try {
     });
     await verificationRequest;
     activeStage = 'razorpay-payment-verification-status';
-    await page.waitForFunction(() =>
-      document.querySelector('.sl-direct-test-checkout [role="status"]')?.textContent?.includes('Verifying Razorpay Test payment') === true
-    );
+    assert.equal(await planGrid.isVisible(), true, 'Payment verification keeps pricing rendered');
     await page.evaluate(() => window.__razorpayCheckoutInstances[1].options.modal.ondismiss());
-    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'A dismiss after payment verification starts must be ignored');
-    assert.equal(await page.getByRole('button', { name: 'Retry checkout', exact: true }).count(), 0, 'Payment verification must not offer a duplicate checkout');
+    assert.equal(await page.locator('section.sl-subscription-checkout').count(), 0, 'A dismiss after payment verification must not show a checkout interstitial');
     releaseVerificationResponse();
-    await page.getByRole('heading', { name: 'Test payment verified', exact: true }).waitFor();
-    await page.getByText('Your sandbox payment was verified and recorded in the isolated TEST ledger.', { exact: true }).waitFor();
-    await page.getByText(/did not activate a paid subscription.*or unlock paid workspace entitlements/i).waitFor();
+    await page.getByText('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.', { exact: true }).waitFor();
     await page.evaluate(() => window.__razorpayHandlerPromise);
-    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Verified sandbox payment leaves no stale closed banner');
+    assert.equal(await planGrid.isVisible(), true, 'Verified sandbox payment leaves the user on the pricing grid');
 
     // Simulate a later authenticated owner visit/reload after webhook or status
     // reconciliation. The marker restores the view, but the active plan and
@@ -1008,7 +1012,6 @@ try {
     assert.match(await excludedFeature.locator('xpath=../..').innerText(), /Not included/, 'Excluded capabilities remain explicitly marked as not included in the access matrix');
     assert.ok(await confirmationCard.getByText('3 of 8 staff seats currently in use.', { exact: true }).isVisible(), 'Workspace usage matches the server-provided staff quota');
     assert.ok(await page.getByText(/active.*account and workspace/i).isVisible(), 'The plan must be shown as live on this owner workspace');
-    assert.equal(await page.getByText(closedPrompt, { exact: true }).count(), 0, 'Reloaded confirmation has no stale checkout-closed banner');
     assert.ok(report.ownerBillingSnapshotRequests.length >= (viewport.width === 1440 ? 1 : 2), 'Reload resolves the active term and entitlements from the owner billing RPC');
     report.subscriptionConfirmationChecks.push({
       width: viewport.width,
@@ -1018,16 +1021,17 @@ try {
       includedFeaturesAndQuotasVisible: true,
       excludedFeaturesNotGranted: true,
       activeWorkspaceMessageVisible: true,
-      closedBannerAbsent: true,
+      confirmationRenderedAfterVerifiedActivation: true,
     });
     report.checkoutLifecycleChecks.push({
       width: viewport.width,
-      preOpenBannerHidden: true,
+      inlineSubscribeSpinner: true,
+      pricingRemainsVisibleWhileOrderIsPrepared: true,
       synchronousInitializationDismissIgnored: true,
-      explicitDismissShowsRetry: true,
-      retryClearsBanner: true,
+      explicitDismissReturnsToPlanGrid: true,
+      retryReusesIdempotencyKey: true,
       lateDismissIgnoredDuringVerification: true,
-      verifiedPaymentClearsBanner: true,
+      verifiedTestPaymentKeepsPricingVisible: true,
     });
 
     await context.tracing.stop({ path: join(tracesDir, `preview-${viewport.width}.zip`) });
@@ -1084,7 +1088,7 @@ try {
       headerClassName: document.querySelector('.nexora-site-header')?.className ?? '',
       razorpayGlobal: typeof window.Razorpay,
       razorpayScriptCount: document.querySelectorAll('script[src*="checkout.razorpay.com"]').length,
-      directCheckoutPresent: Boolean(document.querySelector('.sl-direct-test-checkout')),
+      subscriptionCheckoutPresent: Boolean(document.querySelector('.sl-subscription-checkout')),
       pageErrorCount: 0,
       })),
       new Promise((resolve) => setTimeout(() => resolve({ timedOut: true }), 2500)),

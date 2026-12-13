@@ -335,6 +335,7 @@ export function OwnerPlanBilling({
   showPostPaymentConfirmation = false,
   onSubscriptionActivated = () => {},
   onDismissConfirmation = () => {},
+  onCheckoutEnded = () => {},
 }: {
   planId: PricingPlanId;
   interval: BillingInterval;
@@ -344,6 +345,7 @@ export function OwnerPlanBilling({
   showPostPaymentConfirmation?: boolean;
   onSubscriptionActivated?: () => void;
   onDismissConfirmation?: () => void;
+  onCheckoutEnded?: (message?: string) => void;
 }) {
   const selectedPlan = PRICING_PLANS.find(plan => plan.id === planId);
   const selectedTotal = PLAN_PRICE_PAISE[planId][interval];
@@ -369,8 +371,6 @@ export function OwnerPlanBilling({
   const [trialMessage, setTrialMessage] = useState('');
   const [checkoutPlan, setCheckoutPlan] = useState<PricingPlanId | null>(null);
   const [checkoutMessage, setCheckoutMessage] = useState('');
-  const [checkoutRetryable, setCheckoutRetryable] = useState(false);
-  const [testPaymentRecorded, setTestPaymentRecorded] = useState(false);
   const [recurringCheckoutEnabled, setRecurringCheckoutEnabled] = useState(false);
   const [recurringConsent, setRecurringConsent] = useState(false);
   const [recurringBusy, setRecurringBusy] = useState(false);
@@ -419,7 +419,6 @@ export function OwnerPlanBilling({
     // performs authoritative owner, mode, readiness, price and idempotency checks.
     if (autoStartCheckout && !showPostPaymentConfirmation) {
       setSnapshot(null);
-      setCheckoutMessage('Opening secure Razorpay Checkout…');
       setLoading(false);
       return;
     }
@@ -617,8 +616,6 @@ export function OwnerPlanBilling({
 
   const startCheckout = useCallback(async (plan: PricingPlanId) => {
     checkoutModalLifecycleRef.current = 'idle';
-    setCheckoutRetryable(false);
-    setTestPaymentRecorded(false);
     setCheckoutMessage('');
     // The server chooses the authoritative gateway mode. Test payments are
     // recorded only in the isolated test ledger and never activate live access.
@@ -632,7 +629,7 @@ export function OwnerPlanBilling({
     }
 
     setCheckoutPlan(plan);
-    setCheckoutMessage('Preparing secure Razorpay checkout…');
+    setCheckoutMessage('');
 
     try {
       let ownerId = checkoutOwnerIdRef.current;
@@ -679,8 +676,8 @@ export function OwnerPlanBilling({
           'Subscription order could not be created. Please retry.',
         );
         setCheckoutMessage(details.message);
-        setCheckoutRetryable(details.retryable);
         setCheckoutPlan(null);
+        if (autoStartCheckout) onCheckoutEnded(details.message);
         return;
       }
       if (!(await sdkReady)) {
@@ -696,9 +693,6 @@ export function OwnerPlanBilling({
       if (!String(order.key_id).startsWith(requiredKeyPrefix)) {
         throw new Error('Razorpay key ID does not match the server-selected payment mode.');
       }
-      const checkoutModeLabel = checkoutMode === 'live' ? 'Live' : 'Test';
-      setCheckoutMessage(`Opening secure Razorpay ${checkoutModeLabel} Checkout…`);
-
       if (Number(order.amount) !== selectedTotal || order.currency !== 'INR') {
         throw new Error('Checkout price does not match the selected plan. Please contact support.');
       }
@@ -716,7 +710,6 @@ export function OwnerPlanBilling({
         handler: async result => {
           // Payment verification takes precedence over any later SDK dismiss event.
           checkoutModalLifecycleRef.current = 'payment-pending';
-          setCheckoutRetryable(false);
           setCheckoutMessage(checkoutMode === 'test'
             ? 'Verifying Razorpay Test payment…'
             : 'Verifying payment and checking subscription activation…');
@@ -757,25 +750,23 @@ export function OwnerPlanBilling({
                   verified?.result?.live_invoice_issued !== false) {
                 throw new Error(verified?.error || 'Sandbox payment was not recorded in the isolated test ledger.');
               }
-              setTestPaymentRecorded(true);
-              setCheckoutMessage('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.');
-              setCheckoutRetryable(false);
+              onCheckoutEnded('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.');
             } else {
               if (verified?.result?.activation?.success !== true) throw new Error(verified?.error || 'Payment verification failed.');
               setCheckoutMessage('Payment verified. Loading your activated plan and benefits…');
               onSubscriptionActivated();
             }
             checkoutModalLifecycleRef.current = 'completed';
-            setCheckoutRetryable(false);
             checkoutRequestKey.current = null;
             try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be unavailable. */ }
           } catch (error) {
             // A received payment may still need reconciliation. Never relabel it
             // as a dismissed modal or offer a duplicate checkout from this callback.
             checkoutModalLifecycleRef.current = 'payment-pending';
-            setCheckoutRetryable(false);
-            setCheckoutMessage(`Payment received but verification is pending: ${getErrorMessage(error, 'Please retry verification or contact support.')}`);
+            const verificationMessage = `Payment received but verification is pending: ${getErrorMessage(error, 'Please retry verification or contact support.')}`;
+            setCheckoutMessage(verificationMessage);
             if (checkoutMode !== 'test') onSubscriptionActivated();
+            else onCheckoutEnded(verificationMessage);
           } finally {
             setCheckoutPlan(null);
           }
@@ -783,12 +774,12 @@ export function OwnerPlanBilling({
         modal: {
           ondismiss: () => {
             // Razorpay may emit a dismiss after its payment callback. Only an
-            // active, unpaid modal dismissal may create the closed/retry state.
+            // active, unpaid modal dismissal exits inline checkout.
             if (checkoutModalLifecycleRef.current !== 'open') return;
             checkoutModalLifecycleRef.current = 'dismissed';
             setCheckoutPlan(null);
-            setCheckoutMessage(`Razorpay ${checkoutModeLabel} Checkout was closed. You can retry without creating a duplicate order.`);
-            setCheckoutRetryable(true);
+            setCheckoutMessage('');
+            onCheckoutEnded();
           },
         },
         theme: { color: '#db2777' },
@@ -809,10 +800,10 @@ export function OwnerPlanBilling({
     } catch (error) {
       const details = await getCheckoutErrorDetails(error, 'Checkout could not be started. Please retry.');
       setCheckoutMessage(details.message);
-      setCheckoutRetryable(details.retryable);
       setCheckoutPlan(null);
+      if (autoStartCheckout) onCheckoutEnded(details.message);
     }
-  }, [autoStartCheckout, checkoutReady, gateway.error, gateway.mode, interval, onRequireSignIn, onSubscriptionActivated, refresh, selectedTotal]);
+  }, [autoStartCheckout, checkoutReady, gateway.error, gateway.mode, interval, onCheckoutEnded, onRequireSignIn, onSubscriptionActivated, refresh, selectedTotal]);
 
   useEffect(() => {
     if (!autoStartCheckout || loading || attemptedDirectCheckout.current) return;
@@ -921,47 +912,7 @@ export function OwnerPlanBilling({
     window.location.assign(data.signed_url);
   };
 
-  if (autoStartCheckout && testPaymentRecorded) {
-    return (
-      <section className="sl-container sl-direct-test-checkout" aria-labelledby="test-payment-recorded-heading">
-        <p className="sl-eyebrow">RAZORPAY TEST MODE</p>
-        <h2 id="test-payment-recorded-heading">Test payment verified</h2>
-        <p>{selectedPlan?.name} · {formatBillingPeriod(interval === 'annual' ? 'annual' : 'days_30')}</p>
-        <p role="status">Your sandbox payment was verified and recorded in the isolated TEST ledger.</p>
-        <p>This was a test transaction only. It did not activate a paid subscription, extend your plan validity, issue a live invoice, or unlock paid workspace entitlements.</p>
-        <button type="button" className="primary-action" onClick={onBack}>Back to plans</button>
-      </section>
-    );
-  }
-
-  if (autoStartCheckout) {
-    return (
-      <section className="sl-container sl-direct-test-checkout" aria-labelledby="direct-test-checkout-heading">
-        <p className="sl-eyebrow">SECURE RAZORPAY CHECKOUT</p>
-        <h2 id="direct-test-checkout-heading">Opening secure checkout</h2>
-        <p>{selectedPlan?.name} · ₹{formatNexoraMoney(selectedTotal / 100)} {interval === 'annual' ? '/ year' : '/ month'} · GST inclusive</p>
-
-        {loading ? (
-          <p role="status">Preparing your secure payment…</p>
-        ) : checkoutPlan !== null ? (
-          <p role="status">{checkoutMessage || 'Opening Razorpay Checkout…'}</p>
-        ) : checkoutMessage ? (
-          <p role="status">{checkoutMessage}</p>
-        ) : (
-          <p role="status">Opening Razorpay Checkout…</p>
-        )}
-
-        {checkoutRetryable && checkoutPlan === null ? (
-          <button type="button" className="primary-action" onClick={() => void startCheckout(planId)}>
-            Retry checkout
-          </button>
-        ) : null}
-        <button type="button" className="secondary-action" disabled={checkoutPlan !== null} onClick={onBack}>
-          Back to plans
-        </button>
-      </section>
-    );
-  }
+  if (autoStartCheckout) return null;
 
   return (
     <div className="stack">
