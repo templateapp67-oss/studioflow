@@ -84,7 +84,7 @@ export const NEXORA_OVERVIEW_FACTS = [
   { value: String(NEXORA_TEMPLATE_META.length), label: 'salon website templates' },
   { value: '15', label: 'salon and beauty categories' },
   { value: '79+', label: 'service options for salon catalogues' },
-  { value: '4', label: 'annual salon plans' },
+  { value: '4', label: 'subscription plan tiers' },
 ] as const;
 
 export const NEXORA_LANDING_COPY = {
@@ -107,7 +107,7 @@ export const NEXORA_LANDING_COPY = {
   howTitle: 'Get Started in Three Simple Steps.',
   howDescription: 'No parallel system to maintain. Start with the essentials and grow from there.',
   pricingTitle: 'Choose the Right Plan for Your Salon.',
-  pricingDescription: 'Four annual plans, billed once per year. Compare the confirmed features and full GST-inclusive annual total before you continue.',
+  pricingDescription: 'Compare GST-inclusive monthly and yearly billing, plan features and the savings available with a one-payment yearly subscription.',
   promotionTitle: 'Create Your Salon Promotions. Share Them Everywhere.',
   promotionDescription:
     'Make professional promotional creatives for your salon without depending on a designer for every small offer.',
@@ -443,17 +443,17 @@ export const NEXORA_LANDING_FAQS: LandingFaq[] = [
   {
     question: 'What features are included in each plan?',
     answer:
-      'Only plan inclusions that have been explicitly confirmed are marked in the comparison table. Standard explicitly includes WhatsApp API, attendance and advanced salon management. Other feature-by-plan assignments are still under commercial review, and the table marks them as pending rather than guessing. Displayed annual prices include GST.',
+      'Only plan inclusions that have been explicitly confirmed are marked in the comparison table. Standard explicitly includes WhatsApp API, attendance and advanced salon management. Other feature-by-plan assignments are still under commercial review, and the table marks them as pending rather than guessing. Displayed monthly and yearly prices include GST.',
   },
   {
     question: 'How are NEXORA plans billed?',
     answer:
-      'NEXORA currently publishes annual plan prices only. Lite is ₹7,990/year (₹666/month equivalent), Grow is ₹14,990/year (₹1,249/month equivalent), Standard is ₹24,990/year (₹2,083/month equivalent) and Premium is ₹49,990/year (₹4,166/month equivalent). The monthly figure is an equivalent only; the full annual total is billed once and includes GST. Selecting a plan does not charge you or activate a subscription.',
+      'NEXORA offers monthly and yearly subscription billing. The plan cards above show the GST-inclusive monthly rates, one-payment yearly prices, yearly savings and monthly equivalents. The monthly-equivalent amount on a yearly plan is a comparison only, not its separate monthly billing rate. Subscription plans have 0% Nexora booking commission. Plan selection preserves your plan and billing interval; payment continues through Razorpay Checkout after you proceed.',
   },
   {
     question: 'Can I pay monthly, cancel or request a refund?',
     answer:
-      'Monthly subscription billing and online subscription checkout are not available on this website. NEXORA has not published final cancellation, renewal, expiry or refund terms for a paid subscription here. No subscription payment is taken when you select a plan. Obtain written terms before making any separate payment.',
+      'Monthly and yearly plan choices both continue through the secure Razorpay Checkout flow, where payment availability is checked when checkout starts. Yearly subscriptions are billed in one payment. NEXORA has not published final cancellation, renewal, expiry or refund terms for a paid subscription here; obtain written terms before paying.',
   },
   {
     question: 'Can I change my subscription plan?',
@@ -532,7 +532,7 @@ export const NEXORA_LANDING_DISCLOSURES = [
   'No independently verified customer-count, revenue-uplift, ranking or review-rating claim is made on this page.',
   'No free-trial, money-back or refund guarantee is offered on this page.',
   'Plan entitlements are shown only where they have been confirmed; everything else is marked as pending.',
-  'Annual plan prices include GST and are billed once per year. Monthly figures are equivalents only; monthly billing and online subscription checkout are not available.',
+  'Monthly and yearly prices include GST. Yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission. Monthly equivalents shown for yearly plans are not standalone monthly rates.',
   'Selecting a plan does not charge or activate a subscription. Cancellation, renewal, expiry and refund terms for a paid subscription are not published here; obtain written terms before any separate payment.',
 ] as const;
 

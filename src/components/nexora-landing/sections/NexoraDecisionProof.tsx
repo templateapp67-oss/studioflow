@@ -73,8 +73,8 @@ export function PricingDecisionProof() {
           <article><strong>79+</strong><span>service options for salon catalogues</span></article>
         </div>
         <ul className="nx-decision-proof__pricing-notes">
-          <li>Annual prices include GST and are billed once for the full year. Monthly figures are equivalents, not instalments.</li>
-          <li>Monthly subscription billing and online NEXORA subscription checkout are not available on this page. Selecting a plan does not charge or activate it.</li>
+          <li>Monthly and yearly prices include GST. Monthly plans are billed monthly; yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission.</li>
+          <li>Choose Monthly or Yearly and select Pay with Razorpay. Signed-in owners continue to secure checkout; visitors who need to sign in keep their selected plan and billing interval.</li>
           <li>Paid-subscription cancellation, renewal, expiry and refund terms are not published here. Obtain written terms before making any separate payment.</li>
           <li>Optional add-on, WhatsApp provider and third-party costs must be confirmed before purchase.</li>
         </ul>

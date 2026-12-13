@@ -17,13 +17,13 @@ export function PricingDetailPointer({ id = 'comparison' }: { id?: string }) {
           eyebrow="FULL PRICING DETAIL"
           id="sl-pricing-detail-title"
           title="The complete plan comparison lives on the pricing page."
-          description="This page explains what Nexora SalonOS does. The feature-by-plan comparison, the add-on availability and the annual totals are published in one place so they can never disagree."
+          description="This page explains what Nexora SalonOS does and shows the same monthly and yearly subscription prices as the pricing page. The full feature-by-plan comparison and add-on availability are published on the pricing page."
         />
 
         <p className="sl-table__intro">
           <CircleHelp size={16} aria-hidden="true" />
           <span>
-            <b>One source for pricing.</b> The current GST-inclusive monthly and annual prices and confirmed plan inclusions are shown on the pricing page. Select a plan there to check payment availability.
+            <b>One source for pricing.</b> The GST-inclusive monthly and yearly prices, billing toggle and Razorpay checkout are shared with the pricing page. Open the pricing page for the complete feature-by-plan comparison.
           </span>
         </p>
 
