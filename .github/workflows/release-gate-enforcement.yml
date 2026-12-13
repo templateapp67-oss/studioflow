@@ -26,6 +26,7 @@ jobs:
 
       - name: Probe repository enforcement
         env:
+          GH_ADMIN_READ_TOKEN: ${{ secrets.GH_ADMIN_READ_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           # Strict mode requires the probe to verify enforcement.

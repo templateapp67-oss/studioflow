@@ -375,6 +375,13 @@ requirement and no bypass list. Note that the automation token cannot even *read
 `check-branch-protection.mjs` will report it as unreadable — an administrator has to confirm it
 by hand and record the screenshot alongside this document.
 
+The scheduled and manual enforcement workflow reads the optional repository secret
+`GH_ADMIN_READ_TOKEN` and falls back to its Actions token when the secret is absent.
+An unreadable ruleset list, an unreadable active branch ruleset, or unavailable bypass
+metadata yields `BLOCKED`. GitHub only returns the ruleset bypass list to an identity
+with write access to that ruleset. The probe itself uses GET requests. When GitHub
+withholds that list, a ruleset administrator can verify it in the UI.
+
 ### 7.4 Labels and code owners — how a gate change is acknowledged (P05-04, P05-05)
 
 The tamper guard (`scripts/release-checks.mjs` → `TAMPER_GUARD_PATHS`) blocks any pull request that
