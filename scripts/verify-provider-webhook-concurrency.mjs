@@ -307,6 +307,11 @@ async function postgresLayer() {
     assert.equal(meta.super, true, 'temporary database creation requires a disposable superuser');
     assert.ok(meta.version >= 150000, `PostgreSQL 15+ required, received ${meta.version}`);
     assert.ok(['127.0.0.1/32', '127.0.0.1', '::1/128', '::1'].includes(meta.address), 'server must itself be loopback');
+    // Both disposable PostgreSQL suites use the same cluster-wide roles.
+    // Hold the lock on the maintenance connection through database and role cleanup.
+    await admin.query("set lock_timeout = '90s'");
+    await admin.query("select pg_advisory_lock(hashtext('studioflow-disposable-test-roles'))");
+    await admin.query('reset lock_timeout');
     for (const role of ['anon', 'authenticated', 'service_role']) {
       const existing = await admin.query('select 1 from pg_roles where rolname = $1', [role]);
       if (!existing.rowCount) {

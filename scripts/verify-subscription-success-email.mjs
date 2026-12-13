@@ -21,6 +21,9 @@ assert.match(subscription, /const attemptedInvoice = invoiceAttempt \?\? await i
 assert.match(subscription, /Subscription payment receipt continues without a tax invoice/, "Missing invoice does not block the payment receipt email");
 assert.match(subscription, /invoiceStatus: taxInvoiceStatus/, "Receipt stores an independent tax-invoice status");
 assert.match(subscription, /processSubscriptionPaymentSuccessEmail\(paymentId, invoice\)/, "Verified activation dispatches the durable job");
+assert.match(subscription, /const invoiceResult = invoiceAttempt \?\?\s*await issueSubscriptionInvoiceIfEligible\(paymentId\)/, "Retry attempts invoice preparation before sending");
+assert.match(subscription, /finishSubscriptionPaymentSuccessEmailJob\(\s*paymentId,\s*false,\s*true,\s*reason,\s*\)/, "Missing invoice remains retryable");
+assert.match(subscription, /processSubscriptionPaymentSuccessEmail\(\s*paymentId,\s*invoice,?\s*\)/, "Verified activation dispatches the durable job");
 assert.match(subscription, /eventKey: "subscription-payment-success\/" \+ paymentId/, "Email idempotency is keyed to the verified payment ID");
 assert.match(subscription, /kind: "subscription_payment_success"/, "Email is classified as subscription payment success");
 assert.match(subscription, /activationStatus: startsAtMs > Date\.now\(\) \? "scheduled" : "active"/, "Future-dated paid terms are described as scheduled");
@@ -29,6 +32,9 @@ assert.match(subscription, /path: String\(invoice\.pdf_storage_path\)/, "Only th
 assert.match(subscription, /gross === Number\(context\.amount_paise\)/, "Invoice gross total must match captured payment value");
 assert.match(subscription, /amounts\.reduce\(\(sum,value\)=>sum\+value,0\) === gross/, "GST components must reconcile to invoice total");
 assert.match(subscription, /invoice\.pdf_storage_path === expectedPath/, "Invoice path is scoped to the verified owner and invoice");
+assert.match(subscription, /invoiceGrossPaise !== Number\(context\.amount_paise\)/, "Invoice gross total must match captured payment value");
+assert.match(subscription, /invoiceAmounts\.reduce\(\(sum, amount\) => sum \+ amount,\s*0\) !==\s*invoiceGrossPaise/, "GST components must reconcile to invoice total");
+assert.match(subscription, /invoice\.pdf_storage_path !== expectedInvoicePath/, "Invoice path is scoped to the verified owner and invoice");
 assert.match(subscription, /isTestMode \|\| !databaseSafe/, "TEST mode cannot send a live subscription email");
 
 const templateText = template.toLowerCase();
@@ -62,7 +68,7 @@ assert.match(migration, /attempts<12/, "Automatic email attempts are bounded");
 assert.match(migration, /interval '14 days'/, "Invoice preparation retry window is bounded");
 
 const testPaymentStart = subscription.indexOf("async function recordVerifiedTestPayment");
-const testPaymentEnd = subscription.indexOf("\n  try {", testPaymentStart);
+const testPaymentEnd = subscription.indexOf("\n  async function processVerifiedRecurringCharge", testPaymentStart);
 assert.ok(testPaymentStart >= 0 && testPaymentEnd > testPaymentStart, "TEST payment handler must be located");
 const testPayment = subscription.slice(testPaymentStart, testPaymentEnd);
 assert.doesNotMatch(

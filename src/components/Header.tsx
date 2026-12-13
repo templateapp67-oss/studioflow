@@ -9,6 +9,7 @@ interface HeaderProps {
   brandName?: string;
   published?: boolean;
   onBuildWebsiteClick?: () => void;
+  onPreviewToggle?: () => void;
   onNavigateModule?: (moduleId: number) => void;
   onLogout?: () => void | Promise<void>;
   userLabel?: string;
@@ -25,7 +26,7 @@ const modules = [
 const menuItem = 'flex min-h-11 items-center rounded-lg px-3 text-left text-sm font-medium hover:bg-slate-100';
 
 export const Header: React.FC<HeaderProps> = ({
-  currentView, setCurrentView, salonName, brandName, published, onBuildWebsiteClick,
+  currentView, setCurrentView, salonName, brandName, published, onBuildWebsiteClick, onPreviewToggle,
   onNavigateModule, onLogout, userLabel, settings,
 }) => {
   const menu = React.useRef<HTMLDetailsElement>(null);
@@ -43,8 +44,8 @@ export const Header: React.FC<HeaderProps> = ({
         <button type="button" data-testid="header-nav-owner" aria-current={currentView === 'wizard' ? 'page' : undefined} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-700 px-3 text-sm font-semibold text-white hover:bg-emerald-800" onClick={build}>
           <Globe aria-hidden="true" className="size-4" />{published ? 'Edit Website' : 'Create Your Website'}
         </button>
-        <button type="button" data-testid="header-nav-preview" className="min-h-11 rounded-xl px-2 text-sm font-semibold hover:bg-slate-100" aria-current={currentView === 'preview' ? 'page' : undefined} onClick={() => navigate('preview')}>
-          {published ? 'Manage Website' : 'Preview Draft'}
+        <button type="button" data-testid="header-nav-preview" className="min-h-11 rounded-xl px-3 text-sm font-semibold hover:bg-slate-100" aria-current={currentView === 'preview' ? 'page' : undefined} onClick={() => { close(); if(onPreviewToggle)onPreviewToggle(); else navigate(currentView==='preview'?'wizard':'preview'); }}>
+          {currentView === 'preview' ? 'Back to Editing' : 'Preview Draft'}
         </button>
       </div>
       <div className="hidden items-center gap-1 lg:flex">

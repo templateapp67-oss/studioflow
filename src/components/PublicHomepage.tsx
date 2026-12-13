@@ -12,6 +12,7 @@ import {
 } from '../lib/nexoraHomeContent';
 import type { BusinessTypeId } from '../types';
 import { NexoraTemplateLibrary } from './nexora/NexoraTemplateLibrary';
+import { ExploreNexoraSection } from './nexora/ExploreNexoraSection';
 import { NexoraBrandMark } from './nexora/NexoraBrand';
 import { SiteHeader } from './nexora-landing/sections/SiteHeader';
 import { NexoraBreadcrumbs } from './nexora-landing/sections/NexoraBreadcrumbs';
@@ -476,6 +477,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
             </div>
           </div>
         </section>
+        <ExploreNexoraSection />
       </main>
 
       <footer className="nx-surface-deep nx-on-dark-muted">

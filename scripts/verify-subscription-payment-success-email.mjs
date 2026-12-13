@@ -27,6 +27,8 @@ assert.match(main, /invoiceType: invoice\.invoice_type/, "Template receives the 
 assert.match(main, /activationStatus: startsAtMs > Date\.now\(\) \? "scheduled" : "active"/, "Future-dated paid plans are described as scheduled");
 assert.match(main, /amounts\.reduce\(\(sum,value\)=>sum\+value,0\) === gross/, "GST components must reconcile to the invoice gross total");
 assert.match(main, /invoice\.pdf_storage_path === expectedPath/, "Invoice path must be scoped to the verified owner and invoice");
+assert.match(main, /invoiceAmounts\.reduce\(\(sum, amount\) => sum \+ amount,\s*0\) !==\s*invoiceGrossPaise/, "GST components must reconcile to the invoice gross total");
+assert.match(main, /invoice\.pdf_storage_path !== expectedInvoicePath/, "Invoice path must be scoped to the verified owner and invoice");
 assert.match(migration, /'workspace_term_id',term\.id/, "Payment context returns the activated term identity");
 assert.match(main, /invoice\.environment === "live"/, "Only LIVE tax invoices are attached to a LIVE payment receipt");
 assert.match(main, /isTestMode \|\| !databaseSafe/, "TEST mode is excluded");
