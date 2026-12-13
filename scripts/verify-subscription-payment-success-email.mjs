@@ -24,7 +24,7 @@ assert.match(main, /invoice\.workspace_term_id !== workspaceTermId/, "Invoice te
 assert.match(main, /invoiceGrossPaise !== Number\(context\.amount_paise\)/, "Invoice gross total must match the captured payment amount");
 assert.match(main, /invoiceType: invoice\.invoice_type/, "Template receives the persisted invoice type");
 assert.match(main, /activationStatus: startsAtMs > Date\.now\(\) \? "scheduled" : "active"/, "Future-dated paid plans are described as scheduled");
-assert.match(main, /invoiceAmounts\.reduce\(\(sum, amount\) => sum \+ amount, 0\) !== invoiceGrossPaise/, "GST components must reconcile to the invoice gross total");
+assert.match(main, /invoiceAmounts\.reduce\(\(sum, amount\) => sum \+ amount,\s*0\) !==\s*invoiceGrossPaise/, "GST components must reconcile to the invoice gross total");
 assert.match(main, /invoice\.pdf_storage_path !== expectedInvoicePath/, "Invoice path must be scoped to the verified owner and invoice");
 assert.match(migration, /'workspace_term_id',term\.id/, "Payment context returns the activated term identity");
 assert.match(main, /environment !== "live"/, "Test invoices are not sent as live receipts");

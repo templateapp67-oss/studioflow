@@ -27,7 +27,7 @@ Status legend used throughout — **PASS**, **FAIL**, **SKIPPED (reason)**, **BL
 | `scripts/verify-release-gate.mjs` | Suite: fixtures, CLI fail-closed behaviour, inventory integrity, workflow invites, documentation | PASS — 9 checks (part of `verify-*` discovery, so `npm test` and CI run it) |
 | `scripts/check-branch-protection.mjs` | Reads real rulesets/branch protection and reports ENFORCED / PARTIAL / NOT_ENFORCED / BLOCKED | PASS — real repository read, status NOT_ENFORCED |
 | `scripts/apply-main-protection.mjs` | Generates and (with admin rights) applies the exact ruleset from the manifest | PASS — `--print` and `--diff` verified; `--apply` BLOCKED (no admin scope) |
-| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `workflow_run` + `workflow_dispatch` + daily `schedule` (branch-mode evaluation of `main` and the enforcement probe) | PASS — see §8, §10 |
+| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `workflow_run` + `workflow_dispatch` + daily `schedule` (branch-mode evaluation of `main`) | PASS — see §8, §10 |
 | `docs/qa/nexora-stabilization/05-required-checks.md` | This document | PASS |
 
 No existing workflow was deleted, renamed or weakened. No merge, no production deployment, no
@@ -66,12 +66,12 @@ job appears.
 | `TypeScript, build and offline verification suite` | [nexora-jaipur-competition.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/nexora-jaipur-competition.yml) | `paths:` filter (13 paths) | Verified against real PRs: #308 matched the filter and produced the check; #312 did not match and legitimately never produced it. The gate requires it exactly when a changed file matches the filter, and prints `NOT_TRIGGERED_BY_PATHS` otherwise. |
 | `Full QA matrix (PR, scheduled or manual)` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/feat/customer-fast-booking-flow/.github/workflows/ci.yml) | `pull_request`, `schedule`, `workflow_dispatch` | Full multi-browser + Lighthouse matrix runs on PRs and on the nightly/manual schedule; on PRs the check is required merge evidence. |
 | `android` | [nexora-android-qa.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/nexora-android-qa.yml) | `push`, `workflow_dispatch` | Android verification runs on main and on demand, not per PR. |
-| `Branch protection enforcement` | [release-gate.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/release-gate.yml) | `schedule`, `workflow_dispatch` | Daily enforcement probe; never runs on PRs (it would be permanently red while enforcement is blocked). |
+| `Branch protection enforcement` | [release-gate-enforcement.yml](../../../.github/workflows/release-gate-enforcement.yml) | `schedule`, `workflow_dispatch` | Daily enforcement probe, with strict mode controlled by `GATE_ENFORCEMENT_REQUIRED`. |
 
 ### 2.3 Post-merge only — explicitly excluded from the pre-merge gate (8)
 
 `Required CI` (production.yml), `Detect Supabase migration changes`, `Supabase v3 migration
-dry-run / approved apply`, `Deploy studioflow-subscriptions Edge Function`, `Deploy to Render`,
+dry-run / approved apply`, `Check studioflow-subscriptions Edge Function release`, `Deploy to Render`,
 `Required CI` (phase08-production-verification.yml), `Reviewed Phase 08 production gate`,
 `Render exact-commit live browser and health`
 ([render-production-audit.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/render-production-audit.yml)).
@@ -97,6 +97,41 @@ whenever no preview branch database exists (Free Plan). It is recorded as
 `OBSERVED_SKIPPED` for visibility and never satisfies the requirement — merge evidence comes
 from the `github-actions` job of the same name (verified on PR #308: the app check is skipped
 while the Actions job is green).
+
+### 2.5.1 Historical check results for PR #314
+
+Verified against PR #314 head `1266fc66b078c61b6f15dfcff0eef24cf4228da7`
+(base `main` at `50733cfddad492dc11b0cdc99902b37882c69e1f`).
+That historical head reported **12 successful check runs and 3 skipped check runs**.
+The current `CI` workflow also runs `Full QA matrix (PR, scheduled or manual)` on
+pull requests, and the Release gate requires its result for those events.
+The three skips have different producers/semantics and must not be collapsed into one
+"Supabase/CI passed" statement.
+
+| Check run | Producer | Observed result | Disposition |
+| --- | --- | --- | --- |
+| `Full QA matrix (scheduled or manual)` | `github-actions` | `skipped` | At that revision, only scheduled or manual events ran the full Chromium, Firefox, WebKit, and Lighthouse matrix. The PR ran `Lint, typecheck, test and build`, including `npm run qa:regression`. |
+| `Branch protection enforcement` | `github-actions` | `skipped` | Expected on `pull_request`: `.github/workflows/release-gate.yml` gates `protection-status` to `schedule` or `workflow_dispatch`. The actual PR evaluation still ran and reported `PASS` with zero blockers. This skip does **not** prove repository protection is active: the read-only GitHub API probe at audit time returned `main.protected=false` and zero active rulesets. Applying the ruleset remains a repository-administrator action (§7). |
+| `Supabase Preview` | `supabase` GitHub App | `skipped` | Third-party branch-association notice: `This git branch is not associated with any Supabase Branch`. This app check is observational only and is not merge evidence. The separate `github-actions` job with the same display name completed successfully after required offline checks. |
+
+The GitHub Actions Supabase Preview job's availability step also showed
+`SUPABASE_PREVIEW_ENABLED=true`, while the three values read from the workflow's
+`secrets.*` context were empty: `SUPABASE_PREVIEW_PROJECT_REF`,
+`SUPABASE_PREVIEW_ACCESS_TOKEN`, and `SUPABASE_PREVIEW_DB_PASSWORD`.
+Consequently the hosted Supabase CLI install and remote `db push --dry-run` steps
+were skipped, while offline migration-history, SQL/PGlite, RLS, booking/payment,
+notification, and Edge Function validation completed successfully. Empty values in
+this run prove only that the secrets were unavailable to this job context; they may
+be absent at repository/organization scope or stored in a GitHub Environment that
+this job does not declare. Never print or copy their values into logs or source.
+To enable hosted dry-run, an administrator must make all three secrets available to
+this workflow (repository/organization scope, or the explicitly selected Environment)
+and point the project reference only at a dedicated non-production preview project.
+The workflow's production/staging project-reference denylist remains fail-closed.
+No hosted migration was run by this PR job.
+
+The earlier `chatgpt-codex-connector` usage-limit failure on commit `e4cf514`
+is historical and is not one of the three skipped check runs on this verified head.
 
 ### 2.6 The gate's own check
 
@@ -1421,8 +1456,10 @@ head is detected before stale evidence can be treated as current.
 
 The Render local browser job starts independently of the separate regression
 job, so its own check run is created promptly and can complete even when
-regression fails. Manual-dispatch and scheduled evaluations remain available
-for their original purposes. No required evidence is removed or downgraded.
+regression fails. Browser failures emit sanitized phase/engine diagnostics and
+preserve an artifact for follow-up without recording credentials or query
+strings. Manual-dispatch and scheduled evaluations remain available for their
+original purposes. No required evidence is removed or downgraded.
 
 The optional `GATE_SOURCE_EVENT` support remains in the evaluator for delegated
 callers, and its behavior is covered by regression tests. No check inventory,
@@ -1465,3 +1502,12 @@ version, deployment artifact or production environment. Its log showed
 `GATE_FILES_MODIFIED` owner-review requirement. Draft deferral prevents those
 merge-only requirements from producing a misleading red result during
 non-mergeable review staging; they still apply once the PR is marked Ready.
+
+The standalone `Release gate enforcement` workflow runs daily or on demand.
+The aggregate gate retains the trusted-base preflight and requires the PR Full QA
+matrix. PR-triggered gate runs use their own concurrency lane. Secondary
+notifications can share a lane only when they concern the same commit.
+
+To evaluate a PR on demand, dispatch `Release gate` with its PR number and an
+optional SHA. When no SHA is supplied the evaluator resolves the current PR head
+and uses PR requirements. Dispatch evaluates the available evidence at that time.

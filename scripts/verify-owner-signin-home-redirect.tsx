@@ -776,5 +776,29 @@ for (const callbackUrl of [
   websiteRowStub = { slug: 'my-salon' };
 }
 
+// An explicit CRM deep link wins over a saved draft preview for returning owners.
+{
+  const ownerId = 'returning-owner-stale-preview';
+  websiteRowStub = { slug: 'my-salon', published_at: '2026-01-01T00:00:00Z' };
+  mockSession = { user: { id: ownerId, email: 'returning@nexora.test', created_at: '2025-01-01T00:00:00Z', user_metadata: {} } };
+  go('https://nexorasalon.online/login?module=26');
+  const key = `studioflow_draft_${ownerId}_ui`;
+  localStorage.setItem(key, JSON.stringify({ currentView: 'preview', clientPreview: true, previewReturnView: 'owner' }));
+  let appView: any;
+  try {
+    await act(async () => { appView = create(<App />); });
+    await flushEffects();
+    assert.ok(appView.root.findAll((node: any) => node.props?.['data-testid'] === 'header-nav-owner').length,
+      'the owner navigation is visible after opening the explicit CRM link');
+    assert.ok(appView.root.findAll((node: any) => node.type === 'a' && /my-salon/.test(node.props.href || '')).length,
+      'the saved website link remains available');
+    assert.equal(appView.root.findAll((node: any) => node.props?.['aria-label'] === 'Draft website preview').length, 0,
+      'stale draft preview state never masks an explicit owner module');
+  } finally {
+    if (appView) await act(async () => appView.unmount());
+    localStorage.removeItem(key);
+  }
+}
+
 console.log('PASS: plain owner email & Google sign-ins from /login, /sign-in and /sign-up redirect to /login, while new-owner onboarding and targeted flows preserve their destinations.');
 process.exit(0);

@@ -56,7 +56,10 @@ assert.equal(observedProduction.project_ref, 'zilwgiuiygqqardzutxi');
 assert.equal(observedProduction.status, 'observed_applied_in_production');
 const pendingManifest = JSON.parse(readFileSync(
   'docs/integrations/release-pending-migrations.json', 'utf8'));
-const pendingFiles = new Set((pendingManifest.migrations ?? []).map(record => record.file));
+const pendingFiles = new Set([
+  ...(manifest.release_pending_migrations ?? []),
+  ...(pendingManifest.migrations ?? []),
+].map(record => record.file));
 const observedVersions = (observedProduction.migrations ?? []).map(record => record.version);
 assert.equal(new Set(observedVersions).size, observedVersions.length,
   'Duplicate observed production migration versions.');
@@ -65,24 +68,27 @@ for (const record of observedProduction.migrations ?? []) {
   assert.equal(record.file, expectedName);
   assert.equal(byVersion.get(record.version), expectedName,
     `Observed production migration source is missing: ${expectedName}`);
-  assert(pendingFiles.has(expectedName),
-    `Observed production migration must remain traceable to the protected pending ledger: ${expectedName}`);
-  assert(
-    (Number.isInteger(record.database_statement_count) && record.database_statement_count > 0) ||
-    (record.version === '20261210120500' &&
-      record.database_statement_count === null &&
-      record.evidence_kind === 'protected_production_cli_history' &&
-      record.evidence_url === 'https://github.com/templateapp67-oss/studioflow/actions/runs/48555570615/job/149198645173' &&
-      record.observed_at === '2026-12-10T13:45:31.9510917Z' &&
-      record.direct_sql_verification === 'pending_permission') ||
-    (record.version === '20261211000100' &&
-      record.database_statement_count === null &&
-      record.evidence_kind === 'protected_production_cli_history' &&
-      record.evidence_url === 'https://github.com/templateapp67-oss/studioflow/actions/runs/48860866413/job/150252173557' &&
-      record.observed_at === '2026-12-11T19:43:31.2052933Z' &&
-      record.git_blob_sha === '32e7565feaf597925cadd9950749fe6bdf02cf41' &&
-      record.direct_sql_verification === 'pending_permission'),
-    'Observed production migration requires a verified statement count or the exact protected CLI history observation: '+record.file);
+  assert(!pendingFiles.has(expectedName),
+    `Observed production-applied migration must be excluded from the pending ledger: ${expectedName}`);
+  const hasDirectStatementCount =
+    Number.isInteger(record.database_statement_count) && record.database_statement_count > 0;
+  const hasReceiptEmailVersionEvidence =
+    record.version === '20261211000100' &&
+    record.database_statement_count === null &&
+    record.evidence_kind === 'direct_read_only_schema_migrations_query' &&
+    record.direct_sql_verification === 'The exact version row was returned by a read-only query of supabase_migrations.schema_migrations; statement count and full schema state were not queried.';
+  assert(hasDirectStatementCount || hasReceiptEmailVersionEvidence,
+    `Observed production migration requires a verified statement count or narrowly documented exact-version history evidence: ${record.file}`);
+  if (record.version === '20261210120500') {
+    assert.equal(record.database_statement_count, 8,
+      'Production migration history stores eight statements for 20261210120500.');
+    assert.equal(record.evidence_kind, 'direct_supabase_read_only_migration_table');
+    assert.equal(record.direct_sql_verification, 'verified_read_only');
+    assert.equal(record.prior_cli_evidence?.url,
+      'https://github.com/templateapp67-oss/studioflow/actions/runs/48555570615/job/149198645173');
+    assert.equal(record.prior_cli_evidence?.observed_at, '2026-12-10T13:45:31.9510917Z');
+    assert.equal(record.static_verification, 'scripts/verify-slot-pass-ownership-history.mjs');
+  }
   const source = readFileSync(`${directory}/${expectedName}`, 'utf8').replace(/\r\n?/g, '\n');
   const gitBlobSha = createHash('sha1')
     .update(`blob ${Buffer.byteLength(source)}\0`)
