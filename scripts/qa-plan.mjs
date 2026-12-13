@@ -58,8 +58,13 @@ export const QA_STEPS = {
   },
   'unit-booking-receipts': {
     id: 'unit-booking-receipts',
-    title: 'Booking receipt unit tests',
-    run: ['node', '--import', 'tsx', '--test', 'tests/bookingReceipts.test.ts'],
+    title: 'Booking receipts and subscription webhook verification',
+    run: [
+      'node', '--import', 'tsx', '--test',
+      'tests/bookingReceipts.test.ts',
+      'tests/subscriptionWebhookQueue.test.mjs',
+      'tests/subscriptionWebhookEndpoint.test.mjs',
+    ],
     timeoutMs: 5 * 60_000,
   },
   'unit-platform': {

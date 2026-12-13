@@ -185,9 +185,13 @@ pass('provider/header IDs, deterministic body-hash fallback, supported event met
 // receipt before returning, and isolates financial processing behind a tokenized worker.
 const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts', 'utf8');
 const ingressHelperSource = readFileSync('supabase/functions/_shared/subscriptionWebhook.ts', 'utf8');
-const verifyIndex = ingressHelperSource.indexOf('if (!await verifyHmacSha256Hex(input.secret, input.raw, input.signature))');
 const parseIndex = ingressHelperSource.indexOf('body = parseJsonObject(input.raw)');
-assert.ok(verifyIndex >= 0 && parseIndex > verifyIndex, 'raw-body signature check must precede JSON parsing');
+assert.ok(parseIndex >= 0);
+assert.match(
+  ingressHelperSource.slice(0, parseIndex),
+  /if \(\s*!await verifyHmacSha256Hex\(input\.secret, input\.raw, input\.signature\) &&\s*\(!input\.previousSecret \|\| !await verifyHmacSha256Hex\(input\.previousSecret, input\.raw, input\.signature\)\)\s*\) \{\s*return \{ status: 401/,
+  'both key checks must authenticate the original bytes before parsing, with a 401 when neither matches',
+);
 assert.ok(edge.includes('acceptSubscriptionWebhookIngress({'), 'the actual request handler uses the tested ingress orchestration');
 assert.ok(edge.includes('enqueueTimeoutMs: 1600'), 'the durable RPC wait has a bounded timeout');
 assert.match(edge, /Access-Control-Allow-Headers[\s\S]*x-razorpay-signature[\s\S]*x-razorpay-event-id[\s\S]*x-subscription-webhook-worker-token[\s\S]*x-email-worker-token/);
@@ -208,7 +212,7 @@ assert.match(readFileSync('supabase/functions/_shared/subscriptionWebhookRpc.mjs
 assert.ok(edge.includes('claim_subscription_webhook_dispatch') && edge.includes('p_mode: mode'), 'worker claims through one mode-isolated tokenized dispatcher');
 assert.ok(edge.includes('queued.dispatch_token') && edge.includes('p_dispatch_token: dispatchToken'), 'worker validates and returns the database claim token during finalization');
 assert.ok(edge.includes('finish_subscription_webhook_dispatch') && edge.includes('p_processing_result: processingResult'), 'worker records a summarized result and finalizes only under the exact claim token');
-assert.ok(edge.includes('dispatchResult = requiresReview.has(dispatchError) ? "review" : "retry"'), 'integrity/metadata failures enter review while recoverable provider and mapping failures receive scheduled retry');
+assert.ok(edge.includes('dispatchResult = requiresReview.has(dispatchError) ? "review" : "retry"'), 'integrity and missing mapping failures enter review while transient provider and mapping lookup failures receive scheduled retry');
 assert.ok(edge.includes('await processRazorpaySubscriptionEvent(storedBody)'), 'all financial event handling is centralized in the one processor');
 assert.ok(edge.includes('storedHash !== queued.payload_sha256'), 'worker re-hashes payload before processing');
 assert.match(edge, /eventType === "order\.paid"[\s\S]*?PAID_ORDER_CAPTURE_NOT_UNIQUE/);

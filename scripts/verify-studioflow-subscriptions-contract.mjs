@@ -4,8 +4,6 @@ import { isProductionSubscriptionOrigin, isScopedSubscriptionPreviewOrigin, subs
 import { sanitizeRazorpayFailure, sanitizeRazorpayPaymentFailure } from '../supabase/functions/_shared/razorpayProviderDiagnostics.mjs';
 
 const edge = readFileSync('supabase/functions/studioflow-subscriptions/index.ts', 'utf8').replace(/\r\n/g, '\n');
-const webhook = readFileSync('supabase/functions/studioflow-subscriptions/webhook.ts', 'utf8');
-const webhookQueue = readFileSync('supabase/migrations/20261211112544_studioflow_subscription_webhook_queue.sql', 'utf8');
 const config = readFileSync('supabase/config.toml', 'utf8');
 const ownerBilling = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8');
 const pricingLanding = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
@@ -170,15 +168,6 @@ assert.match(edge, /const isTestMode = databaseTarget\.mode === "production-test
 assert.match(edge, /studioflow_create_subscription_test_order/, 'Test Mode must not call the live order-creation RPC');
 assert.match(edge, /studioflow_claim_subscription_test_order/, 'Test Mode must have its own order-creation lease');
 assert.match(edge, /studioflow_bind_subscription_test_order/, 'Test Mode must bind orders in the test ledger');
-assert.match(webhookQueue, /when p_test then 'studioflow_commercial\.subscription_test_webhook_events'::regclass/,
-  'Test Mode must use a separate idempotent webhook ledger');
-for (const rpc of ['enqueue_subscription_webhook', 'claim_subscription_webhook_queue', 'finish_subscription_webhook_queue']) {
-  assert.match(edge, new RegExp(`"${rpc}",\\s*\\{\\s*p_test: isTestMode`), 'enqueue, claim and completion must use the server-selected ledger');
-}
-assert.match(edge, /recordVerifiedTestPayment/, 'Test Mode callback must use the verified test-payment recorder');
-assert.match(edge, /nexora_subscription_test/, 'Razorpay Test orders must use a distinct provider purpose');
-const testPaymentStart = edge.indexOf('async function recordVerifiedTestPayment');
-const testPaymentEnd = edge.indexOf("async function processWebhookEvent", testPaymentStart);
 assert.match(edge, /const mode = isTestMode \? "test" : "live"[\s\S]*?claim_subscription_webhook_dispatch[\s\S]*?p_mode: mode/, 'Test and Live receipts use one idempotent dispatcher with strict ledger isolation by mode');
 assert.match(edge, /body\.action === "provision_razorpay_subscription_mapping"[\s\S]*?\.from\("app_admins"\)[\s\S]*?provisionRazorpaySubscriptionMapping[\s\S]*?register_razorpay_subscription_mapping/, 'subscription mappings are provisioned by an authenticated app-admin backend flow after canonical provider reads, never from webhook notes');
 assert.match(edge, /provisionRazorpaySubscriptionMapping\([\s\S]*?mode: isTestMode \? "test" : "live"/, 'mapping provisioning cannot select a different gateway environment from the server configuration');
@@ -195,7 +184,6 @@ assert.doesNotMatch(testPaymentBlock, /studioflow_activate_paid_subscription|iss
 
 assert.match(edge, /payment\.status !== "captured"/, 'activation requires a captured provider payment');
 assert.match(edge, /payment\.captured/, 'webhook handling must recognize captured payments');
-assert.match(webhook, /if \(!secret\)/, 'webhooks fail closed when their signing secret is not configured');
 const paymentEventStart = edge.indexOf('if (\n      eventType === "payment.captured"');
 const orderPaidStart = edge.indexOf('} else if (eventType === "order.paid")', paymentEventStart);
 assert.ok(paymentEventStart >= 0 && orderPaidStart > paymentEventStart, 'payment event processing block exists');

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { after, before, beforeEach, test } from 'node:test';
 import { build } from 'esbuild';
 
@@ -11,9 +11,9 @@ const webhookSecret = 'fixture-webhook-secret';
 const workerToken = 'fixture-worker-secret';
 const orderId = 'order_fixture';
 const paymentId = 'pay_fixture';
-const captured = { id: paymentId, order_id: orderId, status: 'captured', captured: true, amount: 99900, currency: 'INR' };
+const captured = { id: paymentId, order_id: orderId, status: 'captured', captured: true, amount: 99900, amount_refunded: 0, currency: 'INR' };
 const providerOrder = () => ({
-  id: orderId, amount: 99900, currency: 'INR', status: 'paid', receipt: localOrderId,
+  id: orderId, amount: 99900, currency: 'INR', amount_paid: 99900, status: 'paid', receipt: localOrderId,
   notes: {
     purpose: env.SUBSCRIPTION_RAZORPAY_MODE === 'test' ? 'nexora_subscription_test' : 'nexora_subscription',
     workspace_owner: ownerId,
@@ -29,6 +29,7 @@ let authCalls;
 let claims;
 let providerStatus;
 let providerError;
+let amountRefunded;
 const originalFetch = globalThis.fetch;
 const originalDeno = globalThis.Deno;
 
@@ -62,9 +63,12 @@ before(async () => {
     if (providerStatus) return Response.json({ error: { code: 'BAD_REQUEST_ERROR' } }, { status: providerStatus });
     if (path === `orders/${orderId}`) return Response.json(providerOrder());
     if (path === `orders/${orderId}/payments`) return Response.json({ items: [captured] });
-    if (path === `payments/${paymentId}`) return Response.json(captured);
+    if (path === `payments/${paymentId}`) return Response.json({ ...captured, amount_refunded: amountRefunded });
     if (path === 'refunds/rfnd_fixture') {
-      return Response.json({ id: 'rfnd_fixture', payment_id: paymentId, amount: 25000, status: 'processed' });
+      return Response.json({ id: 'rfnd_fixture', payment_id: paymentId, amount: 25000, currency: 'INR', status: 'processed' });
+    }
+    if (path === 'subscriptions/sub_fixture') {
+      return Response.json({ id: 'sub_fixture', plan_id: 'plan_fixture', status: 'halted' });
     }
     throw new Error('Unexpected provider call');
   };
@@ -114,40 +118,53 @@ beforeEach(() => {
   authCalls = 0;
   providerStatus = 0;
   providerError = null;
+  amountRefunded = 0;
   routes = {
-    enqueue_subscription_webhook: () => ({ data: 'accepted' }),
-    claim_subscription_webhook_queue: () => ({ data: claims.shift() || null }),
-    finish_subscription_webhook_queue: () => ({ data: true }),
-    subscription_webhook_queue_health: () => ({ data: { backlog: 0 } }),
+    enqueue_subscription_webhook: () => accepted(),
+    enqueue_subscription_test_webhook: () => accepted(),
+    claim_subscription_webhook_dispatch: () => ({ data: claims.shift() || null }),
+    finish_subscription_webhook_dispatch: () => ({ data: true }),
+    get_razorpay_subscription_mapping: () => ({ data: null }),
+    get_subscription_payment_success_email_context: () => ({ data: null }),
   };
 });
+
+function accepted(duplicate = false) {
+  return { data: { accepted: true, duplicate, status: 'received' } };
+}
 
 function event(eventType, payload) {
   return JSON.stringify({ event: eventType, payload });
 }
 const paymentEntity = { payment: { entity: { id: paymentId, order_id: orderId } } };
 const captureEvent = event('payment.captured', paymentEntity);
-function deliver(raw = captureEvent) {
+function deliver(raw = captureEvent, signingKey = webhookSecret) {
   return handler(new Request(endpoint, {
     method: 'POST', body: raw,
     headers: {
-      'x-razorpay-signature': createHmac('sha256', webhookSecret).update(raw).digest('hex'),
+      'x-razorpay-signature': createHmac('sha256', signingKey).update(raw).digest('hex'),
       'x-razorpay-event-id': 'evt_fixture',
     },
   }));
 }
 function worker(token = workerToken) {
-  return handler(new Request(`${endpoint}/webhook-worker`, {
-    method: 'POST', body: '{}', headers: { 'x-subscription-worker-token': token },
+  return handler(new Request(endpoint, {
+    method: 'POST',
+    body: JSON.stringify({ action: 'process_subscription_webhook_events' }),
+    headers: { 'x-subscription-webhook-worker-token': token },
   }));
 }
 function job(raw = captureEvent) {
-  return { id: ownerId, token: localOrderId, raw_payload: raw, attempts: 1 };
+  return {
+    id: ownerId, dispatch_token: localOrderId, raw_payload: raw,
+    provider_event_id: 'evt_fixture', event_type: JSON.parse(raw).event,
+    payload_sha256: createHash('sha256').update(raw).digest('hex'),
+  };
 }
 function liveActivationFixtures() {
   routes.studioflow_activate_paid_subscription = () => ({ data: { success: true } });
   routes.record_subscription_payment_attempt = () => ({ data: { id: ownerId } });
-  routes.get_subscription_invoice_for_payment = () => ({ data: null });
+  routes.get_subscription_invoice_email_document = () => ({ data: { id: ownerId, pdf_storage_path: "fixture.pdf" } });
   routes.claim_subscription_payment_success_email_job = () => ({ data: { claimed: false, status: 'sent' } });
 }
 
@@ -156,9 +173,8 @@ test('webhook acknowledges only after the durable write and never calls the prov
   const written = new Promise((resolve) => { release = resolve; });
   let entered;
   const enteredEnqueue = new Promise((resolve) => { entered = resolve; });
-  routes.enqueue_subscription_webhook = ({ p_raw_payload, p_test }) => {
+  routes.enqueue_subscription_webhook = ({ p_raw_payload }) => {
     assert.equal(p_raw_payload, captureEvent);
-    assert.equal(p_test, false);
     entered();
     return written;
   };
@@ -168,9 +184,9 @@ test('webhook acknowledges only after the durable write and never calls the prov
     acknowledged = true;
     return value;
   });
-  await enteredEnqueue;
+  await Promise.race([enteredEnqueue, response.then(value => assert.fail(`Responded before enqueue: ${value.status}`))]);
   assert.equal(acknowledged, false);
-  release({ data: 'accepted' });
+  release(accepted());
   const ack = await response;
   assert.equal(ack.status, 200);
   assert.deepEqual(await ack.json(), { status: 'ok' });
@@ -180,10 +196,10 @@ test('webhook acknowledges only after the durable write and never calls the prov
 
 test('concurrent fixture acknowledgements return 200 for the accepted event and duplicate', async () => {
   const ids = new Set();
-  routes.enqueue_subscription_webhook = ({ p_event_id }) => {
-    const accepted = !ids.has(p_event_id);
-    ids.add(p_event_id);
-    return { data: accepted ? 'accepted' : 'duplicate' };
+  routes.enqueue_subscription_webhook = ({ p_provider_event_id }) => {
+    const duplicate = ids.has(p_provider_event_id);
+    ids.add(p_provider_event_id);
+    return accepted(duplicate);
   };
   const responses = await Promise.all([deliver(), deliver()]);
   assert.deepEqual(responses.map((response) => response.status), [200, 200]);
@@ -199,7 +215,7 @@ test('database outage or unsigned delivery cannot return 200', async () => {
 });
 
 test('payload conflict returns 409', async () => {
-  routes.enqueue_subscription_webhook = () => ({ data: 'conflict' });
+  routes.enqueue_subscription_webhook = () => ({ error: { message: 'WEBHOOK_EVENT_PAYLOAD_CONFLICT' } });
   assert.equal((await deliver()).status, 409);
 });
 
@@ -221,21 +237,25 @@ test('CORS preflight, methods and unauthenticated owner requests retain their gu
 test('worker authentication is required before any queue work', async () => {
   assert.equal((await worker('incorrect')).status, 401);
   assert.deepEqual(rpcCalls, []);
+  assert.equal((await worker('')).status, 401);
+  env.SUBSCRIPTION_WEBHOOK_WORKER_TOKEN = '';
+  assert.equal((await worker('')).status, 503);
+  assert.deepEqual(rpcCalls, []);
 });
 
 test('worker records retryable Razorpay timeouts and backs off after a 429', async () => {
   claims.push(job());
   providerError = new DOMException('fixture timeout', 'TimeoutError');
   assert.equal((await worker()).status, 200);
-  assert.equal(rpcCalls.find(({ name }) => name === 'finish_subscription_webhook_queue').params.p_error, 'RAZORPAY_TIMEOUT');
+  assert.equal(rpcCalls.find(({ name }) => name === 'finish_subscription_webhook_dispatch').params.p_error, 'RAZORPAY_TIMEOUT');
 
   rpcCalls = [];
   providerError = null;
   providerStatus = 429;
   claims.push(job(), job());
   assert.equal((await worker()).status, 200);
-  const result = rpcCalls.find(({ name }) => name === 'finish_subscription_webhook_queue').params;
-  assert.equal(result.p_outcome, 'retry');
+  const result = rpcCalls.find(({ name }) => name === 'finish_subscription_webhook_dispatch').params;
+  assert.equal(result.p_result, 'retry');
   assert.equal(result.p_error, 'RAZORPAY_RATE_LIMIT');
   assert.equal(claims.length, 1);
 });
@@ -243,8 +263,8 @@ test('worker records retryable Razorpay timeouts and backs off after a 429', asy
 test('capture and order.paid use the same verified payment and activation RPC', async () => {
   liveActivationFixtures();
   claims.push(job(), job(event('order.paid', { order: { entity: { id: orderId } } })));
-  const response = await worker();
-  assert.equal((await response.json()).processed, 2);
+  assert.equal((await (await worker()).json()).processed, 1);
+  assert.equal((await (await worker()).json()).processed, 1);
   const effects = rpcCalls.filter(({ name }) => name === 'studioflow_activate_paid_subscription');
   assert.equal(effects.length, 2);
   assert.deepEqual(effects[0].params, effects[1].params);
@@ -268,8 +288,10 @@ test('Test Mode verifies capture only against the test ledger', async () => {
   claims.push(job());
   assert.equal((await (await worker()).json()).processed, 1);
   assert.ok(rpcCalls.find(({ name }) => name === 'record_subscription_test_payment_attempt'));
-  for (const entry of rpcCalls.filter(({ name }) => name.includes('webhook'))) {
-    assert.equal(entry.params.p_test, true);
+  assert.ok(rpcCalls.some(({ name }) => name === 'enqueue_subscription_test_webhook'));
+  assert.ok(!rpcCalls.some(({ name }) => name === 'enqueue_subscription_webhook'));
+  for (const entry of rpcCalls.filter(({ name }) => /_(claim|finish)_/.test(name) || name.includes('_dispatch'))) {
+    assert.equal(entry.params.p_mode, 'test');
   }
   assert.ok(!rpcCalls.some(({ name }) => name === 'studioflow_activate_paid_subscription'));
 });
@@ -280,23 +302,27 @@ test('processing database failures are recorded for retry after acknowledgement'
   assert.equal((await deliver()).status, 200);
   claims.push(job());
   const response = await worker();
-  assert.equal((await response.json()).retry, 1);
-  assert.equal(rpcCalls.find(({ name }) => name === 'finish_subscription_webhook_queue').params.p_error, 'SUBSCRIPTION_ACTIVATION_FAILED');
+  assert.equal((await response.json()).dispatch_status, 'retry');
+  assert.equal(rpcCalls.find(({ name }) => name === 'finish_subscription_webhook_dispatch').params.p_error, 'SUBSCRIPTION_ACTIVATION_FAILED');
 });
 
-test('unmapped recurring events are held in dead letter without changing entitlement', async () => {
+test('unmapped recurring events are held for review without changing entitlement', async () => {
   claims.push(job(event('subscription.halted', { subscription: { entity: { id: 'sub_fixture' } } })));
-  assert.equal((await (await worker()).json()).dead_letter, 1);
-  assert.deepEqual(providerCalls, []);
+  assert.equal((await (await worker()).json()).dispatch_status, 'review');
+  assert.deepEqual(providerCalls, ['subscriptions/sub_fixture']);
+  assert.equal(rpcCalls.find(({ name }) => name === 'finish_subscription_webhook_dispatch').params.p_error,
+    'SUBSCRIPTION_MAPPING_NOT_FOUND_OR_MISMATCHED');
   assert.ok(!rpcCalls.some(({ name }) => name === 'studioflow_activate_paid_subscription'));
 });
 
 test('late refund.created reconciles the provider’s processed refund without issuing a second credit note', async () => {
   routes.record_subscription_refund = () => ({ data: { id: ownerId, status: 'processed' } });
-  routes.find_subscription_credit_note = () => ({ data: 'fixture-credit-note' });
+  amountRefunded = 25000;
+  routes.get_subscription_credit_note_for_refund = () => ({ data: { id: ownerId, credit_note_number: 'fixture-credit-note' } });
   claims.push(job(event('refund.created', { refund: { entity: { id: 'rfnd_fixture' } } })));
   assert.equal((await (await worker()).json()).processed, 1);
   assert.equal(rpcCalls.find(({ name }) => name === 'record_subscription_refund').params.p_status, 'processed');
+  assert.ok(rpcCalls.some(({ name }) => name === 'get_subscription_credit_note_for_refund'));
   assert.ok(!rpcCalls.some(({ name }) => name === 'reserve_subscription_invoice_number'));
 });
 
@@ -306,10 +332,34 @@ test('Test Mode verifies refunds without writing to the live financial ledger', 
   routes.has_subscription_test_refund_capture = ({ p_provider_payment_id, p_owner_id }) => ({
     data: p_provider_payment_id === paymentId && p_owner_id === ownerId,
   });
+  amountRefunded = 25000;
   const raw = event('refund.processed', { refund: { entity: { id: 'rfnd_fixture' } } });
   assert.equal((await deliver(raw)).status, 200);
   claims.push(job(raw));
   assert.equal((await (await worker()).json()).processed, 1);
   assert.ok(rpcCalls.find(({ name }) => name === 'has_subscription_test_refund_capture'));
   assert.ok(!rpcCalls.some(({ name }) => name === 'record_subscription_refund'));
+});
+
+test('the previous signing key only works when both the active key and rotation key are configured', async () => {
+  assert.equal((await deliver(captureEvent, 'previous-fixture')).status, 401);
+  assert.equal(rpcCalls.length, 0);
+  env.SUBSCRIPTION_RAZORPAY_WEBHOOK_PREVIOUS_SECRET = 'previous-fixture';
+  assert.equal((await deliver(captureEvent, 'previous-fixture')).status, 200);
+  assert.equal(rpcCalls.length, 1);
+  env.SUBSCRIPTION_RAZORPAY_WEBHOOK_SECRET = '';
+  assert.equal((await deliver(captureEvent, 'previous-fixture')).status, 503);
+  assert.equal(rpcCalls.length, 1);
+});
+
+test('alert failure cannot replace a completed queue-drain response', async () => {
+  env.SUBSCRIPTION_WEBHOOK_ALERT_EMAIL = 'ops@example.test';
+  routes.queue_subscription_webhook_alert = () => ({ error: { message: 'fixture unavailable' } });
+  const response = await worker();
+  assert.deepEqual(await response.json(), { processed: 0, failed: 0 });
+  assert.equal(response.status, 200);
+  assert.deepEqual(rpcCalls.at(-1), {
+    name: 'queue_subscription_webhook_alert',
+    params: { p_test: false, p_recipient: 'ops@example.test' },
+  });
 });
