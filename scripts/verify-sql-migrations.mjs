@@ -180,12 +180,15 @@ for (const payload of invalidAttachmentPayloads) {
     "unsafe or multiple invoice attachments must be rejected",
   );
 }
+// The service_role is intentionally allowed to claim through the
+// SECURITY DEFINER function, not to read the outbox table directly. Inspect
+// the persisted row after resetting to the disposable database owner role.
+await db.exec("reset role");
 const outboxState = (await db.query(
   "select status,attempts,payment_id from public.studioflow_transactional_email_outbox where event_key=$1",
   [receiptEmailKey],
 )).rows[0];
 assert.deepEqual(outboxState, { status: "sending", attempts: 1, payment_id: receiptPayment });
-await db.exec("reset role");
 console.log("PASS: payment-only receipt claiming, idempotency, optional private PDF acceptance, unsafe attachment rejection and outbox state.");
 // Regression coverage for the production apply failure in 20261210120300.
 // Use a fresh disposable database so no unrelated fixture function signatures
