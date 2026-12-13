@@ -251,7 +251,7 @@ let wizard: any;
 await act(async () => {
   wizard = create(
     <OnboardingWizard
-      profile={INITIAL_SALON_PROFILE}
+      profile={{...INITIAL_SALON_PROFILE, businessName: 'Test Salon'}}
       setProfile={noop}
       services={[]}
       setServices={noop}
@@ -261,6 +261,10 @@ await act(async () => {
       onComplete={noop}
     />,
   );
+});
+assert.equal(wizard.root.findByProps({'data-testid': 'wizard-salon-name'}).props.value, 'Test Salon');
+await act(async () => {
+  wizard.root.findByProps({'data-testid': 'wizard-continue'}).props.onClick();
 });
 const wizardText = JSON.stringify(wizard.toJSON());
 for (const [, name] of EXPECTED) assert.ok(wizardText.includes(name), `wizard lists ${name}`);

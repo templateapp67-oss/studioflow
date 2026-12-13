@@ -8,6 +8,48 @@ const workflows = Object.fromEntries(['production', 'preview', 'ci', 'render-pro
 ]));
 const allWorkflowFiles = readdirSync('.github/workflows')
   .filter((file) => /\.ya?ml$/i.test(file));
+/**
+ * Duplicate mapping keys inside one YAML mapping. YAML silently keeps the last
+ * one, which is how `.github/workflows/preview.yml` carried two
+ * `continue-on-error` keys on the same job and turned a condition into dead
+ * config. This is a line-oriented detector, deliberately dependency-free: it
+ * only needs to be right about workflow files, and the suite fails closed on any
+ * duplicate it finds.
+ */
+export function duplicateMappingKeys(source) {
+  const lines = String(source).replace(/\r\n?/g, '\n').split('\n');
+  const stack = [];
+  const duplicates = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const raw = lines[index];
+    if (!raw.trim() || /^\s*#/.test(raw)) continue;
+    const indent = raw.match(/^\s*/)[0].length;
+    const body = raw.slice(indent);
+    const listItem = body.match(/^-\s+(.*)$/);
+    const content = listItem ? listItem[1] : body;
+    const keyMatch = content.match(/^("?[A-Za-z0-9_.$/{}-]+"?)\s*:(\s|$)/);
+    if (!keyMatch) continue;
+    const key = keyMatch[1];
+    const mappingIndent = listItem ? indent + 2 : indent;
+    // A list item opens a fresh mapping: drop everything at or below it so keys
+    // never leak from one step/job into the next.
+    while (stack.length && (listItem ? stack[stack.length - 1].indent >= mappingIndent : stack[stack.length - 1].indent > mappingIndent)) {
+      stack.pop();
+    }
+    let frame = stack[stack.length - 1];
+    if (!frame || frame.indent < mappingIndent) {
+      frame = { indent: mappingIndent, keys: new Set() };
+      stack.push(frame);
+    }
+    if (frame.keys.has(key)) {
+      duplicates.push({ line: index + 1, key, text: raw.trim().slice(0, 80) });
+    } else {
+      frame.keys.add(key);
+    }
+  }
+  return duplicates;
+}
+
 const deprecatedNode20Refs = [
   /^actions\/upload-artifact@v[1-6]$/,
   /^actions\/checkout@v[1-4]$/,
@@ -24,7 +66,26 @@ for (const file of allWorkflowFiles) {
   const refs = [...source.matchAll(/^\s*(?:-\s*)?uses:\s*['"]?([^'"\s#]+)/gmi)].map((match) => match[1]);
   const outdated = refs.filter((ref) => deprecatedNode20Refs.some((pattern) => pattern.test(ref)));
   assert.deepEqual(outdated, [], file + ': Node 20-only action references are not allowed: ' + outdated.join(', '));
+  const duplicates = duplicateMappingKeys(source);
+  assert.deepEqual(
+    duplicates,
+    [],
+    file + ': duplicate mapping keys (the last value silently wins): '
+      + duplicates.map((entry) => `line ${entry.line} "${entry.key}"`).join(', '),
+  );
 }
+
+// The detector has to be able to fail, otherwise the check above proves nothing.
+assert.equal(
+  duplicateMappingKeys('jobs:\n  preview:\n    continue-on-error: true\n    continue-on-error: false\n').length,
+  1,
+  'duplicate mapping keys are detected',
+);
+assert.deepEqual(
+  duplicateMappingKeys('jobs:\n  a:\n    - name: one\n      run: x\n    - name: two\n      run: y\n'),
+  [],
+  'the same key in two list items is not a duplicate',
+);
 const storefrontSource = readFileSync('api/storefront.ts', 'utf8').replace(/\r\n?/g, '\n');
 assert.match(
   storefrontSource,

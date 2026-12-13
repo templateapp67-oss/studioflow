@@ -64,6 +64,34 @@ try {
   assert.deepEqual(await names('anita shah', 'royal salon'), { full_name_taken: false, salon_name_taken: false },
     'an authenticated owner may retain their own names');
   await db.exec('reset role');
+  // Exercise the workspace path too: the same save RPC used by the editor
+  // must accept an unchanged owner claim and roll back a conflicting rename.
+  await db.exec(`
+    alter table public.profiles add column phone_number text, add column phone text,
+      add column whatsapp text, add column city text, add column postal_code text, add column updated_at timestamptz;
+    create table public.studioflow_accounts (
+      user_id uuid primary key, draft jsonb, template_id text, revision integer, updated_at timestamptz
+    );
+    create table public.studioflow_websites (owner_id uuid, slug text, content jsonb, published_at timestamptz);
+    create function public.update_my_onboarding_progress(text) returns void
+      language plpgsql as $$begin return; end$$;
+    grant usage on schema studioflow_private to authenticated;
+  `);
+  const saveSql = readFileSync('supabase/migrations/20261011015904_studioflow_shared_dashboard_website_content.sql', 'utf8');
+  await db.exec(saveSql.slice(0, saveSql.indexOf('create or replace function studioflow_private.publish()')));
+  await insert(ownerOne, 'Neha Owner', 'Taken Salon');
+  await db.query("insert into public.studioflow_accounts (user_id,draft,revision) values ($1,'{}',1)", [ownerThree]);
+  const save = (businessName, revision) => db.query('select public.studioflow_save_workspace($1,$2) as result', [{
+    profile: { businessName, ownerName: 'Anita Shah', businessType: 'hair_salon' },
+    services: [], stylists: [],
+  }, revision]);
+  await db.exec('set role authenticated');
+  assert.equal((await save('  ROYAL  SALON ', 1)).rows[0].result.revision, 2);
+  await assert.rejects(save('Taken Salon', 2), conflict('salon_name'));
+  assert.equal((await save('Available Salon', 2)).rows[0].result.revision, 3,
+    'the failed claim rolls back the draft and leaves the same revision available for retry');
+  await db.exec('reset role');
+  assert.equal((await db.query('select salon_name from public.profiles where id = $1', [ownerThree])).rows[0].salon_name, 'Available Salon');
   console.log('PASS: owner name claims normalize input, prevent duplicate inserts and updates, preserve legacy profiles, and expose availability only.');
 } finally {
   await db.close();

@@ -206,6 +206,34 @@ check('existing CI workflows execute a QA mode and retain JSON evidence', () => 
   );
 });
 
+check('Full QA provisions disposable loopback PostgreSQL for the real concurrency layers', () => {
+  const ci = workflowText.get('ci.yml');
+  const start = ci.indexOf('  qa-full:');
+  const end = ci.indexOf('\n  postgres-booking-concurrency:', start);
+  assert.ok(start >= 0 && end > start, 'ci.yml has a bounded qa-full job');
+  const qaFull = ci.slice(start, end);
+  assert.ok(
+    qaFull.includes('STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55432/postgres'),
+    'full QA connects only to the loopback disposable PostgreSQL maintenance database',
+  );
+  assert.ok(
+    qaFull.includes('STUDIOFLOW_DISPOSABLE_POSTGRES: "yes"'),
+    'full QA explicitly acknowledges disposable server destruction',
+  );
+  assert.ok(
+    qaFull.includes('docker run --detach --name studioflow-full-qa-test-pg --network host'),
+    'full QA uses host networking so PostgreSQL itself reports a loopback server address',
+  );
+  assert.ok(
+    qaFull.includes('-c listen_addresses=127.0.0.1 -c port=55432'),
+    'disposable PostgreSQL listens only on loopback',
+  );
+  assert.ok(
+    qaFull.includes('docker rm -f studioflow-full-qa-test-pg'),
+    'full QA removes its temporary PostgreSQL server even after a failed test',
+  );
+});
+
 check('generated QA evidence stays out of version control', () => {
   const gitignore = readFileSync(`${root}.gitignore`, 'utf8');
   assert.match(gitignore, /^test-results\/$/m, 'test-results/ is gitignored');

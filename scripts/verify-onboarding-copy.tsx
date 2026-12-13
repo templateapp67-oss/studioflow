@@ -334,7 +334,6 @@ function WizardHarness() {
 let wizard: ReturnType<typeof create>;
 try {
   await act(async () => { wizard = create(<WizardHarness />); });
-  await act(async () => { wizard!.root.findByProps({ 'data-testid': 'wizard-continue' }).props.onClick(); });
   assert.ok(wizard!.root.findByProps({ id: 'wizard-tagline' }));
   assert.ok(wizard!.root.findByProps({ id: 'wizard-about' }));
   const write = wizard!.root.findAllByType('button').find((b: any) => b.props.children === 'Write with AI');

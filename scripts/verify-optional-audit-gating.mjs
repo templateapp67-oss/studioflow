@@ -15,7 +15,9 @@ function run(script, env) {
     cwd: process.cwd(),
     encoding: 'utf8',
     windowsHide: true,
-    env: { ...process.env, ...env },
+    // These cases intentionally fail when configuration is missing. Keep the
+    // simulated results out of the enclosing GitHub Actions job summary.
+    env: { ...process.env, ...env, GITHUB_STEP_SUMMARY: '' },
   });
 }
 try {

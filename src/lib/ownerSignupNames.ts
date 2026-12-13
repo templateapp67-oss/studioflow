@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 
 export const ownerSignupNameMessages = {
   fullName: 'This full name is already in use. If you already have an account, sign in or add a distinguishing detail.',
-  salonName: 'This salon name is already registered. Please choose a different salon name.',
+  salonName: 'This salon name is already registered. Please choose another name.',
 };
 
 export type OwnerSignupNameIssues = Partial<typeof ownerSignupNameMessages>;
@@ -26,8 +26,8 @@ export async function checkOwnerSignupNames(fullName: string, salonName: string)
 }
 
 export function ownerSignupNameConflict(error: { message?: string }): OwnerSignupNameIssues {
-  if (error.message === 'studioflow_owner_signup_full_name_taken') return { fullName: ownerSignupNameMessages.fullName };
-  if (error.message === 'studioflow_owner_signup_salon_name_taken') return { salonName: ownerSignupNameMessages.salonName };
+  if (/\bstudioflow_owner_signup_full_name_taken\b/.test(error.message || '')) return { fullName: ownerSignupNameMessages.fullName };
+  if (/\bstudioflow_owner_signup_salon_name_taken\b/.test(error.message || '')) return { salonName: ownerSignupNameMessages.salonName };
   return {};
 }
 

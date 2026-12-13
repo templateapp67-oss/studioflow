@@ -62,6 +62,21 @@ for(const record of observedApplications){
     assert.equal(record.static_verification, 'scripts/verify-slot-pass-ownership-history.mjs',
       'CLI-only production observations require the dedicated local SQL fixture verifier.');
   }
+  assert(!pendingFiles.has(record.file),
+    'Observed production-applied migrations must be removed from the pending release ledger: '+record.file);
+  assert(
+    (Number.isInteger(record.database_statement_count) && record.database_statement_count > 0) ||
+    (record.version === '20261210120500' &&
+      record.database_statement_count === null &&
+      record.evidence_kind === 'protected_production_cli_history' &&
+      record.evidence_url === 'https://github.com/templateapp67-oss/studioflow/actions/runs/48555570615/job/149198645173' &&
+      record.observed_at === '2026-12-10T13:45:31.9510917Z' &&
+      record.direct_sql_verification === 'A fresh exact-version read-only query returned this version; statement count and full schema state were not queried.') ||
+    (record.version === '20261211000100' &&
+      record.database_statement_count === null &&
+      record.evidence_kind === 'direct_read_only_schema_migrations_query' &&
+      record.direct_sql_verification === 'The exact version row was returned by a read-only query of supabase_migrations.schema_migrations; statement count and full schema state were not queried.'),
+    'Observed production migration requires a verified statement count or narrowly documented exact-version history evidence: '+record.file);
   assert(record.validation && record.validation.length>=20,
     'Observed production migration requires concrete validation evidence: '+record.file);
   const source=readFileSync('supabase/migrations/'+record.file,'utf8').replace(/\r\n?/g,'\n');
@@ -208,5 +223,5 @@ if(process.env.GITHUB_OUTPUT){
 console.log(
   'PASS: '+localSet.size+' local migration sources match '+remoteSet.size+
   ' remote applied versions; '+localOnly.length+' genuinely pending migrations; '+
-  observedVersions.length+' pending-ledger entries are reconciled as already applied in production.'
+  observedVersions.length+' exact-version production-history observations are excluded from the pending ledger.'
 );

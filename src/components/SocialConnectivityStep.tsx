@@ -655,7 +655,7 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
         {/* ============================================================ */}
         {/* RIGHT PANEL: INTERACTIVE LIVE WEBSITE PREVIEW */}
         {/* ============================================================ */}
-        <div className="lg:col-span-5 flex flex-col gap-4 sticky top-20">
+        <div className="lg:col-span-5 flex flex-col gap-4 lg:sticky lg:top-20">
           <div className="bg-slate-950 text-white border border-slate-800 rounded-2xl overflow-hidden shadow-2xl flex flex-col relative">
             
             {/* Mock Device Title & URL Bar */}
@@ -1239,26 +1239,10 @@ export const SocialConnectivityStep: React.FC<SocialConnectivityStepProps> = ({
         </div>
       )}
 
-      {/* NAVIGATION FOOTER */}
-      <div className="flex justify-between items-center border-t border-gray-200 pt-6 mt-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="px-6 py-3 rounded-xl border border-gray-300 bg-white text-xs font-bold text-gray-700 hover:bg-gray-100 flex items-center gap-1.5 cursor-pointer shadow-xs"
-        >
-          <span className="material-symbols-outlined text-sm">arrow_back</span>
-          <span>Back</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onContinue}
-          className="bg-[#b0004a] hover:bg-[#d81b60] text-white text-xs font-bold px-8 py-3.5 rounded-xl shadow-md shadow-[#b0004a]/20 hover:shadow-lg flex items-center gap-2 transition-all cursor-pointer"
-        >
-          <span>Continue</span>
-          <span className="material-symbols-outlined text-sm">arrow_forward</span>
-        </button>
-      </div>
+      {(onBack || onContinue) && <div className="mt-4 flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-4">
+        {onBack && <button type="button" onClick={onBack} className="secondary-action">Back</button>}
+        {onContinue && <button type="button" onClick={onContinue} className="primary-action">Continue</button>}
+      </div>}
     </div>
   );
 };

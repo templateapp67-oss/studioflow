@@ -58,7 +58,7 @@ export const BranchStaffScheduleEditor: React.FC<Props> = ({ ownerId, branches, 
       return { ...person, branchSchedules: [...otherLocations, { branchId: branch.id, schedule }] };
     }));
   };
-  return <section className="mt-6 rounded-2xl border border-gray-200 bg-white p-5" aria-label="Staff branch schedules">
+  return <section className="mt-6 rounded-2xl border border-gray-200 bg-white p-3 sm:p-5" aria-label="Staff branch schedules">
     <h3 className="text-lg font-bold">Staff availability by location</h3>
     <p className="mt-1 text-sm text-gray-600">Set confirmed working days and hours in IST for each specialist and location. Assign services in the team editor. Publish the website after adding a new specialist so customers can book them.</p>
     {!lookupReady ? <p role="status">Loading booking locations…</p>
@@ -92,10 +92,10 @@ function ScheduleForm({ schedule, onSave }: { schedule?: DaySchedule[]; onSave: 
     if (changed && !invalid) onSave(days);
   }}>
     {!schedule?.length && <p role="status" className="mb-3 text-sm text-amber-800">No schedule is saved in the workspace for this specialist and location. Enter the verified week. Saving replaces the schedule for this specialist at this location.</p>}
-    <div className="space-y-2">{days.map(row => <div key={row.day} className="grid grid-cols-[1fr_1fr_1fr] items-center gap-2 text-sm">
-      <label className="flex items-center gap-2"><input type="checkbox" checked={row.enabled} onChange={event => updateDay(row.day, { enabled: event.target.checked })}/>{row.day}</label>
-      <input type="time" aria-label={`${row.day} start`} disabled={!row.enabled} value={row.fromTime} onChange={event => updateDay(row.day, { fromTime: event.target.value })} className="rounded border p-1.5 disabled:bg-gray-100"/>
-      <input type="time" aria-label={`${row.day} end`} disabled={!row.enabled} value={row.toTime} onChange={event => updateDay(row.day, { toTime: event.target.value })} className="rounded border p-1.5 disabled:bg-gray-100"/>
+    <div className="space-y-2">{days.map(row => <div key={row.day} className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 text-sm">
+      <label className="col-span-2 flex items-center gap-2 sm:col-span-1"><input type="checkbox" checked={row.enabled} onChange={event => updateDay(row.day, { enabled: event.target.checked })}/>{row.day}</label>
+      <input type="time" aria-label={`${row.day} start`} disabled={!row.enabled} value={row.fromTime} onChange={event => updateDay(row.day, { fromTime: event.target.value })} className="min-w-0 rounded border p-1.5 disabled:bg-gray-100"/>
+      <input type="time" aria-label={`${row.day} end`} disabled={!row.enabled} value={row.toTime} onChange={event => updateDay(row.day, { toTime: event.target.value })} className="min-w-0 rounded border p-1.5 disabled:bg-gray-100"/>
     </div>)}</div>
     {invalid && <p role="status" className="mt-2 text-sm text-amber-800">Enter an end time after the start time for each working day.</p>}
     <button className="mt-4 rounded-lg border px-4 py-2 font-semibold disabled:opacity-50" type="submit" disabled={!changed || invalid}>Save weekly schedule</button>

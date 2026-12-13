@@ -1,3 +1,4 @@
+import { ownerSignupNameConflict } from './ownerSignupNames';
 import { SalonProfile, SalonService, Stylist } from '../types';
 
 type PublishReadyProfile = Pick<SalonProfile, 'businessName' | 'serviceCatalogueInitialized'>;
@@ -67,6 +68,21 @@ export function formatPublishingError(error: unknown): string {
     if (parts.length) return parts.join(' · ');
   }
   return 'Publishing failed. Please try again.';
+}
+
+/** Translate known validation failures without exposing PostgREST details. */
+export function publishingUserMessage(error: unknown): string {
+  const value = typeof error === 'object' && error !== null ? error as { code?: string; message?: string } : {};
+  const nameIssue = ownerSignupNameConflict(value);
+  if (nameIssue.salonName || nameIssue.fullName) return nameIssue.salonName || nameIssue.fullName || '';
+  const message = value.message || '';
+  if (/^(Publishing blocked:|Add your business name|Add at least one service|Choose a salon template|Business name must |Website address must |This website address |A unique website address |We could not create a valid website address |Your edits are still syncing|Your website is already being published|Your sign-in session has expired|Sign in required|Your salon workspace was not found|The active salon workspace|Your latest workspace|Publishing could not be confirmed)/i.test(message)) {
+    return redact(message);
+  }
+  if (value.code === '23505' && /slug|website address/i.test(message + JSON.stringify(value))) {
+    return 'This website address is already in use. Change the website address and try again.';
+  }
+  return 'Could not publish your website. Please try again.';
 }
 
 export function parsePublishedWebsite(response: unknown): PublishedWebsite {

@@ -1,3 +1,4 @@
+import { SalonNameInput } from './SalonNameInput';
 import {ClinicEnquiries} from './dermacure/ClinicEnquiries';
 import {AcademyEnquiriesPanel} from './vogue-noir/AcademyEnquiriesPanel';
 import {clinicPriceIsVerified,clinicPublicServices} from '../lib/dermacureContent';
@@ -221,9 +222,32 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
     catch{setSmsSentNotice('Select and copy the draft above to share it.');}
   };
 
+  const dashboardTabs = [
+    { id: 'overview', label: 'Overview', icon: 'dashboard' },
+    { id: 'calendar', label: 'Appointments', icon: 'calendar_month' },
+    { id: 'demo', label: '₹0 Demo Bookings', icon: 'science' },
+    { id: 'services', label: 'Business Services & Custom Offerings', icon: 'spa' },
+    { id: 'team', label: 'Team Management', icon: 'badge' },
+    { id: 'attendance', label: 'Staff Attendance', icon: 'calendar' },
+    { id: 'clients', label: 'Customer CRM', icon: 'group' },
+    { id:'contacts',label:'Customers & WhatsApp',icon:'contacts' },
+    { id: 'loyalty', label: 'Loyalty & Rewards', icon: 'military_tech' },
+    { id: 'marketing', label: 'Promo Image & Social', icon: 'photo_camera_back' },
+    { id: 'social_connectivity', label: 'Step 06 • Social Connectivity', icon: 'share' },
+    { id: 'seo', label: 'SEO & Social Cards', icon: 'travel_explore' },
+    { id: 'appearance', label: 'Appearance', icon: 'palette' },
+    { id:'website_sections',label:'Website Sections',icon:'view_quilt' },
+    { id:'templates',label:'NEXORA Templates',icon:'grid_view' },
+    ...(profile.businessType==='hair_salon'?[{ id:'ziya_studio',label:'Ziya Offers & Rewards',icon:'redeem' }]:[]),
+    ...(profile.businessType==='unisex_salon'?[{ id:'aura_offers',label:'Aura Promotions & Offers',icon:'local_offer' }]:[]),
+    ...(profile.businessType==='tattoo_studio'?[{id:'iron_ink',label:'Iron & Ink Studio',icon:'ink_pen'}]:[]),
+    ...(profile.businessType==='hair_coloring'?[{ id:'colour_studio',label:'Colour Studio Inbox',icon:'palette' }]:[]),
+    { id: 'website', label: 'Salon Info', icon: 'storefront' }
+  ];
+
   return (
-    <div className="min-h-screen pt-24 pb-16 flex flex-col items-center bg-[#f9f9ff] text-[#151c27]">
-      <div className="max-w-[1240px] w-full px-4 sm:px-6">
+    <div className="sf-owner-editor min-h-screen pt-4 pb-16 flex flex-col items-center bg-white text-slate-900 sm:pt-8">
+      <div className="max-w-[1240px] min-w-0 w-full px-3 sm:px-6">
         
         {/* DASHBOARD HEADER */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8 bg-white p-6 rounded-2xl border border-gray-200 shadow-xs">
@@ -270,30 +294,14 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
           </div>
         </div>
 
-        {/* TAB NAVIGATION */}
-        <div className="flex border-b border-gray-200 mb-6 gap-2 overflow-x-auto">
-          {[
-            { id: 'overview', label: 'Overview', icon: 'dashboard' },
-            { id: 'calendar', label: 'Appointments', icon: 'calendar_month' },
-            { id: 'demo', label: '₹0 Demo Bookings', icon: 'science' },
-            { id: 'services', label: 'Business Services & Custom Offerings', icon: 'spa' },
-            { id: 'team', label: 'Team Management', icon: 'badge' },
-            { id: 'attendance', label: 'Staff Attendance', icon: 'calendar' },
-            { id: 'clients', label: 'Customer CRM', icon: 'group' },
-            { id:'contacts',label:'Customers & WhatsApp',icon:'contacts' },
-            { id: 'loyalty', label: 'Loyalty & Rewards', icon: 'military_tech' },
-            { id: 'marketing', label: 'Promo Image & Social', icon: 'photo_camera_back' },
-            { id: 'social_connectivity', label: 'Step 06 • Social Connectivity', icon: 'share' },
-            { id: 'seo', label: 'SEO & Social Cards', icon: 'travel_explore' },
-            { id: 'appearance', label: 'Appearance', icon: 'palette' },
-            { id:'website_sections',label:'Website Sections',icon:'view_quilt' },
-            { id:'templates',label:'NEXORA Templates',icon:'grid_view' },
-            ...(profile.businessType==='hair_salon'?[{ id:'ziya_studio',label:'Ziya Offers & Rewards',icon:'redeem' }]:[]),
-            ...(profile.businessType==='unisex_salon'?[{ id:'aura_offers',label:'Aura Promotions & Offers',icon:'local_offer' }]:[]),
-            ...(profile.businessType==='tattoo_studio'?[{id:'iron_ink',label:'Iron & Ink Studio',icon:'ink_pen'}]:[]),
-            ...(profile.businessType==='hair_coloring'?[{ id:'colour_studio',label:'Colour Studio Inbox',icon:'palette' }]:[]),
-            { id: 'website', label: 'Salon Info', icon: 'storefront' }
-          ].map((tab) => {
+        <label className="mb-4 block sm:hidden">
+          <span className="field-label">Dashboard section</span>
+          <select className="workspace-input" value={activeTab} onChange={event => setActiveTab(event.target.value as TabType)}>
+            {dashboardTabs.map(tab => <option key={tab.id} value={tab.id}>{tab.label}</option>)}
+          </select>
+        </label>
+        <div className="hidden border-b border-slate-200 mb-6 gap-2 flex-wrap sm:flex" aria-label="Dashboard sections">
+          {dashboardTabs.map((tab) => {
             const isTabActive = activeTab === tab.id;
             return (
               <button
@@ -1117,17 +1125,7 @@ export const SaaSDashboard: React.FC<SaaSDashboardProps> = ({
 
             {/* Core Salon Information Form */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="text-xs font-bold font-mono-caps text-gray-700 block mb-1">
-                  Salon Brand Name
-                </label>
-                <input
-                  type="text"
-                  value={profile.businessName}
-                  onChange={(e) => setProfile((prev) => ({ ...prev, businessName: e.target.value }))}
-                  className="w-full p-2.5 rounded-xl border border-gray-300 text-xs focus:ring-2 focus:ring-gray-400 outline-none"
-                />
-              </div>
+              <SalonNameInput name={profile.businessName} onCommit={businessName => setProfile(prev => ({ ...prev, businessName }))} />
 
               <div>
                 <label className="text-xs font-bold font-mono-caps text-gray-700 block mb-1">

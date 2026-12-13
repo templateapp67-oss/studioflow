@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import './appUpdate.css';
 import {CURRENT_BUILD,latestAppVersion,applyAppVersion,alreadyTriedVersion,updateReadiness} from '../lib/appUpdates';
 import {notifyAppUpdate} from '../lib/updateNotifications';
@@ -34,5 +35,8 @@ export function AppUpdateManager({currentBuild=CURRENT_BUILD,checkEveryMs=45000,
   tick();const timer=setInterval(tick,500);return()=>clearInterval(timer);
  },[version,autoAfterMs,reload]);
  if(!version||snoozed)return null;
- return <aside className="sf-app-update" aria-label="App update available" role="status" aria-live="polite"><div className="sf-update-icon" aria-hidden="true">↻</div><div><strong>Nexora update available</strong><p>{status.reason||(alreadyTriedVersion(version)?'Latest version ready hai. Update now dabayein.':`Naye features ready hain. ${seconds}s mein automatic update hoga.`)}</p><small>Website aur installed app · Login aur saved data same rahenge.</small><div className="sf-update-actions"><button type="button" disabled={status.busy} onClick={()=>{const state=updateReadiness(dirty.current);setStatus(state);if(!state.busy&&!reloading.current){reloading.current=true;reload(version)}}}>Update now</button><button type="button" onClick={()=>{snoozeUntil.current=Date.now()+5*60000;safeSince.current=0;setSnoozed(true)}}>5 min later</button></div><UpdateNotificationSettings pendingVersion={version} compact/></div></aside>;
+ const ownerSettings=document.getElementById?.('owner-app-update-settings');
+ if(!ownerSettings&&document.getElementById?.('owner-workspace'))return null;
+ const notice=<aside className={ownerSettings?'sf-app-update sf-app-update-inline':'sf-app-update'} aria-label="App update available" role="status" aria-live="polite"><div className="sf-update-icon" aria-hidden="true">↻</div><div><strong>Nexora update available</strong><p>{status.reason||(alreadyTriedVersion(version)?'Latest version ready hai. Update now dabayein.':`Naye features ready hain. ${seconds}s mein automatic update hoga.`)}</p><small>Website aur installed app · Login aur saved data same rahenge.</small><div className="sf-update-actions"><button type="button" disabled={status.busy} onClick={()=>{const state=updateReadiness(dirty.current);setStatus(state);if(!state.busy&&!reloading.current){reloading.current=true;reload(version)}}}>Update now</button><button type="button" onClick={()=>{snoozeUntil.current=Date.now()+5*60000;safeSince.current=0;setSnoozed(true)}}>5 min later</button></div><UpdateNotificationSettings pendingVersion={version} compact/></div></aside>;
+ return ownerSettings?createPortal(notice,ownerSettings):notice;
 }

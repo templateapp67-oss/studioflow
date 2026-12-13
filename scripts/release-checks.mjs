@@ -15,6 +15,8 @@
 //                 recorded for visibility and never used as merge evidence.
 //   conditional   exists but is not required for every PR (guarded by an event
 //                 or fork condition); skipping is only allowed where this file
+//                 says so AND, for checks with `forkAcknowledgementLabel`, only
+//                 once a maintainer has re-run it and applied that label;
 //                 documents the exact condition.
 //   post-merge    runs only on push/dispatch to main (deployment or production
 //                 audit). It is explicitly NOT evaluated pre-merge, so the gate
@@ -52,6 +54,37 @@ export const TAMPER_GUARD_PATHS = [
 ];
 
 /** Label that a reviewer may apply to acknowledge a deliberate gate change. */
+export const CODEOWNERS_PATH = '.github/CODEOWNERS';
+
+/**
+ * Parse a CODEOWNERS file into `{ pattern, owners }` entries.
+ *
+ * Deliberately small and line-oriented (no dependency): comments skipped, the
+ * first token is the pattern, every `@handle` after it is an owner. The same
+ * parser is used by the verifier and by `apply-main-protection.mjs --preflight`
+ * so the documented rule and the checked rule cannot disagree.
+ */
+export function parseCodeowners(text) {
+  return String(text)
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'))
+    .map((line) => {
+      const [rawPattern, ...rest] = line.split(/\s+/);
+      return {
+        pattern: rawPattern.replace(/^\//, '').replace(/\/$/, ''),
+        owners: rest.filter((token) => token.startsWith('@')),
+      };
+    });
+}
+
+/** True when `pattern` (a CODEOWNERS entry) covers the repository path `target`. */
+export function codeownerPatternCovers(pattern, target) {
+  const normalized = target.replace(/\/$/, '');
+  return normalized === pattern || normalized.startsWith(`${pattern}/`) || pattern.startsWith(`${normalized}/`);
+}
+
 export const GATE_OVERRIDE_LABEL = 'release-gate-reviewed';
 
 /**
@@ -159,6 +192,10 @@ export const REQUIRED_CHECKS = [
     timeoutMinutes: 60,
     events: ['pull_request'],
     allowSkippedWhen: ['fork'],
+    // A fork cannot run the pull-request browser job, but a fork pull request
+    // must not merge on that basis alone: a maintainer has to run the job
+    // against the merge head and say so with this label.
+    forkAcknowledgementLabel: 'browser-revalidated',
     notes: 'Exact-commit SSR health plus the 16-template and synthetic booking browser journey. Fails closed on a stale dist/ or a non-matching commit.',
   },
   {
@@ -210,33 +247,33 @@ export const REQUIRED_CHECKS = [
     job: 'release-gate',
     classification: 'required',
     evidence: 'offline',
-    timeoutMinutes: 15,
+    timeoutMinutes: 130,
     selfEvaluating: true,
     notes: 'The aggregate gate itself. It cannot use its own in-progress run as evidence, so the evaluator marks it SELF_NOT_EVALUATED and the ruleset enforces the finished check instead.',
   },
 
   // --- conditional ---------------------------------------------------------
   {
-    name: 'Full QA matrix (scheduled or manual)',
+    name: 'Full QA matrix (PR, scheduled or manual)',
     workflow: 'CI',
     workflowFile: '.github/workflows/ci.yml',
     job: 'qa-full',
     classification: 'conditional',
     evidence: 'offline',
     timeoutMinutes: 90,
-    events: ['schedule', 'workflow_dispatch'],
-    notes: 'Nightly/manual only: every browser engine, Lighthouse budgets, strict prerequisites. Not valid pre-merge evidence for PRs.',
+    events: ['pull_request', 'schedule', 'workflow_dispatch'],
+    notes: 'Runs the strict multi-browser and Lighthouse matrix on pull requests, on the nightly schedule and manually. On pull requests this conditional check is required evidence.',
   },
   {
     name: 'Branch protection enforcement',
-    workflow: 'Release gate',
-    workflowFile: '.github/workflows/release-gate.yml',
+    workflow: 'Release gate enforcement',
+    workflowFile: '.github/workflows/release-gate-enforcement.yml',
     job: 'protection-status',
     classification: 'conditional',
     evidence: 'offline',
     timeoutMinutes: 10,
     events: ['schedule', 'workflow_dispatch'],
-    notes: 'Daily/manual probe of repository enforcement. Fails while main is unprotected so the gap stays visible; never runs on pull requests.',
+    notes: 'Daily/manual probe of repository enforcement. Reports gaps and can fail when enforcement is required.',
   },
   {
     name: 'android',
@@ -290,7 +327,7 @@ export const REQUIRED_CHECKS = [
     timeoutMinutes: 45,
   },
   {
-    name: 'Deploy studioflow-subscriptions Edge Function',
+    name: 'Check studioflow-subscriptions Edge Function release',
     workflow: 'Production',
     workflowFile: '.github/workflows/production.yml',
     job: 'deploy_subscription_function',

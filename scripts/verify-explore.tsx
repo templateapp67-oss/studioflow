@@ -51,8 +51,8 @@ await act(async()=>tree.root.findAllByType('button').find((b:any)=>text(b)==='Ma
 assert.ok(tree.root.findByProps({'aria-label':'Interactive OpenStreetMap salon map'}));
 await act(async()=>tree.unmount());
 let flow:any;await act(async()=>{flow=create(<CustomerBookingFlow salon={first} initialIds={['cheap']} initialStylist="a-staff" initialDate={istDate(1)} initialSlot={{time:'11:00',label:'11:00 AM',stylistId:'a-staff'}} session={null} close={()=>{}} onCreated={()=>{}} onConfirmed={()=>{}}/>)});
-assert.equal(flow.root.findByProps({'aria-label':'Appointment date'}).props.value,istDate(1));
-assert.equal(flow.root.findAllByType('button').find((b:any)=>b.props.children==='Review booking').props.disabled,false,'Explore slot is revalidated before being preselected');
+assert.equal(flow.root.findByProps({'aria-label':'Choose another appointment date'}).props.value,istDate(1));
+assert.equal(flow.root.findAllByType('button').find((b:any)=>b.props.children==='Continue →').props.disabled,false,'Explore slot is revalidated before being preselected');
 await act(async()=>flow.unmount());
 console.log('PASS: exact combined Explore filters, real/demo counts, nearest/price sort, owner offer/package filters, live-date slots exclude demos, matching-price booking service, selected date/staff/slot handoff with revalidation, and real-coordinate map.');
 

@@ -313,7 +313,41 @@
   overscroll-behavior-inline: contain;
   -webkit-overflow-scrolling: touch;
 }
+/* Explore links share the homepage's existing ink/accent palette and remain
+   plain text rather than introducing cards or a second footer treatment. */
+.public-homepage .public-explore__list {
+  list-style: none;
+  margin-bottom: 0;
+  padding: 0;
+}
+
+.public-homepage .public-explore__link {
+  color: var(--nx-ink-body);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.2em;
+  transition: color 160ms ease, text-decoration-color 160ms ease;
+}
+
+.public-homepage .public-explore__link:hover {
+  color: var(--nx-accent-strong);
+  text-decoration-color: currentColor;
+}
+
+.public-homepage .public-explore__link:focus-visible {
+  color: var(--nx-accent-strong);
+  text-decoration-color: currentColor;
+  outline: 3px solid var(--nx-focus-ring);
+  outline-offset: 3px;
+}
+
 @media (max-width: 390px) {
+  .public-homepage .public-explore__grid {
+    gap: 1.5rem;
+  }
+  .public-homepage .public-explore__cities {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .public-homepage .public-hero-copy,
   .public-homepage .public-hero-media,
   .public-homepage section,

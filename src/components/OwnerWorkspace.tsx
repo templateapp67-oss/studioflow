@@ -1,3 +1,4 @@
+import { SalonNameInput } from './SalonNameInput';
 import {ClinicEnquiries} from './dermacure/ClinicEnquiries';
 import {AcademyEnquiriesPanel} from './vogue-noir/AcademyEnquiriesPanel';
 import {ZiyaAdminPanel} from './ziya/ZiyaAdminPanel';
@@ -57,10 +58,9 @@ import { bookingRemainingDue, collectBookingBalance, isPartialAdvancePaid, parti
 import type { CategoryTemplateConfig } from '../types';
 import { nexoraName, nexoraCategoryLabel } from './nexora/NexoraBrand';
 import { sortTemplatesByPriority, nexoraTemplateMeta } from '../lib/nexoraTemplateCatalogue';
-import { SyncIndicator } from './SyncIndicator';
 import { NexoraWhatsAppPanel } from './NexoraWhatsAppPanel';
 import PhoneReceptionistPanel from './PhoneReceptionistPanel';
-import { formatPublishingError, isPublishingReady, normalizeWebsiteSlug, hasRealPublishingStaff } from '../lib/publishing';
+import { publishingUserMessage, isPublishingReady, normalizeWebsiteSlug, hasRealPublishingStaff } from '../lib/publishing';
 
 type Props = {
   profile: SalonProfile;
@@ -79,6 +79,7 @@ type Props = {
   setExtras: React.Dispatch<React.SetStateAction<Extras>>;
   published: { slug: string; published_at: string } | null;
   onPublish: () => Promise<void>;
+  onPublishProblem?: (message: string) => void;
   sessionEmail: string;
   templates: CategoryTemplateConfig[];
   onOpenPreview: () => void;
@@ -124,7 +125,7 @@ const Nav = ({id,label,icon,active,onClick,number}:{key?:React.Key;id:number;lab
 
 const ActionPage = ({ eyebrow, title, text, icon, action, onAction, secondary, onSecondary }: { eyebrow: string; title: string; text: string; icon: string; action: string; onAction: () => void; secondary?: string; onSecondary?: () => void }) => <section className="workspace-card action-page"><div className="action-icon"><span className="material-symbols-outlined">{icon}</span></div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2><p className="muted">{text}</p><div className="action-buttons"><button className="primary-action" onClick={onAction}>{action}</button>{secondary && <button className="secondary-action" onClick={onSecondary}>{secondary}</button>}</div></section>;
 
-export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services, setServices, stylists, setStylists, ownerId, appointments, clients, setClients, loyaltyConfig, setLoyaltyConfig, extras, setExtras, published, onPublish, sessionEmail, templates, onOpenPreview, onOpenDashboard, onOpenWizard, onRefreshBookings, sync, syncError, accessRole = 'owner' }) => {
+export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services, setServices, stylists, setStylists, ownerId, appointments, clients, setClients, loyaltyConfig, setLoyaltyConfig, extras, setExtras, published, onPublish, onPublishProblem, sessionEmail, templates, onOpenPreview, onOpenDashboard, onRefreshBookings, accessRole = 'owner' }) => {
   const [active, setActive] = useState(() => {
     const requested = new URLSearchParams(location.search).get('module');
     // No explicit ?module: staff land on their own operational home instead
@@ -194,12 +195,14 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     headerPublishBusy.current = true;
     setHeaderPublishing(true);
     setHeaderPublishError('');
+    onPublishProblem?.('');
     try {
       await onPublish();
       flash('Website published successfully.');
     } catch (error) {
-      console.error('[StudioFlow] Header publish action failed', error);
-      setHeaderPublishError(formatPublishingError(error));
+      const message=publishingUserMessage(error);
+      if(onPublishProblem)onPublishProblem(message);
+      else setHeaderPublishError(message);
     } finally {
       headerPublishBusy.current = false;
       setHeaderPublishing(false);
@@ -234,7 +237,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     if(active===26)return <SalonCRM profile={profile}/>;
     if (active === 22) return <div className="stack"><PromoStudio profile={profile} setProfile={setProfile} services={services} onAdReady={setCampaignAd}/><OwnerCustomerContacts profile={profile} ad={campaignAd}/></div>;
     if (active === 1) return <section className="workspace-card"><p className="eyebrow">Secure owner access</p><h2>Signed in</h2><p className="muted">{sessionEmail}</p><p>Your profile and dashboard are saved to your Supabase account.</p></section>;
-    if (active === 2) return <section className="workspace-card"><p className="eyebrow">Website editor</p><h2>Business details</h2><div className="form-grid"><Field label="Website address (3–63 lowercase letters, numbers or hyphens)" value={profile.subdomain} onChange={(v) => patchProfile('subdomain', normalizeWebsiteSlug(v))} /><Field label="Business name" value={profile.businessName} onChange={(v) => patchProfile('businessName', v)} /><Field label="Owner name" value={profile.ownerName} onChange={(v) => patchProfile('ownerName', v)} /><Field label="Business email" value={profile.email} onChange={(v) => patchProfile('email', v)} /><Field label="Phone" value={profile.phone} onChange={(v) => patchProfile('phone', v)} /><Field label="Tagline" value={profile.tagline} onChange={(v) => patchProfile('tagline', v)} /></div><p className="muted mt-4">Salon ki story aur owner photo ke liye next steps mein About our studio kholein.</p></section>;
+    if (active === 2) return <section className="workspace-card"><p className="eyebrow">Website editor</p><h2>Business details</h2><div className="form-grid"><Field label="Website address (3–63 lowercase letters, numbers or hyphens)" value={profile.subdomain} onChange={(v) => patchProfile('subdomain', normalizeWebsiteSlug(v))} /><SalonNameInput name={profile.businessName} onCommit={name => patchProfile('businessName', name)} /><Field label="Owner name" value={profile.ownerName} onChange={(v) => patchProfile('ownerName', v)} /><Field label="Business email" value={profile.email} onChange={(v) => patchProfile('email', v)} /><Field label="Phone" value={profile.phone} onChange={(v) => patchProfile('phone', v)} /><Field label="Tagline" value={profile.tagline} onChange={(v) => patchProfile('tagline', v)} /></div><p className="muted mt-4">Salon ki story aur owner photo ke liye next steps mein About our studio kholein.</p></section>;
     if (active === 3) return <div className="stack"><AddOnEditor profile={profile} setProfile={setProfile} services={services}/><ServiceManagement services={services} setServices={setServices} primaryAccentColor={accent} profile={profile} onNavigateToPreview={onOpenPreview} /></div>;
     if (active === 4) return <div className="stack"><TeamManagement setServices={setServices} businessType={profile.businessType} stylists={stylists} setStylists={setStylists} services={services} primaryAccentColor={accent} onNavigateToPreview={onOpenPreview} /><StaffAccessPanel stylists={stylists} profile={profile} ownerEmail={sessionEmail} />{profile.businessType==='tattoo_studio'&&actorRole==='owner'&&<section className="workspace-card"><h3>Tattoo request availability</h3><p>Manage artist hours for the separate unpaid tattoo request calendar.</p><button type="button" onClick={()=>onOpenDashboard('iron_ink')}>Open Iron Ink artist availability</button></section>}<BranchStaffScheduleEditor ownerId={ownerId} branches={profile.branches} stylists={stylists} setStylists={setStylists} onLocationSetup={canAccessModule(actorRole,7)?()=>navigate(7):undefined}/></div>;
     if (active === 5) return <section className="workspace-card"><PhotoGalleryManager profile={profile} setProfile={setProfile} gallery={extras.gallery} setGallery={gallery=>setExtras(prev=>({...prev,gallery}))}/><ComparisonEditor profile={profile} setProfile={setProfile}/></section>;
@@ -245,8 +248,8 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     if (active === 10) return <div className="stack"><HeroBannerEditor profile={profile} setProfile={setProfile}/><section className="workspace-card"><p className="eyebrow">Website editor</p><h2>Customize appearance</h2><BrandIdentityPrompt profile={profile}/><div className="form-grid"><BrandImageField label="Brand logo" logo value={profile.logoUrl || ''} onChange={(v) => patchProfile('logoUrl', v)} /><BrandImageField label="Website favicon" logo uploadName="Favicon" hint="Use a square PNG, ideally 256 × 256 px. Shown in your published website’s browser tab. If empty, your salon logo is used." value={extras.whiteLabel.faviconUrl || ''} onChange={faviconUrl => setExtras(prev => ({...prev, whiteLabel: {...prev.whiteLabel, faviconUrl}}))} /><label><span className="field-label">Brand accent</span><input className="color-input" type="color" value={brandIdentityContext(profile).primary} onChange={(e) => patchProfile('customAccentColor', e.target.value)} /></label></div></section>{profile.businessType==='makeup_studio'&&<VogueNoirEditor profile={profile} setProfile={setProfile}/>}{profile.businessType==='massage_wellness'&&<BodhiTreeEditor profile={profile} setProfile={setProfile}/>}{profile.businessType==='hair_coloring'&&<PrismChromaEditor profile={profile} setProfile={setProfile}/ >}{profile.businessType==='tattoo_studio'&&<IronInkEditor profile={profile} setProfile={setProfile} services={services} setServices={setServices} loyaltyConfig={loyaltyConfig} setLoyaltyConfig={setLoyaltyConfig}/>}</div>;
     if (active === 11) return <ContentReviewGuide profile={profile} services={services} stylists={stylists} onNavigate={navigate} onPreview={onOpenPreview} onAddAbout={() => { if (!profile.about?.trim()) patchProfile('about', `Welcome to ${profile.businessName || 'our salon'}, where thoughtful care and expert technique come together. Explore our signature services and book a time that works for you.`); }}/>;
     if (active === 12) return <ActionPage eyebrow="Website editor" title="Preview your website" text="Review the customer experience on desktop and mobile before publishing." icon="preview" action="Open interactive preview" onAction={onOpenPreview} />;
-    if (active === 13) return <WebsitePublishPanel published={published} onPublish={onPublish} profile={profile} services={services} stylists={stylists} />;
-    if (active === 18) return <section><div className="metric-grid"><Metric icon="payments" label="Revenue collected" value={`₹${revenue.toLocaleString('en-IN')}`} /><Metric icon="event_available" label="Bookings" value={String(appointments.length)} /><Metric icon="groups" label="Team members" value={String(stylists.length)} /><Metric icon="fact_check" label="Setup complete" value={`${completion}%`} /></div><div className="workspace-card intro-card"><div><p className="eyebrow">Business control centre</p><h2>Good to see you, {profile.ownerName.split(' ')[0]}</h2><p className="muted">Your website, bookings and brand are managed from one white-label workspace.</p></div><button className="primary-action" onClick={()=>onOpenDashboard()}>Open detailed dashboard</button></div><WebsitePublishPanel published={published} onPublish={onPublish} profile={profile} services={services} stylists={stylists} /></section>;
+    if (active === 13) return <WebsitePublishPanel published={published} onPublish={onPublish} onPublishProblem={onPublishProblem} profile={profile} services={services} stylists={stylists} />;
+    if (active === 18) return <section><div className="metric-grid"><Metric icon="payments" label="Revenue collected" value={`₹${revenue.toLocaleString('en-IN')}`} /><Metric icon="event_available" label="Bookings" value={String(appointments.length)} /><Metric icon="groups" label="Team members" value={String(stylists.length)} /><Metric icon="fact_check" label="Setup complete" value={`${completion}%`} /></div><div className="workspace-card intro-card"><div><p className="eyebrow">Business control centre</p><h2>Good to see you, {profile.ownerName.split(' ')[0]}</h2><p className="muted">Your website, bookings and brand are managed from one white-label workspace.</p></div><button className="primary-action" onClick={()=>onOpenDashboard()}>Open detailed dashboard</button></div><WebsitePublishPanel published={published} onPublish={onPublish} onPublishProblem={onPublishProblem} profile={profile} services={services} stylists={stylists} /></section>;
 
     if (active === 20) return <section className="stack space-y-4"><section className="workspace-card"><p className="eyebrow">Business tools</p><h2>Bookings & calendar</h2><button className="primary-action" onClick={()=>onOpenDashboard('demo')}>₹0 Demo Bookings — View customer tests</button></section>{profile.businessType==='skincare_clinic'&&<ClinicEnquiries/>}{profile.businessType==='makeup_studio'&&<AcademyEnquiriesPanel/>}{profile.businessType==='hair_salon'&&<ZiyaAdminPanel profile={profile} services={services} initialSubTab="enquiries"/>}<OwnerPosPanel slug={published?.slug||profile.subdomain} services={profile.businessType==='skincare_clinic'?clinicPublicServices(profile,services).filter(clinicPriceIsVerified):services} stylists={stylists} appointments={appointments} branches={profile.branches||[]} onChanged={async()=>{await onRefreshBookings?.();}}/>{accessRole==='owner'&&<OwnerBookingInvoicesPanel appointments={appointments} profile={profile}/>}{settleError&&<p role="alert" className="text-sm text-red-700">{settleError}</p>}<div className="workspace-card table-wrap"><table><thead><tr><th>Client</th><th>Service</th><th>Date & time</th><th>Team</th><th>Status</th><th>Paid</th></tr></thead><tbody>{appointments.map((item) => {const due=bookingRemainingDue(item);const partialPaid=isPartialAdvancePaid(item);return <tr key={item.id}><td><strong>{item.clientName}</strong><small>{item.clientPhone}</small><OwnerBookingDetails appointment={item} ownerId={ownerId}/></td><td>{item.serviceName}</td><td>{item.date}<small>{item.time}</small></td><td>{item.stylistName}<small>{item.branchName||'Salon'}</small></td><td><span className={`status ${item.status}`}>{item.status}</span></td><td><div>₹{Number(item.amountPaid||0).toLocaleString('en-IN')} / ₹{Number(item.servicePrice||0).toLocaleString('en-IN')}</div>{partialPaid&&<span className="inline-block mt-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">{partialAdvanceBadgeText(due)}</span>}{(item.status==='confirmed'||item.status==='completed')&&due>0&&<div className="mt-1.5"><button type="button" className="secondary-action text-xs" disabled={!!settlingId} onClick={()=>void handleMarkBalancePaid(item)}>{settlingId===item.id?'Saving…':`Mark Balance Paid (₹${due.toLocaleString('en-IN',{maximumFractionDigits:2})})`}</button></div>}</td></tr>;})}</tbody></table></div></section>;
     if (active === 21) return <section><div className="metric-grid"><Metric icon="account_balance_wallet" label="Collected" value={`₹${revenue.toLocaleString('en-IN')}`} /><Metric icon="receipt_long" label="Average ticket" value={`₹${collectableAppointments.length ? Math.round(revenue / collectableAppointments.length).toLocaleString('en-IN') : 0}`} /><Metric icon="pending_actions" label="Pending value" value={`₹${collectableAppointments.filter((a) => a.paymentStatus !== 'paid_full' && a.payment_status !== 'paid_full').reduce((s, a) => s + bookingRemainingDue(a), 0).toLocaleString('en-IN')}`} /><Metric icon="trending_up" label="Paid bookings" value={`${collectableAppointments.filter((a) => a.amountPaid > 0).length}`} /></div><section className="workspace-card revenue-panel"><h2>Revenue mix</h2>{['paid_full', 'partial_paid', 'pay_at_salon'].map((status) => { const count = appointments.filter((a) => status === 'partial_paid' ? isPartialAdvancePaid(a) : status === 'paid_full' ? (a.payment_status === 'paid_full' || a.paymentStatus === 'paid_full') : (!isPartialAdvancePaid(a) && a.payment_status !== 'paid_full' && a.paymentStatus !== 'paid_full')).length; return <div className="revenue-row" key={status}><span>{status.replaceAll('_', ' ')}</span><div><i style={{ width: `${appointments.length ? Math.max(8, count / appointments.length * 100) : 0}%` }} /></div><strong>{count}</strong></div>; })}</section><OwnerPosPanel slug={published?.slug||profile.subdomain} services={profile.businessType==='skincare_clinic'?clinicPublicServices(profile,services).filter(clinicPriceIsVerified):services} stylists={stylists} appointments={appointments} branches={profile.branches||[]} onChanged={async()=>{await onRefreshBookings?.();}}/></section>;
@@ -272,14 +275,14 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
   const visibleStepIndex=visibleSteps.findIndex(step=>step.id===active);
   const previous=visibleStepIndex>0?visibleSteps[visibleStepIndex-1].id:null;
   const next=visibleStepIndex>=0&&visibleStepIndex<visibleSteps.length-1?visibleSteps[visibleStepIndex+1].id:null;
-  const stepControls=<div className="flex items-center gap-3"><button type="button" className="px-4 py-2 text-xs font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 rounded-xl transition-all cursor-pointer disabled:opacity-40" disabled={previous===null} onClick={()=>previous!==null&&navigate(previous)}>← Previous step</button>{next!==null?<button type="button" className="px-4 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white rounded-xl shadow-xs transition-all cursor-pointer" onClick={()=>navigate(next)}>Next: {visibleSteps[visibleStepIndex+1].label} →</button>:<button type="button" className="px-4 py-2 text-xs font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 rounded-xl transition-all cursor-pointer" onClick={()=>navigate(visibleSteps[0]?.id??active)}>Back to step 1</button>}</div>;
+  const stepControls=<div className="flex flex-wrap items-center gap-3"><button type="button" className="px-4 py-2 text-xs font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 rounded-xl transition-all cursor-pointer disabled:opacity-40" disabled={previous===null} onClick={()=>previous!==null&&navigate(previous)}>← Previous step</button>{next!==null?<button type="button" className="px-4 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white rounded-xl shadow-xs transition-all cursor-pointer" onClick={()=>navigate(next)}>Next: {visibleSteps[visibleStepIndex+1].label} →</button>:<button type="button" className="px-4 py-2 text-xs font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 rounded-xl transition-all cursor-pointer" onClick={()=>navigate(visibleSteps[0]?.id??active)}>Back to step 1</button>}</div>;
   const stepCountLabel=visibleStepIndex>=0?`Step ${visibleStepIndex+1} / ${visibleSteps.length}`:'Business tools';
   const firstAllowedModule=defaultModuleFor(actorRole);
   // Publishing the live website is a Manager-level action.
   const canPublish=can(actorRole==='owner'?'Manager (Full Access)':actorRole,'publish_website') && isPublishingReady(profile, services) && (Boolean(published) || hasRealPublishingStaff(stylists));
 
   return <>
-  <main className="min-h-screen bg-slate-50 text-slate-900 flex flex-col antialiased">
+  <main className="sf-owner-editor min-h-screen bg-white text-slate-900 flex flex-col antialiased">
     {/* Main Container */}
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
       {/* Flex-Based Action Bar */}
@@ -293,9 +296,6 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
             published ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-amber-100 text-amber-800 border border-amber-200'
           }`}>
             {published ? 'Published' : 'Draft'}
-          </span>
-          <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold border border-slate-200/60 font-mono text-[11px]">
-            {sync}
           </span>
           {actorRole !== 'owner' ? (
             <span className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 font-semibold border border-purple-200 text-[11px]" title="Your App Access Role controls which sections you can open">
@@ -332,13 +332,6 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
           <button
             type="button"
             className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-semibold transition-all cursor-pointer active:scale-95"
-            onClick={() => void onRefreshBookings?.()}
-          >
-            Refresh Bookings
-          </button>
-          <button
-            type="button"
-            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-semibold transition-all cursor-pointer active:scale-95"
             onClick={onOpenPreview}
           >
             Preview Site
@@ -347,9 +340,9 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
       </div>
 
       {/* Grid Layout Container */}
-      <div className="grid grid-cols-1 lg:grid-cols-[18.5rem_minmax(0,1fr)] gap-6 items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[18.5rem_minmax(0,1fr)] gap-6 items-start">
         {/* Sidebar */}
-        <aside className="sticky top-36 overflow-y-auto p-4 bg-slate-900 text-slate-100 border border-slate-800 rounded-2xl hidden lg:block no-scrollbar shadow-sm">
+        <aside className="sticky top-4 overflow-y-auto p-4 bg-slate-900 text-slate-100 border border-slate-800 rounded-2xl hidden lg:block no-scrollbar shadow-sm">
           <div className="p-3 mb-4 rounded-xl bg-slate-800/40 border border-slate-800 text-xs text-slate-300 leading-relaxed">
             <strong className="block text-slate-100 font-bold mb-1">Edit your website</strong>
             <p>1 se {visibleSteps.length} tak ek-ek step edit karein. Kisi bhi step par seedha ja sakte hain.</p>
@@ -470,7 +463,6 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
       </div>
     </div>
   </main>
-  <SyncIndicator sync={sync} syncError={syncError} />
   </>;
 };
 

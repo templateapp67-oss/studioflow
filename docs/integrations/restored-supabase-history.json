@@ -3224,6 +3224,15 @@
       "observed_at": "2026-12-10",
       "evidence": "Production Phase 08 run 48484522189 applied this third migration after 20261210120100; read-only ledger query confirmed it as the newest of 283 applied versions. Existing studioflow-email-retry cron remained active. Final verify_only run 48502022013 passed postflight and rollback-only live smoke without reapplying SQL or redeploying Edge Functions.",
       "purpose": "Queue one revision-bound 24-hour reminder in the existing transactional outbox with live status/revision/time rechecks."
+    },
+    {
+      "file": "20261211000100_customer_booking_optional_receipt_email.sql",
+      "version": "20261211000100",
+      "name": "customer_booking_optional_receipt_email",
+      "git_blob_sha": "32e7565feaf597925cadd9950749fe6bdf02cf41",
+      "observed_at": "2026-12-11",
+      "evidence": "Protected Production job https://github.com/templateapp67-oss/studioflow/actions/runs/48860866413/job/150252173557 confirmed the reviewed Supabase project and reported this version in both the Local and Remote columns. The job reported zero local-only versions before failing because this entry was still pending in the repository ledger. The exact SQL blob is pinned to main commit 3d3075eb8e1aa56b532f34f0b591b53ac081dd51. Direct SQL verification was denied, so this entry records the CLI history observation only.",
+      "purpose": "Allow verified-mobile customer bookings to omit receipt email in the existing web checkout RPC."
     }
   ],
   "retimestamped_applied_migrations": [
