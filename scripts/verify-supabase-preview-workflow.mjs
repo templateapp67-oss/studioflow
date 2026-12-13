@@ -87,8 +87,8 @@ try {
     const excluded = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: ref });
     assert.equal(excluded.status, 0, `${ref} must select the offline-only path without attempting hosted access`);
     assert.match(excluded.output, /^enabled=false$/m);
-    assert.match(excluded.summary, /SKIPPED \\(NOT PASSED\\)/);
-    assert.match(excluded.summary, /protected production\\/staging project/);
+    assert.ok(excluded.summary.includes('SKIPPED (NOT PASSED)'));
+    assert.ok(excluded.summary.includes('protected production/staging project'));
     assert.match(excluded.summary, /offline validation/);
     assert.doesNotMatch(excluded.output, /enabled=true/);
   }
