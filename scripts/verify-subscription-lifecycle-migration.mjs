@@ -54,6 +54,11 @@ assert.match(edge, /enqueue_subscription_webhook[\s\S]+webhookResponse\(\{ statu
   'webhooks must persist the event before acknowledgement');
 assert.match(edge, /claim_subscription_webhook_queue[\s\S]+processWebhookEvent[\s\S]+finish_subscription_webhook_queue/,
   'worker must claim before side effects and finalize with the claim token');
+assert.match(edge, /claim_subscription_webhook_dispatch/, 'webhooks must use the centralized tokenized dispatch claim before side effects');
+assert.match(edge, /queued\.dispatch_token[\s\S]*?p_dispatch_token: dispatchToken/, 'the claim token is carried into the atomic finalization RPC');
+assert.match(edge, /finish_subscription_webhook_dispatch/, 'webhook dispatch must finalize under its claim token');
+assert.match(edge, /p_processing_result: processingResult/, 'summarized processing results are persisted with successful event completion');
+assert.match(edge, /dispatchResult = requiresReview\.has\(dispatchError\) \? "review" : "retry"/, 'recoverable failures schedule retry and corrupted receipts go to review');
 assert.match(edge, /record_subscription_refund/, 'refunds must be provider-verified and persisted');
 assert.match(edge, /issueSubscriptionCreditNoteIfEligible/, 'processed refunds must enqueue/issue a credit note when an original tax invoice exists');
 assert.match(edge, /findOrderByReceipt/, 'stale Razorpay creates must reconcile by receipt');

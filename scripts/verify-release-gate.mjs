@@ -401,7 +401,7 @@ check('the scheduled enforcement probe is report-only unless armed, and strict w
   // Extract the run block and execute it against a stub probe: three outcomes must
   // hold — unarmed warning path exits 0, armed path exits with the probe status,
   // and an ENFORCED probe passes with a notice.
-  const workflow = read('.github/workflows/release-gate.yml').replace(/\r\n?/g, '\n');
+  const workflow = read('.github/workflows/release-gate-enforcement.yml').replace(/\r\n?/g, '\n');
   const lines = workflow.split('\n');
   const startIndex = lines.findIndex((line) => line.trim() === '- name: Probe repository enforcement');
   assert.ok(startIndex >= 0, 'the probe step exists');
@@ -436,7 +436,7 @@ check('the scheduled enforcement probe is report-only unless armed, and strict w
   const unarmed = runProbe({ probeExit: 1 });
   assert.equal(unarmed.result.status, 0, `unarmed probe must not fail the job (exit ${unarmed.result.status}): ${unarmed.result.stderr}`);
   assert.match(unarmed.result.stdout, /::warning title=Repository enforcement::/, 'the unarmed path warns');
-  assert.match(unarmed.summary, /Repository enforcement — NOT ACTIVE/, 'the unarmed path writes a job summary');
+  assert.match(unarmed.summary, /Repository enforcement — NOT VERIFIED/, 'the unarmed path writes a job summary');
   assert.match(unarmed.result.stdout, /GATE_ENFORCEMENT_REQUIRED=true/, 'the unarmed path says how to arm it');
 
   const armed = runProbe({ probeExit: 1, required: 'true' });
@@ -494,7 +494,6 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.doesNotMatch(text, /github\.event\.pull_request\.head\.sha \}\}\s*$[\s\S]*?ref:/, 'never checks out head sha');
   assert.match(text, /node scripts\/release-gate\.mjs/, 'runs the evaluator');
   assert.match(text, /node scripts\/release-gate-fixtures\.mjs/, 'proves the gate logic before trusting it');
-  assert.match(text, /node scripts\/check-branch-protection\.mjs/, 'probes real enforcement');
   assert.ok(gate.jobs['release-gate'].name === 'Release gate', 'the check is named "Release gate"');
   assert.equal(
     gate.jobs['release-gate'].if,
@@ -503,13 +502,17 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   );
   assert.match(text, /ready_for_review/, 'converting a draft to Ready for review triggers full gate enforcement');
 
-  assert.ok(gate.jobs['protection-status'], 'enforcement is probed on schedule/manual runs');
-  assert.match(gate.jobs['protection-status'].if, /schedule/, 'the enforcement probe is not run on every pull request');
-  assert.match(text, /GATE_ENFORCEMENT_REQUIRED/, 'the enforcement probe is report-only until a repository variable makes it strict');
+  assert.equal(gate.jobs['protection-status'], undefined, 'PR checks do not include the standalone enforcement probe');
+  const enforcement = parsed.get('release-gate-enforcement.yml');
+  assert.ok(enforcement?.jobs['protection-status'], 'the standalone enforcement probe exists');
+  assert.deepEqual([...enforcement.triggers].sort(), ['schedule', 'workflow_dispatch']);
+  const enforcementText = read('.github/workflows/release-gate-enforcement.yml');
+  assert.match(enforcementText, /node scripts\/check-branch-protection\.mjs/, 'probes real enforcement');
+  assert.match(enforcementText, /GATE_ENFORCEMENT_REQUIRED/, 'the enforcement probe retains its strict mode');
   // The pull_request check is authoritative on the PR head. workflow_run is
   // secondary and must resolve and poll the same exact PR-head SHA.
   const concurrencyBlock = text.slice(text.indexOf('concurrency:'), text.indexOf('jobs:'));
-  assert.ok(concurrencyBlock.includes('pull_request.number'), 'gate concurrency is keyed by PR number');
+  assert.ok(concurrencyBlock.includes('github.run_id'), 'each authoritative PR evaluation keeps its own lane');
   assert.ok(concurrencyBlock.includes('workflow_run.head_sha'), 'workflow_run events are keyed by their tested SHA when PR metadata is absent');
   assert.ok(concurrencyBlock.includes('$' + '{{ github.event_name }}'), 'PR, manual and scheduled runs use distinct concurrency keys');
   assert.match(concurrencyBlock, /cancel-in-progress: false/, 'active gate evaluations are never cancelled');
