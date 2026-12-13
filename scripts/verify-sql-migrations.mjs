@@ -10,6 +10,186 @@ import assert from 'node:assert/strict';
 
 const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb({includeSubscriptions: true});
 await verifyPhase02BookingSlotPass(db);
+
+// Exercise the exact subscription-email SQL release chain, including the PR
+// migration. These migrations were previously source-checked but not executed
+// by this PGlite suite.
+// The canonical shared-table fixture must already match the live owner-contact
+// columns; fail here rather than mutating a verifier-local schema that could hide drift.
+const profileContactColumns = (await db.query(`
+  select column_name, data_type
+    from information_schema.columns
+   where table_schema = 'public'
+     and table_name = 'profiles'
+     and column_name in ('id', 'user_id', 'email')
+   order by column_name
+`)).rows;
+assert.deepEqual(profileContactColumns, [
+  { column_name: "email", data_type: "text" },
+  { column_name: "id", data_type: "uuid" },
+  { column_name: "user_id", data_type: "uuid" },
+], "offline owner contact lookup fixture mirrors the live public.profiles key/email columns");
+const subscriptionEmailMigrationFile = "supabase/migrations/20261204152000_studioflow_subscription_payment_success_email.sql";
+await db.exec(readFileSync(subscriptionEmailMigrationFile, "utf8"));
+const paymentReceiptMigrationFile = "supabase/migrations/20261212183000_studioflow_subscription_payment_receipt_invoice_separation.sql";
+const paymentReceiptMigrationSql = readFileSync(paymentReceiptMigrationFile, "utf8");
+await db.exec(paymentReceiptMigrationSql);
+await db.exec(paymentReceiptMigrationSql);
+
+const receiptOwner = "e1000000-0000-4000-8000-000000000321";
+const otherReceiptOwner = "e1000000-0000-4000-8000-000000000322";
+const receiptTerm = "e2000000-0000-4000-8000-000000000321";
+const receiptPayment = "pay_ReceiptOwner001";
+const receiptOrder = "order_ReceiptOwner001";
+const receiptEventTime = new Date().toISOString();
+await db.query("insert into auth.users(id,email) values ($1,$2)", [receiptOwner, "receipt-owner@example.test"]);
+await db.query("insert into public.studioflow_accounts(user_id) values ($1)", [receiptOwner]);
+await db.query("insert into auth.users(id,email) values ($1,$2)", [otherReceiptOwner, "other-owner@example.test"]);
+await db.query("insert into public.studioflow_accounts(user_id) values ($1)", [otherReceiptOwner]);
+await db.query(
+  "insert into studioflow_commercial.workspace_terms(id,owner_id,plan_version_id,policy_version_id,starts_at,ends_at,request_key) " +
+  "values ($1,$2,'31dc07f7-0c33-4002-862d-38871f66fd7d','06af03e6-953e-4af3-9738-bcbbdf4c4a90',now()-interval '1 day',now()+interval '30 days',$3)",
+  [receiptTerm, receiptOwner, "subscription:" + receiptOrder],
+);
+await db.query(
+  "insert into studioflow_commercial.subscription_orders(owner_id,plan_version_id,policy_version_id,request_key,amount_paise,currency,provider,provider_order_id,provider_payment_id,status,billing_snapshot,workspace_term_id,verified_at) " +
+  "values ($1,'31dc07f7-0c33-4002-862d-38871f66fd7d','06af03e6-953e-4af3-9738-bcbbdf4c4a90','e3000000-0000-4000-8000-000000000321',799000,'INR','razorpay',$2,$3,'captured','{}'::jsonb,$4,$5::timestamptz)",
+  [receiptOwner, receiptOrder, receiptPayment, receiptTerm, receiptEventTime],
+);
+const { rows: [receiptEvent] } = await db.query(
+  "insert into studioflow_commercial.subscription_payment_events(owner_id,workspace_term_id,provider,provider_reference,entry_kind,amount_paise,currency,verified_at) " +
+  "values ($1,$2,'razorpay',$3,'capture',799000,'INR',$4::timestamptz) returning id",
+  [receiptOwner, receiptTerm, receiptPayment, receiptEventTime],
+);
+const queuedReceiptJob = await db.query(
+  "select payment_id,owner_id,order_id,status from public.studioflow_subscription_payment_success_email_jobs where payment_id=$1",
+  [receiptPayment],
+);
+assert.deepEqual(queuedReceiptJob.rows[0], {
+  payment_id: receiptPayment, owner_id: receiptOwner, order_id: receiptOrder, status: "pending",
+}, "verified capture must enqueue one durable subscription receipt job");
+
+const receiptPermissions = (await db.query(
+  "select " +
+  "has_function_privilege('authenticated','public.get_subscription_payment_receipt_context(text)','EXECUTE') as receipt_authenticated, " +
+  "has_function_privilege('anon','public.get_subscription_payment_receipt_context(text)','EXECUTE') as receipt_anon, " +
+  "has_function_privilege('service_role','public.studioflow_email_claim(text,text,text,jsonb,uuid,text)','EXECUTE') as claim_service, " +
+  "has_function_privilege('authenticated','public.studioflow_email_claim(text,text,text,jsonb,uuid,text)','EXECUTE') as claim_authenticated, " +
+  "has_function_privilege('anon','public.studioflow_email_claim(text,text,text,jsonb,uuid,text)','EXECUTE') as claim_anon",
+)).rows[0];
+assert.deepEqual(receiptPermissions, {
+  receipt_authenticated: true, receipt_anon: false,
+  claim_service: true, claim_authenticated: false, claim_anon: false,
+}, "payment receipt lookup and email claim must retain least-privilege grants");
+
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [receiptOwner]);
+await db.exec("set role authenticated");
+const noInvoiceContext = (await db.query(
+  "select public.get_subscription_payment_receipt_context($1) as context", [receiptPayment],
+)).rows[0].context;
+assert.equal(noInvoiceContext.payment_id, receiptPayment);
+assert.equal(noInvoiceContext.order_id, receiptOrder);
+assert.equal(noInvoiceContext.tax_invoice.status, "not_issued",
+  "a captured payment without a live invoice must still produce a payment receipt");
+await assert.rejects(
+  () => db.query("select public.get_subscription_payment_receipt_context('not_a_payment')"),
+  /INVALID_PAYMENT_REFERENCE/,
+  "malformed payment references must be rejected",
+);
+await db.exec("reset role");
+
+const receiptPdfPath = "live/123e4567-e89b-12d3-a456-426614174000/NX-RECEIPT-TEST-0001.pdf";
+await db.query(
+  "insert into studioflow_commercial.subscription_invoices(" +
+  "invoice_number,owner_id,workspace_term_id,payment_event_id,invoice_type,environment," +
+  "issuer_snapshot,recipient_snapshot,service_snapshot,place_of_supply_state_code,supply_kind," +
+  "tax_rate_bps,taxable_paise,cgst_paise,sgst_paise,igst_paise,gross_paise,pdf_storage_path,pdf_sha256" +
+  ") values ('NX-RECEIPT-TEST-0001',$1,$2,$3,'b2c','live','{}'::jsonb,'{}'::jsonb,'{}'::jsonb," +
+  "'08','intra_state',0,799000,0,0,0,799000,$4,repeat('a',64))",
+  [receiptOwner, receiptTerm, receiptEvent.id, receiptPdfPath],
+);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [receiptOwner]);
+await db.exec("set role authenticated");
+const issuedInvoiceContext = (await db.query(
+  "select public.get_subscription_payment_receipt_context($1) as context", [receiptPayment],
+)).rows[0].context;
+assert.equal(issuedInvoiceContext.tax_invoice.status, "issued");
+assert.equal(issuedInvoiceContext.tax_invoice.invoice_number, "NX-RECEIPT-TEST-0001");
+assert.equal(issuedInvoiceContext.tax_invoice.pdf_available, true);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [otherReceiptOwner]);
+await assert.rejects(
+  () => db.query("select public.get_subscription_payment_receipt_context($1)", [receiptPayment]),
+  /PAYMENT_RECEIPT_NOT_FOUND/,
+  "a different workspace owner must not read another owner's payment receipt",
+);
+await db.query("select set_config('request.jwt.claim.sub','',false)");
+await assert.rejects(
+  () => db.query("select public.get_subscription_payment_receipt_context($1)", [receiptPayment]),
+  /WORKSPACE_ACCESS_DENIED/,
+  "signed-out callers must not read payment receipts",
+);
+await db.exec("reset role");
+await db.query("select set_config('request.jwt.claim.sub','',false)");
+console.log("PASS: receipt migration executes twice; capture queue, owner scope, issued/not-issued invoice states and RPC grants are verified.");
+
+const receiptEmailKey = "subscription-payment-success/" + receiptPayment;
+const receiptEmailPayload = {
+  subject: "NEXORA subscription payment receipt",
+  html: "<p>Payment receipt</p>",
+  text: "Payment receipt",
+};
+await db.exec("set role service_role");
+const paymentOnlyClaim = (await db.query(
+  "select public.studioflow_email_claim($1,'subscription_payment_success',$2,$3::jsonb,null,$4) as claim",
+  [receiptEmailKey, "receipt-owner@example.test", JSON.stringify(receiptEmailPayload), receiptPayment],
+)).rows[0].claim;
+assert.equal(paymentOnlyClaim.claimed, true,
+  "payment receipt must be claimable without a tax invoice PDF");
+const duplicatePaymentOnlyClaim = (await db.query(
+  "select public.studioflow_email_claim($1,'subscription_payment_success',$2,$3::jsonb,null,$4) as claim",
+  [receiptEmailKey, "receipt-owner@example.test", JSON.stringify(receiptEmailPayload), receiptPayment],
+)).rows[0].claim;
+assert.equal(duplicatePaymentOnlyClaim.duplicate, true,
+  "payment-id keyed receipt claims must be idempotent");
+
+const validInvoiceAttachmentPayload = {
+  ...receiptEmailPayload,
+  attachments: [{
+    bucket: "subscription-invoices", path: receiptPdfPath,
+    filename: "NX-RECEIPT-TEST-0001.pdf", contentType: "application/pdf",
+  }],
+};
+const optionalInvoiceClaim = (await db.query(
+  "select public.studioflow_email_claim($1,'subscription_payment_success',$2,$3::jsonb,null,$4) as claim",
+  [receiptEmailKey, "receipt-owner@example.test", JSON.stringify(validInvoiceAttachmentPayload), receiptPayment],
+)).rows[0].claim;
+assert.equal(optionalInvoiceClaim.duplicate, true,
+  "one correctly scoped private invoice PDF remains an optional accepted attachment");
+
+const invalidAttachmentPayloads = [
+  { ...receiptEmailPayload, attachments: [{ bucket: "public", path: receiptPdfPath, filename: "invoice.pdf", contentType: "application/pdf" }] },
+  { ...receiptEmailPayload, attachments: validInvoiceAttachmentPayload.attachments.concat(validInvoiceAttachmentPayload.attachments) },
+];
+for (const payload of invalidAttachmentPayloads) {
+  await assert.rejects(
+    () => db.query(
+      "select public.studioflow_email_claim($1,'subscription_payment_success',$2,$3::jsonb,null,$4)",
+      [receiptEmailKey, "receipt-owner@example.test", JSON.stringify(payload), receiptPayment],
+    ),
+    /Subscription receipt (allows at most one private tax invoice PDF|attachment must be a scoped private tax invoice PDF)/,
+    "unsafe or multiple invoice attachments must be rejected",
+  );
+}
+// The service_role is intentionally allowed to claim through the
+// SECURITY DEFINER function, not to read the outbox table directly. Inspect
+// the persisted row after resetting to the disposable database owner role.
+await db.exec("reset role");
+const outboxState = (await db.query(
+  "select status,attempts,payment_id from public.studioflow_transactional_email_outbox where event_key=$1",
+  [receiptEmailKey],
+)).rows[0];
+assert.deepEqual(outboxState, { status: "sending", attempts: 1, payment_id: receiptPayment });
+console.log("PASS: payment-only receipt claiming, idempotency, optional private PDF acceptance, unsafe attachment rejection and outbox state.");
 // Regression coverage for the production apply failure in 20261210120300.
 // Use a fresh disposable database so no unrelated fixture function signatures
 // can influence the actual production migration's CREATE OR REPLACE semantics.

@@ -7,6 +7,7 @@ const template = read("supabase/functions/_shared/subscriptionPaymentEmail.ts");
 const featureCatalog = read("supabase/functions/_shared/subscriptionFeatureCatalog.ts");
 const retry = read("supabase/functions/studioflow-email-retry/index.ts");
 const migration = read("supabase/migrations/20261204152000_studioflow_subscription_payment_success_email.sql");
+const receiptMigration = read("supabase/migrations/20261212183000_studioflow_subscription_payment_receipt_invoice_separation.sql");
 const tests = read("supabase/functions/_shared/resendEmail.test.ts");
 const docs = read("docs/RESEND_TRANSACTIONAL_EMAIL_SETUP.md");
 
@@ -18,23 +19,40 @@ assert.match(main, /SUBSCRIPTION_FEATURE_CATALOG/, "Benefit labels and descripti
 assert.match(featureCatalog, /Appointment booking from a salon website/, "Approved feature benefit descriptions are present");
 assert.match(main, /get_subscription_invoice_email_document/, "Invoice metadata comes from the server");
 assert.match(main, /pdf_sha256/, "PDF attachment integrity is checked");
-assert.match(main, /invoice\?\.pdf_bucket !== "subscription-invoices"/, "Invoice downloads are restricted to the private invoice bucket");
-assert.match(main, /invoice\.owner_id !== ownerId/, "Invoice owner must match the verified payment owner");
-assert.match(main, /invoice\.workspace_term_id !== workspaceTermId/, "Invoice term must match the activated subscription term");
-assert.match(main, /invoiceGrossPaise !== Number\(context\.amount_paise\)/, "Invoice gross total must match the captured payment amount");
-assert.match(main, /invoiceType: invoice\.invoice_type/, "Template receives the persisted invoice type");
+assert.match(main, /invoice\.pdf_bucket === "subscription-invoices"/, "Invoice downloads are restricted to the private invoice bucket");
+assert.match(main, /invoice\.owner_id === ownerId/, "Invoice owner must match the verified payment owner");
+assert.match(main, /invoice\.workspace_term_id === termId/, "Invoice term must match the activated subscription term");
+assert.match(main, /gross === Number\(context\.amount_paise\)/, "Invoice gross total must match the captured payment amount");
+assert.match(main, /const invoiceType\s*=\s*invoice\.invoice_type === "b2b"[\s\S]*?invoice\.invoice_type === "b2c"/, "Only supported persisted invoice types are eligible");
+assert.match(main, /invoiceType,\s*issuedAt/, "Validated invoice details are passed to the receipt template");
 assert.match(main, /activationStatus: startsAtMs > Date\.now\(\) \? "scheduled" : "active"/, "Future-dated paid plans are described as scheduled");
-assert.match(main, /invoiceAmounts\.reduce\(\(sum, amount\) => sum \+ amount, 0\) !== invoiceGrossPaise/, "GST components must reconcile to the invoice gross total");
-assert.match(main, /invoice\.pdf_storage_path !== expectedInvoicePath/, "Invoice path must be scoped to the verified owner and invoice");
+assert.match(main, /amounts\.reduce\(\(sum, value\) => sum \+ value, 0\) === gross/, "GST components must reconcile to the invoice gross total");
+assert.match(main, /invoice\.pdf_storage_path === expectedPath/, "Invoice path must be scoped to the verified owner and invoice");
+
+
 assert.match(migration, /'workspace_term_id',term\.id/, "Payment context returns the activated term identity");
-assert.match(main, /environment !== "live"/, "Test invoices are not sent as live receipts");
+assert.match(main, /invoice\.environment === "live"/, "Only LIVE tax invoices are attached to a LIVE payment receipt");
 assert.match(main, /isTestMode \|\| !databaseSafe/, "TEST mode is excluded");
 assert.match(main, /EMAIL_RETRY_WORKER_TOKEN/, "Internal retry dispatch requires the worker token");
 const templateText = template.toLowerCase();
-for (const field of ["Payment reference", "Razorpay order ID", "Term duration", "Included features and benefits", "GST invoice summary"]) {
+for (const field of ["Payment reference", "Razorpay order ID", "Term duration", "Included features and benefits", "Tax invoice status"]) {
   assert.ok(templateText.includes(field.toLowerCase()), "Email template must include " + field);
 }
 assert.match(sender, /TransactionalEmailAttachmentReference/, "Sender stores validated private invoice references in the outbox");
+assert.match(sender, /at most one separately issued invoice PDF/, "Receipt email allows no invoice PDF or one optional verified PDF");
+assert.match(main, /invoiceStatus: taxInvoiceStatus/, "The email tracks tax invoice status independently from payment confirmation");
+assert.match(main, /Subscription payment receipt continues without a tax invoice/, "Missing invoice issuance does not block the payment receipt");
+const processorStart = main.indexOf("async function processSubscriptionPaymentSuccessEmail(");
+const processorEnd = main.indexOf("\n  async function issueSubscriptionCreditNoteIfEligible(", processorStart);
+assert.ok(processorStart >= 0 && processorEnd > processorStart, "Single subscription receipt processor must exist");
+const processor = main.slice(processorStart, processorEnd);
+assert.match(processor, /invoiceResult\.issued !== true/, "Invoice preparation result is handled independently");
+assert.doesNotMatch(processor, /if \(invoiceResult\.issued !== true\)\s*\{[^}]*\breturn\b/, "Invoice preparation failure cannot suppress the receipt");
+assert.match(processor, /tax_invoice_status: taxInvoiceStatus/, "The processor returns independent tax invoice status");
+assert.match(receiptMigration, /get_subscription_payment_receipt_context/, "Owner receipt lookup RPC exists");
+assert.match(receiptMigration, /e\.owner_id = v_actor/, "Receipt records are scoped to the authenticated owner");
+assert.match(receiptMigration, /at most one private tax invoice PDF/, "Outbox accepts receipt without invoice attachment");
+assert.match(tests, /subscription payment receipt does not pretend an unissued tax invoice exists/, "No-invoice email path has Deno regression coverage");
 assert.ok(sender.includes("loadTransactionalEmailAttachments(db, input.attachments)"), "Initial Resend send downloads the private PDF server-side");
 assert.match(sender, /attachments: input\.attachments/, "Initial Resend request attaches the PDF");
 assert.match(sender, /Idempotency-Key/, "Resend request uses a stable idempotency key");
@@ -70,4 +88,4 @@ assert.match(migration, /14 days/, "Old jobs stop retrying");
 assert.match(tests, /subscription payment success email contains activation/, "Deno test covers the success template");
 const tick = String.fromCharCode(96);
 assert.ok(docs.includes("no active " + tick + "studioflow-email-retry" + tick + " cron job"), "Runbook discloses the missing live schedule");
-console.log("PASS subscription payment-success email contract.");
+console.log("PASS subscription payment receipt, invoice separation and existing email delivery contracts.");

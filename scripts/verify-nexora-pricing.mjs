@@ -80,6 +80,8 @@ const landingPage = readFileSync('src/components/nexora-landing/NexoraSalonLandi
 const appRouter = readFileSync('src/AppRouter.tsx', 'utf8');
 const landingContent = readFileSync('src/lib/nexoraLandingContent.ts', 'utf8');
 const sitemap = readFileSync('server/sitemap.ts', 'utf8');
+const subscriptionCatalogueMigration = readFileSync('supabase/migrations/20261203093000_studioflow_subscription_manual_backfill.sql', 'utf8');
+const ownerBillingSource = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8');
 const styles = readFileSync('src/components/pricingPage.css', 'utf8');
 const comparisonStyles = readFileSync('src/components/nexora-pricing/table/comparisonTable.css', 'utf8');
 const comparisonTable = readFileSync('src/components/nexora-pricing/table/FeatureComparisonTable.tsx', 'utf8');
@@ -95,8 +97,17 @@ const content = readFileSync('src/lib/nexoraPricing.ts', 'utf8');
 assert.ok(page.includes("supabase.auth.getSession()"), 'Plan selection checks the current authentication session');
 assert.ok(hero.includes('aria-pressed={activeView===view}') && hero.includes('onClick={()=>setActiveView(view)}'), 'Dashboard preview section controls are keyboard-operable interactive buttons');
 assert.ok(hero.includes('no live salon data') && hero.includes('No live business data'), 'Illustrative preview does not imply real customer or sales metrics');
-assert.ok(selectionDialog.includes('No subscription payment is taken here.') && selectionDialog.includes('does not charge your payment method or activate a paid plan'), 'No false subscription payment success is shown');
-assert.ok(pricingGrid.includes('Prices include GST and are billed once for the full year') && pricing.PRICING_FAQS.some(([question, answer]) => question === 'How does annual billing work?' && answer.includes('includes GST')), 'Approved annual totals communicate GST inclusion');
+assert.ok(selectionDialog.includes('No subscription payment is taken here.') && selectionDialog.includes('does not collect consent') && selectionDialog.includes('mandate policies are approved'), 'Pricing preview cannot imply payment success, mandate creation, or recorded consent');
+const annualGstDisclosure = pricing.PRICING_FAQS.some(([question, answer]) =>
+  question === 'How does annual billing work?' && answer.includes('include GST'),
+);
+const monthlyGstDisclosure = pricing.PRICING_FAQS.some(([question, answer]) =>
+  question === 'Is there a monthly billing option?' && answer.includes('GST-inclusive'),
+);
+assert.ok(
+  pricingGrid.includes('Prices include GST and are billed once for the full year') && annualGstDisclosure && monthlyGstDisclosure,
+  'Approved monthly and annual prices communicate GST inclusion',
+);
 assert.ok(!page.includes("invoke('studioflow-payments'"), 'Subscription selection must not reuse salon booking-deposit checkout');
 assert.ok(authPage.includes('pricingReturnPath') && authPage.includes('location.assign(pricingReturnPath)'), 'Authentication returns to the selected pricing summary');
 assert.ok(page.includes('<DemoProvider>') && page.includes('<DemoSection/>') && page.includes('<FAQ/>') && page.includes('<PricingFooter/>'), 'Pricing page composes separate sections through the current Vite/React app');
@@ -104,9 +115,20 @@ const sectionSequence = ['<PriceHeader/>', '<Hero ', '<PricingGrid ', '<FeatureM
 const sectionPositions = sectionSequence.map(section => page.indexOf(section));
 assert.ok(sectionPositions.every(position => position >= 0) && sectionPositions.every((position, index) => index === 0 || position > sectionPositions[index - 1]), 'The ten pricing landing-page sections render in the documented order');
 assert.ok(appRouter.includes("publicPath === '/salon-os'") && landingPage.includes('<HeroSection />') && landingPage.includes('<FeatureSections aliasId="platform" />'), 'The SalonOS companion route stays an additive public route');
-const landingSequence = ['<SiteHeader', '<HeroSection />', '<BusinessTypesSection aliasId="salon-categories" />', '<ProblemSolutionSection />', '<FeatureSections aliasId="platform" />', '<HowItWorksSection />', '<PricingSection aliasId="plans" />', '<PricingDetailPointer />', '<OperationsSection />', '<BenefitsSection />', '<TestimonialSection />', '<FaqSection />', '<FinalCtaSection />', '<SiteFooter />'];
+const landingSequence = ['<SiteHeader', '<HeroSection />', '<BusinessTypesSection aliasId="salon-categories" />', '<ProblemSolutionSection />', '<FeatureSections aliasId="platform" />', '<HowItWorksSection />', '<PricingDecisionProof />', '<PricingSection\n          interval={interval}', '<PricingDetailPointer />', '<OperationsSection />', '<BenefitsSection />', '<TestimonialSection />', '<FaqSection />', '<FinalCtaSection />', '<SiteFooter />'];
 const landingPositions = landingSequence.map(section => landingPage.indexOf(section));
 assert.ok(landingPositions.every(position => position >= 0) && landingPositions.every((position, index) => index === 0 || position > landingPositions[index - 1]), 'The complete landing page composes the documented sections in order');
+assert.ok(landingPage.includes("useState<BillingInterval>('annual')"), 'SalonOS defaults to the same Yearly billing interval as /pricing');
+assert.ok(landingPage.includes('onIntervalChange={setBillingInterval}') && landingPage.includes('onSelect={(plan)'), 'SalonOS wires the shared billing toggle and plan CTA selection');
+assert.ok(landingPage.includes('<OwnerPlanBilling') && landingPage.includes('interval={interval}'), 'SalonOS sends the selected billing interval into Razorpay billing');
+assert.ok(landingPage.includes('savePendingPricingSelection(selection)') && landingPage.includes('pricingAuthPath(selection)'), 'SalonOS preserves the plan and interval through sign-in');
+assert.ok(landingPage.includes('readSubscriptionConfirmation()') && landingPage.includes('clearConfirmationFromUrl()'), 'SalonOS restores and clears verified payment confirmation state');
+assert.match(ownerBillingSource, /const period = interval === 'annual' \? 'annual' : 'days_30'/, 'Monthly and yearly UI intervals map to the correct backend billing periods');
+assert.match(ownerBillingSource, /Number\(order\.amount\) !== selectedTotal/, 'Checkout refuses a server amount that differs from the selected plan price');
+for (const [plan, prices] of Object.entries({ lite: [83229, 799000], grow: [166556, 1499000], standard: [297500, 2499000], premium: [694306, 4999000] })) {
+  assert.ok(subscriptionCatalogueMigration.includes(`'${plan}',1,'days_30',null,'INR',${prices[0]},`), `${plan} monthly price matches the frontend paise catalogue`);
+  assert.ok(subscriptionCatalogueMigration.includes(`'${plan}',1,'annual',null,'INR',${prices[1]},`), `${plan} yearly price matches the frontend paise catalogue`);
+}
 assert.ok(landingContent.includes('NEXORA_TEMPLATE_META.length'), 'Landing content is derived from the verifiable template catalogue');
 assert.ok(landingContent.includes('No independently verified customer-count, revenue-uplift') && landingContent.includes('No free-trial, money-back or refund guarantee is offered'), 'Sample ROI and guarantee claims are replaced with honest disclosures');
 assert.ok(sitemap.includes('origin + "/salon-os"') && sitemap.includes('origin + "/pricing"') && sitemap.includes('origin + "/privacy"'), 'The public marketing routes are included in the sitemap');
