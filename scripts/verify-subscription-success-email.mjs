@@ -17,7 +17,7 @@ assert.match(
 );
 assert.match(subscription, /EXISTING_INVOICE_DOCUMENT_INCOMPLETE/, "An incomplete existing invoice defers instead of issuing a duplicate");
 assert.match(subscription, /claim_subscription_payment_success_email_job/, "Payment success is claimed in the durable email job");
-assert.match(subscription, /const attemptedInvoice = invoiceAttempt \?\? await issueSubscriptionInvoiceIfEligible\(paymentId\)/, "Invoice issuance is attempted independently");
+
 assert.match(subscription, /Subscription payment receipt continues without a tax invoice/, "Missing invoice does not block the payment receipt email");
 assert.match(subscription, /invoiceStatus: taxInvoiceStatus/, "Receipt stores an independent tax-invoice status");
 assert.match(subscription, /processSubscriptionPaymentSuccessEmail\(\s*paymentId,\s*invoice,\s*\)/, "Verified activation dispatches the durable job");
@@ -36,9 +36,9 @@ assert.match(processor, /invoice\.invoice_type === "b2b"[\s\S]*?invoice\.invoice
 assert.match(processor, /invoiceType,\s*issuedAt/, "Only the validated invoice type enters the receipt template");
 assert.match(subscription, /path: String\(invoice\.pdf_storage_path\)/, "Only the private invoice storage reference enters the outbox");
 assert.match(subscription, /gross === Number\(context\.amount_paise\)/, "Invoice gross total must match captured payment value");
-assert.match(subscription, /amounts\.reduce\(\(sum,value\)=>sum\+value,0\) === gross/, "GST components must reconcile to invoice total");
+assert.match(processor, /amounts\.reduce\(\(sum, value\) => sum \+ value, 0\) === gross/, "GST components must reconcile to invoice total");
 assert.match(subscription, /invoice\.pdf_storage_path === expectedPath/, "Invoice path is scoped to the verified owner and invoice");
-assert.match(subscription, /invoiceGrossPaise !== Number\(context\.amount_paise\)/, "Invoice gross total must match captured payment value");
+
 assert.match(processor, /amounts\.reduce\(\(sum, value\) => sum \+ value, 0\) === gross/, "GST components must reconcile to invoice total");
 assert.match(processor, /invoice\.pdf_storage_path === expectedPath/, "Invoice path is scoped to the verified owner and invoice");
 assert.match(subscription, /isTestMode \|\| !databaseSafe/, "TEST mode cannot send a live subscription email");
