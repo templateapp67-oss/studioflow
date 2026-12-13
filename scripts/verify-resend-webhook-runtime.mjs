@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 
 const settings = {
-  SUPABASE_URL: 'https://zilwgiuiygqqardzutxi.supabase.co',
+  SUPABASE_URL: 'https://fixture.supabase.test',
   SUPABASE_SERVICE_ROLE_KEY: 'fixture-service-role',
   RESEND_WEBHOOK_SECRET: 'whsec_fixture_only_not_a_real_secret',
 };
 let rpcResult = 'processed';
 let rpcError = null;
 const rpcCalls = [];
+globalThis.fetch = async () => {
+  assert.fail('the Resend webhook fixture must not make network requests');
+};
 globalThis.__resendWebhookDb = {
   rpc: async (name, args) => {
     rpcCalls.push({ name, args });
@@ -69,9 +72,11 @@ let response = await handler(request(event, {}, 'GET'));
 assert.equal(response.status, 405);
 assert.equal(rpcCalls.length, 0);
 
-response = await handler(request(event, { 'svix-signature': '' }));
-assert.equal(response.status, 401);
-assert.equal(rpcCalls.length, 0);
+for (const header of ['svix-id', 'svix-timestamp', 'svix-signature']) {
+  response = await handler(request(event, { [header]: '' }));
+  assert.equal(response.status, 401, `missing ${header} is rejected`);
+  assert.equal(rpcCalls.length, 0);
+}
 
 response = await handler(request(event, { 'svix-signature': 'bad-signature' }));
 assert.equal(response.status, 401);

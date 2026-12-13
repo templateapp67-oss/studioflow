@@ -105,7 +105,8 @@ assert.match(startupError.message, /configuration is incomplete/i);
 assert.equal(serveHandler, null, 'unconfigured worker never registers an HTTP handler');
 
 // The complete configuration must boot and register the actual handler.
-settings.EMAIL_RETRY_WORKER_TOKEN = 'worker_fixture_token_12345678901234567890';
+const workerToken = 'worker_fixture_token_12345678901234567890';
+settings.EMAIL_RETRY_WORKER_TOKEN = '  ' + workerToken + '  ';
 await importWorker('configured-worker');
 assert.equal(typeof serveHandler, 'function', 'configured worker registers Deno.serve');
 
@@ -121,7 +122,7 @@ const makeJob = (overrides = {}) => ({
   },
   ...overrides,
 });
-const request = (method = 'POST', token = settings.EMAIL_RETRY_WORKER_TOKEN) =>
+const request = (method = 'POST', token = workerToken) =>
   new Request('https://fixture.supabase.co/functions/v1/studioflow-email-retry', {
     method,
     headers: token ? { 'x-email-worker-token': token } : {},
@@ -132,6 +133,10 @@ let response = await serveHandler(request('GET'));
 assert.equal(response.status, 405, 'GET is not accepted');
 assert.equal(rpcCalls.length, 0, 'method rejection does not claim jobs');
 
+response = await serveHandler(request('POST', ''));
+assert.equal(response.status, 401, 'missing worker token is rejected');
+assert.equal(rpcCalls.length, 0, 'missing token does not reach the queue');
+
 response = await serveHandler(request('POST', 'wrong-worker-token'));
 assert.equal(response.status, 401, 'incorrect worker token is rejected');
 assert.equal(rpcCalls.length, 0, 'unauthorized calls do not reach the queue');
@@ -139,7 +144,7 @@ assert.equal(rpcCalls.length, 0, 'unauthorized calls do not reach the queue');
 dbJobs = [];
 rpcCalls = [];
 response = await serveHandler(request());
-assert.equal(response.status, 200, 'authorized empty queue is a successful no-op');
+assert.equal(response.status, 200, 'the worker accepts the exact header after trimming its configured token');
 assert.deepEqual(await response.json(), {
   processed: 0, accepted: 0, deferred: 0, subscriptionEmailJobs: 0,
 });

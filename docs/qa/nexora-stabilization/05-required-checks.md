@@ -98,17 +98,19 @@ whenever no preview branch database exists (Free Plan). It is recorded as
 from the `github-actions` job of the same name (verified on PR #308: the app check is skipped
 while the Actions job is green).
 
-### 2.5.1 Live disposition verified on PR #314
+### 2.5.1 Historical check results for PR #314
 
 Verified against PR #314 head `1266fc66b078c61b6f15dfcff0eef24cf4228da7`
 (base `main` at `50733cfddad492dc11b0cdc99902b37882c69e1f`).
-The exact head reported **12 successful check runs and 3 skipped check runs**.
+That historical head reported **12 successful check runs and 3 skipped check runs**.
+The current `CI` workflow also runs `Full QA matrix (PR, scheduled or manual)` on
+pull requests, and the Release gate requires its result for those events.
 The three skips have different producers/semantics and must not be collapsed into one
 "Supabase/CI passed" statement.
 
 | Check run | Producer | Observed result | Disposition |
 | --- | --- | --- | --- |
-| `Full QA matrix (scheduled or manual)` | `github-actions` | `skipped` | Expected on `pull_request`: `.github/workflows/ci.yml` gates `qa-full` to `schedule` or `workflow_dispatch`. The normal PR job `Lint, typecheck, test and build` ran successfully and invokes `npm run qa:regression`. The full three-engine (Chromium/Firefox/WebKit) + Lighthouse matrix is a separate nightly/manual run, not a PR requirement. |
+| `Full QA matrix (scheduled or manual)` | `github-actions` | `skipped` | At that revision, only scheduled or manual events ran the full Chromium, Firefox, WebKit, and Lighthouse matrix. The PR ran `Lint, typecheck, test and build`, including `npm run qa:regression`. |
 | `Branch protection enforcement` | `github-actions` | `skipped` | Expected on `pull_request`: `.github/workflows/release-gate.yml` gates `protection-status` to `schedule` or `workflow_dispatch`. The actual PR evaluation still ran and reported `PASS` with zero blockers. This skip does **not** prove repository protection is active: the read-only GitHub API probe at audit time returned `main.protected=false` and zero active rulesets. Applying the ruleset remains a repository-administrator action (§7). |
 | `Supabase Preview` | `supabase` GitHub App | `skipped` | Third-party branch-association notice: `This git branch is not associated with any Supabase Branch`. This app check is observational only and is not merge evidence. The separate `github-actions` job with the same display name completed successfully after required offline checks. |
 

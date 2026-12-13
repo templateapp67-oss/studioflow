@@ -25,7 +25,6 @@ assert.equal(auth.emailRetryWorkerTokenMatches(token.slice(1), token), false, 't
 assert.equal(auth.emailRetryWorkerTokenMatches(token + 'a', token), false, 'extended token rejected');
 assert.equal(auth.emailRetryWorkerTokenMatches('b' + token.slice(1), token), false, 'changed token rejected');
 assert.equal(auth.emailRetryWorkerTokenMatches(token + ' ', token), false, 'whitespace-padded supplied header rejected');
-assert.equal(auth.emailRetryWorkerTokenMatches(token, (' ' + token + ' ').trim()), true, 'Edge Function expected secret is trimmed once at configuration load');
 
 const worker = read('supabase/functions/studioflow-email-retry/index.ts');
 const webhook = read('supabase/functions/resend-webhook/index.ts');
@@ -69,12 +68,11 @@ assert.ok(eventMigration.includes("p_event_type = 'email.bounced'") && eventMigr
 assert.ok(eventMigration.includes("p_event_type = 'email.complained'") && eventMigration.includes("reason = 'complaint'"), 'complaints create or upgrade suppression');
 assert.ok(eventMigration.includes("p_event_type = 'email.failed'") && eventMigration.includes("last_error_code = 'provider_failed'"), 'provider failure stays distinct from recipient suppression');
 
-
 assert.ok(vaultMigration.includes("EMAIL_RETRY_WORKER_TOKEN"), 'migration owner instructions name the matching Edge Function secret');
 assert.ok(worker.includes('Deno.env.get("EMAIL_RETRY_WORKER_TOKEN")?.trim()'), 'Edge Function trims the configured token at startup');
 assert.ok(vaultMigration.includes("url := 'https://zilwgiuiygqqardzutxi.supabase.co/functions/v1/studioflow-email-retry'"), 'Vault dispatcher targets the reviewed project retry function');
-assert.match(config, /\[functions\.resend-webhook\][\s\S]*?verify_jwt = false/);
-assert.match(config, /\[functions\.studioflow-email-retry\][\s\S]*?verify_jwt = false/);
+assert.match(config, /^\[functions\.resend-webhook\][^\S\r\n]*\r?\n[^[]*?^verify_jwt = false\s*$/m);
+assert.match(config, /^\[functions\.studioflow-email-retry\][^\S\r\n]*\r?\n[^[]*?^verify_jwt = false\s*$/m);
 assert.ok(vaultMigration.includes("new.web_checkout_method is not null"), 'non-web receipt enqueue explicitly excludes web checkout');
 assert.ok(vaultMigration.includes("new.status is distinct from 'confirmed'"), 'non-web receipt enqueue only handles confirmed bookings');
 assert.ok(vaultMigration.includes("values (new.id, 'customer_email', v_details)"), 'non-web booking enqueues the customer email receipt');
