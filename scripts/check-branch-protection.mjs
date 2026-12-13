@@ -14,7 +14,7 @@
 //
 // Exit codes: 0 ENFORCED, 1 NOT_ENFORCED/PARTIAL, 2 BLOCKED/could not determine.
 //
-// Env: GITHUB_TOKEN/GH_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL.
+// Env: GH_ADMIN_READ_TOKEN (preferred), GITHUB_TOKEN/GH_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL.
 // Flags: --branch=<name> (default main), --repo=<owner/name>.
 import { GATE_CONFIG, REQUIRED_CHECK_NAMES } from './release-checks.mjs';
 
