@@ -23,7 +23,7 @@ assert.match(main, /invoice\.pdf_bucket === "subscription-invoices"/, "Invoice d
 assert.match(main, /invoice\.owner_id === ownerId/, "Invoice owner must match the verified payment owner");
 assert.match(main, /invoice\.workspace_term_id === termId/, "Invoice term must match the activated subscription term");
 assert.match(main, /gross === Number\(context\.amount_paise\)/, "Invoice gross total must match the captured payment amount");
-assert.match(main, /const invoiceType = invoice\.invoice_type === "b2b"[\s\S]*?invoice\.invoice_type === "b2c"/, "Only supported persisted invoice types are eligible");
+assert.match(main, /const invoiceType\s*=\s*invoice\.invoice_type === "b2b"[\s\S]*?invoice\.invoice_type === "b2c"/, "Only supported persisted invoice types are eligible");
 assert.match(main, /invoiceType,\s*issuedAt/, "Validated invoice details are passed to the receipt template");
 assert.match(main, /activationStatus: startsAtMs > Date\.now\(\) \? "scheduled" : "active"/, "Future-dated paid plans are described as scheduled");
 assert.match(main, /amounts\.reduce\(\(sum, value\) => sum \+ value, 0\) === gross/, "GST components must reconcile to the invoice gross total");
