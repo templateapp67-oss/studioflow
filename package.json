@@ -21,6 +21,7 @@
     "test:subscription-webhook-ingress": "node scripts/verify-subscription-webhook-ingress.mjs",
     "test:subscription-webhook-queue": "node scripts/verify-subscription-webhook-queue.mjs",
     "test:recurring-subscriptions": "node --import tsx scripts/verify-recurring-plan-catalog.ts",
+    "test:recurring-checkout": "node --import tsx scripts/verify-recurring-subscription-checkout.mjs",
     "test:subscription-webhook-rpc": "node scripts/verify-subscription-webhook-rpc.mjs",
     "test:subscription-pending-migrations": "node scripts/verify-subscription-pending-migration-chain.mjs",
     "test:subscription-event-idempotency": "node scripts/verify-subscription-event-idempotency.mjs",

@@ -6,6 +6,7 @@ import { provisionRazorpaySubscriptionMapping } from '../supabase/functions/_sha
 import { processSubscriptionLifecycleWebhook } from '../supabase/functions/_shared/subscriptionLifecycleWebhook.mjs';
 
 const migration = readFileSync('supabase/migrations/20261211110000_razorpay_subscription_event_processing.sql', 'utf8');
+const consentMigration = readFileSync('supabase/migrations/20261211120000_razorpay_subscription_customer_consent.sql', 'utf8');
 const db = new PGlite({ extensions: { pgcrypto } });
 await db.exec(`
   create role anon;
@@ -19,9 +20,9 @@ await db.exec(`
   create table studioflow_commercial.billing_profiles(owner_id uuid, legal_name text);
   create table studioflow_commercial.plan_versions(
     id uuid primary key, billing_period text not null, price_paise bigint not null, currency text not null,
-    plan_key text, entitlements jsonb
+    plan_key text, version integer, entitlements jsonb
   );
-  create table studioflow_commercial.policy_versions(id uuid primary key);
+  create table studioflow_commercial.policy_versions(id uuid primary key, policy_key text, version integer, approval_ref text, rules jsonb);
   create table studioflow_commercial.workspace_terms(
     id uuid primary key default gen_random_uuid(), owner_id uuid not null,
     plan_version_id uuid not null, policy_version_id uuid not null,
@@ -54,6 +55,8 @@ await db.exec(`
 `);
 await db.exec(migration);
 await db.exec(migration); // Safe repeat in the isolated schema fixture.
+await db.exec(consentMigration);
+await db.exec(consentMigration); // Consent schema/RPCs are safe to reapply.
 await db.exec(`create trigger subscription_payment_success_email_enqueue
   after insert on studioflow_commercial.subscription_payment_events
   for each row execute function studioflow_commercial.queue_subscription_payment_success_email();`);
@@ -61,9 +64,63 @@ await db.exec(`create trigger subscription_payment_success_email_enqueue
 const owner = '11111111-1111-4111-8111-111111111111';
 const policy = '22222222-2222-4222-8222-222222222222';
 const plan = '33333333-3333-4333-8333-333333333333';
+await db.query('insert into auth.users(id,email) values($1,null)', [owner]);
 await db.query('insert into public.studioflow_accounts values($1)', [owner]);
-await db.query("insert into studioflow_commercial.plan_versions values($1,'days_30',10000,'INR')", [plan]);
-await db.query('insert into studioflow_commercial.policy_versions values($1)', [policy]);
+await db.query("insert into studioflow_commercial.plan_versions(id,billing_period,price_paise,currency,plan_key,version,entitlements) values($1,'days_30',10000,'INR','standard',1,'{}'::jsonb)", [plan]);
+await db.query("insert into studioflow_commercial.policy_versions(id,policy_key,version,approval_ref,rules) values($1,'nexora_subscription',1,'verified-test-fixture','{}'::jsonb)", [policy]);
+const consentSnapshot = {
+  disclosure_version: 'nexora-recurring-terms-v1', plan_key: 'standard', interval: 'monthly',
+  amount_paise: 10000, currency: 'INR', renewal: 'until_cancelled',
+  cancellation: 'current_period_end', proration: 'none', refund: 'none',
+  payment_failure_policy: 'razorpay_hosted_only_no_app_retry_or_grace',
+};
+const recordConsent = async (amount=10000, consented=true, snapshot=consentSnapshot, requestKey='44444444-4444-4444-8444-444444444444') => (await db.query(
+  'select public.record_razorpay_subscription_consent($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as result',
+  [owner,'test','standard','days_30','plan_fixture01',amount,requestKey,'nexora-recurring-terms-v1',consented,snapshot],
+)).rows[0].result;
+const consentRecord = await recordConsent();
+assert.equal(consentRecord.status, 'consented');
+assert.equal(consentRecord.amount_paise, 10000);
+assert.equal(consentRecord.currency, 'INR');
+assert.equal(consentRecord.duplicate, false);
+assert.equal((await recordConsent()).duplicate, true, 'same request key and terms returns the persisted audit row');
+await assert.rejects(() => recordConsent(10000,true,consentSnapshot,'55555555-5555-4555-8555-555555555555'), /RECURRING_SUBSCRIPTION_ALREADY_EXISTS/);
+await assert.rejects(() => db.query(
+  "update studioflow_commercial.razorpay_subscription_consents set consent_snapshot='{}'::jsonb where id=$1",
+  [consentRecord.consent_id],
+), /RECURRING_CONSENT_AUDIT_IMMUTABLE/);
+await assert.rejects(() => recordConsent(10001,true,{ ...consentSnapshot, amount_paise: 10001 }), /RECURRING_PLAN_VERSION_MISMATCH/);
+await assert.rejects(() => recordConsent(10000,false), /INVALID_RECURRING_CONSENT/);
+const createClaim = (await db.query('select public.claim_razorpay_subscription_creation($1,$2) as result', [consentRecord.consent_id,owner])).rows[0].result;
+assert.equal(createClaim.claimed, true);
+const duplicateClaim = (await db.query('select public.claim_razorpay_subscription_creation($1,$2) as result', [consentRecord.consent_id,owner])).rows[0].result;
+assert.equal(duplicateClaim.claimed, false, 'ambiguous provider creation cannot create a duplicate mandate');
+const completedConsent = (await db.query(
+  'select public.complete_razorpay_subscription_creation($1,$2,$3,$4,$5,$6) as result',
+  [consentRecord.consent_id,'sub_consent01','plan_fixture01',10000,'authenticated','2026-12-11T12:00:00Z'],
+)).rows[0].result;
+assert.equal(completedConsent.provider_subscription_id, 'sub_consent01');
+const periodEnd = '2027-01-11T12:00:00Z';
+const scheduledCancellation = (await db.query(
+  'select public.update_razorpay_subscription_consent_state($1,$2,$3,$4,$5,$6,$7) as result',
+  [consentRecord.consent_id,'cancel_scheduled','active','2026-12-11T12:00:00Z',periodEnd,'2026-12-11T12:30:00Z',periodEnd],
+)).rows[0].result;
+assert.equal(new Date(scheduledCancellation.cancellation_effective_at).toISOString(), new Date(periodEnd).toISOString());
+const ownerConsents = (await db.query('select public.get_owner_razorpay_subscription_consents($1) as result',[owner])).rows.map((row) => row.result);
+assert.equal(ownerConsents.some((row) => row.consent_id === consentRecord.consent_id), true);
+const webhookSyncedConsent = (await db.query(
+  'select public.sync_razorpay_subscription_consent($1,$2,$3,$4,$5,$6,$7) as result',
+  ['test','sub_consent01','plan_fixture01','active','2026-12-11T12:00:00Z',periodEnd,true],
+)).rows[0].result;
+assert.equal(webhookSyncedConsent.status, 'cancel_scheduled');
+assert.equal(new Date(webhookSyncedConsent.cancellation_effective_at).toISOString(), new Date(periodEnd).toISOString());
+assert.deepEqual((await db.query(`select
+ has_table_privilege('anon','studioflow_commercial.razorpay_subscription_consents','SELECT') as anon_read,
+ has_table_privilege('authenticated','studioflow_commercial.razorpay_subscription_consents','SELECT') as customer_read,
+ has_function_privilege('service_role','public.record_razorpay_subscription_consent(uuid,text,text,text,text,bigint,uuid,text,boolean,jsonb)','EXECUTE') as service_record,
+ has_function_privilege('authenticated','public.record_razorpay_subscription_consent(uuid,text,text,text,text,bigint,uuid,text,boolean,jsonb)','EXECUTE') as customer_record`)).rows[0], {
+  anon_read: false, customer_read: false, service_record: true, customer_record: false,
+});
 const register = async (environment, subscription) => (await db.query(
   'select public.register_razorpay_subscription_mapping($1,$2,$3,$4,$5,$6,$7,$8) as result',
   [environment, subscription, 'plan_fixture01', owner, plan, policy, 10000, 'INR'],
@@ -72,6 +129,11 @@ const liveMap = await register('live', 'sub_fixture01');
 assert.equal(liveMap.environment, 'live');
 const testMap = await register('test', 'sub_fixture02');
 assert.equal(testMap.environment, 'test');
+const legacyNoConsentSync = (await db.query(
+  'select public.sync_razorpay_subscription_consent($1,$2,$3,$4,$5,$6,$7) as result',
+  ['test','sub_fixture02','plan_fixture01','active','2026-12-11T12:00:00Z','2027-01-11T12:00:00Z',false],
+)).rows[0].result;
+assert.equal(legacyNoConsentSync.matched, false, 'legacy Test subscriptions without new consent rows continue mapping webhook processing');
 await assert.rejects(() => db.query(
   'select public.register_razorpay_subscription_mapping($1,$2,$3,$4,$5,$6,$7,$8)',
   ['live','sub_wrongplan01','plan_fixture01',owner,plan,policy,9999,'INR'],
@@ -216,4 +278,4 @@ await assert.rejects(()=>provisionRazorpaySubscriptionMapping({
 }),/RAZORPAY_SUBSCRIPTION_PLAN_PROVIDER_MISMATCH/);
 assert.equal(registrationCalls,2,'invalid provider metadata never reaches the service registration RPC');
 await db.close();
-console.log('PASS: trusted provider-verified mapping provisioner registers existing subscriptions via the service-only RPC, rejects canonical mismatches, and creates no charge or entitlement; mapped live/test recurring charge, lifecycle monotonicity, renewal sequence, refund replay, and ACL tests pass.');
+console.log('PASS: Test Mode consent is explicit, persisted, immutable/idempotent and service-role-only; single-claim creation, mapped webhook state, cancellation period retention, mapping, renewal sequence, refund replay and ACL checks pass without a real provider call or charge.');

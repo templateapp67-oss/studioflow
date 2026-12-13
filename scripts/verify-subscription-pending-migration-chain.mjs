@@ -7,6 +7,7 @@ const orderedMigrations = [
   '20261211103000_subscription_event_idempotency.sql',
   '20261211110000_razorpay_subscription_event_processing.sql',
   '20261211113000_subscription_webhook_dispatch_claims.sql',
+  '20261211120000_razorpay_subscription_customer_consent.sql',
 ];
 const manualBundle = readFileSync(
   'docs/integrations/manual-rollout/subscription-webhook-migrations.bundle.sql',
@@ -33,6 +34,7 @@ try {
     '20261211103000_subscription_event_idempotency.sql',
     '20261211110000_razorpay_subscription_event_processing.sql',
     '20261211113000_subscription_webhook_dispatch_claims.sql',
+    '20261211120000_razorpay_subscription_customer_consent.sql',
   ]) {
     const sql = readFileSync(`supabase/migrations/${name}`, 'utf8');
     try {
@@ -49,6 +51,9 @@ try {
     ({ rows: [state] } = await db.query(`
     select
       to_regclass('studioflow_commercial.razorpay_subscription_mappings') is not null as recurring_map,
+      to_regclass('studioflow_commercial.razorpay_subscription_consents') is not null as recurring_consent,
+      has_function_privilege('service_role','public.sync_razorpay_subscription_consent(text,text,text,text,timestamptz,timestamptz,boolean)','EXECUTE') as consent_webhook_sync,
+      has_function_privilege('authenticated','public.sync_razorpay_subscription_consent(text,text,text,text,timestamptz,timestamptz,boolean)','EXECUTE') as customer_consent_webhook_sync,
       to_regclass('studioflow_commercial.subscription_webhook_requeue_audit') is not null as requeue_audit,
       to_regprocedure('public.enqueue_subscription_webhook(text,text,text,text)') is not null as split_enqueue,
       to_regprocedure('public.enqueue_subscription_webhook(text,text,text,text,text)') is not null as legacy_enqueue_adapter,
@@ -64,6 +69,9 @@ try {
   }
   assert.deepEqual(state, {
     recurring_map: true,
+    recurring_consent: true,
+    consent_webhook_sync: true,
+    customer_consent_webhook_sync: false,
     requeue_audit: true,
     split_enqueue: true,
     legacy_enqueue_adapter: true,
@@ -74,7 +82,7 @@ try {
     unlogged_requeue: true,
     cron_dispatch: true,
   });
-  console.log('PASS: the 4 pending migrations apply in sequence and reapply cleanly; existing unified enqueue signature remains a single-path compatibility adapter; legacy claims/requeue are disabled and worker/map RPCs retain least-privilege grants.');
+  console.log('PASS: the 5 pending migrations apply in sequence and reapply cleanly; webhook compatibility, consent lifecycle RPCs and least-privilege grants are preserved.');
 } finally {
   await db.close();
 }

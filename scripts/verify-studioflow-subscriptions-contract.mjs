@@ -238,9 +238,11 @@ assert.match(edge, /gateway_configured:\s*configured/, 'status reports gateway c
 assert.match(edge, /webhook_configured:\s*webhookConfigured/, 'webhook configuration is reported separately from TEST checkout');
 
 assert.match(edge, /checkout_enabled: checkoutReady/, 'checkout status uses the guarded server decision');
-assert.match(edge, /body\.action === "recurring_catalog"[\s\S]*?plans: RECURRING_PLAN_CATALOG[\s\S]*?recurring_checkout_enabled: false[\s\S]*?RECURRING_CHECKOUT_NOT_IMPLEMENTED/, 'server returns the typed catalog while fail-closing recurring checkout until its provider flow is implemented');
-assert.match(edge, /DEFAULT_RECURRING_RETRY_POLICY/, 'recurring status exposes the shared hosted-authorization policy without initiating payments');
-assert.match(edge, /recurring_checkout_enabled: false[\s\S]*?RECURRING_CHECKOUT_NOT_IMPLEMENTED/, 'recurring checkout remains fail-closed');
+assert.match(edge, /body\.action === "recurring_catalog"[\s\S]*?plans: RECURRING_PLAN_CATALOG\.map[\s\S]*?providerPlanMapped[\s\S]*?recurring_checkout_enabled: recurringTestCheckoutReady/, 'catalog exposes only server-verified plan mapping and Test Mode readiness');
+assert.match(edge, /DEFAULT_RECURRING_RETRY_POLICY/, 'recurring checkout keeps app-managed retry/grace defaults disabled');
+assert.match(edge, /const recurringTestCheckoutReady = isTestMode[\s\S]*?SUBSCRIPTION_RECURRING_TEST_CHECKOUT_ENABLED[\s\S]*?recurringTotalCount === 0[\s\S]*?Boolean\(recurringPlanIds\)/, 'recurring creation remains fail-closed unless Test Mode, every provider plan, and explicitly verified indefinite semantics are configured');
+assert.match(edge, /body\.action === "create_recurring_subscription"[\s\S]*?body\.consent !== true[\s\S]*?record_razorpay_subscription_consent[\s\S]*?claim_razorpay_subscription_creation[\s\S]*?complete_razorpay_subscription_creation/, 'subscription creation persists affirmative consent and uses the single-claim idempotent lifecycle');
+assert.match(edge, /cancel_at_cycle_end: 1[\s\S]*?cancellation_effective_at/, 'cancellation is scheduled at the provider current period end without a refund/proration flow');
 assert.match(edge, /if \(!checkoutReady\) return respond\(\{ error: "CHECKOUT_DISABLED"/, 'order creation cannot bypass the live release and tax gates');
 assert.match(edge, /SUBSCRIPTION_LIVE_RELEASE_APPROVED/, 'live checkout requires explicit release approval');
 const statusStart = edge.indexOf('if (body.action === "status")');

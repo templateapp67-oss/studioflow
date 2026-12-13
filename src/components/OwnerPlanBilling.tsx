@@ -11,6 +11,7 @@ import {
   type PricingPlanId,
 } from '../lib/nexoraPricing';
 import { formatNexoraMoney } from './nexora-pricing/ui';
+import { getRecurringPlan } from '../lib/recurringSubscription';
 
 type BillingTerm = {
   id: string;
@@ -105,6 +106,22 @@ type GatewayState = {
   checkoutEnabled: boolean;
   mode: string;
   error?: string;
+};
+
+type RecurringSubscriptionStatus = {
+  consent_id: string;
+  plan_key: string;
+  billing_period: 'days_30' | 'annual';
+  amount_paise: number;
+  currency: 'INR';
+  status: string;
+  provider_status?: string | null;
+  provider_subscription_id?: string | null;
+  authorization_pending?: boolean;
+  billing_period_start?: string | null;
+  billing_period_end?: string | null;
+  cancellation_requested_at?: string | null;
+  cancellation_effective_at?: string | null;
 };
 
 type RazorpayCheckoutOptions = {
@@ -354,6 +371,14 @@ export function OwnerPlanBilling({
   const [checkoutMessage, setCheckoutMessage] = useState('');
   const [checkoutRetryable, setCheckoutRetryable] = useState(false);
   const [testPaymentRecorded, setTestPaymentRecorded] = useState(false);
+  const [recurringCheckoutEnabled, setRecurringCheckoutEnabled] = useState(false);
+  const [recurringConsent, setRecurringConsent] = useState(false);
+  const [recurringBusy, setRecurringBusy] = useState(false);
+  const [recurringMessage, setRecurringMessage] = useState('');
+  const [recurringError, setRecurringError] = useState('');
+  const [recurringAuthorizationUrl, setRecurringAuthorizationUrl] = useState('');
+  const [recurringStatus, setRecurringStatus] = useState<RecurringSubscriptionStatus | null>(null);
+  const recurringRequestKey = useRef<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelMessage, setCancelMessage] = useState('');
@@ -480,8 +505,37 @@ export function OwnerPlanBilling({
     };
   }, [loadBilling, refreshKey]);
 
+  useEffect(() => {
+    if (!gateway.checked || gateway.mode !== 'test' || !gateway.databaseSafe || showPostPaymentConfirmation) {
+      setRecurringCheckoutEnabled(false);
+      setRecurringStatus(null);
+      return;
+    }
+    let active = true;
+    void (async () => {
+      const { data: catalog, error: catalogError } = await supabase.functions.invoke('studioflow-subscriptions', {
+        body: { action: 'recurring_catalog' },
+      });
+      if (!active) return;
+      setRecurringCheckoutEnabled(!catalogError && catalog?.recurring_checkout_enabled === true && catalog?.mode === 'test');
+      if (catalogError) setRecurringError(getErrorMessage(catalogError, 'Recurring Test Mode is unavailable.'));
+      const { data: status, error: statusError } = await supabase.functions.invoke('studioflow-subscriptions', {
+        body: { action: 'recurring_status' },
+      });
+      if (!active) return;
+      if (statusError || !status?.success) {
+        setRecurringError(getErrorMessage(statusError, status?.error || 'Recurring subscription status is unavailable.'));
+        return;
+      }
+      setRecurringStatus(status.subscription ?? null);
+      if (status.subscription?.provider_subscription_id) recurringRequestKey.current = null;
+    })();
+    return () => { active = false; };
+  }, [gateway.checked, gateway.databaseSafe, gateway.mode, showPostPaymentConfirmation, refreshKey]);
+
   const currentTerm = snapshot?.current_term ?? null;
   const currentPlan = PRICING_PLANS.find(plan => plan.id === currentTerm?.plan_key);
+  const selectedRecurringPlan = getRecurringPlan(planId, interval);
   const paymentHistory = snapshot?.payments ?? [];
   const checkoutReady = gateway.checkoutEnabled && gateway.databaseSafe && gateway.configured;
   const subscriptionHistory = snapshot?.history ?? [];
@@ -785,6 +839,72 @@ export function OwnerPlanBilling({
     refresh();
   };
 
+  const refreshRecurringStatus = async () => {
+    const { data, error } = await supabase.functions.invoke('studioflow-subscriptions', {
+      body: { action: 'recurring_status' },
+    });
+    if (error || !data?.success) {
+      setRecurringError(getErrorMessage(error, data?.error || 'Recurring subscription status is unavailable.'));
+      return;
+    }
+    setRecurringError('');
+    setRecurringStatus(data.subscription ?? null);
+    if (data.subscription?.provider_subscription_id) recurringRequestKey.current = null;
+  };
+
+  const startRecurringCheckout = async () => {
+    if (!recurringCheckoutEnabled || gateway.mode !== 'test' || !recurringConsent || recurringBusy) return;
+    setRecurringBusy(true);
+    setRecurringError('');
+    setRecurringMessage('Persisting your mandate consent and preparing secure Razorpay Test authorization…');
+    try {
+      const requestKey = recurringRequestKey.current ?? crypto.randomUUID();
+      recurringRequestKey.current = requestKey;
+      const { data, error } = await supabase.functions.invoke('studioflow-subscriptions', {
+        body: {
+          action: 'create_recurring_subscription',
+          plan: planId,
+          interval: interval === 'annual' ? 'annual' : 'monthly',
+          consent: true,
+          request_key: requestKey,
+        },
+      });
+      if (error || !data?.success || typeof data.authorization_url !== 'string') {
+        throw new Error(data?.error || getErrorMessage(error, 'Razorpay Test authorization could not be started.'));
+      }
+      setRecurringAuthorizationUrl(data.authorization_url);
+      setRecurringMessage('Test subscription created. Continue to Razorpay-hosted authorization; no live charge will be made.');
+      setRecurringConsent(false);
+      await refreshRecurringStatus();
+    } catch (error) {
+      const message = getErrorMessage(error, 'Recurring authorization could not be started.');
+      setRecurringError(message);
+      setRecurringMessage(message.includes('RECONCILIATION')
+        ? 'Creation is pending reconciliation. Do not retry yet; refresh status or contact support.'
+        : 'No payment has been taken. Review the terms and retry when the Test Mode service is ready.');
+    } finally {
+      setRecurringBusy(false);
+    }
+  };
+
+  const requestRecurringCancellation = async () => {
+    if (!recurringStatus?.consent_id || recurringBusy) return;
+    setRecurringBusy(true);
+    setRecurringError('');
+    setRecurringMessage('Requesting cancellation at the end of the current paid period…');
+    const { data, error } = await supabase.functions.invoke('studioflow-subscriptions', {
+      body: { action: 'recurring_cancel_at_period_end', consent_id: recurringStatus.consent_id },
+    });
+    setRecurringBusy(false);
+    if (error || !data?.success) {
+      setRecurringError(getErrorMessage(error, data?.error || 'Cancellation could not be confirmed.'));
+      setRecurringMessage('No refund or mid-cycle proration was requested. Check subscription status before retrying.');
+      return;
+    }
+    setRecurringMessage(`Cancellation is scheduled for ${formatDate(data.cancellation?.cancellation_effective_at)}. Paid access remains through that period.`);
+    await refreshRecurringStatus();
+  };
+
   const downloadDocument = async (kind: 'invoice' | 'credit_note', id: string) => {
     setDocumentMessage('');
     const { data, error } = await supabase.functions.invoke('studioflow-subscriptions', {
@@ -1078,6 +1198,54 @@ export function OwnerPlanBilling({
             {checkoutMessage && <p role="status" className="mt-3">{checkoutMessage}</p>}
           </>
         ) : null}
+        {!showPostPaymentConfirmation && selectedRecurringPlan && (
+          <div className="mt-5 rounded-xl border p-4" aria-labelledby="recurring-mandate-heading">
+            <h3 id="recurring-mandate-heading">Recurring Razorpay subscription · Test Mode only</h3>
+            <p className="muted">
+              {selectedPlan?.name ?? planId} · ₹{formatNexoraMoney(selectedRecurringPlan.amountPaise / 100)} / {interval === 'annual' ? 'year' : 'month'} · INR · GST inclusive.
+              This renews indefinitely until cancelled. Cancellation takes effect at the end of the current paid billing period; access remains through that period. No mid-cycle proration or refund applies.
+            </p>
+            <p className="muted">
+              App-managed payment retries and grace suspension are disabled. Razorpay-hosted authorization will show the payment methods supported for this account, including UPI AutoPay or card where available. Never share payment credentials with Nexora.
+            </p>
+            {gateway.mode !== 'test' ? (
+              <p role="status">Recurring authorization is available only in configured Razorpay Test Mode here. Existing one-time Orders remain available separately.</p>
+            ) : (
+              <>
+                {recurringStatus && (
+                  <div className="mt-3 rounded-lg bg-slate-50 p-3" role="status">
+                    <p><strong>Subscription status:</strong> {recurringStatus.status}</p>
+                    <p><strong>Plan:</strong> {recurringStatus.plan_key} · {recurringStatus.billing_period === 'annual' ? 'yearly' : 'monthly'}</p>
+                    {recurringStatus.billing_period_start && <p><strong>Current period:</strong> {formatDate(recurringStatus.billing_period_start)}{recurringStatus.billing_period_end ? ` – ${formatDate(recurringStatus.billing_period_end)}` : ''}</p>}
+                    {recurringStatus.cancellation_effective_at && <p>Cancellation scheduled for {formatDate(recurringStatus.cancellation_effective_at)}; paid access remains through that date.</p>}
+                  </div>
+                )}
+                <fieldset className="mt-3 grid gap-3" disabled={!recurringCheckoutEnabled || recurringBusy || Boolean(recurringStatus && !['cancelled', 'completed', 'expired', 'failed'].includes(recurringStatus.status))}>
+                  <legend className="font-semibold">Mandate / auto-debit consent</legend>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-1" checked={recurringConsent} onChange={event => setRecurringConsent(event.currentTarget.checked)} />
+                    <span>I authorize the recurring Test Mode subscription described above. I understand billing continues until cancelled, cancellation applies at the current period end, access is retained through the paid period, and no mid-cycle proration/refund applies. I will review the final authorization and supported mandate methods on Razorpay-hosted checkout.</span>
+                  </label>
+                  <button type="button" className="primary-action" disabled={!recurringCheckoutEnabled || !recurringConsent || recurringBusy} onClick={() => void startRecurringCheckout()}>
+                    {recurringBusy ? 'Preparing Test authorization…' : 'Continue to Razorpay-hosted Test authorization'}
+                  </button>
+                </fieldset>
+                {!recurringCheckoutEnabled && <p className="mt-2" role="status">Recurring Test Mode requires all eight Razorpay Test plan mappings and the server-side feature gate. No consent is recorded until the server accepts the request.</p>}
+                {recurringAuthorizationUrl && <a className="secondary-action mt-3 inline-flex" href={recurringAuthorizationUrl} target="_blank" rel="noopener noreferrer">Open Razorpay-hosted Test authorization</a>}
+                {recurringStatus?.consent_id && recurringStatus.provider_subscription_id && !recurringStatus.cancellation_effective_at && !['cancelled', 'completed', 'expired'].includes(recurringStatus.status) && (
+                  <button type="button" className="secondary-action mt-3" disabled={recurringBusy} onClick={() => void requestRecurringCancellation()}>
+                    {recurringBusy ? 'Scheduling cancellation…' : 'Cancel at current period end'}
+                  </button>
+                )}
+                <button type="button" className="secondary-action mt-3 ml-2" disabled={recurringBusy} onClick={() => void refreshRecurringStatus()}>
+                  Refresh recurring status
+                </button>
+              </>
+            )}
+            {recurringMessage && <p className="mt-2" role="status">{recurringMessage}</p>}
+            {recurringError && <p className="mt-2 text-red-700" role="alert">{recurringError}</p>}
+          </div>
+        )}
       </section>
 
       <section className="workspace-card" aria-label="Billing history">
