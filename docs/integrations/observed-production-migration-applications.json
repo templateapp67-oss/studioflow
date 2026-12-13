@@ -36,7 +36,7 @@
       "prior_cli_evidence": {
         "url": "https://github.com/templateapp67-oss/studioflow/actions/runs/48555570615/job/149198645173",
         "observed_at": "2026-12-10T13:45:31.9510917Z"
-      }
+      },
       "database_statement_count": null,
       "evidence_kind": "protected_production_cli_history",
       "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/48555570615/job/149198645173",
