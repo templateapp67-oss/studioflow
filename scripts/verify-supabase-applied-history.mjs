@@ -65,8 +65,8 @@ for (const record of observedProduction.migrations ?? []) {
   assert.equal(record.file, expectedName);
   assert.equal(byVersion.get(record.version), expectedName,
     `Observed production migration source is missing: ${expectedName}`);
-  assert(pendingFiles.has(expectedName),
-    `Observed production migration must remain traceable to the protected pending ledger: ${expectedName}`);
+  assert(!pendingFiles.has(expectedName),
+    `Observed production-applied migration must be excluded from the pending ledger: ${expectedName}`);
   assert(
     (Number.isInteger(record.database_statement_count) && record.database_statement_count > 0) ||
     (record.version === '20261210120500' &&
@@ -74,8 +74,12 @@ for (const record of observedProduction.migrations ?? []) {
       record.evidence_kind === 'protected_production_cli_history' &&
       record.evidence_url === 'https://github.com/templateapp67-oss/studioflow/actions/runs/48555570615/job/149198645173' &&
       record.observed_at === '2026-12-10T13:45:31.9510917Z' &&
-      record.direct_sql_verification === 'pending_permission'),
-    'Observed production migration requires a verified statement count or the exact protected CLI history observation: '+record.file);
+      record.direct_sql_verification === 'A fresh exact-version read-only query returned this version; statement count and full schema state were not queried.') ||
+    (record.version === '20261211000100' &&
+      record.database_statement_count === null &&
+      record.evidence_kind === 'direct_read_only_schema_migrations_query' &&
+      record.direct_sql_verification === 'The exact version row was returned by a read-only query of supabase_migrations.schema_migrations; statement count and full schema state were not queried.'),
+    'Observed production migration requires a verified statement count or narrowly documented exact-version history evidence: '+record.file);
   const source = readFileSync(`${directory}/${expectedName}`, 'utf8').replace(/\r\n?/g, '\n');
   const gitBlobSha = createHash('sha1')
     .update(`blob ${Buffer.byteLength(source)}\0`)

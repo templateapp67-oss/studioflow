@@ -68,6 +68,59 @@ assert.equal(hasAuthCallbackQuery('?ref=ABC123'), false, 'business referrals alo
 assert.equal(NEXORA_PUBLIC_ORIGIN, 'https://nexorasalon.online', 'SEO must use the production domain, never a Vercel preview host');
 const homeHtml = renderToStaticMarkup(<PublicHomepage />);
 const authenticatedHomeHtml = renderToStaticMarkup(<PublicHomepage authenticated />);
+const homepageCss = readFileSync('src/components/publicHomepage.css', 'utf8');
+const homeDocument = parseDocument(homeHtml, { decodeEntities: true });
+const findNodeById = (nodes: any[], id: string): any => {
+  for (const node of nodes) {
+    if (node.type === 'tag' && node.attribs?.id === id) return node;
+    const found = findNodeById(node.children || [], id);
+    if (found) return found;
+  }
+  return null;
+};
+const exploreSection = findNodeById(homeDocument.children, 'explore-nexora');
+assert.ok(exploreSection, 'the Explore NEXORA SalonOS section renders');
+assert.equal(exploreSection.parent.attribs?.id, 'public-main-content', 'Explore stays inside the homepage main landmark');
+const mainChildren = exploreSection.parent.children.filter((node: any) => node.type === 'tag');
+assert.equal(mainChildren.at(-1), exploreSection, 'Explore is immediately before the end of main and the existing footer');
+const exploreLabels = [
+  'Explore NEXORA SalonOS',
+  'More for Barbershops',
+  'Barbershop Management Software',
+  'Barbershop Appointment Booking Software',
+  'Barbershop Billing Software',
+  'Barbershop & Salon Features',
+  'Salon Appointment Software',
+  'Salon Membership & Package Software',
+  'Salon Staff Management Software',
+  'Salon Billing Software (GST & UPI)',
+  'AI Salon Software',
+  'Other Business Types',
+  'Salon Management Software',
+  'Nail Salon Software',
+  'Tattoo Studio Software',
+  'Find Us in Your City',
+  'Salon Software in Rajasthan',
+  'Jaipur', 'Mumbai', 'Delhi', 'Bengaluru', 'Pune', 'Hyderabad', 'Gurugram', 'Assam', 'Kolkata',
+];
+const exploreText = textContent(exploreSection).replace(/\s+/g, ' ');
+for (const label of exploreLabels) assert.ok(exploreText.includes(label), `Explore section includes "${label}"`);
+const exploreLinks: any[] = [];
+const collectExploreLinks = (nodes: any[]) => {
+  for (const node of nodes) {
+    if (node.type === 'tag' && node.name === 'a') exploreLinks.push(node.attribs?.href);
+    collectExploreLinks(node.children || []);
+  }
+};
+collectExploreLinks(exploreSection.children || []);
+assert.equal(exploreLinks.length, 9, 'only the nine topic labels with verified existing destinations are linked');
+assert.ok(
+  exploreLinks.every((href) => ['/salon-os', '/salon-os#salon-categories', '/salon-os#platform'].includes(href)),
+  'Explore links only use the existing SalonOS page and rendered section anchors',
+);
+assert.match(homeHtml, /public-explore__grid[^\"]*grid-cols-1[^\"]*sm:grid-cols-2[^\"]*lg:grid-cols-4/, 'Explore stacks on mobile, uses two columns at tablet widths and four on desktop');
+assert.match(homepageCss, /\.public-homepage \.public-explore__link:hover/, 'Explore links have subtle hover styling');
+assert.match(homepageCss, /\.public-homepage \.public-explore__link:focus-visible/, 'Explore links have a visible keyboard focus style');
 const whatsappLinks: any[] = [];
 const collectWhatsappLinks = (node: any) => {
   if (node.type === 'tag' && node.name === 'a' && node.attribs?.['data-nexora-whatsapp-cta']) whatsappLinks.push(node.attribs);
@@ -156,7 +209,6 @@ assert.ok(homepageSource.includes("name: 'data-nexora-whatsapp-cta'") && homepag
 assert.ok(siteHeaderSource.includes('secondaryAction.dataAttribute.compactValue') && siteHeaderSource.includes('{...secondaryActionAttributes}'), 'shared header applies the compact tracking value to its action link');
 assert.ok(!homepageSource.includes('footerVisible') && !homepageSource.includes('nexora-whatsapp-fab'), 'homepage no longer mounts a competing floating WhatsApp shortcut');
 assert.ok(!homeHtml.includes('nexora-whatsapp-fab'), 'server-rendered homepage excludes the removed floating WhatsApp shortcut');
-const homepageCss = readFileSync('src/components/publicHomepage.css', 'utf8');
 assert.ok(!homepageCss.includes('nexora-whatsapp-fab'), 'obsolete floating WhatsApp shortcut styles are removed');
 assert.ok(supportWidgetCss.includes('env(safe-area-inset-bottom'), 'the unified support disclosure respects mobile safe-area insets');
 assert.ok(supportWidgetCss.includes('.nexora-support__trigger:focus-visible'), 'support trigger retains visible keyboard focus styling');

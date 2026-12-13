@@ -1421,8 +1421,10 @@ head is detected before stale evidence can be treated as current.
 
 The Render local browser job starts independently of the separate regression
 job, so its own check run is created promptly and can complete even when
-regression fails. Manual-dispatch and scheduled evaluations remain available
-for their original purposes. No required evidence is removed or downgraded.
+regression fails. Browser failures emit sanitized phase/engine diagnostics and
+preserve an artifact for follow-up without recording credentials or query
+strings. Manual-dispatch and scheduled evaluations remain available for their
+original purposes. No required evidence is removed or downgraded.
 
 The optional `GATE_SOURCE_EVENT` support remains in the evaluator for delegated
 callers, and its behavior is covered by regression tests. No check inventory,
