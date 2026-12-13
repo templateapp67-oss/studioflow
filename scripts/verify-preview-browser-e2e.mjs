@@ -156,6 +156,12 @@ try {
     // Keep service-worker fetches visible to the route interceptor so the
     // deployment-protection bypass header reaches every Preview request.
     const context = await browser.newContext({ viewport, serviceWorkers: 'block', baseURL: previewOrigin });
+    // Keep Supabase Realtime on the same offline boundary as its HTTP fixtures.
+    // Without connectToServer(), Playwright handles this socket entirely in-browser.
+    await context.routeWebSocket(
+      url => url.hostname.endsWith('.supabase.co') && url.pathname === '/realtime/v1/websocket',
+      () => {},
+    );
     // A saved language preference must be applied after hydration, not while
     // React is producing the first client tree.
     await context.addInitScript(() => {
@@ -874,13 +880,15 @@ try {
     } else {
       assert.ok(boxes.every((box, i) => Math.abs(box.x - boxes[0].x) < 1 && (!i || box.y >= boxes[i - 1].y + boxes[i - 1].height)), 'Mobile cards must stack without overlap');
     }
+    const standardCard = cards.filter({ has: page.getByRole('heading', { name: 'Standard', exact: true }) });
+    const subscribe = standardCard.getByRole('button', { name: /^Pay ₹[\d,.]+ with Razorpay$/ });
     await pricing.getByRole('button', { name: 'Monthly', exact: true }).click();
-    await pricing.getByRole('button', { name: /^(?:Pay ₹[\d,]+ with Razorpay|Continue with Standard)$/ }).waitFor();
+    await subscribe.waitFor();
     assert.equal(await pricing.locator('s, .sl-compact-card__discount, .sl-compact-card__saving').count(), 0);
-    assert.ok(await cards.nth(2).getByText('/month', { exact: true }).isVisible());
+    assert.ok(await standardCard.getByText('/month', { exact: true }).isVisible());
     await pricing.getByRole('button', { name: 'Yearly', exact: true }).click();
-    await pricing.getByRole('button', { name: /^(?:Pay ₹[\d,]+ with Razorpay|Continue with Standard)$/ }).waitFor();
-    assert.ok(await cards.nth(2).getByText('SAVE 30%', { exact: true }).isVisible());
+    await subscribe.waitFor();
+    assert.ok(await standardCard.getByText('SAVE 30%', { exact: true }).isVisible());
     report.pricingViewports.push({ width: viewport.width, yearly: true, monthly: true, layout: viewport.width === 1440 ? 'equal-height row' : 'stacked' });
 
     // Hold the first mocked create_order response so the UI can be checked
@@ -895,7 +903,6 @@ try {
       window.__razorpayDismissDuringOpen = true;
     });
     const planGrid = page.getByRole('region', { name: 'Pricing plans' });
-    const subscribe = pricing.getByRole('button', { name: /^(?:Pay ₹[\d,]+ with Razorpay|Continue with Standard)$/ });
     await subscribe.click();
     await initialOrderRequest;
     const firstOrder = await initialOrderRequest;
