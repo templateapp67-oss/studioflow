@@ -533,7 +533,7 @@ export const NEXORA_LANDING_DISCLOSURES = [
   'No free-trial, money-back or refund guarantee is offered on this page.',
   'Plan entitlements are shown only where they have been confirmed; everything else is marked as pending.',
   'Monthly and yearly prices include GST. Yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission. Monthly equivalents shown for yearly plans are not standalone monthly rates.',
-  'Selecting a plan does not charge or activate a subscription. Cancellation, renewal, expiry and refund terms for a paid subscription are not published here; obtain written terms before any separate payment.',
+  'Selecting a plan opens Razorpay Checkout; no charge or subscription activation occurs until you authorize and complete payment. Cancellation, renewal, expiry and refund terms for a paid subscription are not published here; obtain written terms before paying.',
 ] as const;
 
 /** Route-owned public metadata. Shared by the client renderer and the prerenderer. */
