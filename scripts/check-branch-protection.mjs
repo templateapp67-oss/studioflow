@@ -21,7 +21,9 @@ import { GATE_CONFIG, REQUIRED_CHECK_NAMES } from './release-checks.mjs';
 const repo = process.env.GITHUB_REPOSITORY
   || (process.argv.find((argument) => argument.startsWith('--repo=')) || '').slice('--repo='.length)
   || 'templateapp67-oss/studioflow';
-const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+// Prefer a dedicated repository-scoped GitHub App/PAT token with Administration: read.
+// GITHUB_TOKEN cannot be granted repository Administration through workflow permissions.
+const token = process.env.GH_ADMIN_READ_TOKEN || process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
 const apiBase = (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
 const branch = (process.argv.find((argument) => argument.startsWith('--branch=')) || '').slice('--branch='.length)
   || GATE_CONFIG.defaultBranch;
@@ -110,6 +112,29 @@ if (rulesetList.ok) {
       pattern === `refs/heads/${branch}` || pattern === '~DEFAULT_BRANCH' || pattern === '~ALL');
     if (includes && detail.body.enforcement === 'active') activeRulesets.push(detail.body);
   }
+}
+
+// A failed rulesets read is unknown, not an empty ruleset collection.
+// Never classify an unreadable rulesets endpoint as NOT_ENFORCED or ENFORCED.
+if (!rulesetList.ok) {
+  emit({
+    ...base,
+    status: 'BLOCKED',
+    enforcement: 'unknown',
+    protectedFlag,
+    legacyProtectionReadable: legacy.ok,
+    rulesetsReadable: false,
+    enforcedChecks: [],
+    missingChecks: REQUIRED_CHECK_NAMES,
+    requiresReview: false,
+    adminBypass: null,
+    blocker: `Repository rulesets could not be read (HTTP ${rulesetList.status}); active rules cannot be distinguished from no rulesets. The probe refuses to infer enforcement from missing API access.`,
+    adminAction: [
+      'Provide a repository-scoped GitHub App installation token or fine-grained PAT with Administration: read as GH_ADMIN_READ_TOKEN.',
+      'Keep the token read-only and limited to this repository; do not add an unsupported administration permission to the GITHUB_TOKEN permissions block.',
+      'Re-run node scripts/check-branch-protection.mjs and require a fully verified result before treating the probe as evidence.',
+    ],
+  }, 2);
 }
 
 if (protectedFlag === false && activeRulesets.length === 0 && protectionUnreadable) {
