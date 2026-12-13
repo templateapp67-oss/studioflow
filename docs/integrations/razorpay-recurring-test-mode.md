@@ -4,7 +4,7 @@ The recurring flow is deliberately fail-closed and Test Mode only. It does not c
 
 ## Implementation boundary
 
-The code now contains server-priced plan selection, owner-authenticated consent persistence, one-time creation claims (so an ambiguous provider timeout cannot create a second mandate), canonical provider plan/subscription validation, hosted authorization URL handling, lifecycle webhook synchronization, customer status refresh, and cancel-at-period-end controls. The consent table and RPCs are in pending migration `20261211120000_razorpay_subscription_customer_consent.sql`; the five-file manual SQL bundle and pending migration ledger are offline review artifacts only.
+The code now contains server-priced plan selection, owner-authenticated consent persistence, one-time creation claims (so an ambiguous provider timeout cannot create a second mandate), canonical provider plan/subscription validation, hosted authorization URL handling, lifecycle webhook synchronization, customer status refresh, and cancel-at-period-end controls. The consent table and RPCs are in pending migration `20261211120000_razorpay_subscription_customer_consent.sql`; the six-file manual SQL bundle and pending migration ledger are offline review artifacts only.
 
 Checkout remains disabled until all required conditions are met. No Razorpay plan IDs or API unlimited-cycle semantics are supplied or assumed by this repository. The following must be confirmed and configured by the authorized operator in Razorpay Test Mode first:
 
@@ -24,7 +24,7 @@ Until every check passes, `recurring_catalog` should report checkout disabled an
 
 ## Customer-visible policy
 
-Recurring renewal is indefinite until cancellation. Cancellation is requested with the provider's period-end flag and the recorded effective time must equal the verified current period end; paid access continues through that time. There is no mid-cycle proration or refund. Razorpay-hosted authorization owns any provider-supported retry behavior; application-managed retries and grace-based suspension remain disabled. Existing one-time Orders checkout and its payment verification remain separate and unchanged.
+Recurring renewal is indefinite until cancellation. Cancellation is requested with the provider's period-end flag and the recorded effective time must equal the verified current period end; paid access continues through that time. An unstarted mandate can be cancelled immediately before authorization. The consent closes after Razorpay confirms cancellation. There is no mid-cycle proration or refund. Razorpay-hosted authorization owns any provider-supported retry behavior; application-managed retries and grace-based suspension remain disabled. Existing one-time Orders checkout and its payment verification remain separate and unchanged.
 
 ## Offline verification performed by code
 

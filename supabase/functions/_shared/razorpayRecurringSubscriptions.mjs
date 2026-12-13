@@ -72,15 +72,32 @@ export function buildRazorpaySubscriptionRequest({ plan, ownerId, consentId, req
 
 export function validateRazorpaySubscription(subscription, expected) {
   return Boolean(subscription && SUBSCRIPTION_ID.test(subscription.id || '') &&
+    (!expected.providerSubscriptionId || subscription.id === expected.providerSubscriptionId) &&
     subscription.plan_id === expected.providerPlanId &&
     subscription.total_count === 0 &&
-    typeof subscription.short_url === 'string' && /^https:\/\//.test(subscription.short_url) &&
     ['created', 'authenticated', 'active', 'pending', 'halted', 'paused', 'resumed', 'cancelled', 'completed'].includes(subscription.status));
+}
+
+export function recurringAuthorizationUrl(subscription) {
+  if (typeof subscription?.short_url !== 'string') return null;
+  try {
+    const url = new URL(subscription.short_url);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export function canAbandonUnstartedSubscription(subscription) {
+  return subscription?.status === 'created' &&
+    subscription.current_end == null &&
+    (subscription.paid_count == null || subscription.paid_count === 0);
 }
 
 export function recurringStatusFromProvider(subscription, consent) {
   if (!validateRazorpaySubscription(subscription, {
     providerPlanId: consent.provider_plan_id,
+    providerSubscriptionId: consent.provider_subscription_id,
   })) throw new Error('RECURRING_SUBSCRIPTION_PROVIDER_MISMATCH');
   const start = Number(subscription.current_start);
   const end = Number(subscription.current_end);

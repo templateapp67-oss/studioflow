@@ -8,6 +8,7 @@ const orderedMigrations = [
   '20261211110000_razorpay_subscription_event_processing.sql',
   '20261211113000_subscription_webhook_dispatch_claims.sql',
   '20261211114000_subscription_webhook_queue_operations.sql',
+  '20261211120000_razorpay_subscription_customer_consent.sql',
 ];
 const manualBundle = readFileSync(
   'docs/integrations/manual-rollout/subscription-webhook-migrations.bundle.sql',
@@ -77,7 +78,7 @@ try {
     unlogged_requeue: true,
     cron_dispatch: true,
   });
-  console.log('PASS: the 5 pending migrations apply in sequence and reapply cleanly; existing unified enqueue signature remains a single-path compatibility adapter; legacy claims/requeue are disabled and worker/map RPCs retain least-privilege grants.');
+  console.log('PASS: the 6 pending webhook and consent migrations apply in sequence and reapply cleanly; existing unified enqueue signature remains a single-path compatibility adapter; legacy claims/requeue are disabled and worker/map RPCs retain least-privilege grants.');
 } finally {
   await db.close();
 }

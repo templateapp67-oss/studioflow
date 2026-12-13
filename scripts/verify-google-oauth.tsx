@@ -442,7 +442,7 @@ assert.equal(ownerSignupPasswordError('Quartz!7', passwordIdentity), '');
 assert.match(view.root.findByProps({ 'data-testid': 'auth-password-count' }).children.join(''), /0 \/ 8 characters minimum/);
 assert.match(textOf(view.root), /8-character minimum:/);
 assert.match(textOf(view.root), /Use 8 or more characters\. Combine uppercase and lowercase letters, numbers, and a symbol\./);
-assert.match(textOf(view.root), /Examples: Cedar#48 · Moon!7Rx/);
+assert.doesNotMatch(textOf(view.root), /Cedar#48|Moon!7Rx/, 'password guidance does not expose usable credentials');
 for (const weak of ['aaaaaaaaaaaa', 'Ab12Ab12Ab12', '123456789012', 'Password123!', 'qwertyuiopas']) {
   assert.match(ownerSignupPasswordError(weak, passwordIdentity), /repeated characters, sequences and common passwords/);
 }

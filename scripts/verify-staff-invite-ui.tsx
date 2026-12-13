@@ -87,7 +87,7 @@ assert.ok(hasText(ui, 'Process POS payments'), 'permissions are listed, not just
 assert.ok(hasText(ui, 'Accept invite'), 'accept form is offered for a pending invite');
 assert.ok(hasText(ui, '8-character minimum:'), 'staff signup displays the shared password guidance');
 assert.ok(hasText(ui, 'Use 8 or more characters. Combine uppercase and lowercase letters, numbers, and a symbol.'), 'staff signup explains the 8-character minimum');
-assert.ok(hasText(ui, 'Examples: Cedar#48 · Moon!7Rx'), 'staff signup shows the approved password examples');
+assert.ok(!hasText(ui, 'Cedar#48') && !hasText(ui, 'Moon!7Rx'), 'staff guidance does not expose usable credentials');
 const staffPasswordInput = ui.root.findAllByType('input').find((input: any) => input.props.type === 'password');
 assert.equal(staffPasswordInput?.props.minLength, 8, 'staff invite signup permits eight-character passwords');
 assert.ok(hasText(ui, 'Continue with Google'), 'Google OAuth path exists');

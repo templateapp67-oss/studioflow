@@ -223,9 +223,13 @@ begin
          billing_period_start=p_period_start,billing_period_end=p_period_end,
          cancellation_requested_at=coalesce(p_cancellation_requested_at,cancellation_requested_at),
          cancellation_effective_at=coalesce(p_cancellation_effective_at,cancellation_effective_at),updated_at=now()
-   where id=p_consent_id and environment='test'
+   where id=p_consent_id and environment='test' and status not in ('cancelled','completed','expired','failed')
    returning * into v_consent;
-  if not found then raise exception 'RECURRING_CONSENT_NOT_FOUND'; end if;
+  if not found then
+    select * into v_consent from studioflow_commercial.razorpay_subscription_consents
+    where id=p_consent_id and environment='test';
+    if not found then raise exception 'RECURRING_CONSENT_NOT_FOUND'; end if;
+  end if;
   return jsonb_build_object('consent_id',v_consent.id,'status',v_consent.status,
     'provider_status',v_consent.provider_status,'billing_period_start',v_consent.billing_period_start,
     'billing_period_end',v_consent.billing_period_end,'cancellation_requested_at',v_consent.cancellation_requested_at,
@@ -255,18 +259,21 @@ begin
   if v_consent.provider_plan_id<>p_provider_plan_id then
     raise exception 'RECURRING_PROVIDER_CONSENT_MISMATCH';
   end if;
-  v_status:=case when p_provider_status='resumed' then 'active' else p_provider_status end;
-  if p_cancel_at_period_end and v_status not in ('cancelled','completed') then
-    v_status:='cancel_scheduled';
-  elsif v_consent.status='cancel_scheduled' and v_status not in ('cancelled','completed') then
-    v_status:='cancel_scheduled';
+  -- A late webhook must not reopen a mandate after terminal cancellation.
+  if v_consent.status not in ('cancelled','completed','expired','failed') then
+    v_status:=case when p_provider_status='resumed' then 'active' else p_provider_status end;
+    if p_cancel_at_period_end and v_status not in ('cancelled','completed') then
+      v_status:='cancel_scheduled';
+    elsif v_consent.status='cancel_scheduled' and v_status not in ('cancelled','completed') then
+      v_status:='cancel_scheduled';
+    end if;
+    v_cancel_effective:=case when v_status='cancel_scheduled' then coalesce(p_period_end,v_consent.billing_period_end) else null end;
+    update studioflow_commercial.razorpay_subscription_consents
+       set status=v_status,provider_status=left(p_provider_status,40),
+           billing_period_start=coalesce(p_period_start,billing_period_start),billing_period_end=coalesce(p_period_end,billing_period_end),
+           cancellation_effective_at=v_cancel_effective,updated_at=now()
+     where id=v_consent.id returning * into v_consent;
   end if;
-  v_cancel_effective:=case when v_status='cancel_scheduled' then coalesce(p_period_end,v_consent.billing_period_end) else null end;
-  update studioflow_commercial.razorpay_subscription_consents
-     set status=v_status,provider_status=left(p_provider_status,40),
-         billing_period_start=coalesce(p_period_start,billing_period_start),billing_period_end=coalesce(p_period_end,billing_period_end),
-         cancellation_effective_at=v_cancel_effective,updated_at=now()
-   where id=v_consent.id returning * into v_consent;
   return jsonb_build_object('matched',true,'consent_id',v_consent.id,'status',v_consent.status,
     'billing_period_start',v_consent.billing_period_start,'billing_period_end',v_consent.billing_period_end,
     'cancellation_effective_at',v_consent.cancellation_effective_at);
@@ -277,7 +284,7 @@ create or replace function public.get_owner_razorpay_subscription_consents(p_own
 returns setof jsonb language sql stable security definer set search_path = '' as $function$
   select jsonb_build_object('consent_id',c.id,'plan_key',c.plan_key,'billing_period',c.billing_period,
     'amount_paise',c.amount_paise,'currency',c.currency,'provider_plan_id',c.provider_plan_id,'status',c.status,'provider_status',c.provider_status,
-    'provider_subscription_id',c.provider_subscription_id,'consented_at',c.consented_at,
+    'provider_subscription_id',c.provider_subscription_id,'consented_at',c.consented_at,'request_key',c.request_key,
     'billing_period_start',c.billing_period_start,'billing_period_end',c.billing_period_end,
     'cancellation_requested_at',c.cancellation_requested_at,'cancellation_effective_at',c.cancellation_effective_at)
   from studioflow_commercial.razorpay_subscription_consents c

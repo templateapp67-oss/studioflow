@@ -121,6 +121,31 @@ assert.deepEqual((await db.query(`select
  has_function_privilege('authenticated','public.record_razorpay_subscription_consent(uuid,text,text,text,text,bigint,uuid,text,boolean,jsonb)','EXECUTE') as customer_record`)).rows[0], {
   anon_read: false, customer_read: false, service_record: true, customer_record: false,
 });
+const setConsentStatus = async (id, status) => (await db.query(
+  'select public.update_razorpay_subscription_consent_state($1,$2,$2,null,null) as result', [id, status],
+)).rows[0].result;
+await setConsentStatus(consentRecord.consent_id, 'cancelled');
+const failedKey = '55555555-5555-4555-8555-555555555555';
+const failedConsent = await recordConsent(10000, true, consentSnapshot, failedKey);
+await db.query('select public.claim_razorpay_subscription_creation($1,$2)', [failedConsent.consent_id, owner]);
+await setConsentStatus(failedConsent.consent_id, 'failed');
+const failedStatus = (await db.query('select public.get_owner_razorpay_subscription_consents($1) as result', [owner])).rows[0].result;
+assert.equal(failedStatus.status, 'failed');
+assert.equal(failedStatus.request_key, failedKey, 'a terminal failure can be matched to the exact attempted request');
+assert.equal((await db.query('select public.claim_razorpay_subscription_creation($1,$2) as result', [failedConsent.consent_id, owner])).rows[0].result.claimed, false);
+const retryKey = '66666666-6666-4666-8666-666666666666';
+const retryConsent = await recordConsent(10000, true, consentSnapshot, retryKey);
+await db.query('select public.claim_razorpay_subscription_creation($1,$2)', [retryConsent.consent_id, owner]);
+await db.query('select public.complete_razorpay_subscription_creation($1,$2,$3,$4,$5,$6)',
+  [retryConsent.consent_id,'sub_unstarted01','plan_fixture01',10000,'created','2026-12-11T12:00:00Z']);
+assert.equal((await setConsentStatus(retryConsent.consent_id, 'cancelled')).status, 'cancelled');
+assert.equal((await setConsentStatus(retryConsent.consent_id, 'created')).status, 'cancelled', 'stale status refresh cannot reopen a cancelled mandate');
+const lateWebhook = (await db.query(
+  'select public.sync_razorpay_subscription_consent($1,$2,$3,$4,null,null,false) as result',
+  ['test','sub_unstarted01','plan_fixture01','created'],
+)).rows[0].result;
+assert.equal(lateWebhook.status, 'cancelled', 'stale webhook cannot reopen a cancelled mandate');
+assert.equal((await recordConsent(10000, true, consentSnapshot, '77777777-7777-4777-8777-777777777777')).status, 'consented');
 const register = async (environment, subscription) => (await db.query(
   'select public.register_razorpay_subscription_mapping($1,$2,$3,$4,$5,$6,$7,$8) as result',
   [environment, subscription, 'plan_fixture01', owner, plan, policy, 10000, 'INR'],

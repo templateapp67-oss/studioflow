@@ -4,6 +4,8 @@ import {
   buildRazorpaySubscriptionRequest,
   buildRecurringConsentSnapshot,
   cancellationAtPeriodEnd,
+  canAbandonUnstartedSubscription,
+  recurringAuthorizationUrl,
   configuredIndefiniteTotalCount,
   parseRecurringPlanIds,
   recurringStatusFromProvider,
@@ -54,7 +56,20 @@ assert.equal(validateRazorpaySubscription(providerSub, mappedPlan), true);
 assert.equal(validateRazorpaySubscription({ ...providerSub, total_count: 12 }, mappedPlan), false);
 assert.equal(cancellationAtPeriodEnd(providerSub), new Date(providerSub.current_end * 1000).toISOString());
 assert.throws(() => cancellationAtPeriodEnd({}), /RECURRING_BILLING_PERIOD_UNAVAILABLE/);
-const publicStatus = recurringStatusFromProvider(providerSub, { provider_plan_id: mappedPlan.providerPlanId, status: 'authenticated' });
+const fetchedWithoutUrl = { ...providerSub, short_url: null };
+assert.equal(validateRazorpaySubscription(fetchedWithoutUrl, { ...mappedPlan, providerSubscriptionId: providerSub.id }), true);
+assert.equal(recurringAuthorizationUrl(fetchedWithoutUrl), null);
+assert.equal(recurringAuthorizationUrl(providerSub), providerSub.short_url);
+assert.equal(recurringAuthorizationUrl({ short_url: 'http://rzp.io/i/example' }), null);
+assert.equal(recurringAuthorizationUrl({ short_url: 'https://user@rzp.io/i/example' }), null);
+assert.equal(validateRazorpaySubscription(fetchedWithoutUrl, { ...mappedPlan, providerSubscriptionId: 'sub_other' }), false);
+const unstarted = { ...fetchedWithoutUrl, status: 'created', current_start: null, current_end: null, paid_count: 0 };
+assert.equal(canAbandonUnstartedSubscription(unstarted), true);
+assert.equal(canAbandonUnstartedSubscription(fetchedWithoutUrl), false);
+assert.equal(canAbandonUnstartedSubscription({ ...unstarted, status: 'authenticated' }), false);
+assert.equal(canAbandonUnstartedSubscription({ ...unstarted, paid_count: 1 }), false);
+assert.equal(canAbandonUnstartedSubscription({ ...unstarted, current_end: providerSub.current_end }), false);
+const publicStatus = recurringStatusFromProvider(fetchedWithoutUrl, { provider_plan_id: mappedPlan.providerPlanId, status: 'authenticated' });
 assert.equal(publicStatus.status, 'authenticated');
 assert.equal(publicStatus.cancel_at_cycle_end, false);
 
@@ -72,6 +87,9 @@ assert.match(edge, /body\.action === "create_recurring_subscription"[\s\S]*?body
 assert.match(edge, /isTestMode[\s\S]*?SUBSCRIPTION_RECURRING_TEST_CHECKOUT_ENABLED/);
 assert.match(edge, /complete_razorpay_subscription_creation/);
 assert.match(edge, /cancel_at_cycle_end: 1/);
+assert.match(edge, /abandonUnstarted && !canAbandonUnstartedSubscription\(providerSubscription\)/);
+assert.match(edge, /abandonUnstarted \? \{ cancel_at_cycle_end: 0 \}/);
+assert.match(edge, /consent.status === "failed" &&[\s\S]*?body.request_key === consentRequestKey/);
 assert.match(edge, /record_razorpay_subscription_consent/);
 
 const billing = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8');
@@ -79,5 +97,7 @@ assert.match(billing, /I authorize the recurring Test Mode subscription/);
 assert.match(billing, /until cancelled/);
 assert.match(billing, /current paid billing period/);
 assert.match(billing, /recurring_cancel_at_period_end/);
+assert.match(billing, /creation_failed_for_request === true\) \{\s*recurringRequestKey.current = null/);
+assert.match(billing, /Cancel unstarted authorization/);
 
 console.log('PASS: provider mapping, indefinite cadence, exact-price/currency/interval checks, persisted consent payload, cancel-at-period-end, and Test-Mode-only creation contracts.');
