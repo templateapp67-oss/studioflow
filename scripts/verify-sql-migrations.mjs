@@ -16,7 +16,7 @@ await verifyPhase02BookingSlotPass(db);
 // by this PGlite suite.
 // Keep the offline fixture aligned with the live public.profiles schema.
 // The production project exposes profiles.email; the compact PGlite fixture did not.
-await db.exec("alter table public.profiles add column if not exists email text");
+await db.exec("alter table public.profiles add column if not exists email text, add column if not exists user_id uuid");
 const subscriptionEmailMigrationFile = "supabase/migrations/20261204152000_studioflow_subscription_payment_success_email.sql";
 await db.exec(readFileSync(subscriptionEmailMigrationFile, "utf8"));
 const paymentReceiptMigrationFile = "supabase/migrations/20261212183000_studioflow_subscription_payment_receipt_invoice_separation.sql";
