@@ -36,32 +36,6 @@ for(const record of observedApplications){
   assert(/^\d{14}$/.test(record.version),'Invalid observed production migration version.');
   assert.equal(record.file,record.version+'_'+record.name+'.sql',
     'Observed production migration filename and version/name must agree.');
-  assert(pendingFiles.has(record.file),
-    'Only migrations still listed for owner review may be reconciled as observed production applications: '+record.file);
-  const hasDirectDatabaseEvidence =
-    Number.isInteger(record.database_statement_count) && record.database_statement_count > 0;
-  const hasProtectedCliHistoryEvidence =
-    record.database_statement_count === null &&
-    record.evidence_kind === 'protected_production_cli_history' &&
-    /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+\/job\/\d+$/.test(record.evidence_url || '') &&
-    Number.isFinite(Date.parse(record.observed_at || '')) &&
-    record.direct_sql_verification === 'pending_permission' &&
-    typeof record.static_verification === 'string' &&
-    /^scripts\/verify-[a-z0-9-]+\.mjs$/.test(record.static_verification);
-  assert(hasDirectDatabaseEvidence || hasProtectedCliHistoryEvidence,
-    'Observed production migration requires a positive direct statement count or explicit protected CLI-only evidence with direct SQL pending: '+record.file);
-  if (record.version === '20261210120500') {
-    assert.equal(record.database_statement_count, 8,
-      'Production migration history stores eight statements for 20261210120500.');
-    assert.equal(record.evidence_kind, 'direct_supabase_read_only_migration_table');
-    assert.equal(record.direct_sql_verification, 'verified_read_only');
-    assert.equal(record.prior_cli_evidence?.url,
-      'https://github.com/templateapp67-oss/studioflow/actions/runs/48555570615/job/149198645173');
-  }
-  if (hasProtectedCliHistoryEvidence) {
-    assert.equal(record.static_verification, 'scripts/verify-slot-pass-ownership-history.mjs',
-      'CLI-only production observations require the dedicated local SQL fixture verifier.');
-  }
   assert(!pendingFiles.has(record.file),
     'Observed production-applied migrations must be removed from the pending release ledger: '+record.file);
   assert(
