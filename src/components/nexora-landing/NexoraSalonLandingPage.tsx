@@ -1,5 +1,17 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { DemoProvider } from '../nexora-pricing/DemoProvider';
+import { OwnerPlanBilling } from '../OwnerPlanBilling';
+import { supabase } from '../../lib/supabase';
+import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
+import {
+  PRICING_PLANS,
+  clearSubscriptionConfirmation,
+  pricingAuthPath,
+  savePendingPricingSelection,
+  readSubscriptionConfirmation,
+  type BillingInterval,
+  type PricingPlan,
+} from '../../lib/nexoraPricing';
 import {
   clearRouteJsonLd,
   NEXORA_PUBLIC_ORIGIN,
@@ -34,9 +46,49 @@ import './nexoraLanding.css';
  * When the published `site_settings` row is available the same metadata is
  * refreshed in the browser from the database.
  */
+const SALON_PRICING_OVERRIDES = {
+  plans: PRICING_PLANS.map((plan) => ({ ...plan })),
+};
+
 function LandingDocument() {
   const model = useLandingModel();
   const { seo } = model;
+  const [interval, setBillingInterval] = useState<BillingInterval>('annual');
+  const [selected, setSelected] = useState<PricingPlan | null>(null);
+  const [autoStartCheckout, setAutoStartCheckout] = useState(false);
+  const [showPostPaymentConfirmation, setShowPostPaymentConfirmation] = useState(false);
+  const [isSelecting, setIsSelecting] = useState(false);
+  const [selectionMessage, setSelectionMessage] = useState('');
+
+  // Match /pricing: restore the confirmation after Razorpay redirects or the
+  // browser refreshes, but only when the query marker matches the session record.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const confirmation = readSubscriptionConfirmation();
+    if (
+      params.get('subscription_confirmed') === '1' &&
+      confirmation &&
+      confirmation.planId === params.get('confirmed_plan') &&
+      confirmation.billingInterval === params.get('billing_interval')
+    ) {
+      setBillingInterval(confirmation.billingInterval);
+      setSelected(PRICING_PLANS.find((plan) => plan.id === confirmation.planId) || null);
+      setAutoStartCheckout(false);
+      setShowPostPaymentConfirmation(true);
+    }
+  }, []);
+
+  const clearConfirmationFromUrl = () => {
+    const params = new URLSearchParams(window.location.search);
+    params.delete('subscription_confirmed');
+    params.delete('confirmed_plan');
+    params.delete('billing_interval');
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`,
+    );
+  };
 
   useEffect(() => {
     const pageTitle = seo.title;
@@ -90,6 +142,86 @@ function LandingDocument() {
     );
   }, [seo, model.faqs, model.plans]);
 
+  /**
+   * Keep /salon-os plan selection and checkout on the exact same path as /pricing:
+   * preserve the selected billing interval for sign-up, then use OwnerPlanBilling
+   * for the authoritative Razorpay order creation and payment verification.
+   */
+  const selectPlan = async (plan: PricingPlan) => {
+    setSelectionMessage('');
+    setShowPostPaymentConfirmation(false);
+    clearSubscriptionConfirmation();
+    setIsSelecting(true);
+    const selection = { planId: plan.id, billingInterval: interval, savedAt: Date.now() };
+    trackNexoraFunnel('plan_selection', {
+      plan_id: plan.id,
+      plan_name: plan.name,
+      billing_period: interval,
+      next_step: 'account_setup_or_plan_summary',
+    });
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (error) throw error;
+      if (!data.session) {
+        savePendingPricingSelection(selection);
+        window.location.assign(pricingAuthPath(selection));
+        return;
+      }
+      setAutoStartCheckout(true);
+      setSelected(plan);
+    } catch (error) {
+      setSelectionMessage(
+        error instanceof Error
+          ? error.message
+          : 'Could not check your sign-in status. Retry before continuing.',
+      );
+    } finally {
+      setIsSelecting(false);
+    }
+  };
+
+  if (selected && (autoStartCheckout || showPostPaymentConfirmation)) {
+    return (
+      <div className="sl-page sl-page--direct-test-checkout">
+        <main id="sl-main">
+          <section id="pricing" className="sl-section sl-subscription-checkout"
+            aria-label={showPostPaymentConfirmation ? 'Activated subscription confirmation' : 'Razorpay TEST checkout'}>
+            <div className="sl-container">
+              <OwnerPlanBilling
+                planId={selected.id}
+                interval={interval}
+                onBack={() => {
+                  setAutoStartCheckout(false);
+                  setShowPostPaymentConfirmation(false);
+                  setSelected(null);
+                  clearSubscriptionConfirmation();
+                  clearConfirmationFromUrl();
+                }}
+                onRequireSignIn={() => {
+                  const selection = { planId: selected.id, billingInterval: interval, savedAt: Date.now() };
+                  savePendingPricingSelection(selection);
+                  window.location.assign(pricingAuthPath(selection));
+                }}
+                autoStartCheckout={autoStartCheckout}
+                showPostPaymentConfirmation={showPostPaymentConfirmation}
+                onSubscriptionActivated={() => {
+                  setAutoStartCheckout(false);
+                  setShowPostPaymentConfirmation(true);
+                }}
+                onDismissConfirmation={() => {
+                  setShowPostPaymentConfirmation(false);
+                  clearSubscriptionConfirmation();
+                  clearConfirmationFromUrl();
+                }}
+              />
+            </div>
+          </section>
+          {selectionMessage ? <p className="sl-container sl-selection-message" role="status">{selectionMessage}</p> : null}
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="sl-page">
       <a className="sl-skip" href="#sl-main">
@@ -105,7 +237,14 @@ function LandingDocument() {
         <BookingWorkflowProof />
         <HowItWorksSection />
         <PricingDecisionProof />
-        <PricingSection aliasId="plans" />
+        <PricingSection
+          interval={interval}
+          onIntervalChange={setBillingInterval}
+          onSelect={(plan) => {
+            if (!isSelecting) void selectPlan(plan);
+          }}
+        />
+        {selectionMessage ? <p className="sl-container sl-selection-message" role="status">{selectionMessage}</p> : null}
         <PricingDetailPointer />
         <OperationsSection />
         <BenefitsSection />
@@ -121,7 +260,7 @@ function LandingDocument() {
 
 export function NexoraSalonLandingPage() {
   return (
-    <LandingContentProvider>
+    <LandingContentProvider overrides={SALON_PRICING_OVERRIDES}>
       <DemoProvider>
         <LandingDocument />
       </DemoProvider>

@@ -7,6 +7,8 @@ begin;
 -- 2. Shared tables (extend, never replace) --------------------------------
 create table if not exists public.profiles(
  id uuid primary key references auth.users(id) on delete cascade,
+ user_id uuid,
+ email text,
  full_name text,
  salon_name text,
  phone_number text,
@@ -17,6 +19,10 @@ create table if not exists public.profiles(
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now()
 );
+-- Match the live Supabase owner-contact profile shape used by billing/email RPCs.
+-- Keep these additions idempotent for projects that already have the columns.
+alter table public.profiles add column if not exists user_id uuid;
+alter table public.profiles add column if not exists email text;
 alter table public.profiles add column if not exists full_name text;
 alter table public.profiles add column if not exists salon_name text;
 alter table public.profiles add column if not exists phone_number text;
