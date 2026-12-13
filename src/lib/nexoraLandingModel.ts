@@ -472,9 +472,9 @@ export function buildModelFromDatabase(db: LandingDbContent): LandingModel {
     model.comparisonGroups = groups.filter((group) => group.featureIds.length > 0);
   }
 
-  /* ---- public pricing: canonical annual-only commercial configuration ----
+  /* ---- public pricing: canonical subscription commercial configuration ----
    * Database content may edit marketing copy and FAQs, but it cannot replace
-   * published plan names, annual totals, monthly equivalents or billing cadence.
+   * published plan names, monthly prices, annual totals, monthly equivalents or billing cadence.
    * This prevents stale plan rows from creating a price conflict across routes.
    */
   model.plans = PRICING_PLANS.map((plan) => ({ ...plan }));
