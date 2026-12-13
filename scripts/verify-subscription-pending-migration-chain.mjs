@@ -7,7 +7,7 @@ const orderedMigrations = [
   '20261211103000_subscription_event_idempotency.sql',
   '20261211110000_razorpay_subscription_event_processing.sql',
   '20261211113000_subscription_webhook_dispatch_claims.sql',
-  '20261211120000_razorpay_subscription_customer_consent.sql',
+  '20261211114000_subscription_webhook_queue_operations.sql',
 ];
 const manualBundle = readFileSync(
   'docs/integrations/manual-rollout/subscription-webhook-migrations.bundle.sql',
@@ -30,12 +30,7 @@ try {
   // The comprehensive fixture intentionally omits some live profile contact
   // columns; the Phase 04 migration reads the production profile email shape.
   await db.exec('alter table public.profiles add column if not exists email text, add column if not exists user_id uuid');
-  for (const name of [
-    '20261211103000_subscription_event_idempotency.sql',
-    '20261211110000_razorpay_subscription_event_processing.sql',
-    '20261211113000_subscription_webhook_dispatch_claims.sql',
-    '20261211120000_razorpay_subscription_customer_consent.sql',
-  ]) {
+  for (const name of orderedMigrations.slice(1)) {
     const sql = readFileSync(`supabase/migrations/${name}`, 'utf8');
     try {
       await db.exec(sql);
@@ -82,7 +77,7 @@ try {
     unlogged_requeue: true,
     cron_dispatch: true,
   });
-  console.log('PASS: the 5 pending migrations apply in sequence and reapply cleanly; webhook compatibility, consent lifecycle RPCs and least-privilege grants are preserved.');
+  console.log('PASS: the 5 pending migrations apply in sequence and reapply cleanly; existing unified enqueue signature remains a single-path compatibility adapter; legacy claims/requeue are disabled and worker/map RPCs retain least-privilege grants.');
 } finally {
   await db.close();
 }

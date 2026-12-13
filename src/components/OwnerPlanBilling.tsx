@@ -55,6 +55,24 @@ type InvoiceRecord = {
   pdf_available: boolean;
 };
 
+type PaymentReceiptContext = {
+  payment_id: string;
+  order_id: string;
+  amount_paise: number;
+  currency: string;
+  paid_at: string;
+  plan_key: string;
+  billing_period: string;
+  starts_at: string;
+  ends_at: string;
+  tax_invoice: {
+    status: "issued" | "not_issued" | "not_confirmed";
+    invoice_number?: string | null;
+    issued_at?: string | null;
+    pdf_available?: boolean;
+  };
+};
+
 type CreditNoteRecord = {
   id: string;
   credit_note_number: string;
@@ -371,14 +389,16 @@ export function OwnerPlanBilling({
   const [trialMessage, setTrialMessage] = useState('');
   const [checkoutPlan, setCheckoutPlan] = useState<PricingPlanId | null>(null);
   const [checkoutMessage, setCheckoutMessage] = useState('');
-  const [recurringCheckoutEnabled, setRecurringCheckoutEnabled] = useState(false);
-  const [recurringConsent, setRecurringConsent] = useState(false);
-  const [recurringBusy, setRecurringBusy] = useState(false);
-  const [recurringMessage, setRecurringMessage] = useState('');
-  const [recurringError, setRecurringError] = useState('');
-  const [recurringAuthorizationUrl, setRecurringAuthorizationUrl] = useState('');
-  const [recurringStatus, setRecurringStatus] = useState<RecurringSubscriptionStatus | null>(null);
-  const recurringRequestKey = useRef<string | null>(null);
+  const [checkoutRetryable, setCheckoutRetryable] = useState(false);
+  const [testPaymentRecorded, setTestPaymentRecorded] = useState(false);
+  const [receiptPaymentId, setReceiptPaymentId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const value = new URLSearchParams(window.location.search).get("subscription_payment_id");
+    return value && /^pay_[A-Za-z0-9]+$/.test(value) ? value : null;
+  });
+  const [paymentReceipt, setPaymentReceipt] = useState<PaymentReceiptContext | null>(null);
+  const [receiptLoading, setReceiptLoading] = useState(false);
+  const [receiptError, setReceiptError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelMessage, setCancelMessage] = useState('');
@@ -505,32 +525,38 @@ export function OwnerPlanBilling({
   }, [loadBilling, refreshKey]);
 
   useEffect(() => {
-    if (!gateway.checked || gateway.mode !== 'test' || !gateway.databaseSafe || showPostPaymentConfirmation) {
-      setRecurringCheckoutEnabled(false);
-      setRecurringStatus(null);
+    if (!showPostPaymentConfirmation || !receiptPaymentId) {
+      setPaymentReceipt(null);
+      setReceiptError("");
+      setReceiptLoading(false);
       return;
     }
     let active = true;
+    setReceiptLoading(true);
+    setReceiptError("");
     void (async () => {
-      const { data: catalog, error: catalogError } = await supabase.functions.invoke('studioflow-subscriptions', {
-        body: { action: 'recurring_catalog' },
-      });
-      if (!active) return;
-      setRecurringCheckoutEnabled(!catalogError && catalog?.recurring_checkout_enabled === true && catalog?.mode === 'test');
-      if (catalogError) setRecurringError(getErrorMessage(catalogError, 'Recurring Test Mode is unavailable.'));
-      const { data: status, error: statusError } = await supabase.functions.invoke('studioflow-subscriptions', {
-        body: { action: 'recurring_status' },
-      });
-      if (!active) return;
-      if (statusError || !status?.success) {
-        setRecurringError(getErrorMessage(statusError, status?.error || 'Recurring subscription status is unavailable.'));
-        return;
+      try {
+        const { data, error } = await supabase.rpc("get_subscription_payment_receipt_context", {
+          p_provider_payment_id: receiptPaymentId,
+        });
+        if (!active) return;
+        setReceiptLoading(false);
+        if (error || !data || typeof data !== "object" ||
+          (data as Record<string, unknown>).payment_id !== receiptPaymentId) {
+          setPaymentReceipt(null);
+          setReceiptError(error?.message || "The verified payment receipt could not be loaded for this owner account.");
+          return;
+        }
+        setPaymentReceipt(data as PaymentReceiptContext);
+      } catch {
+        if (!active) return;
+        setReceiptLoading(false);
+        setPaymentReceipt(null);
+        setReceiptError("The verified payment receipt could not be loaded. Please retry.");
       }
-      setRecurringStatus(status.subscription ?? null);
-      if (status.subscription?.provider_subscription_id) recurringRequestKey.current = null;
     })();
     return () => { active = false; };
-  }, [gateway.checked, gateway.databaseSafe, gateway.mode, showPostPaymentConfirmation, refreshKey]);
+  }, [receiptPaymentId, refreshKey, showPostPaymentConfirmation]);
 
   const currentTerm = snapshot?.current_term ?? null;
   const currentPlan = PRICING_PLANS.find(plan => plan.id === currentTerm?.plan_key);
@@ -754,6 +780,19 @@ export function OwnerPlanBilling({
             } else {
               if (verified?.result?.activation?.success !== true) throw new Error(verified?.error || 'Payment verification failed.');
               setCheckoutMessage('Payment verified. Loading your activated plan and benefits…');
+              const verifiedPaymentId = typeof verified?.result?.payment_id === 'string'
+                ? verified.result.payment_id
+                : result.razorpay_payment_id;
+              if (/^pay_[A-Za-z0-9]+$/.test(verifiedPaymentId)) {
+                setReceiptPaymentId(verifiedPaymentId);
+                const receiptUrl = new URL(window.location.href);
+                receiptUrl.searchParams.set('subscription_payment_id', verifiedPaymentId);
+                window.history.replaceState(
+                  window.history.state,
+                  '',
+                  `${receiptUrl.pathname}${receiptUrl.search}${receiptUrl.hash}`,
+                );
+              }
               onSubscriptionActivated();
             }
             checkoutModalLifecycleRef.current = 'completed';
@@ -830,70 +869,29 @@ export function OwnerPlanBilling({
     refresh();
   };
 
-  const refreshRecurringStatus = async () => {
-    const { data, error } = await supabase.functions.invoke('studioflow-subscriptions', {
-      body: { action: 'recurring_status' },
-    });
-    if (error || !data?.success) {
-      setRecurringError(getErrorMessage(error, data?.error || 'Recurring subscription status is unavailable.'));
-      return;
-    }
-    setRecurringError('');
-    setRecurringStatus(data.subscription ?? null);
-    if (data.subscription?.provider_subscription_id) recurringRequestKey.current = null;
+  const sharePaymentReceipt = () => {
+    if (!paymentReceipt) return;
+    const taxMessage = paymentReceipt.tax_invoice?.status === "issued"
+      ? "Tax invoice issued separately: " + (paymentReceipt.tax_invoice.invoice_number || "recorded")
+      : paymentReceipt.tax_invoice?.status === "not_issued"
+        ? "No tax invoice was issued for this payment. This is a payment receipt, not a tax invoice."
+        : "Tax invoice status could not be confirmed. This is a payment receipt, not a tax invoice.";
+    const message = [
+      "NEXORA SalonOS — Payment receipt",
+      "Payment: " + paymentReceipt.payment_id,
+      "Razorpay order: " + paymentReceipt.order_id,
+      "Amount: " + paymentReceipt.currency + " " + formatNexoraMoney(paymentReceipt.amount_paise / 100),
+      "Paid at: " + formatDate(paymentReceipt.paid_at),
+      "Plan: " + humanizeEntitlementId(paymentReceipt.plan_key),
+      "Billing cycle: " + (paymentReceipt.billing_period === "annual" ? "Yearly" : "30 days"),
+      "Validity: " + formatDate(paymentReceipt.starts_at) + " to " + formatDate(paymentReceipt.ends_at),
+      taxMessage,
+    ].join("\n");
+    window.open("https://wa.me/?text=" + encodeURIComponent(message), "_blank", "noopener,noreferrer");
   };
 
-  const startRecurringCheckout = async () => {
-    if (!recurringCheckoutEnabled || gateway.mode !== 'test' || !recurringConsent || recurringBusy) return;
-    setRecurringBusy(true);
-    setRecurringError('');
-    setRecurringMessage('Persisting your mandate consent and preparing secure Razorpay Test authorization…');
-    try {
-      const requestKey = recurringRequestKey.current ?? crypto.randomUUID();
-      recurringRequestKey.current = requestKey;
-      const { data, error } = await supabase.functions.invoke('studioflow-subscriptions', {
-        body: {
-          action: 'create_recurring_subscription',
-          plan: planId,
-          interval: interval === 'annual' ? 'annual' : 'monthly',
-          consent: true,
-          request_key: requestKey,
-        },
-      });
-      if (error || !data?.success || typeof data.authorization_url !== 'string') {
-        throw new Error(data?.error || getErrorMessage(error, 'Razorpay Test authorization could not be started.'));
-      }
-      setRecurringAuthorizationUrl(data.authorization_url);
-      setRecurringMessage('Test subscription created. Continue to Razorpay-hosted authorization; no live charge will be made.');
-      setRecurringConsent(false);
-      await refreshRecurringStatus();
-    } catch (error) {
-      const message = getErrorMessage(error, 'Recurring authorization could not be started.');
-      setRecurringError(message);
-      setRecurringMessage(message.includes('RECONCILIATION')
-        ? 'Creation is pending reconciliation. Do not retry yet; refresh status or contact support.'
-        : 'No payment has been taken. Review the terms and retry when the Test Mode service is ready.');
-    } finally {
-      setRecurringBusy(false);
-    }
-  };
-
-  const requestRecurringCancellation = async () => {
-    if (!recurringStatus?.consent_id || recurringBusy) return;
-    setRecurringBusy(true);
-    setRecurringError('');
-    setRecurringMessage('Requesting cancellation at the end of the current paid period…');
-    const { data, error } = await supabase.functions.invoke('studioflow-subscriptions', {
-      body: { action: 'recurring_cancel_at_period_end', consent_id: recurringStatus.consent_id },
-    });
-    setRecurringBusy(false);
-    if (error || !data?.success) {
-      setRecurringError(getErrorMessage(error, data?.error || 'Cancellation could not be confirmed.'));
-      setRecurringMessage('No refund or mid-cycle proration was requested. Check subscription status before retrying.');
-      return;
-    }
-    setRecurringMessage(`Cancellation is scheduled for ${formatDate(data.cancellation?.cancellation_effective_at)}. Paid access remains through that period.`);
-    await refreshRecurringStatus();
+  const printPaymentReceipt = () => {
+    if (paymentReceipt) window.print();
   };
 
   const downloadDocument = async (kind: 'invoice' | 'credit_note', id: string) => {
@@ -949,6 +947,83 @@ export function OwnerPlanBilling({
                   <strong>{confirmedTerm.currency || 'INR'} {formatNexoraMoney(Number(confirmedTerm.price_paise || 0) / 100)}</strong>
                 </article>
               </div>
+
+              <section className="mt-5 rounded-xl border p-4 subscription-payment-receipt" aria-label="Verified payment receipt">
+                <style>{`@media print {
+                  body * { visibility: hidden !important; }
+                  .subscription-payment-receipt, .subscription-payment-receipt * { visibility: visible !important; }
+                  .subscription-payment-receipt { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; border: 0 !important; box-shadow: none !important; }
+                  .subscription-payment-receipt-actions { display: none !important; }
+                }`}</style>
+                <p className="sl-eyebrow">PAYMENT RECEIPT</p>
+                <h3>Payment confirmation</h3>
+                {receiptLoading ? <p role="status">Loading payment details from the verified billing record…</p> : null}
+                {receiptError ? <p role="alert">{receiptError}</p> : null}
+                {paymentReceipt ? (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-sm">
+                      <p><span className="muted">Payment reference</span><br/><strong>{paymentReceipt.payment_id}</strong></p>
+                      <p><span className="muted">Razorpay order ID</span><br/><strong>{paymentReceipt.order_id}</strong></p>
+                      <p><span className="muted">Amount confirmed</span><br/><strong>{paymentReceipt.currency} {formatNexoraMoney(paymentReceipt.amount_paise / 100)}</strong></p>
+                      <p><span className="muted">Payment date</span><br/><strong>{formatDate(paymentReceipt.paid_at)}</strong></p>
+                      <p><span className="muted">Subscription plan</span><br/><strong>{humanizeEntitlementId(paymentReceipt.plan_key)}</strong></p>
+                      <p><span className="muted">Billing cycle</span><br/><strong>{paymentReceipt.billing_period === 'annual' ? 'Yearly' : '30 days'}</strong></p>
+                      <p><span className="muted">Plan validity</span><br/><strong>{formatDate(paymentReceipt.starts_at)} – {formatDate(paymentReceipt.ends_at)}</strong></p>
+                    </div>
+                    <div className="mt-4 rounded-lg border p-3">
+                      <strong>Included plan features</strong>
+                      {entitlements.some(feature => feature.included) ? (
+                        <ul className="mt-2 space-y-2 text-sm">
+                          {entitlements.filter(feature => feature.included).map(feature => (
+                            <li key={feature.id}>
+                              <strong>{feature.label}</strong>
+                              <p className="muted">{feature.description}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <p className="muted text-sm">No included feature snapshot was returned.</p>}
+                    </div>
+                    <div className="mt-4 rounded-lg border p-3">
+                      <strong>Plan limits and quotas</strong>
+                      {entitlementLimits.length ? (
+                        <ul className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+                          {entitlementLimits.map(limit => (
+                            <li key={limit.id}>
+                              <span>{limit.label}{limit.period ? ` · ${limit.period}` : ''}: </span>
+                              <strong>
+                                {!limit.configured
+                                  ? 'Not configured'
+                                  : limit.maximum === null
+                                    ? 'No maximum recorded'
+                                    : typeof limit.maximum === 'number'
+                                      ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
+                                      : 'Limit not specified'}
+                              </strong>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : <p className="muted text-sm">No numeric quotas are configured.</p>}
+                    </div>
+                    <div className="mt-4 rounded-lg border p-3">
+                      <strong>Tax invoice status</strong>
+                      {paymentReceipt.tax_invoice?.status === "issued" ? (
+                        <>
+                          <p role="status">Tax invoice issued: {paymentReceipt.tax_invoice.invoice_number || "Verified invoice record"} · {formatDate(paymentReceipt.tax_invoice.issued_at)}</p>
+                          <p className="muted text-sm">{paymentReceipt.tax_invoice.pdf_available ? "The invoice PDF is available separately in Billing history." : "The invoice record is issued, but a PDF is not currently available."} This payment receipt is separate from the tax invoice.</p>
+                        </>
+                      ) : paymentReceipt.tax_invoice?.status === "not_issued" ? (
+                        <p role="status">No tax invoice was issued for this payment. This payment receipt is not a tax invoice.</p>
+                      ) : (
+                        <p role="status">Tax invoice status could not be confirmed. This payment receipt is not a tax invoice.</p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2 mt-4 subscription-payment-receipt-actions">
+                      <button type="button" className="secondary-action" onClick={sharePaymentReceipt}>Share on WhatsApp</button>
+                      <button type="button" className="secondary-action" onClick={printPaymentReceipt}>Print / Save as PDF</button>
+                    </div>
+                  </>
+                ) : null}
+              </section>
 
               <div className="mt-5">
                 <h3>Included features and workspace services</h3>

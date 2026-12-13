@@ -165,6 +165,7 @@ export async function acceptSubscriptionWebhookIngress(input: {
   raw: Uint8Array;
   signature: string | null;
   secret: string;
+  previousSecret?: string;
   headerEventId: string | null;
   enqueue: (
     args: SubscriptionWebhookEnqueueArgs,
@@ -178,7 +179,10 @@ export async function acceptSubscriptionWebhookIngress(input: {
   if (!input.secret) {
     return { status: 503, body: { error: "WEBHOOK_NOT_CONFIGURED" } };
   }
-  if (!await verifyHmacSha256Hex(input.secret, input.raw, input.signature)) {
+  if (
+    !await verifyHmacSha256Hex(input.secret, input.raw, input.signature) &&
+    (!input.previousSecret || !await verifyHmacSha256Hex(input.previousSecret, input.raw, input.signature))
+  ) {
     return { status: 401, body: { error: "INVALID_WEBHOOK_SIGNATURE" } };
   }
 

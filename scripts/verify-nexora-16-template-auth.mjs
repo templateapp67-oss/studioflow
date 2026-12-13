@@ -54,13 +54,17 @@ for (const path of ['/login', '/sign-in', '/sign-up']) {
 }
 
 assert.equal((supabase.match(/\bcreateClient\s*\(/g) || []).length, 1, 'the root application must expose one shared Supabase client');
-assert.match(supabase, /storage:\s*createSessionAuthStorage\(/, 'the shared client must use the hardened session adapter');
+assert.match(supabase, /storage:\s*createPersistentAuthStorage\(/, 'the shared client must use durable Supabase session storage');
+assert.match(supabase, /storageKey:\s*AUTH_STORAGE_KEY/, 'the shared client must keep a stable auth storage key across builds');
+assert.match(supabase, /migrateSessionAuthTokens\(AUTH_STORAGE_KEY\)[\s\S]*?export const supabase = createClient/, 'legacy sessions and PKCE state must be migrated before client initialization');
 assert.match(supabase, /persistSession:\s*true/);
 assert.match(supabase, /autoRefreshToken:\s*true/);
 assert.match(supabase, /detectSessionInUrl:\s*true/);
-assert.match(authStorage, /sessionStorage/, 'auth storage must be tab-scoped');
-assert.match(authStorage, /removeLegacyAuthTokens/, 'legacy localStorage tokens must be migrated and removed');
-assert.match(authStorage, /removeItem\(key\)[\s\S]*?localStorage/, 'logout storage cleanup must purge legacy token copies');
+assert.match(authStorage, /localStorage/, 'refreshable Supabase sessions must persist across browser restarts');
+assert.match(authStorage, /sessionStorage/, 'transient PKCE state and blocked-storage fallback must remain tab-scoped');
+assert.match(authStorage, /migrateSessionAuthTokens/, 'legacy tab and default Supabase sessions must migrate safely');
+assert.match(authStorage, /isOAuthVerifierKey[\s\S]*?currentVerifierKey/, 'legacy PKCE verifier values must be re-keyed for the current client without persisting them');
+assert.match(authStorage, /removeItem\(key\)[\s\S]*?tryRemove\(webStorage\('localStorage'\), key\)[\s\S]*?tryRemove\(webStorage\('sessionStorage'\), key\)/, 'logout storage cleanup must clear both session stores');
 assert.match(sessionHook, /onAuthStateChange/, 'the shared session hook must listen for auth transitions');
 assert.match(sessionHook, /supabase\.auth\.getSession\(/, 'the shared session hook must rehydrate an existing session');
 

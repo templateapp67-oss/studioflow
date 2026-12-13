@@ -44,7 +44,7 @@ export function PricingPlansSection({ interval, onIntervalChange, onSelect, busy
                   {yearly && <p className="sl-compact-card__saving">Save ₹{money((monthlyTotal - prices.annual) / 100)} · {prices.discount}% OFF</p>}
                 </div>
                 <div className="sl-compact-card__footer">
-                  <p className="sl-compact-card__cycle">{yearly ? 'Billed annually · one payment per year' : 'Monthly plan'} · GST inclusive</p>
+                  <p className="sl-compact-card__cycle">{yearly ? 'Billed annually · one payment per year' : 'Billed monthly'} · GST inclusive</p>
                   {yearly && <p className="sl-compact-card__total">₹{money(plan.annualMonthlyEquivalent)}/mo equivalent</p>}
                   <button type="button" className="sl-btn sl-btn--primary sl-compact-card__cta" aria-busy={busyPlanId === plan.id} disabled={busyPlanId !== null} onClick={() => onSelect(plan)}>{busyPlanId === plan.id ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}Pay ₹{price} with Razorpay</button>
                 </div>

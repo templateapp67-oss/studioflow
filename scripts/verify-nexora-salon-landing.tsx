@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NexoraSalonLandingPage } from '../src/components/nexora-landing/NexoraSalonLandingPage';
+import { LandingContentProvider } from '../src/components/nexora-landing/LandingContentProvider';
+import { PricingPlansSection } from '../src/components/nexora-landing/sections/PricingPlansSection';
 import { LANDING_ICON_REGISTRY } from '../src/components/nexora-landing/icons';
 import {
   NEXORA_BUSINESS_BENEFITS,
@@ -106,7 +108,41 @@ assert.ok(
   disclosureText.includes('refund terms for a paid subscription are not published here'),
   'The page explicitly discloses that refund terms are unpublished',
 );
-assert.ok(!/\d+% off/i.test(priceText), 'No invented discount percentage is published');
+const pricingStart = html.indexOf('<section class="sl-section sl-compact-pricing"');
+assert.ok(pricingStart >= 0, 'SalonOS renders the shared compact pricing section');
+const pricingEnd = html.indexOf('</section>', pricingStart) + '</section>'.length;
+const pricingSection = html.slice(pricingStart, pricingEnd);
+assert.match(pricingSection, /aria-pressed="true"[^>]*>Yearly<\/button>/, 'Yearly is the default billing interval, matching /pricing');
+assert.ok(pricingSection.includes('>Monthly</button>') && pricingSection.includes('>Yearly</button>'), 'Both billing intervals are available on SalonOS');
+assert.ok(pricingSection.includes('Monthly and yearly prices include GST. Yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission.'), 'The shared GST and zero-commission disclosure is present');
+assert.ok(!/monthly subscription billing and online .*not available/i.test(priceText), 'No stale monthly-unavailable copy remains');
+const expectedYearly = [
+  ['9,987.48', '7,990', '1,997.48', '20', '666'],
+  ['19,986.72', '14,990', '4,996.72', '25', '1,249'],
+  ['35,700', '24,990', '10,710', '30', '2,083'],
+  ['83,316.72', '49,990', '33,326.72', '40', '4,166'],
+];
+const pricingCards = [...pricingSection.matchAll(/<article class="sl-compact-card[^>]*>[\s\S]*?<\/article>/g)].map(match => match[0]);
+assert.equal(pricingCards.length, 4, 'All four plans render on SalonOS');
+for (const [index, card] of pricingCards.entries()) {
+  const [monthlyX12, annual, saving, discount, equivalent] = expectedYearly[index];
+  assert.ok(card.includes(`Monthly × 12 <s>₹${monthlyX12}</s>`), `${PRICING_PLANS[index].name} yearly price has the correct Monthly × 12 comparison`);
+  assert.ok(card.includes(`₹${annual} <small>/year</small>`), `${PRICING_PLANS[index].name} yearly total is correct`);
+  assert.ok(card.includes(`Save ₹${saving} · ${discount}% OFF`), `${PRICING_PLANS[index].name} saving is correct`);
+  assert.ok(card.includes(`SAVE ${discount}%`), `${PRICING_PLANS[index].name} discount percentage is correct`);
+  assert.ok(card.includes(`₹${equivalent}/mo equivalent`), `${PRICING_PLANS[index].name} annual monthly equivalent is correctly labelled`);
+  assert.ok(card.includes(`Pay ₹${annual} with Razorpay`), `${PRICING_PLANS[index].name} annual CTA matches its yearly amount`);
+}
+assert.ok(pricingCards[2].includes('Recommended'), 'Standard remains recommended');
+const monthlySection = renderToStaticMarkup(
+  <LandingContentProvider><PricingPlansSection interval="monthly" onIntervalChange={() => {}} onSelect={() => {}} /></LandingContentProvider>,
+);
+assert.ok(monthlySection.includes('Billed monthly'), 'Monthly billing is explicitly labelled as billed monthly');
+for (const amount of ['832.29', '1,665.56', '2,975', '6,943.06']) {
+  assert.ok(monthlySection.includes(`₹${amount} <small>/month</small>`), `Monthly rate ₹${amount} renders correctly`);
+  assert.ok(monthlySection.includes(`Pay ₹${amount} with Razorpay`), `Monthly CTA ₹${amount} matches its rate`);
+}
+assert.ok(!monthlySection.includes('₹666/month') && !monthlySection.includes('₹1,249/month'), 'Yearly equivalents are never shown as monthly billing prices');
 
 // --- Comparison table ------------------------------------------------------
 const catalogueIds = FEATURE_CATEGORIES.flatMap(category => category.items).map(item => item.id);
@@ -142,7 +178,7 @@ for (const category of NEXORA_LANDING_FEATURE_CATEGORIES) {
 }
 
 // --- FAQ -------------------------------------------------------------------
-assert.equal(NEXORA_LANDING_FAQS.length, 17, 'The landing FAQ includes the annual billing and payment disclosures');
+assert.equal(NEXORA_LANDING_FAQS.length, 17, 'The landing FAQ includes monthly/yearly billing and payment disclosures');
 assert.equal((html.match(/aria-expanded="[^"]*" aria-controls="sl-faq-panel-/g) || []).length, NEXORA_LANDING_FAQS.length, 'Every FAQ trigger exposes its state');
 assert.equal((html.match(/role="region" aria-labelledby="sl-faq-button-/g) || []).length, NEXORA_LANDING_FAQS.length, 'Every FAQ answer panel is a labelled region');
 assert.ok((html.match(/aria-controls="sl-faq-panel-/g) || []).length === NEXORA_LANDING_FAQS.length, 'Every FAQ trigger controls its panel');

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import TestRenderer, { act } from 'react-test-renderer';
 import { NexoraPricingLandingPage } from '../src/components/nexora-landing/NexoraPricingLandingPage';
+import { NexoraSalonLandingPage } from '../src/components/nexora-landing/NexoraSalonLandingPage';
 import { LandingContentProvider } from '../src/components/nexora-landing/LandingContentProvider';
 import { OwnerPlanBilling } from '../src/components/OwnerPlanBilling';
 import { PricingPlansSection } from '../src/components/nexora-landing/sections/PricingPlansSection';
@@ -11,6 +12,7 @@ import { FEATURE_PLAN_ENTITLEMENTS, PRICING_PLANS } from '../src/lib/nexoraPrici
 import { PRICING_COMPARISON_ROWS } from '../src/lib/nexoraComparisonMatrix';
 
 const html = renderToStaticMarkup(<NexoraPricingLandingPage />);
+const salonHtml = renderToStaticMarkup(<NexoraSalonLandingPage />);
 for (const banned of ['Start with the essentials and upgrade as your business grows.', 'Confirmed plan highlights', 'Billing period', 'Annual plans are billed once for the full year', 'Compare every feature', 'sl-plan__includes', 'sl-plan__positioning', 'sl-billing__text']) {
   assert.ok(!html.toLowerCase().includes(banned.toLowerCase()), `Unwanted pricing element: ${banned}`);
 }
@@ -41,8 +43,19 @@ for (const [i, card] of cards.entries()) {
   assert.ok(card.includes(`SAVE ${discount}%`));
   assert.ok(card.includes(`Save ₹${saving} · ${discount}% OFF`));
   assert.ok(card.includes(`₹${equivalent}/mo equivalent`));
+  assert.ok(card.includes(`Pay ₹${annual} with Razorpay`), 'Yearly CTA carries the exact selected total');
 }
 assert.ok(cards[2].includes('Recommended') && cards[2].includes('is-recommended'));
+const salonPricingStart = salonHtml.indexOf('<section class="sl-section sl-compact-pricing"');
+assert.ok(salonPricingStart >= 0, 'SalonOS renders the same compact pricing component');
+const salonPricingEnd = salonHtml.indexOf('</section>', salonPricingStart) + '</section>'.length;
+const salonPricing = salonHtml.slice(salonPricingStart, salonPricingEnd);
+const salonCards = [...salonPricing.matchAll(/<article class="sl-compact-card[^>]*>[\s\S]*?<\/article>/g)].map(x => x[0]);
+assert.deepEqual(salonCards, cards, 'SalonOS and /pricing render the exact same yearly plan card markup');
+assert.match(salonPricing, /aria-pressed="true"[^>]*>Yearly<\/button>/, 'SalonOS defaults to Yearly');
+assert.ok(salonPricing.includes('>Monthly</button>'), 'SalonOS exposes the Monthly toggle');
+assert.ok(!/monthly subscription billing and online .*not available/i.test(salonHtml), 'No obsolete monthly-unavailable disclosure remains');
+
 const tableStart = html.indexOf('<table class="nx-compare"');
 const table = html.slice(tableStart, html.indexOf('</table>', tableStart) + 8);
 assert.equal((table.match(/class="nx-compare__row"/g) || []).length, PRICING_COMPARISON_ROWS.length);
@@ -96,7 +109,9 @@ const monthlyHtml = renderToStaticMarkup(
 assert.doesNotMatch(monthlyHtml, /<s>|Monthly × 12|SAVE \d+%|\/mo equivalent/);
 for (const amount of ['832.29', '1,665.56', '2,975', '6,943.06']) {
   assert.ok(monthlyHtml.includes(`₹${amount} <small>/month</small>`));
+  assert.ok(monthlyHtml.includes(`Pay ₹${amount} with Razorpay`), `Monthly CTA matches ₹${amount}`);
 }
+assert.ok(monthlyHtml.includes('Billed monthly'), 'Monthly billing is explicitly labelled');
 
 const checkout = renderToStaticMarkup(<OwnerPlanBilling planId="standard" interval="monthly" onBack={() => {}} />);
 assert.ok(checkout.includes('Standard plan checkout') && checkout.includes('₹2,975 / month'));
