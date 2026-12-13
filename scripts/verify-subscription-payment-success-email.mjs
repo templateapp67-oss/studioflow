@@ -43,11 +43,11 @@ assert.match(sender, /at most one separately issued invoice PDF/, "Receipt email
 assert.match(main, /invoiceStatus: taxInvoiceStatus/, "The email tracks tax invoice status independently from payment confirmation");
 assert.match(main, /Subscription payment receipt continues without a tax invoice/, "Missing invoice issuance does not block the payment receipt");
 const processorStart = main.indexOf("async function processSubscriptionPaymentSuccessEmail(");
-const processorEnd = main.indexOf("\\n  async function issueSubscriptionCreditNoteIfEligible(", processorStart);
+const processorEnd = main.indexOf("\n  async function issueSubscriptionCreditNoteIfEligible(", processorStart);
 assert.ok(processorStart >= 0 && processorEnd > processorStart, "Single subscription receipt processor must exist");
 const processor = main.slice(processorStart, processorEnd);
-assert.match(processor, /invoiceResult\\.issued !== true/, "Invoice preparation result is handled independently");
-assert.doesNotMatch(processor, /if \\(invoiceResult\\.issued !== true\\)\\s*\\{[^}]*\\breturn\\b/, "Invoice preparation failure cannot suppress the receipt");
+assert.match(processor, /invoiceResult\.issued !== true/, "Invoice preparation result is handled independently");
+assert.doesNotMatch(processor, /if \(invoiceResult\.issued !== true\)\s*\{[^}]*\breturn\b/, "Invoice preparation failure cannot suppress the receipt");
 assert.match(processor, /tax_invoice_status: taxInvoiceStatus/, "The processor returns independent tax invoice status");
 assert.match(receiptMigration, /get_subscription_payment_receipt_context/, "Owner receipt lookup RPC exists");
 assert.match(receiptMigration, /e\.owner_id = v_actor/, "Receipt records are scoped to the authenticated owner");
