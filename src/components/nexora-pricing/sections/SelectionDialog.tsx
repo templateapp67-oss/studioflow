@@ -70,7 +70,7 @@ export function SelectionDialog({
               <CircleHelp size={19} />
               <p>
                 <b>No subscription payment is taken here.</b><br />
-                Recurring checkout remains unavailable until the renewal-count, cancellation, and mandate policies are approved and configured.
+                Recurring checkout remains unavailable until Test Mode Razorpay plan mappings and the server-backed consent flow are configured and verified.
                 This preview does not collect consent, create a mandate, or activate a paid plan. Existing one-time Orders remain a separate option.
                 Salon booking deposits are a separate customer-facing payment flow.
               </p>
