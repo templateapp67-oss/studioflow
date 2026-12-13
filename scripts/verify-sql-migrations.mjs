@@ -14,9 +14,8 @@ await verifyPhase02BookingSlotPass(db);
 // Exercise the exact subscription-email SQL release chain, including the PR
 // migration. These migrations were previously source-checked but not executed
 // by this PGlite suite.
-// Keep the offline fixture aligned with the live public.profiles schema.
-// The production project exposes profiles.email; the compact PGlite fixture did not.
-await db.exec("alter table public.profiles add column if not exists email text, add column if not exists user_id uuid");
+// The canonical shared-table fixture must already match the live owner-contact
+// columns; fail here rather than mutating a verifier-local schema that could hide drift.
 const profileContactColumns = (await db.query(`
   select column_name, data_type
     from information_schema.columns
