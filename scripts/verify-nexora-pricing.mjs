@@ -98,7 +98,16 @@ assert.ok(page.includes("supabase.auth.getSession()"), 'Plan selection checks th
 assert.ok(hero.includes('aria-pressed={activeView===view}') && hero.includes('onClick={()=>setActiveView(view)}'), 'Dashboard preview section controls are keyboard-operable interactive buttons');
 assert.ok(hero.includes('no live salon data') && hero.includes('No live business data'), 'Illustrative preview does not imply real customer or sales metrics');
 assert.ok(selectionDialog.includes('No subscription payment is taken here.') && selectionDialog.includes('does not collect consent') && selectionDialog.includes('mandate policies are approved'), 'Pricing preview cannot imply payment success, mandate creation, or recorded consent');
-assert.ok(pricingGrid.includes('Prices include GST and are billed once for the full year') && pricing.PRICING_FAQS.some(([question, answer]) => question === 'How does annual billing work?' && answer.includes('includes GST')), 'Approved annual totals communicate GST inclusion');
+const annualGstDisclosure = pricing.PRICING_FAQS.some(([question, answer]) =>
+  question === 'How does annual billing work?' && answer.includes('include GST'),
+);
+const monthlyGstDisclosure = pricing.PRICING_FAQS.some(([question, answer]) =>
+  question === 'Is there a monthly billing option?' && answer.includes('GST-inclusive'),
+);
+assert.ok(
+  pricingGrid.includes('Prices include GST and are billed once for the full year') && annualGstDisclosure && monthlyGstDisclosure,
+  'Approved monthly and annual prices communicate GST inclusion',
+);
 assert.ok(!page.includes("invoke('studioflow-payments'"), 'Subscription selection must not reuse salon booking-deposit checkout');
 assert.ok(authPage.includes('pricingReturnPath') && authPage.includes('location.assign(pricingReturnPath)'), 'Authentication returns to the selected pricing summary');
 assert.ok(page.includes('<DemoProvider>') && page.includes('<DemoSection/>') && page.includes('<FAQ/>') && page.includes('<PricingFooter/>'), 'Pricing page composes separate sections through the current Vite/React app');
