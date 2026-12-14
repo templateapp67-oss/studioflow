@@ -306,7 +306,7 @@ begin
   customer_role := case
     when auth_user.raw_user_meta_data ->> 'role' in ('customer', 'owner')
       then auth_user.raw_user_meta_data ->> 'role'
-    else 'customer'
+    else null
   end;
 
   insert into public.profiles (
