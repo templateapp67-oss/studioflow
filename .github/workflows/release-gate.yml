@@ -55,9 +55,10 @@ permissions: {}
 # workflow_run runs are secondary diagnostics/re-evaluations and must pass the
 # same exact-SHA barrier before evaluating a PR.
 concurrency:
-  group: release-gate-${{ github.event_name }}-${{ github.event.workflow_run.head_sha || github.run_id }}
-  # PR runs get their own lane. Secondary notifications for the same SHA share
-  # a lane so they cannot replace a queued check on a PR head.
+  group: release-gate-${{ github.event_name }}-${{ github.event.workflow_run.head_sha || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+  # GitHub replaces an existing pending run in a shared concurrency group even
+  # when cancel-in-progress is false. Isolate every notification and attempt;
+  # exact-SHA evidence remains the authoritative preflight/evaluator barrier.
   cancel-in-progress: false
 jobs:
   release-gate:

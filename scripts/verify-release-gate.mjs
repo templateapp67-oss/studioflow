@@ -536,6 +536,7 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   const concurrencyBlock = text.slice(text.indexOf('concurrency:'), text.indexOf('jobs:'));
   assert.ok(concurrencyBlock.includes('github.run_id'), 'each authoritative PR evaluation keeps its own lane');
   assert.ok(concurrencyBlock.includes('workflow_run.head_sha'), 'workflow_run events are keyed by their tested SHA when PR metadata is absent');
+  assert.match(concurrencyBlock, /group:.*github\.event\.workflow_run\.head_sha.*\$\{\{ github\.run_id \}\}.*\$\{\{ github\.run_attempt \}\}/, 'every notifier and retry has a distinct lane; a shared SHA cannot evict a pending evaluation');
   assert.ok(concurrencyBlock.includes('$' + '{{ github.event_name }}'), 'PR, manual and scheduled runs use distinct concurrency keys');
   assert.match(concurrencyBlock, /cancel-in-progress: false/, 'active gate evaluations are never cancelled');
   assert.doesNotMatch(concurrencyBlock, /cancel-in-progress: true/, 'no evaluation may cancel an active PR gate');
