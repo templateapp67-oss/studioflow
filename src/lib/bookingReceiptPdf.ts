@@ -48,6 +48,10 @@ function cleanText(value: unknown, maxLength = 500): string {
   return String(value ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLength);
 }
 
+function titleCase(value: unknown): string {
+  return cleanText(value, 140).toLocaleLowerCase('en-IN').replace(/(^|[\\s'’-])([a-z])/g, (_match, prefix: string, letter: string) => prefix + letter.toLocaleUpperCase('en-IN'));
+}
+
 function amountValue(value: unknown): number {
   const parsed = typeof value === 'string' ? Number(value.replace(/,/g, '').trim()) : Number(value);
   return Number.isFinite(parsed) ? Math.round(parsed * 100) / 100 : 0;
@@ -128,7 +132,7 @@ export function buildBookingReceiptModel(booking: Booking, salon?: Salon, now = 
     phone: cleanText(venue.phone, 40),
     whatsapp: cleanText(venue.whatsapp, 40),
     gstin: GSTIN_PATTERN.test(String(venue.gstin || '').toUpperCase()) ? String(venue.gstin).toUpperCase() : '',
-    stylistName: cleanText(payload.stylistName || payload.professionalName || 'Salon professional', 140),
+    stylistName: titleCase(payload.stylistName || payload.professionalName || 'Salon professional'),
     appointmentDate: window ? formatDate(window.start) : cleanText(payload.date || 'Date unavailable', 60),
     appointmentWindow: window ? formatTime(window.start) + ' – ' + formatTime(window.end) + ' IST' : 'Appointment window unavailable',
     serviceItems: serviceRows(booking, totalAmount),
@@ -353,11 +357,11 @@ function newRenderPage(pageNumber: number, model: BookingReceiptModel, logo: HTM
     drawLogo(ctx, model, logo);
     ctx.fillStyle = '#0F172A';
     ctx.font = '700 16px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText(model.salonName, 102, 52);
+    ctx.fillText(model.salonName, 102, 52, 270);
     if (model.branchName) {
       ctx.fillStyle = '#475569';
       ctx.font = '600 10px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      ctx.fillText(model.branchName, 102, 68);
+      ctx.fillText(model.branchName, 102, 68, 270);
     }
     let leftY = model.branchName ? 86 : 73;
     if (model.address) {
