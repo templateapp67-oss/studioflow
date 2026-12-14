@@ -1,0 +1,164 @@
+import assert from 'node:assert/strict';
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
+import { PGlite } from '@electric-sql/pglite';
+
+const read = (path) => readFileSync(path, 'utf8');
+const migration = read('supabase/migrations/20261214100000_customer_unified_identity.sql');
+
+// Exercise the exact migration against a disposable PostgreSQL-compatible
+// database. The test covers profile backfill, duplicate-contact quarantine,
+// verified phone linking, cross-table sync and uniqueness of verified phones.
+const db = new PGlite();
+await db.exec(`
+  create role anon;
+  create role authenticated;
+  create schema auth;
+  create schema studioflow_android_private;
+  create table auth.users (
+    id uuid primary key,
+    email text,
+    phone text unique,
+    phone_confirmed_at timestamptz,
+    raw_user_meta_data jsonb not null default '{}'::jsonb
+  );
+  create table public.profiles (
+    id uuid primary key references auth.users(id) on delete cascade,
+    email text,
+    full_name text,
+    phone_number text,
+    phone text,
+    whatsapp text,
+    whatsapp_number text,
+    customer_photo_path text,
+    verified_phone_e164 text,
+    role text check (role is null or role in ('customer', 'owner')),
+    updated_at timestamptz not null default now()
+  );
+  create table public.studioflow_android_profiles (
+    customer_id uuid primary key references auth.users(id) on delete cascade,
+    full_name text not null default '',
+    phone text not null default '',
+    whatsapp_number text,
+    photo_path text,
+    updated_at timestamptz not null default now()
+  );
+`);
+await db.exec(migration);
+
+const customerA = '10000000-0000-4000-8000-000000000001';
+const customerB = '10000000-0000-4000-8000-000000000002';
+await db.query(
+  'insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb),($4,$5,$6::jsonb)',
+  [customerA, 'First.Customer@Example.invalid', JSON.stringify({ role: 'customer', full_name: 'First Customer' }),
+   customerB, 'second.customer@example.invalid', JSON.stringify({ role: 'customer', full_name: 'Second Customer' })],
+);
+await db.query(
+  'insert into public.studioflow_android_profiles(customer_id,full_name,phone,whatsapp_number) values ($1,$2,$3,$4),($5,$6,$7,$8)',
+  [customerA, 'First Customer', '9876543210', '+919876543210',
+   customerB, 'Second Customer', '+91 98765 43210', '9876543210'],
+);
+
+const shared = (id) => db.query('select * from public.profiles where id=$1', [id]);
+const customer = (id) => db.query('select * from public.studioflow_android_profiles where customer_id=$1', [id]);
+assert.equal((await shared(customerA)).rows.length, 1, 'customer insert creates the matching shared profile');
+assert.equal((await shared(customerB)).rows.length, 1, 'second customer insert creates the matching shared profile');
+assert.equal((await shared(customerA)).rows[0].email, 'first.customer@example.invalid', 'shared email is trimmed/lowercased');
+assert.equal((await customer(customerA)).rows[0].phone_identity_status, 'ambiguous', 'duplicate legacy contact numbers are quarantined');
+assert.equal((await customer(customerB)).rows[0].phone_identity_status, 'ambiguous', 'all accounts in a collision are quarantined');
+assert.equal((await customer(customerA)).rows[0].phone_identity_conflict_count, 1, 'collision count records the other matching account');
+
+// Verification on the Auth user links the phone to that exact Auth ID. It does
+// not merge the other customer that had the same unverified legacy contact.
+await db.query(
+  'update auth.users set phone=$1, phone_confirmed_at=now() where id=$2',
+  ['+919999999999', customerA],
+);
+assert.equal((await customer(customerA)).rows[0].verified_phone_e164, '+919999999999');
+assert.equal((await customer(customerA)).rows[0].phone_identity_status, 'verified');
+assert.equal((await customer(customerB)).rows[0].phone_identity_status, 'ambiguous');
+assert.equal((await shared(customerA)).rows[0].verified_phone_e164, '+919999999999');
+assert.equal((await shared(customerA)).rows[0].phone_number, '+919999999999', 'verified Auth phone is mirrored to the shared profile');
+
+// Profile and Auth updates propagate without changing customer IDs.
+await db.query(
+  'update public.studioflow_android_profiles set full_name=$1, photo_path=$2 where customer_id=$3',
+  ['Updated First Customer', customerA + '/photos/avatar.jpg', customerA],
+);
+assert.equal((await shared(customerA)).rows[0].full_name, 'Updated First Customer');
+assert.equal((await shared(customerA)).rows[0].customer_photo_path, customerA + '/photos/avatar.jpg');
+await db.query('update auth.users set email=$1 where id=$2', ['UPDATED@EXAMPLE.INVALID', customerA]);
+assert.equal((await shared(customerA)).rows[0].email, 'updated@example.invalid');
+
+// Even if a caller tries to write around the Auth flow, two customer profiles
+// cannot claim the same verified phone.
+await assert.rejects(
+  db.query('update public.studioflow_android_profiles set verified_phone_e164=$1 where customer_id=$2', ['+919999999999', customerB]),
+  (error) => error.code === '23505',
+  'verified phone identity is unique across customer profiles',
+);
+assert.equal(
+  (await db.query("select studioflow_android_private.normalize_indian_phone('0091 98765 43210') as value")).rows[0].value,
+  '+919876543210',
+);
+assert.equal(
+  (await db.query("select studioflow_android_private.normalize_indian_phone('+91 98765 43210') as value")).rows[0].value,
+  '+919876543210',
+);
+assert.equal(
+  (await db.query("select studioflow_android_private.normalize_indian_phone('9876543210') as value")).rows[0].value,
+  '+919876543210',
+);
+assert.equal(
+  (await db.query("select studioflow_android_private.normalize_indian_phone('12345') as value")).rows[0].value,
+  null,
+);
+await db.close();
+console.log('PASS: customer identity migration backfill, ambiguous-contact quarantine, verified phone uniqueness, shared profile/email/avatar synchronization and Indian E.164 normalization.');
+
+// Exercise the client identifier normalizer independently of browser/Auth APIs.
+const temp = mkdtempSync(join(tmpdir(), 'customer-identity-'));
+try {
+  const built = await build({
+    entryPoints: ['src/lib/customerIdentity.ts'],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    write: false,
+  });
+  const modulePath = join(temp, 'customerIdentity.mjs');
+  writeFileSync(modulePath, built.outputFiles[0].text);
+  const identity = await import(pathToFileURL(modulePath).href);
+  assert.deepEqual(identity.normalizeCustomerLoginIdentifier('  CUSTOMER@Example.COM '), {
+    kind: 'email', value: 'customer@example.com',
+  });
+  for (const number of ['9876543210', '+91 98765 43210', '919876543210', '0091 98765 43210']) {
+    assert.deepEqual(identity.normalizeCustomerLoginIdentifier(number), {
+      kind: 'phone', value: '+919876543210',
+    });
+  }
+  assert.throws(() => identity.normalizeCustomerLoginIdentifier('12345'), /valid 10-digit Indian mobile/);
+  assert.throws(() => identity.normalizeCustomerLoginIdentifier('not-an-email@'), /valid email/);
+} finally {
+  rmSync(temp, { recursive: true, force: true });
+}
+
+// Structural regression checks for the actual UI flow: no sign-up path is
+// reachable from the customer sign-in form, a valid session is checked first,
+// phone OTP only signs in existing Auth users, and MFA is rendered on the route.
+const signIn = read('src/components/customer/EmailSignIn.tsx');
+assert.match(signIn, /supabase\.auth\.getSession\(\)/);
+assert.match(signIn, /email:\s*normalized\.value,[\s\S]*?shouldCreateUser:\s*false/);
+assert.match(signIn, /phone:\s*normalized\.value,[\s\S]*?shouldCreateUser:\s*false/);
+assert.match(signIn, /type:\s*'sms'/);
+assert.doesNotMatch(signIn, /supabase\.auth\.signUp\(/);
+const profile = read('src/components/customer/Profile.tsx');
+assert.match(profile, /supabase\.auth\.updateUser\(\{phone:normalized\}\)/);
+assert.match(profile, /type:'phone_change'/);
+assert.match(profile, /accounts are never merged automatically/);
+const customerRoute = read('src/components/CustomerAppRoute.tsx');
+assert.match(customerRoute, /if \(mfa\).*AuthMfaChallenge/s);
+console.log('PASS: email/phone sign-in, no accidental phone signup, session-first OTP guard, verified phone linking and Customer App MFA route coverage.');
