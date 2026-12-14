@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { NEXORA_PROJECT_HOST, resolveSupabaseConfig } from './nexoraEnv';
 import { AUTH_STORAGE_KEY, createPersistentAuthStorage, removeLegacyAuthTokens } from './authStorage';
+import { AUTH_STORAGE_KEY, createPersistentAuthStorage, migrateSessionAuthTokens } from './authStorage';
 import { buildStorageFileName, validateUploadFile } from '../utils/fileSignature';
 
 // The existing StudioFlow Supabase project. The URL and the publishable (anon)
@@ -29,6 +30,13 @@ const supabasePublishableKey: string = resolved.publishableKey;
 // localStorage session. See src/lib/authStorage.ts.
 try {
   if (typeof window !== 'undefined') removeLegacyAuthTokens(AUTH_STORAGE_KEY);
+// Supabase refreshable sessions use durable origin-scoped storage so they survive
+// tab/browser restarts. See src/lib/authStorage.ts for migration and security notes.
+// Migrate legacy keys before Supabase reads its storage adapter. This keeps
+// both the old app-specific session and older default Supabase sessions usable,
+// and makes the tab-scoped PKCE verifier available to an OAuth callback.
+try {
+  if (typeof window !== 'undefined') migrateSessionAuthTokens(AUTH_STORAGE_KEY);
 } catch { /* storage may be unavailable */ }
 
 /** The single browser Supabase client used by the whole application. */

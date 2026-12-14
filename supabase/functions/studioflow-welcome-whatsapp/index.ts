@@ -39,7 +39,10 @@ Deno.serve(async(req:Request)=>{
  }
  const token=Deno.env.get('NEXORA_WA_ACCESS_TOKEN'),phoneId=Deno.env.get('NEXORA_WA_PHONE_NUMBER_ID'),template=Deno.env.get('NEXORA_WA_WELCOME_TEMPLATE'),language=Deno.env.get('NEXORA_WA_TEMPLATE_LANGUAGE'),version=Deno.env.get('NEXORA_WA_GRAPH_VERSION');
  if(!token||!phoneId||!/^\d+$/.test(phoneId)||!template||!language||!version||!/^v\d+\.\d+$/.test(version))return json({status:'setup_required',error:'WhatsApp sender and approved welcome template are not configured'},503,origin);
- const {error:activateError}=await db.rpc('studioflow_welcome_activate_worker');if(activateError)return json({error:'Worker unavailable'},503,origin);
+ const {data:enabled,error:gateError}=await db.rpc('studioflow_welcome_worker_enabled');
+ if(gateError)return json({error:'Worker unavailable'},503,origin);
+ if(!enabled)return json({status:'paused'},200,origin);
+ // Worker activation is an operator action after the sender and consent queue are verified.
  const {data,error}=await db.rpc('studioflow_welcome_claim',{p_customer:customer,p_limit:customer?1:5});if(error)return json({error:'Welcome queue unavailable'},503,origin);
  const results=[];for(const job of (data||[]) as WelcomeJob[]){const result=await sendWelcome(job,{token,phoneId,template,language,version});const saved=await db.rpc('studioflow_welcome_complete',{p_customer:job.customer_id,p_status:result.status,p_message:result.id,p_error:result.error});if(saved.error)return json({error:'Welcome acknowledgement could not be saved'},503,origin);results.push({status:result.status})}
  return json({results});

@@ -95,6 +95,8 @@ type Props = {
    */
   accessRole?: StaffAccessRole | 'owner';
   defaultOwnerModule?: number;
+  /** Owner-only workspace section restored from the device's saved UI state. */
+  initialModuleId?: number | null;
 };
 
 const Field = ({ label, value, onChange, type = 'text' }: { label: string; value: string | number; onChange: (value: string) => void; type?: string }) => <label className="block"><span className="field-label">{label}</span><input type={type} value={value} onChange={(e) => onChange(e.target.value)} className="workspace-input" /></label>;
@@ -135,6 +137,22 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     return accessRole === 'owner' ? defaultOwnerModule : defaultModuleFor(accessRole);
   }, [accessRole, defaultOwnerModule]);
   const [active, setActive] = useState(readLocationModule);
+export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services, setServices, stylists, setStylists, ownerId, appointments, clients, setClients, loyaltyConfig, setLoyaltyConfig, extras, setExtras, published, onPublish, onPublishProblem, sessionEmail, templates, onOpenPreview, onOpenDashboard, onRefreshBookings, accessRole = 'owner', initialModuleId }) => {
+  const [active, setActive] = useState(() => {
+    const requested = new URLSearchParams(location.search).get('module');
+    // No explicit ?module: staff land on their own operational home instead
+    // of opening the website editor they may not have permission for.
+    if (requested === null && accessRole !== 'owner') return defaultModuleFor(accessRole);
+    return ownerModule(requested ?? (initialModuleId === null || initialModuleId === undefined ? null : String(initialModuleId)));
+  });
+  useEffect(()=>{
+    if (accessRole !== 'owner' || !ownerId) return;
+    try {
+      const key = `studioflow_workspace_ui_${ownerId}`;
+      const previous = JSON.parse(localStorage.getItem(key) || '{}');
+      localStorage.setItem(key, JSON.stringify({ ...previous, view: 'owner', module: active, savedAt: Date.now() }));
+    } catch { /* UI state is a convenience; workspace content is saved separately. */ }
+  }, [ownerId, accessRole, active]);
   const headingRef=useRef<HTMLHeadingElement>(null);
   const navigate=(id:number)=>{const next=ownerModule(String(id));setActive(next);const url=new URL(location.href);url.searchParams.set('module',String(next));history.pushState(null,'',url);};
   useEffect(()=>{const back=()=>setActive(readLocationModule());window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);},[readLocationModule]);

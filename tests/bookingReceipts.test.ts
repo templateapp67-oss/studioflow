@@ -11,7 +11,7 @@ type Job = {
   details?: Record<string, unknown> | null;
 };
 
-function serviceFor(jobs: Job[], failWrite = false) {
+function serviceFor(jobs: Job[], failWrite = false, slotRevision = 1) {
   const updates: Array<Record<string, unknown>> = [];
   const service = {
     rpc: async (name: string) => {
@@ -21,6 +21,14 @@ function serviceFor(jobs: Job[], failWrite = false) {
       return { data: jobs, error: null };
     },
     from: (table: string) => {
+      if (table === 'studioflow_bookings') {
+        const lookup = {
+          select: () => lookup,
+          eq: () => lookup,
+          maybeSingle: async () => ({ data: { status: 'confirmed', slot_revision: slotRevision }, error: null }),
+        };
+        return lookup;
+      }
       assert.equal(table, 'studioflow_booking_receipts');
       const builder: any = {
         update(values: Record<string, unknown>) {
@@ -162,6 +170,27 @@ test('ambiguous WhatsApp timeout is not retried and does not block other receipt
     assert.equal(updates.length, 2);
     assert.ok(updates.some(update => update.status === 'review' && update.last_error_code === 'ambiguous_whatsapp_send'));
     assert.ok(updates.some(update => update.status === 'accepted' && update.provider_message_id === 're_second_email'));
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test('a WhatsApp receipt for the old slot is skipped before reaching Meta', async () => {
+  const job = emailJob();
+  job.channel = 'whatsapp';
+  const { service, updates } = serviceFor([job], false, 2);
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = (async () => { throw new Error('Stale receipt called Meta'); }) as typeof fetch;
+  try {
+    await sendBookingReceipts(service, name => ({
+      BOOKING_RAZORPAY_MODE: 'live',
+      WHATSAPP_API_TOKEN: 'test-token',
+      BOOKING_WHATSAPP_PHONE_NUMBER_ID: '123456789',
+      BOOKING_WHATSAPP_GRAPH_VERSION: 'v27.0',
+      BOOKING_WHATSAPP_TEMPLATE: 'booking_confirmation',
+    }[name] ?? ''));
+    assert.equal(updates[0].status, 'skipped');
+    assert.equal(updates[0].skip_reason, 'superseded_booking_revision');
   } finally {
     globalThis.fetch = previousFetch;
   }

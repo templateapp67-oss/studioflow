@@ -11,6 +11,46 @@ import assert from 'node:assert/strict';
 const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb({includeSubscriptions: true});
 await verifyPhase02BookingSlotPass(db);
 
+// The compact backend replay omits unrelated legacy operational tables.
+// Load the inbox portion of the canonical baseline before the actual upgrade.
+const legacyBaseline=readFileSync('supabase/migrations/20260928010949_nexora_legacy_operational_baseline_20260928.sql','utf8');
+const inboxBaseline=legacyBaseline.match(/create table if not exists public\.in_app_notifications \([\s\S]*?(?=-- ={10,}\n-- LOYALTY)/);
+assert.ok(inboxBaseline,'the legacy baseline must contain the inbox schema and policies');
+await db.exec(inboxBaseline[0]);
+await db.exec(readFileSync('supabase/migrations/20261204150001_in_app_notifications_owner_access.sql','utf8'));
+for(const file of [
+  '20261214030000_studioflow_in_app_booking_notifications.sql',
+  '20261214040000_studioflow_booking_in_app_events.sql',
+  '20261214041000_studioflow_whatsapp_delivery_tracking.sql',
+]) {
+  const sql=readFileSync('supabase/migrations/'+file,'utf8');
+  await db.exec(sql);
+  await db.exec(sql);
+}
+
+const inboxOwner='e1000000-0000-4000-8000-000000000331';
+const otherInboxUser='e1000000-0000-4000-8000-000000000332';
+await db.query('insert into auth.users(id) values ($1),($2)',[inboxOwner,otherInboxUser]);
+const {rows:[inboxNotice]}=await db.query(
+  "insert into public.in_app_notifications(owner_id,type,title,message,booking_id) values ($1,'customer_booking_confirmed','Test','Test',gen_random_uuid()) returning id",
+  [inboxOwner]);
+await db.exec('set role authenticated');
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[otherInboxUser]);
+assert.deepEqual((await db.query('select id from public.in_app_notifications')).rows,[]);
+assert.deepEqual((await db.query(
+  'update public.in_app_notifications set read_at=now() where id=$1 returning id',[inboxNotice.id])).rows,[]);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[inboxOwner]);
+assert.deepEqual((await db.query('select id from public.in_app_notifications')).rows,[inboxNotice]);
+await assert.rejects(db.query("update public.in_app_notifications set title='changed'"),{code:'42501'});
+assert.deepEqual((await db.query(
+  'update public.in_app_notifications set read_at=now() where id=$1 returning id',[inboxNotice.id])).rows,[inboxNotice]);
+await db.exec('reset role');
+await db.query("select set_config('request.jwt.claim.sub','',false)");
+const {rows:[inboxRealtime]}=await db.query(
+  "select exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='in_app_notifications') as enabled");
+assert.equal(inboxRealtime.enabled,true,'the migrated inbox is published to Realtime');
+console.log('PASS: inbox migrations rerun, Realtime is enabled, and only the recipient can read and mark their notification read.');
+
 // Exercise the exact subscription-email SQL release chain, including the PR
 // migration. These migrations were previously source-checked but not executed
 // by this PGlite suite.

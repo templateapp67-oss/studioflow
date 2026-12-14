@@ -56,6 +56,13 @@ assert.match(flush, /setSync\('Sync pending'\)/);
 assert.match(app, /localStorage\.setItem\(cacheKey,JSON\.stringify\(value\)\)/);
 assert.match(app, /saveWorkspaceRecovery\(session\.user\.id,cacheKey,value\)/);
 assert.match(app, /draft,savedAt:Date\.now\(\),\.\.\.\(unverifiedBaseline\.current\?\{\}:\{base:JSON\.parse\(lastSaved\.current\)\}\)/);
+const persistStart = app.indexOf('const persistLocal=useCallback(');
+const persistEnd = app.indexOf('\n },[cacheKey,session.user.id]);', persistStart);
+assert.ok(persistStart >= 0 && persistEnd > persistStart, 'workspace draft persistence implementation exists');
+const persist = app.slice(persistStart, persistEnd);
+assert.match(persist, /const recoveryRecord=\{revision:revision\.current,draft,\.\.\.\(unverifiedBaseline\.current\?\{\}:\{base:JSON\.parse\(lastSaved\.current\)\}\),updatedAt:Date\.now\(\)\}/);
+assert.match(persist, /localStorage\.setItem\(cacheKey,JSON\.stringify\(recoveryRecord\)\)/);
+assert.match(persist, /saveWorkspaceRecoveryDraft\(session\.user\.id,recoveryRecord\)/);
 
 // Device frame and owner shell must fit narrow screens without widening the
 // page. The model below applies the actual frame padding (p-2 below sm), the

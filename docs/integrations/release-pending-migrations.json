@@ -1,6 +1,7 @@
 {
   "status": "pending_owner_review",
   "purpose": "Read-only production migration history confirms versions 20261210120300, 20261210120400, 20261210120500, and 20261211000100 are applied; those entries are excluded from this pending ledger. The five subscription webhook migrations, the subscription payment receipt/invoice separation migration, and the workspace name-claim migration listed below remain pending production approval. Deferred ACL review remains separate.",
+  "purpose": "Read-only production migration history confirms versions 20261210120300, 20261210120400, 20261210120500, and 20261211000100 are applied; those entries are excluded from this pending ledger. The subscription webhook, recurring Test Mode consent, and subscription payment receipt/invoice separation migrations listed below remain pending production approval. Deferred ACL review remains separate.",
   "migrations": [
     {
       "file": "20261211100000_subscription_webhook_durable_ingress.sql",
@@ -28,6 +29,11 @@
       "sha256": "e9b1f854343144dbeb6d2b7720ef55af60b4379e0323de606ffe1e2f41789c18"
     },
     {
+      "file": "20261211120000_razorpay_subscription_customer_consent.sql",
+      "purpose": "Add owner-scoped consent and service-role-only creation, status, and webhook synchronization for Razorpay recurring Test Mode. Offline verification only. Pending explicit owner approval before any production application.",
+      "sha256": "7198c317fbcd9104e1d903a72ca4254d76be29f21f25e5acd6df1bbf30b8502e"
+    },
+    {
       "file": "20261212183000_studioflow_subscription_payment_receipt_invoice_separation.sql",
       "purpose": "Separate owner-visible Razorpay subscription payment receipts from independently verified statutory tax invoices; permit the idempotent Live payment confirmation email without requiring a tax invoice; preserve optional verified private invoice PDF attachment. Additive SQL is pending owner review and must not be applied to production without explicit approval."
     },
@@ -35,6 +41,19 @@
       "file": "20261211173000_preserve_existing_workspace_name_claims.sql",
       "purpose": "Preserve existing website display names and account name claims during workspace saves. Offline validation only. Requires explicit owner approval and has not been applied to production.",
       "sha256": "5413963b2589675476e09940698059820503e96291dd3b7d355990e29da5617c"
+      "file": "20261214030000_studioflow_in_app_booking_notifications.sql",
+      "purpose": "Existing inbox schema verified in production. Exact version still missing from the production migration history.",
+      "sha256": "01722776954f79b8b5f8f028d3a9b5ea2ac026b13b17a7b375a08ef0e80af5ab"
+    },
+    {
+      "file": "20261214040000_studioflow_booking_in_app_events.sql",
+      "purpose": "Create approved in-app booking alerts and publish the inbox to Realtime.",
+      "sha256": "bd0fffe5bdb8f22b8d446ad83d59c23a7838af47a75b943116f102e00a5a6427"
+    },
+    {
+      "file": "20261214041000_studioflow_whatsapp_delivery_tracking.sql",
+      "purpose": "Queue captured WhatsApp payment receipts, record provider statuses, and guard welcome activation and eligible receipt retries.",
+      "sha256": "a675c4b9f2cbdb34216a36566b198b9dcb32e7fc5659a2270845daa306c58607"
     }
   ],
   "deferred_owner_review": [

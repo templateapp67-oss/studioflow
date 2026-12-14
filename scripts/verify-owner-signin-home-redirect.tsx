@@ -212,6 +212,13 @@ const profileUpdates: any[] = [];
 // to prove the redirect asks for a website instead of trusting a flag alone.
 let websiteRowStub: Record<string, unknown> | null = { slug: 'my-salon' };
 (supabase as any).from = (table: string) => {
+  if (table === 'in_app_notifications') {
+    const query = {
+      eq: () => query, is: () => query, order: () => query, limit: () => query,
+      abortSignal: async () => ({ data: [], count: 0, error: null }),
+    };
+    return { select: () => query };
+  }
   const chain: any = {
     select: () => chain,
     eq: () => chain,

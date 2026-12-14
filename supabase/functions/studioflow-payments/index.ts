@@ -190,14 +190,52 @@ const expireUnpaidHolds=async()=>{
     }
     return {processed:jobs.length,failed,results};
   };
-  const sendWhatsAppPaymentReceipt=async(bookingId:string,paymentId:string)=>{
-    const receipt=await fetch(url+'/functions/v1/nexora-whatsapp-webhook',{
-      method:'POST',
-      headers:{Authorization:'Bearer '+serviceKey,'Content-Type':'application/json'},
-      body:JSON.stringify({action:'paymentReceipt',bookingId,paymentId}),
-      signal:AbortSignal.timeout(15000)
-    });
-    if(!receipt.ok)throw new Error('Payment is recorded but WhatsApp receipt delivery must be retried.');
+  const processWhatsAppPaymentReceipts=async()=>{
+    const {data,error}=await service.rpc('studioflow_claim_whatsapp_payment_receipts');
+    if(error)throw new Error('Could not claim WhatsApp payment receipts.');
+    const jobs=(data||[]) as {booking_id:string;payment_id:string;attempts:number}[];
+    await Promise.all(jobs.map(async job=>{
+      let status='review', cause:string|null='ambiguous_send_state';
+      try{
+        const response=await fetch(url+'/functions/v1/nexora-whatsapp-webhook',{
+          method:'POST',
+          headers:{Authorization:'Bearer '+serviceKey,'Content-Type':'application/json'},
+          body:JSON.stringify({action:'paymentReceipt',bookingId:job.booking_id,paymentId:job.payment_id}),
+          signal:AbortSignal.timeout(25000)
+        });
+        if(response.ok){
+          const result=await response.json();
+          if(result?.sent===true){
+            status='accepted';
+            cause=null;
+          }else if(result?.sent===false){
+            switch(result.reason){
+              case 'salon_sender_not_connected':
+              case 'salon_sender_token_expired':
+                cause=result.reason;
+                status=job.attempts<8?'pending':'review';
+                break;
+              case 'customer_opted_out':
+              case 'customer_phone_missing':
+              case 'customer_service_window_closed':
+              case 'booking_not_found':
+              case 'payment_not_verified':
+                status='skipped';
+                cause=result.reason;
+                break;
+            }
+          }
+        }
+      }catch{
+        // A lost response may follow provider acceptance. Leave it for review.
+      }
+      const {error:saveError}=await service.from('studioflow_whatsapp_payment_receipt_jobs')
+        .update({status,last_error_code:cause,next_attempt_at:new Date(Date.now()+15*60_000).toISOString()})
+        .eq('booking_id',job.booking_id).eq('payment_id',job.payment_id)
+        .eq('status','sending').eq('attempts',job.attempts);
+      if(saveError)throw new Error('Could not save WhatsApp payment receipt status.');
+    }));
+    return jobs.length;
   };
   const settlePaymentLink=async(order:any,payment:any,liveLink:any,paymentId:string)=>{
     verifiedLinkPaymentId(liveLink,order,paymentId);
@@ -211,9 +249,7 @@ const expireUnpaidHolds=async()=>{
       const refund=await refundPayment(order.order_id,paymentId,Number(order.amount_paise));
       return {...result.data,...refund};
     }
-    // Preserve the same post-capture side effects as generic settlement:
-    // queued booking receipts plus the payment email. WhatsApp delivery is
-    // handled by the caller only after the link is verified paid.
+    // The captured payment transaction also queues the WhatsApp receipt.
     if(result.data?.status==='confirmed'&&order.order_id.startsWith('order_')){
       await dispatchReceipts(order.booking_id);
     }
@@ -363,11 +399,7 @@ const expireUnpaidHolds=async()=>{
         if(liveLink?.status==='paid'){
           const paymentId=verifiedLinkPaymentId(liveLink,order);
           const payment=await provider('payments/'+encodeURIComponent(paymentId));
-          const result=await settlePaymentLink(order,payment,liveLink,paymentId);
-          if(!result?.refund_required){
-            try{await sendWhatsAppPaymentReceipt(order.booking_id,paymentId);}
-            catch{safeLogger.error('studioflow_whatsapp_receipt_failed',{bookingId:order.booking_id});}
-          }
+          await settlePaymentLink(order,payment,liveLink,paymentId);
           linksSettled++;
         }else{
           if(liveLink?.status==='expired'||liveLink?.status==='cancelled'){
@@ -583,14 +615,7 @@ const expireUnpaidHolds=async()=>{
               ? body.payload.payment.entity.id : undefined;
             const paymentId=verifiedLinkPaymentId(liveLink,known,eventPaymentId);
             const payment=await provider('payments/'+encodeURIComponent(paymentId));
-            const settled=await settlePaymentLink(known,payment,liveLink,paymentId);
-            if(settled?.refund_required){
-              // settlePaymentLink() already requested/recorded the required refund.
-            }else{
-              // Receipt endpoint rechecks the captured ledger, confirmed booking,
-              // sender ownership and customer opt-out before sending anything.
-              await sendWhatsAppPaymentReceipt(known.booking_id,paymentId);
-            }
+            await settlePaymentLink(known,payment,liveLink,paymentId);
           }
         }
       }
@@ -621,10 +646,7 @@ const expireUnpaidHolds=async()=>{
               // capture time and would refund an in-hold payment discovered late.
               const liveLink=await provider('payment_links/'+encodeURIComponent(linkOrder.payment_link_id));
               const payment=await provider('payments/'+encodeURIComponent(p.id));
-              const settled=await settlePaymentLink(linkOrder,payment,liveLink,p.id);
-              if(!settled?.refund_required){
-                await sendWhatsAppPaymentReceipt(linkOrder.booking_id,p.id);
-              }
+              await settlePaymentLink(linkOrder,payment,liveLink,p.id);
             }else{
               // Preserve the normal webhook settlement path: exact advance
               // validation, row-locked settlement and receipt dispatch.
@@ -853,6 +875,9 @@ const expireUnpaidHolds=async()=>{
         return 0;
       });
       const tick=body.action==='workerTick';
+      if(tick)await processWhatsAppPaymentReceipts().catch(()=>{
+        safeLogger.error('WhatsApp payment receipt worker could not complete; inspect the receipt queue.');
+      });
       const bookingInvoices=tick&&worker
         ? await dispatchBookingInvoiceJobs(worker)
         : undefined;
