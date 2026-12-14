@@ -128,23 +128,15 @@ const Nav = ({id,label,icon,active,onClick,number}:{key?:React.Key;id:number;lab
 
 const ActionPage = ({ eyebrow, title, text, icon, action, onAction, secondary, onSecondary }: { eyebrow: string; title: string; text: string; icon: string; action: string; onAction: () => void; secondary?: string; onSecondary?: () => void }) => <section className="workspace-card action-page"><div className="action-icon"><span className="material-symbols-outlined">{icon}</span></div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2><p className="muted">{text}</p><div className="action-buttons"><button className="primary-action" onClick={onAction}>{action}</button>{secondary && <button className="secondary-action" onClick={onSecondary}>{secondary}</button>}</div></section>;
 
-export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services, setServices, stylists, setStylists, ownerId, appointments, clients, setClients, loyaltyConfig, setLoyaltyConfig, extras, setExtras, published, onPublish, onPublishProblem, sessionEmail, templates, onOpenPreview, onOpenDashboard, onRefreshBookings, accessRole = 'owner', defaultOwnerModule = 2 }) => {
+export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services, setServices, stylists, setStylists, ownerId, appointments, clients, setClients, loyaltyConfig, setLoyaltyConfig, extras, setExtras, published, onPublish, onPublishProblem, sessionEmail, templates, onOpenPreview, onOpenDashboard, onRefreshBookings, accessRole = 'owner', defaultOwnerModule = 2, initialModuleId }) => {
   const readLocationModule = useCallback(() => {
     const requested = new URLSearchParams(location.search).get('module');
     // No explicit ?module: staff land on their own operational home instead
     // of opening the website editor they may not have permission for.
     if (requested !== null) return ownerModule(requested);
-    return accessRole === 'owner' ? defaultOwnerModule : defaultModuleFor(accessRole);
-  }, [accessRole, defaultOwnerModule]);
+    return accessRole === 'owner' ? (initialModuleId == null ? defaultOwnerModule : ownerModule(String(initialModuleId))) : defaultModuleFor(accessRole);
+  }, [accessRole, defaultOwnerModule, initialModuleId]);
   const [active, setActive] = useState(readLocationModule);
-export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services, setServices, stylists, setStylists, ownerId, appointments, clients, setClients, loyaltyConfig, setLoyaltyConfig, extras, setExtras, published, onPublish, onPublishProblem, sessionEmail, templates, onOpenPreview, onOpenDashboard, onRefreshBookings, accessRole = 'owner', initialModuleId }) => {
-  const [active, setActive] = useState(() => {
-    const requested = new URLSearchParams(location.search).get('module');
-    // No explicit ?module: staff land on their own operational home instead
-    // of opening the website editor they may not have permission for.
-    if (requested === null && accessRole !== 'owner') return defaultModuleFor(accessRole);
-    return ownerModule(requested ?? (initialModuleId === null || initialModuleId === undefined ? null : String(initialModuleId)));
-  });
   useEffect(()=>{
     if (accessRole !== 'owner' || !ownerId) return;
     try {

@@ -1,6 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
 import { NEXORA_PROJECT_HOST, resolveSupabaseConfig } from './nexoraEnv';
-import { AUTH_STORAGE_KEY, createPersistentAuthStorage, removeLegacyAuthTokens } from './authStorage';
 import { AUTH_STORAGE_KEY, createPersistentAuthStorage, migrateSessionAuthTokens } from './authStorage';
 import { buildStorageFileName, validateUploadFile } from '../utils/fileSignature';
 
@@ -25,11 +24,6 @@ const resolved = resolveSupabaseConfig(env, PROJECT_URL, PUBLISHABLE_KEY);
 const supabaseUrl: string = resolved.url;
 const supabasePublishableKey: string = resolved.publishableKey;
 
-// Supabase needs durable browser storage to refresh sessions after a tab or
-// browser restart. Migrate only old tab-scoped values; preserve any existing
-// localStorage session. See src/lib/authStorage.ts.
-try {
-  if (typeof window !== 'undefined') removeLegacyAuthTokens(AUTH_STORAGE_KEY);
 // Supabase refreshable sessions use durable origin-scoped storage so they survive
 // tab/browser restarts. See src/lib/authStorage.ts for migration and security notes.
 // Migrate legacy keys before Supabase reads its storage adapter. This keeps
@@ -49,7 +43,6 @@ export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
     storage: createPersistentAuthStorage(),
   },
 });
-
 
 /** Project URL the browser client is pointed at. */
 export const SUPABASE_PROJECT_URL = supabaseUrl;
