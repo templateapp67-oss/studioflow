@@ -118,6 +118,8 @@ select
   end
 from auth.users u
 left join public.studioflow_android_profiles ap on ap.customer_id = u.id
+where ap.customer_id is not null
+   or u.raw_user_meta_data->>'role' = 'customer'
 on conflict (id) do update set
   email = coalesce(excluded.email, public.profiles.email),
   full_name = case
