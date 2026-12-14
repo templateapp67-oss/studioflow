@@ -98,6 +98,19 @@ assert.equal((await customer(customerA)).rows[0].phone_identity_status, 'ambiguo
 assert.equal((await customer(customerB)).rows[0].phone_identity_status, 'ambiguous', 'all accounts in a collision are quarantined');
 assert.equal((await customer(customerA)).rows[0].phone_identity_conflict_count, 1, 'collision count records the other matching account');
 
+// A user signed into another Auth account cannot link a number that is already
+// saved on either another customer profile or the main platform profile.
+await assert.rejects(
+  db.query('update auth.users set phone=$1, phone_confirmed_at=now() where id=$2', ['+919876543210', legacyUnknown]),
+  (error) => error.code === '23505',
+  'legacy customer contact collisions prevent phone linking to the wrong account',
+);
+await assert.rejects(
+  db.query('update auth.users set phone=$1, phone_confirmed_at=now() where id=$2', ['+917777777777', legacyUnknown]),
+  (error) => error.code === '23505',
+  'main platform profile contacts prevent phone linking to the wrong account',
+);
+
 // Verification on the Auth user links the phone to that exact Auth ID. It does
 // not merge the other customer that had the same unverified legacy contact.
 await db.query(
