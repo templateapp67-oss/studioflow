@@ -43,7 +43,7 @@ begin
       add constraint studioflow_android_profiles_verified_phone_e164_check
       check (
         verified_phone_e164 is null
-        or verified_phone_e164 ~ '^\\+[1-9][0-9]{7,14}$'
+        or verified_phone_e164 ~ '^\+[1-9][0-9]{7,14}$'
       );
   end if;
 
@@ -56,7 +56,7 @@ begin
       add constraint profiles_verified_phone_e164_check
       check (
         verified_phone_e164 is null
-        or verified_phone_e164 ~ '^\\+[1-9][0-9]{7,14}$'
+        or verified_phone_e164 ~ '^\+[1-9][0-9]{7,14}$'
       );
   end if;
 end;
@@ -94,7 +94,7 @@ $$;
 -- automatically selects, merges, or signs in to one of those Auth users.
 create table if not exists studioflow_android_private.customer_phone_contact_claims (
   customer_id uuid not null references auth.users(id) on delete cascade,
-  phone_e164 text not null check (phone_e164 ~ '^\\+91[6-9][0-9]{9}$'),
+  phone_e164 text not null check (phone_e164 ~ '^\+91[6-9][0-9]{9}$'),
   source text not null check (source in ('phone', 'whatsapp')),
   created_at timestamptz not null default now(),
   primary key (customer_id, phone_e164, source)
@@ -222,7 +222,7 @@ begin
 
   verified_phone := case
     when auth_user.phone_confirmed_at is not null
-      and auth_user.phone ~ '^\\+[1-9][0-9]{7,14}$'
+      and auth_user.phone ~ '^\+[1-9][0-9]{7,14}$'
       then auth_user.phone
     else null
   end;
