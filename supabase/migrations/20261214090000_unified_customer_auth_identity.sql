@@ -215,6 +215,94 @@ end;
 $$;
 revoke all on function studioflow_android_private.guard_verified_phone_identity() from public, anon, authenticated;
 
+-- Customer signup may arrive through email Auth with a WhatsApp/contact number
+-- in user metadata (without auth.users.phone). Guard that path too. Historical
+-- collisions stay readable; only a newly assigned or changed contact is
+-- blocked from being attached to another account.
+create or replace function studioflow_android_private.guard_customer_contact_identity()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_phone text;
+  v_whatsapp text;
+begin
+  if tg_op = 'INSERT' then
+    v_phone := studioflow_android_private.normalize_phone_e164(new.phone);
+    v_whatsapp := studioflow_android_private.normalize_phone_e164(new.whatsapp_number);
+  else
+    v_phone := case when new.phone is distinct from old.phone
+      then studioflow_android_private.normalize_phone_e164(new.phone) end;
+    v_whatsapp := case when new.whatsapp_number is distinct from old.whatsapp_number
+      then studioflow_android_private.normalize_phone_e164(new.whatsapp_number) end;
+  end if;
+
+  if v_phone is null and v_whatsapp is null then
+    return new;
+  end if;
+
+  if exists (
+    select 1
+    from public.studioflow_android_profiles ap
+    where ap.customer_id <> new.customer_id
+      and (
+        (v_phone is not null and (
+          studioflow_android_private.normalize_phone_e164(ap.phone) = v_phone
+          or studioflow_android_private.normalize_phone_e164(ap.whatsapp_number) = v_phone
+        ))
+        or (v_whatsapp is not null and (
+          studioflow_android_private.normalize_phone_e164(ap.phone) = v_whatsapp
+          or studioflow_android_private.normalize_phone_e164(ap.whatsapp_number) = v_whatsapp
+        ))
+      )
+  ) or exists (
+    select 1
+    from public.profiles p
+    where p.id <> new.customer_id
+      and (
+        (v_phone is not null and (
+          studioflow_android_private.normalize_phone_e164(p.phone) = v_phone
+          or studioflow_android_private.normalize_phone_e164(p.phone_number) = v_phone
+          or studioflow_android_private.normalize_phone_e164(p.whatsapp) = v_phone
+          or studioflow_android_private.normalize_phone_e164(p.whatsapp_number) = v_phone
+        ))
+        or (v_whatsapp is not null and (
+          studioflow_android_private.normalize_phone_e164(p.phone) = v_whatsapp
+          or studioflow_android_private.normalize_phone_e164(p.phone_number) = v_whatsapp
+          or studioflow_android_private.normalize_phone_e164(p.whatsapp) = v_whatsapp
+          or studioflow_android_private.normalize_phone_e164(p.whatsapp_number) = v_whatsapp
+        ))
+      )
+  ) or exists (
+    select 1
+    from auth.users u
+    where u.id <> new.customer_id
+      and (
+        (v_phone is not null and studioflow_android_private.normalize_phone_e164(u.phone) = v_phone)
+        or (v_whatsapp is not null and studioflow_android_private.normalize_phone_e164(u.phone) = v_whatsapp)
+      )
+  ) then
+    raise exception 'This phone or WhatsApp number is already associated with another Nexora account. Sign in to the original account and verify the number there; ambiguous legacy contacts require review.'
+      using errcode = '23505';
+  end if;
+
+  return new;
+end;
+$;
+revoke all on function studioflow_android_private.guard_customer_contact_identity() from public, anon, authenticated;
+
+drop trigger if exists studioflow_guard_customer_contact_insert on public.studioflow_android_profiles;
+create trigger studioflow_guard_customer_contact_insert
+before insert on public.studioflow_android_profiles
+for each row execute function studioflow_android_private.guard_customer_contact_identity();
+
+drop trigger if exists studioflow_guard_customer_contact_update on public.studioflow_android_profiles;
+create trigger studioflow_guard_customer_contact_update
+before update of phone, whatsapp_number on public.studioflow_android_profiles
+for each row execute function studioflow_android_private.guard_customer_contact_identity();
+
 drop trigger if exists studioflow_guard_phone_identity_insert on auth.users;
 create trigger studioflow_guard_phone_identity_insert
 before insert on auth.users
