@@ -58,6 +58,7 @@ assert.match(migration, /guard_verified_phone_identity/, 'new/changed verified p
 assert.match(migration, /new\.phone := v_phone/, 'Auth phone identities are stored in canonical E.164 form before the existing unique index is checked');
 assert.equal((migration.match(/pg_advisory_xact_lock\(hashtextextended\([^,]+, 20261214\)\)/g)||[]).length >= 2, true, 'Auth and customer profile phone claims share the same transaction lock namespace');
 assert.match(migration, /guard_customer_contact_identity/, 'email-based customer signup contacts are guarded against duplicate identities');
+assert.match(migration, /raw_user_meta_data->>\x27whatsapp_number\x27/, 'legacy Auth metadata contacts are included in the identity guard');
 assert.match(migration, /sync_customer_profile_to_shared/, 'customer profile changes synchronize into shared profiles');
 assert.match(migration, /sync_shared_profile_to_customer/, 'shared profile changes synchronize into customer profiles');
 assert.match(migration, /sync_auth_user_to_shared_profile/, 'Auth email and verified phone changes synchronize into shared profiles');
@@ -109,7 +110,8 @@ await db.exec(`
   );
   insert into auth.users(id,email,raw_user_meta_data) values
     ('${id(1)}','first@example.invalid','{"full_name":"First Customer","role":"customer"}'),
-    ('${id(2)}','second@example.invalid','{"full_name":"Second Customer","role":"customer"}');
+    ('${id(2)}','second@example.invalid','{"full_name":"Second Customer","role":"customer"}'),
+    ('${id(8)}','metadata-only@example.invalid','{"whatsapp_number":"+919876543219"}');
   insert into public.studioflow_android_profiles(customer_id,full_name,phone,whatsapp_number) values
     ('${id(1)}','First Customer','+919876543210','+919876543210'),
     ('${id(2)}','Second Customer','9876543210','+919876543210');
@@ -184,6 +186,15 @@ await assert.rejects(
 );
 assert.equal(await count(`select count(*)::int as count from auth.users where id='${id(6)}'`), 0,
   'a duplicate email-signup contact rolls back the entire Auth user insert');
+await assert.rejects(
+  db.query(`insert into auth.users(id,email,raw_user_meta_data)
+    values ('${id(9)}','metadata-only-duplicate@example.invalid',
+      '{"full_name":"Duplicate metadata","role":"customer","whatsapp_number":"+919876543219"}')`),
+  /already associated with another Nexora account/i,
+  'an Auth user metadata contact without a shared/customer profile row still blocks a duplicate email signup',
+);
+assert.equal(await count(`select count(*)::int as count from auth.users where id='${id(9)}'`), 0,
+  'the metadata-only duplicate contact rolls back the Auth user insert');
 
 const normalizer = await db.query(`
   select
@@ -257,7 +268,7 @@ await assert.rejects(
   'a second Auth account cannot claim another customer’s verified phone',
 );
 
-assert.equal(await count('select count(*)::int as count from auth.users'), 5);
+assert.equal(await count('select count(*)::int as count from auth.users'), 6);
 assert.equal(await count('select count(*)::int as count from auth.users u left join public.profiles p on p.id=u.id where p.id is null'), 0,
   'every Auth user remains attached to exactly one shared profile');
 await db.close();
