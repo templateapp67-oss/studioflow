@@ -1,0 +1,334 @@
+/* ============================================================
+   NEXORA SalonOS — Subscription Confirmation & Invoice Receipt
+   Light SaaS theme · mobile-first · crisp typography
+   ============================================================ */
+
+.nx-receipt {
+  position: relative;
+  max-width: 560px;
+  margin: 0 auto;
+  background: #ffffff;
+  border: 1px solid #e6e8ee;
+  border-radius: 20px;
+  padding: 30px 22px 26px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 14px 36px rgba(16, 24, 40, 0.07);
+  font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  color: #0f172a;
+}
+
+/* ---- Test Mode badge (subtle, top-right, non-blocking) ---- */
+.nx-receipt__testmode {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #92400e;
+  background: #fff7ed;
+  border: 1px solid #fcd9b6;
+  border-radius: 999px;
+  line-height: 1;
+}
+.nx-receipt__testmode::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f59e0b;
+}
+
+/* ---- Hero / thank-you header ---- */
+.nx-receipt__hero {
+  text-align: center;
+  padding-top: 4px;
+}
+.nx-receipt__eyebrow {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #16a34a;
+}
+.nx-receipt__title {
+  margin: 0;
+  font-size: clamp(22px, 5.2vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #0f172a;
+}
+.nx-receipt__subtext {
+  margin: 10px auto 0;
+  max-width: 44ch;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: #475569;
+}
+.nx-receipt__subtext strong {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+/* ---- Animated green checkmark ---- */
+.nx-receipt__check {
+  display: inline-flex;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: #ecfdf3;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 20px rgba(22, 163, 74, 0.18);
+  animation: nx-check-pop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.nx-receipt__check-svg {
+  width: 40px;
+  height: 40px;
+}
+.nx-receipt__check-circle {
+  stroke: #16a34a;
+  stroke-width: 3;
+  stroke-dasharray: 151;
+  stroke-dashoffset: 151;
+  animation: nx-draw-circle 0.5s ease-out forwards;
+}
+.nx-receipt__check-mark {
+  stroke: #16a34a;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: nx-draw-mark 0.35s 0.42s ease-out forwards;
+}
+@keyframes nx-check-pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.06); }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes nx-draw-circle { to { stroke-dashoffset: 0; } }
+@keyframes nx-draw-mark { to { stroke-dashoffset: 0; } }
+
+/* ---- Body layout ---- */
+.nx-receipt__body {
+  margin-top: 22px;
+  display: grid;
+  gap: 14px;
+}
+
+/* ---- Cards ---- */
+.nx-receipt__card {
+  background: #ffffff;
+  border: 1px solid #eef0f4;
+  border-radius: 14px;
+  padding: 16px;
+}
+.nx-receipt__card--row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.nx-receipt__card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.nx-receipt__card-kicker {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+.nx-receipt__card-title {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+/* ---- Pills ---- */
+.nx-receipt__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.nx-receipt__pill--paid {
+  color: #067647;
+  background: #ecfdf3;
+  border: 1px solid #abefc6;
+}
+.nx-receipt__pill--free {
+  color: #4338ca;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+}
+
+/* ---- Detail grid ---- */
+.nx-receipt__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+  margin: 0;
+}
+.nx-receipt__grid > div { min-width: 0; }
+.nx-receipt__grid dt {
+  font-size: 11.5px;
+  color: #94a3b8;
+  margin-bottom: 2px;
+}
+.nx-receipt__grid dd {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+  word-break: break-word;
+}
+
+/* ---- Tax invoice row ---- */
+.nx-receipt__invoice {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed #e6e8ee;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.nx-receipt__invoice-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.nx-receipt__invoice-value {
+  margin: 0;
+  font-size: 13px;
+  color: #0f172a;
+  font-weight: 600;
+}
+
+/* ---- Features ---- */
+.nx-receipt__features {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.nx-receipt__features li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.nx-receipt__feature-check {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ecfdf3;
+  color: #16a34a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+.nx-receipt__feature-desc {
+  display: block;
+  font-size: 12.5px;
+  color: #64748b;
+  font-weight: 400;
+  margin-top: 2px;
+}
+
+/* ---- Limits ---- */
+.nx-receipt__limits {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+.nx-receipt__limits li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid #f1f3f7;
+  font-size: 13.5px;
+  color: #475569;
+}
+.nx-receipt__limits li:first-child { border-top: 0; }
+.nx-receipt__limits strong {
+  color: #0f172a;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* ---- Notes ---- */
+.nx-receipt__note {
+  font-size: 13px;
+  color: #64748b;
+  margin: 12px 0 0;
+  line-height: 1.5;
+}
+.nx-receipt__note--error { color: #b42318; }
+
+/* ---- Actions ---- */
+.nx-receipt__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+.nx-receipt__actions .primary-action,
+.nx-receipt__actions .secondary-action {
+  flex: 1 1 auto;
+  min-width: 140px;
+}
+.nx-receipt__continue {
+  width: 100%;
+  margin-top: 18px;
+}
+
+/* ---- Mobile-first adjustments ---- */
+@media (max-width: 480px) {
+  .nx-receipt {
+    padding: 22px 16px 20px;
+    border-radius: 16px;
+  }
+  .nx-receipt__grid { grid-template-columns: 1fr; }
+  .nx-receipt__actions { flex-direction: column; }
+  .nx-receipt__actions .primary-action,
+  .nx-receipt__actions .secondary-action { width: 100%; }
+  .nx-receipt__testmode { top: 12px; right: 12px; }
+}
+
+/* ---- Respect reduced-motion preferences ---- */
+@media (prefers-reduced-motion: reduce) {
+  .nx-receipt__check,
+  .nx-receipt__check-circle,
+  .nx-receipt__check-mark { animation: none; }
+  .nx-receipt__check-circle,
+  .nx-receipt__check-mark { stroke-dashoffset: 0; }
+}
