@@ -69,7 +69,7 @@ test('appointment receipt model uses the booked branch and persisted booking ide
   assert.equal(model.bookingReference, 'F36E5843FC5E4A0F983AA0C5CC9ACE2E');
   assert.equal(model.slotPassCode, 'NX-F36E5843FC5E4A0F983AA0C5CC9ACE2E-R1');
   assert.equal(model.appointmentDate, '16 Dec 2026');
-  assert.equal(model.appointmentWindow, '09:30 am – 10:45 am IST');
+  assert.equal(model.appointmentWindow, '09:30 AM – 10:45 AM IST');
   assert.equal(model.stylistName, 'Ram Kishan Sain');
   assert.equal(model.paymentLabel, 'Amount Paid Online (Razorpay)');
   assert.equal(model.transactionId, 'pay_UDv8cnsEwTxRt1');
