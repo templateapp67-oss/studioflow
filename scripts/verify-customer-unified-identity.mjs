@@ -48,10 +48,9 @@ await db.exec(`
     updated_at timestamptz not null default now()
   );
 `);
-await db.exec(migration);
-
 const customerA = '10000000-0000-4000-8000-000000000001';
 const customerB = '10000000-0000-4000-8000-000000000002';
+const customerC = '10000000-0000-4000-8000-000000000003';
 await db.query(
   'insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb),($4,$5,$6::jsonb)',
   [customerA, 'First.Customer@Example.invalid', JSON.stringify({ role: 'customer', full_name: 'First Customer' }),
@@ -63,10 +62,15 @@ await db.query(
    customerB, 'Second Customer', '+91 98765 43210', '9876543210', '1992-03-11'],
 );
 
+// Seed existing customer rows before the migration so its explicit backfill
+// loop is tested independently of the post-migration insert triggers.
+await db.exec(migration);
+
 const shared = (id) => db.query('select *, date_of_birth::text as date_of_birth_text from public.profiles where id=$1', [id]);
 const customer = (id) => db.query('select * from public.studioflow_android_profiles where customer_id=$1', [id]);
 assert.equal((await shared(customerA)).rows.length, 1, 'customer insert creates the matching shared profile');
 assert.equal((await shared(customerB)).rows.length, 1, 'second customer insert creates the matching shared profile');
+// Both shared rows above were absent before migration and created by the backfill loop.
 assert.equal((await shared(customerA)).rows[0].email, 'first.customer@example.invalid', 'shared email is trimmed/lowercased');
 assert.equal((await shared(customerA)).rows[0].date_of_birth_text, '1990-02-10', 'date of birth is mirrored to the shared profile');
 assert.equal((await customer(customerA)).rows[0].phone_identity_status, 'ambiguous', 'duplicate legacy contact numbers are quarantined');
@@ -122,8 +126,23 @@ assert.equal(
 await db.exec(migration);
 assert.equal((await shared(customerA)).rows[0].full_name, 'Updated First Customer', 'migration is safe to re-run without losing profile edits');
 assert.equal((await customer(customerA)).rows[0].verified_phone_e164, '+919999999999', 'migration re-run preserves Auth-verified phone identity');
+
+// A customer profile created after the migration must use the insert triggers.
+await db.query(
+  'insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb)',
+  [customerC, 'third.customer@example.invalid', JSON.stringify({ full_name: 'Third Customer', role: 'customer' })],
+);
+await db.query(
+  'insert into public.studioflow_android_profiles(customer_id,full_name,phone,whatsapp_number) values ($1,$2,$3,$4)',
+  [customerC, 'Third Customer', '9876543211', '+919876543211'],
+);
+assert.equal((await shared(customerC)).rows[0].email, 'third.customer@example.invalid');
+assert.equal((await shared(customerC)).rows[0].full_name, 'Third Customer');
+assert.equal((await customer(customerC)).rows[0].phone_identity_status, 'unverified');
+await db.exec(migration);
+assert.equal((await shared(customerA)).rows[0].full_name, 'Updated First Customer', 're-applying the migration preserves saved profile data');
 await db.close();
-console.log('PASS: customer identity migration backfill, ambiguous-contact quarantine, verified phone uniqueness, shared profile/email/avatar/DOB synchronization, migration idempotency and Indian E.164 normalization.');
+console.log('PASS: existing-profile backfill, post-migration insert triggers, ambiguous-contact quarantine, verified phone uniqueness, shared profile/email/avatar/DOB synchronization, migration idempotency and Indian E.164 normalization.');
 
 // Exercise the client identifier normalizer independently of browser/Auth APIs.
 const temp = mkdtempSync(join(tmpdir(), 'customer-identity-'));
