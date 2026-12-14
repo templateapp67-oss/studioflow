@@ -47,11 +47,27 @@ let client = null;
 if (typeof injected === 'function') {
   query = injected;
 } else {
-  client = new pg.Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
+  // TLS is verified against the system trust store. An audit tool that reads the
+  // production catalog must not be the one thing willing to talk to an impostor:
+  // disabling certificate verification would let a MITM feed this check a clean
+  // bill of health, which is precisely the failure mode it exists to catch.
+  // Supabase's certificate chains to a public CA, so verification just works; a
+  // self-signed endpoint is an operator problem to fix, not to switch off here.
+  const ssl = /sslmode=(disable|no-verify)|[?&]ssl=false/.test(url) ? false : {
+    rejectUnauthorized: true,
+  };
+  client = new pg.Client({ connectionString: url, ssl });
   try {
     await client.connect();
   } catch (error) {
     console.error(`FAIL: cannot connect to production: ${error.message}`);
+    if (/certificate|self.signed|SSL|TLS/i.test(String(error.message))) {
+      console.error(
+        'The server certificate did not validate. Use a connection string whose host '
+        + 'presents a publicly trusted certificate (Supabase does). Do not disable '
+        + 'verification to get past this: the check would then trust whatever answered.',
+      );
+    }
     process.exit(2);
   }
   query = async (sql, params = []) => (await client.query(sql, params)).rows;
