@@ -106,7 +106,7 @@ function formatTime(value: Date): string {
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
-  }).format(value);
+  }).format(value).toUpperCase();
 }
 
 export function buildBookingReceiptModel(booking: Booking, salon?: Salon, now = Date.now()): BookingReceiptModel {
