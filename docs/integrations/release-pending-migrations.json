@@ -22,7 +22,7 @@
       "version": "20261214100001",
       "file": "20261214100001_customer_receipt_gstin_projection.sql",
       "name": "customer_receipt_gstin_projection",
-      "sha256": "90f1db7fab08e9d532f4c81df66d33e7c856554f732650acd2196ade294c9bb6",
+      "sha256": "ab796f739079eddd2e64eac2ab76dafcda954d0e574c814844e096641062612c",
       "purpose": "Expose only a syntactically valid salon issuer GSTIN through the public customer catalogue while keeping legal name, billing address, state and PIN private.",
       "reason": "New additive migration; not applied to production. Pending owner review; apply only through the protected production release workflow after review."
     }
