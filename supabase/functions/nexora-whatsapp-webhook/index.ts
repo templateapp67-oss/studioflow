@@ -85,7 +85,8 @@ async function getConnection(db: any, phoneNumberId: string) {
   const result = await db.from('salon_whatsapp_connections').select('*')
     .eq('phone_number_id', phoneNumberId).in('connection_status', ['pending', 'connected'])
     .eq('webhook_subscribed', true).maybeSingle();
-  return result.error || !result.data ? null : result.data as Json;
+  if (result.error) throw new Error('WhatsApp sender lookup failed.');
+  return result.data ? result.data as Json : null;
 }
 async function getWebsite(db: any, ownerId: string) {
   const result = await db.from('studioflow_websites').select('owner_id,slug,content,published_at')
@@ -680,6 +681,22 @@ async function updateStatuses(db: any, connection: Json, statuses: Json[]) {
     if (!messageId || !['sent', 'delivered', 'read', 'failed'].includes(delivery)) continue;
     const timestamp = safeText(status.timestamp, 40);
     const eventId = 'status:' + messageId + ':' + delivery + ':' + timestamp;
+    // Apply the state before recording the callback. A failed database update stays retryable.
+    const providerCode = status.errors?.[0]?.code;
+    const errorCode = Number.isInteger(providerCode) ? String(providerCode) : null;
+    const priorStates = {
+      sent: ['queued'],
+      failed: ['queued', 'sent'],
+      delivered: ['queued', 'sent', 'failed'],
+      read: ['queued', 'sent', 'failed', 'delivered'],
+    }[delivery as 'sent' | 'failed' | 'delivered' | 'read'];
+    const updated = await db.from('salon_whatsapp_message_log').update({
+      delivery_status: delivery,
+      error_code: delivery === 'failed' ? errorCode : null,
+      updated_at: new Date().toISOString(),
+    }).eq('provider_message_id', messageId).eq('owner_id', connection.owner_id)
+      .in('delivery_status', priorStates);
+    if (updated.error) throw new Error('Could not update WhatsApp delivery status.');
     const inserted = await db.from('salon_whatsapp_webhook_events').insert({
       provider_event_id: eventId,
       phone_number_id: connection.phone_number_id,
@@ -691,13 +708,7 @@ async function updateStatuses(db: any, connection: Json, statuses: Json[]) {
     });
     if (inserted.error?.code === '23505') continue;
     if (inserted.error) throw new Error('Could not record WhatsApp delivery status.');
-    const providerCode = status.errors?.[0]?.code;
-    const errorCode = Number.isInteger(providerCode) ? String(providerCode) : safeText(providerCode, 50);
-    await db.from('salon_whatsapp_message_log').update({
-      delivery_status: delivery,
-      error_code: delivery === 'failed' ? errorCode || null : null,
-      updated_at: new Date().toISOString(),
-    }).eq('provider_message_id', messageId).eq('owner_id', connection.owner_id);
+
   }
 }
 async function notifyPayment(db: any, bookingId: string, paymentId: string) {
@@ -729,8 +740,12 @@ async function notifyPayment(db: any, bookingId: string, paymentId: string) {
   const connectionResult = await db.from('salon_whatsapp_connections').select('*')
     .eq('owner_id', booking.owner_id).eq('connection_status', 'connected')
     .eq('webhook_subscribed', true).maybeSingle();
+  if (connectionResult.error) throw new Error('WhatsApp sender lookup failed.');
   const connection = connectionResult.data;
   if (!connection) return { sent: false, reason: 'salon_sender_not_connected' };
+  if (connection.token_expires_at && Date.parse(connection.token_expires_at) <= Date.now()) {
+    return { sent: false, reason: 'salon_sender_token_expired' };
+  }
   const recipient = digits(booking.payload?.clientPhone);
   if (!recipient) return { sent: false, reason: 'customer_phone_missing' };
   const conversation = await db.from('salon_whatsapp_conversations')
@@ -910,6 +925,25 @@ Deno.serve(async (req: Request) => {
         const value = change.value || {};
         const phoneNumberId = safeText(value.metadata?.phone_number_id, 80);
         if (!phoneNumberId) continue;
+        const platformSender = [
+          env('BOOKING_WHATSAPP_PHONE_NUMBER_ID'),
+          env('NEXORA_WA_PHONE_NUMBER_ID'),
+        ].some(id => !!id && id === phoneNumberId);
+        if (platformSender && Array.isArray(value?.statuses)) {
+          for (const delivery of value.statuses as Json[]) {
+            const messageId = safeText(delivery.id, 200);
+            const status = safeText(delivery.status, 20);
+            if (!messageId || !['sent', 'failed', 'delivered', 'read'].includes(status)) continue;
+            const errorCode = delivery.errors?.[0]?.code;
+            const recorded = await db.rpc('studioflow_record_whatsapp_provider_status', {
+              p_phone_number_id: phoneNumberId,
+              p_message_id: messageId,
+              p_status: status,
+              p_error_code: Number.isSafeInteger(errorCode) ? errorCode : null,
+            });
+            if (recorded.error) throw new Error('Could not record platform WhatsApp delivery status.');
+          }
+        }
         const connection = await getConnection(db, phoneNumberId);
         if (!connection) continue;
         const contacts = Array.isArray(value.contacts) ? value.contacts as Json[] : [];

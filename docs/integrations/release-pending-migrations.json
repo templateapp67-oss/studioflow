@@ -35,6 +35,21 @@
     {
       "file": "20261212183000_studioflow_subscription_payment_receipt_invoice_separation.sql",
       "purpose": "Separate owner-visible Razorpay subscription payment receipts from independently verified statutory tax invoices; permit the idempotent Live payment confirmation email without requiring a tax invoice; preserve optional verified private invoice PDF attachment. Additive SQL is pending owner review and must not be applied to production without explicit approval."
+    },
+    {
+      "file": "20261214030000_studioflow_in_app_booking_notifications.sql",
+      "purpose": "Existing inbox schema verified in production. Exact version still missing from the production migration history.",
+      "sha256": "01722776954f79b8b5f8f028d3a9b5ea2ac026b13b17a7b375a08ef0e80af5ab"
+    },
+    {
+      "file": "20261214040000_studioflow_booking_in_app_events.sql",
+      "purpose": "Create approved in-app booking alerts and publish the inbox to Realtime.",
+      "sha256": "bd0fffe5bdb8f22b8d446ad83d59c23a7838af47a75b943116f102e00a5a6427"
+    },
+    {
+      "file": "20261214041000_studioflow_whatsapp_delivery_tracking.sql",
+      "purpose": "Queue captured WhatsApp payment receipts, record provider statuses, and guard welcome activation and eligible receipt retries.",
+      "sha256": "a675c4b9f2cbdb34216a36566b198b9dcb32e7fc5659a2270845daa306c58607"
     }
   ],
   "deferred_owner_review": [

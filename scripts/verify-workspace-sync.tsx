@@ -5,13 +5,39 @@ const local=structuredClone(base);local.stylists[0].avatarUrl='new.jpg';const re
 let result=mergeWorkspace(base,local,remote);assert.deepEqual(result.conflicts,[]);assert.equal(result.draft.stylists[0].avatarUrl,'new.jpg');assert.equal(result.draft.stylists[1].role,'Senior');assert.equal(result.draft.profile.phone,'new');
 const competing=structuredClone(base);competing.stylists[0].avatarUrl='other.jpg';assert.deepEqual(mergeWorkspace(base,local,competing).conflicts,['stylists.a.avatarUrl']);assert.equal(mergeWorkspace(base,local,competing,'remote').draft.stylists[0].avatarUrl,'other.jpg');assert.equal(mergeWorkspace(base,local,competing,'local').draft.stylists[0].avatarUrl,'new.jpg');
 const deleted=structuredClone(base);deleted.stylists.shift();assert.ok(mergeWorkspace(base,local,deleted).conflicts.includes('stylists.a'));assert.equal(mergeWorkspace(base,base,deleted).draft.stylists.length,1);assert.ok(sameWorkspace({a:1,b:2},{b:2,a:1}));
-(globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;const storage=new Map();(globalThis as any).localStorage={getItem:(k:string)=>storage.get(k)||null,setItem:(k:string,v:string)=>storage.set(k,v),removeItem:(k:string)=>storage.delete(k)};(globalThis as any).location={search:'?module=4',href:'https://example.test/?module=4'};(globalThis as any).window={addEventListener(){},removeEventListener(){}};(globalThis as any).document={documentElement:{style:{setProperty(){}}}};
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;const storage=new Map();(globalThis as any).localStorage={getItem:(k:string)=>storage.get(k)||null,setItem:(k:string,v:string)=>storage.set(k,v),removeItem:(k:string)=>storage.delete(k)};(globalThis as any).location={search:'?module=4',href:'https://example.test/?module=4'};
+(globalThis as any).window=Object.assign(new EventTarget(),{setInterval,clearInterval});
+(globalThis as any).document=Object.assign(new EventTarget(),{visibilityState:'visible',documentElement:{style:{setProperty(){}}}});
 let cloud=workspaceSnapshot({profile:INITIAL_SALON_PROFILE,stylists:[{id:'a',name:'Stylist A',role:'Stylist',avatarUrl:'https://example.com/old.jpg',specialties:[],rating:4.8,assignedServices:[]}]});let revision=7,saves=0,failNetwork=false,events:any;let inFlight:any=null,finish:any;
-(supabase as any).channel=()=>{const chain:any={on(_event:any,filter:any,cb:any){if(filter.table==='studioflow_accounts')events=cb;return chain},subscribe(){return chain}};return chain};(supabase as any).removeChannel=async()=>{};
-(supabase as any).from=(table:string)=>({select:()=>({eq:()=>({order:async()=>({data:[],error:null}),maybeSingle:async()=>({data:null,error:null}),single:async()=>({data:{draft:structuredClone(cloud),revision},error:null})})})});
+const inboxRows:Array<{id:string,title:string,message:string,link:null,read_at:null}>=[];
+let inboxInsert:()=>void;
+(supabase as any).channel=()=>{const chain:any={on(_event:any,filter:any,cb:any){
+  if(filter.table==='studioflow_accounts')events=cb;
+  if(filter.table==='in_app_notifications'&&filter.event==='INSERT'){
+    assert.equal(filter.filter,'owner_id=eq.workspace-owner');
+    inboxInsert=cb;
+  }
+  return chain;
+},subscribe(){return chain}};return chain};(supabase as any).removeChannel=async()=>{};
+(supabase as any).from=(table:string)=>{
+  if(table==='in_app_notifications'){
+    return {select:(_fields:string,options?:{head?:boolean})=>{
+      const query={
+        eq:()=>query,order:()=>query,limit:()=>query,is:()=>query,
+        abortSignal:async()=>({data:options?.head?null:[...inboxRows],count:inboxRows.length,error:null}),
+      };
+      return query;
+    }};
+  }
+  return {select:()=>({eq:()=>({order:async()=>({data:[],error:null}),maybeSingle:async()=>({data:null,error:null}),single:async()=>({data:{draft:structuredClone(cloud),revision},error:null})})})};
+};
 (supabase as any).rpc=async(name:string,args:any)=>{assert.equal(name,'studioflow_save_workspace');saves++;if(failNetwork)return {error:{message:'Network failed'}};if(inFlight)await new Promise(r=>finish=r);if(args.p_revision!==revision)return {error:{message:'Workspace changed in another tab. Reload before saving.',code:'P0001'}};cloud=structuredClone(args.p_draft);revision++;return {data:{draft:structuredClone(cloud),revision},error:null}};
 const session:any={user:{id:'workspace-owner',email:INITIAL_SALON_PROFILE.email,user_metadata:{}}};let authSession:any=session;(supabase.auth as any).getSession=async()=>({data:{session:authSession},error:null});const account:any={user_id:session.user.id,draft:structuredClone(cloud),revision,identity:{}};let view:any;
 await act(async()=>{view=create(<Suspense fallback={null}><Workspace session={session} account={account} templates={[]}/></Suspense>);await new Promise(resolve=>setTimeout(resolve,30));});
+assert.ok(view.root.findByProps({'aria-label':'Notifications'}));
+inboxRows.push({id:'test-notification',title:'Appointment confirmed',message:'Your appointment is confirmed.',link:null,read_at:null});
+await act(async()=>inboxInsert());
+assert.ok(view.root.findByProps({'aria-label':'Notifications, 1 unread'}),'owner inbox updates on a Realtime INSERT without reloading');
 const owner=()=>view.root.findByType('owner-workspace');const save=()=>view.root.findAllByType('button').find((b:any)=>b.props.children==='Save now');
 // Another tab changes contact details while this tab replaces a stylist photo.
 cloud={...cloud,profile:{...cloud.profile,phone:'REMOTE PHONE'}};revision++;

@@ -17,6 +17,15 @@ const templates=Array.from({length:16},(_,i)=>({id:i===0?'hair_salon':'category-
 (supabase.storage as any).from=(bucket:string)=>({async upload(path:string,blob:Blob,options:any){uploads.push({bucket,path,blob,options});return{data:{path},error:null}},async createSignedUrl(path:string,seconds:number){calls.push({kind:'signed',bucket,path,seconds});return{data:{signedUrl:'https://private.example.test/'+path+'?temporary=1'},error:null}},async remove(paths:string[]){deletes.push(...paths);return{error:null}}});
 (supabase as any).from=(table:string)=>{let action='select',values:any,filters:any[]=[];const chain:any={select(){return chain},eq(k:string,v:any){filters.push([k,v]);return chain},order(){return chain},limit(){return chain},maybeSingle(){return chain},upsert(v:any){action='upsert';values=v;return chain},delete(){action='delete';return chain},then(resolve:any,reject:any){calls.push({kind:'table',table,action,values,filters});let data:any=[];if(table==='studioflow_customer_preferences'){if(action==='upsert')preferences={...values};data=preferences}if(table==='studioflow_customer_addresses'){if(action==='upsert'){addresses=addresses.filter(a=>a.id!==values.id).concat(values)}if(action==='delete'){addresses=addresses.filter(a=>!filters.some(([k,v])=>k==='id'&&v===a.id))}data=addresses}return Promise.resolve({data,error:null}).then(resolve,reject)}};return chain};
 (supabase as any).channel=()=>{const channel:any={on(){return channel},subscribe(){return channel}};return channel};(supabase as any).removeChannel=async()=>{};
+const profileFrom=(supabase as any).from;
+(supabase as any).from=(table:string)=>{
+  if(table!=='in_app_notifications')return profileFrom(table);
+  const query={
+    eq:()=>query,is:()=>query,order:()=>query,limit:()=>query,
+    abortSignal:async()=>({data:[],count:0,error:null}),
+  };
+  return {select:()=>query};
+};
 const {CustomerApp}=await import('../src/components/CustomerApp');
 const text=(x:any):string=>Array.isArray(x)?x.map(text).join(''):typeof x==='string'?x:x?.props?text(x.props.children):'';
 let app:any;const click=async(label:string)=>{const b=app.root.findAllByType('button').find((x:any)=>text(x.props.children).trim()===label);assert.ok(b,'Button missing: '+label);await act(async()=>{b.props.onClick();await new Promise(resolve=>setImmediate(resolve))})};
