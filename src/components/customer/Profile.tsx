@@ -69,7 +69,7 @@ function ProfileEditor({session,account,saved}:{session:Session;account:ProfileA
 }
 
 function CustomerPhoneSignIn({session,account}:{session:Session;account:ProfileAccount}){
- const confirmedPhone=session.user.phone_confirmed_at?session.user.phone||'':'';
+ const confirmedPhone=(session.user.phone_confirmed_at?session.user.phone||'':'')||account.profile.verified_phone_e164||'';
  const [phone,setPhone]=useState(confirmedPhone||account.profile.verified_phone_e164||'');
  const [pendingPhone,setPendingPhone]=useState('');
  const [code,setCode]=useState('');
@@ -81,7 +81,7 @@ function CustomerPhoneSignIn({session,account}:{session:Session;account:ProfileA
  async function requestVerification(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault();if(busy)return;setError('');setNotice('');
   let normalized:string;try{normalized=normalizeIndianPhone(phone)}catch(cause){setError(message(cause));return;}
-  if(session.user.phone_confirmed_at&&session.user.phone===normalized){setNotice('This phone number is already verified for sign-in.');return;}
+  if(confirmedPhone===normalized){setNotice('This phone number is already verified for sign-in.');return;}
   setBusy(true);
   try{
    const result=await supabase.auth.updateUser({phone:normalized});
@@ -110,7 +110,7 @@ function CustomerPhoneSignIn({session,account}:{session:Session;account:ProfileA
  return <section className="cr-panel cr-phone-identity">
   <div className="cr-row"><h2>Phone sign-in</h2>{confirmedPhone?<span className="cr-phone-verified">Verified</span>:<span className="cr-phone-unverified">Not verified</span>}</div>
   <p>Verify a mobile number once to enable phone OTP sign-in to this existing account. Your email, bookings and loyalty balance stay on the same user ID.</p>
-  {(account.profile.phone_identity_conflict_count||0)>0&&(account.profile.verified_phone_e164?<Notice>This verified phone also appears as a legacy contact on {account.profile.phone_identity_conflict_count} other customer profile{account.profile.phone_identity_conflict_count===1?'':'s'}. It is linked only to this account. Other accounts, bookings and coins remain separate; no records were merged.</Notice>:<Notice>Your saved phone appears on {account.profile.phone_identity_conflict_count} other legacy customer profile{account.profile.phone_identity_conflict_count===1?'':'s'}. Verify the number while signed into the account you intend to use. Other accounts will never be merged automatically.</Notice>)}
+  {(account.profile.phone_identity_conflict_count||0)>0&&(account.profile.verified_phone_e164?<Notice>A saved phone or WhatsApp contact on this profile also appears on {account.profile.phone_identity_conflict_count} other customer profile{account.profile.phone_identity_conflict_count===1?'':'s'}. It is linked only to this account. Other accounts, bookings and coins remain separate; no records were merged.</Notice>:<Notice>A saved phone or WhatsApp contact on this profile appears on {account.profile.phone_identity_conflict_count} other legacy customer profile{account.profile.phone_identity_conflict_count===1?'':'s'}. Verify the number while signed into the account you intend to use. Other accounts will never be merged automatically.</Notice>)}
   {error&&<Notice>{error}</Notice>}{notice&&<p role="status" className="cr-phone-identity-notice">{notice}</p>}
   {verifying?<form className="cr-form" onSubmit={verifyPhone}><label>Code sent to {pendingPhone}<input value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,'').slice(0,6))} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={busy}/></label><div className="cr-row"><button type="button" className="cr-outline" disabled={busy} onClick={()=>{setVerifying(false);setCode('');setPendingPhone('');}}>Change number</button><button className="cr-primary" disabled={busy||code.length!==6}>{busy?'Verifying…':'Verify phone'}</button></div></form>:<form className="cr-form" onSubmit={requestVerification}><label>Mobile number<input value={phone} onChange={e=>setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" placeholder="+91 98765 43210" maxLength={18} required disabled={busy}/></label><button className="cr-primary" disabled={busy||!phone.trim()}>{busy?'Sending code…':confirmedPhone?'Change verified phone':'Verify phone for sign-in'}</button></form>}
  </section>;
