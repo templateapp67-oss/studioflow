@@ -300,3 +300,13 @@
 .cr-auth-mfa-secondary{width:100%;min-height:40px;border:1px solid #e4deeb;border-radius:11px;background:#fff;color:#51475d;padding:9px 12px;font-size:12px;font-weight:600}
 .cr-auth-mfa-primary:disabled,.cr-auth-mfa-secondary:disabled{opacity:.55;cursor:not-allowed}
 .cr-auth-mfa-card [role=alert]{padding:10px 12px;border-radius:9px;background:#fff2f1;color:#9b2d2d;font-size:12px}
+
+.cr-phone-identity{display:grid;gap:10px}
+.cr-phone-identity>p{font-size:10px;color:var(--cr-muted);line-height:1.6}
+.cr-phone-verified,.cr-phone-unverified{display:inline-flex;align-items:center;border-radius:20px;padding:4px 9px;font-size:9px;font-weight:700}
+.cr-phone-verified{background:#e9f8ef;color:#16703d;border:1px solid #ccebd7}
+.cr-phone-unverified{background:#fff7e9;color:#94620b;border:1px solid #f3e1bd}
+.cr-phone-identity-notice{padding:8px 10px;border-radius:8px;background:#eef8f1;color:#24653f}
+.cr-phone-identity .cr-form{display:grid;gap:10px}
+.cr-phone-identity .cr-form label{display:grid;gap:5px;font-size:10px;font-weight:650}
+.cr-phone-identity .cr-form input{min-width:0;width:100%;min-height:38px;border:1px solid var(--cr-border);border-radius:8px;padding:8px 10px;background:var(--cr-surface);color:var(--cr-ink)}
