@@ -5,7 +5,8 @@ begin;
 -- the number; they are never used to merge or sign in to an account.
 alter table public.profiles
   add column if not exists verified_phone_e164 text,
-  add column if not exists customer_photo_path text;
+  add column if not exists customer_photo_path text,
+  add column if not exists date_of_birth date;
 
 alter table public.studioflow_android_profiles
   add column if not exists verified_phone_e164 text,
@@ -263,6 +264,7 @@ begin
     whatsapp,
     whatsapp_number,
     customer_photo_path,
+    date_of_birth,
     verified_phone_e164,
     role,
     updated_at
@@ -275,6 +277,7 @@ begin
     whatsapp_phone,
     whatsapp_phone,
     customer_profile.photo_path,
+    customer_profile.date_of_birth,
     verified_phone,
     customer_role,
     now()
@@ -301,6 +304,7 @@ begin
       public.profiles.whatsapp_number
     ),
     customer_photo_path = excluded.customer_photo_path,
+    date_of_birth = coalesce(excluded.date_of_birth, public.profiles.date_of_birth),
     verified_phone_e164 = excluded.verified_phone_e164,
     role = coalesce(public.profiles.role, excluded.role),
     updated_at = now();
@@ -344,7 +348,7 @@ for each row execute function studioflow_android_private.sync_customer_profile_t
 
 drop trigger if exists studioflow_customer_profile_identity_update on public.studioflow_android_profiles;
 create trigger studioflow_customer_profile_identity_update
-after update of full_name, phone, whatsapp_number, photo_path
+after update of full_name, phone, whatsapp_number, photo_path, date_of_birth
 on public.studioflow_android_profiles
 for each row execute function studioflow_android_private.sync_customer_profile_trigger();
 
