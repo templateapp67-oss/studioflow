@@ -1,5 +1,5 @@
 {
-  "_comment": "Generated from live production (zilwgiuiygqqardzutxi). 'versions' lists migrations applied in production that have NO source file in supabase/migrations/ -- each would be unreproducible in a fresh environment. It was 30; PR #330 landed the missing source files for every one of them, so it is now empty and the parity check fails on any new one. Both lists may only shrink: a version that gains a local source must be deleted here, and an RPC that ships must be deleted from known_absent_rpcs.",
+  "_comment": "Generated from live production (zilwgiuiygqqardzutxi). 'versions' = migrations applied in production with NO source file in supabase/migrations/ (now empty: PR #330 landed sources for all 30). 'known_absent_rpcs' / 'known_absent_tables' = objects that src/ calls or reads but production lacks. verify-production-schema-parity.mjs derives the requirement from src/ on every run and only consults these lists to decide whether an absence is tracked debt or new drift. All three lists may only shrink: an entry that starts existing fails the check (stale), and an entry src/ no longer references fails it too (dead). Anything missing that is NOT listed here is reported as hard drift.",
   "versions": [],
   "known_absent_rpcs": [
     "create_branch_booking",
@@ -24,5 +24,12 @@
     "studioflow_ziya_public_offers_and_loyalty",
     "studioflow_ziya_redeem_loyalty_reward",
     "studioflow_ziya_submit_enquiry"
+  ],
+  "known_absent_tables": [
+    "studioflow_academy_enquiries",
+    "studioflow_clinic_enquiries",
+    "studioflow_enquiries",
+    "studioflow_newsletter_subscribers",
+    "studioflow_offers"
   ]
 }

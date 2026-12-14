@@ -50,6 +50,10 @@ export function BusinessNotificationLink({ session }: { session?: Session | null
       location.assign(notificationConnectUrl(data));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not connect notifications');
+    } finally {
+      // Always release the button. When location.assign succeeds the page is on
+      // its way out, but blocked or refused navigation previously left this
+      // permanently disabled with no feedback.
       setBusy(false);
     }
   };
@@ -62,7 +66,10 @@ export function BusinessNotificationLink({ session }: { session?: Session | null
         open={open}
         onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}
       >
-        <summary className="cursor-pointer select-none font-medium text-slate-600 hover:text-slate-900">
+        <summary
+          className="inline-flex min-h-11 cursor-pointer select-none items-center rounded-md px-1 font-medium text-slate-600 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+          aria-label="Connect another device to receive booking and payment alerts"
+        >
           Connect another device
         </summary>
         <div className="mt-1.5 flex max-w-xs flex-col gap-1.5 rounded-lg bg-slate-50 p-2.5">
@@ -71,15 +78,16 @@ export function BusinessNotificationLink({ session }: { session?: Session | null
           </p>
           <button
             type="button"
-            className="self-start rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-800 transition-all hover:bg-slate-200 disabled:opacity-50"
+            className="inline-flex min-h-11 items-center self-start rounded-lg bg-slate-100 px-3 text-xs font-semibold text-slate-800 transition-all hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 disabled:opacity-50"
             disabled={busy}
+            aria-busy={busy}
             onClick={() => void connect()}
             data-testid="notification-connect-device"
           >
             {busy ? 'Opening…' : 'Create pairing link'}
           </button>
           {error && (
-            <span role="alert" className="block text-xs text-red-700">
+            <span role="alert" aria-live="polite" className="block text-xs text-red-700">
               {error}
             </span>
           )}

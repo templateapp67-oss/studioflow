@@ -11,6 +11,7 @@
 // Run: node scripts/verify-production-schema-parity-selftest.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 
 let checks = 0;
 const ok = (label) => { checks += 1; console.log(`PASS: ${label}`); };
@@ -37,9 +38,50 @@ function simulatedProduction(overrides = {}) {
     inboxGrants: { sel: true, ins: false, del: false, read_at_upd: true, anon_sel: false },
     gate: [{ reads_prefs: true }],
     prefs: { sel: true, flag_upd: true, ts_upd: false },
+    // Relations as pg_class would report them: name -> relkind ('r' table, 'v' view).
+    relations: { public_salon_websites: 'v', in_app_notifications: 'r', studioflow_accounts: 'r' },
+    // Functions live in this simulated production. The healthy case must satisfy
+    // everything src/ actually calls, so this list is derived from the repo rather
+    // than hand-listed — otherwise the test would encode the same staleness as the
+    // fixture it is meant to police.
     rpcNames: [],
   };
   return { ...base, ...overrides };
+}
+
+// Everything src/ calls, so a "healthy" production can answer for all of it.
+function requiredRpcNames() {
+  const names = new Set();
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name)) {
+        for (const m of readFileSync(path, 'utf8').matchAll(/\.rpc\(\s*['"`]([A-Za-z0-9_]+)['"`]/g)) {
+          names.add(m[1]);
+        }
+      }
+    }
+  };
+  walk('src');
+  return [...names];
+}
+
+function requiredRelationNames() {
+  const names = new Set();
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name)) {
+        for (const m of readFileSync(path, 'utf8').matchAll(/\.from\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g)) {
+          names.add(m[1]);
+        }
+      }
+    }
+  };
+  walk('src');
+  return [...names];
 }
 
 function runParity(production) {
@@ -73,6 +115,13 @@ function runParity(production) {
       if (/proname from pg_proc/.test(s)) {
         return Promise.resolve(p.rpcNames.map((proname) => ({ proname })));
       }
+      if (/select c\.relname, c\.relkind/.test(s)) {
+        return Promise.resolve(Object.entries(p.relations)
+          .map(([relname, kind]) => ({ relname, kind })));
+      }
+      if (/select version from supabase_migrations\.schema_migrations/.test(s)) {
+        return Promise.resolve(p.migrations.map((m) => ({ version: m.version })));
+      }
       throw new Error('parity selftest: unrouted query -> ' + s.slice(0, 120));
     };
     await import('./${PARITY}');
@@ -89,17 +138,93 @@ function runParity(production) {
   }
 }
 
+// A production that satisfies every src/ requirement, with the tracked-debt
+// names deliberately absent (so they read as tracked rather than drift).
+function healthyProduction() {
+  const allowed = JSON.parse(
+    readFileSync('scripts/fixtures/production-sourceless-migrations.json', 'utf8'),
+  );
+  const absentRpc = new Set(allowed.known_absent_rpcs ?? []);
+  const absentTables = new Set(allowed.known_absent_tables ?? []);
+  const p = simulatedProduction();
+  p.rpcNames = requiredRpcNames().filter((n) => !absentRpc.has(n));
+  for (const name of requiredRelationNames()) {
+    if (!absentTables.has(name)) p.relations[name] = 'r';
+  }
+  // The view must keep its true kind.
+  p.relations.public_salon_websites = 'v';
+  return p;
+}
+
 /* --- healthy production must pass ---------------------------------------- */
 {
-  const result = runParity(simulatedProduction());
+  const result = runParity(healthyProduction());
   assert.equal(result.code, 0, `healthy production must exit 0, got ${result.code}:\n${result.out}`);
   assert.match(result.out, /parity checks passed/);
   ok('a healthy production exits 0');
 }
 
+/* --- a NEWLY ADDED call to a missing RPC must fail ------------------------ */
+{
+  // The whole point of Finding I: the old check consulted a hand-typed list, so a
+  // brand-new call to a function production lacks would sail through. Simulate
+  // that by removing a function src/ genuinely calls.
+  const drifted = healthyProduction();
+  const victim = requiredRpcNames().find(
+    (n) => !new Set(JSON.parse(
+      readFileSync('scripts/fixtures/production-sourceless-migrations.json', 'utf8'),
+    ).known_absent_rpcs ?? []).has(n),
+  );
+  drifted.rpcNames = drifted.rpcNames.filter((n) => n !== victim);
+  const result = runParity(drifted);
+  assert.equal(result.code, 1,
+    `a newly missing RPC must exit 1, got ${result.code}:\n${result.out}`);
+  assert.match(result.out, /do not exist in production and are not tracked/);
+  assert.ok(result.out.includes(victim), `must name ${victim}`);
+  ok('a newly missing RPC that src/ calls is caught and named');
+}
+
+/* --- a missing relation src/ reads must fail ----------------------------- */
+{
+  const drifted = healthyProduction();
+  delete drifted.relations.studioflow_accounts;
+  const result = runParity(drifted);
+  assert.equal(result.code, 1,
+    `a newly missing relation must exit 1, got ${result.code}:\n${result.out}`);
+  assert.match(result.out, /relation\(s\) read from src\/ do not exist/);
+  ok('a newly missing relation that src/ reads is caught');
+}
+
+/* --- the storefront view regressing to a table must fail ----------------- */
+{
+  const drifted = healthyProduction();
+  drifted.relations.public_salon_websites = 'r';
+  const result = runParity(drifted);
+  assert.equal(result.code, 1,
+    `public_salon_websites as a table must exit 1, got ${result.code}:\n${result.out}`);
+  assert.match(result.out, /expected to be a view/);
+  ok('public_salon_websites is required to stay a view');
+}
+
+/* --- a stale allowlist entry must fail ---------------------------------- */
+{
+  // An allowlisted RPC that now exists means the debt was paid; leaving the line
+  // would silently excuse a future regression of the same function.
+  const drifted = healthyProduction();
+  const stale = (JSON.parse(
+    readFileSync('scripts/fixtures/production-sourceless-migrations.json', 'utf8'),
+  ).known_absent_rpcs ?? [])[0];
+  drifted.rpcNames = [...drifted.rpcNames, stale];
+  const result = runParity(drifted);
+  assert.equal(result.code, 1,
+    `a stale allowlist entry must exit 1, got ${result.code}:\n${result.out}`);
+  assert.match(result.out, /lists functions that now exist/);
+  ok('an allowlisted RPC that now exists fails as stale');
+}
+
 /* --- drifting inbox must fail -------------------------------------------- */
 {
-  const drifted = simulatedProduction();
+  const drifted = healthyProduction();
   // 1. the update policy vanished
   drifted.inboxPolicies = drifted.inboxPolicies.filter(
     (p) => p.policyname !== 'notifications_update_owner',
@@ -115,7 +240,7 @@ function runParity(production) {
 
 /* --- a new sourceless migration must fail -------------------------------- */
 {
-  const drifted = simulatedProduction();
+  const drifted = healthyProduction();
   drifted.migrations = [
     ...drifted.migrations,
     { version: '20269999999999', name: 'brand_new_unrecorded_thing' },
@@ -134,7 +259,7 @@ function runParity(production) {
   // a local file whose version is allowlisted. Add one by pretending the repo
   // ships it. The allowlist check compares against readdirSync, so we emulate by
   // asserting the real repo does not currently trip it.
-  const result = runParity(simulatedProduction());
+  const result = runParity(healthyProduction());
   assert.doesNotMatch(result.out, /allowlist entries now have local sources/,
     'the real allowlist must not be stale');
   ok('the known-sourceless allowlist is not stale');
@@ -142,7 +267,7 @@ function runParity(production) {
 
 /* --- missing update grant and anon read must fail ------------------------ */
 {
-  const drifted = simulatedProduction();
+  const drifted = healthyProduction();
   drifted.inboxGrants = { sel: true, ins: false, del: false, read_at_upd: false, anon_sel: true };
   const result = runParity(drifted);
   assert.equal(result.code, 1);

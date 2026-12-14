@@ -9,16 +9,22 @@
 
 ## Executive summary
 
-| # | Finding | Severity | Users affected |
-|---|---|---|---|
-| A | 30 migrations applied to production have **no source file** in the repo | **Critical** (root cause) | all |
-| B | `in_app_notifications` was rewritten in production; my migration is now stale | Medium | 0 today (write-only dead end) |
-| C | Two competing notification-preference stores; one is orphaned | Medium | all owners |
-| D | 5 tables missing → 5 broken owner features | **High** | 11 hair_salon + 1 makeup + 1 skincare owner |
-| E | 22 of 133 RPCs missing → whole subsystems absent | **High** | 11 hair_salon owners (Ziya) |
-| F | Code/DDL mismatch: `city` column does not exist anywhere | Medium | academy leads lost |
-| G | CI green (249/249) while production diverges — **verification blind spot** | **Critical** (why A–F went unseen) | all |
-| H | Vercel deploy blocked at account level | High (ops) | all deploys |
+Status column is authoritative; the sections below are the original findings and
+have not been rewritten. Where a count appears below it is the count **as found
+at audit time**, kept so the history stays legible.
+
+| # | Finding | Severity | Users affected | Status |
+|---|---|---|---|---|
+| A | 30 migrations applied to production had **no source file** in the repo | **Critical** (root cause) | all | **CLOSED** — 297 = 297 |
+| B | `in_app_notifications` was rewritten in production; the branch's migration was stale | Medium | 0 today (write-only dead end) | **CLOSED** — stale draft deleted; access model verified live |
+| C | Two competing notification-preference stores; one is orphaned | Medium | all owners | open |
+| D | 5 tables missing → 5 broken owner features | **High** | 15 owners | open |
+| E | 22 of 142 RPCs missing → whole subsystems absent | **High** | 11 hair_salon owners (Ziya) | open |
+| F | Code/DDL mismatch: `city` does not exist; the table itself is also missing | Medium | academy leads lost | open (compound) |
+| G | CI green while production diverged — **verification blind spot** | **Critical** (why A–F went unseen) | all | **PARTIALLY CLOSED** — repo↔prod parity now checked; the offline harness still loads unapplied `pending-features/` |
+| H | Vercel deploy blocked at account level | High (ops) | all deploys | open — 0 deployment objects ever created |
+| I | Parity check consulted a hand-typed list instead of deriving requirements | **High** | blind spot in the G fix | **CLOSED** — now derived from `src/` every run |
+| J | Summary table contradicted this document's own repair section | Low | documentation integrity | **CLOSED** — this table |
 
 ## Repair status
 
@@ -63,7 +69,7 @@ of that, or was hidden by it.
 
 ---
 
-## A. Migration ledger drift — 30 applied migrations with no source
+## A. Migration ledger drift — [CLOSED] was 30 applied migrations with no source
 
 Production `supabase_migrations.schema_migrations`:
 
@@ -75,7 +81,10 @@ Repo ledger `docs/integrations/restored-supabase-history.json`:
 - **267** known applied
 - newest: `20261204151000`
 
-### The 30 versions applied to production with zero source in the repo
+### The 30 versions that were applied to production with zero source
+
+> All 30 now have source files (PR #330). Retained as the historical record of
+> what drifted, not as a current count.
 
 ```
 20261204152000_studioflow_subscription_payment_success_email
@@ -244,7 +253,10 @@ unknown                  1
 
 ---
 
-## E. Twenty-two missing RPCs
+## E. Twenty-two missing RPCs [OPEN]
+
+> Count re-verified against live production: 22 missing of 142 called from `src/`.
+> Earlier text said "of 133" because it counted a narrower glob.
 
 133 distinct `.rpc()` names are called from `src/`. **22 do not exist in production.**
 

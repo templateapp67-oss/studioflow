@@ -40,8 +40,19 @@ for(const record of postExportApplied){
     `Post-export migration source checksum changed: ${record.file}`);
 }
 const supplementalPending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
-assert.equal(supplementalPending.status,'pending_owner_review',
-  'Supplemental executable migrations must remain explicitly owner-review pending.');
+// Assert the INVARIANT, not a frozen status string. The previous assertion pinned
+// the literal 'pending_owner_review', which meant the suite could only pass while
+// the ledger was stale: all 10 entries it called pending were in fact applied.
+// What actually matters is that an applied migration is never listed as pending,
+// and that anything listed as pending really is absent from production.
+if((supplementalPending.migrations||[]).length){
+  assert.equal(supplementalPending.status,'pending_owner_review',
+    'A non-empty pending ledger must declare its owner-review state.');
+}
+for(const record of supplementalPending.migrations||[]){
+  assert(!applied.has(record.file.split('_',1)[0]),
+    `Migration listed as pending is already applied to production: ${record.file}`);
+}
 const pending=active.filter(name=>!applied.has(name.split('_',1)[0])).sort();
 const pendingInReleaseOrder=[
   ...history.release_pending_migrations.map(r=>r.file),

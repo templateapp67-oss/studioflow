@@ -223,29 +223,165 @@ if (!prefsExist) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 4. Subsystems this repository ships must exist in production        */
+/* 4. Everything src/ calls must exist in production                  */
 /* ------------------------------------------------------------------ */
-// These are called from src/ but have no backing objects live (see the audit).
-// Listed explicitly so the check reports them as known, tracked drift instead of
-// failing opaquely — and so closing one means deleting a line here.
-const KNOWN_ABSENT_RPCS = JSON.parse(
-  readFileSync('scripts/fixtures/production-sourceless-migrations.json', 'utf8'),
-).known_absent_rpcs ?? [];
+// This section used to read a hand-maintained `known_absent_rpcs` list and print
+// it as INFO. That was a blind spot of its own: it re-confirmed a list somebody
+// typed, so a *newly added* call to a function production lacks passed silently.
+// The requirement is now DERIVED from the source tree on every run, which is the
+// only version that cannot go stale.
+//
+// Requirement is what the browser asks for: `.rpc('x')` and `.from('t')` in src/.
+// `known_absent_rpcs` survives only as an explicit, shrinking allowlist: an
+// absence listed there is reported as tracked debt, anything else is hard drift.
 
-const rpcNames = (await query(
-  `select proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-    where n.nspname='public'`)).map((row) => row.proname);
-const rpcSet = new Set(rpcNames);
-const stillMissing = KNOWN_ABSENT_RPCS.filter((name) => !rpcSet.has(name));
-const nowPresent = KNOWN_ABSENT_RPCS.filter((name) => rpcSet.has(name));
-if (nowPresent.length) {
-  console.log(`NOTE: ${nowPresent.length} previously-absent RPC(s) now exist; `
-    + 'remove them from known_absent_rpcs so the fixture stays honest.');
+const sourceFiles = [];
+const walk = (dir) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) {
+      if (!/^(node_modules|dist|\.git)$/.test(entry.name)) walk(path);
+    } else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name)) {
+      sourceFiles.push(path);
+    }
+  }
+};
+walk('src');
+
+const srcRpcCalls = new Map(); // rpc name -> first file that calls it
+const srcTableReads = new Map(); // table name -> first file that reads/writes it
+for (const file of sourceFiles) {
+  const text = readFileSync(file, 'utf8');
+  for (const match of text.matchAll(/\.rpc\(\s*['"`]([A-Za-z0-9_]+)['"`]/g)) {
+    if (!srcRpcCalls.has(match[1])) srcRpcCalls.set(match[1], file);
+  }
+  for (const match of text.matchAll(/\.from\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g)) {
+    if (!srcTableReads.has(match[1])) srcTableReads.set(match[1], file);
+  }
 }
-console.log(`INFO: ${stillMissing.length} RPC(s) still absent from production `
-  + `(tracked in scripts/fixtures/production-sourceless-migrations.json):`);
-for (const name of stillMissing.slice(0, 40)) console.log(`      - ${name}`);
-ok('the known-absent RPC inventory was compared against production');
+
+const fixture = JSON.parse(
+  readFileSync('scripts/fixtures/production-sourceless-migrations.json', 'utf8'),
+);
+const TRACKED_ABSENT_RPCS = new Set(fixture.known_absent_rpcs ?? []);
+const TRACKED_ABSENT_TABLES = new Set(fixture.known_absent_tables ?? []);
+
+// --- 4a. RPCs ------------------------------------------------------------
+const liveFunctions = new Set((await query(
+  `select proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public'`)).map((row) => row.proname));
+
+const missingRpc = [...srcRpcCalls.keys()].filter((name) => !liveFunctions.has(name)).sort();
+const untrackedRpc = missingRpc.filter((name) => !TRACKED_ABSENT_RPCS.has(name));
+const trackedRpc = missingRpc.filter((name) => TRACKED_ABSENT_RPCS.has(name));
+
+if (untrackedRpc.length) {
+  drift(
+    `${untrackedRpc.length} RPC(s) called from src/ do not exist in production and are not tracked`,
+    untrackedRpc.map((name) => `${name}  <- ${srcRpcCalls.get(name)}`),
+  );
+} else {
+  ok(`all ${srcRpcCalls.size} RPCs called from src/ resolve in production `
+    + `(${trackedRpc.length} tracked as known debt)`);
+}
+
+if (trackedRpc.length) {
+  console.log(`TRACKED: ${trackedRpc.length} RPC(s) still absent, recorded in `
+    + 'known_absent_rpcs (may only shrink):');
+  for (const name of trackedRpc) {
+    console.log(`         - ${name}  <- ${srcRpcCalls.get(name)}`);
+  }
+}
+
+// The allowlist must not rot. An entry that now exists means the debt was paid
+// and the line has to go, or it will silently excuse a future regression.
+const staleRpcAllowlist = [...TRACKED_ABSENT_RPCS].filter((name) => liveFunctions.has(name));
+if (staleRpcAllowlist.length) {
+  drift('known_absent_rpcs lists functions that now exist; remove them',
+    staleRpcAllowlist);
+} else {
+  ok('known_absent_rpcs contains no stale entries');
+}
+
+// An allowlisted name nothing calls any more is dead weight in a different way.
+const unusedRpcAllowlist = [...TRACKED_ABSENT_RPCS].filter((name) => !srcRpcCalls.has(name));
+if (unusedRpcAllowlist.length) {
+  drift('known_absent_rpcs lists RPCs that src/ no longer calls; remove them',
+    unusedRpcAllowlist);
+} else {
+  ok('every known_absent_rpcs entry is still called from src/');
+}
+
+// --- 4b. Relations -------------------------------------------------------
+// A relation may be a table, a view or a materialised view. `public_salon_websites`
+// is a VIEW and is perfectly usable; checking only BASE TABLE once produced a
+// false "missing table" report, so the type is resolved rather than assumed.
+const liveRelations = new Map((await query(
+  `select c.relname, c.relkind::text as kind
+     from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public'`)).map((row) => [row.relname, row.kind]));
+
+const missingTable = [...srcTableReads.keys()]
+  .filter((name) => !liveRelations.has(name))
+  .sort();
+const untrackedTable = missingTable.filter((name) => !TRACKED_ABSENT_TABLES.has(name));
+const trackedTable = missingTable.filter((name) => TRACKED_ABSENT_TABLES.has(name));
+
+if (untrackedTable.length) {
+  drift(
+    `${untrackedTable.length} relation(s) read from src/ do not exist in production and are not tracked`,
+    untrackedTable.map((name) => `${name}  <- ${srcTableReads.get(name)}`),
+  );
+} else {
+  ok(`all ${srcTableReads.size} relations read from src/ exist in production `
+    + `(${trackedTable.length} tracked as known debt)`);
+}
+
+if (trackedTable.length) {
+  console.log(`TRACKED: ${trackedTable.length} relation(s) still absent, recorded in `
+    + 'known_absent_tables (may only shrink):');
+  for (const name of trackedTable) {
+    console.log(`         - ${name}  <- ${srcTableReads.get(name)}`);
+  }
+}
+
+const staleTableAllowlist = [...TRACKED_ABSENT_TABLES]
+  .filter((name) => liveRelations.has(name));
+if (staleTableAllowlist.length) {
+  drift('known_absent_tables lists relations that now exist; remove them',
+    staleTableAllowlist.map((name) => `${name} is now ${liveRelations.get(name)}`));
+} else {
+  ok('known_absent_tables contains no stale entries');
+}
+
+// --- 4c. The view that is not a table -----------------------------------
+// Recorded explicitly because it was misreported once, and a future reader
+// should be able to confirm the intent rather than rediscover it.
+if (liveRelations.get('public_salon_websites') === 'v') {
+  ok('public_salon_websites resolves as a view, as the storefront expects');
+} else if (liveRelations.has('public_salon_websites')) {
+  drift('public_salon_websites is expected to be a view',
+    `found kind ${liveRelations.get('public_salon_websites')}`);
+} else {
+  drift('public_salon_websites is missing; public storefronts cannot load');
+}
+
+// --- 4d. Migration files must not sit ahead of the deployed ledger -------
+// A local migration with no applied counterpart is not drift in production, but
+// it does mean this branch ships DDL that is not live. Report it so "merged" is
+// never mistaken for "deployed".
+const appliedVersions = new Set(
+  (await query('select version from supabase_migrations.schema_migrations')).map((r) => r.version),
+);
+const unappliedLocal = localFiles
+  .map((name) => name.split('_', 1)[0])
+  .filter((version) => !appliedVersions.has(version));
+if (unappliedLocal.length) {
+  console.log(`NOTE: ${unappliedLocal.length} local migration(s) are not applied to production: `
+    + `${unappliedLocal.join(', ')}. Expected for pending work; this check is informational.`);
+} else {
+  ok('every local migration is applied to production');
+}
 
 if (client) await client.end();
 
