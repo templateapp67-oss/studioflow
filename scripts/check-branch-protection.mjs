@@ -198,7 +198,8 @@ if (branchInfo.status === 404) {
 if (!branchInfo.ok) {
   blocked(apiFailure(branchInfo, `Branch \`${branch}\``) + ' No verdict is possible.');
 }
-const protectedFlag = Boolean(branchInfo.body?.protected);
+if (typeof branchInfo.body?.protected !== 'boolean') blocked('Malformed branch protection flag; no verdict is possible.');
+const protectedFlag = branchInfo.body.protected;
 
 // 2. Default branch name (only needed to resolve `~DEFAULT_BRANCH` ruleset targets).
 const repoInfo = await get(`/repos/${repo}`);
@@ -237,7 +238,10 @@ if (rulesetList.ok) {
       gaps.push(`ruleset "${entry.name || entry.id}" unreadable (HTTP ${detail.status})`);
       continue;
     }
-    const covers = rulesetCoversBranch(detail.body.conditions?.ref_name, branch, defaultBranch);
+    if (!detail.body || !Array.isArray(detail.body.rules) || !Array.isArray(detail.body.conditions?.ref_name?.include) || !Array.isArray(detail.body.conditions?.ref_name?.exclude)) {
+      blocked(`Malformed ruleset ${entry.id}; no verdict is possible.`, { protectedFlag });
+    }
+    const covers = rulesetCoversBranch(detail.body.conditions.ref_name, branch, defaultBranch);
     if (covers === null) {
       gaps.push(`ruleset "${detail.body.name || entry.id}" targets ~DEFAULT_BRANCH and the default branch is unknown`);
       continue;
@@ -259,8 +263,9 @@ for (const ruleset of activeRulesets) {
     }
     if (rule.type === 'pull_request' && (rule.parameters?.required_approving_review_count || 0) >= 1) requiresReview = true;
   }
-  // Any actor that may *always* bypass the ruleset defeats the gate, whatever its type.
-  if ((ruleset.bypass_actors || []).some((actor) => actor.bypass_mode === 'always')) adminBypass = true;
+  // Pull-request bypass can also waive required checks and approvals. Missing actor data is not evidence of no bypass.
+  if (!Array.isArray(ruleset.bypass_actors)) blocked('Ruleset bypass actors are unreadable; no verdict is possible.', { protectedFlag });
+  if (ruleset.bypass_actors.length > 0) adminBypass = true;
   else if (adminBypass === null) adminBypass = false;
 }
 if (legacy.ok) {
@@ -319,9 +324,9 @@ if (!configured) {
   });
 }
 
-const complete = requiresReview && adminBypass !== true && missingChecks.length === 0;
-if (!complete && gaps.length) {
-  // Whatever we could not read might add the missing rule, so a PARTIAL verdict would be unfounded.
+const complete = protectedFlag && requiresReview && adminBypass === false && missingChecks.length === 0 && gateCheckRequired;
+if (gaps.length) {
+  // Unreadable configuration cannot establish absence of bypass or missing requirements.
   blocked(`Readable rules on ${branch} are incomplete, but ${gaps.join('; ')}; the missing requirements may live in what could not be read, so no PARTIAL verdict is given.`, {
     ...common,
     adminAction: ['Grant the automation identity repository "Administration: read", then re-run this probe.'],

@@ -255,7 +255,8 @@ await scenario('an always-bypass actor of any type makes the ruleset PARTIAL', a
     assert.equal(r.payload.status, 'PARTIAL', actor_type);
   }
   const prOnly = await run(base({ [`${P}/rulesets/1`]: json(200, ruleset({ bypass_actors: [{ actor_id: 1, actor_type: 'Team', bypass_mode: 'pull_request' }] })) }));
-  assert.equal(prOnly.payload.status, 'ENFORCED', 'pull_request-mode bypass still goes through review');
+  assert.equal(prOnly.code, 1);
+  assert.equal(prOnly.payload.status, 'PARTIAL', 'pull_request-mode bypass can waive checks and approval');
 });
 
 await scenario('legacy enforce_admins:true cannot erase a ruleset bypass', async () => {
@@ -298,10 +299,10 @@ await scenario('PARTIAL is withheld (BLOCKED) when part of the configuration was
   assert.equal(r.payload.status, 'BLOCKED');
 });
 
-await scenario('ENFORCED still stands when an unrelated extra source is unreadable', async () => {
+await scenario('unreadable extra enforcement source prevents a verified verdict', async () => {
   const r = await run(base({ [`${P}/branches/main/protection`]: forbidden }));
-  assert.equal(r.code, 0, r.stdout);
-  assert.equal(r.payload.status, 'ENFORCED');
+  assert.equal(r.code, 2, r.stdout);
+  assert.equal(r.payload.status, 'BLOCKED');
 });
 
 await scenario('protected:true but nothing readable is BLOCKED', async () => {
@@ -309,4 +310,22 @@ await scenario('protected:true but nothing readable is BLOCKED', async () => {
   assert.equal(r.code, 2);
 });
 
+await scenario('aggregate Release gate missing is PARTIAL', async () => {
+  const r = await run(base({ [`${P}/rulesets/1`]: json(200, ruleset({ rules: [
+    { type: 'required_status_checks', parameters: { required_status_checks: REQUIRED_CHECK_NAMES.map((context) => ({ context })) } },
+    { type: 'pull_request', parameters: { required_approving_review_count: 1 } },
+  ] })) }));
+  assert.equal(r.code, 1);
+  assert.equal(r.payload.releaseGateRequired, false);
+});
+await scenario('omitted bypass actors cannot prove enforcement', async () => {
+  const r = await run(base({ [`${P}/rulesets/1`]: json(200, ruleset({ bypass_actors: undefined })) }));
+  assert.equal(r.code, 2);
+  assert.equal(r.payload.status, 'BLOCKED');
+});
+await scenario('malformed branch flag cannot prove absence of protection', async () => {
+  const r = await run(base({ [`${P}/branches/main`]: json(200, { name: 'main' }) }));
+  assert.equal(r.code, 2);
+  assert.equal(r.payload.status, 'BLOCKED');
+});
 console.log(`\nBranch protection probe verified: ${checks} scenarios.`);
