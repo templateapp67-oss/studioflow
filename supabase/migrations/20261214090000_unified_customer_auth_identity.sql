@@ -348,6 +348,98 @@ create trigger studioflow_guard_customer_contact_update
 before update of phone, whatsapp_number on public.studioflow_android_profiles
 for each row execute function studioflow_android_private.guard_customer_contact_identity();
 
+-- Main-platform profile editors and signup triggers can write phone/contact
+-- data before the Customer App profile exists. Guard those shared-profile
+-- writes too, using the same serialized contact-key namespace.
+create or replace function studioflow_android_private.guard_shared_profile_contact_identity()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_contacts text[] := array[]::text[];
+  v_contact text;
+begin
+  if tg_op = 'INSERT' then
+    v_contacts := array[
+      studioflow_android_private.normalize_phone_e164(new.phone),
+      studioflow_android_private.normalize_phone_e164(new.phone_number),
+      studioflow_android_private.normalize_phone_e164(new.whatsapp),
+      studioflow_android_private.normalize_phone_e164(new.whatsapp_number)
+    ];
+  else
+    if new.phone is distinct from old.phone then
+      v_contacts := array_append(v_contacts, studioflow_android_private.normalize_phone_e164(new.phone));
+    end if;
+    if new.phone_number is distinct from old.phone_number then
+      v_contacts := array_append(v_contacts, studioflow_android_private.normalize_phone_e164(new.phone_number));
+    end if;
+    if new.whatsapp is distinct from old.whatsapp then
+      v_contacts := array_append(v_contacts, studioflow_android_private.normalize_phone_e164(new.whatsapp));
+    end if;
+    if new.whatsapp_number is distinct from old.whatsapp_number then
+      v_contacts := array_append(v_contacts, studioflow_android_private.normalize_phone_e164(new.whatsapp_number));
+    end if;
+  end if;
+
+  for v_contact in
+    select distinct value
+    from unnest(v_contacts) as contacts(value)
+    where value is not null
+    order by value
+  loop
+    perform pg_advisory_xact_lock(hashtextextended(v_contact, 20261214));
+
+    if exists (
+      select 1
+      from public.profiles p
+      where p.id <> new.id
+        and (
+          studioflow_android_private.normalize_phone_e164(p.phone) = v_contact
+          or studioflow_android_private.normalize_phone_e164(p.phone_number) = v_contact
+          or studioflow_android_private.normalize_phone_e164(p.whatsapp) = v_contact
+          or studioflow_android_private.normalize_phone_e164(p.whatsapp_number) = v_contact
+        )
+    ) or exists (
+      select 1
+      from public.studioflow_android_profiles ap
+      where ap.customer_id <> new.id
+        and (
+          studioflow_android_private.normalize_phone_e164(ap.phone) = v_contact
+          or studioflow_android_private.normalize_phone_e164(ap.whatsapp_number) = v_contact
+        )
+    ) or exists (
+      select 1
+      from auth.users u
+      where u.id <> new.id
+        and (
+          studioflow_android_private.normalize_phone_e164(u.phone) = v_contact
+          or studioflow_android_private.normalize_phone_e164(u.raw_user_meta_data->>'phone') = v_contact
+          or studioflow_android_private.normalize_phone_e164(u.raw_user_meta_data->>'phone_number') = v_contact
+          or studioflow_android_private.normalize_phone_e164(u.raw_user_meta_data->>'whatsapp_number') = v_contact
+        )
+    ) then
+      raise exception 'This phone or WhatsApp number is already associated with another Nexora account. Sign in to the original account and verify the number there; ambiguous legacy contacts require review.'
+        using errcode = '23505';
+    end if;
+  end loop;
+
+  return new;
+end;
+$function$;
+revoke all on function studioflow_android_private.guard_shared_profile_contact_identity() from public, anon, authenticated;
+
+drop trigger if exists studioflow_guard_shared_contact_insert on public.profiles;
+create trigger studioflow_guard_shared_contact_insert
+before insert on public.profiles
+for each row execute function studioflow_android_private.guard_shared_profile_contact_identity();
+
+drop trigger if exists studioflow_guard_shared_contact_update on public.profiles;
+create trigger studioflow_guard_shared_contact_update
+before update of phone, phone_number, whatsapp, whatsapp_number on public.profiles
+for each row execute function studioflow_android_private.guard_shared_profile_contact_identity();
+
 drop trigger if exists studioflow_guard_phone_identity_insert on auth.users;
 create trigger studioflow_guard_phone_identity_insert
 before insert on auth.users
