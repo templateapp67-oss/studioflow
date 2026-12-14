@@ -117,13 +117,24 @@ export function CustomerEmailSignIn({
   }
 
   async function sendPhoneCode(createUser: boolean) {
-    if (busy || phoneRemaining > 0 && normalizeCustomerPhone(phone) === lastPhoneSentTo.current) return;
-    setBusy(true);
+    if (busy) return;
     setError('');
+    const normalized = normalizeCustomerPhone(phone);
+    if (!normalized) {
+      setError('Enter a valid Indian mobile number (10 digits) or an international number in +country-code format.');
+      return;
+    }
+    // Return to the already-open verification step when the customer chose
+    // Change number and then re-entered the same number during its cooldown.
+    if (phoneRemaining > 0 && normalized === lastPhoneSentTo.current) {
+      setPhoneRecipient(normalized);
+      setPhoneCode('');
+      setError('Enter the latest code already sent to this number.');
+      return;
+    }
+    setBusy(true);
     try {
       if (await reuseCurrentSession()) return;
-      const normalized = normalizeCustomerPhone(phone);
-      if (!normalized) throw new Error('Enter a valid Indian mobile number (10 digits) or an international number in +country-code format.');
       if (createUser && phoneName.trim().length < 2) throw new Error('Enter your full name to create a new customer account.');
 
       const { error } = await supabase.auth.signInWithOtp({
@@ -220,7 +231,7 @@ export function CustomerEmailSignIn({
       {!phoneSignup
         ? <button type="button" className="cr-text-button" disabled={busy} onClick={() => { setPhoneSignup(true); setError(''); }}>Create account with phone</button>
         : <button type="button" className="cr-text-button" disabled={busy} onClick={() => { setPhoneSignup(false); setError(''); }}>Back to phone sign-in</button>}
-      <button type="button" className="cr-text-button" disabled={busy} onClick={() => { setMethod('email'); setPhoneRecipient(''); setError(''); }}>Use email instead</button>
+      <button type="button" className="cr-text-button" disabled={busy} onClick={() => { setMethod('email'); setPhoneSignup(false); setPhoneRecipient(''); setPhoneCode(''); setError(''); }}>Use email instead</button>
     </div>}
   </div>;
 
