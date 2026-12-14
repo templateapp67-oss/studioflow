@@ -1,0 +1,168 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+import { normalizeCustomerPhone, isCanonicalCustomerPhone } from '../src/lib/customerPhoneIdentity.ts';
+
+const migrationPath = 'supabase/migrations/20261214180000_unified_customer_auth_identity.sql';
+const migration = readFileSync(migrationPath, 'utf8');
+const emailSignIn = readFileSync('src/components/customer/EmailSignIn.tsx', 'utf8');
+const phoneLink = readFileSync('src/components/customer/PhoneIdentityVerification.tsx', 'utf8');
+const profile = readFileSync('src/components/customer/Profile.tsx', 'utf8');
+const route = readFileSync('src/components/CustomerAppRoute.tsx', 'utf8');
+const customerApp = readFileSync('src/components/CustomerApp.tsx', 'utf8');
+
+// Phone normalization: Indian national forms become one E.164 key; explicitly
+// international values must already include +country-code.
+assert.equal(normalizeCustomerPhone('9876543210'), '+919876543210');
+assert.equal(normalizeCustomerPhone('+91 98765 43210'), '+919876543210');
+assert.equal(normalizeCustomerPhone('919876543210'), '+919876543210');
+assert.equal(normalizeCustomerPhone('09876543210'), '+919876543210');
+assert.equal(normalizeCustomerPhone('+14155552671'), '+14155552671');
+for (const value of ['', '1234567890', '987654321', '00919876543210', '+9109876543210']) {
+  assert.equal(normalizeCustomerPhone(value), null, `invalid phone must be rejected: ${value}`);
+}
+assert.equal(isCanonicalCustomerPhone('+919876543210'), true);
+assert.equal(isCanonicalCustomerPhone('9876543210'), false);
+
+// Static wiring: phone login never creates users; only the explicit phone
+// registration action may request creation. New phone identities are verified
+// through Supabase OTP and existing sessions close the auth dialog.
+assert.match(emailSignIn, /shouldCreateUser:\s*false/, 'ordinary phone OTP is sign-in only');
+assert.match(emailSignIn, /shouldCreateUser:\s*createUser/, 'account creation is an explicit action');
+assert.match(emailSignIn, /verifyOtp\(\{\s*phone:\s*phoneRecipient,[\s\S]*type:\s*'sms'/, 'phone sign-in verifies the SMS OTP');
+assert.match(emailSignIn, /reuseCurrentSession/, 'customer auth reuses an existing active session');
+assert.match(emailSignIn, /onAuthenticated\?\.\(\)/, 'successful verification closes the modal');
+assert.match(phoneLink, /updateUser\(\{\s*phone:\s*normalized\s*\}\)/, 'existing accounts link phones using an authenticated phone change');
+assert.match(phoneLink, /type:\s*'phone_change'/, 'phone linking uses the phone-change OTP type');
+assert.match(profile, /CustomerPhoneIdentityVerification/, 'profile editor exposes verified phone linking');
+assert.match(route, /AuthMfaChallenge/, 'Customer App renders the shared MFA challenge');
+assert.match(customerApp, /onAuthenticated=\{close\}/, 'customer auth closes after the shared session is established');
+assert.match(migration, /phone_identity_conflicts/, 'legacy duplicate phone contacts are explicitly inventoried');
+assert.match(migration, /guard_verified_phone_identity/, 'new/changed verified phones are guarded against another account contact');
+assert.match(migration, /sync_customer_profile_to_shared/, 'customer profile changes synchronize into shared profiles');
+assert.match(migration, /sync_shared_profile_to_customer/, 'shared profile changes synchronize into customer profiles');
+assert.match(migration, /sync_auth_user_to_shared_profile/, 'Auth email and verified phone changes synchronize into shared profiles');
+assert.match(migration, /insert into public\.profiles/i, 'missing shared profile rows are reconciled');
+console.log('PASS: phone normalization and auth/profile/MFA wiring contracts.');
+
+// A lightweight Postgres simulation proves the migration's backfill, conflict
+// inventory, bidirectional profile sync, verified-phone uniqueness guard, and
+// Auth email/phone propagation without connecting to production.
+const db = new PGlite();
+const id = (n) => `00000000-0000-0000-0000-00000000000${n}`;
+await db.exec(`
+  create role service_role;
+  create schema auth;
+  create schema studioflow_android_private;
+  create table auth.users (
+    id uuid primary key,
+    email text,
+    phone text,
+    phone_confirmed_at timestamptz,
+    raw_user_meta_data jsonb not null default '{}'::jsonb
+  );
+  create table public.profiles (
+    id uuid primary key,
+    email text,
+    full_name text,
+    phone_number text,
+    phone text,
+    whatsapp text,
+    whatsapp_number text,
+    date_of_birth date,
+    customer_avatar_path text,
+    role text check(role is null or role in ('customer','owner')),
+    updated_at timestamptz not null default now()
+  );
+  create table public.studioflow_android_profiles (
+    customer_id uuid primary key,
+    full_name text not null default '',
+    phone text not null default '',
+    whatsapp_number text,
+    date_of_birth date,
+    photo_path text,
+    updated_at timestamptz not null default now()
+  );
+  insert into auth.users(id,email,raw_user_meta_data) values
+    ('${id(1)}','first@example.invalid','{"full_name":"First Customer","role":"customer"}'),
+    ('${id(2)}','second@example.invalid','{"full_name":"Second Customer","role":"customer"}');
+  insert into public.studioflow_android_profiles(customer_id,full_name,phone,whatsapp_number) values
+    ('${id(1)}','First Customer','+919876543210','+919876543210'),
+    ('${id(2)}','Second Customer','9876543210','+919876543210');
+`);
+
+await db.exec(migration);
+
+const count = async (sql) => Number((await db.query(sql)).rows[0].count);
+assert.equal(await count('select count(*)::int as count from public.profiles'), 2,
+  'all existing Auth users receive a shared profile row');
+assert.equal(await count('select count(*)::int as count from public.profiles p join public.studioflow_android_profiles ap on ap.customer_id=p.id'), 2,
+  'every existing customer profile links to a shared profile');
+assert.equal(await count('select count(*)::int as count from studioflow_android_private.phone_identity_conflicts'), 1,
+  'ambiguous legacy phone contacts are recorded, not auto-merged');
+
+const normalizer = await db.query(`
+  select
+    studioflow_android_private.normalize_phone_e164('9876543210') as national,
+    studioflow_android_private.normalize_phone_e164('+91 98765 43210') as international,
+    studioflow_android_private.normalize_phone_e164('1234567890') as invalid
+`);
+assert.deepEqual(normalizer.rows[0], {
+  national: '+919876543210',
+  international: '+919876543210',
+  invalid: null,
+});
+
+await assert.rejects(
+  db.query(`insert into auth.users(id,email,phone,raw_user_meta_data) values ('${id(3)}','blocked@example.invalid','+919876543210','{"role":"customer"}')`),
+  /already associated with another account contact/i,
+  'a new Auth identity cannot reuse an ambiguous legacy customer contact',
+);
+await assert.rejects(
+  db.query(`update auth.users set phone='+919876543210' where id='${id(1)}'`),
+  /already associated with another account contact/i,
+  'an existing account cannot claim a phone that is still attached to a different account contact',
+);
+
+// A new, unclaimed phone can become an Auth identity and is mirrored to the
+// shared profile. The customer-specific profile is subsequently hydrated and
+// remains attached to the same Auth UUID.
+await db.query(`
+  insert into auth.users(id,email,phone,phone_confirmed_at,raw_user_meta_data)
+  values ('${id(3)}','third@example.invalid','+919876543211',now(),'{"full_name":"Third Customer","role":"customer"}')
+`);
+let row = (await db.query(`select email,full_name,phone,role from public.profiles where id='${id(3)}'`)).rows[0];
+assert.deepEqual(row, {
+  email: 'third@example.invalid',
+  full_name: 'Third Customer',
+  phone: '+919876543211',
+  role: 'customer',
+});
+await db.query(`
+  insert into public.studioflow_android_profiles(customer_id,full_name,phone,whatsapp_number)
+  values ('${id(3)}','Third Customer','+919876543211','+919876543211')
+`);
+await db.query(`update public.profiles set full_name='Updated from main app' where id='${id(3)}'`);
+assert.equal((await db.query(`select full_name from public.studioflow_android_profiles where customer_id='${id(3)}'`)).rows[0].full_name,
+  'Updated from main app', 'main profile edits propagate into the customer profile');
+await db.query(`update public.studioflow_android_profiles set full_name='Updated from customer app' where customer_id='${id(3)}'`);
+assert.equal((await db.query(`select full_name from public.profiles where id='${id(3)}'`)).rows[0].full_name,
+  'Updated from customer app', 'customer profile edits propagate into the shared profile');
+
+// Auth email and verified phone remain authoritative identity fields.
+await db.query(`update auth.users set email='third-updated@example.invalid', phone='+919876543212' where id='${id(3)}'`);
+row = (await db.query(`select email,phone from public.profiles where id='${id(3)}'`)).rows[0];
+assert.deepEqual(row, { email: 'third-updated@example.invalid', phone: '+919876543212' });
+assert.equal((await db.query(`select phone from public.studioflow_android_profiles where customer_id='${id(3)}'`)).rows[0].phone,
+  '+919876543212', 'a verified Auth phone updates the customer contact view');
+await assert.rejects(
+  db.query(`insert into auth.users(id,email,phone,phone_confirmed_at) values ('${id(4)}','fourth@example.invalid','+919876543212',now())`),
+  /already associated with another account contact/i,
+  'a second Auth account cannot claim another customer’s verified phone',
+);
+
+assert.equal(await count('select count(*)::int as count from auth.users'), 3);
+assert.equal(await count('select count(*)::int as count from auth.users u left join public.profiles p on p.id=u.id where p.id is null'), 0,
+  'every Auth user remains attached to exactly one shared profile');
+await db.close();
+console.log('PASS: PGlite verified identity migration, legacy conflict handling, profile synchronization, Auth email/phone synchronization and duplicate phone prevention.');
