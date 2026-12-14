@@ -17,6 +17,7 @@ const migrationPath = 'supabase/migrations/20261214090000_unified_customer_auth_
 const migration = readFileSync(migrationPath, 'utf8');
 const emailSignIn = readFileSync('src/components/customer/EmailSignIn.tsx', 'utf8');
 const phoneLink = readFileSync('src/components/customer/PhoneIdentityVerification.tsx', 'utf8');
+const emailLink = readFileSync('src/components/customer/EmailIdentityVerification.tsx', 'utf8');
 const profile = readFileSync('src/components/customer/Profile.tsx', 'utf8');
 const route = readFileSync('src/components/CustomerAppRoute.tsx', 'utf8');
 const customerApp = readFileSync('src/components/CustomerApp.tsx', 'utf8');
@@ -45,7 +46,10 @@ assert.match(emailSignIn, /reuseCurrentSession/, 'customer auth reuses an existi
 assert.match(emailSignIn, /onAuthenticated\?\.\(\)/, 'successful verification closes the modal');
 assert.match(phoneLink, /updateUser\(\{\s*phone:\s*normalized\s*\}\)/, 'existing accounts link phones using an authenticated phone change');
 assert.match(phoneLink, /type:\s*'phone_change'/, 'phone linking uses the phone-change OTP type');
+assert.match(emailLink, /updateUser\(\{\s*email:\s*normalized\s*\}\)/, 'email linking updates the authenticated account rather than signing up');
+assert.match(emailLink, /type:\s*'email_change'/, 'email linking requires the email-change OTP');
 assert.match(profile, /CustomerPhoneIdentityVerification/, 'profile editor exposes verified phone linking');
+assert.match(profile, /CustomerEmailIdentityVerification/, 'profile editor exposes verified email linking');
 assert.match(route, /AuthMfaChallenge/, 'Customer App renders the shared MFA challenge');
 assert.match(customerApp, /onAuthenticated=\{close\}/, 'customer auth closes after the shared session is established');
 assert.match(migration, /phone_identity_conflicts/, 'legacy duplicate phone contacts are explicitly inventoried');
