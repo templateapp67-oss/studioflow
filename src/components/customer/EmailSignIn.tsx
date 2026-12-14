@@ -159,7 +159,7 @@ export function CustomerEmailSignIn({
       else void send(identifier);
     }}>
       {recipient
-        ? <label>6-digit code<input ref={input} value={code} disabled={busy} onChange={event => setCode(event.target.value.replace(/\\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" required /></label>
+        ? <label>6-digit code<input ref={input} value={code} disabled={busy} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" required /></label>
         : <label>Email or phone number<input type="text" value={identifier} disabled={busy} onChange={event => setIdentifier(event.target.value)} autoComplete="username" placeholder="you@gmail.com or +91 98765 43210" maxLength={254} required /></label>}
       {error && <p role="alert" className="cr-email-error">{error}</p>}
       <button className="cr-primary cr-wide" disabled={busy || (recipient ? code.length !== 6 : !identifier.trim())}>
