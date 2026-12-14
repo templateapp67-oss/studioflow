@@ -1,6 +1,7 @@
 import React from 'react';
 import { CustomerApp } from './CustomerApp';
 import { useAuthSession } from '../lib/useAuthSession';
+import { AuthMfaChallenge } from './AuthMfa';
 
 /**
  * The standalone Customer App entry owns its customer auth session. Keeping
@@ -8,7 +9,9 @@ import { useAuthSession } from '../lib/useAuthSession';
  * importing the customer Supabase session machinery or the owner workspace.
  */
 export function CustomerAppRoute() {
-  const { session, ready } = useAuthSession();
+  const { session, ready, mfa, retryMfa } = useAuthSession();
+
+  if (mfa) return <AuthMfaChallenge error={mfa.error} retry={retryMfa} />;
 
   if (!ready) {
     return (
