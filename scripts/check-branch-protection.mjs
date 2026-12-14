@@ -289,6 +289,7 @@ const common = {
   protectedFlag,
   legacyProtectionReadable: legacy.ok,
   rulesetsReadable: rulesetList.ok,
+  rulesetCount: rulesetList.ok ? rulesetList.items.length : null,
   activeRulesets: activeRulesets.map((ruleset) => ruleset.name),
   evaluateOnlyRulesets,
   evidenceGaps: gaps,
