@@ -5,6 +5,7 @@ export type CustomerLoginIdentifier =
 /** Normalize an Indian mobile phone into E.164 without guessing country codes. */
 export function normalizeIndianPhone(value: string): string {
   const trimmed = String(value ?? '').trim();
+  if (/[^0-9+().\s-]/.test(trimmed)) throw new Error('Enter a phone number using digits and standard separators only.');
   const digits = trimmed.replace(/\D/g, '');
   if (digits.length === 10 && /^[6-9]/.test(digits)) return '+91' + digits;
   if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) return '+' + digits;
