@@ -33,6 +33,7 @@ await db.exec(`
     phone text,
     whatsapp text,
     whatsapp_number text,
+    mobile text,
     customer_photo_path text,
     verified_phone_e164 text,
     role text check (role is null or role in ('customer', 'owner')),
@@ -61,6 +62,10 @@ const verifiedOwner = '10000000-0000-4000-8000-000000000007';
 await db.query(
   'insert into auth.users(id,email,phone,phone_confirmed_at,raw_user_meta_data) values ($1,$2,$3,now(),$4::jsonb)',
   [verifiedOwner, 'verified.owner@example.invalid', '+918888888888', JSON.stringify({ role: 'owner' })],
+);
+await db.query(
+  'insert into public.profiles(id,email,phone,role) values ($1,$2,$3,$4)',
+  [verifiedOwner, 'verified.owner@example.invalid', '+917777777777', 'owner'],
 );
 await db.query('insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb)',
   [legacyUnknown, 'legacy.unknown@example.invalid', JSON.stringify({})]);
@@ -172,6 +177,12 @@ const platformPhoneDuplicateSignup = await db.query(
    JSON.stringify({ role: 'customer', whatsapp_number: '+918888888888' })],
 ).then(() => null, error => error);
 assert.equal(platformPhoneDuplicateSignup?.code, '23505', 'a phone verified on a platform Auth account without a customer profile also blocks duplicate customer signup');
+const sharedProfileContactDuplicateSignup = await db.query(
+  'insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb)',
+  ['10000000-0000-4000-8000-000000000010', 'shared.profile.duplicate@example.invalid',
+   JSON.stringify({ role: 'customer', whatsapp_number: '+917777777777' })],
+).then(() => null, error => error);
+assert.equal(sharedProfileContactDuplicateSignup?.code, '23505', 'an existing main-platform profile contact blocks a second customer signup without selecting or merging accounts');
 await db.query(
   'insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb)',
   ['10000000-0000-4000-8000-000000000005', 'fresh.phone@example.invalid',
