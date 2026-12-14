@@ -181,6 +181,8 @@ begin
     raise exception 'Enter a valid phone number in E.164 format before using it for sign-in'
       using errcode = '22023';
   end if;
+  -- Serialize identity claims across Auth-phone and customer-contact paths.
+  perform pg_advisory_xact_lock(hashtextextended(v_phone, 20261214));
   new.phone := v_phone;
 
   if exists (
@@ -241,6 +243,25 @@ begin
 
   if v_phone is null and v_whatsapp is null then
     return new;
+  end if;
+
+  -- Lock both values in deterministic order to avoid deadlocks when phone
+  -- and WhatsApp values are changed together. Use the same lock namespace as
+  -- the Auth-phone trigger above.
+  if v_phone is not null and v_whatsapp is not null then
+    if v_phone <= v_whatsapp then
+      perform pg_advisory_xact_lock(hashtextextended(v_phone, 20261214));
+      if v_whatsapp <> v_phone then
+        perform pg_advisory_xact_lock(hashtextextended(v_whatsapp, 20261214));
+      end if;
+    else
+      perform pg_advisory_xact_lock(hashtextextended(v_whatsapp, 20261214));
+      perform pg_advisory_xact_lock(hashtextextended(v_phone, 20261214));
+    end if;
+  elsif v_phone is not null then
+    perform pg_advisory_xact_lock(hashtextextended(v_phone, 20261214));
+  else
+    perform pg_advisory_xact_lock(hashtextextended(v_whatsapp, 20261214));
   end if;
 
   if exists (
