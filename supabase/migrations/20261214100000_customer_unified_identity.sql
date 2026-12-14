@@ -366,7 +366,7 @@ begin
       nullif(btrim(excluded.whatsapp_number), ''),
       public.profiles.whatsapp_number
     ),
-    customer_photo_path = excluded.customer_photo_path,
+    customer_photo_path = coalesce(excluded.customer_photo_path, public.profiles.customer_photo_path),
     date_of_birth = coalesce(excluded.date_of_birth, public.profiles.date_of_birth),
     verified_phone_e164 = excluded.verified_phone_e164,
     role = coalesce(public.profiles.role, excluded.role),
