@@ -1,18 +1,36 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mail } from 'lucide-react';
+import { Mail, Phone } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { normalizeCustomerPhone } from '../../lib/customerPhoneIdentity';
 import { AuthPage } from '../AuthPage';
 
 const RESEND_WAIT = 60;
 
-export function CustomerEmailSignIn({ initialAccountForm = null }: { initialAccountForm?: 'signin' | 'signup' | null }) {
+export function CustomerEmailSignIn({
+  initialAccountForm = null,
+  onAuthenticated,
+}: {
+  initialAccountForm?: 'signin' | 'signup' | null;
+  onAuthenticated?: () => void;
+}) {
   const [accountForm, setAccountForm] = useState(initialAccountForm);
+  const [method, setMethod] = useState<'email' | 'phone'>('email');
   const [email, setEmail] = useState('');
   const [recipient, setRecipient] = useState('');
   const [code, setCode] = useState('');
   const [resendAt, setResendAt] = useState(0);
   const lastSentTo = useRef('');
   const [remaining, setRemaining] = useState(0);
+
+  const [phone, setPhone] = useState('');
+  const [phoneName, setPhoneName] = useState('');
+  const [phoneSignup, setPhoneSignup] = useState(false);
+  const [phoneRecipient, setPhoneRecipient] = useState('');
+  const [phoneCode, setPhoneCode] = useState('');
+  const [phoneResendAt, setPhoneResendAt] = useState(0);
+  const lastPhoneSentTo = useRef('');
+  const [phoneRemaining, setPhoneRemaining] = useState(0);
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -26,10 +44,28 @@ export function CustomerEmailSignIn({ initialAccountForm = null }: { initialAcco
   }, [resendAt]);
 
   useEffect(() => {
-    if (recipient) input.current?.focus();
-  }, [recipient]);
+    if (!phoneResendAt) return;
+    const tick = () => setPhoneRemaining(Math.max(0, Math.ceil((phoneResendAt - Date.now()) / 1000)));
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [phoneResendAt]);
 
-  async function send(address: string) {
+  useEffect(() => {
+    if (recipient || phoneRecipient) input.current?.focus();
+  }, [recipient, phoneRecipient]);
+
+  async function reuseCurrentSession() {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    if (data.session?.user?.id) {
+      onAuthenticated?.();
+      return true;
+    }
+    return false;
+  }
+
+  async function sendEmailCode(address: string) {
     if (busy || !address) return;
     if (remaining && address === lastSentTo.current) {
       setRecipient(address);
@@ -38,7 +74,9 @@ export function CustomerEmailSignIn({ initialAccountForm = null }: { initialAcco
     setBusy(true);
     setError('');
     try {
-      // Account creation keeps the existing customer registration and consent flow.
+      if (await reuseCurrentSession()) return;
+      // Email OTP is sign-in only. Account creation remains on the explicit
+      // registration form and can never be triggered by an accidental typo.
       const { error } = await supabase.auth.signInWithOtp({ email: address, options: { shouldCreateUser: false } });
       if (error) {
         if (error.status === 429) setError('Too many attempts. Wait a minute and try again.');
@@ -59,22 +97,89 @@ export function CustomerEmailSignIn({ initialAccountForm = null }: { initialAcco
     }
   }
 
-  async function verify() {
+  async function verifyEmailCode() {
     if (busy || code.length !== 6) return;
     setBusy(true);
     setError('');
-    let signedIn = false;
     try {
       const { data, error } = await supabase.auth.verifyOtp({ email: recipient, token: code, type: 'email' });
-      signedIn = Boolean(!error && data.session);
-      if (!signedIn) setError(error?.status === 429
+      if (error) throw error;
+      if (!data.session?.user?.id) throw new Error('The email code was accepted but no account session was returned. Please sign in again.');
+      onAuthenticated?.();
+    } catch (error) {
+      const status = (error as { status?: number })?.status;
+      setError(status === 429
         ? 'Too many attempts. Wait a minute and try again.'
-        : 'That code is invalid or expired. Try again or request a new code.');
-      // Keep the form locked until the app restores the booking with the verified session.
-    } catch {
-      setError('Could not reach Nexora. Check your connection and try again.');
+        : error instanceof Error ? error.message : 'That code is invalid or expired. Try again or request a new code.');
     } finally {
-      if (!signedIn) setBusy(false);
+      setBusy(false);
+    }
+  }
+
+  async function sendPhoneCode(createUser: boolean) {
+    if (busy || phoneRemaining > 0 && normalizeCustomerPhone(phone) === lastPhoneSentTo.current) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (await reuseCurrentSession()) return;
+      const normalized = normalizeCustomerPhone(phone);
+      if (!normalized) throw new Error('Enter a valid Indian mobile number (10 digits) or an international number in +country-code format.');
+      if (createUser && phoneName.trim().length < 2) throw new Error('Enter your full name to create a new customer account.');
+
+      const { error } = await supabase.auth.signInWithOtp({
+        phone: normalized,
+        options: {
+          shouldCreateUser: createUser,
+          ...(createUser ? { data: { full_name: phoneName.trim(), role: 'customer', source: 'studioflow' } } : {}),
+        },
+      });
+      if (error) {
+        const detail = error.message || '';
+        if (error.status === 429) throw new Error('Too many attempts. Wait a minute and try again.');
+        if (/phone.*disabled|sms.*disabled|provider|sms/i.test(detail)) {
+          throw new Error('Phone sign-in is not configured yet. The Supabase project must enable Phone Auth and an SMS provider.');
+        }
+        if (/database error|already.*account|already.*associated|duplicate|unique/i.test(detail)) {
+          throw new Error('This phone may already be saved on an existing account. Sign in with that account’s email first, then verify this phone in Profile → Edit Profile. We will not create a second account for an existing contact.');
+        }
+        throw new Error(createUser
+          ? 'Could not create a phone account. Use the original account’s email if this number was previously saved in Nexora.'
+          : 'No verified phone sign-in was found for this number, or SMS delivery is unavailable. Sign in with your email first, then verify the phone in Profile → Edit Profile.');
+      }
+
+      setPhoneRecipient(normalized);
+      setPhoneCode('');
+      setPhoneSignup(createUser);
+      lastPhoneSentTo.current = normalized;
+      setPhoneResendAt(Date.now() + RESEND_WAIT * 1000);
+      setPhoneRemaining(RESEND_WAIT);
+      input.current?.focus();
+      setError(createUser
+        ? 'Enter the SMS code to finish creating your customer account. If this number already belongs to an account, verification will sign you into that same account.'
+        : 'If this number is already verified on a Nexora account, the sign-in code has been sent.');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not send a code. Check your number and try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verifyPhoneCode() {
+    if (busy || phoneCode.length !== 6 || !phoneRecipient) return;
+    setBusy(true);
+    setError('');
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({ phone: phoneRecipient, token: phoneCode, type: 'sms' });
+      if (error) throw error;
+      if (!data.session?.user?.id) throw new Error('The SMS code was accepted but no account session was returned. Please sign in again.');
+      onAuthenticated?.();
+    } catch (error) {
+      const status = (error as { status?: number })?.status;
+      setError(status === 429
+        ? 'Too many attempts. Wait a minute and try again.'
+        : error instanceof Error ? error.message : 'That code is invalid or expired. Try again or request a new code.');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -83,14 +188,50 @@ export function CustomerEmailSignIn({ initialAccountForm = null }: { initialAcco
     <button type="button" className="cr-text-button" onClick={() => setAccountForm(null)}>Back to email code</button>
   </div>;
 
+  if (method === 'phone') return <div className="cr-email-signin">
+    <Phone size={24} aria-hidden="true"/>
+    <h3>{phoneRecipient ? 'Verify your phone code' : phoneSignup ? 'Create a customer account' : 'Sign in with phone'}</h3>
+    <p>{phoneRecipient
+      ? <>Enter the latest six-digit SMS code sent to <strong>{phoneRecipient}</strong>.</>
+      : 'Use a phone number that has been verified on your Nexora account. A saved WhatsApp number alone is not a sign-in credential.'}</p>
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (phoneRecipient) void verifyPhoneCode();
+      else void sendPhoneCode(phoneSignup);
+    }}>
+      {!phoneRecipient && <>
+        {phoneSignup && <label>Full name<input value={phoneName} disabled={busy} onChange={event => setPhoneName(event.target.value)} autoComplete="name" maxLength={150} minLength={2} required /></label>}
+        <label>Mobile number<input type="tel" value={phone} disabled={busy} onChange={event => setPhone(event.target.value)} autoComplete="tel" inputMode="tel" placeholder="+91 98765 43210" maxLength={20} required /></label>
+      </>}
+      {phoneRecipient && <label>6-digit code<input ref={input} value={phoneCode} disabled={busy} onChange={event => setPhoneCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" required /></label>}
+      {error && <p role="alert" className="cr-email-error">{error}</p>}
+      <button className="cr-primary cr-wide" disabled={busy || (phoneRecipient ? phoneCode.length !== 6 : !phone.trim() || phoneSignup && phoneName.trim().length < 2)}>
+        {busy ? 'Please wait…' : phoneRecipient ? 'Verify and continue' : phoneSignup ? 'Send sign-up code' : 'Send sign-in code'}
+      </button>
+    </form>
+    {phoneRecipient ? <div className="cr-email-actions">
+      <button type="button" className="cr-text-button" disabled={busy} onClick={() => {
+        setPhoneRecipient('');
+        setPhoneCode('');
+        setError('');
+      }}>Change number</button>
+      <button type="button" className="cr-text-button" disabled={busy || phoneRemaining > 0} onClick={() => void sendPhoneCode(phoneSignup)}>{phoneRemaining ? `Resend in ${phoneRemaining}s` : 'Resend code'}</button>
+    </div> : <div className="cr-email-actions">
+      {!phoneSignup
+        ? <button type="button" className="cr-text-button" disabled={busy} onClick={() => { setPhoneSignup(true); setError(''); }}>Create account with phone</button>
+        : <button type="button" className="cr-text-button" disabled={busy} onClick={() => { setPhoneSignup(false); setError(''); }}>Back to phone sign-in</button>}
+      <button type="button" className="cr-text-button" disabled={busy} onClick={() => { setMethod('email'); setPhoneRecipient(''); setError(''); }}>Use email instead</button>
+    </div>}
+  </div>;
+
   return <div className="cr-email-signin">
     <Mail size={24} aria-hidden="true"/>
     <h3>{recipient ? 'Enter your email code' : 'Sign in with email'}</h3>
     <p>{recipient ? <>Check <strong>{recipient}</strong> for your 6-digit code.</> : 'Get a 6-digit code in Gmail or your usual email inbox.'}</p>
     <form onSubmit={event => {
       event.preventDefault();
-      if (recipient) void verify();
-      else void send(email.trim().toLowerCase());
+      if (recipient) void verifyEmailCode();
+      else void sendEmailCode(email.trim().toLowerCase());
     }}>
       {recipient
         ? <label>6-digit code<input ref={input} value={code} disabled={busy} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" required /></label>
@@ -106,10 +247,11 @@ export function CustomerEmailSignIn({ initialAccountForm = null }: { initialAcco
         setCode('');
         setError('');
       }}>Change email</button>
-      <button type="button" className="cr-text-button" disabled={busy || remaining > 0} onClick={() => void send(recipient)}>{remaining ? `Resend in ${remaining}s` : 'Resend code'}</button>
+      <button type="button" className="cr-text-button" disabled={busy || remaining > 0} onClick={() => void sendEmailCode(recipient)}>{remaining ? `Resend in ${remaining}s` : 'Resend code'}</button>
     </div> : <div className="cr-email-actions">
       <button type="button" className="cr-text-button" disabled={busy} onClick={() => setAccountForm('signup')}>Create account</button>
       <button type="button" className="cr-text-button" disabled={busy} onClick={() => setAccountForm('signin')}>Use password</button>
+      <button type="button" className="cr-text-button" disabled={busy} onClick={() => { setMethod('phone'); setError(''); }}>Sign in with phone</button>
     </div>}
   </div>;
 }
