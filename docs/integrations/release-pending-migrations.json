@@ -55,6 +55,16 @@
       "file": "20261214041000_studioflow_whatsapp_delivery_tracking.sql",
       "purpose": "Queue captured WhatsApp payment receipts, record provider statuses, and guard welcome activation and eligible receipt retries.",
       "sha256": "a675c4b9f2cbdb34216a36566b198b9dcb32e7fc5659a2270845daa306c58607"
+  "purpose": "`migrations` is EMPTY as of 2026-12-05. Every one of the 10 migrations previously listed there was verified present in the full 297-row production ledger (read-only query of supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi) and moved to docs/integrations/observed-production-migration-applications.json with its Git blob hash and statement count. Calling them pending while they were applied made 'pending' meaningless, and three suites were pinning that stale status as if it were an invariant. `migrations` may only gain an entry for DDL that genuinely has not been applied; verify-supabase-applied-history and verify-whatsapp-release-plan fail if an applied migration appears here. The status stays `pending_owner_review` because `deferred_owner_review` still holds one draft that genuinely awaits separate review \u2014 it is not applied and is not in `migrations`.",
+  "purpose": "Read-only production migration history on zilwgiuiygqqardzutxi confirms versions 20261211100000 through 20261214041000 are applied (297 applied total, parity with supabase/migrations/); those entries are recorded in docs/integrations/restored-supabase-history.json and excluded from this pending ledger. Deferred ACL review and test-only migrations remain separate.",
+  "migrations": [
+    {
+      "version": "20261214050000",
+      "file": "20261214050000_studioflow_booking_receipt_recovery.sql",
+      "name": "studioflow_booking_receipt_recovery",
+      "sha256": "4849a29ce0906ba07ad71584c72f245eb29cedc702036ba7284d05428361ef46",
+      "purpose": "Expose per-channel receipt failure reasons on the customer booking pass read model and add a service-role-only studioflow_requeue_booking_receipt RPC for unsent email and pre-send-failed WhatsApp receipt rows.",
+      "reason": "New forward-only release migration; not yet applied to production. Pending owner review; apply only through the protected production release workflow after review."
     }
   ],
   "deferred_owner_review": [

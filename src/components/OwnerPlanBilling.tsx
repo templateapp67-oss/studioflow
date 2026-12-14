@@ -12,6 +12,7 @@ import {
 } from '../lib/nexoraPricing';
 import { formatNexoraMoney } from './nexora-pricing/ui';
 import { getRecurringPlan } from '../lib/recurringSubscription';
+import './subscriptionConfirmation.css';
 
 type BillingTerm = {
   id: string;
@@ -477,14 +478,11 @@ export function OwnerPlanBilling({
       setPostalCode(next.billing_profile?.postal_code ?? '');
     }
 
-    // The confirmation view needs only the authenticated owner snapshot. Skip
-    // gateway status so webhook/status reconciliation does not make another
-    // unnecessary Edge Function request after payment.
+    // Confirmation polling uses only the authenticated billing snapshot.
     if (!gatewayResult) {
       setLoading(false);
       return;
     }
-
     if (gatewayResult.error || !gatewayResult.data?.success) {
       setGateway({
         checked: true,
@@ -647,6 +645,21 @@ export function OwnerPlanBilling({
     currentTerm?.billing_period === expectedBillingPeriod
       ? currentTerm
       : null;
+
+  // Auto-poll the billing state while the post-payment confirmation is shown but
+  // the active term is not yet confirmed (webhook/status reconciliation lag).
+  // Bounded to ~30s (3s × 10) and fully cleaned up on unmount or once confirmed.
+  useEffect(() => {
+    if (!showPostPaymentConfirmation || confirmedTerm) return;
+    let attempts = 0;
+    const MAX_ATTEMPTS = 10;
+    const id = window.setInterval(() => {
+      attempts += 1;
+      refresh();
+      if (attempts >= MAX_ATTEMPTS) window.clearInterval(id);
+    }, 3000);
+    return () => window.clearInterval(id);
+  }, [showPostPaymentConfirmation, confirmedTerm, refresh]);
 
   const saveBillingProfile = async () => {
     setSavingProfile(true);
@@ -1035,184 +1048,149 @@ export function OwnerPlanBilling({
   return (
     <div className="stack">
       {showPostPaymentConfirmation ? (
-        <section className="workspace-card" aria-labelledby="subscription-confirmation-heading" aria-live="polite">
-          {confirmedTerm ? (
-            <>
-              <p className="sl-eyebrow">SUBSCRIPTION CONFIRMED</p>
-              <h2 id="subscription-confirmation-heading">Your {currentPlan?.name ?? humanizeEntitlementId(confirmedTerm.plan_key)} plan is active</h2>
-              <p role="status">Your subscription is active. The following server-confirmed benefits and limits are now applied to this salon-owner account and workspace.</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-                <article className="rounded-xl border p-4">
-                  <p className="text-xs muted">Activated plan</p>
-                  <strong>{currentPlan?.name ?? humanizeEntitlementId(confirmedTerm.plan_key)}</strong>
-                </article>
-                <article className="rounded-xl border p-4">
-                  <p className="text-xs muted">Billing cycle</p>
-                  <strong>{formatBillingPeriod(confirmedTerm.billing_period)}</strong>
-                </article>
-                <article className="rounded-xl border p-4">
-                  <p className="text-xs muted">Validity starts</p>
-                  <strong>{formatDate(confirmedTerm.starts_at)}</strong>
-                </article>
-                <article className="rounded-xl border p-4">
-                  <p className="text-xs muted">Validity ends</p>
-                  <strong>{formatDate(confirmedTerm.ends_at)}</strong>
-                </article>
-                <article className="rounded-xl border p-4">
-                  <p className="text-xs muted">Term duration</p>
-                  <strong>{formatTermDuration(confirmedTerm)}</strong>
-                </article>
-                <article className="rounded-xl border p-4">
-                  <p className="text-xs muted">Subscription amount</p>
-                  <strong>{confirmedTerm.currency || 'INR'} {formatNexoraMoney(Number(confirmedTerm.price_paise || 0) / 100)}</strong>
-                </article>
+        <section className="nx-receipt" aria-labelledby="subscription-confirmation-heading" aria-live="polite">
+          {gateway.mode === 'test' ? (
+            <span className="nx-receipt__testmode">Test Mode</span>
+          ) : null}
+
+          <div className="nx-receipt__hero">
+            {confirmedTerm ? <span className="nx-receipt__check" aria-hidden="true">
+              <svg className="nx-receipt__check-svg" viewBox="0 0 52 52" role="img" aria-label="Payment successful">
+                <circle className="nx-receipt__check-circle" cx="26" cy="26" r="24" fill="none" />
+                <path className="nx-receipt__check-mark" fill="none" d="M15 27 l7 7 l15 -16" />
+              </svg>
+            </span> : null}
+            <p className="nx-receipt__eyebrow">{confirmedTerm ? "Subscription Confirmed" : "Activation pending"}</p>
+            <h2 id="subscription-confirmation-heading" className="nx-receipt__title">{confirmedTerm ? "Welcome to NEXORA SalonOS!" : "We’re confirming your plan activation"}</h2>
+            <p className="nx-receipt__subtext">
+              Thank you for subscribing to the <strong>{selectedPlan?.name ?? humanizeEntitlementId(planId)}</strong> ({interval === 'annual' ? 'Annual' : 'Monthly'}) plan. {confirmedTerm ? 'Your workspace is now active.' : 'Your workspace activation is pending server confirmation.'}
+            </p>
+          </div>
+
+          {confirmedTerm || paymentReceipt ? (
+            <div className="nx-receipt__body">
+              <div className="nx-receipt__card">
+                <div className="nx-receipt__card-head">
+                  <div>
+                    <p className="nx-receipt__card-kicker">Invoice Receipt</p>
+                    <h3 className="nx-receipt__card-title">{paymentReceipt ? "Payment confirmed" : "Subscription details"}</h3>
+                  </div>
+                  {paymentReceipt ? <span className="nx-receipt__pill nx-receipt__pill--paid">Paid</span> : null}
+                </div>
+
+                <dl className="nx-receipt__grid">
+                  <div><dt>Payment reference</dt><dd>{paymentReceipt?.payment_id ?? '—'}</dd></div>
+                  <div><dt>Razorpay order ID</dt><dd>{paymentReceipt?.order_id ?? '—'}</dd></div>
+                  <div><dt>Amount</dt><dd>{paymentReceipt ? `${paymentReceipt.currency} ${formatNexoraMoney(paymentReceipt.amount_paise / 100)}` : confirmedTerm ? `${confirmedTerm.currency || 'INR'} ${formatNexoraMoney(Number(confirmedTerm.price_paise || 0) / 100)}` : '—'}</dd></div>
+                  <div><dt>Payment date</dt><dd>{paymentReceipt ? formatDate(paymentReceipt.paid_at) : '—'}</dd></div>
+                  <div><dt>Plan</dt><dd>{confirmedTerm ? (currentPlan?.name ?? humanizeEntitlementId(confirmedTerm.plan_key)) : humanizeEntitlementId(paymentReceipt?.plan_key ?? '')}</dd></div>
+                  <div><dt>Billing cycle</dt><dd>{formatBillingPeriod(confirmedTerm?.billing_period ?? paymentReceipt?.billing_period ?? '')}</dd></div>
+                  <div><dt>Valid from</dt><dd>{formatDate(confirmedTerm?.starts_at ?? paymentReceipt?.starts_at)}</dd></div>
+                  <div><dt>Valid until</dt><dd>{formatDate(confirmedTerm?.ends_at ?? paymentReceipt?.ends_at)}</dd></div>
+                  <div><dt>Term duration</dt><dd>{confirmedTerm ? formatTermDuration(confirmedTerm) : '—'}</dd></div>
+                </dl>
+
+                {receiptLoading ? <p className="nx-receipt__note" role="status">Loading payment details from the verified billing record…</p> : null}
+                {receiptError ? <p className="nx-receipt__note nx-receipt__note--error" role="alert">{receiptError}</p> : null}
+
+                {paymentReceipt?.tax_invoice ? (
+                  <div className="nx-receipt__invoice">
+                    <span className="nx-receipt__invoice-label">Tax invoice</span>
+                    {paymentReceipt.tax_invoice.status === 'issued' ? (
+                      <p className="nx-receipt__invoice-value">{paymentReceipt.tax_invoice.invoice_number || 'Issued'} · {formatDate(paymentReceipt.tax_invoice.issued_at)}</p>
+                    ) : paymentReceipt.tax_invoice.status === 'not_issued' ? (
+                      <p className="nx-receipt__invoice-value">Not issued for this payment</p>
+                    ) : (
+                      <p className="nx-receipt__invoice-value">Status not confirmed</p>
+                    )}
+                  </div>
+                ) : null}
               </div>
 
-              <section className="mt-5 rounded-xl border p-4 subscription-payment-receipt" aria-label="Verified payment receipt">
-                <style>{`@media print {
-                  body * { visibility: hidden !important; }
-                  .subscription-payment-receipt, .subscription-payment-receipt * { visibility: visible !important; }
-                  .subscription-payment-receipt { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; border: 0 !important; box-shadow: none !important; }
-                  .subscription-payment-receipt-actions { display: none !important; }
-                }`}</style>
-                <p className="sl-eyebrow">PAYMENT RECEIPT</p>
-                <h3>Payment confirmation</h3>
-                {receiptLoading ? <p role="status">Loading payment details from the verified billing record…</p> : null}
-                {receiptError ? <p role="alert">{receiptError}</p> : null}
-                {paymentReceipt ? (
-                  <>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-sm">
-                      <p><span className="muted">Payment reference</span><br/><strong>{paymentReceipt.payment_id}</strong></p>
-                      <p><span className="muted">Razorpay order ID</span><br/><strong>{paymentReceipt.order_id}</strong></p>
-                      <p><span className="muted">Amount confirmed</span><br/><strong>{paymentReceipt.currency} {formatNexoraMoney(paymentReceipt.amount_paise / 100)}</strong></p>
-                      <p><span className="muted">Payment date</span><br/><strong>{formatDate(paymentReceipt.paid_at)}</strong></p>
-                      <p><span className="muted">Subscription plan</span><br/><strong>{humanizeEntitlementId(paymentReceipt.plan_key)}</strong></p>
-                      <p><span className="muted">Billing cycle</span><br/><strong>{paymentReceipt.billing_period === 'annual' ? 'Yearly' : '30 days'}</strong></p>
-                      <p><span className="muted">Plan validity</span><br/><strong>{formatDate(paymentReceipt.starts_at)} – {formatDate(paymentReceipt.ends_at)}</strong></p>
-                    </div>
-                    <div className="mt-4 rounded-lg border p-3">
-                      <strong>Included plan features</strong>
-                      {entitlements.some(feature => feature.included) ? (
-                        <ul className="mt-2 space-y-2 text-sm">
-                          {entitlements.filter(feature => feature.included).map(feature => (
-                            <li key={feature.id}>
-                              <strong>{feature.label}</strong>
-                              <p className="muted">{feature.description}</p>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : <p className="muted text-sm">No included feature snapshot was returned.</p>}
-                    </div>
-                    <div className="mt-4 rounded-lg border p-3">
-                      <strong>Plan limits and quotas</strong>
-                      {entitlementLimits.length ? (
-                        <ul className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
-                          {entitlementLimits.map(limit => (
-                            <li key={limit.id}>
-                              <span>{limit.label}{limit.period ? ` · ${limit.period}` : ''}: </span>
-                              <strong>
-                                {!limit.configured
-                                  ? 'Not configured'
-                                  : limit.maximum === null
-                                    ? 'No maximum recorded'
-                                    : typeof limit.maximum === 'number'
-                                      ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
-                                      : 'Limit not specified'}
-                              </strong>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : <p className="muted text-sm">No numeric quotas are configured.</p>}
-                    </div>
-                    <div className="mt-4 rounded-lg border p-3">
-                      <strong>Tax invoice status</strong>
-                      {paymentReceipt.tax_invoice?.status === "issued" ? (
-                        <>
-                          <p role="status">Tax invoice issued: {paymentReceipt.tax_invoice.invoice_number || "Verified invoice record"} · {formatDate(paymentReceipt.tax_invoice.issued_at)}</p>
-                          <p className="muted text-sm">{paymentReceipt.tax_invoice.pdf_available ? "The invoice PDF is available separately in Billing history." : "The invoice record is issued, but a PDF is not currently available."} This payment receipt is separate from the tax invoice.</p>
-                        </>
-                      ) : paymentReceipt.tax_invoice?.status === "not_issued" ? (
-                        <p role="status">No tax invoice was issued for this payment. This payment receipt is not a tax invoice.</p>
-                      ) : (
-                        <p role="status">Tax invoice status could not be confirmed. This payment receipt is not a tax invoice.</p>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-2 mt-4 subscription-payment-receipt-actions">
-                      <button type="button" className="secondary-action" onClick={sharePaymentReceipt}>Share on WhatsApp</button>
-                      <button type="button" className="secondary-action" onClick={printPaymentReceipt}>Print / Save as PDF</button>
-                    </div>
-                  </>
-                ) : null}
-              </section>
-
-              <div className="mt-5">
-                <h3>Included features and workspace services</h3>
-                <p className="muted">This list is built from the active, versioned entitlement snapshot returned by the server.</p>
+              {confirmedTerm ? <>
+              <div className="nx-receipt__card">
+                <h3 className="nx-receipt__card-title">Included features and workspace services</h3>
                 {entitlements.some(feature => feature.included) ? (
-                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                  <ul className="nx-receipt__features">
                     {entitlements.filter(feature => feature.included).map(feature => (
-                      <li key={feature.id} className="rounded-lg border p-3">
-                        <strong>{feature.label}</strong>
-                        <p className="muted text-sm mt-1">{feature.description}</p>
+                      <li key={feature.id}>
+                        <span className="nx-receipt__feature-check" aria-hidden="true">✓</span>
+                        <span>
+                          <strong>{feature.label}</strong>
+                          <span className="nx-receipt__feature-desc">{feature.description}</span>
+                        </span>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="muted">The server has not returned any included feature entitlements for this term yet.</p>
+                  <p className="nx-receipt__note">No included feature snapshot was returned yet.</p>
                 )}
               </div>
 
-              <div className="mt-5">
-                <h3>Limits and quotas</h3>
-                {entitlementLimits.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+              <div className="nx-receipt__card">
+                <h3 className="nx-receipt__card-title">Limits and quotas</h3>
+                {entitlementLimits.length ? (
+                  <ul className="nx-receipt__limits">
                     {entitlementLimits.map(limit => (
-                      <div key={limit.id} className="flex justify-between gap-3 border-b py-2">
+                      <li key={limit.id}>
                         <span>{limit.label}{limit.period ? ` · ${limit.period}` : ''}</span>
                         <strong>
-                          {!limit.configured
-                            ? 'Not configured'
-                            : limit.maximum === null
-                              ? 'No maximum recorded'
-                              : typeof limit.maximum === 'number'
-                                ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
-                                : 'Limit not specified'}
+                          {!limit.configured ? 'Not configured'
+                            : limit.maximum === null ? 'No maximum recorded'
+                            : typeof limit.maximum === 'number' ? `${limit.maximum}${limit.unit ? ` ${limit.unit}` : ''}`
+                            : 'Limit not specified'}
                           {limit.used !== null ? ` · ${limit.used} used` : ''}
                         </strong>
-                      </div>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 ) : (
-                  <p className="muted">No additional numeric quotas are configured for this plan. Feature access above reflects the complete entitlement set returned by the server.</p>
+                  <p className="nx-receipt__note">No numeric quotas are configured.</p>
                 )}
               </div>
-              <div className="mt-5">
-                <h3>Workspace usage</h3>
-                <p>
-                  {snapshot?.usage?.active_staff ?? 0} of {snapshot?.usage?.staff_limit ?? 'Not specified'} staff seats currently in use.
-                </p>
+
+              <div className="nx-receipt__card nx-receipt__card--row">
+                <div>
+                  <h3 className="nx-receipt__card-title">Workspace usage</h3>
+                  <p className="nx-receipt__note">{snapshot?.usage?.active_staff ?? 0} of {snapshot?.usage?.staff_limit ?? 'Not specified'} staff seats currently in use.</p>
+                </div>
+                {snapshot?.entitlements?.commission_bps === 0 ? (
+                  <p className="nx-receipt__note">NEXORA subscription commission: 0%.</p>
+                ) : null}
               </div>
-              {snapshot?.entitlements?.commission_bps === 0 ? (
-                <p className="mt-4">NEXORA subscription commission: 0%.</p>
-              ) : null}
-              <button type="button" className="primary-action mt-5" onClick={onDismissConfirmation}>Continue to billing dashboard</button>
-            </>
-          ) : (
-            <>
-              <p className="sl-eyebrow">PAYMENT CONFIRMATION</p>
-              <h2 id="subscription-confirmation-heading">We’re confirming your plan activation</h2>
-              <p role="status">Payment verification has completed, but the owner billing snapshot has not yet confirmed an active subscription for this plan. Paid benefits will appear here only after the server returns the active term and entitlements.</p>
-              {billingError ? <p role="alert">{billingError}</p> : null}
-              <div className="flex flex-wrap gap-3 mt-4">
-                <button type="button" className="primary-action" disabled={loading} onClick={refresh}>
-                  {loading ? 'Refreshing…' : 'Refresh plan status'}
-                </button>
-                <button type="button" className="secondary-action" onClick={onDismissConfirmation}>
-                  Back to billing dashboard
-                </button>
+
+              </> : null}
+              {paymentReceipt ? <div className="nx-receipt__actions subscription-payment-receipt-actions">
+                <button type="button" className="secondary-action" onClick={sharePaymentReceipt}>Share on WhatsApp</button>
+                <button type="button" className="secondary-action" onClick={printPaymentReceipt}>Print / Save as PDF</button>
+              </div> : null}
+            </div>
+          ) : null}
+          {!confirmedTerm ? (
+            <div className="nx-receipt__body">
+              <div className="nx-receipt__card">
+                <h3 className="nx-receipt__card-title">We’re confirming your plan activation</h3>
+                <p className="nx-receipt__note" role="status">Payment verification has completed, but the owner billing snapshot has not yet confirmed an active subscription for this plan. Paid benefits will appear here once the server returns the active term and entitlements.</p>
+                {gateway.mode === 'test' ? (
+                  <p className="nx-receipt__note">This was a Razorpay Test Mode payment. No live subscription was activated and no tax invoice was issued — the verified sandbox payment is recorded separately.</p>
+                ) : null}
+                {billingError ? <p className="nx-receipt__note nx-receipt__note--error" role="alert">{billingError}</p> : null}
+                <div className="nx-receipt__actions">
+                  <button type="button" className="primary-action" disabled={loading} onClick={refresh}>{loading ? 'Refreshing…' : 'Refresh plan status'}</button>
+                  <button type="button" className="secondary-action" onClick={onDismissConfirmation}>Back to billing dashboard</button>
+                </div>
               </div>
-            </>
-          )}
+            </div>
+          ) : null}
+
+          <button type="button" className="primary-action nx-receipt__continue" onClick={onDismissConfirmation}>Continue to billing dashboard</button>
+
+          <style>{`@media print {
+            body * { visibility: hidden !important; }
+            .nx-receipt, .nx-receipt * { visibility: visible !important; }
+            .nx-receipt { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; max-width: none !important; border: 0 !important; box-shadow: none !important; }
+            .nx-receipt__actions, .nx-receipt__continue, .nx-receipt__testmode { display: none !important; }
+          }`}</style>
         </section>
       ) : null}
       <section className="workspace-card" aria-labelledby="owner-billing-heading">

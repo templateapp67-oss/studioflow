@@ -157,40 +157,67 @@ cannot mint a token for somebody else. Minting never invalidates a previously
 issued token — reconnecting a second device leaves the first working until it is
 replaced.
 
-### 7.2 Owner in-app inbox — `20261204150001_in_app_notifications_owner_access.sql`
+### 7.2 Owner in-app inbox — `20261214030000_studioflow_in_app_booking_notifications.sql`
 
-The baseline created `public.in_app_notifications` with RLS and four policies but
-issued **no `GRANT`**, so `authenticated` held zero privileges and an owner reading
-their own row got `permission denied for table in_app_notifications`. The
-subscription worker (service role) was the only writer.
+**Production moved ahead of this repository, and the source has since landed.**
+An earlier draft on this branch (`20261204150001`) assumed the original baseline
+shape: `user_email` text NOT NULL, `is_read` boolean, four owner policies, and an
+email fallback in the select policy. Production had already restructured the table
+with `20261214030000_studioflow_in_app_booking_notifications`, whose source file
+was missing from this repo until PR #330 added it. That migration is the
+authority; it changed the table as follows:
+
+| Change | Columns |
+| --- | --- |
+| removed | `user_email`, `is_read` |
+| added | `type`, `link`, `booking_id`, `dedupe_key`, `read_at` |
+
+It also rewrote the body of `studioflow_private.dispatch_subscription_notifications()`
+off the two dropped columns — raising rather than silently skipping the rewrite if
+the function body is unrecognisable, which is why shipping a stale draft of this
+migration would have been dangerous.
+
+It also added `in_app_notifications_booking_type_check`,
+`in_app_notifications_internal_link_check`, a partial unique index on
+`(owner_id, dedupe_key)`, a partial index on unread rows, and the trigger
+`studioflow_booking_in_app_notifications` → `studioflow_private.enqueue_booking_in_app_notifications()`
+(`SECURITY DEFINER`, empty `search_path`). Replaying the old draft against this
+table fails on `user_email`.
+
+#### The live access model
+
+Policies dropped from four to two, and that is deliberate — INSERT and DELETE
+have **no permissive policy**, so RLS refuses both for browser roles. Rows are
+written only by the `SECURITY DEFINER` trigger above.
 
 | Privilege | `authenticated` |
 | --- | --- |
 | `select` | yes |
-| `insert (owner_id, user_email, title, message, is_read, created_at)` | yes, column-scoped |
-| `update (is_read)` | yes, column-scoped — a client can mark read but cannot rewrite the message |
-| `delete` | **no** — history cannot be destroyed by a mis-tap (service role can still purge) |
+| `update (read_at)` | yes, column-scoped — mark-as-read only |
+| `insert` | **no** — the old policy let any signed-in user forge a notice to themselves |
+| `delete` | **no** — history is not client-destroyable |
 | `truncate`, `references`, `trigger` | no |
 | `anon` | nothing at all |
 
-Policies are all `to authenticated` (the baseline's were implicitly `PUBLIC`) and
-all four are `owner_id = (select auth.uid())`:
-
 | Policy | Command | Rule |
 | --- | --- | --- |
-| `notifications_select_owner` | select | own row, **or** an unattributed row (`owner_id is null`) whose `user_email` equals the JWT email |
-| `notifications_insert_owner` | insert | `with check (owner_id = auth.uid())` — a null owner is no longer accepted |
-| `notifications_update_owner` | update | `using` and `with check` both scope to the caller, so a row cannot be re-attributed |
-| `notifications_delete_owner` | delete | own row, by id only (no email fallback) |
+| `notifications_select_owner` | select | `owner_id = auth.uid()` |
+| `notifications_update_owner` | update | `using` sees only still-unread own rows; `with check` requires the row to stay owned and become read |
 
-The email fallback survives for rows the worker may have written without an
-owner id, but it is fenced behind `owner_id is null`: an already-attributed row
-can never be surfaced to a different email. The migration also backfills
-`user_email` from `auth.users` for attributed rows that are missing it, so an
-older notice cannot stay invisible to its owner.
+The update policy encodes the transition rather than the column: unread in, read
+out. Combined with the column-scoped grant, an owner can mark a notice read and
+**cannot** un-read it, rewrite the message, or re-address it. Ownership is by
+`owner_id` alone — there is no email fallback left to fence off, because
+`user_email` no longer exists.
 
-Delivery, not history, is what the toggle controls (see §5) — granting read
-access here does not mean an in-app inbox should be muted when the switch is off.
+#### Known gap: nothing displays it
+
+No component in `src/` reads `in_app_notifications` (verified: no
+`.from('in_app_notifications')`, no notification-bell or inbox component). The
+trigger writes rows that no UI shows, and the live table holds 0 rows. The table
+is a half-built feature: the write path exists, the read path does not. Granting
+read access does not mean an inbox should be muted when the switch is off — but
+until a UI exists this access model is correct rather than observable.
 
 ### 7.3 Not a bug: the Android push enqueue trigger is customer-only
 

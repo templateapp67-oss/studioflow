@@ -442,6 +442,24 @@
   border-color: var(--cr-fast-accent);
   outline: 3px solid #e9e4ff;
 }
+.cr-quick-booking .cr-form input[type="checkbox"] {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 auto;
+  accent-color: var(--cr-fast-accent);
+}
+.cr-quick-booking .cr-form label.cr-consent-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 600;
+}
 .cr-fast-payment-choice {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));

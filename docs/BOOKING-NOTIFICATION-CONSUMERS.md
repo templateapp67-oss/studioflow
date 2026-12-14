@@ -101,15 +101,19 @@ explicit opt-out suppresses.
   The device-side read rule (three-state, read-on-refresh, where to look up the
   owner) is specified in `docs/NEXORA-DEVICE-NOTIFICATION-CONTRACT.md`.
 - `public.in_app_notifications` (an owner inbox table with RLS) has **no browser
-  writers** in this repository. The one writer is the service-role subscription
-  worker in `20261203093100_studioflow_subscription_lifecycle_documents.sql`, which
-  inserts the owner's notice. Any new sender must call the guard before inserting.
-  Client access is now granted by
-  `20261204150001_in_app_notifications_owner_access.sql`: `authenticated` may
-  `select`, insert its own row and update `is_read` only, under four
-  owner-scoped policies. Before that migration the table was unreachable —
-  the baseline issued no `GRANT` at all, so an owner reading their own row got
-  `permission denied`.
+  writers and no browser readers** in this repository. Writers are server-side
+  only: the service-role subscription worker in
+  `20261203093100_studioflow_subscription_lifecycle_documents.sql`, and the
+  `SECURITY DEFINER` trigger `studioflow_booking_in_app_notifications` on
+  `public.studioflow_bookings`
+  (`20261214030000_studioflow_in_app_booking_notifications.sql`). Any new sender
+  must call the guard before inserting.
+  Client access is defined by that same migration: `authenticated` may
+  `select` its own rows and `update (read_at)` only. There is deliberately **no**
+  INSERT or DELETE policy — a signed-in user cannot forge or destroy a notice.
+  The table's shape follows production, which removed `user_email`/`is_read` and
+  added `type`/`link`/`booking_id`/`dedupe_key`/`read_at`. No component reads
+  this table yet, so the inbox is write-only by UI as well as by design.
 
 **Customer-facing sends (must NOT be gated on the owner switch):**
 

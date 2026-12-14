@@ -16,8 +16,15 @@ assert.equal(localSet.size,localVersions.length,'Duplicate local migration times
 
 const history=JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json','utf8'));
 const supplementalReleasePending=JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json','utf8'));
-assert.equal(supplementalReleasePending.status,'pending_owner_review',
-  'Supplemental executable migrations must remain explicitly owner-review pending.');
+// Assert the invariant, not a frozen label. Pinning 'pending_owner_review' made this
+// suite pass only while the ledger was stale: all 10 entries it called pending were
+// already applied to production, so the check was defending the error.
+// What matters is that nothing applied is listed as pending, and a non-empty ledger
+// still declares an owner-review state.
+if((supplementalReleasePending.migrations||[]).length){
+  assert.equal(supplementalReleasePending.status,'pending_owner_review',
+    'A non-empty pending ledger must declare its owner-review state.');
+}
 const pendingInReleaseOrder=[
   ...(history.release_pending_migrations||[]).map(record=>record.file),
   ...(supplementalReleasePending.migrations||[]).map(record=>record.file),
