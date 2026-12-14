@@ -58,6 +58,7 @@ assert.match(migration, /guard_verified_phone_identity/, 'new/changed verified p
 assert.match(migration, /new\.phone := v_phone/, 'Auth phone identities are stored in canonical E.164 form before the existing unique index is checked');
 assert.equal((migration.match(/pg_advisory_xact_lock\(hashtextextended\([^,]+, 20261214\)\)/g)||[]).length >= 2, true, 'Auth and customer profile phone claims share the same transaction lock namespace');
 assert.match(migration, /guard_customer_contact_identity/, 'email-based customer signup contacts are guarded against duplicate identities');
+assert.match(migration, /guard_shared_profile_contact_identity/, 'direct main-profile phone edits are guarded even before customer-profile hydration');
 assert.match(migration, /raw_user_meta_data->>\x27whatsapp_number\x27/, 'legacy Auth metadata contacts are included in the identity guard');
 assert.match(migration, /sync_customer_profile_to_shared/, 'customer profile changes synchronize into shared profiles');
 assert.match(migration, /sync_shared_profile_to_customer/, 'shared profile changes synchronize into customer profiles');
@@ -132,6 +133,11 @@ await db.query(`
   insert into auth.users(id,email,raw_user_meta_data)
   values ('${id(5)}','hydrated@example.invalid','{"full_name":"Hydrated Customer"}')
 `);
+await assert.rejects(
+  db.query(`update public.profiles set phone_number='9876543219' where id='${id(5)}'`),
+  /already associated with another account/i,
+  'a main-platform profile cannot claim a phone stored only in another Auth user metadata',
+);
 await db.query(`
   update public.profiles
   set phone='9876543214', phone_number='9876543214',
