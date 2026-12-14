@@ -45,8 +45,29 @@ export function useCustomerCatalog(revision:number){
     if(!data||!Array.isArray(data.salons)||!Array.isArray(data.templates))throw new Error('Invalid catalog');
     const syncedTemplates=data.templates.filter((t:any)=>t&&typeof t.id==='string').map((t:CustomerTemplate)=>upgradeLashBrowCustomerTemplate(upgradeNailStudioTemplate(upgradeBeautyParlourTemplate(t)),CATEGORY_TEMPLATES.lash_brow));
     const validSalons=data.salons.filter(isSalon);
+    const baseSalons=withTemplateDemos(validSalons,syncedTemplates);
     setError(validSalons.length!==data.salons.length?'Some salon profiles are unavailable. Please refresh or contact the salon owner.':'');
-    setCatalog({salons:withTemplateDemos(validSalons,syncedTemplates),templates:syncedTemplates});
+    setCatalog({salons:baseSalons,templates:syncedTemplates});
+
+    // Keep the existing public catalogue contract unchanged. Fetch only the
+    // issuer GSTINs as a separate minimal projection and enrich salons already
+    // returned by that catalogue; failure must never block customer discovery.
+    void withTimeout(
+      supabase.rpc('studioflow_customer_catalog_gstins',{p_slugs:validSalons.map(salon=>salon.slug)}),
+      5000,
+      'Loading salon GST registration details',
+    ).then(({data:gstins,error:gstinError})=>{
+      if(!active||request!==ticket||gstinError||!gstins||typeof gstins!=='object'||Array.isArray(gstins))return;
+      setCatalog(current=>({
+        ...current,
+        salons:current.salons.map(salon=>{
+          const gstin=(gstins as Record<string,unknown>)[salon.slug];
+          return typeof gstin==='string'&&gstin.trim()
+            ? {...salon,content:{...salon.content,profile:{...salon.content.profile,gstin:gstin.trim().toUpperCase()}}}
+            : salon;
+        }),
+      }));
+    }).catch(()=>{/* GSTIN is optional metadata; preserve the working catalogue. */});
    }catch{
     if(active&&request===ticket){
      setCatalog(bundledCatalog);
