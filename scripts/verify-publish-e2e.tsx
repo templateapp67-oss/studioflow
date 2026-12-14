@@ -408,6 +408,8 @@ Object.defineProperty(globalThis,'window',{configurable:true,value:{
   history:{replaceState:()=>{},pushState:()=>{}},
   setTimeout:globalThis.setTimeout.bind(globalThis),
   clearTimeout:globalThis.clearTimeout.bind(globalThis),
+  setInterval:globalThis.setInterval.bind(globalThis),
+  clearInterval:globalThis.clearInterval.bind(globalThis),
 }});
 Object.defineProperty(globalThis,'document',{configurable:true,value:{
   title:'',
@@ -534,6 +536,13 @@ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
 (supabase as any).channel=()=>{const ch:any={on:()=>ch,subscribe:()=>ch};return ch;};
 (supabase as any).removeChannel=async()=>{};
 (supabase as any).from=(table:string)=>{
+  if(table==='in_app_notifications'){
+    const query={
+      eq:()=>query,order:()=>query,limit:()=>query,is:()=>query,
+      abortSignal:async()=>({data:[],count:0,error:null}),
+    };
+    return {select:()=>query};
+  }
   if(table==='studioflow_accounts'){
     return {select:()=>( {eq:(_col:string,uid:string)=>({maybeSingle:async()=>({data:uid===ownerA?{user_id:uid}:null,error:null})})} )};
   }
