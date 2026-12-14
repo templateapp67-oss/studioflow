@@ -56,6 +56,8 @@ assert.match(customerApp, /onAuthenticated=\{close\}/, 'customer auth closes aft
 assert.match(migration, /phone_identity_conflicts/, 'legacy duplicate phone contacts are explicitly inventoried');
 assert.match(migration, /guard_verified_phone_identity/, 'new/changed verified phones are guarded against another account contact');
 assert.match(migration, /new\.phone := v_phone/, 'Auth phone identities are stored in canonical E.164 form before the existing unique index is checked');
+assert.equal((migration.match(/pg_advisory_xact_lock\(hashtextextended\([^,]+, 20261214\)\)/g)||[]).length >= 2, true, 'Auth and customer profile phone claims share the same transaction lock namespace');
+assert.match(migration, /guard_customer_contact_identity/, 'email-based customer signup contacts are guarded against duplicate identities');
 assert.match(migration, /sync_customer_profile_to_shared/, 'customer profile changes synchronize into shared profiles');
 assert.match(migration, /sync_shared_profile_to_customer/, 'shared profile changes synchronize into customer profiles');
 assert.match(migration, /sync_auth_user_to_shared_profile/, 'Auth email and verified phone changes synchronize into shared profiles');
