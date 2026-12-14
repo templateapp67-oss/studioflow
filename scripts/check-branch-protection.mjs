@@ -122,15 +122,28 @@ async function getAll(path, { maxPages = 10 } = {}) {
 
 /** GitHub ref-name patterns: `*` stays inside a path segment, `**` crosses `/`, `?` is one non-`/` character. */
 function refPatternMatches(pattern, ref) {
-  let source = '';
+  // Dynamic programming avoids regex compilation and exponential backtracking.
+  // Each row represents the ref prefixes matched by the pattern so far.
+  let previous = new Uint8Array(ref.length + 1);
+  previous[0] = 1;
   for (let index = 0; index < pattern.length; index += 1) {
     const char = pattern[index];
+    const next = new Uint8Array(ref.length + 1);
     if (char === '*') {
-      if (pattern[index + 1] === '*') { source += '.*'; index += 1; } else source += '[^/]*';
-    } else if (char === '?') source += '[^/]';
-    else source += char.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+      const crossesSlash = pattern[index + 1] === '*';
+      if (crossesSlash) index += 1;
+      next[0] = previous[0];
+      for (let pos = 1; pos <= ref.length; pos += 1) {
+        next[pos] = previous[pos] || ((crossesSlash || ref[pos - 1] !== '/') && next[pos - 1]) ? 1 : 0;
+      }
+    } else {
+      for (let pos = 1; pos <= ref.length; pos += 1) {
+        next[pos] = previous[pos - 1] && (char === '?' ? ref[pos - 1] !== '/' : char === ref[pos - 1]) ? 1 : 0;
+      }
+    }
+    previous = next;
   }
-  return new RegExp(`^${source}$`).test(ref);
+  return previous[ref.length] === 1;
 }
 
 /**
