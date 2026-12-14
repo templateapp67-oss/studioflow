@@ -597,6 +597,17 @@ begin
     else null
   end;
 
+  -- Do not manufacture owner/customer profile rows for unrelated NEXORA
+  -- products that share this Auth project. Existing main profiles are updated;
+  -- missing rows are created only for explicit customers or existing
+  -- Customer App identities.
+  if not exists (select 1 from public.profiles p where p.id = new.id)
+     and not exists (select 1 from public.studioflow_android_profiles ap where ap.customer_id = new.id)
+     and new.raw_user_meta_data->>'role' is distinct from 'customer'
+     and not (new.raw_user_meta_data ? 'customer_referral_code') then
+    return new;
+  end if;
+
   insert into public.profiles (
     id, email, full_name, phone_number, phone, whatsapp, whatsapp_number,
     date_of_birth, customer_avatar_path, role
