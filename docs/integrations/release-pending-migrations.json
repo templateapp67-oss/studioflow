@@ -1,5 +1,6 @@
 {
   "status": "pending_owner_review",
+  "purpose": "`migrations` is EMPTY as of 2026-12-05. Every one of the 10 migrations previously listed there was verified present in the full 297-row production ledger (read-only query of supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi) and moved to docs/integrations/observed-production-migration-applications.json with its Git blob hash and statement count. Calling them pending while they were applied made 'pending' meaningless, and three suites were pinning that stale status as if it were an invariant. `migrations` may only gain an entry for DDL that genuinely has not been applied; verify-supabase-applied-history and verify-whatsapp-release-plan fail if an applied migration appears here. The status stays `pending_owner_review` because `deferred_owner_review` still holds one draft that genuinely awaits separate review \u2014 it is not applied and is not in `migrations`.",
   "purpose": "Read-only production migration history on zilwgiuiygqqardzutxi confirms versions 20261211100000 through 20261214041000 are applied (297 applied total, parity with supabase/migrations/); those entries are recorded in docs/integrations/restored-supabase-history.json and excluded from this pending ledger. Deferred ACL review and test-only migrations remain separate.",
   "migrations": [],
   "deferred_owner_review": [

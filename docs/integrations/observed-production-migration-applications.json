@@ -47,6 +47,106 @@
       "evidence_kind": "direct_read_only_schema_migrations_query",
       "direct_sql_verification": "The exact version row was returned by a read-only query of supabase_migrations.schema_migrations; statement count and full schema state were not queried.",
       "validation": "Production migration history records this version as applied. This observation does not attribute who applied the SQL or establish full schema parity."
+    },
+    {
+      "version": "20261211100000",
+      "name": "subscription_webhook_durable_ingress",
+      "file": "20261211100000_subscription_webhook_durable_ingress.sql",
+      "git_blob_sha": "de27dc80751d11e2196280a8e5a6a7f616528acf",
+      "database_statement_count": 36,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "validation": "Version and statement count read from supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi (read-only). Source is the merged migration file; blob hash recorded from the working tree."
+    },
+    {
+      "version": "20261211103000",
+      "name": "subscription_event_idempotency",
+      "file": "20261211103000_subscription_event_idempotency.sql",
+      "git_blob_sha": "0279077747053071ea788773eb79f5247d590682",
+      "database_statement_count": 5,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "validation": "Version and statement count read from supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi (read-only). Source is the merged migration file; blob hash recorded from the working tree."
+    },
+    {
+      "version": "20261211110000",
+      "name": "razorpay_subscription_event_processing",
+      "file": "20261211110000_razorpay_subscription_event_processing.sql",
+      "git_blob_sha": "af5d392e7880cf5295058945b2d5b88f15056506",
+      "database_statement_count": 65,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "validation": "Version and statement count read from supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi (read-only). Source is the merged migration file; blob hash recorded from the working tree."
+    },
+    {
+      "version": "20261211113000",
+      "name": "subscription_webhook_dispatch_claims",
+      "file": "20261211113000_subscription_webhook_dispatch_claims.sql",
+      "git_blob_sha": "8a7d184df42c7e8e4c29e1db16b7da90bff8eab2",
+      "database_statement_count": 41,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "validation": "Version and statement count read from supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi (read-only). Source is the merged migration file; blob hash recorded from the working tree."
+    },
+    {
+      "version": "20261211114000",
+      "name": "subscription_webhook_queue_operations",
+      "file": "20261211114000_subscription_webhook_queue_operations.sql",
+      "git_blob_sha": "e591d0569f544d6e3bc60d1c69ef34e07692713d",
+      "database_statement_count": 22,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "validation": "Version and statement count read from supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi (read-only). Source is the merged migration file; blob hash recorded from the working tree."
+    },
+    {
+      "version": "20261211120000",
+      "name": "razorpay_subscription_customer_consent",
+      "file": "20261211120000_razorpay_subscription_customer_consent.sql",
+      "git_blob_sha": "54554d5849874b67705a2466f13eabf12c5a249b",
+      "database_statement_count": 32,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "validation": "Version and statement count read from supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi (read-only). Source is the merged migration file; blob hash recorded from the working tree."
+    },
+    {
+      "version": "20261212183000",
+      "name": "studioflow_subscription_payment_receipt_invoice_separation",
+      "file": "20261212183000_studioflow_subscription_payment_receipt_invoice_separation.sql",
+      "git_blob_sha": "7e1508d06847ce7d649778e135ba467fa894cd6d",
+      "database_statement_count": 8,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "validation": "Version and statement count read from supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi (read-only). Source is the merged migration file; blob hash recorded from the working tree."
+    },
+    {
+      "version": "20261214030000",
+      "name": "studioflow_in_app_booking_notifications",
+      "file": "20261214030000_studioflow_in_app_booking_notifications.sql",
+      "git_blob_sha": "3bd6dcf16c1f480b1ed6e8d70dfcd9d918f27488",
+      "database_statement_count": 21,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "validation": "Version and statement count read from supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi (read-only). Source is the merged migration file; blob hash recorded from the working tree."
+    },
+    {
+      "version": "20261214040000",
+      "name": "studioflow_booking_in_app_events",
+      "file": "20261214040000_studioflow_booking_in_app_events.sql",
+      "git_blob_sha": "7ccbac7bc090b22cc2f2f58e56d8c6930ad5121f",
+      "database_statement_count": 7,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "validation": "Version and statement count read from supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi (read-only). Source is the merged migration file; blob hash recorded from the working tree."
+    },
+    {
+      "version": "20261214041000",
+      "name": "studioflow_whatsapp_delivery_tracking",
+      "file": "20261214041000_studioflow_whatsapp_delivery_tracking.sql",
+      "git_blob_sha": "1769a66b9f369a744b4752bd9ed180fe8f316e42",
+      "database_statement_count": 27,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "validation": "Version and statement count read from supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi (read-only). Source is the merged migration file; blob hash recorded from the working tree."
     }
   ]
 }

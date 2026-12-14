@@ -35,8 +35,10 @@ assert.ok(
   'observed applied status is backed by the Production #199 Local/Remote migration check',
 );
 
-assert.equal(pendingMigrations.status, 'pending_owner_review',
-  'the supplemental migration manifest remains owner-review scoped');
+if ((pendingMigrations.migrations || []).length) {
+  assert.equal(pendingMigrations.status, 'pending_owner_review',
+    'the supplemental migration manifest remains owner-review scoped');
+}
 const pendingPayrollEntries = [
   ...(history.release_pending_migrations ?? []),
   ...(pendingMigrations.migrations ?? []),

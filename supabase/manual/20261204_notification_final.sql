@@ -3,28 +3,30 @@
 -- Project: zilwgiuiygqqardzutxi  (NEW FINAL TEMLETE APP)
 -- Paste this entire file into the Supabase SQL editor and Run once.
 --
--- Verified: read from the live database, replayed offline against real
+-- Verified against the LIVE production shape, replayed offline against real
 -- PostgreSQL, and re-run twice to prove idempotency. Every statement is
 -- complete; nothing here is a fragment.
 --
 -- SAFE TO RE-RUN. Four independent transactions, in this order.
 --
--- Versions were retimestamped to 20261204150001..150300 so they sort after
--- production's newest recorded migration (20261204140000). The SQL itself is
--- byte-identical to the original 2026120408xxxx drafts.
+-- IMPORTANT - this file now carries the REAL inbox migration.
+-- Earlier drafts carried 20261204150001, which assumed `user_email`/`is_read`.
+-- Production had already restructured this table in 20261214030000: those two
+-- columns were removed and `type`, `link`, `booking_id`, `dedupe_key`, `read_at`
+-- added. Running the OLD draft now fails on `user_email`. This file instead
+-- carries 20261214030000 itself, which is the applied production migration.
 --
--- DO NOT RUN, and never paste a bare policy expression:
---   * 20261204080000_nexora_notification_link_mint.sql  - DELETED from the
---     branch. It re-pointed nexora_create_notification_link() at a table that
---     does not exist in production and would have broken the working
---     "Create pairing link" button.
+-- DO NOT RUN:
+--   * 20261204080000_nexora_notification_link_mint.sql - DELETED. It re-pointed
+--     nexora_create_notification_link() at a table that does not exist and would
+--     have broken the working "Create pairing link" button.
 --   * Any bare `using (...)` line on its own - that is the exact cause of
 --     `42601 syntax error at or near "owner_id"`. A policy expression only
 --     parses inside `create policy ... using (...)`.
 --
 -- What this touches, in total:
+--            public.in_app_notifications              (reshaped + policies)
 --   tables   public.notification_preferences          (new)
---            public.in_app_notifications              (grants + policies)
 --            nexora_push_private.outbox               (writes gated, no DDL)
 --   columns  booking_enabled, reminder_enabled, payment_enabled (new table)
 --   funcs    nexora_push_private.owner_alerts_enabled (new)
@@ -33,104 +35,118 @@
 --            public.owner_notification_preference    (new, service-role only)
 --   trigger  nexora_push_booking on public.studioflow_bookings (recreated,
 --            same name, same timing, same event list)
---   policies 4 on in_app_notifications, 3 on notification_preferences,
---            all TO authenticated, all owner-scoped, none readable by others
+--   policies 2 on in_app_notifications (select, update), 3 on
+--            notification_preferences - all TO authenticated, all owner-scoped,
+--            none readable by others. No INSERT/DELETE policy on the inbox:
+--            rows are written only by a SECURITY DEFINER trigger.
 -- =====================================================================
 
 
 -- #####################################################################
--- STEP 1 of 4  -  In-app inbox: policies scoped to authenticated + the missing grants.
--- source: supabase/migrations/20261204150001_in_app_notifications_owner_access.sql
+-- STEP 1 of 4  -  Reshape the owner inbox to its live form + restore owner access.
+-- source: supabase/migrations/20261214030000_studioflow_in_app_booking_notifications.sql
 -- #####################################################################
 
--- Make the owner in-app notification inbox reachable, and only by its owner.
---
--- The baseline migration (20260928010949) creates public.in_app_notifications,
--- enables RLS and writes four owner policies, but issues NO grant to
--- `authenticated`. The table ACL is therefore owner-only: an owner reading their
--- own row gets `permission denied for table in_app_notifications`, and inserting
--- one fails too. The in-app inbox cannot work until this migration runs.
---
--- Two more problems are closed here:
---   * The baseline policies were written without a `to` clause, so they applied
---     to PUBLIC; they are recreated for `authenticated` only.
---   * `notifications_insert_owner` allowed `owner_id is null`, which let a
---     signed-in user write a row that no owner policy could ever read back (and
---     that a service-role job could later attribute to someone else). Inserts
---     must now claim the caller's own id.
---
--- Idempotent: policies are dropped before creation, grants are absolute
--- (GRANT/REVOKE replace ACL entries rather than accumulating), and the repair
--- backfill only touches rows that are still unattributed.
 begin;
 
--- 1. Repair pre-existing identity drift -----------------------------------
--- Rows written by a service-role job with an owner_id but no matching
--- user_email would otherwise be invisible to that owner for ever.
-update public.in_app_notifications n
-   set user_email = u.email
-  from auth.users u
- where n.owner_id = u.id
-   and (n.user_email is null or n.user_email = '')
-   and u.email is not null;
+alter table public.in_app_notifications
+  add column if not exists type text,
+  add column if not exists link text,
+  add column if not exists booking_id uuid,
+  add column if not exists dedupe_key text,
+  add column if not exists read_at timestamptz;
 
-alter table public.in_app_notifications enable row level security;
+-- Preserve the existing subscription writer while removing its legacy columns.
+do $migration$
+declare
+  definition text := pg_get_functiondef(
+    'studioflow_private.dispatch_subscription_notifications()'::regprocedure
+  );
+  old_insert constant text :=
+    'insert into public.in_app_notifications(owner_id,user_email,title,message,is_read,created_at)';
+  old_values constant text :=
+    'values(v_notice.owner_id,v_email,v_title,v_message,false,now());';
+  new_insert constant text :=
+    'insert into public.in_app_notifications(owner_id,title,message,created_at)';
+  new_values constant text :=
+    'values(v_notice.owner_id,v_title,v_message,now());';
+begin
+  if strpos(definition, old_insert) > 0 and strpos(definition, old_values) > 0 then
+    execute replace(replace(definition, old_insert, new_insert), old_values, new_values);
+  elsif strpos(definition, new_insert) = 0 or strpos(definition, new_values) = 0 then
+    raise exception 'Unexpected subscription inbox writer definition';
+  end if;
 
--- 2. Owner-scoped read model ----------------------------------------------
--- The existing owner_id index (20260928011308) backs the identity path; the
--- inbox also lists newest-first per owner.
+  if exists (
+    select 1 from pg_attribute
+    where attrelid = 'public.in_app_notifications'::regclass
+      and attname = 'is_read' and not attisdropped
+  ) then
+    update public.in_app_notifications
+       set read_at = coalesce(created_at, now())
+     where is_read is true and read_at is null;
+  end if;
+end;
+$migration$;
+
+update public.in_app_notifications set created_at = now() where created_at is null;
+
+drop policy if exists notifications_insert_owner on public.in_app_notifications;
+drop policy if exists notifications_delete_owner on public.in_app_notifications;
+drop policy if exists notifications_select_owner on public.in_app_notifications;
+drop policy if exists notifications_update_owner on public.in_app_notifications;
+
+alter table public.in_app_notifications
+  drop column if exists user_email,
+  drop column if exists is_read,
+  alter column owner_id set not null,
+  alter column title set not null,
+  alter column message set not null,
+  alter column created_at set not null,
+  drop constraint if exists in_app_notifications_booking_type_check,
+  drop constraint if exists in_app_notifications_internal_link_check;
+
+alter table public.in_app_notifications
+  add constraint in_app_notifications_booking_type_check check (
+    (type is null and booking_id is null and link is null and dedupe_key is null)
+    or (
+      type is not null and type in (
+        'salon_booking_confirmed',
+        'customer_booking_confirmed',
+        'customer_booking_rescheduled',
+        'customer_booking_cancelled',
+        'salon_booking_cancelled'
+      ) and booking_id is not null
+    )
+  ),
+  add constraint in_app_notifications_internal_link_check check (
+    link is null or (
+      left(link, 1) = '/' and left(link, 2) <> '//'
+      and strpos(link, chr(92)) = 0 and link !~ '[[:space:][:cntrl:]]'
+    )
+  ),
+  enable row level security;
+
+drop index if exists public.idx_in_app_notifications_owner_id;
 create index if not exists idx_in_app_notifications_owner_created
   on public.in_app_notifications (owner_id, created_at desc);
+create index if not exists idx_in_app_notifications_owner_unread
+  on public.in_app_notifications (owner_id) where read_at is null;
+create unique index if not exists idx_in_app_notifications_owner_dedupe
+  on public.in_app_notifications (owner_id, dedupe_key) where dedupe_key is not null;
 
--- 3. Policies --------------------------------------------------------------
--- Read: the authenticated user, matched by owner id. The legacy email match is
--- retained for rows written by the subscription worker with an owner_id, but is
--- restricted to the caller's *verified* JWT email so a stolen or edited
--- user_metadata email cannot widen the result set.
-drop policy if exists notifications_select_owner on public.in_app_notifications;
+revoke all on public.in_app_notifications from public, anon, authenticated;
+revoke all (id, owner_id, type, title, message, link, booking_id, dedupe_key, read_at, created_at)
+  on public.in_app_notifications from public, anon, authenticated;
+grant select on public.in_app_notifications to authenticated;
+grant update (read_at) on public.in_app_notifications to authenticated;
+
 create policy notifications_select_owner on public.in_app_notifications
-  for select to authenticated
-  using (
-    owner_id = (select auth.uid())
-    or (
-      owner_id is null
-      and user_email = (select auth.jwt() ->> 'email')
-    )
-  );
-
--- Insert: an owner may write their own row. `owner_id is null` is no longer
--- accepted; server-side senders use the service role, which bypasses RLS.
-drop policy if exists notifications_insert_owner on public.in_app_notifications;
-create policy notifications_insert_owner on public.in_app_notifications
-  for insert to authenticated
-  with check (owner_id = (select auth.uid()));
-
--- Update: an owner may act on their own row; column privileges below limit that
--- to flipping is_read, so a client cannot rewrite the message it was sent.
-drop policy if exists notifications_update_owner on public.in_app_notifications;
+  for select to authenticated using (owner_id = (select auth.uid()));
 create policy notifications_update_owner on public.in_app_notifications
   for update to authenticated
-  using (owner_id = (select auth.uid()))
-  with check (owner_id = (select auth.uid()));
-
--- Delete: owner only, and only by id (never the email fallback).
-drop policy if exists notifications_delete_owner on public.in_app_notifications;
-create policy notifications_delete_owner on public.in_app_notifications
-  for delete to authenticated
-  using (owner_id = (select auth.uid()));
-
--- 4. Least-privilege grants ------------------------------------------------
--- Read the inbox, insert your own row, and mark it read — nothing else. The
--- column-scoped UPDATE grant is what forces the update policy above to be a
--- read-flag toggle rather than a rewrite primitive.
-revoke all on public.in_app_notifications from public, anon, authenticated;
-revoke insert, update, delete, truncate, references, trigger
-  on public.in_app_notifications from authenticated;
-grant select on public.in_app_notifications to authenticated;
-grant insert (owner_id, user_email, title, message, is_read, created_at)
-  on public.in_app_notifications to authenticated;
-grant update (is_read) on public.in_app_notifications to authenticated;
-grant all on public.in_app_notifications to service_role;
+  using (owner_id = (select auth.uid()) and read_at is null)
+  with check (owner_id = (select auth.uid()) and read_at is not null);
 
 commit;
 
