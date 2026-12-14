@@ -21,10 +21,10 @@ begin
   if v_input = '' then return null; end if;
 
   if left(v_input, 1) = '+' then
-    if v_digits ~ '^91[6-9][0-9]{9}
+    if v_digits ~ '^91[6-9][0-9]{9}$' then return '+' || v_digits; end if;
+    if left(v_digits, 2) <> '91' and v_digits ~ '^[1-9][0-9]{7,14}$' then return '+' || v_digits; end if;
     return null;
   end if;
-
   if v_digits ~ '^[6-9][0-9]{9}$' then return '+91' || v_digits; end if;
   if v_digits ~ '^91[6-9][0-9]{9}$' then return '+' || v_digits; end if;
   if v_digits ~ '^0[6-9][0-9]{9}$' then return '+91' || substr(v_digits, 2); end if;
@@ -439,7 +439,7 @@ begin
     nullif(nullif(btrim(meta->>'name'), ''), 'null'), ''), 150);
 
   v_whatsapp := nullif(nullif(btrim(meta->>'whatsapp_number'), ''), 'null');
-  if v_whatsapp is not null and v_whatsapp !~ '^\\+91[1-9][0-9]{9}$' then
+  if v_whatsapp is not null and v_whatsapp !~ '^[+][9][1][6-9][0-9]{9}$' then
     v_whatsapp := null;
   end if;
 
@@ -449,7 +449,7 @@ begin
     v_whatsapp, ''), 30);
 
   raw_dob := meta->>'date_of_birth';
-  if raw_dob ~ '^\\d{4}-\\d{2}-\\d{2}$' then
+  if raw_dob ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
     begin
       dob := raw_dob::date;
     exception when datetime_field_overflow or invalid_datetime_format then
@@ -901,7 +901,7 @@ begin
     nullif(nullif(btrim(meta->>'name'), ''), 'null'), ''), 150);
 
   v_whatsapp := nullif(nullif(btrim(meta->>'whatsapp_number'), ''), 'null');
-  if v_whatsapp is not null and v_whatsapp !~ '^\\+91[1-9][0-9]{9}$' then
+  if v_whatsapp is not null and v_whatsapp !~ '^[+][9][1][6-9][0-9]{9}$' then
     v_whatsapp := null;
   end if;
 
@@ -911,7 +911,7 @@ begin
     v_whatsapp, ''), 30);
 
   raw_dob := meta->>'date_of_birth';
-  if raw_dob ~ '^\\d{4}-\\d{2}-\\d{2}$' then
+  if raw_dob ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
     begin
       dob := raw_dob::date;
     exception when datetime_field_overflow or invalid_datetime_format then
@@ -1362,7 +1362,7 @@ begin
     nullif(nullif(btrim(meta->>'name'), ''), 'null'), ''), 150);
 
   v_whatsapp := nullif(nullif(btrim(meta->>'whatsapp_number'), ''), 'null');
-  if v_whatsapp is not null and v_whatsapp !~ '^\\+91[1-9][0-9]{9}$' then
+  if v_whatsapp is not null and v_whatsapp !~ '^[+][9][1][6-9][0-9]{9}$' then
     v_whatsapp := null;
   end if;
 
@@ -1372,7 +1372,7 @@ begin
     v_whatsapp, ''), 30);
 
   raw_dob := meta->>'date_of_birth';
-  if raw_dob ~ '^\\d{4}-\\d{2}-\\d{2}$' then
+  if raw_dob ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
     begin
       dob := raw_dob::date;
     exception when datetime_field_overflow or invalid_datetime_format then
