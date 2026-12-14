@@ -104,7 +104,7 @@ export function CustomerEmailSignIn({
     try {
       const { data, error } = await supabase.auth.verifyOtp({ email: recipient, token: code, type: 'email' });
       if (error) throw error;
-      if (!data.session?.user?.id) throw new Error('The email code was accepted but no account session was returned. Please sign in again.');
+      if (!data.session?.user?.id) throw new Error('That code is invalid or expired, or the sign-in session could not be established. Try again or request a new code.');
       onAuthenticated?.();
     } catch (error) {
       const status = (error as { status?: number })?.status;
