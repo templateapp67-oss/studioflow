@@ -123,6 +123,11 @@ begin
     return new;
   end if;
 
+  -- Serialize concurrent signups claiming the same normalized customer phone.
+  -- The transaction lock is held until auth.users and the profile/contact-claim
+  -- triggers commit, so the next signup sees the first claim before proceeding.
+  perform pg_advisory_xact_lock(hashtextextended(normalized_phone, 94127));
+
   if exists (
     select 1
     from studioflow_android_private.customer_phone_contact_claims claims
