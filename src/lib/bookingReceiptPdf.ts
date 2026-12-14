@@ -2,6 +2,7 @@ import type { Appointment } from '../types';
 import type { Booking, Salon } from '../components/customer/model';
 import { bookingTotalAmount, bookingPaidAmount, bookingRemainingDue } from './platformPayments';
 import { activeBookingPass, bookingManageUrl, bookingVenue, bookingWindow } from '../components/customer/bookingExports';
+import { supabase } from './supabase';
 
 const PAGE_WIDTH = 595;
 const PAGE_HEIGHT = 842;
@@ -962,7 +963,28 @@ function downloadBlob(blob: Blob, fileName: string): void {
 
 export async function downloadBookingReceiptPdf(booking: Booking, salon?: Salon): Promise<{ fileName: string; byteLength: number }> {
   if (typeof document === 'undefined' || typeof URL === 'undefined') throw new Error('PDF downloads are available in the customer app browser.');
-  const model = buildBookingReceiptModel(booking, salon);
+
+  // The customer pass read model checks ownership, current revision and
+  // invalidation in the database. Never print a locally cached stale pass.
+  let receiptBooking: Booking = { ...booking, slot_pass_code: null };
+  try {
+    const { data, error } = await supabase.rpc('studioflow_customer_booking_pass', { p_booking: booking.id });
+    if (!error && data && typeof data === 'object') {
+      receiptBooking = {
+        ...booking,
+        status: cleanText(data.status || booking.status, 40),
+        booking_reference: cleanText(data.reference || booking.booking_reference, 100),
+        slot_revision: Number(data.revision) > 0 ? Number(data.revision) : booking.slot_revision,
+        slot_pass_code: typeof data.slotPass === 'string' && data.slotPass.trim() ? data.slotPass.trim() : null,
+        starts_at: typeof data.startsAt === 'string' ? data.startsAt : booking.starts_at,
+        ends_at: typeof data.endsAt === 'string' ? data.endsAt : booking.ends_at,
+      };
+    }
+  } catch {
+    // Receipt generation remains available offline; the slot-pass QR is omitted.
+  }
+
+  const model = buildBookingReceiptModel(receiptBooking, salon);
   const logo = await loadLogo(model.logoUrl);
   const pages = await renderReceiptPages(model, logo);
   const pdf = buildRasterPdf(pages);
