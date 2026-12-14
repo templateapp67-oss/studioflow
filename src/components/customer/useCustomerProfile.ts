@@ -8,6 +8,22 @@ import {buildStorageFileName,validateUploadFile} from '../../utils/fileSignature
 export type CustomerProfile={customer_id?:string;full_name:string;phone:string;photo_path?:string;referral_code?:string;whatsapp_number?:string;date_of_birth?:string};
 export type CustomerPreferences={theme:'light'|'dark';language:'en'|'hi';notifications_enabled?:boolean};
 const EMPTY:CustomerProfile={full_name:'',phone:''};
+/**
+ * True when a failure is really "this request had no valid session", not a bug.
+ *
+ * The RPC is granted to `authenticated` only, so when the browser holds an
+ * expired or absent access token PostgREST runs the call as `anon` and Postgres
+ * answers `permission denied for function studioflow_android_profile`. Reporting
+ * that as "Could not load your customer profile" with a Retry button is a dead
+ * end: retrying sends the same dead token and fails identically, forever.
+ * The grants themselves are correct (20261128000000); the fix belongs here.
+ */
+export function isMissingSessionError(error:unknown){
+ const code=String((error as any)?.code??'');
+ const text=(error instanceof Error?error.message:String((error as any)?.message??''))||'';
+ if(code==='42501'||code==='PGRST301')return true;
+ return /permission denied for function|JWT expired|invalid JWT|not authenticated|sign in required/i.test(text);
+}
 export const CUSTOMER_BUCKET='nexora-customer-private';
 export async function readCustomerProfile(){
  const {data,error}=await withTimeout(supabase.rpc('studioflow_android_profile'),15000,'Loading your customer profile');
@@ -27,9 +43,9 @@ export async function prepareAvatar(file:File):Promise<Blob>{if(!['image/jpeg','
 export async function uploadCustomerAvatar(uid:string,blob:Blob){if(!uid)throw new Error('Sign in before uploading your profile photograph.');const check=await validateUploadFile(blob,{maxBytes:5*1024*1024,allowed:['jpeg']});const path=buildStorageFileName(check.signature,`${uid}/photos`);const bucket=supabase.storage.from(CUSTOMER_BUCKET);const result=await bucket.upload(path,blob,{contentType:'image/jpeg',upsert:false});if(result.error)throw result.error;const record=await supabase.rpc('studioflow_android_record_upload',{p_path:path,p_document:false});if(record.error){await bucket.remove([path]).catch(()=>{});throw record.error;}return path;}
 export function useCustomerProfile(session:Session|null,revision:number){
  const uid=session?.user?.id||'',current=useRef(uid),ticket=useRef(0);current.current=uid;
- const [state,setState]=useState<{uid:string;profile:CustomerProfile;photoUrl:string;preferences:CustomerPreferences;loaded:boolean;missing?:boolean;failed?:boolean}>({uid:'',profile:EMPTY,photoUrl:'',preferences:{theme:'light',language:'en'},loaded:false}),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [state,setState]=useState<{uid:string;profile:CustomerProfile;photoUrl:string;preferences:CustomerPreferences;loaded:boolean;missing?:boolean;failed?:boolean;authRequired?:boolean}>({uid:'',profile:EMPTY,photoUrl:'',preferences:{theme:'light',language:'en'},loaded:false}),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const reload=useCallback(async()=>{const id=++ticket.current;setError('');if(!uid){let preferences:CustomerPreferences={theme:'light',language:'en'};try{const local=JSON.parse(localStorage.getItem('nexora_customer_preferences_v1')||'{}');preferences={theme:local.theme==='dark'?'dark':'light',language:local.language==='hi'?'hi':'en'}}catch{}setState({uid:'',profile:EMPTY,photoUrl:'',preferences,loaded:true});return;}
- try{const [result,prefs]=await Promise.all([readCustomerProfile(),withTimeout(supabase.from('studioflow_customer_preferences').select('theme,language,notifications_enabled').eq('customer_id',uid).maybeSingle(),15000,'Loading your preferences')]);if(id!==ticket.current||current.current!==uid)return;if(prefs.error)throw prefs.error;setError(result.photoError);setState({uid,...result,preferences:prefs.data||{theme:'light',language:'en'},loaded:true,failed:false});}catch(e){if(id===ticket.current&&current.current===uid){setError(message(e));setState(s=>s.uid===uid?{...s,loaded:true,failed:true}:{uid,profile:EMPTY,photoUrl:'',preferences:{theme:'light',language:'en'},loaded:true,failed:true})}}},[uid]);
+ try{const [result,prefs]=await Promise.all([readCustomerProfile(),withTimeout(supabase.from('studioflow_customer_preferences').select('theme,language,notifications_enabled').eq('customer_id',uid).maybeSingle(),15000,'Loading your preferences')]);if(id!==ticket.current||current.current!==uid)return;if(prefs.error)throw prefs.error;setError(result.photoError);setState({uid,...result,preferences:prefs.data||{theme:'light',language:'en'},loaded:true,failed:false});}catch(e){if(id===ticket.current&&current.current===uid){setError(message(e));{const authRequired=isMissingSessionError(e);setState(s=>s.uid===uid?{...s,loaded:true,failed:true,authRequired}:{uid,profile:EMPTY,photoUrl:'',preferences:{theme:'light',language:'en'},loaded:true,failed:true,authRequired})}}}},[uid]);
  useEffect(()=>{void reload();return()=>{ticket.current++}},[reload,revision]);
  useEffect(()=>{if(!uid)return;const visible=()=>{if(!document.hidden)void reload()};window.addEventListener('focus',visible);window.addEventListener('nexora-customer-profile-updated',visible);const timer=setInterval(visible,25*60*1000);document.addEventListener('visibilitychange',visible);return()=>{clearInterval(timer);window.removeEventListener('focus',visible);window.removeEventListener('nexora-customer-profile-updated',visible);document.removeEventListener('visibilitychange',visible)}},[uid,reload]);
  async function saveProfile(full_name:string,phone:string){if(!uid)throw new Error('Sign in to edit your profile.');setBusy(true);setError('');try{const {error}=await supabase.rpc('studioflow_android_save_profile',{p_name:full_name.trim(),p_phone:phone.trim()});if(error)throw error;if(current.current===uid)setState(s=>s.uid===uid?{...s,profile:{...s.profile,full_name:full_name.trim(),phone:phone.trim()}}:s);}finally{setBusy(false)}}
