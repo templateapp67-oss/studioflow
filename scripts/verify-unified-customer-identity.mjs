@@ -133,6 +133,12 @@ await db.query(`
   insert into auth.users(id,email,raw_user_meta_data)
   values ('${id(5)}','hydrated@example.invalid','{"full_name":"Hydrated Customer"}')
 `);
+assert.equal(await count(`select count(*)::int as count from public.profiles where id='${id(5)}'`), 0,
+  'an unrelated/shared Auth user without an explicit customer identity does not get a manufactured profile row');
+await db.query(`
+  insert into public.profiles(id,email,full_name,role)
+  values ('${id(5)}','hydrated@example.invalid','Hydrated Customer','customer')
+`);
 await assert.rejects(
   db.query(`update public.profiles set phone_number='9876543219' where id='${id(5)}'`),
   /already associated with another account/i,
