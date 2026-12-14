@@ -63,12 +63,12 @@ await db.query(
    customerB, 'Second Customer', '+91 98765 43210', '9876543210', '1992-03-11'],
 );
 
-const shared = (id) => db.query('select * from public.profiles where id=$1', [id]);
+const shared = (id) => db.query('select *, date_of_birth::text as date_of_birth_text from public.profiles where id=$1', [id]);
 const customer = (id) => db.query('select * from public.studioflow_android_profiles where customer_id=$1', [id]);
 assert.equal((await shared(customerA)).rows.length, 1, 'customer insert creates the matching shared profile');
 assert.equal((await shared(customerB)).rows.length, 1, 'second customer insert creates the matching shared profile');
 assert.equal((await shared(customerA)).rows[0].email, 'first.customer@example.invalid', 'shared email is trimmed/lowercased');
-assert.equal((await shared(customerA)).rows[0].date_of_birth, '1990-02-10', 'date of birth is mirrored to the shared profile');
+assert.equal((await shared(customerA)).rows[0].date_of_birth_text, '1990-02-10', 'date of birth is mirrored to the shared profile');
 assert.equal((await customer(customerA)).rows[0].phone_identity_status, 'ambiguous', 'duplicate legacy contact numbers are quarantined');
 assert.equal((await customer(customerB)).rows[0].phone_identity_status, 'ambiguous', 'all accounts in a collision are quarantined');
 assert.equal((await customer(customerA)).rows[0].phone_identity_conflict_count, 1, 'collision count records the other matching account');
@@ -92,7 +92,7 @@ await db.query(
 );
 assert.equal((await shared(customerA)).rows[0].full_name, 'Updated First Customer');
 assert.equal((await shared(customerA)).rows[0].customer_photo_path, customerA + '/photos/avatar.jpg');
-assert.equal((await shared(customerA)).rows[0].date_of_birth, '1991-02-10', 'edited date of birth is synchronized');
+assert.equal((await shared(customerA)).rows[0].date_of_birth_text, '1991-02-10', 'edited date of birth is synchronized');
 await db.query('update auth.users set email=$1 where id=$2', ['UPDATED@EXAMPLE.INVALID', customerA]);
 assert.equal((await shared(customerA)).rows[0].email, 'updated@example.invalid');
 
