@@ -31,10 +31,7 @@ begin
   return null;
 end;
 $$;
-create unique index if not exists auth_users_phone_e164_unique
-  on auth.users (studioflow_android_private.normalize_phone_e164(phone))
-  where phone is not null
-    and studioflow_android_private.normalize_phone_e164(phone) is not null;
+-- auth.users already has a unique phone index; the guard below stores the normalized value before it is checked.
 revoke all on function studioflow_android_private.normalize_phone_e164(text) from public, anon, authenticated;
 
 -- Preserve existing ambiguous legacy contacts for an explicit support review.
@@ -182,8 +179,13 @@ begin
     raise exception 'Enter a valid phone number in E.164 format before using it for sign-in'
       using errcode = '22023';
   end if;
+  new.phone := v_phone;
 
   if exists (
+    select 1 from auth.users u
+    where u.id <> new.id
+      and studioflow_android_private.normalize_phone_e164(u.phone) = v_phone
+  ) or exists (
     select 1
     from public.profiles p
     where p.id <> new.id
