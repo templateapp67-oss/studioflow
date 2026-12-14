@@ -147,6 +147,42 @@ await db.query("select set_config('request.jwt.claim.sub','',false)");
 assert.equal(await count('select count(*)::int as count from studioflow_android_private.phone_identity_conflicts'), 1,
   'ambiguous legacy phone contacts are recorded, not auto-merged');
 
+// Simulate the existing Auth signup trigger that captures customer WhatsApp
+// metadata into studioflow_android_profiles. This is the critical email-based
+// signup path where auth.users.phone remains null.
+await db.exec(`
+  create function studioflow_android_private.test_capture_customer_whatsapp()
+  returns trigger
+  language plpgsql
+  as $
+  begin
+    if nullif(new.raw_user_meta_data->>'whatsapp_number','') is not null then
+      insert into public.studioflow_android_profiles(
+        customer_id, full_name, phone, whatsapp_number
+      ) values (
+        new.id,
+        coalesce(new.raw_user_meta_data->>'full_name',''),
+        coalesce(new.raw_user_meta_data->>'whatsapp_number',''),
+        new.raw_user_meta_data->>'whatsapp_number'
+      );
+    end if;
+    return new;
+  end;
+  $;
+  create trigger test_capture_customer_whatsapp
+  after insert on auth.users
+  for each row execute function studioflow_android_private.test_capture_customer_whatsapp();
+`);
+await assert.rejects(
+  db.query(`insert into auth.users(id,email,raw_user_meta_data)
+    values ('${id(6)}','duplicate-contact@example.invalid',
+      '{"full_name":"Duplicate","role":"customer","whatsapp_number":"+919876543210"}')`),
+  /already associated with another Nexora account/i,
+  'an email-based signup cannot attach a phone/WhatsApp contact already held by another customer identity',
+);
+assert.equal(await count(`select count(*)::int as count from auth.users where id='${id(6)}'`), 0,
+  'a duplicate email-signup contact rolls back the entire Auth user insert');
+
 const normalizer = await db.query(`
   select
     studioflow_android_private.normalize_phone_e164('9876543210') as national,
