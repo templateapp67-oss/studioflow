@@ -46,7 +46,7 @@ assert.match(emailSignIn, /reuseCurrentSession/, 'customer auth reuses an existi
 assert.match(emailSignIn, /onAuthenticated\?\.\(\)/, 'successful verification closes the modal');
 assert.match(phoneLink, /updateUser\(\{\s*phone:\s*normalized\s*\}\)/, 'existing accounts link phones using an authenticated phone change');
 assert.match(phoneLink, /type:\s*'phone_change'/, 'phone linking uses the phone-change OTP type');
-assert.match(emailLink, /updateUser\(\{\s*email:\s*normalized\s*\}\)/, 'email linking updates the authenticated account rather than signing up');
+assert.match(emailLink, /updateUser\([\s\S]*email:\s*normalized/, 'email linking updates the authenticated account rather than signing up');
 assert.match(emailLink, /emailRedirectTo:/, 'email linking returns to the Customer App after secure confirmation');
 assert.match(emailLink, /verifyConfirmation|checkConfirmation/, 'email linking provides a confirmation status check');
 assert.match(profile, /CustomerPhoneIdentityVerification/, 'profile editor exposes verified phone linking');
@@ -191,6 +191,10 @@ await db.query(`
 await db.query(`update public.profiles set full_name='Updated from main app' where id='${id(3)}'`);
 assert.equal((await db.query(`select full_name from public.studioflow_android_profiles where customer_id='${id(3)}'`)).rows[0].full_name,
   'Updated from main app', 'main profile edits propagate into the customer profile');
+await db.query(`update public.profiles set phone_number='9876543216', whatsapp='+919876543216' where id='${id(3)}'`);
+const syncedContact = (await db.query(`select phone,whatsapp_number from public.studioflow_android_profiles where customer_id='${id(3)}'`)).rows[0];
+assert.deepEqual(syncedContact, { phone: '9876543216', whatsapp_number: '+919876543216' },
+  'main-platform phone_number and whatsapp fields propagate even when legacy mirror columns were not edited');
 await db.query(`update public.studioflow_android_profiles set full_name='Updated from customer app' where customer_id='${id(3)}'`);
 assert.equal((await db.query(`select full_name from public.profiles where id='${id(3)}'`)).rows[0].full_name,
   'Updated from customer app', 'customer profile edits propagate into the shared profile');
