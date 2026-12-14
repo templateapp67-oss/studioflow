@@ -89,6 +89,15 @@ test('receipt omits empty GSTIN and deactivates the QR for non-active bookings',
   assert.equal(model.status, 'CANCELLED');
 });
 
+test('an unresolved booking branch never falls back to salon headquarters address', () => {
+  const row = booking();
+  const model = buildBookingReceiptModel(row, {
+    slug: 'star-salon',
+    content: { profile: { businessName: 'Star Salon', address: 'Head Office Road', city: 'Jaipur', branches: [] } },
+  }, Date.parse('2026-12-15T00:00:00.000Z'));
+  assert.equal(model.address, '');
+});
+
 test('slot pass QR matrix has a fixed 33 by 33 QR symbol and finder patterns', () => {
   const matrix = createSlotPassQrMatrix('NX-F36E5843FC5E4A0F983AA0C5CC9ACE2E-R1');
   assert.equal(matrix.length, 33);
