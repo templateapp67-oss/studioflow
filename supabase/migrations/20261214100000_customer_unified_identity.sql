@@ -90,6 +90,54 @@ as $$
   from normalized;
 $$;
 
+-- A customer cannot create a second account using a contact phone already
+-- present on another customer profile. This is a duplicate-signup guard, not
+-- an identity merge: the user must sign into the intended existing account
+-- and complete Supabase Auth phone verification there.
+create or replace function studioflow_android_private.reject_duplicate_customer_signup_phone()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  raw_phone text;
+  normalized_phone text;
+begin
+  if lower(btrim(coalesce(new.raw_user_meta_data ->> 'role', ''))) <> 'customer'
+     and not (coalesce(new.raw_user_meta_data, '{}'::jsonb) ? 'customer_referral_code') then
+    return new;
+  end if;
+
+  raw_phone := coalesce(
+    nullif(btrim(new.raw_user_meta_data ->> 'whatsapp_number'), ''),
+    nullif(btrim(new.raw_user_meta_data ->> 'phone'), ''),
+    nullif(btrim(new.raw_user_meta_data ->> 'phone_number'), '')
+  );
+  if raw_phone is null then
+    return new;
+  end if;
+
+  normalized_phone := studioflow_android_private.normalize_indian_phone(raw_phone);
+  if normalized_phone is null then
+    return new;
+  end if;
+
+  if exists (
+    select 1
+    from studioflow_android_private.customer_phone_contact_claims claims
+    where claims.phone_e164 = normalized_phone
+  ) then
+    raise exception 'Phone number is already associated with an existing customer account. Sign in to that account and verify the phone instead of creating a new account.'
+      using errcode = '23505', constraint = 'studioflow_customer_phone_signup_unique';
+  end if;
+
+  return new;
+end;
+$;
+
+revoke all on function studioflow_android_private.reject_duplicate_customer_signup_phone() from public, anon, authenticated;
+
 -- Private contact claims are deliberately non-unique: historical contact
 -- numbers can collide. A collision is recorded as ambiguous and never
 -- automatically selects, merges, or signs in to one of those Auth users.
@@ -351,6 +399,11 @@ create trigger studioflow_customer_profile_identity_update
 after update of full_name, phone, whatsapp_number, photo_path, date_of_birth
 on public.studioflow_android_profiles
 for each row execute function studioflow_android_private.sync_customer_profile_trigger();
+
+drop trigger if exists studioflow_customer_signup_phone_guard on auth.users;
+create trigger studioflow_customer_signup_phone_guard
+before insert on auth.users
+for each row execute function studioflow_android_private.reject_duplicate_customer_signup_phone();
 
 drop trigger if exists studioflow_customer_auth_identity_insert on auth.users;
 create trigger studioflow_customer_auth_identity_insert
