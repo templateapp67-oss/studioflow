@@ -436,8 +436,19 @@ check('the read-only enforcement probe fails closed on incomplete evidence', () 
   const list = '/rulesets?per_page=100&page=1';
   const secondPage = '/rulesets?per_page=100&page=2';
   const branch = '/branches/main';
-  const baseResponses = { [branch]: { body: { protected: false } }, [list]: { body: [] } };
-  const activeResponses = { [list]: { body: [entry] }, '/rulesets/42': { body: detail } };
+  const baseResponses = {
+    [branch]: { body: { protected: false } },
+    [branch + '/protection']: { status: 404, body: { message: 'Branch not protected' } },
+    [list]: { body: [] },
+  };
+  // An active branch ruleset means this test branch is protected even when the
+  // classic branch-protection endpoint has no legacy rule (GitHub returns the
+  // documented "Branch not protected" 404 for that endpoint).
+  const activeResponses = {
+    [branch]: { body: { protected: true } },
+    [list]: { body: [entry] },
+    '/rulesets/42': { body: detail },
+  };
   const cases = [
     { name: '403 on ruleset list', responses: { [list]: { status: 403 } }, status: 'BLOCKED', exit: 2 },
     { name: 'branch unreadable', responses: { [branch]: { status: 403 } }, status: 'BLOCKED', exit: 2 },
@@ -459,6 +470,7 @@ check('the read-only enforcement probe fails closed on incomplete evidence', () 
     }, status: 'PARTIAL', exit: 1 },
     { name: 'excluded branch', responses: {
       ...activeResponses,
+      [branch]: { body: { protected: false } },
       '/rulesets/42': { body: { ...detail, conditions: { ref_name: { include: ['~ALL'], exclude: [mainRef] } } } },
     }, status: 'NOT_ENFORCED', exit: 1 },
     { name: 'hidden bypass list', responses: {
