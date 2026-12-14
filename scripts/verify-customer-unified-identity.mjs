@@ -56,6 +56,11 @@ await db.query(
   [customerA, 'First.Customer@Example.invalid', JSON.stringify({ role: 'customer', full_name: 'First Customer' }),
    customerB, 'second.customer@example.invalid', JSON.stringify({ role: 'customer', full_name: 'Second Customer' })],
 );
+const verifiedOwner = '10000000-0000-4000-8000-000000000007';
+await db.query(
+  'insert into auth.users(id,email,phone,phone_confirmed_at,raw_user_meta_data) values ($1,$2,$3,now(),$4::jsonb)',
+  [verifiedOwner, 'verified.owner@example.invalid', '+918888888888', JSON.stringify({ role: 'owner' })],
+);
 await db.query(
   'insert into public.studioflow_android_profiles(customer_id,full_name,phone,whatsapp_number,date_of_birth) values ($1,$2,$3,$4,$5),($6,$7,$8,$9,$10)',
   [customerA, 'First Customer', '9876543210', '+919876543210', '1990-02-10',
@@ -155,6 +160,12 @@ const verifiedPhoneDuplicateSignup = await db.query(
    JSON.stringify({ role: 'customer', whatsapp_number: '+919999999999' })],
 ).then(() => null, error => error);
 assert.equal(verifiedPhoneDuplicateSignup?.code, '23505', 'a phone verified on another Auth identity cannot be reused by a new customer signup');
+const platformPhoneDuplicateSignup = await db.query(
+  'insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb)',
+  ['10000000-0000-4000-8000-000000000008', 'platform.phone.duplicate@example.invalid',
+   JSON.stringify({ role: 'customer', whatsapp_number: '+918888888888' })],
+).then(() => null, error => error);
+assert.equal(platformPhoneDuplicateSignup?.code, '23505', 'a phone verified on a platform Auth account without a customer profile also blocks duplicate customer signup');
 await db.query(
   'insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb)',
   ['10000000-0000-4000-8000-000000000005', 'fresh.phone@example.invalid',
