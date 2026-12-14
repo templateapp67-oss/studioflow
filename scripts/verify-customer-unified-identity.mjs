@@ -139,6 +139,26 @@ await db.query(
 assert.equal((await shared(customerC)).rows[0].email, 'third.customer@example.invalid');
 assert.equal((await shared(customerC)).rows[0].full_name, 'Third Customer');
 assert.equal((await customer(customerC)).rows[0].phone_identity_status, 'unverified');
+
+// Reusing a customer contact on a different email must not create another
+// Auth identity; a previously unused verified-format phone remains eligible.
+const duplicateSignup = await db.query(
+  'insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb)',
+  ['10000000-0000-4000-8000-000000000004', 'duplicate.phone@example.invalid',
+   JSON.stringify({ role: 'customer', whatsapp_number: '+91 98765 43211' })],
+).then(() => null, error => error);
+assert.equal(duplicateSignup?.code, '23505', 'duplicate legacy contact cannot create a second customer Auth account');
+assert.match(duplicateSignup?.message || '', /already associated with an existing customer account/);
+await db.query(
+  'insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb)',
+  ['10000000-0000-4000-8000-000000000005', 'fresh.phone@example.invalid',
+   JSON.stringify({ role: 'customer', whatsapp_number: '+919876543212' })],
+);
+await db.query(
+  'insert into public.studioflow_android_profiles(customer_id,full_name,phone,whatsapp_number) values ($1,$2,$3,$4)',
+  ['10000000-0000-4000-8000-000000000005', 'Fresh Customer', '9876543212', '+919876543212'],
+);
+assert.equal((await shared('10000000-0000-4000-8000-000000000005')).rows[0].email, 'fresh.phone@example.invalid');
 await db.exec(migration);
 assert.equal((await shared(customerA)).rows[0].full_name, 'Updated First Customer', 're-applying the migration preserves saved profile data');
 await db.close();
@@ -187,4 +207,7 @@ assert.match(profile, /type:'phone_change'/);
 assert.match(profile, /accounts are never merged automatically/);
 const customerRoute = read('src/components/CustomerAppRoute.tsx');
 assert.match(customerRoute, /if \(mfa\).*AuthMfaChallenge/s);
+const authPage = read('src/components/AuthPage.tsx');
+assert.match(authPage, /customer_phone_already_associated/);
+assert.match(authPage, /No second account was created/);
 console.log('PASS: email/phone sign-in, no accidental phone signup, session-first OTP guard, verified phone linking and Customer App MFA route coverage.');
