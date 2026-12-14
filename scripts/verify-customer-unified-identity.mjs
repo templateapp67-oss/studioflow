@@ -44,6 +44,7 @@ await db.exec(`
     phone text not null default '',
     whatsapp_number text,
     photo_path text,
+    date_of_birth date,
     updated_at timestamptz not null default now()
   );
 `);
@@ -57,9 +58,9 @@ await db.query(
    customerB, 'second.customer@example.invalid', JSON.stringify({ role: 'customer', full_name: 'Second Customer' })],
 );
 await db.query(
-  'insert into public.studioflow_android_profiles(customer_id,full_name,phone,whatsapp_number) values ($1,$2,$3,$4),($5,$6,$7,$8)',
-  [customerA, 'First Customer', '9876543210', '+919876543210',
-   customerB, 'Second Customer', '+91 98765 43210', '9876543210'],
+  'insert into public.studioflow_android_profiles(customer_id,full_name,phone,whatsapp_number,date_of_birth) values ($1,$2,$3,$4,$5),($6,$7,$8,$9,$10)',
+  [customerA, 'First Customer', '9876543210', '+919876543210', '1990-02-10',
+   customerB, 'Second Customer', '+91 98765 43210', '9876543210', '1992-03-11'],
 );
 
 const shared = (id) => db.query('select * from public.profiles where id=$1', [id]);
@@ -67,6 +68,7 @@ const customer = (id) => db.query('select * from public.studioflow_android_profi
 assert.equal((await shared(customerA)).rows.length, 1, 'customer insert creates the matching shared profile');
 assert.equal((await shared(customerB)).rows.length, 1, 'second customer insert creates the matching shared profile');
 assert.equal((await shared(customerA)).rows[0].email, 'first.customer@example.invalid', 'shared email is trimmed/lowercased');
+assert.equal((await shared(customerA)).rows[0].date_of_birth, '1990-02-10', 'date of birth is mirrored to the shared profile');
 assert.equal((await customer(customerA)).rows[0].phone_identity_status, 'ambiguous', 'duplicate legacy contact numbers are quarantined');
 assert.equal((await customer(customerB)).rows[0].phone_identity_status, 'ambiguous', 'all accounts in a collision are quarantined');
 assert.equal((await customer(customerA)).rows[0].phone_identity_conflict_count, 1, 'collision count records the other matching account');
@@ -85,11 +87,12 @@ assert.equal((await shared(customerA)).rows[0].phone_number, '+919999999999', 'v
 
 // Profile and Auth updates propagate without changing customer IDs.
 await db.query(
-  'update public.studioflow_android_profiles set full_name=$1, photo_path=$2 where customer_id=$3',
-  ['Updated First Customer', customerA + '/photos/avatar.jpg', customerA],
+  'update public.studioflow_android_profiles set full_name=$1, photo_path=$2, date_of_birth=$3 where customer_id=$4',
+  ['Updated First Customer', customerA + '/photos/avatar.jpg', '1991-02-10', customerA],
 );
 assert.equal((await shared(customerA)).rows[0].full_name, 'Updated First Customer');
 assert.equal((await shared(customerA)).rows[0].customer_photo_path, customerA + '/photos/avatar.jpg');
+assert.equal((await shared(customerA)).rows[0].date_of_birth, '1991-02-10', 'edited date of birth is synchronized');
 await db.query('update auth.users set email=$1 where id=$2', ['UPDATED@EXAMPLE.INVALID', customerA]);
 assert.equal((await shared(customerA)).rows[0].email, 'updated@example.invalid');
 
@@ -116,8 +119,11 @@ assert.equal(
   (await db.query("select studioflow_android_private.normalize_indian_phone('12345') as value")).rows[0].value,
   null,
 );
+await db.exec(migration);
+assert.equal((await shared(customerA)).rows[0].full_name, 'Updated First Customer', 'migration is safe to re-run without losing profile edits');
+assert.equal((await customer(customerA)).rows[0].verified_phone_e164, '+919999999999', 'migration re-run preserves Auth-verified phone identity');
 await db.close();
-console.log('PASS: customer identity migration backfill, ambiguous-contact quarantine, verified phone uniqueness, shared profile/email/avatar synchronization and Indian E.164 normalization.');
+console.log('PASS: customer identity migration backfill, ambiguous-contact quarantine, verified phone uniqueness, shared profile/email/avatar/DOB synchronization, migration idempotency and Indian E.164 normalization.');
 
 // Exercise the client identifier normalizer independently of browser/Auth APIs.
 const temp = mkdtempSync(join(tmpdir(), 'customer-identity-'));
@@ -141,6 +147,7 @@ try {
     });
   }
   assert.throws(() => identity.normalizeCustomerLoginIdentifier('12345'), /valid 10-digit Indian mobile/);
+  assert.throws(() => identity.normalizeCustomerLoginIdentifier('not-a-phone9876543210'), /standard separators/);
   assert.throws(() => identity.normalizeCustomerLoginIdentifier('not-an-email@'), /valid email/);
 } finally {
   rmSync(temp, { recursive: true, force: true });
