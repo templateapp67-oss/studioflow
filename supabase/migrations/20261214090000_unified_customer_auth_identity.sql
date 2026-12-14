@@ -85,8 +85,8 @@ set customer_ids = excluded.customer_ids,
     sources = excluded.sources,
     detected_at = now();
 
--- Repair the existing profile gaps by creating one shared profile row for each
--- Auth user. Customer-specific details seed the shared row when available.
+-- Repair missing shared profile rows for existing Customer App profiles and
+-- Auth users explicitly marked as customers. Other product accounts stay untouched.
 insert into public.profiles (
   id, email, full_name, phone_number, phone, whatsapp, whatsapp_number,
   date_of_birth, customer_avatar_path, role
@@ -282,8 +282,24 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_phone text := coalesce(nullif(btrim(new.phone), ''), nullif(btrim(new.phone_number), ''));
-  v_whatsapp text := coalesce(nullif(btrim(new.whatsapp_number), ''), nullif(btrim(new.whatsapp), ''));
+  v_phone text := case
+    when new.phone_number is distinct from old.phone_number
+      and new.phone is not distinct from old.phone
+      then nullif(btrim(new.phone_number), '')
+    when new.phone is distinct from old.phone
+      and new.phone_number is not distinct from old.phone_number
+      then nullif(btrim(new.phone), '')
+    else coalesce(nullif(btrim(new.phone_number), ''), nullif(btrim(new.phone), ''))
+  end;
+  v_whatsapp text := case
+    when new.whatsapp_number is distinct from old.whatsapp_number
+      and new.whatsapp is not distinct from old.whatsapp
+      then nullif(btrim(new.whatsapp_number), '')
+    when new.whatsapp is distinct from old.whatsapp
+      and new.whatsapp_number is not distinct from old.whatsapp_number
+      then nullif(btrim(new.whatsapp), '')
+    else coalesce(nullif(btrim(new.whatsapp_number), ''), nullif(btrim(new.whatsapp), ''))
+  end;
 begin
   update public.studioflow_android_profiles ap
   set full_name = coalesce(nullif(btrim(new.full_name), ''), ap.full_name),
