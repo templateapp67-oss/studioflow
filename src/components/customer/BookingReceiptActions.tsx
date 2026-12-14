@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { Appointment } from '../../types';
 import { bookingReceipt, bookingRemainingDue, bookingPaidAmount, bookingTotalAmount, downloadBookingReceipt } from '../../lib/platformPayments';
 
@@ -8,6 +8,16 @@ export function BookingReceiptActions({ booking }: { booking: Appointment }) {
   const paid = bookingPaidAmount(booking);
   const balance = booking.status === 'cancelled' ? 0 : bookingRemainingDue(booking);
   const money = (value: number) => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
+  const handleDownload = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    setDownloadError('');
+    try { await downloadBookingReceipt(booking); }
+    catch (error) { setDownloadError(error instanceof Error ? error.message : 'PDF receipt could not be prepared.'); }
+    finally { setDownloading(false); }
+  };
 
   return (
     <section aria-label="Booking receipt" className="rounded-xl border border-slate-200 bg-white p-4 text-slate-900">
@@ -22,9 +32,10 @@ export function BookingReceiptActions({ booking }: { booking: Appointment }) {
         {booking.paymentId && <div><dt className="font-semibold">Transaction ID</dt><dd className="break-all">{booking.paymentId}</dd></div>}
       </dl>
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <button type="button" className="underline" onClick={() => downloadBookingReceipt(booking)}>Download receipt</button>
+        <button type="button" className="underline" disabled={downloading} onClick={() => void handleDownload()}>{downloading ? 'Preparing PDF…' : 'Download receipt (PDF)'}</button>
         {receipt.whatsappUrl && <a className="underline" href={receipt.whatsappUrl} target="_blank" rel="noopener noreferrer">Send receipt on WhatsApp</a>}
       </div>
+      {downloadError && <p role="alert" className="mt-2 text-xs text-red-700">{downloadError}</p>}
     </section>
   );
 }
