@@ -1,3 +1,4 @@
+import { BookingNotificationInbox } from './components/BookingNotificationInbox';
 import {TemplateBookingPreview} from './lib/templateBookingPreview';
 import { OwnerDraftBookingPreview } from './lib/ownerBookingPreview';
 import { AuthMfaChallenge } from './components/AuthMfa';
@@ -528,7 +529,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const seededInitial=entry?{...baseInitial,profile:{...applyTemplateDesign(baseInitial.profile,entry),serviceCatalogueInitialized:true},services:servicesForTemplate(baseInitial.services,baseInitial.profile,entry),stylists:entry.id==='mens_hair_studio'?[...baseInitial.stylists,...MENS_STAFF.filter(s=>!baseInitial.stylists.some(x=>x.id===s.id)).map(s=>({...s,isTemplateSeed:true}))]:baseInitial.stylists.length?baseInitial.stylists:entry.stylists.map(s=>({...s,isTemplateSeed:true})),...(entry.id==='mens_hair_studio'?{loyaltyConfig:structuredClone(MENS_LOYALTY)}:{})}:baseInitial;
  const initial=mensEntryDraft?{...seededInitial,profile:{...mensEntryDraft.profile,subdomain:''},services:[...baseInitial.services.filter(s=>s.mensTemplateId!=='mens_hair_studio'),...mensEntryDraft.services],stylists:[...baseInitial.stylists.filter(s=>s.businessType!=='mens_hair_studio'),...mensEntryDraft.stylists],loyaltyConfig:mensEntryDraft.loyaltyConfig||structuredClone(MENS_LOYALTY)}:seededInitial;
  // `?create=1` alone is the post-sign-in website-creation entry: it must open the wizard even without a ?template= hint.
- const [currentView,setCurrentView]=useState<AppView>(()=>{const query=new URLSearchParams(location.search);if(query.get('create')==='1')return 'wizard';if(query.get('panel')==='demo')return 'dashboard';return (savedUiState.view||ownerEntryView(location.search,Boolean(entry))) as AppView;});
+ const [currentView,setCurrentView]=useState<AppView>(()=>{const query=new URLSearchParams(location.search);if(query.get('create')==='1')return 'wizard';if(query.get('panel')==='demo')return 'dashboard';if(query.get('module')==='20')return 'owner';return (savedUiState.view||ownerEntryView(location.search,Boolean(entry))) as AppView;});
  const editingViewBeforePreview=useRef<AppView>('wizard');
  const lastObservedView=useRef(currentView);
  useEffect(()=>{
@@ -895,6 +896,10 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   {!clientPreview&&<>
   <div className="mx-auto max-w-7xl px-3 sm:px-6">
     <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-3 py-1 text-xs text-slate-600">
+      <BookingNotificationInbox key={session.user.id} userId={session.user.id} onNavigate={link=>{
+        if(link==='/?module=20')navigateOwnerModule(20);
+        else window.location.assign(link);
+      }}/>
       {visibleNotice?null:<span role="status">{status}</span>}
       {!visibleNotice&&(recoveryNotice||saveConflicts.length>0)&&<button type="button" className="min-h-11 font-semibold underline" onClick={()=>setDismissedNotices(previous=>previous.filter(item=>item!==notice))}>Review draft</button>}
       {dirty&&sync!=='Saving…'&&<button type="button" data-testid="workspace-save-now" className="min-h-11 rounded-lg px-2 font-semibold text-emerald-800 hover:bg-emerald-50" onClick={()=>void flush().catch(()=>{})}>Save now</button>}

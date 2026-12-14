@@ -160,8 +160,9 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
     ];
 
     const whatsapp = job.channel === 'whatsapp';
+    const phoneDigits = cleanText(details.phone, 32).replace(/\D/g, '');
     const recipient = whatsapp
-      ? cleanText(details.phone, 32).replace(/\D/g, '')
+      ? (/^[6-9]\d{9}$/.test(phoneDigits) ? '91' + phoneDigits : phoneDigits)
       : cleanText(env('BOOKING_ADMIN_EMAIL'), 254).toLowerCase();
     if (whatsapp ? !/^91[6-9]\d{9}$/.test(recipient) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
       return review('invalid_or_missing_recipient');
@@ -202,6 +203,16 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
       return review('email_provider_not_configured');
     }
 
+    if (whatsapp) {
+      const current = await service.from('studioflow_bookings')
+        .select('status,slot_revision').eq('id', job.booking_id).maybeSingle();
+      if (current.error) return retry('whatsapp_booking_lookup_failed');
+      if (current.data?.status !== 'confirmed') return update('skipped', undefined, 'booking_not_confirmed');
+      if (Number(current.data.slot_revision) !== Number(details.revision ?? 1)) {
+        return update('skipped', undefined, 'superseded_booking_revision');
+      }
+    }
+
     let response: Response;
     try {
       response = await fetch(request.url, {
@@ -231,7 +242,8 @@ export async function sendBookingReceipts(service: SupabaseClient, env: Env, boo
       if (whatsapp && response.status === 429) {
         return retry('whatsapp_rate_limited');
       }
-      return review(whatsapp ? `whatsapp_http_${response.status}` : resendCode);
+      const metaCode = errorBody?.error?.code;
+      return review(whatsapp ? `whatsapp_http_${response.status}${Number.isSafeInteger(metaCode) ? '_code_' + metaCode : ''}` : resendCode);
     }
 
     const result = await response.json().catch(() => null);

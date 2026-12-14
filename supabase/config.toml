@@ -78,8 +78,9 @@ verify_jwt = true
 [functions.studioflow-customer-retention]
 verify_jwt = false
 
+# Cron sends a Vault worker token; browser callers authenticate in the handler.
 [functions.studioflow-welcome-whatsapp]
-verify_jwt = true
+verify_jwt = false
 
 # Public map-location lookup. The handler validates the project's public API
 # key (apikey header) itself; no user JWT is involved, so the gateway JWT check
