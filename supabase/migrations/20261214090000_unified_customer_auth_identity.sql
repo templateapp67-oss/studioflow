@@ -62,6 +62,15 @@ with contact_values as (
     (ap.phone, 'studioflow_android_profiles.phone'),
     (ap.whatsapp_number, 'studioflow_android_profiles.whatsapp_number')
   ) as v(value, source)
+  union all
+  select u.id, v.value, v.source
+  from auth.users u
+  cross join lateral (values
+    (u.phone, 'auth.users.phone'),
+    (u.raw_user_meta_data->>'phone', 'auth.users.raw_user_meta_data.phone'),
+    (u.raw_user_meta_data->>'phone_number', 'auth.users.raw_user_meta_data.phone_number'),
+    (u.raw_user_meta_data->>'whatsapp_number', 'auth.users.raw_user_meta_data.whatsapp_number')
+  ) as v(value, source)
 ),
 normalized_contacts as (
   select customer_id,
@@ -188,7 +197,12 @@ begin
   if exists (
     select 1 from auth.users u
     where u.id <> new.id
-      and studioflow_android_private.normalize_phone_e164(u.phone) = v_phone
+      and (
+        studioflow_android_private.normalize_phone_e164(u.phone) = v_phone
+        or studioflow_android_private.normalize_phone_e164(u.raw_user_meta_data->>'phone') = v_phone
+        or studioflow_android_private.normalize_phone_e164(u.raw_user_meta_data->>'phone_number') = v_phone
+        or studioflow_android_private.normalize_phone_e164(u.raw_user_meta_data->>'whatsapp_number') = v_phone
+      )
   ) or exists (
     select 1
     from public.profiles p
@@ -226,7 +240,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $function$
 declare
   v_phone text;
   v_whatsapp text;
@@ -301,8 +315,18 @@ begin
     from auth.users u
     where u.id <> new.customer_id
       and (
-        (v_phone is not null and studioflow_android_private.normalize_phone_e164(u.phone) = v_phone)
-        or (v_whatsapp is not null and studioflow_android_private.normalize_phone_e164(u.phone) = v_whatsapp)
+        (v_phone is not null and (
+          studioflow_android_private.normalize_phone_e164(u.phone) = v_phone
+          or studioflow_android_private.normalize_phone_e164(u.raw_user_meta_data->>'phone') = v_phone
+          or studioflow_android_private.normalize_phone_e164(u.raw_user_meta_data->>'phone_number') = v_phone
+          or studioflow_android_private.normalize_phone_e164(u.raw_user_meta_data->>'whatsapp_number') = v_phone
+        ))
+        or (v_whatsapp is not null and (
+          studioflow_android_private.normalize_phone_e164(u.phone) = v_whatsapp
+          or studioflow_android_private.normalize_phone_e164(u.raw_user_meta_data->>'phone') = v_whatsapp
+          or studioflow_android_private.normalize_phone_e164(u.raw_user_meta_data->>'phone_number') = v_whatsapp
+          or studioflow_android_private.normalize_phone_e164(u.raw_user_meta_data->>'whatsapp_number') = v_whatsapp
+        ))
       )
   ) then
     raise exception 'This phone or WhatsApp number is already associated with another Nexora account. Sign in to the original account and verify the number there; ambiguous legacy contacts require review.'
@@ -311,7 +335,7 @@ begin
 
   return new;
 end;
-$;
+$function$;
 revoke all on function studioflow_android_private.guard_customer_contact_identity() from public, anon, authenticated;
 
 drop trigger if exists studioflow_guard_customer_contact_insert on public.studioflow_android_profiles;
