@@ -99,7 +99,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $phone_guard$
 declare
   raw_phone text;
   normalized_phone text;
@@ -148,7 +148,7 @@ begin
 
   return new;
 end;
-$;
+$phone_guard$;
 
 revoke all on function studioflow_android_private.reject_duplicate_customer_signup_phone() from public, anon, authenticated;
 
