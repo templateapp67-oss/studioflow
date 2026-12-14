@@ -70,7 +70,7 @@ console.log('PASS: phone normalization and auth/profile/MFA wiring contracts.');
 // inventory, bidirectional profile sync, verified-phone uniqueness guard, and
 // Auth email/phone propagation without connecting to production.
 const db = new PGlite();
-const id = (n) => `00000000-0000-0000-0000-00000000000${n}`;
+const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 await db.exec(`
   create role service_role;
   create role anon;
