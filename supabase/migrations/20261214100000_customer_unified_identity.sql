@@ -144,7 +144,7 @@ revoke all on function studioflow_android_private.reject_duplicate_customer_sign
 create table if not exists studioflow_android_private.customer_phone_contact_claims (
   customer_id uuid not null references auth.users(id) on delete cascade,
   phone_e164 text not null check (phone_e164 ~ '^\+91[6-9][0-9]{9}$'),
-  source text not null check (source in ('phone', 'whatsapp')),
+  source text not null check (source in ('phone', 'whatsapp', 'verified_auth')),
   created_at timestamptz not null default now(),
   primary key (customer_id, phone_e164, source)
 );
@@ -180,7 +180,8 @@ begin
   cross join lateral (
     values
       (studioflow_android_private.normalize_indian_phone(p.phone), 'phone'::text),
-      (studioflow_android_private.normalize_indian_phone(p.whatsapp_number), 'whatsapp'::text)
+      (studioflow_android_private.normalize_indian_phone(p.whatsapp_number), 'whatsapp'::text),
+      (studioflow_android_private.normalize_indian_phone(p.verified_phone_e164), 'verified_auth'::text)
   ) as normalized(phone_e164, source)
   where p.customer_id = p_customer_id
     and normalized.phone_e164 is not null
