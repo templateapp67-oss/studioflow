@@ -51,6 +51,7 @@ await db.exec(`
 const customerA = '10000000-0000-4000-8000-000000000001';
 const customerB = '10000000-0000-4000-8000-000000000002';
 const customerC = '10000000-0000-4000-8000-000000000003';
+const legacyUnknown = '10000000-0000-4000-8000-000000000009';
 await db.query(
   'insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb),($4,$5,$6::jsonb)',
   [customerA, 'First.Customer@Example.invalid', JSON.stringify({ role: 'customer', full_name: 'First Customer' }),
@@ -61,6 +62,10 @@ await db.query(
   'insert into auth.users(id,email,phone,phone_confirmed_at,raw_user_meta_data) values ($1,$2,$3,now(),$4::jsonb)',
   [verifiedOwner, 'verified.owner@example.invalid', '+918888888888', JSON.stringify({ role: 'owner' })],
 );
+await db.query('insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb)',
+  [legacyUnknown, 'legacy.unknown@example.invalid', JSON.stringify({})]);
+await db.query('insert into public.studioflow_android_profiles(customer_id,full_name,phone) values ($1,$2,$3)',
+  [legacyUnknown, 'Legacy Unknown Role', '']);
 await db.query(
   'insert into public.studioflow_android_profiles(customer_id,full_name,phone,whatsapp_number,date_of_birth) values ($1,$2,$3,$4,$5),($6,$7,$8,$9,$10)',
   [customerA, 'First Customer', '9876543210', '+919876543210', '1990-02-10',
@@ -75,6 +80,7 @@ const shared = (id) => db.query('select *, date_of_birth::text as date_of_birth_
 const customer = (id) => db.query('select * from public.studioflow_android_profiles where customer_id=$1', [id]);
 assert.equal((await shared(customerA)).rows.length, 1, 'customer insert creates the matching shared profile');
 assert.equal((await shared(customerB)).rows.length, 1, 'second customer insert creates the matching shared profile');
+assert.equal((await shared(legacyUnknown)).rows[0].role, null, 'legacy accounts without a stored role remain unknown after backfill');
 // Both shared rows above were absent before migration and created by the backfill loop.
 assert.equal((await shared(customerA)).rows[0].email, 'first.customer@example.invalid', 'shared email is trimmed/lowercased');
 assert.equal((await shared(customerA)).rows[0].date_of_birth_text, '1990-02-10', 'date of birth is mirrored to the shared profile');
