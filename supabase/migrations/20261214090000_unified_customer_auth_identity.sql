@@ -139,15 +139,15 @@ on conflict (id) do update set
   end,
   phone_number = case
     when exists (
-      select 1 from auth.users current_user
-      where current_user.id = excluded.id and current_user.phone_confirmed_at is not null
+      select 1 from auth.users existing_auth_user
+      where existing_auth_user.id = excluded.id and existing_auth_user.phone_confirmed_at is not null
     ) then excluded.phone_number
     else coalesce(nullif(btrim(public.profiles.phone_number), ''), excluded.phone_number)
   end,
   phone = case
     when exists (
-      select 1 from auth.users current_user
-      where current_user.id = excluded.id and current_user.phone_confirmed_at is not null
+      select 1 from auth.users existing_auth_user
+      where existing_auth_user.id = excluded.id and existing_auth_user.phone_confirmed_at is not null
     ) then excluded.phone
     else coalesce(nullif(btrim(public.profiles.phone), ''), excluded.phone)
   end,
