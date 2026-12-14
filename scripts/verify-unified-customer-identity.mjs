@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
-import { normalizeCustomerPhone, isCanonicalCustomerPhone } from '../src/lib/customerPhoneIdentity.ts';
+import { build } from 'esbuild';
 
-const migrationPath = 'supabase/migrations/20261214180000_unified_customer_auth_identity.sql';
+const phoneBundle = await build({
+  entryPoints: ['src/lib/customerPhoneIdentity.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  write: false,
+});
+const phoneModule = await import(`data:text/javascript;base64,${Buffer.from(phoneBundle.outputFiles[0].text).toString('base64')}`);
+const { normalizeCustomerPhone, isCanonicalCustomerPhone } = phoneModule;
+
+const migrationPath = 'supabase/migrations/20261214090000_unified_customer_auth_identity.sql';
 const migration = readFileSync(migrationPath, 'utf8');
 const emailSignIn = readFileSync('src/components/customer/EmailSignIn.tsx', 'utf8');
 const phoneLink = readFileSync('src/components/customer/PhoneIdentityVerification.tsx', 'utf8');
@@ -18,6 +28,7 @@ assert.equal(normalizeCustomerPhone('+91 98765 43210'), '+919876543210');
 assert.equal(normalizeCustomerPhone('919876543210'), '+919876543210');
 assert.equal(normalizeCustomerPhone('09876543210'), '+919876543210');
 assert.equal(normalizeCustomerPhone('+14155552671'), '+14155552671');
+assert.equal(normalizeCustomerPhone('+91 09876 543210'), null);
 for (const value of ['', '1234567890', '987654321', '00919876543210', '+9109876543210']) {
   assert.equal(normalizeCustomerPhone(value), null, `invalid phone must be rejected: ${value}`);
 }
@@ -52,6 +63,8 @@ const db = new PGlite();
 const id = (n) => `00000000-0000-0000-0000-00000000000${n}`;
 await db.exec(`
   create role service_role;
+  create role anon;
+  create role authenticated;
   create schema auth;
   create schema studioflow_android_private;
   create table auth.users (
