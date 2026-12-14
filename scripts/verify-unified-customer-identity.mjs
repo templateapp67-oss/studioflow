@@ -47,7 +47,8 @@ assert.match(emailSignIn, /onAuthenticated\?\.\(\)/, 'successful verification cl
 assert.match(phoneLink, /updateUser\(\{\s*phone:\s*normalized\s*\}\)/, 'existing accounts link phones using an authenticated phone change');
 assert.match(phoneLink, /type:\s*'phone_change'/, 'phone linking uses the phone-change OTP type');
 assert.match(emailLink, /updateUser\(\{\s*email:\s*normalized\s*\}\)/, 'email linking updates the authenticated account rather than signing up');
-assert.match(emailLink, /type:\s*'email_change'/, 'email linking requires the email-change OTP');
+assert.match(emailLink, /emailRedirectTo:/, 'email linking returns to the Customer App after secure confirmation');
+assert.match(emailLink, /verifyConfirmation|checkConfirmation/, 'email linking provides a confirmation status check');
 assert.match(profile, /CustomerPhoneIdentityVerification/, 'profile editor exposes verified phone linking');
 assert.match(profile, /CustomerEmailIdentityVerification/, 'profile editor exposes verified email linking');
 assert.match(route, /AuthMfaChallenge/, 'Customer App renders the shared MFA challenge');
