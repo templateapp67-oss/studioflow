@@ -149,6 +149,12 @@ const duplicateSignup = await db.query(
 ).then(() => null, error => error);
 assert.equal(duplicateSignup?.code, '23505', 'duplicate legacy contact cannot create a second customer Auth account');
 assert.match(duplicateSignup?.message || '', /already associated with an existing customer account/);
+const verifiedPhoneDuplicateSignup = await db.query(
+  'insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb)',
+  ['10000000-0000-4000-8000-000000000006', 'verified.phone.duplicate@example.invalid',
+   JSON.stringify({ role: 'customer', whatsapp_number: '+919999999999' })],
+).then(() => null, error => error);
+assert.equal(verifiedPhoneDuplicateSignup?.code, '23505', 'a phone verified on another Auth identity cannot be reused by a new customer signup');
 await db.query(
   'insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3::jsonb)',
   ['10000000-0000-4000-8000-000000000005', 'fresh.phone@example.invalid',
