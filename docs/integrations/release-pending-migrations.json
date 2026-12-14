@@ -16,7 +16,7 @@
       "name": "customer_unified_identity",
       "purpose": "Add verified customer phone identity separate from legacy contact fields; quarantine ambiguous legacy contact collisions; synchronize customer profiles into the shared profiles table by the same Auth user ID; and backfill missing shared customer profile rows without merging or moving bookings, rewards, or referral data.",
       "reason": "New additive identity/authentication migration. This migration has not been applied to production and must remain pending until owner review and successful exact-chain preview validation. Do not apply through the current PR.",
-      "sha256": "3b89f872b88b5308620db72be8c79318942b98a77b4117c5a4044650eb7e519a"
+      "sha256": "952751f764bff95e8b4a5aed47ee6ef16ce13733717d2d1fcb8536db590546fc"
     }
   ],
   "deferred_owner_review": [
