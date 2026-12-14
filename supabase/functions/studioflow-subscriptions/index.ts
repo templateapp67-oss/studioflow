@@ -22,7 +22,21 @@ import { SUBSCRIPTION_FEATURE_CATALOG } from "../_shared/subscriptionFeatureCata
 import {
   DEFAULT_RECURRING_RETRY_POLICY,
   RECURRING_PLAN_CATALOG,
+  getRecurringPlan,
 } from "../_shared/recurringPlanCatalog.ts";
+import {
+  buildRazorpaySubscriptionRequest,
+  buildRecurringConsentSnapshot,
+  configuredIndefiniteTotalCount,
+  cancellationAtPeriodEnd,
+  canAbandonUnstartedSubscription,
+  recurringAuthorizationUrl,
+  parseRecurringPlanIds,
+  recurringPlanMappingKey,
+  recurringStatusFromProvider,
+  validateRazorpayPlan,
+  validateRazorpaySubscription,
+} from "../_shared/razorpayRecurringSubscriptions.mjs";
 import { provisionRazorpaySubscriptionMapping } from "../_shared/razorpaySubscriptionMapping.mjs";
 import { processSubscriptionLifecycleWebhook } from "../_shared/subscriptionLifecycleWebhook.mjs";
 import { awaitSubscriptionWebhookRpc } from "../_shared/subscriptionWebhookRpc.mjs";
@@ -235,6 +249,16 @@ Deno.serve(async (request: Request) => {
       liveReleaseApproved: env("SUBSCRIPTION_LIVE_RELEASE_APPROVED") === "true",
       supplierTaxReady,
     });
+  const recurringPlanIds = parseRecurringPlanIds(
+    env("SUBSCRIPTION_RAZORPAY_RECURRING_PLAN_IDS"),
+    RECURRING_PLAN_CATALOG,
+  );
+  const recurringTotalCount = configuredIndefiniteTotalCount(
+    env("SUBSCRIPTION_RAZORPAY_INDEFINITE_TOTAL_COUNT"),
+  );
+  const recurringTestCheckoutReady = isTestMode && configured && databaseSafe &&
+    env("SUBSCRIPTION_RECURRING_TEST_CHECKOUT_ENABLED") === "true" &&
+    recurringTotalCount === 0 && Boolean(recurringPlanIds);
 
   if (!authProjectUrl || !authServiceKey) {
     return respond({
@@ -2443,11 +2467,15 @@ Deno.serve(async (request: Request) => {
     if (body.action === "recurring_catalog") {
       return respond({
         success: true,
-        plans: RECURRING_PLAN_CATALOG,
+        plans: RECURRING_PLAN_CATALOG.map((plan) => ({
+          ...plan,
+          providerPlanMapped: Boolean(recurringPlanIds?.[recurringPlanMappingKey(plan.planKey, plan.interval)]),
+        })),
         retry_policy: DEFAULT_RECURRING_RETRY_POLICY,
-        recurring_checkout_enabled: false,
-        disabled_reason: "RECURRING_CHECKOUT_NOT_IMPLEMENTED",
+        recurring_checkout_enabled: recurringTestCheckoutReady,
+        disabled_reason: recurringTestCheckoutReady ? null : "TEST_MODE_PLAN_MAPPING_INDEFINITE_CYCLE_SEMANTICS_OR_CHECKOUT_NOT_CONFIGURED",
         mandate_authorization: "razorpay_hosted_only",
+        mode: isTestMode ? "test" : mode,
       });
     }
 
@@ -2474,10 +2502,266 @@ Deno.serve(async (request: Request) => {
       ![
         "create_order",
         "verify_payment",
+        "create_recurring_subscription",
+        "recurring_status",
+        "recurring_cancel_at_period_end",
+        "recurring_abandon_unstarted",
         "provision_razorpay_subscription_mapping",
       ].includes(String(body.action))
     ) {
       return respond({ error: "TEST_MODE_OPERATION_NOT_SUPPORTED" }, 403);
+    }
+
+    if (body.action === "create_recurring_subscription") {
+      if (!isTestMode) return respond({ error: "RECURRING_TEST_MODE_ONLY" }, 403);
+      if (!recurringTestCheckoutReady || !recurringPlanIds) {
+        return respond({ error: "RECURRING_TEST_CHECKOUT_NOT_CONFIGURED" }, 503);
+      }
+      const interval = body.interval === "monthly" || body.interval === "annual" ? body.interval : null;
+      const plan = getRecurringPlan(body.plan, interval);
+      if (!plan || body.consent !== true || typeof body.request_key !== "string" ||
+          !UUID_PATTERN.test(body.request_key)) {
+        return respond({ error: "INVALID_RECURRING_CONSENT_REQUEST" }, 400);
+      }
+      const providerPlanId = recurringPlanIds[recurringPlanMappingKey(plan.planKey, plan.interval)];
+      const expectedProviderPlan = { ...plan, providerPlanId };
+      const canonicalPlan = await provider(`plans/${encodeURIComponent(providerPlanId)}`);
+      if (!validateRazorpayPlan(canonicalPlan, expectedProviderPlan)) {
+        return respond({ error: "RAZORPAY_RECURRING_PLAN_MISMATCH" }, 409);
+      }
+      const snapshot = buildRecurringConsentSnapshot(plan);
+      const { data: consentRecord, error: consentError } = await db.rpc(
+        "record_razorpay_subscription_consent",
+        {
+          p_owner_id: user.id,
+          p_environment: "test",
+          p_plan_key: plan.planKey,
+          p_billing_period: plan.interval === "annual" ? "annual" : "days_30",
+          p_provider_plan_id: providerPlanId,
+          p_amount_paise: plan.amountPaise,
+          p_request_key: body.request_key,
+          p_disclosure_version: snapshot.disclosure_version,
+          p_consented: true,
+          p_consent_snapshot: snapshot,
+        },
+      );
+      if (consentError || !consentRecord?.consent_id) {
+        safeLogger.error("Recurring mandate consent could not be persisted", {
+          request_id: requestId,
+          database_error_code: safeDatabaseErrorCode(consentError),
+        });
+        return respond({ error: "RECURRING_CONSENT_PERSIST_FAILED" }, 503);
+      }
+      if (consentRecord.provider_subscription_id) {
+        const existing = await provider(`subscriptions/${encodeURIComponent(consentRecord.provider_subscription_id)}`);
+        if (!validateRazorpaySubscription(existing, {
+          ...expectedProviderPlan, providerSubscriptionId: consentRecord.provider_subscription_id,
+        })) {
+          return respond({ error: "RECURRING_SUBSCRIPTION_RECONCILIATION_REQUIRED" }, 409);
+        }
+        return respond({
+          success: true,
+          duplicate: true,
+          mode: "test",
+          status: existing.status,
+          subscription_id: existing.id,
+          authorization_url: existing.status === "created" ? recurringAuthorizationUrl(existing) : null,
+          plan_key: plan.planKey,
+          interval: plan.interval,
+          amount_paise: plan.amountPaise,
+          currency: "INR",
+        });
+      }
+      const { data: claim, error: claimError } = await db.rpc(
+        "claim_razorpay_subscription_creation",
+        { p_consent_id: consentRecord.consent_id, p_owner_id: user.id },
+      );
+      if (claimError || claim?.claimed !== true) {
+        return respond({
+          error: claim?.status === "creating" || claim?.status === "reconciliation_required"
+            ? "RECURRING_SUBSCRIPTION_RECONCILIATION_REQUIRED"
+            : "RECURRING_SUBSCRIPTION_CREATION_ALREADY_CLAIMED",
+        }, 409);
+      }
+      const subscriptionRequest = buildRazorpaySubscriptionRequest({
+        plan: expectedProviderPlan,
+        ownerId: user.id,
+        consentId: consentRecord.consent_id,
+        requestKey: body.request_key,
+        totalCount: recurringTotalCount,
+      });
+      let subscription: Record<string, any>;
+      try {
+        subscription = await provider("subscriptions", {
+          method: "POST",
+          body: JSON.stringify(subscriptionRequest),
+        }, "razorpay_test_subscription_create");
+      } catch (error) {
+        const providerStatus = error instanceof RazorpayProviderError ? error.diagnostics.providerStatus : null;
+        const safeStatus = providerStatus !== null && providerStatus >= 400 && providerStatus < 500
+          ? "failed"
+          : "reconciliation_required";
+        await db.rpc("update_razorpay_subscription_consent_state", {
+          p_consent_id: consentRecord.consent_id,
+          p_status: safeStatus,
+          p_provider_status: "create_failed",
+          p_period_start: null,
+          p_period_end: null,
+        });
+        throw error;
+      }
+      const authorizationUrl = recurringAuthorizationUrl(subscription);
+      if (!validateRazorpaySubscription(subscription, expectedProviderPlan) || !authorizationUrl) {
+        await db.rpc("update_razorpay_subscription_consent_state", {
+          p_consent_id: consentRecord.consent_id,
+          p_status: "reconciliation_required",
+          p_provider_status: "invalid_provider_response",
+          p_period_start: null,
+          p_period_end: null,
+        });
+        return respond({ error: "RECURRING_SUBSCRIPTION_RECONCILIATION_REQUIRED" }, 503);
+      }
+      const providerUpdated = Number(subscription.updated_at) || Number(subscription.created_at) || Math.floor(Date.now() / 1000);
+      const { data: created, error: completeError } = await db.rpc(
+        "complete_razorpay_subscription_creation",
+        {
+          p_consent_id: consentRecord.consent_id,
+          p_provider_subscription_id: subscription.id,
+          p_provider_plan_id: subscription.plan_id,
+          p_provider_plan_amount_paise: canonicalPlan.amount,
+          p_provider_status: subscription.status,
+          p_provider_updated_at: new Date(providerUpdated * 1000).toISOString(),
+        },
+      );
+      if (completeError || !created?.provider_subscription_id) {
+        await db.rpc("update_razorpay_subscription_consent_state", {
+          p_consent_id: consentRecord.consent_id,
+          p_status: "reconciliation_required",
+          p_provider_status: subscription.status,
+          p_period_start: null,
+          p_period_end: null,
+        });
+        safeLogger.error("Recurring subscription mapping requires reconciliation", {
+          request_id: requestId,
+          database_error_code: safeDatabaseErrorCode(completeError),
+        });
+        return respond({ error: "RECURRING_SUBSCRIPTION_RECONCILIATION_REQUIRED" }, 503);
+      }
+      return respond({
+        success: true,
+        duplicate: false,
+        mode: "test",
+        status: subscription.status,
+        subscription_id: subscription.id,
+        authorization_url: authorizationUrl,
+        plan_key: plan.planKey,
+        interval: plan.interval,
+        amount_paise: plan.amountPaise,
+        currency: "INR",
+        consented_at: consentRecord.consented_at,
+      });
+    }
+
+    if (body.action === "recurring_status") {
+      if (!isTestMode) return respond({ error: "RECURRING_TEST_MODE_ONLY" }, 403);
+      const { data: consents, error: consentListError } = await db.rpc(
+        "get_owner_razorpay_subscription_consents", { p_owner_id: user.id },
+      );
+      if (consentListError) return respond({ error: "RECURRING_STATUS_UNAVAILABLE" }, 503);
+      const latest = Array.isArray(consents) ? consents[0] : consents;
+      if (!latest?.consent_id) return respond({ success: true, subscription: null });
+      const { request_key: consentRequestKey, ...consent } = latest;
+      const creationFailedForRequest = consent.status === "failed" &&
+        typeof body.request_key === "string" && body.request_key === consentRequestKey;
+      if (!consent.provider_subscription_id) {
+        return respond({ success: true, creation_failed_for_request: creationFailedForRequest, subscription: {
+          ...consent, authorization_pending: ["consented", "creating", "reconciliation_required"].includes(consent.status),
+        } });
+      }
+      const providerSubscription = await provider(`subscriptions/${encodeURIComponent(consent.provider_subscription_id)}`);
+      const plan = getRecurringPlan(consent.plan_key, consent.billing_period === "annual" ? "annual" : "monthly");
+      const providerPlanId = recurringPlanIds?.[recurringPlanMappingKey(consent.plan_key, plan?.interval)];
+      if (!plan || !validateRazorpaySubscription(providerSubscription, {
+        providerPlanId, providerSubscriptionId: consent.provider_subscription_id,
+      })) {
+        return respond({ error: "RECURRING_SUBSCRIPTION_PROVIDER_MISMATCH" }, 409);
+      }
+      const state = recurringStatusFromProvider(providerSubscription, consent);
+      const periodStart = state.billing_period_start;
+      const periodEnd = state.billing_period_end;
+      const cancellationScheduled = consent.status === "cancel_scheduled" || state.cancel_at_cycle_end;
+      const nextStatus = cancellationScheduled && !["cancelled", "completed", "expired"].includes(state.status)
+        ? "cancel_scheduled"
+        : state.status;
+      const { data: persisted, error: stateError } = await db.rpc("update_razorpay_subscription_consent_state", {
+        p_consent_id: consent.consent_id,
+        p_status: nextStatus,
+        p_provider_status: state.provider_status,
+        p_period_start: periodStart,
+        p_period_end: periodEnd,
+        p_cancellation_requested_at: null,
+        p_cancellation_effective_at: cancellationScheduled && periodEnd ? periodEnd : null,
+      });
+      if (stateError || !persisted?.status) return respond({ error: "RECURRING_STATUS_PERSIST_FAILED" }, 503);
+      return respond({ success: true, subscription: {
+        ...consent,
+        ...persisted,
+        authorization_url: persisted.status === "created" ? recurringAuthorizationUrl(providerSubscription) : null,
+        can_abandon: persisted.status === "created" && canAbandonUnstartedSubscription(providerSubscription),
+        retry_grace_policy: DEFAULT_RECURRING_RETRY_POLICY,
+      } });
+    }
+
+    if (body.action === "recurring_cancel_at_period_end" || body.action === "recurring_abandon_unstarted") {
+      const abandonUnstarted = body.action === "recurring_abandon_unstarted";
+      if (!isTestMode) return respond({ error: "RECURRING_TEST_MODE_ONLY" }, 403);
+      if (typeof body.consent_id !== "string" || !UUID_PATTERN.test(body.consent_id)) {
+        return respond({ error: "INVALID_RECURRING_CONSENT_REFERENCE" }, 400);
+      }
+      const { data: consents, error: consentListError } = await db.rpc(
+        "get_owner_razorpay_subscription_consents", { p_owner_id: user.id },
+      );
+      const list = Array.isArray(consents) ? consents : [];
+      const consent = list.find((row: Record<string, unknown>) => row.consent_id === body.consent_id);
+      if (consentListError || !consent?.provider_subscription_id) {
+        return respond({ error: "RECURRING_SUBSCRIPTION_NOT_FOUND" }, 404);
+      }
+      if (["cancel_scheduled", "cancelled", "completed", "expired"].includes(String(consent.status))) {
+        return respond({ error: "RECURRING_CANCELLATION_ALREADY_REQUESTED" }, 409);
+      }
+      const providerSubscription = await provider(`subscriptions/${encodeURIComponent(String(consent.provider_subscription_id))}`);
+      const expectedSubscription = {
+        providerPlanId: consent.provider_plan_id, providerSubscriptionId: consent.provider_subscription_id,
+      };
+      if (!validateRazorpaySubscription(providerSubscription, expectedSubscription)) {
+        return respond({ error: "RECURRING_SUBSCRIPTION_PROVIDER_MISMATCH" }, 409);
+      }
+      if (abandonUnstarted && !canAbandonUnstartedSubscription(providerSubscription)) {
+        return respond({ error: "RECURRING_AUTHORIZATION_ALREADY_STARTED" }, 409);
+      }
+      if (!abandonUnstarted && (providerSubscription.status === "created" || !(Number(providerSubscription.current_end) > 0))) {
+        return respond({ error: "RECURRING_BILLING_PERIOD_UNAVAILABLE" }, 409);
+      }
+      const effectiveAt = abandonUnstarted ? null : cancellationAtPeriodEnd(providerSubscription);
+      const cancelled = await provider(`subscriptions/${encodeURIComponent(providerSubscription.id)}/cancel`, {
+        method: "POST",
+        body: JSON.stringify(abandonUnstarted ? { cancel_at_cycle_end: 0 } : { cancel_at_cycle_end: 1 }),
+      }, abandonUnstarted ? "razorpay_test_subscription_abandon" : "razorpay_test_subscription_cancel_at_period_end");
+      if (!validateRazorpaySubscription(cancelled, expectedSubscription) ||
+          (abandonUnstarted ? cancelled.status !== "cancelled" : cancelled.has_scheduled_changes !== true)) {
+        return respond({ error: "RECURRING_CANCELLATION_NOT_CONFIRMED" }, 409);
+      }
+      const { data: result, error: updateError } = await db.rpc("update_razorpay_subscription_consent_state", {
+        p_consent_id: consent.consent_id,
+        p_status: abandonUnstarted ? "cancelled" : "cancel_scheduled",
+        p_provider_status: cancelled.status,
+        p_period_start: !abandonUnstarted && providerSubscription.current_start ? new Date(Number(providerSubscription.current_start) * 1000).toISOString() : null,
+        p_period_end: effectiveAt,
+        p_cancellation_requested_at: new Date().toISOString(),
+        p_cancellation_effective_at: effectiveAt,
+      });
+      if (updateError) return respond({ error: "RECURRING_CANCELLATION_AUDIT_FAILED" }, 503);
+      return respond({ success: true, cancellation: result });
     }
 
     if (

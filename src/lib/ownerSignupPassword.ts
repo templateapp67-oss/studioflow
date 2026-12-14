@@ -1,12 +1,12 @@
-export const ownerPasswordMinimum = 12;
-export const ownerPasswordExamples = ['Cedar#Moon48', 'Moss!River74', 'Lotus$Trail3'] as const;
+export const passwordMinimum = 8;
+export const passwordExamples = ['Cedar#48', 'Moon!7Rx'] as const;
 
 const obviousSequences = ['0123456789', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiopasdfghjklzxcvbnm'];
 const commonPasswords = /^(?:password|passw0rd|qwerty|letmein|admin|welcome|iloveyou|changeme|abc123)[0-9]*$/;
 const identityKey = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 export function ownerSignupPasswordError(password: string, identity: { email: string; name: string; salon: string }) {
-  if ([...password].length < ownerPasswordMinimum) return 'Use at least 12 characters.';
+  if ([...password].length < passwordMinimum) return 'Use at least 8 characters.';
   if (new TextEncoder().encode(password).length > 72) return 'Use a password of at most 72 bytes. Some characters use more than one byte.';
 
   const folded = password.normalize('NFKC').toLowerCase();
@@ -21,7 +21,7 @@ export function ownerSignupPasswordError(password: string, identity: { email: st
   if (repeated || sequential || commonPasswords.test(key)) {
     return 'Avoid repeated characters, sequences and common passwords. Choose a combination only you know.';
   }
-  if (ownerPasswordExamples.some(example => example.toLowerCase() === folded)) {
+  if (passwordExamples.some(example => example.toLowerCase() === folded)) {
     return 'Choose your own password instead of using one of the examples.';
   }
   const personalValues = [identity.email, identity.email.split('@', 1)[0], identity.name, identity.salon];

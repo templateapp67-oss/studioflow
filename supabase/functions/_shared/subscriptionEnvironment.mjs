@@ -55,7 +55,13 @@ export function isScopedSubscriptionPreviewOrigin(value) {
  */
 export function subscriptionModeRequestError({ action, gatewayMode, requestOrigin }) {
   const normalizedAction = typeof action === "string" ? action : "";
-  if (normalizedAction !== "create_order" && normalizedAction !== "verify_payment") {
+  if (![
+    "create_order",
+    "verify_payment",
+    "create_recurring_subscription",
+    "recurring_status",
+    "recurring_cancel_at_period_end",
+  ].includes(normalizedAction)) {
     return null;
   }
   const mode = typeof gatewayMode === "string" ? gatewayMode.trim().toLowerCase() : "";

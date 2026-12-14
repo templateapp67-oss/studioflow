@@ -126,6 +126,8 @@ function PricingLandingDocument({
   onDismissConfirmation,
   selectPlan,
   selectionMessage,
+  selectingPlanId,
+  onCheckoutEnded,
 }: {
   interval: BillingInterval;
   selected: PricingPlan | null;
@@ -139,6 +141,8 @@ function PricingLandingDocument({
   onDismissConfirmation: () => void;
   selectPlan: (plan: PricingPlan) => void;
   selectionMessage: string;
+  selectingPlanId: PricingPlan['id'] | null;
+  onCheckoutEnded: (message?: string) => void;
 }) {
   const model = useLandingModel();
   const { seo } = model;
@@ -187,11 +191,11 @@ function PricingLandingDocument({
     script.textContent = JSON.stringify(schema);
   }, [seo]);
 
-  if (selected && (autoStartCheckout || showPostPaymentConfirmation)) {
+  if (selected && showPostPaymentConfirmation) {
     return (
-      <div className="sl-page sl-page--direct-test-checkout">
+      <div className="sl-page sl-page--subscription-confirmation">
         <main id="sl-main">
-          <section id="pricing" className="sl-section sl-subscription-checkout" aria-label={showPostPaymentConfirmation ? 'Activated subscription confirmation' : 'Razorpay TEST checkout'}>
+          <section id="pricing" className="sl-section sl-subscription-checkout" aria-label="Activated subscription confirmation">
             <div className="sl-container">
               <OwnerPlanBilling
                 planId={selected.id}
@@ -235,24 +239,22 @@ function PricingLandingDocument({
             <p className="sl-hero__cta-note">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
           </div>
         </section>
-        {selected ? (
-          <section id="pricing" className="sl-section sl-subscription-checkout" aria-label="Subscription checkout">
-            <div className="sl-container">
-              <OwnerPlanBilling
-                planId={selected.id}
-                interval={interval}
-                onBack={onBackToPlans}
-                autoStartCheckout={autoStartCheckout}
-                showPostPaymentConfirmation={showPostPaymentConfirmation}
-                onSubscriptionActivated={() => {
-                  setAutoStartCheckout(false);
-                  setShowPostPaymentConfirmation(true);
-                }}
-                onDismissConfirmation={onDismissConfirmation}
-              />
-            </div>
-          </section>
-        ) : <PricingPlansSection interval={interval} onIntervalChange={setBillingInterval} onSelect={selectPlan} />}
+        <PricingPlansSection
+          interval={interval}
+          onIntervalChange={setBillingInterval}
+          onSelect={selectPlan}
+          busyPlanId={selectingPlanId ?? (autoStartCheckout ? selected?.id ?? null : null)}
+        />
+        {selected && autoStartCheckout && !showPostPaymentConfirmation ? (
+          <OwnerPlanBilling
+            planId={selected.id}
+            interval={interval}
+            onBack={onBackToPlans}
+            autoStartCheckout
+            onRequireSignIn={onRequireSignIn}
+            onCheckoutEnded={onCheckoutEnded}
+          />
+        ) : null}
         {selectionMessage ? (
           <p className="sl-container sl-selection-message" role="status">
             {selectionMessage}
@@ -280,7 +282,7 @@ export function NexoraPricingLandingPage() {
   const [selected, setSelected] = useState<PricingPlan | null>(null);
   const [autoStartCheckout, setAutoStartCheckout] = useState(false);
   const [showPostPaymentConfirmation, setShowPostPaymentConfirmation] = useState(false);
-  const [isSelecting, setIsSelecting] = useState(false);
+  const [selectingPlanId, setSelectingPlanId] = useState<PricingPlan['id'] | null>(null);
   const [selectionMessage, setSelectionMessage] = useState('');
 
   // Restore a plan selection that was started before sign-in.
@@ -336,10 +338,11 @@ export function NexoraPricingLandingPage() {
    * with the plan attached. A signed-in visitor opens checkout on this page.
    */
   const selectPlan = async (plan: PricingPlan) => {
+    if (selectingPlanId || autoStartCheckout) return;
     setSelectionMessage('');
     setShowPostPaymentConfirmation(false);
     clearSubscriptionConfirmation();
-    setIsSelecting(true);
+    setSelectingPlanId(plan.id);
     const selection = { planId: plan.id, billingInterval: interval, savedAt: Date.now() };
     trackNexoraFunnel('plan_selection', {
       plan_id: plan.id,
@@ -364,8 +367,14 @@ export function NexoraPricingLandingPage() {
           : 'Could not check your sign-in status. Retry before continuing.',
       );
     } finally {
-      setIsSelecting(false);
+      setSelectingPlanId(null);
     }
+  };
+
+  const finishInlineCheckout = (message?: string) => {
+    setAutoStartCheckout(false);
+    setSelected(null);
+    setSelectionMessage(message || '');
   };
 
   return (
@@ -406,10 +415,12 @@ export function NexoraPricingLandingPage() {
             window.location.assign(pricingAuthPath(selection));
           }}
           selectPlan={(plan) => {
-            if (isSelecting) return;
+            if (selectingPlanId || autoStartCheckout) return;
             void selectPlan(plan);
           }}
           selectionMessage={selectionMessage}
+          selectingPlanId={selectingPlanId}
+          onCheckoutEnded={finishInlineCheckout}
         />
       </DemoProvider>
     </LandingContentProvider>
