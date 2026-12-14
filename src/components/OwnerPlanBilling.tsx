@@ -454,9 +454,11 @@ export function OwnerPlanBilling({
 
     const [billingResult, gatewayResult] = await Promise.all([
       supabase.rpc('studioflow_owner_billing'),
-      supabase.functions.invoke('studioflow-subscriptions', {
-        body: { action: 'status' },
-      }),
+      showPostPaymentConfirmation
+        ? Promise.resolve(null)
+        : supabase.functions.invoke('studioflow-subscriptions', {
+          body: { action: 'status' },
+        }),
     ]);
 
     if (billingResult.error || !billingResult.data || typeof billingResult.data !== 'object') {
@@ -476,9 +478,11 @@ export function OwnerPlanBilling({
       setPostalCode(next.billing_profile?.postal_code ?? '');
     }
 
-    // The post-payment confirmation also reads the gateway mode so it can show a
-    // subtle Test Mode badge when the subscription was paid in the Razorpay
-    // sandbox. A failed status read is non-fatal: the receipt still renders.
+    // Confirmation polling uses only the authenticated billing snapshot.
+    if (!gatewayResult) {
+      setLoading(false);
+      return;
+    }
     if (gatewayResult.error || !gatewayResult.data?.success) {
       setGateway({
         checked: true,
@@ -651,11 +655,8 @@ export function OwnerPlanBilling({
     const MAX_ATTEMPTS = 10;
     const id = window.setInterval(() => {
       attempts += 1;
-      if (attempts >= MAX_ATTEMPTS) {
-        window.clearInterval(id);
-        return;
-      }
       refresh();
+      if (attempts >= MAX_ATTEMPTS) window.clearInterval(id);
     }, 3000);
     return () => window.clearInterval(id);
   }, [showPostPaymentConfirmation, confirmedTerm, refresh]);
@@ -1053,16 +1054,16 @@ export function OwnerPlanBilling({
           ) : null}
 
           <div className="nx-receipt__hero">
-            <span className="nx-receipt__check" aria-hidden="true">
+            {confirmedTerm ? <span className="nx-receipt__check" aria-hidden="true">
               <svg className="nx-receipt__check-svg" viewBox="0 0 52 52" role="img" aria-label="Payment successful">
                 <circle className="nx-receipt__check-circle" cx="26" cy="26" r="24" fill="none" />
                 <path className="nx-receipt__check-mark" fill="none" d="M15 27 l7 7 l15 -16" />
               </svg>
-            </span>
-            <p className="nx-receipt__eyebrow">Subscription Confirmed</p>
-            <h2 id="subscription-confirmation-heading" className="nx-receipt__title">Welcome to NEXORA SalonOS!</h2>
+            </span> : null}
+            <p className="nx-receipt__eyebrow">{confirmedTerm ? "Subscription Confirmed" : "Activation pending"}</p>
+            <h2 id="subscription-confirmation-heading" className="nx-receipt__title">{confirmedTerm ? "Welcome to NEXORA SalonOS!" : "We’re confirming your plan activation"}</h2>
             <p className="nx-receipt__subtext">
-              Thank you for subscribing to the <strong>{selectedPlan?.name ?? humanizeEntitlementId(planId)}</strong> ({interval === 'annual' ? 'Annual' : 'Monthly'}) plan. Your workspace is now active.
+              Thank you for subscribing to the <strong>{selectedPlan?.name ?? humanizeEntitlementId(planId)}</strong> ({interval === 'annual' ? 'Annual' : 'Monthly'}) plan. {confirmedTerm ? 'Your workspace is now active.' : 'Your workspace activation is pending server confirmation.'}
             </p>
           </div>
 
@@ -1072,9 +1073,9 @@ export function OwnerPlanBilling({
                 <div className="nx-receipt__card-head">
                   <div>
                     <p className="nx-receipt__card-kicker">Invoice Receipt</p>
-                    <h3 className="nx-receipt__card-title">Payment confirmed</h3>
+                    <h3 className="nx-receipt__card-title">{paymentReceipt ? "Payment confirmed" : "Subscription details"}</h3>
                   </div>
-                  <span className="nx-receipt__pill nx-receipt__pill--paid">Paid</span>
+                  {paymentReceipt ? <span className="nx-receipt__pill nx-receipt__pill--paid">Paid</span> : null}
                 </div>
 
                 <dl className="nx-receipt__grid">
@@ -1082,7 +1083,7 @@ export function OwnerPlanBilling({
                   <div><dt>Razorpay order ID</dt><dd>{paymentReceipt?.order_id ?? '—'}</dd></div>
                   <div><dt>Amount</dt><dd>{paymentReceipt ? `${paymentReceipt.currency} ${formatNexoraMoney(paymentReceipt.amount_paise / 100)}` : confirmedTerm ? `${confirmedTerm.currency || 'INR'} ${formatNexoraMoney(Number(confirmedTerm.price_paise || 0) / 100)}` : '—'}</dd></div>
                   <div><dt>Payment date</dt><dd>{paymentReceipt ? formatDate(paymentReceipt.paid_at) : '—'}</dd></div>
-                  <div><dt>Plan</dt><dd>{currentPlan?.name ?? humanizeEntitlementId(confirmedTerm?.plan_key ?? paymentReceipt?.plan_key ?? '')}</dd></div>
+                  <div><dt>Plan</dt><dd>{confirmedTerm ? (currentPlan?.name ?? humanizeEntitlementId(confirmedTerm.plan_key)) : humanizeEntitlementId(paymentReceipt?.plan_key ?? '')}</dd></div>
                   <div><dt>Billing cycle</dt><dd>{formatBillingPeriod(confirmedTerm?.billing_period ?? paymentReceipt?.billing_period ?? '')}</dd></div>
                   <div><dt>Valid from</dt><dd>{formatDate(confirmedTerm?.starts_at ?? paymentReceipt?.starts_at)}</dd></div>
                   <div><dt>Valid until</dt><dd>{formatDate(confirmedTerm?.ends_at ?? paymentReceipt?.ends_at)}</dd></div>
@@ -1106,8 +1107,9 @@ export function OwnerPlanBilling({
                 ) : null}
               </div>
 
+              {confirmedTerm ? <>
               <div className="nx-receipt__card">
-                <h3 className="nx-receipt__card-title">Included features</h3>
+                <h3 className="nx-receipt__card-title">Included features and workspace services</h3>
                 {entitlements.some(feature => feature.included) ? (
                   <ul className="nx-receipt__features">
                     {entitlements.filter(feature => feature.included).map(feature => (
@@ -1126,7 +1128,7 @@ export function OwnerPlanBilling({
               </div>
 
               <div className="nx-receipt__card">
-                <h3 className="nx-receipt__card-title">Plan limits &amp; quotas</h3>
+                <h3 className="nx-receipt__card-title">Limits and quotas</h3>
                 {entitlementLimits.length ? (
                   <ul className="nx-receipt__limits">
                     {entitlementLimits.map(limit => (
@@ -1157,12 +1159,14 @@ export function OwnerPlanBilling({
                 ) : null}
               </div>
 
-              <div className="nx-receipt__actions subscription-payment-receipt-actions">
+              </> : null}
+              {paymentReceipt ? <div className="nx-receipt__actions subscription-payment-receipt-actions">
                 <button type="button" className="secondary-action" onClick={sharePaymentReceipt}>Share on WhatsApp</button>
                 <button type="button" className="secondary-action" onClick={printPaymentReceipt}>Print / Save as PDF</button>
-              </div>
+              </div> : null}
             </div>
-          ) : (
+          ) : null}
+          {!confirmedTerm ? (
             <div className="nx-receipt__body">
               <div className="nx-receipt__card">
                 <h3 className="nx-receipt__card-title">We’re confirming your plan activation</h3>
@@ -1177,7 +1181,7 @@ export function OwnerPlanBilling({
                 </div>
               </div>
             </div>
-          )}
+          ) : null}
 
           <button type="button" className="primary-action nx-receipt__continue" onClick={onDismissConfirmation}>Continue to billing dashboard</button>
 
