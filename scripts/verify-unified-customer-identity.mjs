@@ -141,7 +141,7 @@ await db.query(`
 `);
 await assert.rejects(
   db.query(`update public.profiles set phone_number='9876543219' where id='${id(5)}'`),
-  /already associated with another account/i,
+  /already associated with another (?:Nexora )?account/i,
   'a main-platform profile cannot claim a phone stored only in another Auth user metadata',
 );
 await db.query(`
