@@ -114,7 +114,7 @@ export function buildBookingReceiptModel(booking: Booking, salon?: Salon, now = 
   const window = bookingWindow(booking);
   const slotPassCode = activeBookingPass(booking, now) || '';
   const transactionId = cleanText(payload.paymentId || payload.razorpay_payment_id || '', 100);
-  const refundedPaise = Math.max(0, Number(payload.refundedAmountPaise ?? booking.refundedAmountPaise ?? 0));
+  const refundedPaise = Math.max(0, Number(payload.refundedAmountPaise ?? 0));
   return {
     bookingId: booking.id,
     bookingReference: cleanText(booking.booking_reference || payload.bookingReference || payload.booking_reference || booking.id.replace(/-/g, '').toUpperCase(), 100),
@@ -143,7 +143,7 @@ export function buildBookingReceiptModel(booking: Booking, salon?: Salon, now = 
 }
 
 function toBookingRecord(appointment: Appointment): Booking {
-  const raw = appointment as Appointment & Record<string, any>;
+  const raw = appointment as unknown as Record<string, any>;
   return {
     id: appointment.id,
     owner_id: '',
@@ -485,28 +485,28 @@ function setFormatInformation(matrix: Array<Array<boolean | null>>, reserved: bo
   const formatBits = ((formatData << 10) | remainder) ^ 0x5412;
   const bitAt = (index: number) => ((formatBits >>> index) & 1) !== 0;
 
-  for (let index = 0; index <= 5; index += 1) {
-    matrix[index][8] = bitAt(index);
-    reserved[index][8] = true;
-  }
-  matrix[7][8] = bitAt(6);
-  reserved[7][8] = true;
-  matrix[8][8] = bitAt(7);
-  reserved[8][8] = true;
-  matrix[8][7] = bitAt(8);
-  reserved[8][7] = true;
-  for (let index = 9; index < 15; index += 1) {
-    matrix[8][14 - index] = bitAt(index);
-    reserved[8][14 - index] = true;
-  }
+  for (let index = 0; index < 15; index += 1) {
+    if (index < 6) {
+      matrix[index][8] = bitAt(index);
+      reserved[index][8] = true;
+    } else if (index < 8) {
+      matrix[index + 1][8] = bitAt(index);
+      reserved[index + 1][8] = true;
+    } else {
+      matrix[QR_SIZE - 15 + index][8] = bitAt(index);
+      reserved[QR_SIZE - 15 + index][8] = true;
+    }
 
-  for (let index = 0; index < 8; index += 1) {
-    matrix[8][QR_SIZE - 1 - index] = bitAt(index);
-    reserved[8][QR_SIZE - 1 - index] = true;
-  }
-  for (let index = 8; index < 15; index += 1) {
-    matrix[8][15 - index - 1] = bitAt(index);
-    reserved[8][15 - index - 1] = true;
+    if (index < 8) {
+      matrix[8][QR_SIZE - index - 1] = bitAt(index);
+      reserved[8][QR_SIZE - index - 1] = true;
+    } else if (index === 8) {
+      matrix[8][7] = bitAt(index);
+      reserved[8][7] = true;
+    } else {
+      matrix[8][15 - index - 1] = bitAt(index);
+      reserved[8][15 - index - 1] = true;
+    }
   }
   matrix[QR_SIZE - 8][8] = true;
   reserved[QR_SIZE - 8][8] = true;
@@ -592,12 +592,6 @@ function drawQr(ctx: CanvasRenderingContext2D, value: string, x: number, y: numb
   }
 }
 
-function drawFirstHeaderBottom(ctx: CanvasRenderingContext2D, model: BookingReceiptModel, logo: HTMLImageElement | null): number {
-  const page = newRenderPage(1, model, logo) as RenderPage & { headerBottom: number };
-  Object.assign(page, { headerBottom: page.headerBottom });
-  return page.headerBottom;
-}
-
 function drawBookingSummary(ctx: CanvasRenderingContext2D, model: BookingReceiptModel, top: number): number {
   const x = 42, width = 511, height = 150;
   roundedRect(ctx, x, top, width, height, 10);
@@ -663,8 +657,8 @@ function drawServiceHeader(ctx: CanvasRenderingContext2D, top: number): number {
 
 function drawServiceRow(ctx: CanvasRenderingContext2D, item: BookingReceiptLineItem, top: number): number {
   const descriptionFont = '500 9px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  const lines = wrapText(ctx, item.description, 355);
   ctx.font = descriptionFont;
+  const lines = wrapText(ctx, item.description, 355);
   const rowHeight = Math.max(34, Math.max(1, lines.length) * 11 + 13);
   ctx.fillStyle = '#0F172A';
   lines.forEach((line, index) => ctx.fillText(line, 54, top + 15 + index * 11));
