@@ -50,6 +50,7 @@ assert.match(route, /AuthMfaChallenge/, 'Customer App renders the shared MFA cha
 assert.match(customerApp, /onAuthenticated=\{close\}/, 'customer auth closes after the shared session is established');
 assert.match(migration, /phone_identity_conflicts/, 'legacy duplicate phone contacts are explicitly inventoried');
 assert.match(migration, /guard_verified_phone_identity/, 'new/changed verified phones are guarded against another account contact');
+assert.match(migration, /new\.phone := v_phone/, 'Auth phone identities are stored in canonical E.164 form before the existing unique index is checked');
 assert.match(migration, /sync_customer_profile_to_shared/, 'customer profile changes synchronize into shared profiles');
 assert.match(migration, /sync_shared_profile_to_customer/, 'shared profile changes synchronize into customer profiles');
 assert.match(migration, /sync_auth_user_to_shared_profile/, 'Auth email and verified phone changes synchronize into shared profiles');
@@ -66,6 +67,9 @@ await db.exec(`
   create role anon;
   create role authenticated;
   create schema auth;
+  create function auth.uid() returns uuid
+    language sql stable
+    as $ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
   create schema studioflow_android_private;
   create table auth.users (
     id uuid primary key,
@@ -111,6 +115,30 @@ assert.equal(await count('select count(*)::int as count from public.profiles'), 
   'all existing Auth users receive a shared profile row');
 assert.equal(await count('select count(*)::int as count from public.profiles p join public.studioflow_android_profiles ap on ap.customer_id=p.id'), 2,
   'every existing customer profile links to a shared profile');
+
+// A main-platform account can have a shared profile but no customer extension.
+// Opening the Customer App hydrates the same name/contact/DOB/avatar from that
+// shared profile instead of creating a blank disconnected record.
+await db.query(`
+  insert into auth.users(id,email,raw_user_meta_data)
+  values ('${id(5)}','hydrated@example.invalid','{"full_name":"Hydrated Customer"}')
+`);
+await db.query(`
+  update public.profiles
+  set phone='9876543214', phone_number='9876543214',
+      whatsapp='+919876543214', whatsapp_number='+919876543214',
+      date_of_birth='1995-04-20', customer_avatar_path='${id(5)}/photos/avatar.jpg'
+  where id='${id(5)}'
+`);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id(5)]);
+const hydrated = (await db.query('select studioflow_android_private.profile() as profile')).rows[0].profile;
+assert.equal(hydrated.full_name,'Hydrated Customer');
+assert.equal(hydrated.phone,'+919876543214');
+assert.equal(hydrated.whatsapp_number,'+919876543214');
+assert.equal(hydrated.date_of_birth,'1995-04-20');
+assert.equal((await db.query(`select photo_path from public.studioflow_android_profiles where customer_id='${id(5)}'`)).rows[0].photo_path,`${id(5)}/photos/avatar.jpg`);
+await db.query("select set_config('request.jwt.claim.sub','',false)");
+
 assert.equal(await count('select count(*)::int as count from studioflow_android_private.phone_identity_conflicts'), 1,
   'ambiguous legacy phone contacts are recorded, not auto-merged');
 
@@ -162,6 +190,14 @@ await db.query(`update public.studioflow_android_profiles set full_name='Updated
 assert.equal((await db.query(`select full_name from public.profiles where id='${id(3)}'`)).rows[0].full_name,
   'Updated from customer app', 'customer profile edits propagate into the shared profile');
 
+// Phone values are normalized to E.164 before Supabase's existing unique phone index runs.
+await db.query(`
+  insert into auth.users(id,email,phone,phone_confirmed_at,raw_user_meta_data)
+  values ('${id(4)}','canonical@example.invalid','9876543213',now(),'{"role":"customer"}')
+`);
+assert.equal((await db.query(`select phone from auth.users where id='${id(4)}'`)).rows[0].phone,
+  '+919876543213', 'new Indian phone identities are canonicalized at the Auth boundary');
+
 // Auth email and verified phone remain authoritative identity fields.
 await db.query(`update auth.users set email='third-updated@example.invalid', phone='+919876543212' where id='${id(3)}'`);
 row = (await db.query(`select email,phone from public.profiles where id='${id(3)}'`)).rows[0];
@@ -174,7 +210,7 @@ await assert.rejects(
   'a second Auth account cannot claim another customer’s verified phone',
 );
 
-assert.equal(await count('select count(*)::int as count from auth.users'), 3);
+assert.equal(await count('select count(*)::int as count from auth.users'), 4);
 assert.equal(await count('select count(*)::int as count from auth.users u left join public.profiles p on p.id=u.id where p.id is null'), 0,
   'every Auth user remains attached to exactly one shared profile');
 await db.close();
