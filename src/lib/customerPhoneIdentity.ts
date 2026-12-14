@@ -10,7 +10,10 @@ export function normalizeCustomerPhone(value: string): string | null {
 
   const digits = input.replace(/\D/g, '');
   if (input.startsWith('+')) {
-    if (/^[1-9]\d{7,14}$/.test(digits)) return `+${digits}`;
+    // +91 is the India country code; do not accept a domestic trunk zero
+    // after it. Other international numbers must be complete E.164 values.
+    if (/^91[6-9]\d{9}$/.test(digits)) return `+${digits}`;
+    if (!digits.startsWith('91') && /^[1-9]\d{7,14}$/.test(digits)) return `+${digits}`;
     return null;
   }
 
