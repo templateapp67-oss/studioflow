@@ -113,6 +113,8 @@ await db.query(
 assert.equal((await shared(customerA)).rows[0].full_name, 'Updated First Customer');
 assert.equal((await shared(customerA)).rows[0].customer_photo_path, customerA + '/photos/avatar.jpg');
 assert.equal((await shared(customerA)).rows[0].date_of_birth_text, '1991-02-10', 'edited date of birth is synchronized');
+await db.query('update public.studioflow_android_profiles set photo_path=null where customer_id=$1', [customerA]);
+assert.equal((await shared(customerA)).rows[0].customer_photo_path, customerA + '/photos/avatar.jpg', 'a missing legacy customer photo pointer never clears the shared avatar path');
 await db.query('update auth.users set email=$1 where id=$2', ['UPDATED@EXAMPLE.INVALID', customerA]);
 assert.equal((await shared(customerA)).rows[0].email, 'updated@example.invalid');
 
