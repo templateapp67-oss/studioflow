@@ -287,3 +287,16 @@
 .cr-offer-card .cr-primary{margin-top:auto}
 @media(min-width:760px){.cr-offers-scroll{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));overflow:visible}.cr-offer-card{flex:none}}
 @media(prefers-reduced-motion:reduce){.cr-offers-scroll{scroll-snap-type:none}}
+
+
+/* MFA challenge rendered by the standalone Customer App route. */
+.cr-auth-mfa-screen{min-height:100dvh;display:grid;place-items:center;background:#f7f5fc;padding:24px 16px;color:#292033}
+.cr-auth-mfa-card{width:100%;max-width:440px;background:#fff;border:1px solid #eee7f5;border-radius:20px;padding:24px;box-shadow:0 16px 48px #24133b12;display:grid;gap:14px}
+.cr-auth-mfa-card h1{font-size:22px;line-height:1.25;font-weight:750;color:#292033}
+.cr-auth-mfa-card p,.cr-auth-mfa-card label{font-size:13px;line-height:1.65;color:#625a6b}
+.cr-auth-mfa-card strong,.cr-auth-mfa-card code{font-weight:700;color:#44266f}
+.cr-auth-mfa-input{width:100%;min-height:46px;border:1px solid #ddd5e8;border-radius:11px;background:#fff;padding:11px 13px;font-size:16px;letter-spacing:.16em;color:#292033}
+.cr-auth-mfa-primary{width:100%;min-height:44px;border:1px solid #6941a5;border-radius:11px;background:#6941a5;color:white;padding:10px 14px;font-size:13px;font-weight:700}
+.cr-auth-mfa-secondary{width:100%;min-height:40px;border:1px solid #e4deeb;border-radius:11px;background:#fff;color:#51475d;padding:9px 12px;font-size:12px;font-weight:600}
+.cr-auth-mfa-primary:disabled,.cr-auth-mfa-secondary:disabled{opacity:.55;cursor:not-allowed}
+.cr-auth-mfa-card [role=alert]{padding:10px 12px;border-radius:9px;background:#fff2f1;color:#9b2d2d;font-size:12px}
