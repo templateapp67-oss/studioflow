@@ -103,7 +103,7 @@ function CustomerAuth({close}:{close:()=>void}){
  return <div className="cr-overlay">
   <section className="cr-booking-dialog cr-auth-dialog" ref={ref as React.RefObject<HTMLDivElement>} role="dialog" aria-modal="true" aria-label="Customer account">
    <header className="cr-dialog-header"><h2>Your Customer Account</h2><button className="cr-icon" aria-label="Close sign in" onClick={close}><X size={16}/></button></header>
-   <div className="cr-dialog-content"><CustomerEmailSignIn initialAccountForm={accountForm}/></div>
+   <div className="cr-dialog-content"><CustomerEmailSignIn initialAccountForm={accountForm} onAuthenticated={close}/></div>
   </section>
  </div>;
 }
