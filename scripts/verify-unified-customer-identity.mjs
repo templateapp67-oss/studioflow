@@ -69,7 +69,7 @@ await db.exec(`
   create schema auth;
   create function auth.uid() returns uuid
     language sql stable
-    as $ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
+    as 'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
   create schema studioflow_android_private;
   create table auth.users (
     id uuid primary key,
@@ -205,12 +205,12 @@ assert.deepEqual(row, { email: 'third-updated@example.invalid', phone: '+9198765
 assert.equal((await db.query(`select phone from public.studioflow_android_profiles where customer_id='${id(3)}'`)).rows[0].phone,
   '+919876543212', 'a verified Auth phone updates the customer contact view');
 await assert.rejects(
-  db.query(`insert into auth.users(id,email,phone,phone_confirmed_at) values ('${id(4)}','fourth@example.invalid','+919876543212',now())`),
+  db.query(`insert into auth.users(id,email,phone,phone_confirmed_at) values ('${id(6)}','sixth@example.invalid','+919876543212',now())`),
   /already associated with another account contact/i,
   'a second Auth account cannot claim another customer’s verified phone',
 );
 
-assert.equal(await count('select count(*)::int as count from auth.users'), 4);
+assert.equal(await count('select count(*)::int as count from auth.users'), 5);
 assert.equal(await count('select count(*)::int as count from auth.users u left join public.profiles p on p.id=u.id where p.id is null'), 0,
   'every Auth user remains attached to exactly one shared profile');
 await db.close();
