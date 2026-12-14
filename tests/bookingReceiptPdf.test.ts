@@ -25,7 +25,7 @@ const booking = (): Booking => ({
   payload: {
     serviceName: 'Maharaja Grooming Ritual',
     servicePrice: 1350,
-    stylistName: 'Ram Kishan Sain',
+    stylistName: 'rAm kIsHaN sAiN',
     serviceItems: [{ id: 'service-1', name: 'Maharaja Grooming Ritual', price: 1350, quantity: 1 }],
     paymentId: 'pay_UDv8cnsEwTxRt1',
     date: '2026-12-16',
