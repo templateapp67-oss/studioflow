@@ -132,6 +132,15 @@ begin
     from auth.users existing_user
     where existing_user.phone_confirmed_at is not null
       and studioflow_android_private.normalize_indian_phone(existing_user.phone) = normalized_phone
+  ) or exists (
+    select 1
+    from public.profiles existing_profile
+    where studioflow_android_private.normalize_indian_phone(existing_profile.verified_phone_e164) = normalized_phone
+       or studioflow_android_private.normalize_indian_phone(existing_profile.phone) = normalized_phone
+       or studioflow_android_private.normalize_indian_phone(existing_profile.phone_number) = normalized_phone
+       or studioflow_android_private.normalize_indian_phone(existing_profile.whatsapp) = normalized_phone
+       or studioflow_android_private.normalize_indian_phone(existing_profile.whatsapp_number) = normalized_phone
+       or studioflow_android_private.normalize_indian_phone(existing_profile.mobile) = normalized_phone
   ) then
     raise exception 'Phone number is already associated with an existing customer account. Sign in to that account and verify the phone instead of creating a new account.'
       using errcode = '23505', constraint = 'studioflow_customer_phone_signup_unique';
