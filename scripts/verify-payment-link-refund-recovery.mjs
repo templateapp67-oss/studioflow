@@ -79,6 +79,9 @@ await db.exec(`alter table public.studioflow_payment_orders
   add column if not exists payment_link_url text,
   add column if not exists payment_link_status text,
   add column if not exists payment_link_expires_at timestamptz;`);
+await db.exec(`create schema nexora_welcome_private;
+  create table nexora_welcome_private.worker_config(id boolean primary key, enabled boolean not null);`);
+await db.exec(read('supabase/migrations/20261214041000_studioflow_whatsapp_delivery_tracking.sql'));
 await db.exec(`
   create or replace function public.studioflow_update_booking(p_id uuid,p_status text)
     returns jsonb language sql security invoker set search_path='' as
@@ -156,6 +159,10 @@ const repeat = (await db.query(
   [linkBooking, new Date(Date.now() + 60_000).toISOString()],
 )).rows[0].result;
 assert.equal(repeat.status, 'confirmed', 'settlement is idempotent for the same captured payment');
+assert.deepEqual((await db.query(`select booking_id,payment_id,status
+  from public.studioflow_whatsapp_payment_receipt_jobs`)).rows,
+[{ booking_id: linkBooking, payment_id: 'pay_on_time', status: 'pending' }],
+'capture transaction queues one WhatsApp receipt even when settlement is replayed');
 await assert.rejects(
   db.query(`select public.studioflow_settle_payment_link_capture($1,'plink_on_time','pay_other',25000,$2)`,
     [linkBooking, new Date(Date.now() + 60_000).toISOString()]),
@@ -275,6 +282,7 @@ function loadPaymentsHandler(options = {}) {
     staleOrders: options.staleOrders || [],
     staleLinks: options.staleLinks || [],
     refundJobs: options.refundJobs || [],
+    whatsappJobs: [...(options.whatsappJobs || [])],
   };
   const db = {
     from(table) {
@@ -322,6 +330,9 @@ function loadPaymentsHandler(options = {}) {
         if (table === 'studioflow_bookings') {
           return { data: { id: 'booking-a', owner_id: 'owner-a', customer_id: null, status: 'pending', payload: { servicePrice: 100 } }, error: null };
         }
+        if (table === 'studioflow_whatsapp_payment_receipt_jobs' && op === 'update') {
+          return { data: null, error: null };
+        }
         throw new Error('Unexpected table ' + table);
       }
       return q;
@@ -330,8 +341,12 @@ function loadPaymentsHandler(options = {}) {
       state.rpc.push([name, args]);
       if (name === 'studioflow_claim_refunds') return { data: state.refundJobs, error: null };
       if (name === 'studioflow_payments_verify_worker') return { data: true, error: null };
+      if (name === 'studioflow_claim_whatsapp_payment_receipts') {
+        return { data: state.whatsappJobs.splice(0), error: null };
+      }
       if (name === 'studioflow_expire_unpaid_holds') return { data: 0, error: null };
       if (name === 'studioflow_settle_payment_link_capture') {
+        state.whatsappJobs.push({ booking_id: args.p_booking, payment_id: args.p_payment, attempts: 1 });
         return { data: { status: 'confirmed', paymentStatus: 'paid_deposit' }, error: null };
       }
       if (name === 'studioflow_settle_payment') {
@@ -392,7 +407,7 @@ function loadPaymentsHandler(options = {}) {
           created_at: providerNowSeconds - 180,
         }] });
       }
-      if (/\/nexora-whatsapp-webhook$/.test(String(url))) return Response.json({ sent: true });
+      if (/\/nexora-whatsapp-webhook$/.test(String(url))) return Response.json(options.whatsappReply || { sent: true });
       if (/\/payments\/pay_bad\/refund$/.test(String(url))) throw new Error('provider refund failed');
       if (/\/payments\/pay_good\/refund$/.test(String(url))) {
         return Response.json({ id: 'rfnd_good', payment_id: 'pay_good', amount: 1000, status: 'processed' });
@@ -436,7 +451,7 @@ const workerCall = (handler, body) => handler(new Request('https://test.invalid'
 }));
 
 // Lost payment_link.paid webhook: reconciliation finds the paid link, uses the
-// link-specific settlement RPC, and sends the WhatsApp receipt.
+// link-specific settlement RPC. The next worker tick drains the receipt.
 {
   // Pin the provider timestamp once so the assertion cannot drift across a
   // second boundary between handler creation and the check (deterministic).
@@ -461,16 +476,33 @@ const workerCall = (handler, body) => handler(new Request('https://test.invalid'
   assert.equal(linkSettle[1].p_captured_at, expectedPaidAt,
     'Payment Link paid_at takes precedence over payment captured_at/created_at');
   assert.ok(!state.rpc.some(([name]) => name === 'studioflow_settle_payment'), 'Payment Link recovery must not use the generic settle RPC');
-  assert.ok(state.fetch.some((url) => /nexora-whatsapp-webhook$/.test(url)), 'recovery sends the WhatsApp payment receipt');
+  assert.ok(!state.fetch.some((url) => /nexora-whatsapp-webhook$/.test(url)),
+    'payment settlement does not block on a WhatsApp send');
+  assert.deepEqual(state.whatsappJobs,[{ booking_id:'booking-a', payment_id:'pay_lost', attempts:1 }]);
   const rpcOrder = state.rpc.map(([name]) => name);
   assert.ok(rpcOrder.indexOf('studioflow_settle_payment_link_capture') < rpcOrder.indexOf('studioflow_expire_unpaid_holds'),
     'reconciliation must run before hold expiry');
   assert.ok(rpcOrder.indexOf('studioflow_claim_refunds') > rpcOrder.indexOf('studioflow_expire_unpaid_holds'),
     'refund processing runs after hold expiry');
   assert.ok(state.from.some((entry) => entry.columns.includes('created_at')), 'health work runs in the same tick');
-  console.log('PASS: lost Payment Link webhook recovery uses link settlement before hold expiry.');
+  state.staleLinks=[];
+  assert.equal((await workerCall(handler,{ action:'workerTick' })).status,200);
+  assert.ok(state.fetch.some((url) => /nexora-whatsapp-webhook$/.test(url)), 'the next worker tick sends the queued receipt');
+  assert.ok(state.from.some(entry=>entry.table==='studioflow_whatsapp_payment_receipt_jobs'
+    && entry.values?.status==='accepted'), 'only a positive send acknowledgement is accepted');
+  console.log('PASS: lost Payment Link recovery settles before hold expiry; the next worker tick delivers its queued receipt.');
 }
 
+{
+  const {handler,state}=loadPaymentsHandler({
+    whatsappJobs:[{booking_id:'booking-a',payment_id:'pay_lost',attempts:1}],
+    whatsappReply:{sent:false,reason:'salon_sender_not_connected'},
+  });
+  assert.equal((await workerCall(handler,{action:'workerTick'})).status,200);
+  const update=state.from.find(entry=>entry.table==='studioflow_whatsapp_payment_receipt_jobs'&&entry.op==='update');
+  assert.equal(update?.values.status,'pending','HTTP 200 with sent=false keeps a recoverable receipt pending');
+  assert.equal(update?.values.last_error_code,'salon_sender_not_connected');
+}
 // Browser-close capture discovery: a stale QR order is discovered and settled
 // before hold expiry, so the worker does not refund an on-time capture.
 {

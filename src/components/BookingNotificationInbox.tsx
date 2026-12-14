@@ -68,13 +68,13 @@ export function BookingNotificationInbox({
     const onFocus = () => { if (document.visibilityState === 'visible') void load(); };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
-    const poll = window.setInterval(onFocus, 60_000);
+    const poll = setInterval(onFocus, 60_000);
     void load();
 
     return () => {
       active = false;
       pending?.abort();
-      window.clearInterval(poll);
+      clearInterval(poll);
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
       void supabase.removeChannel(channel);
