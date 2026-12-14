@@ -20,7 +20,11 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createOfflineMigratedDb } from './lib/offline-migrated-db.mjs';
 
-const INBOX_MIGRATION = 'supabase/migrations/20261204150001_in_app_notifications_owner_access.sql';
+// The inbox reshape now has a real source file (PR #330): 20261214030000.
+// This verifier replays that migration's ACCESS MODEL against a
+// production-faithful baseline, because the offline harness builds its catalog
+// from backend/*.sql and cannot run the full migration chain.
+const INBOX_MIGRATION = 'supabase/migrations/20261214030000_studioflow_in_app_booking_notifications.sql';
 
 const OWNER_A = '11111111-1111-4111-8111-1111111111a1';
 const OWNER_B = '22222222-2222-4222-8222-2222222222b2';
@@ -35,29 +39,50 @@ await db.exec('alter role service_role bypassrls;');
 
 // The offline harness builds the catalog from backend/*.sql, not from the
 // supabase/migrations/ chain, so public.in_app_notifications is absent here.
-// Replay its exact production DDL (recorded applied as 20260928010949, hash
-// verified by verify-supabase-applied-history.mjs) so the starting state is the
-// real one: RLS on, four PUBLIC-scoped owner policies, and zero grants.
+//
+// Replay production's ACTUAL shape, read from the live database. A migration
+// applied after this branch's first draft (20261214030000, which has no source
+// restructured the table: user_email and is_read were removed; type, link,
+// booking_id, dedupe_key and read_at were added. This replicates the resulting
+// state exactly, then applies the grants and policies the real migration creates.
 await db.exec(`
 create table if not exists public.in_app_notifications (
   id         uuid primary key default gen_random_uuid(),
-  owner_id   uuid references auth.users(id) on delete cascade,
-  user_email text not null,
-  title      text,
-  message    text,
-  is_read    boolean default false,
-  created_at timestamptz default now()
+  owner_id   uuid not null references auth.users(id) on delete cascade,
+  title      text not null,
+  message    text not null,
+  created_at timestamptz not null default now(),
+  type       text,
+  link       text,
+  booking_id uuid,
+  dedupe_key text,
+  read_at    timestamptz,
+  constraint in_app_notifications_booking_type_check check (
+    (type is null and booking_id is null and link is null and dedupe_key is null)
+    or (type = any (array['salon_booking_confirmed','customer_booking_confirmed',
+        'customer_booking_rescheduled','customer_booking_cancelled','salon_booking_cancelled'])
+        and booking_id is not null)),
+  constraint in_app_notifications_internal_link_check check (
+    link is null or (left(link,1) = '/' and left(link,2) <> '//'
+      and strpos(link, chr(92)) = 0 and link !~ '[[:space:][:cntrl:]]'))
 );
+create index idx_in_app_notifications_owner_created
+  on public.in_app_notifications (owner_id, created_at desc);
+create unique index idx_in_app_notifications_owner_dedupe
+  on public.in_app_notifications (owner_id, dedupe_key) where dedupe_key is not null;
+create index idx_in_app_notifications_owner_unread
+  on public.in_app_notifications (owner_id) where read_at is null;
 alter table public.in_app_notifications enable row level security;
-create index if not exists idx_notifications_email on public.in_app_notifications(user_email, created_at desc);
+-- The two policies that survived the restructure. INSERT and DELETE were
+-- dropped, and the column grant for read_at is what makes mark-as-read work.
+grant select on public.in_app_notifications to authenticated;
+grant update (read_at) on public.in_app_notifications to authenticated;
 create policy "notifications_select_owner" on public.in_app_notifications
-  for select using (owner_id = auth.uid() or user_email = auth.jwt() ->> 'email');
-create policy "notifications_insert_owner" on public.in_app_notifications
-  for insert with check (owner_id = auth.uid() or owner_id is null);
+  for select to authenticated using (owner_id = (select auth.uid()));
 create policy "notifications_update_owner" on public.in_app_notifications
-  for update using (owner_id = auth.uid() or user_email = auth.jwt() ->> 'email');
-create policy "notifications_delete_owner" on public.in_app_notifications
-  for delete using (owner_id = auth.uid());
+  for update to authenticated
+  using (owner_id = (select auth.uid()) and read_at is null)
+  with check (owner_id = (select auth.uid()) and read_at is not null);
 `);
 
 async function session(role, claims) {
@@ -100,28 +125,57 @@ assert.deepEqual(definesMint, [],
   `no migration may claim the live-only pairing objects, got ${JSON.stringify(definesMint)}`);
 ok('no migration in the ordered chain claims the live-only pairing objects');
 
-// The inbox starts where production actually is: RLS on, four PUBLIC-scoped
-// policies written by the baseline, and zero grants to `authenticated`.
+// The inbox starts where production actually is after the 20261214030000
+// restructure: RLS on, two owner policies, select + read_at granted, and the
+// historical INSERT/DELETE policies gone. The migration must preserve all of
+// that rather than reintroduce the old shape.
 const before = await asSuper(async () => (await db.query(`select
     has_table_privilege('authenticated','public.in_app_notifications','SELECT') as sel,
     has_table_privilege('authenticated','public.in_app_notifications','INSERT') as ins,
-    has_table_privilege('authenticated','public.in_app_notifications','UPDATE') as upd,
-    has_table_privilege('authenticated','public.in_app_notifications','DELETE') as del
+    has_column_privilege('authenticated','public.in_app_notifications','read_at','UPDATE') as read_at_upd
   from (select 1) x`)).rows[0]);
 assert.deepEqual(
-  { sel: before.sel, ins: before.ins, upd: before.upd, del: before.del },
-  { sel: false, ins: false, upd: false, del: false },
-  'authenticated must hold zero privileges on the inbox before the migration',
+  { sel: before.sel, ins: before.ins, read_at_upd: before.read_at_upd },
+  { sel: true, ins: false, read_at_upd: true },
+  'the pre-migration state must match the live post-restructure shape',
 );
-ok('the pre-migration state reproduces the missing-grant gap');
+const beforePolicies = await asSuper(async () => (await db.query(
+  `select count(*) n from pg_policies where tablename='in_app_notifications'`)).rows[0].n);
+assert.equal(beforePolicies, 2, `production carries exactly two inbox policies, got ${beforePolicies}`);
+ok('the pre-migration state reproduces the live post-restructure shape');
 
 /* ------------------------------------------------------------------ */
 /* 2. Apply the inbox migration, twice (idempotency)                   */
 /* ------------------------------------------------------------------ */
+// 20261214030000 does not just reshape the table: it rewrites the body of the
+// live subscription inbox writer, which this offline harness does not build. Seed
+// that function with its pre-migration body so the migration's replace() path is
+// exercised exactly as it runs in production — including its guard, which raises
+// if the body is unrecognisable rather than silently skipping the rewrite.
+await asSuper(async () => {
+  await db.exec(`create schema if not exists studioflow_private;
+create or replace function studioflow_private.dispatch_subscription_notifications()
+  returns integer language plpgsql as $fn$
+declare v_notice record; v_email text; v_title text; v_message text;
+begin
+  insert into public.in_app_notifications(owner_id,user_email,title,message,is_read,created_at)
+  values(v_notice.owner_id,v_email,v_title,v_message,false,now());
+  return 1;
+end $fn$;`);
+});
+
 const inboxSql = readFileSync(INBOX_MIGRATION, 'utf8');
 await db.exec(inboxSql);
 await db.exec(inboxSql);
 ok('the inbox migration applies cleanly and re-applies without error');
+
+const rewritten = await asSuper(async () => (await db.query(`
+  select pg_get_functiondef('studioflow_private.dispatch_subscription_notifications()'::regprocedure) as def
+`)).rows[0].def);
+assert.doesNotMatch(rewritten, /user_email|is_read/,
+  'the subscription writer must no longer reference the dropped columns');
+assert.match(rewritten, /insert into public\.in_app_notifications\(owner_id,title,message,created_at\)/);
+ok('the migration rewrote the live subscription writer off the dropped columns');
 
 // Real auth.users rows, because the inbox and the preference table both key on
 // auth.users(id).
@@ -140,29 +194,23 @@ const grants = await asSuper(async () => (await db.query(`select
     has_table_privilege('authenticated','public.in_app_notifications','UPDATE') as upd,
     has_table_privilege('authenticated','public.in_app_notifications','DELETE') as del,
     has_table_privilege('anon','public.in_app_notifications','SELECT') as anon_sel,
-    has_column_privilege('authenticated','public.in_app_notifications','owner_id','INSERT') as owner_ins,
-    has_column_privilege('authenticated','public.in_app_notifications','title','INSERT') as title_ins,
-    has_column_privilege('authenticated','public.in_app_notifications','id','INSERT') as id_ins,
-    has_column_privilege('authenticated','public.in_app_notifications','is_read','UPDATE') as is_read_upd,
+    has_column_privilege('authenticated','public.in_app_notifications','read_at','UPDATE') as read_at_upd,
     has_column_privilege('authenticated','public.in_app_notifications','message','UPDATE') as message_upd,
-    has_column_privilege('authenticated','public.in_app_notifications','owner_id','UPDATE') as owner_upd
+    has_column_privilege('authenticated','public.in_app_notifications','owner_id','UPDATE') as owner_upd,
+    has_column_privilege('authenticated','public.in_app_notifications','owner_id','INSERT') as owner_ins
   from (select 1) x`)).rows[0]);
 assert.equal(grants.sel, true);
-assert.equal(grants.del, false, 'the inbox must not grant DELETE — a mis-tap cannot destroy history');
 assert.equal(grants.anon_sel, false, 'anon must never read the inbox');
-// INSERT and UPDATE are column-scoped, so the table-level check is deliberately
-// false and the column-level checks are the ones that carry the guarantee.
-assert.equal(grants.ins, false, 'INSERT must not be table-wide');
-assert.equal(grants.upd, false, 'UPDATE must not be table-wide');
-assert.equal(grants.owner_ins, true, 'the owner id column must be insertable');
-assert.equal(grants.title_ins, true, 'the title column must be insertable');
-assert.equal(grants.id_ins, false, 'the client must not choose the row id');
-assert.equal(grants.is_read_upd, true, 'is_read must be updatable (mark-as-read)');
+assert.equal(grants.del, false, 'the inbox must not grant DELETE — a mis-tap cannot destroy history');
+assert.equal(grants.ins, false, 'INSERT must not be granted: the SECURITY DEFINER trigger writes rows');
+assert.equal(grants.owner_ins, false, 'a client must not forge a notification row');
+assert.equal(grants.upd, false, 'UPDATE must be column-scoped, not table-wide');
+assert.equal(grants.read_at_upd, true, 'read_at must be updatable (mark-as-read)');
 assert.equal(grants.message_upd, false, 'a client must not rewrite the message it was sent');
-assert.equal(grants.owner_upd, false, 'a client must not re-attribute a message to another owner');
-ok('authenticated gets select + column-scoped insert + update(is_read); anon and DELETE get nothing');
+assert.equal(grants.owner_upd, false, 'a client must not re-attribute a notice to another owner');
+ok('authenticated gets select + update(read_at) only; anon, INSERT and DELETE get nothing');
 
-const rls = (await asSuper(async () => (await db.query(`select relrowsecurity, relacl::text as acl
+const rls = (await asSuper(async () => (await db.query(`select relrowsecurity
   from pg_class c join pg_namespace n on n.oid=c.relnamespace
   where n.nspname='public' and c.relname='in_app_notifications'`)).rows[0]));
 assert.equal(rls.relrowsecurity, true);
@@ -171,43 +219,59 @@ ok('RLS is enabled on the inbox');
 const policies = await asSuper(async () => (await db.query(`select policyname, cmd, roles::text as roles, qual, with_check
   from pg_policies where schemaname='public' and tablename='in_app_notifications' order by policyname`)).rows);
 const policy = (name) => policies.find(p => p.policyname === name);
-assert.equal(policies.length, 4, `expected exactly four owner policies, got ${policies.map(p => p.policyname).join(',')}`);
-ok('the inbox keeps exactly four policies (no accidental permissive addition)');
-for (const name of ['notifications_select_owner', 'notifications_insert_owner',
-  'notifications_update_owner', 'notifications_delete_owner']) {
+assert.equal(policies.length, 2,
+  `expected exactly two owner policies (select, update), got ${policies.map(p => p.policyname).join(',')}`);
+ok('the inbox keeps exactly two policies — no accidental permissive addition');
+for (const name of ['notifications_select_owner', 'notifications_update_owner']) {
   assert.equal(policy(name).roles, '{authenticated}', `${name} must target authenticated, not PUBLIC`);
 }
 ok('every policy targets authenticated rather than PUBLIC');
-// The email fallback must be fenced behind `owner_id is null`, so a row that is
-// already attributed to an owner can never be surfaced to a different email.
-assert.match(String(policy('notifications_select_owner').qual), /owner_id IS NULL/i,
-  'the email fallback must require an unattributed row');
-ok('the legacy email fallback only applies to unattributed rows');
-assert.match(String(policy('notifications_insert_owner').with_check), /owner_id = \(?\s*(SELECT\s+)?auth\.uid\(\)/i,
-  'insert must claim the caller id');
-assert.doesNotMatch(String(policy('notifications_insert_owner').with_check), /IS NULL|null/i,
-  'insert must no longer accept a null owner');
-ok('insert policy claims the caller id and no longer accepts a null owner');
 
-// A service-role sender writes the owner's row (as the subscription worker does).
+// The restructure removed user_email, so ownership is by owner_id alone: there
+// is no email fallback left to fence off, and no way to read another owner's row.
+assert.match(String(policy('notifications_select_owner').qual), /owner_id = \(?\s*(SELECT\s+)?auth\.uid\(\)/i,
+  'select must scope on owner_id = auth.uid()');
+assert.doesNotMatch(String(policy('notifications_select_owner').qual), /user_email/i,
+  'the removed user_email column must not appear in any policy');
+ok('read is scoped to the caller id and no longer references the removed email column');
+
+// Mark-as-read is the only transition the update policy permits: unread in,
+// read out. Un-reading and re-pointing are both excluded by construction.
+assert.match(String(policy('notifications_update_owner').qual), /read_at IS NULL/i,
+  'update must only see still-unread rows');
+assert.match(String(policy('notifications_update_owner').with_check), /read_at IS NOT NULL/i,
+  'update must land the row in the read state');
+ok('update is restricted to the unread -> read transition');
+
+// A service-role sender writes the owner's row, exactly as the live
+// SECURITY DEFINER trigger does for a confirmed booking.
 await asSuper(async () => {
-  await db.query(`insert into public.in_app_notifications (owner_id, user_email, title, message, is_read)
-    values ($1, $2, 'Trial ends in 3 days', 'Server-written notice', false)`, [OWNER_A, EMAIL_A]);
-  await db.query(`insert into public.in_app_notifications (owner_id, user_email, title, message, is_read)
-    values ($1, $2, 'Owner B notice', 'Private to B', false)`, [OWNER_B, EMAIL_B]);
+  await db.query(`insert into public.in_app_notifications (owner_id, title, message)
+    values ($1, 'Trial ends in 3 days', 'Server-written notice')`, [OWNER_A]);
+  await db.query(`insert into public.in_app_notifications (owner_id, title, message)
+    values ($1, 'Owner B notice', 'Private to B')`, [OWNER_B]);
 });
 ok('a service-role sender can write an owner inbox row');
 
 await asOwnerA();
-const inboxA = (await db.query('select owner_id, is_read, message from public.in_app_notifications')).rows;
+const inboxA = (await db.query('select owner_id, read_at, message from public.in_app_notifications')).rows;
 assert.equal(inboxA.length, 1, `owner A must see only their own row, saw ${inboxA.length}`);
 assert.equal(inboxA[0].owner_id, OWNER_A);
-ok('the owner reads the shipped notice — the original permission-denied gap is closed');
+assert.equal(inboxA[0].read_at, null, 'a freshly delivered notice must start unread');
+ok('the owner reads the shipped notice — the permission-denied gap is closed');
 
-await db.query(`update public.in_app_notifications set is_read = true where owner_id = $1`, [OWNER_A]);
-const readFlag = (await db.query('select is_read from public.in_app_notifications where owner_id = $1', [OWNER_A])).rows[0].is_read;
-assert.equal(readFlag, true);
+await db.query(`update public.in_app_notifications set read_at = now() where owner_id = $1`, [OWNER_A]);
+const readFlag = (await db.query('select read_at from public.in_app_notifications where owner_id = $1', [OWNER_A])).rows[0].read_at;
+assert.ok(readFlag, 'read_at must be set after marking read');
 ok('the owner can mark their notice read');
+
+// Un-reading must affect zero rows: the update policy only exposes unread rows
+// and only accepts a read result.
+const unreadAttempt = await db.query(`update public.in_app_notifications set read_at = null where owner_id = $1`, [OWNER_A]);
+assert.equal(unreadAttempt.affectedRows ?? 0, 0, 'un-reading an already-read notice must affect zero rows');
+const stillRead = (await db.query('select read_at from public.in_app_notifications where owner_id = $1', [OWNER_A])).rows[0].read_at;
+assert.ok(stillRead, 'read_at must survive an un-read attempt');
+ok('an owner cannot un-read their own notice');
 
 await denied('the owner cannot rewrite the message body',
   /permission denied/, async () => {
@@ -231,28 +295,22 @@ assert.equal(crossRead.length, 0);
 ok('targeting another owner by id returns no rows');
 
 await asOwnerA();
-const crossUpdate = await db.query(`update public.in_app_notifications set is_read = true
+const crossUpdate = await db.query(`update public.in_app_notifications set read_at = now()
   where owner_id = $1 returning id`, [OWNER_B]);
 assert.equal(crossUpdate.rows.length, 0);
 ok('updating another owner by id affects zero rows');
 
-await denied('the owner cannot insert a notice for someone else',
-  /new row violates row-level security|permission denied/, async () => {
-    await db.query(`insert into public.in_app_notifications (owner_id, user_email, title, message)
-      values ($1, $2, 'spoof', 'spoof')`, [OWNER_B, EMAIL_B]);
+// A browser role must not be able to forge a notice for itself or anyone else.
+await denied('the owner cannot insert a notice row (no insert grant)',
+  /permission denied/, async () => {
+    await db.query(`insert into public.in_app_notifications (owner_id, title, message)
+      values ($1, 'forge', 'forge')`, [OWNER_A]);
   });
 
-await denied('the owner cannot insert an unattributed (null owner) row',
-  /new row violates row-level security|permission denied/, async () => {
-    await db.query(`insert into public.in_app_notifications (owner_id, user_email, title, message)
-      values (null, $1, 'orphan', 'orphan')`, [EMAIL_A]);
+await denied('the owner cannot delete a notice row (history is not client-destroyable)',
+  /permission denied/, async () => {
+    await db.query('delete from public.in_app_notifications where owner_id = $1', [OWNER_A]);
   });
-
-await asOwnerA();
-const ownInsert = await db.query(`insert into public.in_app_notifications (owner_id, user_email, title, message)
-  values ($1, $2, 'mine', 'mine') returning id`, [OWNER_A, EMAIL_A]);
-assert.equal(ownInsert.rows.length, 1);
-ok('the owner can still write their own inbox row');
 
 await asAnon();
 await denied('anon cannot read the inbox',

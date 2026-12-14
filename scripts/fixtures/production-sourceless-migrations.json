@@ -1,0 +1,28 @@
+{
+  "_comment": "Generated from live production (zilwgiuiygqqardzutxi). 'versions' lists migrations applied in production that have NO source file in supabase/migrations/ -- each would be unreproducible in a fresh environment. It was 30; PR #330 landed the missing source files for every one of them, so it is now empty and the parity check fails on any new one. Both lists may only shrink: a version that gains a local source must be deleted here, and an RPC that ships must be deleted from known_absent_rpcs.",
+  "versions": [],
+  "known_absent_rpcs": [
+    "create_branch_booking",
+    "get_aura_editable_salon_id",
+    "get_branch_available_slots",
+    "studioflow_academy_enquire_with_city",
+    "studioflow_academy_enquiry_set_status",
+    "studioflow_clinic_enquire",
+    "studioflow_owner_walk_in",
+    "studioflow_prism_enquire",
+    "studioflow_prism_moderate_review",
+    "studioflow_prism_newsletter",
+    "studioflow_prism_site",
+    "studioflow_save_booking_message",
+    "studioflow_ziya_admin_adjust_points",
+    "studioflow_ziya_admin_dashboard",
+    "studioflow_ziya_admin_delete_loyalty_reward",
+    "studioflow_ziya_admin_delete_promotion",
+    "studioflow_ziya_admin_save_loyalty_reward",
+    "studioflow_ziya_admin_save_loyalty_settings",
+    "studioflow_ziya_admin_save_promotion",
+    "studioflow_ziya_public_offers_and_loyalty",
+    "studioflow_ziya_redeem_loyalty_reward",
+    "studioflow_ziya_submit_enquiry"
+  ]
+}
