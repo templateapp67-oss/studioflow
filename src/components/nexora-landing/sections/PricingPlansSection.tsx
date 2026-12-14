@@ -1,4 +1,4 @@
-import { Scissors, Sparkles, Store, Crown } from 'lucide-react';
+import { Crown, LoaderCircle, Scissors, Sparkles, Store } from 'lucide-react';
 import { PLAN_PRICE_PAISE, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
 import { useLandingModel } from '../LandingContentProvider';
 
@@ -6,10 +6,11 @@ const icons = { lite: Scissors, grow: Sparkles, standard: Store, premium: Crown 
 const money = (value: number) => new Intl.NumberFormat('en-IN').format(value);
 
 /** Compare both billing intervals before choosing a plan. */
-export function PricingPlansSection({ interval, onIntervalChange, onSelect }: {
+export function PricingPlansSection({ interval, onIntervalChange, onSelect, busyPlanId = null }: {
   interval: BillingInterval;
   onIntervalChange: (interval: BillingInterval) => void;
   onSelect: (plan: PricingPlan) => void;
+  busyPlanId?: PricingPlan['id'] | null;
 }) {
   const yearly = interval === 'annual';
   const { plans } = useLandingModel();
@@ -45,7 +46,7 @@ export function PricingPlansSection({ interval, onIntervalChange, onSelect }: {
                 <div className="sl-compact-card__footer">
                   <p className="sl-compact-card__cycle">{yearly ? 'Billed annually · one payment per year' : 'Billed monthly'} · GST inclusive</p>
                   {yearly && <p className="sl-compact-card__total">₹{money(plan.annualMonthlyEquivalent)}/mo equivalent</p>}
-                  <button type="button" className="sl-btn sl-btn--primary sl-compact-card__cta" onClick={() => onSelect(plan)}>Pay ₹{price} with Razorpay</button>
+                  <button type="button" className="sl-btn sl-btn--primary sl-compact-card__cta" aria-busy={busyPlanId === plan.id} disabled={busyPlanId !== null} onClick={() => onSelect(plan)}>{busyPlanId === plan.id ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}Pay ₹{price} with Razorpay</button>
                 </div>
               </article>
             );

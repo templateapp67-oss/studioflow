@@ -97,7 +97,14 @@ const content = readFileSync('src/lib/nexoraPricing.ts', 'utf8');
 assert.ok(page.includes("supabase.auth.getSession()"), 'Plan selection checks the current authentication session');
 assert.ok(hero.includes('aria-pressed={activeView===view}') && hero.includes('onClick={()=>setActiveView(view)}'), 'Dashboard preview section controls are keyboard-operable interactive buttons');
 assert.ok(hero.includes('no live salon data') && hero.includes('No live business data'), 'Illustrative preview does not imply real customer or sales metrics');
-assert.ok(selectionDialog.includes('No subscription payment is taken here.') && selectionDialog.includes('does not collect consent') && selectionDialog.includes('mandate policies are approved'), 'Pricing preview cannot imply payment success, mandate creation, or recorded consent');
+assert.ok(
+  selectionDialog.includes('No subscription payment is taken here.') &&
+  selectionDialog.includes('does not collect consent, create a mandate, or activate a paid plan') &&
+  selectionDialog.includes('requires approved mandate policies, verified Razorpay Test Mode plan mappings, and a configured server-backed consent flow'),
+  'Pricing preview cannot imply payment success, mandate creation, or recorded consent',
+);
+assert.match(selectionDialog, /<RecurringPlanPreview plan=\{plan\} interval=\{interval\} \/>/,
+  'Public pricing preview does not receive a mandate authorization handler');
 const annualGstDisclosure = pricing.PRICING_FAQS.some(([question, answer]) =>
   question === 'How does annual billing work?' && answer.includes('include GST'),
 );

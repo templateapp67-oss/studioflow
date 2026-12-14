@@ -7,6 +7,8 @@ export interface RecurringPlan {
   interval: RecurringBillingInterval;
   providerInterval: RecurringProviderInterval;
   intervalCount: 1;
+  renewalCycle: "until_cancelled";
+  cancellationEffective: "current_period_end";
   amountPaise: number;
   currency: "INR";
   displayName: string;
@@ -55,6 +57,8 @@ export const RECURRING_PLAN_CATALOG: readonly RecurringPlan[] = Object.freeze(
       interval: "monthly" as const,
       providerInterval: "monthly" as const,
       intervalCount: 1 as const,
+      renewalCycle: "until_cancelled" as const,
+      cancellationEffective: "current_period_end" as const,
       amountPaise: plan.monthlyPaise,
       currency: "INR" as const,
       displayName: plan.displayName,
@@ -66,6 +70,8 @@ export const RECURRING_PLAN_CATALOG: readonly RecurringPlan[] = Object.freeze(
       interval: "annual" as const,
       providerInterval: "yearly" as const,
       intervalCount: 1 as const,
+      renewalCycle: "until_cancelled" as const,
+      cancellationEffective: "current_period_end" as const,
       amountPaise: plan.annualPaise,
       currency: "INR" as const,
       displayName: plan.displayName,

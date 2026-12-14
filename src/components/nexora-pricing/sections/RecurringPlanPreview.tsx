@@ -7,11 +7,7 @@ import {
   getRecurringPlan,
 } from "../../../lib/recurringSubscription";
 
-/**
- * Recurring consent UI is deliberately locked until renewal and mandate terms
- * are approved. Even when unlocked, the parent must provide a server-backed
- * authorization callback; client consent never creates entitlement.
- */
+/** Preview only unless the parent provides a verified server-backed Test Mode flow. */
 export function RecurringPlanPreview({
   plan,
   interval,
@@ -28,7 +24,8 @@ export function RecurringPlanPreview({
   if (!recurringPlan) return null;
 
   const termsApproved = RECURRING_CHECKOUT_POLICY_APPROVED && RECURRING_MANDATE_TERMS_APPROVED;
-  const authorizationReady = termsApproved && consent && typeof onAuthorize === "function" && !busy;
+  const providerFlowReady = termsApproved && typeof onAuthorize === "function";
+  const authorizationReady = providerFlowReady && consent && !busy;
   const authorize = async () => {
     if (!authorizationReady || !onAuthorize) return;
     setBusy(true);
@@ -53,11 +50,14 @@ export function RecurringPlanPreview({
         {recurringPlan.featureHighlights.map((feature) => <li key={feature}>{feature}</li>)}
       </ul>
       <p>
-        If recurring billing is enabled after approval, Razorpay-hosted authorization will show the
-        supported mandate methods, applicable limits, and authorization terms before any mandate is
-        created. Do not share card or UPI credentials with Nexora.
+        This plan renews automatically with no fixed cycle count until cancelled. A cancellation
+        request takes effect at the end of the current paid billing period; access continues through
+        that period. No mid-cycle proration or refund is offered. Payment-failure retry and grace
+        suspension are not automated by the app; authorization and any supported retry handling stay
+        with Razorpay-hosted mandate flows. UPI AutoPay, card, and other methods are shown only when
+        supported by Razorpay for this account.
       </p>
-      <fieldset className="np-recurring-consent" disabled={!termsApproved || busy}>
+      <fieldset className="np-recurring-consent" disabled={!providerFlowReady || busy}>
         <legend>Mandate consent</legend>
         <label>
           <input
@@ -65,7 +65,8 @@ export function RecurringPlanPreview({
             checked={consent}
             onChange={(event) => setConsent(event.currentTarget.checked)}
           />
-          I authorize recurring automatic debits only after I review the final Razorpay-hosted terms.
+          I agree to the recurring automatic debit and cancellation terms above and will review the
+          final mandate authorization in Razorpay.
         </label>
         <button type="button" disabled={!authorizationReady} onClick={() => void authorize()}>
           {busy ? "Opening secure authorization…" : "Continue to Razorpay-hosted authorization"}
@@ -73,8 +74,8 @@ export function RecurringPlanPreview({
       </fieldset>
       {error && <p role="alert" className="np-recurring-error">{error}</p>}
       <p className="np-recurring-pending" role="status">
-        Renewal count, cancellation timing, and final mandate terms are still awaiting approval.
-        This is a price preview only: consent cannot be submitted, no mandate is created, and no payment is taken.
+        Provider plan mapping and Test Mode authorization are not configured here. This is a price
+        preview only: the checkbox is disabled, no consent is recorded, no mandate is created, and no payment is taken.
       </p>
     </section>
   );
