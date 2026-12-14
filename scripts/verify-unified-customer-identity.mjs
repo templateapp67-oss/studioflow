@@ -122,7 +122,7 @@ await db.exec(migration);
 
 const count = async (sql) => Number((await db.query(sql)).rows[0].count);
 assert.equal(await count('select count(*)::int as count from public.profiles'), 2,
-  'all existing Auth users receive a shared profile row');
+  'existing Customer App users receive shared profile rows');
 assert.equal(await count('select count(*)::int as count from public.profiles p join public.studioflow_android_profiles ap on ap.customer_id=p.id'), 2,
   'every existing customer profile links to a shared profile');
 
@@ -164,7 +164,7 @@ await db.exec(`
   create function studioflow_android_private.test_capture_customer_whatsapp()
   returns trigger
   language plpgsql
-  as $
+  as $function$
   begin
     if nullif(new.raw_user_meta_data->>'whatsapp_number','') is not null then
       insert into public.studioflow_android_profiles(
@@ -178,7 +178,7 @@ await db.exec(`
     end if;
     return new;
   end;
-  $;
+  $function$;
   create trigger test_capture_customer_whatsapp
   after insert on auth.users
   for each row execute function studioflow_android_private.test_capture_customer_whatsapp();
@@ -201,6 +201,14 @@ await assert.rejects(
 );
 assert.equal(await count(`select count(*)::int as count from auth.users where id='${id(9)}'`), 0,
   'the metadata-only duplicate contact rolls back the Auth user insert');
+await assert.rejects(
+  db.query(`insert into auth.users(id,email,phone,phone_confirmed_at,raw_user_meta_data)
+    values ('${id(10)}','metadata-phone@example.invalid','+919876543219',now(),'{}')`),
+  /already associated with another account contact/i,
+  'a phone-auth signup cannot claim a number stored only in another Auth user metadata',
+);
+assert.equal(await count(`select count(*)::int as count from auth.users where id='${id(10)}'`), 0,
+  'the metadata-only phone identity collision rolls back Auth phone signup');
 
 const normalizer = await db.query(`
   select
