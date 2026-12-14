@@ -174,6 +174,60 @@ create index if not exists customer_phone_contact_claims_phone_idx
 alter table studioflow_android_private.customer_phone_contact_claims enable row level security;
 revoke all on studioflow_android_private.customer_phone_contact_claims from public, anon, authenticated;
 
+-- A signed-in user may link a verified phone only when that normalized number
+-- is not already saved as a contact on another account. This prevents linking
+-- a shared legacy contact to the wrong Auth identity.
+create or replace function studioflow_android_private.reject_duplicate_verified_phone_link()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $phone_link_guard$
+declare
+  normalized_phone text;
+begin
+  if new.phone_confirmed_at is null or new.phone is null then
+    return new;
+  end if;
+
+  normalized_phone := studioflow_android_private.normalize_indian_phone(new.phone);
+  if normalized_phone is null then
+    return new;
+  end if;
+
+  if exists (
+    select 1
+    from studioflow_android_private.customer_phone_contact_claims claims
+    where claims.phone_e164 = normalized_phone
+      and claims.customer_id <> new.id
+  ) or exists (
+    select 1
+    from public.profiles profile
+    where profile.id <> new.id
+      and (
+        studioflow_android_private.normalize_indian_phone(profile.verified_phone_e164) = normalized_phone
+        or studioflow_android_private.normalize_indian_phone(profile.phone) = normalized_phone
+        or studioflow_android_private.normalize_indian_phone(profile.phone_number) = normalized_phone
+        or studioflow_android_private.normalize_indian_phone(profile.whatsapp) = normalized_phone
+        or studioflow_android_private.normalize_indian_phone(profile.whatsapp_number) = normalized_phone
+        or studioflow_android_private.normalize_indian_phone(profile.mobile) = normalized_phone
+      )
+  ) then
+    raise exception 'This phone number is already saved on another customer profile. Sign in to the intended account with its email, or resolve the existing contact conflict before linking the phone.'
+      using errcode = '23505', constraint = 'studioflow_customer_phone_link_unique';
+  end if;
+
+  return new;
+end;
+$phone_link_guard$;
+
+revoke all on function studioflow_android_private.reject_duplicate_verified_phone_link() from public, anon, authenticated;
+
+drop trigger if exists studioflow_customer_verified_phone_link_guard on auth.users;
+create trigger studioflow_customer_verified_phone_link_guard
+before update of phone, phone_confirmed_at on auth.users
+for each row execute function studioflow_android_private.reject_duplicate_verified_phone_link();
+
 create or replace function studioflow_android_private.refresh_customer_phone_claims(p_customer_id uuid)
 returns void
 language plpgsql
