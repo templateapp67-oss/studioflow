@@ -127,7 +127,7 @@ export function useAuthSession(onRecovery?: () => void) {
         if (!authChanged) {
           if (result.error) {
             const storedSessionExists = hasPersistedAuthSession();
-            if (storedSessionExists && isTransientAuthError(result.error)) {
+            if (isTransientAuthError(result.error)) {
               // Supabase returns network failures in { error } as well as throwing
               // them. Keep a recoverable session pending until refresh is possible.
               setState((current) => ({ session: current.session, ready: false, error: '' }));
@@ -168,7 +168,7 @@ export function useAuthSession(onRecovery?: () => void) {
       } catch (error) {
         if (!authChanged) {
           const storedSessionExists = hasPersistedAuthSession();
-          if (storedSessionExists && isTransientAuthError(error)) {
+          if (isTransientAuthError(error)) {
             // Keep the restore screen up. Never clear a recoverable token or
             // show login merely because the browser is temporarily offline.
             setState((current) => ({ session: current.session, ready: false, error: '' }));
@@ -203,7 +203,7 @@ export function useAuthSession(onRecovery?: () => void) {
       browserDocument?.removeEventListener('visibilitychange', onVisibility);
       data.subscription.unsubscribe();
     };
-  }, [onRecovery]);
+  }, [onRecovery, attempt]);
 
   const checked = !token || (assurance?.key === key && !assurance.retryable);
   const mfa = token && checked && assurance?.required ? { error: assurance.error } : null;
@@ -213,5 +213,6 @@ export function useAuthSession(onRecovery?: () => void) {
     ready: state.ready && checked && !mfa,
     mfa,
     retryMfa: () => { setAssurance(undefined); setAttempt((value) => value + 1); },
+    retrySession: () => setAttempt((value) => value + 1),
   };
 }
