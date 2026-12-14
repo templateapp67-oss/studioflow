@@ -9,6 +9,11 @@ import { PGlite } from '@electric-sql/pglite';
 const read = (path) => readFileSync(path, 'utf8');
 const migration = read('supabase/migrations/20261214100000_customer_unified_identity.sql');
 
+const phoneGuardStart = migration.indexOf('reject_duplicate_customer_signup_phone()');
+const phoneGuardLock = migration.indexOf('pg_advisory_xact_lock(hashtextextended(normalized_phone, 94127))', phoneGuardStart);
+const phoneGuardLookup = migration.indexOf('where claims.phone_e164 = normalized_phone', phoneGuardStart);
+assert.ok(phoneGuardStart >= 0 && phoneGuardLock > phoneGuardStart && phoneGuardLookup > phoneGuardLock,
+  'customer phone signup claims must be serialized before duplicate-contact lookups');
 // Exercise the exact migration against a disposable PostgreSQL-compatible
 // database. The test covers profile backfill, duplicate-contact quarantine,
 // verified phone linking, cross-table sync and uniqueness of verified phones.
