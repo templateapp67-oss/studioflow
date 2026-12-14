@@ -277,6 +277,16 @@ if (legacy.ok) {
   // A bypass found anywhere stays a bypass: legacy `enforce_admins: true` must not erase a ruleset bypass.
   if (legacy.body.enforce_admins?.enabled === false) adminBypass = true;
   else if (legacy.body.enforce_admins?.enabled === true && adminBypass !== true) adminBypass = false;
+
+  // Classic branch protection can explicitly allow selected users, teams or
+  // GitHub Apps to bypass required pull-request reviews. This is still a
+  // review bypass even when administrator enforcement is enabled.
+  const reviewBypass = legacy.body.required_pull_request_reviews?.bypass_pull_request_allowances;
+  if (reviewBypass && ['users', 'teams', 'apps'].some((key) =>
+    Array.isArray(reviewBypass[key]) && reviewBypass[key].length > 0
+  )) {
+    adminBypass = true;
+  }
 }
 
 const enforcedChecks = [...enforced];
