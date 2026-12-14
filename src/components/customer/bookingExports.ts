@@ -11,9 +11,15 @@ export function bookingVenue(b:Booking,salon?:Salon){
   branch.shopFlatNo,
   branch.address,
   branch.areaLocality||(sameProfileCity?profile.areaLocality:''),
-  branch.city,
+  branch.city||(sameProfileCity?profile.city:''),
   branch.state||(sameProfileCity?profile.state:''),
   branch.postalCode||(sameProfileCity?profile.postalCode:''),
+ ]:id?[
+  p.branchAddress,
+  p.branchAreaLocality,
+  p.branchCity,
+  p.branchState,
+  p.branchPostalCode,
  ]:[
   profile.shopFlatNo,profile.address,profile.areaLocality,profile.city,profile.state,profile.postalCode,
  ];
