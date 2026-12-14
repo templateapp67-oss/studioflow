@@ -3233,6 +3233,96 @@
       "observed_at": "2026-12-11",
       "evidence": "Protected Production job https://github.com/templateapp67-oss/studioflow/actions/runs/48860866413/job/150252173557 confirmed the reviewed Supabase project and reported this version in both the Local and Remote columns. The job reported zero local-only versions before failing because this entry was still pending in the repository ledger. The exact SQL blob is pinned to main commit 3d3075eb8e1aa56b532f34f0b591b53ac081dd51. Direct SQL verification was denied, so this entry records the CLI history observation only.",
       "purpose": "Allow verified-mobile customer bookings to omit receipt email in the existing web checkout RPC."
+    },
+    {
+      "file": "20261211100000_subscription_webhook_durable_ingress.sql",
+      "version": "20261211100000",
+      "name": "subscription_webhook_durable_ingress",
+      "git_blob_sha": "de27dc80751d11e2196280a8e5a6a7f616528acf",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=36, statements_md5=0f96926a094941a56648f8051ee7cda6), matching local source blob de27dc80751d11e2196280a8e5a6a7f616528acf. Records remote ledger presence only.",
+      "purpose": "Add raw-payload durable enqueue and worker claims to existing Live/Test subscription webhook ledgers."
+    },
+    {
+      "file": "20261211103000_subscription_event_idempotency.sql",
+      "version": "20261211103000",
+      "name": "subscription_event_idempotency",
+      "git_blob_sha": "0279077747053071ea788773eb79f5247d590682",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=5, statements_md5=9bfe52c6f974717f9edf851b28843ba1), matching local source blob 0279077747053071ea788773eb79f5247d590682. Records remote ledger presence only.",
+      "purpose": "Make payment-attempt/refund states monotonic and add a service-role-only credit-note replay lookup."
+    },
+    {
+      "file": "20261211110000_razorpay_subscription_event_processing.sql",
+      "version": "20261211110000",
+      "name": "razorpay_subscription_event_processing",
+      "git_blob_sha": "af5d392e7880cf5295058945b2d5b88f15056506",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=65, statements_md5=865fd6bd1e04361e8bdc3e14f6683fa6), matching local source blob af5d392e7880cf5295058945b2d5b88f15056506. Records remote ledger presence only.",
+      "purpose": "Add service-role-only Razorpay subscription mapping, monotonic lifecycle synchronization, transactional recurring charge/period activation, duplicate-protected Live/Test attempt and charge ledgers, subscription refund recording, and recurring invoice/email job integration."
+    },
+    {
+      "file": "20261211113000_subscription_webhook_dispatch_claims.sql",
+      "version": "20261211113000",
+      "name": "subscription_webhook_dispatch_claims",
+      "git_blob_sha": "8a7d184df42c7e8e4c29e1db16b7da90bff8eab2",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=41, statements_md5=2ce3f50484753cbbe5b7d25af6cebc29), matching local source blob 8a7d184df42c7e8e4c29e1db16b7da90bff8eab2. Records remote ledger presence only.",
+      "purpose": "Reconcile Live/Test durable webhook receipts with tokenized dispatch/finalize/retry, persist processing summaries, enforce leases/backoff/dead-letter, audit app-admin manual requeue reason codes, and align the Cron dispatcher contract."
+    },
+    {
+      "file": "20261211114000_subscription_webhook_queue_operations.sql",
+      "version": "20261211114000",
+      "name": "subscription_webhook_queue_operations",
+      "git_blob_sha": "e591d0569f544d6e3bc60d1c69ef34e07692713d",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=22, statements_md5=215b30a9942d22b7536d6d9c75508d67), matching local source blob e591d0569f544d6e3bc60d1c69ef34e07692713d. Records remote ledger presence only.",
+      "purpose": "Validate durable receipt hashes, recover reviewed historical redeliveries into the existing Live/Test queue, and add restricted queue health, retention, and credit-note support."
+    },
+    {
+      "file": "20261211120000_razorpay_subscription_customer_consent.sql",
+      "version": "20261211120000",
+      "name": "razorpay_subscription_customer_consent",
+      "git_blob_sha": "54554d5849874b67705a2466f13eabf12c5a249b",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=32, statements_md5=0a659a0cda753fe304c1f749453254f8), matching local source blob 54554d5849874b67705a2466f13eabf12c5a249b. Records remote ledger presence only.",
+      "purpose": "Add owner-scoped consent and service-role-only creation, status, and webhook synchronization for Razorpay recurring Test Mode."
+    },
+    {
+      "file": "20261212183000_studioflow_subscription_payment_receipt_invoice_separation.sql",
+      "version": "20261212183000",
+      "name": "studioflow_subscription_payment_receipt_invoice_separation",
+      "git_blob_sha": "7e1508d06847ce7d649778e135ba467fa894cd6d",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=8, statements_md5=bbb695ae1d7e07b5b253646c65b06d6e), matching local source blob 7e1508d06847ce7d649778e135ba467fa894cd6d. Records remote ledger presence only.",
+      "purpose": "Separate owner-visible Razorpay subscription payment receipts from independently verified statutory tax invoices and permit the idempotent Live payment confirmation email without requiring a tax invoice."
+    },
+    {
+      "file": "20261214030000_studioflow_in_app_booking_notifications.sql",
+      "version": "20261214030000",
+      "name": "studioflow_in_app_booking_notifications",
+      "git_blob_sha": "3bd6dcf16c1f480b1ed6e8d70dfcd9d918f27488",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=21, statements_md5=7804abf226c61fbb9995617b47769b1a), matching local source blob 3bd6dcf16c1f480b1ed6e8d70dfcd9d918f27488. Records remote ledger presence only.",
+      "purpose": "Add in-app booking notifications inbox schema and owner-scoped access."
+    },
+    {
+      "file": "20261214040000_studioflow_booking_in_app_events.sql",
+      "version": "20261214040000",
+      "name": "studioflow_booking_in_app_events",
+      "git_blob_sha": "7ccbac7bc090b22cc2f2f58e56d8c6930ad5121f",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=7, statements_md5=5bc08b1eb4eeda307206bd2111024810), matching local source blob 7ccbac7bc090b22cc2f2f58e56d8c6930ad5121f. Records remote ledger presence only.",
+      "purpose": "Create approved in-app booking alerts and publish the inbox to Realtime."
+    },
+    {
+      "file": "20261214041000_studioflow_whatsapp_delivery_tracking.sql",
+      "version": "20261214041000",
+      "name": "studioflow_whatsapp_delivery_tracking",
+      "git_blob_sha": "1769a66b9f369a744b4752bd9ed180fe8f316e42",
+      "observed_at": "2026-12-14",
+      "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=27, statements_md5=fc391a93828c4d97fdb93141d207a8b4), matching local source blob 1769a66b9f369a744b4752bd9ed180fe8f316e42. Records remote ledger presence only.",
+      "purpose": "Queue captured WhatsApp payment receipts, record provider statuses, and guard welcome activation and eligible receipt retries."
     }
   ],
   "retimestamped_applied_migrations": [

@@ -98,6 +98,41 @@ whenever no preview branch database exists (Free Plan). It is recorded as
 from the `github-actions` job of the same name (verified on PR #308: the app check is skipped
 while the Actions job is green).
 
+### 2.5.1 Historical check results for PR #314
+
+Verified against PR #314 head `1266fc66b078c61b6f15dfcff0eef24cf4228da7`
+(base `main` at `50733cfddad492dc11b0cdc99902b37882c69e1f`).
+That historical head reported **12 successful check runs and 3 skipped check runs**.
+The current `CI` workflow also runs `Full QA matrix (PR, scheduled or manual)` on
+pull requests, and the Release gate requires its result for those events.
+The three skips have different producers/semantics and must not be collapsed into one
+"Supabase/CI passed" statement.
+
+| Check run | Producer | Observed result | Disposition |
+| --- | --- | --- | --- |
+| `Full QA matrix (scheduled or manual)` | `github-actions` | `skipped` | At that revision, only scheduled or manual events ran the full Chromium, Firefox, WebKit, and Lighthouse matrix. The PR ran `Lint, typecheck, test and build`, including `npm run qa:regression`. |
+| `Branch protection enforcement` | `github-actions` | `skipped` | Expected on `pull_request`: `.github/workflows/release-gate.yml` gates `protection-status` to `schedule` or `workflow_dispatch`. The actual PR evaluation still ran and reported `PASS` with zero blockers. This skip does **not** prove repository protection is active: the read-only GitHub API probe at audit time returned `main.protected=false` and zero active rulesets. Applying the ruleset remains a repository-administrator action (§7). |
+| `Supabase Preview` | `supabase` GitHub App | `skipped` | Third-party branch-association notice: `This git branch is not associated with any Supabase Branch`. This app check is observational only and is not merge evidence. The separate `github-actions` job with the same display name completed successfully after required offline checks. |
+
+The GitHub Actions Supabase Preview job's availability step also showed
+`SUPABASE_PREVIEW_ENABLED=true`, while the three values read from the workflow's
+`secrets.*` context were empty: `SUPABASE_PREVIEW_PROJECT_REF`,
+`SUPABASE_PREVIEW_ACCESS_TOKEN`, and `SUPABASE_PREVIEW_DB_PASSWORD`.
+Consequently the hosted Supabase CLI install and remote `db push --dry-run` steps
+were skipped, while offline migration-history, SQL/PGlite, RLS, booking/payment,
+notification, and Edge Function validation completed successfully. Empty values in
+this run prove only that the secrets were unavailable to this job context; they may
+be absent at repository/organization scope or stored in a GitHub Environment that
+this job does not declare. Never print or copy their values into logs or source.
+To enable hosted dry-run, an administrator must make all three secrets available to
+this workflow (repository/organization scope, or the explicitly selected Environment)
+and point the project reference only at a dedicated non-production preview project.
+The workflow's production/staging project-reference denylist remains fail-closed.
+No hosted migration was run by this PR job.
+
+The earlier `chatgpt-codex-connector` usage-limit failure on commit `e4cf514`
+is historical and is not one of the three skipped check runs on this verified head.
+
 ### 2.6 The gate's own check
 
 `Release gate` is produced by `release-gate.yml`. It cannot use its own in-progress run as
@@ -374,6 +409,13 @@ unavailable on the plan; it must carry the same 12 contexts, the same 1-approval
 requirement and no bypass list. Note that the automation token cannot even *read* it (403), so
 `check-branch-protection.mjs` will report it as unreadable — an administrator has to confirm it
 by hand and record the screenshot alongside this document.
+
+The scheduled and manual enforcement workflow reads the optional repository secret
+`GH_ADMIN_READ_TOKEN` and falls back to its Actions token when the secret is absent.
+An unreadable ruleset list, an unreadable active branch ruleset, or unavailable bypass
+metadata yields `BLOCKED`. GitHub only returns the ruleset bypass list to an identity
+with write access to that ruleset. The probe itself uses GET requests. When GitHub
+withholds that list, a ruleset administrator can verify it in the UI.
 
 ### 7.4 Labels and code owners — how a gate change is acknowledged (P05-04, P05-05)
 

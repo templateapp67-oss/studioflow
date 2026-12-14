@@ -1,4 +1,4 @@
--- MANUAL REVIEW BUNDLE — four pending StudioFlow subscription webhook migrations.
+-- MANUAL REVIEW BUNDLE — six pending StudioFlow subscription and mandate lifecycle migrations.
 -- Source order is timestamp order and each section is copied from the versioned
 -- migration. Offline PGlite tests verify applying the chain twice is safe.
 --
@@ -1360,3 +1360,536 @@ grant execute on function public.requeue_subscription_webhook(text,text,uuid,tex
 commit;
 
 -- ===== END supabase/migrations/20261211113000_subscription_webhook_dispatch_claims.sql =====
+
+-- ===== BEGIN supabase/migrations/20261211114000_subscription_webhook_queue_operations.sql =====
+begin;
+
+-- The existing dispatch queue is the only processing path. A verified
+-- redelivery can make a historical row without a retained body claimable.
+create or replace function studioflow_commercial.validate_subscription_webhook_receipt()
+returns trigger language plpgsql set search_path = '' as $function$
+begin
+  if new.raw_payload is not null then
+    if new.payload_sha256 is distinct from encode(sha256(convert_to(new.raw_payload, 'UTF8')), 'hex') then
+      raise exception 'INVALID_WEBHOOK_PAYLOAD_HASH';
+    end if;
+    if tg_op = 'UPDATE' and old.raw_payload is null and new.dispatch_status = 'legacy'
+       and new.status <> 'processed' then
+      new.dispatch_status := 'queued';
+      new.next_retry_at := clock_timestamp();
+    end if;
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists validate_subscription_webhook_receipt on studioflow_commercial.subscription_webhook_events;
+create trigger validate_subscription_webhook_receipt
+  before insert or update of raw_payload, payload_sha256 on studioflow_commercial.subscription_webhook_events
+  for each row execute function studioflow_commercial.validate_subscription_webhook_receipt();
+
+drop trigger if exists validate_subscription_webhook_receipt on studioflow_commercial.subscription_test_webhook_events;
+create trigger validate_subscription_webhook_receipt
+  before insert or update of raw_payload, payload_sha256 on studioflow_commercial.subscription_test_webhook_events
+  for each row execute function studioflow_commercial.validate_subscription_webhook_receipt();
+
+create or replace function studioflow_commercial.subscription_webhook_table(p_test boolean)
+returns regclass language sql immutable strict set search_path = '' as $$
+  select case when p_test then 'studioflow_commercial.subscription_test_webhook_events'::regclass
+              else 'studioflow_commercial.subscription_webhook_events'::regclass end
+$$;
+
+-- One body is queued only once per gateway, even if redelivery has a new
+-- event header. Serialize this lookup with the existing durable write.
+create index if not exists subscription_webhook_body_hash_idx
+  on studioflow_commercial.subscription_webhook_events (payload_sha256);
+create index if not exists subscription_test_webhook_body_hash_idx
+  on studioflow_commercial.subscription_test_webhook_events (payload_sha256);
+
+create or replace function studioflow_commercial.enqueue_distinct_subscription_webhook(
+  p_test boolean, p_id text, p_type text, p_hash text, p_payload text
+) returns jsonb language plpgsql security definer set search_path = '' as $function$
+declare
+  ledger regclass := studioflow_commercial.subscription_webhook_table(p_test);
+  existing_status text;
+begin
+  if ledger is null or p_id is null or length(p_id) not between 4 and 255
+     or p_type is null or p_payload is null or p_hash is null
+     or p_hash <> encode(sha256(convert_to(p_payload, 'UTF8')), 'hex') then
+    raise exception 'INVALID_WEBHOOK_RECEIPT';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(ledger::text || ':' || p_hash, 0));
+  -- The canonical enqueue still validates a known event ID against its exact
+  -- stored body and fills a missing raw body on historical redelivery.
+  execute format('select status from %1$s
+    where payload_sha256=$1 and event_type=$2
+      and (raw_payload=$3 or (raw_payload is null and dispatch_status=''completed''))
+      and not exists (select 1 from %1$s where provider=''razorpay'' and provider_event_id=$4)
+    limit 1', ledger)
+    into existing_status using p_hash, p_type, p_payload, p_id;
+  if existing_status is not null then
+    return jsonb_build_object('accepted',true,'duplicate',true,'status',existing_status);
+  end if;
+  if p_test then
+    return studioflow_commercial.enqueue_subscription_test_webhook(p_id,p_type,p_hash,p_payload);
+  end if;
+  return studioflow_commercial.enqueue_subscription_webhook(p_id,p_type,p_hash,p_payload);
+end;
+$function$;
+
+create or replace function public.enqueue_subscription_webhook(
+  p_provider_event_id text,p_event_type text,p_payload_sha256 text,p_raw_payload text
+) returns jsonb language sql security invoker set search_path = ''
+as $function$ select studioflow_commercial.enqueue_distinct_subscription_webhook(false,$1,$2,$3,$4); $function$;
+
+create or replace function public.enqueue_subscription_test_webhook(
+  p_provider_event_id text,p_event_type text,p_payload_sha256 text,p_raw_payload text
+) returns jsonb language sql security invoker set search_path = ''
+as $function$ select studioflow_commercial.enqueue_distinct_subscription_webhook(true,$1,$2,$3,$4); $function$;
+
+create or replace function public.subscription_webhook_queue_health(p_test boolean)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  event_table regclass := studioflow_commercial.subscription_webhook_table(p_test);
+  health jsonb;
+begin
+  if event_table is null then raise exception 'MODE_REQUIRED'; end if;
+  execute format('select jsonb_build_object(
+    ''backlog'', count(*) filter (where dispatch_status in (''queued'', ''retry'', ''processing'') and raw_payload is not null),
+    ''oldest_pending_seconds'', extract(epoch from now() - min(received_at)
+      filter (where dispatch_status in (''queued'', ''retry'', ''processing'') and raw_payload is not null))::bigint,
+    ''expired_leases'', count(*) filter (where dispatch_status = ''processing'' and dispatch_expires_at <= now()),
+    ''dead_letter'', count(*) filter (where dispatch_status in (''dead_letter'', ''review'')),
+    ''last_completion'', max(dispatch_completed_at)
+  ) from %s', event_table) into health;
+  return health;
+end
+$$;
+
+-- Only successful payloads can be purged, by the database operator using an
+-- approved cutoff. Hashes, IDs and timestamps remain for replay protection.
+-- No automatic data deletion is scheduled by this migration.
+create or replace function studioflow_commercial.purge_processed_subscription_webhook_payloads(
+  p_test boolean, p_before timestamptz
+) returns integer language plpgsql security invoker set search_path = '' as $$
+declare
+  event_table regclass := studioflow_commercial.subscription_webhook_table(p_test);
+  affected integer;
+begin
+  if event_table is null or p_before is null or p_before >= now() then
+    raise exception 'INVALID_WEBHOOK_RETENTION_CUTOFF';
+  end if;
+  execute format('with candidate as (select id from %1$s where raw_payload is not null
+    and dispatch_status = ''completed'' and dispatch_completed_at < $1 order by dispatch_completed_at, id limit 1000 for update skip locked)
+    update %1$s as events set raw_payload = null from candidate where events.id = candidate.id',
+    event_table) using p_before;
+  get diagnostics affected = row_count;
+  return affected;
+end
+$$;
+
+-- The existing credit-note path uses this series. Preserve the invoice
+-- counter and its ACLs while permitting the exact credit-note prefix.
+create or replace function studioflow_commercial.reserve_subscription_invoice_number(
+  p_prefix text,p_financial_year text
+) returns text language plpgsql security definer set search_path to ''
+as $function$
+declare v_number bigint;
+begin
+  if p_prefix is null or (p_prefix <> 'NEXORA-CN' and p_prefix !~ '^[A-Z0-9]{2,10}$')
+     or p_financial_year is null or p_financial_year !~ '^[0-9]{4}-[0-9]{2}$' then
+    raise exception 'INVALID_INVOICE_NUMBER_PREFIX';
+  end if;
+  insert into studioflow_commercial.subscription_invoice_counters(invoice_prefix,financial_year,last_number)
+  values(p_prefix,p_financial_year,1)
+  on conflict(invoice_prefix,financial_year) do update
+    set last_number=studioflow_commercial.subscription_invoice_counters.last_number+1,
+        updated_at=now()
+  returning last_number into v_number;
+  return p_prefix||'/'||p_financial_year||'/'||lpad(v_number::text,6,'0');
+end;
+$function$;
+
+create or replace function public.has_subscription_test_refund_capture(
+  p_order_id uuid, p_provider_order_id text, p_provider_payment_id text,
+  p_owner_id uuid, p_captured_amount bigint
+) returns boolean language plpgsql stable security definer set search_path = '' as $$
+begin
+  return exists (
+    select 1 from studioflow_commercial.subscription_test_orders
+    where id = p_order_id and owner_id = p_owner_id and status = 'captured'
+      and provider = 'razorpay' and provider_order_id = p_provider_order_id
+      and provider_payment_id = p_provider_payment_id and amount_paise = p_captured_amount
+      and currency = 'INR'
+  );
+end
+$$;
+
+alter table public.studioflow_transactional_email_outbox
+  drop constraint if exists studioflow_transactional_email_outbox_kind_check,
+  add constraint studioflow_transactional_email_outbox_kind_check check (kind in (
+    'booking_confirmation', 'booking_reminder', 'payment_receipt',
+    'subscription_payment_success', 'subscription_webhook_alert'
+  ));
+
+create or replace function public.queue_subscription_webhook_alert(p_test boolean, p_recipient text)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare
+  health jsonb := public.subscription_webhook_queue_health(p_test);
+  environment text := case when p_test then 'test' else 'live' end;
+  alert_key text;
+  message text;
+begin
+  if p_recipient is null or length(p_recipient) > 254
+    or p_recipient !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
+  then raise exception 'INVALID_WEBHOOK_ALERT_RECIPIENT'; end if;
+  if (health->>'dead_letter')::integer = 0
+     and (health->>'expired_leases')::integer = 0
+     and coalesce((health->>'oldest_pending_seconds')::bigint, 0) < 900
+  then return false; end if;
+
+  -- One alert per mode per UTC day while attention is required. Alert text
+  -- contains counts only and uses the existing transactional email retry worker.
+  alert_key := 'subscription-webhook-health/' || environment || '/' || (now() at time zone 'UTC')::date;
+  message := format('Subscription webhook (%s): queued %s, dead letter %s, expired leases %s. Review Supabase queue health.',
+    environment, health->>'backlog', health->>'dead_letter', health->>'expired_leases');
+  insert into public.studioflow_transactional_email_outbox
+    (event_key, kind, recipient_email, email_payload, status, retryable, next_attempt_at)
+    values (alert_key, 'subscription_webhook_alert', lower(p_recipient),
+      jsonb_build_object('subject', 'NEXORA subscription webhook needs attention', 'text', message, 'html', '<p>' || message || '</p>'),
+      'failed', true, now())
+    on conflict (event_key) do nothing;
+  return found;
+end
+$$;
+
+revoke all on function studioflow_commercial.validate_subscription_webhook_receipt(),
+  studioflow_commercial.purge_processed_subscription_webhook_payloads(boolean,timestamptz)
+  from public, anon, authenticated, service_role;
+revoke all on function studioflow_commercial.enqueue_distinct_subscription_webhook(boolean,text,text,text,text),
+  studioflow_commercial.subscription_webhook_table(boolean),
+  public.subscription_webhook_queue_health(boolean),
+  public.has_subscription_test_refund_capture(uuid,text,text,uuid,bigint),
+  public.queue_subscription_webhook_alert(boolean,text)
+  from public, anon, authenticated, service_role;
+grant execute on function studioflow_commercial.enqueue_distinct_subscription_webhook(boolean,text,text,text,text),
+  studioflow_commercial.subscription_webhook_table(boolean),
+  public.subscription_webhook_queue_health(boolean),
+  public.has_subscription_test_refund_capture(uuid,text,text,uuid,bigint),
+  public.queue_subscription_webhook_alert(boolean,text) to service_role;
+
+commit;
+
+-- ===== END supabase/migrations/20261211114000_subscription_webhook_queue_operations.sql =====
+
+-- ===== BEGIN supabase/migrations/20261211120000_razorpay_subscription_customer_consent.sql =====
+begin;
+
+-- Append-only audit of explicit Test Mode mandate consent and provider setup.
+-- No browser role can read or write this table; the verified owner Edge route
+-- is the only customer-facing access path. This migration does not touch old
+-- orders, payment history, subscription entitlements, or Cron schedules.
+create table if not exists studioflow_commercial.razorpay_subscription_consents (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.studioflow_accounts(user_id),
+  environment text not null check (environment='test'),
+  plan_key text not null check (plan_key in ('lite','grow','standard','premium')),
+  billing_period text not null check (billing_period in ('days_30','annual')),
+  plan_version_id uuid not null references studioflow_commercial.plan_versions(id),
+  policy_version_id uuid not null references studioflow_commercial.policy_versions(id),
+  provider_plan_id text not null check (provider_plan_id ~ '^plan_[A-Za-z0-9]+$'),
+  provider_subscription_id text check (provider_subscription_id is null or provider_subscription_id ~ '^sub_[A-Za-z0-9]+$'),
+  amount_paise bigint not null check (amount_paise>0),
+  currency text not null default 'INR' check (currency='INR'),
+  request_key uuid not null,
+  disclosure_version text not null check (length(btrim(disclosure_version)) between 1 and 100),
+  consented_by uuid not null references auth.users(id),
+  consented_at timestamptz not null default clock_timestamp(),
+  consent_snapshot jsonb not null check (jsonb_typeof(consent_snapshot)='object'),
+  status text not null default 'consented' check (status in (
+    'consented','creating','reconciliation_required','created','authenticated','active',
+'pending','halted','paused','resumed','cancel_scheduled','cancelled','completed','expired','failed'
+  )),
+  provider_status text,
+  billing_period_start timestamptz,
+  billing_period_end timestamptz,
+  cancellation_requested_at timestamptz,
+  cancellation_effective_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(owner_id,environment,request_key),
+  unique(environment,provider_subscription_id),
+  check (billing_period_end is null or billing_period_start is null or billing_period_end>billing_period_start),
+  check (cancellation_effective_at is null or billing_period_end is null or cancellation_effective_at=billing_period_end)
+);
+create index if not exists razorpay_subscription_consents_owner_recent_idx
+  on studioflow_commercial.razorpay_subscription_consents(owner_id,created_at desc);
+create index if not exists razorpay_subscription_consents_status_idx
+  on studioflow_commercial.razorpay_subscription_consents(status,updated_at);
+create unique index if not exists razorpay_subscription_consents_one_open_per_owner_idx
+  on studioflow_commercial.razorpay_subscription_consents(owner_id,environment)
+  where status not in ('cancelled','completed','expired','failed');
+
+create or replace function studioflow_commercial.guard_razorpay_subscription_consent_audit()
+returns trigger language plpgsql set search_path = '' as $function$
+begin
+  if row(new.id,new.owner_id,new.environment,new.plan_key,new.billing_period,new.plan_version_id,
+         new.policy_version_id,new.provider_plan_id,new.amount_paise,new.currency,new.request_key,
+         new.disclosure_version,new.consented_by,new.consented_at,new.consent_snapshot)
+     is distinct from
+     row(old.id,old.owner_id,old.environment,old.plan_key,old.billing_period,old.plan_version_id,
+         old.policy_version_id,old.provider_plan_id,old.amount_paise,old.currency,old.request_key,
+         old.disclosure_version,old.consented_by,old.consented_at,old.consent_snapshot) then
+    raise exception 'RECURRING_CONSENT_AUDIT_IMMUTABLE';
+  end if;
+  return new;
+end;
+$function$;
+drop trigger if exists razorpay_subscription_consent_audit_guard
+  on studioflow_commercial.razorpay_subscription_consents;
+create trigger razorpay_subscription_consent_audit_guard
+  before update on studioflow_commercial.razorpay_subscription_consents
+  for each row execute function studioflow_commercial.guard_razorpay_subscription_consent_audit();
+alter table studioflow_commercial.razorpay_subscription_consents enable row level security;
+revoke all on studioflow_commercial.razorpay_subscription_consents from public,anon,authenticated,service_role;
+grant all on studioflow_commercial.razorpay_subscription_consents to service_role;
+drop policy if exists razorpay_subscription_consents_service_only on studioflow_commercial.razorpay_subscription_consents;
+create policy razorpay_subscription_consents_service_only
+  on studioflow_commercial.razorpay_subscription_consents
+  for all to service_role using (true) with check (true);
+
+create or replace function public.record_razorpay_subscription_consent(
+  p_owner_id uuid,p_environment text,p_plan_key text,p_billing_period text,
+  p_provider_plan_id text,p_amount_paise bigint,p_request_key uuid,
+  p_disclosure_version text,p_consented boolean,p_consent_snapshot jsonb
+) returns jsonb language plpgsql security definer set search_path = ''
+as $function$
+declare v_plan studioflow_commercial.plan_versions%rowtype;
+        v_policy studioflow_commercial.policy_versions%rowtype;
+        v_consent studioflow_commercial.razorpay_subscription_consents%rowtype;
+        v_duplicate boolean:=false;
+begin
+  if p_owner_id is null or p_environment is distinct from 'test'
+     or p_plan_key not in ('lite','grow','standard','premium')
+     or p_billing_period not in ('days_30','annual')
+     or p_provider_plan_id is null or p_provider_plan_id !~ '^plan_[A-Za-z0-9]+$'
+     or p_amount_paise is null or p_amount_paise<=0 or p_request_key is null
+     or p_disclosure_version is null or length(btrim(p_disclosure_version)) not between 1 and 100
+     or p_consented is distinct from true or p_consent_snapshot is null
+     or jsonb_typeof(p_consent_snapshot) is distinct from 'object'
+     or p_consent_snapshot->>'plan_key' is distinct from p_plan_key
+     or p_consent_snapshot->>'interval' is distinct from (case when p_billing_period='annual' then 'annual' else 'monthly' end)
+     or p_consent_snapshot->>'amount_paise' is distinct from p_amount_paise::text
+     or p_consent_snapshot->>'currency' is distinct from 'INR'
+     or p_consent_snapshot->>'renewal' is distinct from 'until_cancelled'
+     or p_consent_snapshot->>'cancellation' is distinct from 'current_period_end'
+     or p_consent_snapshot->>'proration' is distinct from 'none'
+     or p_consent_snapshot->>'refund' is distinct from 'none'
+     or p_consent_snapshot->>'payment_failure_policy' is distinct from 'razorpay_hosted_only_no_app_retry_or_grace' then
+    raise exception 'INVALID_RECURRING_CONSENT';
+  end if;
+  select * into v_plan from studioflow_commercial.plan_versions
+   where plan_key=p_plan_key and billing_period=p_billing_period
+     and price_paise=p_amount_paise and currency='INR'
+   order by version desc limit 1;
+  if not found then raise exception 'RECURRING_PLAN_VERSION_MISMATCH'; end if;
+  select * into v_policy from studioflow_commercial.policy_versions
+   where policy_key='nexora_subscription' order by version desc limit 1;
+  if not found then raise exception 'RECURRING_POLICY_VERSION_MISSING'; end if;
+  if not exists(select 1 from public.studioflow_accounts where user_id=p_owner_id)
+     or not exists(select 1 from auth.users where id=p_owner_id) then
+    raise exception 'RECURRING_OWNER_NOT_FOUND';
+  end if;
+  if exists(select 1 from studioflow_commercial.razorpay_subscription_consents
+      where owner_id=p_owner_id and environment='test' and request_key<>p_request_key
+        and status not in ('cancelled','completed','expired','failed')) then
+    raise exception 'RECURRING_SUBSCRIPTION_ALREADY_EXISTS';
+  end if;
+
+  insert into studioflow_commercial.razorpay_subscription_consents(
+    owner_id,environment,plan_key,billing_period,plan_version_id,policy_version_id,
+    provider_plan_id,amount_paise,request_key,disclosure_version,consented_by,consent_snapshot
+  ) values (
+    p_owner_id,'test',p_plan_key,p_billing_period,v_plan.id,v_policy.id,
+    p_provider_plan_id,p_amount_paise,p_request_key,p_disclosure_version,p_owner_id,p_consent_snapshot
+  ) on conflict(owner_id,environment,request_key) do nothing
+  returning * into v_consent;
+  if not found then
+    v_duplicate:=true;
+    select * into v_consent from studioflow_commercial.razorpay_subscription_consents
+     where owner_id=p_owner_id and environment='test' and request_key=p_request_key for update;
+    if v_consent.plan_key<>p_plan_key or v_consent.billing_period<>p_billing_period
+       or v_consent.provider_plan_id<>p_provider_plan_id or v_consent.amount_paise<>p_amount_paise
+       or v_consent.disclosure_version<>p_disclosure_version
+       or v_consent.consent_snapshot<>p_consent_snapshot then
+      raise exception 'RECURRING_CONSENT_IDEMPOTENCY_CONFLICT';
+    end if;
+  end if;
+  return jsonb_build_object('consent_id',v_consent.id,'owner_id',v_consent.owner_id,
+    'plan_version_id',v_consent.plan_version_id,'policy_version_id',v_consent.policy_version_id,
+    'provider_subscription_id',v_consent.provider_subscription_id,'status',v_consent.status,
+    'amount_paise',v_consent.amount_paise,'currency',v_consent.currency,
+    'consented_at',v_consent.consented_at,'duplicate',v_duplicate);
+end;
+$function$;
+
+create or replace function public.claim_razorpay_subscription_creation(p_consent_id uuid,p_owner_id uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $function$
+declare v_consent studioflow_commercial.razorpay_subscription_consents%rowtype;
+begin
+  if p_consent_id is null or p_owner_id is null then raise exception 'INVALID_RECURRING_CONSENT_CLAIM'; end if;
+  select * into v_consent from studioflow_commercial.razorpay_subscription_consents
+   where id=p_consent_id and owner_id=p_owner_id and environment='test' for update;
+  if not found then raise exception 'RECURRING_CONSENT_NOT_FOUND'; end if;
+  if v_consent.provider_subscription_id is not null then
+    return jsonb_build_object('claimed',false,'existing',true,'status',v_consent.status,
+      'provider_subscription_id',v_consent.provider_subscription_id);
+  end if;
+  if v_consent.status<>'consented' then
+    return jsonb_build_object('claimed',false,'existing',false,'status',v_consent.status);
+  end if;
+  update studioflow_commercial.razorpay_subscription_consents
+     set status='creating',updated_at=now() where id=v_consent.id returning * into v_consent;
+  return jsonb_build_object('claimed',true,'existing',false,'status',v_consent.status,
+    'consent_id',v_consent.id,'plan_version_id',v_consent.plan_version_id,
+    'policy_version_id',v_consent.policy_version_id);
+end;
+$function$;
+
+create or replace function public.complete_razorpay_subscription_creation(
+  p_consent_id uuid,p_provider_subscription_id text,p_provider_plan_id text,
+  p_provider_plan_amount_paise bigint,p_provider_status text,p_provider_updated_at timestamptz
+) returns jsonb language plpgsql security definer set search_path = '' as $function$
+declare v_consent studioflow_commercial.razorpay_subscription_consents%rowtype;
+        v_mapping jsonb;
+begin
+  if p_consent_id is null or p_provider_subscription_id is null
+     or p_provider_subscription_id !~ '^sub_[A-Za-z0-9]+$'
+     or p_provider_plan_id is null or p_provider_plan_id !~ '^plan_[A-Za-z0-9]+$'
+     or p_provider_status not in ('created','authenticated','active','pending','halted','paused','resumed','cancelled','completed')
+     or p_provider_updated_at is null then raise exception 'INVALID_RECURRING_PROVIDER_SUBSCRIPTION'; end if;
+  select * into v_consent from studioflow_commercial.razorpay_subscription_consents
+   where id=p_consent_id and environment='test' for update;
+  if not found then raise exception 'RECURRING_CONSENT_NOT_FOUND'; end if;
+  if v_consent.provider_plan_id<>p_provider_plan_id or v_consent.amount_paise<>p_provider_plan_amount_paise
+     or v_consent.status not in ('creating','created','authenticated','active','pending','halted','paused','cancel_scheduled') then
+    raise exception 'RECURRING_PROVIDER_CONSENT_MISMATCH';
+  end if;
+  v_mapping:=public.register_razorpay_subscription_mapping(
+    'test',p_provider_subscription_id,p_provider_plan_id,v_consent.owner_id,
+    v_consent.plan_version_id,v_consent.policy_version_id,p_provider_plan_amount_paise,'INR'
+  );
+  update studioflow_commercial.razorpay_subscription_consents
+     set provider_subscription_id=p_provider_subscription_id,
+         provider_status=p_provider_status,
+         status=case when p_provider_status in ('created','authenticated','active','pending','halted','paused','cancelled','completed') then p_provider_status else 'created' end,
+         updated_at=now()
+   where id=v_consent.id returning * into v_consent;
+  return jsonb_build_object('consent_id',v_consent.id,'provider_subscription_id',v_consent.provider_subscription_id,
+    'status',v_consent.status,'mapping',v_mapping);
+end;
+$function$;
+
+create or replace function public.update_razorpay_subscription_consent_state(
+  p_consent_id uuid,p_status text,p_provider_status text,
+  p_period_start timestamptz,p_period_end timestamptz,
+  p_cancellation_requested_at timestamptz default null,
+  p_cancellation_effective_at timestamptz default null
+) returns jsonb language plpgsql security definer set search_path = '' as $function$
+declare v_consent studioflow_commercial.razorpay_subscription_consents%rowtype;
+begin
+  if p_consent_id is null or p_status not in ('created','authenticated','active','pending','halted','paused','resumed','cancel_scheduled','cancelled','completed','expired','failed','reconciliation_required')
+     or (p_period_start is not null and p_period_end is not null and p_period_end<=p_period_start)
+     or (p_cancellation_effective_at is not null and p_period_end is distinct from p_cancellation_effective_at) then
+    raise exception 'INVALID_RECURRING_CONSENT_STATE';
+  end if;
+  update studioflow_commercial.razorpay_subscription_consents
+     set status=p_status,provider_status=left(p_provider_status,40),
+         billing_period_start=p_period_start,billing_period_end=p_period_end,
+         cancellation_requested_at=coalesce(p_cancellation_requested_at,cancellation_requested_at),
+         cancellation_effective_at=coalesce(p_cancellation_effective_at,cancellation_effective_at),updated_at=now()
+   where id=p_consent_id and environment='test' and status not in ('cancelled','completed','expired','failed')
+   returning * into v_consent;
+  if not found then
+    select * into v_consent from studioflow_commercial.razorpay_subscription_consents
+    where id=p_consent_id and environment='test';
+    if not found then raise exception 'RECURRING_CONSENT_NOT_FOUND'; end if;
+  end if;
+  return jsonb_build_object('consent_id',v_consent.id,'status',v_consent.status,
+    'provider_status',v_consent.provider_status,'billing_period_start',v_consent.billing_period_start,
+    'billing_period_end',v_consent.billing_period_end,'cancellation_requested_at',v_consent.cancellation_requested_at,
+    'cancellation_effective_at',v_consent.cancellation_effective_at);
+end;
+$function$;
+
+create or replace function public.sync_razorpay_subscription_consent(
+  p_environment text,p_provider_subscription_id text,p_provider_plan_id text,
+  p_provider_status text,p_period_start timestamptz,p_period_end timestamptz,
+  p_cancel_at_period_end boolean
+) returns jsonb language plpgsql security definer set search_path = '' as $function$
+declare v_consent studioflow_commercial.razorpay_subscription_consents%rowtype;
+        v_status text;
+        v_cancel_effective timestamptz;
+begin
+  if p_environment is distinct from 'test' or p_provider_subscription_id is null
+     or p_provider_subscription_id !~ '^sub_[A-Za-z0-9]+$'
+     or p_provider_plan_id is null or p_provider_plan_id !~ '^plan_[A-Za-z0-9]+$'
+     or p_provider_status not in ('created','authenticated','active','pending','halted','paused','resumed','cancelled','completed')
+     or (p_period_start is not null and p_period_end is not null and p_period_end<=p_period_start) then
+    raise exception 'INVALID_RECURRING_WEBHOOK_CONSENT_STATE';
+  end if;
+  select * into v_consent from studioflow_commercial.razorpay_subscription_consents
+   where environment='test' and provider_subscription_id=p_provider_subscription_id for update;
+  if not found then return jsonb_build_object('matched',false); end if;
+  if v_consent.provider_plan_id<>p_provider_plan_id then
+    raise exception 'RECURRING_PROVIDER_CONSENT_MISMATCH';
+  end if;
+  -- A late webhook must not reopen a mandate after terminal cancellation.
+  if v_consent.status not in ('cancelled','completed','expired','failed') then
+    v_status:=case when p_provider_status='resumed' then 'active' else p_provider_status end;
+    if p_cancel_at_period_end and v_status not in ('cancelled','completed') then
+      v_status:='cancel_scheduled';
+    elsif v_consent.status='cancel_scheduled' and v_status not in ('cancelled','completed') then
+      v_status:='cancel_scheduled';
+    end if;
+    v_cancel_effective:=case when v_status='cancel_scheduled' then coalesce(p_period_end,v_consent.billing_period_end) else null end;
+    update studioflow_commercial.razorpay_subscription_consents
+       set status=v_status,provider_status=left(p_provider_status,40),
+           billing_period_start=coalesce(p_period_start,billing_period_start),billing_period_end=coalesce(p_period_end,billing_period_end),
+           cancellation_effective_at=v_cancel_effective,updated_at=now()
+     where id=v_consent.id returning * into v_consent;
+  end if;
+  return jsonb_build_object('matched',true,'consent_id',v_consent.id,'status',v_consent.status,
+    'billing_period_start',v_consent.billing_period_start,'billing_period_end',v_consent.billing_period_end,
+    'cancellation_effective_at',v_consent.cancellation_effective_at);
+end;
+$function$;
+
+create or replace function public.get_owner_razorpay_subscription_consents(p_owner_id uuid)
+returns setof jsonb language sql stable security definer set search_path = '' as $function$
+  select jsonb_build_object('consent_id',c.id,'plan_key',c.plan_key,'billing_period',c.billing_period,
+    'amount_paise',c.amount_paise,'currency',c.currency,'provider_plan_id',c.provider_plan_id,'status',c.status,'provider_status',c.provider_status,
+    'provider_subscription_id',c.provider_subscription_id,'consented_at',c.consented_at,'request_key',c.request_key,
+    'billing_period_start',c.billing_period_start,'billing_period_end',c.billing_period_end,
+    'cancellation_requested_at',c.cancellation_requested_at,'cancellation_effective_at',c.cancellation_effective_at)
+  from studioflow_commercial.razorpay_subscription_consents c
+  where c.owner_id=p_owner_id and c.environment='test'
+  order by c.created_at desc limit 10;
+$function$;
+
+revoke all on function public.record_razorpay_subscription_consent(uuid,text,text,text,text,bigint,uuid,text,boolean,jsonb) from public,anon,authenticated,service_role;
+revoke all on function public.claim_razorpay_subscription_creation(uuid,uuid) from public,anon,authenticated,service_role;
+revoke all on function public.complete_razorpay_subscription_creation(uuid,text,text,bigint,text,timestamptz) from public,anon,authenticated,service_role;
+revoke all on function public.update_razorpay_subscription_consent_state(uuid,text,text,timestamptz,timestamptz,timestamptz,timestamptz) from public,anon,authenticated,service_role;
+revoke all on function public.get_owner_razorpay_subscription_consents(uuid) from public,anon,authenticated,service_role;
+revoke all on function public.sync_razorpay_subscription_consent(text,text,text,text,timestamptz,timestamptz,boolean) from public,anon,authenticated,service_role;
+grant execute on function public.record_razorpay_subscription_consent(uuid,text,text,text,text,bigint,uuid,text,boolean,jsonb) to service_role;
+grant execute on function public.claim_razorpay_subscription_creation(uuid,uuid) to service_role;
+grant execute on function public.complete_razorpay_subscription_creation(uuid,text,text,bigint,text,timestamptz) to service_role;
+grant execute on function public.update_razorpay_subscription_consent_state(uuid,text,text,timestamptz,timestamptz,timestamptz,timestamptz) to service_role;
+grant execute on function public.get_owner_razorpay_subscription_consents(uuid) to service_role;
+grant execute on function public.sync_razorpay_subscription_consent(text,text,text,text,timestamptz,timestamptz,boolean) to service_role;
+
+commit;
+
+-- ===== END supabase/migrations/20261211120000_razorpay_subscription_customer_consent.sql =====

@@ -196,8 +196,8 @@ export async function sendTransactionalEmail(
   if (suppressionError) return { success: false, delivered: false, retryable: true, error: "Email suppression check is unavailable." };
   if (suppression) return { success: false, delivered: false, suppressed: true, error: "This address is suppressed by a previous bounce or complaint." };
 
-  if (input.kind === "subscription_payment_success" && input.attachments?.length !== 1) {
-    return { success: false, delivered: false, error: "Subscription payment emails require one issued invoice PDF." };
+  if (input.kind === "subscription_payment_success" && (input.attachments?.length ?? 0) > 1) {
+    return { success: false, delivered: false, error: "Subscription payment receipts allow at most one separately issued invoice PDF." };
   }
 
   const payload = {

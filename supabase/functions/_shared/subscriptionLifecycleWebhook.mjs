@@ -64,6 +64,14 @@ export async function processSubscriptionLifecycleWebhook({
   if (!ALLOWED_STATUSES.has(status)) {
     throw new Error('SUBSCRIPTION_PROVIDER_STATUS_INVALID');
   }
+  const periodStartSeconds = Number(subscription.current_start);
+  const periodEndSeconds = Number(subscription.current_end);
+  const periodStart = Number.isSafeInteger(periodStartSeconds) && periodStartSeconds > 0
+    ? new Date(periodStartSeconds * 1000).toISOString()
+    : null;
+  const periodEnd = Number.isSafeInteger(periodEndSeconds) && periodEndSeconds > periodStartSeconds
+    ? new Date(periodEndSeconds * 1000).toISOString()
+    : null;
   const { error: syncError } = await rpc('sync_razorpay_subscription_mapping', {
     p_environment: environment,
     p_provider_subscription_id: subscription.id,
@@ -72,6 +80,18 @@ export async function processSubscriptionLifecycleWebhook({
     p_provider_updated_at: new Date(updatedAtSeconds * 1000).toISOString(),
   });
   if (syncError) throw new Error('SUBSCRIPTION_MAPPING_SYNC_FAILED');
+  if (environment === 'test') {
+    const { error: consentSyncError } = await rpc('sync_razorpay_subscription_consent', {
+      p_environment: environment,
+      p_provider_subscription_id: subscription.id,
+      p_provider_plan_id: subscription.plan_id,
+      p_provider_status: providerStatus,
+      p_period_start: periodStart,
+      p_period_end: periodEnd,
+      p_cancel_at_period_end: subscription.has_scheduled_changes === true,
+    });
+    if (consentSyncError) throw new Error('SUBSCRIPTION_CONSENT_SYNC_FAILED');
+  }
 
   if (eventType === 'subscription.charged') {
     const paymentId = body?.payload?.payment?.entity?.id;

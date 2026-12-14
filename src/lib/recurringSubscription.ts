@@ -21,6 +21,6 @@ export type {
   RetryPolicy,
 } from "../../supabase/functions/_shared/recurringPlanCatalog";
 
-/** Renewal-count, Razorpay plan mapping, and mandate terms need approval. */
-export const RECURRING_CHECKOUT_POLICY_APPROVED = false as const;
-export const RECURRING_MANDATE_TERMS_APPROVED = false as const;
+/** Product terms approved; checkout stays gated on verified provider setup. */
+export const RECURRING_CHECKOUT_POLICY_APPROVED = true as const;
+export const RECURRING_MANDATE_TERMS_APPROVED = true as const;

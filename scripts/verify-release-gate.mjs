@@ -12,11 +12,12 @@
 //      exists.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  AGGREGATE_GATE_CHECK,
   CODEOWNERS_PATH,
   GATE_CONFIG,
   REQUIRED_CHECKS,
@@ -396,12 +397,127 @@ check('the administrator runbook names the preflight prerequisites', () => {
   assert.match(printed.stdout, /Administration: write/, 'the permission requirement is stated');
 });
 
+check('the read-only enforcement probe fails closed on incomplete evidence', () => {
+  const mainRef = 'refs/heads/main';
+  const required = [...REQUIRED_CHECK_NAMES, AGGREGATE_GATE_CHECK];
+  const entry = { id: 42, target: 'branch', enforcement: 'active' };
+  const detail = {
+    name: 'main protection',
+    enforcement: 'active',
+    conditions: { ref_name: { include: [mainRef], exclude: [] } },
+    bypass_actors: [],
+    rules: [
+      { type: 'pull_request', parameters: { required_approving_review_count: 1 } },
+      { type: 'required_status_checks', parameters: {
+        required_status_checks: required.map(context => ({ context })),
+      } },
+    ],
+  };
+  const legacy = {
+    required_status_checks: { checks: required.map(context => ({ context })) },
+    required_pull_request_reviews: { required_approving_review_count: 1 },
+    enforce_admins: { enabled: true },
+  };
+  const workspace = mkdtempSync(join(tmpdir(), 'branch-protection-read-fixtures-'));
+  const loader = join(workspace, 'fetch.mjs');
+  writeFileSync(loader, `
+    const fixture = JSON.parse(process.env.PROTECTION_FIXTURE);
+    globalThis.fetch = async (input, options) => {
+      const url = new URL(input);
+      if (url.origin !== 'https://fixture.invalid' || (options.method ?? 'GET') !== 'GET') {
+        throw new Error('unexpected request');
+      }
+      if (options.headers.authorization !== 'Bearer ' + fixture.token) return new Response(null, { status: 401 });
+      const reply = fixture.responses[url.pathname.slice('/repos/owner/repo'.length) + url.search];
+      if (!reply) return new Response(null, { status: 404 });
+      return Response.json(reply.body ?? {}, { status: reply.status ?? 200 });
+    };
+  `);
+  const list = '/rulesets?per_page=100&page=1';
+  const secondPage = '/rulesets?per_page=100&page=2';
+  const branch = '/branches/main';
+  const baseResponses = { [branch]: { body: { protected: false } }, [list]: { body: [] } };
+  const activeResponses = { [list]: { body: [entry] }, '/rulesets/42': { body: detail } };
+  const cases = [
+    { name: '403 on ruleset list', responses: { [list]: { status: 403 } }, status: 'BLOCKED', exit: 2 },
+    { name: 'branch unreadable', responses: { [branch]: { status: 403 } }, status: 'BLOCKED', exit: 2 },
+    { name: 'malformed ruleset list', responses: { [list]: { body: {} } }, status: 'BLOCKED', exit: 2 },
+    { name: 'visible empty list', responses: {}, status: 'NOT_ENFORCED', exit: 1, count: 0 },
+    { name: 'unreadable active entry', responses: { [list]: { body: [entry] } }, status: 'BLOCKED', exit: 2 },
+    { name: 'ruleset plus aggregate gate', responses: activeResponses, status: 'ENFORCED', exit: 0 },
+    { name: 'second page contributes evidence', responses: {
+      ...activeResponses,
+      [list]: { body: Array.from({ length: 100 }, (_, i) => ({ id: i + 100, target: 'tag', enforcement: 'active' })) },
+      [secondPage]: { body: [entry] },
+    }, status: 'ENFORCED', exit: 0, count: 101 },
+    { name: 'missing aggregate gate', responses: {
+      ...activeResponses,
+      '/rulesets/42': { body: { ...detail, rules: [
+        detail.rules[0], { ...detail.rules[1], parameters: { required_status_checks:
+          REQUIRED_CHECK_NAMES.map(context => ({ context })) } },
+      ] } },
+    }, status: 'PARTIAL', exit: 1 },
+    { name: 'excluded branch', responses: {
+      ...activeResponses,
+      '/rulesets/42': { body: { ...detail, conditions: { ref_name: { include: ['~ALL'], exclude: [mainRef] } } } },
+    }, status: 'NOT_ENFORCED', exit: 1 },
+    { name: 'hidden bypass list', responses: {
+      ...activeResponses, '/rulesets/42': { body: { ...detail, bypass_actors: undefined } },
+    }, status: 'BLOCKED', exit: 2 },
+    { name: 'legacy admin restriction cannot erase ruleset bypass', responses: {
+      ...activeResponses, [branch]: { body: { protected: true } }, [branch + '/protection']: { body: legacy },
+      '/rulesets/42': { body: { ...detail, bypass_actors: [{ actor_type: 'Integration', bypass_mode: 'always' }] } },
+    }, status: 'PARTIAL', exit: 1 },
+    { name: 'legacy allows an app to bypass pull request review', responses: {
+      [branch]: { body: { protected: true } },
+      [branch + '/protection']: { body: { ...legacy, required_pull_request_reviews: {
+        ...legacy.required_pull_request_reviews, bypass_pull_request_allowances: { apps: [{ id: 15 }] },
+      } } },
+    }, status: 'PARTIAL', exit: 1 },
+    { name: 'classic endpoint unavailable', responses: {
+      [branch + '/protection']: { status: 500 },
+    }, status: 'BLOCKED', exit: 2 },
+    { name: 'GitHub and gh fallbacks with classic protection', responses: {
+      [branch]: { body: { protected: true } }, [branch + '/protection']: { body: legacy },
+    }, status: 'ENFORCED', exit: 0 },
+  ];
+  try {
+    for (const sample of cases) {
+      const fallbacks = sample.name.startsWith('GitHub and gh');
+      for (const token of fallbacks ? ['github-fixture', 'gh-fixture'] : ['admin-fixture']) {
+        const env = {
+          ...process.env,
+          GITHUB_API_URL: 'https://fixture.invalid',
+          GITHUB_REPOSITORY: 'owner/repo',
+          GITHUB_STEP_SUMMARY: '',
+          GH_ADMIN_READ_TOKEN: fallbacks ? '' : 'admin-fixture',
+          GITHUB_TOKEN: token === 'gh-fixture' ? '' : 'github-fixture',
+          GH_TOKEN: 'gh-fixture',
+          PROTECTION_FIXTURE: JSON.stringify({ token, responses: { ...baseResponses, ...sample.responses } }),
+        };
+        const result = spawnSync(process.execPath, ['--import', loader, 'scripts/check-branch-protection.mjs'], {
+          cwd: root, env, encoding: 'utf8', timeout: 10_000,
+        });
+        assert.equal(result.status, sample.exit, `${sample.name}: ${result.stderr || result.stdout}`);
+        const report = JSON.parse(result.stdout);
+        assert.equal(report.status, sample.status, sample.name);
+        if (sample.status === 'BLOCKED') assert.equal(report.enforcement, 'unknown', sample.name);
+        if (sample.status === 'NOT_ENFORCED') assert.equal(report.enforcement, 'none', sample.name);
+        if (sample.count !== undefined) assert.equal(report.rulesetCount, sample.count, sample.name);
+      }
+    }
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+});
+
 check('the scheduled enforcement probe is report-only unless armed, and strict when armed', () => {
   // The probe step is shell embedded in YAML, so "it looks right" is not evidence.
   // Extract the run block and execute it against a stub probe: three outcomes must
   // hold — unarmed warning path exits 0, armed path exits with the probe status,
   // and an ENFORCED probe passes with a notice.
   const workflow = read('.github/workflows/release-gate-enforcement.yml').replace(/\r\n?/g, '\n');
+  assert.ok(workflow.includes('GH_ADMIN_READ_TOKEN: ${{ secrets.GH_ADMIN_READ_TOKEN }}'), 'workflow passes the preferred optional token');
   const lines = workflow.split('\n');
   const startIndex = lines.findIndex((line) => line.trim() === '- name: Probe repository enforcement');
   assert.ok(startIndex >= 0, 'the probe step exists');
@@ -442,6 +558,9 @@ check('the scheduled enforcement probe is report-only unless armed, and strict w
   const armed = runProbe({ probeExit: 1, required: 'true' });
   assert.equal(armed.result.status, 1, `armed probe must exit with the probe status (got ${armed.result.status})`);
   assert.match(armed.result.stdout, /::error title=Repository enforcement required::/, 'the armed path is an error annotation');
+
+  const blocked = runProbe({ probeExit: 2, required: 'true' });
+  assert.equal(blocked.result.status, 2, 'strict mode preserves an unknown enforcement result');
 
   const enforced = runProbe({ probeExit: 0, required: 'true' });
   assert.equal(enforced.result.status, 0, `an ENFORCED probe must pass (exit ${enforced.result.status})`);

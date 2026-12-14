@@ -1,6 +1,8 @@
 import { AuthMfaChallenge } from '../AuthMfa';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
+import { passwordMinimum } from '../../lib/ownerSignupPassword';
+import { PasswordGuidance } from '../PasswordGuidance';
 import { useAuthSession } from '../../lib/useAuthSession';
 import { saveOAuthIntent } from '../../lib/authEntry';
 import {
@@ -165,7 +167,7 @@ export function StaffInviteAcceptPage({ token }: { token: string }) {
     if (!canAccept) return setError('This invite is no longer active. Ask the salon owner to resend it.');
     if (mode === 'signup') {
       if (fullName.trim().length < 2) return setError('Enter your full name.');
-      if (password.length < 12) return setError('Use at least 12 characters for your password.');
+      if ([...password].length < passwordMinimum) return setError('Use at least 8 characters for your password.');
       if (new TextEncoder().encode(password).length > 72) return setError('Use a password of at most 72 bytes.');
       if (password !== confirm) return setError('Both passwords must match.');
     } else if (!email.trim() || !password) {
@@ -365,15 +367,16 @@ export function StaffInviteAcceptPage({ token }: { token: string }) {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-            minLength={mode === 'signup' ? 8 : undefined}
+            minLength={mode === 'signup' ? passwordMinimum : undefined}
             disabled={busy}
             required
           />
+          {mode === 'signup' ? <PasswordGuidance passwordLength={[...password].length} /> : null}
         </label>
         {mode === 'signup' ? (
           <label className="block">
             <span className="mb-1 block text-xs font-bold text-slate-700">Confirm password</span>
-            <input className={inputClass} type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} autoComplete="new-password" disabled={busy} required />
+            <input className={inputClass} type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} autoComplete="new-password" minLength={passwordMinimum} disabled={busy} required />
           </label>
         ) : null}
 

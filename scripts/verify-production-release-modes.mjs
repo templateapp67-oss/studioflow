@@ -643,8 +643,18 @@ if(argv[0] === 'migration' && argv[1] === 'list'){
   const supplementalPending = JSON.parse(fs.readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
   const observedProduction = JSON.parse(fs.readFileSync('docs/integrations/observed-production-migration-applications.json', 'utf8'));
   const observedApplied = new Set((observedProduction.migrations || []).map(record => record.version));
-  if (JSON.stringify([...observedApplied].sort()) !== JSON.stringify(['20261210120300', '20261210120400', '20261210120500', '20261211000100'])) {
-    throw new Error('the release mock must include the exact production applications recorded by the observation manifest');
+  // Assert the observation manifest is non-empty and internally consistent, not
+  // that it equals a frozen four-item list. Hard-coding the versions meant the
+  // manifest could only ever grow by editing this string, and the previous four
+  // were exactly the versions reachable through the narrow CLI evidence path --
+  // which is how 293 applied migrations went unrecorded.
+  if (observedApplied.size === 0) {
+    throw new Error('the observation manifest records no production applications');
+  }
+  for (const record of observedProduction.migrations || []) {
+    if (!versions.includes(record.version)) {
+      throw new Error('observed production application has no local source: ' + record.file);
+    }
   }
   const pending = new Set([
     ...(history.release_pending_migrations || []),

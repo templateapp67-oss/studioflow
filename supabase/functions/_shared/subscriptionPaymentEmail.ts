@@ -21,9 +21,13 @@ export type SubscriptionPaymentSuccessData = {
   features: Record<string, unknown>;
   limits: Record<string, unknown>;
   commissionBps: number;
-  invoice: {
+  invoiceStatus: "issued" | "not_issued" | "not_confirmed";
+  invoicePdfAttached: boolean;
+  workspaceUrl?: string;
+  invoice?: {
     invoiceNumber: string;
     invoiceType: "b2b" | "b2c";
+    issuedAt: string;
     taxRateBps: number;
     taxablePaise: number;
     cgstPaise: number;
@@ -116,7 +120,7 @@ export function subscriptionPaymentSuccessTemplate(
       "</ul>"
     : "<p>No additional quotas were configured for this plan version.</p>";
 
-  const invoiceRows = [
+  const invoiceRows = invoice ? [
     emailRow("Invoice number", invoice.invoiceNumber),
     emailRow("Invoice type", invoice.invoiceType.toUpperCase()),
     emailRow("GST rate", (invoice.taxRateBps / 100).toFixed(2) + "%"),
@@ -125,20 +129,35 @@ export function subscriptionPaymentSuccessTemplate(
     emailRow("SGST", formatINR(invoice.sgstPaise / 100)),
     emailRow("IGST", formatINR(invoice.igstPaise / 100)),
     emailRow("GST-inclusive invoice total", formatINR(invoice.grossPaise / 100)),
-  ].join("");
+  ].join("") : "";
+  const invoiceHtml = data.invoiceStatus === "issued"
+    ? "<p><strong>Tax invoice issued:</strong> " + escapeEmailHtml(invoice?.invoiceNumber || "Verified invoice record") +
+      (invoice?.issuedAt ? " · " + escapeEmailHtml(dateTime(invoice.issuedAt)) : "") + ".</p>" +
+      (data.invoicePdfAttached
+        ? "<p>The separately issued GST tax invoice PDF is attached.</p>"
+        : "<p>The tax invoice is recorded as issued, but its PDF could not be attached to this email. Check Billing history for document availability.</p>") +
+      "<p>This payment confirmation is a receipt of payment and is not itself a tax invoice.</p>" +
+      (invoiceRows ? "<table role=\"presentation\" width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\">" + invoiceRows + "</table>" : "")
+    : data.invoiceStatus === "not_issued"
+      ? "<p><strong>Tax invoice status:</strong> Not issued for this payment.</p><p>This document confirms payment only. It is not a tax invoice and must not be treated as one.</p>"
+      : "<p><strong>Tax invoice status:</strong> Could not be confirmed.</p><p>This document confirms payment only. It is not a tax invoice. Check Billing history or contact NEXORA support for the invoice record.</p>";
+  const workspaceHtml = data.workspaceUrl
+    ? "<p style=\"margin-top:20px;\"><a href=\"" + escapeEmailHtml(data.workspaceUrl) +
+      "\" style=\"display:inline-block;padding:12px 18px;background:#172033;color:#ffffff;text-decoration:none;border-radius:8px;\">Open NEXORA SalonOS</a></p>"
+    : "";
 
   const subject = "Payment successful — " + planName + " plan";
   const html = emailShell(
     subject,
     isScheduled
-      ? "Payment confirmed. Your " + planName + " plan is scheduled to start on " + startLabel + "; your invoice is attached."
-      : "Thank you. Your " + planName + " plan is active and your invoice is attached.",
+      ? "Payment confirmed. Your " + planName + " plan is scheduled to start on " + startLabel + "."
+      : "Thank you. Your " + planName + " plan is active.",
     "<h1 style=\"font-size:24px;line-height:1.3;margin:0 0 12px;\">Thank you — your payment was successful</h1>" +
     "<p>Namaste <strong>" + escapeEmailHtml(data.customerName || "there") + "</strong>,</p>" +
     (isScheduled
       ? "<p>Your payment is confirmed and your NEXORA SalonOS subscription is scheduled to begin on <strong>" + escapeEmailHtml(startLabel) + "</strong>. Your paid plan benefits become available from that date.</p>"
       : "<p>We have confirmed your payment and activated your NEXORA SalonOS subscription. Your paid plan benefits are available now.</p>") +
-    "<p>Your GST invoice is attached to this email.</p>" +
+    "<p>Your payment receipt is separate from any statutory tax invoice.</p>" +
     "<h2 style=\"font-size:17px;margin:22px 0 8px;\">Payment details</h2>" +
     "<table role=\"presentation\" width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\">" +
     emailRow("Amount paid", amount) +
@@ -157,13 +176,12 @@ export function subscriptionPaymentSuccessTemplate(
     "<h2 style=\"font-size:17px;margin:22px 0 8px;\">Included features and benefits</h2>" + featureHtml +
     "<h2 style=\"font-size:17px;margin:22px 0 8px;\">Plan quotas and limits</h2>" + limitHtml +
     "<p>NEXORA booking commission: " + escapeEmailHtml((data.commissionBps / 100).toFixed(2)) + "%.</p>" +
-    "<h2 style=\"font-size:17px;margin:22px 0 8px;\">Invoice summary</h2>" +
-    "<table role=\"presentation\" width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\">" +
-    invoiceRows + "</table>" +
+    "<h2 style=\"font-size:17px;margin:22px 0 8px;\">Tax invoice status</h2>" +
+    invoiceHtml + workspaceHtml +
     (isScheduled
       ? "<p style=\"margin-top:20px;color:#16845b;font-weight:700;\">Your paid plan is scheduled to begin on " + escapeEmailHtml(startLabel) + ".</p>"
       : "<p style=\"margin-top:20px;color:#16845b;font-weight:700;\">Your paid plan is active on your workspace.</p>") +
-    "<p style=\"font-size:13px;color:#777;\">Please keep this email and the attached PDF for your records. The invoice follows the verified billing profile and GST configuration saved for this purchase.</p>",
+    "<p style=\"font-size:13px;color:#777;\">Please keep this payment confirmation for your records. Any tax invoice issued for this purchase is a separate document and is identified above.</p>",
   );
 
   const text = [
@@ -193,17 +211,28 @@ export function subscriptionPaymentSuccessTemplate(
     ...(limits.length ? limits.map((line) => "- " + line) : ["No additional quotas configured."]),
     "NEXORA booking commission: " + (data.commissionBps / 100).toFixed(2) + "%",
     "",
-    "GST INVOICE SUMMARY",
-    "Invoice: " + invoice.invoiceNumber,
-    "Type: " + invoice.invoiceType.toUpperCase(),
-    "GST rate: " + (invoice.taxRateBps / 100).toFixed(2) + "%",
-    "Taxable amount: " + formatINR(invoice.taxablePaise / 100),
-    "CGST: " + formatINR(invoice.cgstPaise / 100),
-    "SGST: " + formatINR(invoice.sgstPaise / 100),
-    "IGST: " + formatINR(invoice.igstPaise / 100),
-    "GST-inclusive total: " + formatINR(invoice.grossPaise / 100),
+    "TAX INVOICE STATUS",
+    ...(data.invoiceStatus === "issued"
+      ? [
+          "Tax invoice issued: " + (invoice?.invoiceNumber || "Verified invoice record"),
+          invoice?.issuedAt ? "Issued at: " + dateTime(invoice.issuedAt) : "",
+          ...(invoice ? [
+            "Invoice type: " + invoice.invoiceType.toUpperCase(),
+            "GST rate: " + (invoice.taxRateBps / 100).toFixed(2) + "%",
+            "Taxable amount: " + formatINR(invoice.taxablePaise / 100),
+            "CGST: " + formatINR(invoice.cgstPaise / 100),
+            "SGST: " + formatINR(invoice.sgstPaise / 100),
+            "IGST: " + formatINR(invoice.igstPaise / 100),
+            "GST-inclusive invoice total: " + formatINR(invoice.grossPaise / 100),
+          ] : []),
+          data.invoicePdfAttached ? "The separate GST tax invoice PDF is attached." : "The invoice PDF could not be attached to this email.",
+          "This payment confirmation is a receipt and is not itself a tax invoice.",
+        ]
+      : data.invoiceStatus === "not_issued"
+        ? ["No tax invoice was issued for this payment.", "This payment receipt is not a tax invoice."]
+        : ["Tax invoice status could not be confirmed.", "This payment receipt is not a tax invoice."]),
     "",
-    "The GST invoice PDF is attached.",
+    ...(data.workspaceUrl ? ["Open NEXORA SalonOS: " + data.workspaceUrl] : []),
   ].join("\n");
 
   return { subject, html, text };
