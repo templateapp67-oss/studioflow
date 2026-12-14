@@ -1000,7 +1000,7 @@ try {
       '/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual',
       { waitUntil: 'domcontentloaded' },
     );
-    await page.getByRole('heading', { name: 'Your Standard plan is active', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Welcome to NEXORA SalonOS!', exact: true }).waitFor();
     const confirmationCard = page.locator('section[aria-labelledby="subscription-confirmation-heading"]');
     await confirmationCard.getByText('Annual', { exact: true }).waitFor();
     await confirmationCard.getByText('4 Dec 2026', { exact: true }).waitFor();
@@ -1018,7 +1018,7 @@ try {
     await excludedFeature.waitFor();
     assert.match(await excludedFeature.locator('xpath=../..').innerText(), /Not included/, 'Excluded capabilities remain explicitly marked as not included in the access matrix');
     assert.ok(await confirmationCard.getByText('3 of 8 staff seats currently in use.', { exact: true }).isVisible(), 'Workspace usage matches the server-provided staff quota');
-    assert.ok(await page.getByText(/active.*account and workspace/i).isVisible(), 'The plan must be shown as live on this owner workspace');
+    assert.ok(await confirmationCard.getByText(/workspace is now active/i).isVisible(), 'The plan must be shown as live on this owner workspace');
     assert.ok(report.ownerBillingSnapshotRequests.length >= (viewport.width === 1440 ? 1 : 2), 'Reload resolves the active term and entitlements from the owner billing RPC');
     report.subscriptionConfirmationChecks.push({
       width: viewport.width,
