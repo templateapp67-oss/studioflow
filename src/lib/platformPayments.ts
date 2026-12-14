@@ -196,14 +196,9 @@ export function bookingReceipt(booking: Appointment) {
   return { text, whatsappUrl: bookingMobileValid(phone) ? `https://wa.me/91${phone.slice(-10)}?text=${encodeURIComponent(text)}` : '' };
 }
 
-export function downloadBookingReceipt(booking: Appointment) {
-  const receipt = bookingReceipt(booking);
-  const url = URL.createObjectURL(new Blob([receipt.text], { type: 'text/plain;charset=utf-8' }));
-  const download = document.createElement('a');
-  download.href = url;
-  download.download = `Nexora-Booking-${booking.id}.txt`;
-  download.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+export async function downloadBookingReceipt(booking: Appointment) {
+  const { downloadAppointmentReceiptPdf } = await import('./bookingReceiptPdf');
+  return downloadAppointmentReceiptPdf(booking);
 }
 
 export async function payBookingDeposit(booking: Appointment): Promise<Appointment> {
