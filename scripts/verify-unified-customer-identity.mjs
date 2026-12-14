@@ -289,7 +289,16 @@ await assert.rejects(
 );
 
 assert.equal(await count('select count(*)::int as count from auth.users'), 6);
-assert.equal(await count('select count(*)::int as count from auth.users u left join public.profiles p on p.id=u.id where p.id is null'), 0,
-  'every Auth user remains attached to exactly one shared profile');
+assert.equal(await count(`select count(*)::int as count
+  from auth.users u
+  where (
+    u.raw_user_meta_data->>'role' = 'customer'
+    or u.raw_user_meta_data ? 'customer_referral_code'
+    or exists(select 1 from public.studioflow_android_profiles ap where ap.customer_id=u.id)
+  )
+  and not exists(select 1 from public.profiles p where p.id=u.id)`), 0,
+  'every explicit customer identity remains attached to one shared profile');
+assert.equal(await count(`select count(*)::int as count from public.profiles where id='${id(8)}'`), 0,
+  'an unrelated Auth identity with contact metadata but no customer role does not gain a shared salon profile');
 await db.close();
 console.log('PASS: PGlite verified identity migration, legacy conflict handling, profile synchronization, Auth email/phone synchronization and duplicate phone prevention.');
