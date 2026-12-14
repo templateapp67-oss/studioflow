@@ -805,7 +805,7 @@ function drawFooter(ctx: CanvasRenderingContext2D, pageNumber: number, totalPage
   ctx.fillText('Page ' + pageNumber + ' of ' + totalPages, 42, 817);
 }
 
-type RenderedReceiptPage = { jpeg: Uint8Array; annotations: PdfAnnotation[] };
+export type RenderedReceiptPage = { jpeg: Uint8Array; annotations: PdfAnnotation[] };
 
 async function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   const dataUrl = canvas.toDataURL('image/jpeg', 0.96);
