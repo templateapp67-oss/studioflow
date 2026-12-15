@@ -319,7 +319,8 @@ assert.match(ownerBilling, /formatTermDuration\(confirmedTerm\)/, 'confirmation 
 assert.match(ownerBilling, /Limits and quotas[\s\S]*?entitlementLimits/, 'confirmation includes all versioned server-side plan limits and quotas');
 assert.match(ownerBilling, /const features = snapshot\?\.entitlements\?\.features/, 'the owner confirmation reads its feature map from the authenticated server snapshot');
 assert.match(ownerBilling, /Included features and workspace services[\s\S]*?entitlements\.filter\(feature => feature\.included\)/, 'included service workflows are rendered from mapped, server-returned entitlements');
-assert.match(ownerBilling, /onCheckoutEnded\('Razorpay Test payment verified\. No live subscription was activated/, 'sandbox payment completion exits inline checkout without rendering an interstitial');
+assert.match(ownerBilling, /test_payment_recorded !== true[\s\S]*?live_subscription_activated !== false[\s\S]*?live_invoice_issued !== false[\s\S]*?setTestReceipt\(receipt\)/, 'sandbox receipt requires verified isolated capture');
+assert.match(ownerBilling, /if \(testReceipt\)[\s\S]*?Test Mode[\s\S]*?testReceipt\.amount_paise[\s\S]*?onCheckoutEnded\(\)/, 'verified sandbox receipt renders before inline checkout exits');
 assert.match(pricingLanding, /readSubscriptionConfirmation\(\)[\s\S]*?subscription_confirmed[\s\S]*?confirmed_plan/, 'pricing reload restores the pending confirmation view from its return marker and server lookup');
 assert.match(pricingLanding, /onSubscriptionActivated=\{\(\) => \{[\s\S]*?setShowPostPaymentConfirmation\(true\)/, 'successful paid activation transitions from checkout to the confirmation screen');
 
@@ -334,7 +335,7 @@ assert.match(testLedger, /billing_details := '\{\}'::jsonb/, 'sandbox order crea
 assert.match(ownerBilling, /disabled=\{!checkoutReady \|\|/, 'checkout button must enforce all gateway conditions');
 assert.match(ownerBilling, /window\.Razorpay/, 'existing Razorpay Checkout SDK must be used');
 assert.match(ownerBilling, /test_payment_recorded !== true/, 'sandbox callback must confirm its isolated test-ledger write');
-assert.match(ownerBilling, /No live subscription was activated/, 'sandbox payment must be clearly identified as non-live');
+assert.match(ownerBilling, /Your live subscription and billing are unchanged/, 'sandbox payment must be clearly identified as non-live');
 assert.doesNotMatch(ownerBilling, /YOUR_OWNER_ACCESS_TOKEN|localStorage.*access_token/i, 'no copied JWT or raw persisted token');
 assert.match(ownerBilling, /Number\(order\.amount\) !== selectedTotal/, 'checkout amount must exactly match the GST-inclusive plan total');
 assert.match(ownerBilling, /order_id: order\.order_id/, 'Razorpay Standard Checkout receives the server-created Razorpay order ID');
