@@ -107,13 +107,13 @@ try {
        )
        insert into public.studioflow_bookings
          (id,owner_id,customer_id,branch_id,stylist_id,status,starts_at,ends_at,total_amount,paid_amount,remaining_amount,payload,web_receipt_whatsapp)
-       select $1,$2,$3,$4,'pro',$5,window.starts_at,window.starts_at+interval '30 minutes',800,0,800,
-         case when window.local_date is not null
-           then $7::jsonb || jsonb_build_object('date',window.local_date,'time','10:00')
+       select $1,$2,$3,$4,'pro',$5,aw.starts_at,aw.starts_at+interval '30 minutes',800,0,800,
+         case when aw.local_date is not null
+           then $7::jsonb || jsonb_build_object('date',aw.local_date,'time','10:00')
            else $7::jsonb
          end,
          $8
-       from appointment_window`,
+       from appointment_window as aw`,
       [id, owner, customer, branch, status, startInterval, JSON.stringify(body), whatsappConsent],
     );
   };
