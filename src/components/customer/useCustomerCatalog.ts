@@ -35,27 +35,28 @@ const bundledCatalog = {
 export function useCustomerCatalog(revision:number){
  const [catalog,setCatalog]=useState(bundledCatalog),[loading,setLoading]=useState(true),[error,setError]=useState('');
  useEffect(()=>{
-  let active=true,ticket=0;
-  const load=async(initial=false)=>{
-   const request=++ticket;if(initial)setLoading(true);
+  let active=true,ticket=0,inFlight=false;
+  const load=async()=>{
+   if(inFlight)return;
+   inFlight=true;const request=++ticket;
    try{
     const {data,error}=await withTimeout(supabase.rpc('studioflow_customer_catalog'),15000,'Loading salons');
     if(!active||request!==ticket)return;
     if(error)throw error;
     if(!data||!Array.isArray(data.salons)||!Array.isArray(data.templates))throw new Error('Invalid catalog');
     const syncedTemplates=data.templates.filter((t:any)=>t&&typeof t.id==='string').map((t:CustomerTemplate)=>upgradeLashBrowCustomerTemplate(upgradeNailStudioTemplate(upgradeBeautyParlourTemplate(t)),CATEGORY_TEMPLATES.lash_brow));
-    const validSalons=data.salons.filter(isSalon);
-    setError(validSalons.length!==data.salons.length?'Some salon profiles are unavailable. Please refresh or contact the salon owner.':'');
+    const rawSalons=data.salons.filter(isSalon);
+    const validSalons=[...new Map(rawSalons.map(s=>[s.slug,s])).values()];
+    setError(rawSalons.length!==data.salons.length?'Some salon profiles are unavailable. Please refresh or contact the salon owner.':'');
     setCatalog({salons:withTemplateDemos(validSalons,syncedTemplates),templates:syncedTemplates});
    }catch{
     if(active&&request===ticket){
-     setCatalog(bundledCatalog);
      setError('Live salon listings are unavailable. You can browse template demos with sample services and prices.');
     }
    }
-   finally{if(active&&request===ticket)setLoading(false);}
+   finally{inFlight=false;if(active&&request===ticket)setLoading(false);}
   };
-  void load(true);const refresh=()=>{if(!document.hidden)void load()};
+  void load();const refresh=()=>{if(!document.hidden)void load()};
   const channel=supabase.channel('customer-live-catalog').on('postgres_changes',{event:'*',schema:'public',table:'studioflow_websites'},refresh).on('postgres_changes',{event:'*',schema:'public',table:'studioflow_templates'},refresh).subscribe();
   const timer=setInterval(refresh,30000);window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);
   return()=>{active=false;ticket++;clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);void supabase.removeChannel(channel)};
