@@ -1011,8 +1011,8 @@ try {
     await activeSummary.waitFor({ state: 'visible' });
     await activeSummary.getByText('Your subscription is active', { exact: true }).waitFor();
     await activeSummary.getByText('Standard (Yearly)', { exact: true }).waitFor();
-    await activeSummary.getByText('4 Dec 2026', { exact: true }).waitFor();
-    await activeSummary.getByText('4 Dec 2027', { exact: true }).waitFor();
+    await activeSummary.getByText('04 Dec 2026', { exact: true }).waitFor();
+    await activeSummary.getByText('04 Dec 2027', { exact: true }).waitFor();
     await activeSummary.getByText('365 days remaining', { exact: true }).waitFor();
     const lockedPricing = page.getByRole('region', { name: 'Pricing plans' });
     const lockedCards = lockedPricing.locator('article.sl-compact-card');
