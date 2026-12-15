@@ -2816,6 +2816,16 @@ Deno.serve(async (request: Request) => {
     // ======================================
 
     if (body.action === "create_order") {
+      if (order.status === "pending" && order.provider_order_id) {
+        return respond({
+          success: true,
+          mode,
+          key_id: keyId,
+          order_id: order.provider_order_id,
+          amount: order.amount_paise,
+          currency: "INR",
+        });
+      }
       diagnosticStage = isTestMode
         ? "test_order_create_rpc"
         : "live_order_create_rpc";
@@ -2967,17 +2977,7 @@ Deno.serve(async (request: Request) => {
         }, 409);
       }
 
-      if (order.status === "pending" && order.provider_order_id) {
-        return respond({
-          success: true,
-          mode,
-          key_id: keyId,
-          order_id: order.provider_order_id,
-          amount: order.amount_paise,
-          currency: "INR",
-        });
-      }
-      if (order.status !== "created") {
+      if (order.status !== "created" && !(order.status === "pending" && order.provider_order_id)) {
         const providerOrderId = typeof order.provider_order_id === "string" &&
             ORDER_PATTERN.test(order.provider_order_id)
           ? order.provider_order_id
