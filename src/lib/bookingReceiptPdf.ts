@@ -50,7 +50,7 @@ function cleanText(value: unknown, maxLength = 500): string {
 }
 
 function titleCase(value: unknown): string {
-  return cleanText(value, 140).toLocaleLowerCase('en-IN').replace(/(^|[\\s'’-])([a-z])/g, (_match, prefix: string, letter: string) => prefix + letter.toLocaleUpperCase('en-IN'));
+  return cleanText(value, 140).toLocaleLowerCase('en-IN').replace(/(^|[\s'’-])([a-z])/g, (_match, prefix: string, letter: string) => prefix + letter.toLocaleUpperCase('en-IN'));
 }
 
 function amountValue(value: unknown): number {
@@ -490,29 +490,19 @@ function setFormatInformation(matrix: Array<Array<boolean | null>>, reserved: bo
   const formatBits = ((formatData << 10) | remainder) ^ 0x5412;
   const bitAt = (index: number) => ((formatBits >>> index) & 1) !== 0;
 
-  for (let index = 0; index < 15; index += 1) {
-    if (index < 6) {
-      matrix[index][8] = bitAt(index);
-      reserved[index][8] = true;
-    } else if (index < 8) {
-      matrix[index + 1][8] = bitAt(index);
-      reserved[index + 1][8] = true;
-    } else {
-      matrix[QR_SIZE - 15 + index][8] = bitAt(index);
-      reserved[QR_SIZE - 15 + index][8] = true;
-    }
-
-    if (index < 8) {
-      matrix[8][QR_SIZE - index - 1] = bitAt(index);
-      reserved[8][QR_SIZE - index - 1] = true;
-    } else if (index === 8) {
-      matrix[8][7] = bitAt(index);
-      reserved[8][7] = true;
-    } else {
-      matrix[8][15 - index - 1] = bitAt(index);
-      reserved[8][15 - index - 1] = true;
-    }
-  }
+  const place = (row: number, column: number, index: number) => {
+    matrix[row][column] = bitAt(index);
+    reserved[row][column] = true;
+  };
+  // First format copy around the upper-left finder, skipping timing modules.
+  for (let index = 0; index < 6; index += 1) place(index, 8, index);
+  place(7, 8, 6);
+  place(8, 8, 7);
+  place(8, 7, 8);
+  for (let index = 9; index < 15; index += 1) place(8, 14 - index, index);
+  // Second copy along the upper-right and lower-left finders.
+  for (let index = 0; index < 8; index += 1) place(8, QR_SIZE - 1 - index, index);
+  for (let index = 8; index < 15; index += 1) place(QR_SIZE - 15 + index, 8, index);
   matrix[QR_SIZE - 8][8] = true;
   reserved[QR_SIZE - 8][8] = true;
 }
