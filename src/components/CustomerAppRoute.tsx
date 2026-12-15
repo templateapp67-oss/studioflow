@@ -12,6 +12,7 @@ export function CustomerAppRoute() {
   const { session, ready, mfa, retryMfa } = useAuthSession();
 
   if (mfa) return <AuthMfaChallenge error={mfa.error} retry={retryMfa} />;
+  if (mfa) return <AuthMfaChallenge error={mfa.error} retry={retryMfa} customerMode />;
 
   if (!ready) {
     return (
