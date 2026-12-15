@@ -2843,7 +2843,10 @@ Deno.serve(async (request: Request) => {
           return { available: false as const };
         }
         const expiryMs = typeof term.ends_at === "string" ? Date.parse(term.ends_at) : null;
-        if (expiryMs !== null && (!Number.isFinite(expiryMs) || expiryMs <= Date.now())) {
+        if (expiryMs !== null && !Number.isFinite(expiryMs)) {
+          return { available: false as const };
+        }
+        if (expiryMs !== null && expiryMs <= Date.now()) {
           return { available: true as const, locked: false as const };
         }
 
