@@ -360,7 +360,7 @@ assert.doesNotMatch(ownerBilling, /invoiceNumber\s*:\s*["'][A-Z0-9-]+["']/i, 'no
 // refreshed on authenticated identity changes / visibility return.
 assert.match(pricingLanding, /supabase\.rpc\('studioflow_owner_billing'\)/, 'pricing reads the owner billing snapshot on page entry');
 assert.match(pricingLanding, /supabase\.auth\.onAuthStateChange/, 'pricing refreshes the owner snapshot after auth changes');
-assert.match(pricingLanding, /document\.visibilitychange/, 'pricing revalidates an expiring plan when the page becomes visible');
+assert.match(pricingLanding, /document\.addEventListener\('visibilitychange'/, 'pricing revalidates an expiring plan when the page becomes visible');
 assert.match(pricingLanding, /activeSubscription[\s\S]*?Purchased on[\s\S]*?Valid until[\s\S]*?Time left/, 'active plan banner displays plan, purchase date, expiry and remaining time');
 assert.match(pricingLanding, /Plan changes are available after it expires/, 'client selection handler blocks switching while a term is active');
 assert.match(pricingCards, /is-active-plan/, 'active plan card receives its dedicated visual state');
