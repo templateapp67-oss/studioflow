@@ -263,7 +263,31 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-type CheckoutErrorDetails = { message: string; retryable: boolean };
+export type CheckoutActiveSubscription = {
+  id: string | null;
+  plan_key: PricingPlanId;
+  plan_name: string;
+  billing_period: 'trial' | 'days_30' | 'annual';
+  starts_at: string | null;
+  ends_at: string | null;
+  remaining_days: number | null;
+};
+
+export type CheckoutErrorDetails = {
+  code: string;
+  message: string;
+  retryable: boolean;
+  requestId: string | null;
+  providerRequestId: string | null;
+  orderId: string | null;
+  subscriptionOrderId: string | null;
+  orderStatus: string | null;
+  referenceId: string | null;
+  referenceLabel: string | null;
+  requestedPlan: PricingPlanId | null;
+  requestedPeriod: 'days_30' | 'annual' | null;
+  activeSubscription: CheckoutActiveSubscription | null;
+};
 
 async function getCheckoutErrorDetails(error: unknown, fallback: string): Promise<CheckoutErrorDetails> {
   const response = error && typeof error === 'object' && 'context' in error ? error.context : null;
@@ -275,17 +299,59 @@ async function getCheckoutErrorDetails(error: unknown, fallback: string): Promis
     ? details.provider_code
     : '';
   const providerStatus = Number.isInteger(details.provider_status) ? Number(details.provider_status) : null;
-  const requestIdValue = details.request_id ?? httpResponse?.headers.get('x-request-id');
-  const requestId = typeof requestIdValue === 'string' && /^[A-Za-z0-9._:-]{6,100}$/.test(requestIdValue)
-    ? requestIdValue
-    : '';
-  const providerRequestId = typeof details.provider_request_id === 'string' && /^[A-Za-z0-9._:-]{6,100}$/.test(details.provider_request_id)
-    ? details.provider_request_id
-    : '';
+  const validReference = (value: unknown): string | null =>
+    typeof value === 'string' && /^[A-Za-z0-9._:-]{6,100}$/.test(value) ? value : null;
+  const requestId = validReference(details.request_id ?? httpResponse?.headers.get('x-request-id'));
+  const providerRequestId = validReference(details.provider_request_id);
+  const orderId = typeof details.order_id === 'string' && /^order_[A-Za-z0-9]+$/.test(details.order_id)
+    ? details.order_id
+    : null;
+  const subscriptionOrderId = typeof details.subscription_order_id === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(details.subscription_order_id)
+    ? details.subscription_order_id
+    : null;
+  const orderStatus = typeof details.order_status === 'string' && /^[a-z_]{2,32}$/i.test(details.order_status)
+    ? details.order_status
+    : null;
+  const validPlan = (value: unknown): value is PricingPlanId =>
+    typeof value === 'string' && ['lite', 'grow', 'standard', 'premium'].includes(value);
+  const requestedPlan = validPlan(details.requested_plan) ? details.requested_plan : null;
+  const requestedPeriod = details.requested_period === 'annual' || details.requested_period === 'days_30'
+    ? details.requested_period
+    : null;
+  const activeValue = details.active_subscription && typeof details.active_subscription === 'object'
+    ? details.active_subscription as Record<string, unknown>
+    : null;
+  const activeSubscription: CheckoutActiveSubscription | null = activeValue &&
+      validPlan(activeValue.plan_key) &&
+      (activeValue.billing_period === 'trial' || activeValue.billing_period === 'days_30' || activeValue.billing_period === 'annual')
+    ? {
+      id: typeof activeValue.id === 'string' ? activeValue.id : null,
+      plan_key: activeValue.plan_key,
+      plan_name: typeof activeValue.plan_name === 'string'
+        ? activeValue.plan_name
+        : PRICING_PLANS.find(plan => plan.id === activeValue.plan_key)?.name ?? activeValue.plan_key,
+      billing_period: activeValue.billing_period,
+      starts_at: typeof activeValue.starts_at === 'string' && Number.isFinite(Date.parse(activeValue.starts_at))
+        ? activeValue.starts_at
+        : null,
+      ends_at: typeof activeValue.ends_at === 'string' && Number.isFinite(Date.parse(activeValue.ends_at))
+        ? activeValue.ends_at
+        : null,
+      remaining_days: typeof activeValue.remaining_days === 'number' && Number.isFinite(activeValue.remaining_days)
+        ? Math.max(0, Math.ceil(activeValue.remaining_days))
+        : null,
+    }
+    : null;
+  const referenceId = orderId ?? subscriptionOrderId ?? requestId;
+  const referenceLabel = orderId
+    ? 'Razorpay Order ID'
+    : subscriptionOrderId
+      ? 'Subscription Order ID'
+      : requestId
+        ? 'Request ID'
+        : null;
   const status = httpResponse?.status ?? null;
-  const reference = [requestId ? `Request ID ${requestId}` : '', providerRequestId ? `Razorpay reference ${providerRequestId}` : '']
-    .filter(Boolean).join(' · ');
-  const suffix = reference ? ` (${reference})` : '';
   const providerReason = providerStatus !== null
     ? `Razorpay returned HTTP ${providerStatus}${providerCode ? ` (${providerCode})` : ''}.`
     : providerCode ? `Razorpay returned ${providerCode}.` : '';
@@ -306,19 +372,21 @@ async function getCheckoutErrorDetails(error: unknown, fallback: string): Promis
       message = 'Sign in with a salon owner account to open checkout.';
       break;
     case 'ACTIVE_SUBSCRIPTION_LOCKED':
-      message = typeof details.message === 'string' && details.message.length <= 500
+      message = typeof details.message === 'string' && details.message.length <= 1400
         ? details.message
-        : 'Your current subscription is active. Plan changes are locked until it expires.';
+        : 'Your current plan is active. It will continue until expiry. A different plan is not queued or activated automatically; choose and pay for it after the current plan expires.';
       break;
     case 'ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE':
       message = 'Your active subscription could not be verified. Refresh the page before trying checkout again.';
       break;
     case 'ORDER_ALREADY_PROCESSED':
-      message = 'This payment order has already been processed. Do not create another payment for it; contact support.';
+      message = typeof details.message === 'string' && details.message.length <= 900
+        ? details.message
+        : 'This payment order has already been processed or is no longer open. Please do not pay again using this same order. Check your active plan and billing history first.';
       break;
     case 'ORDER_RECONCILIATION_REQUIRED':
     case 'ORDER_CLAIM_FAILED':
-      message = 'The payment order is still being reconciled. Wait briefly, then retry.';
+      message = 'The payment order is still being checked. Please wait and check your billing history before trying another payment.';
       break;
     case 'ORDER_CREATION_FAILED':
       message = `The Razorpay order could not be created${details.code ? ` (database code ${String(details.code).slice(0, 24)})` : ''}.`;
@@ -342,12 +410,113 @@ async function getCheckoutErrorDetails(error: unknown, fallback: string): Promis
     'RAZORPAY_PROVIDER_REJECTED',
     'SUBSCRIPTION_OPERATION_FAILED',
   ]);
-  const retryable = code === 'PRODUCTION_REQUIRES_LIVE_RAZORPAY' || code === 'ACTIVE_SUBSCRIPTION_LOCKED'
+  const retryable = ['PRODUCTION_REQUIRES_LIVE_RAZORPAY', 'ACTIVE_SUBSCRIPTION_LOCKED', 'ORDER_ALREADY_PROCESSED'].includes(code)
     ? false
     : (status !== null && (status >= 500 || status === 408 || status === 409 || status === 429)) ||
       retryableCodes.has(code) ||
       (!httpResponse && (error instanceof TypeError || (error instanceof Error && /timeout|did not load|unavailable|network/i.test(error.message))));
-  return { message: `${message}${suffix}`, retryable };
+  return {
+    code,
+    message,
+    retryable,
+    requestId,
+    providerRequestId,
+    orderId,
+    subscriptionOrderId,
+    orderStatus,
+    referenceId,
+    referenceLabel,
+    requestedPlan,
+    requestedPeriod,
+    activeSubscription,
+  };
+}
+
+export function CheckoutIssueNotice({
+  issue,
+  actionLabel,
+  onAction,
+}: {
+  issue: CheckoutErrorDetails;
+  actionLabel: string;
+  onAction: () => void;
+}) {
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'unavailable'>('idle');
+  const activeLock = issue.code === 'ACTIVE_SUBSCRIPTION_LOCKED';
+  const processedOrder = issue.code === 'ORDER_ALREADY_PROCESSED';
+  const active = issue.activeSubscription;
+  const copyReference = async () => {
+    if (!issue.referenceId) return;
+    try {
+      await navigator.clipboard.writeText(issue.referenceId);
+      setCopyState('copied');
+    } catch {
+      setCopyState('unavailable');
+    }
+  };
+
+  return (
+    <section
+      className={`nx-checkout-issue ${activeLock ? 'nx-checkout-issue--active' : processedOrder ? 'nx-checkout-issue--processed' : ''}`}
+      role="alert"
+      aria-live="assertive"
+    >
+      <h3>{activeLock
+        ? 'Your current plan is still active'
+        : processedOrder
+          ? 'This payment order has already been processed'
+          : 'Checkout needs your attention'}</h3>
+      <p>{issue.message}</p>
+
+      {activeLock && active ? (
+        <>
+          <dl className="nx-checkout-issue__details">
+            <div><dt>Active plan</dt><dd>{active.plan_name} · {active.billing_period === 'annual' ? 'Yearly' : active.billing_period === 'days_30' ? 'Monthly' : 'Trial'}</dd></div>
+            <div><dt>Started on</dt><dd>{formatDate(active.starts_at)}</dd></div>
+            <div><dt>Valid until</dt><dd>{formatDate(active.ends_at)}</dd></div>
+            <div><dt>Remaining days</dt><dd>{active.remaining_days === null
+              ? active.ends_at ? 'Date unavailable' : 'No expiry date'
+              : active.remaining_days === 1 ? '1 day remaining' : `${active.remaining_days} days remaining`}</dd></div>
+            {issue.requestedPlan ? <div><dt>You selected</dt><dd>{PRICING_PLANS.find(plan => plan.id === issue.requestedPlan)?.name ?? issue.requestedPlan} · {issue.requestedPeriod === 'annual' ? 'Yearly' : 'Monthly'}</dd></div> : null}
+          </dl>
+          <div className="nx-checkout-issue__rules">
+            <strong>What happens next?</strong>
+            <p>No new payment was taken for this plan selection. Your current plan remains active until its expiry date.</p>
+            <p>The different plan is <strong>not queued</strong> and will <strong>not activate automatically</strong>. Nexora does not apply an immediate mid-cycle upgrade or credit unused days. After expiry, choose a plan and pay for it; it starts after payment is verified.</p>
+          </div>
+        </>
+      ) : null}
+
+      {processedOrder ? (
+        <div className="nx-checkout-issue__warning">
+          <strong>Please do not pay again using this same order.</strong>
+          <p>This is an already processed or closed order, not a plan-change request. Check the active plan and payment history first.</p>
+          {issue.orderStatus ? <p>Order status: <strong>{issue.orderStatus.replaceAll('_', ' ')}</strong>.</p> : null}
+        </div>
+      ) : null}
+
+      {issue.referenceId ? (
+        <div className="nx-checkout-issue__reference">
+          <div>
+            <span>{issue.referenceLabel ?? 'Reference ID'}</span>
+            <code>{issue.referenceId}</code>
+          </div>
+          <button type="button" className="secondary-action" onClick={() => void copyReference()}>
+            {copyState === 'copied' ? 'Copied' : copyState === 'unavailable' ? 'Copy unavailable' : 'Copy ID'}
+          </button>
+        </div>
+      ) : null}
+      {issue.requestId && issue.requestId !== issue.referenceId ? (
+        <p className="nx-checkout-issue__request">Support Request ID: <code>{issue.requestId}</code></p>
+      ) : null}
+      {issue.providerRequestId ? (
+        <p className="nx-checkout-issue__request">Razorpay reference: <code>{issue.providerRequestId}</code></p>
+      ) : null}
+      <div className="nx-checkout-issue__actions">
+        <button type="button" className="secondary-action" onClick={onAction}>{actionLabel}</button>
+      </div>
+    </section>
+  );
 }
 
 /**
@@ -374,7 +543,7 @@ export function OwnerPlanBilling({
   showPostPaymentConfirmation?: boolean;
   onSubscriptionActivated?: () => void;
   onDismissConfirmation?: () => void;
-  onCheckoutEnded?: (message?: string) => void;
+  onCheckoutEnded?: (message?: string, issue?: CheckoutErrorDetails | null) => void;
 }) {
   const selectedPlan = PRICING_PLANS.find(plan => plan.id === planId);
   const selectedTotal = PLAN_PRICE_PAISE[planId][interval];
@@ -400,6 +569,7 @@ export function OwnerPlanBilling({
   const [trialMessage, setTrialMessage] = useState('');
   const [checkoutPlan, setCheckoutPlan] = useState<PricingPlanId | null>(null);
   const [checkoutMessage, setCheckoutMessage] = useState('');
+  const [checkoutIssue, setCheckoutIssue] = useState<CheckoutErrorDetails | null>(null);
   const [receiptPaymentId, setReceiptPaymentId] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     const value = new URLSearchParams(window.location.search).get("subscription_payment_id");
@@ -634,6 +804,24 @@ export function OwnerPlanBilling({
   const selectedRecurringPlan = getRecurringPlan(planId, interval);
   const paymentHistory = snapshot?.payments ?? [];
   const checkoutReady = gateway.checkoutEnabled && gateway.databaseSafe && gateway.configured;
+  const activeTermRemainingDays = currentTerm?.ends_at
+    ? Number.isFinite(Date.parse(currentTerm.ends_at))
+      ? Math.max(0, Math.ceil((Date.parse(currentTerm.ends_at) - Date.now()) / 86_400_000))
+      : null
+    : null;
+  const activeTermIsCurrent = Boolean(
+    currentTerm &&
+    ['active', 'trial'].includes(snapshot?.status ?? '') &&
+    (!currentTerm.ends_at || (Number.isFinite(Date.parse(currentTerm.ends_at)) && Date.parse(currentTerm.ends_at) > Date.now())),
+  );
+  const openCheckoutIssueContext = () => {
+    const targetId = checkoutIssue?.code === 'ACTIVE_SUBSCRIPTION_LOCKED'
+      ? 'active-plan-details'
+      : 'billing-history';
+    const target = document.getElementById(targetId);
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+  };
   const subscriptionHistory = snapshot?.history ?? [];
 
   const entitlements = useMemo(() => {
@@ -729,6 +917,7 @@ export function OwnerPlanBilling({
   const startCheckout = useCallback(async (plan: PricingPlanId) => {
     checkoutModalLifecycleRef.current = 'idle';
     setCheckoutMessage('');
+    setCheckoutIssue(null);
     // The server chooses the authoritative gateway mode. Test payments are
     // recorded only in the isolated test ledger and never activate live access.
     if (!autoStartCheckout && gateway.mode !== 'test' && gateway.mode !== 'live') {
@@ -787,9 +976,10 @@ export function OwnerPlanBilling({
           error || new Error(order?.error || 'Subscription order could not be created.'),
           'Subscription order could not be created. Please retry.',
         );
+        setCheckoutIssue(details);
         setCheckoutMessage(details.message);
         setCheckoutPlan(null);
-        if (autoStartCheckout) onCheckoutEnded(details.message);
+        if (autoStartCheckout) onCheckoutEnded(details.message, details);
         return;
       }
       if (!(await sdkReady)) {
@@ -929,9 +1119,10 @@ export function OwnerPlanBilling({
       }
     } catch (error) {
       const details = await getCheckoutErrorDetails(error, 'Checkout could not be started. Please retry.');
+      setCheckoutIssue(details);
       setCheckoutMessage(details.message);
       setCheckoutPlan(null);
-      if (autoStartCheckout) onCheckoutEnded(details.message);
+      if (autoStartCheckout) onCheckoutEnded(details.message, details);
     }
   }, [autoStartCheckout, checkoutReady, gateway.error, gateway.mode, interval, onCheckoutEnded, onRequireSignIn, onSubscriptionActivated, refresh, selectedTotal]);
 
@@ -1301,15 +1492,30 @@ export function OwnerPlanBilling({
               </article>
               <article className="rounded-xl border p-4">
                 <p className="text-xs muted">Remaining days</p>
-                <strong className="text-lg">{currentTerm?.remaining_days ?? '—'}</strong>
+                <strong className="text-lg">{activeTermRemainingDays === null ? '—' : activeTermRemainingDays}</strong>
               </article>
             </div>
 
             {currentTerm && (
-              <p className="muted mt-3">
-                Active from {formatDate(currentTerm.starts_at)} until {formatDate(currentTerm.ends_at)}
-                {currentTerm.billing_period === 'trial' ? ' · Trial — no automatic charge' : ''}
-              </p>
+              <div id="active-plan-details" className="nx-active-term mt-3" tabIndex={-1}>
+                <h3>Your active plan &amp; schedule</h3>
+                <dl className="nx-active-term__grid">
+                  <div><dt>Active plan</dt><dd>{currentPlan?.name ?? humanizeEntitlementId(currentTerm.plan_key)}</dd></div>
+                  <div><dt>Billing cycle</dt><dd>{currentTerm.billing_period === 'annual' ? 'Yearly' : currentTerm.billing_period === 'days_30' ? 'Monthly' : 'Trial'}</dd></div>
+                  <div><dt>Started on</dt><dd>{formatDate(currentTerm.starts_at)}</dd></div>
+                  <div><dt>Expires on</dt><dd>{formatDate(currentTerm.ends_at)}</dd></div>
+                  <div><dt>Remaining days</dt><dd>{activeTermRemainingDays === null
+                    ? currentTerm.ends_at ? 'Date unavailable' : 'No expiry date'
+                    : activeTermRemainingDays === 1 ? '1 day remaining' : `${activeTermRemainingDays} days remaining`}</dd></div>
+                </dl>
+                {activeTermIsCurrent ? (
+                  <div className="nx-active-term__rules">
+                    <strong>When will another plan start?</strong>
+                    <p>Your current plan continues until {formatDate(currentTerm.ends_at)}. Selecting another monthly or yearly plan now does not create a new order or take payment.</p>
+                    <p>The new plan is not queued and will not activate automatically. There is no mid-cycle upgrade or unused-day credit. After expiry, choose your next plan and complete payment yourself. The new plan starts after that payment is verified.</p>
+                  </div>
+                ) : null}
+              </div>
             )}
             {currentTerm && currentTerm.billing_period !== 'trial' && !snapshot.cancellation && (
               <div className="mt-3">
@@ -1400,7 +1606,13 @@ export function OwnerPlanBilling({
             <button type="button" className="primary-action mt-3" disabled={!checkoutReady || checkoutPlan !== null || loading || savingProfile} onClick={() => void startCheckout(planId)}>
               {checkoutPlan ? 'Checkout in progress…' : `Pay ₹${formatNexoraMoney(selectedTotal / 100)} with Razorpay`}
             </button>
-            {checkoutMessage && <p role="status" className="mt-3">{checkoutMessage}</p>}
+            {checkoutIssue ? (
+              <CheckoutIssueNotice
+                issue={checkoutIssue}
+                actionLabel={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED' ? 'View Active Plan & Schedule' : 'View Billing History'}
+                onAction={openCheckoutIssueContext}
+              />
+            ) : checkoutMessage ? <p role="status" className="mt-3">{checkoutMessage}</p> : null}
           </>
         ) : null}
         {!showPostPaymentConfirmation && selectedRecurringPlan && (
@@ -1458,7 +1670,7 @@ export function OwnerPlanBilling({
         )}
       </section>
 
-      <section className="workspace-card" aria-label="Billing history">
+      <section id="billing-history" className="workspace-card" aria-label="Billing history" tabIndex={-1}>
         <h2>Billing history</h2>
         <h3>Subscription history</h3>
         {snapshot && subscriptionHistory.length === 0 && <p className="muted">No subscription terms are recorded yet.</p>}
