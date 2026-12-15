@@ -616,8 +616,16 @@ export function NexoraPricingLandingPage() {
   };
 
   const viewActivePlanSchedule = () => {
-    void refreshSubscriptionStatus();
-    document.getElementById('active-subscription-summary')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const scrollToSummary = () => {
+      document.getElementById('active-subscription-summary')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    if (activeSubscription) {
+      scrollToSummary();
+      return;
+    }
+    void refreshSubscriptionStatus().finally(() => {
+      window.requestAnimationFrame(scrollToSummary);
+    });
   };
 
   const contactNexoraSupport = () => {
