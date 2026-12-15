@@ -25,6 +25,14 @@
       "sha256": "ab796f739079eddd2e64eac2ab76dafcda954d0e574c814844e096641062612c",
       "purpose": "Expose only a syntactically valid salon issuer GSTIN through the public customer catalogue while keeping legal name, billing address, state and PIN private.",
       "reason": "New additive migration; not applied to production. Pending owner review; apply only through the protected production release workflow after review."
+    },
+    {
+      "version": "20261215100000",
+      "file": "20261215100000_nexora_active_subscription_checkout_lock.sql",
+      "name": "nexora_active_subscription_checkout_lock",
+      "sha256": "532db5bf5e5764663a4eb4e80b67102607a5df7ed80bf4d26e198d5119a89301",
+      "purpose": "Reject live and isolated Razorpay Test Mode subscription order inserts when the salon owner already has an active trial, monthly, or annual subscription term.",
+      "reason": "New additive database guard. Not applied to production; pending owner review and exact-chain preview validation. Apply only through the protected production release workflow after review."
     }
   ],
   "deferred_owner_review": [

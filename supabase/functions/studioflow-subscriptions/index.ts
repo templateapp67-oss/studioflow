@@ -2820,6 +2820,79 @@ Deno.serve(async (request: Request) => {
         return respond({ error: "INVALID_SUBSCRIPTION_REQUEST" }, 400);
       }
 
+      // Use the validated user's JWT and auth.uid()-scoped owner billing RPC.
+      // This is authoritative for both the regular and isolated TEST order ledgers.
+      const readActiveSubscriptionLock = async () => {
+        const { data: billing, error: billingError } = await ownerDb.rpc("studioflow_owner_billing");
+        if (billingError || !billing || typeof billing !== "object") {
+          return { available: false as const };
+        }
+
+        const term = billing.current_term as Record<string, unknown> | null;
+        const status = String(billing.status ?? "");
+        const period = String(term?.billing_period ?? "");
+        if (
+          !term ||
+          !["active", "trial"].includes(status) ||
+          !["trial", "days_30", "annual"].includes(period)
+        ) {
+          return { available: true as const, locked: false as const };
+        }
+
+        if (term.ends_at !== null && typeof term.ends_at !== "string") {
+          return { available: false as const };
+        }
+        const expiryMs = typeof term.ends_at === "string" ? Date.parse(term.ends_at) : null;
+        if (expiryMs !== null && !Number.isFinite(expiryMs)) {
+          return { available: false as const };
+        }
+        if (expiryMs !== null && expiryMs <= Date.now()) {
+          return { available: true as const, locked: false as const };
+        }
+
+        const planKey = String(term.plan_key ?? "");
+        const planNames: Record<string, string> = {
+          lite: "Lite",
+          grow: "Grow",
+          standard: "Standard",
+          premium: "Premium",
+        };
+        const planName = planNames[planKey] ?? "Subscription";
+        const validUntil = expiryMs === null
+          ? "no scheduled expiry"
+          : new Intl.DateTimeFormat("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            timeZone: "Asia/Kolkata",
+          }).format(new Date(expiryMs));
+        const message = `You already have an active ${planName} plan valid until ${validUntil}. Plan changes are locked until the current cycle ends.`;
+        return {
+          available: true as const,
+          locked: true as const,
+          message,
+          active_subscription: {
+            plan_key: planKey,
+            billing_period: period,
+            starts_at: term.starts_at ?? null,
+            ends_at: term.ends_at,
+            remaining_days: term.remaining_days ?? null,
+          },
+        };
+      };
+
+      const currentSubscriptionLock = await readActiveSubscriptionLock();
+      if (!currentSubscriptionLock.available) {
+        return respond({ error: "ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE" }, 503);
+      }
+      if (currentSubscriptionLock.locked) {
+        return respond({
+          error: "ACTIVE_SUBSCRIPTION_LOCKED",
+          message: currentSubscriptionLock.message,
+          active_subscription: currentSubscriptionLock.active_subscription,
+        }, 409);
+      }
+
       const { data: order, error: orderError } = await db.rpc(
         isTestMode
           ? "studioflow_create_subscription_test_order"
@@ -2832,14 +2905,30 @@ Deno.serve(async (request: Request) => {
         },
       );
       if (orderError || !order?.id) {
+        const databaseCode = safeDatabaseErrorCode(orderError);
+        const databaseMessage = String((orderError as { message?: unknown } | null)?.message ?? "");
+        if (databaseCode === "P0001" || databaseMessage.includes("ACTIVE_SUBSCRIPTION_LOCKED")) {
+          // A database trigger closes the race after the first status check.
+          const latestSubscriptionLock = await readActiveSubscriptionLock();
+          if (!latestSubscriptionLock.available) {
+            return respond({ error: "ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE" }, 503);
+          }
+          if (latestSubscriptionLock.locked) {
+            return respond({
+              error: "ACTIVE_SUBSCRIPTION_LOCKED",
+              message: latestSubscriptionLock.message,
+              active_subscription: latestSubscriptionLock.active_subscription,
+            }, 409);
+          }
+        }
         safeLogger.error("Subscription order RPC failed", {
           request_id: requestId,
           stage: diagnosticStage,
-          database_error_code: safeDatabaseErrorCode(orderError),
+          database_error_code: databaseCode,
         });
         return respond({
           error: "ORDER_CREATION_FAILED",
-          code: safeDatabaseErrorCode(orderError),
+          code: databaseCode,
         }, 409);
       }
 

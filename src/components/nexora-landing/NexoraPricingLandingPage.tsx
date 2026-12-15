@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { DemoProvider } from '../nexora-pricing/DemoProvider';
 import {
@@ -98,6 +99,55 @@ const PRICING_FOOTER_NAV = [
  */
 const APPROVED_CATALOGUE = FEATURE_CATEGORIES.flatMap((category) => category.items);
 
+type ActivePricingSubscription = {
+  plan_key: string;
+  billing_period: 'trial' | 'days_30' | 'annual' | string;
+  starts_at: string;
+  ends_at: string | null;
+  remaining_days: number | null;
+};
+
+type OwnerPricingBillingSnapshot = {
+  status: string;
+  current_term: ActivePricingSubscription | null;
+};
+
+function formatPricingDate(value: string | null | undefined): string {
+  if (!value) return 'No expiry date';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? 'Date unavailable'
+    : new Intl.DateTimeFormat('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'Asia/Kolkata',
+    }).format(date);
+}
+
+function activeBillingCycle(period: string): string {
+  if (period === 'annual') return 'Yearly';
+  if (period === 'days_30') return 'Monthly';
+  if (period === 'trial') return 'Trial';
+  return period.replaceAll('_', ' ');
+}
+
+function activePlanDisplayName(planKey: string): string {
+  return PRICING_PLANS.find((plan) => plan.id === planKey)?.name
+    ?? planKey.replaceAll(/[-_]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function activeDaysRemaining(term: ActivePricingSubscription): number | null {
+  if (!term.ends_at) return null;
+  if (typeof term.remaining_days === 'number' && Number.isFinite(term.remaining_days)) {
+    return Math.max(0, Math.ceil(term.remaining_days));
+  }
+  const expiry = Date.parse(term.ends_at);
+  return Number.isFinite(expiry)
+    ? Math.max(0, Math.ceil((expiry - Date.now()) / 86_400_000))
+    : null;
+}
+
 const pricingOverrides = {
   plans: PRICING_PLANS.map((plan) => ({ ...plan })),
   entitlements: Object.fromEntries(
@@ -128,6 +178,9 @@ function PricingLandingDocument({
   selectionMessage,
   selectingPlanId,
   onCheckoutEnded,
+  activeSubscription,
+  subscriptionStatusLoading,
+  subscriptionStatusError,
 }: {
   interval: BillingInterval;
   selected: PricingPlan | null;
@@ -143,6 +196,9 @@ function PricingLandingDocument({
   selectionMessage: string;
   selectingPlanId: PricingPlan['id'] | null;
   onCheckoutEnded: (message?: string) => void;
+  activeSubscription: ActivePricingSubscription | null;
+  subscriptionStatusLoading: boolean;
+  subscriptionStatusError: string;
 }) {
   const model = useLandingModel();
   const { seo } = model;
@@ -239,13 +295,52 @@ function PricingLandingDocument({
             <p className="sl-hero__cta-note">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
           </div>
         </section>
+        {activeSubscription ? (
+          <aside className="sl-pricing-subscription-summary sl-container" aria-label="Your active subscription">
+            <div className="sl-pricing-subscription-summary__heading">
+              <CheckCircle2 size={22} aria-hidden="true" />
+              <div>
+                <strong>Your subscription is active</strong>
+                <span>Plan changes are locked until the current term expires.</span>
+              </div>
+            </div>
+            <dl className="sl-pricing-subscription-summary__details">
+              <div>
+                <dt>Active plan</dt>
+                <dd>{activePlanDisplayName(activeSubscription.plan_key)} ({activeBillingCycle(activeSubscription.billing_period)})</dd>
+              </div>
+              <div>
+                <dt>Purchased on</dt>
+                <dd>{formatPricingDate(activeSubscription.starts_at)}</dd>
+              </div>
+              <div>
+                <dt>Valid until</dt>
+                <dd>{formatPricingDate(activeSubscription.ends_at)}</dd>
+              </div>
+              <div>
+                <dt>Time left</dt>
+                <dd>{activeDaysRemaining(activeSubscription) === null
+                  ? 'No expiry date'
+                  : activeDaysRemaining(activeSubscription) === 1
+                    ? '1 day remaining'
+                    : `${activeDaysRemaining(activeSubscription)} days remaining`}</dd>
+              </div>
+            </dl>
+          </aside>
+        ) : null}
+        {subscriptionStatusError ? (
+          <p className="sl-container sl-pricing-subscription-error" role="alert">{subscriptionStatusError}</p>
+        ) : null}
         <PricingPlansSection
           interval={interval}
           onIntervalChange={setBillingInterval}
           onSelect={selectPlan}
           busyPlanId={selectingPlanId ?? (autoStartCheckout ? selected?.id ?? null : null)}
+          activeSubscription={activeSubscription}
+          subscriptionStatusLoading={subscriptionStatusLoading}
+          subscriptionStatusError={subscriptionStatusError}
         />
-        {selected && autoStartCheckout && !showPostPaymentConfirmation ? (
+        {selected && autoStartCheckout && !showPostPaymentConfirmation && !activeSubscription && !subscriptionStatusError ? (
           <OwnerPlanBilling
             planId={selected.id}
             interval={interval}
@@ -284,6 +379,104 @@ export function NexoraPricingLandingPage() {
   const [showPostPaymentConfirmation, setShowPostPaymentConfirmation] = useState(false);
   const [selectingPlanId, setSelectingPlanId] = useState<PricingPlan['id'] | null>(null);
   const [selectionMessage, setSelectionMessage] = useState('');
+  const [activeSubscription, setActiveSubscription] = useState<ActivePricingSubscription | null>(null);
+  const [subscriptionStatusLoading, setSubscriptionStatusLoading] = useState(true);
+  const [subscriptionStatusError, setSubscriptionStatusError] = useState('');
+
+  const refreshSubscriptionStatus = useCallback(async (isCurrent: () => boolean = () => true) => {
+    setSubscriptionStatusLoading(true);
+    setSubscriptionStatusError('');
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!sessionData.session?.user?.id) {
+        if (isCurrent()) {
+          setActiveSubscription(null);
+          setSubscriptionStatusError('');
+        }
+        return;
+      }
+
+      // This authenticated RPC resolves the active term by auth.uid(); no
+      // client-supplied email or user ID is trusted for subscription ownership.
+      const { data, error } = await supabase.rpc('studioflow_owner_billing');
+      if (error) {
+        const errorCode = typeof error.code === 'string' ? error.code : '';
+        if (errorCode === '42501' || /WORKSPACE_ACCESS_DENIED/i.test(error.message || '')) {
+          if (isCurrent()) setActiveSubscription(null);
+          return;
+        }
+        throw error;
+      }
+
+      const snapshot = data as OwnerPricingBillingSnapshot | null;
+      const term = snapshot?.current_term ?? null;
+      const allowedPeriods = ['trial', 'days_30', 'annual'];
+      const startsAt = term ? Date.parse(term.starts_at) : Number.NaN;
+      const endsAt = term?.ends_at ? Date.parse(term.ends_at) : null;
+      const active = Boolean(
+        term &&
+        ['active', 'trial'].includes(snapshot?.status ?? '') &&
+        allowedPeriods.includes(term.billing_period) &&
+        Number.isFinite(startsAt) &&
+        startsAt <= Date.now() &&
+        (endsAt === null || (Number.isFinite(endsAt) && endsAt > Date.now()))
+      );
+
+      if (isCurrent()) {
+        setActiveSubscription(active ? term : null);
+        setSubscriptionStatusError('');
+        if (active) setAutoStartCheckout(false);
+        if (active && term?.billing_period === 'days_30') setBillingInterval('monthly');
+        if (active && term?.billing_period === 'annual') setBillingInterval('annual');
+      }
+    } catch {
+      if (isCurrent()) {
+        setActiveSubscription(null);
+        setSubscriptionStatusError('We could not verify your subscription status. Refresh this page before selecting a plan.');
+      }
+    } finally {
+      if (isCurrent()) setSubscriptionStatusLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    void refreshSubscriptionStatus(() => mounted);
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session?.user) {
+        setActiveSubscription(null);
+        setSubscriptionStatusError('');
+        setSubscriptionStatusLoading(false);
+        return;
+      }
+      window.setTimeout(() => {
+        if (mounted) void refreshSubscriptionStatus(() => mounted);
+      }, 0);
+    });
+    const refreshOnFocus = () => {
+      if (document.visibilityState === 'visible') void refreshSubscriptionStatus(() => mounted);
+    };
+    window.addEventListener('focus', refreshOnFocus);
+    document.addEventListener('visibilitychange', refreshOnFocus);
+    return () => {
+      mounted = false;
+      data.subscription.unsubscribe();
+      window.removeEventListener('focus', refreshOnFocus);
+      document.removeEventListener('visibilitychange', refreshOnFocus);
+    };
+  }, [refreshSubscriptionStatus]);
+
+  useEffect(() => {
+    if (!activeSubscription?.ends_at) return;
+    const expiry = Date.parse(activeSubscription.ends_at);
+    if (!Number.isFinite(expiry)) return;
+    const checkExpiry = () => {
+      if (Date.now() >= expiry) void refreshSubscriptionStatus();
+    };
+    const timer = window.setInterval(checkExpiry, 60_000);
+    return () => window.clearInterval(timer);
+  }, [activeSubscription?.ends_at, refreshSubscriptionStatus]);
 
   // Restore a plan selection that was started before sign-in.
   useEffect(() => {
@@ -339,6 +532,14 @@ export function NexoraPricingLandingPage() {
    */
   const selectPlan = async (plan: PricingPlan) => {
     if (selectingPlanId || autoStartCheckout) return;
+    if (subscriptionStatusLoading || subscriptionStatusError) {
+      setSelectionMessage(subscriptionStatusError || 'Checking your current subscription status. Please retry in a moment.');
+      return;
+    }
+    if (activeSubscription) {
+      setSelectionMessage('Your current plan is active. Plan changes are available after it expires.');
+      return;
+    }
     setSelectionMessage('');
     setShowPostPaymentConfirmation(false);
     clearSubscriptionConfirmation();
@@ -392,6 +593,7 @@ export function NexoraPricingLandingPage() {
             setAutoStartCheckout(false);
             setShowPostPaymentConfirmation(false);
             setSelected(null);
+            void refreshSubscriptionStatus();
             clearSubscriptionConfirmation();
             const params = new URLSearchParams(window.location.search);
             params.delete('subscription_confirmed');
@@ -401,6 +603,7 @@ export function NexoraPricingLandingPage() {
           }}
           onDismissConfirmation={() => {
             setShowPostPaymentConfirmation(false);
+            void refreshSubscriptionStatus();
             clearSubscriptionConfirmation();
             const params = new URLSearchParams(window.location.search);
             params.delete('subscription_confirmed');
@@ -421,6 +624,9 @@ export function NexoraPricingLandingPage() {
           selectionMessage={selectionMessage}
           selectingPlanId={selectingPlanId}
           onCheckoutEnded={finishInlineCheckout}
+          activeSubscription={activeSubscription}
+          subscriptionStatusLoading={subscriptionStatusLoading}
+          subscriptionStatusError={subscriptionStatusError}
         />
       </DemoProvider>
     </LandingContentProvider>
