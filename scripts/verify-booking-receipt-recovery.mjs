@@ -92,28 +92,6 @@ try {
       stylistId: 'pro', stylistName: 'QA Pro', date: '2030-01-01', time: '10:00', durationMinutes: 30, ...payload,
     };
     await db.query(
-      `with appointment_window as (
-         select
-           case
-             when $6::text = 'past-business-hours' then
-               (date_trunc('day', timezone('Asia/Kolkata', now())) - interval '1 day' + interval '10 hours') at time zone 'Asia/Kolkata'
-             else now() + ($6::text)::interval
-           end as starts_at,
-           case
-             when $6::text = 'past-business-hours' then
-               to_char(date_trunc('day', timezone('Asia/Kolkata', now())) - interval '1 day' + interval '10 hours', 'YYYY-MM-DD')
-             else null
-           end as local_date
-       )
-       insert into public.studioflow_bookings
-         (id,owner_id,customer_id,branch_id,stylist_id,status,starts_at,ends_at,total_amount,paid_amount,remaining_amount,payload,web_receipt_whatsapp)
-       select $1,$2,$3,$4,'pro',$5,aw.starts_at,aw.starts_at+interval '30 minutes',800,0,800,
-         case when aw.local_date is not null
-           then $7::jsonb || jsonb_build_object('date',aw.local_date,'time','10:00')
-           else $7::jsonb
-         end,
-         $8
-       from appointment_window as aw`,
       `with booking_time as (
          select (date_trunc('day', now() at time zone 'Asia/Kolkata') + $6::interval)
            at time zone 'Asia/Kolkata' as starts_at
@@ -153,12 +131,6 @@ try {
 
   // --- pass reason fields -----------------------------------------------
   await db.exec('reset role');
-  await insertBooking(pastBooking, { startInterval: 'past-business-hours' });
-  await insertBooking(cancelledBooking, { status: 'confirmed', startInterval: '6 days' });
-  await insertBooking(demoBooking, { startInterval: '7 days', payload: { demo: true } });
-  await insertBooking(whatsappBooking, { startInterval: '8 days', whatsappConsent: true });
-  await insertBooking(legacyBooking, { startInterval: '9 days' });
-  await insertBooking(bookingId, { startInterval: '5 days' });
   await insertBooking(pastBooking, { startInterval: '-2 days 10 hours' });
   await insertBooking(cancelledBooking, { status: 'confirmed', startInterval: '6 days 10 hours' });
   await insertBooking(demoBooking, { startInterval: '7 days 10 hours', payload: { demo: true } });
