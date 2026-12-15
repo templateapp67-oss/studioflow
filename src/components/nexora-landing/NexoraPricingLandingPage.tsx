@@ -181,6 +181,7 @@ function PricingLandingDocument({
   activeSubscription,
   subscriptionStatusLoading,
   subscriptionStatusError,
+  ownerBillingAvailable,
 }: {
   interval: BillingInterval;
   selected: PricingPlan | null;
@@ -199,9 +200,11 @@ function PricingLandingDocument({
   activeSubscription: ActivePricingSubscription | null;
   subscriptionStatusLoading: boolean;
   subscriptionStatusError: string;
+  ownerBillingAvailable: boolean;
 }) {
   const model = useLandingModel();
   const { seo } = model;
+  const [showBillingHistory, setShowBillingHistory] = useState(false);
 
   useEffect(() => {
     const canonicalUrl = `${NEXORA_PUBLIC_ORIGIN}${NEXORA_PRICING_SEO.canonicalPath}`;
@@ -264,7 +267,10 @@ function PricingLandingDocument({
                   setAutoStartCheckout(false);
                   setShowPostPaymentConfirmation(true);
                 }}
-                onDismissConfirmation={onDismissConfirmation}
+                onDismissConfirmation={() => {
+                  setShowBillingHistory(true);
+                  onDismissConfirmation();
+                }}
               />
             </div>
           </section>
@@ -331,6 +337,16 @@ function PricingLandingDocument({
         {subscriptionStatusError ? (
           <p className="sl-container sl-pricing-subscription-error" role="alert">{subscriptionStatusError}</p>
         ) : null}
+        {ownerBillingAvailable && (
+          <section className="sl-container" aria-label="Subscription receipts">
+            <button type="button" className="secondary-action" aria-expanded={showBillingHistory}
+              onClick={() => setShowBillingHistory(value => !value)}>
+              {showBillingHistory ? 'Close billing history' : 'Open billing history'}
+            </button>
+            {showBillingHistory && <OwnerPlanBilling planId="lite" interval={interval}
+              onBack={onBackToPlans} historyOnly />}
+          </section>
+        )}
         <PricingPlansSection
           interval={interval}
           onIntervalChange={setBillingInterval}
@@ -386,6 +402,7 @@ export function NexoraPricingLandingPage() {
   const [activeSubscription, setActiveSubscription] = useState<ActivePricingSubscription | null>(null);
   const [subscriptionStatusLoading, setSubscriptionStatusLoading] = useState(true);
   const [subscriptionStatusError, setSubscriptionStatusError] = useState('');
+  const [ownerBillingAvailable, setOwnerBillingAvailable] = useState(false);
 
   const refreshSubscriptionStatus = useCallback(async (isCurrent: () => boolean = () => true) => {
     setSubscriptionStatusLoading(true);
@@ -396,6 +413,7 @@ export function NexoraPricingLandingPage() {
       if (!sessionData.session?.user?.id) {
         if (isCurrent()) {
           setActiveSubscription(null);
+          setOwnerBillingAvailable(false);
           setSubscriptionStatusError('');
         }
         return;
@@ -407,7 +425,10 @@ export function NexoraPricingLandingPage() {
       if (error) {
         const errorCode = typeof error.code === 'string' ? error.code : '';
         if (errorCode === '42501' || /WORKSPACE_ACCESS_DENIED/i.test(error.message || '')) {
-          if (isCurrent()) setActiveSubscription(null);
+          if (isCurrent()) {
+            setActiveSubscription(null);
+            setOwnerBillingAvailable(false);
+          }
           return;
         }
         throw error;
@@ -429,6 +450,7 @@ export function NexoraPricingLandingPage() {
 
       if (isCurrent()) {
         setActiveSubscription(active ? term : null);
+        setOwnerBillingAvailable(snapshot !== null && typeof snapshot === 'object');
         setSubscriptionStatusError('');
         if (active) setAutoStartCheckout(false);
         if (active && term?.billing_period === 'days_30') setBillingInterval('monthly');
@@ -437,6 +459,7 @@ export function NexoraPricingLandingPage() {
     } catch {
       if (isCurrent()) {
         setActiveSubscription(null);
+        setOwnerBillingAvailable(false);
         setSubscriptionStatusError('We could not verify your subscription status. Refresh this page before selecting a plan.');
       }
     } finally {
@@ -451,6 +474,7 @@ export function NexoraPricingLandingPage() {
       if (!session?.user) {
         setActiveSubscription(null);
         setSubscriptionStatusError('');
+        setOwnerBillingAvailable(false);
         setSubscriptionStatusLoading(false);
         return;
       }
@@ -612,6 +636,7 @@ export function NexoraPricingLandingPage() {
             const params = new URLSearchParams(window.location.search);
             params.delete('subscription_confirmed');
             params.delete('confirmed_plan');
+            params.delete('subscription_payment_id');
             params.delete('billing_interval');
             window.history.replaceState(window.history.state, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`);
           }}
@@ -622,6 +647,7 @@ export function NexoraPricingLandingPage() {
             const params = new URLSearchParams(window.location.search);
             params.delete('subscription_confirmed');
             params.delete('confirmed_plan');
+            params.delete('subscription_payment_id');
             params.delete('billing_interval');
             window.history.replaceState(window.history.state, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`);
             // Once confirmation is dismissed, continue in the authenticated billing workspace.
@@ -643,6 +669,7 @@ export function NexoraPricingLandingPage() {
           activeSubscription={activeSubscription}
           subscriptionStatusLoading={subscriptionStatusLoading}
           subscriptionStatusError={subscriptionStatusError}
+          ownerBillingAvailable={ownerBillingAvailable}
         />
       </DemoProvider>
     </LandingContentProvider>

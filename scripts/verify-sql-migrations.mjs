@@ -110,6 +110,41 @@ assert.deepEqual(queuedReceiptJob.rows[0], {
   payment_id: receiptPayment, owner_id: receiptOwner, order_id: receiptOrder, status: "pending",
 }, "verified capture must enqueue one durable subscription receipt job");
 
+const sandboxReceiptSql = readFileSync('supabase/migrations/20261215202500_studioflow_subscription_test_receipt_history.sql', 'utf8');
+await db.exec(sandboxReceiptSql);
+await db.exec(sandboxReceiptSql);
+const sandboxPayment = 'pay_TestReceiptOwner01';
+await db.query(`
+  insert into studioflow_commercial.subscription_test_orders
+    (owner_id, plan_version_id, policy_version_id, request_key, amount_paise,
+     provider_order_id, provider_payment_id, status, billing_snapshot, verified_at)
+  values
+    ($1, '31dc07f7-0c33-4002-862d-38871f66fd7d', '06af03e6-953e-4af3-9738-bcbbdf4c4a90',
+     gen_random_uuid(), 799000, 'order_TestReceiptOwner01', $2, 'captured', '{"private":"hidden"}', now()),
+    ($1, '31dc07f7-0c33-4002-862d-38871f66fd7d', '06af03e6-953e-4af3-9738-bcbbdf4c4a90',
+     gen_random_uuid(), 799000, 'order_TestReceiptOwner02', null, 'pending', '{}', null)
+`, [receiptOwner, sandboxPayment]);
+assert.equal((await db.query("select has_function_privilege('anon','public.studioflow_owner_subscription_test_receipts(text)','EXECUTE') as allowed")).rows[0].allowed, false);
+const sandboxReceipts = async (paymentId = null) => (await db.query(
+  'select public.studioflow_owner_subscription_test_receipts($1) as receipts', [paymentId],
+)).rows[0].receipts;
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [receiptOwner]);
+await db.exec('set role authenticated');
+const testReceipts = await sandboxReceipts();
+assert.equal(testReceipts.length, 1, 'only captured test orders can produce a receipt');
+assert.equal(testReceipts[0].payment_id, sandboxPayment);
+assert.equal(testReceipts[0].amount_paise, 799000);
+assert.equal(testReceipts[0].billing_snapshot, undefined);
+assert.deepEqual(await sandboxReceipts(sandboxPayment), testReceipts);
+assert.deepEqual(await sandboxReceipts(receiptPayment), [], 'a live receipt cannot appear in sandbox history');
+await assert.rejects(() => sandboxReceipts('invalid'), /INVALID_PAYMENT_REFERENCE/);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [otherReceiptOwner]);
+assert.deepEqual(await sandboxReceipts(sandboxPayment), [], 'other owners cannot recover a known test payment ID');
+await db.query("select set_config('request.jwt.claim.sub','',false)");
+await assert.rejects(() => sandboxReceipts(), /WORKSPACE_ACCESS_DENIED/);
+await db.exec('reset role');
+console.log('PASS: captured sandbox receipts are recoverable, owner-scoped and separate from live billing.');
+
 const receiptPermissions = (await db.query(
   "select " +
   "has_function_privilege('authenticated','public.get_subscription_payment_receipt_context(text)','EXECUTE') as receipt_authenticated, " +
