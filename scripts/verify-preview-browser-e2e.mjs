@@ -1169,7 +1169,7 @@ try {
     checkoutCreateOrderResponseMode = 'processed';
     await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
     const duplicatePlanCard = page.locator('article.sl-compact-card').nth(2);
-    const duplicateOrderCta = duplicatePlanCard.getByRole('button', { name: /^Pay ₹[\\d,]+ with Razorpay$/ });
+    const duplicateOrderCta = duplicatePlanCard.getByRole('button', { name: /^Pay ₹[\d,]+ with Razorpay$/ });
     await duplicateOrderCta.waitFor({ state: 'visible' });
     await duplicateOrderCta.click();
     const processedNotice = page.locator('.nx-checkout-issue--processed');
