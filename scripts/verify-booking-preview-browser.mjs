@@ -467,6 +467,7 @@ try {
   assert.equal(await flow.locator('input[autocomplete="tel-national"]').count(), 1, 'guest flow asks for one mobile field');
   assert.equal(await flow.locator('input[type="password"], input[type="email"]').count(), 0, 'guest OTP flow does not ask for a password or email');
   assert.ok(supabaseCalls.slice(requestStart).includes('POST /rest/v1/rpc/studioflow_android_slots'), 'directory used the synthetic availability fixture');
+  assert.ok(supabaseCalls.slice(requestStart).includes('GET /rest/v1/rpc/studioflow_customer_catalog_gstins'), 'customer GSTIN metadata uses a read-only GET RPC');
   assert.deepEqual(deniedWrites.slice(writeStart), [], 'directory guest path attempted no write');
   assert.deepEqual(pageErrors.slice(errorStart), [], 'directory reports no unhandled browser errors');
   assert.deepEqual(deniedWrites, []);
