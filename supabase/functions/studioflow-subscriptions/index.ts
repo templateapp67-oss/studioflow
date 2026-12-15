@@ -2920,26 +2920,6 @@ Deno.serve(async (request: Request) => {
         };
       };
 
-      const currentSubscriptionLock = await readActiveSubscriptionLock();
-      if (!currentSubscriptionLock.available) {
-        return respond({ error: "ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE" }, 503);
-      }
-      if (currentSubscriptionLock.locked) {
-        return respond({
-          error: "ACTIVE_SUBSCRIPTION_LOCKED",
-          message: currentSubscriptionLock.message,
-          request_id: requestId,
-          requested_plan: currentSubscriptionLock.requested_plan,
-          requested_period: currentSubscriptionLock.requested_period,
-          change_policy: currentSubscriptionLock.change_policy,
-          queued: currentSubscriptionLock.queued,
-          proration_applied: currentSubscriptionLock.proration_applied,
-          unused_days_credited: currentSubscriptionLock.unused_days_credited,
-          payment_taken: currentSubscriptionLock.payment_taken,
-          active_subscription: currentSubscriptionLock.active_subscription,
-        }, 409);
-      }
-
       const { data: order, error: orderError } = await db.rpc(
         isTestMode
           ? "studioflow_create_subscription_test_order"
@@ -3017,6 +2997,26 @@ Deno.serve(async (request: Request) => {
             : "unknown",
           requested_plan: String(body.plan),
           requested_period: String(body.period),
+        }, 409);
+      }
+
+      const currentSubscriptionLock = await readActiveSubscriptionLock();
+      if (!currentSubscriptionLock.available) {
+        return respond({ error: "ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE" }, 503);
+      }
+      if (currentSubscriptionLock.locked) {
+        return respond({
+          error: "ACTIVE_SUBSCRIPTION_LOCKED",
+          message: currentSubscriptionLock.message,
+          request_id: requestId,
+          requested_plan: currentSubscriptionLock.requested_plan,
+          requested_period: currentSubscriptionLock.requested_period,
+          change_policy: currentSubscriptionLock.change_policy,
+          queued: currentSubscriptionLock.queued,
+          proration_applied: currentSubscriptionLock.proration_applied,
+          unused_days_credited: currentSubscriptionLock.unused_days_credited,
+          payment_taken: currentSubscriptionLock.payment_taken,
+          active_subscription: currentSubscriptionLock.active_subscription,
         }, 409);
       }
 
