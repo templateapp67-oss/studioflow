@@ -38,6 +38,8 @@ const report = {
   subscriptionConfirmationChecks: [],
   activeSubscriptionLockChecks: [],
   processedOrderChecks: [],
+  expectedCheckoutConflictResponses: 0,
+  expectedHandledCheckoutConflicts: [],
   ownerBillingSnapshotRequests: [],
   allowedReadOnlyRpcRequests: [],
   publicTableReadRequests: [],
@@ -196,7 +198,27 @@ try {
     // Start checkout coverage without an active term, then switch to an active fixture for lock assertions.
     let ownerBillingSnapshotMode = 'none';
     let checkoutCreateOrderResponseMode = 'success';
-    page.on('console', (msg) => { if (msg.type() === 'error') report.consoleErrors.push(msg.text()); });
+    page.on('console', (msg) => {
+      if (msg.type() !== 'error') return;
+      const location = msg.location();
+      let isSubscriptionEndpoint = false;
+      try {
+        const source = new URL(location.url);
+        isSubscriptionEndpoint = source.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+          && source.pathname === '/functions/v1/studioflow-subscriptions';
+      } catch {
+        isSubscriptionEndpoint = false;
+      }
+      // The duplicate-order path deliberately returns HTTP 409. That is a
+      // handled business response, not an unhandled browser console failure.
+      if (checkoutCreateOrderResponseMode === 'processed'
+        && isSubscriptionEndpoint
+        && /409 \\(Conflict\\)/.test(msg.text())) {
+        report.expectedHandledCheckoutConflicts.push({ width: viewport.width, status: 409 });
+        return;
+      }
+      report.consoleErrors.push(msg.text());
+    });
     page.on('pageerror', (err) => report.pageErrors.push(err.message));
     page.on('requestfailed', (req) => {
       const host = (() => { try { return new URL(req.url()).hostname.toLowerCase(); } catch { return ''; } })();
@@ -275,6 +297,7 @@ try {
               await firstCreateOrderGate;
             }
             if (checkoutCreateOrderResponseMode === 'processed') {
+              report.expectedCheckoutConflictResponses += 1;
               await route.fulfill({
                 status: 409,
                 contentType: 'application/json',
@@ -1246,6 +1269,8 @@ try {
   assert.equal(report.subscriptionConfirmationChecks.length, 2, 'Active subscription confirmation and reload are verified on desktop and mobile');
   assert.equal(report.activeSubscriptionLockChecks.length, 2, 'Active subscription pricing lock is verified on desktop and mobile');
   assert.equal(report.processedOrderChecks.length, 2, 'Already-processed payment warning, copy ID and support action are verified on desktop and mobile');
+  assert.equal(report.expectedCheckoutConflictResponses, 2, 'One intentional HTTP 409 is returned for the processed-order fixture in each viewport');
+  assert.equal(report.expectedHandledCheckoutConflicts.length, 2, 'Both intentional processed-order 409 console messages are classified as handled responses');
   assert.ok(report.ownerBillingSnapshotRequests.length >= 2, 'The active plan is resolved from the authenticated owner billing snapshot in both viewports');
   assert.ok(report.checkoutLaunches.every(result => result.elapsedMs <= 3000), 'Every measured checkout modal launch must stay within three seconds');
   assert.deepEqual(report.failedRequests, [], `Browser network failures: ${JSON.stringify(report.failedRequests)}`);
