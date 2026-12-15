@@ -1,8 +1,15 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Read-only production migration history on zilwgiuiygqqardzutxi confirms versions 20261211100000 through 20261214041000 are applied (297 applied total, parity with supabase/migrations/); those entries are recorded in docs/integrations/restored-supabase-history.json and excluded from this pending ledger. Deferred ACL review and test-only migrations remain separate.",
   "purpose": "Production migration history on zilwgiuiygqqardzutxi is recorded in the restored and observed production ledgers. The migrations array contains only forward-only SQL sources that are genuinely not yet applied and require owner review before the protected production release workflow.",
   "migrations": [
+    {
+      "version": "20261211173000",
+      "file": "20261211173000_preserve_existing_workspace_name_claims.sql",
+      "name": "preserve_existing_workspace_name_claims",
+      "sha256": "5413963b2589675476e09940698059820503e96291dd3b7d355990e29da5617c",
+      "purpose": "Preserve existing website display names and account name claims during workspace saves.",
+      "reason": "Pending owner review; not recorded in reviewed applied history. Requires explicit approval before production application."
+    },
     {
       "version": "20261214050000",
       "file": "20261214050000_studioflow_booking_receipt_recovery.sql",
