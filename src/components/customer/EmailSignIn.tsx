@@ -16,7 +16,6 @@ export function CustomerEmailSignIn({
 }) {
   const [accountForm, setAccountForm] = useState(initialAccountForm);
   const [method, setMethod] = useState<'email' | 'phone'>('email');
-  const [email, setEmail] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [recipient, setRecipient] = useState('');
   const [recipientKind, setRecipientKind] = useState<CustomerLoginIdentifier['kind']>('email');
@@ -68,10 +67,6 @@ export function CustomerEmailSignIn({
     return false;
   }
 
-  async function sendEmailCode(address: string) {
-    if (busy || !address) return;
-    if (remaining && address === lastSentTo.current) {
-      setRecipient(address);
   async function send(rawIdentifier: string) {
     if (busy || !rawIdentifier.trim()) return;
 
@@ -93,14 +88,6 @@ export function CustomerEmailSignIn({
     setBusy(true);
     setError('');
     try {
-      if (await reuseCurrentSession()) return;
-      // Email OTP is sign-in only. Account creation remains on the explicit
-      // registration form and can never be triggered by an accidental typo.
-      const { error } = await supabase.auth.signInWithOtp({ email: address, options: { shouldCreateUser: false } });
-      if (error) {
-        if (error.status === 429) setError('Too many attempts. Wait a minute and try again.');
-        else if (error.code === 'otp_disabled') setError('Email sign-in is unavailable. Use your password or create an account.');
-        else setError('Could not send a code. Check your email address or create a customer account.');
       // The Customer App is session-first. A valid shared session must win
       // over another OTP request, including when a modal was opened in a race.
       const current = await supabase.auth.getSession();
@@ -149,20 +136,12 @@ export function CustomerEmailSignIn({
     }
   }
 
-  async function verifyEmailCode() {
-    if (busy || code.length !== 6) return;
+  async function verify() {
+    if (busy || code.length !== 6 || !recipient) return;
     setBusy(true);
     setError('');
+    let signedIn = false;
     try {
-      const { data, error } = await supabase.auth.verifyOtp({ email: recipient, token: code, type: 'email' });
-      if (error) throw error;
-      if (!data.session?.user?.id) throw new Error('That code is invalid or expired, or the sign-in session could not be established. Try again or request a new code.');
-      onAuthenticated?.();
-    } catch (error) {
-      const status = (error as { status?: number })?.status;
-      setError(status === 429
-        ? 'Too many attempts. Wait a minute and try again.'
-        : error instanceof Error ? error.message : 'That code is invalid or expired. Try again or request a new code.');
       const current = await supabase.auth.getSession();
       if (current.error) throw current.error;
       if (current.data.session?.user?.id) {
@@ -183,7 +162,6 @@ export function CustomerEmailSignIn({
       } else {
         onAuthenticated?.();
       }
-      // Keep the form locked after success until the shared app session takes over.
     } catch {
       setError('Could not verify the code. Check your connection and try again.');
     } finally {
@@ -319,8 +297,6 @@ export function CustomerEmailSignIn({
       : 'Use the email or verified phone number already linked to your Nexora account.'}</p>
     <form onSubmit={event => {
       event.preventDefault();
-      if (recipient) void verifyEmailCode();
-      else void sendEmailCode(email.trim().toLowerCase());
       if (recipient) void verify();
       else void send(identifier);
     }}>
@@ -337,8 +313,6 @@ export function CustomerEmailSignIn({
         setRecipient('');
         setCode('');
         setError('');
-      }}>Change email</button>
-      <button type="button" className="cr-text-button" disabled={busy || remaining > 0} onClick={() => void sendEmailCode(recipient)}>{remaining ? `Resend in ${remaining}s` : 'Resend code'}</button>
       }}>Change email or phone</button>
       <button type="button" className="cr-text-button" disabled={busy || remaining > 0} onClick={() => void send(recipient)}>{remaining ? `Resend in ${remaining}s` : 'Resend code'}</button>
     </div> : <div className="cr-email-actions">
