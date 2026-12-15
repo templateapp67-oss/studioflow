@@ -5,7 +5,7 @@ import {message} from './model';
 import {isRecord} from '../../lib/normalizeWorkspace';
 import {withTimeout} from '../../lib/asyncDeadline';
 import {buildStorageFileName,validateUploadFile} from '../../utils/fileSignature';
-export type CustomerProfile={customer_id?:string;full_name:string;phone:string;photo_path?:string;referral_code?:string;whatsapp_number?:string;date_of_birth?:string};
+export type CustomerProfile={customer_id?:string;full_name:string;phone:string;photo_path?:string;referral_code?:string;whatsapp_number?:string;date_of_birth?:string;verified_phone_e164?:string;phone_identity_status?:'unverified'|'ambiguous'|'verified';phone_identity_conflict_count?:number};
 export type CustomerPreferences={theme:'light'|'dark';language:'en'|'hi';notifications_enabled?:boolean};
 const EMPTY:CustomerProfile={full_name:'',phone:''};
 /**

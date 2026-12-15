@@ -1,6 +1,7 @@
 {
   "status": "pending_owner_review",
   "purpose": "Read-only production migration history on zilwgiuiygqqardzutxi confirms versions 20261211100000 through 20261214041000 are applied (297 applied total, parity with supabase/migrations/); those entries are recorded in docs/integrations/restored-supabase-history.json and excluded from this pending ledger. Deferred ACL review and test-only migrations remain separate.",
+  "purpose": "Production migration history on zilwgiuiygqqardzutxi is recorded in the restored and observed production ledgers. The migrations array contains only forward-only SQL sources that are genuinely not yet applied and require owner review before the protected production release workflow.",
   "migrations": [
     {
       "version": "20261214050000",
@@ -25,6 +26,11 @@
       "sha256": "ab796f739079eddd2e64eac2ab76dafcda954d0e574c814844e096641062612c",
       "purpose": "Expose only a syntactically valid salon issuer GSTIN through the public customer catalogue while keeping legal name, billing address, state and PIN private.",
       "reason": "New additive migration; not applied to production. Pending owner review; apply only through the protected production release workflow after review."
+      "file": "20261214100000_customer_unified_identity.sql",
+      "name": "customer_unified_identity",
+      "purpose": "Add verified customer phone identity separate from legacy contact fields; quarantine ambiguous legacy contact collisions; synchronize customer profiles into the shared profiles table by the same Auth user ID; and backfill missing shared customer profile rows without merging or moving bookings, rewards, or referral data.",
+      "reason": "New additive identity/authentication migration. This migration has not been applied to production and must remain pending until owner review and successful exact-chain preview validation. Do not apply through the current PR.",
+      "sha256": "d5d01d2291fd9cb26875f541d4190494051cf599d282c8cd935cba65db7098ab"
     }
   ],
   "deferred_owner_review": [

@@ -1,14 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Mail } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { normalizeCustomerLoginIdentifier, type CustomerLoginIdentifier } from '../../lib/customerIdentity';
 import { AuthPage } from '../AuthPage';
 
 const RESEND_WAIT = 60;
 
-export function CustomerEmailSignIn({ initialAccountForm = null }: { initialAccountForm?: 'signin' | 'signup' | null }) {
+export function CustomerEmailSignIn({
+  initialAccountForm = null,
+  onAuthenticated,
+}: {
+  initialAccountForm?: 'signin' | 'signup' | null;
+  onAuthenticated?: () => void;
+}) {
   const [accountForm, setAccountForm] = useState(initialAccountForm);
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [recipient, setRecipient] = useState('');
+  const [recipientKind, setRecipientKind] = useState<CustomerLoginIdentifier['kind']>('email');
   const [code, setCode] = useState('');
   const [resendAt, setResendAt] = useState(0);
   const lastSentTo = useRef('');
@@ -29,31 +37,70 @@ export function CustomerEmailSignIn({ initialAccountForm = null }: { initialAcco
     if (recipient) input.current?.focus();
   }, [recipient]);
 
-  async function send(address: string) {
-    if (busy || !address) return;
-    if (remaining && address === lastSentTo.current) {
-      setRecipient(address);
+  async function send(rawIdentifier: string) {
+    if (busy || !rawIdentifier.trim()) return;
+
+    let normalized: CustomerLoginIdentifier;
+    try {
+      normalized = normalizeCustomerLoginIdentifier(rawIdentifier);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Enter a valid email address or phone number.');
       return;
     }
+
+    const requestKey = normalized.kind + ':' + normalized.value;
+    if (remaining && requestKey === lastSentTo.current) {
+      setRecipient(normalized.value);
+      setRecipientKind(normalized.kind);
+      return;
+    }
+
     setBusy(true);
     setError('');
     try {
-      // Account creation keeps the existing customer registration and consent flow.
-      const { error } = await supabase.auth.signInWithOtp({ email: address, options: { shouldCreateUser: false } });
-      if (error) {
-        if (error.status === 429) setError('Too many attempts. Wait a minute and try again.');
-        else if (error.code === 'otp_disabled') setError('Email sign-in is unavailable. Use your password or create an account.');
-        else setError('Could not send a code. Check your email address or create a customer account.');
+      // The Customer App is session-first. A valid shared session must win
+      // over another OTP request, including when a modal was opened in a race.
+      const current = await supabase.auth.getSession();
+      if (current.error) throw current.error;
+      if (current.data.session?.user?.id) {
+        onAuthenticated?.();
         return;
       }
-      setRecipient(address);
+
+      // Both routes are sign-in only. Legacy contact numbers cannot create an
+      // Auth user or select another customer's account without verified linking.
+      const response = normalized.kind === 'email'
+        ? await supabase.auth.signInWithOtp({
+            email: normalized.value,
+            options: { shouldCreateUser: false },
+          })
+        : await supabase.auth.signInWithOtp({
+            phone: normalized.value,
+            options: { shouldCreateUser: false },
+          });
+
+      if (response.error) {
+        if (response.error.status === 429) {
+          setError('Too many attempts. Wait a minute and try again.');
+        } else if (normalized.kind === 'phone') {
+          setError('Phone sign-in is unavailable for this number. Sign in with your existing email once, then verify the phone under Profile → Edit Profile. This step never creates a new account.');
+        } else if (response.error.code === 'otp_disabled') {
+          setError('Email sign-in is unavailable. Use your password or create an account.');
+        } else {
+          setError('Could not send a code. Check the address or use your existing account sign-in method.');
+        }
+        return;
+      }
+
+      setRecipient(normalized.value);
+      setRecipientKind(normalized.kind);
       setCode('');
-      lastSentTo.current = address;
+      lastSentTo.current = requestKey;
       setResendAt(Date.now() + RESEND_WAIT * 1000);
       setRemaining(RESEND_WAIT);
       input.current?.focus();
-    } catch {
-      setError('Could not reach Nexora. Check your connection and try again.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not reach Nexora. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -65,14 +112,29 @@ export function CustomerEmailSignIn({ initialAccountForm = null }: { initialAcco
     setError('');
     let signedIn = false;
     try {
-      const { data, error } = await supabase.auth.verifyOtp({ email: recipient, token: code, type: 'email' });
-      signedIn = Boolean(!error && data.session);
-      if (!signedIn) setError(error?.status === 429
-        ? 'Too many attempts. Wait a minute and try again.'
-        : 'That code is invalid or expired. Try again or request a new code.');
-      // Keep the form locked until the app restores the booking with the verified session.
+      const current = await supabase.auth.getSession();
+      if (current.error) throw current.error;
+      if (current.data.session?.user?.id) {
+        signedIn = true;
+        onAuthenticated?.();
+        return;
+      }
+
+      const result = recipientKind === 'email'
+        ? await supabase.auth.verifyOtp({ email: recipient, token: code, type: 'email' })
+        : await supabase.auth.verifyOtp({ phone: recipient, token: code, type: 'sms' });
+
+      signedIn = Boolean(!result.error && result.data.session?.user?.id);
+      if (!signedIn) {
+        setError(result.error?.status === 429
+          ? 'Too many attempts. Wait a minute and try again.'
+          : 'That code is invalid or expired. Try again or request a new code.');
+      } else {
+        onAuthenticated?.();
+      }
+      // Keep the form locked after success until the shared app session takes over.
     } catch {
-      setError('Could not reach Nexora. Check your connection and try again.');
+      setError('Could not verify the code. Check your connection and try again.');
     } finally {
       if (!signedIn) setBusy(false);
     }
@@ -80,24 +142,28 @@ export function CustomerEmailSignIn({ initialAccountForm = null }: { initialAcco
 
   if (accountForm) return <div className="cr-email-signin">
     <AuthPage key={accountForm} compact customerMode initialMode={accountForm}/>
-    <button type="button" className="cr-text-button" onClick={() => setAccountForm(null)}>Back to email code</button>
+    <button type="button" className="cr-text-button" onClick={() => setAccountForm(null)}>Back to email or phone code</button>
   </div>;
+
+  const recipientLabel = recipientKind === 'phone' ? 'phone' : 'email';
 
   return <div className="cr-email-signin">
     <Mail size={24} aria-hidden="true"/>
-    <h3>{recipient ? 'Enter your email code' : 'Sign in with email'}</h3>
-    <p>{recipient ? <>Check <strong>{recipient}</strong> for your 6-digit code.</> : 'Get a 6-digit code in Gmail or your usual email inbox.'}</p>
+    <h3>{recipient ? 'Enter your verification code' : 'Sign in to your customer account'}</h3>
+    <p>{recipient
+      ? <>Check <strong>{recipient}</strong> for your 6-digit {recipientLabel} code.</>
+      : 'Use the email or verified phone number already linked to your Nexora account.'}</p>
     <form onSubmit={event => {
       event.preventDefault();
       if (recipient) void verify();
-      else void send(email.trim().toLowerCase());
+      else void send(identifier);
     }}>
       {recipient
         ? <label>6-digit code<input ref={input} value={code} disabled={busy} onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" required /></label>
-        : <label>Email address<input type="email" value={email} disabled={busy} onChange={event => setEmail(event.target.value)} autoComplete="email" placeholder="you@gmail.com" maxLength={254} required /></label>}
+        : <label>Email or phone number<input type="text" value={identifier} disabled={busy} onChange={event => setIdentifier(event.target.value)} autoComplete="username" placeholder="you@gmail.com or +91 98765 43210" maxLength={254} required /></label>}
       {error && <p role="alert" className="cr-email-error">{error}</p>}
-      <button className="cr-primary cr-wide" disabled={busy || (recipient ? code.length !== 6 : !email.trim())}>
-        {busy ? 'Please wait…' : recipient ? 'Verify and continue' : 'Send email code'}
+      <button className="cr-primary cr-wide" disabled={busy || (recipient ? code.length !== 6 : !identifier.trim())}>
+        {busy ? 'Please wait…' : recipient ? 'Verify and continue' : 'Send sign-in code'}
       </button>
     </form>
     {recipient ? <div className="cr-email-actions">
@@ -105,7 +171,7 @@ export function CustomerEmailSignIn({ initialAccountForm = null }: { initialAcco
         setRecipient('');
         setCode('');
         setError('');
-      }}>Change email</button>
+      }}>Change email or phone</button>
       <button type="button" className="cr-text-button" disabled={busy || remaining > 0} onClick={() => void send(recipient)}>{remaining ? `Resend in ${remaining}s` : 'Resend code'}</button>
     </div> : <div className="cr-email-actions">
       <button type="button" className="cr-text-button" disabled={busy} onClick={() => setAccountForm('signup')}>Create account</button>
