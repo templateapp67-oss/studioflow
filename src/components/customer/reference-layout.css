@@ -10,3 +10,21 @@
 .cr-dark .cr-reference-screen :is(.bg-white,.bg-slate-50){background:var(--cr-surface)}.cr-dark .cr-reference-screen :is(.text-slate-900,.text-slate-700){color:var(--cr-ink)}.cr-dark .cr-reference-screen :is(.text-slate-500,.text-slate-600,.text-slate-400){color:var(--cr-muted)}.cr-dark .cr-reference-screen :is(.border-slate-200,.border-slate-100){border-color:var(--cr-border)}
 .cr-selection-panel[hidden]{display:none!important}.cr-reference-booking-progress span{font-size:10px}.cr-zip-ui .cr-selection-panel .cr-step-title:first-child{margin-top:3px}.cr-reference-profile-payments>article{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--cr-soft);border:1px solid var(--cr-border);border-radius:12px;padding:13px;margin-top:10px}.cr-reference-profile-payments article h3{font-size:12px}.cr-reference-profile-payments article p,.cr-reference-profile-payments article small{font-size:10px;color:var(--cr-muted)}.cr-zip-ui .cr-booking-filters{overflow-x:auto}.cr-zip-ui .cr-booking-filters>button{white-space:nowrap;flex-shrink:0}.cr-zip-ui .cr-profile-identity{border-radius:24px;padding:20px;gap:20px}.cr-zip-ui .cr-profile-avatar{border-radius:50%;width:80px;height:80px;border:2px solid #8b5cf6}.cr-zip-ui .cr-profile-identity h1{font-size:18px}.cr-zip-ui .cr-profile-identity p{font-size:12px}.cr-reference-profile-meta{display:flex;align-items:center;gap:14px;margin-top:12px;flex-wrap:wrap;color:var(--cr-muted);font-size:11px}.cr-reference-profile-meta>span{display:flex;gap:5px;align-items:center}.cr-reference-profile-meta svg{color:var(--cr-primary)}
 @media(max-width:640px){.cr-reference-booking-progress{gap:7px}.cr-reference-booking-progress span{font-size:8px}.cr-reference-profile-payments>article{flex-wrap:wrap}.cr-zip-ui .cr-profile-identity{align-items:flex-start}}
+
+/* Explicit paired surfaces for customer cards and filter states. */
+.cr-app.cr-zip-ui :is(.cr-pick,.cr-appointment-card,.cr-reference-profile-payments>article){color:#111827;background:#fff;min-width:0;overflow-wrap:anywhere}
+.cr-app.cr-zip-ui .cr-pick-reason{background:#f5f3ff;color:#111827;min-width:0}
+.cr-app.cr-zip-ui .cr-pick-reason>span,.cr-app.cr-zip-ui .cr-pick-reason small{color:#334155;font-size:12px;display:block;overflow:visible;-webkit-line-clamp:unset}
+.cr-app.cr-zip-ui :is(.cr-pick h3,.cr-appointment-head h3,.cr-reference-profile-payments h3){color:#111827;font-size:14px}
+.cr-app.cr-zip-ui :is(.cr-minutes,.cr-pick-salon,.cr-pick-price small,.cr-appointment-head small,.cr-appointment-head p,.cr-appointment-window span,.cr-reference-profile-payments article p,.cr-reference-profile-payments article small){color:#334155;font-size:12px!important}
+.cr-app.cr-zip-ui .cr-pick-price{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.cr-app.cr-zip-ui .cr-pick-price>div{flex:1 1 80px;min-width:0}
+.cr-app.cr-zip-ui .cr-pick-price b{color:#4c1d95;overflow-wrap:anywhere}
+.cr-app.cr-zip-ui .cr-pick-price .cr-primary{flex:1 1 auto;min-width:0;max-width:100%;white-space:normal;color:#fff;background:#5b21b6;border-color:#5b21b6}
+.cr-app.cr-zip-ui :is(.cr-explore-filter-row button,.cr-explore-treatment-chips button,.cr-explore-categories button,.cr-explore-sort select){color:#1e293b;background:#fff;border-color:#64748b;font-size:12px!important}
+.cr-app.cr-zip-ui :is(.cr-explore-filter-row button,.cr-explore-treatment-chips button,.cr-explore-categories button)[aria-pressed=true]{color:#fff;background:#5b21b6;border-color:#5b21b6}
+.cr-app.cr-zip-ui :is(.cr-directory-popular>div,.cr-recommend-grid,.cr-pills,.cr-explore-treatment-chips>div){scrollbar-width:thin;scrollbar-color:#64748b transparent;overscroll-behavior-x:contain;max-width:100%;min-width:0}
+.cr-app.cr-zip-ui .cr-booking-reference :is(strong,small,p){color:#fff}
+.cr-app.cr-zip-ui .cr-booking-reference button{justify-self:start;max-width:100%;white-space:normal;color:#111827;background:#fff;position:static}
+.cr-app.cr-zip-ui .cr-reference-profile-payments>article{flex-wrap:wrap}
+.cr-app.cr-zip-ui .cr-reference-profile-payments>article>div{min-width:0;flex:1 1 150px}
