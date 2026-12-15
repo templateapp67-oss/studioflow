@@ -28,14 +28,12 @@ export function bookingVenue(b:Booking,salon?:Salon){
  const gstin=String(profile.gstin||profile.archFlutter?.gstin||profile.vogueNoir?.gstin||profile.shringaarRoyal?.gstin||'').trim().toUpperCase();
  return {
   salonName:profile.businessName||p.salonName||'Salon appointment',
-  name,address,
+  name,address:formatCustomerAddress(address),
   logoUrl:String(profile.logoUrl||''),
   phone:String(branch?.phone||profile.phone||''),
   whatsapp:String(profile.whatsapp||''),
   gstin:/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)?gstin:'',
  };
- const address=id?[branch?.address||p.branchAddress,branch?.city||p.branchCity].filter(Boolean).join(', '):[profile.address,profile.city].filter(Boolean).join(', ');
- return {salonName:profile.businessName||p.salonName||'Salon appointment',name,address:formatCustomerAddress(address)};
 }
 export function bookingDirections(b:Booking,salon?:Salon){const venue=bookingVenue(b,salon);return venue.address?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(venue.address):'';}
 export function bookingManageUrl(id:string){return 'https://nexorasalon.online/customer-app?tab=bookings&booking='+encodeURIComponent(id);}
