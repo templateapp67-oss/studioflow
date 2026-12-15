@@ -899,7 +899,10 @@ try {
       assert.ok(boxes.every((box, i) => Math.abs(box.x - boxes[0].x) < 1 && (!i || box.y >= boxes[i - 1].y + boxes[i - 1].height)), 'Mobile cards must stack without overlap');
     }
     const standardCard = cards.filter({ has: page.getByRole('heading', { name: 'Standard', exact: true }) });
-    const subscribe = standardCard.getByRole('button', { name: /^Pay ₹[\d,.]+ with Razorpay$/ });
+    // Keep the locator stable while the CTA changes its accessible name to
+    // "Checking account…" during order creation.
+    const subscribe = standardCard.getByRole('button');
+    assert.match(await subscribe.getAttribute('aria-label') || '', /^Pay ₹[\\d,.]+ with Razorpay$/);
     await pricing.getByRole('button', { name: 'Monthly', exact: true }).click();
     await subscribe.waitFor();
     assert.equal(await pricing.locator('s, .sl-compact-card__discount, .sl-compact-card__saving').count(), 0);
