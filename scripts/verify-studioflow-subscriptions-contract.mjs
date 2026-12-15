@@ -389,6 +389,16 @@ assert.match(edge, /payment_taken: false/, 'the active-plan block confirms that 
 assert.match(edge, /starts_at:[\s\S]*?ends_at:[\s\S]*?remaining_days:/, 'the active-plan response includes start, expiry and remaining days');
 assert.match(edge, /ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE/, 'checkout fails closed when the active status cannot be verified');
 assert.match(edge, /ORDER_ALREADY_PROCESSED[\s\S]*?order_id: providerOrderId[\s\S]*?subscription_order_id: subscriptionOrderId[\s\S]*?order_status:/, 'already-processed order returns safe order references and status');
+const orderLookupIndex = edge.indexOf('const { data: order, error: orderError } = await db.rpc(');
+const processedOrderIndex = edge.indexOf('if (order.status !== "created" && !(order.status === "pending" && order.provider_order_id))');
+const activePlanLockIndex = edge.indexOf('const currentSubscriptionLock = await readActiveSubscriptionLock()', orderLookupIndex);
+const pendingOrderResumeIndex = edge.indexOf('if (order.status === "pending" && order.provider_order_id)', activePlanLockIndex);
+assert.ok(
+  orderLookupIndex >= 0 && processedOrderIndex > orderLookupIndex &&
+  activePlanLockIndex > processedOrderIndex && pendingOrderResumeIndex > activePlanLockIndex,
+  'idempotent order lookup and processed-order detection happen before active-plan lock and pending-order reuse',
+);
+assert.match(ownerBilling, /'ACTIVE_SUBSCRIPTION_LOCKED', 'ORDER_ALREADY_PROCESSED'\]\.includes\(code\)[\s\S]*?\? false/, 'processed orders and active-plan locks are not retryable');
 assert.match(edge, /Please do not pay again using this same order/, 'the duplicate-order response warns against paying again');
 assert.match(ownerBilling, /export type CheckoutErrorDetails/, 'checkout error details are shared with the pricing route');
 assert.match(ownerBilling, /export function CheckoutIssueNotice/, 'one reusable notice renders active-plan and processed-order errors');
