@@ -213,7 +213,7 @@ try {
       // handled business response, not an unhandled browser console failure.
       if (checkoutCreateOrderResponseMode === 'processed'
         && isSubscriptionEndpoint
-        && /409 \\(Conflict\\)/.test(msg.text())) {
+        && /409 \(Conflict\)/.test(msg.text())) {
         report.expectedHandledCheckoutConflicts.push({ width: viewport.width, status: 409 });
         return;
       }
