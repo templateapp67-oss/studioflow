@@ -125,6 +125,8 @@ const previewHostname = previewOriginUrl.hostname.toLowerCase();
 const localAudit = process.env.STUDIOFLOW_LOCAL_AUDIT === '1';
 const expectedSsrLookup = offlineOriginOnly ? 'local-fixture' : 'preview-fixture';
 const ssrFixtureQuery = offlineOriginOnly ? '' : '&__studioflow_ssr_fixture=1';
+const previewOwnerId = '00000000-0000-4000-8000-000000000001';
+const previewOwnerProfile = { full_name: 'Preview Billing Owner', salon_name: 'Preview Billing Workspace' };
 if (offlineOriginOnly) assert.ok(localAudit, 'offline-origin-only browser audits require the local SSR fixture guard');
 if (localAudit) {
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(previewHostname),
@@ -574,7 +576,7 @@ try {
             vary: 'Origin',
           },
           body: JSON.stringify({
-            id: '00000000-0000-4000-8000-000000000001',
+            id: previewOwnerId,
             aud: 'authenticated',
             role: 'authenticated',
             email: 'preview-owner@example.invalid',
@@ -585,6 +587,22 @@ try {
             updated_at: createdAt,
             is_anonymous: false,
           }),
+        });
+        return;
+      }
+      if (isProjectRequest && method === 'GET' && requestUrl.pathname === '/rest/v1/profiles'
+        && requestUrl.searchParams.get('id') === `eq.${previewOwnerId}`
+        && requestUrl.searchParams.get('select') === 'full_name,salon_name'
+        && /^Bearer [\w.-]+\.preview-only-signature$/.test(req.headers().authorization || '')) {
+        report.stubbedExternalRequests.push(safeEndpoint(req.url()));
+        await route.fulfill({
+          status: 200,
+          headers: {
+            'access-control-allow-origin': previewOrigin,
+            'access-control-allow-credentials': 'true',
+            vary: 'Origin',
+          },
+          json: [previewOwnerProfile],
         });
         return;
       }
@@ -805,8 +823,7 @@ try {
 
     // Simulated authenticated owner: the test never contacts Supabase Auth.
     // The checkout Edge Function and Razorpay SDK are intercepted below.
-    await page.addInitScript(() => {
-      const userId = '00000000-0000-4000-8000-000000000001';
+    await page.addInitScript((userId) => {
       const now = Math.floor(Date.now() / 1000);
       const base64url = value => btoa(JSON.stringify(value))
         .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
@@ -837,7 +854,7 @@ try {
         },
       };
       window.sessionStorage.setItem('studioflow_supabase_session', JSON.stringify(session));
-    });
+    }, previewOwnerId);
 
     activeStage = 'pricing-document-hydration';
     const pricingResponse = await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
@@ -985,6 +1002,8 @@ try {
     await testReceipt.getByRole('heading', { name: 'Welcome to NEXORA SalonOS!' }).waitFor();
     await testReceipt.getByText('Test Mode', { exact: true }).waitFor();
     await testReceipt.getByText('pay_preview_stub', { exact: true }).waitFor();
+    await testReceipt.getByText(previewOwnerProfile.full_name, { exact: true }).waitFor();
+    await testReceipt.getByText(previewOwnerProfile.salon_name, { exact: true }).waitFor();
     await testReceipt.getByText('Your test payment was recorded. Your live subscription and billing are unchanged.', { exact: true }).waitFor();
     await testReceipt.getByRole('button', { name: 'Continue to billing dashboard' }).click();
     await page.evaluate(() => window.__razorpayHandlerPromise);
@@ -1008,6 +1027,8 @@ try {
     );
     await page.getByRole('heading', { name: 'Welcome to NEXORA SalonOS!', exact: true }).waitFor();
     const confirmationCard = page.locator('section[aria-labelledby="subscription-confirmation-heading"]');
+    await confirmationCard.getByText(previewOwnerProfile.full_name, { exact: true }).waitFor();
+    await confirmationCard.getByText(previewOwnerProfile.salon_name, { exact: true }).waitFor();
     await confirmationCard.getByText('Annual', { exact: true }).waitFor();
     await confirmationCard.getByText('4 Dec 2026', { exact: true }).waitFor();
     await confirmationCard.getByText('4 Dec 2027', { exact: true }).waitFor();
