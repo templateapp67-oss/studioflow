@@ -1,5 +1,6 @@
 import type {Booking,Salon} from './model';
 import {bookingTotalAmount,bookingPaidAmount,bookingRemainingDue} from '../../lib/platformPayments';
+export function formatCustomerAddress(value:string){return value.replace(/\bPUNJAB NATINOL BANK\b/gi,'Punjab National Bank').replace(/\bsheetal regidensy\b/gi,'Sheetal Residency');}
 function escapeCalendar(value:string){return value.replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/;/g,'\\;').replace(/,/g,'\\,')}
 function utc(date:Date){return date.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'')}
 export function bookingVenue(b:Booking,salon?:Salon){
@@ -7,7 +8,7 @@ export function bookingVenue(b:Booking,salon?:Salon){
  const branch=id&&Array.isArray(profile.branches)?profile.branches.find((item:any)=>item.id===id):undefined;
  const name=String(branch?.name||p.branchName||'');
  const address=id?[branch?.address||p.branchAddress,branch?.city||p.branchCity].filter(Boolean).join(', '):[profile.address,profile.city].filter(Boolean).join(', ');
- return {salonName:profile.businessName||p.salonName||'Salon appointment',name,address};
+ return {salonName:profile.businessName||p.salonName||'Salon appointment',name,address:formatCustomerAddress(address)};
 }
 export function bookingDirections(b:Booking,salon?:Salon){const venue=bookingVenue(b,salon);return venue.address?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(venue.address):'';}
 export function bookingManageUrl(id:string){return 'https://nexorasalon.online/customer-app?tab=bookings&booking='+encodeURIComponent(id);}

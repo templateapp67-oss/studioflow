@@ -1,7 +1,7 @@
 import React, { useState, type FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 
-export function AuthMfaChallenge({ error, retry }: { error: string; retry: () => void }) {
+export function AuthMfaChallenge({ error, retry, customerMode = false }: { error: string; retry: () => void; customerMode?: boolean }) {
   const [mode, setMode] = useState<'totp' | 'recovery'>('totp');
   const [code, setCode] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
@@ -64,42 +64,42 @@ export function AuthMfaChallenge({ error, retry }: { error: string; retry: () =>
 
   if (recoveryDone) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#f9f9ff] p-5">
-        <section className="workspace-card w-full max-w-md">
+      <main className={customerMode ? "cr-auth-mfa-screen" : "grid min-h-screen place-items-center bg-[#f9f9ff] p-5"}>
+        <section className={customerMode ? "cr-auth-mfa-card" : "workspace-card w-full max-w-md"}>
           <h1 className="mb-3 text-2xl font-bold">Recovery code accepted</h1>
           <p role="status">You have <strong>10 minutes</strong> to set up your authenticator again. Open <strong>Account security</strong> after continuing, enrol a new authenticator, then remove the lost one.</p>
-          <button type="button" className="primary-action mt-4" onClick={retry}>Continue</button>
-          <button type="button" className="secondary-action mt-3" onClick={() => void supabase.auth.signOut({ scope: 'local' })}>Sign out</button>
+          <button type="button" className={customerMode ? "cr-auth-mfa-primary" : "primary-action mt-4"} onClick={retry}>Continue</button>
+          <button type="button" className={customerMode ? "cr-auth-mfa-secondary" : "secondary-action mt-3"} onClick={() => void supabase.auth.signOut({ scope: 'local' })}>Sign out</button>
         </section>
       </main>
     );
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-[#f9f9ff] p-5">
-      <section className="workspace-card w-full max-w-md">
+    <main className={customerMode ? "cr-auth-mfa-screen" : "grid min-h-screen place-items-center bg-[#f9f9ff] p-5"}>
+      <section className={customerMode ? "cr-auth-mfa-card" : "workspace-card w-full max-w-md"}>
         <h1 className="mb-3 text-2xl font-bold">Two-step verification</h1>
         {error ? (
-          <><p role="alert">{error}</p><button type="button" className="primary-action my-3" onClick={retry}>Retry</button></>
+          <><p role="alert">{error}</p><button type="button" className={customerMode ? "cr-auth-mfa-primary" : "primary-action my-3"} onClick={retry}>Retry</button></>
         ) : mode === 'totp' ? (
           <form onSubmit={verify} className="grid gap-3">
             <label htmlFor="mfa-code">Six-digit code from your authenticator app</label>
-            <input id="mfa-code" className="workspace-input" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ''))} required />
+            <input id="mfa-code" className={customerMode ? "cr-auth-mfa-input" : "workspace-input"} autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ''))} required />
             {feedback && <p role="alert">{feedback}</p>}
-            <button className="primary-action" disabled={busy}>{busy ? 'Verifying…' : 'Verify and continue'}</button>
-            <button type="button" className="secondary-action" onClick={() => { setMode('recovery'); setFeedback(''); }}>Lost your authenticator? Use a recovery code</button>
+            <button className={customerMode ? "cr-auth-mfa-primary" : "primary-action"} disabled={busy}>{busy ? 'Verifying…' : 'Verify and continue'}</button>
+            <button type="button" className={customerMode ? "cr-auth-mfa-secondary" : "secondary-action"} onClick={() => { setMode('recovery'); setFeedback(''); }}>Lost your authenticator? Use a recovery code</button>
           </form>
         ) : (
           <form onSubmit={consumeRecovery} className="grid gap-3">
             <p>Enter one of your backup recovery codes (for example, <code>XXXX-XXXX-XXXX-XXXX</code>). Each code works once.</p>
             <label htmlFor="mfa-recovery-code">Recovery code</label>
-            <input id="mfa-recovery-code" className="workspace-input" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} maxLength={48} value={recoveryCode} onChange={event => setRecoveryCode(event.target.value.toUpperCase())} required />
+            <input id="mfa-recovery-code" className={customerMode ? "cr-auth-mfa-input" : "workspace-input"} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} maxLength={48} value={recoveryCode} onChange={event => setRecoveryCode(event.target.value.toUpperCase())} required />
             {feedback && <p role="alert">{feedback}</p>}
-            <button className="primary-action" disabled={busy}>{busy ? 'Checking…' : 'Use recovery code'}</button>
-            <button type="button" className="secondary-action" onClick={() => { setMode('totp'); setFeedback(''); }}>Back to authenticator code</button>
+            <button className={customerMode ? "cr-auth-mfa-primary" : "primary-action"} disabled={busy}>{busy ? 'Checking…' : 'Use recovery code'}</button>
+            <button type="button" className={customerMode ? "cr-auth-mfa-secondary" : "secondary-action"} onClick={() => { setMode('totp'); setFeedback(''); }}>Back to authenticator code</button>
           </form>
         )}
-        <button type="button" className="secondary-action mt-3" onClick={() => void supabase.auth.signOut({ scope: 'local' })}>Sign out</button>
+        <button type="button" className={customerMode ? "cr-auth-mfa-secondary" : "secondary-action mt-3"} onClick={() => void supabase.auth.signOut({ scope: 'local' })}>Sign out</button>
       </section>
     </main>
   );
