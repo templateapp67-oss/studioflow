@@ -1033,6 +1033,7 @@ export function OwnerPlanBilling({
               `${confirmationUrl.pathname}${confirmationUrl.search}${confirmationUrl.hash}`,
             );
           }
+          let verificationIssue: CheckoutErrorDetails | null = null;
           try {
             const { data: verified, error: verifyError } = await supabase.functions.invoke('studioflow-subscriptions', {
               body: {
@@ -1043,8 +1044,11 @@ export function OwnerPlanBilling({
               },
             });
             if (verifyError) {
-              const details = await getCheckoutErrorDetails(verifyError, 'Payment verification failed. Contact support before paying again.');
-              throw new Error(details.message);
+              verificationIssue = await getCheckoutErrorDetails(
+                verifyError,
+                'Payment verification failed. Contact support before paying again.',
+              );
+              throw new Error(verificationIssue.message);
             }
             if (checkoutMode === 'test') {
               if (verified?.result?.test_payment_recorded !== true ||
@@ -1084,9 +1088,19 @@ export function OwnerPlanBilling({
             // as a dismissed modal or offer a duplicate checkout from this callback.
             checkoutModalLifecycleRef.current = 'payment-pending';
             const verificationMessage = `Payment received but verification is pending: ${getErrorMessage(error, 'Please retry verification or contact support.')}`;
+            const preservedVerificationIssue = verificationIssue
+              ? { ...verificationIssue, message: verificationMessage, retryable: false }
+              : null;
             setCheckoutMessage(verificationMessage);
-            if (checkoutMode !== 'test') onSubscriptionActivated();
-            else onCheckoutEnded(verificationMessage);
+            if (preservedVerificationIssue) setCheckoutIssue(preservedVerificationIssue);
+            if (checkoutMode !== 'test') {
+              onSubscriptionActivated();
+              if (preservedVerificationIssue) {
+                onCheckoutEnded(verificationMessage, preservedVerificationIssue);
+              }
+            } else {
+              onCheckoutEnded(verificationMessage, preservedVerificationIssue);
+            }
           } finally {
             setCheckoutPlan(null);
           }
