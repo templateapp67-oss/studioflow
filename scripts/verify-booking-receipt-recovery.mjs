@@ -125,7 +125,7 @@ try {
 
   // --- pass reason fields -----------------------------------------------
   await db.exec('reset role');
-  await insertBooking(pastBooking, { startInterval: '-2 hours' });
+  await insertBooking(pastBooking, { startInterval: 'past-business-hours' });
   await insertBooking(cancelledBooking, { status: 'confirmed', startInterval: '6 days' });
   await insertBooking(demoBooking, { startInterval: '7 days', payload: { demo: true } });
   await insertBooking(whatsappBooking, { startInterval: '8 days', whatsappConsent: true });
