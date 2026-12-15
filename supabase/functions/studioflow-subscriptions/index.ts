@@ -2858,25 +2858,52 @@ Deno.serve(async (request: Request) => {
           premium: "Premium",
         };
         const planName = planNames[planKey] ?? "Subscription";
-        const validUntil = expiryMs === null
+        const cycleName = period === "annual" ? "yearly" : period === "days_30" ? "monthly" : "trial";
+        const requestedPlanName = planNames[String(body.plan)] ?? "selected";
+        const requestedCycleName = body.period === "annual" ? "yearly" : "monthly";
+        const formatDate = (value: unknown) => {
+          if (typeof value !== "string") return null;
+          const date = new Date(value);
+          return Number.isFinite(date.getTime())
+            ? new Intl.DateTimeFormat("en-IN", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+              timeZone: "Asia/Kolkata",
+            }).format(date)
+            : null;
+        };
+        const validUntil = formatDate(term.ends_at);
+        const startsOn = formatDate(term.starts_at);
+        const remainingDays = expiryMs === null
+          ? null
+          : Math.max(0, Math.ceil((expiryMs - Date.now()) / 86_400_000));
+        const remainingLabel = remainingDays === null
           ? "no scheduled expiry"
-          : new Intl.DateTimeFormat("en-IN", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-            timeZone: "Asia/Kolkata",
-          }).format(new Date(expiryMs));
-        const message = `You already have an active ${planName} plan valid until ${validUntil}. Plan changes are locked until the current cycle ends.`;
+          : remainingDays === 1
+            ? "1 day remaining"
+            : `${remainingDays} days remaining`;
+        const message = expiryMs === null
+          ? `Your ${planName} ${cycleName} plan is active and has no scheduled expiry. We cannot estimate when another plan can start. Please contact Nexora support before making another subscription payment.`
+          : `Your ${planName} ${cycleName} plan started on ${startsOn ?? "the recorded start date"} and stays active until ${validUntil ?? "its recorded expiry"} (${remainingLabel}). You selected ${requestedPlanName} (${requestedCycleName}). No payment is taken for this new selection. Nexora does not queue plan changes or switch/upgrade mid-cycle. Your current plan stays active until expiry; after that, choose your next plan and pay to activate it. Unused days are not credited or adjusted.`;
         return {
           available: true as const,
           locked: true as const,
           message,
+          requested_plan: String(body.plan),
+          requested_period: String(body.period),
+          change_policy: "manual_after_expiry",
+          queued: false,
+          proration_applied: false,
+          payment_taken: false,
           active_subscription: {
+            id: typeof term.id === "string" ? term.id : null,
             plan_key: planKey,
+            plan_name: planName,
             billing_period: period,
-            starts_at: term.starts_at ?? null,
+            starts_at: typeof term.starts_at === "string" ? term.starts_at : null,
             ends_at: term.ends_at,
-            remaining_days: term.remaining_days ?? null,
+            remaining_days: remainingDays,
           },
         };
       };
@@ -2889,6 +2916,13 @@ Deno.serve(async (request: Request) => {
         return respond({
           error: "ACTIVE_SUBSCRIPTION_LOCKED",
           message: currentSubscriptionLock.message,
+          request_id: requestId,
+          requested_plan: currentSubscriptionLock.requested_plan,
+          requested_period: currentSubscriptionLock.requested_period,
+          change_policy: currentSubscriptionLock.change_policy,
+          queued: currentSubscriptionLock.queued,
+          proration_applied: currentSubscriptionLock.proration_applied,
+          payment_taken: currentSubscriptionLock.payment_taken,
           active_subscription: currentSubscriptionLock.active_subscription,
         }, 409);
       }
@@ -2917,6 +2951,13 @@ Deno.serve(async (request: Request) => {
             return respond({
               error: "ACTIVE_SUBSCRIPTION_LOCKED",
               message: latestSubscriptionLock.message,
+              request_id: requestId,
+              requested_plan: latestSubscriptionLock.requested_plan,
+              requested_period: latestSubscriptionLock.requested_period,
+              change_policy: latestSubscriptionLock.change_policy,
+              queued: latestSubscriptionLock.queued,
+              proration_applied: latestSubscriptionLock.proration_applied,
+              payment_taken: latestSubscriptionLock.payment_taken,
               active_subscription: latestSubscriptionLock.active_subscription,
             }, 409);
           }
@@ -2943,7 +2984,24 @@ Deno.serve(async (request: Request) => {
         });
       }
       if (order.status !== "created") {
-        return respond({ error: "ORDER_ALREADY_PROCESSED" }, 409);
+        const providerOrderId = typeof order.provider_order_id === "string" &&
+            ORDER_PATTERN.test(order.provider_order_id)
+          ? order.provider_order_id
+          : null;
+        const subscriptionOrderId = typeof order.id === "string" &&
+            UUID_PATTERN.test(order.id)
+          ? order.id
+          : null;
+        return respond({
+          error: "ORDER_ALREADY_PROCESSED",
+          message: "This subscription order is already processed or no longer open. Please do not pay again using this order. Check your billing history before starting any new payment.",
+          request_id: requestId,
+          order_id: providerOrderId,
+          subscription_order_id: subscriptionOrderId,
+          order_status: typeof order.status === "string" ? order.status : "unknown",
+          requested_plan: String(body.plan),
+          requested_period: String(body.period),
+        }, 409);
       }
 
       diagnosticStage = isTestMode
