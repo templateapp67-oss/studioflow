@@ -482,7 +482,7 @@ export function CheckoutIssueNotice({
           <div className="nx-checkout-issue__rules">
             <strong>What happens next?</strong>
             <p>No new payment was taken for this plan selection. Your current plan remains active until its expiry date.</p>
-            <p>The different plan is <strong>not queued</strong> and will <strong>not activate automatically</strong>. Nexora does not apply an immediate mid-cycle upgrade or credit unused days. After expiry, choose a plan and pay for it; it starts after payment is verified.</p>
+            <p>The different plan is <strong>not queued</strong> and will <strong>not activate automatically</strong>. Nexora does not apply an immediate mid-cycle upgrade. Unused days are not credited towards a different plan. After expiry, choose a plan and pay for it; it starts after payment is verified.</p>
           </div>
         </>
       ) : null}
