@@ -104,9 +104,16 @@ test('slot pass QR matrix has a fixed 33 by 33 QR symbol and finder patterns', (
   assert.ok(matrix.every(row => row.length === 33 && row.every(value => typeof value === 'boolean')));
   assert.equal(matrix[0][0], true);
   assert.equal(matrix[3][3], true);
-  assert.equal(matrix[1][1], true);
+  assert.equal(matrix[1][1], false); // Finder inner white ring, not the outer border.
   assert.equal(matrix[3][1], false);
   assert.equal(matrix[0][7], false);
+  // Version 4, error correction L, mask 0: BCH-protected format word 0x77c4.
+  const first = [...Array.from({length: 6}, (_, i) => matrix[i][8]), matrix[7][8], matrix[8][8], matrix[8][7], ...Array.from({length: 6}, (_, i) => matrix[8][5 - i])];
+  const second = [...Array.from({length: 8}, (_, i) => matrix[8][32 - i]), ...Array.from({length: 7}, (_, i) => matrix[26 + i][8])];
+  const formatWord = (bits: boolean[]) => bits.reduce((word, bit, i) => word | (Number(bit) << i), 0);
+  assert.equal(formatWord(first), 0x77c4);
+  assert.equal(formatWord(second), 0x77c4);
+  assert.equal(matrix[25][8], true);
   assert.throws(() => createSlotPassQrMatrix('x'.repeat(79)), /too long/);
 });
 
