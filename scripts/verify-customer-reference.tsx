@@ -84,7 +84,7 @@ supabase.auth.verifyOtp=async credentials=>{
 let emailSignIn:any;
 await act(async()=>{emailSignIn=create(<CustomerEmailSignIn/>);});
 const submitEmail=()=>act(async()=>{emailSignIn.root.findByType('form').props.onSubmit({preventDefault(){}});});
-await act(async()=>emailSignIn.root.findByProps({autoComplete:'email'}).props.onChange({target:{value:'Member@Example.test'}}));
+await act(async()=>emailSignIn.root.findByProps({autoComplete:'username'}).props.onChange({target:{value:'Member@Example.test'}}));
 await submitEmail();
 assert.deepEqual(authCalls[0],{email:'member@example.test',options:{shouldCreateUser:false}});
 assert.ok(emailSignIn.root.findAllByType('button').some((button:any)=>button.props.disabled&&String(button.props.children).includes('Resend in')));

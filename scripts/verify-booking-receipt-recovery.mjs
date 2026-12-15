@@ -88,16 +88,25 @@ try {
   const insertBooking = async (id, { status = 'confirmed', startInterval = '5 days', payload = {}, whatsappConsent = false } = {}) => {
     // Schedule fixtures at 10:00 IST on the target day, independent of CI clock time.
     const slot = await one("select ((date_trunc('day', now() at time zone 'Asia/Kolkata') + $1::interval + interval '10 hours') at time zone 'Asia/Kolkata')::text as start_at", [startInterval]);
+  const insertBooking = async (id, { status = 'confirmed', startInterval = '5 days 10 hours', payload = {}, whatsappConsent = false } = {}) => {
     const body = {
       id, clientName: 'QA Customer', clientPhone: '9876543210', clientEmail: 'customer@example.invalid',
       serviceId: 'cut', serviceName: 'Haircut', servicePrice: 800, branchId: branch, branchName: 'QA Branch',
       stylistId: 'pro', stylistName: 'QA Pro', date: new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(slot.start_at)), time: '10:00', durationMinutes: 30, ...payload,
     };
     await db.query(
-      `insert into public.studioflow_bookings
+      `with booking_time as (
+         select (date_trunc('day', now() at time zone 'Asia/Kolkata') + $6::interval)
+           at time zone 'Asia/Kolkata' as starts_at
+       )
+       insert into public.studioflow_bookings
          (id,owner_id,customer_id,branch_id,stylist_id,status,starts_at,ends_at,total_amount,paid_amount,remaining_amount,payload,web_receipt_whatsapp)
        values($1,$2,$3,$4,'pro',$5,$6::timestamptz,$6::timestamptz+interval '30 minutes',800,0,800,$7,$8)`,
       [id, owner, customer, branch, status, slot.start_at, JSON.stringify(body), whatsappConsent],
+       select $1,$2,$3,$4,'pro',$5,booking_time.starts_at,
+         booking_time.starts_at+interval '30 minutes',800,0,800,$7,$8
+       from booking_time`,
+      [id, owner, customer, branch, status, startInterval, JSON.stringify(body), whatsappConsent],
     );
   };
 
@@ -133,6 +142,12 @@ try {
   await insertBooking(whatsappBooking, { startInterval: '8 days', whatsappConsent: true });
   await insertBooking(legacyBooking, { startInterval: '9 days' });
   await insertBooking(bookingId, { startInterval: '5 days' });
+  await insertBooking(pastBooking, { startInterval: '-2 days 10 hours' });
+  await insertBooking(cancelledBooking, { status: 'confirmed', startInterval: '6 days 10 hours' });
+  await insertBooking(demoBooking, { startInterval: '7 days 10 hours', payload: { demo: true } });
+  await insertBooking(whatsappBooking, { startInterval: '8 days 10 hours', whatsappConsent: true });
+  await insertBooking(legacyBooking, { startInterval: '9 days 10 hours' });
+  await insertBooking(bookingId, { startInterval: '5 days 10 hours' });
 
   // WhatsApp consent triggers a whatsapp receipt row only when opted in.
   const whatsappRows = (await db.query("select channel from public.studioflow_booking_receipts where booking_id=$1 order by channel", [whatsappBooking])).rows.map(r => r.channel);
