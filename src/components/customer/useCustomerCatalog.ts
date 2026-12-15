@@ -6,7 +6,7 @@ import {upgradeNailStudioTemplate} from '../../lib/pinkyNails';
 import {upgradeLashBrowCustomerTemplate} from '../../lib/archFlutter';
 import {CATEGORY_TEMPLATES} from '../../categoryTemplates';
 import {NEXORA_TEMPLATE_META} from '../../lib/nexoraTemplateCatalogue';
-import {isSalon,type Service,type Stylist} from './model';
+import {isSalon,type Salon,type Service,type Stylist} from './model';
 import type {Promotion} from '../../lib/promotionStatus';
 import {withTemplateDemos} from './templateDemos';
 export type CustomerTemplate={id:string;title:string;shortName:string;tagline:string;coverImageUrl:string;defaultCity?:string;themePreset?:string;subCategories?:string[];services?:Service[];stylists?:Stylist[];demoOffer?:Promotion;
@@ -45,8 +45,8 @@ export function useCustomerCatalog(revision:number){
     if(error)throw error;
     if(!data||!Array.isArray(data.salons)||!Array.isArray(data.templates))throw new Error('Invalid catalog');
     const syncedTemplates=data.templates.filter((t:any)=>t&&typeof t.id==='string').map((t:CustomerTemplate)=>upgradeLashBrowCustomerTemplate(upgradeNailStudioTemplate(upgradeBeautyParlourTemplate(t)),CATEGORY_TEMPLATES.lash_brow));
-    const rawSalons=data.salons.filter(isSalon);
-    const validSalons=[...new Map(rawSalons.map(s=>[s.slug,s])).values()];
+    const rawSalons:Salon[]=(data.salons as unknown[]).filter(isSalon);
+    const validSalons=[...new Map<string,Salon>(rawSalons.map(s=>[s.slug,s])).values()];
     setError(rawSalons.length!==data.salons.length?'Some salon profiles are unavailable. Please refresh or contact the salon owner.':'');
     setCatalog({salons:withTemplateDemos(validSalons,syncedTemplates),templates:syncedTemplates});
    }catch{
