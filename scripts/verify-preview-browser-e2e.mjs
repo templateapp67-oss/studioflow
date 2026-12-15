@@ -284,6 +284,7 @@ try {
                 success: true,
                 result: {
                   test_payment_recorded: true,
+                  receipt: { payment_id: 'pay_preview_stub', order_id: 'order_preview_stub', amount_paise: 2499000, currency: 'INR', paid_at: '2026-12-04T10:00:00Z', payment_method: 'upi' },
                   live_subscription_activated: false,
                   live_invoice_issued: false,
                 },
@@ -980,7 +981,12 @@ try {
     await page.evaluate(() => window.__razorpayCheckoutInstances[1].options.modal.ondismiss());
     assert.equal(await page.locator('section.sl-subscription-checkout').count(), 0, 'A dismiss after payment verification must not show a checkout interstitial');
     releaseVerificationResponse();
-    await page.getByText('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.', { exact: true }).waitFor();
+    const testReceipt = page.locator('section[aria-labelledby="test-receipt-title"]');
+    await testReceipt.getByRole('heading', { name: 'Welcome to NEXORA SalonOS!' }).waitFor();
+    await testReceipt.getByText('Test Mode', { exact: true }).waitFor();
+    await testReceipt.getByText('pay_preview_stub', { exact: true }).waitFor();
+    await testReceipt.getByText('Your test payment was recorded. Your live subscription and billing are unchanged.', { exact: true }).waitFor();
+    await testReceipt.getByRole('button', { name: 'Continue to billing dashboard' }).click();
     await page.evaluate(() => window.__razorpayHandlerPromise);
     assert.equal(await planGrid.isVisible(), true, 'Verified sandbox payment leaves the user on the pricing grid');
 
