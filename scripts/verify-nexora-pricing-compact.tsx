@@ -32,7 +32,9 @@ const yearlyDetails = [
 ];
 for (const [i, card] of cards.entries()) {
   assert.ok(card.includes(`>${PRICING_PLANS[i].name}</h2>`));
-  assert.ok(card.includes('with Razorpay'));
+  assert.ok(card.includes('Checking subscription…'), 'SSR must withhold purchase CTAs until the owner billing snapshot is verified');
+  assert.match(card, /<button[^>]*disabled=""/, 'Initial SSR purchase CTA must remain disabled while subscription status is loading');
+  assert.ok(!card.includes('with Razorpay'), 'Razorpay purchase CTA is not exposed before subscription verification');
   assert.ok(card.includes('Billed annually · one payment per year'));
   assert.ok(card.includes('GST inclusive') && card.includes('/mo equivalent'));
   assert.ok(!/<ul\b|<li\b|nx-compare|highlights/i.test(card));
@@ -43,9 +45,15 @@ for (const [i, card] of cards.entries()) {
   assert.ok(card.includes(`SAVE ${discount}%`));
   assert.ok(card.includes(`Save ₹${saving} · ${discount}% OFF`));
   assert.ok(card.includes(`₹${equivalent}/mo equivalent`));
-  assert.ok(card.includes(`Pay ₹${annual} with Razorpay`), 'Yearly CTA carries the exact selected total');
+  assert.ok(!card.includes(`Pay ₹${annual} with Razorpay`), 'Initial SSR markup must not expose an active purchase CTA before subscription verification');
 }
 assert.ok(cards[2].includes('Recommended') && cards[2].includes('is-recommended'));
+const annualReadyHtml = renderToStaticMarkup(
+  <LandingContentProvider><PricingPlansSection interval="annual" onIntervalChange={() => {}} onSelect={() => {}} subscriptionStatusLoading={false} /></LandingContentProvider>,
+);
+for (const amount of ['7,990', '14,990', '24,990', '49,990']) {
+  assert.ok(annualReadyHtml.includes(`Pay ₹${amount} with Razorpay`), `Verified annual CTA carries the ₹${amount} total`);
+}
 const salonPricingStart = salonHtml.indexOf('<section class="sl-section sl-compact-pricing"');
 assert.ok(salonPricingStart >= 0, 'SalonOS renders the same compact pricing component');
 const salonPricingEnd = salonHtml.indexOf('</section>', salonPricingStart) + '</section>'.length;
