@@ -352,8 +352,8 @@ console.log('PASS: Route enrollment closed for actual owner; owner history scope
 // Replay the new private issuer profile and GSTIN-only customer projection in
 // the same disposable database before verifying the browser RPC inventory.
 for (const file of [
-  '20261214100000_customer_receipt_billing_profile.sql',
-  '20261214100001_customer_receipt_gstin_projection.sql',
+  '20261214110000_customer_receipt_billing_profile.sql',
+  '20261214110001_customer_receipt_gstin_projection.sql',
 ]) {
   const sql=readFileSync('supabase/migrations/'+file,'utf8');
   await db.exec(sql);
