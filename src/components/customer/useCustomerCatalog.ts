@@ -53,7 +53,7 @@ export function useCustomerCatalog(revision:number){
     // issuer GSTINs as a separate minimal projection and enrich salons already
     // returned by that catalogue; failure must never block customer discovery.
     void withTimeout(
-      supabase.rpc('studioflow_customer_catalog_gstins',{p_slugs:validSalons.map(salon=>salon.slug)}),
+      supabase.rpc('studioflow_customer_catalog_gstins',{p_slugs:validSalons.map(salon=>salon.slug)},{get:true}),
       5000,
       'Loading salon GST registration details',
     ).then(({data:gstins,error:gstinError})=>{
