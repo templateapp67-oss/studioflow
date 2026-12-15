@@ -100,6 +100,7 @@ const PRICING_FOOTER_NAV = [
 const APPROVED_CATALOGUE = FEATURE_CATEGORIES.flatMap((category) => category.items);
 
 type ActivePricingSubscription = {
+  id?: string | null;
   plan_key: string;
   billing_period: 'trial' | 'days_30' | 'annual' | string;
   starts_at: string;
@@ -202,6 +203,16 @@ function PricingLandingDocument({
 }) {
   const model = useLandingModel();
   const { seo } = model;
+  const [copiedActiveTermReference, setCopiedActiveTermReference] = useState(false);
+  const copyActiveTermReference = async () => {
+    if (!activeSubscription?.id) return;
+    try {
+      await navigator.clipboard.writeText(activeSubscription.id);
+      setCopiedActiveTermReference(true);
+    } catch {
+      setCopiedActiveTermReference(false);
+    }
+  };
 
   useEffect(() => {
     const canonicalUrl = `${NEXORA_PUBLIC_ORIGIN}${NEXORA_PRICING_SEO.canonicalPath}`;
@@ -296,12 +307,12 @@ function PricingLandingDocument({
           </div>
         </section>
         {activeSubscription ? (
-          <aside className="sl-pricing-subscription-summary sl-container" aria-label="Your active subscription">
+          <aside id="active-subscription-summary" className="sl-pricing-subscription-summary sl-container" aria-label="Your active subscription">
             <div className="sl-pricing-subscription-summary__heading">
               <CheckCircle2 size={22} aria-hidden="true" />
               <div>
-                <strong>Your subscription is active</strong>
-                <span>Plan changes are locked until the current term expires.</span>
+                <strong>Your current plan is active</strong>
+                <span>Plan changes are available after this plan expires. You will not be charged for another plan while this one is active.</span>
               </div>
             </div>
             <dl className="sl-pricing-subscription-summary__details">
@@ -310,7 +321,7 @@ function PricingLandingDocument({
                 <dd>{activePlanDisplayName(activeSubscription.plan_key)} ({activeBillingCycle(activeSubscription.billing_period)})</dd>
               </div>
               <div>
-                <dt>Purchased on</dt>
+                <dt>Started on</dt>
                 <dd>{formatPricingDate(activeSubscription.starts_at)}</dd>
               </div>
               <div>
@@ -320,12 +331,32 @@ function PricingLandingDocument({
               <div>
                 <dt>Time left</dt>
                 <dd>{activeDaysRemaining(activeSubscription) === null
-                  ? 'No expiry date'
+                  ? 'No expiry date recorded'
                   : activeDaysRemaining(activeSubscription) === 1
                     ? '1 day remaining'
                     : `${activeDaysRemaining(activeSubscription)} days remaining`}</dd>
               </div>
             </dl>
+            <div className="sl-pricing-subscription-summary__rules">
+              <strong>What happens if you choose Lite, Grow, Standard or Premium again?</strong>
+              {activeSubscription.ends_at ? (
+                <>
+                  <p>Your {activePlanDisplayName(activeSubscription.plan_key)} ({activeBillingCycle(activeSubscription.billing_period)}) plan keeps working until {formatPricingDate(activeSubscription.ends_at)}. Selecting another monthly or yearly plan now will not create a new order or take payment.</p>
+                  <p>The next plan is <strong>not queued</strong> and will <strong>not activate automatically</strong>. Nexora does not switch plans mid-cycle or apply an upgrade adjustment today. Unused days are not credited towards a different plan.</p>
+                  <p>After {formatPricingDate(activeSubscription.ends_at)}, come back, choose your next plan and complete payment. The new plan starts after that payment is verified.</p>
+                </>
+              ) : (
+                <p>No expiry date is recorded for this plan, so we cannot estimate when a plan change will be available. Please contact Nexora support before making another subscription payment.</p>
+              )}
+            </div>
+            {activeSubscription.id ? (
+              <div className="sl-pricing-subscription-summary__actions">
+                <span>Active term reference: <code>{activeSubscription.id}</code></span>
+                <button type="button" className="sl-btn sl-btn--secondary" onClick={() => void copyActiveTermReference()}>
+                  {copiedActiveTermReference ? 'Reference copied' : 'Copy active term reference'}
+                </button>
+              </div>
+            ) : null}
           </aside>
         ) : null}
         {subscriptionStatusError ? (
