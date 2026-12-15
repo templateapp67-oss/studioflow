@@ -305,6 +305,14 @@ async function getCheckoutErrorDetails(error: unknown, fallback: string): Promis
     case 'WORKSPACE_ACCESS_DENIED':
       message = 'Sign in with a salon owner account to open checkout.';
       break;
+    case 'ACTIVE_SUBSCRIPTION_LOCKED':
+      message = typeof details.message === 'string' && details.message.length <= 500
+        ? details.message
+        : 'Your current subscription is active. Plan changes are locked until it expires.';
+      break;
+    case 'ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE':
+      message = 'Your active subscription could not be verified. Refresh the page before trying checkout again.';
+      break;
     case 'ORDER_ALREADY_PROCESSED':
       message = 'This payment order has already been processed. Do not create another payment for it; contact support.';
       break;
@@ -334,7 +342,7 @@ async function getCheckoutErrorDetails(error: unknown, fallback: string): Promis
     'RAZORPAY_PROVIDER_REJECTED',
     'SUBSCRIPTION_OPERATION_FAILED',
   ]);
-  const retryable = code === 'PRODUCTION_REQUIRES_LIVE_RAZORPAY'
+  const retryable = code === 'PRODUCTION_REQUIRES_LIVE_RAZORPAY' || code === 'ACTIVE_SUBSCRIPTION_LOCKED'
     ? false
     : (status !== null && (status >= 500 || status === 408 || status === 409 || status === 429)) ||
       retryableCodes.has(code) ||
