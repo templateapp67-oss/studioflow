@@ -350,6 +350,16 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
       clearGoogleOAuthIntent();
       clearOAuthIntent();
       const result = signup ? await supabase.auth.signUp({ email: normalizedEmail, password, options: { emailRedirectTo: `${origin}${signupRedirect}`, data: { full_name: fullName, ...(ownerSignup ? { salon_name: salonName } : {}), ...roleMetadata(role), ...(customer?{customer_referral_code:normalizedRef,date_of_birth:birthDate||null,whatsapp_number:customerWhatsApp(whatsapp),whatsapp_welcome_opt_in:welcomeWhatsApp}:{referral_code:normalizedRef}), source: 'studioflow' } } }) : await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+      if (signup && customer && /phone number is already associated with an existing customer account/i.test(result.error?.message || '')) {
+        closeVerification();
+        setEmail('');
+        setPassword('');
+        setVisible(false);
+        setMode('signin');
+        setMessage('This phone number is already associated with a customer account. Sign in with that account, then verify or change its phone under Profile → Edit Profile. No second account was created.');
+        trackNexoraFunnel('form_error', { form_type: 'account_signup', auth_method: 'email', error_code: 'customer_phone_already_associated' });
+        return;
+      }
       if (signup && (
         result.error?.code === 'user_already_exists' ||
         result.error?.code === 'email_exists' ||

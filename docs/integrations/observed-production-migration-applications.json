@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "project_ref": "zilwgiuiygqqardzutxi",
-  "observed_at": "2026-12-12",
+  "observed_at": "2026-12-15",
   "status": "observed_applied_in_production",
-  "provenance": "Recorded read-only production checks confirm all four migration versions below. The social video, attendance, and slot-pass rows record stored statement counts of 3, 41, and 8 respectively. The slot-pass entry also records targeted catalog checks. The optional receipt-email entry records only an exact-version history lookup. These observations do not authorize pending releases or establish full live schema parity.",
+  "provenance": "Read-only production checks confirm the 15 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. These observations establish migration history and recorded source identity only; they do not establish full live schema parity or authorize any of the remaining pending releases.",
   "migrations": [
     {
       "version": "20261210120300",
@@ -147,6 +147,19 @@
       "evidence_kind": "direct_supabase_read_only_migration_table",
       "direct_sql_verification": "verified_read_only",
       "validation": "Version and statement count read from supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi (read-only). Source is the merged migration file; blob hash recorded from the working tree."
+    },
+    {
+      "version": "20261214050000",
+      "name": "studioflow_booking_receipt_recovery",
+      "file": "20261214050000_studioflow_booking_receipt_recovery.sql",
+      "git_blob_sha": "db20dad91dacc9813e3673143937dc771afa139e",
+      "database_statement_count": 8,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "A read-only query of supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi returned exactly one row for version 20261214050000, name studioflow_booking_receipt_recovery, and cardinality(statements)=8. The connected Supabase migration list and the protected workflow's supabase migration list --remote both show the same version and name. No production write was performed.",
+      "observed_at": "2026-12-15T17:45:42.944878Z",
+      "validation": "The production migration history row is confirmed applied by direct read-only SQL and the remote migration list. The source Git blob is db20dad91dacc9813e3673143937dc771afa139e and the previously recorded SHA-256 is 4849a29ce0906ba07ad71584c72f245eb29cedc702036ba7284d05428361ef46. This verifies migration history and source identity, not full production schema parity or who executed the migration.",
+      "static_verification": "scripts/verify-booking-receipt-recovery.mjs",
+      "static_verification_scope": "The isolated offline PGlite test replays this migration and checks customer scoping, requeue restrictions, and repeat-apply behavior. This is separate from the read-only production migration-history evidence."
     }
   ]
 }

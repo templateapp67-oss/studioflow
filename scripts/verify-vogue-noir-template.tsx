@@ -251,6 +251,9 @@ try {
   // which intentionally starts one day in the future. Compare with the same
   // frozen options rather than recalculating against a moving wall clock.
   const firstAvailableBatch = futureBatches[0];
+  // The academy form defaults to the next upcoming batch, which moves with the
+  // calendar; pin the expectation to the same pure function instead of a date.
+  const nextBatch = futureBatches[0];
   assert.match(capturedEnquiryArgs?.p_batch ?? '', /^\d{2}\/\d{2}\/\d{4}$/);
   assert.equal(capturedEnquiryArgs?.p_batch, firstAvailableBatch, 'the enquiry defaults to the first available scheduled batch');
   assert.ok(nodeText(renderer.root).includes('Enquiry Received'), 'Confirmation message shown after RPC success');

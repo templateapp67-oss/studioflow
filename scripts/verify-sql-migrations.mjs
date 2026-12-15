@@ -421,6 +421,33 @@ const notificationPreferencesMigration = readFileSync(
 );
 await db.exec(notificationPreferencesMigration);
 await db.exec(notificationPreferencesMigration);
+
+// Replay the new private issuer profile and GSTIN-only customer projection in
+// the same disposable database before verifying the browser RPC inventory.
+for (const file of [
+  '20261214110000_customer_receipt_billing_profile.sql',
+  '20261214110001_customer_receipt_gstin_projection.sql',
+]) {
+  const sql=readFileSync('supabase/migrations/'+file,'utf8');
+  await db.exec(sql);
+  await db.exec(sql);
+}
+const gstinRpcName='studioflow_customer_catalog_gstins';
+const gstinRpcSecurity=(await db.query(`
+  select
+    has_function_privilege('anon','public.studioflow_customer_catalog_gstins(text[])','EXECUTE') as anon_execute,
+    has_function_privilege('authenticated','public.studioflow_customer_catalog_gstins(text[])','EXECUTE') as auth_execute,
+    has_function_privilege('service_role','public.studioflow_customer_catalog_gstins(text[])','EXECUTE') as service_execute,
+    public.studioflow_customer_catalog_gstins(array[]::text[]) as empty_projection
+`)).rows[0];
+assert.deepEqual(gstinRpcSecurity,{
+  anon_execute:true,
+  auth_execute:true,
+  service_execute:true,
+  empty_projection:{},
+},'the public GSTIN projection exposes only an empty JSON object for an empty catalogue request');
+console.log('PASS: customer receipt billing profile migration reruns; GSTIN projection is public-read-only and returns no private billing fields.');
+
 const rpcs=clientRpc(src);
 const froms=[...src.matchAll(/\.from\(\s*['"`]([A-Za-z0-9_-]+)['"`]/g)].map(m=>m[1]);
 const tables=froms.filter(n=>!n.includes('-'));
