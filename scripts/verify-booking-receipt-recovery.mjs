@@ -92,9 +92,28 @@ try {
       stylistId: 'pro', stylistName: 'QA Pro', date: '2030-01-01', time: '10:00', durationMinutes: 30, ...payload,
     };
     await db.query(
-      `insert into public.studioflow_bookings
+      `with appointment_window as (
+         select
+           case
+             when $6::text = 'past-business-hours' then
+               (date_trunc('day', timezone('Asia/Kolkata', now())) - interval '1 day' + interval '10 hours') at time zone 'Asia/Kolkata'
+             else now() + ($6::text)::interval
+           end as starts_at,
+           case
+             when $6::text = 'past-business-hours' then
+               to_char(date_trunc('day', timezone('Asia/Kolkata', now())) - interval '1 day' + interval '10 hours', 'YYYY-MM-DD')
+             else null
+           end as local_date
+       )
+       insert into public.studioflow_bookings
          (id,owner_id,customer_id,branch_id,stylist_id,status,starts_at,ends_at,total_amount,paid_amount,remaining_amount,payload,web_receipt_whatsapp)
-       values($1,$2,$3,$4,'pro',$5,now()+$6::interval,now()+$6::interval+interval '30 minutes',800,0,800,$7,$8)`,
+       select $1,$2,$3,$4,'pro',$5,window.starts_at,window.starts_at+interval '30 minutes',800,0,800,
+         case when window.local_date is not null
+           then $7::jsonb || jsonb_build_object('date',window.local_date,'time','10:00')
+           else $7::jsonb
+         end,
+         $8
+       from appointment_window`,
       [id, owner, customer, branch, status, startInterval, JSON.stringify(body), whatsappConsent],
     );
   };
