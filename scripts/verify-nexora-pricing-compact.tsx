@@ -60,7 +60,7 @@ const salonPricingEnd = salonHtml.indexOf('</section>', salonPricingStart) + '</
 const salonPricing = salonHtml.slice(salonPricingStart, salonPricingEnd);
 const salonCards = [...salonPricing.matchAll(/<article class="sl-compact-card[^>]*>[\\s\\S]*?<\\/article>/g)].map(x => x[0]);
 const normalizePricingCtaState = (items: string[]) => items.map(card =>
-  card.replace(/<button\\b[^>]*>[\\s\\S]*?<\\/button>/, '<button data-pricing-cta-state />'),
+  card.replace(/<button\b[^>]*>[\s\S]*?<\/button>/, '<button data-pricing-cta-state />'),
 );
 assert.deepEqual(
   normalizePricingCtaState(salonCards),
