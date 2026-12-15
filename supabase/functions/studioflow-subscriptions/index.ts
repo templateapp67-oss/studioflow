@@ -1326,6 +1326,16 @@ Deno.serve(async (request: Request) => {
       payment_attempt: data.payment_attempt,
       test_payment_recorded: data.test_payment_recorded === true,
       test_order_id: providerOrder.receipt,
+      ...(attemptStatus === "captured" && data.test_payment_recorded === true ? {
+        receipt: {
+          payment_id: paymentId,
+          order_id: orderId,
+          amount_paise: payment.amount,
+          currency: payment.currency,
+          paid_at: new Date(Number(payment.created_at) * 1000).toISOString(),
+          payment_method: typeof payment.method === "string" ? payment.method : null,
+        },
+      } : {}),
       live_subscription_activated: false,
       live_invoice_issued: false,
     };
