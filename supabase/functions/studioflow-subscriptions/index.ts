@@ -2934,8 +2934,10 @@ Deno.serve(async (request: Request) => {
       if (orderError || !order?.id) {
         const databaseCode = safeDatabaseErrorCode(orderError);
         const databaseMessage = String((orderError as { message?: unknown } | null)?.message ?? "");
-        if (databaseCode === "P0001" || databaseMessage.includes("ACTIVE_SUBSCRIPTION_LOCKED")) {
-          // A database trigger closes the race after the first status check.
+        if (databaseCode === "P0001" && databaseMessage.includes("ACTIVE_SUBSCRIPTION_LOCKED")) {
+          // The order RPC wrapper resolves the request key first and checks the
+          // active term before a new insert. The database trigger is the final
+          // race guard; this owner-scoped read only enriches the typed rejection.
           const latestSubscriptionLock = await readActiveSubscriptionLock();
           if (!latestSubscriptionLock.available) {
             return respond({ error: "ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE" }, 503);
@@ -2990,25 +2992,6 @@ Deno.serve(async (request: Request) => {
         }, 409);
       }
 
-      const currentSubscriptionLock = await readActiveSubscriptionLock();
-      if (!currentSubscriptionLock.available) {
-        return respond({ error: "ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE" }, 503);
-      }
-      if (currentSubscriptionLock.locked) {
-        return respond({
-          error: "ACTIVE_SUBSCRIPTION_LOCKED",
-          message: currentSubscriptionLock.message,
-          request_id: requestId,
-          requested_plan: currentSubscriptionLock.requested_plan,
-          requested_period: currentSubscriptionLock.requested_period,
-          change_policy: currentSubscriptionLock.change_policy,
-          queued: currentSubscriptionLock.queued,
-          proration_applied: currentSubscriptionLock.proration_applied,
-          unused_days_credited: currentSubscriptionLock.unused_days_credited,
-          payment_taken: currentSubscriptionLock.payment_taken,
-          active_subscription: currentSubscriptionLock.active_subscription,
-        }, 409);
-      }
 
       if (order.status === "pending" && order.provider_order_id) {
         return respond({
