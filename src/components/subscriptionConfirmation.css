@@ -332,3 +332,14 @@
   .nx-receipt__check-circle,
   .nx-receipt__check-mark { stroke-dashoffset: 0; }
 }
+
+/* Verified receipt total and light-mode isolation. */
+.nx-receipt { color-scheme: light; }
+.nx-receipt__amount { display:grid; text-align:center; gap:4px; padding:18px 8px; margin-bottom:18px; border-bottom:1px solid #e6e8ee; }
+.nx-receipt__amount span { font-size:13px; color:#475569; }
+.nx-receipt__amount strong { color:#15803d; font-size:clamp(26px,6vw,38px); font-variant-numeric:tabular-nums; }
+.nx-receipt__grid dt { color:#475569; }
+.nx-receipt__actions .secondary-action { background:#fff; color:#172033; border:1px solid #cbd5e1; min-height:44px; }
+.nx-receipt__continue { background:#be123c; color:#fff; min-height:44px; }
+.nx-receipt__hero { padding-top:26px; }
+@media print { .nx-receipt__check,.nx-receipt__check-circle,.nx-receipt__check-mark { animation:none; stroke-dashoffset:0; } .nx-receipt__card { break-inside:avoid; } .nx-receipt__testmode { position:static; } }
