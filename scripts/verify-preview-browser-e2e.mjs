@@ -283,7 +283,7 @@ try {
                   error: 'ORDER_ALREADY_PROCESSED',
                   message: 'This subscription order is already processed or is no longer open. Please do not pay again using this same order. Check your active plan and billing history first. This is different from choosing a new plan while your current subscription is active.',
                   request_id: 'req_preview_processed_123456',
-                  order_id: 'order_preview_processed_123456',
+                  order_id: 'order_previewprocessed123456',
                   subscription_order_id: 'a2a72e5e-4c6c-46f7-9e2f-e7de5acfa321',
                   order_status: 'paid',
                   requested_plan: String(payload.plan || 'standard'),
@@ -1176,7 +1176,7 @@ try {
     await processedNotice.waitFor({ state: 'visible' });
     await processedNotice.getByRole('heading', { name: 'This payment order has already been processed', exact: true }).waitFor();
     await processedNotice.getByText('Please do not pay again using this same order.', { exact: true }).waitFor();
-    await processedNotice.getByText('order_preview_processed_123456', { exact: true }).waitFor();
+    await processedNotice.getByText('order_previewprocessed123456', { exact: true }).waitFor();
     await processedNotice.getByText(/Request ID: req_preview_processed_123456/).waitFor();
     const copyOrderButton = processedNotice.getByRole('button', { name: 'Copy ID', exact: true });
     await copyOrderButton.click();
