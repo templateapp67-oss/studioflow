@@ -11,7 +11,6 @@ import type {Session} from '@supabase/supabase-js';
 import {ArrowLeft,Camera,ChevronRight,CalendarDays,MapPin,Heart,Sparkles,Gift,Settings,ShieldCheck,HelpCircle,FileText,LogOut,Pencil,Phone,Navigation,Trash2,Plus,Mail,Sun,Moon,ExternalLink} from 'lucide-react';
 import {supabase} from '../../lib/supabase';
 import {useCustomerProfile} from './useCustomerProfile';
-import {normalizeIndianPhone} from '../../lib/customerIdentity';
 import {Salon,Booking,message,findSalonForBooking} from './model';
 import {CustomerAvatar,Notice,Empty} from './Parts';
 type Address={id:string;label:string;address_line:string;city:string;postal_code:string};
@@ -67,56 +66,10 @@ export function CustomerProfilePage({session,account,points,salons,bookings=[],n
 function ProfileEditor({session,account,saved}:{session:Session;account:ProfileAccount;saved:()=>void}){
  const [name,setName]=useState(account.profile.full_name||(typeof session.user.user_metadata?.full_name==='string'?session.user.user_metadata.full_name:'')),[phone,setPhone]=useState(account.profile.phone||''),[whatsapp,setWhatsapp]=useState(whatsappNational(account.profile.whatsapp_number||'')),[birthDate,setBirthDate]=useState(account.profile.date_of_birth||''),[error,setError]=useState('');
  async function submit(e:React.FormEvent){e.preventDefault();setError('');if(!whatsapp||!validCustomerWhatsApp(whatsapp)){setError('Enter a valid 10-digit WhatsApp number.');return}if(!birthDate||!validCustomerBirthDate(birthDate)){setError('Enter a valid date of birth.');return}try{await account.saveDetails(name,phone,customerWhatsApp(whatsapp)!,birthDate);saved()}catch(e){setError(message(e))}}
- return <><CustomerEmailIdentityVerification session={session} onVerified={async()=>{await account.reload();}}/><CustomerPhoneIdentityVerification session={session} initialPhone={account.profile.phone} onVerified={async()=>{await account.reload();}}/><form className="cr-panel cr-form" data-customer-profile-form="true" onSubmit={submit}><fieldset disabled={account.busy||!account.loaded} className="cr-form"><label>Full name<input required minLength={2} maxLength={150} value={name} onChange={e=>setName(e.target.value)} autoComplete="name"/></label><label>Contact phone (not used for sign-in until verified above)<input aria-label="Contact phone" value={phone} onChange={e=>setPhone(e.target.value)} maxLength={30} inputMode="tel" autoComplete="tel"/></label><label>WhatsApp number<div className="cr-whatsapp-input"><span>+91</span><input aria-label="WhatsApp number" required pattern="[1-9][0-9]{9}" maxLength={10} value={whatsapp} onChange={e=>setWhatsapp(e.target.value.replace(/\D/g,''))} inputMode="tel" autoComplete="tel-national"/></div></label><label>Date of birth<input type="date" required min="1900-01-01" max={customerToday()} value={birthDate} onChange={e=>setBirthDate(e.target.value)} autoComplete="bday"/></label><label>Email<input value={session.user.email||''} readOnly type="email"/></label><p className="cr-muted">Your email is managed securely through sign-in. WhatsApp marketing permission can be changed separately for each salon.</p>{error&&<Notice>{error}</Notice>}<button className="cr-primary cr-wide">{account.busy?'Saving…':'Save profile'}</button></fieldset></form></>;
- return <><CustomerPhoneSignIn session={session} account={account}/><form className="cr-panel cr-form" onSubmit={submit}><fieldset disabled={account.busy||!account.loaded} className="cr-form"><label>Full name<input required minLength={2} maxLength={150} value={name} onChange={e=>setName(e.target.value)} autoComplete="name"/></label><label>Contact phone number<input value={phone} onChange={e=>setPhone(e.target.value)} maxLength={30} inputMode="tel" autoComplete="tel"/></label><label>WhatsApp number<div className="cr-whatsapp-input"><span>+91</span><input aria-label="WhatsApp number" required pattern="[1-9][0-9]{9}" maxLength={10} value={whatsapp} onChange={e=>setWhatsapp(e.target.value.replace(/\D/g,''))} inputMode="tel" autoComplete="tel-national"/></div></label><label>Date of birth<input type="date" required min="1900-01-01" max={customerToday()} value={birthDate} onChange={e=>setBirthDate(e.target.value)} autoComplete="bday"/></label><label>Email<input value={session.user.email||''} readOnly type="email"/></label><p className="cr-muted">Your email is managed securely through sign-in. WhatsApp marketing permission can be changed separately for each salon.</p>{error&&<Notice>{error}</Notice>}<button className="cr-primary cr-wide">{account.busy?'Saving…':'Save profile'}</button></fieldset></form></>
-}
-
-function CustomerPhoneSignIn({session,account}:{session:Session;account:ProfileAccount}){
- const confirmedPhone=(session.user.phone_confirmed_at?session.user.phone||'':'')||account.profile.verified_phone_e164||'';
- const [phone,setPhone]=useState(confirmedPhone||account.profile.verified_phone_e164||'');
- const [pendingPhone,setPendingPhone]=useState('');
- const [code,setCode]=useState('');
- const [verifying,setVerifying]=useState(false);
- const [busy,setBusy]=useState(false);
- const [error,setError]=useState('');
- const [notice,setNotice]=useState('');
- useEffect(()=>{if(confirmedPhone)setPhone(confirmedPhone);},[session.user.id,confirmedPhone]);
- async function requestVerification(event:React.FormEvent<HTMLFormElement>){
-  event.preventDefault();if(busy)return;setError('');setNotice('');
-  let normalized:string;try{normalized=normalizeIndianPhone(phone)}catch(cause){setError(message(cause));return;}
-  if(confirmedPhone===normalized){setNotice('This phone number is already verified for sign-in.');return;}
-  setBusy(true);
-  try{
-   const result=await supabase.auth.updateUser({phone:normalized});
-   if(result.error){
-    const text=result.error.message||'';
-    if(/already|duplicate|unique/i.test(text))throw new Error('This phone number is already linked to another Nexora account. Sign in to that account; accounts are never merged automatically.');
-    throw new Error('Could not start phone verification. Confirm that phone authentication and an SMS provider are enabled, then try again.');
-   }
-   setPendingPhone(normalized);setCode('');setVerifying(true);
-   setNotice('A six-digit verification code was requested. Enter the newest code below.');
-  }catch(cause){setError(message(cause));}
-  finally{setBusy(false);}
- }
- async function verifyPhone(event:React.FormEvent<HTMLFormElement>){
-  event.preventDefault();if(busy||code.length!==6)return;setBusy(true);setError('');setNotice('');
-  try{
-   const result=await supabase.auth.verifyOtp({phone:pendingPhone,token:code,type:'phone_change'});
-   if(result.error)throw result.error;
-   setVerifying(false);setCode('');setPhone(pendingPhone);setPendingPhone('');
+ return <><CustomerEmailIdentityVerification session={session} onVerified={async()=>{await account.reload();}}/><CustomerPhoneIdentityVerification session={session} initialPhone={account.profile.phone} onVerified={async()=>{
    await account.reload();
    window.dispatchEvent(new Event('nexora-customer-profile-updated'));
-   setNotice('Phone verified. You can now sign in to this same account with this number.');
-  }catch(cause){setError(message(cause));}
-  finally{setBusy(false);}
- }
- return <section className="cr-panel cr-phone-identity">
-  <div className="cr-row"><h2>Phone sign-in</h2>{confirmedPhone?<span className="cr-phone-verified">Verified</span>:<span className="cr-phone-unverified">Not verified</span>}</div>
-  <p>Verify a mobile number once to enable phone OTP sign-in to this existing account. Your email, bookings and loyalty balance stay on the same user ID.</p>
-  {(account.profile.phone_identity_conflict_count||0)>0&&(account.profile.verified_phone_e164?<Notice>A saved phone or WhatsApp contact on this profile also appears on {account.profile.phone_identity_conflict_count} other customer profile{account.profile.phone_identity_conflict_count===1?'':'s'}. It is linked only to this account. Other accounts, bookings and coins remain separate; no records were merged.</Notice>:<Notice>A saved phone or WhatsApp contact on this profile appears on {account.profile.phone_identity_conflict_count} other legacy customer profile{account.profile.phone_identity_conflict_count===1?'':'s'}. Verify the number while signed into the account you intend to use. Other accounts will never be merged automatically.</Notice>)}
-  {error&&<Notice>{error}</Notice>}{notice&&<p role="status" className="cr-phone-identity-notice">{notice}</p>}
-  {verifying?<form className="cr-form" onSubmit={verifyPhone}><label>Code sent to {pendingPhone}<input value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,'').slice(0,6))} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={busy}/></label><div className="cr-row"><button type="button" className="cr-outline" disabled={busy} onClick={()=>{setVerifying(false);setCode('');setPendingPhone('');}}>Change number</button><button className="cr-primary" disabled={busy||code.length!==6}>{busy?'Verifying…':'Verify phone'}</button></div></form>:<form className="cr-form" onSubmit={requestVerification}><label>Mobile number<input value={phone} onChange={e=>setPhone(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" placeholder="+91 98765 43210" maxLength={18} required disabled={busy}/></label><button className="cr-primary" disabled={busy||!phone.trim()}>{busy?'Sending code…':confirmedPhone?'Change verified phone':'Verify phone for sign-in'}</button></form>}
- </section>;
+ }}/>{(account.profile.phone_identity_conflict_count||0)>0&&<Notice>A saved phone or WhatsApp contact also appears on another customer profile. Each account keeps its own bookings and loyalty balance.</Notice>}<form className="cr-panel cr-form" data-customer-profile-form="true" onSubmit={submit}><fieldset disabled={account.busy||!account.loaded} className="cr-form"><label>Full name<input required minLength={2} maxLength={150} value={name} onChange={e=>setName(e.target.value)} autoComplete="name"/></label><label>Contact phone (not used for sign-in until verified above)<input aria-label="Contact phone" value={phone} onChange={e=>setPhone(e.target.value)} maxLength={30} inputMode="tel" autoComplete="tel"/></label><label>WhatsApp number<div className="cr-whatsapp-input"><span>+91</span><input aria-label="WhatsApp number" required pattern="[1-9][0-9]{9}" maxLength={10} value={whatsapp} onChange={e=>setWhatsapp(e.target.value.replace(/\D/g,''))} inputMode="tel" autoComplete="tel-national"/></div></label><label>Date of birth<input type="date" required min="1900-01-01" max={customerToday()} value={birthDate} onChange={e=>setBirthDate(e.target.value)} autoComplete="bday"/></label><label>Email<input value={session.user.email||''} readOnly type="email"/></label><p className="cr-muted">Your email is managed securely through sign-in. WhatsApp marketing permission can be changed separately for each salon.</p>{error&&<Notice>{error}</Notice>}<button className="cr-primary cr-wide">{account.busy?'Saving…':'Save profile'}</button></fieldset></form></>;
 }
 
 function SavedAddresses({uid,choose}:{uid:string;choose:(city:string)=>void}){const [addresses,setAddresses]=useState<Address[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[editing,setEditing]=useState<string|null>(null),[label,setLabel]=useState('Home'),[line,setLine]=useState(''),[city,setCity]=useState(''),[postal,setPostal]=useState(''),[deleting,setDeleting]=useState('');async function load(){setLoading(true);const {data,error}=await supabase.from('studioflow_customer_addresses').select('id,label,address_line,city,postal_code').eq('customer_id',uid).order('created_at',{ascending:false}).limit(100);setLoading(false);if(error)setError(message(error));else setAddresses(data||[])}useEffect(()=>{void load()},[uid]);function edit(a?:Address){setEditing(a?.id||'new');setLabel(a?.label||'Home');setLine(a?.address_line||'');setCity(a?.city||'');setPostal(a?.postal_code||'');setError('')}

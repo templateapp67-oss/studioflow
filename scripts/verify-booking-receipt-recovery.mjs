@@ -85,40 +85,24 @@ try {
     await db.query("insert into public.studioflow_staff_branch_schedules(site_id,branch_id,staff_id,day_of_week,starts_at,ends_at,is_active) values($1,$2,'pro',$3,'09:00','20:00',true)", [owner, branch, day]);
   }
 
-  const insertBooking = async (id, { status = 'confirmed', startInterval = '5 days', payload = {}, whatsappConsent = false } = {}) => {
-    // Keep the business-local booking payload and starts_at in agreement so
-    // branch/date integrity triggers test receipt behavior rather than an
-    // unrelated invalid-fixture condition.
-    const start = await one(`
-      select case
-        when $1::interval < interval '0'
-          then (((now() at time zone 'Asia/Kolkata')::date - 1) + time '10:00') at time zone 'Asia/Kolkata'
-        else ((((now() at time zone 'Asia/Kolkata')::date + $1::interval)::date) + time '10:00') at time zone 'Asia/Kolkata'
-      end as starts_at
-    `, [startInterval]);
-    const times = await one(`
-      select to_char($1::timestamptz at time zone 'Asia/Kolkata','YYYY-MM-DD') as date,
-             to_char($1::timestamptz at time zone 'Asia/Kolkata','HH24:MI') as time
-    `, [start.starts_at]);
   const insertBooking = async (id, { status = 'confirmed', startInterval = '5 days 10 hours', payload = {}, whatsappConsent = false } = {}) => {
+    // The slot integrity trigger requires the payload to match the branch-local time.
+    const slot = await one(`
+      select local_start at time zone 'Asia/Kolkata' as starts_at,
+             to_char(local_start, 'YYYY-MM-DD') as date,
+             to_char(local_start, 'HH24:MI') as time
+      from (select date_trunc('day', now() at time zone 'Asia/Kolkata') + $1::interval as local_start) as booking_time
+    `, [startInterval]);
     const body = {
       id, clientName: 'QA Customer', clientPhone: '9876543210', clientEmail: 'customer@example.invalid',
       serviceId: 'cut', serviceName: 'Haircut', servicePrice: 800, branchId: branch, branchName: 'QA Branch',
-      stylistId: 'pro', stylistName: 'QA Pro', date: times.date, time: times.time, durationMinutes: 30, ...payload,
+      stylistId: 'pro', stylistName: 'QA Pro', date: slot.date, time: slot.time, durationMinutes: 30, ...payload,
     };
     await db.query(
-      `with booking_time as (
-         select (date_trunc('day', now() at time zone 'Asia/Kolkata') + $6::interval)
-           at time zone 'Asia/Kolkata' as starts_at
-       )
-       insert into public.studioflow_bookings
+      `insert into public.studioflow_bookings
          (id,owner_id,customer_id,branch_id,stylist_id,status,starts_at,ends_at,total_amount,paid_amount,remaining_amount,payload,web_receipt_whatsapp)
-       values($1,$2,$3,$4,'pro',$5,$6,$6::timestamptz+interval '30 minutes',800,0,800,$7,$8)`,
-      [id, owner, customer, branch, status, start.starts_at, JSON.stringify(body), whatsappConsent],
-       select $1,$2,$3,$4,'pro',$5,booking_time.starts_at,
-         booking_time.starts_at+interval '30 minutes',800,0,800,$7,$8
-       from booking_time`,
-      [id, owner, customer, branch, status, startInterval, JSON.stringify(body), whatsappConsent],
+       values($1,$2,$3,$4,'pro',$5,$6::timestamptz,$6::timestamptz+interval '30 minutes',800,0,800,$7,$8)`,
+      [id, owner, customer, branch, status, slot.starts_at, JSON.stringify(body), whatsappConsent],
     );
   };
 
