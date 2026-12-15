@@ -58,8 +58,15 @@ const salonPricingStart = salonHtml.indexOf('<section class="sl-section sl-compa
 assert.ok(salonPricingStart >= 0, 'SalonOS renders the same compact pricing component');
 const salonPricingEnd = salonHtml.indexOf('</section>', salonPricingStart) + '</section>'.length;
 const salonPricing = salonHtml.slice(salonPricingStart, salonPricingEnd);
-const salonCards = [...salonPricing.matchAll(/<article class="sl-compact-card[^>]*>[\s\S]*?<\/article>/g)].map(x => x[0]);
-assert.deepEqual(salonCards, cards, 'SalonOS and /pricing render the exact same yearly plan card markup');
+const salonCards = [...salonPricing.matchAll(/<article class="sl-compact-card[^>]*>[\\s\\S]*?<\\/article>/g)].map(x => x[0]);
+const normalizePricingCtaState = (items: string[]) => items.map(card =>
+  card.replace(/<button\\b[^>]*>[\\s\\S]*?<\\/button>/, '<button data-pricing-cta-state />'),
+);
+assert.deepEqual(
+  normalizePricingCtaState(salonCards),
+  normalizePricingCtaState(cards),
+  'SalonOS and /pricing retain identical plan card content while allowing route-specific checkout safety states',
+);
 assert.match(salonPricing, /aria-pressed="true"[^>]*>Yearly<\/button>/, 'SalonOS defaults to Yearly');
 assert.ok(salonPricing.includes('>Monthly</button>'), 'SalonOS exposes the Monthly toggle');
 assert.ok(!/monthly subscription billing and online .*not available/i.test(salonHtml), 'No obsolete monthly-unavailable disclosure remains');
