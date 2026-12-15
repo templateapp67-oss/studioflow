@@ -20,7 +20,7 @@ import {
   type AuthRole,
 } from '../lib/authRole';
 import { authCallbackPath, authModeForPath, isAuthEntryPath, isPlainOwnerAuthLocation } from '../lib/authRoutes';
-import { Eye, EyeOff, MailCheck } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, MailCheck } from 'lucide-react';
 import { supabase, captureReferral } from '../lib/supabase';
 import { passwordMinimum, ownerSignupPasswordError } from '../lib/ownerSignupPassword';
 import { PasswordGuidance } from './PasswordGuidance';
@@ -591,6 +591,17 @@ export function AuthPage({ compact = false, recovery = false, onRecovered, custo
     </div>}
   <main className={compact ? '' : 'min-h-screen bg-[#f9f9ff] px-4 py-12 flex items-center justify-center'}>
     <section className="workspace-card w-full max-w-lg">
+      {/* Plain anchor back to the platform root: full-page navigation, so the
+          pending auth form state and any ?return / ?app query handling on this
+          route are never intercepted. Full-page mode only — the compact variant
+          is embedded inside another screen. */}
+      {!compact && (
+        <p className="mb-3">
+          <a href="/?public=1" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-violet-600 underline underline-offset-4 hover:text-violet-700">
+            <ArrowLeft size={16} aria-hidden="true" /> Back to Home
+          </a>
+        </p>
+      )}
       <p className="eyebrow">NEXORA · Salon OS</p>
       {otpPending && <div className="my-4 inline-flex size-12 items-center justify-center rounded-xl bg-violet-50 text-violet-700"><MailCheck aria-hidden="true" size={24} /></div>}
       <h1 className="text-3xl font-bold mb-2">{pageHeading}</h1>

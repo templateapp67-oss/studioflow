@@ -147,11 +147,12 @@ writeFileSync(routeBundlePath, routeBundle.outputFiles[0].text);
 const { shouldLoadAuthenticatedRootApplication } = await import(pathToFileURL(routeBundlePath).href);
 assert.equal(shouldLoadAuthenticatedRootApplication({ pathname: '/', hostname: 'nexorasalon.online' }, true), true, 'signed-in owner opening platform root restores the app');
 assert.equal(shouldLoadAuthenticatedRootApplication({ pathname: '/index.html', hostname: 'nexorasalon.online' }, true), true, 'platform index document restores the app');
-assert.equal(shouldLoadAuthenticatedRootApplication({ pathname: '/', hostname: 'nexorasalon.online' }, false), false, 'signed-out visitors keep the public homepage');
+assert.equal(shouldLoadAuthenticatedRootApplication({ pathname: '/', search: '?public=1', hostname: 'nexorasalon.online' }, true), false, 'Home links (/?public=1) keep signed-in owners on the public landing page');
+assert.equal(shouldLoadAuthenticatedRootApplication({ pathname: '/', search: '', hostname: 'nexorasalon.online' }, false), false, 'signed-out visitors keep the public homepage');
 assert.equal(shouldLoadAuthenticatedRootApplication({ pathname: '/', hostname: 'salon.nexorasalon.online' }, true), false, 'salon storefront subdomains are never hijacked');
 assert.equal(shouldLoadAuthenticatedRootApplication({ pathname: '/pricing', hostname: 'nexorasalon.online' }, true), false, 'marketing routes remain public');
 rmSync(routeWorkdir, { recursive: true, force: true });
-console.log('ok: authenticated platform-root sessions resume the app without changing public or storefront routes');
+console.log('ok: authenticated platform-root sessions resume the app, Home links (?public=1) stay on the landing page, and public or storefront routes are unchanged');
 
 /* ---------- behavioural audit of the adapter ---------- */
 const workdir = mkdtempSync(join(tmpdir(), 'auth-storage-audit-'));

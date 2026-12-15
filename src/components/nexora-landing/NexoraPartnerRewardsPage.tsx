@@ -400,6 +400,6 @@ export function NexoraPartnerRewardsPage() {
     </section>
    )}
   </main>
-  <footer className="npa-footer"><div><strong>NEXORA</strong><span>PARTNER REWARDS & RECOGNITION</span></div><p>Real salon growth. Verified competition. Recognition by NEXORA.</p><nav><a href="/">Home</a><a href="/growth-partner-rewards">Growth Partner Rewards</a><a href="/privacy">Privacy notice</a><a href="/login">Owner Workspace</a></nav></footer>
+  <footer className="npa-footer"><div><strong>NEXORA</strong><span>PARTNER REWARDS & RECOGNITION</span></div><p>Real salon growth. Verified competition. Recognition by NEXORA.</p><nav><a href="/?public=1">Home</a><a href="/growth-partner-rewards">Growth Partner Rewards</a><a href="/privacy">Privacy notice</a><a href="/login">Owner Workspace</a></nav></footer>
  </div>;
 }

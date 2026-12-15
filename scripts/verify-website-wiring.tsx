@@ -72,11 +72,31 @@ const header=renderToStaticMarkup(<Header currentView="dashboard" setCurrentView
 assert.ok(!header.includes('SaaS Dashboard'));
 const workspaceNavs=[...header.matchAll(/<nav\b([^>]*aria-label="Workspace navigation"[^>]*)>/g)].map(match=>match[1]);
 assert.equal(workspaceNavs.length,1,'desktop and mobile share one owner navigation');
-assert.equal((header.match(/data-testid="header-nav-dashboard"/g)||[]).length,1,'the menu includes a single Home action');
+assert.equal((header.match(/data-testid="header-nav-dashboard"/g)||[]).length,1,'the menu includes a single dashboard action');
 assert.match(header, /data-testid="header-nav-owner"[^>]*>.*Create Your Website/);
 assert.match(header, /Preview Draft/);
 assert.doesNotMatch(header,/overflow-x-auto|>Live</);
-console.log('PASS: templates render saved promo, social links and policies; videos remain in other templates; toggles hide content; empty services are safe; duplicate dashboard action removed.');
+// The way home is a visible plain anchor to the platform root: exactly once in
+// the top bar (with the home icon, so it reads as navigation rather than a
+// module action) and once inside the account menu. Neither carries an onClick,
+// so Home can never open checkout/billing UI or route through view state — a
+// full navigation that keeps the signed-in session intact.
+const topHomeLinks=[...header.matchAll(/<a\b[^>]*data-testid="header-nav-home"[^>]*>/g)].map(match=>match[0]);
+assert.equal(topHomeLinks.length,1,'the top bar exposes a single visible Home link');
+assert.match(topHomeLinks[0],/href="\/\?public=1"/,'the top-bar Home link targets the platform root with the public-home flag (signed-in owners reach the landing page, not a workspace restore)');
+assert.ok(!/onClick/.test(topHomeLinks[0]),'top-bar Home stays a plain anchor: no click handler may attach checkout or view logic');
+const homeIconAt=header.indexOf('data-testid="header-nav-home"');
+assert.ok(homeIconAt>=0 && header.slice(homeIconAt,homeIconAt+600).includes('lucide-house'),'the top-bar Home link renders the home icon');
+const menuHomeLinks=[...header.matchAll(/<a\b[^>]*data-testid="header-menu-home"[^>]*>/g)].map(match=>match[0]);
+assert.equal(menuHomeLinks.length,1,'the account menu repeats exactly one Home link');
+assert.match(menuHomeLinks[0],/href="\/\?public=1"/,'the menu Home link targets the platform root with the public-home flag');
+assert.ok(!/onClick/.test(menuHomeLinks[0]),'menu Home stays a plain anchor');
+assert.ok(!header.includes('>Nexora home<'),'the retired Nexora home menu label is gone in favour of the single Home wording');
+// The brand button opens the in-workspace dashboard, so it must not claim the
+// word "home" — that label belongs exclusively to the platform-root link.
+assert.match(header, /aria-label="Open workspace dashboard"/,'the brand button names the dashboard and cannot be confused with Home');
+assert.ok(!header.includes('Open workspace home'),'no header control reuses the retired workspace-home wording');
+console.log('PASS: templates render saved promo, social links and policies; videos remain in other templates; toggles hide content; empty services are safe; duplicate dashboard action removed; Home return links and dashboard labelling verified.');
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 (globalThis as any).document={hidden:false,addEventListener(){},removeEventListener(){},querySelector(){return null;}};

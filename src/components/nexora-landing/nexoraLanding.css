@@ -437,6 +437,19 @@
 
 /* ---- Hero --------------------------------------------------------------- */
 
+/* Quick return to the platform root on /pricing. It sits above the pricing
+   banner in the hero and above the confirmation card after payment, so the
+   way home is visible in every plan state without opening the header menu.
+   The inner .sl-btn keeps its design-system 48px touch target (>= 44px) —
+   no override, so the button never shrinks below the shared sizing. */
+.sl-pricing-home-return {
+  margin: 0 0 var(--nx-space-5);
+}
+
+.sl-page--subscription-confirmation .sl-pricing-home-return {
+  padding-top: var(--nx-space-5);
+}
+
 .sl-hero {
   position: relative;
   padding: var(--nx-space-7) 0;

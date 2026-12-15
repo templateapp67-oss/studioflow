@@ -4,7 +4,10 @@ export interface NexoraBreadcrumbItem {
   href?: string;
 }
 
-const HOME_LINK = { label: 'Home', href: '/' } as const;
+// ?public=1 keeps signed-in owners on the landing page when they follow the
+// Home crumb (see PUBLIC_HOME_QUERY); the authored trail and the JSON-LD built
+// from it stay byte-identical because both read this single source.
+const HOME_LINK = { label: 'Home', href: '/?public=1' } as const;
 const SALON_OS_LINK = { label: 'Salon OS', href: '/salon-os' } as const;
 
 /**

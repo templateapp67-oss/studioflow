@@ -2,6 +2,9 @@ import { AUTH_CALLBACK_QUERY_KEYS, hasAuthCallbackFragment } from './authEntry';
 import { isAuthEntryPath } from './authRoutes';
 import { isStaffRoute } from './staffRoutes';
 import { isPlatformRootHost, resolveSiteSlug } from './resolveSite';
+import { PUBLIC_HOME_QUERY } from './publicHomeLink';
+
+export { PUBLIC_HOME_QUERY, PUBLIC_HOME_HREF, publicHomeHref } from './publicHomeLink';
 
 const APP_QUERY_KEYS = [
   'site', 's', 'subdomain', 'app', 'customer', 'customer_ref', 'create',
@@ -66,12 +69,14 @@ export function requiresFullApplication(
  * workspace instead of seeing the public marketing homepage again. The
  * browser router calls this only after hydration, preserving the prerendered
  * homepage on the first client render. Storefront subdomains are excluded.
+ * Home links opt out of the restoration with `?public=1` (see PUBLIC_HOME_QUERY).
  */
 export function shouldLoadAuthenticatedRootApplication(
-  location: Pick<Location, 'pathname' | 'hostname'>,
+  location: Pick<Location, 'pathname' | 'hostname'> & { search?: string },
   authenticated: boolean,
 ): boolean {
   if (!authenticated || !isPlatformRootHost(location)) return false;
+  if (new URLSearchParams(location.search ?? '').has(PUBLIC_HOME_QUERY)) return false;
   const path = location.pathname.replace(/\/+$/, '') || '/';
   return path === '/' || path === '/index.html';
 }

@@ -65,6 +65,7 @@ export function NexoraPrivacyNoticePage() {
       <SiteHeader
         currentPath="/privacy"
         links={[
+          { label: 'Home', href: '/', external: true },
           { label: 'Pricing', href: '/pricing', external: true },
           { label: 'Product', href: '/salon-os', external: true },
           { label: 'Sign in', href: '/login', external: true },
@@ -199,7 +200,7 @@ export function NexoraPrivacyNoticePage() {
             <a href="/pricing">Pricing</a>
             <a href="/salon-os">Product</a>
             <a href="/login">Sign in</a>
-            <a href="/">Home</a>
+            <a href="/?public=1">Home</a>
           </nav>
         </div>
       </footer>

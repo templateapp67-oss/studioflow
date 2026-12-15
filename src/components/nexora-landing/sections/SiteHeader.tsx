@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, ChevronDown, Menu, Smartphone, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, Home, Menu, Smartphone, X } from 'lucide-react';
 import { NexoraMark } from '../ui';
 import { useOptionalLandingModel } from '../LandingContentProvider';
 import type { LandingNavLink } from '../../../lib/nexoraLandingContent';
@@ -7,6 +7,7 @@ import { useOptionalDemoDialog } from '../../nexora-pricing/demoDialogContext';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../../../lib/nexoraSupport';
 import { trackNexoraFunnel } from '../../../lib/nexoraFunnelTracking';
 import { CUSTOMER_APP_PUBLIC_PATH } from '../../../lib/customerApp';
+import { publicHomeHref } from '../../../lib/publicHomeLink';
 import './siteHeader.css';
 
 type HeaderAppearance = 'landing' | 'homepage' | 'ecosystem' | 'rewards' | 'partner';
@@ -80,6 +81,17 @@ function sectionIds(links: LandingNavLink[], currentPath: string): string[] {
     if (!target || target.origin !== siteOrigin() || normalisePath(target.pathname) !== currentPath || !target.hash) return [];
     return [decodeURIComponent(target.hash.slice(1))];
   });
+}
+
+/**
+ * Leading icon for a nav link. Route-owned icons win; the platform-root Home
+ * link always carries the home glyph so every marketing header presents the
+ * same "Home" affordance, whether the label came from page content or the
+ * shared landing model.
+ */
+function linkIcon(link: HeaderNavLink): ReactNode {
+  if (link.icon) return link.icon;
+  return link.href === '/' ? <Home size={16} aria-hidden="true" /> : undefined;
 }
 
 /**
@@ -369,13 +381,13 @@ export function SiteHeader({
     <li key={`${link.href}-${link.label}`}>
       <a
         className="nexora-site-header__nav-link"
-        href={link.href}
+        href={publicHomeHref(link.href)}
         target={link.target}
         rel={link.rel}
         aria-current={currentFor(link.href)}
         onClick={handleLinkClick}
       >
-        {link.label}
+        {linkIcon(link)}{link.label}
       </a>
     </li>
   ));
@@ -426,14 +438,14 @@ export function SiteHeader({
       ].filter(Boolean).join(' ')}
     >
       <div className="nexora-site-header__inner" ref={innerRef}>
-        <a
-          ref={brandRef}
-          className="nexora-site-header__brand"
-          href="/"
-          aria-label={brandLabel}
-          aria-current={resolvedCurrentPath === '/' ? 'page' : undefined}
-          onClick={handleLinkClick}
-        >
+      <a
+        ref={brandRef}
+        className="nexora-site-header__brand"
+        href={publicHomeHref('/')}
+        aria-label={brandLabel}
+        aria-current={resolvedCurrentPath === '/' ? 'page' : undefined}
+        onClick={handleLinkClick}
+      >
           {brand ?? <NexoraMark />}
         </a>
 
@@ -522,7 +534,7 @@ export function SiteHeader({
 
         <div className="nexora-site-header__measure" ref={measureRef} aria-hidden="true">
           <ul className="nexora-site-header__nav-list">
-            {nav.map((link) => <li key={`measure-${link.href}-${link.label}`}><span className="nexora-site-header__nav-link">{link.label}</span></li>)}
+            {nav.map((link) => <li key={`measure-${link.href}-${link.label}`}><span className="nexora-site-header__nav-link">{linkIcon(link)}{link.label}</span></li>)}
             {overflowLinks.length > 0 && (
               <li><span className="nexora-site-header__nav-link nexora-site-header__overflow-toggle">{overflowLabel} <ChevronDown size={14} aria-hidden="true" /></span></li>
             )}

@@ -77,7 +77,7 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
         </main>
         <footer className="border-t border-[#eee] px-5 py-8">
           <div className="mx-auto flex max-w-7xl flex-wrap gap-5 text-sm">
-            <a href="/">Home</a>
+            <a href="/?public=1">Home</a>
             <a href="/about">About NEXORA</a>
             <a href="/salon-onboarding">Salon Onboarding</a>
             <a href="/salon-growth">Salon Growth</a>
@@ -146,7 +146,7 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
       </main>
       <footer className="border-t border-[#eee] px-5 py-8">
         <div className="mx-auto flex max-w-7xl flex-wrap gap-5 text-sm">
-          <a href="/">Home</a>
+          <a href="/?public=1">Home</a>
           <a href="/about">About NEXORA</a>
           <a href="/salon-onboarding">Salon Onboarding</a>
           <a href="/salon-growth">Salon Growth</a>

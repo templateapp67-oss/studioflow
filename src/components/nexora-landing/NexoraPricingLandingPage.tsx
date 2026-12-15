@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Home } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { DemoProvider } from '../nexora-pricing/DemoProvider';
 import {
@@ -61,6 +62,7 @@ import './nexoraLanding.css';
 
 /** Navigation for this route. Every entry resolves to a rendered section. */
 const PRICING_NAV: LandingNavLink[] = [
+  { label: 'Home', href: '/', external: true, icon: <Home size={16} aria-hidden="true" /> },
   { label: 'Plans', href: '#pricing' },
   { label: 'Compare plans', href: '#comparison' },
   { label: 'FAQs', href: '#faq' },
@@ -195,6 +197,14 @@ function PricingLandingDocument({
     return (
       <div className="sl-page sl-page--subscription-confirmation">
         <main id="sl-main">
+          {/* Plain link to the platform root: no checkout, no session change.
+              ?public=1 keeps signed-in subscribers on the landing page rather
+              than restoring the workspace after hydration. */}
+          <div className="sl-container sl-pricing-home-return">
+            <a className="sl-btn sl-btn--secondary" href="/?public=1">
+              <ArrowLeft size={16} aria-hidden="true" /> Back to Home
+            </a>
+          </div>
           <section id="pricing" className="sl-section sl-subscription-checkout" aria-label="Activated subscription confirmation">
             <div className="sl-container">
               <OwnerPlanBilling
@@ -228,6 +238,14 @@ function PricingLandingDocument({
         <section className="sl-section" aria-labelledby="sl-hero-title">
           <div className="sl-container">
             <NexoraBreadcrumbs path="/pricing" />
+            {/* Quick return to the platform root, above the pricing banner.
+                A plain anchor: it never opens checkout or alters the session;
+                ?public=1 keeps signed-in owners on the landing page. */}
+            <p className="sl-pricing-home-return">
+              <a className="sl-btn sl-btn--secondary" href="/?public=1">
+                <ArrowLeft size={16} aria-hidden="true" /> Back to Home
+              </a>
+            </p>
             <p className="sl-eyebrow">NEXORA SALONOS · SUBSCRIPTION PRICING</p>
             <h1 id="sl-hero-title">Choose the right plan for your salon.</h1>
             <p>Compare GST-inclusive monthly and yearly prices, included tools and team seats before you choose.</p>

@@ -302,6 +302,12 @@ for (const entryUrl of [
   go(entryUrl);
   let view: any;
   await act(async () => { view = create(<AuthPage />); });
+  // The auth screen exposes a plain Home return path: full-page navigation to
+  // the platform root with no click handler, so pending form state and the
+  // redirect logic under test are never intercepted by the link itself.
+  const authHomeLinks = view.root.findAllByType('a').filter((node: any) => node.props.href === '/?public=1');
+  assert.ok(authHomeLinks.length >= 1, 'the sign-in screen exposes a Home link back to the public landing page');
+  assert.ok(authHomeLinks.every((node: any) => !node.props.onClick), 'Home stays a plain anchor so auth redirects are untouched');
   const signInTab = findButton(view.root, 'Sign in');
   if (signInTab && signInTab.props.className === 'secondary-action') {
     await act(async () => signInTab.props.onClick());

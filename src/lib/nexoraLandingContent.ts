@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FEATURE_CATEGORIES, PRICING_PLANS, type FeatureItem } from './nexoraPricing';
 import { NEXORA_TEMPLATE_META } from './nexoraTemplateCatalogue';
 import { nexoraBreadcrumbListSchema, nexoraBreadcrumbsForPath } from './nexoraBreadcrumbs';
@@ -28,6 +29,8 @@ export interface LandingNavLink {
   href: string;
   /** Anchors are resolved on the landing page itself. */
   external?: boolean;
+  /** Optional leading icon rendered beside the label (route-owned links only). */
+  icon?: ReactNode;
 }
 
 export const NEXORA_LANDING_NAV: LandingNavLink[] = [

@@ -4,6 +4,7 @@ import { useDemoDialog } from '../../nexora-pricing/DemoProvider';
 import { useLandingModel } from '../LandingContentProvider';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../../../lib/nexoraSupport';
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../../../lib/whatsappContact';
+import { publicHomeHref } from '../../../lib/publicHomeLink';
 
 /**
  * Legal documents NEXORA has not published yet. The published privacy notice
@@ -25,7 +26,7 @@ export function SiteFooter() {
       <div className="sl-container">
         <div className="sl-footer__main">
           <div className="sl-footer__brand">
-            <a href="/">
+            <a href="/?public=1" aria-label="NEXORA Salon OS home">
               <NexoraMark tone="dark" />
             </a>
             <p>{footerDescription}</p>
@@ -46,7 +47,7 @@ export function SiteFooter() {
               <ul>
                 {group.links.map((link) => (
                   <li key={`${group.title}-${link.label}`}>
-                    <a href={link.href}>{link.label}</a>
+                    <a href={publicHomeHref(link.href)}>{link.label}</a>
                   </li>
                 ))}
               </ul>

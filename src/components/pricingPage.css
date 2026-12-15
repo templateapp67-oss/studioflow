@@ -29,3 +29,11 @@
 
 .np-recurring-preview{border:1px solid #d9dfe8;border-radius:11px;background:#f8f9fb;padding:14px;margin:14px 0;color:#394352;font-size:10px;line-height:1.6}.np-recurring-preview h3{font:700 13px Poppins,sans-serif;color:#18202b;margin:0 0 8px}.np-recurring-amount{font-size:12px;font-weight:800;color:#1b2430;margin:0 0 8px}.np-recurring-amount span{font-size:9px;font-weight:500;color:#687384}.np-recurring-preview ul{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;margin:8px 0;padding-left:17px}.np-recurring-preview p{margin:8px 0 0}.np-recurring-preview .np-recurring-pending{border-top:1px solid #e1e5eb;padding-top:8px;color:#725717;font-weight:600}.np-recurring-consent{display:grid;gap:8px;margin:10px 0 0;padding:9px;border:1px solid #e1e5eb;border-radius:8px}.np-recurring-consent legend{padding:0 4px;font-weight:700;color:#263140}.np-recurring-consent label{display:flex;gap:8px;align-items:flex-start}.np-recurring-consent input{flex:none;margin-top:2px;accent-color:#ad8b17}.np-recurring-consent button{min-height:38px;border:0;border-radius:7px;padding:7px 10px;background:#192233;color:#fff;font:700 10px Poppins,sans-serif}.np-recurring-consent button:disabled{opacity:.55;cursor:not-allowed}.np-recurring-error{color:#a12b2b;font-weight:700}.np-dialog .np-recurring-preview{max-height:34vh;overflow:auto}
 @media(max-width:480px){.np-recurring-preview{padding:11px}.np-recurring-preview ul{grid-template-columns:1fr}}
+
+/* Home return links: a plain anchor to the platform root, styled for the
+   dark pricing chrome. Never wired to checkout or plan-selection state. */
+.np-home-link{display:inline-flex;align-items:center;gap:6px}
+.np-home-link:hover{color:var(--np-gold)}
+.np-back-home{display:inline-flex;align-items:center;gap:7px;min-height:44px;margin-bottom:6px;padding:0 14px;border:1px solid rgba(255,255,255,.37);border-radius:11px;background:#ffffff08;color:#f4f5f7;font-size:12px;font-weight:800;letter-spacing:.06em;transition:background .2s,border-color .2s,transform .2s}
+.np-back-home:hover{background:#ffffff14;border-color:rgba(255,215,0,.55);color:#ffe770;transform:translateY(-1px)}
+.np-back-home:focus-visible{outline:3px solid #b69a30;outline-offset:2px}

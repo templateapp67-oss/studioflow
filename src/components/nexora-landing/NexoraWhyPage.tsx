@@ -389,6 +389,6 @@ export function NexoraWhyPage() {
         <div className="why-actions"><a className="why-button" href="/pricing#comparison">Compare plan features <ArrowRight size={17} aria-hidden="true" /></a><a className="why-button why-button-outline" href="/#nexora-template-library">Browse Website Templates</a><a className="why-button why-button-outline" href="/pricing#entry-trial">See Standard trial</a></div>
       </div></section>
     </main>
-    <footer className="why-footer"><div className="why-wrap"><a href="/">Nexora SalonOS</a><a href="#comparison">Compare Nexora</a><a href="/privacy">Privacy notice</a></div></footer>
+    <footer className="why-footer"><div className="why-wrap"><a href="/?public=1">Nexora SalonOS</a><a href="#comparison">Compare Nexora</a><a href="/privacy">Privacy notice</a></div></footer>
   </div>;
 }

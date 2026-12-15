@@ -483,7 +483,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
       <footer className="nx-surface-deep nx-on-dark-muted">
         <div className="mx-auto grid max-w-[1280px] gap-8 px-4 py-10 sm:px-6 md:grid-cols-2 lg:grid-cols-4 lg:px-8">
           <div>
-            <a href="/" aria-label="NEXORA Salon OS home" className="inline-flex items-center gap-2.5">
+            <a href="/?public=1" aria-label="NEXORA Salon OS home" className="inline-flex items-center gap-2.5">
               <NexoraBrandMark size="md" />
               <span className="flex flex-col leading-none">
                 <span className="nx-t-lead font-black uppercase tracking-[0.18em] nx-on-dark">NEXORA</span>

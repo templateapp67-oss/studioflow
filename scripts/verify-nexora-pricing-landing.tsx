@@ -20,6 +20,12 @@ for (const excluded of ['BusinessTypesSection', 'PlatformOverviewSection', 'Cust
 assert.ok(html.includes('href="#pricing"'), 'Pricing navigation targets plans');
 assert.ok(html.includes('href="#comparison"'), 'Pricing navigation targets the comparison');
 assert.ok(html.includes('href="#faq"'), 'Pricing navigation targets FAQs');
+// Home return path: the header exposes a labelled Home link with the home
+// icon, and the hero carries the quick "Back to Home" action above the
+// pricing banner in the default (free / no active plan) state.
+assert.ok(text.includes('Back to Home'), 'Pricing exposes a quick Back to Home action above the banner');
+assert.ok(html.includes('lucide-house'), 'The pricing header renders the home icon beside the Home link');
+assert.ok((html.match(/href="\/\?public=1"/g) || []).length >= 2, 'Pricing links to the platform root (with the public-home flag) from the header nav, breadcrumbs and the hero action');
 const [pricingSource, billingSource, homepageSource, sharedHtml, prerenderSource, landingCss] = await Promise.all([
   readFile('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8'),
   readFile('src/components/OwnerPlanBilling.tsx', 'utf8'),
@@ -29,6 +35,14 @@ const [pricingSource, billingSource, homepageSource, sharedHtml, prerenderSource
   readFile('src/components/nexora-landing/nexoraLanding.css', 'utf8'),
 ]);
 assert.ok(!pricingSource.includes('warmRazorpayCheckout'), 'pricing page does not fetch the hosted payment SDK before a customer selects a plan');
+// Every rendered Home return on pricing is a plain anchor: no onClick means
+// navigation can never be intercepted into a checkout or subscription modal.
+assert.ok(/{ label: 'Home', href: '\/'/.test(pricingSource), 'the pricing header nav exposes a Home entry for the platform root');
+const pricingHomeAnchors = pricingSource.match(/<a\b[^>]*href="\/\?public=1"[^>]*>/g) || [];
+assert.ok(pricingHomeAnchors.length >= 2, 'pricing renders explicit Back to Home anchors in the hero and confirmation states');
+for (const tag of pricingHomeAnchors) {
+  assert.ok(!tag.includes('onClick'), `Home anchor stays plain (no checkout/session handler): ${tag}`);
+}
 assert.ok(billingSource.includes('warmRazorpayCheckout();') && billingSource.includes('loadRazorpayCheckout()'), 'Razorpay SDK still warms and loads inside the mounted billing checkout before payment');
 assert.ok(!sharedHtml.includes('/templates/luxury-editorial/hero-960.webp'), 'homepage-only hero image is not preloaded on every route');
 assert.ok(homepageSource.includes('fetchPriority="high"'), 'homepage hero retains high fetch priority when the browser discovers its actual image');

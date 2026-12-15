@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowDown, ArrowRight, BarChart3, CalendarDays, Clock3, IndianRupee, LayoutDashboard, Scissors, ShieldCheck, Sparkles, UsersRound, Wallet } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, BarChart3, CalendarDays, Clock3, IndianRupee, LayoutDashboard, Scissors, ShieldCheck, Sparkles, UsersRound, Wallet } from 'lucide-react';
 import { PRICING_PAGE_COPY, SAMPLE_CONTENT } from '../../../lib/nexoraPricing';
 
 export function DashboardPreview() {
@@ -28,6 +28,7 @@ export function Hero({ onExplore }: { onExplore: () => void }) {
   const reduceMotion = useReducedMotion();
   return <section className="np-hero"><div className="np-orb np-orb-a"/><div className="np-orb np-orb-b"/><div className="np-container np-hero-grid">
     <motion.div className="np-hero-copy" initial={{opacity:0,y:16}} animate={{opacity:1,y:0}} transition={{duration:reduceMotion?0:.55}}>
+      <a href="/?public=1" className="np-back-home"><ArrowLeft size={15} aria-hidden="true"/> Back to Home</a>
       <div className="np-eyebrow"><span/> {PRICING_PAGE_COPY.hero.eyebrow}</div><h1>{PRICING_PAGE_COPY.hero.title} <em>{PRICING_PAGE_COPY.hero.emphasis}</em></h1>
       <p>{PRICING_PAGE_COPY.hero.description}</p>
       <div className="np-hero-note">{PRICING_PAGE_COPY.hero.note}</div>

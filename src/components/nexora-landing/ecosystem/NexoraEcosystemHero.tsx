@@ -23,6 +23,7 @@ import './nexoraEcosystemHero.css';
  */
 
 const NAV_LINKS = [
+  { label: 'Home', href: '/' },
   { label: 'About NEXORA', href: '/about' },
   { label: 'Salon Onboarding', href: '/salon-onboarding' },
   { label: 'Salon Growth', href: '/salon-growth' },

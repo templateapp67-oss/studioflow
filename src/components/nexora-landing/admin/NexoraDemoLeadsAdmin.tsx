@@ -218,7 +218,7 @@ export function NexoraDemoLeadsAdmin() {
       </a>
       <header className="sl-header">
         <div className="sl-container sl-header__inner">
-          <a className="sl-brand" href="/">
+          <a className="sl-brand" href="/?public=1">
             <span className="sl-brand__mark" aria-hidden="true">
               N
             </span>
@@ -234,7 +234,7 @@ export function NexoraDemoLeadsAdmin() {
             <a className="sl-header__link" href="/salon-os">
               Product
             </a>
-            <a className="sl-header__link" href="/">
+            <a className="sl-header__link" href="/?public=1">
               Home
             </a>
           </nav>
