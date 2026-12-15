@@ -45,9 +45,10 @@ export function useCustomerCatalog(revision:number){
     if(error)throw error;
     if(!data||!Array.isArray(data.salons)||!Array.isArray(data.templates))throw new Error('Invalid catalog');
     const syncedTemplates=data.templates.filter((t:any)=>t&&typeof t.id==='string').map((t:CustomerTemplate)=>upgradeLashBrowCustomerTemplate(upgradeNailStudioTemplate(upgradeBeautyParlourTemplate(t)),CATEGORY_TEMPLATES.lash_brow));
-    const validSalons=data.salons.filter(isSalon);
+    const rawSalons:Salon[]=(data.salons as unknown[]).filter(isSalon);
+    const validSalons=[...new Map<string,Salon>(rawSalons.map(s=>[s.slug,s])).values()];
     const baseSalons=withTemplateDemos(validSalons,syncedTemplates);
-    setError(validSalons.length!==data.salons.length?'Some salon profiles are unavailable. Please refresh or contact the salon owner.':'');
+    setError(rawSalons.length!==data.salons.length?'Some salon profiles are unavailable. Please refresh or contact the salon owner.':'');
     setCatalog({salons:baseSalons,templates:syncedTemplates});
 
     // Keep the existing public catalogue contract unchanged. Fetch only the
@@ -69,10 +70,6 @@ export function useCustomerCatalog(revision:number){
         }),
       }));
     }).catch(()=>{/* GSTIN is optional metadata; preserve the working catalogue. */});
-    const rawSalons:Salon[]=(data.salons as unknown[]).filter(isSalon);
-    const validSalons=[...new Map<string,Salon>(rawSalons.map(s=>[s.slug,s])).values()];
-    setError(rawSalons.length!==data.salons.length?'Some salon profiles are unavailable. Please refresh or contact the salon owner.':'');
-    setCatalog({salons:withTemplateDemos(validSalons,syncedTemplates),templates:syncedTemplates});
    }catch{
     if(active&&request===ticket){
      setError('Live salon listings are unavailable. You can browse template demos with sample services and prices.');
