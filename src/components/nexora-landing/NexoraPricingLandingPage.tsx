@@ -426,6 +426,7 @@ export function NexoraPricingLandingPage() {
       if (isCurrent()) {
         setActiveSubscription(active ? term : null);
         setSubscriptionStatusError('');
+        if (active) setAutoStartCheckout(false);
         if (active && term?.billing_period === 'days_30') setBillingInterval('monthly');
         if (active && term?.billing_period === 'annual') setBillingInterval('annual');
       }
