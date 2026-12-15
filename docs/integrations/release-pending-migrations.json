@@ -1,6 +1,5 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Read-only production migration history on zilwgiuiygqqardzutxi confirms versions 20261211100000 through 20261214041000 are applied (297 applied total, parity with supabase/migrations/); those entries are recorded in docs/integrations/restored-supabase-history.json and excluded from this pending ledger. Deferred ACL review and test-only migrations remain separate.",
   "purpose": "Production migration history on zilwgiuiygqqardzutxi is recorded in the restored and observed production ledgers. The migrations array contains only forward-only SQL sources that are genuinely not yet applied and require owner review before the protected production release workflow.",
   "migrations": [
     {
@@ -18,6 +17,8 @@
       "sha256": "28d3a2bf647e62bea634020e5364307d8577a101ee37108d1ea934850d8693c0",
       "purpose": "Reconcile missing shared customer profiles, synchronize customer/shared profile edits, canonicalize verified E.164 phone identities, prevent reuse of another account's saved contact number, and retain ambiguous legacy contacts for manual review.",
       "reason": "New forward-only release migration; not yet applied to production. Pending owner review; apply only through the protected production release workflow after review. Legacy duplicate contact numbers are inventoried privately and are not auto-merged."
+    },
+    {
       "version": "20261214100000",
       "file": "20261214100000_customer_unified_identity.sql",
       "name": "customer_unified_identity",
