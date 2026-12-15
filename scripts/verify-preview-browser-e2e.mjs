@@ -1005,11 +1005,24 @@ try {
     await page.evaluate(() => window.__razorpayHandlerPromise);
     assert.equal(await planGrid.isVisible(), true, 'Verified sandbox payment leaves the user on the pricing grid');
 
-    // Revisit pricing with an authenticated, server-confirmed active Standard
-    // subscription. Every paid-plan selection must now be locked until expiry.
+    // Change the server fixture to a confirmed active Standard term, then
+    // exercise the same focus refresh used when an owner returns to the tab.
     ownerBillingSnapshotMode = 'active';
     const orderCountBeforeActiveLock = report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length;
-    await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
+    const snapshotRequestsBeforeActiveLock = report.ownerBillingSnapshotRequests.length;
+    await page.bringToFront();
+    const activeBillingResponse = page.waitForResponse(response =>
+      response.request().method() === 'POST'
+      && new URL(response.url()).pathname === '/rest/v1/rpc/studioflow_owner_billing'
+      && response.status() === 200,
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    const activeBillingResult = await activeBillingResponse;
+    assert.ok(activeBillingResult.ok(), 'Active subscription refresh RPC must return HTTP 200');
+    assert.ok(
+      report.ownerBillingSnapshotRequests.length > snapshotRequestsBeforeActiveLock,
+      'Returning to the pricing tab must refresh the authenticated owner billing snapshot',
+    );
     const activeSummary = page.locator('aside[aria-label="Your active subscription"]');
     await activeSummary.waitFor({ state: 'visible' });
     await activeSummary.getByText('Your subscription is active', { exact: true }).waitFor();
