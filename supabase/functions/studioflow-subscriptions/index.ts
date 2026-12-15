@@ -2896,7 +2896,7 @@ Deno.serve(async (request: Request) => {
             : `${remainingDays} days remaining`;
         const message = expiryMs === null
           ? `Your ${planName} ${periodName} plan is active and has no scheduled expiry. We cannot estimate when a plan change will be available. No new payment has been taken. Please contact Nexora support before trying another subscription payment.`
-          : `Your ${planName} ${periodName} plan started on ${startsOn ?? "the recorded start date"} and stays active until ${expiresOn ?? "its recorded expiry"} (${remainingLabel}). You selected ${requestedPlanName} (${requestedPeriodName}). No new order has been created and no payment has been taken for this selection. Your current plan continues until expiry. Nexora does not queue the new plan or activate it automatically, and does not apply mid-cycle upgrades or unused-day credits. After expiry, choose your next plan and complete payment; it starts after payment is verified.`;
+          : `Your ${planName} ${periodName} plan started on ${startsOn ?? "the recorded start date"} and stays active until ${expiresOn ?? "its recorded expiry"} (${remainingLabel}). You selected ${requestedPlanName} (${requestedPeriodName}). No new order has been created and no payment has been taken for this selection. Your current plan continues until expiry. The new plan is not queued and will not activate automatically. Nexora does not apply an immediate mid-cycle upgrade. Unused days are not credited towards a different plan. After expiry, choose your next plan and complete payment; it starts after payment is verified.`;
         return {
           available: true as const,
           locked: true as const,
