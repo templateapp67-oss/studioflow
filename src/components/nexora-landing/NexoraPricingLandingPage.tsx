@@ -335,7 +335,7 @@ function PricingLandingDocument({
               {activeSubscription.ends_at ? (
                 <>
                   <p>Your {activePlanDisplayName(activeSubscription.plan_key)} ({activeBillingCycle(activeSubscription.billing_period)}) plan continues until {formatPricingDate(activeSubscription.ends_at)}. Selecting another Lite, Grow, Standard or Premium monthly/yearly plan now does not create a new order or take another payment.</p>
-                  <p>The new plan is <strong>not queued</strong> and will <strong>not activate automatically</strong>. Nexora does not apply an immediate mid-cycle upgrade or credit unused days.</p>
+                  <p>The new plan is <strong>not queued</strong> and will <strong>not activate automatically</strong>. Nexora does not apply an immediate mid-cycle upgrade. Unused days are not credited towards a different plan.</p>
                   <p>After {formatPricingDate(activeSubscription.ends_at)}, choose your next plan and complete payment yourself. The new plan starts after that payment is verified.</p>
                 </>
               ) : (
