@@ -362,8 +362,13 @@ assert.doesNotMatch(ownerBilling, /invoiceNumber\s*:\s*["'][A-Z0-9-]+["']/i, 'no
 assert.match(pricingLanding, /supabase\.rpc\('studioflow_owner_billing'\)/, 'pricing reads the owner billing snapshot on page entry');
 assert.match(pricingLanding, /supabase\.auth\.onAuthStateChange/, 'pricing refreshes the owner snapshot after auth changes');
 assert.match(pricingLanding, /document\.addEventListener\('visibilitychange'/, 'pricing revalidates an expiring plan when the page becomes visible');
-assert.match(pricingLanding, /activeSubscription[\s\S]*?Purchased on[\s\S]*?Valid until[\s\S]*?Time left/, 'active plan banner displays plan, purchase date, expiry and remaining time');
-assert.match(pricingLanding, /Plan changes are available after it expires/, 'client selection handler blocks switching while a term is active');
+assert.match(pricingLanding, /activeSubscription[\s\S]*?Started on[\s\S]*?Expires on[\s\S]*?Time remaining/, 'active plan banner displays plan, start date, expiry and remaining days');
+assert.match(pricingLanding, /not queued[\s\S]*?will not activate automatically[\s\S]*?unused days are not credited/i, 'active plan copy explains no queue, automatic activation or unused-day credit');
+assert.match(pricingLanding, /onCheckoutEnded: \(message\?: string, issue\?: CheckoutErrorDetails \| null\) => void/, 'direct checkout forwards structured error details to the pricing page');
+assert.match(pricingLanding, /checkoutIssue=\{checkoutIssue\}/, 'direct checkout renders the structured error banner on /pricing');
+assert.match(pricingLanding, /CheckoutIssueNotice/, 'pricing page shares the structured checkout notice');
+assert.match(pricingLanding, /details\.nexora-support/, 'processed-order action opens the existing NEXORA support options');
+
 assert.match(pricingCards, /is-active-plan/, 'active plan card receives its dedicated visual state');
 assert.match(pricingCards, /Active Plan/, 'active plan card shows its badge');
 assert.match(pricingCards, /Current Active Plan/, 'active plan checkout CTA is replaced with a non-purchasing status');
@@ -372,13 +377,25 @@ assert.match(pricingCards, /disabled=\{busyPlanId !== null \|\| verificationBloc
 assert.match(pricingCss, /\.sl-compact-card\.is-active-plan[\s\S]*?#16a34a/, 'active plan card has a green border');
 assert.match(pricingCss, /\.sl-compact-card__active-badge[\s\S]*?background: #15803d/, 'active plan badge has a green background');
 
-// The Edge Function checks the authenticated owner's active term before
-// creating either a live or TEST order. DB triggers close the insert race.
+// The Edge Function distinguishes an active-term plan-change block from an
+// already-processed order and returns safe, copyable references for both.
 assert.match(edge, /ownerDb\.rpc\("studioflow_owner_billing"\)/, 'the checkout Edge Function rechecks active subscription using the user JWT');
-assert.match(edge, /ACTIVE_SUBSCRIPTION_LOCKED/, 'the Edge Function rejects duplicate active plan purchases');
-assert.match(edge, /Plan changes are locked until the current cycle ends\./, 'the checkout rejection returns the requested customer message');
+assert.match(edge, /ACTIVE_SUBSCRIPTION_LOCKED/, 'the Edge Function rejects a new order while a term is active');
+assert.match(edge, /change_policy: "manual_after_expiry"/, 'the active-plan response explicitly identifies the manual-after-expiry policy');
+assert.match(edge, /queued: false/, 'the response does not claim that a future plan was queued');
+assert.match(edge, /proration_applied: false/, 'the response states that no immediate proration was applied');
+assert.match(edge, /unused_days_credited: false/, 'the response states that unused days are not credited');
+assert.match(edge, /payment_taken: false/, 'the active-plan block confirms that no new payment was taken');
+assert.match(edge, /starts_at:[\s\S]*?ends_at:[\s\S]*?remaining_days:/, 'the active-plan response includes start, expiry and remaining days');
 assert.match(edge, /ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE/, 'checkout fails closed when the active status cannot be verified');
-assert.match(ownerBilling, /case 'ACTIVE_SUBSCRIPTION_LOCKED':[\s\S]*?details\.message/, 'checkout UI displays the server-provided active-plan rejection');
+assert.match(edge, /ORDER_ALREADY_PROCESSED[\s\S]*?order_id: providerOrderId[\s\S]*?subscription_order_id: subscriptionOrderId[\s\S]*?order_status:/, 'already-processed order returns safe order references and status');
+assert.match(edge, /Please do not pay again using this same order/, 'the duplicate-order response warns against paying again');
+assert.match(ownerBilling, /export type CheckoutErrorDetails/, 'checkout error details are shared with the pricing route');
+assert.match(ownerBilling, /export function CheckoutIssueNotice/, 'one reusable notice renders active-plan and processed-order errors');
+assert.match(ownerBilling, /navigator\.clipboard\.writeText\(issue\.referenceId\)/, 'the user can copy the order or request reference in one click');
+assert.match(ownerBilling, /Please do not pay again using this same order/, 'processed-order UI displays a clear duplicate-payment warning');
+assert.match(ownerBilling, /View Billing History/, 'processed-order owner action links to billing history');
+assert.match(ownerBilling, /id="billing-history"/, 'billing history action has a real destination');
 assert.match(activeSubscriptionLockMigration, /before insert on studioflow_commercial\.subscription_orders/i, 'database guards live subscription order insertion');
 assert.match(activeSubscriptionLockMigration, /before insert on studioflow_commercial\.subscription_test_orders/i, 'database guards Test Mode order insertion');
 assert.match(activeSubscriptionLockMigration, /active_workspace_term\(new\.owner_id, clock_timestamp\(\)\)/, 'the insert guard uses the effective active workspace term');
