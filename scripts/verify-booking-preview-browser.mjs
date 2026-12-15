@@ -145,9 +145,14 @@ try {
       if (directoryPhase && method === 'GET' && url.pathname === '/functions/v1/studioflow-payments') {
         return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{"webCheckout":{"online":true,"venue":false,"mode":"test"}}' });
       }
+      if (directoryPhase && method === 'GET' && url.pathname === '/rest/v1/rpc/studioflow_customer_catalog_gstins') {
+        const requestedSlugs = url.searchParams.get('p_slugs') || '';
+        assert.match(requestedSlugs, /browser-fixture-salon/, 'read-only GSTIN projection is scoped to the synthetic salon');
+        return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{}' });
+      }
       if (method === 'GET') return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '[]' });
-      // These SQL STABLE functions are reads even though PostgREST uses POST.
-      // Fulfil only exact fixture requests locally, never forwarding to Supabase.
+      // The public catalogue RPC has no arguments. Mutating RPCs remain POST;
+      // the optional GSTIN projection is handled above as a read-only GET.
       let body;
       try { body = request.postDataJSON(); } catch { body = null; }
       const objectBody = body && typeof body === 'object' && !Array.isArray(body);
