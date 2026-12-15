@@ -49,7 +49,7 @@ alter table public.in_app_notifications
     )
     or (
       type in ('subscription_payment_confirmed', 'subscription_renewal_reminder')
-      and booking_id is null and link = '/?module=20' and dedupe_key is not null
+      and booking_id is null and link = '/?module=38' and dedupe_key is not null
     )
   );
 
@@ -385,7 +385,7 @@ begin
 
     insert into public.in_app_notifications(owner_id, type, title, message, link, dedupe_key, created_at)
     values (
-      v_notice.owner_id, 'subscription_renewal_reminder', v_title, v_message, '/?module=20',
+      v_notice.owner_id, 'subscription_renewal_reminder', v_title, v_message, '/?module=38',
       'subscription-reminder:' || v_notice.workspace_term_id::text || ':' || v_notice.notice_type || ':in_app',
       p_now
     ) on conflict (owner_id, dedupe_key) where dedupe_key is not null do nothing;

@@ -30,7 +30,7 @@ assert.match(workspaceSource,/key=\{`owner-billing:\$\{billingRouteVersion\}:\$\
 assert.match(workspaceSource,/const receiptPlan = isPricingPlanId\(confirmedPlan\)/,'permanent receipt restores its actual plan and interval');
 assert.ok(pricingSource.includes("window.location.assign('/?module=38')"),'pricing confirmation returns to the owner billing workspace');
 assert.ok(salonSource.includes("window.location.assign('/?module=38')"),'SalonOS confirmation returns to the owner billing workspace');
-assert.match(appSource,/\['20','38'\]\.includes\(query\.get\('module'\)\s*\|\|\s*''\)/,'deep link module 38 overrides stale saved UI view state');
+assert.match(appSource,/\['20','38','39'\]\.includes\(query\.get\('module'\)\s*\|\|\s*''\)/,'subscription and reminder deep links override stale saved UI view state');
 assert.ok(billingSource.includes('href={`/?module=38&subscription_confirmed=1'),'permanent receipt opens within Owner Workspace');
 assert.match(billingSource,/studioflow_owner_billing/,'billing snapshot is fetched from canonical owner RPC');
 assert.equal(canAccessModule('owner',36),true);

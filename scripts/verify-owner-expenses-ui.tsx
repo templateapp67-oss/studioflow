@@ -24,6 +24,9 @@ const requestedOwners: string[] = [];
     select() { return query; },
     order() { return query; },
     limit() { return query; },
+    gte() { return query; },
+    lt() { return query; },
+    range() { return query; },
     eq(column: string, value: unknown) {
       filters[column] = value;
       if (column === 'owner_id') requestedOwners.push(String(value));

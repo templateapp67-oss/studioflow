@@ -20,7 +20,7 @@ alter table public.in_app_notifications
     or (
       type = 'subscription_payment_confirmed'
       and booking_id is null
-      and link = '/?module=20'
+      and link = '/?module=38'
       and dedupe_key is not null
     )
   );
@@ -40,7 +40,7 @@ begin
       'subscription_payment_confirmed',
       'Subscription payment confirmed',
       'Your verified subscription payment has been recorded and your plan status is available in billing.',
-      '/?module=20',
+      '/?module=38',
       'subscription-payment:' || new.provider || ':' || new.provider_reference,
       coalesce(new.recorded_at, now())
     )

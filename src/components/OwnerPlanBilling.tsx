@@ -324,6 +324,20 @@ async function getCheckoutErrorDetails(error: unknown, fallback: string): Promis
     case 'WORKSPACE_ACCESS_DENIED':
       message = 'Sign in with a salon owner account to open checkout.';
       break;
+    case 'ACTIVE_SUBSCRIPTION_LOCKED':
+      message = typeof details.message === 'string' && details.message.length <= 500
+        ? details.message
+        : 'Your current subscription is active. Plan changes are locked until it expires.';
+      break;
+    case 'ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE':
+      message = 'Your active subscription could not be verified. Refresh the page before trying checkout again.';
+      break;
+    case 'RECIPIENT_BILLING_PROFILE_INVALID':
+      message = 'Complete your billing name, Indian state, postal code, and valid GSTIN (if provided) in billing settings before paying.';
+      break;
+    case 'RECIPIENT_BILLING_PROFILE_UNAVAILABLE':
+      message = 'We could not verify your billing details. Refresh the page or contact Nexora support before paying.';
+      break;
     case 'ORDER_ALREADY_PROCESSED':
       message = 'This payment order has already been processed. Do not create another payment for it; contact support.';
       break;
@@ -353,7 +367,7 @@ async function getCheckoutErrorDetails(error: unknown, fallback: string): Promis
     'RAZORPAY_PROVIDER_REJECTED',
     'SUBSCRIPTION_OPERATION_FAILED',
   ]);
-  const retryable = code === 'PRODUCTION_REQUIRES_LIVE_RAZORPAY'
+  const retryable = code === 'PRODUCTION_REQUIRES_LIVE_RAZORPAY' || code === 'ACTIVE_SUBSCRIPTION_LOCKED'
     ? false
     : (status !== null && (status >= 500 || status === 408 || status === 409 || status === 429)) ||
       retryableCodes.has(code) ||
@@ -442,6 +456,25 @@ export function OwnerPlanBilling({
   const confirmationDialogRef = useRef<HTMLElement | null>(null);
   const dismissConfirmationRef = useRef(onDismissConfirmation);
   dismissConfirmationRef.current = onDismissConfirmation;
+
+  const [testReceipt, setTestReceipt] = useState<{payment_id:string; order_id:string; amount_paise:number; currency:string; paid_at:string|null; payment_method:string|null} | null>(null);
+  const [receiptCustomer, setReceiptCustomer] = useState<{name:string; email:string; mobile:string; workspace:string} | null>(null);
+  useEffect(() => {
+    if (!showPostPaymentConfirmation && !testReceipt) return;
+    let active = true;
+    void (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user || !active) return;
+      const { data: profile } = await supabase.from('profiles').select('full_name,salon_name').eq('id',user.id).maybeSingle();
+      if (active) setReceiptCustomer({
+        name: String(profile?.full_name || user.user_metadata?.full_name || ''),
+        email: user.email || '',
+        mobile: String(user.phone || user.user_metadata?.whatsapp_number || user.user_metadata?.phone || ''),
+        workspace: String(profile?.salon_name || user.user_metadata?.salon_name || ''),
+      });
+    })().catch(() => { if (active) setReceiptCustomer(null); });
+    return () => { active = false; };
+  }, [showPostPaymentConfirmation, testReceipt]);
   const [recurringCheckoutEnabled, setRecurringCheckoutEnabled] = useState(false);
   const [recurringConsent, setRecurringConsent] = useState(false);
   const [recurringBusy, setRecurringBusy] = useState(false);
@@ -1061,10 +1094,15 @@ export function OwnerPlanBilling({
                   verified?.result?.live_invoice_issued !== false) {
                 throw new Error(verified?.error || 'Sandbox payment was not recorded in the isolated test ledger.');
               }
+              const receipt = verified.result.receipt;
+              if (!receipt || receipt.payment_id !== result.razorpay_payment_id ||
+                  !Number.isSafeInteger(receipt.amount_paise) || receipt.amount_paise <= 0 ||
+                  receipt.currency !== 'INR') throw new Error('Verified test receipt is unavailable.');
+              setTestReceipt(receipt);
               if (autoStartCheckout) {
                 onCheckoutEnded('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.');
               } else {
-                setCheckoutMessage('Payment verified. We’re confirming your plan activation…');
+                setCheckoutMessage('');
               }
             } else {
               if (verified?.result?.activation?.success !== true) throw new Error(verified?.error || 'Payment verification failed.');
@@ -1280,7 +1318,7 @@ export function OwnerPlanBilling({
   const sharePaymentReceipt = () => {
     if (!paymentReceipt) return;
     // This is a user-initiated summary share, not a provider delivery. Keep
-    // payment/order identifiers, invoice numbers and private URLs out of it.
+    // payment/order identifiers, invoice details or private URLs out of it.
     const message = [
       "NEXORA SalonOS payment confirmed",
       "Amount: " + paymentReceipt.currency + " " + formatNexoraMoney(paymentReceipt.amount_paise / 100),
@@ -1312,6 +1350,13 @@ export function OwnerPlanBilling({
       setShareMessage("Copy is unavailable here. You can still use Print / Save as PDF for your private receipt.");
     }
   };
+
+  const receiptInvoice = paymentReceipt?.tax_invoice?.status === 'issued' && paymentReceipt.tax_invoice.invoice_number
+    ? (snapshot?.invoices ?? []).find(invoice =>
+        invoice.environment === 'live' &&
+        invoice.invoice_number === paymentReceipt.tax_invoice.invoice_number &&
+        invoice.pdf_available)
+    : undefined;
 
   const printPaymentReceipt = () => {
     if (paymentReceipt) window.print();
@@ -1359,6 +1404,44 @@ export function OwnerPlanBilling({
     window.location.assign(data.signed_url);
   };
 
+  if (testReceipt) {
+    const shareTestReceipt = () => {
+      const message = ['NEXORA SalonOS — Test payment receipt', receiptCustomer?.name || '',
+        'Payment: ' + testReceipt.payment_id, 'Amount: ' + formatNexoraMoney(testReceipt.amount_paise / 100),
+        'No live subscription or tax invoice was issued.'].filter(Boolean).join('\n');
+      window.open('https://wa.me/?text=' + encodeURIComponent(message), '_blank', 'noopener,noreferrer');
+    };
+    return <section className="nx-receipt" aria-labelledby="test-receipt-title">
+      <span className="nx-receipt__testmode">Test Mode</span>
+      <div className="nx-receipt__hero">
+        <span className="nx-receipt__check" aria-hidden="true"><svg className="nx-receipt__check-svg" viewBox="0 0 52 52"><circle className="nx-receipt__check-circle" cx="26" cy="26" r="24" fill="none"/><path className="nx-receipt__check-mark" fill="none" d="M15 27 l7 7 l15 -16"/></svg></span>
+        <p className="nx-receipt__eyebrow">Test payment confirmed</p>
+        <h2 id="test-receipt-title" className="nx-receipt__title">Welcome to NEXORA SalonOS!</h2>
+        <p className="nx-receipt__subtext">Your test payment was recorded. Your live subscription and billing are unchanged.</p>
+      </div>
+      <div className="nx-receipt__body"><div className="nx-receipt__card">
+        <div className="nx-receipt__amount"><span>Total test amount</span><strong>{formatNexoraMoney(testReceipt.amount_paise / 100)}</strong></div>
+        <dl className="nx-receipt__grid">
+          <div><dt>Customer</dt><dd>{receiptCustomer?.name || '—'}</dd></div>
+          <div><dt>Email</dt><dd>{receiptCustomer?.email || '—'}</dd></div>
+          <div><dt>Mobile</dt><dd>{receiptCustomer?.mobile || '—'}</dd></div>
+          <div><dt>Workspace</dt><dd>{receiptCustomer?.workspace || '—'}</dd></div>
+          <div><dt>Plan selected</dt><dd>{selectedPlan?.name ?? humanizeEntitlementId(planId)} · {interval === 'annual' ? 'Annual' : 'Monthly'}</dd></div>
+          <div><dt>Payment status</dt><dd>Verified test payment</dd></div>
+          <div><dt>Payment reference</dt><dd>{testReceipt.payment_id}</dd></div>
+          <div><dt>Razorpay order ID</dt><dd>{testReceipt.order_id}</dd></div>
+          <div><dt>Payment date</dt><dd>{formatDate(testReceipt.paid_at ?? undefined)}</dd></div>
+          <div><dt>Payment method</dt><dd>{testReceipt.payment_method ? humanizeEntitlementId(testReceipt.payment_method) : '—'}</dd></div>
+          <div><dt>Tax invoice</dt><dd>Not issued · Test Mode</dd></div>
+        </dl>
+      </div><div className="nx-receipt__actions">
+        <button type="button" className="secondary-action" onClick={shareTestReceipt}>Share on WhatsApp</button>
+        <button type="button" className="secondary-action" onClick={() => window.print()}>Print / Save PDF</button>
+      </div></div>
+      <button type="button" className="primary-action nx-receipt__continue" onClick={() => { setTestReceipt(null); onCheckoutEnded(); }}>Continue to billing dashboard</button>
+      <style>{`@media print { body * { visibility: hidden !important; } .nx-receipt, .nx-receipt * { visibility: visible !important; } .nx-receipt { position:absolute; inset:0 auto auto 0; width:100%; max-width:none; box-shadow:none; } .nx-receipt__actions,.nx-receipt__continue { display:none!important; } }`}</style>
+    </section>;
+  }
   if (autoStartCheckout) return null;
 
   return (
@@ -1403,7 +1486,12 @@ export function OwnerPlanBilling({
                   {verifiedReceipt ? <span className="nx-receipt__pill nx-receipt__pill--paid">Paid</span> : null}
                 </div>
 
+                {paymentReceipt ? <div className="nx-receipt__amount"><span>Total amount paid</span><strong>{formatNexoraMoney(paymentReceipt.amount_paise / 100)}</strong></div> : null}
                 <dl className="nx-receipt__grid">
+                  <div><dt>Customer</dt><dd>{receiptCustomer?.name || '—'}</dd></div>
+                  <div><dt>Mobile</dt><dd>{receiptCustomer?.mobile || '—'}</dd></div>
+                  <div><dt>Email</dt><dd>{receiptCustomer?.email || '—'}</dd></div>
+                  <div><dt>Workspace</dt><dd>{receiptCustomer?.workspace || '—'}</dd></div>
                   {snapshot?.billing_profile?.legal_name ? <div><dt>Workspace billing name</dt><dd>{snapshot.billing_profile.legal_name}</dd></div> : null}
                   <div><dt>Payment reference</dt><dd>{verifiedReceipt?.payment_id ?? '—'}</dd></div>
                   {verifiedReceipt?.payment_source === 'recurring_mandate'
@@ -1536,10 +1624,8 @@ export function OwnerPlanBilling({
                   <button type="button" className="secondary-action" onClick={() => void copyShareFallback()}>Copy share summary</button>
                 </> : null}
                 {!shareFallbackText && shareMessage ? <p className="nx-receipt__note" role="status">{shareMessage}</p> : null}
-                {verifiedReceipt.tax_invoice.status === 'issued' && verifiedReceipt.tax_invoice.pdf_available && verifiedReceipt.tax_invoice.invoice_number ? (() => {
-                  const invoice = (snapshot?.invoices ?? []).find(item => item.invoice_number === verifiedReceipt.tax_invoice.invoice_number);
-                  return invoice ? <button type="button" className="secondary-action" onClick={() => void downloadDocument('invoice', invoice.id)}>Download tax invoice</button> : null;
-                })() : null}
+                {receiptInvoice ? <button type="button" className="secondary-action" onClick={() => void downloadDocument('invoice', receiptInvoice.id)}>View Tax Invoice</button> : null}
+                {documentMessage ? <p className="nx-receipt__note nx-receipt__note--error" role="alert">{documentMessage}</p> : null}
               </div> : null}
               {confirmedTerm ? <a className="primary-action nx-receipt__continue" href="/?module=38">Open your Salon CRM</a> : null}
             </div>

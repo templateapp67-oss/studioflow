@@ -36,6 +36,7 @@ const report = {
   checkoutLaunches: [],
   checkoutLifecycleChecks: [],
   subscriptionConfirmationChecks: [],
+  activeSubscriptionLockChecks: [],
   ownerBillingSnapshotRequests: [],
   allowedReadOnlyRpcRequests: [],
   publicTableReadRequests: [],
@@ -125,6 +126,8 @@ const previewHostname = previewOriginUrl.hostname.toLowerCase();
 const localAudit = process.env.STUDIOFLOW_LOCAL_AUDIT === '1';
 const expectedSsrLookup = offlineOriginOnly ? 'local-fixture' : 'preview-fixture';
 const ssrFixtureQuery = offlineOriginOnly ? '' : '&__studioflow_ssr_fixture=1';
+const previewOwnerId = '00000000-0000-4000-8000-000000000001';
+const previewOwnerProfile = { full_name: 'Preview Billing Owner', salon_name: 'Preview Billing Workspace' };
 if (offlineOriginOnly) assert.ok(localAudit, 'offline-origin-only browser audits require the local SSR fixture guard');
 if (localAudit) {
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(previewHostname),
@@ -180,6 +183,8 @@ try {
     let firstCreateOrderHeld = false;
     let releaseVerificationResponse;
     const verificationResponseGate = new Promise(resolve => { releaseVerificationResponse = resolve; });
+    // Start checkout coverage without an active term, then switch to an active fixture for lock assertions.
+    let ownerBillingSnapshotMode = 'none';
     page.on('console', (msg) => { if (msg.type() === 'error') report.consoleErrors.push(msg.text()); });
     page.on('pageerror', (err) => report.pageErrors.push(err.message));
     page.on('requestfailed', (req) => {
@@ -302,6 +307,7 @@ try {
                 success: true,
                 result: {
                   test_payment_recorded: true,
+                  receipt: { payment_id: 'pay_preview_stub', order_id: 'order_preview_stub', amount_paise: 2499000, currency: 'INR', paid_at: '2026-12-04T10:00:00Z', payment_method: 'upi' },
                   live_subscription_activated: false,
                   live_invoice_issued: false,
                 },
@@ -350,12 +356,10 @@ try {
         && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
         && requestUrl.pathname === '/rest/v1/rpc/studioflow_owner_billing') {
         report.ownerBillingSnapshotRequests.push(safeEndpoint(req.url()));
-        // This fixture represents a webhook/status-confirmed active Standard
-        // term. The browser must render only these server-returned entitlements.
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
+        // The checkout lifecycle uses a no-active snapshot first. The mode
+        // switches to an active Standard term before lock/confirmation assertions.
+        const snapshot = ownerBillingSnapshotMode === 'active'
+          ? {
             status: 'active',
             current_term: {
               id: 'term_preview_active_standard',
@@ -390,7 +394,22 @@ try {
             billing_profile: null,
             usage: { active_staff: 3, staff_limit: 8 },
             commission_bps: 0,
-          }),
+          }
+          : {
+            status: 'none',
+            current_term: null,
+            entitlements: { features: {}, limits: {}, commission_bps: 0 },
+            trial_eligible: true,
+            history: [],
+            payments: [],
+            billing_profile: null,
+            usage: { active_staff: 0, staff_limit: null },
+            commission_bps: 0,
+          };
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(snapshot),
         });
         return;
       }
@@ -644,7 +663,7 @@ try {
             vary: 'Origin',
           },
           body: JSON.stringify({
-            id: '00000000-0000-4000-8000-000000000001',
+            id: previewOwnerId,
             aud: 'authenticated',
             role: 'authenticated',
             email: 'preview-owner@example.invalid',
@@ -655,6 +674,22 @@ try {
             updated_at: createdAt,
             is_anonymous: false,
           }),
+        });
+        return;
+      }
+      if (isProjectRequest && method === 'GET' && requestUrl.pathname === '/rest/v1/profiles'
+        && requestUrl.searchParams.get('id') === `eq.${previewOwnerId}`
+        && requestUrl.searchParams.get('select') === 'full_name,salon_name'
+        && /^Bearer [\w.-]+\.preview-only-signature$/.test(req.headers().authorization || '')) {
+        report.stubbedExternalRequests.push(safeEndpoint(req.url()));
+        await route.fulfill({
+          status: 200,
+          headers: {
+            'access-control-allow-origin': previewOrigin,
+            'access-control-allow-credentials': 'true',
+            vary: 'Origin',
+          },
+          json: [previewOwnerProfile],
         });
         return;
       }
@@ -875,8 +910,7 @@ try {
 
     // Simulated authenticated owner: the test never contacts Supabase Auth.
     // The checkout Edge Function and Razorpay SDK are intercepted below.
-    await page.addInitScript(() => {
-      const userId = '00000000-0000-4000-8000-000000000001';
+    await page.addInitScript((userId) => {
       const now = Math.floor(Date.now() / 1000);
       const base64url = value => btoa(JSON.stringify(value))
         .replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
@@ -907,7 +941,7 @@ try {
         },
       };
       window.sessionStorage.setItem('studioflow_supabase_session', JSON.stringify(session));
-    });
+    }, previewOwnerId);
 
     activeStage = 'pricing-document-hydration';
     const pricingResponse = await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
@@ -937,7 +971,9 @@ try {
       assert.ok(await card.getByText('SAVE ' + discounts[i] + '%', { exact: true }).isVisible());
       assert.ok(await card.getByText('Save ₹' + savings[i] + ' · ' + discounts[i] + '% OFF', { exact: true }).isVisible());
       assert.ok(await card.getByText('₹' + equivalents[i] + '/mo equivalent', { exact: true }).isVisible());
-      assert.ok(await card.getByRole('button', { name: /^(?:Pay ₹[\d,]+ with Razorpay|Continue with Lite|Continue with Grow|Continue with Standard|Continue with Premium)$/ }).isVisible());
+      const purchaseButton = card.getByRole('button', { name: /^Pay ₹[\d,]+ with Razorpay$/ });
+      await purchaseButton.waitFor({ state: 'visible' });
+      assert.ok(await purchaseButton.isEnabled(), 'A verified owner without an active term can select a paid plan');
     }
     assert.ok(await cards.nth(2).getByText('Recommended', { exact: true }).isVisible());
 
@@ -952,7 +988,10 @@ try {
       assert.ok(boxes.every((box, i) => Math.abs(box.x - boxes[0].x) < 1 && (!i || box.y >= boxes[i - 1].y + boxes[i - 1].height)), 'Mobile cards must stack without overlap');
     }
     const standardCard = cards.filter({ has: page.getByRole('heading', { name: 'Standard', exact: true }) });
-    const subscribe = standardCard.getByRole('button', { name: /^Pay ₹[\d,.]+ with Razorpay$/ });
+    // Keep the locator stable while the CTA changes its accessible name to
+    // "Checking account…" during order creation.
+    const subscribe = standardCard.getByRole('button');
+    assert.match(await subscribe.getAttribute('aria-label') || '', /^Pay ₹[\d,.]+ with Razorpay$/);
     await pricing.getByRole('button', { name: 'Monthly', exact: true }).click();
     await subscribe.waitFor();
     assert.equal(await pricing.locator('s, .sl-compact-card__discount, .sl-compact-card__saving').count(), 0);
@@ -1067,9 +1106,68 @@ try {
     await page.evaluate(() => window.__razorpayCheckoutInstances[0].options.modal.ondismiss());
     assert.equal(await page.locator('section.sl-subscription-checkout').count(), 0, 'A dismiss after payment verification must not show a checkout interstitial');
     releaseVerificationResponse();
-    await page.getByText('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.', { exact: true }).waitFor();
+    const testReceipt = page.locator('section[aria-labelledby="test-receipt-title"]');
+    await testReceipt.getByRole('heading', { name: 'Welcome to NEXORA SalonOS!' }).waitFor();
+    await testReceipt.getByText('Test Mode', { exact: true }).waitFor();
+    await testReceipt.getByText('pay_preview_stub', { exact: true }).waitFor();
+    await testReceipt.getByText(previewOwnerProfile.full_name, { exact: true }).waitFor();
+    await testReceipt.getByText(previewOwnerProfile.salon_name, { exact: true }).waitFor();
+    await testReceipt.getByText('Your test payment was recorded. Your live subscription and billing are unchanged.', { exact: true }).waitFor();
+    await testReceipt.getByRole('button', { name: 'Continue to billing dashboard' }).click();
     await page.evaluate(() => window.__razorpayHandlerPromise);
     assert.equal(await planGrid.isVisible(), true, 'Verified sandbox payment leaves the user on the pricing grid');
+
+    // Change the server fixture to a confirmed active Standard term, then
+    // exercise the same focus refresh used when an owner returns to the tab.
+    ownerBillingSnapshotMode = 'active';
+    const orderCountBeforeActiveLock = report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length;
+    const snapshotRequestsBeforeActiveLock = report.ownerBillingSnapshotRequests.length;
+    await page.bringToFront();
+    const activeBillingResponse = page.waitForResponse(response =>
+      response.request().method() === 'POST'
+      && new URL(response.url()).pathname === '/rest/v1/rpc/studioflow_owner_billing'
+      && response.status() === 200,
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    const activeBillingResult = await activeBillingResponse;
+    assert.ok(activeBillingResult.ok(), 'Active subscription refresh RPC must return HTTP 200');
+    assert.ok(
+      report.ownerBillingSnapshotRequests.length > snapshotRequestsBeforeActiveLock,
+      'Returning to the pricing tab must refresh the authenticated owner billing snapshot',
+    );
+    const activeSummary = page.locator('aside[aria-label="Your active subscription"]');
+    await activeSummary.waitFor({ state: 'visible' });
+    await activeSummary.getByText('Your subscription is active', { exact: true }).waitFor();
+    await activeSummary.getByText('Standard (Yearly)', { exact: true }).waitFor();
+    await activeSummary.getByText('04 Dec 2026', { exact: true }).waitFor();
+    await activeSummary.getByText('04 Dec 2027', { exact: true }).waitFor();
+    await activeSummary.getByText('365 days remaining', { exact: true }).waitFor();
+    const lockedPricing = page.getByRole('region', { name: 'Pricing plans' });
+    const lockedCards = lockedPricing.locator('article.sl-compact-card');
+    assert.ok(await lockedCards.nth(2).getByText('Active Plan', { exact: true }).isVisible(), 'The active Standard card is visibly marked');
+    assert.ok(await lockedCards.nth(2).getByRole('button', { name: 'Current Active Plan', exact: true }).isDisabled());
+    for (const index of [0, 1, 3]) {
+      assert.ok(
+        await lockedCards.nth(index).getByRole('button', { name: 'Available after current plan expires', exact: true }).isDisabled(),
+        'Other paid plans remain unavailable until the active term expires',
+      );
+    }
+    assert.ok(await lockedPricing.getByRole('button', { name: 'Monthly', exact: true }).isDisabled());
+    assert.ok(await lockedPricing.getByRole('button', { name: 'Yearly', exact: true }).isDisabled());
+    assert.equal(
+      report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length,
+      orderCountBeforeActiveLock,
+      'Active-term pricing lock never creates another checkout order',
+    );
+    report.activeSubscriptionLockChecks.push({
+      width: viewport.width,
+      activePlanSummaryVisible: true,
+      purchasedAndExpiryDatesVisible: true,
+      remainingTimeVisible: true,
+      activeCardMarkedAndDisabled: true,
+      alternativePlansAndBillingToggleDisabled: true,
+      noDuplicateOrderCreated: true,
+    });
 
     // Simulate a later authenticated owner visit/reload after webhook or status
     // reconciliation. The marker restores the view, but the active plan and
@@ -1089,6 +1187,8 @@ try {
     );
     await page.getByRole('heading', { name: 'Welcome to NEXORA SalonOS!', exact: true }).waitFor();
     const confirmationCard = page.locator('section[aria-labelledby="subscription-confirmation-heading"]');
+    await confirmationCard.getByText(previewOwnerProfile.full_name, { exact: true }).waitFor();
+    await confirmationCard.getByText(previewOwnerProfile.salon_name, { exact: true }).waitFor();
     await confirmationCard.getByText('Annual', { exact: true }).waitFor();
     await confirmationCard.getByText('4 Dec 2026', { exact: true }).waitFor();
     await confirmationCard.getByText('4 Dec 2027', { exact: true }).waitFor();
@@ -1166,6 +1266,7 @@ try {
   assert.equal(report.checkoutLaunches.length, 4, 'Initial and retry modal launch latency is measured in desktop and mobile');
   assert.equal(report.checkoutLifecycleChecks.length, 2, 'Modal close/retry/payment lifecycle is verified in both viewports');
   assert.equal(report.subscriptionConfirmationChecks.length, 2, 'Active subscription confirmation and reload are verified on desktop and mobile');
+  assert.equal(report.activeSubscriptionLockChecks.length, 2, 'Active subscription pricing lock is verified on desktop and mobile');
   assert.ok(report.ownerBillingSnapshotRequests.length >= 2, 'The active plan is resolved from the authenticated owner billing snapshot in both viewports');
   assert.ok(report.checkoutLaunches.every(result => result.elapsedMs <= 3000), 'Every measured checkout modal launch must stay within three seconds');
   assert.deepEqual(report.failedRequests, [], `Browser network failures: ${JSON.stringify(report.failedRequests)}`);

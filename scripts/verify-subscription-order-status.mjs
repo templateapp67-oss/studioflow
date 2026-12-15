@@ -4,7 +4,7 @@ import { createOfflineMigratedDb } from './lib/offline-migrated-db.mjs';
 import { assertMigrationRollback } from './lib/verify-migration-rollback.mjs';
 
 const migration = readFileSync(
-  'supabase/migrations/20261214100000_subscription_order_status_lookup.sql',
+  'supabase/migrations/20261214105000_subscription_order_status_lookup.sql',
   'utf8',
 );
 const activationMigration = readFileSync(
@@ -20,7 +20,7 @@ try {
     'supabase/migrations/20261211110000_razorpay_subscription_event_processing.sql',
     'supabase/migrations/20261211120000_razorpay_subscription_customer_consent.sql',
   ]) await db.exec(readFileSync(file, 'utf8'));
-  await assertMigrationRollback(db, migration, '20261214100000_subscription_order_status_lookup.sql');
+  await assertMigrationRollback(db, migration, '20261214105000_subscription_order_status_lookup.sql');
   await db.exec(migration);
   await db.exec(migration);
   await assertMigrationRollback(db, activationMigration, '20261214120000_subscription_activation_contract.sql');

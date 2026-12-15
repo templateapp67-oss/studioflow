@@ -8,6 +8,9 @@ const config = readFileSync('supabase/config.toml', 'utf8');
 const ownerBilling = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8');
 const pricingLanding = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
 const pricingCards = readFileSync('src/components/nexora-landing/sections/PricingPlansSection.tsx', 'utf8');
+const pricingCss = readFileSync('src/components/nexora-landing/nexoraLanding.css', 'utf8');
+const activeSubscriptionLockMigration = readFileSync('supabase/migrations/20261215100000_nexora_active_subscription_checkout_lock.sql', 'utf8');
+const pendingMigrationRegistry = JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
 const pricing = readFileSync('src/lib/nexoraPricing.ts', 'utf8');
 const testLedger = readFileSync('supabase/migrations/20261204070000_studioflow_subscription_test_checkout_ledger.sql', 'utf8');
 const productionRelease = readFileSync('.github/workflows/production.yml', 'utf8');
@@ -321,7 +324,8 @@ assert.match(ownerBilling, /formatTermDuration\(confirmedTerm\)/, 'confirmation 
 assert.match(ownerBilling, /Limits and quotas[\s\S]*?entitlementLimits/, 'confirmation includes all versioned server-side plan limits and quotas');
 assert.match(ownerBilling, /const features = snapshot\?\.entitlements\?\.features/, 'the owner confirmation reads its feature map from the authenticated server snapshot');
 assert.match(ownerBilling, /Included features and workspace services[\s\S]*?entitlements\.filter\(feature => feature\.included\)/, 'included service workflows are rendered from mapped, server-returned entitlements');
-assert.match(ownerBilling, /onCheckoutEnded\('Razorpay Test payment verified\. No live subscription was activated/, 'sandbox payment completion exits inline checkout without rendering an interstitial');
+assert.match(ownerBilling, /test_payment_recorded !== true[\s\S]*?live_subscription_activated !== false[\s\S]*?live_invoice_issued !== false[\s\S]*?setTestReceipt\(receipt\)/, 'sandbox receipt requires verified isolated capture');
+assert.match(ownerBilling, /if \(testReceipt\)[\s\S]*?Test Mode[\s\S]*?testReceipt\.amount_paise[\s\S]*?onCheckoutEnded\(\)/, 'verified sandbox receipt renders before inline checkout exits');
 assert.match(pricingLanding, /readSubscriptionConfirmation\(\)[\s\S]*?subscription_confirmed[\s\S]*?confirmed_plan/, 'pricing reload restores the pending confirmation view from its return marker and server lookup');
 assert.match(pricingLanding, /onSubscriptionActivated=\{\(\) => \{[\s\S]*?setShowPostPaymentConfirmation\(true\)/, 'successful paid activation transitions from checkout to the confirmation screen');
 
@@ -336,7 +340,7 @@ assert.match(testLedger, /billing_details := '\{\}'::jsonb/, 'sandbox order crea
 assert.match(ownerBilling, /disabled=\{!checkoutReady \|\|/, 'checkout button must enforce all gateway conditions');
 assert.match(ownerBilling, /window\.Razorpay/, 'existing Razorpay Checkout SDK must be used');
 assert.match(ownerBilling, /test_payment_recorded !== true/, 'sandbox callback must confirm its isolated test-ledger write');
-assert.match(ownerBilling, /No live subscription was activated/, 'sandbox payment must be clearly identified as non-live');
+assert.match(ownerBilling, /Your live subscription and billing are unchanged/, 'sandbox payment must be clearly identified as non-live');
 assert.doesNotMatch(ownerBilling, /YOUR_OWNER_ACCESS_TOKEN|localStorage.*access_token/i, 'no copied JWT or raw persisted token');
 assert.match(ownerBilling, /Number\(order\.amount\) !== selectedTotal/, 'checkout amount must exactly match the GST-inclusive plan total');
 assert.match(ownerBilling, /order_id: order\.order_id/, 'Razorpay Standard Checkout receives the server-created Razorpay order ID');
@@ -357,6 +361,37 @@ assert.match(pricing, /TRIAL_POLICY = \{ days: 14, planId: 'standard', planIds: 
 assert.match(ownerBilling, /p_plan: TRIAL_POLICY\.planId/, 'owner trial must use the approved plan');
 assert.match(pricing, /requiresCard: false, autoCharge: false, activationConfigured: true/);
 assert.doesNotMatch(ownerBilling, /invoiceNumber\s*:\s*["'][A-Z0-9-]+["']/i, 'no hard-coded/invented invoice numbers');
+
+// Active subscription state must be loaded before plan selection and must be
+// refreshed on authenticated identity changes / visibility return.
+assert.match(pricingLanding, /supabase\.rpc\('studioflow_owner_billing'\)/, 'pricing reads the owner billing snapshot on page entry');
+assert.match(pricingLanding, /supabase\.auth\.onAuthStateChange/, 'pricing refreshes the owner snapshot after auth changes');
+assert.match(pricingLanding, /document\.addEventListener\('visibilitychange'/, 'pricing revalidates an expiring plan when the page becomes visible');
+assert.match(pricingLanding, /activeSubscription[\s\S]*?Purchased on[\s\S]*?Valid until[\s\S]*?Time left/, 'active plan banner displays plan, purchase date, expiry and remaining time');
+assert.match(pricingLanding, /Plan changes are available after it expires/, 'client selection handler blocks switching while a term is active');
+assert.match(pricingCards, /is-active-plan/, 'active plan card receives its dedicated visual state');
+assert.match(pricingCards, /Active Plan/, 'active plan card shows its badge');
+assert.match(pricingCards, /Current Active Plan/, 'active plan checkout CTA is replaced with a non-purchasing status');
+assert.match(pricingCards, /Available after current plan expires/, 'other plan cards show the lock-period label');
+assert.match(pricingCards, /disabled=\{busyPlanId !== null \|\| verificationBlocked \|\| subscriptionLocked\}/, 'plan purchase CTAs are disabled while active or status verification is blocked');
+assert.match(pricingCss, /\.sl-compact-card\.is-active-plan[\s\S]*?#16a34a/, 'active plan card has a green border');
+assert.match(pricingCss, /\.sl-compact-card__active-badge[\s\S]*?background: #15803d/, 'active plan badge has a green background');
+
+// The Edge Function checks the authenticated owner's active term before
+// creating either a live or TEST order. DB triggers close the insert race.
+assert.match(edge, /ownerDb\.rpc\("studioflow_owner_billing"\)/, 'the checkout Edge Function rechecks active subscription using the user JWT');
+assert.match(edge, /ACTIVE_SUBSCRIPTION_LOCKED/, 'the Edge Function rejects duplicate active plan purchases');
+assert.match(edge, /Plan changes are locked until the current cycle ends\./, 'the checkout rejection returns the requested customer message');
+assert.match(edge, /ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE/, 'checkout fails closed when the active status cannot be verified');
+assert.match(ownerBilling, /case 'ACTIVE_SUBSCRIPTION_LOCKED':[\s\S]*?details\.message/, 'checkout UI displays the server-provided active-plan rejection');
+assert.match(activeSubscriptionLockMigration, /before insert on studioflow_commercial\.subscription_orders/i, 'database guards live subscription order insertion');
+assert.match(activeSubscriptionLockMigration, /before insert on studioflow_commercial\.subscription_test_orders/i, 'database guards Test Mode order insertion');
+assert.match(activeSubscriptionLockMigration, /active_workspace_term\(new\.owner_id, clock_timestamp\(\)\)/, 'the insert guard uses the effective active workspace term');
+assert.match(activeSubscriptionLockMigration, /billing_period in \('trial', 'days_30', 'annual'\)/, 'active trials and paid monthly/yearly terms are protected');
+assert.ok(
+  pendingMigrationRegistry.migrations.some((migration) => migration.file === '20261215100000_nexora_active_subscription_checkout_lock.sql'),
+  'the new forward-only active subscription guard is registered as pending owner review',
+);
 
 
 const edgeDeployJob = productionRelease.slice(

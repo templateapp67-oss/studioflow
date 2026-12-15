@@ -435,6 +435,12 @@ Deno.serve(async (request: Request) => {
     return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value);
   }
 
+  function validIndianStateCode(value: string): boolean {
+    return new Set([
+      "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "26", "27", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38",
+    ]).has(value);
+  }
+
   async function issueSubscriptionInvoiceIfEligibleInternal(paymentId: string) {
     if (!db) return { issued: false, reason: "SUBSCRIPTION_DATABASE_REQUIRED" };
     try {
@@ -478,19 +484,83 @@ Deno.serve(async (request: Request) => {
       return { issued: false, reason: "SUPPLIER_TAX_CONFIGURATION_UNVERIFIED" };
     }
     try {
-      const { data: context, error: contextError } = await db.rpc(
+      const contextResult = await db.rpc(
         "get_subscription_invoice_generation_context",
         { p_provider_payment_id: paymentId },
       );
-      if (contextError || !context?.payment_event_id ||
+      let context = contextResult.data;
+      if (contextResult.error || !context?.payment_event_id ||
           context.provider_payment_id !== paymentId || context.payment_currency !== "INR" ||
-          !context.billing_profile_snapshot || !context.tax_snapshot) {
+          !context.billing_profile_snapshot) {
         safeLogger.error("Subscription invoice issuance deferred", "IMMUTABLE_INVOICE_SNAPSHOT_NOT_AVAILABLE");
         return { issued: false, reason: "IMMUTABLE_INVOICE_SNAPSHOT_NOT_AVAILABLE" };
       }
 
       const profile = context.billing_profile_snapshot as Record<string, unknown>;
-      const taxSnapshot = context.tax_snapshot as Record<string, unknown>;
+      let taxSnapshot = context.tax_snapshot as Record<string, unknown> | null;
+      if (!taxSnapshot && context.invoice_source === "recurring_charge" && supplierTaxReady) {
+        const recipientState = String(profile.state_code || "");
+        const supplierState = env("SUBSCRIPTION_SUPPLIER_STATE_CODE");
+        const recipientGstin = String(profile.gstin || "").toUpperCase();
+        if (!validIndianStateCode(recipientState) ||
+            String(profile.legal_name || "").trim().length < 2 ||
+            String(profile.billing_address || "").trim().length < 5 ||
+            !/^[1-9][0-9]{5}$/.test(String(profile.postal_code || "")) ||
+            (recipientGstin && (!validGstin(recipientGstin) || recipientGstin.slice(0, 2) !== recipientState))) {
+          safeLogger.error("Subscription invoice issuance deferred", "RECIPIENT_BILLING_PROFILE_INVALID");
+          return { issued: false, reason: "RECIPIENT_BILLING_PROFILE_INVALID" };
+        }
+        const supplyKind = recipientState === supplierState ? "intra_state" : "inter_state";
+        const breakdown = calculateSubscriptionGst(
+          Number(context.payment_amount_paise), supplyKind, Number(env("SUBSCRIPTION_GST_RATE_BPS")),
+        );
+        const recurringTaxSnapshot = {
+          status: "verified",
+          prices_include_tax: true,
+          gross_paise: breakdown.grossPaise,
+          rate_bps: breakdown.rateBps,
+          supply_kind: breakdown.supplyKind,
+          supplier_gstin: env("SUBSCRIPTION_SUPPLIER_GSTIN").toUpperCase(),
+          supplier_legal_name: env("SUBSCRIPTION_SUPPLIER_LEGAL_NAME"),
+          supplier_address: env("SUBSCRIPTION_SUPPLIER_ADDRESS"),
+          supplier_state_code: supplierState,
+          sac_code: env("SUBSCRIPTION_SAC_CODE"),
+          recipient_state_code: recipientState,
+          taxable_paise: breakdown.taxablePaise,
+          cgst_paise: breakdown.cgstPaise,
+          sgst_paise: breakdown.sgstPaise,
+          igst_paise: breakdown.igstPaise,
+        };
+        if (breakdown.grossPaise !== Number(context.payment_amount_paise) ||
+            Number(context.plan_price_paise) !== Number(context.payment_amount_paise)) {
+          safeLogger.error("Subscription invoice issuance deferred", "INVOICE_TAX_RECONCILIATION_FAILED");
+          return { issued: false, reason: "INVOICE_TAX_RECONCILIATION_FAILED" };
+        }
+        const { data: recordedContext, error: recordError } = await db.rpc(
+          "record_subscription_recurring_invoice_context",
+          { p_provider_payment_id: paymentId, p_tax_snapshot: recurringTaxSnapshot },
+        );
+        if (recordError || !recordedContext?.billing_profile_snapshot || !recordedContext?.tax_snapshot) {
+          safeLogger.error("Subscription invoice issuance deferred", "RECURRING_INVOICE_SNAPSHOT_RECORD_FAILED");
+          return { issued: false, reason: "RECURRING_INVOICE_SNAPSHOT_RECORD_FAILED" };
+        }
+        const refreshedContext = await db.rpc(
+          "get_subscription_invoice_generation_context",
+          { p_provider_payment_id: paymentId },
+        );
+        if (refreshedContext.error || !refreshedContext.data?.payment_event_id ||
+            refreshedContext.data.provider_payment_id !== paymentId ||
+            !refreshedContext.data.billing_profile_snapshot || !refreshedContext.data.tax_snapshot) {
+          safeLogger.error("Subscription invoice issuance deferred", "IMMUTABLE_INVOICE_SNAPSHOT_NOT_AVAILABLE");
+          return { issued: false, reason: "IMMUTABLE_INVOICE_SNAPSHOT_NOT_AVAILABLE" };
+        }
+        context = refreshedContext.data;
+        taxSnapshot = context.tax_snapshot as Record<string, unknown>;
+      }
+      if (!taxSnapshot) {
+        safeLogger.error("Subscription invoice issuance deferred", "IMMUTABLE_INVOICE_SNAPSHOT_NOT_AVAILABLE");
+        return { issued: false, reason: "IMMUTABLE_INVOICE_SNAPSHOT_NOT_AVAILABLE" };
+      }
       const supplierGstin = String(taxSnapshot.supplier_gstin || "").toUpperCase();
       const supplierLegalName = String(taxSnapshot.supplier_legal_name || "");
       const supplierAddress = String(taxSnapshot.supplier_address || "");
@@ -507,7 +577,7 @@ Deno.serve(async (request: Request) => {
       }
       const recipientState = String(taxSnapshot.recipient_state_code || "");
       const recipientGstin = String(profile.gstin || "").toUpperCase();
-      if (!/^\d{2}$/.test(recipientState) || recipientState !== String(profile.state_code || "") ||
+      if (!validIndianStateCode(recipientState) || recipientState !== String(profile.state_code || "") ||
           String(profile.legal_name || "").trim().length < 2 ||
           String(profile.billing_address || "").trim().length < 5 ||
           !/^\d{6}$/.test(String(profile.postal_code || ""))) {
@@ -1433,6 +1503,17 @@ Deno.serve(async (request: Request) => {
       payment_attempt: data.payment_attempt,
       test_payment_recorded: data.test_payment_recorded === true,
       test_order_id: providerOrder.receipt,
+      ...(attemptStatus === "captured" && data.test_payment_recorded === true ? {
+        receipt: {
+          payment_id: paymentId,
+          order_id: orderId,
+          amount_paise: payment.amount,
+          currency: payment.currency,
+          paid_at: Number.isSafeInteger(payment.created_at) && payment.created_at > 0 && payment.created_at <= 253402300799
+            ? new Date(payment.created_at * 1000).toISOString() : null,
+          payment_method: typeof payment.method === "string" ? payment.method : null,
+        },
+      } : {}),
       live_subscription_activated: false,
       live_invoice_issued: false,
     };
@@ -3075,6 +3156,106 @@ Deno.serve(async (request: Request) => {
         return respond({ error: "INVALID_SUBSCRIPTION_REQUEST" }, 400);
       }
 
+      // Reject incomplete or malformed recipient details before creating a live
+      // provider order. The database role used here is server-only, and the owner
+      // ID comes only from the already verified Auth session above.
+      if (!isTestMode) {
+        if (!db) return respond({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
+        const { data: billingProfile, error: billingProfileError } = await db.rpc(
+          "get_subscription_billing_profile_for_checkout",
+          { p_owner_id: user.id },
+        );
+        if (billingProfileError) {
+          safeLogger.error("Subscription billing profile preflight failed", {
+            request_id: requestId,
+            database_error_code: safeDatabaseErrorCode(billingProfileError),
+          });
+          return respond({ error: "RECIPIENT_BILLING_PROFILE_UNAVAILABLE" }, 503);
+        }
+        const profileGstin = String(billingProfile?.gstin || "").toUpperCase();
+        if (!billingProfile || String(billingProfile.legal_name || "").trim().length < 2 ||
+            String(billingProfile.billing_address || "").trim().length < 5 ||
+            !validIndianStateCode(String(billingProfile.state_code || "")) ||
+            !/^[1-9][0-9]{5}$/.test(String(billingProfile.postal_code || "")) ||
+            (profileGstin && (!validGstin(profileGstin) ||
+              profileGstin.slice(0, 2) !== String(billingProfile.state_code || "")))) {
+          return respond({ error: "RECIPIENT_BILLING_PROFILE_INVALID" }, 422);
+        }
+      }
+
+      // Use the validated user's JWT and auth.uid()-scoped owner billing RPC.
+      // This is authoritative for both the regular and isolated TEST order ledgers.
+      const readActiveSubscriptionLock = async () => {
+        const { data: billing, error: billingError } = await ownerDb.rpc("studioflow_owner_billing");
+        if (billingError || !billing || typeof billing !== "object") {
+          return { available: false as const };
+        }
+
+        const term = billing.current_term as Record<string, unknown> | null;
+        const status = String(billing.status ?? "");
+        const period = String(term?.billing_period ?? "");
+        if (
+          !term ||
+          !["active", "trial"].includes(status) ||
+          !["trial", "days_30", "annual"].includes(period)
+        ) {
+          return { available: true as const, locked: false as const };
+        }
+
+        if (term.ends_at !== null && typeof term.ends_at !== "string") {
+          return { available: false as const };
+        }
+        const expiryMs = typeof term.ends_at === "string" ? Date.parse(term.ends_at) : null;
+        if (expiryMs !== null && !Number.isFinite(expiryMs)) {
+          return { available: false as const };
+        }
+        if (expiryMs !== null && expiryMs <= Date.now()) {
+          return { available: true as const, locked: false as const };
+        }
+
+        const planKey = String(term.plan_key ?? "");
+        const planNames: Record<string, string> = {
+          lite: "Lite",
+          grow: "Grow",
+          standard: "Standard",
+          premium: "Premium",
+        };
+        const planName = planNames[planKey] ?? "Subscription";
+        const validUntil = expiryMs === null
+          ? "no scheduled expiry"
+          : new Intl.DateTimeFormat("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            timeZone: "Asia/Kolkata",
+          }).format(new Date(expiryMs));
+        const message = `You already have an active ${planName} plan valid until ${validUntil}. Plan changes are locked until the current cycle ends.`;
+        return {
+          available: true as const,
+          locked: true as const,
+          message,
+          active_subscription: {
+            plan_key: planKey,
+            billing_period: period,
+            starts_at: term.starts_at ?? null,
+            ends_at: term.ends_at,
+            remaining_days: term.remaining_days ?? null,
+          },
+        };
+      };
+
+      const currentSubscriptionLock = await readActiveSubscriptionLock();
+      if (!currentSubscriptionLock.available) {
+        return respond({ error: "ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE" }, 503);
+      }
+      if (currentSubscriptionLock.locked) {
+        return respond({
+          error: "ACTIVE_SUBSCRIPTION_LOCKED",
+          message: currentSubscriptionLock.message,
+          active_subscription: currentSubscriptionLock.active_subscription,
+        }, 409);
+      }
+
       const { data: order, error: orderError } = await db.rpc(
         isTestMode
           ? "studioflow_create_subscription_test_order"
@@ -3087,14 +3268,30 @@ Deno.serve(async (request: Request) => {
         },
       );
       if (orderError || !order?.id) {
+        const databaseCode = safeDatabaseErrorCode(orderError);
+        const databaseMessage = String((orderError as { message?: unknown } | null)?.message ?? "");
+        if (databaseCode === "P0001" || databaseMessage.includes("ACTIVE_SUBSCRIPTION_LOCKED")) {
+          // A database trigger closes the race after the first status check.
+          const latestSubscriptionLock = await readActiveSubscriptionLock();
+          if (!latestSubscriptionLock.available) {
+            return respond({ error: "ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE" }, 503);
+          }
+          if (latestSubscriptionLock.locked) {
+            return respond({
+              error: "ACTIVE_SUBSCRIPTION_LOCKED",
+              message: latestSubscriptionLock.message,
+              active_subscription: latestSubscriptionLock.active_subscription,
+            }, 409);
+          }
+        }
         safeLogger.error("Subscription order RPC failed", {
           request_id: requestId,
           stage: diagnosticStage,
-          database_error_code: safeDatabaseErrorCode(orderError),
+          database_error_code: databaseCode,
         });
         return respond({
           error: "ORDER_CREATION_FAILED",
-          code: safeDatabaseErrorCode(orderError),
+          code: databaseCode,
         }, 409);
       }
 

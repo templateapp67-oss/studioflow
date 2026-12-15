@@ -1,42 +1,6 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Read-only live migration history confirms 298 applied migrations through 20261214050000 on 2026-12-14. Candidate migrations listed here remain pending owner review and must not be applied without separate authorization. Earlier applied entries are recorded in docs/integrations/restored-supabase-history.json; deferred ACL review and test-only migrations remain separate.",
-  "migrations": [
-    {
-      "file": "20261214100000_subscription_order_status_lookup.sql",
-      "purpose": "Expose a narrow owner-scoped canonical status for an existing live or test subscription order so browser return recovery cannot trust client payment claims or start a duplicate checkout.",
-      "git_blob_sha": "f0cd27fd9d7973551698af06559c0b82ef9cfd39"
-    },
-    {
-      "file": "20261214120000_subscription_activation_contract.sql",
-      "purpose": "Return canonical purchased plan/version/entitlements and server-derived renewal mode from owner billing and payment receipts; keep verified recurring-debit display tied to a live charge mapping.",
-      "git_blob_sha": "e7c25d80253814bd6fb03c03068a00b6e345dbf4"
-    },
-    {
-      "file": "20261214140000_subscription_invoice_context_snapshot.sql",
-      "purpose": "Expose capture-, order-, term-, plan- and immutable billing/tax-snapshot-matched context to the server-only tax invoice generator; no client role may read it.",
-      "git_blob_sha": "c7a15178bb89f8a0c6374de3e7fe6b8443929bcd"
-    },
-    {
-      "file": "20261214160000_studioflow_subscription_payment_in_app_notification.sql",
-      "purpose": "Create one owner-scoped, deduplicated in-app inbox notification for each verified Razorpay subscription capture; separate transactional payment notification from lifecycle reminders.",
-      "git_blob_sha": "805155d2ee7029998d5989afc2e989d388231d19"
-    },
-    {
-      "file": "20261214170000_studioflow_subscription_renewal_reminders.sql",
-      "purpose": "Add explicit opt-in renewal reminder settings and five deduplicated in-app term offsets; re-check consent and current term before dispatch, suppress obsolete work, and never create payment or mandate state.",
-      "git_blob_sha": "20618266a951d7cd3e3cf4820a1774c6324d5fd1"
-    },
-    {
-      "file": "20261214180000_subscription_operational_alerts.sql",
-      "purpose": "Rate-limit and deduplicate PII-free alerts for invalid live webhook signatures and captured-but-not-active subscription payments using the existing transactional email outbox.",
-      "git_blob_sha": "7eb219b702cf1bcdddb78816725e9db65a7adaa2"
-    },
-    {
-      "file": "20261214200000_studioflow_owner_expense_records.sql",
-      "purpose": "Add an owner-scoped INR expense log with authenticated RLS, owner-only writes, and server-side enforcement of the approved Grow-and-higher expenses entitlement. No receipt, GST, tax-deductibility, or accounting workflow is included.",
-      "git_blob_sha": "c2afab7d6b5ad3e9993fb580d2034db7e541e956"
-  "purpose": "Production migration history on zilwgiuiygqqardzutxi is recorded in the restored and observed production ledgers. The migrations array contains only forward-only SQL sources that are genuinely not yet applied and require owner review before the protected production release workflow.",
+  "purpose": "Read-only live migration history confirms 298 applied migrations through 20261214050000 on 2026-12-14. Candidate migrations listed here remain pending owner review and must not be applied without separate authorization. Earlier applied entries are recorded in docs/integrations/restored-supabase-history.json; deferred ACL review and test-only migrations remain separate. This ledger preserves both PR and main pending migrations.",
   "migrations": [
     {
       "version": "20261214100000",
@@ -45,6 +9,11 @@
       "purpose": "Add verified customer phone identity separate from legacy contact fields; quarantine ambiguous legacy contact collisions; synchronize customer profiles into the shared profiles table by the same Auth user ID; and backfill missing shared customer profile rows without merging or moving bookings, rewards, or referral data.",
       "reason": "New additive identity/authentication migration. This migration has not been applied to production and must remain pending until owner review and successful exact-chain preview validation. Do not apply through the current PR.",
       "sha256": "d5d01d2291fd9cb26875f541d4190494051cf599d282c8cd935cba65db7098ab"
+    },
+    {
+      "file": "20261214105000_subscription_order_status_lookup.sql",
+      "purpose": "Expose a narrow owner-scoped canonical status for an existing live or test subscription order so browser return recovery cannot trust client payment claims or start a duplicate checkout.",
+      "git_blob_sha": "f0cd27fd9d7973551698af06559c0b82ef9cfd39"
     },
     {
       "version": "20261214110000",
@@ -61,6 +30,44 @@
       "sha256": "ab796f739079eddd2e64eac2ab76dafcda954d0e574c814844e096641062612c",
       "purpose": "Expose only a syntactically valid salon issuer GSTIN through the public customer catalogue while keeping legal name, billing address, state and PIN private.",
       "reason": "New additive migration; not applied to production. Pending owner review; apply only through the protected production release workflow after review."
+    },
+    {
+      "file": "20261214120000_subscription_activation_contract.sql",
+      "purpose": "Return canonical purchased plan/version/entitlements and server-derived renewal mode from owner billing and payment receipts; keep verified recurring-debit display tied to a live charge mapping.",
+      "git_blob_sha": "e7c25d80253814bd6fb03c03068a00b6e345dbf4"
+    },
+    {
+      "file": "20261214140000_subscription_invoice_context_snapshot.sql",
+      "purpose": "Expose capture-, order-, recurring-charge-, term- and plan-matched context; freeze recurring recipient/tax snapshots and keep checkout-profile and invoice RPCs service-role-only.",
+      "git_blob_sha": "9e3e0d99154d115dfbec232fe7c0be4afb0b9ab8"
+    },
+    {
+      "file": "20261214160000_studioflow_subscription_payment_in_app_notification.sql",
+      "purpose": "Create one owner-scoped, deduplicated in-app inbox notification for each verified Razorpay subscription capture; separate transactional payment notification from lifecycle reminders.",
+      "git_blob_sha": "9b9af49e22f5fe8dcac1dabbbbabb8ebaac8276b"
+    },
+    {
+      "file": "20261214170000_studioflow_subscription_renewal_reminders.sql",
+      "purpose": "Add explicit opt-in renewal reminder settings and five deduplicated in-app term offsets; re-check consent and current term before dispatch, suppress obsolete work, and never create payment or mandate state.",
+      "git_blob_sha": "9bfc441bd0989e6e89e8bcd3585bcad5ba6bf646"
+    },
+    {
+      "file": "20261214180000_subscription_operational_alerts.sql",
+      "purpose": "Rate-limit and deduplicate PII-free alerts for invalid live webhook signatures and captured-but-not-active subscription payments using the existing transactional email outbox.",
+      "git_blob_sha": "7eb219b702cf1bcdddb78816725e9db65a7adaa2"
+    },
+    {
+      "file": "20261214200000_studioflow_owner_expense_records.sql",
+      "purpose": "Add an owner-scoped INR expense log with authenticated RLS, owner-only writes, and server-side enforcement of the approved Grow-and-higher expenses entitlement. No receipt, GST, tax-deductibility, or accounting workflow is included.",
+      "git_blob_sha": "c2afab7d6b5ad3e9993fb580d2034db7e541e956"
+    },
+    {
+      "version": "20261215100000",
+      "file": "20261215100000_nexora_active_subscription_checkout_lock.sql",
+      "name": "nexora_active_subscription_checkout_lock",
+      "git_blob_sha": "0835118c404f370734124812e9008d50360fbdce",
+      "purpose": "Reject live and isolated Razorpay Test Mode subscription order inserts when the salon owner already has an active trial, monthly, or annual subscription term.",
+      "reason": "New additive database guard. Not applied to production; pending owner review and exact-chain preview validation. Apply only through the protected production release workflow after review."
     }
   ],
   "deferred_owner_review": [

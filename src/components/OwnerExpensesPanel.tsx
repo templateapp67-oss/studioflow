@@ -55,23 +55,39 @@ export function OwnerExpensesPanel() {
 
       const [accessResult, rowsResult] = await Promise.all([
         supabase.rpc('studioflow_owner_has_expense_access'),
-        supabase.from('studioflow_owner_expenses')
-          .select('id,owner_id,expense_date,category,merchant,description,amount_paise,created_at')
-          .eq('owner_id', auth.user.id)
-          .order('expense_date', { ascending: false })
-          .order('created_at', { ascending: false })
-          .limit(500),
+        (async () => {
+          const allRows: ExpenseRow[] = [];
+          const pageSize = 1000;
+          const [year, monthNumber] = month.split('-').map(Number);
+          const monthStart = `${month}-01`;
+          const nextMonthStart = new Date(Date.UTC(year, monthNumber, 1)).toISOString().slice(0, 10);
+          for (let from = 0; ; from += pageSize) {
+            const { data, error } = await supabase.from('studioflow_owner_expenses')
+              .select('id,owner_id,expense_date,category,merchant,description,amount_paise,created_at')
+              .eq('owner_id', auth.user.id)
+              .gte('expense_date', monthStart)
+              .lt('expense_date', nextMonthStart)
+              .order('expense_date', { ascending: false })
+              .order('created_at', { ascending: false })
+              .range(from, from + pageSize - 1);
+            if (error) return { data: null, error };
+            const page = (data || []).map((row) => ({ ...row, amount_paise: Number(row.amount_paise) })) as ExpenseRow[];
+            allRows.push(...page);
+            if (page.length < pageSize) break;
+          }
+          return { data: allRows, error: null };
+        })(),
       ]);
       if (accessResult.error) throw accessResult.error;
       if (rowsResult.error) throw rowsResult.error;
       setHasAccess(accessResult.data === true);
-      setRows((rowsResult.data || []).map((row) => ({ ...row, amount_paise: Number(row.amount_paise) })) as ExpenseRow[]);
+      setRows(rowsResult.data || []);
     } catch (caught) {
       setError(errorText(caught));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [month]);
 
   useEffect(() => { void load(); }, [load]);
 

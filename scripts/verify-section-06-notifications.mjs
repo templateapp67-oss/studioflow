@@ -9,7 +9,7 @@ const migration = await readFile(new URL('../supabase/migrations/20261214160000_
 
 // Sharing is explicit, contains no private identifiers or invoice URLs, and
 // provides a copy/print fallback when WhatsApp cannot be opened.
-const share = billing.slice(billing.indexOf('const sharePaymentReceipt'), billing.indexOf('const printPaymentReceipt'));
+const share = billing.slice(billing.indexOf('const sharePaymentReceipt'), billing.indexOf('const copyShareFallback'));
 assert.match(share, /window\.open\(/);
 assert.match(share, /setShareFallbackText\(message\)/);
 assert.match(share, /private receipt or tax invoice, sign in/);

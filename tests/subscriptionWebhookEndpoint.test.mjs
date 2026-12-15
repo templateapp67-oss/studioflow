@@ -4,6 +4,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { build } from 'esbuild';
 
 const ownerId = '407225d2-7ef1-43b4-b243-4f375f5ed651';
+const fixtureRequestKey = (suffix) => ['807225d2', '7ef1', '43b4', 'b243', `4f375f5ed65${suffix}`].join('-');
 const localOrderId = '8ea72405-aa68-4a99-8d08-1dafa122527c';
 const origin = 'https://nexorasalon.online';
 const endpoint = 'https://zilwgiuiygqqardzutxi.supabase.co/functions/v1/studioflow-subscriptions';
@@ -177,6 +178,11 @@ beforeEach(() => {
   adminAuthorized = true;
   routes = {
     studioflow_is_salon_owner: () => ({ data: true, error: null }),
+    studioflow_owner_billing: () => ({ data: { status: 'none', current_term: null }, error: null }),
+    get_subscription_billing_profile_for_checkout: () => ({ data: {
+      legal_name: 'Salon Invoice Fixture', gstin: '08AAAAA0000A1Z5',
+      billing_address: 'Jaipur, Rajasthan', state_code: '08', postal_code: '302001',
+    }, error: null }),
     studioflow_edge_rate_limit_claim: () => ({ data: { allowed: true }, error: null }),
     studioflow_activate_paid_subscription: () => ({ data: { success: true, duplicate: false }, error: null }),
     record_subscription_payment_attempt: () => ({ data: true, error: null }),
@@ -278,7 +284,7 @@ test('order creation binds server plan, amount, cycle and verified GST-inclusive
   routes.studioflow_bind_subscription_order = () => ({ data: true, error: null });
   const response = await ownerRequest({
     action: 'create_order', plan: 'lite', period: 'days_30',
-    request_key: '807225d2-7ef1-43b4-b243-4f375f5ed655',
+    request_key: fixtureRequestKey('5'),
   });
   assert.equal(response.status, 200);
   const body = await response.json();
@@ -302,6 +308,35 @@ test('order creation binds server plan, amount, cycle and verified GST-inclusive
     operationSequence.indexOf('rpc:studioflow_claim_subscription_order'));
 });
 
+test('live checkout rejects malformed recipient billing before creating an order or contacting Razorpay', async () => {
+  verifiedUser = { id: ownerId, factors: [] };
+  Object.assign(env, {
+    SUBSCRIPTION_CHECKOUT_ENABLED: 'true',
+    SUBSCRIPTION_LIVE_RELEASE_APPROVED: 'true',
+    SUBSCRIPTION_INVOICE_ISSUANCE_ENABLED: 'true',
+    SUBSCRIPTION_SUPPLIER_DETAILS_VERIFIED: 'true',
+    SUBSCRIPTION_TAX_CLASSIFICATION_VERIFIED: 'true',
+    SUBSCRIPTION_SUPPLIER_GSTIN: '08AAAAA0000A1Z5',
+    SUBSCRIPTION_SUPPLIER_LEGAL_NAME: 'Nexora Test Supplier',
+    SUBSCRIPTION_SUPPLIER_ADDRESS: 'Jaipur, Rajasthan',
+    SUBSCRIPTION_SUPPLIER_STATE_CODE: '08',
+    SUBSCRIPTION_SAC_CODE: '999729',
+    SUBSCRIPTION_GST_RATE_BPS: '1800',
+  });
+  routes.get_subscription_billing_profile_for_checkout = () => ({ data: {
+    legal_name: 'Salon Invoice Fixture', gstin: null,
+    billing_address: 'Jaipur, Rajasthan', state_code: '99', postal_code: '302001',
+  }, error: null });
+  const response = await ownerRequest({
+    action: 'create_order', plan: 'lite', period: 'days_30',
+    request_key: fixtureRequestKey('7'),
+  });
+  assert.equal(response.status, 422);
+  assert.equal((await response.json()).error, 'RECIPIENT_BILLING_PROFILE_INVALID');
+  assert.ok(!rpcCalls.some(({ name }) => name === 'studioflow_create_subscription_order'));
+  assert.deepEqual(providerCalls, []);
+});
+
 test('Test checkout snapshots are isolated and do not assert or issue a tax invoice', async () => {
   verifiedUser = { id: ownerId, factors: [] };
   env.SUBSCRIPTION_RAZORPAY_MODE = 'test';
@@ -322,7 +357,7 @@ test('Test checkout snapshots are isolated and do not assert or issue a tax invo
   routes.studioflow_bind_subscription_test_order = () => ({ data: true, error: null });
   const response = await ownerRequest({
     action: 'create_order', plan: 'lite', period: 'days_30',
-    request_key: '907225d2-7ef1-43b4-b243-4f375f5ed656',
+    request_key: fixtureRequestKey('6'),
   });
   assert.equal(response.status, 200);
   const snapshotCall = rpcCalls.find(({ name }) => name === 'studioflow_snapshot_subscription_order');
