@@ -400,7 +400,7 @@ export function OwnerPlanBilling({
   const [paymentReceipt, setPaymentReceipt] = useState<PaymentReceiptContext | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [receiptError, setReceiptError] = useState("");
-  const [testReceipt, setTestReceipt] = useState<{payment_id:string; order_id:string; amount_paise:number; currency:string; paid_at:string; payment_method:string|null} | null>(null);
+  const [testReceipt, setTestReceipt] = useState<{payment_id:string; order_id:string; amount_paise:number; currency:string; paid_at:string|null; payment_method:string|null} | null>(null);
   const [receiptCustomer, setReceiptCustomer] = useState<{name:string; email:string; mobile:string; workspace:string} | null>(null);
   useEffect(() => {
     if (!showPostPaymentConfirmation && !testReceipt) return;
@@ -1088,7 +1088,7 @@ export function OwnerPlanBilling({
           <div><dt>Workspace</dt><dd>{receiptCustomer?.workspace || '—'}</dd></div>
           <div><dt>Payment reference</dt><dd>{testReceipt.payment_id}</dd></div>
           <div><dt>Razorpay order ID</dt><dd>{testReceipt.order_id}</dd></div>
-          <div><dt>Payment date</dt><dd>{formatDate(testReceipt.paid_at)}</dd></div>
+          <div><dt>Payment date</dt><dd>{formatDate(testReceipt.paid_at ?? undefined)}</dd></div>
           <div><dt>Payment method</dt><dd>{testReceipt.payment_method ? humanizeEntitlementId(testReceipt.payment_method) : '—'}</dd></div>
           <div><dt>Tax invoice</dt><dd>Not issued · Test Mode</dd></div>
         </dl>
