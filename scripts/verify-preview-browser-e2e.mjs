@@ -36,6 +36,7 @@ const report = {
   checkoutLaunches: [],
   checkoutLifecycleChecks: [],
   subscriptionConfirmationChecks: [],
+  activeSubscriptionLockChecks: [],
   ownerBillingSnapshotRequests: [],
   allowedReadOnlyRpcRequests: [],
   publicTableReadRequests: [],
@@ -180,6 +181,8 @@ try {
     let firstCreateOrderHeld = false;
     let releaseVerificationResponse;
     const verificationResponseGate = new Promise(resolve => { releaseVerificationResponse = resolve; });
+    // Start checkout coverage without an active term, then switch to an active fixture for lock assertions.
+    let ownerBillingSnapshotMode = 'none';
     page.on('console', (msg) => { if (msg.type() === 'error') report.consoleErrors.push(msg.text()); });
     page.on('pageerror', (err) => report.pageErrors.push(err.message));
     page.on('requestfailed', (req) => {
@@ -297,12 +300,10 @@ try {
         && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
         && requestUrl.pathname === '/rest/v1/rpc/studioflow_owner_billing') {
         report.ownerBillingSnapshotRequests.push(safeEndpoint(req.url()));
-        // This fixture represents a webhook/status-confirmed active Standard
-        // term. The browser must render only these server-returned entitlements.
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({
+        // The checkout lifecycle uses a no-active snapshot first. The mode
+        // switches to an active Standard term before lock/confirmation assertions.
+        const snapshot = ownerBillingSnapshotMode === 'active'
+          ? {
             status: 'active',
             current_term: {
               id: 'term_preview_active_standard',
@@ -337,7 +338,22 @@ try {
             billing_profile: null,
             usage: { active_staff: 3, staff_limit: 8 },
             commission_bps: 0,
-          }),
+          }
+          : {
+            status: 'none',
+            current_term: null,
+            entitlements: { features: {}, limits: {}, commission_bps: 0 },
+            trial_eligible: true,
+            history: [],
+            payments: [],
+            billing_profile: null,
+            usage: { active_staff: 0, staff_limit: null },
+            commission_bps: 0,
+          };
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(snapshot),
         });
         return;
       }
@@ -866,7 +882,9 @@ try {
       assert.ok(await card.getByText('SAVE ' + discounts[i] + '%', { exact: true }).isVisible());
       assert.ok(await card.getByText('Save ₹' + savings[i] + ' · ' + discounts[i] + '% OFF', { exact: true }).isVisible());
       assert.ok(await card.getByText('₹' + equivalents[i] + '/mo equivalent', { exact: true }).isVisible());
-      assert.ok(await card.getByRole('button', { name: /^(?:Pay ₹[\d,]+ with Razorpay|Continue with Lite|Continue with Grow|Continue with Standard|Continue with Premium)$/ }).isVisible());
+      const purchaseButton = card.getByRole('button', { name: /^Pay ₹[\d,]+ with Razorpay$/ });
+      await purchaseButton.waitFor({ state: 'visible' });
+      assert.ok(await purchaseButton.isEnabled(), 'A verified owner without an active term can select a paid plan');
     }
     assert.ok(await cards.nth(2).getByText('Recommended', { exact: true }).isVisible());
 
@@ -984,6 +1002,45 @@ try {
     await page.evaluate(() => window.__razorpayHandlerPromise);
     assert.equal(await planGrid.isVisible(), true, 'Verified sandbox payment leaves the user on the pricing grid');
 
+    // Revisit pricing with an authenticated, server-confirmed active Standard
+    // subscription. Every paid-plan selection must now be locked until expiry.
+    ownerBillingSnapshotMode = 'active';
+    const orderCountBeforeActiveLock = report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length;
+    await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
+    const activeSummary = page.locator('aside[aria-label="Your active subscription"]');
+    await activeSummary.waitFor({ state: 'visible' });
+    await activeSummary.getByText('Your subscription is active', { exact: true }).waitFor();
+    await activeSummary.getByText('Standard (Yearly)', { exact: true }).waitFor();
+    await activeSummary.getByText('4 Dec 2026', { exact: true }).waitFor();
+    await activeSummary.getByText('4 Dec 2027', { exact: true }).waitFor();
+    await activeSummary.getByText('365 days remaining', { exact: true }).waitFor();
+    const lockedPricing = page.getByRole('region', { name: 'Pricing plans' });
+    const lockedCards = lockedPricing.locator('article.sl-compact-card');
+    assert.ok(await lockedCards.nth(2).getByText('Active Plan', { exact: true }).isVisible(), 'The active Standard card is visibly marked');
+    assert.ok(await lockedCards.nth(2).getByRole('button', { name: 'Current Active Plan', exact: true }).isDisabled());
+    for (const index of [0, 1, 3]) {
+      assert.ok(
+        await lockedCards.nth(index).getByRole('button', { name: 'Available after current plan expires', exact: true }).isDisabled(),
+        'Other paid plans remain unavailable until the active term expires',
+      );
+    }
+    assert.ok(await lockedPricing.getByRole('button', { name: 'Monthly', exact: true }).isDisabled());
+    assert.ok(await lockedPricing.getByRole('button', { name: 'Yearly', exact: true }).isDisabled());
+    assert.equal(
+      report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length,
+      orderCountBeforeActiveLock,
+      'Active-term pricing lock never creates another checkout order',
+    );
+    report.activeSubscriptionLockChecks.push({
+      width: viewport.width,
+      activePlanSummaryVisible: true,
+      purchasedAndExpiryDatesVisible: true,
+      remainingTimeVisible: true,
+      activeCardMarkedAndDisabled: true,
+      alternativePlansAndBillingToggleDisabled: true,
+      noDuplicateOrderCreated: true,
+    });
+
     // Simulate a later authenticated owner visit/reload after webhook or status
     // reconciliation. The marker restores the view, but the active plan and
     // benefits come only from the owner billing RPC fixture above.
@@ -1077,6 +1134,7 @@ try {
   assert.equal(report.checkoutLaunches.length, 4, 'Initial and retry modal launch latency is measured in desktop and mobile');
   assert.equal(report.checkoutLifecycleChecks.length, 2, 'Modal close/retry/payment lifecycle is verified in both viewports');
   assert.equal(report.subscriptionConfirmationChecks.length, 2, 'Active subscription confirmation and reload are verified on desktop and mobile');
+  assert.equal(report.activeSubscriptionLockChecks.length, 2, 'Active subscription pricing lock is verified on desktop and mobile');
   assert.ok(report.ownerBillingSnapshotRequests.length >= 2, 'The active plan is resolved from the authenticated owner billing snapshot in both viewports');
   assert.ok(report.checkoutLaunches.every(result => result.elapsedMs <= 3000), 'Every measured checkout modal launch must stay within three seconds');
   assert.deepEqual(report.failedRequests, [], `Browser network failures: ${JSON.stringify(report.failedRequests)}`);
