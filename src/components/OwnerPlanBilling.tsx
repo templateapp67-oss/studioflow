@@ -1044,6 +1044,13 @@ export function OwnerPlanBilling({
     window.open("https://wa.me/?text=" + encodeURIComponent(message), "_blank", "noopener,noreferrer");
   };
 
+  const receiptInvoice = paymentReceipt?.tax_invoice?.status === 'issued' && paymentReceipt.tax_invoice.invoice_number
+    ? (snapshot?.invoices ?? []).find(invoice =>
+        invoice.environment === 'live' &&
+        invoice.invoice_number === paymentReceipt.tax_invoice.invoice_number &&
+        invoice.pdf_available)
+    : undefined;
+
   const printPaymentReceipt = () => {
     if (paymentReceipt) window.print();
   };
@@ -1086,6 +1093,8 @@ export function OwnerPlanBilling({
           <div><dt>Email</dt><dd>{receiptCustomer?.email || '—'}</dd></div>
           <div><dt>Mobile</dt><dd>{receiptCustomer?.mobile || '—'}</dd></div>
           <div><dt>Workspace</dt><dd>{receiptCustomer?.workspace || '—'}</dd></div>
+          <div><dt>Plan selected</dt><dd>{selectedPlan?.name ?? humanizeEntitlementId(planId)} · {interval === 'annual' ? 'Annual' : 'Monthly'}</dd></div>
+          <div><dt>Payment status</dt><dd>Verified test payment</dd></div>
           <div><dt>Payment reference</dt><dd>{testReceipt.payment_id}</dd></div>
           <div><dt>Razorpay order ID</dt><dd>{testReceipt.order_id}</dd></div>
           <div><dt>Payment date</dt><dd>{formatDate(testReceipt.paid_at ?? undefined)}</dd></div>
@@ -1225,6 +1234,8 @@ export function OwnerPlanBilling({
               {paymentReceipt ? <div className="nx-receipt__actions subscription-payment-receipt-actions">
                 <button type="button" className="secondary-action" onClick={sharePaymentReceipt}>Share on WhatsApp</button>
                 <button type="button" className="secondary-action" onClick={printPaymentReceipt}>Print / Save as PDF</button>
+                {receiptInvoice ? <button type="button" className="secondary-action" onClick={() => void downloadDocument('invoice', receiptInvoice.id)}>View Tax Invoice</button> : null}
+                {documentMessage ? <p className="nx-receipt__note nx-receipt__note--error" role="alert">{documentMessage}</p> : null}
               </div> : null}
             </div>
           ) : null}
