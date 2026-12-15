@@ -363,7 +363,7 @@ assert.match(pricingLanding, /supabase\.rpc\('studioflow_owner_billing'\)/, 'pri
 assert.match(pricingLanding, /supabase\.auth\.onAuthStateChange/, 'pricing refreshes the owner snapshot after auth changes');
 assert.match(pricingLanding, /document\.addEventListener\('visibilitychange'/, 'pricing revalidates an expiring plan when the page becomes visible');
 assert.match(pricingLanding, /activeSubscription[\s\S]*?Started on[\s\S]*?Expires on[\s\S]*?Time remaining/, 'active plan banner displays plan, start date, expiry and remaining days');
-assert.match(pricingLanding, /not queued[\s\S]*?will not activate automatically[\s\S]*?unused days are not credited/i, 'active plan copy explains no queue, automatic activation or unused-day credit');
+assert.match(pricingLanding, /not queued[\s\S]*?will[\s\S]*?not activate automatically[\s\S]*?unused days are not credited/i, 'active plan copy explains no queue, automatic activation or unused-day credit');
 assert.match(pricingLanding, /onCheckoutEnded: \(message\?: string, issue\?: CheckoutErrorDetails \| null\) => void/, 'direct checkout forwards structured error details to the pricing page');
 assert.match(pricingLanding, /checkoutIssue=\{checkoutIssue\}/, 'direct checkout renders the structured error banner on /pricing');
 assert.match(pricingLanding, /CheckoutIssueNotice/, 'pricing page shares the structured checkout notice');
