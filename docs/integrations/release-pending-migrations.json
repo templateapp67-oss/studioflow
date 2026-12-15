@@ -33,6 +33,14 @@
       "sha256": "532db5bf5e5764663a4eb4e80b67102607a5df7ed80bf4d26e198d5119a89301",
       "purpose": "Reject live and isolated Razorpay Test Mode subscription order inserts when the salon owner already has an active trial, monthly, or annual subscription term.",
       "reason": "New additive database guard. Not applied to production; pending owner review and exact-chain preview validation. Apply only through the protected production release workflow after review."
+    },
+    {
+      "version": "20261215202500",
+      "file": "20261215202500_studioflow_subscription_test_receipt_history.sql",
+      "name": "studioflow_subscription_test_receipt_history",
+      "sha256": "81bc64039d0d8e60127d621085fe5db8dc1f4d3db51dab1bfd126424b5455a22",
+      "purpose": "Let authenticated salon owners recover their own verified sandbox payment receipts from the existing isolated test ledger.",
+      "reason": "Additive read-only migration pending owner review and protected release."
     }
   ],
   "deferred_owner_review": [
