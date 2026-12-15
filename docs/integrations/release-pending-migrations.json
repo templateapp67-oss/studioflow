@@ -1,8 +1,43 @@
 {
   "status": "pending_owner_review",
-  "purpose": "`migrations` is EMPTY as of 2026-12-05. Every one of the 10 migrations previously listed there was verified present in the full 297-row production ledger (read-only query of supabase_migrations.schema_migrations on project zilwgiuiygqqardzutxi) and moved to docs/integrations/observed-production-migration-applications.json with its Git blob hash and statement count. Calling them pending while they were applied made 'pending' meaningless, and three suites were pinning that stale status as if it were an invariant. `migrations` may only gain an entry for DDL that genuinely has not been applied; verify-supabase-applied-history and verify-whatsapp-release-plan fail if an applied migration appears here. The status stays `pending_owner_review` because `deferred_owner_review` still holds one draft that genuinely awaits separate review \u2014 it is not applied and is not in `migrations`.",
-  "purpose": "Read-only production migration history on zilwgiuiygqqardzutxi confirms versions 20261211100000 through 20261214041000 are applied (297 applied total, parity with supabase/migrations/); those entries are recorded in docs/integrations/restored-supabase-history.json and excluded from this pending ledger. Deferred ACL review and test-only migrations remain separate.",
-  "migrations": [],
+  "purpose": "Read-only live migration history confirms 298 applied migrations through 20261214050000 on 2026-12-14. Candidate migrations listed here remain pending owner review and must not be applied without separate authorization. Earlier applied entries are recorded in docs/integrations/restored-supabase-history.json; deferred ACL review and test-only migrations remain separate.",
+  "migrations": [
+    {
+      "file": "20261214100000_subscription_order_status_lookup.sql",
+      "purpose": "Expose a narrow owner-scoped canonical status for an existing live or test subscription order so browser return recovery cannot trust client payment claims or start a duplicate checkout.",
+      "git_blob_sha": "f0cd27fd9d7973551698af06559c0b82ef9cfd39"
+    },
+    {
+      "file": "20261214120000_subscription_activation_contract.sql",
+      "purpose": "Return canonical purchased plan/version/entitlements and server-derived renewal mode from owner billing and payment receipts; keep verified recurring-debit display tied to a live charge mapping.",
+      "git_blob_sha": "e7c25d80253814bd6fb03c03068a00b6e345dbf4"
+    },
+    {
+      "file": "20261214140000_subscription_invoice_context_snapshot.sql",
+      "purpose": "Expose capture-, order-, term-, plan- and immutable billing/tax-snapshot-matched context to the server-only tax invoice generator; no client role may read it.",
+      "git_blob_sha": "c7a15178bb89f8a0c6374de3e7fe6b8443929bcd"
+    },
+    {
+      "file": "20261214160000_studioflow_subscription_payment_in_app_notification.sql",
+      "purpose": "Create one owner-scoped, deduplicated in-app inbox notification for each verified Razorpay subscription capture; separate transactional payment notification from lifecycle reminders.",
+      "git_blob_sha": "805155d2ee7029998d5989afc2e989d388231d19"
+    },
+    {
+      "file": "20261214170000_studioflow_subscription_renewal_reminders.sql",
+      "purpose": "Add explicit opt-in renewal reminder settings and five deduplicated in-app term offsets; re-check consent and current term before dispatch, suppress obsolete work, and never create payment or mandate state.",
+      "git_blob_sha": "20618266a951d7cd3e3cf4820a1774c6324d5fd1"
+    },
+    {
+      "file": "20261214180000_subscription_operational_alerts.sql",
+      "purpose": "Rate-limit and deduplicate PII-free alerts for invalid live webhook signatures and captured-but-not-active subscription payments using the existing transactional email outbox.",
+      "git_blob_sha": "7eb219b702cf1bcdddb78816725e9db65a7adaa2"
+    },
+    {
+      "file": "20261214200000_studioflow_owner_expense_records.sql",
+      "purpose": "Add an owner-scoped INR expense log with authenticated RLS, owner-only writes, and server-side enforcement of the approved Grow-and-higher expenses entitlement. No receipt, GST, tax-deductibility, or accounting workflow is included.",
+      "git_blob_sha": "c2afab7d6b5ad3e9993fb580d2034db7e541e956"
+    }
+  ],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",

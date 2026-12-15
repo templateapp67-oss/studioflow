@@ -252,6 +252,10 @@ function PricingLandingDocument({
             onBack={onBackToPlans}
             autoStartCheckout
             onRequireSignIn={onRequireSignIn}
+            onSubscriptionActivated={() => {
+              setAutoStartCheckout(false);
+              setShowPostPaymentConfirmation(true);
+            }}
             onCheckoutEnded={onCheckoutEnded}
           />
         ) : null}
@@ -292,11 +296,13 @@ export function NexoraPricingLandingPage() {
     const confirmation = readSubscriptionConfirmation();
     const confirmedPlan = params.get('confirmed_plan');
     const confirmedInterval = params.get('billing_interval');
+    const receiptPaymentId = params.get('subscription_payment_id') || '';
+    const durableReceiptLink = /^pay_[A-Za-z0-9]+$/.test(receiptPaymentId) &&
+      isPricingPlanId(confirmedPlan) && isBillingInterval(confirmedInterval);
     if (
-      confirmed &&
-      confirmation &&
-      confirmation.planId === confirmedPlan &&
-      confirmation.billingInterval === confirmedInterval
+      confirmed && (
+        durableReceiptLink || (confirmation && confirmation.planId === confirmedPlan && confirmation.billingInterval === confirmedInterval)
+      ) && isPricingPlanId(confirmedPlan) && isBillingInterval(confirmedInterval)
     ) {
       setBillingInterval(confirmation.billingInterval);
       setSelected(PRICING_PLANS.find(plan => plan.id === confirmation.planId) || null);
@@ -400,13 +406,8 @@ export function NexoraPricingLandingPage() {
             window.history.replaceState(window.history.state, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`);
           }}
           onDismissConfirmation={() => {
-            setShowPostPaymentConfirmation(false);
-            clearSubscriptionConfirmation();
-            const params = new URLSearchParams(window.location.search);
-            params.delete('subscription_confirmed');
-            params.delete('confirmed_plan');
-            params.delete('billing_interval');
-            window.history.replaceState(window.history.state, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`);
+            // Return to the authenticated, permanent billing history in the existing owner workspace.
+            window.location.assign('/?module=38');
           }}
           onRequireSignIn={() => {
             if (!selected) return;

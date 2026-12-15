@@ -19,7 +19,9 @@ if (localAudit) {
 
 const require = createRequire(resolve(toolsRoot, 'package.json'));
 const { chromium } = require('playwright');
-const browser = await chromium.launch({ headless: true });
+const launchOptions = { headless: true };
+if (process.env.CHROMIUM_EXECUTABLE) launchOptions.executablePath = process.env.CHROMIUM_EXECUTABLE;
+const browser = await chromium.launch(launchOptions);
 const syntheticSupabaseReads = [];
 const unexpectedSupabaseRequests = [];
 const vercelBypassSecret = (process.env.VERCEL_AUTOMATION_BYPASS_SECRET || '').trim();
@@ -27,6 +29,16 @@ const page = await browser.newPage({
   viewport: { width: 1365, height: 950 },
   reducedMotion: 'reduce',
 });
+// Local offline browser runs cannot fetch Google Fonts. Return an empty CSS
+// fixture so network unavailability does not become a false application error;
+// the actual font-loading behavior remains covered by the hosted preview audit.
+if (localAudit) {
+  await page.route('https://fonts.googleapis.com/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'text/css; charset=utf-8',
+    body: '',
+  }));
+}
 // Vercel bypass headers must only be sent to this Preview origin. Sending them
 // globally also sends them to Supabase, triggering a failed CORS preflight.
 if (vercelBypassSecret) {

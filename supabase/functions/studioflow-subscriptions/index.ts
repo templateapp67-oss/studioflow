@@ -281,6 +281,27 @@ Deno.serve(async (request: Request) => {
   // processable when checkout is disabled; disabling new orders is not a refund kill switch.
   const db = databaseSafe ? authDb : null;
 
+  async function queueSubscriptionOperationalAlert(
+    alertType: "invalid_webhook_signature" | "paid_but_not_active",
+  ): Promise<void> {
+    const recipient = env("SUBSCRIPTION_WEBHOOK_ALERT_EMAIL");
+    if (isTestMode || !db || !recipient) return;
+    try {
+      const { error } = await db.rpc("queue_subscription_operational_alert", {
+        p_alert_type: alertType,
+        p_test: false,
+        p_recipient: recipient,
+      });
+      if (error) throw new Error("OPERATIONAL_ALERT_QUEUE_FAILED");
+    } catch {
+      // Alert delivery must never change the financial/webhook response.
+      safeLogger.warn("Subscription operational alert could not be queued", {
+        request_id: requestId,
+        alert_type: alertType,
+      });
+    }
+  }
+
   async function provider(
     path: string,
     options: RequestInit = {},
@@ -414,7 +435,7 @@ Deno.serve(async (request: Request) => {
     return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(value);
   }
 
-  async function issueSubscriptionInvoiceIfEligible(paymentId: string) {
+  async function issueSubscriptionInvoiceIfEligibleInternal(paymentId: string) {
     if (!db) return { issued: false, reason: "SUBSCRIPTION_DATABASE_REQUIRED" };
     try {
       const { data: existingInvoice, error: existingInvoiceError } = await db
@@ -457,86 +478,77 @@ Deno.serve(async (request: Request) => {
       return { issued: false, reason: "SUPPLIER_TAX_CONFIGURATION_UNVERIFIED" };
     }
     try {
-      const supplierGstin = env("SUBSCRIPTION_SUPPLIER_GSTIN").toUpperCase();
-      const supplierLegalName = env("SUBSCRIPTION_SUPPLIER_LEGAL_NAME");
-      const supplierAddress = env("SUBSCRIPTION_SUPPLIER_ADDRESS");
-      const supplierState = env("SUBSCRIPTION_SUPPLIER_STATE_CODE");
-      const sacCode = env("SUBSCRIPTION_SAC_CODE");
-      const rateBps = Number(env("SUBSCRIPTION_GST_RATE_BPS") || "1800");
-
-      if (
-        !validGstin(supplierGstin) ||
-        !supplierLegalName ||
-        supplierAddress.length < 5 ||
-        !/^\d{2}$/.test(supplierState) ||
-        supplierGstin.slice(0, 2) !== supplierState ||
-        !/^\d{6}$/.test(sacCode) ||
-        !Number.isSafeInteger(rateBps) ||
-        rateBps <= 0 ||
-        rateBps > 10000
-      ) {
-        safeLogger.error(
-          "Subscription invoice issuance deferred",
-          "SUPPLIER_TAX_DETAILS_INVALID",
-        );
-        return { issued: false, reason: "SUPPLIER_TAX_DETAILS_INVALID" };
-      }
-
       const { data: context, error: contextError } = await db.rpc(
-        "get_subscription_payment_context",
+        "get_subscription_invoice_generation_context",
         { p_provider_payment_id: paymentId },
       );
-      if (
-        contextError || !context?.payment_event_id || !context?.billing_profile
-      ) {
-        safeLogger.error(
-          "Subscription invoice issuance deferred",
-          "INVOICE_CONTEXT_NOT_AVAILABLE",
-        );
-        return { issued: false, reason: "INVOICE_CONTEXT_NOT_AVAILABLE" };
+      if (contextError || !context?.payment_event_id ||
+          context.provider_payment_id !== paymentId || context.payment_currency !== "INR" ||
+          !context.billing_profile_snapshot || !context.tax_snapshot) {
+        safeLogger.error("Subscription invoice issuance deferred", "IMMUTABLE_INVOICE_SNAPSHOT_NOT_AVAILABLE");
+        return { issued: false, reason: "IMMUTABLE_INVOICE_SNAPSHOT_NOT_AVAILABLE" };
       }
 
-      const profile = context.billing_profile;
-      const recipientState = String(profile.state_code || "");
-      const recipientGstin = String(profile.gstin || "").toUpperCase();
-      if (!/^\d{2}$/.test(recipientState)) {
-        safeLogger.error(
-          "Subscription invoice issuance deferred",
-          "RECIPIENT_STATE_REQUIRED",
-        );
-        return { issued: false, reason: "RECIPIENT_STATE_REQUIRED" };
+      const profile = context.billing_profile_snapshot as Record<string, unknown>;
+      const taxSnapshot = context.tax_snapshot as Record<string, unknown>;
+      const supplierGstin = String(taxSnapshot.supplier_gstin || "").toUpperCase();
+      const supplierLegalName = String(taxSnapshot.supplier_legal_name || "");
+      const supplierAddress = String(taxSnapshot.supplier_address || "");
+      const supplierState = String(taxSnapshot.supplier_state_code || "");
+      const sacCode = String(taxSnapshot.sac_code || "");
+      const rateBps = Number(taxSnapshot.rate_bps);
+      if (taxSnapshot.status !== "verified" || taxSnapshot.prices_include_tax !== true ||
+          !validGstin(supplierGstin) || supplierLegalName.trim().length < 2 ||
+          supplierAddress.trim().length < 5 || !/^\d{2}$/.test(supplierState) ||
+          supplierGstin.slice(0, 2) !== supplierState || !/^\d{6}$/.test(sacCode) ||
+          !Number.isSafeInteger(rateBps) || rateBps <= 0 || rateBps > 10000) {
+        safeLogger.error("Subscription invoice issuance deferred", "IMMUTABLE_TAX_SNAPSHOT_INVALID");
+        return { issued: false, reason: "IMMUTABLE_TAX_SNAPSHOT_INVALID" };
       }
-      if (
-        recipientGstin &&
-        (!validGstin(recipientGstin) ||
-          recipientGstin.slice(0, 2) !== recipientState)
-      ) {
-        safeLogger.error(
-          "Subscription invoice issuance deferred",
-          "RECIPIENT_GSTIN_INVALID",
-        );
+      const recipientState = String(taxSnapshot.recipient_state_code || "");
+      const recipientGstin = String(profile.gstin || "").toUpperCase();
+      if (!/^\d{2}$/.test(recipientState) || recipientState !== String(profile.state_code || "") ||
+          String(profile.legal_name || "").trim().length < 2 ||
+          String(profile.billing_address || "").trim().length < 5 ||
+          !/^\d{6}$/.test(String(profile.postal_code || ""))) {
+        safeLogger.error("Subscription invoice issuance deferred", "RECIPIENT_STATE_SNAPSHOT_MISMATCH");
+        return { issued: false, reason: "RECIPIENT_STATE_SNAPSHOT_MISMATCH" };
+      }
+      if (recipientGstin && (!validGstin(recipientGstin) || recipientGstin.slice(0, 2) !== recipientState)) {
+        safeLogger.error("Subscription invoice issuance deferred", "RECIPIENT_GSTIN_INVALID");
         return { issued: false, reason: "RECIPIENT_GSTIN_INVALID" };
       }
-
-      const supplyKind = recipientState === supplierState
-        ? "intra_state"
-        : "inter_state";
-      const breakdown = calculateSubscriptionGst(
-        Number(context.amount_paise),
-        supplyKind,
-        rateBps,
-      );
+      const supplyKind = taxSnapshot.supply_kind;
+      if (supplyKind !== "intra_state" && supplyKind !== "inter_state") {
+        return { issued: false, reason: "IMMUTABLE_TAX_SNAPSHOT_INVALID" };
+      }
+      if ((supplierState === recipientState) !== (supplyKind === "intra_state")) {
+        safeLogger.error("Subscription invoice issuance deferred", "PLACE_OF_SUPPLY_RECONCILIATION_FAILED");
+        return { issued: false, reason: "PLACE_OF_SUPPLY_RECONCILIATION_FAILED" };
+      }
+      const breakdown = calculateSubscriptionGst(Number(context.payment_amount_paise), supplyKind, rateBps);
+      const snapshotMatches = breakdown.grossPaise === Number(context.payment_amount_paise) &&
+        breakdown.grossPaise === Number(taxSnapshot.gross_paise) &&
+        breakdown.taxablePaise === Number(taxSnapshot.taxable_paise) &&
+        breakdown.cgstPaise === Number(taxSnapshot.cgst_paise) &&
+        breakdown.sgstPaise === Number(taxSnapshot.sgst_paise) &&
+        breakdown.igstPaise === Number(taxSnapshot.igst_paise) &&
+        Number(context.plan_price_paise) === Number(context.payment_amount_paise) &&
+        breakdown.supplyKind === supplyKind;
+      if (!snapshotMatches) {
+        safeLogger.error("Subscription invoice issuance deferred", "INVOICE_TAX_RECONCILIATION_FAILED");
+        return { issued: false, reason: "INVOICE_TAX_RECONCILIATION_FAILED" };
+      }
       const invoiceType = recipientGstin ? "b2b" : "b2c";
       const environment = mode === "test" ? "test" : "live";
-      const { data: invoiceNumber, error: numberError } = await db.rpc(
-        "reserve_subscription_invoice_number",
-        { p_prefix: "NEXORA", p_financial_year: currentFinancialYear() },
-      );
-      if (numberError || typeof invoiceNumber !== "string") {
-        throw new Error("INVOICE_NUMBER_RESERVATION_FAILED");
-      }
-
       const issuedAt = new Date().toISOString();
+      const istDateTime = (value: string) => {
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? "Not available" :
+          new Intl.DateTimeFormat("en-IN", {
+            dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata",
+          }).format(date) + " IST";
+      };
       const issuerSnapshot = {
         legal_name: supplierLegalName,
         gstin: supplierGstin,
@@ -550,40 +562,68 @@ Deno.serve(async (request: Request) => {
         state_code: recipientState,
         postal_code: String(profile.postal_code || ""),
       };
+      const planKey = String(context.plan_key);
+      const billingPeriod = String(context.billing_period);
+      const paidAt = String(context.paid_at);
       const serviceSnapshot = {
         product: "NEXORA SalonOS",
-        plan_key: String(context.plan_key),
-        billing_period: String(context.billing_period),
-        description: `${String(context.plan_key).toUpperCase()} ${
-          String(context.billing_period)
-        } subscription`,
+        plan_key: planKey,
+        plan_version: Number(context.plan_version),
+        billing_period: billingPeriod,
+        term_starts_at: String(context.term_starts_at),
+        term_ends_at: String(context.term_ends_at),
+        description: `${planKey.toUpperCase()} ${billingPeriod} subscription`,
+        payment_reference: paymentId,
+        order_reference: String(context.provider_order_id),
+        payment_status: "paid_capture_verified",
+        discount_paise: 0,
         gross_paise: breakdown.grossPaise,
         currency: "INR",
       };
 
-      const pdf = buildSubscriptionPdf([
+      const invoiceLines = (number: string) => [
         "NEXORA SUBSCRIPTION TAX INVOICE",
-        `Invoice number: ${invoiceNumber}`,
-        `Issued at: ${issuedAt}`,
+        `Invoice number: ${number}`,
+        `Invoice date: ${istDateTime(issuedAt)}`,
         `Environment: ${environment.toUpperCase()}`,
+        `Payment status: PAID - Razorpay capture verified`,
+        `Payment reference: ${paymentId}`,
+        `Razorpay order reference: ${context.provider_order_id}`,
+        `Payment date: ${istDateTime(paidAt)}`,
         `Supplier: ${supplierLegalName}`,
         `Supplier GSTIN: ${supplierGstin}`,
         `Supplier state: ${supplierState}`,
         `Supplier address: ${supplierAddress}`,
         `Customer: ${recipientSnapshot.legal_name}`,
-        `Customer GSTIN: ${recipientGstin || "B2C"}`,
+        `Customer GSTIN: ${recipientGstin || "B2C (not supplied)"}`,
         `Customer state: ${recipientState}`,
         `Customer address: ${recipientSnapshot.address}`,
         `Customer pincode: ${recipientSnapshot.postal_code}`,
         `Service: ${serviceSnapshot.description}`,
+        `Purchased plan version: ${serviceSnapshot.plan_version}`,
+        `Billing term: ${billingPeriod}`,
+        `Term validity: ${istDateTime(serviceSnapshot.term_starts_at)} to ${istDateTime(serviceSnapshot.term_ends_at)}`,
         `SAC: ${sacCode}`,
+        `Place of supply: ${recipientState} (${supplyKind.replaceAll("_", " ")})`,
         `Tax rate: ${rateBps / 100}%`,
         `Taxable amount: INR ${formatPaise(breakdown.taxablePaise)}`,
         `CGST: INR ${formatPaise(breakdown.cgstPaise)}`,
         `SGST: INR ${formatPaise(breakdown.sgstPaise)}`,
         `IGST: INR ${formatPaise(breakdown.igstPaise)}`,
+        `Discount: INR ${formatPaise(serviceSnapshot.discount_paise)} (none applied)`,
         `Total (GST inclusive): INR ${formatPaise(breakdown.grossPaise)}`,
-      ]);
+      ];
+      // Render once before reserving a legal number so unsupported text or
+      // pathological page counts cannot consume a sequence number silently.
+      buildSubscriptionPdf(invoiceLines("NEXORA/0000-00/000000"));
+      const { data: invoiceNumber, error: numberError } = await db.rpc(
+        "reserve_subscription_invoice_number",
+        { p_prefix: "NEXORA", p_financial_year: currentFinancialYear() },
+      );
+      if (numberError || typeof invoiceNumber !== "string") {
+        throw new Error("INVOICE_NUMBER_RESERVATION_FAILED");
+      }
+      const pdf = buildSubscriptionPdf(invoiceLines(invoiceNumber));
       const pdfHash = await sha256Hex(pdf);
       const storagePath = `${environment}/${context.owner_id}/${
         invoiceNumber.replaceAll("/", "-")
@@ -654,6 +694,22 @@ Deno.serve(async (request: Request) => {
     }
   }
 
+  async function issueSubscriptionInvoiceIfEligible(paymentId: string) {
+    const startedAt = performance.now();
+    const result = await issueSubscriptionInvoiceIfEligibleInternal(paymentId);
+    safeLogger.info("Subscription invoice generation outcome", {
+      request_id: requestId,
+      stage: "invoice_generation",
+      outcome: result.issued === true ? "issued" : "pending",
+      duplicate: result.already_issued === true || result.duplicate === true,
+      duration_ms: Math.round(performance.now() - startedAt),
+      ...(typeof result.reason === "string" && /^[A-Z0-9_]{1,80}$/.test(result.reason)
+        ? { error_code: result.reason }
+        : {}),
+    });
+    return result;
+  }
+
   async function finishSubscriptionPaymentSuccessEmailJob(
     paymentId: string,
     success: boolean,
@@ -682,7 +738,7 @@ Deno.serve(async (request: Request) => {
     return true;
   }
 
-  async function processSubscriptionPaymentSuccessEmail(
+  async function processSubscriptionPaymentSuccessEmailInternal(
     paymentId: string,
     invoiceAttempt?: Record<string, unknown>,
   ) {
@@ -1054,6 +1110,25 @@ Deno.serve(async (request: Request) => {
       return { sent: false, pending: true, reason: code };
     }
   }
+  async function processSubscriptionPaymentSuccessEmail(
+    paymentId: string,
+    invoiceAttempt?: Record<string, unknown>,
+  ) {
+    const startedAt = performance.now();
+    const result = await processSubscriptionPaymentSuccessEmailInternal(paymentId, invoiceAttempt);
+    safeLogger.info("Subscription receipt delivery outcome", {
+      request_id: requestId,
+      stage: "payment_receipt_delivery",
+      outcome: result.sent === true ? "provider_accepted" : result.pending === true ? "retry_pending" : "not_sent",
+      duplicate: result.duplicate === true,
+      duration_ms: Math.round(performance.now() - startedAt),
+      ...(typeof result.reason === "string" && /^[A-Z0-9_]{1,80}$/.test(result.reason)
+        ? { error_code: result.reason }
+        : {}),
+    });
+    return result;
+  }
+
   async function issueSubscriptionCreditNoteIfEligible(refund: {
     id: string;
     provider_refund_id: string;
@@ -1152,7 +1227,7 @@ Deno.serve(async (request: Request) => {
     }
   }
 
-  async function activateVerifiedPayment(
+  async function activateVerifiedPaymentInternal(
     paymentId: string,
     orderId: string,
   ) {
@@ -1199,7 +1274,10 @@ Deno.serve(async (request: Request) => {
         p_currency: "INR",
       },
     );
-    if (error) throw new Error("SUBSCRIPTION_ACTIVATION_FAILED");
+    if (error || data?.success !== true) {
+      await queueSubscriptionOperationalAlert("paid_but_not_active");
+      throw new Error("SUBSCRIPTION_ACTIVATION_FAILED");
+    }
 
     const { error: attemptError } = await db.rpc(
       "record_subscription_payment_attempt",
@@ -1256,6 +1334,35 @@ Deno.serve(async (request: Request) => {
       }
     }
     return { activation: data, invoice, email, payment_id: paymentId, order_id: orderId };
+  }
+
+  async function activateVerifiedPayment(paymentId: string, orderId: string) {
+    const startedAt = performance.now();
+    try {
+      const result = await activateVerifiedPaymentInternal(paymentId, orderId);
+      const activation = result.activation && typeof result.activation === "object"
+        ? result.activation as Record<string, unknown>
+        : {};
+      safeLogger.info("Subscription activation outcome", {
+        request_id: requestId,
+        stage: "subscription_activation",
+        outcome: activation.success === true ? "active" : "not_active",
+        duplicate: activation.duplicate === true,
+        duration_ms: Math.round(performance.now() - startedAt),
+      });
+      return result;
+    } catch (error) {
+      safeLogger.error("Subscription activation deferred", {
+        request_id: requestId,
+        stage: "subscription_activation",
+        outcome: "pending_reconciliation",
+        duration_ms: Math.round(performance.now() - startedAt),
+        error_code: error instanceof Error && /^[A-Z0-9_]{1,80}$/.test(error.message)
+          ? error.message
+          : "SUBSCRIPTION_ACTIVATION_FAILED",
+      });
+      throw error;
+    }
   }
 
   async function recordVerifiedTestPayment(
@@ -1937,6 +2044,9 @@ Deno.serve(async (request: Request) => {
         },
         enqueueTimeoutMs: 1600,
       });
+      if (ingress.status === 401 && ingress.body.error === "INVALID_WEBHOOK_SIGNATURE") {
+        await queueSubscriptionOperationalAlert("invalid_webhook_signature");
+      }
       if (ingress.status === 200) {
         safeLogger.info("Razorpay webhook durably acknowledged", {
           request_id: requestId,
@@ -2023,6 +2133,38 @@ Deno.serve(async (request: Request) => {
         return respond({ error: "WEBHOOK_QUEUE_UNAVAILABLE" }, 503);
       }
       const queueAlertRecipient = env("SUBSCRIPTION_WEBHOOK_ALERT_EMAIL").trim();
+      const recordQueueHealth = async () => {
+        if (!db) return;
+        try {
+          const { data: health, error } = await db.rpc(
+            "subscription_webhook_queue_health",
+            { p_test: isTestMode },
+          );
+          if (error || !health || typeof health !== "object") {
+            throw new Error("WEBHOOK_QUEUE_HEALTH_UNAVAILABLE");
+          }
+          safeLogger.info("Subscription webhook queue health", {
+            request_id: requestId,
+            stage: "webhook_queue_health",
+            gateway_mode: mode,
+            backlog_count: Number.isSafeInteger(health.backlog) ? health.backlog : null,
+            oldest_pending_seconds: Number.isSafeInteger(health.oldest_pending_seconds)
+              ? health.oldest_pending_seconds
+              : null,
+            expired_lease_count: Number.isSafeInteger(health.expired_leases)
+              ? health.expired_leases
+              : null,
+            dead_letter_count: Number.isSafeInteger(health.dead_letter)
+              ? health.dead_letter
+              : null,
+          });
+        } catch {
+          safeLogger.warn("Subscription webhook queue health unavailable", {
+            request_id: requestId,
+            stage: "webhook_queue_health",
+          });
+        }
+      };
       const queueOperationsAlert = async () => {
         if (!queueAlertRecipient) return;
         try {
@@ -2040,6 +2182,7 @@ Deno.serve(async (request: Request) => {
       };
       if (queued === null) {
         await queueOperationsAlert();
+        await recordQueueHealth();
         return respond({ processed: 0, failed: 0 });
       }
       if (!queued || typeof queued !== "object" || Array.isArray(queued)) {
@@ -2066,6 +2209,7 @@ Deno.serve(async (request: Request) => {
         return respond({ error: "INVALID_WEBHOOK_CLAIM" }, 503);
       }
 
+      const eventProcessingStartedAt = performance.now();
       let dispatchResult: "completed" | "retry" | "review" = "completed";
       let dispatchError: string | null = null;
       let processingResult: Record<string, unknown> | null = null;
@@ -2159,6 +2303,7 @@ Deno.serve(async (request: Request) => {
         });
       }
 
+      const processingDurationMs = Math.round(performance.now() - eventProcessingStartedAt);
       let finishResponse: { data: any; error: unknown };
       try {
         finishResponse = await awaitSubscriptionWebhookRpc(
@@ -2179,6 +2324,18 @@ Deno.serve(async (request: Request) => {
         return respond({ error: "WEBHOOK_CLAIM_NOT_FINALIZED" }, 503);
       }
       await queueOperationsAlert();
+      await recordQueueHealth();
+      safeLogger.info("Subscription webhook dispatch finalized", {
+        request_id: requestId,
+        stage: "webhook_event_processing",
+        dispatch_status: dispatchResult,
+        retry_count: Number.isSafeInteger(Number(queued.retry_count))
+          ? Number(queued.retry_count)
+          : null,
+        processing_duration_ms: Number.isSafeInteger(Number(processingDurationMs))
+          ? processingDurationMs
+          : null,
+      });
       return respond({
         processed: dispatchResult === "completed" ? 1 : 0,
         failed: dispatchResult === "completed" ? 0 : 1,
@@ -2308,10 +2465,7 @@ Deno.serve(async (request: Request) => {
       return respond({ error: "ADMIN_MFA_ENROLLMENT_REQUIRED" }, 403);
     }
 
-    if (body.action === "provision_razorpay_subscription_mapping") {
-      if (!databaseSafe || !db) {
-        return respond({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
-      }
+    if (privilegedWebhookAdminAction) {
       const { data: adminRecord, error: adminError } = await ownerDb
         .from("app_admins")
         .select("user_id")
@@ -2322,6 +2476,26 @@ Deno.serve(async (request: Request) => {
       }
       if (!adminRecord) return respond({ error: "ADMIN_ACCESS_REQUIRED" }, 403);
 
+      const { data: adminQuota, error: adminQuotaError } = await authDb.rpc(
+        "studioflow_edge_rate_limit_claim",
+        {
+          p_bucket_key: `subscription-admin:${user.id}`,
+          p_window_seconds: 600,
+          p_max_attempts: 10,
+        },
+      );
+      if (adminQuotaError || typeof adminQuota?.allowed !== "boolean") {
+        return respond({ error: "RATE_LIMIT_UNAVAILABLE" }, 503);
+      }
+      if (!adminQuota.allowed) {
+        return respond({ error: "TOO_MANY_REQUESTS" }, 429);
+      }
+    }
+
+    if (body.action === "provision_razorpay_subscription_mapping") {
+      if (!databaseSafe || !db) {
+        return respond({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
+      }
       diagnosticStage = "subscription_mapping_provision";
       try {
         const provisioned = await provisionRazorpaySubscriptionMapping({
@@ -2378,16 +2552,6 @@ Deno.serve(async (request: Request) => {
       ) {
         return respond({ error: "INVALID_WEBHOOK_REQUEUE_REQUEST" }, 400);
       }
-      const { data: adminRecord, error: adminError } = await ownerDb
-        .from("app_admins")
-        .select("user_id")
-        .eq("user_id", user.id)
-        .maybeSingle();
-      if (adminError) {
-        return respond({ error: "ADMIN_AUTHORIZATION_UNAVAILABLE" }, 503);
-      }
-      if (!adminRecord) return respond({ error: "ADMIN_ACCESS_REQUIRED" }, 403);
-
       let requeueResponse: { data: any; error: unknown };
       try {
         requeueResponse = await awaitSubscriptionWebhookRpc(
@@ -2461,6 +2625,53 @@ Deno.serve(async (request: Request) => {
         database_safe: databaseSafe,
         checkout_enabled: checkoutReady,
         auth_verified: true,
+      });
+    }
+
+    // Browser return/recovery reads only this authenticated owner's canonical
+    // order state. Query-string plan, amount, payment IDs, and success markers
+    // are never used to grant an entitlement or mark a payment as verified.
+    if (body.action === "order_status") {
+      if (!databaseSafe || !db) {
+        return respond({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
+      }
+      const orderId = typeof body.razorpay_order_id === "string"
+        ? body.razorpay_order_id.trim()
+        : "";
+      if (!/^order_[A-Za-z0-9]+$/.test(orderId)) {
+        return respond({ error: "INVALID_ORDER_REFERENCE" }, 400);
+      }
+      const { data: order, error: orderError } = await db.rpc(
+        "studioflow_subscription_order_status",
+        {
+          p_provider_order_id: orderId,
+          p_owner_id: user.id,
+          p_is_test: isTestMode,
+        },
+      );
+      if (orderError) {
+        safeLogger.error("Subscription order status lookup failed", {
+          request_id: requestId,
+          stage: "subscription_order_status",
+          database_error_code: safeDatabaseErrorCode(orderError),
+        });
+        return respond({ error: "ORDER_STATUS_UNAVAILABLE" }, 503);
+      }
+      if (!order) return respond({ error: "SUBSCRIPTION_ORDER_NOT_FOUND" }, 404);
+      return respond({
+        success: true,
+        order: {
+          order_id: order.provider_order_id,
+          payment_id: order.provider_payment_id,
+          plan: order.plan_key,
+          billing_period: order.billing_period,
+          amount_paise: order.amount_paise,
+          currency: order.currency,
+          status: order.status,
+          payment_attempt_status: order.payment_attempt_status,
+          verified_at: order.verified_at,
+          workspace_term_id: order.workspace_term_id,
+        },
       });
     }
 
@@ -2764,6 +2975,40 @@ Deno.serve(async (request: Request) => {
       return respond({ success: true, cancellation: result });
     }
 
+    if (body.action === "retry_invoice") {
+      if (typeof body.payment_id !== "string" || !PAYMENT_PATTERN.test(body.payment_id)) {
+        return respond({ error: "INVALID_PAYMENT_REFERENCE" }, 400);
+      }
+      if (!db) return respond({ error: "SUBSCRIPTION_DATABASE_REQUIRED" }, 503);
+      const { data: context, error: contextError } = await db.rpc(
+        "get_subscription_payment_context",
+        { p_provider_payment_id: body.payment_id },
+      );
+      // The RPC is service-role-only. Bind its result to the authenticated
+      // workspace before the document worker is allowed to read or issue.
+      if (contextError || !context || context.owner_id !== user.id ||
+          context.provider_reference !== body.payment_id) {
+        return respond({ error: "DOCUMENT_NOT_FOUND" }, 404);
+      }
+      const result = await issueSubscriptionInvoiceIfEligible(body.payment_id);
+      if (result.issued === true) {
+        return respond({
+          success: true,
+          status: "issued",
+          invoice_id: result.invoice_id,
+          invoice_number: result.invoice_number,
+          already_issued: result.already_issued === true,
+        });
+      }
+      return respond({
+        success: false,
+        status: "pending",
+        error: typeof result.reason === "string" && /^[A-Z0-9_]{1,80}$/.test(result.reason)
+          ? result.reason
+          : "INVOICE_ISSUANCE_PENDING",
+      });
+    }
+
     if (
       body.action === "download_invoice" ||
       body.action === "download_credit_note"
@@ -2785,6 +3030,16 @@ Deno.serve(async (request: Request) => {
         },
       );
       if (documentError || !document?.bucket || !document?.path) {
+        return respond({ error: "DOCUMENT_NOT_FOUND" }, 404);
+      }
+      const environment = document.environment;
+      const expectedPrefix = `${environment}/${user.id}/`;
+      const filename = typeof document.path === "string" && document.path.startsWith(expectedPrefix)
+        ? document.path.slice(expectedPrefix.length)
+        : "";
+      if (document.bucket !== "subscription-invoices" ||
+          !["test", "live"].includes(environment) ||
+          !/^[A-Za-z0-9][A-Za-z0-9._-]{0,180}\.pdf$/.test(filename)) {
         return respond({ error: "DOCUMENT_NOT_FOUND" }, 404);
       }
       const { data: signed, error: signedError } = await db.storage
@@ -2841,6 +3096,86 @@ Deno.serve(async (request: Request) => {
           error: "ORDER_CREATION_FAILED",
           code: safeDatabaseErrorCode(orderError),
         }, 409);
+      }
+
+      const orderAmount = Number(order.amount_paise);
+      if (!Number.isSafeInteger(orderAmount) || orderAmount <= 0) {
+        return respond({ error: "ORDER_SNAPSHOT_INVALID" }, 409);
+      }
+      const orderBilling = order.billing_snapshot && typeof order.billing_snapshot === "object"
+        ? order.billing_snapshot as Record<string, unknown>
+        : {};
+      const customerState = typeof orderBilling.state_code === "string"
+        ? orderBilling.state_code.trim()
+        : "";
+      let taxSnapshot: Record<string, unknown>;
+      if (isTestMode) {
+        taxSnapshot = {
+          status: "test_only",
+          prices_include_tax: true,
+          gross_paise: orderAmount,
+          rate_bps: null,
+          taxable_paise: null,
+          cgst_paise: null,
+          sgst_paise: null,
+          igst_paise: null,
+        };
+      } else if (supplierTaxReady && /^\d{2}$/.test(customerState)) {
+        const rateBps = Number(env("SUBSCRIPTION_GST_RATE_BPS"));
+        const supplyKind = customerState === env("SUBSCRIPTION_SUPPLIER_STATE_CODE")
+          ? "intra_state"
+          : "inter_state";
+        const breakdown = calculateSubscriptionGst(orderAmount, supplyKind, rateBps);
+        taxSnapshot = {
+          status: "verified",
+          prices_include_tax: true,
+          gross_paise: breakdown.grossPaise,
+          rate_bps: breakdown.rateBps,
+          supply_kind: breakdown.supplyKind,
+          supplier_gstin: env("SUBSCRIPTION_SUPPLIER_GSTIN").toUpperCase(),
+          supplier_legal_name: env("SUBSCRIPTION_SUPPLIER_LEGAL_NAME"),
+          supplier_address: env("SUBSCRIPTION_SUPPLIER_ADDRESS"),
+          supplier_state_code: env("SUBSCRIPTION_SUPPLIER_STATE_CODE"),
+          sac_code: env("SUBSCRIPTION_SAC_CODE"),
+          recipient_state_code: customerState,
+          taxable_paise: breakdown.taxablePaise,
+          cgst_paise: breakdown.cgstPaise,
+          sgst_paise: breakdown.sgstPaise,
+          igst_paise: breakdown.igstPaise,
+        };
+      } else {
+        taxSnapshot = {
+          status: "pending_review",
+          prices_include_tax: true,
+          gross_paise: orderAmount,
+          rate_bps: null,
+          taxable_paise: null,
+          cgst_paise: null,
+          sgst_paise: null,
+          igst_paise: null,
+        };
+      }
+      const { data: commercialSnapshot, error: snapshotError } = await db.rpc(
+        "studioflow_snapshot_subscription_order",
+        {
+          p_order_id: order.id,
+          p_owner_id: user.id,
+          p_is_test: isTestMode,
+          p_tax_snapshot: taxSnapshot,
+        },
+      );
+      if (snapshotError || !commercialSnapshot ||
+          commercialSnapshot.workspace_owner_id !== user.id ||
+          commercialSnapshot.plan_key !== body.plan ||
+          commercialSnapshot.billing_period !== body.period ||
+          Number(commercialSnapshot.amount_paise) !== orderAmount ||
+          commercialSnapshot.currency !== "INR") {
+        safeLogger.error("Subscription commercial snapshot could not be bound", {
+          request_id: requestId,
+          stage: "subscription_order_snapshot",
+          database_error_code: safeDatabaseErrorCode(snapshotError),
+        });
+        return respond({ error: "ORDER_SNAPSHOT_UNAVAILABLE", request_id: requestId }, 503);
       }
 
       if (order.status === "pending" && order.provider_order_id) {
