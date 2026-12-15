@@ -58,7 +58,7 @@ const salonPricingStart = salonHtml.indexOf('<section class="sl-section sl-compa
 assert.ok(salonPricingStart >= 0, 'SalonOS renders the same compact pricing component');
 const salonPricingEnd = salonHtml.indexOf('</section>', salonPricingStart) + '</section>'.length;
 const salonPricing = salonHtml.slice(salonPricingStart, salonPricingEnd);
-const salonCards = [...salonPricing.matchAll(/<article class="sl-compact-card[^>]*>[\\s\\S]*?<\\/article>/g)].map(x => x[0]);
+const salonCards = [...salonPricing.matchAll(/<article class="sl-compact-card[^>]*>[\s\S]*?<\/article>/g)].map(x => x[0]);
 const normalizePricingCtaState = (items: string[]) => items.map(card =>
   card.replace(/<button\b[^>]*>[\s\S]*?<\/button>/, '<button data-pricing-cta-state />'),
 );
