@@ -56,7 +56,7 @@ import { NearbyCustomerDiscoverySection } from './sections/NearbyCustomerDiscove
 import { TestimonialSection } from './sections/TestimonialSection';
 import { FaqSection } from './sections/FaqSection';
 import { FinalCtaSection } from './sections/FinalCtaSection';
-import { OwnerPlanBilling } from '../OwnerPlanBilling';
+import { CheckoutIssueNotice, OwnerPlanBilling, type CheckoutErrorDetails } from '../OwnerPlanBilling';
 import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
 import './nexoraLanding.css';
 
@@ -100,6 +100,7 @@ const PRICING_FOOTER_NAV = [
 const APPROVED_CATALOGUE = FEATURE_CATEGORIES.flatMap((category) => category.items);
 
 type ActivePricingSubscription = {
+  id?: string | null;
   plan_key: string;
   billing_period: 'trial' | 'days_30' | 'annual' | string;
   starts_at: string;
@@ -139,9 +140,6 @@ function activePlanDisplayName(planKey: string): string {
 
 function activeDaysRemaining(term: ActivePricingSubscription): number | null {
   if (!term.ends_at) return null;
-  if (typeof term.remaining_days === 'number' && Number.isFinite(term.remaining_days)) {
-    return Math.max(0, Math.ceil(term.remaining_days));
-  }
   const expiry = Date.parse(term.ends_at);
   return Number.isFinite(expiry)
     ? Math.max(0, Math.ceil((expiry - Date.now()) / 86_400_000))
@@ -178,6 +176,9 @@ function PricingLandingDocument({
   selectionMessage,
   selectingPlanId,
   onCheckoutEnded,
+  checkoutIssue,
+  onViewActivePlan,
+  onContactSupport,
   activeSubscription,
   subscriptionStatusLoading,
   subscriptionStatusError,
@@ -195,7 +196,10 @@ function PricingLandingDocument({
   selectPlan: (plan: PricingPlan) => void;
   selectionMessage: string;
   selectingPlanId: PricingPlan['id'] | null;
-  onCheckoutEnded: (message?: string) => void;
+  onCheckoutEnded: (message?: string, issue?: CheckoutErrorDetails | null) => void;
+  checkoutIssue: CheckoutErrorDetails | null;
+  onViewActivePlan: () => void;
+  onContactSupport: () => void;
   activeSubscription: ActivePricingSubscription | null;
   subscriptionStatusLoading: boolean;
   subscriptionStatusError: string;
@@ -296,12 +300,12 @@ function PricingLandingDocument({
           </div>
         </section>
         {activeSubscription ? (
-          <aside className="sl-pricing-subscription-summary sl-container" aria-label="Your active subscription">
+          <aside id="active-subscription-summary" className="sl-pricing-subscription-summary sl-container" aria-label="Your active subscription">
             <div className="sl-pricing-subscription-summary__heading">
               <CheckCircle2 size={22} aria-hidden="true" />
               <div>
-                <strong>Your subscription is active</strong>
-                <span>Plan changes are locked until the current term expires.</span>
+                <strong>Your current plan is active</strong>
+                <span>You will not be charged for another plan while this plan is active.</span>
               </div>
             </div>
             <dl className="sl-pricing-subscription-summary__details">
@@ -310,26 +314,55 @@ function PricingLandingDocument({
                 <dd>{activePlanDisplayName(activeSubscription.plan_key)} ({activeBillingCycle(activeSubscription.billing_period)})</dd>
               </div>
               <div>
-                <dt>Purchased on</dt>
+                <dt>Started on</dt>
                 <dd>{formatPricingDate(activeSubscription.starts_at)}</dd>
               </div>
               <div>
-                <dt>Valid until</dt>
+                <dt>Expires on</dt>
                 <dd>{formatPricingDate(activeSubscription.ends_at)}</dd>
               </div>
               <div>
-                <dt>Time left</dt>
+                <dt>Time remaining</dt>
                 <dd>{activeDaysRemaining(activeSubscription) === null
-                  ? 'No expiry date'
+                  ? 'No expiry date recorded'
                   : activeDaysRemaining(activeSubscription) === 1
                     ? '1 day remaining'
                     : `${activeDaysRemaining(activeSubscription)} days remaining`}</dd>
               </div>
             </dl>
+            <div className="sl-pricing-subscription-summary__rules">
+              <strong>What happens if you choose another plan?</strong>
+              {activeSubscription.ends_at ? (
+                <>
+                  <p>Your {activePlanDisplayName(activeSubscription.plan_key)} ({activeBillingCycle(activeSubscription.billing_period)}) plan continues until {formatPricingDate(activeSubscription.ends_at)}. Selecting another Lite, Grow, Standard or Premium monthly/yearly plan now does not create a new order or take another payment.</p>
+                  <p>The new plan is <strong>not queued</strong> and will <strong>not activate automatically</strong>. Nexora does not apply an immediate mid-cycle upgrade or credit unused days.</p>
+                  <p>After {formatPricingDate(activeSubscription.ends_at)}, choose your next plan and complete payment yourself. The new plan starts after that payment is verified.</p>
+                </>
+              ) : (
+                <p>No expiry date is recorded, so we cannot estimate when a plan change will be available. Please contact Nexora support before making another subscription payment.</p>
+              )}
+            </div>
           </aside>
         ) : null}
         {subscriptionStatusError ? (
           <p className="sl-container sl-pricing-subscription-error" role="alert">{subscriptionStatusError}</p>
+        ) : null}
+        {checkoutIssue ? (
+          <div className="sl-container sl-pricing-checkout-issue">
+            <CheckoutIssueNotice
+              issue={checkoutIssue}
+              actionLabel={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED'
+                ? 'View Active Plan & Schedule'
+                : checkoutIssue.code === 'ORDER_ALREADY_PROCESSED'
+                  ? 'Contact NEXORA Support'
+                  : 'Back to Plans'}
+              onAction={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED'
+                ? onViewActivePlan
+                : checkoutIssue.code === 'ORDER_ALREADY_PROCESSED'
+                  ? onContactSupport
+                  : onBackToPlans}
+            />
+          </div>
         ) : null}
         <PricingPlansSection
           interval={interval}
@@ -379,6 +412,7 @@ export function NexoraPricingLandingPage() {
   const [showPostPaymentConfirmation, setShowPostPaymentConfirmation] = useState(false);
   const [selectingPlanId, setSelectingPlanId] = useState<PricingPlan['id'] | null>(null);
   const [selectionMessage, setSelectionMessage] = useState('');
+  const [checkoutIssue, setCheckoutIssue] = useState<CheckoutErrorDetails | null>(null);
   const [activeSubscription, setActiveSubscription] = useState<ActivePricingSubscription | null>(null);
   const [subscriptionStatusLoading, setSubscriptionStatusLoading] = useState(true);
   const [subscriptionStatusError, setSubscriptionStatusError] = useState('');
@@ -541,6 +575,7 @@ export function NexoraPricingLandingPage() {
       return;
     }
     setSelectionMessage('');
+    setCheckoutIssue(null);
     setShowPostPaymentConfirmation(false);
     clearSubscriptionConfirmation();
     setSelectingPlanId(plan.id);
@@ -572,10 +607,25 @@ export function NexoraPricingLandingPage() {
     }
   };
 
-  const finishInlineCheckout = (message?: string) => {
+  const finishInlineCheckout = (message?: string, issue?: CheckoutErrorDetails | null) => {
     setAutoStartCheckout(false);
     setSelected(null);
     setSelectionMessage(message || '');
+    setCheckoutIssue(issue ?? null);
+    if (issue?.code === 'ACTIVE_SUBSCRIPTION_LOCKED') void refreshSubscriptionStatus();
+  };
+
+  const viewActivePlanSchedule = () => {
+    void refreshSubscriptionStatus();
+    document.getElementById('active-subscription-summary')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const contactNexoraSupport = () => {
+    const supportPanel = document.querySelector<HTMLDetailsElement>('details.nexora-support');
+    if (!supportPanel) return;
+    supportPanel.open = true;
+    supportPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    supportPanel.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
   };
 
   return (
@@ -624,6 +674,9 @@ export function NexoraPricingLandingPage() {
           selectionMessage={selectionMessage}
           selectingPlanId={selectingPlanId}
           onCheckoutEnded={finishInlineCheckout}
+          checkoutIssue={checkoutIssue}
+          onViewActivePlan={viewActivePlanSchedule}
+          onContactSupport={contactNexoraSupport}
           activeSubscription={activeSubscription}
           subscriptionStatusLoading={subscriptionStatusLoading}
           subscriptionStatusError={subscriptionStatusError}
