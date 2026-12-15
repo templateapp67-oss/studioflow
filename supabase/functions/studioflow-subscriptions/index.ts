@@ -1332,7 +1332,8 @@ Deno.serve(async (request: Request) => {
           order_id: orderId,
           amount_paise: payment.amount,
           currency: payment.currency,
-          paid_at: new Date(Number(payment.created_at) * 1000).toISOString(),
+          paid_at: Number.isSafeInteger(payment.created_at) && payment.created_at > 0 && payment.created_at <= 253402300799
+            ? new Date(payment.created_at * 1000).toISOString() : null,
           payment_method: typeof payment.method === "string" ? payment.method : null,
         },
       } : {}),
