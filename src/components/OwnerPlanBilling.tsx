@@ -1373,12 +1373,11 @@ export function OwnerPlanBilling({
                   !Number.isSafeInteger(receipt.amount_paise) || receipt.amount_paise <= 0 ||
                   receipt.currency !== 'INR') throw new Error('Verified test receipt is unavailable.');
               if (checkoutOwnerIdRef.current !== ownerId) return;
+              // Keep the inline checkout mounted until the owner dismisses the
+              // verified receipt. Ending checkout here unmounts this component
+              // before the receipt can be shown or downloaded.
               setTestReceipt(receipt);
-              if (autoStartCheckout) {
-                onCheckoutEnded('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.');
-              } else {
-                setCheckoutMessage('');
-              }
+              setCheckoutMessage('');
             } else {
               if (verified?.result?.activation?.success !== true) throw new Error(verified?.error || 'Payment verification failed.');
               setCheckoutMessage('Payment verified. Loading your activated plan and benefits…');
@@ -2059,6 +2058,7 @@ export function OwnerPlanBilling({
                   </div>
                 ) : null}
               </div>
+              </div>
             )}
             {currentTerm && currentTerm.billing_period !== 'trial' && !snapshot.cancellation && (
               <div className="mt-3">
@@ -2246,7 +2246,6 @@ export function OwnerPlanBilling({
         )}
       </section>
 
-      <section className="workspace-card" aria-label="Billing history">
       <section id="billing-history" className="workspace-card" aria-label="Billing history" tabIndex={-1}>
         <h2>Billing history</h2>
         <h3>Subscription history</h3>
@@ -2286,14 +2285,6 @@ export function OwnerPlanBilling({
                     <td className="p-2 text-right">{payment.entry_kind === 'capture' && /^pay_[A-Za-z0-9]+$/.test(payment.provider_reference) && payment.plan_key && ['days_30', 'annual'].includes(payment.billing_period || '') ? (
                       <a className="underline font-semibold" href={`/?module=38&subscription_confirmed=1&confirmed_plan=${encodeURIComponent(payment.plan_key)}&billing_interval=${payment.billing_period === 'annual' ? 'annual' : 'monthly'}&subscription_payment_id=${encodeURIComponent(payment.provider_reference)}`}>Open permanent receipt</a>
                     ) : '—'}</td>
-              <thead><tr><th className="text-left p-2">Reference</th><th className="text-left p-2">Type</th><th className="text-left p-2">Verified</th><th className="text-right p-2">Amount</th></tr></thead>
-              <tbody>
-                {paymentHistory.map(payment => (
-                  <tr key={payment.id} className="border-t">
-                    <td className="p-2">{payment.provider_reference}</td>
-                    <td className="p-2 capitalize">{payment.entry_kind}</td>
-                    <td className="p-2">{formatDate(payment.verified_at)}</td>
-                    <td className="p-2 text-right">₹{formatNexoraMoney(payment.amount_paise / 100)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -2355,7 +2346,6 @@ export function OwnerPlanBilling({
         ))}
         <p className="text-xs muted mt-3">Tax document issuance remains disabled until supplier GST registration, legal address and service classification are independently verified.</p>
       </section>
-      {billingHistory}
 
       <OwnerRouteSettlements />
       <section className="workspace-card" aria-label="Plan entitlements">
