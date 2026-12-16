@@ -11,6 +11,7 @@ try {
     '20261204121000_nexora_plan_access.sql',
     '20261204124000_nexora_promotion_action_access.sql',
     '20261204125100_nexora_payroll_action_access.sql',
+    '20261214200000_studioflow_owner_expense_records.sql',
   ]) await db.exec(readFileSync(`supabase/migrations/${migration}`, 'utf8'));
 
   for (const [plan, maximum, unlimited] of [
@@ -19,7 +20,8 @@ try {
   ]) {
     const { rows: [{ access }] } = await db.query('select studioflow_commercial.plan_access($1) as access', [plan]);
     assert.deepEqual(access.staff, { maximum, unlimited });
-    assert.equal(Object.keys(access.features).length, 26);
+    assert.equal(Object.keys(access.features).length, 27);
+    assert.equal(access.features.expenses, ['grow', 'standard', 'premium'].includes(plan) ? 'included' : null);
   }
   await db.query('insert into auth.users(id) values ($1), ($2)', [owner, staff]);
   await db.query('insert into public.studioflow_accounts(user_id) values ($1) on conflict do nothing', [owner]);
@@ -86,6 +88,8 @@ try {
     );
     assert.equal(rate, '0');
     await db.exec('set role authenticated');
+    const { rows: [{ expensesAllowed }] } = await db.query('select public.studioflow_owner_has_expense_access() as "expensesAllowed"');
+    assert.equal(expensesAllowed, expected, `${plan}/${period}/expenses`);
     for (const feature of ['ai-offer','ai-poster','unknown']) {
       const { rows: [{ allowed }] } = await db.query('select public.studioflow_can_generate_promotion($1) as allowed', [feature]);
       assert.equal(allowed, expected && feature !== 'unknown', `${plan}/${period}/${feature}`);

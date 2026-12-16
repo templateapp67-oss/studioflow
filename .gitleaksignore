@@ -8,3 +8,9 @@ d8be31172ead5305bb64f3776a3d8a1b54f66754:scripts/generate-sitemap.mjs:generic-ap
 
 # Static marketplace application idempotency label (a database value, not a credential).
 960ac6c6deeb8c71691f72e543cf36bdef71b181:supabase/migrations/20261204120000_marketplace_partner_applications.sql:generic-api-key:56
+
+# Synthetic UUID request_key values in subscription invoice-context and endpoint fixtures.
+# These exact historical findings are not credentials; current tests construct request keys at runtime.
+976f46b58082a07cbc64a724afbeec3ffd920951:scripts/verify-subscription-invoice-context.mjs:generic-api-key:41
+976f46b58082a07cbc64a724afbeec3ffd920951:tests/subscriptionWebhookEndpoint.test.mjs:generic-api-key:281
+976f46b58082a07cbc64a724afbeec3ffd920951:tests/subscriptionWebhookEndpoint.test.mjs:generic-api-key:325

@@ -1,6 +1,7 @@
 import React from 'react';
 import {act,create} from 'react-test-renderer';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {OwnerWorkspace} from '../src/components/OwnerWorkspace';
 import {CATEGORY_TEMPLATES} from '../src/categoryTemplates';
 import {INITIAL_SALON_PROFILE} from '../src/mockData';
@@ -11,11 +12,34 @@ import {ownerModule,OWNER_BUSINESS_TOOLS} from '../src/lib/ownerNavigation';
 assert.equal(new Set(OWNER_BUSINESS_TOOLS.map(({id})=>id)).size,OWNER_BUSINESS_TOOLS.length,'Owner business tool IDs must be unique.');
 assert.equal(ownerModule('36'),36,'The established AI Phone Receptionist route keeps module 36.');
 assert.equal(ownerModule('37'),37,'Manual Staff Attendance uses its own module ID.');
+assert.equal(ownerModule('38'),38,'Owner subscription billing uses module 38.');
+assert.equal(ownerModule('39'),39,'Owner expense records use module 39.');
+assert.equal(canAccessModule('owner',38),true);
+assert.equal(canAccessModule('owner',39),true);
+const workspaceSource=readFileSync('src/components/OwnerWorkspace.tsx','utf8');
+const appSource=readFileSync('src/App.tsx','utf8');
+const billingSource=readFileSync('src/components/OwnerPlanBilling.tsx','utf8');
+const pricingSource=readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx','utf8');
+const salonSource=readFileSync('src/components/nexora-landing/NexoraSalonLandingPage.tsx','utf8');
+assert.match(workspaceSource,/active === 38 && actorRole === 'owner'/,'module 38 mounts billing only for the authenticated owner workspace');
+assert.match(workspaceSource,/active === 39 && actorRole === 'owner'/,'module 39 mounts expenses only for the authenticated owner workspace');
+assert.match(workspaceSource,/OwnerExpensesPanel/,'owner workspace loads the expenses feature panel');
+assert.match(workspaceSource,/showCheckoutControls={false}/,'CRM billing does not present a hard-coded checkout amount');
+assert.match(workspaceSource,/setBillingConfirmationVisible\(params\.get\('subscription_confirmed'\)==='1'\)/,'browser Back and Forward synchronize the persistent receipt modal with the URL');
+assert.match(workspaceSource,/key=\{`owner-billing:\$\{billingRouteVersion\}:\$\{location\.search\}`\}/,'receipt query changes remount billing with the correct owner-scoped payment reference');
+assert.match(workspaceSource,/const receiptPlan = isPricingPlanId\(confirmedPlan\)/,'permanent receipt restores its actual plan and interval');
+assert.ok(pricingSource.includes("window.location.assign('/?module=38')"),'pricing confirmation returns to the owner billing workspace');
+assert.ok(salonSource.includes("window.location.assign('/?module=38')"),'SalonOS confirmation returns to the owner billing workspace');
+assert.match(appSource,/\['20','38','39'\]\.includes\(query\.get\('module'\)\s*\|\|\s*''\)/,'subscription and reminder deep links override stale saved UI view state');
+assert.ok(billingSource.includes('href={`/?module=38&subscription_confirmed=1'),'permanent receipt opens within Owner Workspace');
+assert.match(billingSource,/studioflow_owner_billing/,'billing snapshot is fetched from canonical owner RPC');
 assert.equal(canAccessModule('owner',36),true);
 assert.equal(canAccessModule('owner',37),true);
 for(const role of STAFF_ACCESS_ROLES){
+ assert.equal(canAccessModule(role,38),false,`Subscription billing must remain owner-only: ${role}`);
  assert.equal(canAccessModule(role,36),false,`AI Phone Receptionist must remain owner-only: ${role}`);
  assert.equal(canAccessModule(role,37),false,`Staff Attendance must remain owner-only: ${role}`);
+ assert.equal(canAccessModule(role,39),false,`Expense records must remain owner-only: ${role}`);
 }
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 (globalThis as any).location={search:'',href:'https://owner.test/',origin:'https://owner.test'};
@@ -29,16 +53,15 @@ for(const template of Object.values(CATEGORY_TEMPLATES)){
  const steps=view.root.findByProps({'aria-label':'Website editing steps'}).findAllByType('button');
  const tools=view.root.findByProps({'aria-label':'Business tools'}).findAllByType('button');
  const isAura = template.id === 'unisex_salon';
- // Subscription checkout remains on the pricing page; payroll adds one owner tool to each template.
- // Payroll and the TEST-only AI Phone Receptionist add two owner tools.
- // Attendance, payroll and AI Phone Receptionist are three distinct owner-only tools.
- const expectedTools = (isAura ? 12 : 11) + 3;
+ // Expenses, attendance, billing, payroll and AI Phone Receptionist are owner-only business tools.
+ const expectedTools = (isAura ? 12 : 11) + 5;
  const buttons=[...steps,...tools];assert.equal(steps.length,18,template.id);assert.equal(tools.length,expectedTools,template.id);assert.equal(buttons.length,18+expectedTools,template.id);assert.ok(tools.some((b:any)=>b.props.title==='Branches & inventory'),template.id);
  assert.ok(tools.some((b:any)=>b.props.title==='WhatsApp Booking & Payments'),template.id);
  assert.ok(tools.some((b:any)=>b.props.title==='Staff Attendance'),template.id);
  assert.ok(tools.some((b:any)=>b.props.title==='Staff Commission & Payroll'),template.id);
  assert.equal(tools.filter((b:any)=>b.props.title==='AI Phone Receptionist').length,1,template.id);
- assert.equal(tools.some((b:any)=>b.props.title==='My Plan & Billing'),false,template.id);
+ assert.equal(tools.filter((b:any)=>b.props.title==='Subscription & billing').length,1,template.id);
+ assert.equal(tools.filter((b:any)=>b.props.title==='Expenses').length,1,template.id);
  assert.equal(tools.some((b:any)=>b.props.title==='Template 03 Content Management'),isAura,template.id);
  assert.ok(buttons.every((b:any)=>typeof b.props.onClick==='function'));
  await act(async()=>buttons.find((b:any)=>b.props.title==='3. Logo, colours & hero').props.onClick());
@@ -52,7 +75,7 @@ const template=Object.values(CATEGORY_TEMPLATES)[0];let team:any;
 await act(async()=>{team=create(<OwnerWorkspace profile={INITIAL_SALON_PROFILE} setProfile={()=>{}} services={template.services} setServices={()=>{}} stylists={template.stylists} setStylists={()=>{}} appointments={[]} extras={DEFAULT_EXTRAS} setExtras={()=>{}} published={null} onPublish={async()=>{}} sessionEmail="owner@example.com" templates={Object.values(CATEGORY_TEMPLATES)} onOpenPreview={()=>{}} onOpenDashboard={()=>{}} onOpenWizard={()=>{}}/>);});
 assert.ok(team.root.findAll((n:any)=>n.props['aria-current']==='page').some((n:any)=>n.props.title==='6. Team & specialists'));
 await act(async()=>team.unmount());
-console.log('PASS: all 14 templates expose 18 guided steps + 14 business tools (15 for Aura), including Attendance, Payroll and AI Phone Receptionist; hero upload controls and branding; owner module link opens Team step 06.');
+console.log('PASS: all 14 templates expose 18 guided steps + 16 business tools (17 for Aura), including owner-only expenses, billing, Attendance, Payroll and AI Phone Receptionist; hero upload controls and branding; owner module link opens Team step 06.');
 
 const { BranchStaffScheduleEditor } = await import('../src/components/BranchStaffScheduleEditor');
 const { supabase } = await import('../src/lib/supabase');

@@ -20,6 +20,7 @@ const OPTIONAL_ENV = new Map([
   ['verify-preview-browser-e2e.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-qa-cross-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-nexora-interaction-responsiveness.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
+  ['verify-nexora-subscription-browser-e2e.mjs', ['NEXORA_BROWSER_E2E', 'PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   ['verify-booking-preview-browser.mjs', ['PLAYWRIGHT_PACKAGE_ROOT', 'PREVIEW_URL']],
   // Runs as a dedicated required CI job against a throwaway PostgreSQL service.
   ['verify-postgres-booking-concurrency.mjs', ['STUDIOFLOW_TEST_POSTGRES_URL', 'STUDIOFLOW_DISPOSABLE_POSTGRES']],
@@ -38,6 +39,7 @@ const SERIAL_SUITES = new Set([
   // Headless browser suites run serially to avoid Chromium memory contention.
   'verify-nexora-interaction-responsiveness.mjs',
   'verify-nexora-responsive-browser.mjs',
+  'verify-nexora-subscription-browser-e2e.mjs',
   'verify-preview-browser-e2e.mjs',
   'verify-booking-preview-browser.mjs',
   // Phase 03 browser suites: serial so engines do not compete for memory.
@@ -105,6 +107,7 @@ if (strictLocalAudits) {
 
 const HOSTED_BROWSER_AUDITS = new Set([
   'verify-booking-preview-browser.mjs',
+  'verify-nexora-subscription-browser-e2e.mjs',
   'verify-preview-browser-e2e.mjs',
   'verify-nexora-interaction-responsiveness.mjs',
   'verify-qa-cross-browser.mjs',

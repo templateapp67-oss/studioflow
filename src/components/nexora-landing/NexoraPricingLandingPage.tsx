@@ -396,6 +396,10 @@ function PricingLandingDocument({
             onBack={onBackToPlans}
             autoStartCheckout
             onRequireSignIn={onRequireSignIn}
+            onSubscriptionActivated={() => {
+              setAutoStartCheckout(false);
+              setShowPostPaymentConfirmation(true);
+            }}
             onCheckoutEnded={onCheckoutEnded}
           />
         ) : null}
@@ -543,14 +547,24 @@ export function NexoraPricingLandingPage() {
     const confirmation = readSubscriptionConfirmation();
     const confirmedPlan = params.get('confirmed_plan');
     const confirmedInterval = params.get('billing_interval');
+    const receiptPaymentId = params.get('subscription_payment_id') || '';
+    const durableReceiptLink = /^pay_[A-Za-z0-9]+$/.test(receiptPaymentId) &&
+      isPricingPlanId(confirmedPlan) && isBillingInterval(confirmedInterval);
+    const savedConfirmationMatchesUrl = Boolean(
+      confirmation && confirmation.planId === confirmedPlan && confirmation.billingInterval === confirmedInterval,
+    );
+    const restoredPlanId = durableReceiptLink
+      ? (isPricingPlanId(confirmedPlan) ? confirmedPlan : null)
+      : savedConfirmationMatchesUrl ? confirmation?.planId ?? null : null;
+    const restoredInterval = durableReceiptLink
+      ? (isBillingInterval(confirmedInterval) ? confirmedInterval : null)
+      : savedConfirmationMatchesUrl ? confirmation?.billingInterval ?? null : null;
     if (
-      confirmed &&
-      confirmation &&
-      confirmation.planId === confirmedPlan &&
-      confirmation.billingInterval === confirmedInterval
+      confirmed && isPricingPlanId(restoredPlanId) && isBillingInterval(restoredInterval) &&
+      (durableReceiptLink || savedConfirmationMatchesUrl)
     ) {
-      setBillingInterval(confirmation.billingInterval);
-      setSelected(PRICING_PLANS.find(plan => plan.id === confirmation.planId) || null);
+      setBillingInterval(restoredInterval);
+      setSelected(PRICING_PLANS.find(plan => plan.id === restoredPlanId) || null);
       setAutoStartCheckout(false);
       setShowPostPaymentConfirmation(true);
       return;
@@ -694,6 +708,8 @@ export function NexoraPricingLandingPage() {
             params.delete('subscription_payment_id');
             params.delete('billing_interval');
             window.history.replaceState(window.history.state, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`);
+            // Once confirmation is dismissed, continue in the authenticated billing workspace.
+            window.location.assign('/?module=38');
           }}
           onRequireSignIn={() => {
             if (!selected) return;
