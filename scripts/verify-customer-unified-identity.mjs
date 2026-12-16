@@ -246,21 +246,26 @@ try {
   rmSync(temp, { recursive: true, force: true });
 }
 
-// Structural regression checks for the actual UI flow: no sign-up path is
-// reachable from the customer sign-in form, a valid session is checked first,
-// phone OTP only signs in existing Auth users, and MFA is rendered on the route.
+// Existing-account OTP must reuse the shared session and never create a user.
+// The dedicated phone form starts in sign-in mode and requires an explicit signup choice.
 const signIn = read('src/components/customer/EmailSignIn.tsx');
 assert.match(signIn, /supabase\.auth\.getSession\(\)/);
 assert.match(signIn, /email:\s*normalized\.value,[\s\S]*?shouldCreateUser:\s*false/);
 assert.match(signIn, /phone:\s*normalized\.value,[\s\S]*?shouldCreateUser:\s*false/);
 assert.match(signIn, /type:\s*'sms'/);
 assert.doesNotMatch(signIn, /supabase\.auth\.signUp\(/);
+assert.match(signIn, /\[phoneSignup,\s*setPhoneSignup\]\s*=\s*useState\(false\)/);
+assert.match(signIn, /setPhoneSignup\(true\)[^<]*>Create account with phone/);
+assert.match(signIn, /sendPhoneCode\(phoneSignup\)/);
+assert.match(signIn, /if \(await reuseCurrentSession\(\)\) return;[\s\S]*?shouldCreateUser:\s*createUser/);
 const profile = read('src/components/customer/Profile.tsx');
-assert.match(profile, /supabase\.auth\.updateUser\(\{phone:normalized\}\)/);
-assert.match(profile, /type:'phone_change'/);
-assert.match(profile, /accounts are never merged automatically/);
+assert.match(profile, /<CustomerPhoneIdentityVerification\b/);
+const phoneIdentity = read('src/components/customer/PhoneIdentityVerification.tsx');
+assert.match(phoneIdentity, /supabase\.auth\.updateUser\(\{\s*phone:\s*normalized\s*\}\)/);
+assert.match(phoneIdentity, /type:\s*'phone_change'/);
+assert.match(phoneIdentity, /Sign in to the account that owns it; do not create another account/);
 const customerRoute = read('src/components/CustomerAppRoute.tsx');
-assert.match(customerRoute, /if \(mfa\).*AuthMfaChallenge/s);
+assert.match(customerRoute, /if \(mfa\) return <AuthMfaChallenge[^>]* customerMode/);
 const authPage = read('src/components/AuthPage.tsx');
 assert.match(authPage, /customer_phone_already_associated/);
 assert.match(authPage, /No second account was created/);
