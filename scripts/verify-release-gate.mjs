@@ -651,8 +651,8 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.ok(gate.jobs['release-gate'].name === 'Release gate', 'the check is named "Release gate"');
   assert.equal(
     gate.jobs['release-gate'].if,
-    "github.event_name != 'pull_request' || github.event.pull_request.draft == false",
-    'draft PRs defer the gate; ready PRs and non-PR evaluations enforce it',
+    null,
+    'draft and ready PRs both execute the fail-closed gate',
   );
   assert.match(text, /ready_for_review/, 'converting a draft to Ready for review triggers full gate enforcement');
 
@@ -693,10 +693,10 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
     'workflow_run does not require pull_requests metadata to be present in the webhook payload');
   assert.match(text, /associatedPulls\.find/,
     'workflow_run resolves an empty pull_requests array by exact commit SHA');
-  assert.match(text, /currentPr\.draft/,
-    'workflow_run re-evaluation defers Draft PRs cleanly');
-  assert.match(text, /appendFileSync\(process\.env\.GITHUB_OUTPUT, 'skip=true\\n'\)/,
-    'Draft workflow_run events skip the trusted evaluator without becoming a red gate');
+  assert.doesNotMatch(text, /currentPr\.draft/,
+    'workflow_run evidence collection must not skip draft PRs');
+  assert.doesNotMatch(text, /steps\.preflight\.outputs\.skip/,
+    'draft PRs must reach the trusted evaluator');
   assert.doesNotMatch(text, /--wait-for-evidence|--wait-seconds|--poll-seconds/,
     'the trusted base evaluator is not passed unsupported wait flags or step-scoped variables');
 
