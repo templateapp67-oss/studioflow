@@ -160,6 +160,20 @@
       "validation": "The production migration history row is confirmed applied by direct read-only SQL and the remote migration list. The source Git blob is db20dad91dacc9813e3673143937dc771afa139e and the previously recorded SHA-256 is 4849a29ce0906ba07ad71584c72f245eb29cedc702036ba7284d05428361ef46. This verifies migration history and source identity, not full production schema parity or who executed the migration.",
       "static_verification": "scripts/verify-booking-receipt-recovery.mjs",
       "static_verification_scope": "The isolated offline PGlite test replays this migration and checks customer scoping, requeue restrictions, and repeat-apply behavior. This is separate from the read-only production migration-history evidence."
+    },
+    {
+      "version": "20261214090000",
+      "file": "20261214090000_unified_customer_auth_identity.sql",
+      "name": "unified_customer_auth_identity",
+      "sha256": "28d3a2bf647e62bea634020e5364307d8577a101ee37108d1ea934850d8693c0",
+      "purpose": "Reconcile missing shared customer profiles, synchronize customer/shared profile edits, canonicalize verified E.164 phone identities, prevent reuse of another account's saved contact number, and retain ambiguous legacy contacts for manual review.",
+      "reason": "Already recorded in production migration history; do not reapply.",
+      "git_blob_sha": "ca3d9ac7fb8eeb9b9798efd461d715bde04b9686",
+      "database_statement_count": 46,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "Read-only production query returned exact version 20261214090000, name unified_customer_auth_identity and cardinality(statements)=46 on project zilwgiuiygqqardzutxi.",
+      "observed_at": "2026-12-16",
+      "validation": "Production migration history row and statement count verified on 2026-12-16 by direct read-only SQL; protected workflow run 49712937187 also listed this version on both sides. Source blob is from merged main; this does not prove full schema parity."
     }
   ]
 }
