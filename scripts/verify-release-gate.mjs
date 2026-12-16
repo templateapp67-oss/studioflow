@@ -613,8 +613,9 @@ check('Render exact-commit browser evidence starts for every PR independently of
   assert.ok(renderWorkflow.triggers.includes('pull_request'), 'Render Preview CI runs for PRs targeting main');
   assert.equal(renderWorkflow.jobs.local_browser?.name, 'Render exact-commit local browser and health',
     'the local-browser job name exactly matches the required check');
-  assert.equal(renderWorkflow.jobs.local_browser?.if, "github.event_name == 'pull_request'",
-    'the local-browser job runs for pull_request events');
+  assert.ok(renderWorkflow.triggers.includes('push'), 'Render Preview CI also runs on pushes');
+  assert.equal(renderWorkflow.jobs.local_browser?.if, null,
+    'the local-browser job runs unconditionally for both PR and push triggers');
   const renderSource = read('.github/workflows/render-preview.yml');
   const localBrowserBlock = renderSource.match(/(?:^|\n)  local_browser:\n([\s\S]*?)(?=\n  [A-Za-z0-9_-]+:\n|$)/)?.[1];
   assert.ok(localBrowserBlock, 'the local_browser job block exists');
