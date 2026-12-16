@@ -41,9 +41,6 @@
       "sha256": "2018d0d2a273e8b32868c48dffd06d74b05d4c67381c10abf5ba0fa3d9a92e14",
       "purpose": "Reject live and isolated Razorpay Test Mode subscription orders while an active trial, monthly, or annual term exists; resolve request-key idempotency and processed-order state before the active-term lock, and check before inserting new orders.",
       "reason": "New additive database guard. Not applied to production; pending owner review and exact-chain preview validation. The same guard is enforced by both order RPC wrappers before insertion and by table triggers as the final race guard. Apply only through the protected production release workflow after review."
-      "sha256": "532db5bf5e5764663a4eb4e80b67102607a5df7ed80bf4d26e198d5119a89301",
-      "purpose": "Reject live and isolated Razorpay Test Mode subscription order inserts when the salon owner already has an active trial, monthly, or annual subscription term.",
-      "reason": "New additive database guard. Not applied to production; pending owner review and exact-chain preview validation. Apply only through the protected production release workflow after review."
     },
     {
       "version": "20261215202500",
