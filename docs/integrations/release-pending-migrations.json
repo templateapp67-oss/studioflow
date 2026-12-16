@@ -3,33 +3,9 @@
   "purpose": "Read-only live migration history confirms 298 applied migrations through 20261214050000 on 2026-12-14. Candidate migrations listed here remain pending owner review and must not be applied without separate authorization. Earlier applied entries are recorded in docs/integrations/restored-supabase-history.json; deferred ACL review and test-only migrations remain separate. This ledger preserves both PR and main pending migrations.",
   "migrations": [
     {
-      "version": "20261214100000",
-      "file": "20261214100000_customer_unified_identity.sql",
-      "name": "customer_unified_identity",
-      "purpose": "Add verified customer phone identity separate from legacy contact fields; quarantine ambiguous legacy contact collisions; synchronize customer profiles into the shared profiles table by the same Auth user ID; and backfill missing shared customer profile rows without merging or moving bookings, rewards, or referral data.",
-      "reason": "New additive identity/authentication migration. This migration has not been applied to production and must remain pending until owner review and successful exact-chain preview validation. Do not apply through the current PR.",
-      "sha256": "d5d01d2291fd9cb26875f541d4190494051cf599d282c8cd935cba65db7098ab"
-    },
-    {
       "file": "20261214105000_subscription_order_status_lookup.sql",
       "purpose": "Expose a narrow owner-scoped canonical status for an existing live or test subscription order so browser return recovery cannot trust client payment claims or start a duplicate checkout.",
       "git_blob_sha": "f0cd27fd9d7973551698af06559c0b82ef9cfd39"
-    },
-    {
-      "version": "20261214110000",
-      "file": "20261214110000_customer_receipt_billing_profile.sql",
-      "name": "customer_receipt_billing_profile",
-      "sha256": "b9fc14bc6ae80b8859191299ef17a25c92783021d64329b4567c8d51f9a6f3f8",
-      "purpose": "Create the private service-role-only issuer billing profile used by booking tax-invoice settings and the customer receipt GSTIN projection.",
-      "reason": "New additive migration; not applied to production. Pending owner review; apply only through the protected production release workflow after review."
-    },
-    {
-      "version": "20261214110001",
-      "file": "20261214110001_customer_receipt_gstin_projection.sql",
-      "name": "customer_receipt_gstin_projection",
-      "sha256": "ab796f739079eddd2e64eac2ab76dafcda954d0e574c814844e096641062612c",
-      "purpose": "Expose only a syntactically valid salon issuer GSTIN through the public customer catalogue while keeping legal name, billing address, state and PIN private.",
-      "reason": "New additive migration; not applied to production. Pending owner review; apply only through the protected production release workflow after review."
     },
     {
       "file": "20261214120000_subscription_activation_contract.sql",
@@ -69,14 +45,6 @@
       "purpose": "Reject live and isolated Razorpay Test Mode subscription orders while an active trial, monthly, or annual term exists; resolve request-key idempotency and processed-order state before the active-term lock, and check before inserting new orders.",
       "reason": "New additive database guard. Not applied to production; pending owner review and exact-chain preview validation. The same guard is enforced by both order RPC wrappers before insertion and by table triggers as the final race guard. Apply only through the protected production release workflow after review.",
       "git_blob_sha": "165c2b935ee6557a4003ac386b42f5f0b8b79323"
-    },
-    {
-      "version": "20261215202500",
-      "file": "20261215202500_studioflow_subscription_test_receipt_history.sql",
-      "name": "studioflow_subscription_test_receipt_history",
-      "sha256": "81bc64039d0d8e60127d621085fe5db8dc1f4d3db51dab1bfd126424b5455a22",
-      "purpose": "Let authenticated salon owners recover their own verified sandbox payment receipts from the existing isolated test ledger.",
-      "reason": "Additive read-only migration pending owner review and protected release."
     }
   ],
   "deferred_owner_review": [
@@ -98,6 +66,48 @@
       "path": "supabase/pending-features/20261206002000_voice_phone_fixture_idempotency.sql",
       "git_blob_sha": "b436bf1917cc8262879361d23ea2ba94a49f5dfc",
       "reason": "Isolated TEST project only; excluded from production migration chain."
+    }
+  ],
+  "reconciliation_archive": [
+    {
+      "version": "20261214100000",
+      "file": "20261214100000_customer_unified_identity.sql",
+      "name": "customer_unified_identity",
+      "purpose": "Add verified customer phone identity separate from legacy contact fields; quarantine ambiguous legacy contact collisions; synchronize customer profiles into the shared profiles table by the same Auth user ID; and backfill missing shared customer profile rows without merging or moving bookings, rewards, or referral data.",
+      "reason": "New additive identity/authentication migration. This migration has not been applied to production and must remain pending until owner review and successful exact-chain preview validation. Do not apply through the current PR.",
+      "sha256": "d5d01d2291fd9cb26875f541d4190494051cf599d282c8cd935cba65db7098ab",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-16"
+    },
+    {
+      "version": "20261214110000",
+      "file": "20261214110000_customer_receipt_billing_profile.sql",
+      "name": "customer_receipt_billing_profile",
+      "sha256": "b9fc14bc6ae80b8859191299ef17a25c92783021d64329b4567c8d51f9a6f3f8",
+      "purpose": "Create the private service-role-only issuer billing profile used by booking tax-invoice settings and the customer receipt GSTIN projection.",
+      "reason": "New additive migration; not applied to production. Pending owner review; apply only through the protected production release workflow after review.",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-16"
+    },
+    {
+      "version": "20261214110001",
+      "file": "20261214110001_customer_receipt_gstin_projection.sql",
+      "name": "customer_receipt_gstin_projection",
+      "sha256": "ab796f739079eddd2e64eac2ab76dafcda954d0e574c814844e096641062612c",
+      "purpose": "Expose only a syntactically valid salon issuer GSTIN through the public customer catalogue while keeping legal name, billing address, state and PIN private.",
+      "reason": "New additive migration; not applied to production. Pending owner review; apply only through the protected production release workflow after review.",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-16"
+    },
+    {
+      "version": "20261215202500",
+      "file": "20261215202500_studioflow_subscription_test_receipt_history.sql",
+      "name": "studioflow_subscription_test_receipt_history",
+      "sha256": "81bc64039d0d8e60127d621085fe5db8dc1f4d3db51dab1bfd126424b5455a22",
+      "purpose": "Let authenticated salon owners recover their own verified sandbox payment receipts from the existing isolated test ledger.",
+      "reason": "Additive read-only migration pending owner review and protected release.",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-16"
     }
   ]
 }

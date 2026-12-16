@@ -2101,7 +2101,52 @@
     "relations": 273,
     "assessment": "Read-only owner-supplied live catalog; not a live migration dry-run or deployment."
   },
-  "release_pending_migrations": [],
+  "release_pending_migrations": [
+    {
+      "version": "20261214100000",
+      "file": "20261214100000_customer_unified_identity.sql",
+      "name": "customer_unified_identity",
+      "purpose": "Add verified customer phone identity separate from legacy contact fields; quarantine ambiguous legacy contact collisions; synchronize customer profiles into the shared profiles table by the same Auth user ID; and backfill missing shared customer profile rows without merging or moving bookings, rewards, or referral data.",
+      "reason": "Owner approval recorded for unchanged migration; protected CI and remote dry-run remain required.",
+      "sha256": "d5d01d2291fd9cb26875f541d4190494051cf599d282c8cd935cba65db7098ab",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-16"
+    },
+    {
+      "version": "20261214110000",
+      "file": "20261214110000_customer_receipt_billing_profile.sql",
+      "name": "customer_receipt_billing_profile",
+      "sha256": "b9fc14bc6ae80b8859191299ef17a25c92783021d64329b4567c8d51f9a6f3f8",
+      "purpose": "Create the private service-role-only issuer billing profile used by booking tax-invoice settings and the customer receipt GSTIN projection.",
+      "reason": "Owner approval recorded for unchanged migration; protected CI and remote dry-run remain required.",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-16"
+    },
+    {
+      "version": "20261214110001",
+      "file": "20261214110001_customer_receipt_gstin_projection.sql",
+      "name": "customer_receipt_gstin_projection",
+      "sha256": "ab796f739079eddd2e64eac2ab76dafcda954d0e574c814844e096641062612c",
+      "purpose": "Expose only a syntactically valid salon issuer GSTIN through the public customer catalogue while keeping legal name, billing address, state and PIN private.",
+      "reason": "Owner approval recorded for unchanged migration; protected CI and remote dry-run remain required.",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-16"
+    },
+    {
+      "version": "20261215202500",
+      "file": "20261215202500_studioflow_subscription_test_receipt_history.sql",
+      "name": "studioflow_subscription_test_receipt_history",
+      "sha256": "81bc64039d0d8e60127d621085fe5db8dc1f4d3db51dab1bfd126424b5455a22",
+      "purpose": "Let authenticated salon owners recover their own verified sandbox payment receipts from the existing isolated test ledger.",
+      "reason": "Owner approval recorded for unchanged migration; protected CI and remote dry-run remain required.",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-16"
+    }
+  ],
   "reviewed_feature_migrations": [
     {
       "file": "20261117130000_reconcile_template15_multiservice_booking.sql",
