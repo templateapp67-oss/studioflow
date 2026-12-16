@@ -379,18 +379,23 @@ try {
         && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
         && requestUrl.pathname === '/rest/v1/rpc/get_subscription_payment_receipt_context') {
         report.allowedReadOnlyRpcRequests.push({ method, endpoint: safeEndpoint(req.url()) });
+        const requestedPaymentId = req.postDataJSON()?.p_provider_payment_id;
+        if (requestedPaymentId !== livePaymentId) {
+          await route.fulfill({ status: 200, json: null });
+          return;
+        }
         await route.fulfill({
           status: 200,
           contentType: 'application/json; charset=utf-8',
           headers: { 'access-control-allow-origin': previewOrigin, 'access-control-allow-credentials': 'true', vary: 'Origin' },
           body: JSON.stringify({
-            payment_id: 'pay_previewStub',
-            order_id: 'order_previewStub',
+            payment_id: livePaymentId,
+            order_id: 'order_PreviewLive01',
             payment_source: 'prepaid_order',
             plan_version: 1,
             price_paise: 2499000,
             remaining_days: 365,
-            manual_renewal_due_at: '2027-12-04T00:00:00.000Z',
+            manual_renewal_due_at: activeTermEndsAt.toISOString(),
             recurring_mandate_verified: false,
             next_scheduled_debit_at: null,
             entitlements: {
@@ -400,11 +405,11 @@ try {
             },
             amount_paise: 2499000,
             currency: 'INR',
-            paid_at: '2026-12-04T00:00:00.000Z',
+            paid_at: activeTermStartsAt.toISOString(),
             plan_key: 'standard',
             billing_period: 'annual',
-            starts_at: '2026-12-04T00:00:00.000Z',
-            ends_at: '2027-12-04T00:00:00.000Z',
+            starts_at: activeTermStartsAt.toISOString(),
+            ends_at: activeTermEndsAt.toISOString(),
             tax_invoice: { status: 'not_issued' },
           }),
         });
@@ -718,20 +723,7 @@ try {
         await route.fulfill({ status: 200, json: [testPayment] });
         return;
       }
-      if (isProjectRequest && method === 'POST' &&
-          requestUrl.pathname === '/rest/v1/rpc/get_subscription_payment_receipt_context' &&
-          req.postDataJSON()?.p_provider_payment_id === livePaymentId) {
-        await route.fulfill({
-          status: 200,
-          json: {
-            payment_id: livePaymentId, order_id: 'order_PreviewLive01', amount_paise: 2499000,
-            currency: 'INR', paid_at: '2026-12-05T10:00:00Z', plan_key: 'standard',
-            billing_period: 'annual', starts_at: '2026-12-04T00:00:00.000Z', ends_at: '2027-12-04T00:00:00.000Z',
-            tax_invoice: { status: 'not_issued' },
-          },
-        });
-        return;
-      }
+
       if (isProjectRequest && method === 'GET' && requestUrl.pathname === '/auth/v1/user') {
         report.stubbedAuthUserRequests.push(safeEndpoint(req.url()));
         const createdAt = '2026-12-01T00:00:00.000Z';
@@ -1285,7 +1277,7 @@ try {
     // Use a relative path so browser navigation cannot be redirected to an
     // arbitrary origin through PREVIEW_URL or test data.
     await page.goto(
-      '/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual&subscription_payment_id=pay_previewStub',
+      '/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual&subscription_payment_id=' + encodeURIComponent(livePaymentId),
       { waitUntil: 'domcontentloaded' },
     );
     await page.getByRole('heading', { name: 'Welcome to NEXORA SalonOS!', exact: true }).waitFor();
@@ -1317,7 +1309,7 @@ try {
     await excludedFeature.waitFor();
     assert.match(await excludedFeature.locator('xpath=../..').innerText(), /Not included/, 'Excluded capabilities remain explicitly marked as not included in the access matrix');
     assert.ok(await confirmationCard.getByText('3 of 8 staff seats currently in use.', { exact: true }).isVisible(), 'Workspace usage matches the server-provided staff quota');
-    assert.ok(await confirmationCard.getByText('Your Standard (Annual) plan is active for this authorized workspace.', { exact: true }).isVisible(), 'The plan must be shown as active only after the owner billing snapshot and matching payment receipt agree');
+    assert.match(await confirmationCard.locator('#subscription-confirmation-summary').innerText(), /Thank you for subscribing to the Standard \(Annual\) plan\. Your workspace is now active\./, 'The plan must be shown as active only after the owner billing snapshot and matching payment receipt agree');
     assert.ok(report.ownerBillingSnapshotRequests.length >= (viewport.width === 1440 ? 1 : 2), 'Reload resolves the active term and entitlements from the owner billing RPC');
     report.subscriptionConfirmationChecks.push({
       width: viewport.width,
