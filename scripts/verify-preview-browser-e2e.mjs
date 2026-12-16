@@ -1108,7 +1108,10 @@ try {
     assert.notEqual(retriedOrder.postDataJSON().request_key, firstRequestKey,
       'A new checkout after confirmed cancellation uses a fresh idempotency key');
     activeStage = 'razorpay-retry-modal-open';
-    await page.waitForFunction(() => window.__razorpayModalOpenCount === 1);
+    await page.waitForFunction(() => window.__razorpayModalOpenCount === 1 && window.__razorpayCheckoutInstances?.length === 1);
+    // Navigation above creates a new document and resets the SDK fixture. The
+    // retry is the first instance in this document, not the second instance.
+    assert.equal(await page.evaluate(() => window.__razorpayCheckoutInstances.length), 1, 'Retry creates exactly one checkout instance in the fresh document');
     const retryLaunchMs = await page.evaluate(
       () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
     );
@@ -1123,8 +1126,8 @@ try {
       try { return request.postDataJSON()?.action === 'verify_payment'; } catch { return false; }
     });
     await page.evaluate((testPaymentId) => {
-      window.__razorpayHandlerPromise = window.__razorpayCheckoutInstances[1].options.handler({
-        razorpay_order_id: 'order_preview_stub',
+      window.__razorpayHandlerPromise = window.__razorpayCheckoutInstances[0].options.handler({
+        razorpay_order_id: window.__razorpayCheckoutInstances[0].options.order_id,
         razorpay_payment_id: testPaymentId,
         razorpay_signature: 'preview-only-signature',
       });
@@ -1132,7 +1135,7 @@ try {
     await verificationRequest;
     activeStage = 'razorpay-payment-verification-status';
     assert.equal(await planGrid.isVisible(), true, 'Payment verification keeps pricing rendered');
-    await page.evaluate(() => window.__razorpayCheckoutInstances[1].options.modal.ondismiss());
+    await page.evaluate(() => window.__razorpayCheckoutInstances[0].options.modal.ondismiss());
     assert.equal(await page.locator('section.sl-subscription-checkout').count(), 0, 'A dismiss after payment verification must not show a checkout interstitial');
     releaseVerificationResponse();
     const testReceipt = page.locator('section[aria-labelledby="test-receipt-title"]');
