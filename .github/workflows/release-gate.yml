@@ -63,10 +63,8 @@ concurrency:
 jobs:
   release-gate:
     name: Release gate
-    # Draft PRs are review staging only and cannot be merged in GitHub.
-    # Defer enforcement until ready_for_review, an enabled event below.
-    # Ready PRs and non-PR runs still execute the complete fail-closed gate.
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # Collect and evaluate real evidence for draft and ready PRs alike.
+    # GitHub still prevents merging drafts; all review requirements remain.
     # Runs on every pull request, on manual dispatch and once a day on the
     # schedule. The scheduled run evaluates the
     # default branch itself in branch mode, so drift on `main` is visible without
@@ -186,10 +184,7 @@ jobs:
           let shouldWaitForPullChecks = false;
           if (resolvedPr) {
             const currentPr = await api('/repos/' + repo + '/pulls/' + resolvedPr);
-            if (currentPr.state === 'open' && currentPr.draft) {
-              console.log('Associated pull request is still Draft; defer aggregate evaluation until ready_for_review.');
-              appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\n');
-            } else if (currentPr.state === 'open' && currentPr.head?.sha === sha) {
+            if (currentPr.state === 'open' && currentPr.head?.sha === sha) {
               shouldWaitForPullChecks = true;
             } else {
               console.log('Associated pull request is closed or its head changed; the trusted evaluator will handle branch/stale semantics.');
@@ -215,12 +210,6 @@ jobs:
                 console.log('PR head changed or closed during preflight; the trusted evaluator will report the tested SHA as stale.');
                 break;
               }
-              if (currentPr.draft) {
-                console.log('Pull request became Draft during preflight; defer aggregate evaluation.');
-                appendFileSync(process.env.GITHUB_OUTPUT, 'skip=true\n');
-                break;
-              }
-
               const checkRuns = await paginate('/repos/' + repo + '/commits/' + sha + '/check-runs');
               const waiting = [];
               for (const entry of applicable) {
@@ -255,7 +244,7 @@ jobs:
           NODE
 
       - name: Evaluate trusted merge evidence for the tested revision
-        if: steps.bootstrap.outputs.bootstrap != 'true' && steps.preflight.outputs.skip != 'true'
+        if: steps.bootstrap.outputs.bootstrap != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
