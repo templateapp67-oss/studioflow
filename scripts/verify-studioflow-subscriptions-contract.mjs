@@ -14,6 +14,7 @@ const activeSubscriptionLockMigration = readFileSync('supabase/migrations/202612
 const pendingMigrationRegistry = JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
 const pricing = readFileSync('src/lib/nexoraPricing.ts', 'utf8');
 const testLedger = readFileSync('supabase/migrations/20261204070000_studioflow_subscription_test_checkout_ledger.sql', 'utf8');
+const previewBrowserE2E = readFileSync('scripts/verify-preview-browser-e2e.mjs', 'utf8');
 const productionRelease = readFileSync('.github/workflows/production.yml', 'utf8');
 const manualSubscriptionMigration = readFileSync('supabase/migrations/20261203093000_studioflow_subscription_manual_backfill.sql', 'utf8').replace(/\r\n/g, '\n');
 const paymentSuccessMigration = readFileSync('supabase/migrations/20261204152000_studioflow_subscription_payment_success_email.sql', 'utf8');
@@ -363,8 +364,13 @@ assert.doesNotMatch(ownerBilling, /invoiceNumber\s*:\s*["'][A-Z0-9-]+["']/i, 'no
 assert.match(pricingLanding, /supabase\.rpc\('studioflow_owner_billing'\)/, 'pricing reads the owner billing snapshot on page entry');
 assert.match(pricingLanding, /supabase\.auth\.onAuthStateChange/, 'pricing refreshes the owner snapshot after auth changes');
 assert.match(pricingLanding, /document\.addEventListener\('visibilitychange'/, 'pricing revalidates an expiring plan when the page becomes visible');
-assert.match(pricingLanding, /activeSubscription[\s\S]*?Purchased on[\s\S]*?Valid until[\s\S]*?Time left/, 'active plan banner displays plan, purchase date, expiry and remaining time');
-assert.match(pricingLanding, /Plan changes are available after it expires/, 'client selection handler blocks switching while a term is active');
+assert.match(pricingLanding, /activeSubscription[\s\S]*?Started on[\s\S]*?Expires on[\s\S]*?Time remaining/, 'active plan banner displays plan, start date, expiry and remaining days');
+assert.match(pricingLanding, /not queued[\s\S]*?will[\s\S]*?not activate automatically[\s\S]*?unused days are not credited/i, 'active plan copy explains no queue, automatic activation or unused-day credit');
+assert.match(pricingLanding, /onCheckoutEnded: \(message\?: string, issue\?: CheckoutErrorDetails \| null\) => void/, 'direct checkout forwards structured error details to the pricing page');
+assert.match(pricingLanding, /checkoutIssue=\{checkoutIssue\}/, 'direct checkout renders the structured error banner on /pricing');
+assert.match(pricingLanding, /CheckoutIssueNotice/, 'pricing page shares the structured checkout notice');
+assert.match(pricingLanding, /details\.nexora-support/, 'processed-order action opens the existing NEXORA support options');
+
 assert.match(pricingCards, /is-active-plan/, 'active plan card receives its dedicated visual state');
 assert.match(pricingCards, /Active Plan/, 'active plan card shows its badge');
 assert.match(pricingCards, /Current Active Plan/, 'active plan checkout CTA is replaced with a non-purchasing status');
@@ -373,13 +379,40 @@ assert.match(pricingCards, /disabled=\{busyPlanId !== null \|\| verificationBloc
 assert.match(pricingCss, /\.sl-compact-card\.is-active-plan[\s\S]*?#16a34a/, 'active plan card has a green border');
 assert.match(pricingCss, /\.sl-compact-card__active-badge[\s\S]*?background: #15803d/, 'active plan badge has a green background');
 
-// The Edge Function checks the authenticated owner's active term before
-// creating either a live or TEST order. DB triggers close the insert race.
+// The Edge Function distinguishes an active-term plan-change block from an
+// already-processed order and returns safe, copyable references for both.
 assert.match(edge, /ownerDb\.rpc\("studioflow_owner_billing"\)/, 'the checkout Edge Function rechecks active subscription using the user JWT');
-assert.match(edge, /ACTIVE_SUBSCRIPTION_LOCKED/, 'the Edge Function rejects duplicate active plan purchases');
-assert.match(edge, /Plan changes are locked until the current cycle ends\./, 'the checkout rejection returns the requested customer message');
+assert.match(edge, /ACTIVE_SUBSCRIPTION_LOCKED/, 'the Edge Function rejects a new order while a term is active');
+assert.match(edge, /change_policy: "manual_after_expiry"/, 'the active-plan response explicitly identifies the manual-after-expiry policy');
+assert.match(edge, /queued: false/, 'the response does not claim that a future plan was queued');
+assert.match(edge, /proration_applied: false/, 'the response states that no immediate proration was applied');
+assert.match(edge, /unused_days_credited: false/, 'the response states that unused days are not credited');
+assert.match(edge, /payment_taken: false/, 'the active-plan block confirms that no new payment was taken');
+assert.match(edge, /starts_at:[\s\S]*?ends_at:[\s\S]*?remaining_days:/, 'the active-plan response includes start, expiry and remaining days');
 assert.match(edge, /ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE/, 'checkout fails closed when the active status cannot be verified');
-assert.match(ownerBilling, /case 'ACTIVE_SUBSCRIPTION_LOCKED':[\s\S]*?details\.message/, 'checkout UI displays the server-provided active-plan rejection');
+assert.match(edge, /ORDER_ALREADY_PROCESSED[\s\S]*?order_id: providerOrderId[\s\S]*?subscription_order_id: subscriptionOrderId[\s\S]*?order_status:/, 'already-processed order returns safe order references and status');
+const orderLookupIndex = edge.indexOf('const { data: order, error: orderError } = await db.rpc(');
+const activeLockDetailsIndex = edge.indexOf('const latestSubscriptionLock = await readActiveSubscriptionLock()', orderLookupIndex);
+const processedOrderIndex = edge.indexOf('if (order.status !== "created" && !(order.status === "pending" && order.provider_order_id))');
+const pendingOrderResumeIndex = edge.indexOf('if (order.status === "pending" && order.provider_order_id)', processedOrderIndex);
+assert.ok(
+  orderLookupIndex >= 0 && activeLockDetailsIndex > orderLookupIndex &&
+  processedOrderIndex > activeLockDetailsIndex && pendingOrderResumeIndex > processedOrderIndex,
+  'the order RPC resolves request-key state first, active-lock details are only read after a typed pre-insert rejection, and processed orders are detected before pending-order reuse',
+);
+assert.doesNotMatch(edge.slice(orderLookupIndex), /const currentSubscriptionLock = await readActiveSubscriptionLock\(\)/,
+  'a successful new order must not be followed by an owner status lookup that could strand the inserted order');
+assert.match(ownerBilling, /'ACTIVE_SUBSCRIPTION_LOCKED', 'ORDER_ALREADY_PROCESSED'\]\.includes\(code\)[\s\S]*?\? false/, 'processed orders and active-plan locks are not retryable');
+assert.match(edge, /Please do not pay again using this same order/, 'the duplicate-order response warns against paying again');
+assert.match(ownerBilling, /export type CheckoutErrorDetails/, 'checkout error details are shared with the pricing route');
+assert.match(ownerBilling, /export function CheckoutIssueNotice/, 'one reusable notice renders active-plan and processed-order errors');
+assert.match(ownerBilling, /navigator\.clipboard\.writeText\(issue\.referenceId\)/, 'the user can copy the order or request reference in one click');
+assert.match(ownerBilling, /let verificationIssue: CheckoutErrorDetails \| null = null/, 'payment verification stores structured support details before throwing');
+assert.match(ownerBilling, /setCheckoutIssue\(preservedVerificationIssue\)/, 'payment-pending UI retains the structured verification issue');
+assert.match(ownerBilling, /onCheckoutEnded\(verificationMessage, preservedVerificationIssue\)/, 'the pricing route receives the safe request/order references after verification failure');
+assert.match(ownerBilling, /Please do not pay again using this same order/, 'processed-order UI displays a clear duplicate-payment warning');
+assert.match(ownerBilling, /View Billing History/, 'processed-order owner action links to billing history');
+assert.match(ownerBilling, /id="billing-history"/, 'billing history action has a real destination');
 assert.match(activeSubscriptionLockMigration, /before insert on studioflow_commercial\.subscription_orders/i, 'database guards live subscription order insertion');
 assert.match(activeSubscriptionLockMigration, /before insert on studioflow_commercial\.subscription_test_orders/i, 'database guards Test Mode order insertion');
 assert.match(activeSubscriptionLockMigration, /active_workspace_term\(new\.owner_id, clock_timestamp\(\)\)/, 'the insert guard uses the effective active workspace term');
@@ -406,6 +439,20 @@ if (ownerHeldGuard.length) {
   assert.ok(Number.isInteger(appliedGuard[0].database_statement_count) && appliedGuard[0].database_statement_count > 0);
   assert.equal(appliedGuard[0].git_blob_sha, createHash('sha1').update('blob ' + Buffer.byteLength(normalizedGuard) + '\0').update(normalizedGuard).digest('hex'));
 }
+assert.match(activeSubscriptionLockMigration, /create or replace function public\.studioflow_create_subscription_order[\s\S]*?where owner_id = p_owner[\s\S]*?request_key = p_request_key[\s\S]*?existing_order\.status in \('created', 'pending', 'refund_required'\)[\s\S]*?active_workspace_term\(p_owner, clock_timestamp\(\)\)[\s\S]*?return to_jsonb\(existing_order\)[\s\S]*?active_workspace_term\(p_owner, clock_timestamp\(\)\)[\s\S]*?return studioflow_commercial\.create_subscription_order/i,
+  'live RPC resolves existing request keys and processed-order state before checking active term and inserting');
+assert.match(activeSubscriptionLockMigration, /create or replace function public\.studioflow_create_subscription_test_order[\s\S]*?where owner_id = p_owner[\s\S]*?request_key = p_request_key[\s\S]*?existing_order\.status in \('created', 'pending'\)[\s\S]*?active_workspace_term\(p_owner, clock_timestamp\(\)\)[\s\S]*?return to_jsonb\(existing_order\)[\s\S]*?active_workspace_term\(p_owner, clock_timestamp\(\)\)[\s\S]*?return studioflow_commercial\.create_subscription_test_order/i,
+  'Test RPC follows the same idempotency-first active-term check before insertion');
+assert.match(activeSubscriptionLockMigration, /revoke all on function public\.studioflow_create_subscription_order[\s\S]*?from public, anon, authenticated[\s\S]*?grant execute on function public\.studioflow_create_subscription_order[\s\S]*?to service_role/i,
+  'the replacement live RPC wrapper remains service-role-only');
+assert.match(activeSubscriptionLockMigration, /revoke all on function public\.studioflow_create_subscription_test_order[\s\S]*?from public, anon, authenticated[\s\S]*?grant execute on function public\.studioflow_create_subscription_test_order[\s\S]*?to service_role/i,
+  'the replacement Test RPC wrapper remains service-role-only');
+assert.match(previewBrowserE2E, /expectedCheckoutConflictResponses/);
+assert.match(previewBrowserE2E, /expectedHandledCheckoutConflicts/);
+assert.ok(
+  pendingMigrationRegistry.migrations.some((migration) => migration.file === '20261215100000_nexora_active_subscription_checkout_lock.sql'),
+  'the forward-only active subscription guard is registered as pending owner review',
+);
 
 
 const edgeDeployJob = productionRelease.slice(
