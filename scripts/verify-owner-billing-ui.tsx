@@ -3,8 +3,9 @@ import { act, create } from 'react-test-renderer';
 import assert from 'node:assert/strict';
 import { OwnerPlanBilling } from '../src/components/OwnerPlanBilling';
 
-const isoStart = '2026-12-01T00:00:00.000Z';
-const isoEnd = '2027-12-01T00:00:00.000Z';
+const fixtureNow = Date.now();
+const isoStart = new Date(fixtureNow - 185 * 86_400_000).toISOString();
+const isoEnd = new Date(fixtureNow + 180 * 86_400_000).toISOString();
 const term = {
   id: 'term-lite-annual', plan_key: 'lite', version: 2, billing_period: 'annual',
   price_paise: 799000, currency: 'INR', starts_at: isoStart, ends_at: isoEnd,

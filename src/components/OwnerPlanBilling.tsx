@@ -1373,12 +1373,11 @@ export function OwnerPlanBilling({
                   !Number.isSafeInteger(receipt.amount_paise) || receipt.amount_paise <= 0 ||
                   receipt.currency !== 'INR') throw new Error('Verified test receipt is unavailable.');
               if (checkoutOwnerIdRef.current !== ownerId) return;
+              // Keep the inline checkout mounted until the owner dismisses the
+              // verified receipt. Ending checkout here unmounts this component
+              // before the receipt can be shown or downloaded.
               setTestReceipt(receipt);
-              if (autoStartCheckout) {
-                onCheckoutEnded('Razorpay Test payment verified. No live subscription was activated and no tax invoice was issued.');
-              } else {
-                setCheckoutMessage('');
-              }
+              setCheckoutMessage('');
             } else {
               if (verified?.result?.activation?.success !== true) throw new Error(verified?.error || 'Payment verification failed.');
               setCheckoutMessage('Payment verified. Loading your activated plan and benefits…');
