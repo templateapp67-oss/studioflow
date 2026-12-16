@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { isProductionSubscriptionOrigin, isScopedSubscriptionPreviewOrigin, subscriptionModeRequestError, resolveSubscriptionDatabaseTarget, resolveSubscriptionGatewayState } from '../supabase/functions/_shared/subscriptionEnvironment.mjs';
 import { sanitizeRazorpayFailure, sanitizeRazorpayPaymentFailure } from '../supabase/functions/_shared/razorpayProviderDiagnostics.mjs';
 
@@ -383,10 +384,28 @@ assert.match(activeSubscriptionLockMigration, /before insert on studioflow_comme
 assert.match(activeSubscriptionLockMigration, /before insert on studioflow_commercial\.subscription_test_orders/i, 'database guards Test Mode order insertion');
 assert.match(activeSubscriptionLockMigration, /active_workspace_term\(new\.owner_id, clock_timestamp\(\)\)/, 'the insert guard uses the effective active workspace term');
 assert.match(activeSubscriptionLockMigration, /billing_period in \('trial', 'days_30', 'annual'\)/, 'active trials and paid monthly/yearly terms are protected');
-assert.ok(
-  pendingMigrationRegistry.migrations.some((migration) => migration.file === '20261215100000_nexora_active_subscription_checkout_lock.sql'),
-  'the new forward-only active subscription guard is registered as pending owner review',
-);
+const releaseHistory = JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json', 'utf8'));
+const observedMigrationHistory = JSON.parse(readFileSync('docs/integrations/observed-production-migration-applications.json', 'utf8'));
+const guardFile = '20261215100000_nexora_active_subscription_checkout_lock.sql';
+const ownerHeldGuard = pendingMigrationRegistry.migrations.filter(m => m.file === guardFile);
+const approvedGuard = (releaseHistory.release_pending_migrations || []).filter(m => m.file === guardFile);
+const appliedGuard = observedMigrationHistory.migrations.filter(m => m.file === guardFile);
+assert.equal(ownerHeldGuard.length + approvedGuard.length + appliedGuard.length, 1,
+  'the subscription guard must have exactly one active release state');
+const normalizedGuard = activeSubscriptionLockMigration.replace(/\r\n?/g, '\n');
+const guardHash = createHash('sha256').update(normalizedGuard).digest('hex');
+if (ownerHeldGuard.length) {
+  assert.equal(pendingMigrationRegistry.status, 'pending_owner_review');
+  assert.equal(ownerHeldGuard[0].sha256, guardHash);
+} else if (approvedGuard.length) {
+  assert.equal(approvedGuard[0].status, 'approved_pending_apply');
+  assert.equal(approvedGuard[0].owner_review, 'approved');
+  assert.equal(approvedGuard[0].sha256, guardHash);
+} else {
+  assert.equal(observedMigrationHistory.project_ref, 'zilwgiuiygqqardzutxi');
+  assert.ok(Number.isInteger(appliedGuard[0].database_statement_count) && appliedGuard[0].database_statement_count > 0);
+  assert.equal(appliedGuard[0].git_blob_sha, createHash('sha1').update('blob ' + Buffer.byteLength(normalizedGuard) + '\0').update(normalizedGuard).digest('hex'));
+}
 
 
 const edgeDeployJob = productionRelease.slice(
