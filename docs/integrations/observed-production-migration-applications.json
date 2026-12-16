@@ -173,15 +173,8 @@
       "evidence_kind": "direct_supabase_read_only_migration_table",
       "direct_sql_verification": "Read-only production query returned exact version 20261214090000, name unified_customer_auth_identity and cardinality(statements)=46 on project zilwgiuiygqqardzutxi.",
       "observed_at": "2026-12-16",
-      "validation": "Production migration history row and statement count verified on 2026-12-16 by direct read-only SQL; protected workflow run 49712937187 also listed this version on both sides. Source blob is from merged main; this does not prove full schema parity."
-      "name": "unified_customer_auth_identity",
-      "file": "20261214090000_unified_customer_auth_identity.sql",
-      "git_blob_sha": "ca3d9ac7fb8eeb9b9798efd461d715bde04b9686",
-      "database_statement_count": 46,
-      "evidence_kind": "direct_supabase_read_only_migration_table",
-      "direct_sql_verification": "A read-only query on project zilwgiuiygqqardzutxi returned exactly one row from supabase_migrations.schema_migrations for version 20261214090000 and name unified_customer_auth_identity, with cardinality(statements)=46 and created_by=NULL. The protected production workflow's Supabase CLI v3 migration list also showed this version in the Remote column. No production writes, migration repair, or schema changes were performed.",
-      "observed_at": "2026-12-16",
-      "validation": "Exact-version production migration history and stored statement count were verified with a read-only Supabase SQL query; the remote CLI migration list independently confirms the version is applied. The source Git blob matches the tracked migration file. This records migration history and source identity only; it does not claim full production schema parity or identify who executed the migration."
+      "validation": "Production migration history row and statement count verified on 2026-12-16 by direct read-only SQL; protected workflow run 49712937187 also listed this version on both sides. Source blob is from merged main; this does not prove full schema parity.",
+      "additional_verification": "A read-only query returned exactly one row with cardinality(statements)=46 and created_by=NULL; remote CLI independently confirms the version. No production writes or migration repair performed."
     }
   ]
 }
