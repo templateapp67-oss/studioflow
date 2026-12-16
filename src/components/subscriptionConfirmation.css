@@ -16,6 +16,55 @@
   color: #0f172a;
 }
 
+/* Native, keyboard-modal confirmation surface. The receipt remains scrollable
+   inside the safe viewport on narrow screens and short landscape displays. */
+.nx-receipt--dialog {
+  position: fixed;
+  z-index: 1100;
+  top: max(8px, env(safe-area-inset-top));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 16px));
+  max-width: none;
+  max-height: calc(100dvh - max(16px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-top: 46px;
+  scroll-padding: 16px;
+}
+.nx-receipt--dialog::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: calc(-1 * max(8px, env(safe-area-inset-top))) -100vw calc(-1 * max(8px, env(safe-area-inset-bottom)));
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(2px);
+}
+.nx-receipt__close {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  left: 12px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  color: #0f172a;
+  font-size: 26px;
+  line-height: 1;
+}
+.nx-receipt__close:focus-visible,
+.nx-receipt--dialog a:focus-visible,
+.nx-receipt--dialog button:focus-visible {
+  outline: 3px solid #7c3aed;
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .nx-receipt--dialog { padding-top: 56px; }
+}
+
 /* ---- Test Mode badge (subtle, top-right, non-blocking) ---- */
 .nx-receipt__testmode {
   position: absolute;

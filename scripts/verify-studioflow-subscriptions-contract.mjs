@@ -175,9 +175,14 @@ assert.match(edge, /studioflow_create_subscription_test_order/, 'Test Mode must 
 assert.match(edge, /studioflow_claim_subscription_test_order/, 'Test Mode must have its own order-creation lease');
 assert.match(edge, /studioflow_bind_subscription_test_order/, 'Test Mode must bind orders in the test ledger');
 assert.match(edge, /const mode = isTestMode \? "test" : "live"[\s\S]*?claim_subscription_webhook_dispatch[\s\S]*?p_mode: mode/, 'Test and Live receipts use one idempotent dispatcher with strict ledger isolation by mode');
-assert.match(edge, /body\.action === "provision_razorpay_subscription_mapping"[\s\S]*?\.from\("app_admins"\)[\s\S]*?provisionRazorpaySubscriptionMapping[\s\S]*?register_razorpay_subscription_mapping/, 'subscription mappings are provisioned by an authenticated app-admin backend flow after canonical provider reads, never from webhook notes');
-assert.match(edge, /provisionRazorpaySubscriptionMapping\([\s\S]*?mode: isTestMode \? "test" : "live"/, 'mapping provisioning cannot select a different gateway environment from the server configuration');
-assert.match(edge, /privilegedWebhookAdminAction[\s\S]*?ADMIN_MFA_ENROLLMENT_REQUIRED/, 'mapping and dead-letter requeue require admin MFA enrollment');
+assert.match(edge, /const privilegedWebhookAdminAction = \[[\s\S]*?"provision_razorpay_subscription_mapping"[\s\S]*?user\.factors\?\.some\(\(factor\) => factor\.status === "verified"\)/, 'mapping provisioning is included in the MFA-gated privileged admin actions');
+assert.match(edge, /if \(privilegedWebhookAdminAction\)[\s\S]*?\.from\("app_admins"\)[\s\S]*?if \(!adminRecord\)/, 'mapping provisioning requires a verified app-admin record');
+const provisionStart = edge.indexOf('if (body.action === "provision_razorpay_subscription_mapping")');
+const provisionEnd = edge.indexOf('\n    if (body.action === "requeue_subscription_webhook")', provisionStart);
+assert.ok(provisionStart >= 0 && provisionEnd > provisionStart, 'mapping provisioning action exists');
+const provisionBlock = edge.slice(provisionStart, provisionEnd);
+assert.match(provisionBlock, /provisionRazorpaySubscriptionMapping[\s\S]*?register_razorpay_subscription_mapping/, 'mapping provisioning uses canonical provider reads and registers through the backend');
+assert.match(provisionBlock, /mode: isTestMode \? "test" : "live"/, 'mapping provisioning cannot select a different gateway environment from server configuration');
 assert.match(edge, /finish_subscription_webhook_dispatch[\s\S]*?p_mode: mode[\s\S]*?p_dispatch_token: dispatchToken/, 'both modes finalize only through the token-bound dispatch RPC');
 assert.match(edge, /PAID_ORDER_CAPTURE_NOT_UNIQUE[\s\S]*?ORDER_PAYMENT_HISTORY_MISMATCH[\s\S]*?dispatchResult = requiresReview\.has\(dispatchError\) \? "review" : "retry"/, 'ambiguous paid-order captures and mismatched payment histories are routed to manual review');
 assert.match(edge, /recordVerifiedTestPayment/, 'Test Mode callback must use the verified test-payment recorder');
@@ -219,7 +224,7 @@ const reconcileOnly = orderPaidBlock.slice(reconciledStart, orderPaidBlock.index
 assert.doesNotMatch(reconcileOnly, /activateVerifiedPayment|recordVerifiedTestPayment|studioflow_activate_paid_subscription/, 'already processed order.paid events never call an activation pathway');
 assert.match(orderPaidBlock, /else if \(isTestMode\)[\s\S]*?recordVerifiedTestPayment[\s\S]*?else \{[\s\S]*?activateVerifiedPayment[\s\S]*?ORDER_PAYMENT_HISTORY_UNRESOLVED/, 'a missing capture is recovered through the normal idempotent activation pathway and incomplete history is not silently acknowledged');
 
-const captureStart = edge.indexOf('async function activateVerifiedPayment(');
+const captureStart = edge.indexOf('async function activateVerifiedPaymentInternal(');
 const captureEnd = edge.indexOf('async function recordVerifiedTestPayment(', captureStart);
 const captureFlow = edge.slice(captureStart, captureEnd);
 assert.ok(captureStart >= 0 && captureEnd > captureStart, 'the existing paid-subscription capture function exists');
@@ -297,8 +302,8 @@ assert.match(ownerBilling, /script\.setAttribute\('fetchpriority', 'high'\)/, 'R
 assert.doesNotMatch(ownerBilling, /await loadRazorpayCheckout\(\)/, 'the SDK is never awaited serially before the create_order request');
 assert.match(ownerBilling, /if \(autoStartCheckout\) return null;/,
   'direct checkout keeps the pricing page visible and renders no intermediary screen');
-assert.match(ownerBilling, /modal:\s*\{\s*ondismiss:\s*\(\) => \{[\s\S]*?setCheckoutMessage\(''\);[\s\S]*?onCheckoutEnded\(\);/,
-  'closing Razorpay clears checkout state and returns silently to the plan grid');
+assert.match(ownerBilling, /ondismiss:\s*\(\) => \{[\s\S]*?checkoutModalLifecycleRef\.current !== 'open'[\s\S]*?checkoutModalLifecycleRef\.current = 'dismissed'[\s\S]*?subscription_confirmed[\s\S]*?subscription_order_id[\s\S]*?setRecoveryOrderId\(String\(order\.order_id\)\)[\s\S]*?refresh\(\)/,
+  'dismissing an active checkout preserves its order reference and reconciles status instead of discarding an unresolved payment');
 assert.match(pricingLanding, /<PricingPlansSection[\s\S]*busyPlanId=\{selectingPlanId \?\? \(autoStartCheckout \? selected\?\.id/,
   'the clicked pricing-plan CTA shows its inline busy state while order creation and modal launch are active');
 assert.match(pricingCards, /<LoaderCircle className="h-4 w-4 animate-spin"/,
@@ -417,6 +422,16 @@ assert.match(activeSubscriptionLockMigration, /before insert on studioflow_comme
 assert.match(activeSubscriptionLockMigration, /before insert on studioflow_commercial\.subscription_test_orders/i, 'database guards Test Mode order insertion');
 assert.match(activeSubscriptionLockMigration, /active_workspace_term\(new\.owner_id, clock_timestamp\(\)\)/, 'the insert guard uses the effective active workspace term');
 assert.match(activeSubscriptionLockMigration, /billing_period in \('trial', 'days_30', 'annual'\)/, 'active trials and paid monthly/yearly terms are protected');
+assert.match(activeSubscriptionLockMigration, /create or replace function public\.studioflow_create_subscription_order[\s\S]*?where owner_id = p_owner[\s\S]*?request_key = p_request_key[\s\S]*?existing_order\.status in \('created', 'pending', 'refund_required'\)[\s\S]*?active_workspace_term\(p_owner, clock_timestamp\(\)\)[\s\S]*?return to_jsonb\(existing_order\)[\s\S]*?active_workspace_term\(p_owner, clock_timestamp\(\)\)[\s\S]*?return studioflow_commercial\.create_subscription_order/i,
+  'live RPC resolves existing request keys and processed-order state before checking active term and inserting');
+assert.match(activeSubscriptionLockMigration, /create or replace function public\.studioflow_create_subscription_test_order[\s\S]*?where owner_id = p_owner[\s\S]*?request_key = p_request_key[\s\S]*?existing_order\.status in \('created', 'pending'\)[\s\S]*?active_workspace_term\(p_owner, clock_timestamp\(\)\)[\s\S]*?return to_jsonb\(existing_order\)[\s\S]*?active_workspace_term\(p_owner, clock_timestamp\(\)\)[\s\S]*?return studioflow_commercial\.create_subscription_test_order/i,
+  'Test RPC follows the same idempotency-first active-term check before insertion');
+assert.match(activeSubscriptionLockMigration, /revoke all on function public\.studioflow_create_subscription_order[\s\S]*?from public, anon, authenticated[\s\S]*?grant execute on function public\.studioflow_create_subscription_order[\s\S]*?to service_role/i,
+  'the replacement live RPC wrapper remains service-role-only');
+assert.match(activeSubscriptionLockMigration, /revoke all on function public\.studioflow_create_subscription_test_order[\s\S]*?from public, anon, authenticated[\s\S]*?grant execute on function public\.studioflow_create_subscription_test_order[\s\S]*?to service_role/i,
+  'the replacement Test RPC wrapper remains service-role-only');
+assert.match(previewBrowserE2E, /expectedCheckoutConflictResponses/);
+assert.match(previewBrowserE2E, /expectedHandledCheckoutConflicts/);
 const releaseHistory = JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json', 'utf8'));
 const observedMigrationHistory = JSON.parse(readFileSync('docs/integrations/observed-production-migration-applications.json', 'utf8'));
 const guardFile = '20261215100000_nexora_active_subscription_checkout_lock.sql';
@@ -439,20 +454,6 @@ if (ownerHeldGuard.length) {
   assert.ok(Number.isInteger(appliedGuard[0].database_statement_count) && appliedGuard[0].database_statement_count > 0);
   assert.equal(appliedGuard[0].git_blob_sha, createHash('sha1').update('blob ' + Buffer.byteLength(normalizedGuard) + '\0').update(normalizedGuard).digest('hex'));
 }
-assert.match(activeSubscriptionLockMigration, /create or replace function public\.studioflow_create_subscription_order[\s\S]*?where owner_id = p_owner[\s\S]*?request_key = p_request_key[\s\S]*?existing_order\.status in \('created', 'pending', 'refund_required'\)[\s\S]*?active_workspace_term\(p_owner, clock_timestamp\(\)\)[\s\S]*?return to_jsonb\(existing_order\)[\s\S]*?active_workspace_term\(p_owner, clock_timestamp\(\)\)[\s\S]*?return studioflow_commercial\.create_subscription_order/i,
-  'live RPC resolves existing request keys and processed-order state before checking active term and inserting');
-assert.match(activeSubscriptionLockMigration, /create or replace function public\.studioflow_create_subscription_test_order[\s\S]*?where owner_id = p_owner[\s\S]*?request_key = p_request_key[\s\S]*?existing_order\.status in \('created', 'pending'\)[\s\S]*?active_workspace_term\(p_owner, clock_timestamp\(\)\)[\s\S]*?return to_jsonb\(existing_order\)[\s\S]*?active_workspace_term\(p_owner, clock_timestamp\(\)\)[\s\S]*?return studioflow_commercial\.create_subscription_test_order/i,
-  'Test RPC follows the same idempotency-first active-term check before insertion');
-assert.match(activeSubscriptionLockMigration, /revoke all on function public\.studioflow_create_subscription_order[\s\S]*?from public, anon, authenticated[\s\S]*?grant execute on function public\.studioflow_create_subscription_order[\s\S]*?to service_role/i,
-  'the replacement live RPC wrapper remains service-role-only');
-assert.match(activeSubscriptionLockMigration, /revoke all on function public\.studioflow_create_subscription_test_order[\s\S]*?from public, anon, authenticated[\s\S]*?grant execute on function public\.studioflow_create_subscription_test_order[\s\S]*?to service_role/i,
-  'the replacement Test RPC wrapper remains service-role-only');
-assert.match(previewBrowserE2E, /expectedCheckoutConflictResponses/);
-assert.match(previewBrowserE2E, /expectedHandledCheckoutConflicts/);
-assert.ok(
-  pendingMigrationRegistry.migrations.some((migration) => migration.file === '20261215100000_nexora_active_subscription_checkout_lock.sql'),
-  'the forward-only active subscription guard is registered as pending owner review',
-);
 
 
 const edgeDeployJob = productionRelease.slice(

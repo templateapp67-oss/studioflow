@@ -39,7 +39,7 @@ import { CATEGORY_TEMPLATES } from '../categoryTemplates';
 import { SocialConnectivityStep } from './SocialConnectivityStep';
 import { SeoSettingsManager } from './SeoSettingsManager';
 import { type Extras } from '../lib/workspaceDefaults';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Appointment, BusinessTypeId, SalonProfile, SalonService, Stylist } from '../types';
 import { ServiceManagement } from './ServiceManagement';
 import { TeamManagement } from './TeamManagement';
@@ -53,6 +53,9 @@ import { AuraContentManager } from './aura/AuraContentManager';
 import { AuraPromotionsAdmin } from './aura/AuraPromotionsAdmin';
 import { OwnerPosPanel } from './OwnerPosPanel';
 import { OwnerBookingInvoicesPanel } from './OwnerBookingInvoicesPanel';
+import { OwnerPlanBilling } from './OwnerPlanBilling';
+import { OwnerExpensesPanel } from './OwnerExpensesPanel';
+import { isBillingInterval, isPricingPlanId } from '../lib/nexoraPricing';
 import { StaffPayroll } from './StaffPayroll';
 import { bookingRemainingDue, collectBookingBalance, isPartialAdvancePaid, partialAdvanceBadgeText } from '../lib/platformPayments';
 import type { CategoryTemplateConfig } from '../types';
@@ -94,6 +97,7 @@ type Props = {
    * modules its permissions allow (see `src/lib/staffPermissions.ts`).
    */
   accessRole?: StaffAccessRole | 'owner';
+  defaultOwnerModule?: number;
   /** Owner-only workspace section restored from the device's saved UI state. */
   initialModuleId?: number | null;
 };
@@ -127,14 +131,15 @@ const Nav = ({id,label,icon,active,onClick,number}:{key?:React.Key;id:number;lab
 
 const ActionPage = ({ eyebrow, title, text, icon, action, onAction, secondary, onSecondary }: { eyebrow: string; title: string; text: string; icon: string; action: string; onAction: () => void; secondary?: string; onSecondary?: () => void }) => <section className="workspace-card action-page"><div className="action-icon"><span className="material-symbols-outlined">{icon}</span></div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2><p className="muted">{text}</p><div className="action-buttons"><button className="primary-action" onClick={onAction}>{action}</button>{secondary && <button className="secondary-action" onClick={onSecondary}>{secondary}</button>}</div></section>;
 
-export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services, setServices, stylists, setStylists, ownerId, appointments, clients, setClients, loyaltyConfig, setLoyaltyConfig, extras, setExtras, published, onPublish, onPublishProblem, sessionEmail, templates, onOpenPreview, onOpenDashboard, onRefreshBookings, accessRole = 'owner', initialModuleId }) => {
-  const [active, setActive] = useState(() => {
+export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services, setServices, stylists, setStylists, ownerId, appointments, clients, setClients, loyaltyConfig, setLoyaltyConfig, extras, setExtras, published, onPublish, onPublishProblem, sessionEmail, templates, onOpenPreview, onOpenDashboard, onRefreshBookings, accessRole = 'owner', defaultOwnerModule = 2, initialModuleId }) => {
+  const readLocationModule = useCallback(() => {
     const requested = new URLSearchParams(location.search).get('module');
     // No explicit ?module: staff land on their own operational home instead
     // of opening the website editor they may not have permission for.
-    if (requested === null && accessRole !== 'owner') return defaultModuleFor(accessRole);
-    return ownerModule(requested ?? (initialModuleId === null || initialModuleId === undefined ? null : String(initialModuleId)));
-  });
+    if (requested !== null) return ownerModule(requested);
+    return accessRole === 'owner' ? (initialModuleId == null ? defaultOwnerModule : ownerModule(String(initialModuleId))) : defaultModuleFor(accessRole);
+  }, [accessRole, defaultOwnerModule, initialModuleId]);
+  const [active, setActive] = useState(readLocationModule);
   useEffect(()=>{
     if (accessRole !== 'owner' || !ownerId) return;
     try {
@@ -145,7 +150,7 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
   }, [ownerId, accessRole, active]);
   const headingRef=useRef<HTMLHeadingElement>(null);
   const navigate=(id:number)=>{const next=ownerModule(String(id));setActive(next);const url=new URL(location.href);url.searchParams.set('module',String(next));history.pushState(null,'',url);};
-  useEffect(()=>{const back=()=>setActive(ownerModule(new URLSearchParams(location.search).get('module')));window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);},[]);
+  useEffect(()=>{const back=()=>setActive(readLocationModule());window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);},[readLocationModule]);
   useEffect(()=>{headingRef.current?.focus({preventScroll:true});headingRef.current?.scrollIntoView({block:'start'});},[active]);
   const [notice, setNotice] = useState('');
   const [headerPublishing, setHeaderPublishing] = useState(false);
@@ -165,6 +170,8 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     return 'owner';
   });
   const actorRole: StaffAccessRole | 'owner' = accessRole === 'owner' ? previewRole : accessRole;
+  const [billingConfirmationVisible, setBillingConfirmationVisible] = useState(() => new URLSearchParams(location.search).get('subscription_confirmed') === '1');
+  const [billingRouteVersion, setBillingRouteVersion] = useState(0);
   const switchRole = (next: StaffAccessRole | 'owner') => {
     if (accessRole !== 'owner') return;
     setPreviewRole(next);
@@ -174,6 +181,10 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     } catch { /* private mode — ignore */ }
     if (!canAccessModule(next, active)) navigate(defaultModuleFor(next));
   };
+  // Billing confirmation routes have state beyond the active owner module.
+  // Keep that state in a separate listener so navigation stays composable with
+  // the module-level Back/Forward handler.
+  useEffect(()=>{const back=()=>{const params=new URLSearchParams(location.search);setBillingConfirmationVisible(params.get('subscription_confirmed')==='1');setBillingRouteVersion(value=>value+1);};window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);},[]);
   const [campaignAd,setCampaignAd]=useState<CampaignAd|null>(null);
   const [settlingId,setSettlingId]=useState('');
   const [settleError,setSettleError]=useState('');
@@ -226,6 +237,21 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
   const renderContent = () => {
     if (active === 36 && actorRole === 'owner') return <PhoneReceptionistPanel profile={profile} publishedSlug={published?.slug || profile.subdomain} />;
     if (active === 37 && actorRole === 'owner') return <StaffAttendancePanel profile={profile} stylists={stylists}/>;
+    if (active === 38 && actorRole === 'owner') {
+      const params = new URLSearchParams(location.search);
+      const confirmedPlan = params.get('confirmed_plan');
+      const billingInterval = params.get('billing_interval');
+      const receiptPlan = isPricingPlanId(confirmedPlan) ? confirmedPlan : 'standard';
+      const receiptInterval = isBillingInterval(billingInterval) ? billingInterval : 'annual';
+      const confirmingPayment = billingConfirmationVisible;
+      const dismissBillingConfirmation = () => {
+        const url = new URL(location.href);
+        ['subscription_confirmed', 'confirmed_plan', 'billing_interval', 'subscription_order_id', 'subscription_payment_id'].forEach(key => url.searchParams.delete(key));
+        window.location.assign(`${url.pathname}${url.search}${url.hash}`);
+      };
+      return <OwnerPlanBilling key={`owner-billing:${billingRouteVersion}:${location.search}`} planId={receiptPlan} interval={receiptInterval} showCheckoutControls={false} showPostPaymentConfirmation={confirmingPayment} onDismissConfirmation={dismissBillingConfirmation} onSubscriptionActivated={() => setBillingConfirmationVisible(new URLSearchParams(location.search).get('subscription_confirmed') === '1')} onBack={() => { window.location.assign('/pricing#comparison'); }} />;
+    }
+    if (active === 39 && actorRole === 'owner') return <OwnerExpensesPanel />;
     if (active === 35 && actorRole === 'owner') return <StaffPayroll />;
     if (active === 34) return <NexoraWhatsAppPanel onBookingsChanged={onRefreshBookings}/>;
     if (active === 33) return profile.businessType === 'unisex_salon'

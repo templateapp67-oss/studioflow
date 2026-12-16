@@ -41,6 +41,7 @@ for(const record of history.release_pending_migrations||[]){
   assert.equal(recordedSha256('supabase/migrations/'+record.file),record.sha256,'Approved pending migration source changed: '+record.file);
 }
 
+
 const observedProduction=JSON.parse(readFileSync(
   'docs/integrations/observed-production-migration-applications.json','utf8'));
 assert.equal(observedProduction.project_ref,'zilwgiuiygqqardzutxi',

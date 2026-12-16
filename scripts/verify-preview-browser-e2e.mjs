@@ -292,6 +292,24 @@ try {
             });
             return;
           }
+          if (payload.action === 'order_status') {
+            report.stubbedCheckoutRequests.push({ action: 'order_status' });
+            await route.fulfill({
+              status: 200,
+              contentType: 'application/json',
+              headers: { 'access-control-allow-origin': previewOrigin },
+              body: JSON.stringify({
+                success: true,
+                order: {
+                  order_id: 'order_previewStub',
+                  status: 'cancelled',
+                  payment_attempt_status: null,
+                  payment_id: null,
+                },
+              }),
+            });
+            return;
+          }
           if (payload.action === 'create_order') {
             report.stubbedCheckoutRequests.push({
               action: payload.action,
@@ -329,7 +347,7 @@ try {
                 success: true,
                 mode: 'test',
                 key_id: 'rzp_test_preview_stub',
-                order_id: 'order_preview_stub',
+                order_id: 'order_previewStub',
                 amount: 2499000,
                 currency: 'INR',
               }),
@@ -356,6 +374,46 @@ try {
             return;
           }
         }
+      }
+      if (method === 'POST'
+        && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+        && requestUrl.pathname === '/rest/v1/rpc/get_subscription_payment_receipt_context') {
+        report.allowedReadOnlyRpcRequests.push({ method, endpoint: safeEndpoint(req.url()) });
+        const requestedPaymentId = req.postDataJSON()?.p_provider_payment_id;
+        if (requestedPaymentId !== livePaymentId) {
+          await route.fulfill({ status: 200, json: null });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          headers: { 'access-control-allow-origin': previewOrigin, 'access-control-allow-credentials': 'true', vary: 'Origin' },
+          body: JSON.stringify({
+            payment_id: livePaymentId,
+            order_id: 'order_PreviewLive01',
+            payment_source: 'prepaid_order',
+            plan_version: 1,
+            price_paise: 2499000,
+            remaining_days: 365,
+            manual_renewal_due_at: activeTermEndsAt.toISOString(),
+            recurring_mandate_verified: false,
+            next_scheduled_debit_at: null,
+            entitlements: {
+              features: { 'mini-website': true, 'online-booking': true, 'service-billing': true, 'whatsapp-api': true },
+              limits: { active_staff: { configured: true, maximum: 8, unlimited: false, unit: 'seats', used: 3 } },
+              commission_bps: 0,
+            },
+            amount_paise: 2499000,
+            currency: 'INR',
+            paid_at: activeTermStartsAt.toISOString(),
+            plan_key: 'standard',
+            billing_period: 'annual',
+            starts_at: activeTermStartsAt.toISOString(),
+            ends_at: activeTermEndsAt.toISOString(),
+            tax_invoice: { status: 'not_issued' },
+          }),
+        });
+        return;
       }
       if (method === 'POST'
         && requestUrl.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
@@ -641,26 +699,31 @@ try {
         }
         return;
       }
+      if (isProjectRequest && method === 'GET'
+        && requestUrl.pathname === '/rest/v1/notification_preferences') {
+        // Subscription billing may read the owner's renewal preferences while
+        // the public pricing route hydrates a seeded fixture session. Keep this
+        // optional read isolated from any hosted Supabase project.
+        report.stubbedExternalRequests.push(safeEndpoint(req.url()));
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          headers: {
+            'access-control-allow-origin': previewOrigin,
+            'access-control-allow-credentials': 'true',
+            vary: 'Origin',
+          },
+          body: 'null',
+        });
+        return;
+      }
       if (isProjectRequest && method === 'POST' &&
           requestUrl.pathname === '/rest/v1/rpc/studioflow_owner_subscription_test_receipts' &&
           [null, testPaymentId].includes(req.postDataJSON()?.p_provider_payment_id)) {
         await route.fulfill({ status: 200, json: [testPayment] });
         return;
       }
-      if (isProjectRequest && method === 'POST' &&
-          requestUrl.pathname === '/rest/v1/rpc/get_subscription_payment_receipt_context' &&
-          req.postDataJSON()?.p_provider_payment_id === livePaymentId) {
-        await route.fulfill({
-          status: 200,
-          json: {
-            payment_id: livePaymentId, order_id: 'order_PreviewLive01', amount_paise: 2499000,
-            currency: 'INR', paid_at: '2026-12-05T10:00:00Z', plan_key: 'standard',
-            billing_period: 'annual', starts_at: '2026-12-04T00:00:00.000Z', ends_at: '2027-12-04T00:00:00.000Z',
-            tax_invoice: { status: 'not_issued' },
-          },
-        });
-        return;
-      }
+
       if (isProjectRequest && method === 'GET' && requestUrl.pathname === '/auth/v1/user') {
         report.stubbedAuthUserRequests.push(safeEndpoint(req.url()));
         const createdAt = '2026-12-01T00:00:00.000Z';
@@ -1026,6 +1089,7 @@ try {
     await subscribe.click();
     await initialOrderRequest;
     const firstOrder = await initialOrderRequest;
+    const ordersCreatedBeforeDismiss = report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length;
     const firstRequestKey = firstOrder.postDataJSON().request_key;
     assert.ok(firstRequestKey, 'The initial order request carries an idempotency key');
     assert.match(new URL(page.url()).pathname, /\/pricing$/, 'Checkout starts without leaving the pricing route');
@@ -1056,13 +1120,27 @@ try {
     report.checkoutLaunches.push({ width: viewport.width, phase: 'initial', elapsedMs: Math.round(checkoutLaunchMs) });
     assert.equal(await planGrid.isVisible(), true, 'The pricing grid stays mounted behind the official Razorpay modal');
 
-    // Dismissing the modal returns silently to the plans grid. Retrying from
-    // the same plan CTA must reuse its request key rather than create a second order.
+    // A dismissed modal is unresolved until the owner-scoped order status says
+    // cancelled. The UI must move to recovery, withhold a duplicate checkout,
+    // and only permit a fresh attempt after that canonical cancellation.
     await page.evaluate(() => window.__razorpayCheckoutInstances[0].options.modal.ondismiss());
-    await page.waitForFunction(() => document.querySelector('[aria-label="Pricing plans"] button[aria-busy="true"]') === null);
-    assert.equal(await planGrid.isVisible(), true, 'Closing Razorpay leaves the user on the plans grid');
-    assert.equal(new URL(page.url()).pathname, '/pricing', 'Dismissal does not navigate away from pricing');
-    assert.equal(await page.locator('section.sl-subscription-checkout').count(), 0);
+    await page.getByRole('heading', { name: 'This payment attempt was cancelled', exact: true }).waitFor();
+    await page.getByText('The server order record confirms this attempt was cancelled; no subscription access was granted.', { exact: true }).waitFor();
+    assert.equal(await page.locator('section[aria-label="Pricing plans"]').count(), 0,
+      'The unresolved/cancelled checkout must not leave an enabled duplicate payment CTA on the recovery screen');
+    assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length, ordersCreatedBeforeDismiss,
+      'No duplicate order is created while the dismissed order is being reconciled');
+
+    // Reset only the isolated browser fixture after server-confirmed cancellation;
+    // a new checkout attempt gets a fresh idempotency key and fixture order.
+    await page.evaluate(() => {
+      sessionStorage.removeItem('nexora_subscription_confirmation');
+      for (const key of Object.keys(sessionStorage)) {
+        if (key.startsWith('nexora:subscription-order:')) sessionStorage.removeItem(key);
+      }
+    });
+    await page.goto('/pricing', { waitUntil: 'domcontentloaded' });
+    await planGrid.waitFor({ state: 'visible' });
 
     const retryOrderRequest = page.waitForRequest(request => {
       if (request.method() !== 'POST' || !request.url().includes('/functions/v1/studioflow-subscriptions')) return false;
@@ -1071,9 +1149,13 @@ try {
     await page.evaluate(() => { window.__razorpayClickStartedAt = performance.now(); });
     await subscribe.click();
     const retriedOrder = await retryOrderRequest;
-    assert.equal(retriedOrder.postDataJSON().request_key, firstRequestKey, 'Retrying after dismiss reuses the same idempotency key');
+    assert.notEqual(retriedOrder.postDataJSON().request_key, firstRequestKey,
+      'A new checkout after confirmed cancellation uses a fresh idempotency key');
     activeStage = 'razorpay-retry-modal-open';
-    await page.waitForFunction(() => window.__razorpayModalOpenCount === 2);
+    await page.waitForFunction(() => window.__razorpayModalOpenCount === 1 && window.__razorpayCheckoutInstances?.length === 1);
+    // Navigation above creates a new document and resets the SDK fixture. The
+    // retry is the first instance in this document, not the second instance.
+    assert.equal(await page.evaluate(() => window.__razorpayCheckoutInstances.length), 1, 'Retry creates exactly one checkout instance in the fresh document');
     const retryLaunchMs = await page.evaluate(
       () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
     );
@@ -1088,8 +1170,8 @@ try {
       try { return request.postDataJSON()?.action === 'verify_payment'; } catch { return false; }
     });
     await page.evaluate((testPaymentId) => {
-      window.__razorpayHandlerPromise = window.__razorpayCheckoutInstances[1].options.handler({
-        razorpay_order_id: 'order_preview_stub',
+      window.__razorpayHandlerPromise = window.__razorpayCheckoutInstances[0].options.handler({
+        razorpay_order_id: window.__razorpayCheckoutInstances[0].options.order_id,
         razorpay_payment_id: testPaymentId,
         razorpay_signature: 'preview-only-signature',
       });
@@ -1097,7 +1179,7 @@ try {
     await verificationRequest;
     activeStage = 'razorpay-payment-verification-status';
     assert.equal(await planGrid.isVisible(), true, 'Payment verification keeps pricing rendered');
-    await page.evaluate(() => window.__razorpayCheckoutInstances[1].options.modal.ondismiss());
+    await page.evaluate(() => window.__razorpayCheckoutInstances[0].options.modal.ondismiss());
     assert.equal(await page.locator('section.sl-subscription-checkout').count(), 0, 'A dismiss after payment verification must not show a checkout interstitial');
     releaseVerificationResponse();
     const testReceipt = page.locator('section[aria-labelledby="test-receipt-title"]');
@@ -1195,7 +1277,7 @@ try {
     // Use a relative path so browser navigation cannot be redirected to an
     // arbitrary origin through PREVIEW_URL or test data.
     await page.goto(
-      '/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual',
+      '/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual&subscription_payment_id=pay_PreviewLive01',
       { waitUntil: 'domcontentloaded' },
     );
     await page.getByRole('heading', { name: 'Welcome to NEXORA SalonOS!', exact: true }).waitFor();
@@ -1227,7 +1309,7 @@ try {
     await excludedFeature.waitFor();
     assert.match(await excludedFeature.locator('xpath=../..').innerText(), /Not included/, 'Excluded capabilities remain explicitly marked as not included in the access matrix');
     assert.ok(await confirmationCard.getByText('3 of 8 staff seats currently in use.', { exact: true }).isVisible(), 'Workspace usage matches the server-provided staff quota');
-    assert.ok(await confirmationCard.getByText(/workspace is now active/i).isVisible(), 'The plan must be shown as live on this owner workspace');
+    assert.match(await confirmationCard.locator('#subscription-confirmation-summary').innerText(), /Thank you for subscribing to the Standard \(Annual\) plan\. Your workspace is now active\./, 'The plan must be shown as active only after the owner billing snapshot and matching payment receipt agree');
     assert.ok(report.ownerBillingSnapshotRequests.length >= (viewport.width === 1440 ? 1 : 2), 'Reload resolves the active term and entitlements from the owner billing RPC');
     report.subscriptionConfirmationChecks.push({
       width: viewport.width,
@@ -1279,8 +1361,9 @@ try {
       inlineSubscribeSpinner: true,
       pricingRemainsVisibleWhileOrderIsPrepared: true,
       synchronousInitializationDismissIgnored: true,
-      explicitDismissReturnsToPlanGrid: true,
-      retryReusesIdempotencyKey: true,
+      explicitDismissShowsCancelledRecovery: true,
+      noDuplicateOrderBeforeServerCancellation: true,
+      retryAfterCancellationUsesFreshIdempotencyKey: true,
       lateDismissIgnoredDuringVerification: true,
       verifiedTestPaymentKeepsPricingVisible: true,
     });
@@ -1296,6 +1379,7 @@ try {
         || item.endpoint.endsWith('/rpc/studioflow_tawk_public_config')
         || item.endpoint.endsWith('/rpc/studioflow_public_commercial_catalog')
         || item.endpoint.endsWith('/rpc/studioflow_owner_route_history')
+        || item.endpoint.endsWith('/rpc/get_subscription_payment_receipt_context')
       )
     ),
     'Only reviewed read-only public or owner-scoped Supabase RPCs may use POST during the storefront smoke test',
@@ -1338,6 +1422,9 @@ try {
     browserState = await Promise.race([
       activePage?.evaluate(() => ({
       pathname: window.location.pathname,
+      href: window.location.href,
+      recoveryText: document.querySelector('[aria-labelledby="subscription-confirmation-heading"]')?.innerText || '',
+      pageText: (document.body.innerText || '').slice(0, 1200),
       readyState: document.readyState,
       rootChildren: document.getElementById('root')?.childElementCount ?? 0,
       headerClassName: document.querySelector('.nexora-site-header')?.className ?? '',
