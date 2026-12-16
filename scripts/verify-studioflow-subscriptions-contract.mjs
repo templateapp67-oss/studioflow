@@ -285,7 +285,7 @@ assert.match(ownerBilling, /PRODUCTION_REQUIRES_LIVE_RAZORPAY/,
 assert.ok(ownerBilling.includes("if (autoStartCheckout && !showPostPaymentConfirmation) {") && ownerBilling.includes('void startCheckout(planId);'),
   'direct checkout skips both billing-profile and gateway-status preflight calls and starts from the selected plan');
 assert.match(ownerBilling, /if \(!autoStartCheckout \|\| loading \|\| attemptedDirectCheckout\.current\) return;/, 'direct checkout starts immediately after the owner session is confirmed');
-assert.match(ownerBilling, /checkoutOwnerIdRef\.current = sessionData\.session\.user\.id/, 'the verified owner ID is reused rather than reading the session a second time');
+assert.match(ownerBilling, /const ownerId = sessionData\.session\.user\.id;\s*checkoutOwnerIdRef\.current = ownerId/, 'the verified owner ID is reused rather than reading the session a second time');
 assert.match(ownerBilling, /const sdkReady = loadRazorpayCheckout\(\)\.then\([\s\S]*?const \{ data: order, error \} = await supabase\.functions\.invoke\('studioflow-subscriptions'/, 'Razorpay SDK loading overlaps server order creation');
 assert.match(ownerBilling, /const checkoutMode = String\(order\.mode \?\? ''\)\.trim\(\)\.toLowerCase\(\)/,
   'payment callback mode comes from the normalized server order response');
@@ -330,7 +330,7 @@ assert.match(pricingLanding, /if \(selected && showPostPaymentConfirmation\) \{[
 assert.match(pricingLanding, /<PricingPlansSection[\s\S]*busyPlanId=\{selectingPlanId \?\? \(autoStartCheckout \? selected\?\.id/, 'pricing cards remain visible and expose the active plan CTA spinner');
 assert.match(pricingLanding, /onRequireSignIn=\{\(\) => \{[\s\S]*?savePendingPricingSelection\(selection\)[\s\S]*?pricingAuthPath\(selection\)/, 'reauthentication preserves the selected plan and billing interval');
 assert.doesNotMatch(pricingLanding, /warmRazorpayCheckout\(\)/, 'the public pricing page does not download Razorpay before plan selection');
-assert.match(ownerBilling, /useEffect\(\(\) => \{\s*warmRazorpayCheckout\(\);\s*\}, \[\]\)/,
+assert.match(ownerBilling, /useEffect\(\(\) => \{\s*if \(!historyOnly\) warmRazorpayCheckout\(\);\s*\}, \[historyOnly\]\)/,
   'the hosted SDK is warmed after a customer selects a plan and mounts the billing checkout');
 assert.match(testLedger, /billing_details := '\{\}'::jsonb/, 'sandbox order creation must not require live invoice details');
 assert.match(ownerBilling, /disabled=\{!checkoutReady \|\|/, 'checkout button must enforce all gateway conditions');

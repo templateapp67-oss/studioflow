@@ -180,6 +180,12 @@ try {
     });
     await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
     const page = await context.newPage();
+    const testPaymentId = 'pay_PreviewSandbox01';
+    const testPayment = {
+      payment_id: testPaymentId, order_id: 'order_preview_stub', amount_paise: 2499000,
+      currency: 'INR', paid_at: '2026-12-04T10:00:00Z', payment_method: 'upi',
+    };
+    const livePaymentId = 'pay_PreviewLive01';
     activePage = page;
     detailedEvents.push(collectBrowserDiagnostics(page));
     let releaseFirstCreateOrder;
@@ -341,7 +347,7 @@ try {
                 success: true,
                 result: {
                   test_payment_recorded: true,
-                  receipt: { payment_id: 'pay_preview_stub', order_id: 'order_preview_stub', amount_paise: 2499000, currency: 'INR', paid_at: '2026-12-04T10:00:00Z', payment_method: 'upi' },
+                  ...(viewport.width === 1440 ? { receipt: testPayment } : {}),
                   live_subscription_activated: false,
                   live_invoice_issued: false,
                 },
@@ -389,7 +395,10 @@ try {
             },
             trial_eligible: false,
             history: [],
-            payments: [],
+            payments: [{
+              id: 'fixture-live-capture', provider: 'razorpay', provider_reference: livePaymentId,
+              entry_kind: 'capture', workspace_term_id: 'term_preview_active_standard',
+            }],
             billing_profile: null,
             usage: { active_staff: 3, staff_limit: 8 },
             commission_bps: 0,
@@ -630,6 +639,26 @@ try {
           });
           return;
         }
+        return;
+      }
+      if (isProjectRequest && method === 'POST' &&
+          requestUrl.pathname === '/rest/v1/rpc/studioflow_owner_subscription_test_receipts' &&
+          [null, testPaymentId].includes(req.postDataJSON()?.p_provider_payment_id)) {
+        await route.fulfill({ status: 200, json: [testPayment] });
+        return;
+      }
+      if (isProjectRequest && method === 'POST' &&
+          requestUrl.pathname === '/rest/v1/rpc/get_subscription_payment_receipt_context' &&
+          req.postDataJSON()?.p_provider_payment_id === livePaymentId) {
+        await route.fulfill({
+          status: 200,
+          json: {
+            payment_id: livePaymentId, order_id: 'order_PreviewLive01', amount_paise: 2499000,
+            currency: 'INR', paid_at: '2026-12-05T10:00:00Z', plan_key: 'standard',
+            billing_period: 'annual', starts_at: '2026-12-04T00:00:00.000Z', ends_at: '2027-12-04T00:00:00.000Z',
+            tax_invoice: { status: 'not_issued' },
+          },
+        });
         return;
       }
       if (isProjectRequest && method === 'GET' && requestUrl.pathname === '/auth/v1/user') {
@@ -1058,13 +1087,13 @@ try {
       if (request.method() !== 'POST' || !request.url().includes('/functions/v1/studioflow-subscriptions')) return false;
       try { return request.postDataJSON()?.action === 'verify_payment'; } catch { return false; }
     });
-    await page.evaluate(() => {
+    await page.evaluate((testPaymentId) => {
       window.__razorpayHandlerPromise = window.__razorpayCheckoutInstances[1].options.handler({
         razorpay_order_id: 'order_preview_stub',
-        razorpay_payment_id: 'pay_preview_stub',
+        razorpay_payment_id: testPaymentId,
         razorpay_signature: 'preview-only-signature',
       });
-    });
+    }, testPaymentId);
     await verificationRequest;
     activeStage = 'razorpay-payment-verification-status';
     assert.equal(await planGrid.isVisible(), true, 'Payment verification keeps pricing rendered');
@@ -1074,13 +1103,29 @@ try {
     const testReceipt = page.locator('section[aria-labelledby="test-receipt-title"]');
     await testReceipt.getByRole('heading', { name: 'Welcome to NEXORA SalonOS!' }).waitFor();
     await testReceipt.getByText('Test Mode', { exact: true }).waitFor();
-    await testReceipt.getByText('pay_preview_stub', { exact: true }).waitFor();
+    await testReceipt.getByText(testPaymentId, { exact: true }).waitFor();
+    const testDownload = page.waitForEvent('download');
+    await testReceipt.getByRole('button', { name: 'Save PDF', exact: true }).click();
+    const testPdf = await testDownload;
+    assert.equal(testPdf.suggestedFilename(), 'nexora-test-receipt-' + testPaymentId + '.pdf');
+    const testPdfData = readFileSync(await testPdf.path(), 'utf8');
+    assert.ok(testPdfData.startsWith('%PDF-1.4'));
+    assert.ok(testPdfData.includes('Test payment receipt') && testPdfData.includes(testPaymentId));
+
     await testReceipt.getByText(previewOwnerProfile.full_name, { exact: true }).waitFor();
     await testReceipt.getByText(previewOwnerProfile.salon_name, { exact: true }).waitFor();
     await testReceipt.getByText('Your test payment was recorded. Your live subscription and billing are unchanged.', { exact: true }).waitFor();
     await testReceipt.getByRole('button', { name: 'Continue to billing dashboard' }).click();
     await page.evaluate(() => window.__razorpayHandlerPromise);
     assert.equal(await planGrid.isVisible(), true, 'Verified sandbox payment leaves the user on the pricing grid');
+    await page.getByRole('button', { name: 'Open billing history', exact: true }).click();
+    const billingHistory = page.getByRole('region', { name: 'Billing history' });
+    await billingHistory.getByRole('button', { name: 'Load Test receipts', exact: true }).click();
+    const historyDownload = page.waitForEvent('download');
+    await billingHistory.getByRole('button', { name: 'Download Test receipt', exact: true }).click();
+    assert.equal((await historyDownload).suggestedFilename(), 'nexora-test-receipt-' + testPaymentId + '.pdf');
+    await page.getByRole('button', { name: 'Close billing history', exact: true }).click();
+
 
     // Change the server fixture to a confirmed active Standard term, then
     // exercise the same focus refresh used when an owner returns to the tab.
@@ -1157,6 +1202,15 @@ try {
     const confirmationCard = page.locator('section[aria-labelledby="subscription-confirmation-heading"]');
     await confirmationCard.getByText(previewOwnerProfile.full_name, { exact: true }).waitFor();
     await confirmationCard.getByText(previewOwnerProfile.salon_name, { exact: true }).waitFor();
+    await confirmationCard.getByText(livePaymentId, { exact: true }).waitFor();
+    const liveDownload = page.waitForEvent('download');
+    await confirmationCard.getByRole('button', { name: 'Save PDF', exact: true }).click();
+    const livePdf = await liveDownload;
+    assert.equal(livePdf.suggestedFilename(), 'nexora-live-receipt-' + livePaymentId + '.pdf');
+    const livePdfData = readFileSync(await livePdf.path(), 'utf8');
+    assert.ok(livePdfData.startsWith('%PDF-1.4'));
+    assert.ok(livePdfData.includes('Subscription payment receipt') && livePdfData.includes(livePaymentId));
+    assert.equal(await confirmationCard.getByRole('button', { name: 'View Tax Invoice' }).count(), 0);
     await confirmationCard.getByText('Annual', { exact: true }).waitFor();
     await confirmationCard.getByText(confirmationDate(activeTermStartsAt), { exact: true }).waitFor();
     await confirmationCard.getByText(confirmationDate(activeTermEndsAt), { exact: true }).waitFor();
