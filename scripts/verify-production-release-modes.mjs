@@ -928,6 +928,9 @@ try{
   };
   const stalePending={
     ...supplementalPending,
+    // This fixture deliberately reintroduces unresolved owner-review entries.
+    // Model their real ledger state rather than inheriting the empty live hold.
+    status:'pending_owner_review',
     migrations:[
       ...(supplementalPending.migrations||[]),
       ...reconciledReleaseRecords.filter(record=>!(supplementalPending.migrations||[]).some(entry=>entry.file===record.file)).map(record=>({
