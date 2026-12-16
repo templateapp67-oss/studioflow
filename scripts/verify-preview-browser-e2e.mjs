@@ -1277,7 +1277,7 @@ try {
     // Use a relative path so browser navigation cannot be redirected to an
     // arbitrary origin through PREVIEW_URL or test data.
     await page.goto(
-      '/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual&subscription_payment_id=' + encodeURIComponent(livePaymentId),
+      '/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual&subscription_payment_id=pay_PreviewLive01',
       { waitUntil: 'domcontentloaded' },
     );
     await page.getByRole('heading', { name: 'Welcome to NEXORA SalonOS!', exact: true }).waitFor();
