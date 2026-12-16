@@ -65,12 +65,10 @@
       "version": "20261215100000",
       "file": "20261215100000_nexora_active_subscription_checkout_lock.sql",
       "name": "nexora_active_subscription_checkout_lock",
-      "git_blob_sha": "0835118c404f370734124812e9008d50360fbdce",
-      "purpose": "Reject live and isolated Razorpay Test Mode subscription order inserts when the salon owner already has an active trial, monthly, or annual subscription term.",
-      "reason": "New additive database guard. Not applied to production; pending owner review and exact-chain preview validation. Apply only through the protected production release workflow after review."
       "sha256": "2018d0d2a273e8b32868c48dffd06d74b05d4c67381c10abf5ba0fa3d9a92e14",
       "purpose": "Reject live and isolated Razorpay Test Mode subscription orders while an active trial, monthly, or annual term exists; resolve request-key idempotency and processed-order state before the active-term lock, and check before inserting new orders.",
-      "reason": "New additive database guard. Not applied to production; pending owner review and exact-chain preview validation. The same guard is enforced by both order RPC wrappers before insertion and by table triggers as the final race guard. Apply only through the protected production release workflow after review."
+      "reason": "New additive database guard. Not applied to production; pending owner review and exact-chain preview validation. The same guard is enforced by both order RPC wrappers before insertion and by table triggers as the final race guard. Apply only through the protected production release workflow after review.",
+      "git_blob_sha": "165c2b935ee6557a4003ac386b42f5f0b8b79323"
     },
     {
       "version": "20261215202500",
