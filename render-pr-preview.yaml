@@ -19,9 +19,9 @@ services:
       - key: STUDIOFLOW_RENDER_PREVIEW
         value: "1"
       - key: VITE_SUPABASE_URL
-        value: https://nuwhwhlbhirzcrwzquzg.supabase.co
+        value: https://zilwgiuiygqqardzutxi.supabase.co
       - key: SUPABASE_URL
-        value: https://nuwhwhlbhirzcrwzquzg.supabase.co
+        value: https://zilwgiuiygqqardzutxi.supabase.co
       - key: VITE_SUPABASE_PUBLISHABLE_KEY
         sync: false
       - key: SUPABASE_ANON_KEY
