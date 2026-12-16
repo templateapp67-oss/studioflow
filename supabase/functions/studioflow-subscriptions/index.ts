@@ -2861,48 +2861,64 @@ Deno.serve(async (request: Request) => {
           return { available: true as const, locked: false as const };
         }
 
-        const planKey = String(term.plan_key ?? "");
         const planNames: Record<string, string> = {
           lite: "Lite",
           grow: "Grow",
           standard: "Standard",
           premium: "Premium",
         };
+        const planKey = String(term.plan_key ?? "");
         const planName = planNames[planKey] ?? "Subscription";
-        const validUntil = expiryMs === null
-          ? "no scheduled expiry"
-          : new Intl.DateTimeFormat("en-IN", {
+        const periodName = period === "annual" ? "yearly" : period === "days_30" ? "monthly" : "trial";
+        const requestedPlanKey = String(body.plan ?? "");
+        const requestedPlanName = planNames[requestedPlanKey] ?? "the selected";
+        const requestedPeriodName = body.period === "annual" ? "yearly" : "monthly";
+        const formatDate = (value: unknown) => {
+          if (typeof value !== "string") return null;
+          const date = new Date(value);
+          if (!Number.isFinite(date.getTime())) return null;
+          return new Intl.DateTimeFormat("en-IN", {
             day: "2-digit",
             month: "short",
             year: "numeric",
             timeZone: "Asia/Kolkata",
-          }).format(new Date(expiryMs));
-        const message = `You already have an active ${planName} plan valid until ${validUntil}. Plan changes are locked until the current cycle ends.`;
+          }).format(date);
+        };
+        const startsOn = formatDate(term.starts_at);
+        const expiresOn = formatDate(term.ends_at);
+        const remainingDays = expiryMs === null
+          ? null
+          : Math.max(0, Math.ceil((expiryMs - Date.now()) / 86_400_000));
+        const remainingLabel = remainingDays === null
+          ? "no scheduled expiry"
+          : remainingDays === 1
+            ? "1 day remaining"
+            : `${remainingDays} days remaining`;
+        const message = expiryMs === null
+          ? `Your ${planName} ${periodName} plan is active and has no scheduled expiry. We cannot estimate when a plan change will be available. No new payment has been taken. Please contact Nexora support before trying another subscription payment.`
+          : `Your ${planName} ${periodName} plan started on ${startsOn ?? "the recorded start date"} and stays active until ${expiresOn ?? "its recorded expiry"} (${remainingLabel}). You selected ${requestedPlanName} (${requestedPeriodName}). No new order has been created and no payment has been taken for this selection. Your current plan continues until expiry. The new plan is not queued and will not activate automatically. Nexora does not apply an immediate mid-cycle upgrade. Unused days are not credited towards a different plan. After expiry, choose your next plan and complete payment; it starts after payment is verified.`;
         return {
           available: true as const,
           locked: true as const,
           message,
+          requested_plan: requestedPlanKey,
+          requested_period: String(body.period),
+          change_policy: "manual_after_expiry",
+          queued: false,
+          proration_applied: false,
+          unused_days_credited: false,
+          payment_taken: false,
           active_subscription: {
+            id: typeof term.id === "string" ? term.id : null,
             plan_key: planKey,
+            plan_name: planName,
             billing_period: period,
-            starts_at: term.starts_at ?? null,
-            ends_at: term.ends_at,
-            remaining_days: term.remaining_days ?? null,
+            starts_at: typeof term.starts_at === "string" ? term.starts_at : null,
+            ends_at: typeof term.ends_at === "string" ? term.ends_at : null,
+            remaining_days: remainingDays,
           },
         };
       };
-
-      const currentSubscriptionLock = await readActiveSubscriptionLock();
-      if (!currentSubscriptionLock.available) {
-        return respond({ error: "ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE" }, 503);
-      }
-      if (currentSubscriptionLock.locked) {
-        return respond({
-          error: "ACTIVE_SUBSCRIPTION_LOCKED",
-          message: currentSubscriptionLock.message,
-          active_subscription: currentSubscriptionLock.active_subscription,
-        }, 409);
-      }
 
       const { data: order, error: orderError } = await db.rpc(
         isTestMode
@@ -2918,8 +2934,10 @@ Deno.serve(async (request: Request) => {
       if (orderError || !order?.id) {
         const databaseCode = safeDatabaseErrorCode(orderError);
         const databaseMessage = String((orderError as { message?: unknown } | null)?.message ?? "");
-        if (databaseCode === "P0001" || databaseMessage.includes("ACTIVE_SUBSCRIPTION_LOCKED")) {
-          // A database trigger closes the race after the first status check.
+        if (databaseCode === "P0001" && databaseMessage.includes("ACTIVE_SUBSCRIPTION_LOCKED")) {
+          // The order RPC wrapper resolves the request key first and checks the
+          // active term before a new insert. The database trigger is the final
+          // race guard; this owner-scoped read only enriches the typed rejection.
           const latestSubscriptionLock = await readActiveSubscriptionLock();
           if (!latestSubscriptionLock.available) {
             return respond({ error: "ACTIVE_SUBSCRIPTION_STATUS_UNAVAILABLE" }, 503);
@@ -2928,6 +2946,14 @@ Deno.serve(async (request: Request) => {
             return respond({
               error: "ACTIVE_SUBSCRIPTION_LOCKED",
               message: latestSubscriptionLock.message,
+              request_id: requestId,
+              requested_plan: latestSubscriptionLock.requested_plan,
+              requested_period: latestSubscriptionLock.requested_period,
+              change_policy: latestSubscriptionLock.change_policy,
+              queued: latestSubscriptionLock.queued,
+              proration_applied: latestSubscriptionLock.proration_applied,
+              unused_days_credited: latestSubscriptionLock.unused_days_credited,
+              payment_taken: latestSubscriptionLock.payment_taken,
               active_subscription: latestSubscriptionLock.active_subscription,
             }, 409);
           }
@@ -2943,6 +2969,30 @@ Deno.serve(async (request: Request) => {
         }, 409);
       }
 
+      if (order.status !== "created" && !(order.status === "pending" && order.provider_order_id)) {
+        const providerOrderId = typeof order.provider_order_id === "string" &&
+            ORDER_PATTERN.test(order.provider_order_id)
+          ? order.provider_order_id
+          : null;
+        const subscriptionOrderId = typeof order.id === "string" &&
+            UUID_PATTERN.test(order.id)
+          ? order.id
+          : null;
+        return respond({
+          error: "ORDER_ALREADY_PROCESSED",
+          message: "This subscription order is already processed or is no longer open. Please do not pay again using this same order. Check your active plan and billing history first. This is different from choosing a new plan while your current subscription is active.",
+          request_id: requestId,
+          order_id: providerOrderId,
+          subscription_order_id: subscriptionOrderId,
+          order_status: typeof order.status === "string" && /^[a-z_]{2,32}$/i.test(order.status)
+            ? order.status
+            : "unknown",
+          requested_plan: String(body.plan),
+          requested_period: String(body.period),
+        }, 409);
+      }
+
+
       if (order.status === "pending" && order.provider_order_id) {
         return respond({
           success: true,
@@ -2953,10 +3003,6 @@ Deno.serve(async (request: Request) => {
           currency: "INR",
         });
       }
-      if (order.status !== "created") {
-        return respond({ error: "ORDER_ALREADY_PROCESSED" }, 409);
-      }
-
       diagnosticStage = isTestMode
         ? "test_order_claim_rpc"
         : "live_order_claim_rpc";

@@ -37,6 +37,9 @@ const report = {
   checkoutLifecycleChecks: [],
   subscriptionConfirmationChecks: [],
   activeSubscriptionLockChecks: [],
+  processedOrderChecks: [],
+  expectedCheckoutConflictResponses: 0,
+  expectedHandledCheckoutConflicts: [],
   ownerBillingSnapshotRequests: [],
   allowedReadOnlyRpcRequests: [],
   publicTableReadRequests: [],
@@ -159,6 +162,7 @@ try {
     // Keep service-worker fetches visible to the route interceptor so the
     // deployment-protection bypass header reaches every Preview request.
     const context = await browser.newContext({ viewport, serviceWorkers: 'block', baseURL: previewOrigin });
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: previewOrigin });
     // Keep Supabase Realtime on the same offline boundary as its HTTP fixtures.
     // Without connectToServer(), Playwright handles this socket entirely in-browser.
     await context.routeWebSocket(
@@ -189,9 +193,38 @@ try {
     let firstCreateOrderHeld = false;
     let releaseVerificationResponse;
     const verificationResponseGate = new Promise(resolve => { releaseVerificationResponse = resolve; });
+    const activeTermStartsAt = new Date(Date.now());
+    const activeTermEndsAt = new Date(activeTermStartsAt.getTime() + (365 * 86_400_000));
+    const activeSummaryDate = (value) => new Intl.DateTimeFormat('en-IN', {
+      day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata',
+    }).format(value);
+    const confirmationDate = (value) => new Intl.DateTimeFormat('en-IN', {
+      dateStyle: 'medium', timeZone: 'Asia/Kolkata',
+    }).format(value);
     // Start checkout coverage without an active term, then switch to an active fixture for lock assertions.
     let ownerBillingSnapshotMode = 'none';
-    page.on('console', (msg) => { if (msg.type() === 'error') report.consoleErrors.push(msg.text()); });
+    let checkoutCreateOrderResponseMode = 'success';
+    page.on('console', (msg) => {
+      if (msg.type() !== 'error') return;
+      const location = msg.location();
+      let isSubscriptionEndpoint = false;
+      try {
+        const source = new URL(location.url);
+        isSubscriptionEndpoint = source.hostname === 'zilwgiuiygqqardzutxi.supabase.co'
+          && source.pathname === '/functions/v1/studioflow-subscriptions';
+      } catch {
+        isSubscriptionEndpoint = false;
+      }
+      // The duplicate-order path deliberately returns HTTP 409. That is a
+      // handled business response, not an unhandled browser console failure.
+      if (checkoutCreateOrderResponseMode === 'processed'
+        && isSubscriptionEndpoint
+        && /409 \(Conflict\)/.test(msg.text())) {
+        report.expectedHandledCheckoutConflicts.push({ width: viewport.width, status: 409 });
+        return;
+      }
+      report.consoleErrors.push(msg.text());
+    });
     page.on('pageerror', (err) => report.pageErrors.push(err.message));
     page.on('requestfailed', (req) => {
       const host = (() => { try { return new URL(req.url()).hostname.toLowerCase(); } catch { return ''; } })();
@@ -269,6 +302,25 @@ try {
               firstCreateOrderHeld = true;
               await firstCreateOrderGate;
             }
+            if (checkoutCreateOrderResponseMode === 'processed') {
+              report.expectedCheckoutConflictResponses += 1;
+              await route.fulfill({
+                status: 409,
+                contentType: 'application/json',
+                headers: { 'access-control-allow-origin': previewOrigin },
+                body: JSON.stringify({
+                  error: 'ORDER_ALREADY_PROCESSED',
+                  message: 'This subscription order is already processed or is no longer open. Please do not pay again using this same order. Check your active plan and billing history first. This is different from choosing a new plan while your current subscription is active.',
+                  request_id: 'req_preview_processed_123456',
+                  order_id: 'order_previewprocessed123456',
+                  subscription_order_id: 'a2a72e5e-4c6c-46f7-9e2f-e7de5acfa321',
+                  order_status: 'paid',
+                  requested_plan: String(payload.plan || 'standard'),
+                  requested_period: String(payload.period || 'annual'),
+                }),
+              });
+              return;
+            }
             await route.fulfill({
               status: 200,
               contentType: 'application/json',
@@ -321,9 +373,9 @@ try {
               billing_period: 'annual',
               price_paise: 2499000,
               currency: 'INR',
-              starts_at: '2026-12-04T00:00:00.000Z',
-              ends_at: '2027-12-04T00:00:00.000Z',
-              remaining_days: 365,
+              starts_at: activeTermStartsAt.toISOString(),
+              ends_at: activeTermEndsAt.toISOString(),
+              remaining_days: Math.max(0, Math.ceil((activeTermEndsAt.getTime() - Date.now()) / 86_400_000)),
             },
             entitlements: {
               features: {
@@ -1095,11 +1147,14 @@ try {
     );
     const activeSummary = page.locator('aside[aria-label="Your active subscription"]');
     await activeSummary.waitFor({ state: 'visible' });
-    await activeSummary.getByText('Your subscription is active', { exact: true }).waitFor();
+    await activeSummary.getByText('Your current plan is active', { exact: true }).waitFor();
     await activeSummary.getByText('Standard (Yearly)', { exact: true }).waitFor();
-    await activeSummary.getByText('04 Dec 2026', { exact: true }).waitFor();
-    await activeSummary.getByText('04 Dec 2027', { exact: true }).waitFor();
+    await activeSummary.getByText(activeSummaryDate(activeTermStartsAt), { exact: true }).waitFor();
+    await activeSummary.getByText(activeSummaryDate(activeTermEndsAt), { exact: true }).waitFor();
     await activeSummary.getByText('365 days remaining', { exact: true }).waitFor();
+    assert.match(await activeSummary.innerText(), /not queued/i, 'A new plan is never described as queued');
+    assert.match(await activeSummary.innerText(), /will not activate automatically/i, 'A new plan is not promised automatic activation');
+    assert.match(await activeSummary.innerText(), /unused days are not credited/i, 'No unused-day credit or proration is promised');
     const lockedPricing = page.getByRole('region', { name: 'Pricing plans' });
     const lockedCards = lockedPricing.locator('article.sl-compact-card');
     assert.ok(await lockedCards.nth(2).getByText('Active Plan', { exact: true }).isVisible(), 'The active Standard card is visibly marked');
@@ -1157,8 +1212,8 @@ try {
     assert.ok(livePdfData.includes('Subscription payment receipt') && livePdfData.includes(livePaymentId));
     assert.equal(await confirmationCard.getByRole('button', { name: 'View Tax Invoice' }).count(), 0);
     await confirmationCard.getByText('Annual', { exact: true }).waitFor();
-    await confirmationCard.getByText('4 Dec 2026', { exact: true }).waitFor();
-    await confirmationCard.getByText('4 Dec 2027', { exact: true }).waitFor();
+    await confirmationCard.getByText(confirmationDate(activeTermStartsAt), { exact: true }).waitFor();
+    await confirmationCard.getByText(confirmationDate(activeTermEndsAt), { exact: true }).waitFor();
     await confirmationCard.getByText('365 calendar days', { exact: true }).waitFor();
     await confirmationCard.getByText('Mini Website', { exact: true }).waitFor();
     await confirmationCard.getByText('Online Booking', { exact: true }).waitFor();
@@ -1183,6 +1238,41 @@ try {
       excludedFeaturesNotGranted: true,
       activeWorkspaceMessageVisible: true,
       confirmationRenderedAfterVerifiedActivation: true,
+    });
+
+    // Separately test the already-processed order response. This must show a
+    // do-not-pay-again warning, copyable Order ID and a working support action.
+    ownerBillingSnapshotMode = 'none';
+    checkoutCreateOrderResponseMode = 'processed';
+    await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
+    const duplicatePlanCard = page.locator('article.sl-compact-card').nth(2);
+    const duplicateOrderCta = duplicatePlanCard.getByRole('button', { name: /^Pay ₹[\d,]+ with Razorpay$/ });
+    await duplicateOrderCta.waitFor({ state: 'visible' });
+    await duplicateOrderCta.click();
+    const processedNotice = page.locator('.nx-checkout-issue--processed');
+    await processedNotice.waitFor({ state: 'visible' });
+    await processedNotice.getByRole('heading', { name: 'This payment order has already been processed', exact: true }).waitFor();
+    await processedNotice.getByText('Please do not pay again using this same order.', { exact: true }).waitFor();
+    await processedNotice.getByText('order_previewprocessed123456', { exact: true }).waitFor();
+    await processedNotice.getByText(/Request ID: req_preview_processed_123456/).waitFor();
+    const copyOrderButton = processedNotice.getByRole('button', { name: 'Copy ID', exact: true });
+    await copyOrderButton.click();
+    await processedNotice.getByRole('button', { name: 'Copied', exact: true }).waitFor();
+    await processedNotice.getByRole('button', { name: 'Contact NEXORA Support', exact: true }).click();
+    const supportDisclosure = page.locator('details.nexora-support');
+    assert.equal(await supportDisclosure.evaluate(element => element.open), true, 'The support action opens the NEXORA support options');
+    assert.equal(
+      report.stubbedCheckoutRequests.filter(item => item.action === 'verify_payment').length,
+      viewport.width === 1440 ? 1 : 2,
+      'An already-processed order must not trigger another payment verification',
+    );
+    report.processedOrderChecks.push({
+      width: viewport.width,
+      duplicatePaymentWarningVisible: true,
+      orderIdVisibleAndCopyable: true,
+      requestIdVisible: true,
+      contactSupportActionOpens: true,
+      noPaymentVerificationStarted: true,
     });
     report.checkoutLifecycleChecks.push({
       width: viewport.width,
@@ -1226,12 +1316,15 @@ try {
   assert.deepEqual(report.unexpectedSupabaseRequests, [],
     'Every Supabase endpoint must be an explicit browser fixture; no hosted Supabase request may escape');
   assert.deepEqual(report.unexpectedCheckoutStatusRequests, [], 'Direct checkout must not request gateway status before creating the payment order');
-  assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length, 4, 'Initial checkout and retry create one mocked order per viewport');
+  assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length, 6, 'Initial checkout, retry and processed-order warning each make one mocked order request per viewport');
   assert.equal(report.stubbedCheckoutRequests.filter(item => item.action === 'verify_payment').length, 2, 'Payment verification callback is exercised in both viewports');
   assert.equal(report.checkoutLaunches.length, 4, 'Initial and retry modal launch latency is measured in desktop and mobile');
   assert.equal(report.checkoutLifecycleChecks.length, 2, 'Modal close/retry/payment lifecycle is verified in both viewports');
   assert.equal(report.subscriptionConfirmationChecks.length, 2, 'Active subscription confirmation and reload are verified on desktop and mobile');
   assert.equal(report.activeSubscriptionLockChecks.length, 2, 'Active subscription pricing lock is verified on desktop and mobile');
+  assert.equal(report.processedOrderChecks.length, 2, 'Already-processed payment warning, copy ID and support action are verified on desktop and mobile');
+  assert.equal(report.expectedCheckoutConflictResponses, 2, 'One intentional HTTP 409 is returned for the processed-order fixture in each viewport');
+  assert.equal(report.expectedHandledCheckoutConflicts.length, 2, 'Both intentional processed-order 409 console messages are classified as handled responses');
   assert.ok(report.ownerBillingSnapshotRequests.length >= 2, 'The active plan is resolved from the authenticated owner billing snapshot in both viewports');
   assert.ok(report.checkoutLaunches.every(result => result.elapsedMs <= 3000), 'Every measured checkout modal launch must stay within three seconds');
   assert.deepEqual(report.failedRequests, [], `Browser network failures: ${JSON.stringify(report.failedRequests)}`);
