@@ -13,7 +13,7 @@ The production migration ledger currently ends at `20261214090000 unified_custom
 ## Recovery behavior
 
 - The Customer App identifies this specific PostgreSQL `23505` phone/WhatsApp conflict separately from unrelated duplicate-key errors.
-- The bookings tab remains available when profile hydration fails. The bookings query continues to filter by the current `auth.uid()`; the booking UUID remains only a navigation hint.
+- The bookings tab remains available when profile hydration fails or a new Google OAuth customer still needs profile completion. The bookings query continues to filter by the current `auth.uid()`; the booking UUID remains only a navigation hint. Profile completion remains available from the Profile tab.
 - `CustomerAppointments` resolves a requested booking only from the signed-in customer's already-authorized booking rows. A booking owned by another Auth UID is not exposed.
 - The UI offers retry and sign-out/switch-account recovery instead of hiding the booking list behind a full-screen profile error.
 - No automatic account merge, customer reassignment, phone transfer, or authentication identity mutation is performed.

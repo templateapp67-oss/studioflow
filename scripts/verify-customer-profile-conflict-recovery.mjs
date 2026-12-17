@@ -15,6 +15,9 @@ const [app, profileHook, appointments, deepLink, legacyMigration, rlsMigration] 
 assert.match(profileHook, /isCustomerIdentityConflictError/);
 assert.match(profileHook, /code==='23505'/);
 assert.match(profileHook, /identityConflict=isCustomerIdentityConflictError\(e\)/);
+assert.match(app, /if\(needsGoogleProfileCompletion&&tab!=='bookings'\)return/,
+  'Google profile completion must not hide a bookings deep link');
+assert.match(app, /\(account\.failed\|\|needsGoogleProfileCompletion\)&&<section/);
 assert.match(app, /account\.loaded&&account\.failed&&tab!=='bookings'/,
   'profile failures must not suppress the authenticated bookings tab');
 assert.match(app, /account\.identityConflict\?['"]Your customer profile needs phone\/WhatsApp review['"]/);
