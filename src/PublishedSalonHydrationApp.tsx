@@ -1,9 +1,10 @@
 import { AuthMfaChallenge } from './components/AuthMfa';
 import React, { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { AuthPage } from './components/AuthPage';
+const AuthPage = React.lazy(() => import('./components/AuthPage').then(m => ({ default: m.AuthPage })));
 import { CustomerSalonWebsite } from './components/CustomerSalonWebsite';
-import { PublishedWebsite } from './App';
+import { PublishedWebsite } from './PublishedWebsite';
+import './app.css';
 import { useAuthSession } from './lib/useAuthSession';
 
 function readRecoveryFlag(): boolean {
@@ -46,6 +47,7 @@ export function PublishedSalonHydrationApp() {
   if (!slug) return null;
   if (recovery && session) {
     return (
+      <React.Suspense fallback={<main role="status">Loading account recovery…</main>}>
       <AuthPage
         recovery
         onRecovered={() => {
@@ -53,6 +55,7 @@ export function PublishedSalonHydrationApp() {
           setRecovery(false);
         }}
       />
+      </React.Suspense>
     );
   }
 
