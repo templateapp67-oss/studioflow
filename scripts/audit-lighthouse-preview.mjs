@@ -194,7 +194,7 @@ for (const route of routes) {
         const resources = performance.getEntriesByType('resource');
         const bytes = (resource) => resource.transferSize || resource.encodedBodySize || 0;
         const scripts = resources.filter((resource) =>
-          resource.initiatorType === 'script' || /\\.m?js(?:[?#]|$)/i.test(resource.name)
+          resource.initiatorType === 'script' || /\.m?js(?:[?#]|$)/i.test(resource.name)
         );
         return {
         navigation: navigation ? {
