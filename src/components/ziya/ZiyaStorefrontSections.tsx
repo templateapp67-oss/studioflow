@@ -63,7 +63,7 @@ export function useZiyaPublicStorefrontData(slug: string, customerSignedIn: bool
     let active = true;
     let started = false;
     let observer: IntersectionObserver | null = null;
-    let fallbackTimer = 0;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
 
     const start = () => {
       if (!active || started) return;
@@ -88,16 +88,16 @@ export function useZiyaPublicStorefrontData(slug: string, customerSignedIn: bool
         }, { rootMargin: '400px 0px' });
         targets.forEach((target) => observer?.observe(target));
       } else {
-        fallbackTimer = window.setTimeout(start, 2500);
+        fallbackTimer = setTimeout(start, 2500);
       }
     } else {
-      fallbackTimer = window.setTimeout(start, 1500);
+      fallbackTimer = setTimeout(start, 1500);
     }
 
     return () => {
       active = false;
       observer?.disconnect();
-      if (fallbackTimer) window.clearTimeout(fallbackTimer);
+      if (fallbackTimer) clearTimeout(fallbackTimer);
     };
   }, [reload, customerSignedIn, slug, enabled]);
 
