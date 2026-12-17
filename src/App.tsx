@@ -550,7 +550,7 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const safeViews:AppView[]=['owner','landing','wizard','preview','dashboard'];
  const queryState=new URLSearchParams(location.search);
  const requestedEntryView=ownerEntryView(location.search,Boolean(entry),canStartWebsite);
- const savedView=safeViews.includes(savedUi.currentView as AppView)?savedUi.currentView as AppView:null;
+ const savedView=safeViews.includes((savedUi.currentView??savedUi.view) as AppView)?(savedUi.currentView??savedUi.view) as AppView:null;
  const explicitEntry=Boolean(entry)||queryState.has('create')||queryState.has('panel')||queryState.has('module');
  const restoredView=savedView&&((savedView!=='wizard'&&savedView!=='landing')||canStartWebsite)?savedView:requestedEntryView;
  const [currentView,setCurrentView]=useState<AppView>(()=>explicitEntry?requestedEntryView:restoredView);

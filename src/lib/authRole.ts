@@ -136,6 +136,8 @@ export function ownerEntryView(search: string, hasTemplateEntry: boolean, canCre
   } catch {
     params = new URLSearchParams('');
   }
+  // Explicit operational destinations take precedence over stale onboarding URLs.
+  if (['20', '38', '39'].includes(params.get('module') || '')) return 'owner';
   if (canCreateWebsite && (hasTemplateEntry || params.get('create') === '1')) return 'wizard';
   return params.get('panel') === 'demo' ? 'dashboard' : 'owner';
 }
