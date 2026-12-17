@@ -140,8 +140,11 @@ await db.exec(`
      set phone = '+918888888888',
          phone_number = '+918888888888'
    where id = '${id(1)}';
+  -- Keep the divergent legacy contact unique. +919876543219 is already
+  -- claimed by Auth user id(8)'s WhatsApp metadata below and is reserved for
+  -- the explicit 23505 conflict assertion later in this regression.
   update public.studioflow_android_profiles
-     set phone = '+919876543219'
+     set phone = '+917777777777'
    where customer_id = '${id(1)}';
   alter table public.profiles enable trigger studioflow_guard_shared_contact_update;
   alter table public.profiles enable trigger studioflow_shared_customer_profile_sync;
@@ -167,7 +170,7 @@ const customerAfterPrivateDob = (await db.query(
 )).rows[0];
 assert.deepEqual(customerAfterPrivateDob, {
   date_of_birth: '1990-02-11',
-  phone: '+919876543219',
+  phone: '+917777777777',
   whatsapp_number: '+919876543210',
 }, 'private-profile DOB updates preserve the customer contact fields');
 await db.query(
@@ -180,7 +183,7 @@ const customerAfterSharedDob = (await db.query(
 )).rows[0];
 assert.deepEqual(customerAfterSharedDob, {
   date_of_birth: '1990-02-12',
-  phone: '+919876543219',
+  phone: '+917777777777',
   whatsapp_number: '+919876543210',
 }, 'shared-profile DOB updates preserve the Customer App contact fields');
 await assert.rejects(
