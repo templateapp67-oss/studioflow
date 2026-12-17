@@ -2,7 +2,7 @@ import { AuthMfaChallenge } from './components/AuthMfa';
 import React, { useCallback, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { AuthPage } from './components/AuthPage';
-import { SalonWebsitePreview } from './components/SalonWebsitePreview';
+import { CustomerSalonWebsite } from './components/CustomerSalonWebsite';
 import { PublishedWebsite } from './App';
 import { useAuthSession } from './lib/useAuthSession';
 
@@ -18,7 +18,7 @@ function readRecoveryFlag(): boolean {
 
 /**
  * This entry is imported only for an SSR-rendered public salon page.
- * Import SalonWebsitePreview eagerly here: the server used the same component
+ * Import the public CustomerSalonWebsite eagerly here: the server renders the same component through its read-only wrapper
  * synchronously, so the client must not suspend on its lazy App.tsx wrapper
  * while React is hydrating the server HTML.
  */
@@ -61,7 +61,7 @@ export function PublishedSalonHydrationApp() {
       key={slug}
       slug={slug}
       session={session}
-      previewComponent={SalonWebsitePreview}
+      previewComponent={CustomerSalonWebsite}
     />
   );
 }
