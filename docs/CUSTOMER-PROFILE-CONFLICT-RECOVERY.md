@@ -10,6 +10,20 @@ Production Postgres logs contain repeated occurrences of the exact conflict exce
 
 The production migration ledger currently ends at `20261214090000 unified_customer_auth_identity`. The repository contains, but production has not recorded, `20261214100000_customer_unified_identity.sql` and `20261217100500_allow_legacy_customer_contact_profile_hydration.sql`. Apply pending migrations only through the normal reviewed release process and in version order; do not manually edit the migration ledger.
 
+
+## Confirmed field mapping from the supplied booking (read-only, 2026-12-17)
+
+For booking `be2ceff9-25bd-445f-bbfe-6477202d38b3`, the Auth phone is not verified (`phone_confirmed_at IS NULL`). A source-by-source normalized lookup matched two pre-inventoried legacy contact groups to this same Auth/customer ID:
+
+| Masked ending | Inventory size | Auth-verified phones in that inventory | Target account fields matching |
+|---|---:|---:|---|
+| `83` | 5 IDs | 0 | customer WhatsApp; shared profile phone, phone_number and whatsapp_number |
+| `55` | 13 IDs | 0 | customer phone; shared profile WhatsApp; Auth metadata phone and phone_number |
+
+The groups are separate exact normalized contacts; the ID counts must not be added as if they represented unique people across both groups. The stored metadata/profile fields are not proof of phone ownership. The production profile RPC explicitly prefers the Auth-confirmed phone only when `phone_confirmed_at` is present; otherwise it can hydrate contact fields from the shared profile and metadata. The live production triggers were still the pre-inventory-exception versions, which explains why those existing values blocked the profile upsert.
+
+The narrow legacy exception in `20261217100500_allow_legacy_customer_contact_profile_hydration.sql` is designed for this exact case: same normalized contact plus same pre-inventoried Auth/customer ID. It does not create an Auth phone claim or mark the phone verified. The new UI fallback is independent: it allows only the signed-in user's existing, RLS-authorized bookings to render while profile hydration is unresolved.
+
 ## Recovery behavior
 
 - The Customer App identifies this specific PostgreSQL `23505` phone/WhatsApp conflict separately from unrelated duplicate-key errors.
