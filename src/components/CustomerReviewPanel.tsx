@@ -18,32 +18,49 @@ export function CustomerReviewPanel({authenticOnly=false,businessType='hair_salo
  const [recencyFilter,setRecencyFilter]=useState<RecencyFilterValue>('all');
  const [recencySort,setRecencySort]=useState<RecencySortValue>('newest');
  const [selectedTemplate,setSelectedTemplate]=useState<string|null>(null);const reviewInput=useRef<HTMLTextAreaElement>(null);const reviewPanelAnchor=useRef<HTMLDivElement|null>(null);
+ const reviewDataLoaded=useRef(false);const reviewFetchInFlight=useRef<{slug:string;promise:Promise<any>}|null>(null);const componentActive=useRef(true);const currentSlug=useRef(slug);currentSlug.current=slug;
  const templates=reviewTemplates(service);
  const changeService=(next:string)=>{if(selectedTemplate){const draft=reviewTemplates(next).find(t=>t.id===selectedTemplate);if(draft)setComment(draft.text);else{setComment('');setSelectedTemplate(null);}}setService(next);};
  const chooseTemplate=(id:string)=>{const draft=templates.find(t=>t.id===id);if(draft){setSelectedTemplate(id);setComment(draft.text);}};
  const writeOwn=()=>{if(selectedTemplate)setComment('');setSelectedTemplate(null);reviewInput.current?.focus();};
- const accept=useCallback((data:any)=>{setReviews(data?.reviews||[]);setOwn(data?.ownReview||null);setCanReview(!!data?.canReview);},[]);
+ const accept=useCallback((data:any)=>{reviewDataLoaded.current=true;setReviews(data?.reviews||[]);setOwn(data?.ownReview||null);setCanReview(!!data?.canReview);},[]);
+ useEffect(()=>{componentActive.current=true;return()=>{componentActive.current=false;};},[]);
+ const refresh=useCallback(async()=>{
+  if(!slug)return null;
+  if(reviewFetchInFlight.current?.slug===slug)return reviewFetchInFlight.current.promise;
+  const request=(async()=>{
+   setLoading(true);
+   try{
+    const result=await supabase.rpc('studioflow_list_reviews',{p_slug:slug});
+    if(!componentActive.current||currentSlug.current!==slug)return null;
+    if(result.error){setError('Could not load customer reviews. Please try again.');return null;}
+    accept(result.data);setError('');return result.data;
+   }catch{
+    if(componentActive.current&&currentSlug.current===slug)setError('Could not load customer reviews. Please try again.');
+    return null;
+   }finally{
+    if(componentActive.current&&currentSlug.current===slug)setLoading(false);
+   }
+  })();
+  reviewFetchInFlight.current={slug,promise:request};
+  try{return await request;}
+  finally{if(reviewFetchInFlight.current?.promise===request)reviewFetchInFlight.current=null;}
+ },[slug,accept]);
  useEffect(()=>{
   if(!slug)return;
   let active=true,started=false;
   let observer:IntersectionObserver|undefined;
   let fallbackTimer:ReturnType<typeof setTimeout>|undefined;
   let pollTimer:ReturnType<typeof setInterval>|undefined;
-  const refresh=async()=>{
-   setLoading(true);
-   const result=await supabase.rpc('studioflow_list_reviews',{p_slug:slug});
-   if(!active)return;
-   setLoading(false);
-   if(result.error)setError('Could not load customer reviews. Please try again.');
-   else{accept(result.data);setError('');}
-  };
-  const focus=()=>{if(started&&!document.hidden)void refresh();};
+  reviewDataLoaded.current=false;
+  const refreshIfActive=()=>{if(active)void refresh();};
+  const focus=()=>{if(started&&!document.hidden)refreshIfActive();};
   const start=()=>{
    if(!active||started)return;
    started=true;
-   void refresh();
+   if(!reviewDataLoaded.current)refreshIfActive();
    window.addEventListener('focus',focus);
-   pollTimer=setInterval(()=>{if(!document.hidden)void refresh();},60000);
+   pollTimer=setInterval(()=>{if(!document.hidden)refreshIfActive();},60000);
   };
   const anchor=reviewPanelAnchor.current?.closest('section')||reviewPanelAnchor.current;
   if(anchor&&'IntersectionObserver' in window){
@@ -61,9 +78,9 @@ export function CustomerReviewPanel({authenticOnly=false,businessType='hair_salo
    if(pollTimer)clearInterval(pollTimer);
    window.removeEventListener('focus',focus);
   };
- },[slug,signedIn,accept]);
+ },[slug,signedIn,refresh]);
  useEffect(()=>{if(!open)return;const previous=document.activeElement as HTMLElement|null;const dialog=document.querySelector<HTMLElement>('[aria-label="Write a customer review"]');const keyboard=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy)setOpen(false);if(e.key==='Tab'&&dialog){const fields=Array.from(dialog.querySelectorAll<HTMLElement>('input:not(:disabled),select:not(:disabled),textarea:not(:disabled),button:not(:disabled)'));const first=fields[0],last=fields.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}};document.addEventListener('keydown',keyboard);return()=>{document.removeEventListener('keydown',keyboard);previous?.focus();};},[open,busy]);
- const start=()=>{setError('');setNotice('');if(!signedIn){onLogin();return;}if(!slug){setError('Publish the salon website before collecting reviews.');return;}if(!canReview){setError('Complete an appointment at this salon before submitting a review.');return;}setSelectedTemplate(null);setName(own?.name||'');setRating(own?.rating||5);setComment(own?.comment||'');setService(own?.serviceName||'');setImage(own?.imageUrl||'');setOpen(true);};
+ const start=async()=>{setError('');setNotice('');if(!signedIn){onLogin();return;}if(!slug){setError('Publish the salon website before collecting reviews.');return;}let eligible=canReview,existing=own;if(!reviewDataLoaded.current){const data=await refresh();if(!data)return;eligible=!!data.canReview;existing=data.ownReview||null;}if(!eligible){setError('Complete an appointment at this salon before submitting a review.');return;}setSelectedTemplate(null);setName(existing?.name||'');setRating(existing?.rating||5);setComment(existing?.comment||'');setService(existing?.serviceName||'');setImage(existing?.imageUrl||'');setOpen(true);};
  const upload=async(file?:File)=>{if(!file)return;setBusy(true);setError('');try{setImage(await uploadReviewPhoto(file));}catch(e){setError(e instanceof Error?e.message:'Photo upload failed.');}finally{setBusy(false);}};
  const submit=async(e:React.FormEvent)=>{e.preventDefault();if(!canReview||busy)return;if(name.trim().length<2||comment.trim().length<10){setError('Enter your name and a review of at least 10 characters.');return;}setBusy(true);setError('');try{const result=await supabase.rpc('studioflow_submit_review',{p_slug:slug,p_name:name.trim(),p_rating:rating,p_comment:comment.trim(),p_service_name:service,p_image_url:image||null});if(result.error)throw result.error;accept(result.data);setOpen(false);setNotice('Thank you! Your review is now visible on this salon website.');}catch(e){setError(e instanceof Error?e.message:(e as any)?.message||'Review could not save. Please try again.');}finally{setBusy(false);}};
  const isRoopMahal=businessType==='beauty_parlour';
