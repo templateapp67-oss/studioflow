@@ -43,7 +43,7 @@ export default function VoiceAssistantWidget({ slug }: VoiceAssistantWidgetProps
     mounted.current = true;
     const abort = new AbortController();
     // Voice configuration is only needed for an optional tool, not first paint.
-    const timer = window.setTimeout(() => {
+    const timer = setTimeout(() => {
       fetch('/api/voice/config?slug=' + encodeURIComponent(slug), {
         cache: 'no-store',
         signal: abort.signal,
@@ -56,7 +56,7 @@ export default function VoiceAssistantWidget({ slug }: VoiceAssistantWidgetProps
     }, 2500);
     return () => {
       mounted.current = false;
-      window.clearTimeout(timer);
+      clearTimeout(timer);
       abort.abort();
       void controller.current?.stop();
       controller.current = null;
