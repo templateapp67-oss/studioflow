@@ -16,8 +16,10 @@ import {reviewTemplates} from '../src/lib/reviewTemplates';
 import {CustomerReviewPanel} from '../src/components/CustomerReviewPanel';
 import {TestimonialModal} from '../src/components/ClientTestimonials';
 import {clientExperiences,lookbookPhotos,tenDemoTestimonials,tenClientExperiences} from '../src/lib/demoWebsiteContent';
-import {CustomerSalonWebsite} from '../src/components/CustomerSalonWebsite';
-import {BookingModal} from '../src/components/BookingModal';
+import {CustomerBookingModal,CustomerSalonWebsite} from '../src/components/CustomerSalonWebsite';
+// The published storefront wraps the real modal in a lazy boundary; assert
+// the boundary props here without forcing the heavy booking module to load.
+
 import {supabase} from '../src/lib/supabase';
 import React, {useState} from 'react';
 import {act,create} from 'react-test-renderer';
@@ -370,8 +372,8 @@ try{
  await act(async()=>{layout=create(<CustomerSalonWebsite profile={{...INITIAL_SALON_PROFILE,businessType:'barber'}} services={menu} stylists={fixture.stylists} onAddAppointment={async apt=>apt}/>);});
  await act(async()=>layout.root.findAll((n:any)=>n.type==='button'&&demoText(n)==='Beard Sculpting')[0].props.onClick());
  const cards=layout.root.findAll((n:any)=>n.type==='article'&&n.props.className==='sf-service-card');assert.equal(cards.length,1);assert.ok(demoText(cards[0]).includes('Beard Sculpt'));
- const toggles=layout.root.findAll((n:any)=>n.type==='button'&&n.props.className==='sf-specialist-toggle');await act(async()=>toggles[0].props.onClick());assert.equal(layout.root.findByType(BookingModal).props.initialStylist.id,fixture.stylists[0].id);
- await act(async()=>cards[0].findAllByType('button')[0].props.onClick());const checkout=layout.root.findByType(BookingModal);assert.equal(checkout.props.isOpen,true);assert.equal(checkout.props.initialService.id,'beards');assert.equal(checkout.props.initialStylist.id,fixture.stylists[0].id);
+ const toggles=layout.root.findAll((n:any)=>n.type==='button'&&n.props.className==='sf-specialist-toggle');await act(async()=>toggles[0].props.onClick());assert.equal(layout.root.findByType(CustomerBookingModal).props.initialStylist.id,fixture.stylists[0].id);
+ await act(async()=>cards[0].findAllByType('button')[0].props.onClick());const checkout=layout.root.findByType(CustomerBookingModal);assert.equal(checkout.props.isOpen,true);assert.equal(checkout.props.initialService.id,'beards');assert.equal(checkout.props.initialStylist.id,fixture.stylists[0].id);
  console.log('PASS: category filter shows the right service card; specialist selection and service Book CTA pass exact IDs into the existing checkout.');
 }finally{if(layout)await act(async()=>layout.unmount());supabase.rpc=oldRpc;functionsPrototype.invoke=oldInvoke;}
 
@@ -773,7 +775,7 @@ try {
  });
  try {
   await act(async () => aureliaSite.root.findByProps({'aria-label':`Book ${service.name}`}).props.onClick());
-  const checkout = aureliaSite!.root.findByType(BookingModal);
+  const checkout = aureliaSite!.root.findByType(CustomerBookingModal);
   assert.equal(checkout.props.isOpen,true,'Aurelia opens the shared booking modal');
   assert.equal(checkout.props.initialService.id,service.id,'Aurelia passes the selected service to checkout');
   assert.equal(checkout.props.onAddAppointment,saveAureliaBooking,'Aurelia uses the shared appointment save callback');
