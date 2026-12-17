@@ -17,6 +17,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
+        storefront: resolve(__dirname, 'storefront-shell.html'),
         login: resolve(__dirname, 'login.html'),
         customer: resolve(__dirname, 'customer-app/index.html'),
       },
