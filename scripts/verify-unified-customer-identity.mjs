@@ -16,6 +16,7 @@ const { normalizeCustomerPhone, isCanonicalCustomerPhone } = phoneModule;
 const migrationPath = 'supabase/migrations/20261214090000_unified_customer_auth_identity.sql';
 const migration = readFileSync(migrationPath, 'utf8');
 const legacyHydrationMigration = readFileSync('supabase/migrations/20261217100500_allow_legacy_customer_contact_profile_hydration.sql', 'utf8');
+const dobContactSyncMigration = readFileSync('supabase/migrations/20261217161300_customer_dob_sync_only_changed_contacts.sql', 'utf8');
 const emailSignIn = readFileSync('src/components/customer/EmailSignIn.tsx', 'utf8');
 const phoneLink = readFileSync('src/components/customer/PhoneIdentityVerification.tsx', 'utf8');
 const emailLink = readFileSync('src/components/customer/EmailIdentityVerification.tsx', 'utf8');
@@ -121,6 +122,47 @@ await db.exec(`
 
 await db.exec(migration);
 await db.exec(legacyHydrationMigration);
+assert.match(dobContactSyncMigration, /v_phone_changed := new\\.phone is distinct from old\\.phone/);
+assert.match(dobContactSyncMigration, /v_whatsapp_changed := new\\.whatsapp_number is distinct from old\\.whatsapp_number/);
+assert.match(dobContactSyncMigration, /when v_phone_changed then coalesce\\(excluded\\.phone_number/);
+assert.match(dobContactSyncMigration, /when v_whatsapp_changed then coalesce\\(excluded\\.whatsapp_number/);
+await db.exec(dobContactSyncMigration);
+
+// Recreate a real legacy split-brain shape: the customer's shared profile
+// contains a stale contact also present in another Auth user's metadata, while
+// the private Customer App profile retains its own legacy contact. A DOB-only
+// save must update DOB without rewriting that unrelated shared contact.
+await db.exec(`
+  alter table public.profiles disable trigger studioflow_guard_shared_contact_update;
+  alter table public.profiles disable trigger studioflow_shared_customer_profile_sync;
+  update public.profiles
+     set phone = '+919876543219',
+         phone_number = '+919876543219'
+   where id = '${id(1)}';
+  alter table public.profiles enable trigger studioflow_guard_shared_contact_update;
+  alter table public.profiles enable trigger studioflow_shared_customer_profile_sync;
+`);
+await db.query(
+  'update public.studioflow_android_profiles set date_of_birth=$1 where customer_id=$2',
+  ['1990-02-11', id(1)],
+);
+const dobSynced = (await db.query(
+  'select date_of_birth::text as date_of_birth, phone, phone_number from public.profiles where id=$1',
+  [id(1)],
+)).rows[0];
+assert.deepEqual(dobSynced, {
+  date_of_birth: '1990-02-11',
+  phone: '+919876543219',
+  phone_number: '+919876543219',
+}, 'DOB-only changes update the date while preserving unrelated shared contact fields');
+await assert.rejects(
+  db.query(
+    'update public.studioflow_android_profiles set phone=$1 where customer_id=$2',
+    ['+919876543219', id(1)],
+  ),
+  (error) => error.code === '23505',
+  'a genuine phone change still fails closed when another Auth account owns that contact',
+);
 
 const count = async (sql) => Number((await db.query(sql)).rows[0].count);
 assert.equal(await count('select count(*)::int as count from public.profiles'), 2,
