@@ -155,6 +155,18 @@ export function useAuthSession(onRecovery?: () => void) {
         const result = await checkSession();
         if (!active || authChanged) return;
         if (result.error) {
+          const sessionError = result.error;
+          const callbackFailed = [
+            'AuthImplicitGrantRedirectError',
+            'AuthPKCEGrantCodeExchangeError',
+            'AuthPKCECodeVerifierMissingError',
+          ].includes(sessionError.name);
+          if (callbackFailed) {
+            // A failed OAuth exchange has finished. Let the sign-in form show
+            // the provider error and preserve any previously verified session.
+            setState((previous) => ({ ...previous, ready: true, error: sessionError.message }));
+            return;
+          }
           if (!isDefinitiveSessionFailure(result.error)) {
             keepRecoverableSession(result.error);
             return;
