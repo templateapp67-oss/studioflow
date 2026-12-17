@@ -1,5 +1,6 @@
 import React, { StrictMode, Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
+import { AppRouter, requiresFullApplication, preparePublicRoute } from './AppRouter';
 import { DebugBoundary } from './components/DebugBoundary';
 import { installScreenRecovery } from './lib/loadScreen';
 import { registerCustomerPwa } from './lib/customerPwa';
@@ -27,8 +28,11 @@ installClientErrorReporting();
 registerCustomerPwa();
 
 const rootElement = document.getElementById('root');
-async function mountApplicationRouter(rootElement: HTMLElement): Promise<void> {
-  const { AppRouter, requiresFullApplication, preparePublicRoute } = await import('./AppRouter');
+if (rootElement) {
+  const hasPublishedSalonSsr = Boolean(document.getElementById('nexora-published-site-data'));
+  const canHydrate = rootElement.hasChildNodes()
+    && (!requiresFullApplication(window.location) || hasPublishedSalonSsr);
+
   const content = (
     <StrictMode>
       <DebugBoundary>
@@ -37,40 +41,11 @@ async function mountApplicationRouter(rootElement: HTMLElement): Promise<void> {
       <AppUpdateManagerAfterHydration />
     </StrictMode>
   );
-  const canHydrate = rootElement.hasChildNodes()
-    && (!requiresFullApplication(window.location));
-
-  if (canHydrate) {
-    try {
-      await preparePublicRoute(
-        window.location.pathname,
-        document.querySelector<HTMLMetaElement>('meta[name="nexora-route-module"]')?.content,
-      );
-      if (!rootElement.isConnected || document.getElementById('root') !== rootElement) return;
-      hydrateRoot(rootElement, content, {
-        onRecoverableError(error) {
-          console.error('[NEXORA] Recoverable public route hydration error', error);
-        },
-      });
-    } catch (error) {
-      console.error('[NEXORA] Public route hydration failed', error);
-      if (!rootElement.isConnected || document.getElementById('root') !== rootElement) return;
-      rootElement.replaceChildren();
-      createRoot(rootElement).render(content);
-    }
-    return;
-  }
-
-  if (rootElement.hasChildNodes()) rootElement.replaceChildren();
-  createRoot(rootElement).render(content);
-}
-
-if (rootElement) {
-  const hasPublishedSalonSsr = Boolean(document.getElementById('nexora-published-site-data'));
 
   if (hasPublishedSalonSsr) {
-    // A published storefront already has its own SSR markup and hydration entry.
-    // Keep AppRouter and the platform homepage out of this route's critical path.
+    // Hydrate only the storefront component tree emitted by the server.
+    // The default App adds global Suspense/referral wrappers that do not exist
+    // in the SSR document and cause React to recover from a root mismatch.
     void import('./PublishedSalonHydrationApp')
       .then(({ PublishedSalonHydrationApp }) => {
         if (!rootElement.isConnected || document.getElementById('root') !== rootElement) return;
@@ -84,6 +59,8 @@ if (rootElement) {
           </StrictMode>,
           {
             onRecoverableError(error, errorInfo) {
+              // Preserve the component tree in CI logs so a future SSR mismatch
+              // can be fixed at its source rather than hidden or ignored.
               console.error('[NEXORA] Recoverable SSR hydration error', {
                 message: error instanceof Error ? error.message : String(error),
                 componentStack: errorInfo.componentStack || '',
@@ -94,15 +71,26 @@ if (rootElement) {
         );
       })
       .catch((error) => {
-        console.error('[NEXORA] Published salon hydration failed; mounting the platform app.', error);
-        void mountApplicationRouter(rootElement).catch((fallbackError) => {
-          console.error('[NEXORA] Platform app fallback failed', fallbackError);
-        });
+        console.error('[NEXORA] Published salon hydration failed; mounting the client app.', error);
+        if (rootElement.isConnected && document.getElementById('root') === rootElement) {
+          rootElement.replaceChildren();
+          createRoot(rootElement).render(content);
+        }
       });
-  } else {
-    // Non-storefront routes retain their existing router and hydration behavior.
-    void mountApplicationRouter(rootElement).catch((error) => {
-      console.error('[NEXORA] Application router failed to load', error);
+  } else if (canHydrate) {
+    void preparePublicRoute(window.location.pathname, document.querySelector<HTMLMetaElement>('meta[name="nexora-route-module"]')?.content).then(() => {
+      hydrateRoot(rootElement, content, {
+        onRecoverableError(error) {
+          console.error('[NEXORA] Recoverable public route hydration error', error);
+        },
+      });
+    }).catch((error) => {
+      console.error('[NEXORA] Public route hydration failed', error);
+      rootElement.replaceChildren();
+      createRoot(rootElement).render(content);
     });
+  } else {
+    if (rootElement.hasChildNodes()) rootElement.replaceChildren();
+    createRoot(rootElement).render(content);
   }
 }
