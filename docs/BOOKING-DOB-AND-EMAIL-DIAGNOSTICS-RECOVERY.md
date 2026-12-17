@@ -4,7 +4,7 @@
 
 This change addresses two independent customer/owner UI failures. It preserves the booking/Auth ownership boundary and the booking-email dispatch authorization contract.
 
-- Branch: `fix/booking-dob-sync-and-email-diagnostics-20261217`
+- Branch: `fix/booking-dob-sync-email-diagnostics-r2-20261217`
 - Database migration: `20261217161300_customer_dob_sync_only_changed_contacts.sql`
 - Migration checksum: `e121340a0bb7235f02bb60e0799aa91acb15766c359e7895bd3cde94c981a04f`
 - The migration is registered in `docs/integrations/release-pending-migrations.json` as pending owner review.
@@ -42,7 +42,7 @@ The regression extends `scripts/verify-unified-customer-identity.mjs` to run the
 
 ### Root cause
 
-`src/components/EnvironmentDiagnostic.tsx` previously generated a synthetic reference such as `TEST-1234` for the diagnostic send. That value was passed as `bookingRef`.
+`src/components/EnvironmentDiagnostic.tsx:54` previously generated a synthetic reference such as `TEST-1234` for the diagnostic send. That value was passed as `bookingRef`.
 
 Both protected send implementations require the UUID primary key of a real `studioflow_bookings` row:
 
