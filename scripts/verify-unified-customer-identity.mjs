@@ -122,10 +122,10 @@ await db.exec(`
 
 await db.exec(migration);
 await db.exec(legacyHydrationMigration);
-assert.match(dobContactSyncMigration, /v_phone_changed := new\\.phone is distinct from old\\.phone/);
-assert.match(dobContactSyncMigration, /v_whatsapp_changed := new\\.whatsapp_number is distinct from old\\.whatsapp_number/);
-assert.match(dobContactSyncMigration, /when v_phone_changed then coalesce\\(excluded\\.phone_number/);
-assert.match(dobContactSyncMigration, /when v_whatsapp_changed then coalesce\\(excluded\\.whatsapp_number/);
+assert.match(dobContactSyncMigration, /v_phone_changed := new\.phone is distinct from old\\.phone/);
+assert.match(dobContactSyncMigration, /v_whatsapp_changed := new\.whatsapp_number is distinct from old\\.whatsapp_number/);
+assert.match(dobContactSyncMigration, /when v_phone_changed then coalesce\(excluded\.phone_number/);
+assert.match(dobContactSyncMigration, /when v_whatsapp_changed then coalesce\(excluded\.whatsapp_number/);
 await db.exec(dobContactSyncMigration);
 
 // Recreate a real legacy split-brain shape: the customer's shared profile
@@ -135,12 +135,19 @@ await db.exec(dobContactSyncMigration);
 await db.exec(`
   alter table public.profiles disable trigger studioflow_guard_shared_contact_update;
   alter table public.profiles disable trigger studioflow_shared_customer_profile_sync;
+  alter table public.studioflow_android_profiles disable trigger studioflow_guard_customer_contact_update;
+  alter table public.studioflow_android_profiles disable trigger studioflow_customer_shared_profile_sync;
   update public.profiles
-     set phone = '+919876543219',
-         phone_number = '+919876543219'
+     set phone = '+918888888888',
+         phone_number = '+918888888888'
    where id = '${id(1)}';
+  update public.studioflow_android_profiles
+     set phone = '+919876543219'
+   where customer_id = '${id(1)}';
   alter table public.profiles enable trigger studioflow_guard_shared_contact_update;
   alter table public.profiles enable trigger studioflow_shared_customer_profile_sync;
+  alter table public.studioflow_android_profiles enable trigger studioflow_guard_customer_contact_update;
+  alter table public.studioflow_android_profiles enable trigger studioflow_customer_shared_profile_sync;
 `);
 await db.query(
   'update public.studioflow_android_profiles set date_of_birth=$1 where customer_id=$2',
@@ -152,16 +159,16 @@ const dobSynced = (await db.query(
 )).rows[0];
 assert.deepEqual(dobSynced, {
   date_of_birth: '1990-02-11',
-  phone: '+919876543219',
-  phone_number: '+919876543219',
+  phone: '+918888888888',
+  phone_number: '+918888888888',
 }, 'DOB-only changes update the date while preserving unrelated shared contact fields');
 await assert.rejects(
   db.query(
-    'update public.studioflow_android_profiles set phone=$1 where customer_id=$2',
+    'update public.studioflow_android_profiles set whatsapp_number=$1 where customer_id=$2',
     ['+919876543219', id(1)],
   ),
   (error) => error.code === '23505',
-  'a genuine phone change still fails closed when another Auth account owns that contact',
+  'a genuine WhatsApp change still fails closed when another Auth account owns that contact',
 );
 
 const count = async (sql) => Number((await db.query(sql)).rows[0].count);
