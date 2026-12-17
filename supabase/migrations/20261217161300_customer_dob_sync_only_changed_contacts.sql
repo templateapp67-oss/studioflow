@@ -88,5 +88,63 @@ $function$;
 revoke all on function studioflow_android_private.sync_customer_profile_to_shared()
   from public, anon, authenticated;
 
+-- The reverse sync is also invoked for DOB/name/avatar changes. Do not treat
+-- unchanged shared-profile contacts as edits; otherwise a DOB save can copy a
+-- stale shared value back over the Customer App contact and hit its guard.
+create or replace function studioflow_android_private.sync_shared_profile_to_customer()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_phone text := case
+    when new.phone_number is distinct from old.phone_number
+      and new.phone is not distinct from old.phone
+      then nullif(btrim(new.phone_number), '')
+    when new.phone is distinct from old.phone
+      and new.phone_number is not distinct from old.phone_number
+      then nullif(btrim(new.phone), '')
+    when new.phone_number is distinct from old.phone_number
+      or new.phone is distinct from old.phone
+      then coalesce(nullif(btrim(new.phone_number), ''), nullif(btrim(new.phone), ''))
+    else null
+  end;
+  v_whatsapp text := case
+    when new.whatsapp_number is distinct from old.whatsapp_number
+      and new.whatsapp is not distinct from old.whatsapp
+      then nullif(btrim(new.whatsapp_number), '')
+    when new.whatsapp is distinct from old.whatsapp
+      and new.whatsapp_number is not distinct from old.whatsapp_number
+      then nullif(btrim(new.whatsapp), '')
+    when new.whatsapp_number is distinct from old.whatsapp_number
+      or new.whatsapp is distinct from old.whatsapp
+      then coalesce(nullif(btrim(new.whatsapp_number), ''), nullif(btrim(new.whatsapp), ''))
+    else null
+  end;
+begin
+  update public.studioflow_android_profiles ap
+  set full_name = coalesce(nullif(btrim(new.full_name), ''), ap.full_name),
+      phone = coalesce(v_phone, ap.phone),
+      whatsapp_number = coalesce(v_whatsapp, ap.whatsapp_number),
+      date_of_birth = coalesce(new.date_of_birth, ap.date_of_birth),
+      photo_path = coalesce(new.customer_avatar_path, ap.photo_path),
+      updated_at = now()
+  where ap.customer_id = new.id
+    and (
+      (nullif(btrim(new.full_name), '') is not null and ap.full_name is distinct from btrim(new.full_name))
+      or (v_phone is not null and ap.phone is distinct from v_phone)
+      or (v_whatsapp is not null and ap.whatsapp_number is distinct from v_whatsapp)
+      or (new.date_of_birth is not null and ap.date_of_birth is distinct from new.date_of_birth)
+      or (new.customer_avatar_path is not null and ap.photo_path is distinct from new.customer_avatar_path)
+    );
+
+  return new;
+end;
+$function$;
+
+revoke all on function studioflow_android_private.sync_shared_profile_to_customer()
+  from public, anon, authenticated;
+
 notify pgrst, 'reload schema';
 commit;
