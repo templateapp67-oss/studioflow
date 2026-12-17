@@ -249,10 +249,10 @@ for (const route of routes) {
         signal: AbortSignal.timeout(15000),
       });
       assert.equal(fixtureResponse.status, 200, 'The ?site= storefront fixture must return HTTP 200.');
-      assert.match(fixtureResponse.headers.get('x-nexora-ssr-stage') || '', /synthetic-fixture-lookup/,
-        'The query-param route must use the isolated SSR fixture, not production Supabase.');
+      assert.equal(fixtureResponse.headers.get('x-nexora-ssr-stage'), 'published-render',
+        'The synthetic fixture must still pass through the published SSR renderer.');
       assert.match(fixtureResponse.headers.get('x-nexora-ssr-lookup') || '', /^(local|preview)-fixture$/,
-        'The query-param route must identify its synthetic fixture source.');
+        'The query-param route must identify its isolated fixture source, never the production database.');
       const fixtureHtml = await fixtureResponse.text();
       assert.match(fixtureHtml, /NEXORA Offline SSR Fixture Salon/,
         'The query-param route must render the correct tenant fixture server-side.');
