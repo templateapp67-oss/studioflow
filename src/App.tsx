@@ -1029,7 +1029,7 @@ export function PublishedWebsite({slug,session,previewComponent}:{key?:React.Key
  const [customerReferralReady,setCustomerReferralReady]=useState(false);
  useEffect(()=>setCustomerReferralReady(true),[]);
  const [showBookings,setShowBookings]=useState(false);
- const [site,setSite]=useState<any>(()=>readInitialPublishedSite(slug));const hasServerRenderedSite=useRef(Boolean(readInitialPublishedSite(slug)));const [error,setError]=useState('');const [retry,setRetry]=useState(0);const [countdown, setCountdown] = useState(0);
+ const initialServerSite=readInitialPublishedSite(slug);const [site,setSite]=useState<any>(()=>initialServerSite);const hasServerRenderedSite=useRef(Boolean(initialServerSite));const [error,setError]=useState('');const [retry,setRetry]=useState(0);const [countdown, setCountdown] = useState(0);
  const [devFallbackTemplate,setDevFallbackTemplate]=useState<BusinessTypeId|null>(null);
  const [authMode,setAuthMode]=useState<'signin'|'signup'|null>(null);
  const siteQueryParams=new URLSearchParams(location.search||'');
@@ -1081,7 +1081,9 @@ export function PublishedWebsite({slug,session,previewComponent}:{key?:React.Key
    }
    if(!isRecord(parsedContent)||!isRecord(parsedContent.profile)){if(!loaded)setError('The salon profile is missing from this website. Please ask the owner to publish it again.');return;}
    loaded=true;setError('');hasServerRenderedSite.current=false;setSite((prev:any)=>JSON.stringify(prev)===JSON.stringify(parsedContent)?prev:parsedContent);};
-  void refresh();const channel=supabase.channel(`public-site-${slug}`).on('postgres_changes',{event:'UPDATE',schema:'public',table:'studioflow_websites',filter:`slug=eq.${slug}`},()=>void refresh()).subscribe();const interval=setInterval(()=>void refresh(),15000);const browserWindow=typeof window!=='undefined'&&typeof window.addEventListener==='function'?window:null;const browserDocument=typeof document!=='undefined'&&typeof document.addEventListener==='function'?document:null;browserWindow?.addEventListener('focus',refresh);browserDocument?.addEventListener('visibilitychange',refresh);return()=>{active=false;void supabase.removeChannel(channel);clearInterval(interval);browserWindow?.removeEventListener('focus',refresh);browserDocument?.removeEventListener('visibilitychange',refresh);};
+  // The SSR document already contains this exact public site payload. Avoid
+  // immediately downloading the same content a second time during hydration.
+  if(!hasServerRenderedSite.current)void refresh();const channel=supabase.channel(`public-site-${slug}`).on('postgres_changes',{event:'UPDATE',schema:'public',table:'studioflow_websites',filter:`slug=eq.${slug}`},()=>void refresh()).subscribe();const interval=setInterval(()=>void refresh(),60000);const browserWindow=typeof window!=='undefined'&&typeof window.addEventListener==='function'?window:null;const browserDocument=typeof document!=='undefined'&&typeof document.addEventListener==='function'?document:null;browserWindow?.addEventListener('focus',refresh);browserDocument?.addEventListener('visibilitychange',refresh);return()=>{active=false;void supabase.removeChannel(channel);clearInterval(interval);browserWindow?.removeEventListener('focus',refresh);browserDocument?.removeEventListener('visibilitychange',refresh);};
  },[slug,retry]);
   const locationKey = typeof window !== 'undefined' ? `${window.location.pathname}|${window.location.search}` : '';
   useEffect(()=>{
