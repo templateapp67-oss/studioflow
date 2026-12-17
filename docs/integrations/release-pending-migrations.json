@@ -17,6 +17,14 @@
       "sha256": "27e7cd02291c23eeaaef9d5c93c11d5456fe87c0f959c890cac8526e00196555",
       "purpose": "Allow Customer App profile hydration to retain a phone/WhatsApp conflict already inventoried for that exact Auth user ID, while preserving strict verified-phone ownership and blocking new duplicate claims.",
       "reason": "New additive trigger-guard adjustment for existing customer profile reads. Not applied to staging or production; pending owner review and protected release. The exception is limited to the same user ID and exact pre-inventoried legacy contact; it does not merge accounts or verify/transfer phone ownership."
+    },
+    {
+      "version": "20261217161300",
+      "file": "20261217161300_customer_dob_sync_only_changed_contacts.sql",
+      "name": "customer_dob_sync_only_changed_contacts",
+      "sha256": "7b2f15699ea6f2ed9ac6d76e19ba8857108d50897a1354633cd8a913d33414a4",
+      "purpose": "Synchronize customer phone and WhatsApp contact values into shared profiles only when the matching source field changed, allowing DOB-only saves to avoid unrelated legacy contact rewrites.",
+      "reason": "Additive trigger-function correction; not applied to staging or production. Pending owner review and exact-chain validation. The existing Auth UID, phone/WhatsApp identity guards, and trigger-only function ACLs remain unchanged."
     }
   ],
   "deferred_owner_review": [
