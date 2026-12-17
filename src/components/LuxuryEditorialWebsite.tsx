@@ -260,6 +260,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
   const { payload: ziyaPublicData, reload: reloadZiyaPublicData } = useZiyaPublicStorefrontData(
     profile.subdomain || '',
     Boolean(customerSignedIn),
+    promoEnabled || loyaltyEnabled,
   );
   const [localFavoriteSalon, setLocalFavoriteSalon] = useState(false);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
@@ -967,6 +968,8 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                   height={LUXURY_EDITORIAL_IMAGES.hero.height}
                   alt={LUXURY_EDITORIAL_IMAGES.hero.alt}
                   className="le-hero-img"
+                  loading="eager"
+                  decoding="async"
                   fetchPriority="high"
                 />
               </div>
@@ -987,7 +990,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                   width={96}
                   height={96}
                   alt={LUXURY_EDITORIAL_IMAGES.heroDetail.alt}
-                  loading="lazy"
+                  loading="lazy" decoding="async"
                 />
                 <div>
                   <span className="le-kicker-mini">Precision Craft</span>
@@ -1014,7 +1017,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                     width={LUXURY_EDITORIAL_IMAGES.about.width}
                     height={LUXURY_EDITORIAL_IMAGES.about.height}
                     alt={LUXURY_EDITORIAL_IMAGES.about.alt}
-                    loading="lazy"
+                    loading="lazy" decoding="async"
                   />
                 </div>
                 <div className="le-about-founder-card">
@@ -1025,7 +1028,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                         : LUXURY_EDITORIAL_IMAGES.team[0].src
                     }
                     alt={profile.ownerName || 'Ziya Khan'}
-                    loading="lazy"
+                    loading="lazy" decoding="async"
                   />
                   <div>
                     <span className="le-kicker-mini">Founder’s Promise</span>
@@ -1135,7 +1138,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                     srcSet={luxuryEditorialSrcSet(luxuryEditorialServiceImage(featuredService))}
                     sizes="(max-width: 900px) 92vw, 44vw"
                     alt={featuredService.name}
-                    loading="lazy"
+                    loading="lazy" decoding="async"
                   />
                   <span className="le-feature-badge">{LUXURY_EDITORIAL_COPY.featuredLabel}</span>
                 </div>
@@ -1197,7 +1200,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                           srcSet={luxuryEditorialSrcSet(photoUrl)}
                           sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 30vw"
                           alt={service.name}
-                          loading="lazy"
+                          loading="lazy" decoding="async"
                         />
                         {service.popular && <span className="le-popular-pill">Popular</span>}
                       </div>
@@ -1270,7 +1273,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                             srcSet={luxuryEditorialSrcSet(pkgPhoto)}
                             sizes="(max-width: 768px) 92vw, 30vw"
                             alt={cleanPackageName(pkg.name)}
-                            loading="lazy"
+                            loading="lazy" decoding="async"
                           />
                         </div>
                         <div className="le-package-body">
@@ -1433,7 +1436,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                             <img
                               src={vid.posterUrl}
                               alt={`${vid.title} — women’s haircut video thumbnail`}
-                              loading="lazy"
+                              loading="lazy" decoding="async"
                               onError={(e) => {
                                 const el = e.currentTarget;
                                 if (el.src !== vid.fallbackPosterUrl) {
@@ -1505,7 +1508,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                         width={photo.width}
                         height={photo.height}
                         alt={photo.alt}
-                        loading="lazy"
+                        loading="lazy" decoding="async"
                         className="w-full h-full object-cover"
                       />
                       <span className="le-exp-badge">{expYears}+ Yrs Experience</span>
@@ -1649,7 +1652,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                           srcSet={luxuryEditorialSrcSet(photo.url)}
                           sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 31vw"
                           alt={photo.title}
-                          loading="lazy"
+                          loading="lazy" decoding="async"
                         />
                         <span className="le-tile-tag">{isSampleGallery ? meta.cutTag : photo.category}</span>
                       </button>
@@ -1723,7 +1726,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                       sizes="(max-width: 900px) 92vw, 44vw"
                       alt={`After haircut: ${currentBa.cutName}`}
                       className="le-ba-img le-ba-after"
-                      loading="lazy"
+                      loading="lazy" decoding="async"
                     />
                     <div
                       className="le-ba-before-clip"
@@ -1735,7 +1738,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                         sizes="(max-width: 900px) 92vw, 44vw"
                         alt="Before haircut: unshaped grown-out hair"
                         className="le-ba-img le-ba-before"
-                        loading="lazy"
+                        loading="lazy" decoding="async"
                       />
                     </div>
                     <div className="le-ba-divider" style={{ left: `${baSliderPos}%` }} aria-hidden="true">
@@ -1806,7 +1809,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
 
                     <div className="le-review-author">
                       {review.avatarUrl ? (
-                        <img src={review.avatarUrl} alt={review.name} loading="lazy" />
+                        <img src={review.avatarUrl} alt={review.name} loading="lazy" decoding="async" />
                       ) : (
                         <span className="le-review-initial" aria-hidden="true">
                           {(review.name || 'G').charAt(0)}
@@ -1899,7 +1902,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                     srcSet={LUXURY_EDITORIAL_IMAGES.booking.srcSet}
                     sizes="(max-width: 900px) 92vw, 36vw"
                     alt={LUXURY_EDITORIAL_IMAGES.booking.alt}
-                    loading="lazy"
+                    loading="lazy" decoding="async"
                   />
                 </div>
               </div>
@@ -1949,7 +1952,7 @@ export const LuxuryEditorialWebsite: React.FC<LuxuryEditorialWebsiteProps> = ({
                           className={`le-stylist-chip ${chosen ? 'is-selected' : ''}`}
                           onClick={() => setSelectedStylistId(st.id)}
                         >
-                          <img src={imgData.src} alt="" loading="lazy" />
+                          <img src={imgData.src} alt="" loading="lazy" decoding="async" />
                           <span>
                             <strong>{st.name}</strong>
                             <small>{st.specialties?.[0] || st.role}</small>
