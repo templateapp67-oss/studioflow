@@ -7,18 +7,22 @@ import { normalizeWorkspace, isRecord } from '../src/lib/normalizeWorkspace';
 import type { Appointment, SalonProfile } from '../src/types';
 
 declare const __NEXORA_STOREFRONT_ASSET_HTML__: string;
+declare const __NEXORA_STOREFRONT_TEMPLATE_CSS__: Record<string, string[]>;
 
 export function getStorefrontShellHtml(): string {
   return __NEXORA_STOREFRONT_ASSET_HTML__;
 }
 
 /** Static hashed Vite assets are embedded during the build; no self-fetch is needed at runtime. */
-export function getStorefrontAssetTags(): string {
+export function getStorefrontAssetTags(businessType?: string): string {
   const html = getStorefrontShellHtml();
   const links = html.match(/<link\b[^>]*\brel="(?:modulepreload|stylesheet)"[^>]*>/g) || [];
   const scripts = html.match(/<script\b[^>]*type="module"[^>]*src="[^"]+"[^>]*><\/script>/g) || [];
   if (scripts.length === 0) throw new Error('The built application script was not found in the SSR bundle.');
-  return [...links, ...scripts].join('\n');
+  const templateLinks = (businessType ? __NEXORA_STOREFRONT_TEMPLATE_CSS__[businessType] || [] : [])
+    .filter(file => !links.some(tag => tag.includes('href="/' + file + '"')))
+    .map(file => '<link rel="stylesheet" href="/' + file + '">');
+  return [...links, ...templateLinks, ...scripts].join('\n');
 }
 
 export interface PublishedSalonRenderResult {
