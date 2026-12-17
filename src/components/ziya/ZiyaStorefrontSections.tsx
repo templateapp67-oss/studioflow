@@ -75,7 +75,7 @@ export function useZiyaPublicStorefrontData(slug: string, customerSignedIn: bool
     // when one is approaching the viewport, or immediately after sign-in.
     if (customerSignedIn) {
       start();
-    } else if ('IntersectionObserver' in window) {
+    } else if (typeof window.IntersectionObserver === 'function') {
       const targets = ['salon-promo', 'salon-loyalty']
         .map((id) => document.getElementById(id))
         .filter((element): element is HTMLElement => Boolean(element));
