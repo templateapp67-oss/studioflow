@@ -15,6 +15,7 @@ const { normalizeCustomerPhone, isCanonicalCustomerPhone } = phoneModule;
 
 const migrationPath = 'supabase/migrations/20261214090000_unified_customer_auth_identity.sql';
 const migration = readFileSync(migrationPath, 'utf8');
+const legacyHydrationMigration = readFileSync('supabase/migrations/20261217100500_allow_legacy_customer_contact_profile_hydration.sql', 'utf8');
 const emailSignIn = readFileSync('src/components/customer/EmailSignIn.tsx', 'utf8');
 const phoneLink = readFileSync('src/components/customer/PhoneIdentityVerification.tsx', 'utf8');
 const emailLink = readFileSync('src/components/customer/EmailIdentityVerification.tsx', 'utf8');
@@ -119,12 +120,35 @@ await db.exec(`
 `);
 
 await db.exec(migration);
+await db.exec(legacyHydrationMigration);
 
 const count = async (sql) => Number((await db.query(sql)).rows[0].count);
 assert.equal(await count('select count(*)::int as count from public.profiles'), 2,
   'existing Customer App users receive shared profile rows');
 assert.equal(await count('select count(*)::int as count from public.profiles p join public.studioflow_android_profiles ap on ap.customer_id=p.id'), 2,
   'every existing customer profile links to a shared profile');
+
+// Profile reads use an INSERT .. ON CONFLICT hydration path. The guards must
+// preserve the caller's own inventoried legacy contacts without turning them
+// into verified Auth phone identities or allowing a new account to claim them.
+for (const [legacyId, expectedName] of [
+  [id(1), 'First Customer'],
+  [id(2), 'Second Customer'],
+]) {
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [legacyId]);
+  const legacyProfile = (await db.query(
+    'select studioflow_android_private.profile() as profile'
+  )).rows[0].profile;
+  assert.equal(legacyProfile.full_name, expectedName,
+    'an account with a shared legacy contact can load its customer profile');
+  assert.ok(legacyProfile.phone,
+    'legacy phone contact remains readable after profile hydration');
+  assert.equal((await db.query(
+    'select phone_confirmed_at from auth.users where id=$1', [legacyId]
+  )).rows[0].phone_confirmed_at, null,
+    'legacy profile hydration does not verify or transfer an Auth phone');
+}
+await db.query("select set_config('request.jwt.claim.sub','',false)");
 
 // A main-platform account can have a shared profile but no customer extension.
 // Opening the Customer App hydrates the same name/contact/DOB/avatar from that
