@@ -16,7 +16,7 @@ export function getStorefrontShellHtml(): string {
 /** Static hashed Vite assets are embedded during the build; no self-fetch is needed at runtime. */
 export function getStorefrontAssetTags(businessType?: string): string {
   const html = getStorefrontShellHtml();
-  const links = html.match(/<link\b[^>]*\brel="(?:modulepreload|stylesheet)"[^>]*>/g) || [];
+  const links: string[] = html.match(/<link\b[^>]*\brel="(?:modulepreload|stylesheet)"[^>]*>/g) || [];
   const scripts = html.match(/<script\b[^>]*type="module"[^>]*src="[^"]+"[^>]*><\/script>/g) || [];
   if (scripts.length === 0) throw new Error('The built application script was not found in the SSR bundle.');
   const templateLinks = (businessType ? __NEXORA_STOREFRONT_TEMPLATE_CSS__[businessType] || [] : [])
