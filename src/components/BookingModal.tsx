@@ -1,4 +1,4 @@
-import { customerToday, validCustomerBirthDate } from '../lib/customerBirthDate';
+import { bookingBirthDateBounds, bookingBirthDateError } from '../lib/customerBirthDate';
 import {indiaDate} from '../lib/bookingDates';
 import {parseBookingSlots,type BookingSlot} from '../lib/bookingSlots';
 import {TemplateBookingPreview,templatePreviewSlots} from '../lib/templateBookingPreview';
@@ -367,6 +367,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [guestEmail, setGuestEmail] = useState<string>('');
   const [guestDob, setGuestDob] = useState('');
   const [guestDobError, setGuestDobError] = useState('');
+  const { minDob, maxDob } = bookingBirthDateBounds();
   const [guestPhoneError, setGuestPhoneError] = useState<string>('');
   const [guestEmailError, setGuestEmailError] = useState('');
   const [guestNameError, setGuestNameError] = useState<string>('');
@@ -473,8 +474,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     return false;
   };
 
+  const updateGuestDob = (input: HTMLInputElement) => {
+    setGuestDob(input.value);
+    setGuestDobError(bookingBirthDateError(input.validity?.badInput ? '' : input.value));
+  };
+
   // Handle Proceed from Guest Info to OTP Step
-  const handleProceedToOtp = (e: React.FormEvent) => {
+  const handleProceedToOtp = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (guestName.trim().length < 2) {
       trackNexoraFunnel('booking_validation_error', { field_id: 'guest_name', booking_step: 'guest_details' });
@@ -493,12 +499,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return;
     }
     setGuestEmailError('');
-    if (!isTemplatePreview && (!guestDob || !validCustomerBirthDate(guestDob))) {
-      trackNexoraFunnel('booking_validation_error', { field_id: 'date_of_birth', booking_step: 'guest_details' });
-      setGuestDobError('Enter a valid date of birth to continue.');
-      return;
+    if (!isTemplatePreview) {
+      // Native autofill may set the input without dispatching a change event.
+      const input = e.currentTarget?.querySelector<HTMLInputElement>('input[name="date_of_birth"]');
+      const dob = input?.value ?? guestDob;
+      const error = bookingBirthDateError(input?.validity.badInput ? '' : dob);
+      setGuestDob(dob);
+      setGuestDobError(error);
+      if (error) {
+        trackNexoraFunnel('booking_validation_error', { field_id: 'date_of_birth', booking_step: 'guest_details' });
+        return;
+      }
     }
-    setGuestDobError('');
 
     // A template preview cannot create a booking and should not retain guest details.
     if (rememberGuest && !isTemplatePreview) {
@@ -541,6 +553,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setSubmitError('Razorpay checkout requires a payable amount above ₹0. Check the selected service prices and try again.');
       return;
     }
+    const birthDateError = bookingBirthDateError(guestDob);
+    if (birthDateError) { setSubmitError(birthDateError); return; }
     if (customerSignedIn === false) {
       trackNexoraFunnel('booking_validation_error', { field_id: 'customer_authentication', booking_step: 'guest_details' });
       setSubmitError('Sign in to securely create this booking and continue to Razorpay. Your selections are still saved in this form.');
@@ -601,7 +615,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
     if (!bookingEmailValid(guestEmail.trim()) || !validatePhone(guestPhone) || guestName.trim().length < 2)
       throw new Error('Enter your full name, WhatsApp number and valid email address.');
-    if (!guestDob || !validCustomerBirthDate(guestDob)) throw new Error('Enter a valid date of birth to continue.');
     if (!zeroCouponFree && !reservedBooking.current) {
       const status = await webCheckoutStatus();
       setGatewayReady(status.online);
@@ -1261,13 +1274,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 {guestEmailError && <p role="alert" className="text-xs text-rose-700">{guestEmailError}</p>}
                 <label className="block text-xs font-semibold text-slate-700">
                   Date of Birth (DOB)
-                  <input type="date" data-testid="booking-guest-dob" required min="1900-01-01" max={customerToday()}
+                  <input type="date" name="date_of_birth" data-testid="booking-guest-dob" required min={minDob} max={maxDob}
                     className="workspace-input mt-1 w-full" value={guestDob} disabled={!!reservedBooking.current}
-                    aria-invalid={Boolean(guestDobError)}
-                    onChange={event => { setGuestDob(event.target.value); setGuestDobError(''); }}
-                    onInvalid={event => { event.preventDefault(); setGuestDobError('Enter a valid date of birth to continue.'); }} />
+                    aria-invalid={Boolean(guestDobError)} aria-describedby={guestDobError ? `${guestFormId}-dob-error` : undefined}
+                    onChange={event => updateGuestDob(event.target)}
+                    onBlur={event => updateGuestDob(event.target)}
+                    onInvalid={event => { event.preventDefault(); updateGuestDob(event.currentTarget); }} />
                 </label>
-                {guestDobError && <p role="alert" className="text-xs text-rose-700">{guestDobError}</p>}
+                {guestDobError && <p id={`${guestFormId}-dob-error`} role="alert" className="text-xs text-rose-700">{guestDobError}</p>}
                 <p className="text-xs text-slate-500">Your birth date is saved privately to your customer profile.</p>
               </>}
 

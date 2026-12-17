@@ -5,6 +5,7 @@ import {BookingModal} from '../src/components/BookingModal';
 import {INITIAL_SALON_PROFILE} from '../src/mockData';
 import {supabase} from '../src/lib/supabase';
 import {toggleBookingService,summarizeBookingServices} from '../src/lib/bookingSelection';
+import {bookingBirthDateBounds,bookingBirthDateError} from '../src/lib/customerBirthDate';
 import type {SalonService,Stylist} from '../src/types';
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 let reservation:any;
@@ -67,13 +68,55 @@ await click(label('View Profile: Complete Specialist'));
 assert.equal(label('Select specialist Complete Specialist').props['aria-pressed'],false,'Preview must not select');
 await click(button('Back to booking'));
 await click(button('Continue to Date & Slot'));await click(button('12:00 PM'));await click(button('Continue to Guest Details'));
-await act(async()=>{ui.root.findByProps({placeholder:'e.g. Aarti Sharma'}).props.onChange({target:{value:'QA Guest'}});ui.root.findByProps({placeholder:'98765 43210'}).props.onChange({target:{value:'9876543210'}});ui.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}});
- ui.root.findByProps({'data-testid':'booking-guest-dob'}).props.onChange({target:{value:'1990-05-07'}});});
-await act(async()=>ui.root.findAll(n=>typeof n.props.onSubmit==='function')[0].props.onSubmit({preventDefault(){}}));
+await act(async()=>{ui.root.findByProps({placeholder:'e.g. Aarti Sharma'}).props.onChange({target:{value:'QA Guest'}});ui.root.findByProps({placeholder:'98765 43210'}).props.onChange({target:{value:'9876543210'}});ui.root.findByProps({placeholder:'name@example.in'}).props.onChange({target:{value:'qa@example.invalid'}});});
+
+assert.deepEqual(bookingBirthDateBounds('2026-12-17'), {minDob:'1906-12-17',maxDob:'2008-12-17'});
+assert.deepEqual(bookingBirthDateBounds('2024-02-29'), {minDob:'1904-02-29',maxDob:'2006-02-28'});
+assert.equal(bookingBirthDateBounds('2020-02-29').minDob,'1900-02-28','century years also clamp to the last day of February');
+assert.equal(bookingBirthDateError('1906-12-17','2026-12-17'),'');
+assert.match(bookingBirthDateError('1906-12-16','2026-12-17'),/on or after 1906-12-17/);
+assert.match(bookingBirthDateError('2008-02-29','2026-02-28'),/18 years old/);
+assert.equal(bookingBirthDateError('2008-02-29','2026-03-01'),'');
+assert.match(bookingBirthDateError('2007-02-29','2026-12-17'),/valid date of birth/);
+
+const dobInput=()=>ui.root.findByProps({'data-testid':'booking-guest-dob'});
+const guestForm=()=>ui.root.findAll(n=>typeof n.props.onSubmit==='function')[0];
+const {minDob,maxDob}=bookingBirthDateBounds();
+assert.equal(dobInput().props.min,minDob);
+assert.equal(dobInput().props.max,maxDob);
+const tooYoung=new Date(new Date(maxDob+'T00:00:00Z').getTime()+86400000).toISOString().slice(0,10);
+const changeDob=async(value:string)=>act(async()=>dobInput().props.onChange({target:{value}}));
+const submitGuest=async(value?:string)=>act(async()=>guestForm().props.onSubmit({
+ preventDefault(){},
+ currentTarget:value===undefined?undefined:{querySelector:()=>({value,validity:{badInput:false}})},
+}));
+await changeDob(tooYoung);
+assert.equal(dobInput().props['aria-invalid'],true,'typing an underage DOB immediately shows the age error');
+assert.ok(text(ui.toJSON()).includes('on or before '+maxDob));
+await submitGuest();
+assert.ok(button('Review Booking & Payment'),'submit stays in guest details when DOB is underage');
+assert.equal(reservation,undefined);
+await changeDob('0026-12-17');
+assert.ok(text(ui.toJSON()).includes('on or after '+minDob),'typed year typo shows the lower bound');
+await act(async()=>dobInput().props.onBlur({target:{value:'0206-12-17'}}));
+assert.equal(dobInput().props['aria-invalid'],true,'blur checks the latest DOM value');
+assert.ok(text(ui.toJSON()).includes('on or after '+minDob));
+await act(async()=>dobInput().props.onInvalid({preventDefault(){},currentTarget:{value:'',validity:{badInput:true}}}));
+assert.match(text(ui.toJSON()),/Enter a valid date of birth/);
+await changeDob(maxDob);
+assert.equal(dobInput().props['aria-invalid'],false,'the exact 18-year cutoff is valid');
+await submitGuest(tooYoung);
+assert.ok(button('Review Booking & Payment'),'autofill without a change event is checked again at submit');
+assert.ok(text(ui.toJSON()).includes('on or before '+maxDob));
+assert.equal(reservation,undefined);
+await changeDob(maxDob);
+await submitGuest();
+assert.ok(button('Pay ₹'),'the exact cutoff advances to payment review');
+console.log('PASS: booking DOB limits, leap dates, typing, blur, browser autofill and guest submit.');
 assert.match(text(ui.toJSON()),/Haircut \+ Beard Sculpting/);assert.match(text(ui.toJSON()),/75 mins/);assert.equal(text(button('Pay ₹')),'Pay ₹300 with Razorpay');
 await act(async()=>label('Coupon code').props.onChange({target:{value:'TEN'}}));await click(button('Apply coupon'));assert.equal(text(button('Pay ₹')),'Pay ₹270 with Razorpay');
-await click(button('Pay ₹'));assert.deepEqual(calls.find(c=>c.name==='studioflow_save_booking_birth_date')?.args,{p_dob:'1990-05-07'});
-assert.ok(!Object.values(reservation).includes('1990-05-07'),'DOB stays out of the appointment payload');
+await click(button('Pay ₹'));assert.deepEqual(calls.find(c=>c.name==='studioflow_save_booking_birth_date')?.args,{p_dob:maxDob});
+assert.ok(!Object.values(reservation).includes(maxDob),'DOB stays out of the appointment payload');
 assert.deepEqual(reservation.serviceIds,['cut','beard']);assert.deepEqual(reservation.addOnIds,['beard']);assert.equal(reservation.servicePrice,1080);assert.equal(reservation.durationMinutes,75);
 // Drive the same UI through SDK dismissal and a successful mocked callback.
 acceptReservation=true;
