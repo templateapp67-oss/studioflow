@@ -47,6 +47,7 @@ const report = {
   unexpectedSupabaseRequests: [],
   stubbedAuthUserRequests: [],
   failedRequests: [],
+  expectedNavigationCancellations: [],
   consoleErrors: [],
   pageErrors: [],
   viewports: [],
@@ -68,6 +69,7 @@ function saveReport() {
     `- Preview URL: ${report.previewUrl || 'missing'}`,
     `- Blocked backend write requests: ${report.blockedWriteRequests.length}`,
     `- Failed requests: ${report.failedRequests.length}`,
+    `- Expected navigation cancellations: ${report.expectedNavigationCancellations.length}`,
     `- Unexpected Supabase requests: ${report.unexpectedSupabaseRequests.length}`,
     `- Synthetic Auth user fixtures: ${report.stubbedAuthUserRequests.length}`,
     `- Anonymous public table reads: ${report.publicTableReadRequests.length}`,
@@ -231,7 +233,23 @@ try {
       // Clarity analytics is intentionally blocked in this read-only browser
       // test; its client-aborted telemetry is not an application network error.
       if (host === 'clarity.ms' || host.endsWith('.clarity.ms') || host === 'c.bing.com') return;
-      report.failedRequests.push({ endpoint: safeEndpoint(req.url()), error: req.failure()?.errorText || 'request failed' });
+      const failure = req.failure()?.errorText || 'request failed';
+      let requestUrl: URL | null = null;
+      try { requestUrl = new URL(req.url()); } catch { /* malformed URLs remain failures below */ }
+      // The global version poll is deliberately fire-and-forget. Navigating away
+      // from a route can cancel that same-origin GET before it completes; this is
+      // a normal navigation cancellation, not a failed API/data request.
+      if (req.method().toUpperCase() === 'GET'
+        && requestUrl?.origin === new URL(previewUrl).origin
+        && requestUrl.pathname === '/app-version.json'
+        && failure === 'net::ERR_ABORTED') {
+        report.expectedNavigationCancellations.push({
+          endpoint: safeEndpoint(req.url()),
+          error: failure,
+        });
+        return;
+      }
+      report.failedRequests.push({ endpoint: safeEndpoint(req.url()), error: failure });
     });
     await page.route('**/*', async (route) => {
       const req = route.request();
