@@ -22,7 +22,7 @@ type Renderer = {
     normalizedContent: Record<string, any>;
     site: Record<string, any>;
   };
-  getStorefrontAssetTags(): string;
+  getStorefrontAssetTags(businessType?: string): string;
   getStorefrontShellHtml(): string;
 };
 
@@ -463,7 +463,7 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
   let head: string;
   try {
     const activeRenderer = await getRenderer();
-    const assetTags = activeRenderer.getStorefrontAssetTags();
+    const assetTags = activeRenderer.getStorefrontAssetTags(rendered.profile.businessType);
     head = renderHead(rendered.profile, rendered.site, canonical, {
       generateSeoDefaults: generateStorefrontSeoDefaults,
       websiteFavicon: storefrontFavicon,
