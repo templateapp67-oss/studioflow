@@ -42,17 +42,21 @@ export default function VoiceAssistantWidget({ slug }: VoiceAssistantWidgetProps
   useEffect(() => {
     mounted.current = true;
     const abort = new AbortController();
-    fetch('/api/voice/config?slug=' + encodeURIComponent(slug), {
-      cache: 'no-store',
-      signal: abort.signal,
-    })
-      .then((response) => response.ok ? response.json() : null)
-      .then((data: VoiceConfigResponse | null) => {
-        if (mounted.current && data?.enabled === true && data.mode === 'test_only') setConfig(data);
+    // Voice configuration is only needed for an optional tool, not first paint.
+    const timer = window.setTimeout(() => {
+      fetch('/api/voice/config?slug=' + encodeURIComponent(slug), {
+        cache: 'no-store',
+        signal: abort.signal,
       })
-      .catch(() => undefined);
+        .then((response) => response.ok ? response.json() : null)
+        .then((data: VoiceConfigResponse | null) => {
+          if (mounted.current && data?.enabled === true && data.mode === 'test_only') setConfig(data);
+        })
+        .catch(() => undefined);
+    }, 2500);
     return () => {
       mounted.current = false;
+      window.clearTimeout(timer);
       abort.abort();
       void controller.current?.stop();
       controller.current = null;
