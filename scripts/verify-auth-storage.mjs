@@ -103,35 +103,37 @@ const authSessionHook = read('src/lib/useAuthSession.ts');
 assert.ok(authSessionHook.includes('sessionCheckInFlight'), 'auth initialization shares a single in-flight session request');
 assert.ok(authSessionHook.includes('isDefinitiveSessionFailure'), 'definitively revoked refresh tokens are distinguished from transient errors');
 assert.ok(authSessionHook.includes('ready: previous.ready && Boolean(previous.session)'), 'temporary refresh/network errors do not eject an already-authenticated workspace');
-assert.ok(authSessionHook.includes("event !== 'INITIAL_SESSION' || session?.user?.id"), 'initial unauthenticated callback cannot race and erase a restored session');
+assert.match(authSessionHook, /if \(event === 'INITIAL_SESSION'\) return;/, 'unverified initial SDK callbacks cannot replace the verified session');
 const application = read('src/App.tsx');
 assert.ok(application.includes('resumeWorkspaceEntry'), 'saved owner workspace resumes from the platform root');
-assert.ok(application.includes("metadataRole(session.user.user_metadata)!=='customer'"), 'owner sessions resume even when a legacy account has no saved UI-state cache');
+assert.ok(application.includes("metadataRole(session?.user.user_metadata)!=='customer'"), 'owner sessions resume even when a legacy account has no saved UI-state cache');
 assert.ok(application.includes('if(publicHomeRoute&&authReady&&!resumeWorkspaceEntry)'), 'the public homepage cannot flash before a persisted session is restored');
-assert.ok(application.includes('saveWorkspaceRecoveryDraft(session.user.id,recoveryRecord)'), 'workspace autosave mirrors the user-owned draft into IndexedDB');
-assert.ok(application.includes('readWorkspaceRecoveryDraft(session.user.id)'), 'workspace boot and offline account fallback read IndexedDB recovery drafts');
-assert.ok(application.includes('initialRecoverySnapshot') && application.includes('workspaceUnchangedSinceMount'), 'late IndexedDB recovery never overwrites edits made after workspace mount');
+assert.ok(application.includes('saveWorkspaceRecovery(session.user.id,cacheKey,value)'), 'workspace autosave mirrors the user-owned draft into IndexedDB');
+assert.ok(application.includes('readWorkspaceRecovery(session.user.id,cacheKey)') && application.includes('readWorkspaceRecovery(session.user.id,recoveryKey)'), 'workspace boot and offline fallback read the owner-scoped IndexedDB copy');
+assert.match(application, /const alreadyDirty=unverifiedBaseline\.current\|\|!sameWorkspace\(latest\.current,JSON\.parse\(lastSaved\.current\)\);\s*if\(alreadyDirty\)\{setRecoveryNotice\(true\);return;\}/, 'late IndexedDB recovery never overwrites unsaved edits');
 assert.ok(!application.includes('recoveryCheckReady'), 'optional IndexedDB opening never blocks the existing cloud/local workspace render');
-assert.ok(application.includes('clearWorkspaceRecoveryDraft(session.user.id)'), 'successful cloud saves and explicit discard clear only the current user recovery record');
+assert.ok(application.includes('clearWorkspaceRecovery(session.user.id,cacheKey)'), 'successful cloud saves and explicit discard clear only the current user recovery record');
 assert.ok(application.includes('setTimeout(save,800)'), 'workspace autosave retains the 800ms debounce');
-assert.ok(application.includes("window.addEventListener('focusout',saveOnBlur)"), 'workspace autosave flushes when a user leaves a form field');
+assert.ok(application.includes("browserDocument?.addEventListener('focusout',onFocusOut)"), 'workspace autosave flushes when a user leaves a form field');
 assert.ok(application.includes('Offline – Saved on this device'), 'offline state distinguishes local persistence from cloud save');
 const ownerWorkspace = read('src/components/OwnerWorkspace.tsx');
 assert.ok(ownerWorkspace.includes('initialModuleId'), 'owner editor accepts a previously selected safe module');
 assert.ok(ownerWorkspace.includes('studioflow_workspace_ui_'), 'owner editor stores its active module by user ID');
 const wizard = read('src/components/OnboardingWizard.tsx');
 assert.ok(wizard.includes('progressKey') && wizard.includes('localStorage.setItem(progressKey'), 'website builder restores its validated current step');
-const draftStore = read('src/lib/workspaceDraftStore.ts');
-assert.ok(draftStore.includes('serialize(') && draftStore.includes('db.put(STORE_NAME, record, userId)'), 'IndexedDB recovery writes and clears are serialized and user scoped');
+const draftStore = read('src/lib/workspacePersistence.ts');
+assert.match(application, /localDraftWrite\.current[\s\S]*?saveWorkspaceRecovery\(session\.user\.id,cacheKey,value\)/, 'draft writes are queued in the workspace');
+assert.match(application, /await localDraftWrite\.current[\s\S]*?clearWorkspaceRecovery\(session\.user\.id,cacheKey\)/, 'the cloud save waits for queued local writes before clearing recovery');
+assert.match(draftStore, /transaction\.store\.put\([\s\S]*?recoveryKey\(ownerId, storageKey\)/, 'IndexedDB recovery writes are scoped to the owner and workspace');
 const signOutCalls = [...application.matchAll(/supabase\.auth\.signOut\(([^)]*)\)/g)];
 assert.ok(signOutCalls.length >= 5, 'all app-level explicit sign-out paths are checked');
 for (const call of signOutCalls) assert.match(call[1], /scope\s*:\s*['"]local['"]/, 'app-level sign-out must clear the browser session without revoking other devices');
 
 const vedaApi = read('veda-sanjeevani/src/lib/api.ts');
-assert.ok(vedaApi.includes('createSessionAuthStorage'), 'Veda Sanjeevani browser client must use the sessionStorage auth adapter');
+assert.match(vedaApi, /storage:\s*createPersistentAuthStorage\(/, 'Veda uses its own durable session adapter');
 const vedaAuthStorage = read('veda-sanjeevani/src/lib/authStorage.ts');
-assert.ok(vedaAuthStorage.includes('sessionStorage'), 'Veda Sanjeevani ships the sessionStorage auth adapter');
-console.log('ok: root browser client uses durable session storage; Veda keeps its independent session adapter');
+assert.match(vedaAuthStorage, /else if \(trySet\(persistent, key, value\)\) \{\s*tryRemove\(tabStore, key\)/, 'Veda migrates legacy tab sessions only after writing the durable copy');
+console.log('ok: root browser client uses durable session storage; Veda migrates tab sessions through its own adapter');
 
 /* ---------- authenticated platform-root restoration ---------- */
 const routeWorkdir = mkdtempSync(join(tmpdir(), 'auth-root-route-audit-'));
@@ -283,7 +285,7 @@ const sessionJson = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'refr
   assert.equal(persistent.getItem('salon_guest_booking_info'), '{"name":"Keep Me"}', 'unrelated data remains untouched');
   restore();
 }
-// 7. An active tab session wins over a stale durable copy.
+// 7. The durable session takes precedence over an older tab copy.
 {
   const tabSession = JSON.stringify({ access_token: 'new-tab', refresh_token: 'active-refresh' });
   const session = makeStorage({ studioflow_supabase_session: tabSession });

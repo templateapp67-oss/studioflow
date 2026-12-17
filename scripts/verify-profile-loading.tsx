@@ -22,13 +22,14 @@ const a=user('customer-a'),b=user('customer-b');
 // Auth initialization, including stale initial reads and StrictMode cleanup.
 const listeners=new Set<Function>();let unsubscribed=0;
 (supabase.auth as any).onAuthStateChange=(callback:Function)=>{listeners.add(callback);return{data:{subscription:{unsubscribe(){listeners.delete(callback);unsubscribed++}}}}};
-let initial=deferred();(supabase.auth as any).getSession=()=>initial.promise;
+let initial=deferred();let sessionReads=0;(supabase.auth as any).getSession=()=>{sessionReads++;return initial.promise};
 (supabase.auth as any).getUser=async()=>({data:{user:a.user},error:null});
 const emit=(event:string,session:any)=>{for(const listener of listeners)listener(event,session)};
 let auth:any,view:any;
 function AuthHarness(){auth=useAuthSession();return <p>{auth.ready?auth.session?.user.id||'signed out':'loading'}</p>}
 await act(async()=>{view=create(<StrictMode><AuthHarness/></StrictMode>);await flush()});
 assert.equal(auth.ready,false);
+assert.equal(sessionReads,1,'StrictMode mounts share the pending session read');
 await act(async()=>emit('SIGNED_OUT',null));
 await act(async()=>{initial.resolve({data:{session:a},error:null});await flush()});
 assert.equal(auth.session,null,'Late getSession must not resurrect a signed-out account');
@@ -40,6 +41,19 @@ initial=deferred();
 await act(async()=>{view=create(<AuthHarness/>);await flush()});
 await act(async()=>{initial.reject(new Error('Session unavailable'));await flush()});
 assert.equal(auth.ready,false,'a transient restore failure must keep the auth gate initializing rather than show login prematurely');assert.match(auth.error,/Session unavailable/);assert.equal(auth.session,null);assert.equal(typeof auth.retrySession,'function','the user can retry session restoration');
+(supabase.auth as any).getSession=async()=>({data:{session:a},error:null});
+await act(async()=>{auth.retrySession();await flush()});
+assert.equal(auth.session?.user.id,'customer-a','retry restores the session after a transient failure');
+await act(async()=>view.unmount());
+// Returned SDK failures also distinguish revoked credentials from an outage.
+(supabase.auth as any).getSession=async()=>({data:{session:null},error:{status:503,message:'Auth unavailable'}});
+await act(async()=>{view=create(<AuthHarness/>);await flush()});
+assert.equal(auth.ready,false,'an SDK service outage remains recoverable');
+assert.match(auth.error,/Auth unavailable/);
+(supabase.auth as any).getSession=async()=>({data:{session:null},error:{code:'refresh_token_not_found',message:'Invalid refresh token'}});
+await act(async()=>{auth.retrySession();await flush()});
+assert.equal(auth.ready,true,'a rejected refresh token returns to login');
+assert.equal(auth.session,null);
 await act(async()=>view.unmount());
 // Reload/refresh with an existing session.
 (supabase.auth as any).getSession=async()=>({data:{session:a},error:null});

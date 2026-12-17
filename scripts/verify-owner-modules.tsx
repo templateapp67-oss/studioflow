@@ -9,6 +9,7 @@ import {DEFAULT_EXTRAS} from '../src/lib/workspaceDefaults';
 import {applyTemplateDesign} from '../src/lib/templateSelection';
 import {canAccessModule, STAFF_ACCESS_ROLES} from '../src/lib/staffPermissions';
 import {ownerModule,OWNER_BUSINESS_TOOLS} from '../src/lib/ownerNavigation';
+import {ownerEntryView} from '../src/lib/authRole';
 assert.equal(new Set(OWNER_BUSINESS_TOOLS.map(({id})=>id)).size,OWNER_BUSINESS_TOOLS.length,'Owner business tool IDs must be unique.');
 assert.equal(ownerModule('36'),36,'The established AI Phone Receptionist route keeps module 36.');
 assert.equal(ownerModule('37'),37,'Manual Staff Attendance uses its own module ID.');
@@ -30,7 +31,10 @@ assert.match(workspaceSource,/key=\{`owner-billing:\$\{billingRouteVersion\}:\$\
 assert.match(workspaceSource,/const receiptPlan = isPricingPlanId\(confirmedPlan\)/,'permanent receipt restores its actual plan and interval');
 assert.ok(pricingSource.includes("window.location.assign('/?module=38')"),'pricing confirmation returns to the owner billing workspace');
 assert.ok(salonSource.includes("window.location.assign('/?module=38')"),'SalonOS confirmation returns to the owner billing workspace');
-assert.match(appSource,/\['20','38','39'\]\.includes\(query\.get\('module'\)\s*\|\|\s*''\)/,'subscription and reminder deep links override stale saved UI view state');
+for(const moduleId of [20,38,39]){
+  assert.equal(ownerEntryView('?module='+moduleId+'&create=1&panel=demo',true),'owner','Operational deep links take precedence over onboarding and demo entry');
+}
+assert.match(appSource,/const \[currentView,setCurrentView\]=useState<AppView>\(\(\)=>explicitEntry\?requestedEntryView:restoredView\)/,'explicit routes override stale saved UI views');
 assert.ok(billingSource.includes('href={`/?module=38&subscription_confirmed=1'),'permanent receipt opens within Owner Workspace');
 assert.match(billingSource,/studioflow_owner_billing/,'billing snapshot is fetched from canonical owner RPC');
 assert.equal(canAccessModule('owner',36),true);

@@ -225,7 +225,8 @@ function Application() {
  const pricingPlanId=pricingParams.get('pricing_plan');
  const pricingBilling=pricingParams.get('billing_interval');
  const onRecovery=useCallback(()=>{try{sessionStorage.setItem('studioflow_recovery','1');}catch{}setRecovery(true);},[]);
- const {session,ready:authReady,error:authError,mfa,retryMfa}=useAuthSession(onRecovery);
+ const {session,ready:authReady,error:authError,mfa,retryMfa,retrySession}=useAuthSession(onRecovery);
+ const resumeWorkspaceEntry=publicHomeRoute&&Boolean(session?.user.id)&&metadataRole(session?.user.user_metadata)!=='customer';
  const pricingRedirectTarget=session&&!recovery&&isPricingPlanId(pricingPlanId)?pricingResumePath({planId:pricingPlanId,billingInterval:isBillingInterval(pricingBilling)?pricingBilling:'annual'}):'';
  // Google owner sign-in returning to a plain platform /login, /sign-in or /sign-up callback
  // replaces history with `/` once the OAuth intent is consumed. Storefront subdomains (where `/`
@@ -385,7 +386,7 @@ function Application() {
    return;
   }
   if(slug)return;
-  if(session&&!publicHomeRoute){
+  if(session&&(!publicHomeRoute||resumeWorkspaceEntry)){
    applyNoIndexMetadata('Owner Workspace — NEXORA Salon OS');
    return;
   }
@@ -398,8 +399,8 @@ function Application() {
    return;
   }
   applyPublicSeoMetadata(NEXORA_HOME_SEO);
- },[slug,customer,customerApp,inviteEntry,recovery,hasNoIndexQuery,hasNoIndexPath,session,publicHomeRoute,isLoginRoute,authEntry]);
- useEffect(()=>{if(!session){setAccount(null);setError('');return;}if(slug||customer||customerApp||recovery||publicHomeRoute||oauthIntentPending||pricingRedirectTarget||ownerSignInRedirectTarget||googleOAuthStatus!=='idle')return;let active=true;setAccount(null);setError('');
+ },[slug,customer,customerApp,inviteEntry,recovery,hasNoIndexQuery,hasNoIndexPath,session,publicHomeRoute,resumeWorkspaceEntry,isLoginRoute,authEntry]);
+ useEffect(()=>{if(!session){setAccount(null);setError('');return;}if(slug||customer||customerApp||recovery||(publicHomeRoute&&!resumeWorkspaceEntry)||oauthIntentPending||pricingRedirectTarget||ownerSignInRedirectTarget||googleOAuthStatus!=='idle')return;let active=true;setAccount(null);setError('');
  (async()=>{
   const websiteRequest=readOwnerWebsite(session.user.id);
   if(ownerSlug){
@@ -444,7 +445,7 @@ function Application() {
    ]);
    if(active){setTemplates(catalogue.templates.some(t=>t.id==='mens_hair_studio')?catalogue.templates:[...catalogue.templates,CATEGORY_TEMPLATES.mens_hair_studio]);setAccount({...bootstrap.account,identity:identity.error?null:identity.data,website});try{localStorage.removeItem('studioflow_pending_ref');}catch{}}
  })().catch(e=>{if(active){const issues=ownerSignupNameConflict(e||{});setError(issues.salonName||issues.fullName||e?.message||'Could not load your account');}});return()=>{active=false;};
- },[session?.user?.id,retry,slug,customer,customerApp,recovery,skipReferral,ownerSlug,publicHomeRoute,oauthIntentPending,pricingRedirectTarget,ownerSignInRedirectTarget,googleOAuthStatus]);
+ },[session?.user?.id,retry,slug,customer,customerApp,recovery,skipReferral,ownerSlug,publicHomeRoute,resumeWorkspaceEntry,oauthIntentPending,pricingRedirectTarget,ownerSignInRedirectTarget,googleOAuthStatus]);
   if (mfa) return <AuthMfaChallenge error={mfa.error} retry={retryMfa} />;
  if(oauthIntentPending||pricingRedirectTarget||ownerSignInRedirectTarget)return <Loading text="Continuing to your destination…" />;
  if(googleOAuthStatus==='incomplete'&&googleProfileGate){
@@ -490,8 +491,10 @@ function Application() {
  if(isNotificationConnectPath(location.pathname))return <NotificationConnectPage session={session}/>;
  if(slug)return <AppErrorBoundary resetKey={slug}><PublishedWebsite key={slug} slug={slug} session={session} /></AppErrorBoundary>;
  if(entryTemplate&&!createTemplate&&!isLoginRoute&&!slug&&!customer&&!recovery)return <TemplateEntry templateId={entryTemplate.id} />;
- if(publicHomeRoute)return <PublicHomepage authenticated={Boolean(session)} />;
- if(!authReady)return <Loading text="Restoring your workspace…" />;
+ if(publicHomeRoute&&authReady&&!resumeWorkspaceEntry)return <PublicHomepage authenticated={Boolean(session)} />;
+ if(!authReady)return authError
+  ? <main className="p-8"><p role="alert">{authError}</p><button className="primary-action" onClick={retrySession}>Retry</button></main>
+  : <Loading text="Restoring your workspace…" />;
  const urlAuthError=readAuthUrlError(location.search,location.hash);
  if(!session)return authEntry?<>{authError&&authError!==urlAuthError&&<p role="alert" className="p-4">{authError}</p>}<AuthPage initialMode={authModeForPath(location.pathname)||undefined} /></>:<PublicHomepage />;
  if(customer)return <CustomerBookings session={session} />;

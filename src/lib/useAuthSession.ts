@@ -29,6 +29,29 @@ function isTransientAuthError(error: unknown): boolean {
   return /failed to fetch|network request failed|fetch failed|load failed|networkerror|timed? ?out|temporarily unavailable|network error/i.test(message);
 }
 
+let sessionCheckInFlight: ReturnType<typeof supabase.auth.getSession> | undefined;
+
+function checkSession() {
+  if (!sessionCheckInFlight) {
+    const pending = withTimeout(
+      Promise.resolve().then(() => supabase.auth.getSession()),
+      15000,
+      'Restoring your workspace',
+    ).finally(() => {
+      if (sessionCheckInFlight === pending) sessionCheckInFlight = undefined;
+    });
+    sessionCheckInFlight = pending;
+  }
+  return sessionCheckInFlight;
+}
+
+function isDefinitiveSessionFailure(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || isTransientAuthError(error)) return false;
+  const { code, name, status } = error as { code?: string; name?: string; status?: number };
+  return name === 'AuthSessionMissingError' || status === 401 || status === 403
+    || ['refresh_token_already_used', 'refresh_token_not_found', 'session_expired', 'session_not_found', 'bad_jwt', 'user_not_found'].includes(code ?? '');
+}
+
 /**
  * Supabase owns browser-session persistence, refresh-token rotation and
  * cross-tab propagation. This hook waits for the SDK to restore/validate the
@@ -99,6 +122,15 @@ export function useAuthSession(onRecovery?: () => void) {
       if (active) setState({ session: session?.user?.id ? session : null, ready: true, error });
     };
 
+    const keepRecoverableSession = (error: unknown) => {
+      if (!active) return;
+      setState((previous) => ({
+        ...previous,
+        ready: previous.ready && Boolean(previous.session),
+        error: messageOf(error, 'Your session could not be restored. Try again.'),
+      }));
+    };
+
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'PASSWORD_RECOVERY') onRecovery?.();
@@ -108,6 +140,7 @@ export function useAuthSession(onRecovery?: () => void) {
       // Real auth transitions (including revoked SIGNED_OUT) win over slower
       // startup verification and cannot be resurrected by an older request.
       authChanged = true;
+      sessionCheckInFlight = undefined;
       accept(session);
     });
 
@@ -119,63 +152,45 @@ export function useAuthSession(onRecovery?: () => void) {
       }
       restoreInFlight = true;
       try {
-        const result = await withTimeout(
-          Promise.resolve().then(() => supabase.auth.getSession()),
-          15000,
-          'Restoring your workspace',
-        );
-        if (!authChanged) {
-          if (result.error) {
-            const storedSessionExists = hasPersistedAuthSession();
-            if (isTransientAuthError(result.error)) {
-              // Supabase returns network failures in { error } as well as throwing
-              // them. Keep a recoverable session pending until refresh is possible.
-              setState((current) => ({ session: current.session, ready: false, error: '' }));
-            } else {
-              if (storedSessionExists) await supabase.auth.signOut({ scope: 'local' });
-              if (!authChanged) accept(null, result.error.message || '');
-            }
-          } else if (result.data?.session?.user?.id) {
-            const candidateSession = result.data.session;
-            const verification = await withTimeout(
-              Promise.resolve().then(() => supabase.auth.getUser(candidateSession.access_token)),
-              12000,
-              'Verifying your account',
-            );
-            if (!authChanged) {
-              if (!verification.error && verification.data?.user?.id === candidateSession.user.id) {
-                accept(candidateSession);
-              } else if (verification.error && isTransientAuthError(verification.error)) {
-                const stillUnexpired = Number(candidateSession.expires_at || 0) > Math.floor(Date.now() / 1000);
-                if (hasPersistedAuthSession() && stillUnexpired) {
-                  // An unexpired signed token may continue to serve cached work
-                  // offline; online backend access remains subject to server RLS.
-                  accept(candidateSession);
-                } else {
-                  setState((current) => ({ session: current.session, ready: false, error: '' }));
-                }
-              } else {
-                // A server-rejected access token is revoked/invalid. Remove only
-                // this browser's stored session; do not revoke other devices.
-                await supabase.auth.signOut({ scope: 'local' });
-                if (!authChanged) accept(null, 'Your session is no longer valid. Please sign in again.');
-              }
-            }
-          } else {
-            accept(null, '');
+        const result = await checkSession();
+        if (!active || authChanged) return;
+        if (result.error) {
+          if (!isDefinitiveSessionFailure(result.error)) {
+            keepRecoverableSession(result.error);
+            return;
           }
+          if (hasPersistedAuthSession()) await supabase.auth.signOut({ scope: 'local' });
+          if (!authChanged) accept(null, result.error.message);
+          return;
+        }
+
+        const candidateSession = result.data?.session;
+        if (!candidateSession?.user?.id) {
+          accept(null);
+          return;
+        }
+
+        const verification = await withTimeout(
+          Promise.resolve().then(() => supabase.auth.getUser(candidateSession.access_token)),
+          12000,
+          'Verifying your account',
+        );
+        if (!active || authChanged) return;
+        if (!verification.error && verification.data?.user?.id === candidateSession.user.id) {
+          accept(candidateSession);
+        } else if (verification.error && !isDefinitiveSessionFailure(verification.error)) {
+          const stillUnexpired = Number(candidateSession.expires_at || 0) > Math.floor(Date.now() / 1000);
+          if (isTransientAuthError(verification.error) && hasPersistedAuthSession() && stillUnexpired) {
+            accept(candidateSession);
+          } else {
+            keepRecoverableSession(verification.error);
+          }
+        } else {
+          await supabase.auth.signOut({ scope: 'local' });
+          if (!authChanged) accept(null, 'Your session is no longer valid. Please sign in again.');
         }
       } catch (error) {
-        if (!authChanged) {
-          const storedSessionExists = hasPersistedAuthSession();
-          if (isTransientAuthError(error)) {
-            // Keep the restore screen up. Never clear a recoverable token or
-            // show login merely because the browser is temporarily offline.
-            setState((current) => ({ session: current.session, ready: false, error: '' }));
-          } else {
-            accept(null, messageOf(error, 'Your session could not be restored. Please sign in again.'));
-          }
-        }
+        if (active && !authChanged) keepRecoverableSession(error);
       } finally {
         restoreInFlight = false;
         if (active && restoreRequested && !authChanged) {
