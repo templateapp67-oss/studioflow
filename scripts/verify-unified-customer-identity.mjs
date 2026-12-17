@@ -122,8 +122,8 @@ await db.exec(`
 
 await db.exec(migration);
 await db.exec(legacyHydrationMigration);
-assert.match(dobContactSyncMigration, /v_phone_changed := new\.phone is distinct from old\\.phone/);
-assert.match(dobContactSyncMigration, /v_whatsapp_changed := new\.whatsapp_number is distinct from old\\.whatsapp_number/);
+assert.match(dobContactSyncMigration, /v_phone_changed := new\.phone is distinct from old\.phone/);
+assert.match(dobContactSyncMigration, /v_whatsapp_changed := new\.whatsapp_number is distinct from old\.whatsapp_number/);
 assert.match(dobContactSyncMigration, /when v_phone_changed then coalesce\(excluded\.phone_number/);
 assert.match(dobContactSyncMigration, /when v_whatsapp_changed then coalesce\(excluded\.whatsapp_number/);
 await db.exec(dobContactSyncMigration);
