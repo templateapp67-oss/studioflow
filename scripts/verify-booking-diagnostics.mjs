@@ -51,6 +51,7 @@ assert.match(dobSyncMigration, /v_whatsapp_changed := new\.whatsapp_number is di
 assert.match(dobSyncMigration, /phone_number = case[\s\S]*?when v_phone_changed then/);
 assert.match(dobSyncMigration, /whatsapp_number = case[\s\S]*?when v_whatsapp_changed then/);
 assert.match(dobSyncMigration, /revoke all on function studioflow_android_private\.sync_customer_profile_to_shared\(\)[\s\S]*?from public, anon, authenticated/);
+assert.match(dobSyncMigration, /create or replace function studioflow_android_private\.sync_shared_profile_to_customer\(\)[\s\S]*?else null[\s\S]*?end;/, 'reverse sync ignores contact fields unless those fields changed');
 
 // The diagnostic now asks for the UUID of a real booking. It cannot invent a
 // pseudo-reference that the protected endpoint will reject.
