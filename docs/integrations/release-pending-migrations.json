@@ -1,35 +1,16 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Production migration history on zilwgiuiygqqardzutxi is recorded in the restored and observed production ledgers. The migrations array contains only forward-only SQL sources that are genuinely not yet applied and require owner review before the protected production release workflow.",
+  "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
   "migrations": [
     {
-      "version": "20261211173000",
-      "file": "20261211173000_preserve_existing_workspace_name_claims.sql",
+      "version": "20261217050000",
+      "file": "20261217050000_preserve_existing_workspace_name_claims.sql",
       "name": "preserve_existing_workspace_name_claims",
       "sha256": "5413963b2589675476e09940698059820503e96291dd3b7d355990e29da5617c",
       "purpose": "Preserve existing website display names and account name claims during workspace saves.",
       "reason": "Pending owner review; not recorded in reviewed applied history. Requires explicit approval before production application."
-    },
-    {
-      "version": "20261214050000",
-      "file": "20261214050000_studioflow_booking_receipt_recovery.sql",
-      "name": "studioflow_booking_receipt_recovery",
-      "sha256": "4849a29ce0906ba07ad71584c72f245eb29cedc702036ba7284d05428361ef46",
-      "purpose": "Expose per-channel receipt failure reasons on the customer booking pass read model and add a service-role-only studioflow_requeue_booking_receipt RPC for unsent email and pre-send-failed WhatsApp receipt rows.",
-      "reason": "New forward-only release migration; not yet applied to production. Pending owner review; apply only through the protected production release workflow after review."
-    },
-    {
-      "version": "20261214100000",
-      "file": "20261214100000_customer_unified_identity.sql",
-      "name": "customer_unified_identity",
-      "purpose": "Add verified customer phone identity separate from legacy contact fields; quarantine ambiguous legacy contact collisions; synchronize customer profiles into the shared profiles table by the same Auth user ID; and backfill missing shared customer profile rows without merging or moving bookings, rewards, or referral data.",
-      "reason": "New additive identity/authentication migration. This migration has not been applied to production and must remain pending until owner review and successful exact-chain preview validation. Do not apply through the current PR.",
-      "sha256": "d5d01d2291fd9cb26875f541d4190494051cf599d282c8cd935cba65db7098ab"
     }
   ],
-  "status": "owner_review_complete",
-  "purpose": "Read-only live migration history confirms 298 applied migrations through 20261214050000 on 2026-12-14. Candidate migrations listed here remain pending owner review and must not be applied without separate authorization. Earlier applied entries are recorded in docs/integrations/restored-supabase-history.json; deferred ACL review and test-only migrations remain separate. This ledger preserves both PR and main pending migrations.",
-  "migrations": [],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",
