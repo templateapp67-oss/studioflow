@@ -2114,6 +2114,18 @@
       "approved_at": "2026-12-16"
     },
     {
+      "file": "20261214105000_subscription_order_status_lookup.sql",
+      "purpose": "Expose a narrow owner-scoped canonical status for an existing live or test subscription order so browser return recovery cannot trust client payment claims or start a duplicate checkout.",
+      "git_blob_sha": "f0cd27fd9d7973551698af06559c0b82ef9cfd39",
+      "version": "20261214105000",
+      "name": "subscription_order_status_lookup",
+      "sha256": "a7976938343176b9226b5899955e415fa753e1b2979850ef1a11cecbc6ab3f29",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run."
+    },
+    {
       "version": "20261214110000",
       "file": "20261214110000_customer_receipt_billing_profile.sql",
       "name": "customer_receipt_billing_profile",
@@ -2134,6 +2146,90 @@
       "status": "approved_pending_apply",
       "owner_review": "approved",
       "approved_at": "2026-12-16"
+    },
+    {
+      "file": "20261214120000_subscription_activation_contract.sql",
+      "purpose": "Return canonical purchased plan/version/entitlements and server-derived renewal mode from owner billing and payment receipts; keep verified recurring-debit display tied to a live charge mapping.",
+      "git_blob_sha": "e7c25d80253814bd6fb03c03068a00b6e345dbf4",
+      "version": "20261214120000",
+      "name": "subscription_activation_contract",
+      "sha256": "23b7ec8fa9c6ceac5c01e3ab0f85063b48e1482196b000913d92a5799def4a02",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run."
+    },
+    {
+      "file": "20261214140000_subscription_invoice_context_snapshot.sql",
+      "purpose": "Expose capture-, order-, recurring-charge-, term- and plan-matched context; freeze recurring recipient/tax snapshots and keep checkout-profile and invoice RPCs service-role-only.",
+      "git_blob_sha": "9e3e0d99154d115dfbec232fe7c0be4afb0b9ab8",
+      "version": "20261214140000",
+      "name": "subscription_invoice_context_snapshot",
+      "sha256": "67d1a1a15e325b0da1a7c0529b571892034dfd778e601c0161c13b6b96429cac",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run."
+    },
+    {
+      "file": "20261214160000_studioflow_subscription_payment_in_app_notification.sql",
+      "purpose": "Create one owner-scoped, deduplicated in-app inbox notification for each verified Razorpay subscription capture; separate transactional payment notification from lifecycle reminders.",
+      "git_blob_sha": "9b9af49e22f5fe8dcac1dabbbbabb8ebaac8276b",
+      "version": "20261214160000",
+      "name": "studioflow_subscription_payment_in_app_notification",
+      "sha256": "a3b0b2d592cb94ad8cda8f9eb9af3e9b66a37fb20e3bc437b37f3ebd3b4b222c",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run."
+    },
+    {
+      "file": "20261214170000_studioflow_subscription_renewal_reminders.sql",
+      "purpose": "Add explicit opt-in renewal reminder settings and five deduplicated in-app term offsets; re-check consent and current term before dispatch, suppress obsolete work, and never create payment or mandate state.",
+      "git_blob_sha": "9bfc441bd0989e6e89e8bcd3585bcad5ba6bf646",
+      "version": "20261214170000",
+      "name": "studioflow_subscription_renewal_reminders",
+      "sha256": "467a1e0ab86e5b8c4778fe37b5cecbb6573b77ef2672dc565c62f69eb84b5661",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run."
+    },
+    {
+      "file": "20261214180000_subscription_operational_alerts.sql",
+      "purpose": "Rate-limit and deduplicate PII-free alerts for invalid live webhook signatures and captured-but-not-active subscription payments using the existing transactional email outbox.",
+      "git_blob_sha": "7eb219b702cf1bcdddb78816725e9db65a7adaa2",
+      "version": "20261214180000",
+      "name": "subscription_operational_alerts",
+      "sha256": "87a63009eb2f63d8053b11c5305c543e9304a9fb45c80ae2551a78f4c0ccddfc",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run."
+    },
+    {
+      "file": "20261214200000_studioflow_owner_expense_records.sql",
+      "purpose": "Add an owner-scoped INR expense log with authenticated RLS, owner-only writes, and server-side enforcement of the approved Grow-and-higher expenses entitlement. No receipt, GST, tax-deductibility, or accounting workflow is included.",
+      "git_blob_sha": "c2afab7d6b5ad3e9993fb580d2034db7e541e956",
+      "version": "20261214200000",
+      "name": "studioflow_owner_expense_records",
+      "sha256": "bc772140597789a7dd183bd773037155e20f836130270f97fd600ee9a2518d25",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run."
+    },
+    {
+      "version": "20261215100000",
+      "file": "20261215100000_nexora_active_subscription_checkout_lock.sql",
+      "name": "nexora_active_subscription_checkout_lock",
+      "sha256": "2018d0d2a273e8b32868c48dffd06d74b05d4c67381c10abf5ba0fa3d9a92e14",
+      "purpose": "Reject live and isolated Razorpay Test Mode subscription orders while an active trial, monthly, or annual term exists; resolve request-key idempotency and processed-order state before the active-term lock, and check before inserting new orders.",
+      "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run.",
+      "git_blob_sha": "165c2b935ee6557a4003ac386b42f5f0b8b79323",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17"
     },
     {
       "version": "20261215202500",
