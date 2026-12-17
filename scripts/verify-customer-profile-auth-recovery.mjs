@@ -49,12 +49,23 @@ assert.equal((catchBlock.slice(0, 400).match(/authRequired/g) || []).length >= 3
 ok('both failure branches carry authRequired');
 
 /* 4. The UI no longer offers Retry alone for a dead session. */
-const deadEnd = app.slice(app.indexOf('if(session&&account.loaded&&account.failed)'), app.indexOf('if(session&&account.loaded&&account.failed)') + 1200);
+const recoveryGuard = "if(session&&account.loaded&&account.failed&&tab!=='bookings')";
+const recoveryStart = app.indexOf(recoveryGuard);
+assert.notEqual(recoveryStart, -1,
+  'profile failure must retain the full-screen recovery screen outside the bookings tab');
+const deadEnd = app.slice(recoveryStart, recoveryStart + 1800);
 assert.match(deadEnd, /account\.authRequired/, 'the UI must branch on authRequired');
 assert.match(deadEnd, /Sign in again/, 'a dead session must offer sign-in recovery');
+assert.match(deadEnd, /account\.identityConflict/,
+  'phone/WhatsApp identity conflicts must have distinct recovery copy');
 assert.doesNotMatch(deadEnd, /Could not load your customer profile<\/h1><p role="alert" className="mb-4">\{account\.error/,
   'a dead session must not report itself as a generic profile load failure');
-ok('the failure screen offers sign-in recovery instead of an endless Retry');
+ok('the non-bookings failure screen offers sign-in recovery instead of an endless Retry');
+assert.match(app, /account\.loaded&&account\.failed&&tab!=='bookings'/,
+  'an account profile failure must not hide the requested bookings tab');
+assert.match(app, /Sign out & switch account/,
+  'identity conflicts must provide an account-switch recovery action');
+ok('booking deep links remain visible while profile failure recovery is shown inline');
 
 /* 5. Touch targets on the new controls meet the 44px floor. */
 const buttons = deadEnd.match(/className="[^"]*"/g) || [];
