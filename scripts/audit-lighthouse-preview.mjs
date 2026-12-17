@@ -111,10 +111,11 @@ for (const route of routes) {
       || metrics.lcpMs === null || metrics.lcpMs > report.budgets.lcpMs
       || metrics.cls === null || metrics.cls > report.budgets.cls
       || metrics.tbtMs === null || metrics.tbtMs > report.budgets.tbtMs;
-    if (initiallyExceedsBudget(rawMetrics(firstLhr))) {
+    if (route === storefrontFixtureRoute || initiallyExceedsBudget(rawMetrics(firstLhr))) {
       console.log(
-        '::warning::Initial Lighthouse sample exceeded a mobile budget for ' + route
-        + '; collecting two additional samples and evaluating the median of three.',
+        (route === storefrontFixtureRoute ? 'Collecting three mobile samples for the storefront fixture: '
+          : '::warning::Initial Lighthouse sample exceeded a mobile budget for ' + route + '; ')
+        + 'evaluating the median of three.',
       );
       lighthouseRuns.push(await runLighthouse(), await runLighthouse());
     }
