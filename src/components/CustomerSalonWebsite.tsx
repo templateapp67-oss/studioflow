@@ -76,7 +76,13 @@ import {CATEGORY_TEMPLATES} from '../categoryTemplates';
 import {ACCENT_PALETTES,DEFAULT_CATEGORY_ACCENTS,AccentPaletteKey,getContrastTextColor} from '../themeAccents';
 import {websiteSections} from '../lib/websiteContent';
 import {WebsiteSections} from './WebsiteSections';
-import {BookingModal} from './BookingModal';
+import type { BookingModalProps } from './BookingModal';
+
+const LazyBookingModal = React.lazy(() => import('./BookingModal').then(module => ({ default: module.BookingModal })));
+function BookingModal(props: BookingModalProps) {
+  if (!props.isOpen) return null;
+  return <React.Suspense fallback={<div role="status" className="fixed inset-0 z-[100] grid place-items-center bg-black/40"><span className="rounded-lg bg-white p-4 text-slate-900">Loading booking…</span></div>}><LazyBookingModal {...props}/></React.Suspense>;
+}
 import {HairSpaWebsite} from './HairSpaWebsite';
 import {DermacureWebsite} from './DermacureWebsite';
 import {BodhiTreeWebsite} from './BodhiTreeWebsite';
