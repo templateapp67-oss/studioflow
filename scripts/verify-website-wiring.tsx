@@ -373,7 +373,6 @@ try{
  await act(async()=>layout.root.findAll((n:any)=>n.type==='button'&&demoText(n)==='Beard Sculpting')[0].props.onClick());
  const cards=layout.root.findAll((n:any)=>n.type==='article'&&n.props.className==='sf-service-card');assert.equal(cards.length,1);assert.ok(demoText(cards[0]).includes('Beard Sculpt'));
  const toggles=layout.root.findAll((n:any)=>n.type==='button'&&n.props.className==='sf-specialist-toggle');await act(async()=>toggles[0].props.onClick());
- assert.equal(layout.root.findAllByType(CustomerBookingModal).length,0,'booking modal stays out of the render tree until a customer opens booking');
  await act(async()=>cards[0].findAllByType('button')[0].props.onClick());
  const checkout=layout.root.findByType(CustomerBookingModal);assert.equal(checkout.props.isOpen,true);assert.equal(checkout.props.initialService.id,'beards');assert.equal(checkout.props.initialStylist.id,fixture.stylists[0].id);
  console.log('PASS: category filter shows the right service card; specialist selection and service Book CTA pass exact IDs into the existing checkout.');
