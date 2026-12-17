@@ -30,6 +30,18 @@ const pendingInReleaseOrder=[
   ...(supplementalReleasePending.migrations||[]).map(record=>record.file),
 ];
 const pendingFiles=new Set(pendingInReleaseOrder);
+assert.equal(pendingFiles.size,pendingInReleaseOrder.length,'Duplicate active pending migration files.');
+assert.equal(new Set(pendingInReleaseOrder.map(file=>file.split('_',1)[0])).size,pendingInReleaseOrder.length,'Duplicate active pending migration versions.');
+for(const record of history.release_pending_migrations||[]){
+  if(record.status!=='approved_pending_apply') continue;
+  assert.equal(record.owner_review,'approved','Reviewed pending migration requires owner approval: '+record.file);
+  assert.match(record.approved_at||'',/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
+  assert.equal(record.file,record.version+'_'+record.name+'.sql');
+  assert.match(record.sha256||'',/^[a-f0-9]{64}$/);
+  assert.equal(recordedSha256('supabase/migrations/'+record.file),record.sha256,'Approved pending migration source changed: '+record.file);
+}
+
+
 const observedProduction=JSON.parse(readFileSync(
   'docs/integrations/observed-production-migration-applications.json','utf8'));
 assert.equal(observedProduction.project_ref,'zilwgiuiygqqardzutxi',

@@ -7,6 +7,7 @@ import {PGlite} from '@electric-sql/pglite';
 import {verifyPhase02BookingSlotPass} from './fixtures/booking-slot-pass-phase02.mjs';
 import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import { assertMigrationRollback } from './lib/verify-migration-rollback.mjs';
 
 const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb({includeSubscriptions: true});
 await verifyPhase02BookingSlotPass(db);
@@ -108,6 +109,41 @@ const queuedReceiptJob = await db.query(
 assert.deepEqual(queuedReceiptJob.rows[0], {
   payment_id: receiptPayment, owner_id: receiptOwner, order_id: receiptOrder, status: "pending",
 }, "verified capture must enqueue one durable subscription receipt job");
+
+const sandboxReceiptSql = readFileSync('supabase/migrations/20261215202500_studioflow_subscription_test_receipt_history.sql', 'utf8');
+await db.exec(sandboxReceiptSql);
+await db.exec(sandboxReceiptSql);
+const sandboxPayment = 'pay_TestReceiptOwner01';
+await db.query(`
+  insert into studioflow_commercial.subscription_test_orders
+    (owner_id, plan_version_id, policy_version_id, request_key, amount_paise,
+     provider_order_id, provider_payment_id, status, billing_snapshot, verified_at)
+  values
+    ($1, '31dc07f7-0c33-4002-862d-38871f66fd7d', '06af03e6-953e-4af3-9738-bcbbdf4c4a90',
+     gen_random_uuid(), 799000, 'order_TestReceiptOwner01', $2, 'captured', '{"private":"hidden"}', now()),
+    ($1, '31dc07f7-0c33-4002-862d-38871f66fd7d', '06af03e6-953e-4af3-9738-bcbbdf4c4a90',
+     gen_random_uuid(), 799000, 'order_TestReceiptOwner02', null, 'pending', '{}', null)
+`, [receiptOwner, sandboxPayment]);
+assert.equal((await db.query("select has_function_privilege('anon','public.studioflow_owner_subscription_test_receipts(text)','EXECUTE') as allowed")).rows[0].allowed, false);
+const sandboxReceipts = async (paymentId = null) => (await db.query(
+  'select public.studioflow_owner_subscription_test_receipts($1) as receipts', [paymentId],
+)).rows[0].receipts;
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [receiptOwner]);
+await db.exec('set role authenticated');
+const testReceipts = await sandboxReceipts();
+assert.equal(testReceipts.length, 1, 'only captured test orders can produce a receipt');
+assert.equal(testReceipts[0].payment_id, sandboxPayment);
+assert.equal(testReceipts[0].amount_paise, 799000);
+assert.equal(testReceipts[0].billing_snapshot, undefined);
+assert.deepEqual(await sandboxReceipts(sandboxPayment), testReceipts);
+assert.deepEqual(await sandboxReceipts(receiptPayment), [], 'a live receipt cannot appear in sandbox history');
+await assert.rejects(() => sandboxReceipts('invalid'), /INVALID_PAYMENT_REFERENCE/);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [otherReceiptOwner]);
+assert.deepEqual(await sandboxReceipts(sandboxPayment), [], 'other owners cannot recover a known test payment ID');
+await db.query("select set_config('request.jwt.claim.sub','',false)");
+await assert.rejects(() => sandboxReceipts(), /WORKSPACE_ACCESS_DENIED/);
+await db.exec('reset role');
+console.log('PASS: captured sandbox receipts are recoverable, owner-scoped and separate from live billing.');
 
 const receiptPermissions = (await db.query(
   "select " +
@@ -296,6 +332,69 @@ for (const name of [
   '20261208180000_marketplace_route_preparation.sql',
 ]) await db.exec(readFileSync(`supabase/migrations/${name}`, 'utf8'));
 
+// Exercise the owner expense feature migration in the disposable database only.
+// It must be repeatable, owner-scoped, and backed by the approved plan gate.
+const expenseMigrationSql = readFileSync('supabase/migrations/20261214200000_studioflow_owner_expense_records.sql', 'utf8');
+await assertMigrationRollback(db, expenseMigrationSql, '20261214200000_studioflow_owner_expense_records.sql');
+await db.exec(expenseMigrationSql);
+await db.exec(expenseMigrationSql);
+const expenseSecurity = (await db.query(`
+  select c.relrowsecurity as rls_enabled,
+         has_table_privilege('anon','public.studioflow_owner_expenses','select') as anon_select,
+         has_table_privilege('authenticated','public.studioflow_owner_expenses','select') as auth_select,
+         has_function_privilege('anon','public.studioflow_owner_has_expense_access()','execute') as anon_access_rpc,
+         has_function_privilege('authenticated','public.studioflow_owner_has_expense_access()','execute') as auth_access_rpc
+    from pg_class c join pg_namespace n on n.oid=c.relnamespace
+   where n.nspname='public' and c.relname='studioflow_owner_expenses'
+`)).rows[0];
+assert.deepEqual(expenseSecurity, {
+  rls_enabled: true, anon_select: false, auth_select: true,
+  anon_access_rpc: false, auth_access_rpc: true,
+}, 'expense records and the plan access RPC must be owner-authenticated only');
+const expenseOwner = 'e1000000-0000-4000-8000-000000000391';
+const otherExpenseOwner = 'e1000000-0000-4000-8000-000000000392';
+await db.query('insert into auth.users(id) values ($1),($2)', [expenseOwner, otherExpenseOwner]);
+await db.query('insert into public.studioflow_accounts(user_id) values ($1),($2)', [expenseOwner, otherExpenseOwner]);
+await db.query(`
+  insert into studioflow_commercial.workspace_terms(owner_id,plan_version_id,policy_version_id,starts_at,request_key)
+  select $1,p.id,q.id,now(),'expense-test-grow'
+  from studioflow_commercial.plan_versions p cross join studioflow_commercial.policy_versions q
+  where p.plan_key='grow' and p.billing_period='annual' and q.policy_key='nexora_subscription'
+  order by q.version desc limit 1
+`, [expenseOwner]);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [expenseOwner]);
+const { rows: [seededExpense] } = await db.query(`
+  insert into public.studioflow_owner_expenses(owner_id,expense_date,category,amount_paise)
+  values ($1,'2026-12-14','Other',2500) returning id, owner_id
+`, [expenseOwner]);
+await db.exec('set role authenticated');
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [otherExpenseOwner]);
+assert.deepEqual((await db.query('select id from public.studioflow_owner_expenses')).rows, [],
+  'a second owner cannot read the first owner\'s expenses');
+assert.deepEqual((await db.query('update public.studioflow_owner_expenses set amount_paise=1 where id=$1 returning id', [seededExpense.id])).rows, [],
+  'a second owner cannot update another owner\'s expense');
+assert.equal((await db.query('select public.studioflow_owner_has_expense_access() as allowed')).rows[0].allowed, false,
+  'the Free fallback preserves read access but has no expense-entry entitlement');
+await assert.rejects(db.query(`
+  insert into public.studioflow_owner_expenses(owner_id,expense_date,category,amount_paise)
+  values ($1,'2026-12-14','Other',100)
+`, [otherExpenseOwner]), /PLAN_FEATURE_UNAVAILABLE.*expenses/);
+await db.query("select set_config('request.jwt.claim.sub',$1,false)", [expenseOwner]);
+assert.deepEqual((await db.query('select id,owner_id from public.studioflow_owner_expenses')).rows, [seededExpense]);
+assert.equal((await db.query('select public.studioflow_owner_has_expense_access() as allowed')).rows[0].allowed, true,
+  'a Grow owner receives the approved expense write entitlement');
+await db.exec('reset role');
+await db.query("select set_config('request.jwt.claim.sub','',false)");
+const expenseEntitlements = (await db.query(`
+  select studioflow_commercial.plan_access('lite')->'features'->>'expenses' as lite,
+         studioflow_commercial.plan_access('grow')->'features'->>'expenses' as grow,
+         studioflow_commercial.plan_access('standard')->'features'->>'expenses' as standard,
+         studioflow_commercial.plan_access('premium')->'features'->>'expenses' as premium
+`)).rows[0];
+assert.deepEqual(expenseEntitlements, { lite: null, grow: 'included', standard: 'included', premium: 'included' },
+  'server-side expense access must match the approved Lite-excluded / Grow-and-higher entitlement');
+console.log('PASS: expense migration reruns, RLS/grants fail closed, and Grow+ entitlement is enforced in the server plan matrix.');
+
 const attendanceMigrationFile='supabase/migrations/20261210120400_staff_attendance.sql';
 const attendanceMigrationSql=readFileSync(attendanceMigrationFile,'utf8');
 // This feature migration is newer than the currently recorded production head.
@@ -348,6 +447,42 @@ await assert.rejects(db.query('select public.studioflow_prepare_route_simulation
 await db.exec('reset role');
 await db.query("select set_config('request.jwt.claim.sub','',false)");
 console.log('PASS: Route enrollment closed for actual owner; owner history scoped; worker denied to browser role.');
+// The current owner notification-preference UI references this table. Replay
+// the actual additive migration in the disposable catalog before checking that
+// browser-facing tables exist and enforce RLS.
+const notificationPreferencesMigration = readFileSync(
+  'supabase/migrations/20261204150100_notification_preferences_table.sql',
+  'utf8',
+);
+await db.exec(notificationPreferencesMigration);
+await db.exec(notificationPreferencesMigration);
+
+// Replay the new private issuer profile and GSTIN-only customer projection in
+// the same disposable database before verifying the browser RPC inventory.
+for (const file of [
+  '20261214110000_customer_receipt_billing_profile.sql',
+  '20261214110001_customer_receipt_gstin_projection.sql',
+]) {
+  const sql=readFileSync('supabase/migrations/'+file,'utf8');
+  await db.exec(sql);
+  await db.exec(sql);
+}
+const gstinRpcName='studioflow_customer_catalog_gstins';
+const gstinRpcSecurity=(await db.query(`
+  select
+    has_function_privilege('anon','public.studioflow_customer_catalog_gstins(text[])','EXECUTE') as anon_execute,
+    has_function_privilege('authenticated','public.studioflow_customer_catalog_gstins(text[])','EXECUTE') as auth_execute,
+    has_function_privilege('service_role','public.studioflow_customer_catalog_gstins(text[])','EXECUTE') as service_execute,
+    public.studioflow_customer_catalog_gstins(array[]::text[]) as empty_projection
+`)).rows[0];
+assert.deepEqual(gstinRpcSecurity,{
+  anon_execute:true,
+  auth_execute:true,
+  service_execute:true,
+  empty_projection:{},
+},'the public GSTIN projection exposes only an empty JSON object for an empty catalogue request');
+console.log('PASS: customer receipt billing profile migration reruns; GSTIN projection is public-read-only and returns no private billing fields.');
+
 const rpcs=clientRpc(src);
 const froms=[...src.matchAll(/\.from\(\s*['"`]([A-Za-z0-9_-]+)['"`]/g)].map(m=>m[1]);
 const tables=froms.filter(n=>!n.includes('-'));

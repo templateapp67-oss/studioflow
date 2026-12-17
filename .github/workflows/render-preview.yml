@@ -32,7 +32,6 @@ jobs:
 
   local_browser:
     name: Render exact-commit local browser and health
-    if: github.event_name == 'pull_request'
     # This job builds and audits the exact PR commit independently; it does
     # not need the separate regression job to start or finish.
     # Keep all three engines on a supported, stable Playwright Linux image.
@@ -50,7 +49,6 @@ jobs:
           node-version: '24.22.1'
 
       - name: Initialize exact-commit QA evidence directory
-        if: github.event_name == 'pull_request'
         env:
           QA_COMMIT_SHA: ${{ github.sha }}
           QA_RUN_ID: ${{ github.run_id }}
@@ -61,7 +59,6 @@ jobs:
             > test-results/qa/render-preview-context.txt
 
       - name: Install dependencies and build exact PR commit
-        if: github.event_name == 'pull_request'
         env:
           STUDIOFLOW_SKIP_HOSTED_BROWSER_AUDITS: '1'
           # Mirror ci.yml: bake the reviewed production project URL and
@@ -77,7 +74,6 @@ jobs:
 
       - name: Start exact-commit local app and verify health
         id: local_health
-        if: github.event_name == 'pull_request'
         env:
           # The loopback server must render only synthetic SSR fixtures; it
           # must never query the production published-site catalogue.
@@ -163,6 +159,6 @@ jobs:
           if-no-files-found: warn
 
       - name: Stop local PR app
-        if: always() && github.event_name == 'pull_request'
+        if: always()
         run: |
           if [ -f /tmp/render-pr-server.pid ]; then kill "$(cat /tmp/render-pr-server.pid)" 2>/dev/null || true; fi

@@ -16,6 +16,55 @@
   color: #0f172a;
 }
 
+/* Native, keyboard-modal confirmation surface. The receipt remains scrollable
+   inside the safe viewport on narrow screens and short landscape displays. */
+.nx-receipt--dialog {
+  position: fixed;
+  z-index: 1100;
+  top: max(8px, env(safe-area-inset-top));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 16px));
+  max-width: none;
+  max-height: calc(100dvh - max(16px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-top: 46px;
+  scroll-padding: 16px;
+}
+.nx-receipt--dialog::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: calc(-1 * max(8px, env(safe-area-inset-top))) -100vw calc(-1 * max(8px, env(safe-area-inset-bottom)));
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(2px);
+}
+.nx-receipt__close {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  left: 12px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  color: #0f172a;
+  font-size: 26px;
+  line-height: 1;
+}
+.nx-receipt__close:focus-visible,
+.nx-receipt--dialog a:focus-visible,
+.nx-receipt--dialog button:focus-visible {
+  outline: 3px solid #7c3aed;
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .nx-receipt--dialog { padding-top: 56px; }
+}
+
 /* ---- Test Mode badge (subtle, top-right, non-blocking) ---- */
 .nx-receipt__testmode {
   position: absolute;
@@ -331,4 +380,179 @@
   .nx-receipt__check-mark { animation: none; }
   .nx-receipt__check-circle,
   .nx-receipt__check-mark { stroke-dashoffset: 0; }
+}
+
+/* Verified receipt total and light-mode isolation. */
+.nx-receipt { color-scheme: light; }
+.nx-receipt__amount { display:grid; text-align:center; gap:4px; padding:18px 8px; margin-bottom:18px; border-bottom:1px solid #e6e8ee; }
+.nx-receipt__amount span { font-size:13px; color:#475569; }
+.nx-receipt__amount strong { color:#15803d; font-size:clamp(26px,6vw,38px); font-variant-numeric:tabular-nums; }
+.nx-receipt__grid dt { color:#475569; }
+.nx-receipt__actions .secondary-action { background:#fff; color:#172033; border:1px solid #cbd5e1; min-height:44px; }
+.nx-receipt__continue { background:#be123c; color:#fff; min-height:44px; }
+.nx-receipt__hero { padding-top:26px; }
+@media print { .nx-receipt__check,.nx-receipt__check-circle,.nx-receipt__check-mark { animation:none; stroke-dashoffset:0; } .nx-receipt__card { break-inside:avoid; } .nx-receipt__testmode { position:static; } }
+
+
+/* Transparent active-plan and duplicate-order checkout notices. */
+.nx-active-term {
+  scroll-margin-top: 24px;
+  padding: 16px;
+  border: 1px solid #bbf7d0;
+  border-radius: 14px;
+  background: #f0fdf4;
+  color: #14532d;
+}
+.nx-active-term:focus,
+#billing-history:focus {
+  outline: 3px solid rgba(22, 163, 74, .25);
+}
+.nx-active-term h3 {
+  margin: 0 0 12px;
+  color: #14532d;
+  font-size: 16px;
+}
+.nx-active-term__grid,
+.nx-checkout-issue__details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.nx-active-term__grid > div,
+.nx-checkout-issue__details > div {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #d1fae5;
+  border-radius: 9px;
+  background: #fff;
+}
+.nx-active-term__grid dt,
+.nx-checkout-issue__details dt {
+  margin-bottom: 4px;
+  color: #166534;
+  font-size: 11px;
+  font-weight: 650;
+}
+.nx-active-term__grid dd,
+.nx-checkout-issue__details dd {
+  margin: 0;
+  color: #14532d;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.nx-active-term__rules,
+.nx-checkout-issue__rules {
+  display: grid;
+  gap: 7px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .82);
+  color: #14532d;
+}
+.nx-active-term__rules p,
+.nx-checkout-issue__rules p {
+  margin: 0;
+  color: #166534;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.nx-checkout-issue {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid #fed7aa;
+  border-radius: 14px;
+  background: #fff7ed;
+  color: #7c2d12;
+}
+.nx-checkout-issue--active {
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #14532d;
+}
+.nx-checkout-issue--processed {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #7f1d1d;
+}
+.nx-checkout-issue h3 {
+  margin: 0;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1.35;
+}
+.nx-checkout-issue > p {
+  margin: 0;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.nx-checkout-issue__warning {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #fff;
+  color: #7f1d1d;
+}
+.nx-checkout-issue__warning p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.nx-checkout-issue__reference {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(148, 163, 184, .45);
+  border-radius: 10px;
+  background: #fff;
+}
+.nx-checkout-issue__reference > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.nx-checkout-issue__reference span {
+  color: #475569;
+  font-size: 11px;
+  font-weight: 650;
+}
+.nx-checkout-issue__reference code,
+.nx-checkout-issue__request code {
+  color: #0f172a;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.nx-checkout-issue__request {
+  font-size: 12px !important;
+}
+.nx-checkout-issue__reference button,
+.nx-checkout-issue__actions button {
+  min-height: 44px;
+}
+.nx-checkout-issue__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .nx-active-term__grid,
+  .nx-checkout-issue__details {
+    grid-template-columns: 1fr;
+  }
+  .nx-checkout-issue__reference {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .nx-checkout-issue__reference button,
+  .nx-checkout-issue__actions button {
+    width: 100%;
+  }
 }

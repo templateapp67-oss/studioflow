@@ -53,6 +53,9 @@ import { AuraContentManager } from './aura/AuraContentManager';
 import { AuraPromotionsAdmin } from './aura/AuraPromotionsAdmin';
 import { OwnerPosPanel } from './OwnerPosPanel';
 import { OwnerBookingInvoicesPanel } from './OwnerBookingInvoicesPanel';
+import { OwnerPlanBilling } from './OwnerPlanBilling';
+import { OwnerExpensesPanel } from './OwnerExpensesPanel';
+import { isBillingInterval, isPricingPlanId } from '../lib/nexoraPricing';
 import { StaffPayroll } from './StaffPayroll';
 import { bookingRemainingDue, collectBookingBalance, isPartialAdvancePaid, partialAdvanceBadgeText } from '../lib/platformPayments';
 import type { CategoryTemplateConfig } from '../types';
@@ -167,6 +170,8 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     return 'owner';
   });
   const actorRole: StaffAccessRole | 'owner' = accessRole === 'owner' ? previewRole : accessRole;
+  const [billingConfirmationVisible, setBillingConfirmationVisible] = useState(() => new URLSearchParams(location.search).get('subscription_confirmed') === '1');
+  const [billingRouteVersion, setBillingRouteVersion] = useState(0);
   const switchRole = (next: StaffAccessRole | 'owner') => {
     if (accessRole !== 'owner') return;
     setPreviewRole(next);
@@ -176,6 +181,10 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
     } catch { /* private mode — ignore */ }
     if (!canAccessModule(next, active)) navigate(defaultModuleFor(next));
   };
+  // Billing confirmation routes have state beyond the active owner module.
+  // Keep that state in a separate listener so navigation stays composable with
+  // the module-level Back/Forward handler.
+  useEffect(()=>{const back=()=>{const params=new URLSearchParams(location.search);setBillingConfirmationVisible(params.get('subscription_confirmed')==='1');setBillingRouteVersion(value=>value+1);};window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);},[]);
   const [campaignAd,setCampaignAd]=useState<CampaignAd|null>(null);
   const [settlingId,setSettlingId]=useState('');
   const [settleError,setSettleError]=useState('');
@@ -228,6 +237,21 @@ export const OwnerWorkspace: React.FC<Props> = ({ profile, setProfile, services,
   const renderContent = () => {
     if (active === 36 && actorRole === 'owner') return <PhoneReceptionistPanel profile={profile} publishedSlug={published?.slug || profile.subdomain} />;
     if (active === 37 && actorRole === 'owner') return <StaffAttendancePanel profile={profile} stylists={stylists}/>;
+    if (active === 38 && actorRole === 'owner') {
+      const params = new URLSearchParams(location.search);
+      const confirmedPlan = params.get('confirmed_plan');
+      const billingInterval = params.get('billing_interval');
+      const receiptPlan = isPricingPlanId(confirmedPlan) ? confirmedPlan : 'standard';
+      const receiptInterval = isBillingInterval(billingInterval) ? billingInterval : 'annual';
+      const confirmingPayment = billingConfirmationVisible;
+      const dismissBillingConfirmation = () => {
+        const url = new URL(location.href);
+        ['subscription_confirmed', 'confirmed_plan', 'billing_interval', 'subscription_order_id', 'subscription_payment_id'].forEach(key => url.searchParams.delete(key));
+        window.location.assign(`${url.pathname}${url.search}${url.hash}`);
+      };
+      return <OwnerPlanBilling key={`owner-billing:${billingRouteVersion}:${location.search}`} planId={receiptPlan} interval={receiptInterval} showCheckoutControls={false} showPostPaymentConfirmation={confirmingPayment} onDismissConfirmation={dismissBillingConfirmation} onSubscriptionActivated={() => setBillingConfirmationVisible(new URLSearchParams(location.search).get('subscription_confirmed') === '1')} onBack={() => { window.location.assign('/pricing#comparison'); }} />;
+    }
+    if (active === 39 && actorRole === 'owner') return <OwnerExpensesPanel />;
     if (active === 35 && actorRole === 'owner') return <StaffPayroll />;
     if (active === 34) return <NexoraWhatsAppPanel onBookingsChanged={onRefreshBookings}/>;
     if (active === 33) return profile.businessType === 'unisex_salon'

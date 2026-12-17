@@ -8,7 +8,9 @@ const defaultHours = (): BranchOperatingHours[] => DAYS.map(day => ({ day, enabl
 export function makeDefaultBranch(profile: SalonProfile): SalonBranch {
   return {
     id: makeId(), name: profile.businessName || 'Main location', city: profile.city || '',
-    address: profile.address || '', phone: profile.phone || '', isActive: true, operatingHours: defaultHours(),
+    address: profile.address || '', areaLocality: profile.areaLocality || '',
+    state: profile.state || '', postalCode: profile.postalCode || '',
+    shopFlatNo: profile.shopFlatNo || '', phone: profile.phone || '', isActive: true, operatingHours: defaultHours(),
   };
 }
 
@@ -23,7 +25,9 @@ export const BranchLocationsEditor: React.FC<Props> = ({ profile, setProfile }) 
     ...current, branches: (current.branches || []).map(branch => branch.id === id ? update(branch) : branch),
   }));
   const addBranch = () => setProfile(current => ({ ...current, branches: [...(current.branches || []), {
-    id: makeId(), name: `Location ${(current.branches || []).length + 1}`, city: current.city || '', address: '', phone: current.phone || '', isActive: true, operatingHours: defaultHours(),
+    id: makeId(), name: `Location ${(current.branches || []).length + 1}`, city: current.city || '',
+    address: '', areaLocality: '', state: current.state || '', postalCode: '', shopFlatNo: '',
+    phone: current.phone || '', isActive: true, operatingHours: defaultHours(),
   }] }));
   const toggleActive = (branch: SalonBranch) => {
     if (branch.isActive && branches.filter(item => item.isActive).length <= 1) return;
@@ -39,7 +43,16 @@ export const BranchLocationsEditor: React.FC<Props> = ({ profile, setProfile }) 
       {branches.map((branch, index) => <article key={branch.id} className={`rounded-xl border p-2 sm:p-4 ${branch.isActive ? 'border-gray-200' : 'border-gray-100 bg-gray-50 opacity-70'}`}>
         <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-bold">{branch.name || `Location ${index + 1}`}</h4><button type="button" onClick={() => toggleActive(branch)} className="text-xs font-bold text-[#b0004a]">{branch.isActive ? 'Deactivate location' : 'Reactivate location'}</button></div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {([['name', 'Location name'], ['city', 'City'], ['address', 'Street address'], ['phone', 'Phone']] as const).map(([key, label]) => <label key={key} className="text-xs font-semibold text-gray-700">{label}<input value={branch[key]} onChange={event => updateBranch(branch.id, current => ({ ...current, [key]: event.target.value }))} className="mt-1 w-full rounded-lg border border-gray-300 p-2 text-sm" /></label>)}
+          {([
+            ['name', 'Location name'],
+            ['address', 'Street / building address'],
+            ['shopFlatNo', 'Building / unit (optional)'],
+            ['areaLocality', 'Area / locality'],
+            ['city', 'City'],
+            ['state', 'State'],
+            ['postalCode', 'PIN code'],
+            ['phone', 'Branch phone'],
+          ] as const).map(([key, label]) => <label key={key} className="text-xs font-semibold text-gray-700">{label}<input value={branch[key] || ''} maxLength={key === 'postalCode' ? 6 : 500} inputMode={key === 'postalCode' ? 'numeric' : undefined} onChange={event => updateBranch(branch.id, current => ({ ...current, [key]: event.target.value }))} className="mt-1 w-full rounded-lg border border-gray-300 p-2 text-sm" /></label>)}
         </div>
         <div className="mt-4"><h5 className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-600">Weekly hours</h5><div className="space-y-2">
           {DAYS.map(day => { const hours = branch.operatingHours?.find(item => item.day === day) || { day, enabled: false, fromTime: '09:00', toTime: '20:00' }; return <div key={day} className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_70px_7.5rem_7.5rem] items-center gap-2 text-sm">

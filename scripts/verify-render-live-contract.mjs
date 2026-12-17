@@ -14,7 +14,7 @@ assert.match(previewWorkflow, /pull_request:\s*\n\s*branches: \[main, fix\/rende
   'Render Preview CI must continue to run for pull requests targeting main');
 assert.doesNotMatch(previewWorkflow, /^  live:\s*$/m,
   'the PR preview workflow must not declare a production live-audit job');
-assert.match(previewWorkflow, /^  local_browser:\s*\n\s*name: Render exact-commit local browser and health\s*\n\s*if: github\.event_name == 'pull_request'/m);
+assert.match(previewWorkflow, /^  local_browser:\s*\n\s*name: Render exact-commit local browser and health\s*\n\s*#/m);
 assert.match(previewWorkflow, /PREVIEW_URL: http:\/\/127\.0\.0\.1:4179/);
 assert.match(previewWorkflow, /test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"/);
 assert.match(previewWorkflow, /STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'/);

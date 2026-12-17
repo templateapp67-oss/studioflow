@@ -98,6 +98,7 @@ const VIEWPORTS = {
 const report = {
   schemaVersion: 1,
   kind: 'studioflow-cross-browser-audit',
+  observedAt: new Date().toISOString(),
   overallStatus: 'FAIL',
   previewUrl: rawPreviewUrl,
   commit: process.env.GITHUB_SHA || null,

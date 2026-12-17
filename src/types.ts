@@ -207,6 +207,10 @@ export interface SalonBranch {
   name: string;
   city: string;
   address: string;
+  areaLocality?: string;
+  state?: string;
+  postalCode?: string;
+  shopFlatNo?: string;
   phone: string;
   isActive: boolean;
   operatingHours: BranchOperatingHours[];
@@ -325,6 +329,8 @@ export interface SalonProfile {
   ownerPhotoUrl: string;
   coverImageUrl: string;
   logoUrl?: string;
+  /** GSTIN is supplied by the published customer-catalogue projection when configured. */
+  gstin?: string;
   themePreset: SalonThemePreset;
   currency: string;
   subdomain: string;

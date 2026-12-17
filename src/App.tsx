@@ -554,6 +554,14 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
  const explicitEntry=Boolean(entry)||queryState.has('create')||queryState.has('panel')||queryState.has('module');
  const restoredView=savedView&&((savedView!=='wizard'&&savedView!=='landing')||canStartWebsite)?savedView:requestedEntryView;
  const [currentView,setCurrentView]=useState<AppView>(()=>explicitEntry?requestedEntryView:restoredView);
+ // `?create=1` alone is the post-sign-in website-creation entry: it must open the wizard even without a ?template= hint.
+ const [currentView,setCurrentView]=useState<AppView>(()=>{const query=new URLSearchParams(location.search);if(query.get('create')==='1')return 'wizard';if(query.get('panel')==='demo')return 'dashboard';if(['20','38','39'].includes(query.get('module')||''))return 'owner';return (savedUiState.view||ownerEntryView(location.search,Boolean(entry))) as AppView;});
+ const editingViewBeforePreview=useRef<AppView>('wizard');
+ const lastObservedView=useRef(currentView);
+ useEffect(()=>{
+  if(currentView==='preview'&&lastObservedView.current!=='preview')editingViewBeforePreview.current=lastObservedView.current;
+  lastObservedView.current=currentView;
+ },[currentView]);
  useEffect(()=>{
   if(typeof location==='undefined'||!location.href||typeof history==='undefined'||typeof history.replaceState!=='function')return;
   const url=new URL(location.href);

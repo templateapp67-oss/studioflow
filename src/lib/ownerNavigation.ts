@@ -33,6 +33,8 @@ export const OWNER_BUSINESS_TOOLS = [
  {id:33,label:'Template 03 Content Management',icon:'edit_note'},
  {id:34,label:'WhatsApp Booking & Payments',icon:'chat'},
  {id:37,label:'Staff Attendance',icon:'calendar'},
+ {id:38,label:'Subscription & billing',icon:'receipt_long'},
+ {id:39,label:'Expenses',icon:'request_quote'},
  {id:35,label:'Staff Commission & Payroll',icon:'payments'},
  {id:36,label:'AI Phone Receptionist',icon:'support_agent'},
 ] as const;

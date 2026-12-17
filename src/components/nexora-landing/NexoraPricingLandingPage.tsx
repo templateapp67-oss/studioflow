@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { DemoProvider } from '../nexora-pricing/DemoProvider';
 import {
@@ -55,7 +56,7 @@ import { NearbyCustomerDiscoverySection } from './sections/NearbyCustomerDiscove
 import { TestimonialSection } from './sections/TestimonialSection';
 import { FaqSection } from './sections/FaqSection';
 import { FinalCtaSection } from './sections/FinalCtaSection';
-import { OwnerPlanBilling } from '../OwnerPlanBilling';
+import { CheckoutIssueNotice, OwnerPlanBilling, type CheckoutErrorDetails } from '../OwnerPlanBilling';
 import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
 import './nexoraLanding.css';
 
@@ -98,6 +99,53 @@ const PRICING_FOOTER_NAV = [
  */
 const APPROVED_CATALOGUE = FEATURE_CATEGORIES.flatMap((category) => category.items);
 
+type ActivePricingSubscription = {
+  id?: string | null;
+  plan_key: string;
+  billing_period: 'trial' | 'days_30' | 'annual' | string;
+  starts_at: string;
+  ends_at: string | null;
+  remaining_days: number | null;
+};
+
+type OwnerPricingBillingSnapshot = {
+  status: string;
+  current_term: ActivePricingSubscription | null;
+};
+
+function formatPricingDate(value: string | null | undefined): string {
+  if (!value) return 'No expiry date';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? 'Date unavailable'
+    : new Intl.DateTimeFormat('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'Asia/Kolkata',
+    }).format(date);
+}
+
+function activeBillingCycle(period: string): string {
+  if (period === 'annual') return 'Yearly';
+  if (period === 'days_30') return 'Monthly';
+  if (period === 'trial') return 'Trial';
+  return period.replaceAll('_', ' ');
+}
+
+function activePlanDisplayName(planKey: string): string {
+  return PRICING_PLANS.find((plan) => plan.id === planKey)?.name
+    ?? planKey.replaceAll(/[-_]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function activeDaysRemaining(term: ActivePricingSubscription): number | null {
+  if (!term.ends_at) return null;
+  const expiry = Date.parse(term.ends_at);
+  return Number.isFinite(expiry)
+    ? Math.max(0, Math.ceil((expiry - Date.now()) / 86_400_000))
+    : null;
+}
+
 const pricingOverrides = {
   plans: PRICING_PLANS.map((plan) => ({ ...plan })),
   entitlements: Object.fromEntries(
@@ -128,6 +176,13 @@ function PricingLandingDocument({
   selectionMessage,
   selectingPlanId,
   onCheckoutEnded,
+  checkoutIssue,
+  onViewActivePlan,
+  onContactSupport,
+  activeSubscription,
+  subscriptionStatusLoading,
+  subscriptionStatusError,
+  ownerBillingAvailable,
 }: {
   interval: BillingInterval;
   selected: PricingPlan | null;
@@ -142,10 +197,18 @@ function PricingLandingDocument({
   selectPlan: (plan: PricingPlan) => void;
   selectionMessage: string;
   selectingPlanId: PricingPlan['id'] | null;
-  onCheckoutEnded: (message?: string) => void;
+  onCheckoutEnded: (message?: string, issue?: CheckoutErrorDetails | null) => void;
+  checkoutIssue: CheckoutErrorDetails | null;
+  onViewActivePlan: () => void;
+  onContactSupport: () => void;
+  activeSubscription: ActivePricingSubscription | null;
+  subscriptionStatusLoading: boolean;
+  subscriptionStatusError: string;
+  ownerBillingAvailable: boolean;
 }) {
   const model = useLandingModel();
   const { seo } = model;
+  const [showBillingHistory, setShowBillingHistory] = useState(false);
 
   useEffect(() => {
     const canonicalUrl = `${NEXORA_PUBLIC_ORIGIN}${NEXORA_PRICING_SEO.canonicalPath}`;
@@ -208,7 +271,10 @@ function PricingLandingDocument({
                   setAutoStartCheckout(false);
                   setShowPostPaymentConfirmation(true);
                 }}
-                onDismissConfirmation={onDismissConfirmation}
+                onDismissConfirmation={() => {
+                  setShowBillingHistory(true);
+                  onDismissConfirmation();
+                }}
               />
             </div>
           </section>
@@ -239,19 +305,101 @@ function PricingLandingDocument({
             <p className="sl-hero__cta-note">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
           </div>
         </section>
+        {activeSubscription ? (
+          <aside id="active-subscription-summary" className="sl-pricing-subscription-summary sl-container" aria-label="Your active subscription">
+            <div className="sl-pricing-subscription-summary__heading">
+              <CheckCircle2 size={22} aria-hidden="true" />
+              <div>
+                <strong>Your current plan is active</strong>
+                <span>You will not be charged for another plan while this plan is active.</span>
+              </div>
+            </div>
+            <dl className="sl-pricing-subscription-summary__details">
+              <div>
+                <dt>Active plan</dt>
+                <dd>{activePlanDisplayName(activeSubscription.plan_key)} ({activeBillingCycle(activeSubscription.billing_period)})</dd>
+              </div>
+              <div>
+                <dt>Started on</dt>
+                <dd>{formatPricingDate(activeSubscription.starts_at)}</dd>
+              </div>
+              <div>
+                <dt>Expires on</dt>
+                <dd>{formatPricingDate(activeSubscription.ends_at)}</dd>
+              </div>
+              <div>
+                <dt>Time remaining</dt>
+                <dd>{activeDaysRemaining(activeSubscription) === null
+                  ? 'No expiry date recorded'
+                  : activeDaysRemaining(activeSubscription) === 1
+                    ? '1 day remaining'
+                    : `${activeDaysRemaining(activeSubscription)} days remaining`}</dd>
+              </div>
+            </dl>
+            <div className="sl-pricing-subscription-summary__rules">
+              <strong>What happens if you choose another plan?</strong>
+              {activeSubscription.ends_at ? (
+                <>
+                  <p>Your {activePlanDisplayName(activeSubscription.plan_key)} ({activeBillingCycle(activeSubscription.billing_period)}) plan continues until {formatPricingDate(activeSubscription.ends_at)}. Selecting another Lite, Grow, Standard or Premium monthly/yearly plan now does not create a new order or take another payment.</p>
+                  <p>The new plan is <strong>not queued</strong> and will <strong>not activate automatically</strong>. Nexora does not apply an immediate mid-cycle upgrade. Unused days are not credited towards a different plan.</p>
+                  <p>After {formatPricingDate(activeSubscription.ends_at)}, choose your next plan and complete payment yourself. The new plan starts after that payment is verified.</p>
+                </>
+              ) : (
+                <p>No expiry date is recorded, so we cannot estimate when a plan change will be available. Please contact Nexora support before making another subscription payment.</p>
+              )}
+            </div>
+          </aside>
+        ) : null}
+        {subscriptionStatusError ? (
+          <p className="sl-container sl-pricing-subscription-error" role="alert">{subscriptionStatusError}</p>
+        ) : null}
+        {checkoutIssue ? (
+          <div className="sl-container sl-pricing-checkout-issue">
+            <CheckoutIssueNotice
+              issue={checkoutIssue}
+              actionLabel={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED'
+                ? 'View Active Plan & Schedule'
+                : checkoutIssue.code === 'ORDER_ALREADY_PROCESSED'
+                  ? 'Contact NEXORA Support'
+                  : 'Back to Plans'}
+              onAction={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED'
+                ? onViewActivePlan
+                : checkoutIssue.code === 'ORDER_ALREADY_PROCESSED'
+                  ? onContactSupport
+                  : onBackToPlans}
+            />
+          </div>
+        ) : null}
+        {ownerBillingAvailable && (
+          <section className="sl-container" aria-label="Subscription receipts">
+            <button type="button" className="secondary-action" aria-expanded={showBillingHistory}
+              onClick={() => setShowBillingHistory(value => !value)}>
+              {showBillingHistory ? 'Close billing history' : 'Open billing history'}
+            </button>
+            {showBillingHistory && <OwnerPlanBilling planId="lite" interval={interval}
+              onBack={onBackToPlans} historyOnly />}
+          </section>
+        )}
         <PricingPlansSection
           interval={interval}
           onIntervalChange={setBillingInterval}
           onSelect={selectPlan}
           busyPlanId={selectingPlanId ?? (autoStartCheckout ? selected?.id ?? null : null)}
+          activeSubscription={activeSubscription}
+          subscriptionStatusLoading={subscriptionStatusLoading}
+          subscriptionStatusError={subscriptionStatusError}
         />
-        {selected && autoStartCheckout && !showPostPaymentConfirmation ? (
+        {selected && autoStartCheckout && !showPostPaymentConfirmation && !activeSubscription && !subscriptionStatusError ? (
           <OwnerPlanBilling
             planId={selected.id}
             interval={interval}
             onBack={onBackToPlans}
             autoStartCheckout
             onRequireSignIn={onRequireSignIn}
+            onSubscriptionActivated={() => {
+              setAutoStartCheckout(false);
+              setShowPostPaymentConfirmation(true);
+            }}
             onCheckoutEnded={onCheckoutEnded}
           />
         ) : null}
@@ -284,6 +432,113 @@ export function NexoraPricingLandingPage() {
   const [showPostPaymentConfirmation, setShowPostPaymentConfirmation] = useState(false);
   const [selectingPlanId, setSelectingPlanId] = useState<PricingPlan['id'] | null>(null);
   const [selectionMessage, setSelectionMessage] = useState('');
+  const [checkoutIssue, setCheckoutIssue] = useState<CheckoutErrorDetails | null>(null);
+  const [activeSubscription, setActiveSubscription] = useState<ActivePricingSubscription | null>(null);
+  const [subscriptionStatusLoading, setSubscriptionStatusLoading] = useState(true);
+  const [subscriptionStatusError, setSubscriptionStatusError] = useState('');
+  const [ownerBillingAvailable, setOwnerBillingAvailable] = useState(false);
+
+  const refreshSubscriptionStatus = useCallback(async (isCurrent: () => boolean = () => true) => {
+    setSubscriptionStatusLoading(true);
+    setSubscriptionStatusError('');
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!sessionData.session?.user?.id) {
+        if (isCurrent()) {
+          setActiveSubscription(null);
+          setOwnerBillingAvailable(false);
+          setSubscriptionStatusError('');
+        }
+        return;
+      }
+
+      // This authenticated RPC resolves the active term by auth.uid(); no
+      // client-supplied email or user ID is trusted for subscription ownership.
+      const { data, error } = await supabase.rpc('studioflow_owner_billing');
+      if (error) {
+        const errorCode = typeof error.code === 'string' ? error.code : '';
+        if (errorCode === '42501' || /WORKSPACE_ACCESS_DENIED/i.test(error.message || '')) {
+          if (isCurrent()) {
+            setActiveSubscription(null);
+            setOwnerBillingAvailable(false);
+          }
+          return;
+        }
+        throw error;
+      }
+
+      const snapshot = data as OwnerPricingBillingSnapshot | null;
+      const term = snapshot?.current_term ?? null;
+      const allowedPeriods = ['trial', 'days_30', 'annual'];
+      const startsAt = term ? Date.parse(term.starts_at) : Number.NaN;
+      const endsAt = term?.ends_at ? Date.parse(term.ends_at) : null;
+      const active = Boolean(
+        term &&
+        ['active', 'trial'].includes(snapshot?.status ?? '') &&
+        allowedPeriods.includes(term.billing_period) &&
+        Number.isFinite(startsAt) &&
+        startsAt <= Date.now() &&
+        (endsAt === null || (Number.isFinite(endsAt) && endsAt > Date.now()))
+      );
+
+      if (isCurrent()) {
+        setActiveSubscription(active ? term : null);
+        setOwnerBillingAvailable(snapshot !== null && typeof snapshot === 'object');
+        setSubscriptionStatusError('');
+        if (active) setAutoStartCheckout(false);
+        if (active && term?.billing_period === 'days_30') setBillingInterval('monthly');
+        if (active && term?.billing_period === 'annual') setBillingInterval('annual');
+      }
+    } catch {
+      if (isCurrent()) {
+        setActiveSubscription(null);
+        setOwnerBillingAvailable(false);
+        setSubscriptionStatusError('We could not verify your subscription status. Refresh this page before selecting a plan.');
+      }
+    } finally {
+      if (isCurrent()) setSubscriptionStatusLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    void refreshSubscriptionStatus(() => mounted);
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session?.user) {
+        setActiveSubscription(null);
+        setSubscriptionStatusError('');
+        setOwnerBillingAvailable(false);
+        setSubscriptionStatusLoading(false);
+        return;
+      }
+      window.setTimeout(() => {
+        if (mounted) void refreshSubscriptionStatus(() => mounted);
+      }, 0);
+    });
+    const refreshOnFocus = () => {
+      if (document.visibilityState === 'visible') void refreshSubscriptionStatus(() => mounted);
+    };
+    window.addEventListener('focus', refreshOnFocus);
+    document.addEventListener('visibilitychange', refreshOnFocus);
+    return () => {
+      mounted = false;
+      data.subscription.unsubscribe();
+      window.removeEventListener('focus', refreshOnFocus);
+      document.removeEventListener('visibilitychange', refreshOnFocus);
+    };
+  }, [refreshSubscriptionStatus]);
+
+  useEffect(() => {
+    if (!activeSubscription?.ends_at) return;
+    const expiry = Date.parse(activeSubscription.ends_at);
+    if (!Number.isFinite(expiry)) return;
+    const checkExpiry = () => {
+      if (Date.now() >= expiry) void refreshSubscriptionStatus();
+    };
+    const timer = window.setInterval(checkExpiry, 60_000);
+    return () => window.clearInterval(timer);
+  }, [activeSubscription?.ends_at, refreshSubscriptionStatus]);
 
   // Restore a plan selection that was started before sign-in.
   useEffect(() => {
@@ -292,14 +547,24 @@ export function NexoraPricingLandingPage() {
     const confirmation = readSubscriptionConfirmation();
     const confirmedPlan = params.get('confirmed_plan');
     const confirmedInterval = params.get('billing_interval');
+    const receiptPaymentId = params.get('subscription_payment_id') || '';
+    const durableReceiptLink = /^pay_[A-Za-z0-9]+$/.test(receiptPaymentId) &&
+      isPricingPlanId(confirmedPlan) && isBillingInterval(confirmedInterval);
+    const savedConfirmationMatchesUrl = Boolean(
+      confirmation && confirmation.planId === confirmedPlan && confirmation.billingInterval === confirmedInterval,
+    );
+    const restoredPlanId = durableReceiptLink
+      ? (isPricingPlanId(confirmedPlan) ? confirmedPlan : null)
+      : savedConfirmationMatchesUrl ? confirmation?.planId ?? null : null;
+    const restoredInterval = durableReceiptLink
+      ? (isBillingInterval(confirmedInterval) ? confirmedInterval : null)
+      : savedConfirmationMatchesUrl ? confirmation?.billingInterval ?? null : null;
     if (
-      confirmed &&
-      confirmation &&
-      confirmation.planId === confirmedPlan &&
-      confirmation.billingInterval === confirmedInterval
+      confirmed && isPricingPlanId(restoredPlanId) && isBillingInterval(restoredInterval) &&
+      (durableReceiptLink || savedConfirmationMatchesUrl)
     ) {
-      setBillingInterval(confirmation.billingInterval);
-      setSelected(PRICING_PLANS.find(plan => plan.id === confirmation.planId) || null);
+      setBillingInterval(restoredInterval);
+      setSelected(PRICING_PLANS.find(plan => plan.id === restoredPlanId) || null);
       setAutoStartCheckout(false);
       setShowPostPaymentConfirmation(true);
       return;
@@ -339,7 +604,16 @@ export function NexoraPricingLandingPage() {
    */
   const selectPlan = async (plan: PricingPlan) => {
     if (selectingPlanId || autoStartCheckout) return;
+    if (subscriptionStatusLoading || subscriptionStatusError) {
+      setSelectionMessage(subscriptionStatusError || 'Checking your current subscription status. Please retry in a moment.');
+      return;
+    }
+    if (activeSubscription) {
+      setSelectionMessage('Your current plan is active. Plan changes are available after it expires.');
+      return;
+    }
     setSelectionMessage('');
+    setCheckoutIssue(null);
     setShowPostPaymentConfirmation(false);
     clearSubscriptionConfirmation();
     setSelectingPlanId(plan.id);
@@ -371,10 +645,33 @@ export function NexoraPricingLandingPage() {
     }
   };
 
-  const finishInlineCheckout = (message?: string) => {
+  const finishInlineCheckout = (message?: string, issue?: CheckoutErrorDetails | null) => {
     setAutoStartCheckout(false);
     setSelected(null);
     setSelectionMessage(message || '');
+    setCheckoutIssue(issue ?? null);
+    if (issue?.code === 'ACTIVE_SUBSCRIPTION_LOCKED') void refreshSubscriptionStatus();
+  };
+
+  const viewActivePlanSchedule = () => {
+    const scrollToSummary = () => {
+      document.getElementById('active-subscription-summary')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    if (activeSubscription) {
+      scrollToSummary();
+      return;
+    }
+    void refreshSubscriptionStatus().finally(() => {
+      window.requestAnimationFrame(scrollToSummary);
+    });
+  };
+
+  const contactNexoraSupport = () => {
+    const supportPanel = document.querySelector<HTMLDetailsElement>('details.nexora-support');
+    if (!supportPanel) return;
+    supportPanel.open = true;
+    supportPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    supportPanel.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
   };
 
   return (
@@ -392,21 +689,27 @@ export function NexoraPricingLandingPage() {
             setAutoStartCheckout(false);
             setShowPostPaymentConfirmation(false);
             setSelected(null);
+            void refreshSubscriptionStatus();
             clearSubscriptionConfirmation();
             const params = new URLSearchParams(window.location.search);
             params.delete('subscription_confirmed');
             params.delete('confirmed_plan');
+            params.delete('subscription_payment_id');
             params.delete('billing_interval');
             window.history.replaceState(window.history.state, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`);
           }}
           onDismissConfirmation={() => {
             setShowPostPaymentConfirmation(false);
+            void refreshSubscriptionStatus();
             clearSubscriptionConfirmation();
             const params = new URLSearchParams(window.location.search);
             params.delete('subscription_confirmed');
             params.delete('confirmed_plan');
+            params.delete('subscription_payment_id');
             params.delete('billing_interval');
             window.history.replaceState(window.history.state, '', `${window.location.pathname}${params.size ? `?${params}` : ''}${window.location.hash}`);
+            // Once confirmation is dismissed, continue in the authenticated billing workspace.
+            window.location.assign('/?module=38');
           }}
           onRequireSignIn={() => {
             if (!selected) return;
@@ -421,6 +724,13 @@ export function NexoraPricingLandingPage() {
           selectionMessage={selectionMessage}
           selectingPlanId={selectingPlanId}
           onCheckoutEnded={finishInlineCheckout}
+          checkoutIssue={checkoutIssue}
+          onViewActivePlan={viewActivePlanSchedule}
+          onContactSupport={contactNexoraSupport}
+          activeSubscription={activeSubscription}
+          subscriptionStatusLoading={subscriptionStatusLoading}
+          subscriptionStatusError={subscriptionStatusError}
+          ownerBillingAvailable={ownerBillingAvailable}
         />
       </DemoProvider>
     </LandingContentProvider>

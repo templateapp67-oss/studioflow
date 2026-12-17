@@ -45,7 +45,7 @@ export function OwnerBookingDetails({appointment,ownerId}:{appointment:Appointme
       <p><strong>Time:</strong> {ist(appointment.startsAt||undefined)} – {ist(appointment.endsAt||undefined)}</p>
       <p><strong>Paid:</strong> {money(appointment.paid_amount ?? appointment.amountPaid)} · <strong>Due:</strong> {money(due)}</p>
       <div className="flex flex-wrap items-center gap-1.5 pt-1">
-        <input aria-label="Customer slot pass" value={pass} onChange={event=>setPass(event.target.value)} maxLength={80} placeholder="Enter slot pass" className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-[11px]"/>
+        <input aria-label="Customer slot pass" value={pass} onChange={event=>setPass(event.target.value)} maxLength={80} placeholder="Scan or enter slot pass" onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();void verify();}}} className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-[11px]"/>
         <button type="button" disabled={busy} onClick={()=>void verify()} className="rounded bg-slate-800 px-2 py-1 text-[11px] font-bold text-white disabled:opacity-50">{busy?'Verifying…':'Verify pass'}</button>
       </div>
       <p className="text-slate-500">Verification is read-only. Continue with the existing owner workflow; no payment or status is changed.</p>

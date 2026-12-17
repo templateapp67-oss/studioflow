@@ -7,8 +7,33 @@ export function bookingVenue(b:Booking,salon?:Salon){
  const p=b.payload||{},profile=salon?.content?.profile||{},id=b.branch_id||p.branchId;
  const branch=id&&Array.isArray(profile.branches)?profile.branches.find((item:any)=>item.id===id):undefined;
  const name=String(branch?.name||p.branchName||'');
- const address=id?[branch?.address||p.branchAddress,branch?.city||p.branchCity].filter(Boolean).join(', '):[profile.address,profile.city].filter(Boolean).join(', ');
- return {salonName:profile.businessName||p.salonName||'Salon appointment',name,address:formatCustomerAddress(address)};
+ const sameProfileCity=!branch?.city||!profile.city||String(branch.city).trim().toLowerCase()===String(profile.city).trim().toLowerCase();
+ const addressParts=branch?[
+  branch.shopFlatNo,
+  branch.address,
+  branch.areaLocality||(sameProfileCity?profile.areaLocality:''),
+  branch.city||(sameProfileCity?profile.city:''),
+  branch.state||(sameProfileCity?profile.state:''),
+  branch.postalCode||(sameProfileCity?profile.postalCode:''),
+ ]:id?[
+  p.branchAddress,
+  p.branchAreaLocality,
+  p.branchCity,
+  p.branchState,
+  p.branchPostalCode,
+ ]:[
+  profile.shopFlatNo,profile.address,profile.areaLocality,profile.city,profile.state,profile.postalCode,
+ ];
+ const address=[...new Set(addressParts.map((value:any)=>String(value||'').trim()).filter(Boolean))].join(', ');
+ const gstin=String(profile.gstin||profile.archFlutter?.gstin||profile.vogueNoir?.gstin||profile.shringaarRoyal?.gstin||'').trim().toUpperCase();
+ return {
+  salonName:profile.businessName||p.salonName||'Salon appointment',
+  name,address:formatCustomerAddress(address),
+  logoUrl:String(profile.logoUrl||''),
+  phone:String(branch?.phone||profile.phone||''),
+  whatsapp:String(profile.whatsapp||''),
+  gstin:/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)?gstin:'',
+ };
 }
 export function bookingDirections(b:Booking,salon?:Salon){const venue=bookingVenue(b,salon);return venue.address?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(venue.address):'';}
 export function bookingManageUrl(id:string){return 'https://nexorasalon.online/customer-app?tab=bookings&booking='+encodeURIComponent(id);}

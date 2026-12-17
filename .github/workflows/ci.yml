@@ -20,7 +20,6 @@ permissions:
 jobs:
   check:
     name: Lint, typecheck, test and build
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_call'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -153,7 +152,6 @@ jobs:
 
   qa-full:
     name: Full QA matrix (PR, scheduled or manual)
-    if: github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:

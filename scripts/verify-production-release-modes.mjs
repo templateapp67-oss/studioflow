@@ -928,6 +928,7 @@ try{
   };
   const stalePending={
     ...supplementalPending,
+    status:'pending_owner_review',
     migrations:[
       ...(supplementalPending.migrations||[]),
       ...reconciledReleaseRecords.filter(record=>!(supplementalPending.migrations||[]).some(entry=>entry.file===record.file)).map(record=>({
