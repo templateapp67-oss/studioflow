@@ -116,12 +116,18 @@ assert.ok(app.includes('studioflow_accounts'), 'the saved workspace row is the f
 const loading = readFileSync('src/components/AccountLoading.tsx', 'utf8');
 assert.ok(/AccountLoading/.test(app) && /Retry now/.test(loading) && /DIAGNOSTIC_AFTER_SECONDS=10/.test(loading), 'the loading screen offers a retry after the diagnostic delay');
 assert.ok(!/Loading text="Loading your salon from Supabase…"/.test(app), 'the bare endless spinner is gone');
+const authRole = readFileSync('src/lib/authRole.ts', 'utf8');
+const ownerSiteReader = authRole.slice(authRole.indexOf('export async function readOwnerSiteState'));
 assert.ok(
-  /withTimeout\(supabase\.from\('studioflow_websites'\)/.test(app),
-  'the published-site read has a deadline as well',
+  /withTimeout\(\s*supabase\.from\('studioflow_websites'\)/.test(ownerSiteReader),
+  'the authenticated published-site read has a deadline',
+);
+assert.ok(
+  /withTimeout\(\s*supabase\.from\('profiles'\)/.test(ownerSiteReader),
+  'the authenticated owner-profile read has a deadline',
 );
 assert.ok(app.includes('developmentTemplateForSiteSlug'), 'unpublished slugs still resolve a template preview');
-console.log('PASS: no code path in App.tsx can leave the owner on an endless loading screen.');
+console.log('PASS: workspace bootstrap and authenticated owner site-state reads have bounded waits.');
 
 // ---------------------------------------------------------------------------
 // 5. Template 06 header: a link whose section is missing still navigates.

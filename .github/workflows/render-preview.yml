@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: render-preview-${{ github.ref }}
-  cancel-in-progress: true
+  group: render-preview-${{ github.ref }}-${{ github.event_name }}-${{ github.sha }}
+  cancel-in-progress: false
 jobs:
   regression:
     name: Render required build and regression

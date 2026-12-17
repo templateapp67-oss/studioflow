@@ -234,6 +234,25 @@ check('Full QA provisions disposable loopback PostgreSQL for the real concurrenc
   );
 });
 
+check('Regression QA provisions disposable PostgreSQL and fails closed on missing prerequisites', () => {
+  const ci = workflowText.get('ci.yml');
+  const regression = ci.slice(ci.indexOf('  check:'), ci.indexOf('  qa-full:'));
+  for (const token of [
+    'STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55432/postgres',
+    'STUDIOFLOW_DISPOSABLE_POSTGRES: "yes"',
+    "QA_STRICT: '1'",
+    'docker run --detach --name studioflow-regression-test-pg --network host',
+    '-c listen_addresses=127.0.0.1 -c port=55432',
+    'docker rm -f studioflow-regression-test-pg',
+  ]) assert.ok(regression.includes(token), 'regression QA must include ' + token);
+  assert.match(regression, /Remove disposable PostgreSQL for regression QA\s+if: always\(\)/);
+  for (const name of ['ci.yml', 'render-preview.yml', 'supabase-preview.yml', 'security-scans.yml', 'nexora-jaipur-competition.yml']) {
+    const workflow = workflowText.get(name);
+    assert.match(workflow, /cancel-in-progress: false/, name + ' must not cancel active verification');
+    assert.ok(workflow.split('\n').some(line => line.startsWith('  group:') && line.includes('github.sha') && line.includes('github.event_name')), name + ' must isolate revisions and events');
+  }
+});
+
 check('generated QA evidence stays out of version control', () => {
   const gitignore = readFileSync(`${root}.gitignore`, 'utf8');
   assert.match(gitignore, /^test-results\/$/m, 'test-results/ is gitignored');

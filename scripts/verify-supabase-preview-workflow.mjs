@@ -9,8 +9,8 @@ const availability = workflow.match(/id: availability[\s\S]*?run: \|\n((?: {10}[
 assert.ok(availability, 'preview configuration step has a shell body');
 assert.doesNotMatch(workflow, /supabase db pull\b/);
 assert.match(workflow, /supabase db push --dry-run --remote="\$SUPABASE_PREVIEW_PROJECT_REF"/);
-// Missing credentials select offline validation. Complete but unsafe
-// hosted configuration must fail closed, and hosted tests stay conditional.
+// Missing credentials and protected project refs select offline-only
+// validation. Unsafe hosted targets must never run; hosted tests stay conditional.
 const requiredSteps = [
   'Install locked dependencies',
   'Verify migration and Edge Function source contracts',
@@ -85,14 +85,18 @@ try {
 
   for (const ref of ['zilwgiuiygqqardzutxi', 'ckgrgnokgxgjxzfeoigg', 'nkcjuspxzuhfohghvoqx']) {
     const excluded = evaluateConfiguration({ ...ready, SUPABASE_PREVIEW_PROJECT_REF: ref });
-    assert.equal(excluded.status, 1, `${ref} must fail closed`);
+    assert.equal(excluded.status, 0, `${ref} must select the offline-only path without attempting hosted access`);
+    assert.match(excluded.output, /^enabled=false$/m);
+    assert.ok(excluded.summary.includes('SKIPPED (NOT PASSED)'));
+    assert.ok(excluded.summary.includes('protected production/staging project'));
+    assert.match(excluded.summary, /offline validation/);
     assert.doesNotMatch(excluded.output, /enabled=true/);
   }
 
   const configured = evaluateConfiguration(ready);
   assert.equal(configured.status, 0);
   assert.match(configured.output, /^enabled=true$/m);
-  console.log('PASS: missing credentials select required offline validation; unsafe hosted configuration fails closed; valid hosted credentials enable only an additional dry-run.');
+  console.log('PASS: missing credentials and protected project refs select required offline-only validation; valid hosted credentials enable only an additional dry-run.');
 } finally {
   rmSync(directory, { force: true, recursive: true });
 }

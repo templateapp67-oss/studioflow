@@ -18,7 +18,10 @@ assert.match(source, /const isDraft = React\.useContext\(OwnerDraftBookingPrevie
 const appSource = readFileSync('src/App.tsx', 'utf8');
 assert.match(appSource, /entry\.stylists\.map\(s=>\(\{\.\.\.s,isTemplateSeed:true\}\)\)/, 'New workspaces must mark the template starter roster as demo staff.');
 assert.match(appSource, /MENS_STAFF\.filter\([\s\S]*?map\(s=>\(\{\.\.\.s,isTemplateSeed:true\}\)\)/, 'Template 15 starter staff must be marked as demo staff.');
-assert.equal((appSource.match(/OwnerDraftBookingPreview.Provider value=\{!published\}/g) || []).length,2,'Both owner preview entry points propagate publication state.');
+assert.match(appSource, /currentView==='preview'&&!clientPreview&&<OwnerDraftBookingPreview.Provider value=\{!published\}/,
+  'The owner publish screen propagates publication state.');
+assert.match(appSource, /currentView==='preview'&&clientPreview&&<OwnerDraftBookingPreview.Provider value>/,
+  'Device preview uses the draft booking flow even when the owner already has a live website.');
 const teamSource = readFileSync('src/components/TeamManagement.tsx', 'utf8');
 assert.match(teamSource, /isTemplateSeed:false/, 'Owner edits must turn a sample profile into an owner-managed profile.');
 const helperSource = readFileSync('src/lib/bookingSelection.ts', 'utf8');

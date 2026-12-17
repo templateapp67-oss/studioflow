@@ -137,11 +137,11 @@ if (result.status !== 0) process.exit(result.status ?? 1);
 // ------------------------------- 4. owner entry view + notification deep link
 // The sign-in redirect sends an owner without a salon website to `/?create=1`;
 // that URL must actually open the wizard, not the empty owner workspace.
-assert.match(app, /ownerEntryView\(location\.search,Boolean\(entry\)\)/,
+assert.match(app, /ownerEntryView\(location\.search,Boolean\(entry\),canStartWebsite\)/,
   'App must derive its first owner view from ownerEntryView, not from a template alone');
 const ownerEntryBlock = read('src/lib/authRole.ts');
-assert.match(ownerEntryBlock, /params\.get\('create'\) === '1'\) return 'wizard'/,
-  'ownerEntryView must treat create=1 as the wizard entry');
+assert.match(ownerEntryBlock, /canCreateWebsite && \(hasTemplateEntry \|\| params\.get\('create'\) === '1'\)/,
+  'ownerEntryView must check that creation is available before opening the wizard');
 
 const notificationLink = read('src/components/BusinessNotificationLink.tsx');
 assert.match(notificationLink, /export const NOTIFICATION_CONNECT_PATH='\/notifications\/'/,
