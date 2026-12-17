@@ -73,7 +73,6 @@ export function useZiyaPublicStorefrontData(slug: string, customerSignedIn: bool
 
     // Offers and loyalty are below the fold. Fetch their shared payload only
     // when one is approaching the viewport, or immediately after sign-in.
-    if (typeof window === 'undefined') return;
     if (customerSignedIn) {
       start();
     } else if ('IntersectionObserver' in window) {
