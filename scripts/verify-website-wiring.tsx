@@ -17,8 +17,8 @@ import {CustomerReviewPanel} from '../src/components/CustomerReviewPanel';
 import {TestimonialModal} from '../src/components/ClientTestimonials';
 import {clientExperiences,lookbookPhotos,tenDemoTestimonials,tenClientExperiences} from '../src/lib/demoWebsiteContent';
 import {CustomerBookingModal,CustomerSalonWebsite} from '../src/components/CustomerSalonWebsite';
-// The published storefront wraps the real modal in a lazy boundary; assert
-// the boundary props here without forcing the heavy booking module to load.
+// The generic shared storefront wrapper is lazy; Aurelia has its own modal implementation.
+import {BookingModal} from '../src/components/BookingModal';
 
 import {supabase} from '../src/lib/supabase';
 import React, {useState} from 'react';
@@ -776,7 +776,7 @@ try {
  });
  try {
   await act(async () => aureliaSite.root.findByProps({'aria-label':`Book ${service.name}`}).props.onClick());
-  const checkout = aureliaSite!.root.findByType(CustomerBookingModal);
+  const checkout = aureliaSite!.root.findByType(BookingModal);
   assert.equal(checkout.props.isOpen,true,'Aurelia opens the shared booking modal');
   assert.equal(checkout.props.initialService.id,service.id,'Aurelia passes the selected service to checkout');
   assert.equal(checkout.props.onAddAppointment,saveAureliaBooking,'Aurelia uses the shared appointment save callback');
