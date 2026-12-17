@@ -1,14 +1,5 @@
 {
   "status": "pending_owner_review",
-  "purpose": "Read-only production migration history is unchanged. Candidate migrations listed here are pending owner review and must not be applied without separate authorization. Earlier applied entries are recorded in docs/integrations/restored-supabase-history.json; deferred ACL review and test-only migrations remain separate. This ledger preserves both PR and main pending migrations.",
-  "migrations": [
-    {
-      "file": "20261217100500_allow_legacy_customer_contact_profile_hydration.sql",
-      "purpose": "Allow Customer App profile hydration to retain a phone/WhatsApp conflict already inventoried for that exact Auth user ID, while preserving strict verified-phone ownership and blocking new duplicate claims.",
-      "reason": "New additive trigger-guard adjustment for existing customer profile reads. Not applied to staging or production; pending owner review and protected release. The exception is limited to the same user ID and exact pre-inventoried legacy contact; it does not merge accounts or verify/transfer phone ownership.",
-      "git_blob_sha": "319d9d35b1fd197df52b553a70ccf2cc4edfbc3d",
-      "reconciliation_status": "pending_owner_review",
-      "reconciled_at": "2026-12-17"
   "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
   "migrations": [
     {
@@ -18,6 +9,14 @@
       "sha256": "5413963b2589675476e09940698059820503e96291dd3b7d355990e29da5617c",
       "purpose": "Preserve existing website display names and account name claims during workspace saves.",
       "reason": "Pending owner review; not recorded in reviewed applied history. Requires explicit approval before production application."
+    },
+    {
+      "version": "20261217100500",
+      "file": "20261217100500_allow_legacy_customer_contact_profile_hydration.sql",
+      "name": "allow_legacy_customer_contact_profile_hydration",
+      "sha256": "27e7cd02291c23eeaaef9d5c93c11d5456fe87c0f959c890cac8526e00196555",
+      "purpose": "Allow Customer App profile hydration to retain a phone/WhatsApp conflict already inventoried for that exact Auth user ID, while preserving strict verified-phone ownership and blocking new duplicate claims.",
+      "reason": "New additive trigger-guard adjustment for existing customer profile reads. Not applied to staging or production; pending owner review and protected release. The exception is limited to the same user ID and exact pre-inventoried legacy contact; it does not merge accounts or verify/transfer phone ownership."
     }
   ],
   "deferred_owner_review": [
