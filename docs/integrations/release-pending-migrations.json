@@ -25,6 +25,14 @@
       "sha256": "549bf4ee134fe142aefd4dd8c8c8db2c689eea61c83d5124b1bc0ca10215a89a",
       "purpose": "Enable RLS and revoke client-role access on the private phone/WhatsApp legacy conflict inventory while preserving service-role-only read access.",
       "reason": "Additive defense-in-depth hardening for customer identity conflict metadata. Not applied to staging or production; pending owner review and protected release. Does not alter Auth identities, phone ownership, bookings or customer records."
+    },
+    {
+      "version": "20261217161300",
+      "file": "20261217161300_customer_dob_sync_only_changed_contacts.sql",
+      "name": "customer_dob_sync_only_changed_contacts",
+      "sha256": "e121340a0bb7235f02bb60e0799aa91acb15766c359e7895bd3cde94c981a04f",
+      "purpose": "Synchronize customer phone/WhatsApp values in either direction only when the matching source field changed, so DOB-only profile updates do not rewrite unrelated legacy contacts.",
+      "reason": "Additive bidirectional trigger-function correction; not applied to staging or production. Pending owner review and exact-chain validation. Existing Auth UID, phone/WhatsApp identity guards, trigger-only function ACLs, and contact-change propagation remain intact."
     }
   ],
   "deferred_owner_review": [
