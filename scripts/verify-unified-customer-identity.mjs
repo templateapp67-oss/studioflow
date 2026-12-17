@@ -162,6 +162,31 @@ assert.deepEqual(dobSynced, {
   phone: '+918888888888',
   phone_number: '+918888888888',
 }, 'DOB-only changes update the date while preserving unrelated shared contact fields');
+const customerAfterPrivateDob = (await db.query(
+  'select date_of_birth::text as date_of_birth, phone, whatsapp_number from public.studioflow_android_profiles where customer_id=$1',
+  [id(1)],
+)).rows[0];
+assert.deepEqual(customerAfterPrivateDob, {
+  date_of_birth: '1990-02-11',
+  phone: '+919876543219',
+  whatsapp_number: '+919876543210',
+}, 'the customer-to-shared DOB sync does not rewrite its own contact fields');
+
+// A DOB edit originating from the shared profile must likewise avoid
+// back-propagating unchanged, stale shared contacts into the Customer App.
+await db.query(
+  'update public.profiles set date_of_birth=$1 where id=$2',
+  ['1990-02-12', id(1)],
+);
+const customerAfterSharedDob = (await db.query(
+  'select date_of_birth::text as date_of_birth, phone, whatsapp_number from public.studioflow_android_profiles where customer_id=$1',
+  [id(1)],
+)).rows[0];
+assert.deepEqual(customerAfterSharedDob, {
+  date_of_birth: '1990-02-12',
+  phone: '+919876543219',
+  whatsapp_number: '+919876543210',
+}, 'the shared-to-customer DOB sync does not overwrite customer contact fields');
 await assert.rejects(
   db.query(
     'update public.studioflow_android_profiles set whatsapp_number=$1 where customer_id=$2',
