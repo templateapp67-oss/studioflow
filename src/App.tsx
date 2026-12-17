@@ -1029,7 +1029,7 @@ export function PublishedWebsite({slug,session,previewComponent}:{key?:React.Key
  const [customerReferralReady,setCustomerReferralReady]=useState(false);
  useEffect(()=>setCustomerReferralReady(true),[]);
  const [showBookings,setShowBookings]=useState(false);
- const initialServerSite=readInitialPublishedSite(slug);const [site,setSite]=useState<any>(()=>initialServerSite);const hasServerRenderedSite=useRef(Boolean(initialServerSite));const [error,setError]=useState('');const [retry,setRetry]=useState(0);const [countdown, setCountdown] = useState(0);
+ const [site,setSite]=useState<any>(()=>readInitialPublishedSite(slug));const hasServerRenderedSite=useRef(Boolean(site));const [error,setError]=useState('');const [retry,setRetry]=useState(0);const [countdown, setCountdown] = useState(0);
  const [devFallbackTemplate,setDevFallbackTemplate]=useState<BusinessTypeId|null>(null);
  const [authMode,setAuthMode]=useState<'signin'|'signup'|null>(null);
  const siteQueryParams=new URLSearchParams(location.search||'');
