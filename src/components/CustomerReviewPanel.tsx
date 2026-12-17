@@ -27,8 +27,8 @@ export function CustomerReviewPanel({authenticOnly=false,businessType='hair_salo
   if(!slug)return;
   let active=true,started=false;
   let observer:IntersectionObserver|undefined;
-  let fallbackTimer=0;
-  let pollTimer=0;
+  let fallbackTimer:ReturnType<typeof setTimeout>|undefined;
+  let pollTimer:ReturnType<typeof setInterval>|undefined;
   const refresh=async()=>{
    setLoading(true);
    const result=await supabase.rpc('studioflow_list_reviews',{p_slug:slug});
@@ -43,7 +43,7 @@ export function CustomerReviewPanel({authenticOnly=false,businessType='hair_salo
    started=true;
    void refresh();
    window.addEventListener('focus',focus);
-   pollTimer=window.setInterval(()=>{if(!document.hidden)void refresh();},60000);
+   pollTimer=setInterval(()=>{if(!document.hidden)void refresh();},60000);
   };
   const anchor=reviewPanelAnchor.current?.closest('section')||reviewPanelAnchor.current;
   if(anchor&&'IntersectionObserver' in window){
@@ -52,13 +52,13 @@ export function CustomerReviewPanel({authenticOnly=false,businessType='hair_salo
    },{rootMargin:'350px 0px'});
    observer.observe(anchor);
   }else{
-   fallbackTimer=window.setTimeout(start,1200);
+   fallbackTimer=setTimeout(start,1200);
   }
   return()=>{
    active=false;
    observer?.disconnect();
-   if(fallbackTimer)window.clearTimeout(fallbackTimer);
-   if(pollTimer)window.clearInterval(pollTimer);
+   if(fallbackTimer)clearTimeout(fallbackTimer);
+   if(pollTimer)clearInterval(pollTimer);
    window.removeEventListener('focus',focus);
   };
  },[slug,signedIn,accept]);
