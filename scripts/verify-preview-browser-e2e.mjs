@@ -234,7 +234,7 @@ try {
       // test; its client-aborted telemetry is not an application network error.
       if (host === 'clarity.ms' || host.endsWith('.clarity.ms') || host === 'c.bing.com') return;
       const failure = req.failure()?.errorText || 'request failed';
-      let requestUrl: URL | null = null;
+      let requestUrl = null;
       try { requestUrl = new URL(req.url()); } catch { /* malformed URLs remain failures below */ }
       // The global version poll is deliberately fire-and-forget. Navigating away
       // from a route can cancel that same-origin GET before it completes; this is
