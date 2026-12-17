@@ -54,6 +54,16 @@ for (const path of ['/login', '/sign-in', '/sign-up']) {
 }
 
 assert.equal((supabase.match(/\bcreateClient\s*\(/g) || []).length, 1, 'the root application must expose one shared Supabase client');
+assert.match(supabase, /storage:\s*createPersistentAuthStorage\(/, 'the shared client must use durable Supabase Auth storage');
+assert.match(supabase, /storageKey:\s*AUTH_STORAGE_KEY/, 'the application keeps its stable session key');
+assert.match(supabase, /persistSession:\s*true/);
+assert.match(supabase, /autoRefreshToken:\s*true/);
+assert.match(supabase, /detectSessionInUrl:\s*true/);
+assert.match(authStorage, /localStorage/, 'auth storage must persist beyond the current tab');
+assert.match(authStorage, /sessionStorage/, 'the previous tab-scoped implementation remains migratable');
+assert.match(authStorage, /removeLegacyAuthTokens/, 'legacy tab tokens are migrated only after a durable write');
+assert.match(authStorage, /const fromPersistent = tryGet\(persistent, key\);\s*if \(fromPersistent !== null\) return fromPersistent;\s*const fromSession/, 'a newer durable token wins over stale tab data');
+assert.match(authStorage, /removeItem\(key\)[\s\S]*?localStorage/, 'explicit logout purges durable token copies');
 assert.match(supabase, /storage:\s*createPersistentAuthStorage\(/, 'the shared client must use durable Supabase session storage');
 assert.match(supabase, /storageKey:\s*AUTH_STORAGE_KEY/, 'the shared client must keep a stable auth storage key across builds');
 assert.match(supabase, /migrateSessionAuthTokens\(AUTH_STORAGE_KEY\)[\s\S]*?export const supabase = createClient/, 'legacy sessions and PKCE state must be migrated before client initialization');

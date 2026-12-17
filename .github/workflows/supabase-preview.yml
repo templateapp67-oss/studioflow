@@ -16,8 +16,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: supabase-preview-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: supabase-preview-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}-${{ github.sha }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -89,8 +89,7 @@ jobs:
           fi
           case "$SUPABASE_PREVIEW_PROJECT_REF" in
             zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg|nkcjuspxzuhfohghvoqx)
-              echo "::error::The configured project is excluded from preview validation"
-              exit 1
+              offline_only "configured project reference is a protected production/staging project"
               ;;
           esac
           echo "enabled=true" >> "$GITHUB_OUTPUT"

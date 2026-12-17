@@ -350,7 +350,7 @@ await act(async () => {
   await new Promise((r) => setImmediate(r));
 });
 await act(async () => {
-  resolveGetSession({ data: { session: null }, error: { message: 'Unable to exchange external code' } });
+  resolveGetSession({ data: { session: null }, error: { name: 'AuthPKCEGrantCodeExchangeError', status: 500, message: 'Unable to exchange external code' } });
   await new Promise((r) => setImmediate(r));
 });
 assert.equal(authState.ready, true);

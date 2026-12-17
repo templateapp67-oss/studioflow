@@ -2264,22 +2264,6 @@ const SalonWebsiteEditor: React.FC<SalonWebsitePreviewProps> = ({
 
       </div>
 
-      {/* Floating Instant WhatsApp Button */}
-      {sectionVisibility.whatsappFloat && (
-        <a
-          href={`https://wa.me/${activeProfile.whatsapp.replace(/\D/g, '')}?text=Hi%20${encodeURIComponent(activeProfile.businessName)},%20I%20would%20like%20to%20book%20an%20appointment.`}
-          target="_blank"
-          rel="noreferrer"
-          className="fixed bottom-6 right-6 z-40 bg-emerald-500 hover:bg-emerald-600 text-white p-3.5 rounded-full shadow-2xl flex items-center gap-2 transition-all hover:scale-105 active:scale-95 group cursor-pointer"
-          title="Chat on WhatsApp"
-        >
-          <MessageSquare className="w-5 h-5 fill-white" />
-          <span className="text-xs font-bold max-w-0 overflow-hidden group-hover:max-w-xs transition-all duration-300 whitespace-nowrap">
-            WhatsApp Booking
-          </span>
-        </a>
-      )}
-
       {/* Booking Modal Flow */}
       <BookingModal
         isOpen={isBookingOpen}

@@ -9,6 +9,15 @@
       "git_blob_sha": "319d9d35b1fd197df52b553a70ccf2cc4edfbc3d",
       "reconciliation_status": "pending_owner_review",
       "reconciled_at": "2026-12-17"
+  "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
+  "migrations": [
+    {
+      "version": "20261217050000",
+      "file": "20261217050000_preserve_existing_workspace_name_claims.sql",
+      "name": "preserve_existing_workspace_name_claims",
+      "sha256": "5413963b2589675476e09940698059820503e96291dd3b7d355990e29da5617c",
+      "purpose": "Preserve existing website display names and account name claims during workspace saves.",
+      "reason": "Pending owner review; not recorded in reviewed applied history. Requires explicit approval before production application."
     }
   ],
   "deferred_owner_review": [

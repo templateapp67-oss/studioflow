@@ -157,13 +157,19 @@ function SalonWhatsAppFloatingButton({profile,live}:{profile:SalonWebsitePreview
   return()=>{observationGeneration++;mutations.disconnect();intersection?.disconnect();window.removeEventListener('resize',onResize);watched.clear();observed.clear();intersecting.clear();};
  },[live,href,visibilityKey]);
  const visible=visibility.key===visibilityKey&&visibility.safe;
- if(!canShowSalonWhatsAppFloatingButton({
+ const canDisplay=canShowSalonWhatsAppFloatingButton({
   live:live===true,
   href,
   intersectionObserverAvailable:typeof IntersectionObserver!=='undefined',
   visibleImportantActionCount:visible?0:1,
- }))return null;
- return <a ref={anchor} data-salon-whatsapp-booking data-salon-whatsapp-floating href={href} target="_blank" rel="noopener noreferrer" aria-label={'Send an appointment enquiry to '+salonName+' on WhatsApp'} onClick={()=>trackNexoraFunnel('cta_click',{cta_id:'salon_whatsapp_enquiry',placement:'floating_storefront',destination:'whatsapp_click_to_chat'})} className="sf-whatsapp-floating fixed bottom-5 right-5 z-40 inline-flex min-h-14 items-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-sm font-bold text-white shadow-xl transition hover:scale-105 hover:bg-[#1fbd5b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700" style={{bottom:'calc(1.25rem + env(safe-area-inset-bottom, 0px))',right:'calc(1.25rem + env(safe-area-inset-right, 0px))'}}>
+ });
+ // Keep the published CTA in server HTML so storefront SSR includes the real
+ // salon contact link. It starts hidden and non-interactive, then becomes
+ // available only after the client confirms it will not overlap key actions.
+ // Draft and owner previews never render a customer-facing floating CTA.
+ if(!live||!href)return null;
+ return <a ref={anchor} data-salon-whatsapp-booking data-salon-whatsapp-floating href={href} target="_blank" rel="noopener noreferrer" aria-hidden={!canDisplay} tabIndex={canDisplay?0:-1} aria-label={'Send an appointment enquiry to '+salonName+' on WhatsApp'} onClick={()=>trackNexoraFunnel('cta_click',{cta_id:'salon_whatsapp_enquiry',placement:'floating_storefront',destination:'whatsapp_click_to_chat'})} className="sf-whatsapp-floating fixed bottom-5 right-5 z-40 inline-flex min-h-14 items-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-sm font-bold text-white shadow-xl transition hover:scale-105 hover:bg-[#1fbd5b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700" style={{bottom:'calc(1.25rem + env(safe-area-inset-bottom, 0px))',right:'calc(1.25rem + env(safe-area-inset-right, 0px))',visibility:canDisplay?'visible':'hidden',pointerEvents:canDisplay?'auto':'none'}}>
+
   <MessageCircle size={20} aria-hidden="true"/>
   <span>Enquire on WhatsApp</span>
  </a>;
@@ -945,5 +951,10 @@ export function CustomerSalonWebsite(props:SalonWebsitePreviewProps){
  const stylists=useMemo(()=>Array.isArray(props.stylists)?props.stylists:[],[props.stylists]);
  // The profile can be briefly unavailable while the account or site is still loading.
  if(!props.profile||typeof props.profile!=='object')return <main role="status" aria-live="polite" className="min-h-screen flex items-center justify-center"><p>Loading website… The salon profile is unavailable right now; this page retries automatically.</p></main>;
- return <WebsiteLanguageProvider key={props.profile.subdomain||props.profile.businessType} defaultLanguage={props.profile.defaultWebsiteLanguage}><div className="contents" data-salon-whatsapp-site>{props.profile.businessType==='aurelia_beauty_parlour'?<AureliaBeautyWebsite {...props} services={services} stylists={stylists}/>:props.profile.businessType==='mens_hair_studio'?<KeshKraftWebsite {...props} services={services} stylists={stylists}/>:<CustomerSalonWebsiteContent {...props} services={services} stylists={stylists}/>}<SalonWhatsAppFloatingButton profile={props.profile} live={props.live}/><AartiVoiceAssistantWidget slug={props.profile.subdomain||''} salonName={props.profile.businessName||'the salon'} visible={Boolean(props.live&&props.profile.subdomain)}/>{props.live && props.readOnly && props.profile.subdomain?.trim() ? <NexoraTawkWidget salonContext={{slug:props.profile.subdomain,name:props.profile.businessName,businessType:props.profile.businessType,city:props.profile.city,whatsapp:props.profile.whatsapp}}/> : null}</div></WebsiteLanguageProvider>;
+ const publishedStorefront = Boolean(props.live && props.readOnly && props.profile.subdomain?.trim());
+ return <WebsiteLanguageProvider key={props.profile.subdomain||props.profile.businessType} defaultLanguage={props.profile.defaultWebsiteLanguage}><div className="contents" data-salon-whatsapp-site>{props.profile.businessType==='aurelia_beauty_parlour'?<AureliaBeautyWebsite {...props} services={services} stylists={stylists}/>:props.profile.businessType==='mens_hair_studio'?<KeshKraftWebsite {...props} services={services} stylists={stylists}/>:<CustomerSalonWebsiteContent {...props} services={services} stylists={stylists}/>}
+  {publishedStorefront && <SalonWhatsAppFloatingButton profile={props.profile} live={publishedStorefront}/>}
+  <AartiVoiceAssistantWidget slug={props.profile.subdomain||''} salonName={props.profile.businessName||'the salon'} visible={Boolean(props.live&&props.profile.subdomain)}/>
+  {publishedStorefront && <NexoraTawkWidget salonContext={{slug:props.profile.subdomain,name:props.profile.businessName,businessType:props.profile.businessType,city:props.profile.city,whatsapp:props.profile.whatsapp}}/>}
+ </div></WebsiteLanguageProvider>;
 }

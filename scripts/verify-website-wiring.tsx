@@ -51,6 +51,7 @@ for(const template of Object.values(CATEGORY_TEMPLATES).filter(t=>t.id!=='mens_h
  const loyaltyConfig={...DEFAULT_LOYALTY_CONFIG,programEnabled:true,rewards:[{id:'qa-reward',isActive:true,title:'Saved customer reward',description:'Reward description',requiredPoints:100}]};
  const publishedProps={...props,profile:publishedProfile,loyaltyConfig};
  const html=renderToStaticMarkup(<SalonWebsitePreview {...publishedProps}/>);
+ assert.doesNotMatch(html, /data-salon-whatsapp-booking/, `${template.id}: the floating WhatsApp button belongs on the live storefront`);
  for(const text of [...(template.id==='skincare_clinic'?[]:['Saved video heading','Saved video introduction']),'Saved social heading','Saved policies heading','Saved customer reward','#123456'])assert.ok(html.includes(text),`${template.id}: ${text} missing`);
  for(const key of ['videos','promo','social','loyalty','policies']) {
    const off=renderToStaticMarkup(<SalonWebsitePreview {...publishedProps} profile={{...publishedProfile,websiteSections:{[key]:false}}}/>);
@@ -76,6 +77,11 @@ assert.equal((header.match(/data-testid="header-nav-dashboard"/g)||[]).length,1,
 assert.match(header, /data-testid="header-nav-owner"[^>]*>.*Create Your Website/);
 assert.match(header, /Preview Draft/);
 assert.doesNotMatch(header,/overflow-x-auto|>Live</);
+const existingHeader=renderToStaticMarkup(<Header currentView="owner" setCurrentView={()=>{}} salonName="Actual Salon" websiteUrl="https://studioflow.example/?site=actual-salon" />);
+assert.match(existingHeader, /Actual Salon/);
+assert.match(existingHeader, /Edit Website/);
+assert.match(existingHeader, /href="https:\/\/studioflow\.example\/\?site=actual-salon"[^>]*>Open Live Website/);
+assert.doesNotMatch(existingHeader, /Create Your Website/);
 console.log('PASS: templates render saved promo, social links and policies; videos remain in other templates; toggles hide content; empty services are safe; duplicate dashboard action removed.');
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
