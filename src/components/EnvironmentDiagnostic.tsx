@@ -149,26 +149,26 @@ export const EnvironmentDiagnostic = ({ profile }: { profile: any }) => {
               className="workspace-input mt-1 w-full min-w-0 text-xs py-2"
             />
           </label>
-          <label className="w-full text-xs font-medium text-slate-700">
-            Recipient email saved on the booking
-            <div className="mt-1 flex w-full flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-end">
+            <label className="w-full min-w-0 flex-1 text-xs font-medium text-slate-700">
+              Recipient email saved on the booking
               <input
                 type="email"
                 required
                 value={testEmail}
                 onChange={(e) => setTestEmail(e.target.value)}
                 placeholder="recipient@example.com"
-                className="workspace-input w-full min-w-0 flex-1 text-xs py-2"
+                className="workspace-input mt-1 w-full min-w-0 text-xs py-2"
               />
-              <button
-                type="submit"
-                disabled={testingEmail}
-                className="primary-action w-full sm:w-auto text-xs py-2 px-3 shrink-0"
-              >
-                {testingEmail ? 'Sending...' : 'Send Test Booking Email'}
-              </button>
-            </div>
-          </label>
+            </label>
+            <button
+              type="submit"
+              disabled={testingEmail}
+              className="primary-action w-full sm:w-auto text-xs py-2 px-3 shrink-0"
+            >
+              {testingEmail ? 'Sending...' : 'Send Test Booking Email'}
+            </button>
+          </div>
         </form>
         {testFeedback && (
           <p
