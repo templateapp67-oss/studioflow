@@ -33,7 +33,7 @@ import {
   type ZiyaPublicPayload,
 } from '../../lib/ziyaPromotionsLoyalty';
 
-export function useZiyaPublicStorefrontData(slug: string, customerSignedIn: boolean) {
+export function useZiyaPublicStorefrontData(slug: string, customerSignedIn: boolean, enabled = true) {
   const [payload, setPayload] = useState<ZiyaPublicPayload | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -59,8 +59,47 @@ export function useZiyaPublicStorefrontData(slug: string, customerSignedIn: bool
   }, [slug]);
 
   useEffect(() => {
-    void reload();
-  }, [reload, customerSignedIn]);
+    if (!slug || !enabled) return;
+    let active = true;
+    let started = false;
+    let observer: IntersectionObserver | null = null;
+    let fallbackTimer = 0;
+
+    const start = () => {
+      if (!active || started) return;
+      started = true;
+      void reload();
+    };
+
+    // Offers and loyalty are below the fold. Fetch their shared payload only
+    // when one is approaching the viewport, or immediately after sign-in.
+    if (customerSignedIn) {
+      start();
+    } else if (typeof window !== 'undefined' && 'IntersectionObserver' in window) {
+      const targets = ['salon-promo', 'salon-loyalty']
+        .map((id) => document.getElementById(id))
+        .filter((element): element is HTMLElement => Boolean(element));
+      if (targets.length) {
+        observer = new IntersectionObserver((entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            observer?.disconnect();
+            start();
+          }
+        }, { rootMargin: '400px 0px' });
+        targets.forEach((target) => observer?.observe(target));
+      } else {
+        fallbackTimer = window.setTimeout(start, 2500);
+      }
+    } else {
+      fallbackTimer = window.setTimeout(start, 1500);
+    }
+
+    return () => {
+      active = false;
+      observer?.disconnect();
+      if (fallbackTimer) window.clearTimeout(fallbackTimer);
+    };
+  }, [reload, customerSignedIn, slug, enabled]);
 
   return { payload, loading, reload };
 }
