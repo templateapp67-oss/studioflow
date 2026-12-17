@@ -94,16 +94,27 @@ for (const route of routes) {
     };
     const firstLhr = await runLighthouse();
     const lighthouseRuns = [firstLhr];
-    const rawMetrics = (lhr) => ({
-      performanceScore: lhr.categories.performance?.score ?? null,
-      seoScore: lhr.categories.seo?.score ?? null,
-      accessibilityScore: lhr.categories.accessibility?.score ?? null,
-      ttfbMs: lhr.audits['server-response-time']?.numericValue ?? null,
-      fcpMs: lhr.audits['first-contentful-paint']?.numericValue ?? null,
-      lcpMs: lhr.audits['largest-contentful-paint']?.numericValue ?? null,
-      cls: lhr.audits['cumulative-layout-shift']?.numericValue ?? null,
-      tbtMs: lhr.audits['total-blocking-time']?.numericValue ?? null,
-    });
+    const rawMetrics = (lhr) => {
+      assert.ok(
+        lhr && typeof lhr === 'object' && lhr.categories && lhr.audits,
+        'Lighthouse did not return a complete report: ' + JSON.stringify({
+          runtimeError: lhr?.runtimeError ?? null,
+          lighthouseVersion: lhr?.lighthouseVersion ?? null,
+          hasCategories: Boolean(lhr?.categories),
+          hasAudits: Boolean(lhr?.audits),
+        }),
+      );
+      return {
+        performanceScore: lhr.categories.performance?.score ?? null,
+        seoScore: lhr.categories.seo?.score ?? null,
+        accessibilityScore: lhr.categories.accessibility?.score ?? null,
+        ttfbMs: lhr.audits['server-response-time']?.numericValue ?? null,
+        fcpMs: lhr.audits['first-contentful-paint']?.numericValue ?? null,
+        lcpMs: lhr.audits['largest-contentful-paint']?.numericValue ?? null,
+        cls: lhr.audits['cumulative-layout-shift']?.numericValue ?? null,
+        tbtMs: lhr.audits['total-blocking-time']?.numericValue ?? null,
+      };
+    };
     const initiallyExceedsBudget = (metrics) =>
       metrics.performanceScore === null || metrics.performanceScore < report.budgets.performanceScore
       || metrics.seoScore === null || metrics.seoScore < report.budgets.seoScore
@@ -259,7 +270,7 @@ for (const route of routes) {
       assert.match(fixtureHtml, /Offline Signature Haircut/,
         'The query-param route must contain its service content in SSR HTML.');
 
-      const desktopLhr = await lighthouse(url, {
+      const desktopResult = await lighthouse(url, {
         port: chrome.port,
         output: 'json',
         logLevel: 'error',
@@ -272,7 +283,7 @@ for (const route of routes) {
         extends: 'lighthouse:default',
         settings: { skipAudits: ['is-crawlable', 'robots-txt'] },
       });
-      page.desktop = rawMetrics(desktopLhr);
+      page.desktop = rawMetrics(desktopResult.lhr);
       page.desktopFailures = [];
       if (page.desktop.fcpMs === null || page.desktop.fcpMs >= report.budgets.desktopFcpMs) {
         page.desktopFailures.push('desktop FCP is not under 3 seconds');
