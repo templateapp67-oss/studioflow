@@ -1,3 +1,4 @@
+import { CUSTOMER_APP_PUBLIC_PATH } from '../src/lib/customerApp';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
 import { SalonWebsitePreview } from '../src/components/SalonWebsitePreview';
@@ -81,10 +82,10 @@ export function renderPublishedSalonHtml(rawContent: unknown, slug: string): Pub
     // An extra outer Suspense boundary creates unmatched hydration markers.
     <>
       <div className="bg-white border-b px-4 py-2 flex justify-between gap-3 text-xs">
-        <a className="text-violet-600 font-semibold" href={'/?app=1&site=' + encodeURIComponent(slug)}>
+        <a className="text-violet-600 font-semibold" href={CUSTOMER_APP_PUBLIC_PATH + '?site=' + encodeURIComponent(slug)}>
           Open this salon in Nexora App ↗
         </a>
-        <a className="text-violet-600" href="/?app=1&tab=bookings">My Bookings</a>
+        <a className="text-violet-600" href={CUSTOMER_APP_PUBLIC_PATH + '?tab=bookings'}>My Bookings</a>
       </div>
       <React.Suspense fallback={<main role="status">Loading salon website…</main>}>
         <SalonWebsitePreview
