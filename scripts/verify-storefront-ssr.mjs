@@ -31,6 +31,7 @@ const shellHtml = getStorefrontShellHtml();
 const assetTags = getStorefrontAssetTags();
 assert.match(shellHtml, /<div id="root">/, 'embedded Vite shell is available to the Vercel function');
 assert.match(assetTags, /<script type="module"/, 'embedded assets contain the Vite module entry');
+ assert.match(assetTags, /storefront-main-[^"]+\.js/, 'published SSR loads its isolated storefront client entry');
 assert.match(assetTags, /rel="stylesheet"/, 'embedded assets contain the built stylesheet');
 assert.match(result.html, /NEXORA SSR Test Salon/, 'server HTML contains the salon name');
 assert.match(result.html, /data-salon-whatsapp-site/, 'server HTML contains the real customer salon template');
