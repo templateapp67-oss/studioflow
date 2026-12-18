@@ -11,15 +11,15 @@ const migrations = [
   'supabase/migrations/20261211103000_subscription_event_idempotency.sql',
   'supabase/migrations/20261211110000_razorpay_subscription_event_processing.sql',
   'supabase/migrations/20261211120000_razorpay_subscription_customer_consent.sql',
-  'supabase/migrations/20261218131718_subscription_order_status_lookup.sql',
-  'supabase/migrations/20261218131721_subscription_activation_contract.sql',
-  'supabase/migrations/20261218131722_subscription_invoice_context_snapshot.sql',
+  'supabase/migrations/20261218134237_subscription_order_status_lookup.sql',
+  'supabase/migrations/20261218134240_subscription_activation_contract.sql',
+  'supabase/migrations/20261218134241_subscription_invoice_context_snapshot.sql',
 ];
 try {
   for (const file of migrations) {
     const sql = readFileSync(file, 'utf8');
-    if (file.endsWith('20261218131722_subscription_invoice_context_snapshot.sql')) {
-      await assertMigrationRollback(db, sql, '20261218131722_subscription_invoice_context_snapshot.sql');
+    if (file.endsWith('20261218134241_subscription_invoice_context_snapshot.sql')) {
+      await assertMigrationRollback(db, sql, '20261218134241_subscription_invoice_context_snapshot.sql');
     }
     await db.exec(sql);
   }

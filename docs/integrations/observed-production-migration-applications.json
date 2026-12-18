@@ -3,7 +3,7 @@
   "project_ref": "zilwgiuiygqqardzutxi",
   "observed_at": "2026-12-18",
   "status": "observed_applied_in_production",
-  "provenance": "Read-only production checks confirm the 17 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. These observations establish migration history and recorded source identity only; they do not establish full live schema parity or authorize any of the remaining pending releases.",
+  "provenance": "Read-only production checks confirm the 18 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. These observations establish migration history and recorded source identity only; they do not establish full live schema parity or authorize any of the remaining pending releases.",
   "migrations": [
     {
       "version": "20261210120300",
@@ -184,6 +184,17 @@
       "production_sql_archive": "supabase/reconciled-migrations/20261218131716_retire_duplicate_vijaysalonjaipur_publication.sql",
       "production_sql_sha256": "d449c7518f77bd59b72eb5377bf695efd51f596ece1c596a636ae470b82d5381",
       "validation": "Exact production ledger row returned with one stored statement. Exact SQL archived separately. Executable replay retains identical function, ACL, trigger and UPDATE; only pre/post guards allow isolated environments with no retired tenant row. Existing tenant identity remains required when the retired row exists. No production writes in reconciliation."
+    },
+    {
+      "version": "20261218134235",
+      "name": "customer_profile_optional_identity_columns_compat",
+      "file": "20261218134235_customer_profile_optional_identity_columns_compat.sql",
+      "git_blob_sha": "380e47a3794c1ec773b60e2807a51ea5fb667f66",
+      "database_statement_count": 1,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-18",
+      "validation": "Production migration applied with owner approval. Exact stored SQL matches this Git source. Verified three columns, checks, 20 existing profiles preserved, Auth UID scoped profile read succeeds, other profiles invisible, authenticated SELECT only and RLS enabled. Does not install either split profile-save RPC or infer verified identity."
     }
   ]
 }

@@ -2103,8 +2103,8 @@
   },
   "release_pending_migrations": [
     {
-      "version": "20261218131717",
-      "file": "20261218131717_customer_unified_identity.sql",
+      "version": "20261218134236",
+      "file": "20261218134236_customer_unified_identity.sql",
       "name": "customer_unified_identity",
       "purpose": "Add verified customer phone identity separate from legacy contact fields; quarantine ambiguous legacy contact collisions; synchronize customer profiles into the shared profiles table by the same Auth user ID; and backfill missing shared customer profile rows without merging or moving bookings, rewards, or referral data.",
       "reason": "Owner approval recorded for unchanged migration; protected CI and remote dry-run remain required.",
@@ -2114,10 +2114,10 @@
       "approved_at": "2026-12-16"
     },
     {
-      "file": "20261218131718_subscription_order_status_lookup.sql",
+      "file": "20261218134237_subscription_order_status_lookup.sql",
       "purpose": "Expose a narrow owner-scoped canonical status for an existing live or test subscription order so browser return recovery cannot trust client payment claims or start a duplicate checkout.",
       "git_blob_sha": "f0cd27fd9d7973551698af06559c0b82ef9cfd39",
-      "version": "20261218131718",
+      "version": "20261218134237",
       "name": "subscription_order_status_lookup",
       "sha256": "a7976938343176b9226b5899955e415fa753e1b2979850ef1a11cecbc6ab3f29",
       "status": "approved_pending_apply",
@@ -2126,8 +2126,8 @@
       "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run."
     },
     {
-      "version": "20261218131719",
-      "file": "20261218131719_customer_receipt_billing_profile.sql",
+      "version": "20261218134238",
+      "file": "20261218134238_customer_receipt_billing_profile.sql",
       "name": "customer_receipt_billing_profile",
       "sha256": "b9fc14bc6ae80b8859191299ef17a25c92783021d64329b4567c8d51f9a6f3f8",
       "purpose": "Create the private service-role-only issuer billing profile used by booking tax-invoice settings and the customer receipt GSTIN projection.",
@@ -2137,8 +2137,8 @@
       "approved_at": "2026-12-16"
     },
     {
-      "version": "20261218131720",
-      "file": "20261218131720_customer_receipt_gstin_projection.sql",
+      "version": "20261218134239",
+      "file": "20261218134239_customer_receipt_gstin_projection.sql",
       "name": "customer_receipt_gstin_projection",
       "sha256": "ab796f739079eddd2e64eac2ab76dafcda954d0e574c814844e096641062612c",
       "purpose": "Expose only a syntactically valid salon issuer GSTIN through the public customer catalogue while keeping legal name, billing address, state and PIN private.",
@@ -2148,10 +2148,10 @@
       "approved_at": "2026-12-16"
     },
     {
-      "file": "20261218131721_subscription_activation_contract.sql",
+      "file": "20261218134240_subscription_activation_contract.sql",
       "purpose": "Return canonical purchased plan/version/entitlements and server-derived renewal mode from owner billing and payment receipts; keep verified recurring-debit display tied to a live charge mapping.",
       "git_blob_sha": "e7c25d80253814bd6fb03c03068a00b6e345dbf4",
-      "version": "20261218131721",
+      "version": "20261218134240",
       "name": "subscription_activation_contract",
       "sha256": "23b7ec8fa9c6ceac5c01e3ab0f85063b48e1482196b000913d92a5799def4a02",
       "status": "approved_pending_apply",
@@ -2160,10 +2160,10 @@
       "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run."
     },
     {
-      "file": "20261218131722_subscription_invoice_context_snapshot.sql",
+      "file": "20261218134241_subscription_invoice_context_snapshot.sql",
       "purpose": "Expose capture-, order-, recurring-charge-, term- and plan-matched context; freeze recurring recipient/tax snapshots and keep checkout-profile and invoice RPCs service-role-only.",
       "git_blob_sha": "9e3e0d99154d115dfbec232fe7c0be4afb0b9ab8",
-      "version": "20261218131722",
+      "version": "20261218134241",
       "name": "subscription_invoice_context_snapshot",
       "sha256": "67d1a1a15e325b0da1a7c0529b571892034dfd778e601c0161c13b6b96429cac",
       "status": "approved_pending_apply",
@@ -2172,10 +2172,10 @@
       "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run."
     },
     {
-      "file": "20261218131723_studioflow_subscription_payment_in_app_notification.sql",
+      "file": "20261218134242_studioflow_subscription_payment_in_app_notification.sql",
       "purpose": "Create one owner-scoped, deduplicated in-app inbox notification for each verified Razorpay subscription capture; separate transactional payment notification from lifecycle reminders.",
       "git_blob_sha": "9b9af49e22f5fe8dcac1dabbbbabb8ebaac8276b",
-      "version": "20261218131723",
+      "version": "20261218134242",
       "name": "studioflow_subscription_payment_in_app_notification",
       "sha256": "a3b0b2d592cb94ad8cda8f9eb9af3e9b66a37fb20e3bc437b37f3ebd3b4b222c",
       "status": "approved_pending_apply",
@@ -2184,10 +2184,10 @@
       "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run."
     },
     {
-      "file": "20261218131724_studioflow_subscription_renewal_reminders.sql",
+      "file": "20261218134243_studioflow_subscription_renewal_reminders.sql",
       "purpose": "Add explicit opt-in renewal reminder settings and five deduplicated in-app term offsets; re-check consent and current term before dispatch, suppress obsolete work, and never create payment or mandate state.",
       "git_blob_sha": "9bfc441bd0989e6e89e8bcd3585bcad5ba6bf646",
-      "version": "20261218131724",
+      "version": "20261218134243",
       "name": "studioflow_subscription_renewal_reminders",
       "sha256": "467a1e0ab86e5b8c4778fe37b5cecbb6573b77ef2672dc565c62f69eb84b5661",
       "status": "approved_pending_apply",
@@ -2196,10 +2196,10 @@
       "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run."
     },
     {
-      "file": "20261218131725_subscription_operational_alerts.sql",
+      "file": "20261218134244_subscription_operational_alerts.sql",
       "purpose": "Rate-limit and deduplicate PII-free alerts for invalid live webhook signatures and captured-but-not-active subscription payments using the existing transactional email outbox.",
       "git_blob_sha": "7eb219b702cf1bcdddb78816725e9db65a7adaa2",
-      "version": "20261218131725",
+      "version": "20261218134244",
       "name": "subscription_operational_alerts",
       "sha256": "87a63009eb2f63d8053b11c5305c543e9304a9fb45c80ae2551a78f4c0ccddfc",
       "status": "approved_pending_apply",
@@ -2208,10 +2208,10 @@
       "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run."
     },
     {
-      "file": "20261218131726_studioflow_owner_expense_records.sql",
+      "file": "20261218134245_studioflow_owner_expense_records.sql",
       "purpose": "Add an owner-scoped INR expense log with authenticated RLS, owner-only writes, and server-side enforcement of the approved Grow-and-higher expenses entitlement. No receipt, GST, tax-deductibility, or accounting workflow is included.",
       "git_blob_sha": "c2afab7d6b5ad3e9993fb580d2034db7e541e956",
-      "version": "20261218131726",
+      "version": "20261218134245",
       "name": "studioflow_owner_expense_records",
       "sha256": "bc772140597789a7dd183bd773037155e20f836130270f97fd600ee9a2518d25",
       "status": "approved_pending_apply",
@@ -2220,8 +2220,8 @@
       "reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run."
     },
     {
-      "version": "20261218131727",
-      "file": "20261218131727_nexora_active_subscription_checkout_lock.sql",
+      "version": "20261218134246",
+      "file": "20261218134246_nexora_active_subscription_checkout_lock.sql",
       "name": "nexora_active_subscription_checkout_lock",
       "sha256": "2018d0d2a273e8b32868c48dffd06d74b05d4c67381c10abf5ba0fa3d9a92e14",
       "purpose": "Reject live and isolated Razorpay Test Mode subscription orders while an active trial, monthly, or annual term exists; resolve request-key idempotency and processed-order state before the active-term lock, and check before inserting new orders.",
@@ -2232,8 +2232,8 @@
       "approved_at": "2026-12-17"
     },
     {
-      "version": "20261218131728",
-      "file": "20261218131728_studioflow_subscription_test_receipt_history.sql",
+      "version": "20261218134247",
+      "file": "20261218134247_studioflow_subscription_test_receipt_history.sql",
       "name": "studioflow_subscription_test_receipt_history",
       "sha256": "81bc64039d0d8e60127d621085fe5db8dc1f4d3db51dab1bfd126424b5455a22",
       "purpose": "Let authenticated salon owners recover their own verified sandbox payment receipts from the existing isolated test ledger.",
@@ -2243,8 +2243,8 @@
       "approved_at": "2026-12-16"
     },
     {
-      "version": "20261218131729",
-      "file": "20261218131729_preserve_existing_workspace_name_claims.sql",
+      "version": "20261218134248",
+      "file": "20261218134248_preserve_existing_workspace_name_claims.sql",
       "name": "preserve_existing_workspace_name_claims",
       "sha256": "5413963b2589675476e09940698059820503e96291dd3b7d355990e29da5617c",
       "purpose": "Preserve existing website display names and account name claims during workspace saves.",
@@ -2254,8 +2254,8 @@
       "approved_at": "2026-12-18"
     },
     {
-      "version": "20261218131730",
-      "file": "20261218131730_allow_legacy_customer_contact_profile_hydration.sql",
+      "version": "20261218134249",
+      "file": "20261218134249_allow_legacy_customer_contact_profile_hydration.sql",
       "name": "allow_legacy_customer_contact_profile_hydration",
       "sha256": "27e7cd02291c23eeaaef9d5c93c11d5456fe87c0f959c890cac8526e00196555",
       "purpose": "Allow Customer App profile hydration to retain a phone/WhatsApp conflict already inventoried for that exact Auth user ID, while preserving strict verified-phone ownership and blocking new duplicate claims.",
@@ -2265,8 +2265,8 @@
       "approved_at": "2026-12-18"
     },
     {
-      "version": "20261218131731",
-      "file": "20261218131731_harden_customer_phone_conflict_inventory.sql",
+      "version": "20261218134250",
+      "file": "20261218134250_harden_customer_phone_conflict_inventory.sql",
       "name": "harden_customer_phone_conflict_inventory",
       "sha256": "549bf4ee134fe142aefd4dd8c8c8db2c689eea61c83d5124b1bc0ca10215a89a",
       "purpose": "Enable RLS and revoke client-role access on the private phone/WhatsApp legacy conflict inventory while preserving service-role-only read access.",
@@ -2276,8 +2276,8 @@
       "approved_at": "2026-12-18"
     },
     {
-      "version": "20261218131732",
-      "file": "20261218131732_customer_dob_sync_only_changed_contacts.sql",
+      "version": "20261218134251",
+      "file": "20261218134251_customer_dob_sync_only_changed_contacts.sql",
       "name": "customer_dob_sync_only_changed_contacts",
       "sha256": "e121340a0bb7235f02bb60e0799aa91acb15766c359e7895bd3cde94c981a04f",
       "purpose": "Synchronize customer phone/WhatsApp values in either direction only when the matching source field changed, so DOB-only profile updates do not rewrite unrelated legacy contacts.",
@@ -3545,122 +3545,122 @@
     },
     {
       "old_file": "20261214100000_customer_unified_identity.sql",
-      "new_file": "20261218131717_customer_unified_identity.sql",
+      "new_file": "20261218134236_customer_unified_identity.sql",
       "sha256": "d5d01d2291fd9cb26875f541d4190494051cf599d282c8cd935cba65db7098ab",
       "archived_file": "supabase/reconciled-migrations/20261214100000_customer_unified_identity.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261214105000_subscription_order_status_lookup.sql",
-      "new_file": "20261218131718_subscription_order_status_lookup.sql",
+      "new_file": "20261218134237_subscription_order_status_lookup.sql",
       "sha256": "a7976938343176b9226b5899955e415fa753e1b2979850ef1a11cecbc6ab3f29",
       "archived_file": "supabase/reconciled-migrations/20261214105000_subscription_order_status_lookup.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261214110000_customer_receipt_billing_profile.sql",
-      "new_file": "20261218131719_customer_receipt_billing_profile.sql",
+      "new_file": "20261218134238_customer_receipt_billing_profile.sql",
       "sha256": "b9fc14bc6ae80b8859191299ef17a25c92783021d64329b4567c8d51f9a6f3f8",
       "archived_file": "supabase/reconciled-migrations/20261214110000_customer_receipt_billing_profile.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261214110001_customer_receipt_gstin_projection.sql",
-      "new_file": "20261218131720_customer_receipt_gstin_projection.sql",
+      "new_file": "20261218134239_customer_receipt_gstin_projection.sql",
       "sha256": "ab796f739079eddd2e64eac2ab76dafcda954d0e574c814844e096641062612c",
       "archived_file": "supabase/reconciled-migrations/20261214110001_customer_receipt_gstin_projection.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261214120000_subscription_activation_contract.sql",
-      "new_file": "20261218131721_subscription_activation_contract.sql",
+      "new_file": "20261218134240_subscription_activation_contract.sql",
       "sha256": "23b7ec8fa9c6ceac5c01e3ab0f85063b48e1482196b000913d92a5799def4a02",
       "archived_file": "supabase/reconciled-migrations/20261214120000_subscription_activation_contract.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261214140000_subscription_invoice_context_snapshot.sql",
-      "new_file": "20261218131722_subscription_invoice_context_snapshot.sql",
+      "new_file": "20261218134241_subscription_invoice_context_snapshot.sql",
       "sha256": "67d1a1a15e325b0da1a7c0529b571892034dfd778e601c0161c13b6b96429cac",
       "archived_file": "supabase/reconciled-migrations/20261214140000_subscription_invoice_context_snapshot.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261214160000_studioflow_subscription_payment_in_app_notification.sql",
-      "new_file": "20261218131723_studioflow_subscription_payment_in_app_notification.sql",
+      "new_file": "20261218134242_studioflow_subscription_payment_in_app_notification.sql",
       "sha256": "a3b0b2d592cb94ad8cda8f9eb9af3e9b66a37fb20e3bc437b37f3ebd3b4b222c",
       "archived_file": "supabase/reconciled-migrations/20261214160000_studioflow_subscription_payment_in_app_notification.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261214170000_studioflow_subscription_renewal_reminders.sql",
-      "new_file": "20261218131724_studioflow_subscription_renewal_reminders.sql",
+      "new_file": "20261218134243_studioflow_subscription_renewal_reminders.sql",
       "sha256": "467a1e0ab86e5b8c4778fe37b5cecbb6573b77ef2672dc565c62f69eb84b5661",
       "archived_file": "supabase/reconciled-migrations/20261214170000_studioflow_subscription_renewal_reminders.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261214180000_subscription_operational_alerts.sql",
-      "new_file": "20261218131725_subscription_operational_alerts.sql",
+      "new_file": "20261218134244_subscription_operational_alerts.sql",
       "sha256": "87a63009eb2f63d8053b11c5305c543e9304a9fb45c80ae2551a78f4c0ccddfc",
       "archived_file": "supabase/reconciled-migrations/20261214180000_subscription_operational_alerts.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261214200000_studioflow_owner_expense_records.sql",
-      "new_file": "20261218131726_studioflow_owner_expense_records.sql",
+      "new_file": "20261218134245_studioflow_owner_expense_records.sql",
       "sha256": "bc772140597789a7dd183bd773037155e20f836130270f97fd600ee9a2518d25",
       "archived_file": "supabase/reconciled-migrations/20261214200000_studioflow_owner_expense_records.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261215100000_nexora_active_subscription_checkout_lock.sql",
-      "new_file": "20261218131727_nexora_active_subscription_checkout_lock.sql",
+      "new_file": "20261218134246_nexora_active_subscription_checkout_lock.sql",
       "sha256": "2018d0d2a273e8b32868c48dffd06d74b05d4c67381c10abf5ba0fa3d9a92e14",
       "archived_file": "supabase/reconciled-migrations/20261215100000_nexora_active_subscription_checkout_lock.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261215202500_studioflow_subscription_test_receipt_history.sql",
-      "new_file": "20261218131728_studioflow_subscription_test_receipt_history.sql",
+      "new_file": "20261218134247_studioflow_subscription_test_receipt_history.sql",
       "sha256": "81bc64039d0d8e60127d621085fe5db8dc1f4d3db51dab1bfd126424b5455a22",
       "archived_file": "supabase/reconciled-migrations/20261215202500_studioflow_subscription_test_receipt_history.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261217050000_preserve_existing_workspace_name_claims.sql",
-      "new_file": "20261218131729_preserve_existing_workspace_name_claims.sql",
+      "new_file": "20261218134248_preserve_existing_workspace_name_claims.sql",
       "sha256": "5413963b2589675476e09940698059820503e96291dd3b7d355990e29da5617c",
       "archived_file": "supabase/reconciled-migrations/20261217050000_preserve_existing_workspace_name_claims.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261217100500_allow_legacy_customer_contact_profile_hydration.sql",
-      "new_file": "20261218131730_allow_legacy_customer_contact_profile_hydration.sql",
+      "new_file": "20261218134249_allow_legacy_customer_contact_profile_hydration.sql",
       "sha256": "27e7cd02291c23eeaaef9d5c93c11d5456fe87c0f959c890cac8526e00196555",
       "archived_file": "supabase/reconciled-migrations/20261217100500_allow_legacy_customer_contact_profile_hydration.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261217133000_harden_customer_phone_conflict_inventory.sql",
-      "new_file": "20261218131731_harden_customer_phone_conflict_inventory.sql",
+      "new_file": "20261218134250_harden_customer_phone_conflict_inventory.sql",
       "sha256": "549bf4ee134fe142aefd4dd8c8c8db2c689eea61c83d5124b1bc0ca10215a89a",
       "archived_file": "supabase/reconciled-migrations/20261217133000_harden_customer_phone_conflict_inventory.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261217161300_customer_dob_sync_only_changed_contacts.sql",
-      "new_file": "20261218131732_customer_dob_sync_only_changed_contacts.sql",
+      "new_file": "20261218134251_customer_dob_sync_only_changed_contacts.sql",
       "sha256": "e121340a0bb7235f02bb60e0799aa91acb15766c359e7895bd3cde94c981a04f",
       "archived_file": "supabase/reconciled-migrations/20261217161300_customer_dob_sync_only_changed_contacts.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     },
     {
       "old_file": "20261218080000_customer_profile_contact_conflict_recovery.sql",
-      "new_file": "20261218131733_customer_profile_contact_conflict_recovery.sql",
+      "new_file": "20261218134252_customer_profile_contact_conflict_recovery.sql",
       "sha256": "3c5e077d3a35c133c7f799ec6c91e31ddaf5b2cfd651bd6d12d4a1337ab08074",
       "archived_file": "supabase/reconciled-migrations/20261218080000_customer_profile_contact_conflict_recovery.sql",
-      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218131716, preserving pending order and review status; not applied by this reconciliation."
+      "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218134235, preserving pending order and review status; not applied by this reconciliation."
     }
   ]
 }

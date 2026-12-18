@@ -45,7 +45,7 @@ assert.match(bookingModal, /bookingBirthDateError\(guestDob\)/,
 // against PGlite. These source contracts ensure the migration is wired to that
 // test and only propagates source contact fields when the corresponding value
 // actually changes.
-const dobSyncMigration = read('supabase/migrations/20261218131732_customer_dob_sync_only_changed_contacts.sql');
+const dobSyncMigration = read('supabase/migrations/20261218134251_customer_dob_sync_only_changed_contacts.sql');
 assert.match(dobSyncMigration, /v_phone_changed := new\.phone is distinct from old\.phone/);
 assert.match(dobSyncMigration, /v_whatsapp_changed := new\.whatsapp_number is distinct from old\.whatsapp_number/);
 assert.match(dobSyncMigration, /phone_number = case[\s\S]*?when v_phone_changed then/);
