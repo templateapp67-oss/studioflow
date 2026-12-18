@@ -2,28 +2,39 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
-
-const [app, profileHook, appointments, deepLink, legacyMigration, rlsMigration] = await Promise.all([
+const [app, profileHook, profileUi, appointments, deepLink, legacyMigration, rlsMigration, recoveryMigration, phoneNormalizer] = await Promise.all([
   read('../src/components/CustomerApp.tsx'),
   read('../src/components/customer/useCustomerProfile.ts'),
+  read('../src/components/customer/Profile.tsx'),
   read('../src/components/customer/Appointments.tsx'),
   read('../src/lib/bookingDeepLink.ts'),
   read('../supabase/migrations/20261217100500_allow_legacy_customer_contact_profile_hydration.sql'),
   read('../supabase/migrations/20261217133000_harden_customer_phone_conflict_inventory.sql'),
+  read('../supabase/migrations/20261218080000_customer_profile_contact_conflict_recovery.sql'),
+  read('../src/lib/customerPhoneIdentity.ts'),
 ]);
 
-assert.match(profileHook, /isCustomerIdentityConflictError/);
-assert.match(profileHook, /code==='23505'/);
-assert.match(profileHook, /identityConflict=isCustomerIdentityConflictError\(e\)/);
-assert.match(app, /if\(needsGoogleProfileCompletion&&tab!=='bookings'\)return/,
-  'Google profile completion must not hide a bookings deep link');
-assert.match(app, /\(account\.failed\|\|needsGoogleProfileCompletion\)&&<section/);
+assert.match(profileHook, /export function isCustomerIdentityConflictError/);
+assert.match(profileHook, /if\(!isCustomerIdentityConflictError\(error\)\)throw error/);
+assert.match(profileHook, /from\('studioflow_android_profiles'\)[\s\S]*eq\('customer_id',uid\)\.maybeSingle\(\)/,
+  'conflict fallback must read only the current user's RLS-scoped row');
+assert.doesNotMatch(profileHook, /code==='23505'\s*&&\s*\/phone\|whatsapp\|contact\|identity/,
+  'unrelated unique violations must not be classified as contact conflicts');
+assert.match(profileHook, /studioflow_customer_update_non_contact_details/);
+assert.match(profileHook, /studioflow_customer_update_contact_details/);
+assert.match(profileHook, /Your name and date of birth were saved/);
+
 assert.match(app, /account\.loaded&&account\.failed&&tab!=='bookings'/,
-  'profile failures must not suppress the authenticated bookings tab');
-assert.match(app, /account\.identityConflict\?['"]Your customer profile needs phone\/WhatsApp review['"]/);
-assert.match(app, /Sign out & switch account/);
-assert.match(app, /studioflow_bookings'\)\.select\('\*'\)\.eq\('customer_id',uid\)/,
-  'booking queries remain scoped to the current Auth UID');
+  'genuine profile failures must not suppress the bookings tab');
+assert.doesNotMatch(app, /account\.identityConflict\?/,
+  'contact ambiguity must not select the full-page error experience');
+assert.doesNotMatch(app, /This phone or WhatsApp contact is also recorded on other Nexora accounts/);
+
+assert.match(profileUi, /account\.identityConflict&&<section/);
+assert.match(profileUi, /Review phone \/ WhatsApp/);
+assert.match(profileUi, /NEXORA_KNOWLEDGE_BASE_URL/);
+assert.match(profileUi, /No accounts have been merged/);
+
 assert.match(appointments, /resolveOwnedBooking\(bookings,linkedBooking,signedIn\)/,
   'deep links resolve only against already-authorized owned bookings');
 assert.match(deepLink, /params\.get\('tab'\) !== 'bookings'/);
@@ -33,7 +44,19 @@ assert.match(legacyMigration, /new\.id = any\(legacy\.customer_ids\)/);
 assert.match(rlsMigration, /enable row level security/i);
 assert.match(rlsMigration, /revoke all on table[\s\S]*public, anon, authenticated/i);
 assert.match(rlsMigration, /grant select on table[\s\S]*service_role/i);
+
+assert.match(phoneNormalizer, /0091\[6-9\]/);
+assert.match(recoveryMigration, /normalize_phone_e164\(p_phone\)/);
+assert.match(recoveryMigration, /create or replace function studioflow_android_private\.update_customer_non_contact_details/);
+assert.match(recoveryMigration, /create or replace function studioflow_android_private\.update_customer_contact_details/);
+assert.match(recoveryMigration, /after update of phone, whatsapp_number/i,
+  'identity refresh should not run for name or date-of-birth-only changes');
+assert.match(recoveryMigration, /studioflow\.customer_profile_minimal_write/,
+  'minimal profile recovery must suppress identity rehydration side effects during the seed insert');
+assert.match(recoveryMigration, /grant execute on function public\.studioflow_customer_update_non_contact_details/);
+assert.match(recoveryMigration, /grant execute on function public\.studioflow_customer_update_contact_details/);
+
 assert.doesNotMatch(app, /update\(['"]auth\.users['"]\)/,
   'no browser-side Auth identity merge or phone reassignment is permitted');
 
-console.log('PASS: customer profile conflict classification, booking deep-link recovery, owner-scoped booking resolution, legacy exception safeguards and conflict-inventory RLS.');
+console.log('PASS: non-blocking profile recovery, Auth-UID-only fallback, contact-only identity checks, independent non-contact saves, normalization parity, bookings ownership and conflict-inventory RLS.');
