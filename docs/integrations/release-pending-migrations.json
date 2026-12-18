@@ -25,6 +25,14 @@
       "sha256": "dfc2a9f6c10cd80717245d49667acb820b5dd62e2b4860649d0c9af3c00b8a3b",
       "purpose": "Ensure the active Customer App profile has a nullable verified phone field without backfilling or changing identity or access rules.",
       "reason": "Additive compatibility repair; pending owner review. The earlier customer identity migration also adds this column, so this step is safe after it. Do not treat this as deployment of the identity or profile-save RPCs."
+    },
+    {
+      "version": "20261218135548",
+      "file": "20261218135548_global_phone_whatsapp_uniqueness.sql",
+      "name": "global_phone_whatsapp_uniqueness",
+      "sha256": "c9b5d258ff028717ca2054e62ebac477da84e3578c4d67fa07bc534e7eb96749",
+      "purpose": "Guard new or changed Auth phone, phone confirmation and metadata phone/WhatsApp contacts across all account sources with one deterministic advisory-lock order.",
+      "reason": "Original PR migration 20261218120000 was absent from the read-only production ledger; moved after the current pending chain and corrected the Auth lock-order review finding. Pending owner review; no database mutation or account merge."
     }
   ],
   "deferred_owner_review": [
