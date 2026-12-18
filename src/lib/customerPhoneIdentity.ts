@@ -13,11 +13,11 @@ export function normalizeCustomerPhone(value: string): string | null {
     // +91 is the India country code; do not accept a domestic trunk zero
     // after it. Other international numbers must be complete E.164 values.
     if (/^91[6-9]\d{9}$/.test(digits)) return `+${digits}`;
-  if (/^0091[6-9]\d{9}$/.test(digits)) return `+91${digits.slice(4)}`;
     if (!digits.startsWith('91') && /^[1-9]\d{7,14}$/.test(digits)) return `+${digits}`;
     return null;
   }
 
+  if (/^0091[6-9]\d{9}$/.test(digits)) return `+91${digits.slice(4)}`;
   if (/^[6-9]\d{9}$/.test(digits)) return `+91${digits}`;
   if (/^91[6-9]\d{9}$/.test(digits)) return `+${digits}`;
   if (/^0[6-9]\d{9}$/.test(digits)) return `+91${digits.slice(1)}`;

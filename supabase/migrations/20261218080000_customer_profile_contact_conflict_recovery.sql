@@ -15,7 +15,7 @@ as $$
     select studioflow_android_private.normalize_phone_e164(p_phone) as phone_e164
   )
   select case
-    when phone_e164 ~ '^\\+91[6-9][0-9]{9}$' then phone_e164
+    when phone_e164 ~ '^\+91[6-9][0-9]{9}$' then phone_e164
     else null
   end
   from normalized;
@@ -127,7 +127,7 @@ begin
   if p_phone is null or length(btrim(p_phone)) > 30 then
     raise exception 'Enter a valid contact phone';
   end if;
-  if p_whatsapp is null or p_whatsapp !~ '^\\+91[1-9][0-9]{9}$' then
+  if p_whatsapp is null or p_whatsapp !~ '^\+91[1-9][0-9]{9}$' then
     raise exception 'Enter a valid +91 WhatsApp number';
   end if;
 
