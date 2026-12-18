@@ -9,6 +9,14 @@
       "sha256": "3c5e077d3a35c133c7f799ec6c91e31ddaf5b2cfd651bd6d12d4a1337ab08074",
       "purpose": "Keep Customer App profile access available when legacy phone/WhatsApp contacts are ambiguous; separate non-contact profile updates from contact claims; align India contact normalization and limit identity refresh to actual contact edits.",
       "reason": "Additive profile recovery and contact-normalization correction. Pending owner review; not applied to staging or production. Existing Auth UID ownership, strict mobile_profiles_own RLS, verified-phone guards and no-auto-merge policy remain enforced. The shared E.164 normalizer canonicalizes 0091 dialing-prefix values before signup, verified-phone or contact-claim comparisons."
+    },
+    {
+      "version": "20261218114824",
+      "file": "20261218114824_customer_profile_verified_phone_compat.sql",
+      "name": "customer_profile_verified_phone_compat",
+      "sha256": "dfc2a9f6c10cd80717245d49667acb820b5dd62e2b4860649d0c9af3c00b8a3b",
+      "purpose": "Ensure the active Customer App profile has a nullable verified phone field without backfilling or changing identity or access rules.",
+      "reason": "Additive compatibility repair; pending owner review. The earlier customer identity migration also adds this column, so this step is safe after it. Do not treat this as deployment of the identity or profile-save RPCs."
     }
   ],
   "deferred_owner_review": [
