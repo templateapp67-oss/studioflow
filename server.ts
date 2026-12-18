@@ -30,7 +30,7 @@ import {
   installProcessGuards,
   sendJson,
 } from "./server/httpSafety";
-import { rateLimit } from "./server/rateLimit";
+import { rateLimit, rateLimitLocalProbe } from "./server/rateLimit";
 import { clientErrorHandler } from "./server/clientError";
 import {
   strictBody,
@@ -238,12 +238,13 @@ async function startServer() {
   const securityCenterRoute = asyncHandler(async (req, res) => {
     await securityCenterHandler(req, res);
   });
-  // Every request here costs an outbound token verification and at least one
-  // PostgREST call, so the address is budgeted before the handler runs (429 +
-  // Retry-After, or 503 fail-closed when the shared store is unreachable), and
-  // the verified session gets its own ceiling inside the handler.
+  // GET/HEAD is a credential-free, local configuration probe. Keep it
+  // available without Postgres while bounding requests per instance. POST
+  // performs remote verification and queries, so the shared address and
+  // session budgets still fail closed if unavailable.
   const securityCenterLimit = rateLimit({ name: 'security-center', windowMs: 60_000, max: 60 });
-  app.get('/api/security-center', securityCenterLimit, securityCenterRoute);
+  const securityCenterProbeLimit = rateLimitLocalProbe({ name: 'security-center-probe', windowMs: 60_000, max: 60 });
+  app.get('/api/security-center', securityCenterProbeLimit, securityCenterRoute);
   app.post('/api/security-center', securityCenterLimit, securityCenterRoute);
 
   // API Routes
@@ -687,6 +688,9 @@ Return strictly valid JSON in this format:
   // that demands an AAL2 session.
   app.post("/api/account/recovery-codes/consume", strictBody(RECOVERY_CONSUME_SCHEMA, { maxBytes: 4 * 1024 }), recoveryConsumeHandler);
   app.get("/api/account/recovery-codes/active", recoveryActiveHandler);
+  // Match the shared Vercel handler: unsupported methods return 405 + Allow.
+  app.all("/api/account/recovery-codes/consume", recoveryConsumeHandler);
+  app.all("/api/account/recovery-codes/active", recoveryActiveHandler);
 
   // Server-authoritative 25% booking deposit. The database (`register_payment`)
   // and the payments edge function remain the money-authoritative layers; this

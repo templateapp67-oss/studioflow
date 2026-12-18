@@ -137,6 +137,32 @@ function respondLimited(res: Response, name: string, result: RateLimitResult): v
 }
 
 /**
+ * A strictly read-only, credential-free diagnostics probe must remain usable
+ * when the shared limiter itself is unconfigured or unavailable. This bounded
+ * local budget is deliberately limited to GET/HEAD and performs no database or
+ * network work. Cost-bearing routes must continue using rateLimit().
+ */
+export function rateLimitLocalProbe(options: RateLimitOptions): RequestHandler {
+  const store = createRateLimitStore(options.windowMs, options.max, options.maxKeys, options.now);
+  return (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.setHeader('Allow', 'GET, HEAD');
+      res.status(405).json({ error: 'Method not allowed.' });
+      return;
+    }
+    const result = store.hit(clientKey(req));
+    res.setHeader('RateLimit-Limit', String(result.limit));
+    res.setHeader('RateLimit-Remaining', String(result.remaining));
+    res.setHeader('RateLimit-Reset', String(result.resetAfterSeconds));
+    if (!result.allowed) {
+      respondLimited(res, options.name, result);
+      return;
+    }
+    next();
+  };
+}
+
+/**
  * Express middleware wrapping one limiter.
  *
  * The key is the verified user id when `res.locals.authUser` was set by the auth

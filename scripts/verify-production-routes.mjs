@@ -243,6 +243,18 @@ try {
   const recoveryGet = await get('/api/account/recovery-codes/active');
   assert.equal(recoveryGet.status, 401, 'recovery-window probe needs a session');
   assert.equal(JSON.parse(recoveryGet.body).active, false);
+  const unsupportedRecovery = await fetch(base + '/api/account/recovery-codes/consume');
+  assert.equal(unsupportedRecovery.status, 405, 'consume GET returns a method denial instead of a missing endpoint');
+  assert.equal(unsupportedRecovery.headers.get('allow'), 'POST');
+  assert.equal((await unsupportedRecovery.json()).error, 'Method not allowed.');
+  const unsupportedActive = await fetch(base + '/api/account/recovery-codes/active', { method: 'POST' });
+  assert.equal(unsupportedActive.status, 405);
+  assert.equal(unsupportedActive.headers.get('allow'), 'GET');
+  const securityProbe = await fetch(base + '/api/security-center');
+  assert.equal(securityProbe.status, 200);
+  assert.equal(securityProbe.headers.get('ratelimit-limit'), '60');
+  assert.deepEqual(Object.keys(await securityProbe.json()).sort(), ['configured', 'dns_checks', 'enabled', 'pentagi', 'reason']);
+
   const asset = readdirSync('dist/assets').find(file => /^main-.*\.js$/.test(file));
   assert.ok(asset);
   route = await get('/assets/' + asset);
