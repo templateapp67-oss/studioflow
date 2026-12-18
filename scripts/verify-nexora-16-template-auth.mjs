@@ -112,7 +112,19 @@ assert.match(aureliaHeader, /Customer Login/, 'Aurelia must expose login');
 assert.match(aureliaHeader, /Sign up/, 'Aurelia must expose signup');
 assert.match(aureliaHeader, /site-customer-logout/, 'Aurelia must expose desktop logout');
 assert.match(aureliaHeader, /site-customer-logout-mobile/, 'Aurelia must expose mobile logout');
-assert.doesNotMatch(customerWebsite, /React\.lazy\(/, 'published salon templates must remain synchronously renderable for SSR and static verification');
+// The booking modal is intentionally lazy, but salon page templates remain
+// synchronous so the server renderer can emit complete HTML for every tenant.
+const lazyTemplateImport = /React\.lazy\(\s*\(\)\s*=>\s*import\(\s*['"][^'"]*(?:Website|Sections)['"]\s*\)/;
+assert.doesNotMatch(
+  customerWebsite,
+  lazyTemplateImport,
+  'published salon page templates must remain synchronously renderable for SSR and static verification',
+);
+assert.match(
+  customerWebsite,
+  /import\s*\{\s*LuxuryEditorialWebsite\s*\}\s*from\s*['"]\.\/LuxuryEditorialWebsite['"]/,
+  'the published Ziya template remains a synchronous import for SSR',
+);
 
 
 const authIsolation = read('scripts/verify-auth-access-hardening.mjs');

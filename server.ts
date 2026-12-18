@@ -3,6 +3,7 @@ import {sitemapHandler} from "./server/sitemap";
 import {bookingEmailHandler,emailStatusHandler} from "./server/bookingEmail";
 import {staffInviteEmailHandler,staffInviteStatus} from "./server/staffInviteEmail";
 import express from "express";
+import compression from "compression";
 import { createServer } from "node:http";
 import path from "path";
 import { createServer as createViteServer } from "vite";
@@ -757,6 +758,15 @@ Return strictly valid JSON in this format:
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
+    // Public hashed JS/CSS and server-rendered HTML are compressible. Negotiate
+    // gzip/Brotli using the actual Accept-Encoding header, without touching API
+    // responses (including streaming endpoints or authenticated data).
+    const compressPublic = compression();
+    app.use((req, res, next) => {
+      if ((req.method !== 'GET' && req.method !== 'HEAD') ||
+          req.path === '/api' || req.path.startsWith('/api/') || req.headers.range) return next();
+      return compressPublic(req, res, next);
+    });
     // Match Vercel root middleware before express.static can serve index.html.
     // Keep customer and private app/session flows on their existing SPA path.
     app.use((req, res, next) => {

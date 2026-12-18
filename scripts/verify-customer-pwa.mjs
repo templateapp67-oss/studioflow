@@ -41,7 +41,10 @@ assert.equal(vercel.rewrites[entryIndex].destination, '/customer-app/index.html'
 assert.equal(vercel.headers.find(({source}) => source === '/customer-app').headers[0].value, 'noindex, nofollow');
 console.log('PASS: Customer App navigation, separate app shell, PWA metadata and Vercel routing.');
 
-const salonWebsite = fs.readFileSync('src/App.tsx', 'utf8');
+const salonWebsite = fs.readFileSync('src/PublishedWebsite.tsx', 'utf8');
+const storefrontRenderer = fs.readFileSync('server/storefrontRenderer.tsx', 'utf8');
+assert.match(storefrontRenderer, /CUSTOMER_APP_PUBLIC_PATH\s*\+\s*'\?site='/);
+assert.match(storefrontRenderer, /CUSTOMER_APP_PUBLIC_PATH\s*\+\s*'\?tab=bookings'/);
 const templateWebsite = fs.readFileSync('src/components/SalonWebsitePreview.tsx', 'utf8');
 const customerHeader = fs.readFileSync('src/components/CustomerWebsiteHeader.tsx', 'utf8');
 const customerModel = fs.readFileSync('src/components/customer/model.ts', 'utf8');

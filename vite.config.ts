@@ -4,9 +4,33 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { getAppBuildId } from './scripts/buildId';
 
+// Browser-only template splitting. The esbuild SSR renderer and source-level
+// tests keep synchronous imports so server HTML never renders a lazy fallback.
+const splitStorefrontTemplates = {
+  name: 'split-storefront-templates',
+  enforce: 'pre' as const,
+  apply: 'build' as const,
+  transform(source: string, id: string) {
+    if (!id.replace(/\\/g, '/').endsWith('/src/components/CustomerSalonWebsite.tsx')) return;
+    const pattern = /^import\s*\{\s*(KeshKraftWebsite|AureliaBeautyWebsite|VogueNoirWebsite|HairSpaWebsite|DermacureWebsite|BodhiTreeWebsite|PrismChromaWebsite|ShringaarRoyalWebsite|IronInkWebsite|ArchFlutterWebsite|VedaSanjeevaniWebsite|LuxuryEditorialWebsite|AuraUnisexWebsite)\s*\}\s*from\s*(['"])([^'"]+)\2;\s*$/gm;
+    let count = 0;
+    const code = source.replace(pattern, (_match, name: string, _quote: string, modulePath: string) => {
+      count++;
+      return 'const ' + name + ' = React.lazy(() => import(' + JSON.stringify(modulePath) + ').then(module => ({ default: module.' + name + ' })));';
+    });
+    if (count !== 13) throw new Error('Expected 13 storefront template imports, found ' + count);
+    // Declarations must follow the React import (React.lazy executes eagerly).
+    const declarations = code.match(/^const \w+Website = React\.lazy\(.*$/gm) || [];
+    const without = code.replace(/^const \w+Website = React\.lazy\(.*$/gm, '');
+    const anchor = "import React,{useEffect,useMemo,useRef,useState} from 'react';";
+    if (!without.includes(anchor) || declarations.length !== count) throw new Error('Storefront lazy import anchor changed');
+    return { code: without.replace(anchor, anchor + '\n' + declarations.join('\n')), map: null };
+  },
+};
+
 export default defineConfig({
   define: { __APP_BUILD_ID__: JSON.stringify(getAppBuildId()) },
-  plugins: [react(), tailwindcss()],
+  plugins: [splitStorefrontTemplates, react(), tailwindcss()],
   // The hosted preview proxy serves the app from a *.e2b.app host.
   server: { host: '0.0.0.0', allowedHosts: ['.e2b.app', 'localhost', '127.0.0.1'] },
   preview: { host: '0.0.0.0', allowedHosts: ['.e2b.app', 'localhost', '127.0.0.1'] },
@@ -17,6 +41,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
+        storefront: resolve(__dirname, 'storefront-shell.html'),
         login: resolve(__dirname, 'login.html'),
         customer: resolve(__dirname, 'customer-app/index.html'),
       },
