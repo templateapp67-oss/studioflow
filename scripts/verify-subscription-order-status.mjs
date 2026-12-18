@@ -4,11 +4,11 @@ import { createOfflineMigratedDb } from './lib/offline-migrated-db.mjs';
 import { assertMigrationRollback } from './lib/verify-migration-rollback.mjs';
 
 const migration = readFileSync(
-  'supabase/migrations/20261218134237_subscription_order_status_lookup.sql',
+  'supabase/migrations/20261218135530_subscription_order_status_lookup.sql',
   'utf8',
 );
 const activationMigration = readFileSync(
-  'supabase/migrations/20261218134240_subscription_activation_contract.sql',
+  'supabase/migrations/20261218135533_subscription_activation_contract.sql',
   'utf8',
 );
 const { db } = await createOfflineMigratedDb({ includeSubscriptions: true });
@@ -20,10 +20,10 @@ try {
     'supabase/migrations/20261211110000_razorpay_subscription_event_processing.sql',
     'supabase/migrations/20261211120000_razorpay_subscription_customer_consent.sql',
   ]) await db.exec(readFileSync(file, 'utf8'));
-  await assertMigrationRollback(db, migration, '20261218134237_subscription_order_status_lookup.sql');
+  await assertMigrationRollback(db, migration, '20261218135530_subscription_order_status_lookup.sql');
   await db.exec(migration);
   await db.exec(migration);
-  await assertMigrationRollback(db, activationMigration, '20261218134240_subscription_activation_contract.sql');
+  await assertMigrationRollback(db, activationMigration, '20261218135533_subscription_activation_contract.sql');
   await db.exec(activationMigration);
   await db.exec(activationMigration);
   const { rows: [permissions] } = await db.query(`

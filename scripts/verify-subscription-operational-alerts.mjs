@@ -20,8 +20,8 @@ try {
       next_attempt_at timestamptz
     );
   `);
-  const alertMigration = readFileSync('supabase/migrations/20261218134244_subscription_operational_alerts.sql', 'utf8');
-  await assertMigrationRollback(db, alertMigration, '20261218134244_subscription_operational_alerts.sql');
+  const alertMigration = readFileSync('supabase/migrations/20261218135537_subscription_operational_alerts.sql', 'utf8');
+  await assertMigrationRollback(db, alertMigration, '20261218135537_subscription_operational_alerts.sql');
   await db.exec(alertMigration);
 
   const grants = (await db.query(`select

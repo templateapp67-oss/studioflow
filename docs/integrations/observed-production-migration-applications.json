@@ -3,7 +3,7 @@
   "project_ref": "zilwgiuiygqqardzutxi",
   "observed_at": "2026-12-18",
   "status": "observed_applied_in_production",
-  "provenance": "Read-only production checks confirm the 18 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. These observations establish migration history and recorded source identity only; they do not establish full live schema parity or authorize any of the remaining pending releases.",
+  "provenance": "Read-only production checks confirm the 19 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. These observations establish migration history and recorded source identity only; they do not establish full live schema parity or authorize any of the remaining pending releases.",
   "migrations": [
     {
       "version": "20261210120300",
@@ -195,6 +195,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-18",
       "validation": "Production migration applied with owner approval. Exact stored SQL matches this Git source. Verified three columns, checks, 20 existing profiles preserved, Auth UID scoped profile read succeeds, other profiles invisible, authenticated SELECT only and RLS enabled. Does not install either split profile-save RPC or infer verified identity."
+    },
+    {
+      "version": "20261218135528",
+      "name": "customer_profile_guarded_read_and_split_contact_save",
+      "file": "20261218135528_customer_profile_guarded_read_and_split_contact_save.sql",
+      "git_blob_sha": "3f067021b6da1eca0755222576d600929fd05773",
+      "database_statement_count": 1,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-18",
+      "validation": "Owner-approved production fix; exact stored SQL matches Git source. All 20 existing Auth-UID-scoped profiles read successfully; 13 have actual contact overlap. RLS and anonymous RPC denial verified. Both split profile-save RPCs installed. Guarded test on disposable PostgreSQL verifies name/DOB, formatting-only edit, unique contact recovery, collision denial, shared row preservation and private helper ACL. No real profile values mutated by migration."
     }
   ]
 }

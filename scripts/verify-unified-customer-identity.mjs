@@ -15,8 +15,8 @@ const { normalizeCustomerPhone, isCanonicalCustomerPhone } = phoneModule;
 
 const migrationPath = 'supabase/migrations/20261214090000_unified_customer_auth_identity.sql';
 const migration = readFileSync(migrationPath, 'utf8');
-const legacyHydrationMigration = readFileSync('supabase/migrations/20261218134249_allow_legacy_customer_contact_profile_hydration.sql', 'utf8');
-const dobContactSyncMigration = readFileSync('supabase/migrations/20261218134251_customer_dob_sync_only_changed_contacts.sql', 'utf8');
+const legacyHydrationMigration = readFileSync('supabase/migrations/20261218135542_allow_legacy_customer_contact_profile_hydration.sql', 'utf8');
+const dobContactSyncMigration = readFileSync('supabase/migrations/20261218135544_customer_dob_sync_only_changed_contacts.sql', 'utf8');
 const emailSignIn = readFileSync('src/components/customer/EmailSignIn.tsx', 'utf8');
 const phoneLink = readFileSync('src/components/customer/PhoneIdentityVerification.tsx', 'utf8');
 const emailLink = readFileSync('src/components/customer/EmailIdentityVerification.tsx', 'utf8');

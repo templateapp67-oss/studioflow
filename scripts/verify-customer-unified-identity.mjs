@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 import { PGlite } from '@electric-sql/pglite';
 
 const read = (path) => readFileSync(path, 'utf8');
-const migration = read('supabase/migrations/20261218134236_customer_unified_identity.sql');
+const migration = read('supabase/migrations/20261218135529_customer_unified_identity.sql');
 
 const phoneGuardStart = migration.indexOf('reject_duplicate_customer_signup_phone()');
 const phoneGuardLock = migration.indexOf('pg_advisory_xact_lock(hashtextextended(normalized_phone, 94127))', phoneGuardStart);

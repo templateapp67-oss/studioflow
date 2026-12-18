@@ -5,7 +5,7 @@ const billing = await readFile(new URL('../src/components/OwnerPlanBilling.tsx',
 const inbox = await readFile(new URL('../src/components/BookingNotificationInbox.tsx', import.meta.url), 'utf8');
 const paymentWorker = await readFile(new URL('../supabase/functions/studioflow-payments/index.ts', import.meta.url), 'utf8');
 const whatsapp = await readFile(new URL('../supabase/functions/nexora-whatsapp-webhook/index.ts', import.meta.url), 'utf8');
-const migration = await readFile(new URL('../supabase/migrations/20261218134242_studioflow_subscription_payment_in_app_notification.sql', import.meta.url), 'utf8');
+const migration = await readFile(new URL('../supabase/migrations/20261218135535_studioflow_subscription_payment_in_app_notification.sql', import.meta.url), 'utf8');
 
 // Sharing is explicit, contains no private identifiers or invoice URLs, and
 // provides a copy/print fallback when WhatsApp cannot be opened.
