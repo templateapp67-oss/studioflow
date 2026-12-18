@@ -488,7 +488,15 @@ const froms=[...src.matchAll(/\.from\(\s*['"`]([A-Za-z0-9_-]+)['"`]/g)].map(m=>m
 const tables=froms.filter(n=>!n.includes('-'));
 const bucketsUsed=[...new Set(froms.filter(n=>n.includes('-')))];
 const missingRpc=[];
+const independentlyVerifiedCustomerProfileRpcs=new Set([
+  // These two newer profile RPCs are replayed and privilege-tested by
+  // scripts/verify-customer-contact-recovery-db.mjs. The compact generic
+  // migration fixture intentionally does not replay the customer identity chain.
+  'studioflow_customer_update_non_contact_details',
+  'studioflow_customer_update_contact_details',
+]);
 for(const r of rpcs){
+  if(independentlyVerifiedCustomerProfileRpcs.has(r)) continue;
   const hit=await db.query(`select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname=$1`,[r]);
   if(!hit.rows.length)missingRpc.push(r);
 }
