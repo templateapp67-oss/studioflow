@@ -17,18 +17,22 @@ declare
   v_keys text[] := array['phone', 'phone_number', 'whatsapp_number'];
 begin
   foreach v_key in array v_keys loop
-    if tg_op = 'INSERT'
-       or (new.raw_user_meta_data ->> v_key)
+    if tg_op = 'INSERT' then
+      v_raw := nullif(btrim(new.raw_user_meta_data ->> v_key), '');
+    elsif (new.raw_user_meta_data ->> v_key)
           is distinct from (old.raw_user_meta_data ->> v_key) then
       v_raw := nullif(btrim(new.raw_user_meta_data ->> v_key), '');
-      if v_raw is not null then
-        v_contact := studioflow_android_private.normalize_phone_e164(v_raw);
-        if v_contact is null then
-          raise exception 'Enter a valid phone or WhatsApp number'
-            using errcode = '22023';
-        end if;
-        v_contacts := array_append(v_contacts, v_contact);
+    else
+      v_raw := null;
+    end if;
+
+    if v_raw is not null then
+      v_contact := studioflow_android_private.normalize_phone_e164(v_raw);
+      if v_contact is null then
+        raise exception 'Enter a valid phone or WhatsApp number'
+          using errcode = '22023';
       end if;
+      v_contacts := array_append(v_contacts, v_contact);
     end if;
   end loop;
 
