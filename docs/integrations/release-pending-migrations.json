@@ -33,6 +33,14 @@
       "sha256": "e121340a0bb7235f02bb60e0799aa91acb15766c359e7895bd3cde94c981a04f",
       "purpose": "Synchronize customer phone/WhatsApp values in either direction only when the matching source field changed, so DOB-only profile updates do not rewrite unrelated legacy contacts.",
       "reason": "Additive bidirectional trigger-function correction; not applied to staging or production. Pending owner review and exact-chain validation. Existing Auth UID, phone/WhatsApp identity guards, trigger-only function ACLs, and contact-change propagation remain intact."
+    },
+    {
+      "version": "20261218080000",
+      "file": "20261218080000_customer_profile_contact_conflict_recovery.sql",
+      "name": "customer_profile_contact_conflict_recovery",
+      "sha256": "1fd20a52512a5c83fa884415329b86a87f6e2a1e0a35807935198b0798634145",
+      "purpose": "Keep Customer App profile access available when legacy phone/WhatsApp contacts are ambiguous; separate non-contact profile updates from contact claims; align India contact normalization and limit identity refresh to actual contact edits.",
+      "reason": "Additive profile recovery and contact-normalization correction. Pending owner review; not applied to staging or production. Existing Auth UID ownership, RLS, verified-phone guards and no-auto-merge policy remain enforced."
     }
   ],
   "deferred_owner_review": [
