@@ -89,7 +89,19 @@ export function useCustomerProfile(session:Session|null,revision:number){
  const uid=session?.user?.id||'',current=useRef(uid),ticket=useRef(0);current.current=uid;
  const [state,setState]=useState<{uid:string;profile:CustomerProfile;photoUrl:string;preferences:CustomerPreferences;loaded:boolean;missing?:boolean;failed?:boolean;authRequired?:boolean;identityConflict?:boolean}>({uid:'',profile:EMPTY,photoUrl:'',preferences:{theme:'light',language:'en'},loaded:false}),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const reload=useCallback(async()=>{const id=++ticket.current;setError('');if(!uid){let preferences:CustomerPreferences={theme:'light',language:'en'};try{const local=JSON.parse(localStorage.getItem('nexora_customer_preferences_v1')||'{}');preferences={theme:local.theme==='dark'?'dark':'light',language:local.language==='hi'?'hi':'en'}}catch{}setState({uid:'',profile:EMPTY,photoUrl:'',preferences,loaded:true});return;}
- try{const [result,prefs]=await Promise.all([readCustomerProfile(uid),withTimeout(supabase.from('studioflow_customer_preferences').select('theme,language,notifications_enabled').eq('customer_id',uid).maybeSingle(),15000,'Loading your preferences')]);if(id!==ticket.current||current.current!==uid)return;if(prefs.error)throw prefs.error;setError(result.photoError);const identityConflict=result.identityConflict||Number(result.profile.phone_identity_conflict_count||0)>0;setState({uid,...result,identityConflict,preferences:prefs.data||{theme:'light',language:'en'},loaded:true,failed:false});}catch(e){if(id===ticket.current&&current.current===uid){setError(message(e));{const authRequired=isMissingSessionError(e);setState(s=>s.uid===uid?{...s,loaded:true,failed:true,authRequired,identityConflict:false}:{uid,profile:EMPTY,photoUrl:'',preferences:{theme:'light',language:'en'},loaded:true,failed:true,authRequired,identityConflict:false})}}}},[uid]);
+ try{
+ const result=await readCustomerProfile(uid);
+ let preferences:CustomerPreferences={theme:'light',language:'en'},preferencesError='';
+ try{
+  const prefs=await withTimeout(supabase.from('studioflow_customer_preferences').select('theme,language,notifications_enabled').eq('customer_id',uid).maybeSingle(),15000,'Loading your preferences');
+  if(prefs.error)throw prefs.error;
+  preferences=prefs.data||preferences;
+ }catch(e){preferencesError=message(e);}
+ if(id!==ticket.current||current.current!==uid)return;
+ setError(result.photoError||preferencesError);
+ const identityConflict=result.identityConflict||Number(result.profile.phone_identity_conflict_count||0)>0;
+ setState({uid,...result,identityConflict,preferences,loaded:true,failed:false});
+ }catch(e){if(id===ticket.current&&current.current===uid){setError(message(e));{const authRequired=isMissingSessionError(e);setState(s=>s.uid===uid?{...s,loaded:true,failed:true,authRequired,identityConflict:false}:{uid,profile:EMPTY,photoUrl:'',preferences:{theme:'light',language:'en'},loaded:true,failed:true,authRequired,identityConflict:false})}}}},[uid]);
  useEffect(()=>{void reload();return()=>{ticket.current++}},[reload,revision]);
  useEffect(()=>{if(!uid)return;const visible=()=>{if(!document.hidden)void reload()};window.addEventListener('focus',visible);window.addEventListener('nexora-customer-profile-updated',visible);const timer=setInterval(visible,25*60*1000);document.addEventListener('visibilitychange',visible);return()=>{clearInterval(timer);window.removeEventListener('focus',visible);window.removeEventListener('nexora-customer-profile-updated',visible);document.removeEventListener('visibilitychange',visible)}},[uid,reload]);
  async function saveProfile(full_name:string,phone:string){if(!uid)throw new Error('Sign in to edit your profile.');setBusy(true);setError('');try{const {error}=await supabase.rpc('studioflow_android_save_profile',{p_name:full_name.trim(),p_phone:phone.trim()});if(error)throw error;if(current.current===uid)setState(s=>s.uid===uid?{...s,profile:{...s.profile,full_name:full_name.trim(),phone:phone.trim()}}:s);}finally{setBusy(false)}}
