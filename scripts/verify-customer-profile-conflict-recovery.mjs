@@ -15,6 +15,12 @@ const [app, profileHook, profileUi, appointments, deepLink, legacyMigration, rls
 ]);
 
 assert.match(profileHook, /export function isCustomerIdentityConflictError/);
+assert.match(profileHook, /const result=await readCustomerProfile\\(uid\\)/,
+  'the authenticated customer profile must be loaded independently from preferences');
+assert.match(profileHook, /catch\\(e\\)\\{preferencesError=message\\(e\\);\\}/,
+  'a preferences failure must not turn a successful own-profile read into account.failed');
+assert.match(profileHook, /setState\\(\\{uid,\\.\\.\\.result,identityConflict,preferences,loaded:true,failed:false\\}\\)/,
+  'the profile state remains loaded after an independent preferences failure');
 assert.match(profileHook, /if\(!isCustomerIdentityConflictError\(error\)\)throw error/);
 assert.match(profileHook, /from\('studioflow_android_profiles'\)[\s\S]*eq\('customer_id',uid\)\.maybeSingle\(\)/,
   'conflict fallback must read only the current user's RLS-scoped row');
