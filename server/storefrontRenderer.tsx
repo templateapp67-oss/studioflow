@@ -22,7 +22,14 @@ export function getStorefrontAssetTags(businessType?: string): string {
   const templateLinks = (businessType ? __NEXORA_STOREFRONT_TEMPLATE_CSS__[businessType] || [] : [])
     .filter(file => !links.some(tag => tag.includes('href="/' + file + '"')))
     .map(file => '<link rel="stylesheet" href="/' + file + '">');
-  return [...links, ...templateLinks, ...scripts].join('\n');
+  // The complete SSR content is already present. Prioritize its styles and
+  // hero over downloading the hydration graph (which contains booking,
+  // account and shared template code). The module entry discovers its own
+  // imports normally; avoid initiating dozens of speculative fetches in
+  // parallel with the critical image and styles.
+  const styles = links.filter(tag => tag.includes('rel="stylesheet"'));
+  const hydrationScripts = scripts.map(tag => tag.replace('<script type="module"', '<script type="module" fetchpriority="low"'));
+  return [...styles, ...templateLinks, ...hydrationScripts].join('\n');
 }
 
 export interface PublishedSalonRenderResult {

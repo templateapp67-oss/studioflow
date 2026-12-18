@@ -467,7 +467,7 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
     head = renderHead(rendered.profile, rendered.site, canonical, {
       generateSeoDefaults: generateStorefrontSeoDefaults,
       websiteFavicon: storefrontFavicon,
-    }) + '\n' + assetTags + '\n' + rendered.preloadTags.join('\n');
+    }) + '\n' + rendered.preloadTags.join('\n') + '\n' + assetTags;
   } catch (headError) {
     safeLogger.error('[storefront-ssr] SEO/asset module initialization failed', headError);
     res.status(503);
