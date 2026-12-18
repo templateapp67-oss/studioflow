@@ -12,7 +12,7 @@ Include the customer preference URL in the approved template's static body:
 https://nexorasalon.online/?app=1&tab=profile
 Include STOP instructions and honor replies using the owner's Do Not Contact controls. Inbound STOP webhooks and provider delivery webhooks are not implemented here. Accepted records indicate provider acceptance only, never delivery.
 
-Browser CORS is exact-origin only (no wildcard). The handler allows `https://nexorasalon.online`, the project origin `https://studioflow-ashen-pi.vercel.app`, and the existing branded origin `https://nexora-one-white-label.templateapp67.chatgpt.site`. Add any future deployment origin only after verifying its exact hostname and updating the allowlist and CORS tests together. OPTIONS preflight allows only POST and the required Supabase request headers.
+Browser CORS is exact-origin only (no wildcard). The handler allows `https://nexorasalon.online`, the project origin `https://studioflow-ashen-pi.vercel.app`, and `https://www.nexorasalon.online` (the retired ChatGPT-hosted deployment is not allowed). Add any future deployment origin only after verifying its exact hostname and updating the allowlist and CORS tests together. OPTIONS preflight allows only POST and the required Supabase request headers.
 
 The owner prepares a campaign and attaches an owned uploaded ad. The review screen precedes sending. Each call claims at most ten recipients, rechecks consent/blocks before every provider request, and persists accepted/failed/unknown/skipped outcomes. Concurrent claims cannot resend processing/accepted rows. Expired processing rows become unknown and are not retried automatically. Unknown outcomes require reconciliation in WhatsApp Manager.
 

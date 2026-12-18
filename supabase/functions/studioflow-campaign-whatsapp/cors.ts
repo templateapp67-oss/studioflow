@@ -1,8 +1,7 @@
 export const CAMPAIGN_ALLOWED_ORIGINS = [
   'https://nexorasalon.online',
+  'https://www.nexorasalon.online',
   'https://studioflow-ashen-pi.vercel.app',
-  // Retain the existing branded origin while its owners migrate.
-  'https://nexora-one-white-label.templateapp67.chatgpt.site',
 ] as const;
 
 const allowedOrigins = new Set<string>(CAMPAIGN_ALLOWED_ORIGINS);
