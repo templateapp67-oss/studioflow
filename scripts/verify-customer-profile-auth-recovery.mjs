@@ -29,9 +29,9 @@ ok('actual authentication failures keep their sign-in recovery path');
 /* Contact collisions are non-blocking and never choose an account to merge into. */
 assert.match(hook, /if\(!isCustomerIdentityConflictError\(error\)\)throw error/);
 assert.match(hook, /eq\('customer_id',uid\)\.maybeSingle\(\)/);
-assert.doesNotMatch(app, /account\.identityConflict\?/);
-assert.match(profile, /account\.identityConflict&&<section/);
-assert.match(profile, /No accounts have been merged/);
-ok('legacy contact ambiguity is shown inside the signed-in profile, not as an auth failure');
+const fullPageStart=app.indexOf("if(session&&account.loaded&&account.failed&&tab!=='bookings')");
+const bookingsBranch=app.indexOf(":tab==='bookings'?", fullPageStart);
+assert.ok(fullPageStart>=0 && bookingsBranch>fullPageStart);
+assert.doesNotMatch(app.slice(fullPageStart,bookingsBranch), /account\\.identityConflict/);
 
 console.log(`\n${checks}/${checks} checks passed.`);

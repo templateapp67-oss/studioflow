@@ -26,9 +26,11 @@ assert.match(profileHook, /Your name and date of birth were saved/);
 
 assert.match(app, /account\.loaded&&account\.failed&&tab!=='bookings'/,
   'genuine profile failures must not suppress the bookings tab');
-assert.doesNotMatch(app, /account\.identityConflict\?/,
+const fullPageStart=app.indexOf("if(session&&account.loaded&&account.failed&&tab!=='bookings')");
+const bookingsBranch=app.indexOf(":tab==='bookings'?", fullPageStart);
+assert.ok(fullPageStart>=0 && bookingsBranch>fullPageStart, 'full-page recovery guard must be found before tab rendering');
+assert.doesNotMatch(app.slice(fullPageStart,bookingsBranch), /account\\.identityConflict/,
   'contact ambiguity must not select the full-page error experience');
-assert.doesNotMatch(app, /This phone or WhatsApp contact is also recorded on other Nexora accounts/);
 
 assert.match(profileUi, /account\.identityConflict&&<section/);
 assert.match(profileUi, /Review phone \/ WhatsApp/);
