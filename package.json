@@ -15,7 +15,7 @@
     "test": "npm run lint && npm run lint:edge && npm run build && npm run test:built && npm run test:voice && npm run test:phone-receptionist && npm run test:customer-identity && npm run test:booking-diagnostics",
     "test:voice": "node --import tsx --test tests/voiceSession.test.ts",
     "test:phone-receptionist": "node --import tsx --test tests/phoneReceptionist.test.ts",
-    "test:customer-identity": "node scripts/verify-unified-customer-identity.mjs && node scripts/verify-customer-unified-identity.mjs && node scripts/verify-customer-profile-conflict-recovery.mjs",
+    "test:customer-identity": "node scripts/verify-unified-customer-identity.mjs && node scripts/verify-customer-unified-identity.mjs && node scripts/verify-customer-profile-conflict-recovery.mjs && node scripts/verify-customer-contact-recovery-db.mjs",
     "test:address": "node scripts/verify-address-stability.mjs",
     "test:wiring": "node scripts/verify-website-wiring.mjs",
     "test:draft-preview": "node scripts/verify-draft-preview-whatsapp.mjs",

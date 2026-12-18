@@ -30,9 +30,11 @@ assert.equal(normalizeCustomerPhone('9876543210'), '+919876543210');
 assert.equal(normalizeCustomerPhone('+91 98765 43210'), '+919876543210');
 assert.equal(normalizeCustomerPhone('919876543210'), '+919876543210');
 assert.equal(normalizeCustomerPhone('09876543210'), '+919876543210');
+assert.equal(normalizeCustomerPhone('00919876543210'), '+919876543210');
+assert.equal(normalizeCustomerPhone('0091 98765 43210'), '+919876543210');
 assert.equal(normalizeCustomerPhone('+14155552671'), '+14155552671');
 assert.equal(normalizeCustomerPhone('+91 09876 543210'), null);
-for (const value of ['', '1234567890', '987654321', '00919876543210', '+9109876543210']) {
+for (const value of ['', '1234567890', '987654321', '+9109876543210']) {
   assert.equal(normalizeCustomerPhone(value), null, `invalid phone must be rejected: ${value}`);
 }
 assert.equal(isCanonicalCustomerPhone('+919876543210'), true);
