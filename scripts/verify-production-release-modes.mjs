@@ -416,6 +416,8 @@ if(bashRuntime.bin){
 const deployFunctionJob=workflow.split('\n  deploy_subscription_function:\n')[1].split('\n  deploy:\n')[0];
 assert(deployFunctionJob.includes("environment:\n      name: production-db"), 'Edge deploy uses the protected production-db environment');
 assert(deployFunctionJob.includes("supabase functions deploy studioflow-subscriptions"), 'only the subscription Edge Function is deployed on this path');
+assert.equal(deployFunctionJob.match(/^          SUPABASE_PROJECT_REF: (\S+)$/m)?.[1], EXPECTED_REF,
+  'automatic subscription release must target the same reviewed production project as migration validation');
 assert(!deployFunctionJob.includes("db push"), 'Edge deploy has no database write step');
 assert(deployFunctionJob.includes("needs.migrate.outputs.pending_migrations == '0'"), 'Edge deploy waits for clean migration history');
 const decisionStep=deployFunctionJob.split('- name: Verify subscription release decision')[1]?.split('\n      - ')[0];

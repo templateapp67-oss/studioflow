@@ -520,7 +520,7 @@ jobs:
       - name: Deploy only the reviewed subscription Edge Function
         if: steps.release_decision.outputs.deploy == 'true'
         env:
-          SUPABASE_PROJECT_REF: zilwgiuygqqardzutxi
+          SUPABASE_PROJECT_REF: zilwgiuiygqqardzutxi
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: supabase functions deploy studioflow-subscriptions --remote="$SUPABASE_PROJECT_REF" --use-api --yes
 
