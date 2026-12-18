@@ -108,7 +108,7 @@ begin
  if length(phone)=10 then phone:='91'||phone;end if;
  select s.slug,s.content->'profile'->>'businessName' into slug,salon from public.studioflow_websites s where owner_id=auth.uid();
  if slug is null then raise exception 'Publish your salon website first';end if;
- body:=replace(replace(replace(campaign.body,'{name}',c->>'name'),'{salon}',coalesce(salon,'Your salon')),'{booking_link}','https://nexora-one-white-label.templateapp67.chatgpt.site/?app=1&site='||slug)||E'\n\nManage preferences: https://nexora-one-white-label.templateapp67.chatgpt.site/?app=1&tab=profile'||E'\nReply STOP to opt out.';
+ body:=replace(replace(replace(campaign.body,'{name}',c->>'name'),'{salon}',coalesce(salon,'Your salon')),'{booking_link}','https://nexorasalon.online/customer-app?site='||slug)||E'\n\nManage preferences: https://nexorasalon.online/customer-app?tab=profile'||E'\nReply STOP to opt out.';
  update public.studioflow_owner_campaign_recipients set opened_at=now() where id=p_recipient;
  return jsonb_build_object('phone',phone,'text',body);
 end $$;
