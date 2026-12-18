@@ -3661,6 +3661,13 @@
       "sha256": "3c5e077d3a35c133c7f799ec6c91e31ddaf5b2cfd651bd6d12d4a1337ab08074",
       "archived_file": "supabase/reconciled-migrations/20261218080000_customer_profile_contact_conflict_recovery.sql",
       "reason": "Read-only production history confirms this SQL is unapplied. Retimestamp unchanged SQL after observed production migration 20261218135528, preserving pending order and review status; not applied by this reconciliation."
+    },
+    {
+      "old_file": "20261218114824_customer_profile_verified_phone_compat.sql",
+      "new_file": "20261218135547_customer_profile_verified_phone_compat.sql",
+      "sha256": "dfc2a9f6c10cd80717245d49667acb820b5dd62e2b4860649d0c9af3c00b8a3b",
+      "archived_file": "supabase/reconciled-migrations/20261218114824_customer_profile_verified_phone_compat.sql",
+      "reason": "Read-only production migration history confirms the original version is not applied. Retimestamp unchanged SQL after the existing pending sequence; retain pending owner review. No production migration was applied."
     }
   ]
 }

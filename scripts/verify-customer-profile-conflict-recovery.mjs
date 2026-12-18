@@ -189,7 +189,7 @@ for (const [missingRpc, expectedMessage] of [
     : [nonContactRpc, contactRpc, 'studioflow_android_profile']);
 }
 
-const compatSql = await read('../supabase/migrations/20261218114824_customer_profile_verified_phone_compat.sql');
+const compatSql = await read('../supabase/migrations/20261218135547_customer_profile_verified_phone_compat.sql');
 assert.match(compatSql, /notify pgrst, 'reload schema'/i);
 const db = new PGlite();
 try {
