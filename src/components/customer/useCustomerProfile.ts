@@ -8,6 +8,30 @@ import {buildStorageFileName,validateUploadFile} from '../../utils/fileSignature
 export type CustomerProfile={customer_id?:string;full_name:string;phone:string;photo_path?:string;referral_code?:string;whatsapp_number?:string;date_of_birth?:string;verified_phone_e164?:string;phone_identity_status?:'unverified'|'ambiguous'|'verified';phone_identity_conflict_count?:number};
 export type CustomerPreferences={theme:'light'|'dark';language:'en'|'hi';notifications_enabled?:boolean};
 const EMPTY:CustomerProfile={full_name:'',phone:''};
+const OWN_PROFILE_FIELDS='customer_id,full_name,phone,photo_path,referral_code,whatsapp_number,date_of_birth';
+const OPTIONAL_IDENTITY_FIELDS='verified_phone_e164,phone_identity_status,phone_identity_conflict_count';
+
+function isMissingOptionalProfileColumn(error:{code?:string;message?:string;details?:string}){
+ return (error.code==='42703'||error.code==='PGRST204')
+  && /\b(?:verified_phone_e164|phone_identity_status|phone_identity_conflict_count)\b/i.test(
+   [error.message,error.details].join(' ')
+  );
+}
+
+// Missing-RPC fallback is intentionally read-only. Do not call the legacy
+// combined write, which cannot preserve the split contact-claim safeguards.
+export function isMissingCustomerProfileSaveRpc(error:{code?:string;message?:string;details?:string}|null,rpc:string){
+ if(!error||(error.code!=='PGRST202'&&error.code!=='42883'))return false;
+ const text=[error.message,error.details].join(' ');
+ if(rpc==='studioflow_customer_update_non_contact_details'){
+  return /\bstudioflow_customer_update_non_contact_details\b/i.test(text);
+ }
+ if(rpc==='studioflow_customer_update_contact_details'){
+  return /\bstudioflow_customer_update_contact_details\b/i.test(text);
+ }
+ return false;
+}
+
 /**
  * True when a failure is really "this request had no valid session", not a bug.
  *
@@ -55,21 +79,32 @@ export async function readCustomerProfile(uid:string){
   identityConflict=true;
   // Do not query another account, auth.users metadata, or the conflict inventory.
   // The RLS policy permits this SELECT only for the current auth.uid().
-  const own=await withTimeout(
-   supabase.from('studioflow_android_profiles')
-    .select('customer_id,full_name,phone,photo_path,referral_code,whatsapp_number,date_of_birth,verified_phone_e164,phone_identity_status,phone_identity_conflict_count')
+  const readOwn=(fields:string)=>withTimeout(
+   supabase.from('studioflow_android_profiles').select(fields)
     .eq('customer_id',uid).maybeSingle(),
    12000,
    'Loading your own customer profile'
   );
+  let own=await readOwn(`${OWN_PROFILE_FIELDS},${OPTIONAL_IDENTITY_FIELDS}`);
+  // An older database may not have the identity migration yet. Do not
+  // infer verification from a contact phone or hide other database errors.
+  if(own.error&&isMissingOptionalProfileColumn(own.error)){
+   own=await readOwn(OWN_PROFILE_FIELDS);
+  }
   if(own.error)throw own.error;
   data=own.data;
  }
  const missing=data==null;
- const profile:CustomerProfile={
-  ...(data||{}),
+ // Preserve the empty profile contract when there is no row to normalize.
+ const profile:CustomerProfile=missing?{...EMPTY}:{
+  ...data,
   full_name:typeof data?.full_name==='string'?data.full_name:'',
-  phone:typeof data?.phone==='string'?data.phone:''
+  phone:typeof data?.phone==='string'?data.phone:'',
+  verified_phone_e164:typeof data?.verified_phone_e164==='string'?data.verified_phone_e164:undefined,
+  phone_identity_status:
+   data?.phone_identity_status==='verified'||data?.phone_identity_status==='ambiguous'||data?.phone_identity_status==='unverified'
+    ?data.phone_identity_status:undefined,
+  phone_identity_conflict_count:typeof data?.phone_identity_conflict_count==='number'?data.phone_identity_conflict_count:0
  };
  let photoUrl='',photoError='';
  if(typeof profile.photo_path==='string'&&profile.photo_path){
@@ -109,16 +144,24 @@ export function useCustomerProfile(session:Session|null,revision:number){
   if(!uid)throw new Error('Sign in to edit your profile.');
   setBusy(true);setError('');
   try{
-   const nonContact=await supabase.rpc('studioflow_customer_update_non_contact_details',{
+   const nonContactRpc='studioflow_customer_update_non_contact_details';
+   const nonContact=await supabase.rpc(nonContactRpc,{
     p_name:full_name.trim(),p_birth_date:birthDate
    });
+   if(isMissingCustomerProfileSaveRpc(nonContact.error,nonContactRpc)){
+    throw new Error('Profile editing is temporarily unavailable because the database update is pending. No changes were saved. You can still view your profile and bookings.');
+   }
    if(nonContact.error)throw nonContact.error;
    if(current.current!==uid)throw new Error('Your account changed. Please sign in again before saving contact details.');
-   const contact=await supabase.rpc('studioflow_customer_update_contact_details',{
+   const contactRpc='studioflow_customer_update_contact_details';
+   const contact=await supabase.rpc(contactRpc,{
     p_phone:phone.trim(),p_whatsapp:whatsapp
    });
    if(contact.error){
     await reload();
+    if(isMissingCustomerProfileSaveRpc(contact.error,contactRpc)){
+     throw new Error('Your name and date of birth were saved. Phone and WhatsApp editing is temporarily unavailable because the database update is pending. Your contact details were not changed.');
+    }
     throw new Error('Your name and date of birth were saved. The phone/WhatsApp change was not saved: '+message(contact.error));
    }
    if(current.current===uid){await reload();window.dispatchEvent(new Event('nexora-customer-profile-updated'));}

@@ -17,7 +17,18 @@ import {
   isCampaignOriginAllowed,
 } from '../supabase/functions/studioflow-campaign-whatsapp/cors.ts';
 
+import { browserCorsHeaders, isAllowedBrowserOrigin } from '../supabase/functions/_shared/browserCors.ts';
 const CANONICAL = 'https://nexorasalon.online';
+const RETIRED = 'https://nexora-one-white-label.templateapp67.chatgpt.site';
+assert.equal(isCampaignOriginAllowed(RETIRED), false);
+assert.equal(campaignPreflight(new Request('https://fn.example.test/campaign', {method:'OPTIONS', headers:{origin:RETIRED}}))?.status, 403);
+assert.equal(isAllowedBrowserOrigin(RETIRED), false);
+assert.equal(browserCorsHeaders(RETIRED, 'authorization')['Access-Control-Allow-Origin'], undefined);
+assert.equal(isAllowedBrowserOrigin(CANONICAL), true);
+assert.equal(isAllowedBrowserOrigin(null), true);
+for (const file of ['studioflow-service-ai-images/index.ts','studioflow-welcome-whatsapp/index.ts']) {
+  assert.ok(!readFileSync('supabase/functions/'+file,'utf8').includes(RETIRED), file+' contains retired origin');
+}
 const SOURCE = readFileSync('supabase/functions/studioflow-service-ai-images/index.ts', 'utf8');
 
 // --- the deployment origin must be allowlisted in both functions ----------

@@ -17,6 +17,12 @@
       "sha256": "b0316c60893937d19ea6718058a9aa44e99750b913eeb67fcc239931745cff8f",
       "purpose": "Preserve the verified live profile recovery contract after existing pending shared-sync and split-save migrations.",
       "reason": "Pending owner review; replay is idempotent and preserves prior approved SQL bytes; not applied to production."
+      "version": "20261218114824",
+      "file": "20261218114824_customer_profile_verified_phone_compat.sql",
+      "name": "customer_profile_verified_phone_compat",
+      "sha256": "dfc2a9f6c10cd80717245d49667acb820b5dd62e2b4860649d0c9af3c00b8a3b",
+      "purpose": "Ensure the active Customer App profile has a nullable verified phone field without backfilling or changing identity or access rules.",
+      "reason": "Additive compatibility repair; pending owner review. The earlier customer identity migration also adds this column, so this step is safe after it. Do not treat this as deployment of the identity or profile-save RPCs."
     }
   ],
   "deferred_owner_review": [
