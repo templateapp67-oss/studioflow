@@ -77,9 +77,9 @@ const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
     throw new Error(`unexpected fetch: ${target}`);
   };
 
-  const run = async (middleware, { ip = '203.0.113.9', headers = {}, user } = {}) => {
+  const run = async (middleware, { ip = '203.0.113.9', headers = {}, user, method = 'POST' } = {}) => {
     const state = { status: 200, body: null, headers: {}, next: false };
-    const req = { ip, method: 'POST', headers, socket: { remoteAddress: ip } };
+    const req = { ip, method, headers, socket: { remoteAddress: ip } };
     const res = {
       locals: user ? { authUser: user } : {},
       status(code) { state.status = code; return this; },
@@ -154,6 +154,21 @@ const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
     const fallbackLimited = await run(fallback, { ip: '198.51.100.23' });
     assert.equal(fallbackLimited.status, 429, 'the development fallback still caps the budget');
     assert.equal(fallbackLimited.body.code, 'rate_limited');
+    // The cheap credential-free probe works on Render when the shared store
+    // is unavailable, while every cost-bearing request remains fail-closed.
+    process.env.RENDER = 'true';
+    const probe = limiter.rateLimitLocalProbe({ name: 'security-center-probe', windowMs: 60_000, max: 2, now: () => 0 });
+    let networkCalls = 0;
+    globalThis.fetch = async () => { networkCalls++; throw new Error('unavailable'); };
+    assert.equal((await run(probe, { method: 'GET' })).next, true);
+    assert.equal((await run(probe, { method: 'HEAD' })).next, true);
+    const probeLimited = await run(probe, { method: 'GET', headers: {'x-forwarded-for': '192.0.2.99'} });
+    assert.equal(probeLimited.status, 429);
+    assert.equal(probeLimited.headers['retry-after'], '60');
+    assert.equal((await run(probe, { method: 'POST' })).status, 405);
+    assert.equal((await run(mw)).status, 503, 'production POST still fails closed without shared configuration');
+    assert.equal(networkCalls, 0, 'probe never queries the shared store');
+
   } finally {
     globalThis.fetch = originalFetch;
     for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key];
