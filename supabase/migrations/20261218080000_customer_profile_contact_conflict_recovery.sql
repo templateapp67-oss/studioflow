@@ -127,7 +127,11 @@ begin
   if p_phone is null or length(btrim(p_phone)) > 30 then
     raise exception 'Enter a valid contact phone';
   end if;
-  if p_whatsapp is null or p_whatsapp !~ '^\+91[1-9][0-9]{9}$' then
+  if p_whatsapp is null or length(btrim(p_whatsapp)) > 30 then
+    raise exception 'Enter a valid WhatsApp number';
+  end if;
+  v_next_whatsapp_e164 := studioflow_android_private.normalize_indian_phone(btrim(p_whatsapp));
+  if v_next_whatsapp_e164 is null then
     raise exception 'Enter a valid +91 WhatsApp number';
   end if;
 
