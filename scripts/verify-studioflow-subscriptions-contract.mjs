@@ -10,7 +10,7 @@ const ownerBilling = readFileSync('src/components/OwnerPlanBilling.tsx', 'utf8')
 const pricingLanding = readFileSync('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8');
 const pricingCards = readFileSync('src/components/nexora-landing/sections/PricingPlansSection.tsx', 'utf8');
 const pricingCss = readFileSync('src/components/nexora-landing/nexoraLanding.css', 'utf8');
-const activeSubscriptionLockMigration = readFileSync('supabase/migrations/20261215100000_nexora_active_subscription_checkout_lock.sql', 'utf8');
+const activeSubscriptionLockMigration = readFileSync('supabase/migrations/20261218131727_nexora_active_subscription_checkout_lock.sql', 'utf8');
 const pendingMigrationRegistry = JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
 const pricing = readFileSync('src/lib/nexoraPricing.ts', 'utf8');
 const testLedger = readFileSync('supabase/migrations/20261204070000_studioflow_subscription_test_checkout_ledger.sql', 'utf8');
@@ -434,7 +434,7 @@ assert.match(previewBrowserE2E, /expectedCheckoutConflictResponses/);
 assert.match(previewBrowserE2E, /expectedHandledCheckoutConflicts/);
 const releaseHistory = JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json', 'utf8'));
 const observedMigrationHistory = JSON.parse(readFileSync('docs/integrations/observed-production-migration-applications.json', 'utf8'));
-const guardFile = '20261215100000_nexora_active_subscription_checkout_lock.sql';
+const guardFile = '20261218131727_nexora_active_subscription_checkout_lock.sql';
 const ownerHeldGuard = pendingMigrationRegistry.migrations.filter(m => m.file === guardFile);
 const approvedGuard = (releaseHistory.release_pending_migrations || []).filter(m => m.file === guardFile);
 const appliedGuard = observedMigrationHistory.migrations.filter(m => m.file === guardFile);

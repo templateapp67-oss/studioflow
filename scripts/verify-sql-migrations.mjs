@@ -8,6 +8,7 @@ import {verifyPhase02BookingSlotPass} from './fixtures/booking-slot-pass-phase02
 import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import { assertMigrationRollback } from './lib/verify-migration-rollback.mjs';
+import './verify-retired-salon-publication.mjs';
 
 const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb({includeSubscriptions: true});
 await verifyPhase02BookingSlotPass(db);
@@ -110,7 +111,7 @@ assert.deepEqual(queuedReceiptJob.rows[0], {
   payment_id: receiptPayment, owner_id: receiptOwner, order_id: receiptOrder, status: "pending",
 }, "verified capture must enqueue one durable subscription receipt job");
 
-const sandboxReceiptSql = readFileSync('supabase/migrations/20261215202500_studioflow_subscription_test_receipt_history.sql', 'utf8');
+const sandboxReceiptSql = readFileSync('supabase/migrations/20261218131728_studioflow_subscription_test_receipt_history.sql', 'utf8');
 await db.exec(sandboxReceiptSql);
 await db.exec(sandboxReceiptSql);
 const sandboxPayment = 'pay_TestReceiptOwner01';
@@ -334,8 +335,8 @@ for (const name of [
 
 // Exercise the owner expense feature migration in the disposable database only.
 // It must be repeatable, owner-scoped, and backed by the approved plan gate.
-const expenseMigrationSql = readFileSync('supabase/migrations/20261214200000_studioflow_owner_expense_records.sql', 'utf8');
-await assertMigrationRollback(db, expenseMigrationSql, '20261214200000_studioflow_owner_expense_records.sql');
+const expenseMigrationSql = readFileSync('supabase/migrations/20261218131726_studioflow_owner_expense_records.sql', 'utf8');
+await assertMigrationRollback(db, expenseMigrationSql, '20261218131726_studioflow_owner_expense_records.sql');
 await db.exec(expenseMigrationSql);
 await db.exec(expenseMigrationSql);
 const expenseSecurity = (await db.query(`
@@ -460,8 +461,8 @@ await db.exec(notificationPreferencesMigration);
 // Replay the new private issuer profile and GSTIN-only customer projection in
 // the same disposable database before verifying the browser RPC inventory.
 for (const file of [
-  '20261214110000_customer_receipt_billing_profile.sql',
-  '20261214110001_customer_receipt_gstin_projection.sql',
+  '20261218131719_customer_receipt_billing_profile.sql',
+  '20261218131720_customer_receipt_gstin_projection.sql',
 ]) {
   const sql=readFileSync('supabase/migrations/'+file,'utf8');
   await db.exec(sql);

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "project_ref": "zilwgiuiygqqardzutxi",
-  "observed_at": "2026-12-16",
+  "observed_at": "2026-12-18",
   "status": "observed_applied_in_production",
-  "provenance": "Read-only production checks confirm the 16 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. These observations establish migration history and recorded source identity only; they do not establish full live schema parity or authorize any of the remaining pending releases.",
+  "provenance": "Read-only production checks confirm the 17 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. These observations establish migration history and recorded source identity only; they do not establish full live schema parity or authorize any of the remaining pending releases.",
   "migrations": [
     {
       "version": "20261210120300",
@@ -171,6 +171,19 @@
       "direct_sql_verification": "A read-only query on project zilwgiuiygqqardzutxi returned exactly one row from supabase_migrations.schema_migrations for version 20261214090000 and name unified_customer_auth_identity, with cardinality(statements)=46 and created_by=NULL. The protected production workflow's Supabase CLI v3 migration list also showed this version in the Remote column. No production writes, migration repair, or schema changes were performed.",
       "observed_at": "2026-12-16",
       "validation": "Exact-version production migration history and stored statement count were verified with a read-only Supabase SQL query; the remote CLI migration list independently confirms the version is applied. The source Git blob matches the tracked migration file. This records migration history and source identity only; it does not claim full production schema parity or identify who executed the migration."
+    },
+    {
+      "version": "20261218131716",
+      "name": "retire_duplicate_vijaysalonjaipur_publication",
+      "file": "20261218131716_retire_duplicate_vijaysalonjaipur_publication.sql",
+      "git_blob_sha": "372c7f5b43ea7163525d6482a4bca24a4952eee6",
+      "database_statement_count": 1,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-18",
+      "production_sql_archive": "supabase/reconciled-migrations/20261218131716_retire_duplicate_vijaysalonjaipur_publication.sql",
+      "production_sql_sha256": "d449c7518f77bd59b72eb5377bf695efd51f596ece1c596a636ae470b82d5381",
+      "validation": "Exact production ledger row returned with one stored statement. Exact SQL archived separately. Executable replay retains identical function, ACL, trigger and UPDATE; only pre/post guards allow isolated environments with no retired tenant row. Existing tenant identity remains required when the retired row exists. No production writes in reconciliation."
     }
   ]
 }

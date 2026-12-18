@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 
 const migration = readFileSync(
-  'supabase/migrations/20261218080000_customer_profile_contact_conflict_recovery.sql',
+  'supabase/migrations/20261218131733_customer_profile_contact_conflict_recovery.sql',
   'utf8',
 );
 const db = new PGlite();

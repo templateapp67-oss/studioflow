@@ -3,8 +3,8 @@
   "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
   "migrations": [
     {
-      "version": "20261218080000",
-      "file": "20261218080000_customer_profile_contact_conflict_recovery.sql",
+      "version": "20261218131733",
+      "file": "20261218131733_customer_profile_contact_conflict_recovery.sql",
       "name": "customer_profile_contact_conflict_recovery",
       "sha256": "3c5e077d3a35c133c7f799ec6c91e31ddaf5b2cfd651bd6d12d4a1337ab08074",
       "purpose": "Keep Customer App profile access available when legacy phone/WhatsApp contacts are ambiguous; separate non-contact profile updates from contact claims; align India contact normalization and limit identity refresh to actual contact edits.",
