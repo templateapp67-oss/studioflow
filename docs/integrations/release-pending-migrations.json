@@ -38,9 +38,9 @@
       "version": "20261218080000",
       "file": "20261218080000_customer_profile_contact_conflict_recovery.sql",
       "name": "customer_profile_contact_conflict_recovery",
-      "sha256": "1fd20a52512a5c83fa884415329b86a87f6e2a1e0a35807935198b0798634145",
+      "sha256": "6d67f68aca072dd8d18f6603e6d81a1d8eb80e13d584bffcd8b34b05b20b8f63",
       "purpose": "Keep Customer App profile access available when legacy phone/WhatsApp contacts are ambiguous; separate non-contact profile updates from contact claims; align India contact normalization and limit identity refresh to actual contact edits.",
-      "reason": "Additive profile recovery and contact-normalization correction. Pending owner review; not applied to staging or production. Existing Auth UID ownership, RLS, verified-phone guards and no-auto-merge policy remain enforced."
+      "reason": "Additive profile recovery and contact-normalization correction. Pending owner review; not applied to staging or production. Existing Auth UID ownership, RLS, verified-phone guards and no-auto-merge policy remain enforced. Includes separator-tolerant canonical validation for existing WhatsApp contact values; formatting-only edits are no-ops."
     }
   ],
   "deferred_owner_review": [
