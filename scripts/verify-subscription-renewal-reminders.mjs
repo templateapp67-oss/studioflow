@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createOfflineMigratedDb } from './lib/offline-migrated-db.mjs';
 import { assertMigrationRollback } from './lib/verify-migration-rollback.mjs';
 
-const migration = 'supabase/migrations/20261214170000_studioflow_subscription_renewal_reminders.sql';
+const migration = 'supabase/migrations/20261218135536_studioflow_subscription_renewal_reminders.sql';
 const read = file => readFileSync(file, 'utf8');
 const ui = read('src/components/OwnerPlanBilling.tsx');
 assert.match(ui, /subscription_renewal_enabled,subscription_renewal_in_app_enabled/);
@@ -30,11 +30,11 @@ try {
     'supabase/migrations/20261204150100_notification_preferences_table.sql',
     'supabase/migrations/20261204150200_notification_preferences_backfill.sql',
     'supabase/migrations/20261214030000_studioflow_in_app_booking_notifications.sql',
-    'supabase/migrations/20261214160000_studioflow_subscription_payment_in_app_notification.sql',
+    'supabase/migrations/20261218135535_studioflow_subscription_payment_in_app_notification.sql',
     migration,
   ]) {
     const sql = read(file);
-    if (file.endsWith('20261214160000_studioflow_subscription_payment_in_app_notification.sql') || file === migration) {
+    if (file.endsWith('20261218135535_studioflow_subscription_payment_in_app_notification.sql') || file === migration) {
       await assertMigrationRollback(db, sql, file.split('/').at(-1));
     }
     await db.exec(sql);

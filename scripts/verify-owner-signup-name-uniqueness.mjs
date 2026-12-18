@@ -103,7 +103,7 @@ try {
   await db.exec('set role authenticated');
   await assert.rejects(save('Taken Salon', 3), conflict('salon_name'));
   await db.exec('reset role');
-  await db.exec(readFileSync('supabase/migrations/20261217050000_preserve_existing_workspace_name_claims.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261218135541_preserve_existing_workspace_name_claims.sql', 'utf8'));
   await insert(ownerTwo, 'Another Owner', 'Different Salon');
   await db.exec('set role authenticated');
   assert.equal((await save('Taken Salon', 3)).rows[0].result.revision, 4, 'an existing site can save with its own display name');

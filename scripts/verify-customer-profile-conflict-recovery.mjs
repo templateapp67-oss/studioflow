@@ -11,9 +11,9 @@ const [app, profileHook, profileUi, appointments, deepLink, legacyMigration, rls
   read('../src/components/customer/Profile.tsx'),
   read('../src/components/customer/Appointments.tsx'),
   read('../src/lib/bookingDeepLink.ts'),
-  read('../supabase/migrations/20261217100500_allow_legacy_customer_contact_profile_hydration.sql'),
-  read('../supabase/migrations/20261217133000_harden_customer_phone_conflict_inventory.sql'),
-  read('../supabase/migrations/20261218080000_customer_profile_contact_conflict_recovery.sql'),
+  read('../supabase/migrations/20261218135542_allow_legacy_customer_contact_profile_hydration.sql'),
+  read('../supabase/migrations/20261218135543_harden_customer_phone_conflict_inventory.sql'),
+  read('../supabase/migrations/20261218135545_customer_profile_contact_conflict_recovery.sql'),
   read('../src/lib/customerPhoneIdentity.ts'),
 ]);
 
@@ -189,7 +189,7 @@ for (const [missingRpc, expectedMessage] of [
     : [nonContactRpc, contactRpc, 'studioflow_android_profile']);
 }
 
-const compatSql = await read('../supabase/migrations/20261218114824_customer_profile_verified_phone_compat.sql');
+const compatSql = await read('../supabase/migrations/20261218135547_customer_profile_verified_phone_compat.sql');
 assert.match(compatSql, /notify pgrst, 'reload schema'/i);
 const db = new PGlite();
 try {
