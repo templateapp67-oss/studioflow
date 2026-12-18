@@ -92,7 +92,13 @@ const initialRefreshes = (await db.query(
 const refreshesBeforeA = initialRefreshes.find(x => x.customer_id === userA).refresh_count;
 
 await db.query("select set_config('request.jwt.claim.sub',$1,false)", [userA]);
+await db.exec('set role anon');
+await assert.rejects(db.query('select * from studioflow_android_private.contact_refresh_log'), { code: '42501' });
+await assert.rejects(db.query('select * from studioflow_android_private.customer_phone_contact_claims'), { code: '42501' });
+await db.exec('reset role');
 await db.exec('set role authenticated');
+await assert.rejects(db.query('select * from studioflow_android_private.contact_refresh_log'), { code: '42501' });
+await assert.rejects(db.query('select * from studioflow_android_private.customer_phone_contact_claims'), { code: '42501' });
 const visibleOwnRows = (await db.query(
   'select customer_id from public.studioflow_android_profiles order by customer_id',
 )).rows;
@@ -126,12 +132,15 @@ assert.deepEqual(afterNonContact, {
   whatsapp_number: '+919876543210',
 }, 'name/DOB updates remain available while a legacy contact is ambiguous');
 
+// Inspect test-only instrumentation as the fixture owner. Do not grant client access.
+await db.exec('reset role');
 const refreshesAfterNonContact = (await db.query(
   'select refresh_count from studioflow_android_private.contact_refresh_log where customer_id=$1',
   [userA],
 )).rows[0].refresh_count;
 assert.equal(refreshesAfterNonContact, refreshesBeforeA, 'name/DOB-only updates must not re-run contact claim synchronization');
 
+await db.exec('set role authenticated');
 // Equivalent contact spellings must be accepted without changing the stored
 // representation or firing the duplicate guard.
 await db.query(
