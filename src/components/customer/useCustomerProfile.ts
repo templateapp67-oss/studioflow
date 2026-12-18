@@ -23,7 +23,13 @@ function isMissingOptionalProfileColumn(error:{code?:string;message?:string;deta
 export function isMissingCustomerProfileSaveRpc(error:{code?:string;message?:string;details?:string}|null,rpc:string){
  if(!error||(error.code!=='PGRST202'&&error.code!=='42883'))return false;
  const text=[error.message,error.details].join(' ');
- return new RegExp(`\\b${rpc}\\b`,'i').test(text);
+ if(rpc==='studioflow_customer_update_non_contact_details'){
+  return /\bstudioflow_customer_update_non_contact_details\b/i.test(text);
+ }
+ if(rpc==='studioflow_customer_update_contact_details'){
+  return /\bstudioflow_customer_update_contact_details\b/i.test(text);
+ }
+ return false;
 }
 
 /**
