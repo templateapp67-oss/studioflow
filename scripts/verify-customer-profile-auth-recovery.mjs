@@ -32,6 +32,6 @@ assert.match(hook, /eq\('customer_id',uid\)\.maybeSingle\(\)/);
 const fullPageStart=app.indexOf("if(session&&account.loaded&&account.failed&&tab!=='bookings')");
 const bookingsBranch=app.indexOf(":tab==='bookings'?", fullPageStart);
 assert.ok(fullPageStart>=0 && bookingsBranch>fullPageStart);
-assert.doesNotMatch(app.slice(fullPageStart,bookingsBranch), /account\\.identityConflict/);
+assert.doesNotMatch(app.slice(fullPageStart,bookingsBranch), /account\.identityConflict/);
 
 console.log(`\n${checks}/${checks} checks passed.`);
