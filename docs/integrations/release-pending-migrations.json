@@ -38,9 +38,9 @@
       "version": "20261218080000",
       "file": "20261218080000_customer_profile_contact_conflict_recovery.sql",
       "name": "customer_profile_contact_conflict_recovery",
-      "sha256": "6d67f68aca072dd8d18f6603e6d81a1d8eb80e13d584bffcd8b34b05b20b8f63",
+      "sha256": "3c5e077d3a35c133c7f799ec6c91e31ddaf5b2cfd651bd6d12d4a1337ab08074",
       "purpose": "Keep Customer App profile access available when legacy phone/WhatsApp contacts are ambiguous; separate non-contact profile updates from contact claims; align India contact normalization and limit identity refresh to actual contact edits.",
-      "reason": "Additive profile recovery and contact-normalization correction. Pending owner review; not applied to staging or production. Existing Auth UID ownership, RLS, verified-phone guards and no-auto-merge policy remain enforced. Includes separator-tolerant canonical validation for existing WhatsApp contact values; formatting-only edits are no-ops."
+      "reason": "Additive profile recovery and contact-normalization correction. Pending owner review; not applied to staging or production. Existing Auth UID ownership, strict mobile_profiles_own RLS, verified-phone guards and no-auto-merge policy remain enforced. The shared E.164 normalizer canonicalizes 0091 dialing-prefix values before signup, verified-phone or contact-claim comparisons."
     }
   ],
   "deferred_owner_review": [

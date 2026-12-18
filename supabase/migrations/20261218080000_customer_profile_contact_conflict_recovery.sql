@@ -1,9 +1,36 @@
-begin;
+-- Keep the shared Auth/contact canonicalizer complete for Indian dialing
+-- prefixes. In particular, 0091 must not become NULL before signup guards,
+-- verified-phone guards, or customer claim refresh can compare it.
+create or replace function studioflow_android_private.normalize_phone_e164(p_phone text)
+returns text
+language plpgsql
+immutable
+parallel safe
+set search_path = ''
+as $$
+declare
+  v_input text := btrim(coalesce(p_phone, ''));
+  v_digits text := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
+begin
+  if v_input = '' then return null; end if;
 
--- Use the exact same Indian-number canonicalizer as the Auth/contact guards.
--- This makes 10-digit, domestic 0-prefixed, 91-prefixed and 0091-prefixed
--- spellings resolve to the same +91 value. International values stay out of
--- this India-only customer claim table.
+  if left(v_input, 1) = '+' then
+    if v_digits ~ '^91[6-9][0-9]{9}$' then return '+' || v_digits; end if;
+    if left(v_digits, 2) <> '91' and v_digits ~ '^[1-9][0-9]{7,14}$' then return '+' || v_digits; end if;
+    return null;
+  end if;
+
+  if v_digits ~ '^0091[6-9][0-9]{9}$' then return '+91' || substr(v_digits, 5); end if;
+  if v_digits ~ '^[6-9][0-9]{9}$' then return '+91' || v_digits; end if;
+  if v_digits ~ '^91[6-9][0-9]{9}$' then return '+' || v_digits; end if;
+  if v_digits ~ '^0[6-9][0-9]{9}$' then return '+91' || substr(v_digits, 2); end if;
+  return null;
+end;
+$$;
+
+-- Customer claims deliberately use the same canonical value, then restrict it
+-- to Indian mobile numbers. This prevents the claim inventory and Auth guards
+-- from disagreeing about any supported Indian spelling.
 create or replace function studioflow_android_private.normalize_indian_phone(p_phone text)
 returns text
 language sql
@@ -11,14 +38,13 @@ immutable
 parallel safe
 set search_path = ''
 as $$
-  with normalized as (
-    select studioflow_android_private.normalize_phone_e164(p_phone) as phone_e164
-  )
   select case
     when phone_e164 ~ '^\+91[6-9][0-9]{9}$' then phone_e164
     else null
   end
-  from normalized;
+  from (
+    select studioflow_android_private.normalize_phone_e164(p_phone) as phone_e164
+  ) normalized;
 $$;
 
 -- A read-recovery insert may need a minimal own row. It must not try to claim

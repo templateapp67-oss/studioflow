@@ -113,6 +113,7 @@ export function useCustomerProfile(session:Session|null,revision:number){
     p_name:full_name.trim(),p_birth_date:birthDate
    });
    if(nonContact.error)throw nonContact.error;
+   if(current.current!==uid)throw new Error('Your account changed. Please sign in again before saving contact details.');
    const contact=await supabase.rpc('studioflow_customer_update_contact_details',{
     p_phone:phone.trim(),p_whatsapp:whatsapp
    });

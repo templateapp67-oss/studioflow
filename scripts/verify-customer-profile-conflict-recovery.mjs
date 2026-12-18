@@ -23,11 +23,19 @@ assert.match(profileHook, /setState\\(\\{uid,\\.\\.\\.result,identityConflict,pr
   'the profile state remains loaded after an independent preferences failure');
 assert.match(profileHook, /if\(!isCustomerIdentityConflictError\(error\)\)throw error/);
 assert.match(profileHook, /from\('studioflow_android_profiles'\)[\s\S]*eq\('customer_id',uid\)\.maybeSingle\(\)/,
-  'conflict fallback must read only the current user's RLS-scoped row');
+  "conflict fallback must read only the current user's RLS-scoped row");
 assert.doesNotMatch(profileHook, /code==='23505'\s*&&\s*\/phone\|whatsapp\|contact\|identity/,
   'unrelated unique violations must not be classified as contact conflicts');
 assert.match(profileHook, /studioflow_customer_update_non_contact_details/);
 assert.match(profileHook, /studioflow_customer_update_contact_details/);
+const saveDetailsSource = profileHook.slice(
+  profileHook.indexOf('async function saveDetails'),
+  profileHook.indexOf('async function uploadPhoto'),
+);
+const activeUidCheck = saveDetailsSource.indexOf('if(current.current!==uid)');
+const contactRpcCall = saveDetailsSource.indexOf("supabase.rpc('studioflow_customer_update_contact_details'");
+assert.ok(activeUidCheck >= 0 && activeUidCheck < contactRpcCall,
+  'the active Auth UID must be rechecked after the non-contact RPC and before the contact RPC');
 assert.match(profileHook, /Your name and date of birth were saved/);
 
 assert.match(app, /account\.loaded&&account\.failed&&tab!=='bookings'/,
@@ -35,8 +43,11 @@ assert.match(app, /account\.loaded&&account\.failed&&tab!=='bookings'/,
 const fullPageStart=app.indexOf("if(session&&account.loaded&&account.failed&&tab!=='bookings')");
 const bookingsBranch=app.indexOf(":tab==='bookings'?", fullPageStart);
 assert.ok(fullPageStart>=0 && bookingsBranch>fullPageStart, 'full-page recovery guard must be found before tab rendering');
-assert.doesNotMatch(app.slice(fullPageStart,bookingsBranch), /account\.identityConflict/);
-  'contact ambiguity must not select the full-page error experience');
+assert.doesNotMatch(
+  app.slice(fullPageStart,bookingsBranch),
+  /account\.identityConflict/,
+  'contact ambiguity must not select the full-page error experience',
+);
 
 assert.match(profileUi, /account\.identityConflict&&<section/);
 assert.match(profileUi, /Review phone \/ WhatsApp/);

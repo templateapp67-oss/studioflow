@@ -23,6 +23,9 @@ const setupSql = [
   "create table auth.users (id uuid primary key, email text, phone text, phone_confirmed_at timestamptz, raw_user_meta_data jsonb not null default '{}'::jsonb);",
   'create table public.profiles (id uuid primary key references auth.users(id) on delete cascade, email text, full_name text, phone text, phone_number text, whatsapp text, whatsapp_number text, mobile text, verified_phone_e164 text, customer_photo_path text, date_of_birth date, role text, updated_at timestamptz not null default now());',
   "create table public.studioflow_android_profiles (customer_id uuid primary key references auth.users(id) on delete cascade, full_name text not null default '', phone text not null default '', whatsapp_number text, verified_phone_e164 text, phone_identity_status text not null default 'unverified', phone_identity_conflict_count integer not null default 0, date_of_birth date, photo_path text, referral_code text not null default upper(substr(replace(gen_random_uuid()::text,'-',''),1,12)), updated_at timestamptz not null default now());",
+  'alter table public.studioflow_android_profiles enable row level security;',
+  'create policy mobile_profiles_own on public.studioflow_android_profiles for select to authenticated using (customer_id = auth.uid());',
+  'grant select on table public.studioflow_android_profiles to authenticated;',
   'create table studioflow_android_private.customer_phone_contact_claims (customer_id uuid not null references auth.users(id) on delete cascade, phone_e164 text not null, source text not null, created_at timestamptz not null default now(), primary key(customer_id, phone_e164, source));',
   'alter table studioflow_android_private.customer_phone_contact_claims enable row level security;',
   'revoke all on table studioflow_android_private.customer_phone_contact_claims from public, anon, authenticated;',
@@ -55,19 +58,27 @@ await db.exec(migration);
 await db.exec(migration); // The additive migration must be idempotent.
 
 const normalized = (await db.query(
-  "select studioflow_android_private.normalize_indian_phone('9876543210') as national, " +
-  "studioflow_android_private.normalize_indian_phone('09876543210') as trunk_zero, " +
-  "studioflow_android_private.normalize_indian_phone('91 98765 43210') as country_prefix, " +
-  "studioflow_android_private.normalize_indian_phone('0091 98765 43210') as international_dial_prefix, " +
-  "studioflow_android_private.normalize_indian_phone('12345') as invalid",
+  "select " +
+  "studioflow_android_private.normalize_phone_e164('9876543210') as e164_national, " +
+  "studioflow_android_private.normalize_indian_phone('9876543210') as indian_national, " +
+  "studioflow_android_private.normalize_phone_e164('09876543210') as e164_trunk_zero, " +
+  "studioflow_android_private.normalize_indian_phone('09876543210') as indian_trunk_zero, " +
+  "studioflow_android_private.normalize_phone_e164('+91 98765 43210') as e164_plus_country, " +
+  "studioflow_android_private.normalize_indian_phone('+91 98765 43210') as indian_plus_country, " +
+  "studioflow_android_private.normalize_phone_e164('91 98765 43210') as e164_country_prefix, " +
+  "studioflow_android_private.normalize_indian_phone('91 98765 43210') as indian_country_prefix, " +
+  "studioflow_android_private.normalize_phone_e164('0091 98765 43210') as e164_dial_prefix, " +
+  "studioflow_android_private.normalize_indian_phone('0091 98765 43210') as indian_dial_prefix, " +
+  "studioflow_android_private.normalize_phone_e164('12345') as invalid",
 )).rows[0];
 assert.deepEqual(normalized, {
-  national: '+919876543210',
-  trunk_zero: '+919876543210',
-  country_prefix: '+919876543210',
-  international_dial_prefix: '+919876543210',
+  e164_national: '+919876543210', indian_national: '+919876543210',
+  e164_trunk_zero: '+919876543210', indian_trunk_zero: '+919876543210',
+  e164_plus_country: '+919876543210', indian_plus_country: '+919876543210',
+  e164_country_prefix: '+919876543210', indian_country_prefix: '+919876543210',
+  e164_dial_prefix: '+919876543210', indian_dial_prefix: '+919876543210',
   invalid: null,
-});
+}, 'Auth/contact E.164 normalization and India contact claims must agree for all supported Indian spellings');
 
 const contacts = (await db.query(
   'select customer_id, phone, whatsapp_number, phone_identity_status, phone_identity_conflict_count from public.studioflow_android_profiles order by customer_id',
@@ -82,6 +93,11 @@ const refreshesBeforeA = initialRefreshes.find(x => x.customer_id === userA).ref
 
 await db.query("select set_config('request.jwt.claim.sub',$1,false)", [userA]);
 await db.exec('set role authenticated');
+const visibleOwnRows = (await db.query(
+  'select customer_id from public.studioflow_android_profiles order by customer_id',
+)).rows;
+assert.deepEqual(visibleOwnRows, [{ customer_id: userA }],
+  'mobile_profiles_own must expose only the current authenticated UID');
 const rpcPrivileges = (await db.query(
   "select has_function_privilege('authenticated','public.studioflow_customer_update_non_contact_details(text,date)','EXECUTE') as auth_non_contact, " +
   "has_function_privilege('anon','public.studioflow_customer_update_non_contact_details(text,date)','EXECUTE') as anon_non_contact, " +
@@ -148,10 +164,9 @@ assert.deepEqual(afterRejected, {
   phone: '9876543210',
   whatsapp_number: '+919876543210',
 }, 'a rejected contact claim cannot roll back the independently saved name/DOB or move the contact');
+await db.exec('reset role');
 assert.equal((await db.query('select count(*)::int as count from auth.users')).rows[0].count, 2,
   'ambiguous contacts never create or merge Auth identities');
-
-await db.exec('reset role');
 await db.query("select set_config('request.jwt.claim.sub','',false)");
 await db.close();
 console.log('PASS: exact customer contact recovery migration, idempotency, Indian normalization, profile-only save, formatting no-ops, strict cross-UID guard and no account merge.');
