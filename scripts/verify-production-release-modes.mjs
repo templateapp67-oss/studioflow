@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {chmodSync,existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {chmodSync,cpSync,existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {delimiter,dirname,join} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -917,6 +917,11 @@ try{
       writeFileSync(join(historyFixtureDirectory,'supabase','migrations',name),readFileSync(join('supabase','migrations',name)));
     }
   }
+  // The history verifier validates the original SQL of retimestamped pending
+  // migrations against archived checksums. Keep that evidence in the isolated
+  // fixture, outside the executable migration directory, just as in the repo.
+  cpSync('supabase/reconciled-migrations',
+    join(historyFixtureDirectory,'supabase','reconciled-migrations'),{recursive:true});
   const liveHistory=JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json','utf8'));
   const reconciledReleaseRecords=reconciledReleaseVersions.map(version=>{
     const record=liveHistory.post_export_applied_versions.find(entry=>entry.version===version)||observedHistory.migrations.find(entry=>entry.version===version);

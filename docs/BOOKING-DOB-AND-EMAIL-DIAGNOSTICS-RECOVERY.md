@@ -5,7 +5,7 @@
 This change addresses two independent customer/owner UI failures. It preserves the booking/Auth ownership boundary and the booking-email dispatch authorization contract.
 
 - Branch: `fix/booking-dob-sync-email-diagnostics-r2-20261217`
-- Database migration: `20261217161300_customer_dob_sync_only_changed_contacts.sql`
+- Database migration: `20261218135544_customer_dob_sync_only_changed_contacts.sql`
 - Migration checksum: `e121340a0bb7235f02bb60e0799aa91acb15766c359e7895bd3cde94c981a04f`
 - The migration is registered in `docs/integrations/release-pending-migrations.json` as pending owner review.
 - No migration was applied to staging or production. No production email was sent. No PR merge or deployment is part of this change.
@@ -22,7 +22,7 @@ The RPC exists in production. Its authenticated identity/ownership contract is r
 
 - `supabase/migrations/20261214090000_unified_customer_auth_identity.sql:453-501` defines the Customer App → shared profile trigger. The original UPSERT assigned the phone and WhatsApp mirror columns on every profile update, including a DOB-only update.
 - `supabase/migrations/20261214090000_unified_customer_auth_identity.sql:503-564` defines the reverse shared profile → Customer App trigger. The original mapper could also derive contact values from unchanged legacy columns during a DOB-only shared-profile update.
-- `supabase/migrations/20261217100500_allow_legacy_customer_contact_profile_hydration.sql:116-206` contains the contact identity guard. It intentionally rejects a changed contact that conflicts with another account, except for the narrowly inventoried same-user legacy case. That guard must not be bypassed for real phone changes.
+- `supabase/migrations/20261218135542_allow_legacy_customer_contact_profile_hydration.sql:116-206` contains the contact identity guard. It intentionally rejects a changed contact that conflicts with another account, except for the narrowly inventoried same-user legacy case. That guard must not be bypassed for real phone changes.
 
 When the two profile rows contained different legacy contact values, a DOB save caused the sync trigger to try to rewrite phone/WhatsApp fields. The strict contact guard could then reject the unrelated DOB operation; in the reverse direction, unchanged shared values could be copied back over the customer profile.
 

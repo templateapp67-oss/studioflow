@@ -21,8 +21,6 @@ const ALLOWED_ORIGINS = new Set([
   'https://nexorasalon.online',
   'https://www.nexorasalon.online',
   'https://studioflow-ashen-pi.vercel.app',
-  // Retain the existing branded host while its owners migrate.
-  'https://nexora-one-white-label.templateapp67.chatgpt.site',
   'http://localhost:5173',
   'http://localhost:3000',
 ]);

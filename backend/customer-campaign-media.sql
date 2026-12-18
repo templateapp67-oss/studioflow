@@ -37,8 +37,8 @@ begin
   if not r.opt_in or r.blocked or phone !~ '^[1-9][0-9]{9,14}$' then update public.studioflow_owner_campaign_recipients set delivery_status='skipped',delivery_error='Permission withdrawn, blocked or number unavailable' where id=r.id;continue;end if;
   if length(phone)=10 then phone:='91'||phone;end if;claim:=gen_random_uuid();
   update public.studioflow_owner_campaign_recipients set delivery_status='processing',delivery_claim=claim,attempted_at=now() where id=r.id;
-  msg:=replace(replace(replace(c.body,'{name}',coalesce(nullif(r.full_name,''),'Customer')),'{salon}',coalesce(salon,'Your salon')),'{booking_link}','https://nexora-one-white-label.templateapp67.chatgpt.site/?app=1&site='||slug);
-  result:=result||jsonb_build_array(jsonb_build_object('id',r.id,'claim',claim,'phone',phone,'name',coalesce(nullif(r.full_name,''),'Customer'),'salon',salon,'text',msg,'image',c.image_url,'bookingUrl','https://nexora-one-white-label.templateapp67.chatgpt.site/?app=1&site='||slug));
+  msg:=replace(replace(replace(c.body,'{name}',coalesce(nullif(r.full_name,''),'Customer')),'{salon}',coalesce(salon,'Your salon')),'{booking_link}','https://nexorasalon.online/customer-app?site='||slug);
+  result:=result||jsonb_build_array(jsonb_build_object('id',r.id,'claim',claim,'phone',phone,'name',coalesce(nullif(r.full_name,''),'Customer'),'salon',salon,'text',msg,'image',c.image_url,'bookingUrl','https://nexorasalon.online/customer-app?site='||slug));
  end loop;return result;
 end $$;
 create function studioflow_android_private.finish_campaign(p_owner uuid,p_recipient uuid,p_claim uuid,p_status text,p_message text,p_error text) returns void language plpgsql security definer set search_path='' as $$
@@ -69,7 +69,7 @@ begin
  if length(phone)=10 then phone:='91'||phone;end if;
  select s.slug,s.content->'profile'->>'businessName' into slug,salon from public.studioflow_websites s where owner_id=auth.uid();
  if slug is null then raise exception 'Publish your salon website first';end if;
- body:=replace(replace(replace(campaign.body,'{name}',c->>'name'),'{salon}',coalesce(salon,'Your salon')),'{booking_link}','https://nexora-one-white-label.templateapp67.chatgpt.site/?app=1&site='||slug)||E'\n\nManage preferences: https://nexora-one-white-label.templateapp67.chatgpt.site/?app=1&tab=profile'||E'\nReply STOP to opt out.';
+ body:=replace(replace(replace(campaign.body,'{name}',c->>'name'),'{salon}',coalesce(salon,'Your salon')),'{booking_link}','https://nexorasalon.online/customer-app?site='||slug)||E'\n\nManage preferences: https://nexorasalon.online/customer-app?tab=profile'||E'\nReply STOP to opt out.';
  update public.studioflow_owner_campaign_recipients set opened_at=now() where id=p_recipient;
  if campaign.image_url<>'' then body:=body||E'\n\nAd image: '||campaign.image_url;end if;
  return jsonb_build_object('phone',phone,'text',body);
