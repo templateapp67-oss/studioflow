@@ -1,3 +1,4 @@
+import { CUSTOMER_APP_PUBLIC_PATH } from '../src/lib/customerApp';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
 import { SalonWebsitePreview } from '../src/components/SalonWebsitePreview';
@@ -6,18 +7,29 @@ import { normalizeWorkspace, isRecord } from '../src/lib/normalizeWorkspace';
 import type { Appointment, SalonProfile } from '../src/types';
 
 declare const __NEXORA_STOREFRONT_ASSET_HTML__: string;
+declare const __NEXORA_STOREFRONT_TEMPLATE_CSS__: Record<string, string[]>;
 
 export function getStorefrontShellHtml(): string {
   return __NEXORA_STOREFRONT_ASSET_HTML__;
 }
 
 /** Static hashed Vite assets are embedded during the build; no self-fetch is needed at runtime. */
-export function getStorefrontAssetTags(): string {
+export function getStorefrontAssetTags(businessType?: string): string {
   const html = getStorefrontShellHtml();
-  const links = html.match(/<link\b[^>]*\brel="(?:modulepreload|stylesheet)"[^>]*>/g) || [];
+  const links: string[] = html.match(/<link\b[^>]*\brel="(?:modulepreload|stylesheet)"[^>]*>/g) || [];
   const scripts = html.match(/<script\b[^>]*type="module"[^>]*src="[^"]+"[^>]*><\/script>/g) || [];
   if (scripts.length === 0) throw new Error('The built application script was not found in the SSR bundle.');
-  return [...links, ...scripts].join('\n');
+  const templateLinks = (businessType ? __NEXORA_STOREFRONT_TEMPLATE_CSS__[businessType] || [] : [])
+    .filter(file => !links.some(tag => tag.includes('href="/' + file + '"')))
+    .map(file => '<link rel="stylesheet" href="/' + file + '">');
+  // The complete SSR content is already present. Prioritize its styles and
+  // hero over downloading the hydration graph (which contains booking,
+  // account and shared template code). The module entry discovers its own
+  // imports normally; avoid initiating dozens of speculative fetches in
+  // parallel with the critical image and styles.
+  const styles = links.filter(tag => tag.includes('rel="stylesheet"'));
+  const hydrationScripts = scripts.map(tag => tag.replace('<script type="module"', '<script type="module" fetchpriority="low"'));
+  return [...styles, ...templateLinks, ...hydrationScripts].join('\n');
 }
 
 export interface PublishedSalonRenderResult {
@@ -81,10 +93,10 @@ export function renderPublishedSalonHtml(rawContent: unknown, slug: string): Pub
     // An extra outer Suspense boundary creates unmatched hydration markers.
     <>
       <div className="bg-white border-b px-4 py-2 flex justify-between gap-3 text-xs">
-        <a className="text-violet-600 font-semibold" href={'/?app=1&site=' + encodeURIComponent(slug)}>
+        <a className="text-violet-600 font-semibold" href={CUSTOMER_APP_PUBLIC_PATH + '?site=' + encodeURIComponent(slug)}>
           Open this salon in Nexora App ↗
         </a>
-        <a className="text-violet-600" href="/?app=1&tab=bookings">My Bookings</a>
+        <a className="text-violet-600" href={CUSTOMER_APP_PUBLIC_PATH + '?tab=bookings'}>My Bookings</a>
       </div>
       <React.Suspense fallback={<main role="status">Loading salon website…</main>}>
         <SalonWebsitePreview

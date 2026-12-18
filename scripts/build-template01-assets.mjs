@@ -20,7 +20,7 @@ const OUT = path.join(ROOT, 'public/templates/luxury-editorial');
 
 /** slot -> source, target ratio, widths, gravity */
 const SLOTS = [
-  { name: 'hero', source: 'hero.jpg', ratio: 4 / 5, widths: [480, 680, 960], gravity: 'North' },
+  { name: 'hero', source: 'hero.jpg', ratio: 4 / 5, widths: [480, 680, 760, 960], gravity: 'North' },
   { name: 'hero-detail', source: 'hero-detail.jpg', ratio: 1, widths: [360, 560], gravity: 'Center' },
   { name: 'about', source: 'about.jpg', ratio: 4 / 3, widths: [480, 760, 1040], gravity: 'Center' },
   { name: 'about-detail', source: 'about-detail.jpg', ratio: 1, widths: [360, 620], gravity: 'Center' },
@@ -61,7 +61,7 @@ const SLOTS = [
   { name: 'gallery-9', source: 'gallery-9.jpg', ratio: 4 / 5, widths: [480, 760], gravity: 'Center' },
 ];
 
-function renderWithConvert(input, target, width, height, gravity) {
+function renderWithConvert(input, target, width, height, gravity, quality = 82) {
   execFileSync('convert', [
     input,
     '-auto-orient',
@@ -70,7 +70,7 @@ function renderWithConvert(input, target, width, height, gravity) {
     '-resize', `${width}x${height}^`,
     '-gravity', gravity || 'Center',
     '-extent', `${width}x${height}`,
-    '-quality', '82',
+    '-quality', String(quality),
     '-define', 'webp:method=6',
     target,
   ]);
@@ -96,6 +96,7 @@ async function build() {
     for (const width of slot.widths) {
       const height = Math.round(width / slot.ratio);
       const target = path.join(OUT, `${slot.name}-${width}.webp`);
+      const quality = slot.name === 'hero' && width === 760 ? 70 : 82;
       if (sharpLib) {
         await sharpLib(input)
           .resize({
@@ -104,10 +105,10 @@ async function build() {
             fit: 'cover',
             position: slot.gravity === 'North' ? 'top' : 'centre',
           })
-          .webp({ quality: 82, effort: 6 })
+          .webp({ quality, effort: 6 })
           .toFile(target);
       } else {
-        renderWithConvert(input, target, width, height, slot.gravity);
+        renderWithConvert(input, target, width, height, slot.gravity, quality);
       }
       const size = (await stat(target)).size;
       totalBytes += size;
