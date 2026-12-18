@@ -95,8 +95,9 @@ export async function readCustomerProfile(uid:string){
   data=own.data;
  }
  const missing=data==null;
- const profile:CustomerProfile={
-  ...(data||{}),
+ // Preserve the empty profile contract when there is no row to normalize.
+ const profile:CustomerProfile=missing?{...EMPTY}:{
+  ...data,
   full_name:typeof data?.full_name==='string'?data.full_name:'',
   phone:typeof data?.phone==='string'?data.phone:'',
   verified_phone_e164:typeof data?.verified_phone_e164==='string'?data.verified_phone_e164:undefined,
