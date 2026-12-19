@@ -109,7 +109,7 @@ const billingSnapshot = {
     id: invoiceId,
     invoice_number: invoiceNumber,
     invoice_type: 'b2c',
-    environment: 'test',
+    environment: 'live',
     gross_paise: 799000,
     currency: 'INR',
     issued_at: now.toISOString(),
@@ -146,12 +146,11 @@ const receipt = {
 
 const rpcCounts = new Map();
 const edgeActions = [];
+const invoiceDownloadIds = [];
 let externalRequests = [];
 let invoiceDocumentRequests = [];
 let invoiceDocumentResponseBytes = null;
 let printableReceiptPdf = null;
-let invoiceResponseObservedResolve;
-const invoiceResponseObserved = new Promise((resolvePromise) => { invoiceResponseObservedResolve = resolvePromise; });
 let printCalls = 0;
 let openedUrls = [];
 const basePath = `/?module=38&subscription_confirmed=1&confirmed_plan=lite&billing_interval=annual&subscription_payment_id=${paymentId}&subscription_order_id=${orderId}`;
@@ -186,6 +185,7 @@ try {
   }
   browser = await chromium.launch(launch);
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.routeWebSocket('**/*', (socket) => socket.close());
   await context.addInitScript((fixtureSession) => {
     // Seed the fixture owner once per browser context. Keeping this marker after
     // sign-out lets the test prove that the UI really restored a later login.
@@ -211,7 +211,6 @@ try {
     if (requestUrl.origin === 'https://signed.example.test') {
       invoiceDocumentRequests.push(requestUrl.href);
       invoiceDocumentResponseBytes = Buffer.from(printableReceiptPdf || Buffer.from('%PDF-1.4\\n% fixture PDF not yet prepared\\n%%EOF'));
-      invoiceResponseObservedResolve(requestUrl.href);
       return route.fulfill({
         status: 200,
         contentType: 'application/pdf',
@@ -294,6 +293,7 @@ try {
         }) });
       }
       if (body.action === 'download_invoice') {
+        invoiceDownloadIds.push(body.document_id);
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, signed_url: 'https://signed.example.test/invoice.pdf' }) });
       }
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true }) });
@@ -399,19 +399,14 @@ try {
   // Observe at the browser context (not only the document page): navigation to
   // the signed document may replace the initiating page while the request is
   // being dispatched. Register the listener before the explicit user action.
-  const invoiceNavigation = context.waitForEvent('request', {
-    predicate: (request) => request.url() === 'https://signed.example.test/invoice.pdf',
-    timeout: 20000,
-  });
-  const invoiceResponse = context.waitForEvent('response', {
-    predicate: (response) => response.url() === 'https://signed.example.test/invoice.pdf',
-    timeout: 20000,
-  });
-  await page.getByRole('button', { name: 'Download tax invoice' }).click();
-  assert.equal(edgeActions.at(-1), 'download_invoice', 'invoice download calls the owner-authorized download action');
-  await invoiceNavigation;
-  await invoiceResponseObserved;
-  const invoiceHttpResponse = await invoiceResponse;
+  const [invoiceHttpResponse] = await Promise.all([
+    context.waitForEvent('response', {
+      predicate: (response) => response.url() === 'https://signed.example.test/invoice.pdf',
+      timeout: 20000,
+    }),
+    page.getByRole('button', { name: 'View Tax Invoice', exact: true }).click(),
+  ]);
+  assert.deepEqual(invoiceDownloadIds, [invoiceId], 'one click requests only the invoice matched to the receipt');
   assert.equal(invoiceHttpResponse.status(), 200, 'the authorized signed document request succeeds in the fixture');
   assert.equal(invoiceHttpResponse.headers()['content-type'], 'application/pdf', 'the authorized document response is served as PDF');
   assert.deepEqual(invoiceDocumentRequests, ['https://signed.example.test/invoice.pdf'], 'the signed fixture URL is requested only after activation');

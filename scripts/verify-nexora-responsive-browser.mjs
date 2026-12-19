@@ -902,7 +902,10 @@ try {
   assert.equal(await whatsapp.getAttribute('href'), 'https://wa.me/917852877721?text=Hi%2C%20I%20found%20your%20website%20and%20I%27d%20like%20more%20information%20about%20NEXORA%20Salon%20OS.');
   assert.equal(await whatsapp.getAttribute('target'), '_blank');
   assert.equal(await whatsapp.getAttribute('rel'), 'noopener noreferrer');
-  await page.locator('.nexora-site-header__menu a[href="#salon-categories"]').click();
+  const mobileMore = page.locator('.nexora-site-header__menu .nexora-site-header__overflow-disclosure');
+  await mobileMore.locator('summary').click();
+  await mobileMore.getByRole('link', { name: 'Categories', exact: true }).click();
+  await page.waitForURL((url) => url.hash === '#salon-categories');
   await page.waitForFunction(() => document.querySelector('.nexora-site-header__toggle')?.getAttribute('aria-expanded') === 'false');
   await page.waitForFunction(() => document.activeElement === document.querySelector('.nexora-site-header__toggle'));
   assert.ok(await toggle.evaluate((node) => document.activeElement === node), 'following a hash navigation link closes the menu and restores focus');
