@@ -42,6 +42,7 @@ import { HowItWorksSection } from './sections/HowItWorksSection';
 import { PricingPlansSection } from './sections/PricingPlansSection';
 import { ComparisonSection } from './sections/ComparisonSection';
 import { EntryPricingSection } from './sections/EntryPricingSection';
+import { QrCommissionSection } from './sections/QrCommissionSection';
 import { BenefitsSection } from './sections/BenefitsSection';
 import { CustomerAppExperienceSection } from './sections/CustomerAppExperienceSection';
 import { MultiDeviceExperienceSection } from './sections/MultiDeviceExperienceSection';
@@ -64,6 +65,7 @@ import './nexoraLanding.css';
 const PRICING_NAV: LandingNavLink[] = [
   { label: 'Plans', href: '#pricing' },
   { label: 'Compare plans', href: '#comparison' },
+  { label: 'QR commission', href: '#qr-commission' },
   { label: 'FAQs', href: '#faq' },
 ];
 
@@ -232,13 +234,14 @@ function PricingLandingDocument({
     upsertMeta('property', 'og:description', NEXORA_PRICING_SEO.description);
     upsertMeta('property', 'og:url', canonicalUrl);
     upsertMeta('property', 'og:image', ogImage);
-    upsertMeta('property', 'og:image:width', '1200');
-    upsertMeta('property', 'og:image:height', '630');
-    upsertMeta('property', 'og:image:alt', 'NEXORA SALONOS salon management software');
+    upsertMeta('property', 'og:image:width', String(NEXORA_PRICING_SEO.ogImageWidth));
+    upsertMeta('property', 'og:image:height', String(NEXORA_PRICING_SEO.ogImageHeight));
+    upsertMeta('property', 'og:image:alt', NEXORA_PRICING_SEO.ogImageAlt);
     upsertMeta('name', 'twitter:card', 'summary_large_image');
     upsertMeta('name', 'twitter:title', NEXORA_PRICING_SEO.title);
     upsertMeta('name', 'twitter:description', NEXORA_PRICING_SEO.description);
     upsertMeta('name', 'twitter:image', ogImage);
+    upsertMeta('name', 'twitter:image:alt', NEXORA_PRICING_SEO.ogImageAlt);
 
     setCanonicalLink(canonicalUrl);
 
@@ -301,6 +304,7 @@ function PricingLandingDocument({
               <a className="sl-btn sl-btn--primary" href="#pricing" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'view_annual_plans', placement: 'pricing_hero', destination: '#pricing' })}>View Plans</a>
               <a className="sl-btn sl-btn--secondary" href="#comparison" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'compare_plan_features', placement: 'pricing_hero', destination: '#comparison' })}>Compare Features</a>
             </div>
+            <p><a href="#qr-commission">See the 10% partner QR commission and 90% salon share</a></p>
             <p><a href="/why-nexora" className="sl-btn sl-btn--secondary">See Why Nexora Is Different</a></p>
             <p className="sl-hero__cta-note">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
           </div>
@@ -409,6 +413,7 @@ function PricingLandingDocument({
           </p>
         ) : null}
         <ComparisonSection id="comparison" interval={interval} />
+        <QrCommissionSection />
         <EntryPricingSection />
         <FaqSection id="faq" />
       </main>

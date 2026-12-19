@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NexoraPricingLandingPage } from '../src/components/nexora-landing/NexoraPricingLandingPage';
 import { PRICING_PLANS, PRICING_FAQS } from '../src/lib/nexoraPricing';
+import { NEXORA_PRICING_SEO } from '../src/lib/nexoraPricingSeo';
 
 const html = renderToStaticMarkup(<NexoraPricingLandingPage />);
 const text = html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
@@ -20,6 +21,24 @@ for (const excluded of ['BusinessTypesSection', 'PlatformOverviewSection', 'Cust
 assert.ok(html.includes('href="#pricing"'), 'Pricing navigation targets plans');
 assert.ok(html.includes('href="#comparison"'), 'Pricing navigation targets the comparison');
 assert.ok(html.includes('href="#faq"'), 'Pricing navigation targets FAQs');
+assert.match(html, /href="#qr-commission"[^>]*>See the 10% partner QR commission and 90% salon share/);
+const commissionSection = html.match(/<section[^>]*id="qr-commission"[\s\S]*?<\/section>/)?.[0] ?? '';
+for (const term of ['10% Nexora commission', '90% salon share', '₹1,000', '15 consecutive days', 'days 16–30', '0% Nexora booking commission', '/nexora-partner-desk-qr.webp']) {
+  assert.ok(commissionSection.includes(term), `Pricing prerenders partner QR terms: ${term}`);
+}
+for (const [volume, status, fee, share] of [
+  ['₹1,250', 'Passed', '₹125', '₹1,125'],
+  ['₹800', 'Not Passed', '₹80', '₹720'],
+]) {
+  const example = commissionSection.split('</article>').find((card) => card.includes(`${volume} QR volume`)) ?? '';
+  for (const term of [`>${status}<`, `>${fee}<`, `>${share}<`]) {
+    assert.ok(example.includes(term), `QR example for ${volume} includes ${term}`);
+  }
+}
+assert.match(NEXORA_PRICING_SEO.title, /10% Partner QR Commission/);
+assert.match(NEXORA_PRICING_SEO.description, /10% Nexora commission, 90% salon share/);
+await readFile(`public${NEXORA_PRICING_SEO.ogImagePath}`);
+
 const [pricingSource, billingSource, homepageSource, sharedHtml, prerenderSource, landingCss] = await Promise.all([
   readFile('src/components/nexora-landing/NexoraPricingLandingPage.tsx', 'utf8'),
   readFile('src/components/OwnerPlanBilling.tsx', 'utf8'),

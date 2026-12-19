@@ -330,13 +330,14 @@ const pricingHtml = `<!doctype html>
 <meta property="og:description" content="${escapeHtml(NEXORA_PRICING_SEO.description)}" />
 <meta property="og:url" content="${escapeHtml(pricingCanonical)}" />
 <meta property="og:image" content="${escapeHtml(`${NEXORA_PUBLIC_ORIGIN}${NEXORA_PRICING_SEO.ogImagePath}`)}" />
-<meta property="og:image:width" content="1200" />
-<meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="NEXORA SALONOS salon management software" />
+<meta property="og:image:width" content="${NEXORA_PRICING_SEO.ogImageWidth}" />
+<meta property="og:image:height" content="${NEXORA_PRICING_SEO.ogImageHeight}" />
+<meta property="og:image:alt" content="${escapeHtml(NEXORA_PRICING_SEO.ogImageAlt)}" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="${escapeHtml(NEXORA_PRICING_SEO.title)}" />
 <meta name="twitter:description" content="${escapeHtml(NEXORA_PRICING_SEO.description)}" />
 <meta name="twitter:image" content="${escapeHtml(`${NEXORA_PUBLIC_ORIGIN}${NEXORA_PRICING_SEO.ogImagePath}`)}" />
+<meta name="twitter:image:alt" content="${escapeHtml(NEXORA_PRICING_SEO.ogImageAlt)}" />
 <script type="application/ld+json">${safeJson(nexoraPricingSchema(NEXORA_PUBLIC_ORIGIN))}</script>
 ${PRICING_STYLE_PRELOADS}
 ${stylesheet}
