@@ -266,7 +266,7 @@ function LandingDocument() {
 export function NexoraSalonLandingPage() {
   return (
     <LandingContentProvider overrides={SALON_PRICING_OVERRIDES}>
-      <DemoProvider>
+      <DemoProvider appearance="commerce">
         <LandingDocument />
       </DemoProvider>
     </LandingContentProvider>

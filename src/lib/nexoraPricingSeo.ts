@@ -17,7 +17,7 @@ export const NEXORA_PRICING_SEO = {
   ogImageAlt: 'Nexora SalonOS partner QR payments: 10% Nexora, 90% salon and a ₹1,000 daily QR benchmark.',
   ogImageWidth: 1200,
   ogImageHeight: 630,
-  themeColor: '#FF2323',
+  themeColor: '#0B0A1F',
 } as const;
 
 /**

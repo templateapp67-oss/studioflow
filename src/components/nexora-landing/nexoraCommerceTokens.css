@@ -1,0 +1,66 @@
+:where(.nx-commerce, .nx-commerce-demo, .nx-commerce-purchase, #root:has(.nx-commerce) .nexora-support) {
+  --nc-primary: #7b4bd8;
+  --nc-link: #5b21b6;
+  --nc-night: #0b0a1f;
+  --nc-night-raised: #14112a;
+  --nc-white: #ffffff;
+  --nc-surface-soft: #f7f5fb;
+  --nc-ink: #14112a;
+  --nc-ink-soft: #3b3550;
+  --nc-muted: #5b5470;
+  --nc-on-night-muted: #c9c4dc;
+  --nc-lavender: #d8c8ff;
+  --nc-line: #ece6f3;
+  --nc-field-border: #736b8a;
+  --nc-focus: #e2338f;
+  --nc-success: #0f7a43;
+  --nc-success-bg: #e7f7ee;
+  --nc-error: #b4235f;
+  --nc-warm-bg: #fff4e0;
+  --nc-warm-ink: #9a4a06;
+  --nc-scrim: rgb(11 10 31 / 68%);
+  --nc-line-night: rgb(216 200 255 / 30%);
+  --nc-shadow-card: 0 1px 2px rgb(20 17 42 / 5%), 0 8px 24px -16px rgb(20 17 42 / 16%);
+  --nc-shadow-raised: 0 20px 50px rgb(11 10 31 / 25%);
+  --nc-shadow-cta: inset 0 1px 0 rgb(255 255 255 / 22%), 0 10px 24px -10px rgb(123 75 216 / 55%);
+  --nc-font: Poppins, Arial, sans-serif;
+  --nc-text-small: 13px;
+  --nc-text-label: 14px;
+  --nc-text-body: 15px;
+  --nc-text-card: 20px;
+  --nc-text-price: clamp(24px, 2.4vw, 36px);
+  --nc-text-title: clamp(34px, 5.6vw, 56px);
+  --nc-leading-title: 1.04;
+  --nc-leading-tight: 1.3;
+  --nc-leading-body: 1.6;
+  --nc-track-title: -0.035em;
+  --nc-track-card: -0.02em;
+  --nc-weight-regular: 400;
+  --nc-weight-semibold: 600;
+  --nc-weight-bold: 700;
+  --nc-weight-heavy: 800;
+  --nc-space-1: 4px;
+  --nc-space-2: 8px;
+  --nc-space-3: 12px;
+  --nc-space-4: 16px;
+  --nc-space-5: 20px;
+  --nc-space-6: 24px;
+  --nc-space-7: 28px;
+  --nc-section: clamp(32px, 6vw, 72px);
+  --nc-radius-control: 14px;
+  --nc-radius-card: 20px;
+  --nc-radius-pill: 999px;
+  --nc-stroke: 1px;
+  --nc-ring: 2px;
+  --nc-control-size: 44px;
+  --nc-copy-width: 62ch;
+  --nc-dialog-width: 36rem;
+  --nc-order-width: 21rem;
+  --nc-motion: 0.2s ease-out;
+  --nc-layer-dialog: 1500;
+}
+
+:where(.nx-commerce, .nx-commerce-demo) :is(a, button, input, summary):focus-visible {
+  outline: var(--nc-ring) solid var(--nc-focus);
+  outline-offset: var(--nc-ring);
+}

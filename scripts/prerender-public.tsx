@@ -320,10 +320,10 @@ const pricingHtml = `<!doctype html>
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2" />
 <link rel="shortcut icon" href="/favicon.ico?v=2" />
 <link rel="apple-touch-icon" href="/customer-icon-192.png" />
-<meta name="theme-color" content="#FF2323" />
+<meta name="theme-color" content="${NEXORA_PRICING_SEO.themeColor}" />
 <link rel="preload" href="/fonts/poppins/poppins-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="/fonts/poppins/poppins-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
-<link rel="preload" href="/fonts/poppins/poppins-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/fonts/poppins/poppins-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="NEXORA SALONOS" />
 <meta property="og:title" content="${escapeHtml(NEXORA_PRICING_SEO.title)}" />

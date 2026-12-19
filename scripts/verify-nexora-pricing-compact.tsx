@@ -136,5 +136,6 @@ assert.ok(monthlyHtml.includes('Billed monthly'), 'Monthly billing is explicitly
 
 const checkout = renderToStaticMarkup(<OwnerPlanBilling planId="standard" interval="monthly" onBack={() => {}} />);
 assert.ok(checkout.includes('Standard plan checkout') && checkout.includes('₹2,975 / month'));
+assert.match(checkout, /aria-label="Order summary"[\s\S]*?Standard · Monthly[\s\S]*?₹2,975[\s\S]*?GST inclusive/);
 assert.match(checkout, /<button[^>]*disabled=""[^>]*>Pay ₹2,975 with Razorpay<\/button>/);
 console.log('PASS: compact pricing, feature comparison, billing intervals, direct checkout and registration hand-off.');

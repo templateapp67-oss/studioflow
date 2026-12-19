@@ -60,6 +60,7 @@ import { FinalCtaSection } from './sections/FinalCtaSection';
 import { CheckoutIssueNotice, OwnerPlanBilling, type CheckoutErrorDetails } from '../OwnerPlanBilling';
 import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
 import './nexoraLanding.css';
+import './nexoraCommercePricing.css';
 
 /** Navigation for this route. Every entry resolves to a rendered section. */
 const PRICING_NAV: LandingNavLink[] = [
@@ -67,6 +68,12 @@ const PRICING_NAV: LandingNavLink[] = [
   { label: 'Compare plans', href: '#comparison' },
   { label: 'QR commission', href: '#qr-commission' },
   { label: 'FAQs', href: '#faq' },
+];
+
+const PRICING_EXPLORE_LINKS: LandingNavLink[] = [
+  { label: 'Salon management software', href: '/salon-os' },
+  { label: 'Website templates', href: '/#nexora-template-library' },
+  { label: 'About Nexora', href: '/about' },
 ];
 
 const PRICING_FOOTER_NAV = [
@@ -259,7 +266,7 @@ function PricingLandingDocument({
 
   if (selected && showPostPaymentConfirmation) {
     return (
-      <div className="sl-page sl-page--subscription-confirmation">
+      <div className="sl-page nx-commerce sl-page--subscription-confirmation">
         <main id="sl-main">
           <section id="pricing" className="sl-section sl-subscription-checkout" aria-label="Activated subscription confirmation">
             <div className="sl-container">
@@ -288,25 +295,38 @@ function PricingLandingDocument({
   }
 
   return (
-    <div className="sl-page">
+    <div className="sl-page nx-commerce">
       <a className="sl-skip" href="#sl-main">
         Skip to main content
       </a>
-      <SiteHeader links={PRICING_NAV} mobileLinks={PRICING_NAV} demoLabel="Request a Product Walkthrough" currentPath="/pricing" />
+      <SiteHeader
+        links={PRICING_NAV}
+        mobileLinks={PRICING_NAV}
+        overflowLabel="Explore"
+        overflowLinks={PRICING_EXPLORE_LINKS}
+        demoLabel="Request a Product Walkthrough"
+        currentPath="/pricing"
+      />
       <main id="sl-main">
-        <section className="sl-section" aria-labelledby="sl-hero-title">
+        <section className="nx-commerce-hero" aria-labelledby="sl-hero-title">
           <div className="sl-container">
             <NexoraBreadcrumbs path="/pricing" />
-            <p className="sl-eyebrow">NEXORA SALONOS · SUBSCRIPTION PRICING</p>
-            <h1 id="sl-hero-title">Choose the right plan for your salon.</h1>
-            <p>Compare GST-inclusive monthly and yearly prices, included tools and team seats before you choose.</p>
-            <div className="sl-hero__actions">
-              <a className="sl-btn sl-btn--primary" href="#pricing" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'view_annual_plans', placement: 'pricing_hero', destination: '#pricing' })}>View Plans</a>
-              <a className="sl-btn sl-btn--secondary" href="#comparison" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'compare_plan_features', placement: 'pricing_hero', destination: '#comparison' })}>Compare Features</a>
+            <div className="nx-commerce-hero__grid">
+              <div>
+                <h1 id="sl-hero-title">Choose the right plan for your salon.</h1>
+                <p>Compare GST-inclusive monthly and yearly prices, included tools and team seats before you choose.</p>
+                <div className="sl-hero__actions">
+                  <a className="sl-btn sl-btn--primary" href="#pricing" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'view_annual_plans', placement: 'pricing_hero', destination: '#pricing' })}>View Plans</a>
+                  <a className="sl-btn sl-btn--secondary" href="#comparison" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'compare_plan_features', placement: 'pricing_hero', destination: '#comparison' })}>Compare Features</a>
+                </div>
+              </div>
+              <aside className="nx-commerce-hero__note" aria-label="Billing at a glance">
+                <h2>Billing at a glance</h2>
+                <p>Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
+                <a className="sl-qr-commission-link" href="#qr-commission">See the 10% partner QR commission and 90% salon share</a>
+                <a href="/why-nexora">See Why Nexora Is Different</a>
+              </aside>
             </div>
-            <p><a className="sl-qr-commission-link" href="#qr-commission">See the 10% partner QR commission and 90% salon share</a></p>
-            <p><a href="/why-nexora" className="sl-btn sl-btn--secondary">See Why Nexora Is Different</a></p>
-            <p className="sl-hero__cta-note">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
           </div>
         </section>
         {activeSubscription ? (
@@ -684,7 +704,7 @@ export function NexoraPricingLandingPage() {
 
   return (
     <LandingContentProvider overrides={overrides}>
-      <DemoProvider>
+      <DemoProvider appearance="commerce">
         <PricingLandingDocument
           interval={interval}
           setBillingInterval={setBillingInterval}
