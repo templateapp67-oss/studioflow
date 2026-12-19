@@ -151,8 +151,7 @@ export const StaffPayroll: React.FC = () => {
         staffResult, rulesResult, incentivesResult, productsResult, salesResult,
         runsResult, stylistsResult, servicesResult, salonServicesResult,
       ] = await Promise.all([
-        supabase.from('staff').select('id,name,role_title,base_salary,monthly_allowance,commission_rate,commission_percent,is_active,deleted_at')
-          .eq('salon_id', salonId).is('deleted_at', null).order('name'),
+        supabase.rpc('staff_payroll_owner_staff', { p_salon_id: salonId }),
         supabase.from('staff_commission_rules').select('*').eq('salon_id', salonId).order('sale_type').order('min_period_sales'),
         supabase.from('staff_incentive_rules').select('*').eq('salon_id', salonId).order('metric_type').order('target_amount'),
         supabase.from('staff_products').select('id,name,sku,unit_price,is_active').eq('salon_id', salonId).order('name'),

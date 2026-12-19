@@ -261,7 +261,9 @@ assert(install?.includes('npm ci') && !install.includes('continue-on-error: true
 
 // The production apply deploys only the currently reviewed general Edge
 // allowlist. Phase 08 functions already deployed in production are excluded
-// from this generic release path to avoid unnecessary version changes.
+// from this generic release path to avoid unnecessary version changes. The
+// one-hour reminder is also held back until token configuration and approved
+// Meta-template status have been independently verified.
 const edgeDeploy = production.split('- name: Deploy reviewed Edge Functions (manual apply_and_deploy only)\n')[1]?.split('\n      - ')[0];
 assert(edgeDeploy, 'production Edge Function deploy step exists');
 assert(/if:\s*github\.event_name == 'workflow_dispatch' && inputs\.release_mode == 'apply_and_deploy'/.test(edgeDeploy), 'Edge Function deploy runs only in manual apply_and_deploy mode');
@@ -271,6 +273,8 @@ for (const fn of ['submit-landing-lead', 'nexora-whatsapp-connect', 'nexora-what
 for (const fn of ['studioflow-booking-emails', 'studioflow-email-retry', 'studioflow-payments']) {
   assert(!edgeDeploy.includes(fn), `already-deployed Phase 08 function must be excluded from generic deploy: ${fn}`);
 }
+assert(!edgeDeploy.includes('studioflow-booking-whatsapp-reminder'),
+  'the reminder function must stay excluded until worker-token configuration and approved Meta template status are verified');
 assert(!edgeDeploy.includes('continue-on-error: true'), 'production Edge Function deploy must fail the job on error');
 
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));

@@ -61,6 +61,7 @@ const CUSTOMER_FACING = new Map([
   ['studioflow-payments', 'customer payment receipt email'],
   ['studioflow-customer-retention', 'customer WhatsApp retention reminder'],
   ['studioflow-whatsapp-booking', 'customer WhatsApp booking test flow'],
+  ['studioflow-booking-whatsapp-reminder', 'customer transactional appointment reminder with per-booking consent and STOP recheck'],
   ['studioflow-email-retry', 'customer transactional email retry'],
   ['studioflow-welcome-whatsapp', 'customer welcome WhatsApp'],
   ['studioflow-campaign-whatsapp', 'customer marketing campaign'],

@@ -460,12 +460,27 @@ const getMigrateStep=(labelPrefix)=>{
 
 const credStep=getMigrateStep('Validate Supabase migration credentials');
 assert(credStep.includes('id: supabase_credentials'),'credential validation step must expose step id');
+assert(credStep.includes('SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}'),
+  'credential validation must require the protected database URL used by strict schema parity');
 assert(credStep.includes('SUPABASE_PROJECT_REF_VAR: ${{ vars.SUPABASE_PROJECT_REF }}'));
 assert(credStep.includes('SUPABASE_PROJECT_REF_SECRET: ${{ secrets.SUPABASE_PROJECT_REF }}'));
 
 const credShell=credStep.split('        run: |\n')[1].split('\n').map(line=>line.replace(/^          /,'')).join('\n');
 
 assert.doesNotMatch(migrateJob, /\bsupabase\s+link\b/, 'Hosted commands use explicit project refs from a clean checkout');
+const parityStep=getMigrateStep('Require zero tracked production schema dependencies before release');
+assert(parityStep.includes("REQUIRE_ZERO_TRACKED_SCHEMA_DEBT: '1'"),
+  'the production release parity step must fail closed while any tracked dependency debt remains');
+assert(parityStep.includes('SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}'),
+  'the production release parity step must use the protected database URL');
+assert(parityStep.includes('run: node scripts/verify-production-schema-parity.mjs'),
+  'the release gate must run the source-derived production schema parity checker');
+assert(parityStep.includes("steps.supabase_credentials.outputs.configured == 'true'"),
+  'the release parity step must only run after credentials validate');
+assert(migrateJob.indexOf('Require zero tracked production schema dependencies before release')
+  < migrateJob.indexOf('Deploy reviewed Edge Functions (manual apply_and_deploy only)'),
+  'strict schema parity must run before any reviewed Edge Function deployment');
+
 const hostedSteps=[
   'Verify local and remote Supabase migration history',
   'Preflight required private StudioFlow schemas',
@@ -514,8 +529,9 @@ assert(credShell.includes(`"$SUPABASE_PROJECT_REF" != "${EXPECTED_REF}"`),'targe
 if(bashRuntime.bin){
   const tempRoot=mkdtempSync(join(tmpdir(),'studioflow-prod-ref-'));
   try {
-    const TOKEN_SENTINEL='sbp_secret_access_token_sentinel_do_not_print';
+    const TOKEN_SENTINEL='opaque_access_token_test_sentinel_not_a_credential';
     const PASS_SENTINEL='db_secret_password_sentinel_do_not_print';
+    const DB_URL_SENTINEL='postgresql://audit:test@db.example.invalid:5432/postgres';
     const WRONG_SECRET_SENTINEL='gsahfgwhhpjwtpmhozkm';
 
     const runCredValidation=(overrides={})=>{
@@ -526,6 +542,7 @@ if(bashRuntime.bin){
         REVIEWED_SUPABASE_PROJECT_REF:reviewedEnvMatch[1],
         SUPABASE_ACCESS_TOKEN:TOKEN_SENTINEL,
         SUPABASE_DB_PASSWORD:PASS_SENTINEL,
+        SUPABASE_DB_URL:DB_URL_SENTINEL,
         SUPABASE_PROJECT_REF_VAR:'',
         SUPABASE_PROJECT_REF_SECRET:'',
         ...overrides,
@@ -537,6 +554,7 @@ if(bashRuntime.bin){
           'REVIEWED_SUPABASE_PROJECT_REF',
           'SUPABASE_ACCESS_TOKEN',
           'SUPABASE_DB_PASSWORD',
+          'SUPABASE_DB_URL',
           'SUPABASE_PROJECT_REF_VAR',
           'SUPABASE_PROJECT_REF_SECRET',
         ],
@@ -544,6 +562,7 @@ if(bashRuntime.bin){
       const combined=`${res.stdout??''}\n${res.stderr??''}`;
       assert(!combined.includes(TOKEN_SENTINEL),'must never print SUPABASE_ACCESS_TOKEN');
       assert(!combined.includes(PASS_SENTINEL),'must never print SUPABASE_DB_PASSWORD');
+      assert(!combined.includes(DB_URL_SENTINEL),'must never print SUPABASE_DB_URL');
       if(credOverrides.SUPABASE_PROJECT_REF_SECRET && !credOverrides.SUPABASE_PROJECT_REF_SECRET.includes(EXPECTED_REF)){
         const trimmedSecret=credOverrides.SUPABASE_PROJECT_REF_SECRET.trim();
         if(trimmedSecret){
@@ -556,7 +575,7 @@ if(bashRuntime.bin){
 
     // 1. Valid references succeed across reviewed config, GitHub variable, GitHub secret, and surrounding whitespace.
     for(const [label,overrides,expectWarning] of [
-      ['reviewed workflow default (no secret required)',{},false],
+      ['reviewed workflow default (no project-ref secret required)',{},false],
       ['exact vars.SUPABASE_PROJECT_REF',{SUPABASE_PROJECT_REF_VAR:EXPECTED_REF},false],
       ['exact secrets.SUPABASE_PROJECT_REF',{SUPABASE_PROJECT_REF_SECRET:EXPECTED_REF},false],
       ['leading tab in secrets.SUPABASE_PROJECT_REF (Run #22 pattern)',{SUPABASE_PROJECT_REF_SECRET:`\t${EXPECTED_REF}`},'leading tab'],
@@ -597,15 +616,16 @@ if(bashRuntime.bin){
       assert(res.combined.includes(expectedSnippet),`${label} expected "${expectedSnippet}", got: ${res.detail}`);
     }
 
-    // 2b. A production-db environment without the Supabase credentials is an
-    // unconfigured release target, not a broken one: the step must skip with a
-    // warning (exit 0, configured=false, no project_ref output) so the hosted
-    // migration steps are gated off instead of failing the workflow. A
-    // misconfigured-but-present project ref still fails through case 2 above.
+    // 2b. A production-db environment without any required migration credential
+    // is an unconfigured release target, not a broken one: the step must skip
+    // with a warning (exit 0, configured=false, no project_ref output) so all
+    // hosted operations are gated off. A misconfigured-but-present project ref
+    // still fails through case 2 above.
     for(const [label,overrides,expectedSnippet] of [
       ['missing SUPABASE_ACCESS_TOKEN',{SUPABASE_ACCESS_TOKEN:''},'did not provide SUPABASE_ACCESS_TOKEN'],
       ['missing SUPABASE_DB_PASSWORD',{SUPABASE_DB_PASSWORD:''},'did not provide SUPABASE_DB_PASSWORD'],
-      ['missing both Supabase credentials',{SUPABASE_ACCESS_TOKEN:'',SUPABASE_DB_PASSWORD:''},'did not provide SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD'],
+      ['missing SUPABASE_DB_URL',{SUPABASE_DB_URL:''},'did not provide SUPABASE_DB_URL'],
+      ['missing all required migration credentials',{SUPABASE_ACCESS_TOKEN:'',SUPABASE_DB_PASSWORD:'',SUPABASE_DB_URL:''},'did not provide SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_DB_URL'],
     ]){
       const res=runCredValidation(overrides);
       assert.equal(res.status,0,`${label} must skip cleanly instead of failing: ${res.detail}`);
@@ -789,8 +809,12 @@ const pendingVersions=new Set([
   ...(history.release_pending_migrations||[]),
   ...(supplementalPending.migrations||[]),
 ].map(record=>record.file.split('_',1)[0]).filter(version=>!observedVersions.has(version)));
-const pendingOwnerReview=[...new Set((supplementalPending.migrations||[])
-  .map(record=>record.file.split('_',1)[0]))].filter(version=>pendingVersions.has(version)).sort();
+const pendingOwnerReview=[...new Set([
+  ...(supplementalPending.migrations||[]).map(record=>record.file.split('_',1)[0]),
+  ...(history.release_pending_migrations||[])
+    .filter(record=>record.status!=='approved_pending_apply'||record.owner_review!=='approved')
+    .map(record=>record.file.split('_',1)[0]),
+])].filter(version=>pendingVersions.has(version)).sort();
 const expectedMigrationOutputs=(count=pendingVersions.size)=>
   `pending_migrations=${count}\n`+
   `pending_owner_review_count=${pendingOwnerReview.length}\n`+
@@ -1030,11 +1054,18 @@ const trackedFunctions = readdirSync('supabase/functions', { withFileTypes: true
 const retainedPhase08Functions=new Set([
   'studioflow-booking-emails','studioflow-email-retry','studioflow-payments',
 ]);
+const externallyGatedFunctions=new Set([
+  'studioflow-booking-whatsapp-reminder',
+]);
+const excludedFromGenericDeploy=new Set([...retainedPhase08Functions,...externallyGatedFunctions]);
 assert.deepEqual([...deployedFunctions].sort(),
-  trackedFunctions.filter(name=>!retainedPhase08Functions.has(name)).sort(),
-  'Generic production deploy must deploy tracked functions except the already-released Phase 08 allowlist');
+  trackedFunctions.filter(name=>!excludedFromGenericDeploy.has(name)).sort(),
+  'Generic production deploy must deploy reviewed tracked functions while preserving explicit exclusions');
 for(const name of retainedPhase08Functions){
   assert(!deployedFunctions.includes(name),`${name} is already deployed and must not be redeployed by a generic release`);
+}
+for(const name of externallyGatedFunctions){
+  assert(!deployedFunctions.includes(name),`${name} must stay out of generic deploy until its external prerequisites are verified`);
 }
 for (const name of deployedFunctions) {
   const block = supabaseConfig.split(`[functions.${name}]`)[1]?.split(/^\s*\[/m)[0];
