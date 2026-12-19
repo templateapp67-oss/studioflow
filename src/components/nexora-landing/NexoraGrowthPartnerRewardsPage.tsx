@@ -1,4 +1,5 @@
 import { AdditionalRecognition } from './growth-rewards/AdditionalRecognition';
+import { PartnerEarnings } from './growth-rewards/PartnerEarnings';
 import { RewardJourney } from './growth-rewards/RewardJourney';
 import { RewardsCallToAction } from './growth-rewards/RewardsCallToAction';
 import { RewardsFooter } from './growth-rewards/RewardsFooter';
@@ -24,6 +25,7 @@ export function NexoraGrowthPartnerRewardsPage() {
       <RewardsHeader />
       <main id="ngr-main">
         <RewardsHero />
+        <PartnerEarnings />
         <RewardJourney />
         <AdditionalRecognition />
         <VerificationProcess />

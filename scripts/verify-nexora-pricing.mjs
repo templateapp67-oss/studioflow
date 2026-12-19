@@ -53,7 +53,7 @@ assert.ok(
   'Only approved add-on bundling is published',
 );
 assert.ok(pricing.PRICING_ADD_ONS.every(addOn => addOn.price === null && addOn.availability === 'unconfigured'));
-assert.equal(pricing.PRICING_FAQS.length, 16);
+assert.equal(pricing.PRICING_FAQS.length, 17);
 
 const storage = new Map();
 globalThis.sessionStorage = {

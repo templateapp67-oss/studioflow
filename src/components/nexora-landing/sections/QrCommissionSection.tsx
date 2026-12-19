@@ -1,4 +1,5 @@
 import { CalendarDays, ClipboardList, Landmark } from 'lucide-react';
+import { GROWTH_PARTNER_EARNINGS_PATH } from '../../../lib/nexoraGrowthPartnerFaqs';
 import { MARKETPLACE_COMMISSION_MODEL } from '../../../lib/nexoraPricing';
 import './qrCommissionSection.css';
 
@@ -84,6 +85,7 @@ export function QrCommissionSection() {
           </li>
         </ul>
         <p><a className="sl-qr-commission-link" href="#entry-marketplace_partner">Read the Marketplace Partner agreement</a></p>
+        <p><a className="sl-qr-commission-link" href={GROWTH_PARTNER_EARNINGS_PATH}>How Growth Partner earnings are calculated</a></p>
       </div>
     </section>
   );
