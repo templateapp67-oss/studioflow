@@ -11,7 +11,7 @@
   font-weight: 800;
 }
 
-.public-skip-link:focus {
+.public-skip-link:is(:focus, :focus-visible) {
   top: 1rem;
   outline: 3px solid var(--nx-border-strong);
   outline-offset: 3px;
