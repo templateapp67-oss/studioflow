@@ -36,8 +36,10 @@ export const TawkPublicWidget: React.FC<{ slug: string }> = ({ slug }) => {
       }
     };
 
-    void loadWidget();
+    // Chat is optional; wait until after the main page has had time to paint.
+    const timer = setTimeout(() => { void loadWidget(); }, 2200);
     return () => {
+      clearTimeout(timer);
       active = false;
       if (script?.parentNode) script.parentNode.removeChild(script);
     };

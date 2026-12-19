@@ -11,7 +11,7 @@ try {
     '20261204121000_nexora_plan_access.sql',
     '20261204124000_nexora_promotion_action_access.sql',
     '20261204125100_nexora_payroll_action_access.sql',
-    '20261214200000_studioflow_owner_expense_records.sql',
+    '20261218135538_studioflow_owner_expense_records.sql',
   ]) await db.exec(readFileSync(`supabase/migrations/${migration}`, 'utf8'));
 
   for (const [plan, maximum, unlimited] of [

@@ -305,7 +305,7 @@ const website = readFileSync('src/components/PrismChromaWebsite.tsx', 'utf8');
 assert.ok(website.includes('usePrismSite(live ? slug || null : null)'), 'live sections read studioflow_prism_site');
 assert.ok(website.includes("const slug = (profile.subdomain || '').trim()"), 'the slug comes from the salon record, never storage');
 assert.ok(!website.includes('localStorage'), 'Template 10 never caches a salon slug');
-const publishedApp = readFileSync('src/App.tsx', 'utf8');
+const publishedApp = readFileSync('src/PublishedWebsite.tsx', 'utf8');
 assert.ok(publishedApp.includes('readOnly live'), 'only the published site turns live data on');
 
 /* 13. Template 11 (Shringaar Royal) live wiring assertions. */

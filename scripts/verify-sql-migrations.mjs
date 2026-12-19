@@ -8,6 +8,7 @@ import {verifyPhase02BookingSlotPass} from './fixtures/booking-slot-pass-phase02
 import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import { assertMigrationRollback } from './lib/verify-migration-rollback.mjs';
+import './verify-retired-salon-publication.mjs';
 
 const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb({includeSubscriptions: true});
 await verifyPhase02BookingSlotPass(db);
@@ -110,7 +111,7 @@ assert.deepEqual(queuedReceiptJob.rows[0], {
   payment_id: receiptPayment, owner_id: receiptOwner, order_id: receiptOrder, status: "pending",
 }, "verified capture must enqueue one durable subscription receipt job");
 
-const sandboxReceiptSql = readFileSync('supabase/migrations/20261215202500_studioflow_subscription_test_receipt_history.sql', 'utf8');
+const sandboxReceiptSql = readFileSync('supabase/migrations/20261218135540_studioflow_subscription_test_receipt_history.sql', 'utf8');
 await db.exec(sandboxReceiptSql);
 await db.exec(sandboxReceiptSql);
 const sandboxPayment = 'pay_TestReceiptOwner01';
@@ -334,8 +335,8 @@ for (const name of [
 
 // Exercise the owner expense feature migration in the disposable database only.
 // It must be repeatable, owner-scoped, and backed by the approved plan gate.
-const expenseMigrationSql = readFileSync('supabase/migrations/20261214200000_studioflow_owner_expense_records.sql', 'utf8');
-await assertMigrationRollback(db, expenseMigrationSql, '20261214200000_studioflow_owner_expense_records.sql');
+const expenseMigrationSql = readFileSync('supabase/migrations/20261218135538_studioflow_owner_expense_records.sql', 'utf8');
+await assertMigrationRollback(db, expenseMigrationSql, '20261218135538_studioflow_owner_expense_records.sql');
 await db.exec(expenseMigrationSql);
 await db.exec(expenseMigrationSql);
 const expenseSecurity = (await db.query(`
@@ -460,8 +461,8 @@ await db.exec(notificationPreferencesMigration);
 // Replay the new private issuer profile and GSTIN-only customer projection in
 // the same disposable database before verifying the browser RPC inventory.
 for (const file of [
-  '20261214110000_customer_receipt_billing_profile.sql',
-  '20261214110001_customer_receipt_gstin_projection.sql',
+  '20261218135531_customer_receipt_billing_profile.sql',
+  '20261218135532_customer_receipt_gstin_projection.sql',
 ]) {
   const sql=readFileSync('supabase/migrations/'+file,'utf8');
   await db.exec(sql);
@@ -488,7 +489,15 @@ const froms=[...src.matchAll(/\.from\(\s*['"`]([A-Za-z0-9_-]+)['"`]/g)].map(m=>m
 const tables=froms.filter(n=>!n.includes('-'));
 const bucketsUsed=[...new Set(froms.filter(n=>n.includes('-')))];
 const missingRpc=[];
+const independentlyVerifiedCustomerProfileRpcs=new Set([
+  // These two newer profile RPCs are replayed and privilege-tested by
+  // scripts/verify-customer-contact-recovery-db.mjs. The compact generic
+  // migration fixture intentionally does not replay the customer identity chain.
+  'studioflow_customer_update_non_contact_details',
+  'studioflow_customer_update_contact_details',
+]);
 for(const r of rpcs){
+  if(independentlyVerifiedCustomerProfileRpcs.has(r)) continue;
   const hit=await db.query(`select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname=$1`,[r]);
   if(!hit.rows.length)missingRpc.push(r);
 }

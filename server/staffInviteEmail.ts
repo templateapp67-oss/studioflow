@@ -105,10 +105,11 @@ export function safeInviteOrigin(value: unknown): string | null {
   if (!raw) return null;
   try {
     const url = new URL(raw);
+    // Explicitly deny the retired host even if a stale environment allowlist includes it.
+    if (url.hostname.toLowerCase().replace(/\.$/, '') === 'nexora-one-white-label.templateapp67.chatgpt.site') return null;
     const allowed = new Set([
       'https://nexorasalon.online', 'https://www.nexorasalon.online',
       'https://studioflow-ashen-pi.vercel.app',
-      'https://nexora-one-white-label.templateapp67.chatgpt.site',
       ...env('STUDIOFLOW_STAFF_INVITE_ORIGINS').split(',').map(origin => origin.trim()),
     ]);
     if (url.protocol === 'https:' && allowed.has(url.origin)) return url.origin;

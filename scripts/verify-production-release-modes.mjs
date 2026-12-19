@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {chmodSync,existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {chmodSync,cpSync,existsSync,mkdirSync,mkdtempSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {delimiter,dirname,join} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -416,6 +416,8 @@ if(bashRuntime.bin){
 const deployFunctionJob=workflow.split('\n  deploy_subscription_function:\n')[1].split('\n  deploy:\n')[0];
 assert(deployFunctionJob.includes("environment:\n      name: production-db"), 'Edge deploy uses the protected production-db environment');
 assert(deployFunctionJob.includes("supabase functions deploy studioflow-subscriptions"), 'only the subscription Edge Function is deployed on this path');
+assert.equal(deployFunctionJob.match(/^          SUPABASE_PROJECT_REF: (\S+)$/m)?.[1], EXPECTED_REF,
+  'automatic subscription release must target the same reviewed production project as migration validation');
 assert(!deployFunctionJob.includes("db push"), 'Edge deploy has no database write step');
 assert(deployFunctionJob.includes("needs.migrate.outputs.pending_migrations == '0'"), 'Edge deploy waits for clean migration history');
 const decisionStep=deployFunctionJob.split('- name: Verify subscription release decision')[1]?.split('\n      - ')[0];
@@ -939,6 +941,11 @@ try{
       writeFileSync(join(historyFixtureDirectory,'supabase','migrations',name),readFileSync(join('supabase','migrations',name)));
     }
   }
+  // The history verifier validates the original SQL of retimestamped pending
+  // migrations against archived checksums. Keep that evidence in the isolated
+  // fixture, outside the executable migration directory, just as in the repo.
+  cpSync('supabase/reconciled-migrations',
+    join(historyFixtureDirectory,'supabase','reconciled-migrations'),{recursive:true});
   const liveHistory=JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json','utf8'));
   const reconciledReleaseRecords=reconciledReleaseVersions.map(version=>{
     const record=liveHistory.post_export_applied_versions.find(entry=>entry.version===version)||observedHistory.migrations.find(entry=>entry.version===version);

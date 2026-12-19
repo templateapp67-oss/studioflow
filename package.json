@@ -12,11 +12,12 @@
     "lint": "tsc --noEmit",
     "lint:edge": "tsc -p tsconfig.edge.json --noEmit",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.edge.json --noEmit",
-    "test": "npm run lint && npm run lint:edge && npm run build && npm run test:built && npm run test:voice && npm run test:phone-receptionist && npm run test:customer-identity",
+    "test": "npm run lint && npm run lint:edge && npm run build && npm run test:built && npm run test:voice && npm run test:phone-receptionist && npm run test:customer-identity && npm run test:booking-diagnostics",
     "test:voice": "node --import tsx --test tests/voiceSession.test.ts",
     "test:phone-receptionist": "node --import tsx --test tests/phoneReceptionist.test.ts",
     "test:customer-identity": "node scripts/verify-unified-customer-identity.mjs && node scripts/verify-customer-unified-identity.mjs",
     "test:whatsapp-booking-reminder": "node scripts/verify-studioflow-whatsapp-booking-reminder.mjs",
+    "test:customer-identity": "node scripts/verify-unified-customer-identity.mjs && node scripts/verify-customer-unified-identity.mjs && node scripts/verify-customer-profile-conflict-recovery.mjs && node scripts/verify-customer-contact-recovery-db.mjs && node scripts/verify-live-customer-contact-recovery.mjs",
     "test:address": "node scripts/verify-address-stability.mjs",
     "test:wiring": "node scripts/verify-website-wiring.mjs",
     "test:draft-preview": "node scripts/verify-draft-preview-whatsapp.mjs",
@@ -60,11 +61,13 @@
     "qa:regression": "node scripts/run-qa.mjs --mode=regression",
     "qa:plan": "node scripts/run-qa.mjs --mode=full --list",
     "qa:browser": "node scripts/verify-qa-cross-browser.mjs",
-    "qa:webhooks": "node scripts/verify-provider-webhook-concurrency.mjs"
+    "qa:webhooks": "node scripts/verify-provider-webhook-concurrency.mjs",
+    "test:booking-diagnostics": "node scripts/verify-booking-diagnostics.mjs && node scripts/verify-booking-email-parity.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
     "@supabase/supabase-js": "^2.118.0",
+    "compression": "1.8.2",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "framer-motion": "^14.7.1",
@@ -79,6 +82,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "0.5.8",
     "@tailwindcss/vite": "^4.1.14",
+    "@types/compression": "1.8.1",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.0.0",

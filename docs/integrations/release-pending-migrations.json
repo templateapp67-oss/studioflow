@@ -3,12 +3,12 @@
   "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
   "migrations": [
     {
-      "version": "20261217050000",
-      "file": "20261217050000_preserve_existing_workspace_name_claims.sql",
-      "name": "preserve_existing_workspace_name_claims",
-      "sha256": "5413963b2589675476e09940698059820503e96291dd3b7d355990e29da5617c",
-      "purpose": "Preserve existing website display names and account name claims during workspace saves.",
-      "reason": "Pending owner review; not recorded in reviewed applied history. Requires explicit approval before production application."
+      "version": "20261218135545",
+      "file": "20261218135545_customer_profile_contact_conflict_recovery.sql",
+      "name": "customer_profile_contact_conflict_recovery",
+      "sha256": "3c5e077d3a35c133c7f799ec6c91e31ddaf5b2cfd651bd6d12d4a1337ab08074",
+      "purpose": "Keep Customer App profile access available when legacy phone/WhatsApp contacts are ambiguous; separate non-contact profile updates from contact claims; align India contact normalization and limit identity refresh to actual contact edits.",
+      "reason": "Additive profile recovery and contact-normalization correction. Pending owner review; not applied to staging or production. Existing Auth UID ownership, strict mobile_profiles_own RLS, verified-phone guards and no-auto-merge policy remain enforced. The shared E.164 normalizer canonicalizes 0091 dialing-prefix values before signup, verified-phone or contact-claim comparisons."
     },
     {
       "version": "20261217100500",
@@ -49,6 +49,28 @@
       "sha256": "fe26807a7e1a8b73fda68a9bd629c10f64d007273d2407c6b8f6986210d45d92",
       "purpose": "Queue revision-bound, one-hour-before WhatsApp appointment reminders only after explicit booking-specific customer consent; suppress stale, closed, opted-out, demo, or invalid-phone jobs and dispatch via a tenant-connected sender using an approved Meta template.",
       "reason": "Additive local implementation, not applied to staging or production. Pending owner review and protected release. The migration creates no Vault/Edge secret values; cron remains a no-op until the owner provisions a dedicated worker token and approved Meta template. Review consent semantics, Meta template approval, staging delivery and the separate owner-review migrations before release."
+      "version": "20261218135546",
+      "file": "20261218135546_reassert_customer_profile_guarded_read_and_split_contact_save.sql",
+      "name": "reassert_customer_profile_guarded_read_and_split_contact_save",
+      "sha256": "b0316c60893937d19ea6718058a9aa44e99750b913eeb67fcc239931745cff8f",
+      "purpose": "Preserve the verified live profile recovery contract after existing pending shared-sync and split-save migrations.",
+      "reason": "Pending owner review; replay is idempotent and preserves prior approved SQL bytes; not applied to production."
+    },
+    {
+      "version": "20261218135547",
+      "file": "20261218135547_customer_profile_verified_phone_compat.sql",
+      "name": "customer_profile_verified_phone_compat",
+      "sha256": "dfc2a9f6c10cd80717245d49667acb820b5dd62e2b4860649d0c9af3c00b8a3b",
+      "purpose": "Ensure the active Customer App profile has a nullable verified phone field without backfilling or changing identity or access rules.",
+      "reason": "Additive compatibility repair; pending owner review. The earlier customer identity migration also adds this column, so this step is safe after it. Do not treat this as deployment of the identity or profile-save RPCs."
+    },
+    {
+      "version": "20261218135548",
+      "file": "20261218135548_global_phone_whatsapp_uniqueness.sql",
+      "name": "global_phone_whatsapp_uniqueness",
+      "sha256": "c9b5d258ff028717ca2054e62ebac477da84e3578c4d67fa07bc534e7eb96749",
+      "purpose": "Guard new or changed Auth phone, phone confirmation and metadata phone/WhatsApp contacts across all account sources with one deterministic advisory-lock order.",
+      "reason": "Original PR migration 20261218120000 was absent from the read-only production ledger; moved after the current pending chain and corrected the Auth lock-order review finding. Pending owner review; no database mutation or account merge."
     }
   ],
   "deferred_owner_review": [
@@ -175,6 +197,50 @@
       "git_blob_sha": "165c2b935ee6557a4003ac386b42f5f0b8b79323",
       "reconciliation_status": "approved_pending_apply",
       "reconciled_at": "2026-12-17"
+    },
+    {
+      "version": "20261217050000",
+      "file": "20261217050000_preserve_existing_workspace_name_claims.sql",
+      "name": "preserve_existing_workspace_name_claims",
+      "sha256": "5413963b2589675476e09940698059820503e96291dd3b7d355990e29da5617c",
+      "purpose": "Preserve existing website display names and account name claims during workspace saves.",
+      "reason": "Pending owner review; not recorded in reviewed applied history. Requires explicit approval before production application.",
+      "git_blob_sha": "d5a5259bf8ac9ef8e515269c8d3ad6e3fc9bebcc",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-18"
+    },
+    {
+      "version": "20261217100500",
+      "file": "20261217100500_allow_legacy_customer_contact_profile_hydration.sql",
+      "name": "allow_legacy_customer_contact_profile_hydration",
+      "sha256": "27e7cd02291c23eeaaef9d5c93c11d5456fe87c0f959c890cac8526e00196555",
+      "purpose": "Allow Customer App profile hydration to retain a phone/WhatsApp conflict already inventoried for that exact Auth user ID, while preserving strict verified-phone ownership and blocking new duplicate claims.",
+      "reason": "New additive trigger-guard adjustment for existing customer profile reads. Not applied to staging or production; pending owner review and protected release. The exception is limited to the same user ID and exact pre-inventoried legacy contact; it does not merge accounts or verify/transfer phone ownership.",
+      "git_blob_sha": "319d9d35b1fd197df52b553a70ccf2cc4edfbc3d",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-18"
+    },
+    {
+      "version": "20261217133000",
+      "file": "20261217133000_harden_customer_phone_conflict_inventory.sql",
+      "name": "harden_customer_phone_conflict_inventory",
+      "sha256": "549bf4ee134fe142aefd4dd8c8c8db2c689eea61c83d5124b1bc0ca10215a89a",
+      "purpose": "Enable RLS and revoke client-role access on the private phone/WhatsApp legacy conflict inventory while preserving service-role-only read access.",
+      "reason": "Additive defense-in-depth hardening for customer identity conflict metadata. Not applied to staging or production; pending owner review and protected release. Does not alter Auth identities, phone ownership, bookings or customer records.",
+      "git_blob_sha": "199066fc0b95d2c27cb216c687a324c1362aa1fb",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-18"
+    },
+    {
+      "version": "20261217161300",
+      "file": "20261217161300_customer_dob_sync_only_changed_contacts.sql",
+      "name": "customer_dob_sync_only_changed_contacts",
+      "sha256": "e121340a0bb7235f02bb60e0799aa91acb15766c359e7895bd3cde94c981a04f",
+      "purpose": "Synchronize customer phone/WhatsApp values in either direction only when the matching source field changed, so DOB-only profile updates do not rewrite unrelated legacy contacts.",
+      "reason": "Additive bidirectional trigger-function correction; not applied to staging or production. Pending owner review and exact-chain validation. Existing Auth UID, phone/WhatsApp identity guards, trigger-only function ACLs, and contact-change propagation remain intact.",
+      "git_blob_sha": "ce7b99e0ebef976e3d5dec872f9db1f0e9a6ef6e",
+      "reconciliation_status": "approved_pending_apply",
+      "reconciled_at": "2026-12-18"
     }
   ]
 }

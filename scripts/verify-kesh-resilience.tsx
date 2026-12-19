@@ -126,7 +126,8 @@ assert.ok(
   /withTimeout\(\s*supabase\.from\('profiles'\)/.test(ownerSiteReader),
   'the authenticated owner-profile read has a deadline',
 );
-assert.ok(app.includes('developmentTemplateForSiteSlug'), 'unpublished slugs still resolve a template preview');
+const publishedRoute = readFileSync('src/PublishedWebsite.tsx', 'utf8');
+assert.ok(publishedRoute.includes('developmentTemplateForSiteSlug') && app.includes('devFallbackComponent={TemplateEntry}'), 'unpublished development slugs still resolve a template preview');
 console.log('PASS: workspace bootstrap and authenticated owner site-state reads have bounded waits.');
 
 // ---------------------------------------------------------------------------

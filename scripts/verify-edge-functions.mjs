@@ -182,7 +182,7 @@ assert.match(tawkPublicSource, /studioflow_tawk_public_config/,
   'Published salon widget reads its own public widget configuration');
 assert.match(tawkPublicSource, /embed\.tawk\.to\//,
   'Published salon widget builds the Tawk embed URL from public IDs');
-assert.match(readFileSync('src/App.tsx', 'utf8'), /<TawkPublicWidget\s+slug=\{slug\}\s*\/>/,
+assert.match(readFileSync('src/PublishedWebsite.tsx', 'utf8'), /<TawkPublicWidget\s+slug=\{slug\}\s*\/>/,
   'The shared published-site renderer attaches the salon-specific widget');
 
 // --- 5. each entrypoint actually starts a server --------------------------

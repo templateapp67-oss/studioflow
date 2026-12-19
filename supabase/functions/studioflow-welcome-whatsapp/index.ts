@@ -10,8 +10,8 @@ import {sendWelcome,type WelcomeJob} from './core.ts';
 // worker and other server-to-server callers send no Origin and still work.
 const ALLOWED_ORIGINS = new Set([
   'https://nexorasalon.online',
+  'https://www.nexorasalon.online',
   'https://studioflow-ashen-pi.vercel.app',
-  'https://nexora-one-white-label.templateapp67.chatgpt.site',
 ]);
 const baseHeaders={
  'Access-Control-Allow-Headers':'authorization, apikey, x-client-info, content-type',

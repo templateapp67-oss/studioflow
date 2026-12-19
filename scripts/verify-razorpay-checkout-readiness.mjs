@@ -53,9 +53,11 @@ const customerRecheck = customerFlow.indexOf('const activeCheckout=await webChec
 assert.ok(customerRecheck >= 0 && customerRecheck < customerFlow.indexOf("supabase.rpc('studioflow_android_book'"), 'customer rechecks server readiness before reservation');
 assert.ok(modal.includes('Retry Razorpay availability') && customerFlow.includes('Retry Razorpay availability'), 'both checkouts can refresh unavailable Razorpay');
 
-const sharedCalls = (templates.match(/<BookingModal\b/g) || []).length;
+const sharedCalls = (templates.match(/<CustomerBookingModal\b/g) || []).length;
 const authCalls = (templates.match(/customerSignedIn=\{customerSignedIn\} onCustomerAccount=\{onCustomerAccount\}/g) || []).length;
-assert.equal(sharedCalls, 12, 'all shared template BookingModal call sites remain present');
+assert.equal(sharedCalls, 12, 'all shared template CustomerBookingModal call sites remain present');
+assert.match(templates, /const LazyBookingModal = React\.lazy\(/, 'the shared checkout implementation remains code-split until a customer opens booking');
+assert.match(templates, /if \(!props\.isOpen\) return null/, 'the shared booking modal wrapper does not mount while closed');
 assert.equal(authCalls, sharedCalls, 'all shared template booking modals receive auth state');
 assert.ok(aurelia.includes('customerSignedIn={props.customerSignedIn} onCustomerAccount={props.onCustomerAccount}'), 'Aurelia receives customer auth state');
 assert.ok(kesh.includes('customerSignedIn={props.customerSignedIn}') && kesh.includes('onCustomerAccount={props.onCustomerAccount}'), 'KeshKraft receives customer auth state');

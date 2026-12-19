@@ -25,12 +25,13 @@ const lighthouse = lighthouseModule.default || lighthouseModule;
 const chromeLauncher = require('chrome-launcher');
 
 const browserExecutable = chromium.executablePath();
-const routes = ['/', '/about', '/pricing', '/template-pages/hair-salon.html'];
+const storefrontFixtureRoute = '/?site=nexora-ssr-preview-published-fixture&__studioflow_ssr_fixture=1';
+const routes = ['/', storefrontFixtureRoute, '/about', '/pricing', '/template-pages/hair-salon.html'];
 const report = {
   overallStatus: 'FAIL',
   previewUrl,
-  profile: 'Lighthouse mobile simulated throttling',
-  budgets: { lcpMs: 2500, cls: 0.1, tbtMs: 300, performanceScore: 0.8, seoScore: 0.95 },
+  profile: 'Lighthouse mobile simulated throttling plus desktop target-route verification',
+  budgets: { lcpMs: 2500, fcpMs: 3000, desktopLcpMs: 3000, desktopFcpMs: 3000, cls: 0.1, tbtMs: 300, performanceScore: 0.8, seoScore: 0.95 },
   pages: [],
   note: 'Lighthouse lab data is not field INP or real-device measurement.',
 };
@@ -93,24 +94,39 @@ for (const route of routes) {
     };
     const firstLhr = await runLighthouse();
     const lighthouseRuns = [firstLhr];
-    const rawMetrics = (lhr) => ({
-      performanceScore: lhr.categories.performance?.score ?? null,
-      seoScore: lhr.categories.seo?.score ?? null,
-      accessibilityScore: lhr.categories.accessibility?.score ?? null,
-      lcpMs: lhr.audits['largest-contentful-paint']?.numericValue ?? null,
-      cls: lhr.audits['cumulative-layout-shift']?.numericValue ?? null,
-      tbtMs: lhr.audits['total-blocking-time']?.numericValue ?? null,
-    });
+    const rawMetrics = (lhr) => {
+      assert.ok(
+        lhr && typeof lhr === 'object' && lhr.categories && lhr.audits,
+        'Lighthouse did not return a complete report: ' + JSON.stringify({
+          runtimeError: lhr?.runtimeError ?? null,
+          lighthouseVersion: lhr?.lighthouseVersion ?? null,
+          hasCategories: Boolean(lhr?.categories),
+          hasAudits: Boolean(lhr?.audits),
+        }),
+      );
+      return {
+        performanceScore: lhr.categories.performance?.score ?? null,
+        seoScore: lhr.categories.seo?.score ?? null,
+        accessibilityScore: lhr.categories.accessibility?.score ?? null,
+        ttfbMs: lhr.audits['server-response-time']?.numericValue ?? null,
+        fcpMs: lhr.audits['first-contentful-paint']?.numericValue ?? null,
+        lcpMs: lhr.audits['largest-contentful-paint']?.numericValue ?? null,
+        cls: lhr.audits['cumulative-layout-shift']?.numericValue ?? null,
+        tbtMs: lhr.audits['total-blocking-time']?.numericValue ?? null,
+      };
+    };
     const initiallyExceedsBudget = (metrics) =>
       metrics.performanceScore === null || metrics.performanceScore < report.budgets.performanceScore
       || metrics.seoScore === null || metrics.seoScore < report.budgets.seoScore
+      || metrics.fcpMs === null || metrics.fcpMs >= report.budgets.fcpMs
       || metrics.lcpMs === null || metrics.lcpMs > report.budgets.lcpMs
       || metrics.cls === null || metrics.cls > report.budgets.cls
       || metrics.tbtMs === null || metrics.tbtMs > report.budgets.tbtMs;
-    if (initiallyExceedsBudget(rawMetrics(firstLhr))) {
+    if (route === storefrontFixtureRoute || initiallyExceedsBudget(rawMetrics(firstLhr))) {
       console.log(
-        '::warning::Initial Lighthouse sample exceeded a mobile budget for ' + route
-        + '; collecting two additional samples and evaluating the median of three.',
+        (route === storefrontFixtureRoute ? 'Collecting three mobile samples for the storefront fixture: '
+          : '::warning::Initial Lighthouse sample exceeded a mobile budget for ' + route + '; ')
+        + 'evaluating the median of three.',
       );
       lighthouseRuns.push(await runLighthouse(), await runLighthouse());
     }
@@ -185,7 +201,24 @@ for (const route of routes) {
       await diagnosticPage.goto(url, { waitUntil: 'networkidle', timeout: 60000 });
       await diagnosticPage.waitForTimeout(2000);
       layoutShiftDiagnostics = await diagnosticPage.evaluate(() => window.__nexoraLayoutShifts || []);
-      visualDiagnostics = await diagnosticPage.evaluate(() => ({
+      visualDiagnostics = await diagnosticPage.evaluate(() => {
+        const navigation = performance.getEntriesByType('navigation')[0];
+        const resources = performance.getEntriesByType('resource');
+        const bytes = (resource) => resource.transferSize || resource.encodedBodySize || 0;
+        const scripts = resources.filter((resource) =>
+          resource.initiatorType === 'script' || /\.m?js(?:[?#]|$)/i.test(resource.name)
+        );
+        return {
+        navigation: navigation ? {
+          domContentLoadedMs: Math.round(navigation.domContentLoadedEventEnd - navigation.startTime),
+          loadEventMs: Math.round(navigation.loadEventEnd - navigation.startTime),
+        } : null,
+        resources: {
+          count: resources.length,
+          jsCount: scripts.length,
+          totalTransferBytes: resources.reduce((sum, resource) => sum + bytes(resource), 0),
+          jsTransferBytes: scripts.reduce((sum, resource) => sum + bytes(resource), 0),
+        },
         fontStatus: document.fonts?.status || 'unknown',
         fonts: document.fonts ? {
           hanken: document.fonts.check('16px "Hanken Grotesk"'),
@@ -200,7 +233,8 @@ for (const route of routes) {
           width: image.getBoundingClientRect().width,
           height: image.getBoundingClientRect().height,
         })),
-      }));
+      };
+      });
     } catch (diagnosticError) {
       layoutShiftDiagnostics = [{ diagnosticError: diagnosticError instanceof Error ? diagnosticError.message : String(diagnosticError) }];
     } finally {
@@ -220,6 +254,46 @@ for (const route of routes) {
       layoutShiftDiagnostics,
       visualDiagnostics,
     };
+    if (route === storefrontFixtureRoute) {
+      const fixtureResponse = await fetch(url, {
+        headers: previewFetchHeaders,
+        signal: AbortSignal.timeout(15000),
+      });
+      assert.equal(fixtureResponse.status, 200, 'The ?site= storefront fixture must return HTTP 200.');
+      assert.equal(fixtureResponse.headers.get('x-nexora-ssr-stage'), 'published-render',
+        'The synthetic fixture must still pass through the published SSR renderer.');
+      assert.match(fixtureResponse.headers.get('x-nexora-ssr-lookup') || '', /^(local|preview)-fixture$/,
+        'The query-param route must identify its isolated fixture source, never the production database.');
+      const fixtureHtml = await fixtureResponse.text();
+      assert.match(fixtureHtml, /NEXORA Offline SSR Fixture Salon/,
+        'The query-param route must render the correct tenant fixture server-side.');
+      assert.match(fixtureHtml, /Offline Signature Haircut/,
+        'The query-param route must contain its service content in SSR HTML.');
+
+      const desktopResult = await lighthouse(url, {
+        port: chrome.port,
+        output: 'json',
+        logLevel: 'error',
+        onlyCategories: ['performance', 'seo', 'accessibility'],
+        formFactor: 'desktop',
+        screenEmulation: { mobile: false, width: 1365, height: 768, deviceScaleFactor: 1, disabled: false },
+        throttlingMethod: 'simulate',
+        extraHeaders: previewBrowserHeaders,
+      }, {
+        extends: 'lighthouse:default',
+        settings: { skipAudits: ['is-crawlable', 'robots-txt'] },
+      });
+      page.desktop = rawMetrics(desktopResult.lhr);
+      page.desktopFailures = [];
+      if (page.desktop.fcpMs === null || page.desktop.fcpMs >= report.budgets.desktopFcpMs) {
+        page.desktopFailures.push('desktop FCP is not under 3 seconds');
+      }
+      if (page.desktop.lcpMs === null || page.desktop.lcpMs >= report.budgets.desktopLcpMs) {
+        page.desktopFailures.push('desktop LCP is not under 3 seconds');
+      }
+      if (page.desktopFailures.length) failed = true;
+    }
+
     const seoAuditFailures = (lhr.categories.seo?.auditRefs ?? [])
       .filter((auditRef) => auditRef.weight > 0 && lhr.audits[auditRef.id]?.score !== 1)
       .map((auditRef) => {
@@ -251,8 +325,10 @@ for (const route of routes) {
     const failures = [];
     if (page.performanceScore === null || page.performanceScore < report.budgets.performanceScore) failures.push('performance score below budget');
     if (page.seoScore === null || page.seoScore < report.budgets.seoScore) failures.push('SEO score below budget');
+    if (page.fcpMs === null || page.fcpMs >= report.budgets.fcpMs) failures.push('FCP is not under 3 seconds');
     if (page.lcpMs === null || page.lcpMs > report.budgets.lcpMs) failures.push('LCP above budget');
     if (page.cls === null || page.cls > report.budgets.cls) failures.push('CLS above budget');
+    if (page.desktopFailures?.length) failures.push(...page.desktopFailures);
     if (page.tbtMs === null || page.tbtMs > report.budgets.tbtMs) failures.push('TBT above budget');
     if (lhr.audits['http-status-code']?.score !== 1) failures.push('HTTP response is not a successful 2xx response');
     if (page.statusCode !== null && page.statusCode !== 200) failures.push('HTTP status is not 200');
@@ -270,11 +346,12 @@ writeFileSync(join(reportDir, 'lighthouse-mobile-report.json'), JSON.stringify(r
 const summary = [
   '## Lighthouse mobile preview audit: ' + report.overallStatus,
   '',
-  '| Route | Performance | SEO | Accessibility | LCP | CLS | TBT |',
-  '|---|---:|---:|---:|---:|---:|---:|',
-  ...report.pages.map(page => '| ' + page.path + ' | ' + Math.round((page.performanceScore || 0) * 100) + ' | ' + Math.round((page.seoScore || 0) * 100) + ' | ' + Math.round((page.accessibilityScore || 0) * 100) + ' | ' + Math.round(page.lcpMs || 0) + ' ms | ' + Number(page.cls || 0).toFixed(3) + ' | ' + Math.round(page.tbtMs || 0) + ' ms |'),
+  '| Route | Performance | SEO | Accessibility | TTFB | FCP | LCP | CLS | TBT | JS transferred | Load event |',
+  '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
+  ...report.pages.map(page => '| ' + page.path + ' | ' + Math.round((page.performanceScore || 0) * 100) + ' | ' + Math.round((page.seoScore || 0) * 100) + ' | ' + Math.round((page.accessibilityScore || 0) * 100) + ' | ' + Math.round(page.ttfbMs || 0) + ' ms | ' + Math.round(page.fcpMs || 0) + ' ms | ' + Math.round(page.lcpMs || 0) + ' ms | ' + Number(page.cls || 0).toFixed(3) + ' | ' + Math.round(page.tbtMs || 0) + ' ms | ' + Math.round((page.visualDiagnostics?.resources?.jsTransferBytes || 0) / 1024) + ' KB | ' + Math.round(page.visualDiagnostics?.navigation?.loadEventMs || 0) + ' ms |'),
   '',
-  'Budgets: LCP <= 2.5s, CLS <= 0.10, TBT <= 300ms, Performance >= 80, SEO >= 95.',
+  'Budgets: mobile LCP <= 2.5s, mobile FCP < 3.0s, query-param desktop FCP/LCP < 3.0s, CLS <= 0.10, TBT <= 300ms, Performance >= 80, SEO >= 95.',
+  'TTFB, document load-event time and transferred JavaScript bytes are diagnostic measurements, not fixed network-independent budgets.',
   'INP is not claimed by this lab run. It needs real-user interaction data.',
   '',
   ...report.pages.map(page => page.path + ': ' + (page.failures.length ? page.failures.join(', ') : 'PASS')),

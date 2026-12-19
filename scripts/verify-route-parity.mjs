@@ -205,8 +205,9 @@ ok('veda Edge tree contains zero direct global fetch() calls (all outbound traff
   // Both mounts rate-limit the Security Center before the shared handler runs
   // and hand it the same per-session budget claim.
   assert.match(vercelEntry,
-    /case '\/api\/account\/recovery-codes\/security-center':\s+return securityCenterLimit\(req, res, \(\) => \{\s*void securityCenterHandler\(req, res\);/);
+    /case '\/api\/account\/recovery-codes\/security-center':\s+const limit = req.method === 'GET' \|\| req.method === 'HEAD' \? securityCenterProbeLimit : securityCenterLimit;\s+return limit\(req, res, \(\) => \{\s*void securityCenterHandler\(req, res\);/);
   assert.match(vercelEntry, /rateLimit\(\{ name: 'security-center', windowMs: 60_000, max: 60 \}\)/);
+  assert.match(vercelEntry, /rateLimitLocalProbe\(\{ name: 'security-center-probe', windowMs: 60_000, max: 60 \}\)/);
   assert.match(vercelEntry, /makeSecurityCenterHandler\(\{ userBudget: claimSecurityCenterUserBudget \}\)/);
   assert.match(vercelEntry, /case '\/api\/account\/recovery-codes\/active'/);
   assert.match(vercelEntry, /case '\/api\/account\/recovery-codes\/consume'/);
@@ -220,8 +221,9 @@ ok('veda Edge tree contains zero direct global fetch() calls (all outbound traff
   assert.match(expressMount, /app\.post\("\/api\/account\/recovery-codes\/consume", strictBody\(RECOVERY_CONSUME_SCHEMA/);
   assert.match(expressMount, /const securityCenterLimit = rateLimit\(\{ name: 'security-center', windowMs: 60_000, max: 60 \}\)/,
     'Express budgets the Security Center per address');
-  assert.match(expressMount, /app\.get\('\/api\/security-center', securityCenterLimit, securityCenterRoute\)/,
+  assert.match(expressMount, /app\.get\('\/api\/security-center', securityCenterProbeLimit, securityCenterRoute\)/,
     'the credential-free probe is budgeted too');
+  assert.match(expressMount, /rateLimitLocalProbe\(\{ name: 'security-center-probe', windowMs: 60_000, max: 60 \}\)/);
   assert.match(expressMount, /app\.post\('\/api\/security-center', securityCenterLimit, securityCenterRoute\)/);
   assert.match(expressMount, /makeSecurityCenterHandler\(\{\s*userBudget: claimSecurityCenterUserBudget,/,
     'Express hands the handler the per-session budget claim');
