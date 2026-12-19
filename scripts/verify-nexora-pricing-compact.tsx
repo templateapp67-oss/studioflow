@@ -82,6 +82,12 @@ const partnerCard = html.match(/<article[^>]*id="entry-marketplace_partner"[^>]*
 assert.ok(partnerCard, 'Marketplace Partner card is rendered');
 assert.match(partnerCard, /<button[^>]*disabled=""[^>]*>Coming Soon<\/button>/);
 assert.doesNotMatch(partnerCard, /Apply for Marketplace Partner/);
+assert.match(partnerCard, /<input[^>]*type="checkbox"[^>]*required|<input[^>]*required[^>]*type="checkbox"/);
+assert.match(partnerCard, /<button[^>]*disabled=""[^>]*>Request partner review<\/button>/);
+assert.match(partnerCard, /10:00 PM India Standard Time/);
+assert.match(partnerCard, /collects the remaining ₹750 directly/);
+assert.match(partnerCard, /href="https:\/\/nexorasalonos\.tawk\.help\/"[^>]*>Create a support ticket/);
+
 for (const [featureId, entitlement] of Object.entries(FEATURE_PLAN_ENTITLEMENTS)) {
   // Approved catalogue labels and exact matrix are checked in the shared table suite.
   assert.ok(PRICING_PLANS.every(plan => entitlement[plan.id] === 'included' || entitlement[plan.id] === 'excluded'), featureId);
@@ -130,5 +136,6 @@ assert.ok(monthlyHtml.includes('Billed monthly'), 'Monthly billing is explicitly
 
 const checkout = renderToStaticMarkup(<OwnerPlanBilling planId="standard" interval="monthly" onBack={() => {}} />);
 assert.ok(checkout.includes('Standard plan checkout') && checkout.includes('₹2,975 / month'));
+assert.match(checkout, /aria-label="Order summary"[\s\S]*?Standard · Monthly[\s\S]*?₹2,975[\s\S]*?GST inclusive/);
 assert.match(checkout, /<button[^>]*disabled=""[^>]*>Pay ₹2,975 with Razorpay<\/button>/);
 console.log('PASS: compact pricing, feature comparison, billing intervals, direct checkout and registration hand-off.');

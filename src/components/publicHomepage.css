@@ -358,3 +358,44 @@
   .public-homepage .nx-home-proof-band > div { grid-template-columns: minmax(0, 1fr); }
   .public-homepage .nx-home-btn { width: 100%; justify-content: center; }
 }
+
+.public-homepage .nx-home-platform {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 278px), 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.public-homepage .nx-home-platform__card {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  justify-items: start;
+  gap: 12px;
+  padding: clamp(20px, 3vw, 32px);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-surface-tint);
+}
+
+.public-homepage .nx-home-platform__card > svg,
+.public-homepage .nx-home-platform__link {
+  color: var(--nx-accent-strong);
+}
+
+.public-homepage .nx-home-platform__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.public-homepage .nx-home-platform__details {
+  margin-top: 20px;
+  padding: 16px 0;
+  border-block: 1px solid var(--nx-border);
+}
+
+.public-homepage .nx-home-platform__details summary {
+  cursor: pointer;
+}

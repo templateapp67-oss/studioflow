@@ -1,4 +1,5 @@
 import { ArrowRight, Check, Info } from 'lucide-react';
+import { NEXORA_LANDING_COPY } from '../../../lib/nexoraLandingContent';
 import { Eyebrow } from '../ui';
 import { useLandingModel } from '../LandingContentProvider';
 import { WorkspaceIllustration } from './WorkspaceIllustration';
@@ -33,13 +34,13 @@ export function HeroSection({
   const heroSecondary = secondaryLabel ?? copy.heroSecondary;
 
   return (
-    <section className="sl-hero" aria-labelledby="sl-hero-title">
+    <section id="product-demo" className="sl-hero" aria-labelledby="sl-hero-title">
       <div className="sl-container sl-hero__inner">
         <div className="sl-hero__copy">
           <NexoraBreadcrumbs path="/salon-os" />
           <Eyebrow>{copy.heroEyebrow}</Eyebrow>
-          <h1 id="sl-hero-title">{copy.heroTitle}</h1>
-          <p className="sl-hero__lead">{copy.heroDescription}</p>
+          <h1 id="sl-hero-title">{NEXORA_LANDING_COPY.heroTitle}</h1>
+          <p className="sl-hero__lead">{NEXORA_LANDING_COPY.heroDescription}</p>
           <div className="sl-hero__actions">
             <a className="sl-btn sl-btn--primary" href={primaryHref ?? cta.signup}
               onClick={() => trackNexoraFunnel('cta_click', {

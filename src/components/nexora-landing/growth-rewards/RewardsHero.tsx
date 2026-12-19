@@ -97,6 +97,7 @@ export function RewardsHero() {
             <a href={REWARDS_PARTNER_HREF} className="ngr-btn ngr-btn--gold">
               Become a Nexora Growth Partner <ArrowRight aria-hidden="true" />
             </a>
+            <a href="#partner-earnings" className="ngr-btn ngr-btn--ghost">How Partner Earnings Work</a>
             <a href={`#${REWARDS_JOURNEY_ID}`} className="ngr-btn ngr-btn--ghost">
               Explore Reward Milestones
             </a>

@@ -1,24 +1,11 @@
 import { useState } from 'react';
 import { ENTRY_PLANS, MARKETPLACE_COMMISSION_MODEL, TRIAL_POLICY, entryPlanAuthPath, type EntryPlanId } from '../../../lib/nexoraPricing';
 import { supabase } from '../../../lib/supabase';
+import { MarketplacePartnerAgreement } from './MarketplacePartnerAgreement';
 
 const free = ENTRY_PLANS[0];
 const partner = MARKETPLACE_COMMISSION_MODEL;
 const commission = partner.commissionBps / 100;
-
-const paymentRules = [
-  ['Advance booking payment', '25%'],
-  ['Remaining payment', '75%'],
-  ['Nexora commission', `${commission}% of the eligible completed booking`],
-  ['Salon owner’s advance share', '15% of the booking total'],
-  ['Service completion', 'Customer OTP'],
-  ['Owner payment QR', 'Available according to plan permissions'],
-  ['Refunds', 'Automatically calculated according to the refund policy'],
-  ['Settlement', 'Approved Razorpay Route schedule'],
-  ['Commission ledger', 'Automatic'],
-  ['Withdrawal', 'Eligible settled balance'],
-  ['Booking receipt', 'Email and WhatsApp'],
-] as const;
 
 export function EntryPricingSection() {
   const [pending, setPending] = useState<EntryPlanId | null>(null);
@@ -105,18 +92,7 @@ export function EntryPricingSection() {
               <li>Online payments</li>
               <li>Essential salon management</li>
             </ul>
-            <details>
-              <summary>Payment example and plan rules</summary>
-              <h4>₹1,000 booking example</h4>
-              <p>When approved and launched, the ₹250 advance will split into ₹100 Nexora commission and ₹150 for the salon. The remaining service payment is ₹750.</p>
-              <p><strong>Salon earnings: ₹900</strong> before applicable processing charges and taxes.</p>
-              <dl className="sl-entry-pricing__rules">
-                {paymentRules.map(([rule, value]) => (
-                  <div key={rule}><dt>{rule}</dt><dd>{value}</dd></div>
-                ))}
-              </dl>
-              <p>Any applicable marketplace acquisition fees are disclosed separately.</p>
-            </details>
+            <MarketplacePartnerAgreement />
             <p>Coming Soon — enrollment, commission collection, transfers and withdrawals are not available.</p>
             <button type="button" className="sl-btn sl-btn--primary" disabled>Coming Soon</button>
           </article>

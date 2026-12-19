@@ -33,6 +33,14 @@
       "sha256": "c9b5d258ff028717ca2054e62ebac477da84e3578c4d67fa07bc534e7eb96749",
       "purpose": "Guard new or changed Auth phone, phone confirmation and metadata phone/WhatsApp contacts across all account sources with one deterministic advisory-lock order.",
       "reason": "Original PR migration 20261218120000 was absent from the read-only production ledger; moved after the current pending chain and corrected the Auth lock-order review finding. Pending owner review; no database mutation or account merge."
+    },
+    {
+      "version": "20261219193000",
+      "file": "20261219193000_marketplace_partner_review_consent.sql",
+      "name": "marketplace_partner_review_consent",
+      "sha256": "17ca584b3f33e2fbfdc5e071011a82c1972b1402c5ee822885434b69f413854f",
+      "purpose": "Record an explicit, versioned Marketplace Partner agreement acceptance and review reference in the commercial audit ledger.",
+      "reason": "Pending owner review. Owner-only and repeat-safe. A review request does not enable enrollment, charge a commission or schedule a payout."
     }
   ],
   "deferred_owner_review": [

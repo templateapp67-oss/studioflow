@@ -1,3 +1,4 @@
+import { GROWTH_PARTNER_FAQS } from './nexoraGrowthPartnerFaqs';
 import { addOnIncludedPlanIds, resolveApprovedEntitlements } from './nexoraPlanEntitlements.js';
 
 export type BillingInterval = 'monthly' | 'annual';
@@ -220,6 +221,7 @@ export const PRICING_ADD_ONS: AddOn[] = [
 ];
 
 export const PRICING_FAQS = [
+  [GROWTH_PARTNER_FAQS[0].question, GROWTH_PARTNER_FAQS[0].answer],
   ['What is Nexora SalonOS?', 'Nexora SalonOS is a connected platform for creating a salon website and managing supported salon workflows such as services, staff and appointments. Available features can vary by workspace configuration.'],
   ['Which plan is right for my salon?', 'Lite is positioned for independent professionals, Grow for small salons with steady bookings, Standard for growing businesses and Premium for established or higher-traffic operations. The comparison table lists the approved feature entitlements for each plan.'],
   ['Can I switch plans later?', 'Plan changes are not currently handled by a configured subscription workflow. Please confirm plan-change terms with Nexora before purchasing.'],

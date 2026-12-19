@@ -1,57 +1,40 @@
-type ExploreLink = { label: string; href?: string };
-type ExploreGroup = { title: string; entries: ExploreLink[]; className?: string };
-
-const EXPLORE_GROUPS: ExploreGroup[] = [
+const EXPLORE_GROUPS = [
   {
-    title: 'More for Barbershops',
-    entries: [
-      { label: 'Barbershop Management Software', href: '/salon-os#salon-categories' },
-      { label: 'Barbershop Appointment Booking Software', href: '/salon-os#platform' },
-      { label: 'Barbershop Billing Software', href: '/salon-os#platform' },
-    ],
-  },
-  {
-    title: 'Barbershop & Salon Features',
-    entries: [
-      { label: 'Salon Appointment Software', href: '/salon-os#platform' },
-      { label: 'Salon Membership & Package Software' },
-      { label: 'Salon Staff Management Software', href: '/salon-os#platform' },
-      { label: 'Salon Billing Software (GST & UPI)', href: '/salon-os#platform' },
-      // No AI-specific product page or published AI feature destination exists yet.
-      { label: 'AI Salon Software' },
-    ],
-  },
-  {
-    title: 'Other Business Types',
+    title: 'Products',
     entries: [
       { label: 'Salon Management Software', href: '/salon-os' },
-      { label: 'Nail Salon Software', href: '/salon-os#salon-categories' },
-      { label: 'Tattoo Studio Software', href: '/salon-os#salon-categories' },
+      { label: 'Salon Website Builder', href: '/salon-onboarding' },
+      { label: 'Customer Booking App', href: '/salon-os#customer-app-experience' },
     ],
   },
   {
-    title: 'Find Us in Your City',
-    className: 'public-explore__cities',
+    title: 'Templates by business type',
     entries: [
-      { label: 'Salon Software in Rajasthan' },
-      { label: 'Jaipur' },
-      { label: 'Mumbai' },
-      { label: 'Delhi' },
-      { label: 'Bengaluru' },
-      { label: 'Pune' },
-      { label: 'Hyderabad' },
-      { label: 'Gurugram' },
-      { label: 'Assam' },
-      { label: 'Kolkata' },
+      { label: 'Hair salon', href: '/template-pages/hair-salon.html' },
+      { label: 'Barbershop', href: '/template-pages/barber.html' },
+      { label: 'Beauty parlour', href: '/template-pages/beauty-parlour.html' },
+      { label: 'Nail studio', href: '/template-pages/nail-studio.html' },
+      { label: 'Hair spa', href: '/template-pages/hair-spa.html' },
+    ],
+  },
+  {
+    title: 'Help choosing a plan',
+    entries: [
+      { label: 'Compare pricing', href: '/pricing' },
+      { label: 'Request a demo', href: '/salon-os#product-demo' },
+      { label: 'Customer retention and growth', href: '/salon-growth' },
+    ],
+  },
+  {
+    title: 'Company and partners',
+    entries: [
+      { label: 'About Nexora', href: '/about' },
+      { label: 'Growth Partner programme', href: '/growth-partner-rewards' },
+      { label: 'Jaipur Salon Awards', href: '/partner-rewards' },
     ],
   },
 ];
 
-/**
- * Crawlable footer-adjacent index for existing salon software topics.
- * Links only point to published NEXORA pages and anchors; city phrases without
- * dedicated landing pages remain visible text instead of becoming dead links.
- */
 export function ExploreNexoraSection() {
   return (
     <section
@@ -75,16 +58,10 @@ export function ExploreNexoraSection() {
               >
                 {group.title}
               </h3>
-              <ul className={`public-explore__list mt-3 grid gap-y-2.5 nx-t-body nx-body-ink ${group.className ?? ''}`}>
+              <ul className="public-explore__list mt-3 grid gap-y-2.5 nx-t-body nx-body-ink">
                 {group.entries.map((entry) => (
                   <li key={entry.label}>
-                    {entry.href ? (
-                      <a className="public-explore__link" href={entry.href}>
-                        {entry.label}
-                      </a>
-                    ) : (
-                      <span>{entry.label}</span>
-                    )}
+                    <a className="public-explore__link" href={entry.href}>{entry.label}</a>
                   </li>
                 ))}
               </ul>

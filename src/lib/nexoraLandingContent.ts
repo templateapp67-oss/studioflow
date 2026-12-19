@@ -89,9 +89,9 @@ export const NEXORA_OVERVIEW_FACTS = [
 
 export const NEXORA_LANDING_COPY = {
   heroEyebrow: 'SALON MANAGEMENT SOFTWARE',
-  heroTitle: 'Run Your Salon. Grow Your Business. All From One Place.',
+  heroTitle: 'Salon management software for salons, spas and beauty studios',
   heroDescription:
-    'Nexora SalonOS brings appointments, customers, staff, billing, marketing and business insights together in one easy-to-manage platform.',
+    'Nexora SalonOS connects your salon website, customer booking app and owner workspace. Manage appointments, customer records, staff schedules, POS billing and stock with the tools included in your plan.',
   heroPrimary: 'Create My Salon Website',
   heroSecondary: 'Explore Features',
   heroNote: 'Illustrative interface preview — no live salon data is shown.',
@@ -540,7 +540,7 @@ export const NEXORA_LANDING_DISCLOSURES = [
 export const NEXORA_LANDING_SEO = {
   title: 'Salon Management Software & POS for Salons | NEXORA',
   description:
-    'Manage salon appointments, customers, staff, POS billing, inventory and WhatsApp updates with NEXORA SalonOS, built for salons and spas in India.',
+    'Manage salon appointments, CRM, staff, POS and inventory with Nexora SalonOS. See online booking and business tools for salons, spas and studios in India.',
   canonicalPath: '/salon-os',
   ogImagePath: '/nexora-homepage-og.jpg',
   themeColor: '#FF2323',

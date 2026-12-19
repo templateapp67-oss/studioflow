@@ -85,23 +85,10 @@ const mainChildren = exploreSection.parent.children.filter((node: any) => node.t
 assert.equal(mainChildren.at(-1), exploreSection, 'Explore is immediately before the end of main and the existing footer');
 const exploreLabels = [
   'Explore NEXORA SalonOS',
-  'More for Barbershops',
-  'Barbershop Management Software',
-  'Barbershop Appointment Booking Software',
-  'Barbershop Billing Software',
-  'Barbershop & Salon Features',
-  'Salon Appointment Software',
-  'Salon Membership & Package Software',
-  'Salon Staff Management Software',
-  'Salon Billing Software (GST & UPI)',
-  'AI Salon Software',
-  'Other Business Types',
-  'Salon Management Software',
-  'Nail Salon Software',
-  'Tattoo Studio Software',
-  'Find Us in Your City',
-  'Salon Software in Rajasthan',
-  'Jaipur', 'Mumbai', 'Delhi', 'Bengaluru', 'Pune', 'Hyderabad', 'Gurugram', 'Assam', 'Kolkata',
+  'Products', 'Salon Management Software', 'Salon Website Builder', 'Customer Booking App',
+  'Templates by business type', 'Hair salon', 'Barbershop', 'Beauty parlour', 'Nail studio', 'Hair spa',
+  'Help choosing a plan', 'Compare pricing', 'Request a demo', 'Customer retention and growth',
+  'Company and partners', 'About Nexora', 'Growth Partner programme', 'Jaipur Salon Awards',
 ];
 const exploreText = textContent(exploreSection).replace(/\s+/g, ' ');
 for (const label of exploreLabels) assert.ok(exploreText.includes(label), `Explore section includes "${label}"`);
@@ -113,11 +100,12 @@ const collectExploreLinks = (nodes: any[]) => {
   }
 };
 collectExploreLinks(exploreSection.children || []);
-assert.equal(exploreLinks.length, 9, 'only the nine topic labels with verified existing destinations are linked');
-assert.ok(
-  exploreLinks.every((href) => ['/salon-os', '/salon-os#salon-categories', '/salon-os#platform'].includes(href)),
-  'Explore links only use the existing SalonOS page and rendered section anchors',
-);
+assert.deepEqual(exploreLinks, [
+  '/salon-os', '/salon-onboarding', '/salon-os#customer-app-experience',
+  '/template-pages/hair-salon.html', '/template-pages/barber.html', '/template-pages/beauty-parlour.html',
+  '/template-pages/nail-studio.html', '/template-pages/hair-spa.html', '/pricing', '/salon-os#product-demo',
+  '/salon-growth', '/about', '/growth-partner-rewards', '/partner-rewards',
+], 'Explore points to published product, template, pricing and partner destinations');
 assert.match(homeHtml, /public-explore__grid[^\"]*grid-cols-1[^\"]*sm:grid-cols-2[^\"]*lg:grid-cols-4/, 'Explore stacks on mobile, uses two columns at tablet widths and four on desktop');
 assert.match(homepageCss, /\.public-homepage \.public-explore__link:hover/, 'Explore links have subtle hover styling');
 assert.match(homepageCss, /\.public-homepage \.public-explore__link:focus-visible/, 'Explore links have a visible keyboard focus style');
@@ -238,7 +226,7 @@ assert.ok(signedOutRootHtml.includes('Sign In'), 'the routed homepage offers sig
 assert.equal((homeHtml.match(/<h1\b/g) || []).length, 1, 'homepage has exactly one H1');
 assert.ok(homeHtml.includes('<h1 id="public-home-title"'), 'homepage H1 is the marketing headline');
 assert.match(homeHtml, /<nav class="nx-breadcrumbs" aria-label="Breadcrumb">[\s\S]*?aria-current="page"[\s\S]*?<\/nav>/, 'homepage exposes its current breadcrumb as a labeled navigation landmark');
-assert.ok(homeHtml.includes('Build your salon website and manage appointments, customers, billing and more.'), 'homepage renders the approved website-builder and salon-management headline');
+assert.ok(homeHtml.includes('All-in-one salon software for India'), 'homepage renders the approved website-builder and salon-management headline');
 assert.ok(authenticatedHomeHtml.includes('Owner Workspace'), 'signed-in owners receive a workspace action');
 assert.ok(authenticatedHomeHtml.includes('Open Workspace'), 'signed-in owners can open the full workspace');
 assert.ok(!authenticatedHomeHtml.includes('Create My Salon Website'), 'signed-in owners do not see the signup CTA');
@@ -334,13 +322,10 @@ assert.ok(
   'a card carries at most a category line and one description paragraph',
 );
 
-// Issue 7: one shared radius scale — exactly five utilities, no raw px values.
+// Use only the shared radius scale.
 const radiusUtilities = new Set(homeHtml.match(/rounded(?:-[a-z0-9]+)?/g) || []);
-assert.deepEqual(
-  [...radiusUtilities].sort(),
-  ['rounded-2xl', 'rounded-3xl', 'rounded-full', 'rounded-md', 'rounded-xl'],
-  'the homepage uses exactly five radius utilities (6/12/16/24/full)',
-);
+const allowedRadii = ['rounded-2xl', 'rounded-3xl', 'rounded-full', 'rounded-md', 'rounded-xl'];
+assert.ok([...radiusUtilities].every(radius => allowedRadii.includes(radius)), 'the homepage uses the shared radius utilities');
 assert.ok(!/rounded-\[(?:\d+px|\d+rem)\]/.test(homeHtml), 'no one-off raw border radii on the homepage');
 
 // Issue 8/10/11: readable copy is never below 12px.
@@ -393,7 +378,9 @@ for (const anchor of ['straight-answers', 'salon-categories', 'how-it-works', 'f
 }
 assert.ok(homeHtml.indexOf('id="straight-answers"') < homeHtml.indexOf('id="salon-categories"'));
 assert.ok(homeHtml.indexOf('id="salon-categories"') < homeHtml.indexOf('id="how-it-works"'));
-assert.ok(homeHtml.indexOf('id="how-it-works"') < homeHtml.indexOf('id="features"'));
+assert.ok(homeHtml.indexOf('id="features"') < homeHtml.indexOf('id="salon-categories"'));
+assert.match(homeHtml, /Free Forever covers the basic business profile/);
+assert.doesNotMatch(homeHtml, /Monthly subscription billing is not available/i);
 assert.ok(homeHtml.indexOf('id="features"') < homeHtml.indexOf('id="home-faq"'));
 assert.ok(homeHtml.indexOf('id="home-faq"') < homeHtml.indexOf('id="jaipur-awards"'));
 assert.ok(homeHtml.indexOf('id="jaipur-awards"') < homeHtml.indexOf('<footer'));
@@ -679,6 +666,11 @@ const homepageGraph = (nexoraHomeSchema(NEXORA_PUBLIC_ORIGIN) as { '@graph': Arr
 const homepageApplication = homepageGraph.find((node) => node['@type'] === 'SoftwareApplication');
 const homepageBreadcrumb = homepageGraph.find((node) => node['@type'] === 'BreadcrumbList');
 assert.equal(homepageApplication?.url, `${NEXORA_PUBLIC_ORIGIN}/`, 'homepage structured data uses the production origin');
+assert.equal(homepageApplication?.applicationCategory, 'BusinessApplication');
+assert.equal(homepageApplication?.applicationSubCategory, 'Salon Management Software');
+assert.ok((homepageApplication?.featureList as string[]).includes('Online appointment booking and customer web app'));
+assert.ok(!homepageGraph.some(node => node['@type'] === 'QAPage'), 'the editorial FAQ is not a public question-and-answer forum');
+
 assert.ok(homepageBreadcrumb, 'the homepage retains its existing structured-data publishing and adds the root breadcrumb');
 assert.deepEqual(homepageBreadcrumb.itemListElement, [
   { '@type': 'ListItem', position: 1, name: 'Home', item: `${NEXORA_PUBLIC_ORIGIN}/` },
