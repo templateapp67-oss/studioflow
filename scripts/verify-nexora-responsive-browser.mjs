@@ -322,7 +322,8 @@ try {
       const actions = page.locator('.ngr-hero__actions');
       assert.equal(await actions.locator('.ngr-btn--gold').getAttribute('href'), '/login');
       assert.ok((await actions.locator('.ngr-btn--gold').textContent())?.includes('Become a Nexora Growth Partner'));
-      assert.equal(await actions.locator('.ngr-btn--ghost').getAttribute('href'), '#reward-journey');
+      assert.equal(await actions.getByRole('link', { name: 'Explore Reward Milestones' }).getAttribute('href'), '#reward-journey');
+      assert.equal(await actions.getByRole('link', { name: 'How Partner Earnings Work' }).getAttribute('href'), '#partner-earnings');
       assert.equal(await page.locator('#reward-journey').count(), 1, 'the rewards CTA resolves to its journey');
     }
     if (routePath === '/partner-rewards/') {
