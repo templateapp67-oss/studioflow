@@ -172,7 +172,7 @@ if (!indexHtml.includes(rootMarker)) throw new Error('Expected an empty #root in
 
 // The homepage graph is generated from the same module the client head writer
 // uses (Organization, WebSite, WebPage+speakable, SoftwareApplication, ItemList
-// of 16 templates, HowTo, FAQPage and QAPage). Replacing the shell's placeholder
+// of 16 templates, HowTo and FAQPage). Replacing the shell's placeholder
 // keeps the served document and the runtime head identical by construction.
 const homepageJsonLd = `<script id="${NEXORA_HOME_JSONLD_ID}" type="application/ld+json">${safeJson(nexoraHomeSchema(NEXORA_PUBLIC_ORIGIN))}</script>`;
 const placeholderMarker = `id="${NEXORA_HOME_JSONLD_ID}"`;
