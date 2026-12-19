@@ -614,13 +614,27 @@ async function auditRoute(browser, engine, viewportName, viewport, route) {
   // Focus visibility: the first Tab stop must show a visible focus indicator.
   if (route.audit === 'full' && !viewport.isMobile) {
     await page.keyboard.press('Tab');
-    const focus = await page.evaluate(() => {
-      const element = document.activeElement;
-      if (!element || element === document.body) return { ok: false, detail: 'Tab did not move focus' };
-      const style = window.getComputedStyle(element);
-      const outlined = (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0)
-        || (style.boxShadow && style.boxShadow !== 'none');
-      return { ok: Boolean(outlined), detail: `${element.tagName.toLowerCase()} outline=${style.outlineStyle} width=${style.outlineWidth} shadow=${style.boxShadow}` };
+    const focus = await page.evaluate(async () => {
+      const readFocus = () => {
+        const element = document.activeElement;
+        if (!element || element === document.body) return { ok: false, detail: 'Tab did not move focus' };
+        const style = window.getComputedStyle(element);
+        const bounds = element.getBoundingClientRect();
+        const inView = bounds.top < innerHeight && bounds.bottom > 0 && bounds.left < innerWidth && bounds.right > 0;
+        const outlined = (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0)
+          || (style.boxShadow && style.boxShadow !== 'none');
+        const label = element.getAttribute('class') || element.tagName.toLowerCase();
+        return { ok: Boolean(outlined && inView), detail: `${label} in viewport=${inView} outline=${style.outlineStyle} width=${style.outlineWidth} shadow=${style.boxShadow}` };
+      };
+
+      // Firefox can report the focused element before applying its :focus rule.
+      const deadline = performance.now() + 1000;
+      let result = readFocus();
+      while (!result.ok && performance.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 16));
+        result = readFocus();
+      }
+      return result;
     });
     record({ engine, viewport: viewportLabel, route: route.path, check: 'a11y.focus.visible', status: focus.ok ? 'PASS' : 'FAIL', detail: focus.detail });
   }
