@@ -49,7 +49,8 @@ assert.equal((catchBlock.slice(0, 400).match(/authRequired/g) || []).length >= 3
 ok('both failure branches carry authRequired');
 
 /* 4. The UI no longer offers Retry alone for a dead session. */
-const deadEnd = app.slice(app.indexOf('if(session&&account.loaded&&account.failed)'), app.indexOf('if(session&&account.loaded&&account.failed)') + 1200);
+const genericFailureStart = app.indexOf('if(session&&account.loaded&&account.failed&&!account.contactConflict)');
+const deadEnd = app.slice(genericFailureStart, genericFailureStart + 1200);
 assert.match(deadEnd, /account\.authRequired/, 'the UI must branch on authRequired');
 assert.match(deadEnd, /Sign in again/, 'a dead session must offer sign-in recovery');
 assert.doesNotMatch(deadEnd, /Could not load your customer profile<\/h1><p role="alert" className="mb-4">\{account\.error/,

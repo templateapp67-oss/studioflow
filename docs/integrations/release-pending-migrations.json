@@ -17,6 +17,38 @@
       "sha256": "27e7cd02291c23eeaaef9d5c93c11d5456fe87c0f959c890cac8526e00196555",
       "purpose": "Allow Customer App profile hydration to retain a phone/WhatsApp conflict already inventoried for that exact Auth user ID, while preserving strict verified-phone ownership and blocking new duplicate claims.",
       "reason": "New additive trigger-guard adjustment for existing customer profile reads. Not applied to staging or production; pending owner review and protected release. The exception is limited to the same user ID and exact pre-inventoried legacy contact; it does not merge accounts or verify/transfer phone ownership."
+    },
+    {
+      "version": "20261217110000",
+      "file": "20261217110000_staff_public_projection_and_owner_payroll.sql",
+      "name": "staff_public_projection_and_owner_payroll",
+      "sha256": "511bb88ba162eeaf7493460f265b61343229061ee0e48a4b24fb7e161c93e309",
+      "purpose": "Remove broad anonymous staff reads, limit direct public/authenticated reads to a narrow public profile projection, and expose payroll fields only through an authenticated owner-checked RPC.",
+      "reason": "Proposed security fix; not applied to staging or production. Keep pending owner review. Before approval, validate the complete staff caller/policy/privilege inventory against production, exercise this migration in staging, and confirm the post-migration public projection and payroll access with the live contract. Do not apply outside the protected release process."
+    },
+    {
+      "version": "20261217120000",
+      "file": "20261217120000_customer_profile_conflict_count_projection.sql",
+      "name": "customer_profile_conflict_count_projection",
+      "sha256": "1ca4515ae0a01248fbc7ad0323bf425fc293dc74fb4c0c092d62fa2b00fedf11",
+      "purpose": "Return only the signed-in customer's count of current phone/WhatsApp contacts matching the private legacy conflict inventory through the existing profile RPC JSON; expose no conflict phone numbers or other Auth IDs.",
+      "reason": "Additive profile-RPC projection; not applied to staging or production. Pending owner review and protected release. The existing public RPC signature is unchanged; only the caller's count is returned. Do not apply outside the protected release workflow."
+    },
+    {
+      "version": "20261217130000",
+      "file": "20261217130000_studioflow_save_booking_message.sql",
+      "name": "studioflow_save_booking_message",
+      "sha256": "4dadfd38274294ba620191de36d8e8408eb830005ca080f8bb9434eb1f80f9a1",
+      "purpose": "Persist a non-empty private booking/consultation note on the existing pending booking only when customer_id matches auth.uid(); leave price, payment, slot, status, and account identity unchanged.",
+      "reason": "New additive RPC source. Not applied to staging or production; pending owner review and protected release. It never matches accounts by phone, transfers bookings, or grants direct booking-table access. Before approval, run the migration and ownership/privilege tests in a disposable PostgreSQL instance and verify the current studioflow_bookings contract."
+    },
+    {
+      "version": "20261217140000",
+      "file": "20261217140000_studioflow_whatsapp_booking_reminders.sql",
+      "name": "studioflow_whatsapp_booking_reminders",
+      "sha256": "fe26807a7e1a8b73fda68a9bd629c10f64d007273d2407c6b8f6986210d45d92",
+      "purpose": "Queue revision-bound, one-hour-before WhatsApp appointment reminders only after explicit booking-specific customer consent; suppress stale, closed, opted-out, demo, or invalid-phone jobs and dispatch via a tenant-connected sender using an approved Meta template.",
+      "reason": "Additive local implementation, not applied to staging or production. Pending owner review and protected release. The migration creates no Vault/Edge secret values; cron remains a no-op until the owner provisions a dedicated worker token and approved Meta template. Review consent semantics, Meta template approval, staging delivery and the separate owner-review migrations before release."
     }
   ],
   "deferred_owner_review": [
@@ -46,9 +78,12 @@
       "file": "20261214100000_customer_unified_identity.sql",
       "name": "customer_unified_identity",
       "purpose": "Add verified customer phone identity separate from legacy contact fields; quarantine ambiguous legacy contact collisions; synchronize customer profiles into the shared profiles table by the same Auth user ID; and backfill missing shared customer profile rows without merging or moving bookings, rewards, or referral data.",
-      "reason": "New additive identity/authentication migration. This migration has not been applied to production and must remain pending until owner review and successful exact-chain preview validation. Do not apply through the current PR.",
+      "reason": "Prior owner approval is preserved in the migration-history ledger, but current release authorization is pending owner review, exact-chain preview, and normalization-parity validation. Do not apply this migration as-is; the deferred Ziya loyalty migration is not part of this release.",
       "sha256": "d5d01d2291fd9cb26875f541d4190494051cf599d282c8cd935cba65db7098ab",
-      "reconciliation_status": "approved_pending_apply",
+      "reconciliation_status": "pending_owner_review",
+      "previous_reconciliation_status": "approved_pending_apply",
+      "current_release_gate": "owner_review_required",
+      "current_release_gate_set_at": "2026-12-17",
       "reconciled_at": "2026-12-16"
     },
     {

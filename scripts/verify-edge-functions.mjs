@@ -99,7 +99,7 @@ assert.deepEqual(offenders, [], `stale backend/functions references:\n  ${offend
 // *using* the service-role key does not count: `snapshot-accounts` did exactly
 // that with no caller check, letting any signed-in user queue a full copy of
 // every account row. Requiring a header read plus a 401/403 keeps that shut.
-const CREDENTIAL_HEADERS = /headers\.get\(\s*['"](authorization|apikey|x-worker-token|x-razorpay-signature|x-email-worker-token|svix-id|svix-timestamp|svix-signature|webhook-id|webhook-timestamp|webhook-signature)['"]/i;
+const CREDENTIAL_HEADERS = /headers\.get\(\s*['"](authorization|apikey|x-worker-token|x-razorpay-signature|x-email-worker-token|x-studioflow-booking-whatsapp-reminder-token|svix-id|svix-timestamp|svix-signature|webhook-id|webhook-timestamp|webhook-signature)['"]/i;
 const REJECTS = /\b(401|403)\b/;
 
 // Public by design, with the reason recorded so this stays a deliberate list.
@@ -216,10 +216,16 @@ const deployList = deployMatch[1]
 // These Phase 08 functions are already deployed and verified against their
 // exact release hashes. The generic production release must not advance them;
 // the historical Phase 08 workflow is now verify_only as an additional guard.
+// The booking reminder is also intentionally withheld until an owner verifies
+// its dedicated worker-token configuration and approved Meta template.
 const alreadyReleasedPhase08 = new Set([
   'studioflow-booking-emails','studioflow-email-retry','studioflow-payments',
 ]);
-const notDeployed = folders.filter((name) => !deployList.includes(name) && !alreadyReleasedPhase08.has(name));
+const externallyGatedFunctions = new Set([
+  'studioflow-booking-whatsapp-reminder',
+]);
+const excludedFromGenericDeploy = new Set([...alreadyReleasedPhase08, ...externallyGatedFunctions]);
+const notDeployed = folders.filter((name) => !deployList.includes(name) && !excludedFromGenericDeploy.has(name));
 assert.deepEqual(
   notDeployed,
   [],
@@ -227,6 +233,10 @@ assert.deepEqual(
 );
 for (const name of alreadyReleasedPhase08) {
   assert(!deployList.includes(name), `${name} is already released and must not be redeployed by the generic production workflow`);
+}
+for (const name of externallyGatedFunctions) {
+  assert(folders.includes(name), `${name} must remain a tracked function while its external prerequisites are gated`);
+  assert(!deployList.includes(name), `${name} must stay out of the generic production workflow until its external gates pass`);
 }
 
 const configToml = readFileSync('supabase/config.toml', 'utf8')

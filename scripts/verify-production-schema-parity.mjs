@@ -1,11 +1,10 @@
 // Production schema parity — does the repository describe the database that is
 // actually running?
 //
-// Every other verifier in this repo is offline: it replays supabase/migrations/
-// against PGlite, or compares the repo to a checked-in JSON snapshot
-// (docs/integrations/restored-supabase-history.json). That is why the tree could
-// pass 249/249 suites while production diverged by 30 migrations, five tables
-// and 22 RPCs. This file is the check that looks at production itself.
+// Most other verifiers are offline: they replay supabase/migrations/ against
+// PGlite or compare the repo to a checked-in ledger snapshot. Offline passes do
+// not prove production has the same RPCs, relations, policies or grants. This
+// check reads the live catalog and compares it to source-derived requirements.
 //
 // Run: SUPABASE_DB_URL='postgres://...' node scripts/verify-production-schema-parity.mjs
 //
@@ -14,7 +13,7 @@
 // Exit 2 is deliberate and important: with no SUPABASE_DB_URL this check FAILS
 // instead of passing. A silent skip would recreate the exact blind spot it
 // exists to close.
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import pg from 'pg';
 
 const url = (process.env.SUPABASE_DB_URL || '').trim();
@@ -22,9 +21,24 @@ if (!url) {
   console.error(
     'FAIL: SUPABASE_DB_URL is not set.\n'
     + 'This check compares the repository against live production; it cannot run offline.\n'
-    + 'Set SUPABASE_DB_URL to the project connection string to verify parity.',
+    + 'Set SUPABASE_DB_URL to the protected project connection string to verify parity.',
   );
   process.exit(2);
+}
+
+const expectedProjectRef = (process.env.REVIEWED_SUPABASE_PROJECT_REF || '').trim();
+if (expectedProjectRef) {
+  try {
+    const target = new URL(url);
+    const targetIdentity = `${target.hostname} ${decodeURIComponent(target.username)}`;
+    if (!targetIdentity.includes(expectedProjectRef)) {
+      console.error('FAIL: SUPABASE_DB_URL does not identify the reviewed Supabase project by host or username.');
+      process.exit(2);
+    }
+  } catch {
+    console.error('FAIL: SUPABASE_DB_URL is not a valid PostgreSQL connection URL.');
+    process.exit(2);
+  }
 }
 
 let failures = 0;
@@ -223,30 +237,34 @@ if (!prefsExist) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 4. Everything src/ calls must exist in production                  */
+/* 4. Every app/Edge RPC and relation reference must resolve live      */
 /* ------------------------------------------------------------------ */
-// This section used to read a hand-maintained `known_absent_rpcs` list and print
-// it as INFO. That was a blind spot of its own: it re-confirmed a list somebody
-// typed, so a *newly added* call to a function production lacks passed silently.
-// The requirement is now DERIVED from the source tree on every run, which is the
-// only version that cannot go stale.
+// Derive the required catalog surface from browser, server, API and primary
+// Supabase Edge Function code. Veda is a separately deployed app and is
+// intentionally outside this StudioFlow project inventory. The client calls
+// use Supabase's default public schema; there are no schema-qualified `.rpc()`
+// clients in these roots.
 //
-// Requirement is what the browser asks for: `.rpc('x')` and `.from('t')` in src/.
-// `known_absent_rpcs` survives only as an explicit, shrinking allowlist: an
-// absence listed there is reported as tracked debt, anything else is hard drift.
-
+// `known_absent_rpcs` / `known_absent_tables` are shrinking evidence lists, not
+// release approvals. New untracked absences are hard drift; existing tracked
+// absences remain visibly reported until the owning migration lands or its call
+// path is removed/gated.
+const SOURCE_ROOTS = ['src', 'server', 'api', 'supabase/functions'];
 const sourceFiles = [];
 const walk = (dir) => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = `${dir}/${entry.name}`;
     if (entry.isDirectory()) {
-      if (!/^(node_modules|dist|\.git)$/.test(entry.name)) walk(path);
+      if (/^(node_modules|dist|\.git|veda)$/.test(entry.name)) continue;
+      walk(path);
     } else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name)) {
       sourceFiles.push(path);
     }
   }
 };
-walk('src');
+for (const root of SOURCE_ROOTS) {
+  if (existsSync(root)) walk(root);
+}
 
 const srcRpcCalls = new Map(); // rpc name -> first file that calls it
 const srcTableReads = new Map(); // table name -> first file that reads/writes it
@@ -265,6 +283,7 @@ const fixture = JSON.parse(
 );
 const TRACKED_ABSENT_RPCS = new Set(fixture.known_absent_rpcs ?? []);
 const TRACKED_ABSENT_TABLES = new Set(fixture.known_absent_tables ?? []);
+const TRACKED_ABSENT_BACKEND_TABLES = new Set(fixture.known_absent_backend_tables ?? []);
 
 // --- 4a. RPCs ------------------------------------------------------------
 const liveFunctions = new Set((await query(
@@ -277,11 +296,11 @@ const trackedRpc = missingRpc.filter((name) => TRACKED_ABSENT_RPCS.has(name));
 
 if (untrackedRpc.length) {
   drift(
-    `${untrackedRpc.length} RPC(s) called from src/ do not exist in production and are not tracked`,
+    `${untrackedRpc.length} RPC(s) called from app/Edge source do not exist in production and are not tracked`,
     untrackedRpc.map((name) => `${name}  <- ${srcRpcCalls.get(name)}`),
   );
 } else {
-  ok(`all ${srcRpcCalls.size} RPCs called from src/ resolve in production `
+  ok(`all ${srcRpcCalls.size} RPCs called from app/Edge source resolve in production `
     + `(${trackedRpc.length} tracked as known debt)`);
 }
 
@@ -306,10 +325,10 @@ if (staleRpcAllowlist.length) {
 // An allowlisted name nothing calls any more is dead weight in a different way.
 const unusedRpcAllowlist = [...TRACKED_ABSENT_RPCS].filter((name) => !srcRpcCalls.has(name));
 if (unusedRpcAllowlist.length) {
-  drift('known_absent_rpcs lists RPCs that src/ no longer calls; remove them',
+  drift('known_absent_rpcs lists RPCs that scanned app/Edge source no longer calls; remove them',
     unusedRpcAllowlist);
 } else {
-  ok('every known_absent_rpcs entry is still called from src/');
+  ok('every known_absent_rpcs entry is still called from app/Edge source');
 }
 
 // --- 4b. Relations -------------------------------------------------------
@@ -329,11 +348,11 @@ const trackedTable = missingTable.filter((name) => TRACKED_ABSENT_TABLES.has(nam
 
 if (untrackedTable.length) {
   drift(
-    `${untrackedTable.length} relation(s) read from src/ do not exist in production and are not tracked`,
+    `${untrackedTable.length} relation(s) read from app/Edge source do not exist in production and are not tracked`,
     untrackedTable.map((name) => `${name}  <- ${srcTableReads.get(name)}`),
   );
 } else {
-  ok(`all ${srcTableReads.size} relations read from src/ exist in production `
+  ok(`all ${srcTableReads.size} relations read from app/Edge source exist in production `
     + `(${trackedTable.length} tracked as known debt)`);
 }
 
@@ -352,6 +371,38 @@ if (staleTableAllowlist.length) {
     staleTableAllowlist.map((name) => `${name} is now ${liveRelations.get(name)}`));
 } else {
   ok('known_absent_tables contains no stale entries');
+}
+
+// The clinic service-change audit is a backend SQL dependency rather than a
+// direct .from() call in application code. Track its explicit source separately
+// so it is neither omitted from the live catalog report nor mistaken for an
+// app relation that can be dropped silently.
+const BACKEND_ONLY_TABLE_SOURCES = new Map([
+  ['studioflow_clinic_service_audit', 'backend/dermacure-editorial-privacy.sql'],
+]);
+const absentBackendTables = [];
+for (const [name, sourceFile] of BACKEND_ONLY_TABLE_SOURCES) {
+  const source = existsSync(sourceFile) ? readFileSync(sourceFile, 'utf8') : '';
+  if (!source.includes(`public.${name}`)) {
+    drift(`${name} is no longer referenced by its recorded backend SQL source`, sourceFile);
+    continue;
+  }
+  if (liveRelations.has(name)) {
+    if (TRACKED_ABSENT_BACKEND_TABLES.has(name)) {
+      drift(`known_absent_backend_tables lists a relation that now exists; remove it`,
+        `${name} is now ${liveRelations.get(name)}`);
+    }
+  } else if (TRACKED_ABSENT_BACKEND_TABLES.has(name)) {
+    absentBackendTables.push(name);
+    console.log(`TRACKED BACKEND: public.${name} is absent (source: ${sourceFile}); this clinic feature is not release-ready.`);
+  } else {
+    drift(`backend SQL references missing public.${name} but the absence is not tracked`, sourceFile);
+  }
+}
+for (const name of TRACKED_ABSENT_BACKEND_TABLES) {
+  if (!BACKEND_ONLY_TABLE_SOURCES.has(name)) {
+    drift('known_absent_backend_tables contains an entry without an audited source', name);
+  }
 }
 
 // --- 4c. The view that is not a table -----------------------------------
@@ -383,6 +434,19 @@ if (unappliedLocal.length) {
   ok('every local migration is applied to production');
 }
 
+if (process.env.REQUIRE_ZERO_TRACKED_SCHEMA_DEBT === '1') {
+  const outstandingTrackedDebt = [
+    ...trackedRpc.map((name) => `RPC ${name}`),
+    ...trackedTable.map((name) => `relation public.${name}`),
+    ...absentBackendTables.map((name) => `backend relation public.${name}`),
+  ];
+  if (outstandingTrackedDebt.length) {
+    drift('release parity requires zero known-absent production dependencies', outstandingTrackedDebt);
+  } else {
+    ok('strict release parity found zero tracked missing dependencies');
+  }
+}
+
 if (client) await client.end();
 
 console.log(`\n${checks - failures}/${checks} parity checks passed.`);
@@ -390,4 +454,8 @@ if (failures) {
   console.error(`\n${failures} drift finding(s). See the audit for the repair plan.`);
   process.exit(1);
 }
-console.log('Production matches what this repository describes.');
+if (trackedRpc.length || trackedTable.length || absentBackendTables.length) {
+  console.log('Catalog matches the recorded baseline, but known absent dependencies remain; strict release parity is still blocked.');
+} else {
+  console.log('Production schema matches the source-derived requirements.');
+}

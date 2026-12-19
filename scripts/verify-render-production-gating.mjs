@@ -8,10 +8,15 @@ import { waitForExactCommitHealth } from './render-production-health.mjs';
 
 const expectedSha = '27761bf3c41788550d6de9fa1ea3979941ba9c01';
 const pending = JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
+const history = JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json', 'utf8'));
 const observations = JSON.parse(readFileSync('docs/integrations/observed-production-migration-applications.json', 'utf8'));
 const observedVersions = new Set(observations.migrations.map(item => item.version));
-const ownerReviewVersions = pending.migrations.map(item => item.file.slice(0, 14))
-  .filter(version => !observedVersions.has(version)).sort();
+const ownerReviewVersions = [...new Set([
+  ...(pending.migrations || []).map(item => item.file.slice(0, 14)),
+  ...(history.release_pending_migrations || [])
+    .filter(item => item.status !== 'approved_pending_apply' || item.owner_review !== 'approved')
+    .map(item => item.file.slice(0, 14)),
+])].filter(version => !observedVersions.has(version)).sort();
 
 const scenarios = [
   [{ repository: 'templateapp67-oss/studioflow', branch: 'main', productionRunConclusion: 'success', deployJobConclusion: 'skipped' }, 'pending'],
@@ -68,7 +73,6 @@ assert.match(unhealthyError, /HTTP 503/);
 
 // Exercise the same CLI migration-history parser used by Production and prove
 // owner-review versions are separately surfaced, without connecting remotely.
-const history = JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json', 'utf8'));
 const applied = new Set([
   ...history.applied_versions,
   ...(history.post_export_applied_versions || []).map(item => item.version),

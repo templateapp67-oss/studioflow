@@ -1,5 +1,5 @@
 {
-  "_comment": "Generated from live production (zilwgiuiygqqardzutxi). 'versions' = migrations applied in production with NO source file in supabase/migrations/ (now empty: PR #330 landed sources for all 30). 'known_absent_rpcs' / 'known_absent_tables' = objects that src/ calls or reads but production lacks. verify-production-schema-parity.mjs derives the requirement from src/ on every run and only consults these lists to decide whether an absence is tracked debt or new drift. All three lists may only shrink: an entry that starts existing fails the check (stale), and an entry src/ no longer references fails it too (dead). Anything missing that is NOT listed here is reported as hard drift.",
+  "_comment": "Point-in-time production dependency inventory for project zilwgiuiygqqardzutxi. 'versions' records applied migrations with no local source (currently empty). 'known_absent_rpcs' and 'known_absent_tables' record referenced public dependencies confirmed absent in production; the parity verifier derives code references from src/, server/, api/, and primary supabase/functions/ (excluding the separate Veda app), then uses these lists only to distinguish tracked deployment debt from newly introduced drift. The allowlists may only shrink. A tracked absence is not release approval: production deployment remains blocked until the owning feature is migrated or gated. 'known_absent_backend_tables' records the separate backend-only clinic audit relation and is checked against its SQL source and the live catalog.",
   "versions": [],
   "known_absent_rpcs": [
     "create_branch_booking",
@@ -14,6 +14,7 @@
     "studioflow_prism_newsletter",
     "studioflow_prism_site",
     "studioflow_save_booking_message",
+    "staff_payroll_owner_staff",
     "studioflow_ziya_admin_adjust_points",
     "studioflow_ziya_admin_dashboard",
     "studioflow_ziya_admin_delete_loyalty_reward",
@@ -23,13 +24,27 @@
     "studioflow_ziya_admin_save_promotion",
     "studioflow_ziya_public_offers_and_loyalty",
     "studioflow_ziya_redeem_loyalty_reward",
-    "studioflow_ziya_submit_enquiry"
+    "studioflow_ziya_submit_enquiry",
+    "get_subscription_billing_profile_for_checkout",
+    "get_subscription_invoice_generation_context",
+    "queue_subscription_operational_alert",
+    "record_subscription_recurring_invoice_context",
+    "studioflow_customer_catalog_gstins",
+    "studioflow_owner_has_expense_access",
+    "studioflow_owner_subscription_test_receipts",
+    "studioflow_snapshot_subscription_order",
+    "studioflow_subscription_order_status"
   ],
   "known_absent_tables": [
     "studioflow_academy_enquiries",
     "studioflow_clinic_enquiries",
     "studioflow_enquiries",
     "studioflow_newsletter_subscribers",
-    "studioflow_offers"
+    "studioflow_offers",
+    "studioflow_accounts_backup",
+    "studioflow_owner_expenses"
+  ],
+  "known_absent_backend_tables": [
+    "studioflow_clinic_service_audit"
   ]
 }

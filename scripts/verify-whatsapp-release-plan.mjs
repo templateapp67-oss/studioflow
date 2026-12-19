@@ -138,9 +138,40 @@ const edgeStep=workflow.split('- name: Deploy reviewed Edge Functions')[1]?.spli
 assert(edgeStep,'Missing Edge deployment step after approved migrations');
 assert(edgeStep.includes("github.event_name == 'workflow_dispatch' && inputs.release_mode == 'apply_and_deploy'"));
 assert(edgeStep.includes('--remote="$SUPABASE_PROJECT_REF" --use-api'));
+assert(!edgeStep.includes('studioflow-booking-whatsapp-reminder'),
+  'The reminder Edge Function stays out of the generic deploy allowlist until worker-token configuration and Meta template approval are verified.');
 assert(!edgeStep.includes('--no-verify-jwt') && !edgeStep.includes('--prune'));
 assert(workflow.includes('$SUPABASE_PROJECT_REF" != "zilwgiuiygqqardzutxi"'));
 const config=readFileSync('supabase/config.toml','utf8');
 assert(/\[functions\.nexora-whatsapp-connect\]\s*verify_jwt\s*=\s*true/.test(config));
 assert(/\[functions\.studioflow-whatsapp-booking\]\s*verify_jwt\s*=\s*false/.test(config));
+assert(/\[functions\.studioflow-booking-whatsapp-reminder\]\s*verify_jwt\s*=\s*false/.test(config),
+  'The dedicated reminder worker authenticates its scheduler token in-handler.');
+const reminderFile='20261217140000_studioflow_whatsapp_booking_reminders.sql';
+const reminderMeta=supplementalPendingMeta.get(reminderFile);
+assert(reminderMeta, 'The one-hour reminder migration must remain explicitly pending owner review.');
+assert(!applied.has(reminderFile.split('_',1)[0]), 'The reminder migration is not reported as applied to production.');
+assert.match(reminderMeta.sha256||'',/^[0-9a-f]{64}$/);
+const reminderSql=readFileSync('supabase/migrations/'+reminderFile,'utf8');
+assert.equal(createHash('sha256').update(reminderSql.replace(/\r\n?/g,'\n')).digest('hex'),reminderMeta.sha256,
+  'The owner-review ledger pins the exact reminder migration source.');
+assert.match(reminderSql,/greatest\(new\.starts_at\s*-\s*interval '1 hour',\s*now\(\)\)/i,
+  'Reminder timing is derived from the current booking timestamp.');
+assert.match(reminderSql,/on conflict \(booking_id, revision\) do update/i,
+  'A new explicit consent can reactivate only a previously consent-skipped revision.');
+assert.match(reminderSql,/normalize_booking_whatsapp_phone\(booking\.payload->>'clientPhone'\)/i,
+  'The SQL claim path compares the live booking phone with the consented phone.');
+assert.doesNotMatch(reminderSql,/next_attempt_at\s*=\s*null/i,
+  'Terminal retries preserve the queue table NOT NULL invariant.');
+assert.match(reminderSql,/studioflow_booking_whatsapp_reminder_worker/i,
+  'The scheduler is gated by a dedicated Vault worker token.');
+assert.doesNotMatch(reminderSql,/vault\.create_secret/i,
+  'Applying the migration never provisions or rotates a secret.');
+const reminderEdge=readFileSync('supabase/functions/studioflow-booking-whatsapp-reminder/index.ts','utf8');
+assert.match(reminderEdge,/STUDIOFLOW_BOOKING_WHATSAPP_REMINDER_WORKER_TOKEN/);
+assert.match(reminderEdge,/flow_state\?\.optOut\s*===\s*true/,
+  'The worker rechecks the existing tenant-scoped STOP/opt-out state.');
+const reminderCore=readFileSync('supabase/functions/studioflow-booking-whatsapp-reminder/core.ts','utf8');
+assert.match(reminderCore,/type:\s*'template'/,
+  'Customer reminders use the approved Meta template API, not free-form text.');
 console.log(`PASS: ${applied.size} applied migration versions (captured export, ${postExportApplied.length} post-export records and ${observedVersions.size} observations), ${pending.length} listed pending migrations (production approval remains separate), ${reviewedFiles.size} reviewed feature records; 15 deferred feature drafts and the superseded test draft remain preserved. Live apply is not tested.`);

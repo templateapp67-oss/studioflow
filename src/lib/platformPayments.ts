@@ -159,6 +159,16 @@ export async function prepareWebCheckout(bookingId: string, email: string, metho
   return result.booking;
 }
 
+/** Save separate, booking-specific consent for the optional one-hour WhatsApp reminder. */
+export async function saveBookingWhatsAppReminderPreference(bookingId: string, optIn: boolean): Promise<boolean> {
+  const { data, error } = await supabase.rpc('studioflow_save_booking_whatsapp_reminder_preference', {
+    p_booking: bookingId,
+    p_opt_in: optIn,
+  });
+  if (error) throw new Error(error.message || 'Could not save the optional WhatsApp reminder preference.');
+  return data === true;
+}
+
 export async function saveBookingReceiptPreferences(bookingId: string, email: string, whatsapp: boolean): Promise<void> {
   const { error } = await supabase.rpc('studioflow_save_booking_receipt_preferences', {
     p_booking: bookingId,
