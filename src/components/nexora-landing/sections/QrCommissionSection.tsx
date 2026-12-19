@@ -75,7 +75,7 @@ export function QrCommissionSection() {
           <li className="sl-qr-commission__card">
             <Landmark size={22} aria-hidden="true" />
             <h4>Settlement and reconciliation</h4>
-            <p>Settlement timing follows the approved payments schedule. Reconcile pending, settled and reversed amounts against the payment record and the bank UTR when available.</p>
+            <p>See the Marketplace Partner agreement for the planned 10:00 PM IST payout cutoff, settlement rules and bank credit timing.</p>
           </li>
           <li className="sl-qr-commission__card">
             <ClipboardList size={22} aria-hidden="true" />
@@ -83,6 +83,7 @@ export function QrCommissionSection() {
             <p>Any applicable tax deducted at source (TDS) is separate from the {commissionPercent}% Nexora commission. E-commerce and contractor payments follow the tax rules that apply to each payment.</p>
           </li>
         </ul>
+        <p><a className="sl-qr-commission-link" href="#entry-marketplace_partner">Read the Marketplace Partner agreement</a></p>
       </div>
     </section>
   );

@@ -578,7 +578,10 @@ export function NexoraPricingLandingPage() {
     const entryPlan = params.get('entry_plan');
     if (isEntryPlanId(entryPlan)) {
       clearPendingPricingSelection();
-      document.getElementById(`entry-${entryPlan}`)?.focus();
+      const entryCard = document.getElementById(`entry-${entryPlan}`);
+      const agreement = entryCard?.querySelector<HTMLDetailsElement>('#marketplace-partner-agreement');
+      if (agreement) agreement.open = true;
+      entryCard?.focus();
       return;
     }
     const stored = readPendingPricingSelection();
