@@ -138,7 +138,7 @@ async function signatureMatches(
   return verifyHmacSha256Hex(secret, raw, signature);
 }
 
-const subscriptionActivationAdapter = createSubscriptionActivationAdapter({
+const subscriptionActivationAdapter = createSubscriptionActivationAdapter<any, { data: any; error: any }>({
   execute: (client: any, input: { providerOrder: string; providerPayment: string; amountPaise: number; currency: "INR" }) =>
     client.rpc("studioflow_activate_paid_subscription", {
       p_provider_order: input.providerOrder,
