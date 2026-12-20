@@ -34,6 +34,7 @@ export function CustomerBookings({ session,embedded=false,onClose }: { key?:Reac
   const [sendingEmailId, setSendingEmailId] = useState('');
   const returnSlug = new URLSearchParams(location.search).get('return');
   const requests=useRef(0);
+  const loadMoreTicket=useRef<number|null>(null);
   const refresh = useCallback(async () => {
     const ticket=++requests.current;setError('');setLoading(true);setLoadingMore(false);setBookings([]);setNextCursor(null);setHasMore(false);
     try {
@@ -48,8 +49,9 @@ export function CustomerBookings({ session,embedded=false,onClose }: { key?:Reac
   }, [session.user.id]);
 
   const loadMore = useCallback(async () => {
-    if(!hasMore||!nextCursor||loadingMore)return;
-    const ticket=requests.current;setLoadingMore(true);
+    const ticket=requests.current;
+    if(!hasMore||!nextCursor||loadingMore||loadMoreTicket.current===ticket)return;
+    loadMoreTicket.current=ticket;setLoadingMore(true);
     try {
       const page=await customerBookingList.list({userId:session.user.id,cursor:nextCursor});
       if(ticket!==requests.current)return;
@@ -63,6 +65,7 @@ export function CustomerBookings({ session,embedded=false,onClose }: { key?:Reac
     } catch {
       if(ticket===requests.current)setError('More bookings could not be loaded. Please retry.');
     } finally {
+      if(loadMoreTicket.current===ticket)loadMoreTicket.current=null;
       if(ticket===requests.current)setLoadingMore(false);
     }
   }, [hasMore,nextCursor,loadingMore,session.user.id]);
