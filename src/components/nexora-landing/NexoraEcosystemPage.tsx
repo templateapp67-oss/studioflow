@@ -6,7 +6,7 @@ import { NexoraBreadcrumbs } from './sections/NexoraBreadcrumbs';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../../lib/nexoraSupport';
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../../lib/whatsappContact';
 import { NexoraAboutContent } from './NexoraAboutContent';
-import { StarBorderWrap } from '../components/StarBorderWrap';
+import { StarBorderWrap } from '../StarBorderWrap';
 import { NexoraGrowthPartnerRewardsPage } from './NexoraGrowthPartnerRewardsPage';
 
 const pageData = {
