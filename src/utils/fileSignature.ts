@@ -159,8 +159,10 @@ export function sanitizeStoragePrefix(prefix: string | undefined | null): string
  * Builds "<prefix>/<uuid>.<ext>" for a validated signature — never derived
  * from the caller's file name.
  */
-export function buildStorageFileName(signature: FileSignature, prefix?: string | null): string {
+export function buildStorageFileName(signature: FileSignature, prefix?: string | null, objectId?: string): string {
   const safe = sanitizeStoragePrefix(prefix);
-  const name = `${randomId()}.${SIGNATURE_EXTENSIONS[signature]}`;
+  const stable = objectId === undefined ? randomId() : String(objectId);
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(stable)) throw new Error('The storage object identifier is not allowed.');
+  const name = `${stable}.${SIGNATURE_EXTENSIONS[signature]}`;
   return safe ? `${safe}/${name}` : name;
 }
