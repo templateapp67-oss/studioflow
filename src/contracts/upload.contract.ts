@@ -1,4 +1,4 @@
-import { uploadWithProgress, type TransferProgressCallback } from "../lib/uploads/uploadWithProgress";
+import { uploadWithProgress, type TransferProgress, type TransferProgressCallback } from "../lib/uploads/uploadWithProgress";
 
 export type UploadTarget = { path: string; contentType: string };
 export interface UploadAdapterInput<TFile extends Blob> {
@@ -54,4 +54,4 @@ export function createUploadAdapter<TFile extends Blob, TResult>(
   };
 }
 
-export type { TransferProgressCallback };
+export type { TransferProgress, TransferProgressCallback };
