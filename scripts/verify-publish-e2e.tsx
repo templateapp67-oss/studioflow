@@ -663,15 +663,22 @@ const {CustomerBookings}=await import('../src/components/CustomerBookings');
   if(table==='studioflow_bookings'){
     return {
       select:()=>({
-        eq:(col:string,uid:string)=>({
-          order:async()=>{
-            const sql=col==='customer_id'
-              ? `select id,status,payload,owner_id,null::uuid as branch_id,hold_expires_at::text as hold_expires_at from public.studioflow_bookings where customer_id=$1 order by starts_at desc`
-              : `select id,status,payload,owner_id,null::uuid as branch_id,hold_expires_at::text as hold_expires_at from public.studioflow_bookings where owner_id=$1 order by starts_at desc`;
-            const {rows}=await asRole('authenticated',uid,()=>db.query(sql,[uid]));
-            return {data:rows,error:null};
-          },
-        }),
+        eq:(col:string,uid:string)=>{
+          const state:{orders:string[];limit:number;cursor:string|null}={orders:[],limit:100,cursor:null};
+          const query:any={
+            order:(column:string,options:any)=>{state.orders.push(`${column} ${options?.ascending?'asc':'desc'}`);return query;},
+            limit:(value:number)=>{state.limit=value;return query;},
+            or:(value:string)=>{state.cursor=value;return query;},
+            then:(resolve:any,reject:any)=>{
+              const ownerFilter=col==='customer_id'?'customer_id=$1':'owner_id=$1';
+              const orderBy=state.orders.length?state.orders.join(', '):'starts_at desc';
+              const sql=`select id,status,payload,owner_id,null::uuid as branch_id,hold_expires_at::text as hold_expires_at from public.studioflow_bookings where ${ownerFilter} order by ${orderBy} limit ${Math.max(1,Math.min(100,state.limit))}`;
+              return asRole('authenticated',uid,()=>db.query(sql,[uid]))
+                .then(({rows}:any)=>resolve({data:rows,error:null}),reject);
+            },
+          };
+          return query;
+        },
       }),
     };
   }
