@@ -60,6 +60,8 @@ a.star-border {
   background: transparent;
   color: inherit;
   max-width: 100%;
+  /* Keep the decorative canvas bleed from expanding page/menu scroll width. */
+  overflow: clip;
 }
 
 .star-border.nx-star-border-wrap::before,

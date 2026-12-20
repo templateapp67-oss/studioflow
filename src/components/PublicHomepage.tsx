@@ -16,7 +16,6 @@ import { NexoraTemplateLibrary } from './nexora/NexoraTemplateLibrary';
 import { ExploreNexoraSection } from './nexora/ExploreNexoraSection';
 import { NexoraBrandMark } from './nexora/NexoraBrand';
 import AnimatedContent from './AnimatedContent';
-import StarBorder from './StarBorder';
 import { StarBorderWrap } from './StarBorderWrap';
 import { SiteHeader } from './nexora-landing/sections/SiteHeader';
 import { NexoraBreadcrumbs } from './nexora-landing/sections/NexoraBreadcrumbs';
@@ -222,29 +221,15 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                   label="NEXORA Template Library link preview"
                   className="public-homepage__template-preview"
                   trigger={(
-                    <StarBorder
-                      as="a"
-                      href={PRIMARY_CTA_HREF}
-                      onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_hero', destination: PRIMARY_CTA_HREF })}
-                      className={`nx-home-btn ${authenticated ? 'nx-home-btn--secondary' : 'nx-home-btn--primary'}`}
-                      color="#D6B36A"
-                      trailColor="#FFF0C4"
-                      duration={4}
-                      direction="clockwise"
-                      stars={1}
-                      trailLength={0.3}
-                      thickness={1}
-                      radius={14}
-                      glow={0.55}
-                      hover="lap"
-                      clickPulse
-                      theme="dark"
-                      backgroundColor="var(--nx-action-primary-bg)"
-                      textColor="var(--nx-on-dark)"
-                      borderColor="rgba(214, 179, 106, 0.32)"
-                    >
-                      {PRIMARY_CTA_LABEL} <ArrowRight size={17} aria-hidden="true" />
-                    </StarBorder>
+                    <StarBorderWrap radius={14}>
+                      <a
+                        href={PRIMARY_CTA_HREF}
+                        onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_hero', destination: PRIMARY_CTA_HREF })}
+                        className={`nx-home-btn ${authenticated ? 'nx-home-btn--secondary' : 'nx-home-btn--primary'}`}
+                      >
+                        {PRIMARY_CTA_LABEL} <ArrowRight size={17} aria-hidden="true" />
+                      </a>
+                    </StarBorderWrap>
                   )}
                 >
                   <div className="public-homepage__template-preview-card">

@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from 'react';
 
-import './StarBorder.css';
 
 const THEMES = {
   dark: {
