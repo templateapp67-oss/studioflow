@@ -14,7 +14,7 @@
   pointer-events: none;
 }
 
-.public-skip-link:is(:focus, :focus-visible) {
+.public-skip-link:is(:focus, :focus-visible, [data-focused]) {
   opacity: 1;
   pointer-events: auto;
   outline: 3px solid var(--nx-border-strong);
