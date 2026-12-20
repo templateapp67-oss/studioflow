@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { hasPersistedAuthSession } from './authStorage';
 import { messageOf, withTimeout } from './asyncDeadline';
+import { createAuthWorkspaceAdapter } from '../contracts/auth-workspace.contract';
 
 type AuthState = { session: Session | null; ready: boolean; error: string };
 type AssuranceState = { key: string; required: boolean; error: string; retryable?: boolean };
@@ -29,15 +30,17 @@ function isTransientAuthError(error: unknown): boolean {
   return /failed to fetch|network request failed|fetch failed|load failed|networkerror|timed? ?out|temporarily unavailable|network error/i.test(message);
 }
 
+const authWorkspaceAdapter = createAuthWorkspaceAdapter({
+  getSession: () => supabase.auth.getSession(),
+  subscribe: (listener: (event: any, session: any) => void) => supabase.auth.onAuthStateChange(listener),
+  timeoutMs: 15_000,
+});
+
 let sessionCheckInFlight: ReturnType<typeof supabase.auth.getSession> | undefined;
 
 function checkSession() {
   if (!sessionCheckInFlight) {
-    const pending = withTimeout(
-      Promise.resolve().then(() => supabase.auth.getSession()),
-      15000,
-      'Restoring your workspace',
-    ).finally(() => {
+    const pending = authWorkspaceAdapter.restoreSession().finally(() => {
       if (sessionCheckInFlight === pending) sessionCheckInFlight = undefined;
     });
     sessionCheckInFlight = pending;
@@ -131,7 +134,7 @@ export function useAuthSession(onRecovery?: () => void) {
       }));
     };
 
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data } = authWorkspaceAdapter.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'PASSWORD_RECOVERY') onRecovery?.();
       // INITIAL_SESSION is only a storage notification. The restore path below
