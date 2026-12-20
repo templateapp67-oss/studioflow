@@ -749,7 +749,20 @@ console.log('PASS: ten distinct category-specific testimonials, real reviews pre
 const bookingsOriginal={from:supabase.from,channel:supabase.channel,removeChannel:supabase.removeChannel,rpc:supabase.rpc,getSession:supabase.auth.getSession,onAuthStateChange:supabase.auth.onAuthStateChange};
 const customerSession:any={user:{id:'customer-a',email:'customer-a@example.test'}};
 let authListener:any;const bookingFilters:any[]=[];let bookingsResponse:any={data:[{id:'own-booking',status:'confirmed',payload:{serviceName:'My haircut',date:'2026-10-20',time:'10:00',stylistName:'My stylist',servicePrice:500}}],error:null};
-(supabase as any).from=(table:string)=>({select:()=>({eq:(column:string,id:string)=>{bookingFilters.push({table,column,id});return {order:async()=>bookingsResponse};}})});
+(supabase as any).from=(table:string)=>({
+  select:()=>({
+    eq:(column:string,id:string)=>{
+      bookingFilters.push({table,column,id});
+      const query:any={
+        order:()=>query,
+        limit:()=>query,
+        or:()=>query,
+        then:(resolve:any,reject:any)=>Promise.resolve(bookingsResponse).then(resolve,reject),
+      };
+      return query;
+    },
+  }),
+});
 (supabase as any).channel=()=>({on:()=>({subscribe:()=>({})})});(supabase as any).removeChannel=async()=>{};
 (supabase as any).rpc=async (name:string)=>({data:name==='studioflow_list_reviews'?{reviews:[],canReview:true}:[],error:null});
 (supabase.auth as any).getSession=async()=>({data:{session:customerSession},error:null});
