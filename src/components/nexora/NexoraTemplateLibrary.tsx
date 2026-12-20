@@ -12,6 +12,7 @@ import {
   type NexoraTemplateMeta,
 } from '../../lib/nexoraTemplateCatalogue';
 import { NexoraLogo, NexoraBrandMark, CategoryIconTile } from './NexoraBrand';
+import { StarBorderWrap } from '../StarBorderWrap';
 import { nexoraPreviewImage, nexoraPreviewImageFallback } from '../../lib/nexoraPreviewImages';
 
 export interface NexoraTemplateLibraryProps {
@@ -225,9 +226,11 @@ export const NexoraTemplateLibrary: React.FC<NexoraTemplateLibraryProps> = ({
           <p className="mx-auto mt-1 max-w-md nx-t-small nx-muted">
             Try a category above, or search words like haircut, barber, nails, beauty, men, bridal, spa or tattoo.
           </p>
-          <button type="button" onClick={reset} className="nx-home-btn nx-home-btn--primary mt-3">
-            Show all 16 templates
-          </button>
+          <StarBorderWrap radius={12} className="mt-3">
+            <button type="button" onClick={reset} className="nx-home-btn nx-home-btn--primary">
+              Show all 16 templates
+            </button>
+          </StarBorderWrap>
         </div>
       )}
     </section>
@@ -300,14 +303,16 @@ export const NexoraTemplateCard: React.FC<{
         </h3>
         <p className="nx-t-small nx-body-ink">{meta.shortDescription}</p>
         <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => onCustomize(template.id)}
-            aria-label={`Customize ${meta.displayName}`}
-            className="nx-home-btn nx-home-btn--secondary"
-          >
-            Use this template
-          </button>
+          <StarBorderWrap radius={12}>
+            <button
+              type="button"
+              onClick={() => onCustomize(template.id)}
+              aria-label={`Customize ${meta.displayName}`}
+              className="nx-home-btn nx-home-btn--secondary"
+            >
+              Use this template
+            </button>
+          </StarBorderWrap>
           <a href={nexoraTemplatePagePath(template.id)} className="nx-home-btn nx-home-btn--quiet">
             Details <ArrowRight size={14} aria-hidden="true" />
           </a>
