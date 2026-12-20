@@ -3,6 +3,8 @@ import { runSingleFlightPaymentAttempt } from "../lib/payments/paymentAttempt";
 export interface RazorpayCheckoutAdapterDependencies<TInput, TResult> {
   getAttemptKey(input: TInput): string;
   start(input: TInput): Promise<TResult>;
+  /** Returns true only when the failure leaves the remote payment outcome uncertain. */
+  shouldReconcile?(error: unknown): boolean;
   /** Returns a result only when the server confirms a completed payment. */
   reconcile?(input: TInput, originalError: unknown): Promise<TResult | null>;
 }
@@ -19,7 +21,7 @@ export function createRazorpayCheckoutAdapter<TInput, TResult>(
         try {
           return await dependencies.start(input);
         } catch (error) {
-          if (dependencies.reconcile) {
+          if (dependencies.reconcile && (dependencies.shouldReconcile?.(error) ?? true)) {
             try {
               const recovered = await dependencies.reconcile(input, error);
               if (recovered !== null) return recovered;
