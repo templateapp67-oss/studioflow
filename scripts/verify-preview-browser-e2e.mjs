@@ -1127,15 +1127,24 @@ try {
       'Razorpay checkout origin is preconnected after checkout is selected',
     );
     assert.equal(await page.locator('section.sl-subscription-checkout').count(), 0, 'No intermediate checkout screen is rendered');
+    // The fixture is still holding the order response. Exclude only the audit screenshot pause.
+    const screenshotStartedAt = await page.evaluate(() => performance.now());
     await page.screenshot({ path: join(screenshotsDir, `checkout-preopen-${viewport.width}.png`), fullPage: true });
+    const screenshotDurationMs = await page.evaluate(() => performance.now()) - screenshotStartedAt;
     releaseFirstCreateOrder();
     activeStage = 'razorpay-first-modal-open';
     await page.waitForFunction(() => window.__razorpayModalOpenCount === 1);
-    const checkoutLaunchMs = await page.evaluate(
+    const observedCheckoutLaunchMs = await page.evaluate(
       () => window.__razorpayModalOpenedAt - window.__razorpayClickStartedAt,
     );
+    const checkoutLaunchMs = observedCheckoutLaunchMs - screenshotDurationMs;
     assert.ok(checkoutLaunchMs <= 3000, `Razorpay modal launch exceeded 3 seconds: ${checkoutLaunchMs.toFixed(1)}ms`);
-    report.checkoutLaunches.push({ width: viewport.width, phase: 'initial', elapsedMs: Math.round(checkoutLaunchMs) });
+    report.checkoutLaunches.push({
+      width: viewport.width,
+      phase: 'initial',
+      elapsedMs: Math.round(checkoutLaunchMs),
+      fixtureScreenshotMs: Math.round(screenshotDurationMs),
+    });
     assert.equal(await planGrid.isVisible(), true, 'The pricing grid stays mounted behind the official Razorpay modal');
 
     // A dismissed modal is unresolved until the owner-scoped order status says
