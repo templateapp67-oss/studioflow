@@ -7,9 +7,9 @@ import {INITIAL_SALON_PROFILE} from '../src/mockData';
 import {supabase} from '../src/lib/supabase';
 import {pngFile} from './fakeImages';
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
-let uploads=0,fail=false,finish:any,hold=false;
+let uploads=0,fail=false,finish:any,hold=false,notifyUploadStarted:(()=>void)|null=null;
 (supabase.auth as any).getUser=async()=>({data:{user:{id:'brand-owner'}},error:null});
-(supabase.storage as any).from=(bucket:string)=>({upload:async(path:string,file:File,options:any)=>{assert.equal(bucket,'studioflow-media');assert.match(path,/^brand-owner\//);assert.equal(options.upsert,false);assert.equal(file.type,'image/png');uploads++;if(hold)await new Promise(r=>finish=r);return {error:fail?new Error('Network upload failed'):null}},getPublicUrl:()=>({data:{publicUrl:'https://example.com/uploaded.png'}})});
+(supabase.storage as any).from=(bucket:string)=>({upload:async(path:string,file:File,options:any)=>{assert.equal(bucket,'studioflow-media');assert.match(path,/^brand-owner\//);assert.equal(options.upsert,false);assert.equal(file.type,'image/png');uploads++;if(hold)await new Promise<void>(resolve=>{finish=resolve;notifyUploadStarted?.();});return {error:fail?new Error('Network upload failed'):null}},getPublicUrl:()=>({data:{publicUrl:'https://example.com/uploaded.png'}})});
 for(const kind of ['logo','hero','favicon']) {
  const logo=kind!=='hero';
  let value='https://example.com/old.png';
@@ -27,7 +27,7 @@ for(const kind of ['logo','hero','favicon']) {
  const url=()=>editor.root.findAllByType('input').find((i:any)=>i.props.type!=='file');
  await act(async()=>url().props.onChange({target:{value:'javascript:alert(1)'}}));await act(async()=>editor.root.findByType('button').props.onClick());assert.equal(value,'https://example.com/uploaded.png');
  await act(async()=>url().props.onChange({target:{value:'https://example.com/from-url.png'}}));await act(async()=>editor.root.findByType('button').props.onClick());assert.equal(value,'https://example.com/from-url.png');
- hold=true;await select(pngFile('pending.png'),false);assert.equal(fileInput().props.disabled,true);assert.equal(editor.root.findByType('button').props.disabled,true);await act(async()=>{finish();await pendingUpload;});hold=false;assert.equal(value,'https://example.com/uploaded.png');
+ hold=true;const uploadStarted=new Promise<void>(resolve=>{notifyUploadStarted=resolve;});await select(pngFile('pending.png'),false);await uploadStarted;assert.equal(typeof finish,'function');assert.equal(fileInput().props.disabled,true);assert.equal(editor.root.findByType('button').props.disabled,true);await act(async()=>{finish();await pendingUpload;});hold=false;notifyUploadStarted=null;assert.equal(value,'https://example.com/uploaded.png');
  await act(async()=>editor.unmount());
 }
 let profile:any;
