@@ -510,13 +510,16 @@ const StarBorder = ({
     const onClick = event => {
       if (event.detail === 0) pulse(state.phase);
     };
-    const onFocus = () => {
-      state.focused = root.matches(':focus-visible');
+    const onFocus = event => {
+      const target = event.target;
+      state.focused = target instanceof Element
+        ? target.matches(':focus-visible')
+        : root.matches(':focus-visible');
       if (state.focused && settingsRef.current.hover === 'lap' && state.lap < 0 && !reduce) state.lap = 0;
       wake();
     };
     const onBlur = () => {
-      state.focused = false;
+      state.focused = root.matches(':focus-visible') || root.querySelector(':focus-visible') !== null;
       wake();
     };
 
@@ -531,8 +534,8 @@ const StarBorder = ({
     root.addEventListener('pointerleave', onLeave);
     root.addEventListener('pointerdown', onDown);
     root.addEventListener('click', onClick);
-    root.addEventListener('focus', onFocus);
-    root.addEventListener('blur', onBlur);
+    root.addEventListener('focusin', onFocus);
+    root.addEventListener('focusout', onBlur);
     measure();
 
     return () => {
@@ -545,8 +548,8 @@ const StarBorder = ({
       root.removeEventListener('pointerleave', onLeave);
       root.removeEventListener('pointerdown', onDown);
       root.removeEventListener('click', onClick);
-      root.removeEventListener('focus', onFocus);
-      root.removeEventListener('blur', onBlur);
+      root.removeEventListener('focusin', onFocus);
+      root.removeEventListener('focusout', onBlur);
     };
   }, []);
 
