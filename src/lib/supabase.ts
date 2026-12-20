@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { NEXORA_PROJECT_HOST, resolveSupabaseConfig } from './nexoraEnv';
 import { AUTH_STORAGE_KEY, createPersistentAuthStorage, migrateSessionAuthTokens } from './authStorage';
 import { buildStorageFileName, validateUploadFile } from '../utils/fileSignature';
+import { createUploadAdapter, type TransferProgress } from '../contracts/upload.contract';
 
 // The existing StudioFlow Supabase project. The URL and the publishable (anon)
 // browser key are safe to ship to the browser: all access is restricted by
@@ -78,15 +79,45 @@ export function captureReferral() {
 const browserOrigin = () => (typeof location === 'undefined' ? '' : location.origin);
 export const websiteLink = (slug: string) => `${browserOrigin()}/?site=${encodeURIComponent(slug)}`;
 
-export async function uploadSalonImage(file: File) {
-  // Signature-verified before anything leaves the browser: the declared type
-  // and extension are never trusted, and the stored name is a random UUID.
-  const check = await validateUploadFile(file, { maxBytes: 5 * 1024 * 1024, allowed: ['jpeg', 'png', 'webp'] });
+const salonImageUploadAdapter = createUploadAdapter<File, string>({
+  prepare: async ({ file, ownerId }) => {
+    const check = await validateUploadFile(file, { maxBytes: 5 * 1024 * 1024, allowed: ['jpeg', 'png', 'webp'] });
+    const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    const contentId = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    return {
+      path: buildStorageFileName(check.signature, ownerId, contentId),
+      contentType: check.signature === 'jpeg' ? 'image/jpeg' : `image/${check.signature}`,
+    };
+  },
+  upload: async ({ file, path, contentType, signal }) => {
+    if (signal.aborted) throw new DOMException('Upload cancelled before the request started.', 'AbortError');
+    // Supabase Storage JS upload has no AbortSignal. If a caller cancels after
+    // dispatch, the remote result is uncertain and the adapter checks this exact
+    // owner-scoped path before another request can be made.
+    const result = await supabase.storage.from('studioflow-media').upload(path, file, { contentType, upsert: false });
+    if (result.error) throw result.error;
+    return supabase.storage.from('studioflow-media').getPublicUrl(path).data.publicUrl;
+  },
+  reconcile: async ({ path }) => {
+    const separator = path.lastIndexOf('/');
+    const folder = separator >= 0 ? path.slice(0, separator) : '';
+    const fileName = separator >= 0 ? path.slice(separator + 1) : path;
+    const { data, error } = await supabase.storage.from('studioflow-media').list(folder, { search: fileName });
+    if (error || !data?.some(item => item.name === fileName)) return null;
+    return supabase.storage.from('studioflow-media').getPublicUrl(path).data.publicUrl;
+  },
+});
+
+export async function uploadSalonImage(
+  file: File,
+  options: { signal?: AbortSignal; onProgress?: (progress: TransferProgress) => void } = {},
+) {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new Error('Sign in before uploading photos.');
-  const path = buildStorageFileName(check.signature, data.user.id);
-  const contentType = check.signature === 'jpeg' ? 'image/jpeg' : `image/${check.signature}`;
-  const result = await supabase.storage.from('studioflow-media').upload(path, file, { contentType, upsert: false });
-  if (result.error) throw result.error;
-  return supabase.storage.from('studioflow-media').getPublicUrl(path).data.publicUrl;
+  return salonImageUploadAdapter.upload({
+    file,
+    ownerId: data.user.id,
+    signal: options.signal,
+    onProgress: options.onProgress,
+  });
 }
