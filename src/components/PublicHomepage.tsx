@@ -15,6 +15,7 @@ import type { BusinessTypeId } from '../types';
 import { NexoraTemplateLibrary } from './nexora/NexoraTemplateLibrary';
 import { ExploreNexoraSection } from './nexora/ExploreNexoraSection';
 import { NexoraBrandMark } from './nexora/NexoraBrand';
+import AnimatedContent from './AnimatedContent';
 import { SiteHeader } from './nexora-landing/sections/SiteHeader';
 import { NexoraBreadcrumbs } from './nexora-landing/sections/NexoraBreadcrumbs';
 import { HoverCard } from './nexora-pricing/table/FeatureInfoTooltip';
@@ -324,7 +325,16 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
         <section id="features" aria-labelledby="features-title" className="nx-section nx-surface">
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <SectionHeading id="features-title" eyebrow="NEXORA SalonOS platform" title="Your website, booking app and owner workspace" />
-            <div className="nx-home-platform">
+            <AnimatedContent
+              className="nx-home-platform"
+              distance={100}
+              direction="vertical"
+              duration={0.8}
+              ease="power3.out"
+              blur={0}
+              stagger={0.08}
+              threshold={0.1}
+            >
               {platformLinks.map(({ icon: Icon, title, description, href, action }) => (
                 <article className="nx-home-platform__card" key={title}>
                   <Icon size={24} aria-hidden="true" />
@@ -333,7 +343,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                   <a href={href} className="nx-home-platform__link">{action} <ArrowRight size={16} aria-hidden="true" /></a>
                 </article>
               ))}
-            </div>
+            </AnimatedContent>
             <details className="nx-home-platform__details">
               <summary className="nx-t-body font-bold">What can I manage with SalonOS?</summary>
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
