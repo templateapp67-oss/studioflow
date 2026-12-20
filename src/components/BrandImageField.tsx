@@ -60,7 +60,7 @@ export function BrandImageField({label, value, onChange, logo = false, uploadNam
     <label className="primary-action sf-brand-upload" htmlFor={`${id}-file`} aria-disabled={busy}>
       {busy ? 'Uploading…' : `Upload ${uploadName || (logo ? 'Logo' : 'Hero Banner')} (Max 5 MB)`}
     </label>
-    <input id={`${id}-file`} className="sf-brand-file-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} aria-describedby={`${id}-help`} onChange={e => {const file = e.target.files?.[0]; e.target.value = ''; void upload(file);}}/>
+    <input id={`${id}-file`} className="sf-brand-file-input" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} aria-describedby={`${id}-help`} onChange={e => {const file = e.target.files?.[0]; e.target.value = ''; return upload(file);}}/>
     <p id={`${id}-help`} className="muted text-xs">JPG, PNG or WebP · up to 5 MB.{hint ? ` ${hint}` : logo ? ' Transparent PNG supported; proportions preserved.' : ''}</p>
     {busy&&<div className="mt-2 space-y-2" aria-live="polite"><SmartPulsing label="Uploading image to secure salon storage"/><SmartProgressBar label="Photo upload progress" progress={uploadProgress?.percent} indeterminate={!Number.isFinite(uploadProgress?.percent)}/></div>}
     {error && <p role="alert" className="text-red-700 text-sm">{error}</p>}

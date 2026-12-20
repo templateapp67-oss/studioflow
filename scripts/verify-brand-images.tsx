@@ -17,7 +17,8 @@ for(const kind of ['logo','hero','favicon']) {
  let editor:any;await act(async()=>{editor=create(<Harness/>)});
  if(kind==='favicon')assert.ok(JSON.stringify(editor.toJSON()).includes('Upload Favicon (Max 5 MB)'));
  const fileInput=()=>editor.root.findAllByType('input').find((i:any)=>i.props.type==='file');
- const select=async(file:File)=>{const target={files:[file],value:'selected'};await act(async()=>{fileInput().props.onChange({target})});assert.equal(target.value,'');};
+ let pendingUpload:Promise<void>|void;
+ const select=async(file:File,waitForUpload=true)=>{const target={files:[file],value:'selected'};await act(async()=>{pendingUpload=fileInput().props.onChange({target});if(waitForUpload)await pendingUpload;});assert.equal(target.value,'');};
  const before=uploads;
  await select(new File([new Uint8Array(5*1024*1024+1)],'large.png',{type:'image/png'}));assert.equal(uploads,before);assert.equal(value,'https://example.com/old.png');assert.ok(editor.root.findByProps({role:'alert'}));
  await select(new File(['svg'],'unsafe.svg',{type:'image/svg+xml'}));assert.equal(uploads,before);
@@ -26,7 +27,7 @@ for(const kind of ['logo','hero','favicon']) {
  const url=()=>editor.root.findAllByType('input').find((i:any)=>i.props.type!=='file');
  await act(async()=>url().props.onChange({target:{value:'javascript:alert(1)'}}));await act(async()=>editor.root.findByType('button').props.onClick());assert.equal(value,'https://example.com/uploaded.png');
  await act(async()=>url().props.onChange({target:{value:'https://example.com/from-url.png'}}));await act(async()=>editor.root.findByType('button').props.onClick());assert.equal(value,'https://example.com/from-url.png');
- hold=true;await select(pngFile('pending.png'));assert.equal(fileInput().props.disabled,true);assert.equal(editor.root.findByType('button').props.disabled,true);await act(async()=>{finish();});hold=false;assert.equal(value,'https://example.com/uploaded.png');
+ hold=true;await select(pngFile('pending.png'),false);assert.equal(fileInput().props.disabled,true);assert.equal(editor.root.findByType('button').props.disabled,true);await act(async()=>{finish();await pendingUpload;});hold=false;assert.equal(value,'https://example.com/uploaded.png');
  await act(async()=>editor.unmount());
 }
 let profile:any;
