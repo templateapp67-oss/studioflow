@@ -36,7 +36,9 @@ assert.equal((catchBlock.slice(0, 400).match(/authRequired/g) || []).length >= 3
 ok('both failure branches carry authRequired');
 
 /* 4. The UI no longer offers Retry alone for a dead session. */
-const genericFailureStart = app.indexOf('if(session&&account.loaded&&account.failed&&!account.contactConflict)');
+const genericFailureStart = app.indexOf("if(session&&account.loaded&&account.failed&&tab!=='bookings'&&!account.contactConflict)");
+assert.ok(genericFailureStart >= 0,
+  'the full-page failure guard must preserve My Bookings and recoverable contact-conflict access');
 const deadEnd = app.slice(genericFailureStart, genericFailureStart + 1200);
 assert.match(deadEnd, /account\.authRequired/, 'the UI must branch on authRequired');
 assert.match(deadEnd, /Sign in again/, 'a dead session must offer sign-in recovery');
@@ -68,7 +70,7 @@ ok('actual authentication failures keep their sign-in recovery path');
 /* Contact collisions are non-blocking and never choose an account to merge into. */
 assert.match(hook, /if\(!isCustomerIdentityConflictError\(error\)\)throw error/);
 assert.match(hook, /eq\('customer_id',uid\)\.maybeSingle\(\)/);
-const fullPageStart=app.indexOf("if(session&&account.loaded&&account.failed&&tab!=='bookings')");
+const fullPageStart=app.indexOf("if(session&&account.loaded&&account.failed&&tab!=='bookings'&&!account.contactConflict)");
 const bookingsBranch=app.indexOf(":tab==='bookings'?", fullPageStart);
 assert.ok(fullPageStart>=0 && bookingsBranch>fullPageStart);
 assert.doesNotMatch(app.slice(fullPageStart,bookingsBranch), /account\.identityConflict/);

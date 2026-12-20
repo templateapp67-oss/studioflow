@@ -92,6 +92,22 @@ const pendingMeta=new Map([
 if(pending.includes(bookingOrder[2])) assert.match(pendingMeta.get(bookingOrder[2])?.sha256||'',/^[0-9a-f]{64}$/,
   'The pending cross-ledger repair must carry its reviewed source checksum');
 const latest=[...applied].sort().at(-1);
+const legacyPreHotfixFiles=new Set([
+  '20261217110000_staff_public_projection_and_owner_payroll.sql',
+  '20261217120000_customer_profile_conflict_count_projection.sql',
+  '20261217130000_studioflow_save_booking_message.sql',
+  '20261217140000_studioflow_whatsapp_booking_reminders.sql',
+]);
+const declaredLegacyPreHotfixFiles=new Set((supplementalPending.migrations||[])
+  .filter(record=>record.legacy_pre_hotfix===true)
+  .map(record=>record.file));
+assert.deepEqual([...declaredLegacyPreHotfixFiles].sort(),[...legacyPreHotfixFiles].sort(),
+  'Only the four explicitly identified pre-hotfix migrations may retain original timestamps.');
+for(const file of legacyPreHotfixFiles){
+  const record=supplementalPendingMeta.get(file);
+  assert(record && record.status==='pending_owner_review' && record.owner_review==='pending',
+    'A legacy pre-hotfix timestamp is an audit exception only; it must remain owner-gated: '+file);
+}
 const heldFile='20261205090000_harden_public_trigger_function_acls.sql';
 const deferred=(supplementalPending.deferred_owner_review||[]).find(record=>record.file===heldFile);
 assert(deferred && deferred.path==='supabase/pending-features/20261205090000_harden_public_trigger_function_acls.sql','Preserve deferred ACL draft outside executable migrations');

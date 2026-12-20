@@ -33,14 +33,15 @@ assert.equal(isCustomerProfileContactConflict(new Error(CUSTOMER_PROFILE_CONTACT
 
 const migrationPath = 'supabase/migrations/20261214090000_unified_customer_auth_identity.sql';
 const migration = readFileSync(migrationPath, 'utf8');
-const legacyHydrationMigration = readFileSync('supabase/migrations/20261217100500_allow_legacy_customer_contact_profile_hydration.sql', 'utf8');
 const profileConflictProjectionMigration = readFileSync('supabase/migrations/20261217120000_customer_profile_conflict_count_projection.sql', 'utf8');
 const hook = readFileSync('src/components/customer/useCustomerProfile.ts', 'utf8');
 const customerProfileErrors = readFileSync('src/lib/customerProfileErrors.ts', 'utf8');
 const profilePage = readFileSync('src/components/customer/Profile.tsx', 'utf8');
 const bookingDeepLink = readFileSync('src/lib/bookingDeepLink.ts', 'utf8');
+// Test the executable retimestamped source, not its archived pre-hotfix filename.
 const legacyHydrationMigration = readFileSync('supabase/migrations/20261218135542_allow_legacy_customer_contact_profile_hydration.sql', 'utf8');
 const dobContactSyncMigration = readFileSync('supabase/migrations/20261218135544_customer_dob_sync_only_changed_contacts.sql', 'utf8');
+const contactRecoveryMigration = readFileSync('supabase/migrations/20261218135545_customer_profile_contact_conflict_recovery.sql', 'utf8');
 const emailSignIn = readFileSync('src/components/customer/EmailSignIn.tsx', 'utf8');
 const phoneLink = readFileSync('src/components/customer/PhoneIdentityVerification.tsx', 'utf8');
 const emailLink = readFileSync('src/components/customer/EmailIdentityVerification.tsx', 'utf8');
@@ -95,7 +96,8 @@ assert.match(migration, /insert into public\.profiles/i, 'missing shared profile
 assert.match(hook, /isCustomerProfileContactConflict\(e\)/, 'profile hook classifies only the exact contact-conflict error');
 assert.match(hook, /contactConflict\?:boolean/, 'profile state carries a dedicated partial-profile flag');
 assert.match(customerProfileErrors, /candidate\.code === '23505'/, 'contact-conflict classification requires SQLSTATE 23505');
-assert.match(customerApp, /if\(session&&account\.loaded&&account\.failed&&!account\.contactConflict\)/, 'only non-contact profile failures keep the app-wide blocker');
+assert.match(customerApp, /if\(session&&account\.loaded&&account\.failed&&tab!=='bookings'&&!account\.contactConflict\)/, 'only non-contact profile failures outside My Bookings keep the app-wide blocker');
+assert.match(customerApp, /needsGoogleProfileCompletion&&tab!=='bookings'/, 'profile-completion prompts do not block booking access');
 assert.match(customerApp, /data-profile-contact-conflict="true"/, 'the recoverable conflict is shown as a non-blocking app notice');
 assert.match(customerApp, /Retry profile[\s\S]*?My Bookings[\s\S]*?Sign out/, 'partial-profile recovery offers retry, bookings, and sign-out');
 assert.match(customerApp, /error=\{bookingError\}/, 'unrelated favorites/rewards errors do not block booking deep-link resolution');
@@ -109,8 +111,17 @@ assert.doesNotMatch(profileConflictProjectionMigration, /ziya/i, 'the Ziya loyal
 const releasePending = JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
 const restoredHistory = JSON.parse(readFileSync('docs/integrations/restored-supabase-history.json', 'utf8'));
 assert.equal(releasePending.status, 'pending_owner_review');
-const hydrationGate = releasePending.migrations.find(record => record.version === '20261217100500');
-assert.ok(hydrationGate && /pending owner review/i.test(hydrationGate.reason), 'legacy hydration remains owner-gated');
+assert.equal(releasePending.migrations.some(record => record.version === '20261217100500'), false,
+  'the archived pre-hotfix hydration filename must not re-enter the executable pending ledger');
+const hydrationSource = restoredHistory.release_pending_migrations.find(record => record.version === '20261218135542');
+assert.ok(hydrationSource && hydrationSource.file === '20261218135542_allow_legacy_customer_contact_profile_hydration.sql',
+  'hydration coverage must follow its recorded post-hotfix source version');
+const hydrationRetimestamp = restoredHistory.retimestamped_applied_migrations.find(record =>
+  record.old_file === '20261217100500_allow_legacy_customer_contact_profile_hydration.sql' &&
+  record.new_file === hydrationSource.file);
+assert.ok(hydrationRetimestamp && hydrationRetimestamp.archived_file ===
+  'supabase/reconciled-migrations/20261217100500_allow_legacy_customer_contact_profile_hydration.sql',
+  'the original hydration source must remain archived and hash-reconciled');
 const projectionGate = releasePending.migrations.find(record => record.version === '20261217120000');
 assert.ok(projectionGate && /pending owner review/i.test(projectionGate.reason), 'profile projection remains owner-gated');
 const unifiedIdentityGate = releasePending.reconciliation_archive.find(record => record.version === '20261214100000');
@@ -119,7 +130,9 @@ assert.equal(unifiedIdentityGate.current_release_gate, 'owner_review_required');
 assert.equal(unifiedIdentityGate.reconciliation_status, 'pending_owner_review');
 assert.equal(unifiedIdentityGate.previous_reconciliation_status, 'approved_pending_apply');
 assert.match(unifiedIdentityGate.reason, /normalization-parity/i, 'normalization differences stay in the owner-review gate');
-const unifiedIdentityHistoryGate = restoredHistory.release_pending_migrations.find(record => record.version === '20261214100000');
+const unifiedIdentityHistoryGate = restoredHistory.release_pending_migrations.find(record => record.version === '20261218135529');
+assert.ok(unifiedIdentityHistoryGate, 'the customer identity release gate must use the post-hotfix migration version');
+assert.equal(unifiedIdentityHistoryGate.file, '20261218135529_customer_unified_identity.sql');
 assert.equal(unifiedIdentityHistoryGate.status, 'pending_owner_review', 'prior approval cannot clear the current release gate');
 assert.equal(unifiedIdentityHistoryGate.owner_review, 'pending');
 assert.equal(unifiedIdentityHistoryGate.previous_owner_approval.status, 'approved_pending_apply');
@@ -181,6 +194,24 @@ await db.exec(`
 await db.exec(migration);
 await db.exec(legacyHydrationMigration);
 await db.exec(profileConflictProjectionMigration);
+assert.match(dobContactSyncMigration, /v_phone_changed := new\.phone is distinct from old\.phone/);
+assert.match(dobContactSyncMigration, /v_whatsapp_changed := new\.whatsapp_number is distinct from old\.whatsapp_number/);
+assert.match(dobContactSyncMigration, /when v_phone_changed then coalesce\(excluded\.phone_number/);
+assert.match(dobContactSyncMigration, /when v_whatsapp_changed then coalesce\(excluded\.whatsapp_number/);
+await db.exec(dobContactSyncMigration);
+
+// The new contact-recovery migration updates the shared canonicalizer. Execute
+// the exact normalizer definitions in this isolated harness (the remaining
+// migration functions require the newer customer-identity schema and are
+// covered by the dedicated migration contract tests).
+function migrationFunction(source, name) {
+  const start = source.indexOf(`create or replace function studioflow_android_private.${name}`);
+  const end = source.indexOf('$$;', start);
+  assert.ok(start >= 0 && end > start, `missing private function ${name}`);
+  return source.slice(start, end + 3);
+}
+await db.exec(migrationFunction(contactRecoveryMigration, 'normalize_phone_e164'));
+await db.exec(migrationFunction(contactRecoveryMigration, 'normalize_indian_phone'));
 
 for (const value of [
   '9876543210',
@@ -197,11 +228,6 @@ for (const value of [
   assert.equal(databaseValue, normalizeCustomerPhone(value),
     `client and database E.164 normalization must agree for ${value}`);
 }
-assert.match(dobContactSyncMigration, /v_phone_changed := new\.phone is distinct from old\.phone/);
-assert.match(dobContactSyncMigration, /v_whatsapp_changed := new\.whatsapp_number is distinct from old\.whatsapp_number/);
-assert.match(dobContactSyncMigration, /when v_phone_changed then coalesce\(excluded\.phone_number/);
-assert.match(dobContactSyncMigration, /when v_whatsapp_changed then coalesce\(excluded\.whatsapp_number/);
-await db.exec(dobContactSyncMigration);
 
 // Recreate divergent legacy contact values for one Auth user. DOB-only
 // updates in either direction must not copy unchanged, potentially stale

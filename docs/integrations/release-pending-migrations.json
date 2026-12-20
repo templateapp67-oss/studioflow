@@ -3,28 +3,15 @@
   "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
   "migrations": [
     {
-      "version": "20261218135545",
-      "file": "20261218135545_customer_profile_contact_conflict_recovery.sql",
-      "name": "customer_profile_contact_conflict_recovery",
-      "sha256": "3c5e077d3a35c133c7f799ec6c91e31ddaf5b2cfd651bd6d12d4a1337ab08074",
-      "purpose": "Keep Customer App profile access available when legacy phone/WhatsApp contacts are ambiguous; separate non-contact profile updates from contact claims; align India contact normalization and limit identity refresh to actual contact edits.",
-      "reason": "Additive profile recovery and contact-normalization correction. Pending owner review; not applied to staging or production. Existing Auth UID ownership, strict mobile_profiles_own RLS, verified-phone guards and no-auto-merge policy remain enforced. The shared E.164 normalizer canonicalizes 0091 dialing-prefix values before signup, verified-phone or contact-claim comparisons."
-    },
-    {
-      "version": "20261217100500",
-      "file": "20261217100500_allow_legacy_customer_contact_profile_hydration.sql",
-      "name": "allow_legacy_customer_contact_profile_hydration",
-      "sha256": "27e7cd02291c23eeaaef9d5c93c11d5456fe87c0f959c890cac8526e00196555",
-      "purpose": "Allow Customer App profile hydration to retain a phone/WhatsApp conflict already inventoried for that exact Auth user ID, while preserving strict verified-phone ownership and blocking new duplicate claims.",
-      "reason": "New additive trigger-guard adjustment for existing customer profile reads. Not applied to staging or production; pending owner review and protected release. The exception is limited to the same user ID and exact pre-inventoried legacy contact; it does not merge accounts or verify/transfer phone ownership."
-    },
-    {
       "version": "20261217110000",
       "file": "20261217110000_staff_public_projection_and_owner_payroll.sql",
       "name": "staff_public_projection_and_owner_payroll",
       "sha256": "511bb88ba162eeaf7493460f265b61343229061ee0e48a4b24fb7e161c93e309",
       "purpose": "Remove broad anonymous staff reads, limit direct public/authenticated reads to a narrow public profile projection, and expose payroll fields only through an authenticated owner-checked RPC.",
-      "reason": "Proposed security fix; not applied to staging or production. Keep pending owner review. Before approval, validate the complete staff caller/policy/privilege inventory against production, exercise this migration in staging, and confirm the post-migration public projection and payroll access with the live contract. Do not apply outside the protected release process."
+      "reason": "Proposed security fix; not applied to staging or production. Keep pending owner review. Before approval, validate the complete staff caller/policy/privilege inventory against production, exercise this migration in staging, and confirm the post-migration public projection and payroll access with the live contract. Do not apply outside the protected release process.",
+      "legacy_pre_hotfix": true,
+      "status": "pending_owner_review",
+      "owner_review": "pending"
     },
     {
       "version": "20261217120000",
@@ -32,7 +19,10 @@
       "name": "customer_profile_conflict_count_projection",
       "sha256": "1ca4515ae0a01248fbc7ad0323bf425fc293dc74fb4c0c092d62fa2b00fedf11",
       "purpose": "Return only the signed-in customer's count of current phone/WhatsApp contacts matching the private legacy conflict inventory through the existing profile RPC JSON; expose no conflict phone numbers or other Auth IDs.",
-      "reason": "Additive profile-RPC projection; not applied to staging or production. Pending owner review and protected release. The existing public RPC signature is unchanged; only the caller's count is returned. Do not apply outside the protected release workflow."
+      "reason": "Additive profile-RPC projection; not applied to staging or production. Pending owner review and protected release. The existing public RPC signature is unchanged; only the caller's count is returned. Do not apply outside the protected release workflow.",
+      "legacy_pre_hotfix": true,
+      "status": "pending_owner_review",
+      "owner_review": "pending"
     },
     {
       "version": "20261217130000",
@@ -40,7 +30,10 @@
       "name": "studioflow_save_booking_message",
       "sha256": "4dadfd38274294ba620191de36d8e8408eb830005ca080f8bb9434eb1f80f9a1",
       "purpose": "Persist a non-empty private booking/consultation note on the existing pending booking only when customer_id matches auth.uid(); leave price, payment, slot, status, and account identity unchanged.",
-      "reason": "New additive RPC source. Not applied to staging or production; pending owner review and protected release. It never matches accounts by phone, transfers bookings, or grants direct booking-table access. Before approval, run the migration and ownership/privilege tests in a disposable PostgreSQL instance and verify the current studioflow_bookings contract."
+      "reason": "New additive RPC source. Not applied to staging or production; pending owner review and protected release. It never matches accounts by phone, transfers bookings, or grants direct booking-table access. Before approval, run the migration and ownership/privilege tests in a disposable PostgreSQL instance and verify the current studioflow_bookings contract.",
+      "legacy_pre_hotfix": true,
+      "status": "pending_owner_review",
+      "owner_review": "pending"
     },
     {
       "version": "20261217140000",
@@ -48,13 +41,30 @@
       "name": "studioflow_whatsapp_booking_reminders",
       "sha256": "fe26807a7e1a8b73fda68a9bd629c10f64d007273d2407c6b8f6986210d45d92",
       "purpose": "Queue revision-bound, one-hour-before WhatsApp appointment reminders only after explicit booking-specific customer consent; suppress stale, closed, opted-out, demo, or invalid-phone jobs and dispatch via a tenant-connected sender using an approved Meta template.",
-      "reason": "Additive local implementation, not applied to staging or production. Pending owner review and protected release. The migration creates no Vault/Edge secret values; cron remains a no-op until the owner provisions a dedicated worker token and approved Meta template. Review consent semantics, Meta template approval, staging delivery and the separate owner-review migrations before release."
+      "reason": "Additive local implementation, not applied to staging or production. Pending owner review and protected release. The migration creates no Vault/Edge secret values; cron remains a no-op until the owner provisions a dedicated worker token and approved Meta template. Review consent semantics, Meta template approval, staging delivery and the separate owner-review migrations before release.",
+      "legacy_pre_hotfix": true,
+      "status": "pending_owner_review",
+      "owner_review": "pending"
+    },
+    {
+      "version": "20261218135545",
+      "file": "20261218135545_customer_profile_contact_conflict_recovery.sql",
+      "name": "customer_profile_contact_conflict_recovery",
+      "sha256": "3c5e077d3a35c133c7f799ec6c91e31ddaf5b2cfd651bd6d12d4a1337ab08074",
+      "purpose": "Keep Customer App profile access available when legacy phone/WhatsApp contacts are ambiguous; separate non-contact profile updates from contact claims; align India contact normalization and limit identity refresh to actual contact edits.",
+      "reason": "Additive profile recovery and contact-normalization correction. Pending owner review; not applied to staging or production. Existing Auth UID ownership, strict mobile_profiles_own RLS, verified-phone guards and no-auto-merge policy remain enforced. The shared E.164 normalizer canonicalizes 0091 dialing-prefix values before signup, verified-phone or contact-claim comparisons.",
+      "status": "pending_owner_review",
+      "owner_review": "pending"
+    },
+    {
       "version": "20261218135546",
       "file": "20261218135546_reassert_customer_profile_guarded_read_and_split_contact_save.sql",
       "name": "reassert_customer_profile_guarded_read_and_split_contact_save",
       "sha256": "b0316c60893937d19ea6718058a9aa44e99750b913eeb67fcc239931745cff8f",
       "purpose": "Preserve the verified live profile recovery contract after existing pending shared-sync and split-save migrations.",
-      "reason": "Pending owner review; replay is idempotent and preserves prior approved SQL bytes; not applied to production."
+      "reason": "Pending owner review; replay is idempotent and preserves prior approved SQL bytes; not applied to production.",
+      "status": "pending_owner_review",
+      "owner_review": "pending"
     },
     {
       "version": "20261218135547",
@@ -62,7 +72,9 @@
       "name": "customer_profile_verified_phone_compat",
       "sha256": "dfc2a9f6c10cd80717245d49667acb820b5dd62e2b4860649d0c9af3c00b8a3b",
       "purpose": "Ensure the active Customer App profile has a nullable verified phone field without backfilling or changing identity or access rules.",
-      "reason": "Additive compatibility repair; pending owner review. The earlier customer identity migration also adds this column, so this step is safe after it. Do not treat this as deployment of the identity or profile-save RPCs."
+      "reason": "Additive compatibility repair; pending owner review. The earlier customer identity migration also adds this column, so this step is safe after it. Do not treat this as deployment of the identity or profile-save RPCs.",
+      "status": "pending_owner_review",
+      "owner_review": "pending"
     },
     {
       "version": "20261218135548",
@@ -70,7 +82,9 @@
       "name": "global_phone_whatsapp_uniqueness",
       "sha256": "c9b5d258ff028717ca2054e62ebac477da84e3578c4d67fa07bc534e7eb96749",
       "purpose": "Guard new or changed Auth phone, phone confirmation and metadata phone/WhatsApp contacts across all account sources with one deterministic advisory-lock order.",
-      "reason": "Original PR migration 20261218120000 was absent from the read-only production ledger; moved after the current pending chain and corrected the Auth lock-order review finding. Pending owner review; no database mutation or account merge."
+      "reason": "Original PR migration 20261218120000 was absent from the read-only production ledger; moved after the current pending chain and corrected the Auth lock-order review finding. Pending owner review; no database mutation or account merge.",
+      "status": "pending_owner_review",
+      "owner_review": "pending"
     }
   ],
   "deferred_owner_review": [

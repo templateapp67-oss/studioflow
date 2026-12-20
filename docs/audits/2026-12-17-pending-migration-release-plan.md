@@ -8,51 +8,55 @@ The active branch is `arena/06f365c7-studioflow`. Keep the work on this branch; 
 
 ## Reconciled migration snapshot
 
-Read-only queries against the reviewed production `supabase_migrations.schema_migrations` ledger now return **302 distinct applied versions** (min `20260928010916`, max `20261218135528`). Its three newest versions (`20261218131716`, `20261218134235`, `20261218135528`) have no executable source in this checkout; reconcile that live/local history drift before any release. A separate exact-version query confirmed all **18 locally listed pending versions** are absent from production, including the four requested migrations. The checked-in offline history verifier passes against its captured baseline: **317 executable migration sources = 299 captured applied + 18 pending**. That offline pass does not reconcile the three newer live versions.
+**Current checked-in view: 326 executable migration sources; 302 versions in the offline applied-history union; 24 local pending entries (16 in restored history plus eight supplemental entries).** Nine of those 24 are `pending_owner_review`; 15 are recorded `approved_pending_apply`. This supersedes the original 317-source / 18-pending snapshot. These counts describe checked-in ledgers, not a fresh live migration query, and the 24 pending entries have not all been reconfirmed against production on this pass.
 
-The 18 local pending sources are represented by 12 restored-history entries and six supplemental entries in `docs/integrations/release-pending-migrations.json`. Seven of the 18 remain owner-review holds. The four requested migrations' local SHA-256 values were recomputed and match the ledger; the ledger still marks them pending owner review. A Gmail search for their version IDs and filenames returned no messages, so no approval is evidenced here:
+The last recorded read-only production query returned **302 applied versions through `20261218135528`**. Three versions in that live result (`20261218131716`, `20261218134235`, `20261218135528`) have no executable source in this checkout. The offline history verifier validates the captured ledger only; it does **not** reconcile those live-only versions or prove live schema parity. This drift remains a release blocker.
+
+The four specifically reported StudioFlow drafts remain pending owner review and retain pre-hotfix timestamps earlier than the latest observed applied version. The `legacy_pre_hotfix` allowlist is an offline audit classification only; it is **not** permission to apply them or evidence that Supabase can safely deploy them out of timestamp order.
 
 | Version | Migration | Owner-review scope | Local SHA-256 |
 |---|---|---|---|
-| `20261214100000` | `customer_unified_identity` | Fresh review of Auth-ID identity, verified-phone ownership and the private legacy-contact conflict inventory. | `d5d01d2291fd9cb26875f541d4190494051cf599d282c8cd935cba65db7098ab` |
-| `20261217050000` | `preserve_existing_workspace_name_claims` | Preserve an existing storefront display name when a workspace save does not intentionally claim a new unique name. | `5413963b2589675476e09940698059820503e96291dd3b7d355990e29da5617c` |
-| `20261217100500` | `allow_legacy_customer_contact_profile_hydration` | Allow only the exact, pre-inventoried contact conflict for the same Auth ID; do not loosen verified-phone ownership. | `27e7cd02291c23eeaaef9d5c93c11d5456fe87c0f959c890cac8526e00196555` |
-| `20261217110000` | `staff_public_projection_and_owner_payroll` | Remove broad anonymous staff reads, preserve tenant-scoped owner CRUD, and keep private payroll reads behind an owner-checked RPC. | `511bb88ba162eeaf7493460f265b61343229061ee0e48a4b24fb7e161c93e309` |
-| `20261217120000` | `customer_profile_conflict_count_projection` | Return only the signed-in caller's conflict count; no phone values or other Auth IDs. | `1ca4515ae0a01248fbc7ad0323bf425fc293dc74fb4c0c092d62fa2b00fedf11` |
-| `20261217130000` | `studioflow_save_booking_message` | Persist a private note only to the caller's own pending booking, without direct booking-table grants. | `4dadfd38274294ba620191de36d8e8408eb830005ca080f8bb9434eb1f80f9a1` |
-| `20261217140000` | `studioflow_whatsapp_booking_reminders` | Schedule only explicit-consent one-hour reminders; worker token and approved Meta template remain external release gates. | `fe26807a7e1a8b73fda68a9bd629c10f64d007273d2407c6b8f6986210d45d92` |
+| `20261217110000` | `staff_public_projection_and_owner_payroll` | Remove broad anonymous staff reads while preserving tenant-scoped owner CRUD and payroll isolation. | `511bb88ba162eeaf7493460f265b61343229061ee0e48a4b24fb7e161c93e309` |
+| `20261217120000` | `customer_profile_conflict_count_projection` | Return only the caller's count; never expose conflict phone values or other Auth IDs. | `1ca4515ae0a01248fbc7ad0323bf425fc293dc74fb4c0c092d62fa2b00fedf11` |
+| `20261217130000` | `studioflow_save_booking_message` | Save a private note only to the caller's own pending booking; no direct booking-table grant. | `4dadfd38274294ba620191de36d8e8408eb830005ca080f8bb9434eb1f80f9a1` |
+| `20261217140000` | `studioflow_whatsapp_booking_reminders` | Explicit-consent one-hour reminders; worker token and approved Meta template remain unverified gates. | `fe26807a7e1a8b73fda68a9bd629c10f64d007273d2407c6b8f6986210d45d92` |
 
-The other 11 pending sources have `approved_pending_apply` history entries, but remain unapplied and still require exact-chain verification and release sequencing:
+There are **five additional current owner-review holds**: `20261218135529_customer_unified_identity.sql` (fresh review required despite prior approval), plus `20261218135545`–`20261218135548` (profile/contact recovery, reasserted guarded read/split save, verified-phone compatibility, and global phone/WhatsApp uniqueness). Their status and source hashes are recorded in the two integration ledgers. Do not treat the prior approvals for retimestamped sources as current authorization.
 
-`20261214105000`, `20261214110000`, `20261214110001`, `20261214120000`, `20261214140000`, `20261214160000`, `20261214170000`, `20261214180000`, `20261214200000`, `20261215100000`, and `20261215202500`.
+The other 15 pending sources have `approved_pending_apply` history records, but remain unapplied and still require exact-chain staging, fresh release sequencing, and the protected workflow. Their versions are `20261218135530` through `20261218135544`.
 
-`20261205090000_harden_public_trigger_function_acls.sql` remains outside the executable chain in `supabase/pending-features/` under its sequence hold. `20261206002000_voice_phone_fixture_idempotency.sql` is test-only and is not a production migration. Neither is part of the 317/299/18 local count.
+Retimestamp history preserves the originals outside the executable chain: `20261214100000` → `20261218135529` (now **pending owner review**); `20261217050000` → `20261218135541`; `20261217100500` → `20261218135542`; `20261217133000` → `20261218135543`; and `20261217161300` → `20261218135544`. The latter four are recorded as approved-pending-apply, not applied; their old SQL remains hash-pinned under `supabase/reconciled-migrations/` where applicable.
+
+`20261205090000_harden_public_trigger_function_acls.sql` remains outside the executable chain in `supabase/pending-features/` under its sequence hold. `20261206002000_voice_phone_fixture_idempotency.sql` is test-only and is not a production migration.
 
 ## Hold-by-hold review and release plan
 
-### 1. `20261214100000_customer_unified_identity.sql`
+### 1. `20261218135529_customer_unified_identity.sql` (retimestamped from `20261214100000`)
 
 - **Dependencies:** first in the identity series; it creates the private conflict inventory and the verified-phone identity contract used by later profile migrations.
 - **Required review:** fresh owner/security review of the exact source hash; inspect its conflict inventory and normalization against the current Auth/profile data contract; verify the same-Auth-ID rule. Do not merge accounts, reassign a booking, or treat a legacy contact number as verified identity.
 - **Validation:** `node scripts/verify-unified-customer-identity.mjs`, `node scripts/verify-customer-unified-identity.mjs`, and `node scripts/verify-customer-profile-auth-recovery.mjs`; then replay the exact predecessor chain on disposable/staging PostgreSQL and assert profile/booking ownership remains unchanged.
 - **Post-apply:** verify conflict rows are private, the profile is still keyed by `auth.uid()`, verified phone uniqueness is enforced, and phone sign-in remains disabled.
 
-### 2. `20261217050000_preserve_existing_workspace_name_claims.sql`
+### 2. `20261218135541_preserve_existing_workspace_name_claims.sql` (retimestamped from `20261217050000`)
 
+- **Review state:** prior approval is recorded for this source hash, but it remains unapplied and is not authorization to release the full chain.
 - **Dependencies:** relies on the existing workspace save RPC and normalized owner-name claim helpers; no identity merge is involved.
 - **Required review:** confirm an unchanged/empty name does not submit a new claim or release the prior claim; an intentional rename still hits uniqueness checks; the site slug changes only through explicit publish.
 - **Validation:** `node scripts/verify-owner-signup-name-uniqueness.mjs` (includes a replay of this migration) plus staging tests for unchanged-name saves, a conflicting rename, stale revision, and retained published URL.
 - **Post-apply:** test one owner workspace save with a controlled staging account; compare profile claim, draft, storefront content, and slug.
 
-### 3. `20261217100500_allow_legacy_customer_contact_profile_hydration.sql`
+### 3. `20261218135542_allow_legacy_customer_contact_profile_hydration.sql` (retimestamped from `20261217100500`)
 
-- **Dependencies:** must follow `20261214100000`; it reads the exact normalized phone and Auth-ID membership from `phone_identity_conflicts`.
+- **Dependencies:** follows `20261218135529`; it reads the exact normalized phone and Auth-ID membership from `phone_identity_conflicts`.
+- **Review state:** the ledger records prior owner approval for this exact source hash, but that is not current release authorization; replay and sequence approval remain required.
 - **Required review:** preserve the exception's two-part predicate (exact conflict value **and** same customer Auth ID). New users, newly introduced numbers, and verified Auth phone linking must still fail closed.
-- **Validation:** run the customer identity/profile recovery tests and replay both migrations together on disposable/staging PostgreSQL. Test an inventoried user's hydration succeeds, another Auth ID using that contact fails, and a new un-inventoried collision fails.
+- **Validation:** run `npm run test:customer-identity` and replay the identity/hydration sources together on disposable/staging PostgreSQL. Test an inventoried user's hydration succeeds, another Auth ID using that contact fails, and a new un-inventoried collision fails.
 - **Post-apply:** confirm no conflict phone or other Auth ID is returned to the browser and the verified-phone guard remains strict.
 
 ### 4. `20261217110000_staff_public_projection_and_owner_payroll.sql`
 
+- **Release state:** one of the four reported `legacy_pre_hotfix` drafts; its original version sorts before the latest observed applied migration. Keep it owner-gated; the verifier exception is not deployment permission.
 - **Dependencies:** independent of the identity migrations; must be released with the already-updated `StaffPayroll.tsx` caller.
 - **Required review:** inventory every production staff caller and the live RLS policy/grant set; confirm `staff_owner_all` checks the owner tenant in both `USING` and `WITH CHECK`, preserves owner CRUD only within that tenant, and does not widen public/private-column reads. Confirm attendance/invite paths and the public-site projection remain intact.
 - **Validation:** `node scripts/verify-staff-private-access.mjs` passes its offline PGlite contract, including anon private-column denial, owner insert/update/delete, cross-tenant write denial, and owner-only payroll reads; it is **not** staging proof. Repeat against disposable/staging PostgreSQL and test public-site rendering.
@@ -60,13 +64,15 @@ The other 11 pending sources have `approved_pending_apply` history entries, but 
 
 ### 5. `20261217120000_customer_profile_conflict_count_projection.sql`
 
-- **Dependencies:** must follow `20261214100000`; it extends the existing profile JSON using the private conflict inventory and leaves the public RPC signature unchanged.
+- **Release state:** another `legacy_pre_hotfix` draft. Its timestamp sorts before the retimestamped identity source `20261218135529` that it depends on; the exact migration order is unresolved and blocks release. Do not retimestamp or apply it without owner-approved reconciliation.
+- **Dependencies:** logically follows `20261218135529`; it extends the existing profile JSON using the private conflict inventory and leaves the public RPC signature unchanged.
 - **Required review:** ensure the count is scoped to `auth.uid()` and returns no raw phone, conflict array, or other Auth ID; check that only the caller's current phone/WhatsApp values are counted.
 - **Validation:** replay the identity migration and this migration in order on disposable/staging PostgreSQL; test zero/one/multiple conflicts, cross-user isolation, malformed profile inputs, and unchanged response compatibility.
 - **Post-apply:** verify the caller sees only their own count through the existing profile RPC.
 
 ### 6. `20261217130000_studioflow_save_booking_message.sql`
 
+- **Release state:** one of the four `legacy_pre_hotfix` drafts; it sorts before the latest observed applied migration and remains owner-gated until its deploy order is reconciled.
 - **Dependencies:** independent of customer identity; requires the live `studioflow_bookings(id, customer_id, status, payload)` contract.
 - **Required review:** preserve `auth.uid()` ownership and `status='pending'`; keep the 1–1000 trimmed-character validation; update only `payload.consultationMessage`; do not grant direct table access or modify price/payment/slot/status/identity.
 - **Validation:** `node scripts/verify-booking-message-migration.mjs` passes offline PGlite ownership, state, validation, grant, and payload-preservation tests. Still replay it on disposable/staging PostgreSQL and test another user's booking, non-pending booking, empty/oversize note, and concurrent checkout.
@@ -75,33 +81,50 @@ The other 11 pending sources have `approved_pending_apply` history entries, but 
 
 ### 7. `20261217140000_studioflow_whatsapp_booking_reminders.sql`
 
+- **Release state:** one of the four `legacy_pre_hotfix` drafts; it sorts before the latest observed applied migration and remains owner-gated until its deploy order is reconciled.
 - **Dependencies:** requires the existing booking lifecycle, explicit booking-specific consent, tenant-connected Meta sender, and the one-hour scheduler path. It is distinct from booking receipts and marketing.
 - **Required review:** retain owner review; independently verify that the dedicated Vault worker token matches the Edge worker configuration without exposing its value, and confirm the exact Meta template is approved for the target account/locale. Neither external gate is verified in this pass.
 - **Offline validation:** `npm run test:whatsapp-booking-reminder` passes using local PGlite and mocked Meta only. It covers one-hour due timing, reschedule revision replacement, cancellation suppression, STOP suppression, consent/phone rechecks, and ambiguous-send review. It does **not** prove real schedule execution, delivery, webhook, or read receipt.
 - **Deployment:** the worker was not deployed and is deliberately excluded from the generic production Edge allowlist until the worker-token configuration and approved template are independently confirmed. Do not treat the source assertion that it uses a template as approval evidence.
 - **Post-apply/live proof:** only after owner approval and authorized staging setup, run `supabase/verification/20261217_audit_dependency_post_apply.sql`, `node scripts/verify-staff-private-access.mjs`, and `node scripts/verify-booking-message-migration.mjs` after the exact migration chain. Then verify schedule timing, reschedule replacement, cancellation skip, STOP suppression, and a controlled real Meta webhook delivery/read receipt. None of those live checks has run.
 
-## Ordering and workflow gates
+### 8. `20261218135545`–`20261218135548` customer identity recovery chain
 
-1. Review the 18-migration local release set as a whole and record a fresh owner decision for each of the seven holds. Reconcile the three live production migration versions missing from this checkout before choosing any apply sequence. The customer identity migration must precede `20261217100500` and `20261217120000`; preserve timestamp order for all other migrations.
-2. Identify an authorized disposable/staging PostgreSQL project or branch; none was identified. Then reconcile live/local migration history and replay the **exact 18-migration chain**, not isolated candidate files. Run the relevant verifiers and feature contract checks after replay. PGlite is useful offline coverage but does not satisfy this gate.
-3. Resolve or explicitly gate the current production dependency debt before release. The last recorded live source/catalog checks found 252 literal RPC references with 32 absent public RPCs, plus 74 relation references with seven absent app relations and the backend-only `studioflow_clinic_service_audit` relation (eight absent relations total). The strict parity self-test passes 12/12; the live parity check is skipped because `SUPABASE_DB_URL` is not configured.
-4. **Review the workflow's apply semantics before dispatch.** Once owner-review counts reach zero, the current `supabase db push` command applies every unapplied migration in `supabase/migrations/`, not just one selected hold. The strict zero-debt parity step runs after the manual `Apply production migrations` step; if it fails, it blocks later Edge Function/Render deployment but cannot undo SQL already applied. Do not treat that downstream gate as a rollback or use `apply_and_deploy` while history drift, known debt, owner review, or exact-chain staging remains unresolved.
-5. Keep the reminder Edge Function out of the generic production allowlist until its dedicated worker-token configuration and approved Meta template are independently verified. Even then, verify real delivery and webhook/read-receipt behavior in authorized staging before an owner-controlled deployment.
-6. Follow `docs/runbooks/2026-12-17-auth-secret-rotation-post-checks.md` in isolated staging using protected Google/Supabase consoles only. The read-only Auth response included secret-bearing fields; values are intentionally omitted and must be treated as potentially exposed. Keep phone sign-in disabled.
-7. Only after fresh approval, exact-chain staging, history reconciliation, zero-debt parity, CI success, a protected database connection, and a reviewed all-pending release scope should an authorized owner use the protected manual workflow. Then run post-deployment ACL, RPC, relation, Auth, booking, webhook, and SEO checks. This plan itself does not authorize that action.
+All four sources remain `pending_owner_review`: contact-conflict recovery and 0091 normalization (`18135545`), guarded-read/split-save reassertion (`18135546`), nullable verified-phone compatibility (`18135547`), and global phone/WhatsApp uniqueness (`18135548`). Review exact source hashes and replay the full predecessor chain in authorized staging. Local checks (`npm run test:customer-identity`, including the PGlite recovery contract) pass offline; they do not prove remote migration order, live constraints, or data parity. Keep Auth-ID ownership strict, do not auto-merge users, and do not change account/booking ownership.
+
+## Staging-first reconciliation and release gates
+
+1. **Select an authorized non-production target first.** No authorized StudioFlow staging branch, disposable PostgreSQL URL, or staging credentials were available in this audit. An owner must identify the project/branch, verify it is non-production, and provision access through protected environment configuration. Do not use the production project as a test target.
+2. **Reconcile histories before replay.** Query exact migration versions read-only in staging and production; recover the trusted original sources for live-only versions `20261218131716`, `20261218134235`, and `20261218135528` before any release. Do not guess SQL, mark versions reverted, or run `supabase migration repair` to make counts match. Resolve the four `legacy_pre_hotfix` order conflicts explicitly; in particular, `20261217120000` logically follows `20261218135529` but its timestamp sorts before it. The verifier's allowlist is bookkeeping only.
+3. **Record fresh owner decisions.** Review all nine current `pending_owner_review` entries against their exact checked-in hashes (the four reported drafts `20261217110000`–`20261217140000`, `20261218135529`, and `20261218135545`–`20261218135548`). The other 15 `approved_pending_apply` rows are still unapplied and need exact-chain validation; historical approval is not permission to deploy the entire set.
+4. **Replay the exact candidate chain on staging.** Reconcile the full current set of 24 pending source versions, in an owner-approved order, with each predecessor and data contract present. Run migration-specific checks, ACL/tenant tests, booking-ownership tests, and repeat exact history queries afterward. PGlite is offline coverage, not staging evidence.
+5. **Clear or explicitly scope schema debt.** The last recorded live/source inventory found 32 absent RPCs and eight absent relations (seven app relations plus backend-only `studioflow_clinic_service_audit`). The 32-RPC/eight-relation cross-reference and 12/12 strict-gate self-test are offline evidence only. Run the live parity verifier with `REQUIRE_ZERO_TRACKED_SCHEMA_DEBT=1` against the authorized staging target and resolve each finding or put an individually justified, owner-approved entry in the inventory; do not disable the strict gate or infer parity from the fixture.
+6. **Review production workflow semantics before dispatch.** The manual `apply_and_deploy` path pushes **every** unapplied migration under `supabase/migrations/`, not one selected hold. The strict zero-debt parity check runs after `supabase db push`; a failure blocks subsequent deployment but cannot undo SQL already applied. Do not dispatch while history drift, owner review, exact-chain staging, or known dependency debt remains unresolved.
+7. **Keep external product/security gates closed.** Keep `studioflow-booking-whatsapp-reminder` out of the generic Edge deploy allowlist until a protected owner verifies the dedicated worker token and the approved Meta template/account/locale; do not reveal token values. Keep Ziya `loyalty_rewards` quarantined and do not apply its incompatible draft. Complete the Auth credential rotation/post-check runbook through protected Google/Supabase consoles, keep phone sign-in disabled, and avoid copying secrets into logs, PR comments, or the repository.
+8. **Only after all gates:** obtain recorded owner approval, rerun CI, staging migration replay and live schema parity, then have the authorized owner use the protected production workflow with a reviewed all-pending scope. Run post-release ACL, RPC, relation, Auth, booking, reminder, and SEO checks. This document is planning only and does not authorize deployment.
+
+### Paste-ready PR comment / owner checklist
+
+> **Release remains blocked pending manual owner action:**
+> - [ ] Identify and authorize a non-production StudioFlow staging target; confirm its project/branch and access path.
+> - [ ] Reconcile the three production-only migration versions and approve the exact ordered migration set; record fresh owner decisions for the nine pending-review entries.
+> - [ ] Verify the approved Meta reminder template for the target account/locale and verify the dedicated worker token is present/configured without exposing its value. Keep the reminder worker gated until both are confirmed.
+> - [ ] Rotate the potentially exposed Google OAuth/Auth email-hook credentials in protected consoles and complete the post-rotation sign-in checks; keep phone sign-in disabled.
+> - [ ] Resolve or explicitly scope the 32 missing RPC/eight missing relation findings; pass staging replay and `REQUIRE_ZERO_TRACKED_SCHEMA_DEBT=1` before any production dispatch.
+> - [ ] Keep Ziya `loyalty_rewards` quarantined. No production migration, Auth change, worker deployment, or live data change is authorized by this PR review.
 
 ## Checks already run for this plan
 
-- `npm run typecheck` — PASS; `npm test` — PASS on the full rerun. Ten live/environment-dependent verification checks were explicitly SKIPPED because their URLs/browser tooling are not configured.
-- `npm run verify:security` — PASS: 3/3 static checks and 20/20 suites.
-- `node scripts/verify-supabase-migration-history.mjs` — PASS against the 317-source captured local history only; it does not reconcile the current 302-version live ledger.
-- Read-only production migration query — 302 distinct applied versions through `20261218135528`; the three latest live versions have no local executable source. A separate exact-version query confirmed all 18 locally pending versions are absent.
-- `node scripts/verify-owner-signup-name-uniqueness.mjs`, `node scripts/verify-unified-customer-identity.mjs`, and `node scripts/verify-customer-unified-identity.mjs` — PASS in the full offline run.
-- `node scripts/verify-staff-private-access.mjs` — PASS on PGlite only, including tenant-scoped owner CRUD; staging remains blocked.
-- `node scripts/verify-audit-dependency-sources.mjs` — PASS, cross-references all 32 audit RPCs and eight relations to active/pending/draft/backend SQL sources; source inventory is not live catalog evidence.
-- `node scripts/verify-booking-message-migration.mjs` — PASS on PGlite only; staging remains blocked.
-- `npm run test:whatsapp-booking-reminder` — PASS on local PGlite and mocked Meta only; no live schedule or delivery proof.
-- `node scripts/verify-production-schema-parity-selftest.mjs` — PASS, 12/12. `node scripts/verify-production-release-modes.mjs`, `node scripts/verify-workflow-release-safety.mjs`, and `node scripts/verify-edge-functions.mjs` — PASS.
-- All four requested migration hashes match their local ledger records, but all remain owner-review holds and Gmail searches returned no approval messages. No authorized staging project/branch was identified.
-- No production migrations, data, Auth settings, or Edge Functions were changed; the reminder worker was not deployed. No real Meta webhook/delivery/read receipt, Auth rotation, post-apply audit, live schema parity, browser/Lighthouse, or live SEO check was performed.
+- `npm test` — PASS end-to-end: TypeScript and Edge typecheck, production build, built verification suite, voice and phone-receptionist tests, customer identity/recovery tests, and booking diagnostics. Ten environment-dependent checks were skipped (live Supabase, browser/preview, PostgreSQL concurrency, SEO HTTP, and live schema parity) because their targets/tooling are not configured.
+- `npm run verify:security` — PASS: 3/3 static checks and 20/20 security suites.
+- `node scripts/verify-supabase-migration-history.mjs` — PASS for 326 local sources against the checked-in captured ledger only; it does not reconcile the separate production-only versions.
+- `node scripts/verify-whatsapp-release-plan.mjs` — PASS: the checked-in ledger contains 302 recorded-applied versions and 24 pending entries; release approval and live apply remain separate.
+- Last recorded read-only production query — 302 applied versions through `20261218135528`; `20261218131716`, `20261218134235`, and `20261218135528` still lack executable source here. The old exact-version check covered the earlier 18-pending snapshot; the current 24 have not all been freshly checked against production.
+- Customer identity suite (`npm run test:customer-identity`) — PASS offline, including PGlite migration/recovery tests and booking ownership guards. `node scripts/verify-customer-profile-auth-recovery.mjs` also passes after the booking-tab exception was added.
+- `node scripts/verify-staff-private-access.mjs` and `node scripts/verify-booking-message-migration.mjs` — PASS on PGlite only, including tenant-scoped owner CRUD and booking ownership; staging remains blocked.
+- `node scripts/verify-audit-dependency-sources.mjs` — PASS, cross-references all 32 RPCs and eight relations to active/pending/draft/backend SQL; this is repository inventory only.
+- `node scripts/verify-production-schema-parity-selftest.mjs` — PASS, 12/12; deterministic strict-gate fixtures reject known missing dependencies. Live `REQUIRE_ZERO_TRACKED_SCHEMA_DEBT=1` parity remains unverified without an authorized staging target.
+- `node scripts/verify-production-release-modes.mjs`, `node scripts/verify-workflow-release-safety.mjs`, `node scripts/verify-edge-functions.mjs`, and `node scripts/verify-render-production-gating.mjs` — PASS.
+- `npm run test:whatsapp-booking-reminder` — PASS on local PGlite and mocked Meta only; no live schedule or delivery proof. The worker remains excluded from generic deploy.
+- The four specifically reported migration hashes match their ledger records and remain `pending_owner_review`; the prior audit's Gmail search found no approval messages. No authorized staging project/branch was identified.
+- No production migrations, data, Auth settings, Edge Functions, or secrets were changed. No real Meta webhook/delivery/read receipt, Auth rotation, post-apply audit, live schema parity, browser/Lighthouse, or live SEO check was performed.
