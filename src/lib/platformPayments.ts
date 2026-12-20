@@ -282,7 +282,7 @@ export async function reconcileBookingPayment(id: string): Promise<Appointment> 
   return result.booking;
 }
 
-const razorpayCheckoutAdapter = createRazorpayCheckoutAdapter<Appointment>({
+const razorpayCheckoutAdapter = createRazorpayCheckoutAdapter<Appointment, Appointment>({
   getAttemptKey: booking => booking.id,
   start: startBookingDepositCheckout,
   reconcile: async booking => {
