@@ -14,6 +14,12 @@ import {clearPendingBookingFlow,savePendingBookingFlow} from '../../lib/authEntr
 import {CustomerPhoneOtp} from './PhoneOtp';
 import {Salon,Slot,Booking,menu,staff,rupees,istDate,dateLabel,advance,message} from './model';
 import {Photo,ServiceCard,Notice} from './Parts';
+import { createBookingAdapter } from '../../contracts/booking.contract';
+import { SmartButtonLoader } from '../loaders/NexoraLoaders';
+
+const bookingAdapter = createBookingAdapter<{idempotencyKey:string;execute:()=>Promise<any>}, any>({
+ create: request => request.execute(),
+});
 
 function readAppointmentSlots(slug:string,ids:string[],date:string,stylist:string,branchId:string){
  const args={p_slug:slug,p_services:ids,p_date:date,p_stylist:stylist};
@@ -248,8 +254,14 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
     const finger=JSON.stringify([salon.slug,branchId,ids,date,slot,name.trim(),phone.trim()]);
     if(request.current.finger!==finger)request.current={finger,id:crypto.randomUUID()};
     const demoRequest={p_slug:salon.slug,p_services:ids,p_date:date,p_time:slot!.time,p_stylist:slot!.stylistId,p_name:name.trim(),p_phone:phone.trim(),p_request:request.current.id};
-    const {error}=await (branchId?supabase.rpc('studioflow_branch_demo_book',{...demoRequest,p_branch:branchId}):supabase.rpc('studioflow_demo_book',demoRequest));
-    if(error)throw error;
+    await bookingAdapter.create({
+     idempotencyKey: request.current.id,
+     execute: async()=>{
+      const {error}=await (branchId?supabase.rpc('studioflow_branch_demo_book',{...demoRequest,p_branch:branchId}):supabase.rpc('studioflow_demo_book',demoRequest));
+      if(error)throw error;
+      return true;
+     },
+    });
     onCreated();onConfirmed();return;
    }
 
@@ -265,17 +277,22 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
     if(request.current.finger!==finger)request.current={finger,id:crypto.randomUUID()};
     const fields={p_slug:salon.slug,p_services:ids,p_date:date,p_time:slot!.time,p_stylist:slot!.stylistId,
       p_name:name.trim(),p_phone:phone.trim(),p_instructions:notes,p_request:request.current.id};
-    const {data,error}=await (coupon.quote
-      ?supabase.rpc(branchId?'studioflow_branch_coupon_book':isAuraCheckout?'studioflow_aura_coupon_book':'studioflow_coupon_book',{
-        p_slug:salon.slug,p_request:{serviceIds:ids,stylistId:slot!.stylistId,date,time:slot!.time,
-          clientName:name.trim(),clientPhone:phone.trim(),instructions:notes,requestId:request.current.id,
-          couponCode:coupon.quote.code,couponExpectedTotal:coupon.quote.finalPrice,branchId:branchId||undefined}})
-      :marketplace&&method==='online'
-        ?supabase.rpc('studioflow_marketplace_book',{...fields,p_branch:branchId||null})
-        :branchId?supabase.rpc('studioflow_branch_android_book',{...fields,p_branch:branchId})
-        :supabase.rpc('studioflow_android_book',fields));
-    if(error)throw error;
-    booking=data as Booking;
+    booking=await bookingAdapter.create({
+     idempotencyKey: request.current.id,
+     execute: async()=>{
+      const {data,error}=await (coupon.quote
+        ?supabase.rpc(branchId?'studioflow_branch_coupon_book':isAuraCheckout?'studioflow_aura_coupon_book':'studioflow_coupon_book',{
+          p_slug:salon.slug,p_request:{serviceIds:ids,stylistId:slot!.stylistId,date,time:slot!.time,
+            clientName:name.trim(),clientPhone:phone.trim(),instructions:notes,requestId:request.current.id,
+            couponCode:coupon.quote.code,couponExpectedTotal:coupon.quote.finalPrice,branchId:branchId||undefined}})
+        :marketplace&&method==='online'
+          ?supabase.rpc('studioflow_marketplace_book',{...fields,p_branch:branchId||null})
+          :branchId?supabase.rpc('studioflow_branch_android_book',{...fields,p_branch:branchId})
+          :supabase.rpc('studioflow_android_book',fields));
+      if(error)throw error;
+      return data as Booking;
+     },
+    });
     if(!booking?.id)throw new Error('Reservation could not be created. Please retry.');
     setReserved(booking);
     onCreated();
@@ -340,7 +357,7 @@ export function CustomerBookingFlow({salon,initialIds=[],initialStylist='any',in
  stage==='summary'?<>{!reserved&&slotLoading&&<Notice>Checking salon availability…</Notice>}{!reserved&&availabilityError&&<><Notice>{availabilityError}</Notice><button className="cr-outline" onClick={()=>setRetry(x=>x+1)}>Retry slots</button></>}{!demo&&<details className="cr-booking-coupon-details"><summary>Have a promo code?</summary><BookingCoupon coupon={coupon} disabled={!!reserved||busy}/></details>}<SummaryBox n="1" title="BOOKING DETAILS" action={edit}><div className="cr-fast-booking-summary"><strong>{p.businessName}</strong><span>{chosen.map(service=>service.name).join(' · ')}</span><span>{date} · {slot?.label||slot?.time} IST · {minutes} min</span><small>{actual?.name||'Available professional'} · {rupees(total)}</small></div></SummaryBox><SummaryBox n="2" title="YOUR DETAILS"><div className="cr-form"><label><User size={12}/> Full name<input value={name} required minLength={2} maxLength={150} disabled={!!reserved} onChange={event=>setName(event.target.value)} autoComplete="name" placeholder="Your name"/></label><label><Phone size={12}/> Mobile number<input value={phone} required type="tel" inputMode="tel" maxLength={20} disabled={!!reserved} onChange={event=>setPhone(event.target.value)} autoComplete="tel" placeholder="10-digit mobile number"/></label><label className="cr-consent-row"><input type="checkbox" checked={whatsappConsent} disabled={!!reserved} onChange={event=>setWhatsappConsent(event.target.checked)}/> Send my booking receipt on WhatsApp</label></div></SummaryBox>{demo?<SummaryBox n="3" title="DEMO — NO PAYMENT"><div className="cr-total-row"><b>Demo amount payable</b><b>₹0</b></div><p>No payment or real appointment will be created.</p></SummaryBox>:<SummaryBox n="3" title="PAYMENT"><div className="cr-fast-payment-choice" role="group" aria-label="Choose how to pay"><button type="button" className={method==='venue'?'active':''} aria-pressed={method==='venue'} disabled={busy||!!reserved||!checkout?.venue} onClick={()=>setMethod('venue')}>Pay at Salon</button><button type="button" className={method==='online'?'active':''} aria-pressed={method==='online'} disabled={busy||!!reserved||(!zeroCouponFree&&(!checkout?.online||!validCheckoutAmount))} onClick={()=>setMethod('online')}>Pay Advance</button></div>{method==='online'?<p className="cr-muted">Pay {rupees(advanceNow)} now with Razorpay (25% advance). The remaining {rupees(balanceAtSalon)} is due at the salon.</p>:<p className="cr-muted">No advance payment. Pay {rupees(total)} directly at the salon.</p>}{coupon.quote&&<div className="cr-row"><span className="cr-muted">Coupon savings</span><b>{rupees(coupon.quote.discountAmount)}</b></div>}{!checkout&&<p className="cr-muted" role="status">Checking available payment methods…</p>}{checkout&&(!checkout.online||!checkout.venue)&&<button type="button" className="cr-outline cr-tiny" disabled={busy} onClick={()=>setCheckoutCheckAttempt(value=>value+1)}>Retry Razorpay availability</button>}{checkout&&method==='online'&&!checkout.online&&!zeroCouponFree&&<Notice>{checkout.onlineMessage||'Razorpay is unavailable for this salon right now.'}</Notice>}{checkout&&method==='venue'&&!checkout.venue&&<Notice>Pay at Salon is not enabled for this salon.</Notice>}{!zeroCouponFree&&method==='online'&&!validCheckoutAmount&&<Notice>Online payment requires a payable amount above ₹0.</Notice>}{zeroCouponFree&&<Notice>100% coupon applied — ₹0 payable. The booking will confirm without a payment.</Notice>}</SummaryBox>}</>:
  stage==='confirmed'&&confirmation?<><BookingPass id={confirmation.id} status={confirmation.status}/><section className="cr-fast-confirmation" aria-label="Booking confirmation"><header><span>BOOKING CONFIRMED</span><strong>{p.businessName}</strong></header><dl><div><dt>Booking ID</dt><dd>{confirmation.id}</dd></div><div><dt>Date & time</dt><dd>{confirmedRow?bookingWindowLabel(confirmedRow):`${confirmation.date} · ${confirmation.time} IST`}</dd></div><div><dt>Salon address</dt><dd>{[branch?.address||(!branchId?p.address:''),branch?.city||(!branchId?p.city:'')].filter(Boolean).join(', ')||'Address available in My Bookings'}</dd></div></dl>{confirmedRow&&bookingDirections(confirmedRow,salon)&&<a className="cr-fast-confirmation-map" href={bookingDirections(confirmedRow,salon)} target="_blank" rel="noopener noreferrer">Open Google Maps ↗</a>}{confirmedRow?<a className="cr-primary cr-fast-confirmation-share" href={bookingShareUrl(confirmedRow,salon)} target="_blank" rel="noopener noreferrer">WhatsApp Share</a>:<p className="cr-muted" role="status">Saving your booking details…</p>}</section><button className="cr-primary cr-wide" onClick={onConfirmed}>View My Bookings</button></>:
  <div className="cr-qr-wrap"><section className="cr-qr-card"><h2>{qr?'Nexora QR Payment':'Razorpay Checkout'}</h2>{qr&&<div className="cr-qr-image"><img src={qr.imageUrl} alt="Secure payment QR code generated for this booking"/></div>}<p>Amount payable</p><strong className="cr-pay-amount">{rupees(payAmount)}</strong>{expires>0&&<div className="cr-hold-timer"><Clock size={12}/>{timeout?'Slot reservation expired':'Slot reserved for'}<b>{timeout?'Choose a new slot':`${Math.floor(left/60).toString().padStart(2,'0')}:${(left%60).toString().padStart(2,'0')}`}</b></div>}{!qr&&<button className="cr-outline cr-wide" disabled={busy||timeout} onClick={()=>void pay()}>{busy?'Please wait…':'Retry payment'}</button>}<button className="cr-primary cr-wide" disabled={busy||!reserved} onClick={()=>void reconcile()}>{busy?'Please wait…':'Recheck payment status'}</button></section></div>}
- </div>{!auth&&stage==='select'&&selectStep===1&&<footer className="cr-dialog-footer"><div className="cr-row"><div><strong>{chosen.length} selected · {minutes} mins</strong><small>{rupees(total)}</small></div><button className="cr-primary" disabled={!ids.length||(branchChoices.filter((b:any)=>b.isActive!==false).length>1&&!branchId)} onClick={()=>setSelectStep(2)}>Select Slot →</button></div></footer>}{!auth&&stage==='select'&&selectStep===2&&<footer className="cr-dialog-footer"><div className="cr-row"><div><strong>{chosen.length} Service{chosen.length===1?'':'s'} • {minutes} min</strong><small>{chosen.map(s=>s.name).join(', ')}</small></div><div><small>Total Amount</small><b>{rupees(total)}</b></div></div><button className="cr-primary cr-wide" disabled={!slotVerified||busy} onClick={summary}>Continue →</button></footer>}{!auth&&stage==='summary'&&<footer className="cr-dialog-footer"><div className="cr-row"><span className="cr-muted">{demo?'Demo booking':method==='venue'?'Pay the salon after your visit':'25% advance to reserve'}</span><b className="cr-purple">{demo?'₹0':rupees(method==='venue'?total:advanceNow)}</b></div><button className="cr-primary cr-wide" disabled={busy||!chosen.length||(!reserved&&!slotVerified)||(!demo&&(!zeroCouponFree&&(method==='online'?!checkout?.online||!validCheckoutAmount:!checkout?.venue)))||coupon.busy||(!reserved&&!!coupon.code.trim()&&!coupon.quote)} onClick={()=>void pay()}>{busy?'Please wait…':!session?'Verify mobile & book':demo?'Confirm demo booking':zeroCouponFree?'Confirm free booking':method==='venue'?'Confirm booking':'Pay advance with Razorpay'}</button></footer>}
+ </div>{!auth&&stage==='select'&&selectStep===1&&<footer className="cr-dialog-footer"><div className="cr-row"><div><strong>{chosen.length} selected · {minutes} mins</strong><small>{rupees(total)}</small></div><button className="cr-primary" disabled={!ids.length||(branchChoices.filter((b:any)=>b.isActive!==false).length>1&&!branchId)} onClick={()=>setSelectStep(2)}>Select Slot →</button></div></footer>}{!auth&&stage==='select'&&selectStep===2&&<footer className="cr-dialog-footer"><div className="cr-row"><div><strong>{chosen.length} Service{chosen.length===1?'':'s'} • {minutes} min</strong><small>{chosen.map(s=>s.name).join(', ')}</small></div><div><small>Total Amount</small><b>{rupees(total)}</b></div></div><button className="cr-primary cr-wide" disabled={!slotVerified||busy} onClick={summary}>Continue →</button></footer>}{!auth&&stage==='summary'&&<footer className="cr-dialog-footer"><div className="cr-row"><span className="cr-muted">{demo?'Demo booking':method==='venue'?'Pay the salon after your visit':'25% advance to reserve'}</span><b className="cr-purple">{demo?'₹0':rupees(method==='venue'?total:advanceNow)}</b></div><button className="cr-primary cr-wide" disabled={busy||!chosen.length||(!reserved&&!slotVerified)||(!demo&&(!zeroCouponFree&&(method==='online'?!checkout?.online||!validCheckoutAmount:!checkout?.venue)))||coupon.busy||(!reserved&&!!coupon.code.trim()&&!coupon.quote)} onClick={()=>void pay()}><SmartButtonLoader loading={busy}>{!session?'Verify mobile & book':demo?'Confirm demo booking':zeroCouponFree?'Confirm free booking':method==='venue'?'Confirm booking':'Pay advance with Razorpay'}</SmartButtonLoader></button></footer>}
  </section></div>
 }
 function SummaryBox({n,title,children,action}:{n:string;title:string;children:React.ReactNode;action?:()=>void}){return <section className="cr-summary-box"><header><h3>{n}. {title}</h3>{action&&<button onClick={action}><Pencil size={10}/> Change</button>}</header>{children}</section>}
