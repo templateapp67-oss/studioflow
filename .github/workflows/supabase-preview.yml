@@ -26,7 +26,7 @@ jobs:
   supabase-preview:
     name: Supabase Preview
     runs-on: ubuntu-latest
-    environment: SUPABASE_ACCESS_TOKEN
+    environment: supabase-preview
     timeout-minutes: 40
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
@@ -89,7 +89,7 @@ jobs:
             offline_only "invalid hosted preview project reference"
           fi
           case "$SUPABASE_PREVIEW_PROJECT_REF" in
-            zilwgiuiygqqardzutxi|ckgrgnokgxgjxzfeoigg|nkcjuspxzuhfohghvoqx)
+            zilwgiuiygqqardzutxi|nuwhwhlbhirzcrwzquzg|ckgrgnokgxgjxzfeoigg|nkcjuspxzuhfohghvoqx)
               offline_only "configured project reference is a protected production/staging project"
               ;;
           esac
