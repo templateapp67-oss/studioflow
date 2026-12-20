@@ -6,6 +6,7 @@ import { installScreenRecovery } from './lib/loadScreen';
 import { registerCustomerPwa } from './lib/customerPwa';
 import { installClientErrorReporting } from './lib/reportError';
 import './index.css';
+import './components/loaders/NexoraLoaders.css';
 
 const AppUpdateManager = lazy(() =>
   import('./components/AppUpdateManager').then((module) => ({ default: module.AppUpdateManager })),
