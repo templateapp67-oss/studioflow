@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const workflow = readFileSync('.github/workflows/supabase-preview.yml', 'utf8').replace(/\r\n/g, '\n');
 const availability = workflow.match(/id: availability[\s\S]*?run: \|\n((?: {10}[^\n]*\n|\n)+)/)?.[1];
-assert.match(workflow, /environment: SUPABASE_ACCESS_TOKEN/, 'hosted preview job must load the existing Supabase credential environment');
+assert.match(workflow, /environment: supabase-preview/, 'hosted preview job must load the dedicated non-production Supabase preview environment');
 assert.match(workflow, /SUPABASE_PREVIEW_PROJECT_REF: \$\{\{ secrets\.SUPABASE_PROJECT_REF \}\}/, 'preview project ref must map from the environment secret');
 assert.match(workflow, /SUPABASE_PREVIEW_ACCESS_TOKEN: \$\{\{ secrets\.SUPABASE_ACCESS_TOKEN \}\}/, 'preview access token must map from the environment secret');
 assert.match(workflow, /SUPABASE_PREVIEW_DB_PASSWORD: \$\{\{ secrets\.SUPABASE_DB_PASSWORD \}\}/, 'preview database password must map from the environment secret');
