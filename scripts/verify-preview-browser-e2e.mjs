@@ -1094,6 +1094,7 @@ try {
 
     // Hold the first mocked create_order response so the UI can be checked
     // while checkout is preparing and the Razorpay modal has not opened yet.
+    const ordersCreatedBeforeClick = report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length;
     const initialOrderRequest = page.waitForRequest(request => {
       if (request.method() !== 'POST' || !request.url().includes('/functions/v1/studioflow-subscriptions')) return false;
       try { return request.postDataJSON()?.action === 'create_order'; } catch { return false; }
@@ -1105,9 +1106,7 @@ try {
     });
     const planGrid = page.getByRole('region', { name: 'Pricing plans' });
     await subscribe.click();
-    await initialOrderRequest;
     const firstOrder = await initialOrderRequest;
-    const ordersCreatedBeforeDismiss = report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length;
     const firstRequestKey = firstOrder.postDataJSON().request_key;
     assert.ok(firstRequestKey, 'The initial order request carries an idempotency key');
     assert.match(new URL(page.url()).pathname, /\/pricing$/, 'Checkout starts without leaving the pricing route');
@@ -1145,6 +1144,8 @@ try {
       elapsedMs: Math.round(checkoutLaunchMs),
       fixtureScreenshotMs: Math.round(screenshotDurationMs),
     });
+    const ordersCreatedBeforeDismiss = report.stubbedCheckoutRequests.filter(item => item.action === 'create_order').length;
+    assert.equal(ordersCreatedBeforeDismiss, ordersCreatedBeforeClick + 1, 'Launching the modal creates exactly one order');
     assert.equal(await planGrid.isVisible(), true, 'The pricing grid stays mounted behind the official Razorpay modal');
 
     // A dismissed modal is unresolved until the owner-scoped order status says

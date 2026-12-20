@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { DemoProvider } from '../nexora-pricing/DemoProvider';
@@ -57,10 +57,13 @@ import { NearbyCustomerDiscoverySection } from './sections/NearbyCustomerDiscove
 import { TestimonialSection } from './sections/TestimonialSection';
 import { FaqSection } from './sections/FaqSection';
 import { FinalCtaSection } from './sections/FinalCtaSection';
-import { CheckoutIssueNotice, OwnerPlanBilling, type CheckoutErrorDetails } from '../OwnerPlanBilling';
+import type { CheckoutErrorDetails } from '../OwnerPlanBilling';
 import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
 import './nexoraLanding.css';
 import './nexoraCommercePricing.css';
+
+const OwnerPlanBilling = lazy(() => import('../OwnerPlanBilling').then(module => ({ default: module.OwnerPlanBilling })));
+const CheckoutIssueNotice = lazy(() => import('../OwnerPlanBilling').then(module => ({ default: module.CheckoutIssueNotice })));
 
 /** Navigation for this route. Every entry resolves to a rendered section. */
 const PRICING_NAV: LandingNavLink[] = [
@@ -270,22 +273,24 @@ function PricingLandingDocument({
         <main id="sl-main">
           <section id="pricing" className="sl-section sl-subscription-checkout" aria-label="Activated subscription confirmation">
             <div className="sl-container">
-              <OwnerPlanBilling
-                planId={selected.id}
-                interval={interval}
-                onBack={onBackToPlans}
-                onRequireSignIn={onRequireSignIn}
-                autoStartCheckout={autoStartCheckout}
-                showPostPaymentConfirmation={showPostPaymentConfirmation}
-                onSubscriptionActivated={() => {
-                  setAutoStartCheckout(false);
-                  setShowPostPaymentConfirmation(true);
-                }}
-                onDismissConfirmation={() => {
-                  setShowBillingHistory(true);
-                  onDismissConfirmation();
-                }}
-              />
+              <Suspense fallback={<p role="status">Loading subscription confirmation…</p>}>
+                <OwnerPlanBilling
+                  planId={selected.id}
+                  interval={interval}
+                  onBack={onBackToPlans}
+                  onRequireSignIn={onRequireSignIn}
+                  autoStartCheckout={autoStartCheckout}
+                  showPostPaymentConfirmation={showPostPaymentConfirmation}
+                  onSubscriptionActivated={() => {
+                    setAutoStartCheckout(false);
+                    setShowPostPaymentConfirmation(true);
+                  }}
+                  onDismissConfirmation={() => {
+                    setShowBillingHistory(true);
+                    onDismissConfirmation();
+                  }}
+                />
+              </Suspense>
             </div>
           </section>
           {selectionMessage ? <p className="sl-container sl-selection-message" role="status">{selectionMessage}</p> : null}
@@ -379,19 +384,21 @@ function PricingLandingDocument({
         ) : null}
         {checkoutIssue ? (
           <div className="sl-container sl-pricing-checkout-issue">
-            <CheckoutIssueNotice
-              issue={checkoutIssue}
-              actionLabel={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED'
-                ? 'View Active Plan & Schedule'
-                : checkoutIssue.code === 'ORDER_ALREADY_PROCESSED'
-                  ? 'Contact NEXORA Support'
-                  : 'Back to Plans'}
-              onAction={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED'
-                ? onViewActivePlan
-                : checkoutIssue.code === 'ORDER_ALREADY_PROCESSED'
-                  ? onContactSupport
-                  : onBackToPlans}
-            />
+            <Suspense fallback={<p role="status">Loading payment status…</p>}>
+              <CheckoutIssueNotice
+                issue={checkoutIssue}
+                actionLabel={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED'
+                  ? 'View Active Plan & Schedule'
+                  : checkoutIssue.code === 'ORDER_ALREADY_PROCESSED'
+                    ? 'Contact NEXORA Support'
+                    : 'Back to Plans'}
+                onAction={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED'
+                  ? onViewActivePlan
+                  : checkoutIssue.code === 'ORDER_ALREADY_PROCESSED'
+                    ? onContactSupport
+                    : onBackToPlans}
+              />
+            </Suspense>
           </div>
         ) : null}
         {ownerBillingAvailable && (
@@ -400,8 +407,11 @@ function PricingLandingDocument({
               onClick={() => setShowBillingHistory(value => !value)}>
               {showBillingHistory ? 'Close billing history' : 'Open billing history'}
             </button>
-            {showBillingHistory && <OwnerPlanBilling planId="lite" interval={interval}
-              onBack={onBackToPlans} historyOnly />}
+            {showBillingHistory && (
+              <Suspense fallback={<p role="status">Loading billing history…</p>}>
+                <OwnerPlanBilling planId="lite" interval={interval} onBack={onBackToPlans} historyOnly />
+              </Suspense>
+            )}
           </section>
         )}
         <PricingPlansSection
@@ -414,18 +424,20 @@ function PricingLandingDocument({
           subscriptionStatusError={subscriptionStatusError}
         />
         {selected && autoStartCheckout && !showPostPaymentConfirmation && !activeSubscription && !subscriptionStatusError ? (
-          <OwnerPlanBilling
-            planId={selected.id}
-            interval={interval}
-            onBack={onBackToPlans}
-            autoStartCheckout
-            onRequireSignIn={onRequireSignIn}
-            onSubscriptionActivated={() => {
-              setAutoStartCheckout(false);
-              setShowPostPaymentConfirmation(true);
-            }}
-            onCheckoutEnded={onCheckoutEnded}
-          />
+          <Suspense fallback={null}>
+            <OwnerPlanBilling
+              planId={selected.id}
+              interval={interval}
+              onBack={onBackToPlans}
+              autoStartCheckout
+              onRequireSignIn={onRequireSignIn}
+              onSubscriptionActivated={() => {
+                setAutoStartCheckout(false);
+                setShowPostPaymentConfirmation(true);
+              }}
+              onCheckoutEnded={onCheckoutEnded}
+            />
+          </Suspense>
         ) : null}
         {selectionMessage ? (
           <p className="sl-container sl-selection-message" role="status">
