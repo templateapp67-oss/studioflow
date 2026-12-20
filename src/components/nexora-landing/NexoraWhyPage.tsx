@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, CalendarDays, ChartNoAxesCombined, CirclePercent, Globe2, HeartHandshake, LayoutTemplate, ShieldCheck, Users, LockKeyhole, RefreshCw, Layers3 } from 'lucide-react';
 import { SiteHeader } from './sections/SiteHeader';
+import { StarBorderWrap } from '../StarBorderWrap';
 import { usePublicCommercialCatalog } from '../../lib/usePublicCommercialCatalog';
 import { NEXORA_PUBLIC_ORIGIN, setCanonicalLink, setRobotsMeta } from '../../lib/publicSeo';
 import { PRICING_PLANS, type BillingInterval, type PricingPlanId } from '../../lib/nexoraPricing';
@@ -225,7 +226,7 @@ export function NexoraWhyPage() {
           <h1 id="why-title">Your salon.<br />Your brand.<br /><em>Your growth.</em></h1>
           <p>Build your own salon website without code, accept bookings and manage customers, staff and billing from the same workspace.</p>
           <div className="why-actions">
-            <a className="why-button" href="#calculator">Calculate savings <ArrowRight size={17} aria-hidden="true" /></a>
+            <StarBorderWrap radius={12}><a className="why-button" href="#calculator">Calculate savings <ArrowRight size={17} aria-hidden="true" /></a></StarBorderWrap>
             <a className="why-button why-button-outline" href="#plans">Explore all six plans</a>
           </div>
           <dl className="why-hero-facts">
@@ -386,7 +387,7 @@ export function NexoraWhyPage() {
       <section className="why-final" aria-labelledby="why-final-title"><div className="why-wrap">
         <h2 id="why-final-title">Choose the plan that fits your salon.</h2>
         <p>Explore the plan comparison or check eligibility for a 14-day Standard trial without a card.</p>
-        <div className="why-actions"><a className="why-button" href="/pricing#comparison">Compare plan features <ArrowRight size={17} aria-hidden="true" /></a><a className="why-button why-button-outline" href="/#nexora-template-library">Browse Website Templates</a><a className="why-button why-button-outline" href="/pricing#entry-trial">See Standard trial</a></div>
+        <div className="why-actions"><StarBorderWrap radius={12}><a className="why-button" href="/pricing#comparison">Compare plan features <ArrowRight size={17} aria-hidden="true" /></a></StarBorderWrap><a className="why-button why-button-outline" href="/#nexora-template-library">Browse Website Templates</a><a className="why-button why-button-outline" href="/pricing#entry-trial">See Standard trial</a></div>
       </div></section>
     </main>
     <footer className="why-footer"><div className="why-wrap"><a href="/">Nexora SalonOS</a><a href="#comparison">Compare Nexora</a><a href="/privacy">Privacy notice</a></div></footer>
