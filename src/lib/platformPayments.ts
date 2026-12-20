@@ -292,7 +292,7 @@ const razorpayCheckoutAdapter = createRazorpayCheckoutAdapter<Appointment, Appoi
     const name = typeof candidate.name === "string" ? candidate.name : "";
     const message = typeof candidate.message === "string" ? candidate.message : String(error ?? "");
     return name === "AbortError" || name === "TimeoutError" ||
-      /failed to fetch|network request failed|fetch failed|network error|networkerror|timed?\\s?out|connection reset|socket hang up|load failed/i.test(message);
+      /failed to fetch|network request failed|fetch failed|network error|networkerror|timed?\s?out|connection reset|socket hang up|load failed/i.test(message);
   },
   reconcile: async booking => {
     try {
