@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from "react";
-import "./NexoraLoaders.css";
 
 export type NexoraLoaderSize = "sm" | "md" | "lg";
 
@@ -50,10 +49,12 @@ export function SmartPulsing({ label, children }: { label?: string; children?: R
 export function SmartButtonLoader({ loading, label = "Please wait…", children }: {
   loading: boolean; label?: string; children: React.ReactNode;
 }) {
-  return <span className="nx-loader-button" aria-live="polite">
+  // Do not wrap the button's label in another element. Existing button
+  // selectors, accessible names and keyboard semantics must remain unchanged.
+  return <>
     {loading && <span className="nx-loader-button__spinner" aria-hidden="true" />}
-    <span>{loading ? label : children}</span>
-  </span>;
+    {loading ? <span role="status" aria-live="polite">{label}</span> : children}
+  </>;
 }
 
 export function SmartFullScreenLoader({ label = "Loading your workspace" }: { label?: string }) {
