@@ -1,6 +1,5 @@
 import React, {useEffect, useId, useRef, useState} from 'react';
 import {uploadSalonImage} from '../lib/supabase';
-import {useAsyncAction} from '../hooks/useAsyncAction';
 import {SmartProgressBar,SmartPulsing} from './loaders/NexoraLoaders';
 import type {TransferProgress} from '../lib/uploads/uploadWithProgress';
 
@@ -15,7 +14,6 @@ export function BrandImageField({label, value, onChange, logo = false, uploadNam
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [uploadProgress,setUploadProgress]=useState<TransferProgress|null>(null);
-  const {run:runUpload}=useAsyncAction((signal:AbortSignal,input:File)=>uploadSalonImage(input,{signal,onProgress:setUploadProgress}),{timeoutMs:60_000});
   const mounted = useRef(true);
   const uploading = useRef(false);
   const latestValue = useRef(value);
@@ -33,7 +31,7 @@ export function BrandImageField({label, value, onChange, logo = false, uploadNam
     uploading.current = true; setBusy(true); onBusyChange?.(true);
     try {
       setUploadProgress({phase:'starting'});
-      const uploaded = await runUpload(file);
+      const uploaded = await uploadSalonImage(file,{onProgress:setUploadProgress});
       if (mounted.current && latestValue.current === previousValue) {
         onChange(uploaded); setMessage('Image uploaded. Changes save with your workspace.');
       }
