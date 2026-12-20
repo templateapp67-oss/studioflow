@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import "./NexoraLoaders.css";
 
 export type NexoraLoaderSize = "sm" | "md" | "lg";
 
