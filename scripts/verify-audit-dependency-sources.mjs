@@ -41,28 +41,21 @@ const sqlByFile = new Map(files.map(file => [
     .replace(/--[^\r\n]*/g, ' '),
 ]));
 
-const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-function functionDefinitionSources(name) {
-  const escaped = escapeRegExp(name);
-  const definition = new RegExp(
-    `\\bcreate\\s+(?:or\\s+replace\\s+)?function\\s+(?:(?:public)\\s*\\.\\s*)?\\"?${escaped}\\"?\\s*\\(`,
-    'i',
-  );
+// Keep these patterns literal and capture identifiers for comparison; avoid building a RegExp from fixture data.
+const functionDefinitionPattern = /\bcreate\s+(?:or\s+replace\s+)?function\s+(?:(?:public)\s*\.\s*)?"?([a-z_][a-z0-9_]*)"?\s*\(/gi;
+const tableDefinitionPattern = /\bcreate\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?(?:(?:public)\s*\.\s*)?"?([a-z_][a-z0-9_]*)"?/gi;
+function definitionSources(pattern, name) {
+  const expected = name.toLowerCase();
   return [...sqlByFile]
-    .filter(([, sql]) => definition.test(sql))
+    .filter(([, sql]) => [...sql.matchAll(pattern)].some(match => match[1].toLowerCase() === expected))
     .map(([file]) => file);
+}
+function functionDefinitionSources(name) {
+  return definitionSources(functionDefinitionPattern, name);
 }
 function tableDefinitionSources(name) {
-  const escaped = escapeRegExp(name);
-  const definition = new RegExp(
-    `\\bcreate\\s+(?:unlogged\\s+)?table\\s+(?:if\\s+not\\s+exists\\s+)?(?:(?:public)\\s*\\.\\s*)?\\"?${escaped}\\"?\\b`,
-    'i',
-  );
-  return [...sqlByFile]
-    .filter(([, sql]) => definition.test(sql))
-    .map(([file]) => file);
+  return definitionSources(tableDefinitionPattern, name);
 }
-
 function classify(file) {
   const migration = file.match(/^supabase\/migrations\/(\d{14})_.+\.sql$/);
   if (migration) {
