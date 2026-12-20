@@ -41,17 +41,19 @@ async function readResponse(response: Response, onProgress?: TransferProgressCal
     return blob;
   }
   const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const chunks: ArrayBuffer[] = [];
   let loaded = 0;
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       if (value) {
-        chunks.push(value);
+        const chunk = new ArrayBuffer(value.byteLength);
+        new Uint8Array(chunk).set(value);
+        chunks.push(chunk);
         loaded += value.byteLength;
         onProgress?.({
-          phase: "uploading", loaded,
+          phase: "downloading", loaded,
           ...(total !== undefined ? { total, percent: Math.min(100, loaded / total * 100) } : {}),
         });
       }
