@@ -155,7 +155,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
   const [activeCategory, setActiveCategory] = useState('all');
   const [previewId, setPreviewId] = useState<BusinessTypeId | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [skipLinkFocused, setSkipLinkFocused] = useState(false);
   const closePreview = useCallback(() => setPreviewId(null), []);
 
   useEffect(() => {
@@ -179,15 +178,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
 
   return (
     <div className="public-homepage min-h-screen antialiased nx-surface">
-      <a
-        className="public-skip-link"
-        href="#public-main-content"
-        data-focused={skipLinkFocused || undefined}
-        onFocus={() => setSkipLinkFocused(true)}
-        onBlur={() => setSkipLinkFocused(false)}
-      >
-        Skip to main content
-      </a>
+      <a className="public-skip-link" href="#public-main-content">Skip to main content</a>
       <SiteHeader
         appearance="homepage"
         brand={<PublicBrand />}
