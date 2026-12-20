@@ -7,9 +7,15 @@ export interface UploadAdapterInput<TFile extends Blob> {
   signal?: AbortSignal;
   onProgress?: TransferProgressCallback;
 }
+export type UploadOperationInput<TFile extends Blob> =
+  Omit<UploadAdapterInput<TFile>, "signal" | "onProgress"> & UploadTarget & {
+    signal: AbortSignal;
+    onProgress: TransferProgressCallback;
+  };
+
 export interface UploadAdapterDependencies<TFile extends Blob, TResult> {
   prepare(input: Pick<UploadAdapterInput<TFile>, "file" | "ownerId">): Promise<UploadTarget>;
-  upload(input: UploadAdapterInput<TFile> & UploadTarget): Promise<TResult>;
+  upload(input: UploadOperationInput<TFile>): Promise<TResult>;
   reconcile?(input: Pick<UploadAdapterInput<TFile>, "ownerId" | "file"> & UploadTarget): Promise<TResult | null>;
 }
 
