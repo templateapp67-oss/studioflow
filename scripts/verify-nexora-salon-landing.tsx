@@ -44,7 +44,10 @@ const priceText = strip(html.replace(disclosuresBlock, ' '));
 // --- Structure -------------------------------------------------------------
 assert.equal((html.match(/<h1\b/g) || []).length, 1, 'The landing page has exactly one H1');
 assert.ok(html.includes('id="sl-hero-title"'), 'The H1 is the hero headline');
-assert.ok(priceText.includes('Run Your Salon. Grow Your Business. All From One Place.'), 'Hero headline copy renders');
+assert.match(html, /id="product-demo"[^>]*>[\s\S]*?Request a Product Walkthrough/);
+assert.match(html, /id="customer-app-experience"[^>]*>[\s\S]*?href="\/customer-app"/);
+
+assert.ok(priceText.includes('Salon management software for salons, spas and beauty studios'), 'Hero headline copy renders');
 assert.ok(html.includes('<main id="sl-main">'), 'A main landmark exists');
 assert.ok(html.includes('href="#sl-main"'), 'A skip link targets the main landmark');
 const breadcrumbNav = html.match(/<nav class="nx-breadcrumbs" aria-label="Breadcrumb">([\s\S]*?)<\/nav>/)?.[0] ?? '';
@@ -301,7 +304,7 @@ const prerendered = 'dist/salon-os/index.html';
 if (existsSync(prerendered)) {
   const document = readFileSync(prerendered, 'utf8');
   assert.ok(document.includes('<link rel="canonical" href="https://nexorasalon.online/salon-os"'), 'The prerendered page owns its canonical URL');
-  assert.ok(document.includes('Run Your Salon. Grow Your Business. All From One Place.'), 'The prerendered page contains the hero copy for crawlers');
+  assert.ok(document.includes('Salon management software for salons, spas and beauty studios'), 'The prerendered page contains the hero copy for crawlers');
   assert.ok(document.includes('application/ld+json'), 'The prerendered page ships structured data');
   const jsonLd = document.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
   assert.ok(jsonLd, 'The prerendered page has a JSON-LD block');

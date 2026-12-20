@@ -1829,3 +1829,70 @@
     opacity: 0;
   }
 }
+
+.ngr-earnings {
+  background: var(--ngr-surface);
+}
+
+.ngr-earnings h2,
+.ngr-earnings h3 {
+  margin: 0 0 12px;
+}
+
+.ngr-earnings p {
+  max-width: 78ch;
+  margin: 0 0 14px;
+  color: var(--ngr-slate);
+}
+
+.ngr-earnings__models {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 20px;
+  margin: 24px 0 32px;
+}
+
+.ngr-earnings__models article,
+.ngr-earnings__faq details {
+  padding: 20px;
+  border: 1px solid var(--ngr-line);
+  border-radius: var(--ngr-radius);
+  background: var(--ngr-white);
+}
+
+.ngr-earnings__models table {
+  width: 100%;
+  margin-bottom: 14px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.ngr-earnings__models caption {
+  text-align: left;
+  margin-bottom: 8px;
+  color: var(--ngr-slate);
+}
+
+.ngr-earnings__models th,
+.ngr-earnings__models td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--ngr-line);
+}
+
+.ngr-earnings__faq details + details {
+  margin-top: 10px;
+}
+
+.ngr-earnings__faq summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.ngr-earnings__faq details p {
+  margin: 12px 0 0;
+}
+
+#partner-earnings,
+.ngr-earnings #faq {
+  scroll-margin-top: 96px;
+}

@@ -1,11 +1,13 @@
 # NEXORA Salon OS — full AI and search reference
 
-> NEXORA Salon OS is a web-based salon website builder and business-management platform for salons, spas and beauty businesses.
+> NEXORA SalonOS is an all-in-one software platform for salons, spas and beauty studios in India. It combines a no-code website builder, a customer booking web app and salon management software.
 
 ## Official organisation
 - Public name: NEXORA Salon OS
 - Website: https://nexorasalon.online/
-- Product: salon website templates, website publishing, appointments, customer records, staff, billing, inventory, marketing and reports.
+- Product category: Salon Management Software.
+- Product: 16 website templates in 15 categories, the customer booking web app, appointments, customer records, staff, billing, inventory, marketing and reports.
+- [Customer booking app overview](https://nexorasalon.online/salon-os#customer-app-experience) and [product walkthrough](https://nexorasalon.online/salon-os#product-demo).
 - Customer support: WhatsApp +91 7852877721 — https://wa.me/917852877721
 - Help centre: https://nexorasalonos.tawk.help/
 - Organisation profile: https://nexorasalon.online/nexora-directory-profile.json
@@ -61,4 +63,4 @@ The public site identifies NEXORA as a software/platform organisation. No physic
 - The business is based in Jaipur, Rajasthan, India. No physical walk-in address, legal entity name or social profile is published because those details are not verified for this site.
 
 ## Structured data
-One JSON-LD graph is published on the homepage: Organization (with logo, areaServed and knowsAbout), WebSite, WebPage with a SpeakableSpecification pointing at #straight-answers and #home-faq, SoftwareApplication with INR AggregateOffer, ItemList enumerating all 16 templates, HowTo for the three publishing steps, FAQPage and QAPage. Every marked-up question is rendered on the page.
+One JSON-LD graph is published on the homepage: Organization (with logo, areaServed and knowsAbout), WebSite, WebPage with a SpeakableSpecification pointing at #straight-answers and #home-faq, SoftwareApplication with INR AggregateOffer, ItemList enumerating all 16 templates, HowTo for the three publishing steps, and FAQPage. Every marked-up question is rendered on the page.

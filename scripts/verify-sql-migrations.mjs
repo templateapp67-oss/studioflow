@@ -433,6 +433,9 @@ assert.deepEqual(attendanceAcl,{
 },'attendance owner/client and privileged manual attendance RPC grants remain least-privilege');
 console.log('PASS: attendance migration is repeatable; all 6 tables retain RLS and privileged manual writes remain service-role-only.');
 
+// Replay the separate, consent-gated review RPC in the disposable public catalog.
+await db.exec(readFileSync('supabase/migrations/20261219193000_marketplace_partner_review_consent.sql', 'utf8'));
+
 // Verify both unauthorized and legitimate owner enrollment calls are closed.
 await db.exec('set role authenticated');
 await assert.rejects(db.query('select public.studioflow_request_marketplace_partner()'), /WORKSPACE_ACCESS_DENIED/);
@@ -443,6 +446,15 @@ await db.query('insert into public.studioflow_accounts(user_id) values ($1) on c
 await db.query("select set_config('request.jwt.claim.sub',$1,false)",[routeOwner]);
 await db.exec('set role authenticated');
 await assert.rejects(db.query('select public.studioflow_request_marketplace_partner()'), /MARKETPLACE_PARTNER_COMING_SOON/);
+await assert.rejects(db.query(
+  'select public.studioflow_request_marketplace_partner_review($1, $2)', ['marketplace-partner-v1', false],
+), /MARKETPLACE_PARTNER_AGREEMENT_REQUIRED/);
+const partnerReview = (await db.query(
+  'select public.studioflow_request_marketplace_partner_review($1, $2) as review', ['marketplace-partner-v1', true],
+)).rows[0].review;
+assert.equal(partnerReview.status, 'pending_review');
+assert.ok(partnerReview.reference);
+
 assert.deepEqual((await db.query('select public.studioflow_owner_route_history() as history')).rows[0].history,[]);
 await assert.rejects(db.query('select public.studioflow_prepare_route_simulation(10)'), {code:'42501'});
 await db.exec('reset role');

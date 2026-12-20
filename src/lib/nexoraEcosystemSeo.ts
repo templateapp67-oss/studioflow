@@ -3,6 +3,7 @@ import { NEXORA_BREADCRUMB_TRAILS, nexoraBreadcrumbListSchema } from './nexoraBr
 import { nexoraOrganizationSchema, nexoraEditorialTeamSchema } from './nexoraOrganization.js';
 import { nexoraFaqPageSchema, nexoraSoftwareApplicationSchema } from './nexoraStructuredData.js';
 import { NEXORA_ABOUT_FAQS } from './nexoraAboutFaqs.js';
+import { GROWTH_PARTNER_FAQS } from './nexoraGrowthPartnerFaqs.js';
 
 /**
  * Public metadata for NEXORA SALONOS marketing routes. This is the single
@@ -69,9 +70,9 @@ export const NEXORA_ECOSYSTEM_SEO: Readonly<Record<NexoraEcosystemPath, NexoraEc
   '/growth-partner-rewards': {
     path: '/growth-partner-rewards',
     label: 'Growth Partner Rewards',
-    title: 'Growth Partner Rewards Programme for Salons | NEXORA SalonOS',
+    title: 'Growth Partner Commission & Rewards | NEXORA SalonOS',
     description:
-      'Explore NEXORA Growth Partner milestones, with qualifying-shop verification, approval and reward fulfilment subject to programme terms.',
+      'Learn how Nexora Growth Partner commission uses verified salon collections. See the 15-day activation model, recurring share and milestone reward rules.',
     ogImagePath: '/nexora-homepage-og.jpg',
     ogImageAlt: 'NEXORA Growth Partner reward programme',
     themeColor: '#312347',
@@ -156,6 +157,9 @@ export function nexoraEcosystemSchema(path: NexoraEcosystemPath) {
         ...(about ? { author: { '@id': `${NEXORA_PUBLIC_ORIGIN}/about#editorial-team` } } : {}),
       },
       ...(about ? [nexoraFaqPageSchema(NEXORA_PUBLIC_ORIGIN, path, NEXORA_ABOUT_FAQS)] : []),
+      ...(path === '/growth-partner-rewards'
+        ? [nexoraFaqPageSchema(NEXORA_PUBLIC_ORIGIN, path, GROWTH_PARTNER_FAQS)]
+        : []),
       ...(path === '/salon-onboarding'
         ? [{
             '@type': 'FAQPage',

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { DemoProvider } from '../nexora-pricing/DemoProvider';
@@ -42,6 +42,7 @@ import { HowItWorksSection } from './sections/HowItWorksSection';
 import { PricingPlansSection } from './sections/PricingPlansSection';
 import { ComparisonSection } from './sections/ComparisonSection';
 import { EntryPricingSection } from './sections/EntryPricingSection';
+import { QrCommissionSection } from './sections/QrCommissionSection';
 import { BenefitsSection } from './sections/BenefitsSection';
 import { CustomerAppExperienceSection } from './sections/CustomerAppExperienceSection';
 import { MultiDeviceExperienceSection } from './sections/MultiDeviceExperienceSection';
@@ -56,15 +57,26 @@ import { NearbyCustomerDiscoverySection } from './sections/NearbyCustomerDiscove
 import { TestimonialSection } from './sections/TestimonialSection';
 import { FaqSection } from './sections/FaqSection';
 import { FinalCtaSection } from './sections/FinalCtaSection';
-import { CheckoutIssueNotice, OwnerPlanBilling, type CheckoutErrorDetails } from '../OwnerPlanBilling';
+import type { CheckoutErrorDetails } from '../OwnerPlanBilling';
 import { trackNexoraFunnel } from '../../lib/nexoraFunnelTracking';
 import './nexoraLanding.css';
+import './nexoraCommercePricing.css';
+
+const OwnerPlanBilling = lazy(() => import('../OwnerPlanBilling').then(module => ({ default: module.OwnerPlanBilling })));
+const CheckoutIssueNotice = lazy(() => import('../OwnerPlanBilling').then(module => ({ default: module.CheckoutIssueNotice })));
 
 /** Navigation for this route. Every entry resolves to a rendered section. */
 const PRICING_NAV: LandingNavLink[] = [
   { label: 'Plans', href: '#pricing' },
   { label: 'Compare plans', href: '#comparison' },
+  { label: 'QR commission', href: '#qr-commission' },
   { label: 'FAQs', href: '#faq' },
+];
+
+const PRICING_EXPLORE_LINKS: LandingNavLink[] = [
+  { label: 'Salon management software', href: '/salon-os' },
+  { label: 'Website templates', href: '/#nexora-template-library' },
+  { label: 'About Nexora', href: '/about' },
 ];
 
 const PRICING_FOOTER_NAV = [
@@ -232,13 +244,14 @@ function PricingLandingDocument({
     upsertMeta('property', 'og:description', NEXORA_PRICING_SEO.description);
     upsertMeta('property', 'og:url', canonicalUrl);
     upsertMeta('property', 'og:image', ogImage);
-    upsertMeta('property', 'og:image:width', '1200');
-    upsertMeta('property', 'og:image:height', '630');
-    upsertMeta('property', 'og:image:alt', 'NEXORA SALONOS salon management software');
+    upsertMeta('property', 'og:image:width', String(NEXORA_PRICING_SEO.ogImageWidth));
+    upsertMeta('property', 'og:image:height', String(NEXORA_PRICING_SEO.ogImageHeight));
+    upsertMeta('property', 'og:image:alt', NEXORA_PRICING_SEO.ogImageAlt);
     upsertMeta('name', 'twitter:card', 'summary_large_image');
     upsertMeta('name', 'twitter:title', NEXORA_PRICING_SEO.title);
     upsertMeta('name', 'twitter:description', NEXORA_PRICING_SEO.description);
     upsertMeta('name', 'twitter:image', ogImage);
+    upsertMeta('name', 'twitter:image:alt', NEXORA_PRICING_SEO.ogImageAlt);
 
     setCanonicalLink(canonicalUrl);
 
@@ -256,26 +269,28 @@ function PricingLandingDocument({
 
   if (selected && showPostPaymentConfirmation) {
     return (
-      <div className="sl-page sl-page--subscription-confirmation">
+      <div className="sl-page nx-commerce sl-page--subscription-confirmation">
         <main id="sl-main">
           <section id="pricing" className="sl-section sl-subscription-checkout" aria-label="Activated subscription confirmation">
             <div className="sl-container">
-              <OwnerPlanBilling
-                planId={selected.id}
-                interval={interval}
-                onBack={onBackToPlans}
-                onRequireSignIn={onRequireSignIn}
-                autoStartCheckout={autoStartCheckout}
-                showPostPaymentConfirmation={showPostPaymentConfirmation}
-                onSubscriptionActivated={() => {
-                  setAutoStartCheckout(false);
-                  setShowPostPaymentConfirmation(true);
-                }}
-                onDismissConfirmation={() => {
-                  setShowBillingHistory(true);
-                  onDismissConfirmation();
-                }}
-              />
+              <Suspense fallback={<p role="status">Loading subscription confirmation…</p>}>
+                <OwnerPlanBilling
+                  planId={selected.id}
+                  interval={interval}
+                  onBack={onBackToPlans}
+                  onRequireSignIn={onRequireSignIn}
+                  autoStartCheckout={autoStartCheckout}
+                  showPostPaymentConfirmation={showPostPaymentConfirmation}
+                  onSubscriptionActivated={() => {
+                    setAutoStartCheckout(false);
+                    setShowPostPaymentConfirmation(true);
+                  }}
+                  onDismissConfirmation={() => {
+                    setShowBillingHistory(true);
+                    onDismissConfirmation();
+                  }}
+                />
+              </Suspense>
             </div>
           </section>
           {selectionMessage ? <p className="sl-container sl-selection-message" role="status">{selectionMessage}</p> : null}
@@ -285,24 +300,38 @@ function PricingLandingDocument({
   }
 
   return (
-    <div className="sl-page">
+    <div className="sl-page nx-commerce">
       <a className="sl-skip" href="#sl-main">
         Skip to main content
       </a>
-      <SiteHeader links={PRICING_NAV} mobileLinks={PRICING_NAV} demoLabel="Request a Product Walkthrough" currentPath="/pricing" />
+      <SiteHeader
+        links={PRICING_NAV}
+        mobileLinks={PRICING_NAV}
+        overflowLabel="Explore"
+        overflowLinks={PRICING_EXPLORE_LINKS}
+        demoLabel="Request a Product Walkthrough"
+        currentPath="/pricing"
+      />
       <main id="sl-main">
-        <section className="sl-section" aria-labelledby="sl-hero-title">
+        <section className="nx-commerce-hero" aria-labelledby="sl-hero-title">
           <div className="sl-container">
             <NexoraBreadcrumbs path="/pricing" />
-            <p className="sl-eyebrow">NEXORA SALONOS · SUBSCRIPTION PRICING</p>
-            <h1 id="sl-hero-title">Choose the right plan for your salon.</h1>
-            <p>Compare GST-inclusive monthly and yearly prices, included tools and team seats before you choose.</p>
-            <div className="sl-hero__actions">
-              <a className="sl-btn sl-btn--primary" href="#pricing" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'view_annual_plans', placement: 'pricing_hero', destination: '#pricing' })}>View Plans</a>
-              <a className="sl-btn sl-btn--secondary" href="#comparison" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'compare_plan_features', placement: 'pricing_hero', destination: '#comparison' })}>Compare Features</a>
+            <div className="nx-commerce-hero__grid">
+              <div>
+                <h1 id="sl-hero-title">Choose the right plan for your salon.</h1>
+                <p>Compare GST-inclusive monthly and yearly prices, included tools and team seats before you choose.</p>
+                <div className="sl-hero__actions">
+                  <a className="sl-btn sl-btn--primary" href="#pricing" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'view_annual_plans', placement: 'pricing_hero', destination: '#pricing' })}>View Plans</a>
+                  <a className="sl-btn sl-btn--secondary" href="#comparison" onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'compare_plan_features', placement: 'pricing_hero', destination: '#comparison' })}>Compare Features</a>
+                </div>
+              </div>
+              <aside className="nx-commerce-hero__note" aria-label="Billing at a glance">
+                <h2>Billing at a glance</h2>
+                <p>Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
+                <a className="sl-qr-commission-link" href="#qr-commission">See the 10% partner QR commission and 90% salon share</a>
+                <a href="/why-nexora">See Why Nexora Is Different</a>
+              </aside>
             </div>
-            <p><a href="/why-nexora" className="sl-btn sl-btn--secondary">See Why Nexora Is Different</a></p>
-            <p className="sl-hero__cta-note">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Plan selection does not charge or activate a subscription.</p>
           </div>
         </section>
         {activeSubscription ? (
@@ -355,19 +384,21 @@ function PricingLandingDocument({
         ) : null}
         {checkoutIssue ? (
           <div className="sl-container sl-pricing-checkout-issue">
-            <CheckoutIssueNotice
-              issue={checkoutIssue}
-              actionLabel={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED'
-                ? 'View Active Plan & Schedule'
-                : checkoutIssue.code === 'ORDER_ALREADY_PROCESSED'
-                  ? 'Contact NEXORA Support'
-                  : 'Back to Plans'}
-              onAction={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED'
-                ? onViewActivePlan
-                : checkoutIssue.code === 'ORDER_ALREADY_PROCESSED'
-                  ? onContactSupport
-                  : onBackToPlans}
-            />
+            <Suspense fallback={<p role="status">Loading payment status…</p>}>
+              <CheckoutIssueNotice
+                issue={checkoutIssue}
+                actionLabel={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED'
+                  ? 'View Active Plan & Schedule'
+                  : checkoutIssue.code === 'ORDER_ALREADY_PROCESSED'
+                    ? 'Contact NEXORA Support'
+                    : 'Back to Plans'}
+                onAction={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED'
+                  ? onViewActivePlan
+                  : checkoutIssue.code === 'ORDER_ALREADY_PROCESSED'
+                    ? onContactSupport
+                    : onBackToPlans}
+              />
+            </Suspense>
           </div>
         ) : null}
         {ownerBillingAvailable && (
@@ -376,8 +407,11 @@ function PricingLandingDocument({
               onClick={() => setShowBillingHistory(value => !value)}>
               {showBillingHistory ? 'Close billing history' : 'Open billing history'}
             </button>
-            {showBillingHistory && <OwnerPlanBilling planId="lite" interval={interval}
-              onBack={onBackToPlans} historyOnly />}
+            {showBillingHistory && (
+              <Suspense fallback={<p role="status">Loading billing history…</p>}>
+                <OwnerPlanBilling planId="lite" interval={interval} onBack={onBackToPlans} historyOnly />
+              </Suspense>
+            )}
           </section>
         )}
         <PricingPlansSection
@@ -390,18 +424,20 @@ function PricingLandingDocument({
           subscriptionStatusError={subscriptionStatusError}
         />
         {selected && autoStartCheckout && !showPostPaymentConfirmation && !activeSubscription && !subscriptionStatusError ? (
-          <OwnerPlanBilling
-            planId={selected.id}
-            interval={interval}
-            onBack={onBackToPlans}
-            autoStartCheckout
-            onRequireSignIn={onRequireSignIn}
-            onSubscriptionActivated={() => {
-              setAutoStartCheckout(false);
-              setShowPostPaymentConfirmation(true);
-            }}
-            onCheckoutEnded={onCheckoutEnded}
-          />
+          <Suspense fallback={null}>
+            <OwnerPlanBilling
+              planId={selected.id}
+              interval={interval}
+              onBack={onBackToPlans}
+              autoStartCheckout
+              onRequireSignIn={onRequireSignIn}
+              onSubscriptionActivated={() => {
+                setAutoStartCheckout(false);
+                setShowPostPaymentConfirmation(true);
+              }}
+              onCheckoutEnded={onCheckoutEnded}
+            />
+          </Suspense>
         ) : null}
         {selectionMessage ? (
           <p className="sl-container sl-selection-message" role="status">
@@ -409,6 +445,7 @@ function PricingLandingDocument({
           </p>
         ) : null}
         <ComparisonSection id="comparison" interval={interval} />
+        <QrCommissionSection />
         <EntryPricingSection />
         <FaqSection id="faq" />
       </main>
@@ -573,7 +610,10 @@ export function NexoraPricingLandingPage() {
     const entryPlan = params.get('entry_plan');
     if (isEntryPlanId(entryPlan)) {
       clearPendingPricingSelection();
-      document.getElementById(`entry-${entryPlan}`)?.focus();
+      const entryCard = document.getElementById(`entry-${entryPlan}`);
+      const agreement = entryCard?.querySelector<HTMLDetailsElement>('#marketplace-partner-agreement');
+      if (agreement) agreement.open = true;
+      entryCard?.focus();
       return;
     }
     const stored = readPendingPricingSelection();
@@ -676,7 +716,7 @@ export function NexoraPricingLandingPage() {
 
   return (
     <LandingContentProvider overrides={overrides}>
-      <DemoProvider>
+      <DemoProvider appearance="commerce">
         <PricingLandingDocument
           interval={interval}
           setBillingInterval={setBillingInterval}

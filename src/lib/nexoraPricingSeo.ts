@@ -9,12 +9,15 @@ import { nexoraFaqPageSchema, nexoraSoftwareApplicationSchema } from './nexoraSt
  * two never drift apart. Only verifiable facts are described.
  */
 export const NEXORA_PRICING_SEO = {
-  title: 'Salon Software Pricing in INR: Lite, Grow, Standard, Premium',
+  title: 'SalonOS Pricing & 10% Partner QR Commission | Nexora',
   description:
-    'Compare NEXORA SalonOS plans in INR for salon appointments, billing, staff, inventory and WhatsApp tools, with monthly and GST-inclusive annual pricing.',
+    'Compare Nexora SalonOS subscription prices and the partner QR model: 10% Nexora commission, 90% salon share and a ₹1,000 daily qualification benchmark.',
   canonicalPath: '/pricing',
-  ogImagePath: '/nexora-homepage-og.jpg',
-  themeColor: '#FF2323',
+  ogImagePath: '/nexora-pricing-qr-commission-og.jpg',
+  ogImageAlt: 'Nexora SalonOS partner QR payments: 10% Nexora, 90% salon and a ₹1,000 daily QR benchmark.',
+  ogImageWidth: 1200,
+  ogImageHeight: 630,
+  themeColor: '#0B0A1F',
 } as const;
 
 /**

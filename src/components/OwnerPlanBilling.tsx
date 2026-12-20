@@ -14,6 +14,7 @@ import { formatNexoraMoney } from './nexora-pricing/ui';
 import { getRecurringPlan } from '../lib/recurringSubscription';
 import { downloadSubscriptionReceipt } from '../lib/subscriptionReceiptDownload';
 import './subscriptionConfirmation.css';
+import './nexora-landing/nexoraCommercePurchase.css';
 
 type BillingTerm = {
   id: string;
@@ -2165,32 +2166,39 @@ export function OwnerPlanBilling({
       <section className="workspace-card" aria-label="Billing profile">
         <h2>Billing details</h2>
         <p className="muted">These details are saved to your owner billing profile for future invoices. Invoice issuance stays disabled until the supplier tax identity and classification are verified.</p>
-        <div className="form-grid mt-3">
-          <label><span className="field-label">Legal / billing name</span><input className="workspace-input" value={legalName} onChange={event => setLegalName(event.target.value)} maxLength={200}/></label>
-          <label><span className="field-label">GSTIN (optional)</span><input className="workspace-input" value={gstin} onChange={event => setGstin(event.target.value.toUpperCase())} maxLength={15}/></label>
-          <label><span className="field-label">Billing address</span><input className="workspace-input" value={billingAddress} onChange={event => setBillingAddress(event.target.value)} maxLength={500}/></label>
-          <label><span className="field-label">State code</span><input className="workspace-input" value={stateCode} onChange={event => setStateCode(event.target.value)} maxLength={2}/></label>
-          <label><span className="field-label">Pincode</span><input className="workspace-input" value={postalCode} onChange={event => setPostalCode(event.target.value)} maxLength={6}/></label>
-        </div>
-        <button type="button" className="secondary-action mt-3" disabled={savingProfile || loading || !legalName.trim() || !billingAddress.trim() || !stateCode.trim() || !postalCode.trim()} onClick={() => void saveBillingProfile()}>
-          {savingProfile ? 'Saving…' : 'Save billing details'}
-        </button>
-        {profileMessage && <p role="status" className="mt-2">{profileMessage}</p>}
-        {showCheckoutControls && !showPostPaymentConfirmation && snapshot && !snapshot.billing_profile && <p className="mt-3">Save billing details to continue to payment.</p>}
-        {!showPostPaymentConfirmation && showCheckoutControls ? (
-          <>
-            <button type="button" className="primary-action mt-3" disabled={!checkoutReady || checkoutPlan !== null || loading || savingProfile} onClick={() => void startCheckout(planId)}>
-              {checkoutPlan ? 'Checkout in progress…' : `Pay ₹${formatNexoraMoney(selectedTotal / 100)} with Razorpay`}
+        <div className={showCheckoutControls && !showPostPaymentConfirmation ? 'nx-commerce-purchase' : undefined}>
+          <div>
+            <div className="form-grid mt-3">
+              <label><span className="field-label">Legal / billing name</span><input className="workspace-input" value={legalName} onChange={event => setLegalName(event.target.value)} maxLength={200}/></label>
+              <label><span className="field-label">GSTIN (optional)</span><input className="workspace-input" value={gstin} onChange={event => setGstin(event.target.value.toUpperCase())} maxLength={15}/></label>
+              <label><span className="field-label">Billing address</span><input className="workspace-input" value={billingAddress} onChange={event => setBillingAddress(event.target.value)} maxLength={500}/></label>
+              <label><span className="field-label">State code</span><input className="workspace-input" value={stateCode} onChange={event => setStateCode(event.target.value)} maxLength={2}/></label>
+              <label><span className="field-label">Pincode</span><input className="workspace-input" value={postalCode} onChange={event => setPostalCode(event.target.value)} maxLength={6}/></label>
+            </div>
+            <button type="button" className="secondary-action mt-3" disabled={savingProfile || loading || !legalName.trim() || !billingAddress.trim() || !stateCode.trim() || !postalCode.trim()} onClick={() => void saveBillingProfile()}>
+              {savingProfile ? 'Saving…' : 'Save billing details'}
             </button>
-            {checkoutIssue ? (
-              <CheckoutIssueNotice
-                issue={checkoutIssue}
-                actionLabel={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED' ? 'View Active Plan & Schedule' : 'View Billing History'}
-                onAction={openCheckoutIssueContext}
-              />
-            ) : checkoutMessage ? <p role="status" className="mt-3">{checkoutMessage}</p> : null}
-          </>
-        ) : null}
+            {profileMessage && <p role="status" className="mt-2">{profileMessage}</p>}
+          </div>
+          {!showPostPaymentConfirmation && showCheckoutControls ? (
+            <aside className="nx-commerce-purchase__summary" aria-label="Order summary">
+              <h3>Order summary</h3>
+              <p>{selectedPlan?.name} · {interval === 'annual' ? 'Yearly' : 'Monthly'}</p>
+              <p className="nx-commerce-purchase__total">₹{formatNexoraMoney(selectedTotal / 100)} <small>GST inclusive</small></p>
+              {snapshot && !snapshot.billing_profile && <p className="mt-3">Save billing details to continue to payment.</p>}
+              <button type="button" className="primary-action mt-3" disabled={!checkoutReady || checkoutPlan !== null || loading || savingProfile} onClick={() => void startCheckout(planId)}>
+                {checkoutPlan ? 'Checkout in progress…' : `Pay ₹${formatNexoraMoney(selectedTotal / 100)} with Razorpay`}
+              </button>
+              {checkoutIssue ? (
+                <CheckoutIssueNotice
+                  issue={checkoutIssue}
+                  actionLabel={checkoutIssue.code === 'ACTIVE_SUBSCRIPTION_LOCKED' ? 'View Active Plan & Schedule' : 'View Billing History'}
+                  onAction={openCheckoutIssueContext}
+                />
+              ) : checkoutMessage ? <p role="status" className="mt-3">{checkoutMessage}</p> : null}
+            </aside>
+          ) : null}
+        </div>
         {!showPostPaymentConfirmation && selectedRecurringPlan && (showCheckoutControls || recurringStatus !== null) && (
           <div className="mt-5 rounded-xl border p-4" aria-labelledby="recurring-mandate-heading">
             <h3 id="recurring-mandate-heading">{showCheckoutControls ? 'Recurring Razorpay subscription · Test Mode only' : 'Recurring subscription status'}</h3>
