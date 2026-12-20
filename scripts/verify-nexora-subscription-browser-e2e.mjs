@@ -444,8 +444,7 @@ try {
     }
   }, accessToken, { timeout: 20000 });
   await crmPage.waitForURL((url) => url.pathname !== '/login', { timeout: 20000 });
-  await crmPage.waitForLoadState('networkidle');
-  await crmPage.goto(receiptUrl, { waitUntil: 'networkidle' });
+  await crmPage.goto(receiptUrl, { waitUntil: 'domcontentloaded' });
   await crmPage.getByText('Payment confirmed', { exact: true }).waitFor({ state: 'visible' });
   assert.ok((await crmPage.locator('body').innerText()).includes(paymentId), 're-authenticated owner can restore the canonical receipt');
   record('UI-AUTH-RESTORE', 'Sign-out, UI sign-in and receipt state restoration work without pre-seeding a new session', 'owner UI cleared the persisted session; mocked password sign-in created a fresh fixture session; the same owner then reloaded the canonical receipt from server fixture data', 'PASS (FIXTURE)');
