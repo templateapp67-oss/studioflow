@@ -1,5 +1,6 @@
 import {supabase} from './supabase';
 import type { Appointment } from '../types';
+import { createRazorpayCheckoutAdapter } from '../contracts/razorpay-checkout.contract';
 
 type Order = {
   keyId: string;
@@ -201,7 +202,7 @@ export async function downloadBookingReceipt(booking: Appointment) {
   return downloadAppointmentReceiptPdf(booking);
 }
 
-export async function payBookingDeposit(booking: Appointment): Promise<Appointment> {
+async function startBookingDepositCheckout(booking: Appointment): Promise<Appointment> {
   if (Number(booking.servicePrice) === 0 && booking.status === 'confirmed') return booking;
   const order: Order = await paymentRequest('create', { bookingId: booking.id });
   const publicKey = import.meta.env?.VITE_RAZORPAY_KEY_ID?.trim();
@@ -279,6 +280,28 @@ export async function reconcileBookingPayment(id: string): Promise<Appointment> 
     );
   }
   return result.booking;
+}
+
+const razorpayCheckoutAdapter = createRazorpayCheckoutAdapter<Appointment>({
+  getAttemptKey: booking => booking.id,
+  start: startBookingDepositCheckout,
+  reconcile: async booking => {
+    try {
+      const latest = await reconcileBookingPayment(booking.id);
+      const status = String((latest as any).payment_status ?? (latest as any).paymentStatus ?? (latest as any).payload?.paymentStatus ?? "");
+      const paymentId = String((latest as any).paymentId ?? (latest as any).payment_id ?? (latest as any).payload?.paymentId ?? "");
+      const paidAmount = bookingPaidAmount(latest);
+      return latest.status === "confirmed" && (Boolean(paymentId) || paidAmount > 0 || ["partial_paid", "paid_deposit", "paid_full"].includes(status))
+        ? latest : null;
+    } catch {
+      return null;
+    }
+  },
+});
+
+/** Reuses a server-reconciled capture after a lost checkout response. */
+export function payBookingDeposit(booking: Appointment): Promise<Appointment> {
+  return razorpayCheckoutAdapter.checkout(booking);
 }
 
 export async function refundBookingPayment(id: string) {
