@@ -1,4 +1,4 @@
-export type TransferPhase = "starting" | "uploading" | "complete" | "error";
+export type TransferPhase = "starting" | "uploading" | "downloading" | "complete" | "error";
 export type TransferProgress = { phase: TransferPhase; loaded?: number; total?: number; percent?: number };
 export type TransferProgressCallback = (progress: TransferProgress) => void;
 
