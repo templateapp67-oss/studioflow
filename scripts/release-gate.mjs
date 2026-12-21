@@ -10,7 +10,7 @@
 //     newer failure);
 //   * the workflow definition that produced the check is recorded, and a PR that
 //     modifies gate-relevant files (workflows, this script, the manifest) blocks
-//     unless a reviewer applies the documented override label;
+//     unless a designated reviewer approves this head or the fallback label is present;
 //   * missing, pending, cancelled, timed-out, unexpected-skipped and stale
 //     checks all block; a documented conditional skip (fork PR) is the only
 //     allowed gap, and it is reported with its reason;
@@ -112,6 +112,24 @@ const newest = (runs) => [...runs].sort((a, b) => {
   return (b.id || 0) - (a.id || 0);
 })[0];
 
+const gateReviewers = new Set(['templateapp67-oss', 'promptaivideo4-coder']);
+
+function currentApprover(pr, sha) {
+  if (!pr?.author || !sha || pr.headSha !== sha) return null;
+  // GitHub lists reviews chronologically. Comments do not replace a decision.
+  const latest = new Map();
+  for (const review of pr.reviews || []) {
+    const login = review.user?.login?.toLowerCase();
+    if (!gateReviewers.has(login) || login === pr.author.toLowerCase()) continue;
+    if (review.state === 'COMMENTED' || review.state === 'PENDING') continue;
+    latest.set(login, review);
+  }
+  for (const [login, review] of latest) {
+    if (review.state === 'APPROVED' && review.commit_id === sha) return login;
+  }
+  return null;
+}
+
 function tamperVerdict(observations, config) {
   const changed = observations.changedFiles || [];
   const hits = changed.filter((file) =>
@@ -119,8 +137,9 @@ function tamperVerdict(observations, config) {
   if (!hits.length) return { blocked: false, files: [] };
   const labels = (observations.pullRequest?.labels || []).map((label) =>
     typeof label === 'string' ? label : label.name);
-  const overridden = labels.includes(config.overrideLabel);
-  return { blocked: !overridden, files: hits, overridden };
+  const approvedBy = currentApprover(observations.pullRequest, observations.sha);
+  const overridden = !approvedBy && labels.includes(config.overrideLabel);
+  return { blocked: !approvedBy && !overridden, files: hits, overridden, approvedBy };
 }
 
 function evaluateCheck(entry, observations, config) {
@@ -302,10 +321,10 @@ export function evaluateGate(observations, config = GATE_CONFIG) {
     blockers.push({
       kind: 'tamper',
       status: 'GATE_FILES_MODIFIED',
-      detail: `pull request modifies merge-evidence definitions (${tamper.files.join(', ')}); a reviewer must apply the "${config.overrideLabel}" label after review`,
+      detail: `pull request modifies merge-evidence definitions (${tamper.files.join(', ')}); a non-author approval from ${[...gateReviewers].join(" or ")} on this SHA is required unless the "${config.overrideLabel}" fallback is applied`,
     });
   } else if (tamper.files.length) {
-    warnings.push({ kind: 'tamper-acknowledged', detail: `gate files modified with review acknowledgement: ${tamper.files.join(', ')}` });
+    warnings.push({ kind: 'tamper-acknowledged', detail: `gate files acknowledged by ${tamper.approvedBy || config.overrideLabel}: ${tamper.files.join(', ')}` });
   }
 
   const notes = observations.notes || [];
@@ -349,7 +368,7 @@ export function evaluateGate(observations, config = GATE_CONFIG) {
     demotedBlockers,
     warnings,
     checks,
-    tamperGuard: { blocked: tamper.blocked, files: tamper.files, overridden: Boolean(tamper.overridden) },
+    tamperGuard: { blocked: tamper.blocked, files: tamper.files, overridden: Boolean(tamper.overridden), approvedBy: tamper.approvedBy || null },
     evaluatedAt: new Date().toISOString(),
   };
 }
@@ -559,6 +578,7 @@ async function observe({ repo, token, sha, pr }) {
     observations.pullRequest = {
       number: pull.number,
       headSha: pull.head.sha,
+      author: pull.user?.login,
       fromFork: pull.head.repo?.full_name !== pull.base.repo?.full_name,
       baseRef: pull.base.ref,
       labels: pull.labels || [],
@@ -582,6 +602,7 @@ async function observe({ repo, token, sha, pr }) {
         observations.pullRequest = {
           number: open.number,
           headSha: open.head.sha,
+          author: open.user?.login,
           fromFork: open.head.repo?.full_name !== open.base.repo?.full_name,
           baseRef: open.base.ref,
           labels: open.labels || [],
@@ -613,7 +634,12 @@ async function observe({ repo, token, sha, pr }) {
   const filesPull = selectChangedFilesPull({ pr, pullRequest: observations.pullRequest });
   if (filesPull) {
     const files = await paginate(`/repos/${repo}/pulls/${filesPull}/files`, { token });
-    observations.changedFiles = files.map((file) => file.filename);
+    observations.changedFiles = files.flatMap(file =>
+      file.previous_filename ? [file.filename, file.previous_filename] : [file.filename]);
+    // Avoid review API calls for ordinary changes and the existing label fallback.
+    if (tamperVerdict(observations, GATE_CONFIG).blocked) {
+      observations.pullRequest.reviews = await paginate(`/repos/${repo}/pulls/${filesPull}/reviews`, { token });
+    }
   }
 
   const checkRuns = await paginate(`/repos/${repo}/commits/${sha}/check-runs`, { token });
