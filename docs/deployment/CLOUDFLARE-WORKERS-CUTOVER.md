@@ -73,7 +73,9 @@ The reviewed non-secret Supabase URL and `STUDIOFLOW_RUNTIME_TARGET=cloudflare` 
 
 ## Cloudflare plan capacity check
 
-Before production traffic is enabled, verify the Cloudflare Workers plan and CPU limits shown for this account. Cloudflare's Free Workers plan has a 10 ms CPU-time budget per HTTP request; paid plans provide higher configurable limits. StudioFlow has SSR and authenticated API handlers, so do not assume the Free limit is sufficient from a successful static/health smoke test alone. Test the heaviest production routes and upgrade the Workers plan before cutover if CPU-time limits are reached.
+The Cloudflare zone overview currently shows `nexorasalon.online` on the **Free zone plan**. That badge is the domain/zone plan; it does not, by itself, prove which Workers compute plan is active. Check **Account → Workers plans** separately before deployment.
+
+This Worker config sets `limits.cpu_ms=30000`, which requires the Workers **Paid / Standard** usage model. Cloudflare Workers Free is capped at 10 ms CPU per HTTP request; Cloudflare documents that heavier workloads such as authentication and server-side rendering commonly use 10–20 ms. StudioFlow uses Express routing, React storefront SSR and authenticated API handlers, so the 10 ms Free limit is not a safe production assumption. The Workers Paid plan starts at $5 USD/account/month and has a 30-second default CPU budget; this repo explicitly sets that 30-second budget. Do not remove the limit to force a Free-plan deployment. Review Cloudflare's [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [pricing](https://developers.cloudflare.com/workers/platform/pricing/) before enabling production traffic.
 
 ## Supabase Auth URL configuration
 
