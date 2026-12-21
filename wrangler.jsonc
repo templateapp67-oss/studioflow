@@ -3,7 +3,7 @@
   "name": "nexora-studioflow-production",
   "main": "worker/index.ts",
   "account_id": "2ec215d6b5fb4e8286982971f4390afb",
-  "compatibility_date": "2026-12-21",
+  "compatibility_date": "2025-10-11",
   "compatibility_flags": [
     "nodejs_compat"
   ],

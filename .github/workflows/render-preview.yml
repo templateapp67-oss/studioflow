@@ -1,4 +1,6 @@
 name: Render Preview CI
+# Transitional check identity required by the trusted base release gate.
+# All build and smoke validation below runs locally or in Cloudflare Workers.
 on:
   push:
     branches: [main, fix/render-auth-verification]
@@ -135,7 +137,7 @@ jobs:
           # must never query the production published-site catalogue.
           STUDIOFLOW_LOCAL_AUDIT: '1'
         run: |
-          RENDER_GIT_COMMIT="$GITHUB_SHA" NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
+          STUDIOFLOW_GIT_COMMIT="$GITHUB_SHA" NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
           server_pid=$!
           echo "$server_pid" > /tmp/render-pr-server.pid
           for i in $(seq 1 60); do
@@ -149,7 +151,7 @@ jobs:
           const health = await response.json();
           assert.equal(health.status, 'ok');
           assert.equal(health.commit, process.env.GITHUB_SHA,
-            'local Render preview health must identify the exact checked-out PR commit');
+            'local Node preview health must identify the exact checked-out PR commit');
           console.log('Verified local PR build health for exact checked-out commit ' + health.commit);
           NODE
 

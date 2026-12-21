@@ -43,7 +43,11 @@ async function serveAsset(
 ): Promise<boolean> {
   const pathname = assetPath.startsWith('/') ? assetPath : `/${assetPath}`;
   const incomingUrl = new URL(req.originalUrl || '/', 'https://nexorasalon.online');
-  const target = new URL(incomingUrl.origin);
+  // ASSETS is an internal binding, not an outgoing network request. Always
+  // address it with the canonical HTTPS origin: the Node adapter can expose
+  // an absolute http://127.0.0.1 URL in local dev and the asset runtime then
+  // returns its HTTPS upgrade (308) instead of the requested document.
+  const target = new URL('https://nexorasalon.online');
   target.pathname = pathname;
   // Preserve query parameters only for the regular static middleware. sendFile
   // paths are fixed build outputs and intentionally do not inherit request query.
@@ -82,7 +86,7 @@ async function serveAsset(
 
 /**
  * Express static-file middleware backed by the Cloudflare ASSETS binding.
- * Local Node/Render/Vercel execution continues to use express.static instead.
+ * Local Node/Vercel execution continues to use express.static instead.
  */
 export function workerAssetsMiddleware(binding: WorkerAssetsBinding): RequestHandler {
   return (req, res, next) => {

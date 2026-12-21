@@ -6,13 +6,17 @@ async function exercise(path, replies, { method = 'GET', file } = {}) {
   const requests = [];
   const binding = {
     async fetch(request) {
-      requests.push([new URL(request.url).pathname, request.method]);
+      const url = new URL(request.url);
+      // Reproduce the asset runtime's HTTPS-only behavior from the CI log.
+      if (url.protocol !== 'https:') return redirect('https://' + url.host + url.pathname);
+      assert.equal(url.origin, 'https://nexorasalon.online');
+      requests.push([url.pathname, request.method]);
       return replies.shift() ?? new Response(null, { status: 404 });
     },
   };
   let status = 0;
   const headers = new Headers();
-  const req = { originalUrl: path, path: path.split('?')[0], method, get: () => undefined };
+  const req = { originalUrl: path, path: new URL(path, 'https://nexorasalon.online').pathname, method, get: () => undefined };
   const result = await new Promise((resolveResult, reject) => {
     const res = {
       status(value) { status = value; return this; },
@@ -47,6 +51,9 @@ for (const [path, file, from, to] of [
   assert.deepEqual(result.requests, [[from, 'GET'], [to, 'GET']]);
   assert.equal(result.body.toString(), '<html>ok</html>');
 }
+const loopback = await exercise('http://127.0.0.1:4180/', [html()]);
+assert.equal(loopback.status, 200, 'absolute HTTP loopback request still serves HTTPS-bound assets');
+assert.deepEqual(loopback.requests, [['/index.html', 'GET']]);
 const exact = await exercise('/', [html()]);
 assert.equal(exact.status, 200);
 assert.deepEqual(exact.requests, [['/index.html', 'GET']]);

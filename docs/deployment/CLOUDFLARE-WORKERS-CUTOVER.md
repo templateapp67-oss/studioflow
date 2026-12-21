@@ -5,7 +5,13 @@
 **Aliases:** `https://www.nexorasalon.online`  
 **Supabase production project:** `zilwgiuiygqqardzutxi`
 
-This migration replaces the retired Render production deployment with one Cloudflare Worker. The existing Vite/Express application remains the application runtime; `cloudflare:node` adapts its Node HTTP server to the Workers request handler, while the `ASSETS` binding serves the generated `dist/` files. The CJS renderer and Node server bundle are excluded from public static assets. The asset binding uses `html_handling: "none"` deliberately: Express chooses the exact HTML file for each app route (`/staff/accept`, `/notifications`, `/pricing`, etc.), and Cloudflare must return that file without rewriting the browser URL. The root path is explicitly mapped to `/index.html`.
+This migration replaces the retired Render production deployment with one Cloudflare Worker. The existing Vite/Express application remains the application runtime; `cloudflare:node` adapts its Node HTTP server to the Workers request handler, while the `ASSETS` binding serves the generated `dist/` files. The CJS renderer and Node server bundle are excluded from public static assets. The asset binding uses `html_handling: "none"` deliberately: Express chooses the exact HTML file for each app route (`/staff/accept`, `/notifications`, `/pricing`, etc.), and Cloudflare must return that file without rewriting the browser URL. The root path is explicitly mapped to `/index.html`. The binding uses a fixed HTTPS origin even when the local Node adapter passes an absolute HTTP loopback URL; no public canonical-host redirect is disabled. Wrangler 4.44.0 supports compatibility date 2025-10-11, so the deployed config uses that same date instead of silently falling back in local CI.
+
+## Retired hosting and transitional CI identities
+
+Render Blueprints and unused deployment/health/audit scripts have been removed. The GitHub Actions production workflow deploys only to Cloudflare. The existing `Render Preview CI` and `Render Bun verification` check identities must remain for this migration PR: the release gate runs the reviewed base branch's manifest and requires those exact names. Both checks now validate the Cloudflare build or local Node preview, without deploying to Render. Rename those identities and the corresponding required-check manifest together in a reviewed follow-up after this migration has landed; do not bypass the current base gate.
+
+The separate Cloudflare Git integration for the older `studioflow` Worker must be disconnected (including preview builds) so it does not try to deploy this repository to the wrong Worker. GitHub Actions remains the only production deployment path.
 
 ## Do not change the registrar nameservers
 

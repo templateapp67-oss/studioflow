@@ -170,7 +170,7 @@ export const REQUIRED_CHECKS = [
     classification: 'required',
     evidence: 'offline',
     timeoutMinutes: 30,
-    notes: 'Render runtime parity: bun install with a frozen lockfile, bun.lock must stay unchanged, and the Render build must succeed.',
+    notes: 'Cloudflare application build with a frozen Bun lockfile. The legacy check name is retained during the trusted-base gate transition.',
   },
   {
     name: 'Render required build and regression',
@@ -180,7 +180,7 @@ export const REQUIRED_CHECKS = [
     classification: 'required',
     evidence: 'offline',
     timeoutMinutes: 45,
-    notes: 'Render build contract plus the offline database publish and release-mode contracts.',
+    notes: 'Cloudflare Worker bundle, runtime smoke, offline database publish and release-mode contracts. Legacy check name retained during cutover.',
   },
   {
     name: 'Render exact-commit local browser and health',
