@@ -35,7 +35,7 @@ type SupabaseErrorLike = { code?: string; message?: string; details?: string; hi
 
 function getSupabaseErrorMessage(error: unknown, fallback: string): string {
   // Keep database diagnostics in development only; do not expose schema details in production UI.
-  if (!import.meta.env.DEV) return fallback;
+  if (!import.meta.env?.DEV) return fallback;
   const candidate = error && typeof error === 'object' ? (error as SupabaseErrorLike) : undefined;
   const parts = [
     candidate?.message, candidate?.details, candidate?.hint,
@@ -47,7 +47,7 @@ function getSupabaseErrorMessage(error: unknown, fallback: string): string {
 }
 
 function logSupabaseError(operation: string, error: unknown): void {
-  if (!import.meta.env.DEV) return;
+  if (!import.meta.env?.DEV) return;
   const candidate = error && typeof error === 'object' ? (error as SupabaseErrorLike) : undefined;
   console.error('[OwnerWorkspace Promotions/Rewards/Enquiries] %s failed', operation, {
     code: candidate?.code, message: candidate?.message, details: candidate?.details,
