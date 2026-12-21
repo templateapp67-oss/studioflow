@@ -11,6 +11,7 @@ const server = readFileSync('server.ts', 'utf8');
 const storefront = readFileSync('api/storefront.ts', 'utf8');
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
 const phase08 = readFileSync('.github/workflows/phase08-production-verification.yml', 'utf8');
+const bookingAudit = readFileSync('scripts/verify-booking-preview-browser.mjs', 'utf8');
 const migrationHistory = readFileSync('scripts/verify-supabase-migration-history.mjs', 'utf8');
 
 assert.match(previewWorkflow, /^name: Render Preview CI/m);
@@ -35,6 +36,8 @@ assert.match(productionAudit, /Deploy to Cloudflare Workers/);
 assert.match(productionAudit, /Deploy reviewed commit to Cloudflare Workers/);
 assert.match(productionAudit, /scripts\/cloudflare-worker-health\.mjs/);
 assert.match(productionAudit, /scripts\/audit-cloudflare-live\.mjs/);
+assert.match(productionAudit, /STUDIOFLOW_CLOUDFLARE_AUDIT: '1'/);
+assert.match(bookingAudit, /STUDIOFLOW_CLOUDFLARE_AUDIT === '1'/, 'production booking audit must explicitly opt in for the Cloudflare domain');
 assert.match(productionAudit, /EXPECTED_CLOUDFLARE_SHA/);
 const auditActions = [...productionAudit.matchAll(/^\s*-?\s*uses: ([^\n]+)$/gm)].map(([, uses]) => uses);
 assert.ok(auditActions.length > 0);
@@ -58,6 +61,7 @@ assert.equal(workerConfig.account_id, '2ec215d6b5fb4e8286982971f4390afb');
 assert.equal(workerConfig.assets.binding, 'ASSETS');
 assert.equal(workerConfig.assets.run_worker_first, true);
 assert.equal(workerConfig.assets.not_found_handling, 'none');
+assert.equal(workerConfig.assets.html_handling, 'none');
 assert.deepEqual(workerConfig.routes.map(route => [route.pattern, route.custom_domain]), [
   ['nexorasalon.online', true],
   ['www.nexorasalon.online', true],
@@ -72,6 +76,7 @@ assert.match(workerEntry, /configureStorefrontRenderer/);
 assert.match(workerEntry, /startServer\(\{ port, assets: env\.ASSETS \}\)/);
 assert.match(workerAssets, /binding\.fetch\.bind\(binding\)/);
 assert.match(workerAssets, /workerSendFileMiddleware/);
+assert.match(workerAssets, /req\.path === '\/' \? '\/index\.html'/, 'root route must map to the actual static index asset when HTML canonicalization is disabled');
 assert.match(server, /export async function startServer\(options: ServerStartOptions = \{\}\)/);
 assert.match(server, /options\.port === undefined \? process\.argv\.indexOf\('--port'\) : -1/, 'Worker-supplied port must avoid Node CLI argv parsing');
 assert.doesNotMatch(server, /^import .*from ['\"]vite['\"];$/m, 'Vite must not be a static production Worker dependency');
