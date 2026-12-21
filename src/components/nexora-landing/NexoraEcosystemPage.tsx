@@ -8,6 +8,7 @@ import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../../lib/whatsappContact';
 import { NexoraAboutContent } from './NexoraAboutContent';
 import { StarBorderWrap } from '../StarBorderWrap';
 import { NexoraGrowthPartnerRewardsPage } from './NexoraGrowthPartnerRewardsPage';
+import AnimatedContent from '../AnimatedContent';
 
 const pageData = {
   '/about': {
@@ -98,6 +99,7 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
     <div className="min-h-screen bg-white text-[#211B2B]">
       <NexoraEcosystemSeoHead path={path} />
       <a className="nexora-site-skip" href="#nxe-hero-title">Skip to main content</a>
+      <AnimatedContent trigger="mount" distance={32} duration={0.65} style={{ visibility: 'visible' }}>
       <NexoraEcosystemHero
         key={path}
         path={path}
@@ -107,6 +109,7 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
         primaryHref={isAbout ? '#free-salon-website-templates' : '#growth'}
         tagNumber={isAbout ? '04' : '02'}
       />
+      </AnimatedContent>
       <main id={isAbout ? 'about-nexora' : undefined}>
         {isAbout ? (
           <>
@@ -165,6 +168,7 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
 
 function OnboardingLanding() {
   return <>
+    <AnimatedContent trigger="mount" distance={32} duration={0.65} style={{ visibility: 'visible' }}>
     <section className="relative isolate min-h-[620px] overflow-hidden bg-[#20192d] text-white sm:min-h-[680px]">
       <img src="/templates/aura-unisex/hero-main-720.webp" alt="Luxury modern salon interior with premium styling stations" className="absolute inset-0 -z-20 h-full w-full object-cover object-center" fetchPriority="high" />
       <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#1d1728]/95 via-[#261b31]/80 to-[#261b31]/25" />
@@ -185,6 +189,7 @@ function OnboardingLanding() {
       </div>
       <div className="absolute bottom-0 left-0 h-1 w-full bg-gradient-to-r from-[#c9a56a] via-[#f3d6a1] to-[#9b6b83]" />
     </section>
+    </AnimatedContent>
 
     <section className="border-b border-[#eee7ed] bg-[#fbf9fc] px-5 py-8"><div className="mx-auto grid max-w-7xl gap-5 text-center sm:grid-cols-3"><div><p className="text-sm font-extrabold text-[#49345e]">Salon Website Builder</p><p className="mt-1 text-sm text-[#756b7b]">A branded online presence for your salon</p></div><div><p className="text-sm font-extrabold text-[#49345e]">Salon Booking Experience</p><p className="mt-1 text-sm text-[#756b7b]">Clear service and appointment journeys</p></div><div><p className="text-sm font-extrabold text-[#49345e]">Salon Management Tools</p><p className="mt-1 text-sm text-[#756b7b]">Connected tools for daily salon work</p></div></div></section>
 
