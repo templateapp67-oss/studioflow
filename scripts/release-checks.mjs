@@ -382,7 +382,7 @@ export const REQUIRED_CHECKS = [
     classification: 'disabled',
     evidence: 'hosted',
     timeoutMinutes: 20,
-    notes: 'Vercel account access is unavailable; deployment availability has never been merge evidence. The job also carries a duplicate `continue-on-error` key in preview.yml (YAML duplicate-key defect).',
+    notes: 'Vercel account access is unavailable; deployment availability has never been merge evidence. Workflow safety checks guard against duplicate YAML keys (P05-03 resolved).',
   },
   {
     name: 'Preview Browser E2E (Playwright)',

@@ -87,7 +87,7 @@ The suite asserts that no post-merge entry is triggerable by `pull_request`.
 | Check | Workflow file | Finding |
 | --- | --- | --- |
 | `Convert remaining template heroes and verify PR` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Workflow state `disabled_manually`; the job is a leftover template-conversion task. Dead configuration to delete or revive. |
-| `Deploy preview` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Vercel access unavailable; never merge evidence. The job also carries a **duplicate `continue-on-error` key** (lines 150 and 153), a real YAML duplicate-key defect that silently overrides the `fix/render-auth-verification` condition. |
+| `Deploy preview` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Vercel access unavailable; never merge evidence. P05-03 resolved. Workflow safety checks guard against duplicate YAML keys. |
 | `Preview Browser E2E (Playwright)` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Disabled with its workflow; equivalent coverage is required through `Render exact-commit local browser and health` and CI `qa:regression`. |
 
 ### 2.5 Third-party observed (1)
