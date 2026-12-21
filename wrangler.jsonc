@@ -29,9 +29,7 @@
     "TRUST_PROXY": "1",
     "STUDIOFLOW_RUNTIME_TARGET": "cloudflare",
     "SUPABASE_URL": "https://zilwgiuiygqqardzutxi.supabase.co",
-    "VITE_SUPABASE_URL": "https://zilwgiuiygqqardzutxi.supabase.co",
-    "VITE_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_Xck8H8PcTCCnEwkvBfiSLw_c973vJkH",
-    "SUPABASE_ANON_KEY": "sb_publishable_Xck8H8PcTCCnEwkvBfiSLw_c973vJkH"
+    "VITE_SUPABASE_URL": "https://zilwgiuiygqqardzutxi.supabase.co"
   },
   "observability": {
     "enabled": true,
