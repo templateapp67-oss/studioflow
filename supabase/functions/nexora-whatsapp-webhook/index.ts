@@ -989,6 +989,30 @@ Deno.serve(async (req: Request) => {
         const messages = Array.isArray(value.messages) ? value.messages as Json[] : [];
         const statuses = Array.isArray(value.statuses) ? value.statuses as Json[] : [];
         await updateStatuses(db, connection, statuses);
+        for (const item of statuses) {
+          if (item.type === 'payment' && /^[a-f0-9]{32}$/.test(item.payment?.reference_id || '')) {
+            const ref = item.payment.reference_id;
+            const config = JSON.parse(env('WA_HUB_TENANTS') || '{}')[connection.owner_id];
+            if (!config?.paymentConfiguration || config.numberId !== phoneNumberId) continue;
+            const lookup = await fetch('https://graph.facebook.com/' + GRAPH_VERSION + '/' + phoneNumberId + '/payments/' + encodeURIComponent(config.paymentConfiguration) + '/' + ref,
+              {headers: {Authorization: 'Bearer ' + config.token}, redirect:'error'});
+            if (!lookup.ok) throw new Error('Payment lookup failed');
+            const details = await lookup.json();
+            const order = await db.from('wa_orders').select('*').eq('owner_id',connection.owner_id).eq('link_id','wa_'+ref).maybeSingle();
+            if (order.error) throw new Error('Order lookup failed');
+            if (!order.data || order.data.phone !== digits(item.recipient_id)) continue;
+            for (const pay of details.payments || []) {
+              if (pay.reference_id !== ref || pay.currency !== 'INR' || Number(pay.amount?.value ?? pay.amount) !== order.data.amount_paise || (pay.amount?.offset && pay.amount.offset !== 100)) continue;
+              const paid = pay.status === 'captured' && pay.transaction?.status === 'success';
+              if (!paid && pay.transaction?.status !== 'failed') continue;
+              const update = await db.from('wa_orders').update({state:paid?'paid':'failed',payment_id:paid?pay.transaction.id:null}).eq('id',order.data.id).neq('state','paid');
+              if(update.error) throw new Error('Payment state update failed');
+            }
+          } else if (item.id && ['delivered','failed','read'].includes(item.status)) {
+            const delivery = await db.from('wa_jobs').update({state:item.status}).eq('external_id',item.id).eq('owner_id',connection.owner_id).in('state',item.status==='read'?['accepted','delivered']:['accepted']);
+            if (delivery.error) throw new Error('Delivery tracking failed');
+          }
+        }
         for (const message of messages) {
           const sender = digits(message.from);
           const contact = contacts.find((item) => digits(item.wa_id) === sender) || null;

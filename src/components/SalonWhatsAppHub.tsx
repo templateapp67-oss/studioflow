@@ -208,7 +208,11 @@ export function SalonWhatsAppHub({
         update({ message: "", description: "", amount: "" });
         return r;
       },
-      action === "reply" ? "Reply sent" : "Payment link sent",
+      action === "reply"
+        ? "Reply sent"
+        : action === "ad"
+          ? "Paused ad created. Review in Meta before publishing."
+          : "Payment request sent",
     );
   const templates = (data.templates || []).filter((t: Row) =>
     ["festival", "combo", "weekday"].includes(t.purpose),
@@ -445,14 +449,12 @@ export function SalonWhatsAppHub({
                     const at = new Date(form.time + ":00+05:30");
                     if (at.getTime() <= Date.now())
                       throw Error("Choose a future time");
-                    const r = await supabase
-                      .from("wa_campaigns")
-                      .insert({
-                        owner_id: owner,
-                        template: form.template,
-                        segment: form.segment || "All",
-                        run_at: at.toISOString(),
-                      });
+                    const r = await supabase.from("wa_campaigns").insert({
+                      owner_id: owner,
+                      template: form.template,
+                      segment: form.segment || "All",
+                      run_at: at.toISOString(),
+                    });
                     if (!r.error) update({ time: "" });
                     return r;
                   }, "Broadcast scheduled")
@@ -617,13 +619,10 @@ export function SalonWhatsAppHub({
                         onClick={() =>
                           run(
                             async () =>
-                              await supabase
-                                .from("wa_agents")
-                                .delete()
-                                .match({
-                                  owner_id: owner,
-                                  agent_id: a.agent_id,
-                                }),
+                              await supabase.from("wa_agents").delete().match({
+                                owner_id: owner,
+                                agent_id: a.agent_id,
+                              }),
                           )
                         }
                       >
@@ -714,14 +713,12 @@ export function SalonWhatsAppHub({
                       disabled={!form.message?.trim()}
                       onClick={() =>
                         run(async () => {
-                          const r = await supabase
-                            .from("wa_messages")
-                            .insert({
-                              owner_id: owner,
-                              phone: form.phone,
-                              kind: "note",
-                              body: form.message,
-                            });
+                          const r = await supabase.from("wa_messages").insert({
+                            owner_id: owner,
+                            phone: form.phone,
+                            kind: "note",
+                            body: form.message,
+                          });
                           if (!r.error) update({ message: "" });
                           return r;
                         }, "Note saved")
@@ -741,6 +738,10 @@ export function SalonWhatsAppHub({
                 Native WhatsApp Pay needs separate activation.
               </p>
               {pick("kind", "Order type", ["Service", "Membership", "Product"])}
+              {pick("method", "Checkout", [
+                "Razorpay link",
+                "WhatsApp Review and Pay",
+              ])}
               {field("customer", "Customer WhatsApp number", "tel")}
               {field("description", "Bill details")}
               {field("amount", "Full bill (₹)", "number")}
@@ -754,6 +755,7 @@ export function SalonWhatsAppHub({
                 onClick={() => {
                   try {
                     invoke("order", {
+                      native: form.method === "WhatsApp Review and Pay",
                       phone: phoneOf(form.customer),
                       kind: form.kind || "Service",
                       description: form.description,
@@ -764,7 +766,7 @@ export function SalonWhatsAppHub({
                   }
                 }}
               >
-                Create and send payment link
+                Send payment request
               </button>
               {(data.orders || []).map((o: Row) => (
                 <p key={o.id}>
@@ -805,6 +807,31 @@ export function SalonWhatsAppHub({
               >
                 Save draft
               </button>
+              <div className="wh-grid">
+                {field("lat", "Centre latitude", "number")}
+                {field("lng", "Centre longitude", "number")}
+              </div>
+              <p>
+                Use your salon coordinates. Only paused ads are created. Review
+                the area and activate in Meta.
+              </p>
+              {(data.ads || []).map((a: Row) => (
+                <button
+                  type="button"
+                  key={a.id}
+                  disabled={!!a.meta_id || !form.lat || !form.lng}
+                  onClick={() =>
+                    invoke("ad", {
+                      id: a.id,
+                      lat: Number(form.lat),
+                      lng: Number(form.lng),
+                    })
+                  }
+                >
+                  {a.meta_id ? "Meta " + a.meta_id : "Create paused ad"} ·{" "}
+                  {a.locality} · {a.radius_km} km · ₹{a.daily_inr}/day
+                </button>
+              ))}
               <a
                 href="https://adsmanager.facebook.com/"
                 target="_blank"

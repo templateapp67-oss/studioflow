@@ -1,7 +1,16 @@
 {
-  "status": "no_pending_owner_review",
+  "status": "pending_owner_review",
   "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
-  "migrations": [],
+  "migrations": [
+    {
+      "version": "20261221130000",
+      "file": "20261221130000_salon_wa_hub.sql",
+      "name": "salon_wa_hub",
+      "sha256": "6599818a41cebee13ab4b825b23c46da20f4a1170b5921f21524b2de9d6c27ec",
+      "purpose": "Isolated salon campaign queue, inbox, order tracking and per-owner automation controls.",
+      "reason": "New tenant data and triggers require separate owner review before staging or production."
+    }
+  ],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",

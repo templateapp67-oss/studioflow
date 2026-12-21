@@ -1,12 +1,15 @@
-import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 const env = (key: string) => Deno.env.get(key) || "";
 const url = env("SUPABASE_URL"),
   key = env("SUPABASE_SERVICE_ROLE_KEY");
 const db = createClient(url, key, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
+import {
+  browserCorsHeaders,
+  isAllowedBrowserOrigin,
+} from "../_shared/browserCors.ts";
 const headers = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization,apikey,content-type,x-client-info",
   "Content-Type": "application/json",
@@ -261,7 +264,7 @@ async function reply(owner: string, phone: string, message: string) {
     "Bearer " + key,
   );
 }
-Deno.serve(async (req: Request) => {
+async function handler(req: Request) {
   if (req.method === "OPTIONS") return response({});
   if (req.method !== "POST") return response({}, 405);
   try {
@@ -310,7 +313,8 @@ Deno.serve(async (req: Request) => {
     const token = req.headers.get("authorization")?.replace(/^Bearer /, "");
     if (!token) return response({}, 401);
     const user = (await db.auth.getUser(token)).data.user;
-    if (!user || typeof owner !== "string") return response({}, 403);
+    if (!user || user.is_anonymous || typeof owner !== "string")
+      return response({}, 403);
     const s = await one("wa_settings", owner);
     if (!s) return response({}, 403);
     const phone = String(b.phone || "");
@@ -336,8 +340,122 @@ Deno.serve(async (req: Request) => {
       return response({ ok: true });
     }
     if (user.id !== owner) return response({}, 403);
+    if (b.action === "ad" && s.flags.ads) {
+      const { adToken, account, page, imageHash } = provider(owner);
+      if (
+        !adToken ||
+        !/^\d+$/.test(account) ||
+        !/^\d+$/.test(page) ||
+        !imageHash
+      )
+        return response({ error: "Connect a Meta ad account first" }, 409);
+      const ad = await one("wa_ads", owner, { id: b.id });
+      if (
+        !ad ||
+        ad.meta_id ||
+        !Number.isFinite(b.lat) ||
+        !Number.isFinite(b.lng) ||
+        Math.abs(b.lat) > 90 ||
+        Math.abs(b.lng) > 180 ||
+        !(ad.radius_km > 0) ||
+        !(ad.daily_inr > 0)
+      )
+        return response({}, 400);
+      const claim = get(
+        await db
+          .from("wa_ads")
+          .update({ meta_id: "preparing" })
+          .match({ owner_id: owner, id: b.id })
+          .is("meta_id", null)
+          .select()
+          .maybeSingle(),
+      );
+      if (!claim) return response({}, 409);
+      const meta = async (path: string, fields: object) => {
+        const result = await post(
+          "https://graph.facebook.com/" +
+            (env("META_GRAPH_API_VERSION") || "v27.0") +
+            "/act_" +
+            account +
+            "/" +
+            path,
+          fields,
+          "Bearer " + adToken,
+        );
+        if (!result.id) throw Error("No Meta reference");
+        return result.id;
+      };
+      const name = "Salon • " + ad.locality + " • " + ad.id.slice(0, 8);
+      const campaign_id = await meta("campaigns", {
+        name,
+        objective: "OUTCOME_ENGAGEMENT",
+        special_ad_categories: [],
+        is_adset_budget_sharing_enabled: false,
+        status: "PAUSED",
+      });
+      const adset_id = await meta("adsets", {
+        name,
+        campaign_id,
+        status: "PAUSED",
+        daily_budget: ad.daily_inr * 100,
+        billing_event: "IMPRESSIONS",
+        optimization_goal: "CONVERSATIONS",
+        bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+        destination_type: "WHATSAPP",
+        promoted_object: { page_id: page },
+        targeting: {
+          geo_locations: {
+            custom_locations: [
+              {
+                latitude: b.lat,
+                longitude: b.lng,
+                radius: ad.radius_km,
+                distance_unit: "kilometer",
+              },
+            ],
+          },
+        },
+      });
+      const creative_id = await meta("adcreatives", {
+        name,
+        object_story_spec: {
+          page_id: page,
+          link_data: {
+            image_hash: imageHash,
+            message: ad.copy,
+            link: "https://api.whatsapp.com/send",
+            call_to_action: {
+              type: "WHATSAPP_MESSAGE",
+              value: { app_destination: "WHATSAPP" },
+            },
+          },
+        },
+      });
+      const meta_id = await meta("ads", {
+        name,
+        adset_id,
+        creative: { creative_id },
+        status: "PAUSED",
+      });
+      get(
+        await db
+          .from("wa_ads")
+          .update({ meta_id })
+          .match({ id: b.id, owner_id: owner }),
+      );
+      return response({ ok: true });
+    }
     if (b.action === "order" && s.flags.checkout && s.flags.razorpay) {
-      const { razorId, razorSecret } = provider(owner);
+      const { razorId, razorSecret, paymentConfiguration, merchant } =
+        provider(owner);
+      if (
+        b.native &&
+        (!paymentConfiguration ||
+          !merchant?.importer_address ||
+          !merchant?.country_of_origin ||
+          !merchant?.importer_name)
+      )
+        return response({ error: "Native checkout unavailable" }, 409);
       if (!razorId || !razorSecret || !env("WA_ORDER_WEBHOOK_SECRET"))
         return response(
           { error: "Configure payment keys and webhook first" },
@@ -371,6 +489,57 @@ Deno.serve(async (req: Request) => {
           .select()
           .single(),
       );
+      if (b.native) {
+        const amount = { value: b.amount, offset: 100 };
+        const reference_id = row.id.replaceAll("-", "");
+        const item = {
+          name: row.description.slice(0, 60),
+          amount,
+          quantity: 1,
+          country_of_origin: merchant.country_of_origin,
+          importer_name: merchant.importer_name,
+          importer_address: merchant.importer_address,
+        };
+        get(
+          await db
+            .from("wa_orders")
+            .update({ link_id: "wa_" + reference_id, state: "pending" })
+            .eq("id", row.id),
+        );
+        await cloud(owner, phone, {
+          type: "interactive",
+          interactive: {
+            type: "order_details",
+            body: { text: row.description },
+            action: {
+              name: "review_and_pay",
+              parameters: {
+                reference_id,
+                type:
+                  row.kind === "Product" ? "physical-goods" : "digital-goods",
+                currency: "INR",
+                payment_settings: [
+                  {
+                    type: "payment_gateway",
+                    payment_gateway: {
+                      type: "razorpay",
+                      configuration_name: paymentConfiguration,
+                    },
+                  },
+                ],
+                total_amount: amount,
+                order: {
+                  status: "pending",
+                  items: [item],
+                  subtotal: amount,
+                  tax: { value: 0, offset: 100 },
+                },
+              },
+            },
+          },
+        });
+        return response({ ok: true });
+      }
       const link = await post(
         "https://api.razorpay.com/v1/payment_links",
         {
@@ -418,4 +587,17 @@ Deno.serve(async (req: Request) => {
       409,
     );
   }
+}
+Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("origin");
+  if (!isAllowedBrowserOrigin(origin)) return response({}, 403);
+  const result = await handler(req);
+  for (const [name, value] of Object.entries(
+    browserCorsHeaders(
+      origin,
+      "authorization,apikey,content-type,x-client-info",
+    ),
+  ))
+    result.headers.set(name, value);
+  return result;
 });

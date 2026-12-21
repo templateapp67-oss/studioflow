@@ -35,7 +35,7 @@ create index wa_booking on public.wa_jobs(owner_id,booking);
 create table public.wa_threads (
  owner_id uuid references public.wa_settings on delete cascade,phone text, human boolean default false, assigned uuid,
  ad_id text, touched timestamptz default now(),primary key(owner_id,phone),
- foreign key(owner_id,assigned) references public.wa_agents(owner_id,agent_id)
+ foreign key(owner_id,assigned) references public.wa_agents(owner_id,agent_id) on delete set null (assigned)
 );
 create table public.wa_messages (
  owner_id uuid, phone text,id bigint generated always as identity primary key, created_at timestamptz default now(),
@@ -66,7 +66,8 @@ begin
  alter publication supabase_realtime add table public.wa_payments,public.wa_messages,public.wa_threads,public.wa_jobs;
  end if;
 end $$;
-grant insert,update on public.wa_settings,public.wa_ads to authenticated;
+grant insert,update on public.wa_settings to authenticated;
+grant insert(owner_id,copy,locality,radius_km,daily_inr) on public.wa_ads to authenticated;
 grant insert,delete on public.wa_agents to authenticated;
 grant insert(owner_id,phone,name,gender,vip,last_visit,birthday,anniversary,points,consent_at,consent_source),
  update(owner_id,phone,name,gender,vip,last_visit,birthday,anniversary,points,consent_at,consent_source) on public.wa_contacts to authenticated;
@@ -86,7 +87,7 @@ create policy desk_update on public.wa_threads for update to authenticated using
 create policy desk_read on public.wa_messages for select to authenticated using(public.wa_agent(owner_id));
 create policy desk_note on public.wa_messages for insert to authenticated with check(public.wa_agent(owner_id));
 
-create function public.wa_seed() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+create function public.wa_seed() returns trigger language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $$
 begin
  insert into public.wa_templates(owner_id,code,purpose,locale,body)
  select new.owner_id,p||'_'||l,p,l,case when l='hi' then hi else en end
@@ -107,7 +108,7 @@ begin
 end $$;
 create trigger wa_seed after insert on public.wa_settings for each row execute function public.wa_seed();
 
-create function public.wa_schedule() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+create function public.wa_schedule() returns trigger language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $$
 begin
  if not exists(select 1 from public.wa_templates t join public.wa_settings s using(owner_id)
  where t.owner_id=new.owner_id and t.code=new.template and t.approved and t.provider=s.provider
@@ -120,25 +121,27 @@ begin
  return new;
 end $$;
 create trigger wa_schedule after insert on public.wa_campaigns for each row execute function public.wa_schedule();
-create function public.wa_booking_event() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+create function public.wa_booking_event() returns trigger language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $$
 declare s wa_settings; p jsonb; dest text; at_time timestamptz; ev text; due timestamptz; arg text;
 begin
  select * into s from wa_settings where owner_id=new.owner_id and flags->>'automation'='true';
  if not found then return new; end if;
  p:=new.payload::jsonb;
  dest:='91'||right(regexp_replace(p->>'clientPhone','[^0-9]','','g'),10);
- if new.status not in ('confirmed','completed') then
+ if new.status::text not in ('confirmed','completed') then
  update wa_jobs set state='cancelled' where owner_id=new.owner_id and booking=new.id::text and state='queued';
  return new; end if;
- if new.status='confirmed' then
+ if new.status::text='confirmed' then
  at_time:=((p->>'date')||' '||(p->>'time'))::timestamp at time zone 'Asia/Kolkata';
  if at_time is null then return new; end if;
  update wa_jobs set state='cancelled' where owner_id=new.owner_id and phone=dest and event='rebook' and state='queued';
  else
  update wa_jobs set state='cancelled' where owner_id=new.owner_id and booking=new.id::text and state='queued' and event in ('confirmed','reminder');
  end if;
- foreach ev in array (case when new.status='confirmed' then array['confirmed','reminder'] else array['invoice','review','rebook'] end) loop
+ foreach ev in array (case when new.status::text='confirmed' then array['confirmed','reminder'] else array['invoice','review','rebook'] end) loop
  if s.rules->>ev is distinct from 'true' then continue; end if;
+ -- The original WhatsApp checkout already emits the verified deposit receipt.
+ if ev='confirmed' and to_jsonb(new)->>'booking_source'='whatsapp' then continue; end if;
  due:=case ev when 'reminder' then at_time-interval '2 hours' when 'review' then now()+interval '1 hour' when 'rebook' then now()+interval '30 days' else now() end;
  arg:=case ev when 'review' then s.rules->>'reviewUrl' when 'invoice' then p->>'invoiceUrl' when 'rebook' then null else (p->>'date')||' '||(p->>'time') end;
  if ev in ('review','invoice') and coalesce(arg,'') not like 'https://%' then continue; end if;
@@ -155,7 +158,7 @@ end $$;
 create trigger wa_booking_event after insert or update of status,payload on public.studioflow_bookings for each row execute function public.wa_booking_event();
 
 -- Mirror the existing verified Razorpay ledger. Never accept amounts or booking status from a client.
-create function public.wa_ledger() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+create function public.wa_ledger() returns trigger language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $$
 begin
  insert into wa_payments(owner_id,booking,amount_paise,status,payment_id)
  select b.owner_id,b.id::text,new.amount_paise,case when new.status='captured' then 'paid' else new.status::text end,new.payment_id
@@ -166,7 +169,7 @@ exception when others then raise warning 'WA ledger mirror skipped %',sqlstate; 
 end $$;
 create trigger wa_ledger after insert or update on public.studioflow_payment_orders for each row execute function public.wa_ledger();
 
-create function public.wa_capture() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+create function public.wa_capture() returns trigger language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $$
 declare p text:=new.recipient_wa_id; msg text:=coalesce(new.metadata->>'text',new.metadata->>'message',''); lead text:=new.metadata->>'ad_id';
 begin
  if not exists(select 1 from wa_settings where owner_id=new.owner_id) then return new; end if;
@@ -182,7 +185,7 @@ begin
 end $$;
 create trigger wa_capture after insert on public.salon_whatsapp_message_log for each row execute function public.wa_capture();
 
-create function public.wa_claim() returns setof public.wa_jobs language plpgsql security definer set search_path=public,pg_temp as $$
+create function public.wa_claim() returns setof public.wa_jobs language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $$
 declare today date:=(now() at time zone 'Asia/Kolkata')::date;
 begin
  insert into wa_jobs(owner_id,dedupe,phone,module,event,template,run_at,args)
