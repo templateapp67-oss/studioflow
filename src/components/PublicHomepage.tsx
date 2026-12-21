@@ -16,6 +16,7 @@ import { NexoraTemplateLibrary } from './nexora/NexoraTemplateLibrary';
 import { ExploreNexoraSection } from './nexora/ExploreNexoraSection';
 import { NexoraBrandMark } from './nexora/NexoraBrand';
 import AnimatedContent from './AnimatedContent';
+import DeployPlatformHeaderLaneway from './DeployPlatformHeaderLaneway';
 import { StarBorderWrap } from './StarBorderWrap';
 import { SiteHeader } from './nexora-landing/sections/SiteHeader';
 import { NexoraBreadcrumbs } from './nexora-landing/sections/NexoraBreadcrumbs';
@@ -204,6 +205,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
       />
 
       <main id="public-main-content">
+        <DeployPlatformHeaderLaneway />
         {/* 1 · Hero — one H1, one primary action, the LCP image. */}
         <section aria-labelledby="public-home-title" className="relative isolate overflow-hidden border-b nx-border nx-surface-alt">
           <div className="relative mx-auto grid max-w-[1280px] items-center gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12 lg:px-8 lg:py-14">
