@@ -309,7 +309,7 @@ await assert.rejects(
 // 5c. Valid quote: WELCOME15 (15% off) on Layer Haircut (hs-1, ₹950) -> ₹142.50 off = ₹807.50
 const quoteZiya15 = await asUser(customerA, 'authenticated', async () => {
   const res = await db.query(
-    `select public.studioflow_coupon_quote('ziya-hair-studio', '["hs-1"]'::jsonb, 'ziya15') as quote`,
+    `select public.studioflow_coupon_quote('ziya-hair-studio', '["hs-1"]'::jsonb, 'WELCOME15') as quote`,
   );
   return res.rows[0].quote;
 });
