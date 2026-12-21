@@ -30,7 +30,11 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
         run: |
           npm run build:cloudflare
-          npx --yes wrangler@4.44.0 deploy --dry-run --config wrangler.jsonc
+          npx --yes wrangler@4.44.0 deploy --dry-run --config wrangler.jsonc --outdir /tmp/studioflow-worker-bundle
+          if grep -r -q -E --include='*.js' 'node_modules/(vite/|rollup/dist/native|lightningcss/)' /tmp/studioflow-worker-bundle; then
+            echo "::error::Node-only development dependencies leaked into the Worker bundle."
+            exit 1
+          fi
 
       - name: Start the Cloudflare Worker locally and verify health
         env:

@@ -4,6 +4,7 @@ import {staffInviteEmailHandler,staffInviteStatus} from "./server/staffInviteEma
 import express from "express";
 import compression from "compression";
 import { createServer } from "node:http";
+import type { InlineConfig, ViteDevServer } from "vite";
 import path from "path";
 import { GoogleGenAI } from "@google/genai";
 import {
@@ -118,9 +119,13 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
 export interface ServerStartOptions {
   port?: number;
   assets?: WorkerAssetsBinding;
+  // The Node entry point injects Vite only for local development. The Worker
+  // has no runtime import of Vite/Rollup or their native build dependencies.
+  createDevServer?: (config: InlineConfig) => Promise<ViteDevServer>;
 }
 
 export async function startServer(options: ServerStartOptions = {}) {
+  const isProduction = Boolean(options.assets) || process.env.NODE_ENV === "production";
   const app = express();
   const httpServer = createServer(app);
   const portArg = options.port === undefined ? process.argv.indexOf('--port') : -1;
@@ -711,7 +716,7 @@ Return strictly valid JSON in this format:
 
   // Optional direct template preview, used only when explicitly enabled in development.
   // Query-string routes (including published sites and other templates) are unchanged.
-  if (process.env.NODE_ENV !== "production" && /^[a-z_]+$/.test(process.env.STUDIOFLOW_PREVIEW_TEMPLATE || "")) {
+  if (!isProduction && /^[a-z_]+$/.test(process.env.STUDIOFLOW_PREVIEW_TEMPLATE || "")) {
     app.get("/", (req, res, next) => {
       if (req.originalUrl !== "/") return next();
       return res.redirect(302, `/?template=${encodeURIComponent(process.env.STUDIOFLOW_PREVIEW_TEMPLATE!)}`);
@@ -719,7 +724,7 @@ Return strictly valid JSON in this format:
   }
 
   // Vite middleware for development
-  if (process.env.NODE_ENV !== "production") {
+  if (!isProduction) {
     const disableHmr = process.env.DISABLE_HMR === "true";
     // Vite still injects its client (and opens a socket) with hmr: false.
     // Supply the small CSS runtime its development transforms need instead.
@@ -744,9 +749,8 @@ Return strictly valid JSON in this format:
         `);
       });
     }
-    // Vite is development-only. Keep it out of the Cloudflare Worker production startup graph.
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
+    if (!options.createDevServer) throw new Error('Node development requires a Vite server factory');
+    const vite = await options.createDevServer({
       server: { middlewareMode: true, allowedHosts: ['.e2b.app', 'localhost', '127.0.0.1'], hmr: disableHmr ? false : { server: httpServer } },
       appType: "spa",
     });
