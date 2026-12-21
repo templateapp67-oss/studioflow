@@ -108,10 +108,10 @@ const EMPTY_METRICS: Metrics = {
   whatsappAdvanceCollectedINR: 0,
 };
 
-function WhatsAppPartnerPortal() {
+function WhatsAppPartnerPortal({ portalUrl }: { portalUrl?: string }) {
   // Public login URL only. Never accept redirects, tokens or salon data here.
   const portal = 'https://whatsapp.nexorasalon.online';
-  const enabled = import.meta.env.VITE_NEXORA_WHATSAPP_PORTAL === portal;
+  const enabled = portalUrl === portal;
 
   return (
     <section className="workspace-card" aria-labelledby="partner-portal-title">
@@ -273,7 +273,7 @@ async function functionError(error: unknown, fallback: string) {
   return new Error(typeof body?.error === 'string' ? body.error : fallback);
 }
 
-export const NexoraWhatsAppPanel: React.FC<{ onBookingsChanged?: () => Promise<void> | void }> = ({ onBookingsChanged }) => {
+export const NexoraWhatsAppPanel: React.FC<{ portalUrl?: string; onBookingsChanged?: () => Promise<void> | void }> = ({ onBookingsChanged, portalUrl }) => {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [preparedSignup, setPreparedSignup] = useState<PreparedSignup | null>(null);
@@ -507,7 +507,7 @@ export const NexoraWhatsAppPanel: React.FC<{ onBookingsChanged?: () => Promise<v
         )}
       </section>
 
-      <WhatsAppPartnerPortal />
+      <WhatsAppPartnerPortal portalUrl={portalUrl} />
 
       <section className="workspace-card">
         <p className="eyebrow">WhatsApp activity</p>
