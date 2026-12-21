@@ -43,7 +43,16 @@ jobs:
           EXPECTED_WORKER_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          # Wrangler infers the production route's hostname and rewrites it to
+          # loopback in responses. HTTP correctly triggers the app's canonical
+          # HTTPS redirect; test the actual HTTPS site with a one-run local CA.
+          tls_dir="$(mktemp -d)"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' \
+            -keyout "$tls_dir/key.pem" -out "$tls_dir/cert.pem"
+          export NODE_EXTRA_CA_CERTS="$tls_dir/cert.pem"
           npx --yes wrangler@4.44.0 dev --local --ip 127.0.0.1 --port 4180 \
+            --local-protocol https --https-key-path "$tls_dir/key.pem" --https-cert-path "$tls_dir/cert.pem" \
             --var "STUDIOFLOW_GIT_COMMIT:$EXPECTED_WORKER_SHA" \
             >/tmp/studioflow-cloudflare-worker.log 2>&1 &
           worker_pid=$!
@@ -51,10 +60,11 @@ jobs:
             cat /tmp/studioflow-cloudflare-worker.log || true
             kill "$worker_pid" 2>/dev/null || true
             wait "$worker_pid" 2>/dev/null || true
+            rm -rf "$tls_dir"
           }
           trap cleanup EXIT
           for attempt in $(seq 1 45); do
-            if curl --fail --silent http://127.0.0.1:4180/api/health >/tmp/cloudflare-worker-health.json; then
+            if curl --fail --silent --cacert "$tls_dir/cert.pem" https://127.0.0.1:4180/api/health >/tmp/cloudflare-worker-health.json; then
               break
             fi
             if ! kill -0 "$worker_pid" 2>/dev/null; then
@@ -66,17 +76,23 @@ jobs:
           done
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-          const origin = 'http://127.0.0.1:4180';
+          const origin = 'https://127.0.0.1:4180';
           const expected = process.env.EXPECTED_WORKER_SHA;
           const healthResponse = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(10000) });
           assert.equal(healthResponse.status, 200);
           const health = await healthResponse.json();
           assert.equal(health.status, 'ok');
           assert.equal(health.commit, expected, 'Worker health must identify the exact PR commit');
-          for (const path of ['/', '/pricing', '/customer-app', '/staff/accept?token=worker-smoke-fixture', '/staff/login', '/notifications']) {
+          for (const path of ['/', '/pricing', '/about', '/salon-os', '/customer-app', '/login', '/staff/accept?token=worker-smoke-fixture', '/staff/login', '/notifications']) {
             const response = await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
             assert.equal(response.status, 200, path + ' should be served by the Worker ASSETS binding; location=' + response.headers.get('location'));
             assert.equal(response.headers.get('location'), null, path + ' must not be redirected by HTML asset handling');
+            assert.match(response.headers.get('content-type') || '', /text\/html/i, path + ' must serve HTML');
+            assert.match(await response.text(), /<html[\s>]/i, path + ' must serve a complete HTML document');
+          }
+          for (const path of ['/server.cjs', '/storefront-renderer.cjs', '/.env']) {
+            const response = await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(10000) });
+            assert.equal(response.status, 404, path + ' must stay private');
           }
           console.log('PASS: Cloudflare Worker runtime, exact health SHA, public pages, customer app and internal app-shell routes are served without HTML redirects.');
           NODE

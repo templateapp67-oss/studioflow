@@ -31,6 +31,10 @@ assert.match(previewWorkflow, /wrangler@4\.44\.0 deploy --dry-run --config wrang
 assert.match(previewWorkflow, /Node-only development dependencies leaked into the Worker bundle/);
 assert.match(previewWorkflow, /name: Start the Cloudflare Worker locally and verify health/);
 assert.match(previewWorkflow, /wrangler@4\.44\.0 dev --local/);
+assert.match(previewWorkflow, /--local-protocol https/);
+assert.match(previewWorkflow, /NODE_EXTRA_CA_CERTS/);
+assert.match(previewWorkflow, /https:\/\/127\.0\.0\.1:4180/);
+assert.doesNotMatch(previewWorkflow, /NODE_TLS_REJECT_UNAUTHORIZED|--insecure/);
 assert.match(previewWorkflow, /Worker health must identify the exact PR commit/);
 assert.match(previewWorkflow, /Worker ASSETS binding/);
 assert.match(previewWorkflow, /\/staff\/accept\?token=worker-smoke-fixture/);
