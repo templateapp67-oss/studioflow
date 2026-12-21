@@ -13,4 +13,16 @@ configureStorefrontRenderer(
 );
 
 await startServer({ port, assets: env.ASSETS });
-export default httpServerHandler({ port });
+const nodeHandler = httpServerHandler({ port });
+
+export default {
+  fetch(request: Request): Promise<Response> {
+    // The Node HTTP adapter uses an internal HTTP connection even when
+    // the visitor connected over HTTPS. Forward the actual Worker URL
+    // scheme, replacing any client-supplied value, so the Express canonical
+    // middleware does not redirect HTTPS requests back to themselves.
+    const headers = new Headers(request.headers);
+    headers.set('x-forwarded-proto', new URL(request.url).protocol.slice(0, -1));
+    return nodeHandler.fetch(new Request(request, { headers }));
+  },
+};
