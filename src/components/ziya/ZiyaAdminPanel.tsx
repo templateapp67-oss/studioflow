@@ -47,7 +47,7 @@ function getSupabaseErrorMessage(error: unknown, fallback: string): string {
 function logSupabaseError(operation: string, error: unknown): void {
   if (!import.meta.env.DEV) return;
   const candidate = error && typeof error === 'object' ? (error as SupabaseErrorLike) : undefined;
-  console.error('[OwnerWorkspace Promotions/Rewards/Enquiries] ' + operation + ' failed', {
+  console.error('[OwnerWorkspace Promotions/Rewards/Enquiries] %s failed', operation, {
     code: candidate?.code, message: candidate?.message, details: candidate?.details,
     hint: candidate?.hint, status: candidate?.status, error,
   });
