@@ -3,8 +3,8 @@ import { readFileSync, readdirSync, mkdtempSync, rmSync, existsSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { classifyRenderAuditGate } from './lib/render-deployment-gate.mjs';
-import { waitForExactCommitHealth } from './render-production-health.mjs';
+import { classifyCloudflareAuditGate } from './lib/cloudflare-deployment-gate.mjs';
+import { waitForCloudflareWorkerHealth } from './cloudflare-worker-health.mjs';
 
 const expectedSha = '27761bf3c41788550d6de9fa1ea3979941ba9c01';
 const pending = JSON.parse(readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
@@ -18,16 +18,16 @@ const scenarios = [
   [{ repository: 'templateapp67-oss/studioflow', branch: 'main', productionRunConclusion: 'failure', deployJobConclusion: 'skipped' }, 'pending'],
   [{ repository: 'templateapp67-oss/studioflow', branch: 'main', productionRunConclusion: 'failure', deployJobConclusion: 'failure', deployStepConclusion: 'failure' }, 'failure'],
   [{ repository: 'templateapp67-oss/studioflow', branch: 'main', productionRunConclusion: 'success', deployJobConclusion: 'success', deployStepConclusion: 'success' }, 'audit'],
-  // Render deploy completed but a later SEO step failed: still audit the live SHA.
+  // Cloudflare Worker deployment completed but a later SEO step failed: still audit the live SHA.
   [{ repository: 'templateapp67-oss/studioflow', branch: 'main', productionRunConclusion: 'failure', deployJobConclusion: 'failure', deployStepConclusion: 'success' }, 'audit'],
   [{ repository: 'elsewhere/fork', branch: 'main', deployJobConclusion: 'success', deployStepConclusion: 'success' }, 'pending'],
 ];
 for (const [input, expected] of scenarios) {
-  assert.equal(classifyRenderAuditGate(input).decision, expected);
+  assert.equal(classifyCloudflareAuditGate(input).decision, expected);
 }
 
 let calls = 0;
-const success = await waitForExactCommitHealth({
+const success = await waitForCloudflareWorkerHealth({
   url: 'https://nexorasalon.online',
   expectedCommit: expectedSha,
   attempts: 3,
@@ -45,7 +45,7 @@ assert.equal(success.commit, expectedSha);
 
 let staleError = '';
 try {
-  await waitForExactCommitHealth({
+  await waitForCloudflareWorkerHealth({
     url: 'https://nexorasalon.online', expectedCommit: expectedSha,
     attempts: 2, intervalMs: 0, sleep: async () => {},
     fetchImpl: async () => ({ status: 200, json: async () => ({ status: 'ok', commit: 'old-release' }) }),
@@ -57,7 +57,7 @@ assert.match(staleError, new RegExp(expectedSha));
 
 let unhealthyError = '';
 try {
-  await waitForExactCommitHealth({
+  await waitForCloudflareWorkerHealth({
     url: 'https://nexorasalon.online', expectedCommit: expectedSha,
     attempts: 1, intervalMs: 0, sleep: async () => {},
     fetchImpl: async () => ({ status: 503, json: async () => ({}) }),
@@ -122,4 +122,4 @@ assert.match(productionWorkflow, /Block production apply while owner-review migr
 assert.match(productionWorkflow, /PENDING_OWNER_REVIEW_COUNT > 0/);
 assert.match(productionWorkflow, /No migration or Edge Function deployment will run/);
 assert.doesNotMatch(productionWorkflow, /studioflow-booking-emails|studioflow-email-retry|studioflow-payments/);
-console.log('PASS: gated releases are PENDING; Render deployment failures and stale-SHA health failures are distinct; the current owner-review migrations are surfaced and block apply; Phase 08 Edge Functions remain excluded from redeploy.');
+console.log('PASS: gated releases are PENDING; Cloudflare Worker deployment failures and stale-SHA health failures are distinct; the current owner-review migrations are surfaced and block apply; Phase 08 Edge Functions remain excluded from redeploy.');

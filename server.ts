@@ -1,4 +1,3 @@
-import "dotenv/config";
 import {sitemapHandler} from "./server/sitemap";
 import {bookingEmailHandler,emailStatusHandler} from "./server/bookingEmail";
 import {staffInviteEmailHandler,staffInviteStatus} from "./server/staffInviteEmail";
@@ -6,7 +5,6 @@ import express from "express";
 import compression from "compression";
 import { createServer } from "node:http";
 import path from "path";
-import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import {
   VEDA_AI_MODE_IDS,
@@ -65,6 +63,7 @@ import { voicePhoneFixtureHandler } from './server/voicePhoneFixture';
 import { isSarvamBrowserSdkReady, isVoiceProviderEnabled, isVoiceSalonAllowed, isVoiceSurfaceEnabled } from './server/voiceSessionGuard';
 import { openAiVoiceToolHandler } from './server/voiceToolGateway';
 import { aartiConfigHandler, aartiRuntimeProxyHandler, aartiToolsHandler } from './server/aartiSarvam';
+import { workerAssetsMiddleware, workerSendFileMiddleware, type WorkerAssetsBinding } from './server/workerAssets';
 
 /** Rejects huge or malformed bodies before they reach the AI provider. */
 function normalizeVedaDetails(input: any): VedaAiDetails | null {
@@ -116,18 +115,23 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
   });
 }
 
-async function startServer() {
+export interface ServerStartOptions {
+  port?: number;
+  assets?: WorkerAssetsBinding;
+}
+
+export async function startServer(options: ServerStartOptions = {}) {
   const app = express();
   const httpServer = createServer(app);
-  const portArg = process.argv.indexOf('--port');
-  const PORT = Number(portArg>=0?process.argv[portArg+1]:process.env.PORT||3000);
+  const portArg = options.port === undefined ? process.argv.indexOf('--port') : -1;
+  const PORT = Number(options.port ?? (portArg >= 0 ? process.argv[portArg + 1] : process.env.PORT || 3000));
   if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) throw new Error('Invalid server port');
 
   // Behind a proxy (Vercel sets VERCEL=1) the caller address arrives in
   // x-forwarded-for. `trust proxy` is enabled only there or when TRUST_PROXY is
   // set explicitly, so a directly exposed server cannot be spoofed into
   // resetting its own rate-limit budget with a forged header.
-  const trustProxy = process.env.TRUST_PROXY || (process.env.VERCEL ? '1' : '');
+  const trustProxy = process.env.TRUST_PROXY || (process.env.VERCEL || process.env.STUDIOFLOW_RUNTIME_TARGET === 'cloudflare' ? '1' : '');
   if (trustProxy) app.set('trust proxy', trustProxy);
   app.disable('x-powered-by');
 
@@ -177,7 +181,9 @@ async function startServer() {
 
   // Defence in depth behind asyncHandler: a stray rejection is logged instead of
   // taking the API down. See server/httpSafety.ts for the full rationale.
-  installProcessGuards();
+  // Cloudflare owns the Worker isolate lifecycle; Node process exit guards
+  // are only appropriate for a long-lived Node server process.
+  if (!options.assets) installProcessGuards();
 
   // Per-caller budgets for the cost-bearing AI routes. Each request costs a
   // Gemini call, so the ceiling is deliberately low; verified owners get their
@@ -250,7 +256,7 @@ async function startServer() {
   // API Routes
   app.get("/api/health", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    const revision = process.env.RENDER_GIT_COMMIT || "";
+    const revision = process.env.STUDIOFLOW_GIT_COMMIT || process.env.RENDER_GIT_COMMIT || "";
     res.json({ status: "ok", app: "StudioFlow White-label Salon OS", commit: /^[a-f0-9]{40}$/i.test(revision) ? revision : null });
   });
 
@@ -738,6 +744,8 @@ Return strictly valid JSON in this format:
         `);
       });
     }
+    // Vite is development-only. Keep it out of the Cloudflare Worker production startup graph.
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, allowedHosts: ['.e2b.app', 'localhost', '127.0.0.1'], hmr: disableHmr ? false : { server: httpServer } },
       appType: "spa",
@@ -765,8 +773,9 @@ Return strictly valid JSON in this format:
     // Public hashed JS/CSS and server-rendered HTML are compressible. Negotiate
     // gzip/Brotli using the actual Accept-Encoding header, without touching API
     // responses (including streaming endpoints or authenticated data).
+    if (options.assets) app.use(workerSendFileMiddleware(options.assets, distPath));
     const compressPublic = compression();
-    app.use((req, res, next) => {
+    if (!options.assets) app.use((req, res, next) => {
       if ((req.method !== 'GET' && req.method !== 'HEAD') ||
           req.path === '/api' || req.path.startsWith('/api/') || req.headers.range) return next();
       return compressPublic(req, res, next);
@@ -801,7 +810,7 @@ Return strictly valid JSON in this format:
     app.all("/api/storefront", (req, res, next) => {
       void storefrontHandler(req, res).catch(next);
     });
-    app.use(express.static(distPath, { redirect: false }));
+    app.use(options.assets ? workerAssetsMiddleware(options.assets) : express.static(distPath, { redirect: false }));
     app.all("/api/*", (_req, res) => {
       res.status(404).json({error:'Unknown API endpoint'});
     });
@@ -869,9 +878,8 @@ Return strictly valid JSON in this format:
     });
   }
 
-  httpServer.listen(PORT, "0.0.0.0", () => {
+  httpServer.listen(PORT, () => {
     safeLogger.log(`StudioFlow Salon OS running on http://0.0.0.0:${PORT}`);
   });
+  return httpServer;
 }
-
-startServer();

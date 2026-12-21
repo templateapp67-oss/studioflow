@@ -348,7 +348,7 @@ check('required checks are unique, non-empty and include every mandatory workflo
 
 check('post-merge checks are excluded so the gate cannot deadlock', () => {
   const postMerge = REQUIRED_CHECKS.filter((entry) => entry.classification === 'post-merge').map((entry) => entry.name);
-  for (const name of ['Deploy to Render', 'Render exact-commit live browser and health', 'Required CI']) {
+  for (const name of ['Deploy to Cloudflare Workers', 'Cloudflare Worker exact-commit live browser and health', 'Required CI']) {
     assert.ok(postMerge.includes(name), `${name} is classified post-merge`);
   }
   for (const entry of REQUIRED_CHECKS) {

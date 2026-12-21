@@ -24,6 +24,13 @@ jobs:
       - run: npm install --global bun@1.4.5
       - run: bun install --frozen-lockfile && git diff --exit-code -- bun.lock
       - run: npm test
+      - name: Build and validate Cloudflare Worker bundle without deployment
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          npm run build:cloudflare
+          npx --yes wrangler@4.44.0 deploy --dry-run --config wrangler.jsonc
       - run: node scripts/verify-render-auth-alias.mjs
       - name: Verify offline database publish
         run: node scripts/verify-publish-e2e.mjs

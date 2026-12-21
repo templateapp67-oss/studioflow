@@ -234,17 +234,23 @@ assert.equal(countRuntimeLogRecords(''), 0);
 const production = workflows.production;
 const deploy = production.split('\n  deploy:\n')[1];
 assert(deploy, 'production deploy job exists');
-// Render production deploy must fail closed and retain live SEO verification.
-assert(deploy.includes('name: Deploy to Render'));
-assert(!/VERCEL_TOKEN|vercel@|deploy-production\.ps1/.test(deploy), 'Production must not invoke Vercel');
-const deployStep = deploy.split('- name: Deploy reviewed commit to Render')[1]?.split('\n      - ')[0];
-assert(deployStep?.includes('node scripts/deploy-render-production.mjs'));
-assert(deployStep.includes('RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}'));
-assert(!deployStep.includes('continue-on-error: true'));
-const renderScript = readFileSync('scripts/deploy-render-production.mjs', 'utf8');
-for (const gate of ["assert.equal(service.branch, 'main'", "assert.equal(service.autoDeployTrigger, 'off'", "assert.equal(service.serviceDetails?.healthCheckPath, '/api/health'", "commitId: sha", "assert.equal(current.commit?.id, sha", "assert.equal(body.commit, sha", "assert.ok(live"]) {
-  assert(renderScript.includes(gate), 'Missing Render release safety gate: ' + gate);
-}
+// Cloudflare production deploy must fail closed, verify the exact SHA and retain live SEO checks.
+assert(deploy.includes('name: Deploy to Cloudflare Workers'));
+assert(!/RENDER_API_KEY|RENDER_SERVICE_ID|deploy-render-production\.mjs|VERCEL_TOKEN|vercel@|deploy-production\.ps1/.test(deploy),
+  'Production must not invoke retired Render or Vercel deployment targets');
+const tokenGate = deploy.split('- name: Validate Cloudflare deployment credential')[1]?.split('\n      - ')[0];
+assert(tokenGate?.includes('CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}'));
+assert(tokenGate.includes('The Worker was not deployed.'));
+assert(!tokenGate.includes('continue-on-error: true'));
+const cloudflareBuild = deploy.split('- name: Build Cloudflare Worker and static assets')[1]?.split('\n      - ')[0];
+assert(cloudflareBuild?.includes('npm run build:cloudflare'));
+const cloudflareDeploy = deploy.split('- name: Deploy reviewed commit to Cloudflare Workers')[1]?.split('\n      - ')[0];
+assert(cloudflareDeploy?.includes('wrangler@4.44.0 deploy --config wrangler.jsonc'));
+assert(cloudflareDeploy.includes('CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}'));
+assert(cloudflareDeploy.includes('STUDIOFLOW_GIT_COMMIT'));
+assert(!cloudflareDeploy.includes('continue-on-error: true'));
+assert(deploy.includes('node scripts/cloudflare-worker-health.mjs'));
+assert(deploy.includes('EXPECTED_CLOUDFLARE_SHA: ${{ github.sha }}'));
 const seo = deploy.split('- name: Verify production live SEO and HTTP redirects')[1]?.split('\n      - ')[0];
 assert(seo?.includes('node scripts/verify-live-seo-http.mjs'));
 assert(!seo.includes('continue-on-error: true'));

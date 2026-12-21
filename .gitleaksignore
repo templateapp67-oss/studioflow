@@ -17,3 +17,11 @@ d8be31172ead5305bb64f3776a3d8a1b54f66754:scripts/generate-sitemap.mjs:generic-ap
 
 # Public agreement version identifier. This value is stored as a review request key.
 a37805e7c9d3d82561cd5795e2f25a54380ac186:supabase/migrations/20261219193000_marketplace_partner_review_consent.sql:generic-api-key:17
+
+# Historical findings from the initial Cloudflare Worker scaffold. These exact
+# values are Supabase publishable/anon client keys (browser-safe, not service-role
+# credentials) and were removed from the current Wrangler config and workflow.
+a76e657b2d819ba254220bd0fa8d13499e236509:wrangler.jsonc:generic-api-key:25
+a76e657b2d819ba254220bd0fa8d13499e236509:wrangler.jsonc:generic-api-key:26
+2ef871ce74cd5b5abd72dea4f7204770052bdbe8:.github/workflows/production.yml:generic-api-key:582
+2ef871ce74cd5b5abd72dea4f7204770052bdbe8:.github/workflows/production.yml:generic-api-key:583

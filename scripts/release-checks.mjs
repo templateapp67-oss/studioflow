@@ -289,14 +289,14 @@ export const REQUIRED_CHECKS = [
 
   // --- post-merge ----------------------------------------------------------
   {
-    name: 'Render exact-commit live browser and health',
-    workflow: 'Render Production Audit',
+    name: 'Cloudflare Worker exact-commit live browser and health',
+    workflow: 'Cloudflare Worker Production Audit',
     workflowFile: '.github/workflows/render-production-audit.yml',
     job: 'live',
     classification: 'post-merge',
     evidence: 'hosted',
     timeoutMinutes: 60,
-    notes: 'Production exact-commit audit. Belongs to post-deployment verification; requiring it pre-merge would deadlock the gate.',
+    notes: 'Cloudflare production exact-commit audit. Belongs to post-deployment verification; requiring it pre-merge would deadlock the gate.',
   },
   {
     name: 'Required CI',
@@ -306,7 +306,7 @@ export const REQUIRED_CHECKS = [
     classification: 'post-merge',
     evidence: 'hosted',
     timeoutMinutes: 60,
-    notes: 'Production release pipeline (reusable CI call, migration dry-run/apply, deploy). Merge/deploy remains manual and approved.',
+    notes: 'Production release pipeline (reusable CI call, migration dry-run/apply, Cloudflare Worker deploy). Merge/deploy remains manual and approved.',
   },
   {
     name: 'Detect Supabase migration changes',
@@ -336,7 +336,7 @@ export const REQUIRED_CHECKS = [
     timeoutMinutes: 30,
   },
   {
-    name: 'Deploy to Render',
+    name: 'Deploy to Cloudflare Workers',
     workflow: 'Production',
     workflowFile: '.github/workflows/production.yml',
     job: 'deploy',
