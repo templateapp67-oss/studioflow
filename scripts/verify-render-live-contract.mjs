@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import './verify-cloudflare-node-dependencies.mjs';
 
 const previewWorkflow = readFileSync('.github/workflows/render-preview.yml', 'utf8');
 const productionAudit = readFileSync('.github/workflows/render-production-audit.yml', 'utf8');
@@ -71,7 +72,7 @@ assert.deepEqual(workerConfig.routes.map(route => [route.pattern, route.custom_d
   ['www.nexorasalon.online', true],
 ]);
 assert.equal(workerConfig.workers_dev, false);
-assert.equal(workerConfig.limits.cpu_ms, 30000, 'SSR production Worker requires the Workers Paid CPU budget');
+assert.ok(!Object.hasOwn(workerConfig, 'limits'), 'Free plan must not request a paid CPU override');
 assert.equal(workerConfig.vars.STUDIOFLOW_RUNTIME_TARGET, 'cloudflare');
 assert.equal(workerConfig.vars.SUPABASE_URL, 'https://zilwgiuiygqqardzutxi.supabase.co');
 

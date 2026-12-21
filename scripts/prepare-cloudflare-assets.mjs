@@ -1,4 +1,7 @@
+import { prepareWorkerNodeDependencies } from './prepare-cloudflare-node-dependencies.mjs';
 import { writeFile } from 'node:fs/promises';
+
+prepareWorkerNodeDependencies();
 
 const assetsIgnore = [
   // The CJS renderer is imported by the Worker bundle and must never be public.
