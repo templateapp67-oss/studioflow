@@ -568,7 +568,31 @@ try {
     const card = cards.nth(index);
     const image = card.locator('img').first();
     await image.scrollIntoViewIfNeeded();
-    await image.evaluate((element) => element.decode());
+    // Native lazy loading schedules its request asynchronously after the
+    // scroll/layout step. Calling decode() before a candidate is selected
+    // can reject with EncodingError even for a valid WebP. Wait for the
+    // actual browser image to finish loading, then require a successful,
+    // stable-source decode. Never accept a broken or missing image.
+    await image.evaluate(async (element) => {
+      const deadline = performance.now() + 10000;
+      let lastError = '';
+      while (performance.now() < deadline) {
+        const source = element.currentSrc;
+        if (source && element.complete && element.naturalWidth > 0) {
+          try {
+            await element.decode();
+            if (element.currentSrc === source && element.complete && element.naturalWidth > 0) return;
+          } catch (error) {
+            lastError = String(error?.message || error);
+          }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      const path = new URL(element.currentSrc || element.src, document.baseURI).pathname;
+      throw new Error('Template preview did not load and decode: ' + path
+        + ' (complete=' + element.complete + ', naturalWidth=' + element.naturalWidth
+        + (lastError ? ', decode=' + lastError : '') + ')');
+    });
     const stats = await image.evaluate((element) => ({
       templateId: element.closest('[data-template-id]')?.getAttribute('data-template-id') || '',
       src: new URL(element.currentSrc || element.src).pathname,

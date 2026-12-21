@@ -44,7 +44,7 @@ type HoverCardProps = {
  *
  * The card is portalled to the document body so page overflow and stacking
  * contexts cannot clip it. Hover is ignored for touch pointers; keyboard focus
- * opens immediately. Escape and page scrolling dismiss it, and ArrowDown moves
+ * opens immediately. Escape and scrolling away dismiss it, and ArrowDown moves
  * focus into the card when it contains interactive content.
  */
 export function HoverCard({
@@ -177,7 +177,26 @@ export function HoverCard({
       setPosition({ top, left, side });
     };
 
+    // Tabbing to a below-the-fold trigger causes the browser to scroll it into
+    // view after focus has already opened the card. Keep keyboard focus open
+    // and measure its new position, rather than treating that scroll as a
+    // pointer dismissal. Ordinary hover scrolling still dismisses immediately.
+    const onScroll = (event: Event) => {
+      if (floatingRef.current?.contains(event.target as Node)) return;
+      const trigger = triggerNode();
+      const anchor = trigger?.getBoundingClientRect();
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      if (trigger && document.activeElement === trigger
+        && trigger.matches(':focus-visible') && anchor
+        && anchor.bottom > 0 && anchor.top < viewportHeight) {
+        updatePosition();
+        return;
+      }
+      dismiss(true);
+    };
+
     const frame = window.requestAnimationFrame(updatePosition);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', updatePosition);
     window.visualViewport?.addEventListener('resize', updatePosition);
     const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updatePosition);
@@ -187,11 +206,12 @@ export function HoverCard({
     if (panelRef.current) resizeObserver?.observe(panelRef.current);
     return () => {
       window.cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', updatePosition);
       window.visualViewport?.removeEventListener('resize', updatePosition);
       resizeObserver?.disconnect();
     };
-  }, [align, open, triggerNode]);
+  }, [align, dismiss, open, triggerNode]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -200,15 +220,9 @@ export function HoverCard({
       event.preventDefault();
       dismiss(true);
     };
-    const onScroll = (event: Event) => {
-      if (floatingRef.current?.contains(event.target as Node)) return;
-      dismiss(true);
-    };
     document.addEventListener('keydown', onKeyDown);
-    window.addEventListener('scroll', onScroll, true);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('scroll', onScroll, true);
     };
   }, [dismiss, open]);
 
