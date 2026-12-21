@@ -90,6 +90,26 @@ for (let round = 0; round < 12 && pending.size; round++) {
 }
 assert.equal(pending.size, 0, 'Backend migrations converged');
 
+// The backend-only harness may not install the generic template catalogue.
+// Model an existing legacy installation explicitly before applying Ziya's migration.
+// Never replace an existing table: its actual schema must satisfy the contract.
+await db.exec(`
+  create table if not exists public.loyalty_rewards (
+    id uuid primary key default gen_random_uuid(),
+    owner_id uuid not null,
+    required_points integer not null
+  )
+`);
+const readLegacyRewards = () => db.query(`
+  select column_name, data_type, is_nullable, column_default
+    from information_schema.columns
+   where table_schema = 'public' and table_name = 'loyalty_rewards'
+   order by ordinal_position
+`);
+const legacyRewardsBefore = await readLegacyRewards();
+assert.ok(legacyRewardsBefore.rows.some((r) => r.column_name === 'owner_id'), 'Legacy fixture has owner_id before migration');
+assert.ok(legacyRewardsBefore.rows.some((r) => r.column_name === 'required_points'), 'Legacy fixture has required_points before migration');
+
 // Match timestamp order: shared multibranch support and social videos,
 // then Ziya's migration, followed by the reconciled Template 12 version.
 await db.exec(readFileSync('supabase/pending-features/202610300004_multibranch_support.sql', 'utf8'));
@@ -123,10 +143,8 @@ for (const row of rlsRes.rows) {
 }
 
 // The salon feature migration must not overwrite the shared template catalogue.
-const legacyRewards = await db.query(`
-  select column_name from information_schema.columns
-   where table_schema = 'public' and table_name = 'loyalty_rewards'
-`);
+const legacyRewards = await readLegacyRewards();
+assert.deepEqual(legacyRewards.rows, legacyRewardsBefore.rows, 'Legacy catalogue schema is unchanged after migration and replay');
 assert.ok(legacyRewards.rows.some((r) => r.column_name === 'owner_id'), 'Existing generic loyalty_rewards owner_id column is preserved');
 assert.ok(legacyRewards.rows.some((r) => r.column_name === 'required_points'), 'Existing generic loyalty_rewards required_points column is preserved');
 assert.ok(!legacyRewards.rows.some((r) => r.column_name === 'salon_id'), 'Ziya feature did not repurpose the legacy loyalty_rewards table');
