@@ -1,3 +1,7 @@
+import {
+  resolveOwnerBookingAlerts,
+  suppressedReason,
+} from "../_shared/bookingNotificationPreference.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 const env = (key: string) => Deno.env.get(key) || "";
 const url = env("SUPABASE_URL"),
@@ -86,6 +90,23 @@ async function cloud(owner: string, to: string, payload: object) {
     "Bearer " + c.token,
   );
 }
+const preferenceStore: Parameters<typeof resolveOwnerBookingAlerts>[0] = {
+  auth: { admin: { getUserById: async (id) => db.auth.admin.getUserById(id) } },
+  from: (table) => ({
+    select: (columns) => ({
+      eq: (name, value) => ({
+        maybeSingle: async () => {
+          const result = await db
+            .from(table)
+            .select(columns)
+            .eq(name, value)
+            .maybeSingle<Record<string, unknown>>();
+          return { data: result.data, error: result.error };
+        },
+      }),
+    }),
+  }),
+};
 async function dispatch(j: any) {
   const owner = j.owner_id;
   const [s, c, t] = await Promise.all([
@@ -109,6 +130,11 @@ async function dispatch(j: any) {
       state: "blocked",
       detail: "Check consent, template, timing and settings",
     };
+  if (j.event === "summary") {
+    const preference = await resolveOwnerBookingAlerts(preferenceStore, owner);
+    if (!preference.enabled || s.rules.staffPhone !== j.phone)
+      return { state: "blocked", detail: suppressedReason("booking") };
+  }
   if (j.booking) {
     const b = get(
       await db

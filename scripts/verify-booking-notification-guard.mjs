@@ -49,10 +49,9 @@ const functions = readdirSync(functionsDir)
 // must say so in code. Anything unclassified fails this suite, so a new sender
 // cannot slip in without a decision.
 const OWNER_ALERT_SENDERS = new Map([
-  // No sender in this repository currently delivers book/reminder/payment alerts
-  // to the owner: the pairing link feeds the external Nexora device app and the
-  // in-app feed has no writers. When one is added it belongs here, and the loop
-  // below requires it to import the shared guard.
+  // Only the daily staff count is a salon-side booking alert. Customer templates
+  // have their own consent checks and do not use the device switch.
+  ['salon-wa-hub', 'optional daily team booking count'],
 ]);
 
 const CUSTOMER_FACING = new Map([
@@ -98,6 +97,11 @@ for (const fn of functions) {
       `${fn.name} delivers to the customer (${customer}) and must not be gated on the owner switch`);
   }
 }
+
+const hub = functions.find(fn => fn.name === 'salon-wa-hub').source;
+assert.match(hub, /if \(j\.event === "summary"\) \{[^}]*resolveOwnerBookingAlerts\(preferenceStore, owner\)/,
+  'check the device preference only for the daily booking count');
+assert.match(hub, /!c\?\.consent_at[\s\S]*c\.stopped/, 'every recipient needs permission');
 
 // A customer receipt must be triggered by the customer's phone, never the owner's.
 const webhook = functions.find((fn) => fn.name === 'nexora-whatsapp-webhook').source;
