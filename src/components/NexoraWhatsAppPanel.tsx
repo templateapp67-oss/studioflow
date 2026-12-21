@@ -108,6 +108,39 @@ const EMPTY_METRICS: Metrics = {
   whatsappAdvanceCollectedINR: 0,
 };
 
+function WhatsAppPartnerPortal() {
+  // Public login URL only. Never accept redirects, tokens or salon data here.
+  const portal = 'https://whatsapp.nexorasalon.online';
+  const enabled = import.meta.env.VITE_NEXORA_WHATSAPP_PORTAL === portal;
+
+  return (
+    <section className="workspace-card" aria-labelledby="partner-portal-title">
+      <p className="eyebrow">Optional add-on</p>
+      <h2 id="partner-portal-title">NEXORA WhatsApp Marketing</h2>
+      <p className="muted mt-1">
+        {enabled
+          ? 'Sign in separately with your salon account to manage campaigns and team replies. Your plan and message charges apply.'
+          : 'Coming soon. We are preparing a separate portal for customer offers, team replies and follow-ups. Pricing is pending.'}
+      </p>
+      <details className="mt-4">
+        <summary className="cursor-pointer font-semibold">How to get your salon ready</summary>
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
+          <li>Keep your salon business details and WhatsApp number ready. Check number compatibility with support before changing an existing connection.</li>
+          <li>Confirm your plan, message rates and team access before activating the service.</li>
+          <li>Use approved templates for offers. Only contact customers who opted in and exclude anyone who opted out.</li>
+          <li>Send a test to your own number and review the message before starting a campaign.</li>
+        </ol>
+        <p className="muted mt-3">This panel does not sync contacts, send campaigns or change your booking setup.</p>
+      </details>
+      {enabled && (
+        <a className="secondary-action mt-4 inline-flex" href={portal} target="_blank" rel="noopener noreferrer">
+          Open marketing portal ↗
+        </a>
+      )}
+    </section>
+  );
+}
+
 function money(value: number) {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value || 0);
 }
@@ -473,6 +506,8 @@ export const NexoraWhatsAppPanel: React.FC<{ onBookingsChanged?: () => Promise<v
           </div>
         )}
       </section>
+
+      <WhatsAppPartnerPortal />
 
       <section className="workspace-card">
         <p className="eyebrow">WhatsApp activity</p>
