@@ -3,6 +3,7 @@ import { Eyebrow } from '../ui';
 import { useDemoDialog } from '../../nexora-pricing/DemoProvider';
 import { useLandingModel } from '../LandingContentProvider';
 import { trackNexoraFunnel } from '../../../lib/nexoraFunnelTracking';
+import { StarBorderWrap } from '../../StarBorderWrap';
 
 export function FinalCtaSection({
   id = 'get-started',
@@ -23,20 +24,24 @@ export function FinalCtaSection({
           <h2 id="sl-final-title">{copy.finalTitle}</h2>
           <p>{copy.finalDescription}</p>
           <div className="sl-final__actions">
-            <a className="sl-btn sl-btn--accent" href={cta.signup}
-              onClick={() => trackNexoraFunnel('cta_click', {
-                cta_id: 'create_salon_website',
-                placement: 'final_cta',
-                destination: cta.signup,
-              })}>
-              {primaryLabel ?? 'Get Started With Nexora SalonOS'} <ArrowRight size={16} aria-hidden="true" />
-            </a>
-            <button type="button" className="sl-btn sl-btn--on-dark" onClick={() => {
-              trackNexoraFunnel('cta_click', { cta_id: 'request_product_walkthrough', placement: 'final_cta', destination: 'walkthrough_enquiry' });
-              openDemo();
-            }}>
-              {demoLabel} <MessageCircle size={16} aria-hidden="true" />
-            </button>
+            <StarBorderWrap radius={14}>
+              <a className="sl-btn sl-btn--accent" href={cta.signup}
+                onClick={() => trackNexoraFunnel('cta_click', {
+                  cta_id: 'create_salon_website',
+                  placement: 'final_cta',
+                  destination: cta.signup,
+                })}>
+                {primaryLabel ?? 'Get Started With Nexora SalonOS'} <ArrowRight size={16} aria-hidden="true" />
+              </a>
+            </StarBorderWrap>
+            <StarBorderWrap radius={14}>
+              <button type="button" className="sl-btn sl-btn--on-dark" onClick={() => {
+                trackNexoraFunnel('cta_click', { cta_id: 'request_product_walkthrough', placement: 'final_cta', destination: 'walkthrough_enquiry' });
+                openDemo();
+              }}>
+                {demoLabel} <MessageCircle size={16} aria-hidden="true" />
+              </button>
+            </StarBorderWrap>
           </div>
           <p className="sl-final__note">
             Annual plan prices include GST and are billed once per year; the monthly figure is only an equivalent.

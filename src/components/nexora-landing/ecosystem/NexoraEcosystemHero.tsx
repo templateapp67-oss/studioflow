@@ -3,6 +3,7 @@ import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { NEXORA_ABOUT_ARTWORK } from '../../../lib/nexoraAboutArtwork';
 import { NEXORA_ECOSYSTEM_SEO, type NexoraEcosystemPath } from '../../../lib/nexoraEcosystemSeo';
 import { SiteHeader } from '../sections/SiteHeader';
+import { StarBorderWrap } from '../../StarBorderWrap';
 import { NexoraBreadcrumbs } from '../sections/NexoraBreadcrumbs';
 import { NEXORA_TITLE_MOTION, useNexoraTitleDemote } from './useNexoraTitleDemote';
 import './nexoraEcosystemHero.css';
@@ -185,10 +186,12 @@ export function NexoraEcosystemHero({
           <p className="nxh-hero__lead">{intro}</p>
 
           <div className="nxh-hero__actions nxh-reveal" style={{ '--nxh-reveal-delay': 90 } as CSSProperties}>
-            <a className="nxh-btn nxh-btn--primary" href={primaryHref}>
-              {primaryLabel}
-              <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
-            </a>
+            <StarBorderWrap radius={14}>
+              <a className="nxh-btn nxh-btn--primary" href={primaryHref}>
+                {primaryLabel}
+                <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
+              </a>
+            </StarBorderWrap>
             <a className="nxh-btn nxh-btn--ghost" href={isAbout ? '#android-salon-booking-app' : '/'}>
               {isAbout ? 'Explore the Android Booking App' : 'Back to Nexora'}
             </a>

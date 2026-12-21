@@ -61,6 +61,7 @@ import { CATEGORY_STANDARDIZED_DATA, Testimonial } from '../templateData';
 import { applyTemplateDesign } from '../lib/templateSelection';
 import { INITIAL_SALON_PROFILE } from '../mockData';
 import { BookingModal } from './BookingModal';
+import { StarBorderWrap } from './StarBorderWrap';
 import { InlineEditable } from './InlineEditable';
 import { SidePanelCustomizer, SectionVisibilityState, DEFAULT_SECTION_VISIBILITY } from './SidePanelCustomizer';
 
@@ -827,15 +828,17 @@ const SalonWebsiteEditor: React.FC<SalonWebsitePreviewProps> = ({
               </button>
 
               {/* Fast Test Booking Modal Button */}
-              <button
-                type="button"
-                onClick={() => handleOpenBooking()}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
-                id="test-booking-flow-btn"
-              >
-                <CalendarCheck className="w-4 h-4" />
-                <span>Test Booking (₹)</span>
-              </button>
+              <StarBorderWrap radius={12} color={activeAccent.primaryHex}>
+                <button
+                  type="button"
+                  onClick={() => handleOpenBooking()}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                  id="test-booking-flow-btn"
+                >
+                  <CalendarCheck className="w-4 h-4" />
+                  <span>Test Booking (₹)</span>
+                </button>
+              </StarBorderWrap>
             </div>
 
           </div>
@@ -1108,15 +1111,17 @@ const SalonWebsiteEditor: React.FC<SalonWebsitePreviewProps> = ({
               </div>
 
               {/* Header Sticky Booking Trigger */}
-              <button
-                type="button"
-                onClick={() => handleOpenBooking()}
-                className="font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer text-white hover:opacity-90"
-                style={{ backgroundColor: activeAccent.primaryHex }}
-              >
-                <CalendarCheck className="w-4 h-4" />
-                <span>Book Appointment</span>
-              </button>
+              <StarBorderWrap radius={12} color={activeAccent.primaryHex}>
+                <button
+                  type="button"
+                  onClick={() => handleOpenBooking()}
+                  className="font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer text-white hover:opacity-90"
+                  style={{ backgroundColor: activeAccent.primaryHex }}
+                >
+                  <CalendarCheck className="w-4 h-4" />
+                  <span>Book Appointment</span>
+                </button>
+              </StarBorderWrap>
             </div>
             <nav aria-label="Salon website sections" className="w-full flex flex-wrap gap-x-5 gap-y-3 border-t border-current/10 pt-3 text-xs font-semibold">{[['promo','Offers'],['videos','Videos & reels'],['testimonials','Client experiences'],['social','Social media'],['bookings','Bookings & calendar'],['share','Share & referral'],['policies','Salon policies']].filter(([key])=>sectionVisibility[key]).map(([key,label])=><a key={key} className="hover:underline" href={`#salon-${key}`}>{label}</a>)}</nav>
           </header>
@@ -1255,18 +1260,20 @@ const SalonWebsiteEditor: React.FC<SalonWebsitePreviewProps> = ({
 
                 {/* Primary Action Buttons */}
                 <div className="flex flex-wrap items-center gap-3.5 mt-8">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenBooking()}
-                    className="font-bold text-sm px-6 py-3.5 rounded-xl shadow-lg transition-all flex items-center gap-2 cursor-pointer hover:opacity-90 hover:scale-[1.02] active:scale-[0.98]"
-                    style={{ 
-                      backgroundColor: heroAIStyling.primaryBtnBg,
-                      color: heroAIStyling.primaryBtnText 
-                    }}
-                  >
-                    <span>Book Now in INR (₹)</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+                  <StarBorderWrap radius={14} color={activeAccent.primaryHex}>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenBooking()}
+                      className="font-bold text-sm px-6 py-3.5 rounded-xl shadow-lg transition-all flex items-center gap-2 cursor-pointer hover:opacity-90 hover:scale-[1.02] active:scale-[0.98]"
+                      style={{ 
+                        backgroundColor: heroAIStyling.primaryBtnBg,
+                        color: heroAIStyling.primaryBtnText 
+                      }}
+                    >
+                      <span>Book Now in INR (₹)</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </StarBorderWrap>
 
                   <a
                     href={`https://wa.me/${activeProfile.whatsapp.replace(/\D/g, '')}?text=Hello%20${encodeURIComponent(activeProfile.businessName)},%20I%20would%20like%20to%20inquire%20about%20booking%20an%20appointment.`}
@@ -2147,14 +2154,16 @@ const SalonWebsiteEditor: React.FC<SalonWebsitePreviewProps> = ({
                 </div>
 
                 <div className="pt-3 border-t border-slate-200 flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenBooking()}
-                    className="font-bold text-xs px-5 py-2.5 rounded-xl text-white shadow-xs cursor-pointer hover:opacity-90 transition-opacity"
-                    style={{ backgroundColor: activeAccent.primaryHex }}
-                  >
-                    Schedule Your Appointment
-                  </button>
+                  <StarBorderWrap radius={12} color={activeAccent.primaryHex}>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenBooking()}
+                      className="font-bold text-xs px-5 py-2.5 rounded-xl text-white shadow-xs cursor-pointer hover:opacity-90 transition-opacity"
+                      style={{ backgroundColor: activeAccent.primaryHex }}
+                    >
+                      Schedule Your Appointment
+                    </button>
+                  </StarBorderWrap>
 
                   <a
                     href={`https://wa.me/${activeProfile.whatsapp.replace(/\D/g, '')}`}

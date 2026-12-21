@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { useLandingModel } from '../LandingContentProvider';
 import { trackNexoraFunnel } from '../../../lib/nexoraFunnelTracking';
+import { StarBorderWrap } from '../../StarBorderWrap';
 
 /**
  * A single mobile conversion action. It hides when the final CTA/footer is
@@ -48,14 +49,16 @@ export function MobileActionBar() {
 
   return (
     <nav className="sl-mobile-bar" aria-label="Quick actions" hidden={!visible || keyboardOpen}>
-      <a className="sl-btn sl-btn--primary" href={cta.signup}
-        onClick={() => trackNexoraFunnel('cta_click', {
-          cta_id: 'create_salon_website',
-          placement: 'mobile_sticky_bar',
-          destination: cta.signup,
-        })}>
-        Create My Salon Website <ArrowRight size={15} aria-hidden="true" />
-      </a>
+      <StarBorderWrap radius={14} className="nx-star-border-wrap--block">
+        <a className="sl-btn sl-btn--primary" href={cta.signup}
+          onClick={() => trackNexoraFunnel('cta_click', {
+            cta_id: 'create_salon_website',
+            placement: 'mobile_sticky_bar',
+            destination: cta.signup,
+          })}>
+          Create My Salon Website <ArrowRight size={15} aria-hidden="true" />
+        </a>
+      </StarBorderWrap>
       <p className="sl-mobile-bar__note">Preview before signup · No subscription payment at this step</p>
     </nav>
   );

@@ -3,6 +3,7 @@ import { ArrowRight, Crown } from 'lucide-react';
 import { REWARD_MILESTONES, REWARD_TARGET_UNIT, REWARDS_JOURNEY_ID, REWARDS_PARTNER_HREF } from './content';
 import { RewardImage } from './RewardImage';
 import { NexoraBreadcrumbs } from '../sections/NexoraBreadcrumbs';
+import { StarBorderWrap } from '../../StarBorderWrap';
 import { CLIMB_VIEW, ClimbChart, HeroEdge, type ClimbPoint } from './RewardsArtwork';
 
 /**
@@ -94,9 +95,11 @@ export function RewardsHero() {
             Grow your salon network with NEXORA and unlock exciting rewards as you achieve new milestones.
           </p>
           <div className="ngr-hero__actions">
-            <a href={REWARDS_PARTNER_HREF} className="ngr-btn ngr-btn--gold">
-              Become a Nexora Growth Partner <ArrowRight aria-hidden="true" />
-            </a>
+            <StarBorderWrap radius={14}>
+              <a href={REWARDS_PARTNER_HREF} className="ngr-btn ngr-btn--gold">
+                Become a Nexora Growth Partner <ArrowRight aria-hidden="true" />
+              </a>
+            </StarBorderWrap>
             <a href="#partner-earnings" className="ngr-btn ngr-btn--ghost">How Partner Earnings Work</a>
             <a href={`#${REWARDS_JOURNEY_ID}`} className="ngr-btn ngr-btn--ghost">
               Explore Reward Milestones
