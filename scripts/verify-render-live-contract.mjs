@@ -29,6 +29,10 @@ assert.match(previewWorkflow, /name: Start the Cloudflare Worker locally and ver
 assert.match(previewWorkflow, /wrangler@4\.44\.0 dev --local/);
 assert.match(previewWorkflow, /Worker health must identify the exact PR commit/);
 assert.match(previewWorkflow, /Worker ASSETS binding/);
+assert.match(previewWorkflow, /\/staff\/accept\?token=worker-smoke-fixture/);
+assert.match(previewWorkflow, /\/staff\/login/);
+assert.match(previewWorkflow, /\/notifications/);
+assert.match(previewWorkflow, /redirect: 'manual'/);
 
 assert.match(productionAudit, /^name: Cloudflare Worker Production Audit/m);
 assert.match(productionAudit, /^on:\s*\n\s{2}workflow_run:\s*\n\s{4}workflows: \[Production\]/m);
