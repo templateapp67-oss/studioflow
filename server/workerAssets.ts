@@ -58,7 +58,8 @@ async function serveAsset(
 export function workerAssetsMiddleware(binding: WorkerAssetsBinding): RequestHandler {
   return (req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-    void serveAsset(binding, req, res, req.path || '/index.html')
+    const assetPath = req.path === '/' ? '/index.html' : (req.path || '/index.html');
+    void serveAsset(binding, req, res, assetPath)
       .then((found) => { if (!found) next(); })
       .catch(next);
   };
