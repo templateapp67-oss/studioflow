@@ -17,6 +17,7 @@ import { ExploreNexoraSection } from './nexora/ExploreNexoraSection';
 import { NexoraBrandMark } from './nexora/NexoraBrand';
 import DeployPlatformHeaderLaneway from './DeployPlatformHeaderLaneway';
 import ScrollStack, { ScrollStackItem } from './scroll-stack/ScrollStack';
+import './scroll-stack/nexoraPlatformScroll.css';
 import { StarBorderWrap } from './StarBorderWrap';
 import { SiteHeader } from './nexora-landing/sections/SiteHeader';
 import { NexoraBreadcrumbs } from './nexora-landing/sections/NexoraBreadcrumbs';
