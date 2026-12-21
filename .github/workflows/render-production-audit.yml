@@ -141,6 +141,7 @@ jobs:
       PREVIEW_URL: https://nexorasalon.online
       PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-cloudflare
       CLOUDFLARE_AUDIT_SHA: ${{ needs.classify-release.outputs.head_sha }}
+      STUDIOFLOW_CLOUDFLARE_AUDIT: '1'
       EXPECTED_CLOUDFLARE_SHA: ${{ needs.classify-release.outputs.head_sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
