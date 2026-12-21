@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type FocusEvent,
@@ -144,8 +145,8 @@ export function HoverCard({
     );
   }, [appearance, open, portalReady]);
 
-  useEffect(() => {
-    if (!open) return undefined;
+  useLayoutEffect(() => {
+    if (!open || !portalReady) return undefined;
 
     const updatePosition = () => {
       // The native button/link is the interactive anchor. Its parent may be a
@@ -195,7 +196,10 @@ export function HoverCard({
       dismiss(true);
     };
 
-    const frame = window.requestAnimationFrame(updatePosition);
+    // Measure in the same commit as opening the portal, before paint. A
+    // deferred animation frame can leave an expanded keyboard trigger paired
+    // with a visibility:hidden, unpositioned card on a busy browser.
+    updatePosition();
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', updatePosition);
     window.visualViewport?.addEventListener('resize', updatePosition);
@@ -205,13 +209,12 @@ export function HoverCard({
     if (trigger) resizeObserver?.observe(trigger);
     if (panelRef.current) resizeObserver?.observe(panelRef.current);
     return () => {
-      window.cancelAnimationFrame(frame);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', updatePosition);
       window.visualViewport?.removeEventListener('resize', updatePosition);
       resizeObserver?.disconnect();
     };
-  }, [align, dismiss, open, triggerNode]);
+  }, [align, dismiss, open, portalReady, triggerNode]);
 
   useEffect(() => {
     if (!open) return undefined;
