@@ -93,10 +93,12 @@ if(pending.includes(bookingOrder[2])) assert.match(pendingMeta.get(bookingOrder[
   'The pending cross-ledger repair must carry its reviewed source checksum');
 const latest=[...applied].sort().at(-1);
 const marketplaceReviewFile='20261219193000_marketplace_partner_review_consent.sql';
-const marketplaceReviewMeta=supplementalPendingMeta.get(marketplaceReviewFile);
-assert(marketplaceReviewMeta && marketplaceReviewMeta.status==='pending_owner_review'
-  && marketplaceReviewMeta.owner_review==='pending',
-  'The owner-only marketplace partner review migration must remain explicitly owner-gated.');
+const marketplaceReviewMeta=pendingMeta.get(marketplaceReviewFile);
+assert(marketplaceReviewMeta
+  && ((marketplaceReviewMeta.status==='pending_owner_review' && marketplaceReviewMeta.owner_review==='pending')
+    || (marketplaceReviewMeta.status==='approved_pending_apply' && marketplaceReviewMeta.owner_review==='approved'))
+  && !applied.has(marketplaceReviewFile.split('_',1)[0]),
+  'The owner-only marketplace partner review migration must remain explicitly reviewed and unapplied.');
 const legacyPreHotfixFiles=new Set([
   '20261217110000_staff_public_projection_and_owner_payroll.sql',
   '20261217120000_customer_profile_conflict_count_projection.sql',
