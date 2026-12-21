@@ -3,7 +3,8 @@ name: Supabase Preview
 # Required offline validation works without hosted credentials.
 # An optional hosted dry-run is additional evidence, never a substitute.
 # To enable it, set SUPABASE_PREVIEW_ENABLED=true and supply all three
-# SUPABASE_PREVIEW_* secrets for a separate non-production project.
+# environment secrets (SUPABASE_PROJECT_REF, SUPABASE_ACCESS_TOKEN, and
+# SUPABASE_DB_PASSWORD) in supabase-preview for a separate non-production project.
 
 on:
   pull_request:
@@ -53,13 +54,13 @@ jobs:
               echo ""
               echo "**The hosted database dry-run did not execute.** This is not a pass."
               echo ""
-              echo "Configure repository variable **SUPABASE_PREVIEW_ENABLED=true** and these"
-              echo "preview-only repository secrets to enable it:"
-              echo "- **SUPABASE_PREVIEW_PROJECT_REF**"
-              echo "- **SUPABASE_PREVIEW_ACCESS_TOKEN**"
-              echo "- **SUPABASE_PREVIEW_DB_PASSWORD**"
+              echo "Set the repository variable **SUPABASE_PREVIEW_ENABLED=true**."
+              echo "Under Settings → Environments → **supabase-preview**, add these environment secrets:"
+              echo "- **SUPABASE_PROJECT_REF**"
+              echo "- **SUPABASE_ACCESS_TOKEN**"
+              echo "- **SUPABASE_DB_PASSWORD**"
               echo ""
-              echo "Do not point these values at the production project. No hosted migration"
+              echo "Use a separate Preview project, never production or staging. No hosted migration"
               echo "was applied or dry-run by this skipped job."
               echo ""
               echo "The separate required CI job **Supabase Free Plan migration validation**"
