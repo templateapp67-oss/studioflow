@@ -59,6 +59,7 @@ assert.deepEqual(workerConfig.routes.map(route => [route.pattern, route.custom_d
   ['www.nexorasalon.online', true],
 ]);
 assert.equal(workerConfig.workers_dev, false);
+assert.equal(workerConfig.limits.cpu_ms, 30000, 'SSR production Worker requires the Workers Paid CPU budget');
 assert.equal(workerConfig.vars.STUDIOFLOW_RUNTIME_TARGET, 'cloudflare');
 assert.equal(workerConfig.vars.SUPABASE_URL, 'https://zilwgiuiygqqardzutxi.supabase.co');
 
