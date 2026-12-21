@@ -176,10 +176,10 @@ export const SCENARIOS = [
   scenario('an unrelated source change is not a tamper signal', fixture({ changedFiles: ['src/App.tsx'] }), {
     verdict: 'PASS', expect: (report) => assert.deepEqual(report.tamperGuard.files, []),
   }),
-  scenario('post-merge production checks are excluded instead of awaited', fixture({ omit: ['Deploy to Render', 'Render exact-commit live browser and health'] }), {
+  scenario('post-merge production checks are excluded instead of awaited', fixture({ omit: ['Deploy to Cloudflare Workers', 'Cloudflare Worker exact-commit live browser and health'] }), {
     verdict: 'PASS', expect: (report) => {
-      assert.equal(statusOf(report, 'Deploy to Render'), 'NOT_APPLICABLE_PRE_MERGE');
-      assert.equal(statusOf(report, 'Render exact-commit live browser and health'), 'NOT_APPLICABLE_PRE_MERGE');
+      assert.equal(statusOf(report, 'Deploy to Cloudflare Workers'), 'NOT_APPLICABLE_PRE_MERGE');
+      assert.equal(statusOf(report, 'Cloudflare Worker exact-commit live browser and health'), 'NOT_APPLICABLE_PRE_MERGE');
     },
   }),
   scenario('a path-filtered workflow is not required when its paths did not change', fixture({
@@ -331,7 +331,7 @@ export function offlineSubstitutionScenario() {
   const config = {
     ...GATE_CONFIG,
     checks: [{
-      name: 'Render exact-commit live browser and health',
+      name: 'Cloudflare Worker exact-commit live browser and health',
       workflow: 'CI',
       workflowFile: '.github/workflows/ci.yml',
       job: 'check',
@@ -347,7 +347,7 @@ export function offlineSubstitutionScenario() {
     pullRequest: { number: 308, headSha: SHA, fromFork: false, labels: [] },
     checkRuns: [{
       id: 1,
-      name: 'Render exact-commit live browser and health',
+      name: 'Cloudflare Worker exact-commit live browser and health',
       status: 'completed',
       conclusion: 'success',
       head_sha: SHA,

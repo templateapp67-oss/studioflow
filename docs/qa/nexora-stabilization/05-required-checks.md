@@ -71,9 +71,9 @@ job appears.
 ### 2.3 Post-merge only — explicitly excluded from the pre-merge gate (8)
 
 `Required CI` (production.yml), `Detect Supabase migration changes`, `Supabase v3 migration
-dry-run / approved apply`, `Check studioflow-subscriptions Edge Function release`, `Deploy to Render`,
+dry-run / approved apply`, `Check studioflow-subscriptions Edge Function release`, `Deploy to Cloudflare Workers`,
 `Required CI` (phase08-production-verification.yml), `Reviewed Phase 08 production gate`,
-`Render exact-commit live browser and health`
+`Cloudflare Worker exact-commit live browser and health`
 ([render-production-audit.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/render-production-audit.yml)).
 
 These open only on `push`/`workflow_dispatch` to main. Requiring them pre-merge would deadlock
