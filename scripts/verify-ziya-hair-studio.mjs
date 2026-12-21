@@ -267,7 +267,10 @@ const unauthorizedUpdate = await asUser(customerA, 'authenticated', () =>
 assert.equal(unauthorizedUpdate.rows.length, 0, 'RLS prevents customer from updating salon_promotions');
 
 // 5. Coupon Validation & Booking Integration
-// 5a. Service restriction check: FRESHLOOK10 rejected on Bob Haircut (hs-3)
+// 5a. Service restriction check: configure FRESHLOOK10 for hs-1 only, then reject hs-3.
+await asUser(ownerA, 'authenticated', () =>
+  db.query(`update public.salon_promotions set applicable_service_ids = '["hs-1"]'::jsonb where salon_id = $1 and coupon_code = 'FRESHLOOK10'`, [ownerA]),
+);
 await assert.rejects(
   () =>
     asUser(customerA, 'authenticated', () =>
@@ -425,7 +428,7 @@ const redeemed = await asUser(customerA, 'authenticated', async () => {
   assert.equal(res.rows[0].voucher.couponCode, retry.rows[0].voucher.couponCode);
   return res.rows[0].voucher;
 });
-assert.match(redeemed.couponCode, /^ZIYA-[A-F0-9]{8}$/);
+assert.match(redeemed.couponCode, /^SALON-[A-F0-9]{8}$/);
 assert.equal(redeemed.balanceAfter, 10, '110 - 100 = 10 points remaining');
 
 // Apply the issued loyalty voucher code on a Curtain Bangs booking (₹550 - ₹50 = ₹500)!
