@@ -5,7 +5,7 @@
 **Aliases:** `https://www.nexorasalon.online`  
 **Supabase production project:** `zilwgiuiygqqardzutxi`
 
-This migration replaces the retired Render production deployment with one Cloudflare Worker. The existing Vite/Express application remains the application runtime; `cloudflare:node` adapts its Node HTTP server to the Workers request handler, while the `ASSETS` binding serves the generated `dist/` files. The CJS renderer and Node server bundle are excluded from public static assets.
+This migration replaces the retired Render production deployment with one Cloudflare Worker. The existing Vite/Express application remains the application runtime; `cloudflare:node` adapts its Node HTTP server to the Workers request handler, while the `ASSETS` binding serves the generated `dist/` files. The CJS renderer and Node server bundle are excluded from public static assets. The asset binding uses `html_handling: "none"` deliberately: Express chooses the exact HTML file for each app route (`/staff/accept`, `/notifications`, `/pricing`, etc.), and Cloudflare must return that file without rewriting the browser URL. The root path is explicitly mapped to `/index.html`.
 
 ## Do not change the registrar nameservers
 
