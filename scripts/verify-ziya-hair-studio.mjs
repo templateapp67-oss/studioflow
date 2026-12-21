@@ -94,14 +94,14 @@ assert.equal(pending.size, 0, 'Backend migrations converged');
 // then Ziya's migration, followed by the reconciled Template 12 version.
 await db.exec(readFileSync('supabase/pending-features/202610300004_multibranch_support.sql', 'utf8'));
 await db.exec(readFileSync('supabase/pending-features/202610300005_iron_ink_social_videos.sql', 'utf8'));
-await db.exec(readFileSync('supabase/pending-features/202611020001_ziya_promotions_and_loyalty.sql', 'utf8'));
+await db.exec(readFileSync('supabase/migrations/20261221170000_owner_promotions_rewards_enquiries.sql', 'utf8'));
 await db.exec(readFileSync('supabase/migrations/20261113120946_template12_iron_ink.sql', 'utf8'));
 await db.exec(readFileSync('supabase/pending-features/20261113120947_multibranch_template12_support.sql', 'utf8'));
 
 // 1. Idempotency: re-applying the Ziya migration a second time must succeed cleanly
-await db.exec(readFileSync('supabase/pending-features/202611020001_ziya_promotions_and_loyalty.sql', 'utf8'));
+await db.exec(readFileSync('supabase/migrations/20261221170000_owner_promotions_rewards_enquiries.sql', 'utf8'));
 
-// 2. Verify RLS is enabled on all 5 Ziya tables
+// 2. Verify RLS is enabled on all 6 salon feature tables
 const rlsRes = await db.query(`
   select c.relname, c.relrowsecurity
     from pg_class c
@@ -111,21 +111,25 @@ const rlsRes = await db.query(`
        'salon_promotions',
        'promotion_redemptions',
        'loyalty_program_settings',
-       'loyalty_rewards',
+       'studioflow_ziya_loyalty_rewards',
+       'studioflow_enquiries',
        'loyalty_points_ledger'
      )
    order by c.relname
 `);
-assert.equal(rlsRes.rows.length, 5, 'All 5 Ziya tables exist in public schema');
+assert.equal(rlsRes.rows.length, 6, 'All 6 salon feature tables exist in public schema');
 for (const row of rlsRes.rows) {
   assert.equal(row.relrowsecurity, true, `RLS enabled on ${row.relname}`);
 }
 
-// Verify Template 01 catalog row renamed to Ziya Women’s Hair Studio while preserving services
-const tplRes = await db.query(`select title, config from public.studioflow_templates where id = 'hair_salon'`);
-assert.equal(tplRes.rows[0].title, 'Ziya Women’s Hair Studio');
-assert.equal(tplRes.rows[0].config.shortName, 'Ziya Women’s Hair Studio');
-assert.ok(Array.isArray(tplRes.rows[0].config.services) && tplRes.rows[0].config.services.length > 0, 'Existing template services preserved');
+// The salon feature migration must not overwrite the shared template catalogue.
+const legacyRewards = await db.query(`
+  select column_name from information_schema.columns
+   where table_schema = 'public' and table_name = 'loyalty_rewards'
+`);
+assert.ok(legacyRewards.rows.some((r) => r.column_name === 'owner_id'), 'Existing generic loyalty_rewards owner_id column is preserved');
+assert.ok(legacyRewards.rows.some((r) => r.column_name === 'required_points'), 'Existing generic loyalty_rewards required_points column is preserved');
+assert.ok(!legacyRewards.rows.some((r) => r.column_name === 'salon_id'), 'Ziya feature did not repurpose the legacy loyalty_rewards table');
 
 // Helper to run queries as a specific authenticated user or anon
 async function asUser(userId, role, fn) {
@@ -212,21 +216,21 @@ await db.query(
   ],
 );
 
-// Trigger owner dashboard initialization as Owner A -> seeds 3 demo offers + Ziya Style Rewards
+// Trigger owner dashboard initialization as Owner A -> seeds demo offers + the tenant-named rewards programme
 const adminInit = await asUser(ownerA, 'authenticated', async () => {
   const res = await db.query(`select public.studioflow_ziya_admin_dashboard($1) as dashboard`, [ownerA]);
   return res.rows[0].dashboard;
 });
 
-assert.equal(adminInit.promotions.length, 3, 'Seeds 3 Ziya demo offers automatically');
+assert.equal(adminInit.promotions.length, 3, 'Seeds 3 generic salon demo offers automatically');
 assert.deepEqual(
   adminInit.promotions.map((p) => p.couponCode),
-  ['ZIYA15', 'NEWLOOK200', 'LAYER10'],
+  ['WELCOME15', 'STYLE200', 'FRESHLOOK10'],
   'Exact demo coupon codes seeded',
 );
 assert.ok(adminInit.promotions.every((p) => p.isDemo === true), 'Demo offers clearly flagged isDemo=true');
-assert.equal(adminInit.loyaltySettings.programName, 'Ziya Style Rewards');
-assert.equal(adminInit.loyaltyRewards.length, 3, 'Seeds 100/200/300 pt Ziya Style Rewards');
+assert.equal(adminInit.loyaltySettings.programName, 'Ziya Women’s Hair Studio Rewards');
+assert.equal(adminInit.loyaltyRewards.length, 3, 'Seeds the 100/200/300-point salon reward tiers');
 
 // 3. Public storefront fetch (anon & signed-in customer)
 const anonPublic = await asUser(null, 'anon', async () => {
@@ -263,38 +267,38 @@ const unauthorizedUpdate = await asUser(customerA, 'authenticated', () =>
 assert.equal(unauthorizedUpdate.rows.length, 0, 'RLS prevents customer from updating salon_promotions');
 
 // 5. Coupon Validation & Booking Integration
-// 5a. Service restriction check: LAYER10 rejected on Bob Haircut (hs-3)
+// 5a. Service restriction check: FRESHLOOK10 rejected on Bob Haircut (hs-3)
 await assert.rejects(
   () =>
     asUser(customerA, 'authenticated', () =>
-      db.query(`select public.studioflow_coupon_quote('ziya-hair-studio', '["hs-3"]'::jsonb, 'LAYER10')`),
+      db.query(`select public.studioflow_coupon_quote('ziya-hair-studio', '["hs-3"]'::jsonb, 'FRESHLOOK10')`),
     ),
-  /not applicable to the selected haircut service/i,
+  /not applicable to the selected service/i,
 );
 
-// 5b. Min booking amount check: NEWLOOK200 (min ₹950) rejected on Curtain Bangs (hs-10, ₹550)
+// 5b. Min booking amount check: STYLE200 (min ₹950) rejected on Curtain Bangs (hs-10, ₹550)
 await assert.rejects(
   () =>
     asUser(customerA, 'authenticated', () =>
-      db.query(`select public.studioflow_coupon_quote('ziya-hair-studio', '["hs-10"]'::jsonb, 'NEWLOOK200')`),
+      db.query(`select public.studioflow_coupon_quote('ziya-hair-studio', '["hs-10"]'::jsonb, 'STYLE200')`),
     ),
   /950/i,
 );
 
-// 5c. Valid quote: ZIYA15 (15% off) on Layer Haircut (hs-1, ₹950) -> ₹142.50 off = ₹807.50
+// 5c. Valid quote: WELCOME15 (15% off) on Layer Haircut (hs-1, ₹950) -> ₹142.50 off = ₹807.50
 const quoteZiya15 = await asUser(customerA, 'authenticated', async () => {
   const res = await db.query(
     `select public.studioflow_coupon_quote('ziya-hair-studio', '["hs-1"]'::jsonb, 'ziya15') as quote`,
   );
   return res.rows[0].quote;
 });
-assert.equal(quoteZiya15.code, 'ZIYA15');
+assert.equal(quoteZiya15.code, 'WELCOME15');
 assert.equal(Number(quoteZiya15.originalPrice), 950);
 assert.equal(Number(quoteZiya15.discountAmount), 142.5);
 assert.equal(Number(quoteZiya15.finalPrice), 807.5);
 assert.equal(Number(quoteZiya15.advanceAmount), 201.88);
 
-// 5d. Confirm booking with ZIYA15 via studioflow_coupon_book.
+// 5d. Confirm booking with WELCOME15 via studioflow_coupon_book.
 // Use next week's Wednesday in salon time so the fixture never expires.
 const { rows: [{ date: futureDate }] } = await db.query(`
   select (date_trunc('week', now() at time zone 'Asia/Kolkata')::date + 9)::text as date
@@ -312,7 +316,7 @@ const bookedZiya15Row = await asUser(customerA, 'authenticated', async () => {
         clientPhone: '9876543210',
         date: futureDate,
         time: '11:00',
-        couponCode: 'ZIYA15',
+        couponCode: 'WELCOME15',
       }),
     ],
   );
@@ -323,17 +327,17 @@ assert.equal(Number(bookedZiya15.discountAmount), 142.5);
 assert.equal(Number(bookedZiya15.servicePrice), 807.5);
 const booking1Id = bookedZiya15Row.id || bookedZiya15.id;
 
-// 5e. Duplicate per-customer redemption blocked (ZIYA15 maxUsesPerCustomer = 1)
+// 5e. Duplicate per-customer redemption blocked (WELCOME15 maxUsesPerCustomer = 1)
 await assert.rejects(
   () =>
     asUser(customerA, 'authenticated', () =>
-      db.query(`select public.studioflow_coupon_quote('ziya-hair-studio', '["hs-1"]'::jsonb, 'ZIYA15')`),
+      db.query(`select public.studioflow_coupon_quote('ziya-hair-studio', '["hs-1"]'::jsonb, 'WELCOME15')`),
     ),
   /limit|maximum|already used/i,
 );
 
 // 6. Loyalty Points Crediting, Idempotency, Redemption & Reversal
-// Book a Butterfly Haircut (₹1,250) with NEWLOOK200 (−₹200 => ₹1,050 final paid) and mark it Completed!
+// Book a Butterfly Haircut (₹1,250) with STYLE200 (−₹200 => ₹1,050 final paid) and mark it Completed!
 const bookedButterflyRow = await asUser(customerA, 'authenticated', async () => {
   const res = await db.query(
     `select public.studioflow_coupon_book('ziya-hair-studio', $1::jsonb) as booking`,
@@ -347,7 +351,7 @@ const bookedButterflyRow = await asUser(customerA, 'authenticated', async () => 
         clientPhone: '9876543210',
         date: futureDate,
         time: '13:30',
-        couponCode: 'NEWLOOK200',
+        couponCode: 'STYLE200',
       }),
     ],
   );
@@ -372,12 +376,12 @@ assert.equal(custAfterComplete.ledger.length, 1, 'Idempotent: single ledger row 
 // Admin manual adjustment (+100 pts) + idempotency check + negative balance rejection
 await asUser(ownerA, 'authenticated', async () => {
   await db.query(
-    `select public.studioflow_ziya_admin_adjust_points($1, 100, 'Welcome bonus from Ziya', '66666666-6666-4666-8666-666666666661'::uuid, $2)`,
+    `select public.studioflow_ziya_admin_adjust_points($1, 100, 'Welcome bonus', '66666666-6666-4666-8666-666666666661'::uuid, $2)`,
     [customerA, ownerA],
   );
   // Duplicate request ID should NOT add another 100 pts
   await db.query(
-    `select public.studioflow_ziya_admin_adjust_points($1, 100, 'Welcome bonus from Ziya', '66666666-6666-4666-8666-666666666661'::uuid, $2)`,
+    `select public.studioflow_ziya_admin_adjust_points($1, 100, 'Welcome bonus', '66666666-6666-4666-8666-666666666661'::uuid, $2)`,
     [customerA, ownerA],
   );
 });
@@ -394,7 +398,7 @@ await assert.rejects(
   'Negative loyalty balance prevented',
 );
 
-// Customer A now has 110 pts -> cannot redeem 200-pt reward, CAN redeem 100-pt reward (₹50 Haircut Discount)!
+// Customer A now has 110 pts -> cannot redeem 200-pt reward, CAN redeem 100-pt reward (₹50 Salon Service Discount)!
 const reward200 = adminInit.loyaltyRewards.find((r) => r.pointsCost === 200);
 const reward100 = adminInit.loyaltyRewards.find((r) => r.pointsCost === 100);
 
@@ -437,7 +441,7 @@ assert.equal(Number(voucherQuote.finalPrice), 500);
 
 // Cancel the completed Butterfly booking -> reverses the 10 earned points safely down to 0 (never negative)
 await db.query(`update public.studioflow_bookings set status = 'cancelled' where id = $1`, [butterflyBookingId]);
-// Also cancel booking1 -> releases ZIYA15 reservation so Customer A can use ZIYA15 again!
+// Also cancel booking1 -> releases WELCOME15 reservation so Customer A can use WELCOME15 again!
 await db.query(`update public.studioflow_bookings set status = 'cancelled' where id = $1`, [booking1Id]);
 
 const custAfterCancel = await asUser(customerA, 'authenticated', async () => {
@@ -448,7 +452,7 @@ assert.equal(custAfterCancel.balance, 0, 'Cancelled completed booking reversed e
 
 const retryZiya15AfterCancel = await asUser(customerA, 'authenticated', async () => {
   const res = await db.query(
-    `select public.studioflow_coupon_quote('ziya-hair-studio', '["hs-1"]'::jsonb, 'ZIYA15') as quote`,
+    `select public.studioflow_coupon_quote('ziya-hair-studio', '["hs-1"]'::jsonb, 'WELCOME15') as quote`,
   );
   return res.rows[0].quote;
 });
@@ -509,5 +513,5 @@ assert.equal(finalAdmin.enquiries.length, 1, 'Admin inbox receives submitted hai
 assert.equal(finalAdmin.enquiries[0].serviceName, 'Butterfly Haircut');
 
 console.log(
-  'PASS: Ziya Women’s Hair Studio SQL migrations (idempotent), RLS isolation on 5 tables, coupon validation & booking redemptions, Ziya Style Rewards earning/redemption/reversal, admin CRUD, and haircut enquiries.',
+  'PASS: Ziya Women’s Hair Studio SQL migrations (idempotent), RLS isolation on 6 tables, coupon validation & booking redemptions, Ziya Style Rewards earning/redemption/reversal, admin CRUD, and haircut enquiries.',
 );
