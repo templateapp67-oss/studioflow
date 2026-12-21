@@ -46,6 +46,7 @@ jobs:
             >/tmp/studioflow-cloudflare-worker.log 2>&1 &
           worker_pid=$!
           cleanup() {
+            cat /tmp/studioflow-cloudflare-worker.log || true
             kill "$worker_pid" 2>/dev/null || true
             wait "$worker_pid" 2>/dev/null || true
           }
@@ -72,7 +73,7 @@ jobs:
           assert.equal(health.commit, expected, 'Worker health must identify the exact PR commit');
           for (const path of ['/', '/pricing', '/customer-app', '/staff/accept?token=worker-smoke-fixture', '/staff/login', '/notifications']) {
             const response = await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
-            assert.equal(response.status, 200, path + ' should be served by the Worker ASSETS binding');
+            assert.equal(response.status, 200, path + ' should be served by the Worker ASSETS binding; location=' + response.headers.get('location'));
             assert.equal(response.headers.get('location'), null, path + ' must not be redirected by HTML asset handling');
           }
           console.log('PASS: Cloudflare Worker runtime, exact health SHA, public pages, customer app and internal app-shell routes are served without HTML redirects.');

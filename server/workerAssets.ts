@@ -12,6 +12,29 @@ const FORWARDED_HEADERS = [
   'range',
 ] as const;
 
+// Some Wrangler/asset runtime versions still canonicalize document URLs even
+// with html_handling set to none. Resolve only equivalent HTML paths inside
+// the ASSETS binding; never follow an external or unrelated redirect.
+function documentPath(pathname: string): string | null {
+  if (!/^\/[a-zA-Z0-9_/-]*(?:\.html)?$/.test(pathname)) return null;
+  return pathname.replace(/\/index\.html$/, '/').replace(/\.html$/, '').replace(/\/$/, '') || '/';
+}
+
+function assetRedirectTarget(response: globalThis.Response, target: URL): URL | null {
+  if (response.status !== 307 && response.status !== 308) return null;
+  const location = response.headers.get('location');
+  if (!location) return null;
+  let redirect: URL;
+  try { redirect = new URL(location, target); } catch { return null; }
+  const document = documentPath(target.pathname);
+  if (!document || redirect.origin !== target.origin ||
+      redirect.pathname === target.pathname || documentPath(redirect.pathname) !== document) return null;
+  // Keep the original query and use only the validated path from the binding.
+  const next = new URL(target);
+  next.pathname = redirect.pathname;
+  return next;
+}
+
 async function serveAsset(
   binding: WorkerAssetsBinding,
   req: ExpressRequest,
@@ -20,7 +43,8 @@ async function serveAsset(
 ): Promise<boolean> {
   const pathname = assetPath.startsWith('/') ? assetPath : `/${assetPath}`;
   const incomingUrl = new URL(req.originalUrl || '/', 'https://nexorasalon.online');
-  const target = new URL(pathname, incomingUrl.origin);
+  const target = new URL(incomingUrl.origin);
+  target.pathname = pathname;
   // Preserve query parameters only for the regular static middleware. sendFile
   // paths are fixed build outputs and intentionally do not inherit request query.
   if (assetPath === req.path) target.search = incomingUrl.search;
@@ -33,7 +57,12 @@ async function serveAsset(
 
   const method = req.method === 'HEAD' ? 'HEAD' : 'GET';
   const assetFetch = binding.fetch.bind(binding);
-  const response = await assetFetch(new globalThis.Request(target, { method, headers }));
+  let response = await assetFetch(new globalThis.Request(target, { method, headers, redirect: 'manual' }));
+  const redirect = assetRedirectTarget(response, target);
+  if (redirect) {
+    await response.body?.cancel();
+    response = await assetFetch(new globalThis.Request(redirect, { method, headers, redirect: 'manual' }));
+  }
   if (response.status === 404) return false;
 
   res.status(response.status);

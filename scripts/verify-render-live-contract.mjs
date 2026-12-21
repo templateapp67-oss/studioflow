@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import './verify-cloudflare-node-dependencies.mjs';
+import './verify-cloudflare-asset-redirects.mjs';
 
 const previewWorkflow = readFileSync('.github/workflows/render-preview.yml', 'utf8');
 const productionAudit = readFileSync('.github/workflows/render-production-audit.yml', 'utf8');
