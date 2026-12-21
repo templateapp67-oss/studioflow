@@ -31,6 +31,29 @@ interface ZiyaAdminPanelProps {
   initialSubTab?: 'promotions' | 'loyalty' | 'enquiries';
 }
 
+type SupabaseErrorLike = { code?: string; message?: string; details?: string; hint?: string; status?: number };
+
+function getSupabaseErrorMessage(error: unknown, fallback: string): string {
+  const candidate = error && typeof error === 'object' ? (error as SupabaseErrorLike) : undefined;
+  const parts = [
+    candidate?.message, candidate?.details, candidate?.hint,
+    candidate?.code ? 'Postgres code: ' + candidate.code : undefined,
+    candidate?.status ? 'HTTP status: ' + candidate.status : undefined,
+  ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0);
+  if (parts.length) return [...new Set(parts)].join(' · ');
+  return error instanceof Error ? error.message : fallback;
+}
+
+function logSupabaseError(operation: string, error: unknown): void {
+  if (!import.meta.env.DEV) return;
+  const candidate = error && typeof error === 'object' ? (error as SupabaseErrorLike) : undefined;
+  console.error('[OwnerWorkspace Promotions/Rewards/Enquiries] ' + operation + ' failed', {
+    code: candidate?.code, message: candidate?.message, details: candidate?.details,
+    hint: candidate?.hint, status: candidate?.status, error,
+  });
+}
+
+
 const EMPTY_PROMO_DRAFT: ZiyaPromotion = {
   id: '',
   title: '',
@@ -44,7 +67,7 @@ const EMPTY_PROMO_DRAFT: ZiyaPromotion = {
   endsAt: '',
   maxTotalUses: 200,
   maxUsesPerCustomer: 1,
-  termsConditions: 'Valid on eligible women’s haircut appointments at Ziya Women’s Hair Studio.',
+  termsConditions: 'Valid on eligible salon services at this business.',
   bannerImageUrl: ZIYA_OFFER_BANNER_PRESETS[0].url,
   displayOrder: 1,
   isActive: true,
@@ -72,6 +95,8 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
   services,
   initialSubTab = 'promotions',
 }) => {
+  const salonName = profile.businessName?.trim() || 'Your salon';
+  const defaultProgramName = salonName + ' Rewards';
   const [subTab, setSubTab] = useState<'promotions' | 'loyalty' | 'enquiries'>(initialSubTab);
   const [data, setData] = useState<ZiyaAdminDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,16 +108,16 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
 
   // Loyalty Settings Draft State
   const [settingsDraft, setSettingsDraft] = useState<ZiyaLoyaltySettings>({
-    programName: 'Ziya Style Rewards',
+    programName: defaultProgramName,
     isEnabled: true,
     pointsPer100Inr: 1,
     pointsPerVisit: 0,
     minEligibleSpendInr: 100,
     welcomeBonusPoints: 0,
     rulesSummary:
-      'Earn 1 Ziya Style Point for every ₹100 spent on eligible completed women’s haircut appointments.',
+      'Earn 1 reward point for every ₹100 spent on eligible completed salon services.',
     termsConditions:
-      'Points credit automatically on Completed haircut visits and reverse on cancellations or refunds.',
+      'Points credit automatically on completed eligible salon visits and reverse on cancellations or refunds.',
     isDemo: true,
     demoApproved: false,
   });
@@ -114,7 +139,7 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
       setData(parsed);
       if (parsed?.loyaltySettings) {
         setSettingsDraft({
-          programName: parsed.loyaltySettings.programName || 'Ziya Style Rewards',
+          programName: parsed.loyaltySettings.programName || defaultProgramName,
           isEnabled: parsed.loyaltySettings.isEnabled !== false,
           pointsPer100Inr: Number(parsed.loyaltySettings.pointsPer100Inr ?? 1),
           pointsPerVisit: Number(parsed.loyaltySettings.pointsPerVisit ?? 0),
@@ -127,17 +152,18 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
         });
       }
     } catch (err) {
+      logSupabaseError('loadDashboard / studioflow_ziya_admin_dashboard', err);
       setNotice({
         tone: 'err',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'Unable to load Ziya Promotions & Style Rewards data from Supabase.',
+        text: getSupabaseErrorMessage(
+          err,
+          'Unable to load promotions, rewards and enquiries from Supabase.',
+        ),
       });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [defaultProgramName]);
 
   useEffect(() => {
     void loadDashboard();
@@ -170,20 +196,21 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
         demoApproved: promoToSave.demoApproved ?? !promoToSave.isDemo,
       };
       const { error } = await supabase.rpc('studioflow_ziya_admin_save_promotion', {
-        p_promo: payload,
+        p_payload: payload,
         p_salon_id: data?.salonId || null,
       });
       if (error) throw error;
       setNotice({
         tone: 'ok',
-        text: `Saved haircut promotion "${payload.title}" (${payload.couponCode}).`,
+        text: `Saved promotion "${payload.title}" (${payload.couponCode}).`,
       });
       setEditingPromo(null);
       await loadDashboard();
     } catch (err) {
+      logSupabaseError('studioflow_ziya_admin_save_promotion', err);
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Failed to save promotion.',
+        text: getSupabaseErrorMessage(err, 'Failed to save promotion.'),
       });
     } finally {
       setBusy(false);
@@ -195,15 +222,17 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
     setNotice(null);
     try {
       const { error } = await supabase.rpc('studioflow_ziya_admin_delete_promotion', {
-        p_id: promo.id,
+        p_promotion_id: promo.id,
+        p_salon_id: data?.salonId || null,
       });
       if (error) throw error;
       setNotice({ tone: 'ok', text: `Deleted promotion "${promo.title}".` });
       await loadDashboard();
     } catch (err) {
+      logSupabaseError('studioflow_ziya_admin_delete_promotion', err);
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Could not delete promotion.',
+        text: getSupabaseErrorMessage(err, 'Could not delete promotion.'),
       });
     } finally {
       setBusy(false);
@@ -219,21 +248,22 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
         demoApproved: approveDemo ? true : settingsDraft.demoApproved,
       };
       const { error } = await supabase.rpc('studioflow_ziya_admin_save_loyalty_settings', {
-        p_settings: payload,
+        p_payload: payload,
         p_salon_id: data?.salonId || null,
       });
       if (error) throw error;
       setNotice({
         tone: 'ok',
         text: approveDemo
-          ? 'Approved Ziya Style Rewards as your official live salon program.'
-          : 'Saved Ziya Style Rewards settings.',
+          ? 'Approved ' + settingsDraft.programName + ' as your official live salon rewards programme.'
+          : 'Saved ' + settingsDraft.programName + ' settings.',
       });
       await loadDashboard();
     } catch (err) {
+      logSupabaseError('studioflow_ziya_admin_save_loyalty_settings', err);
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Could not save loyalty settings.',
+        text: getSupabaseErrorMessage(err, 'Could not save loyalty settings.'),
       });
     } finally {
       setBusy(false);
@@ -259,7 +289,7 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
         demoApproved: true,
       };
       const { error } = await supabase.rpc('studioflow_ziya_admin_save_loyalty_reward', {
-        p_reward: payload,
+        p_payload: payload,
         p_salon_id: data?.salonId || null,
       });
       if (error) throw error;
@@ -267,9 +297,10 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
       setEditingReward(null);
       await loadDashboard();
     } catch (err) {
+      logSupabaseError('studioflow_ziya_admin_save_loyalty_reward', err);
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Could not save loyalty reward.',
+        text: getSupabaseErrorMessage(err, 'Could not save loyalty reward.'),
       });
     } finally {
       setBusy(false);
@@ -281,15 +312,17 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
     setNotice(null);
     try {
       const { error } = await supabase.rpc('studioflow_ziya_admin_delete_loyalty_reward', {
-        p_id: reward.id,
+        p_reward_id: reward.id,
+        p_salon_id: data?.salonId || null,
       });
       if (error) throw error;
       setNotice({ tone: 'ok', text: `Deleted reward tier "${reward.title}".` });
       await loadDashboard();
     } catch (err) {
+      logSupabaseError('studioflow_ziya_admin_delete_loyalty_reward', err);
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Could not delete reward tier.',
+        text: getSupabaseErrorMessage(err, 'Could not delete reward tier.'),
       });
     } finally {
       setBusy(false);
@@ -334,9 +367,10 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
       setAdjustReason('');
       await loadDashboard();
     } catch (err) {
+      logSupabaseError('studioflow_ziya_admin_adjust_points', err);
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Manual point adjustment failed.',
+        text: getSupabaseErrorMessage(err, 'Manual point adjustment failed.'),
       });
     } finally {
       setBusy(false);
@@ -346,16 +380,19 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
   const handleEnquiryStatus = async (id: string, status: 'new' | 'read' | 'replied' | 'closed') => {
     setBusy(true);
     try {
+      if (!data?.salonId) throw new Error('Salon workspace ID is missing. Refresh the panel and try again.');
       const { error } = await supabase
         .from('studioflow_enquiries')
         .update({ status })
-        .eq('id', id);
+        .eq('id', id)
+        .eq('salon_id', data.salonId);
       if (error) throw error;
       await loadDashboard();
     } catch (err) {
+      logSupabaseError('studioflow_enquiries.update', err);
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Could not update enquiry status.',
+        text: getSupabaseErrorMessage(err, 'Could not update enquiry status.'),
       });
     } finally {
       setBusy(false);
@@ -377,13 +414,13 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
       <div className="rounded-2xl border border-[#e7d7cc] bg-[#fdf8f4] p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-[#8f6856]">
-            <Scissors size={13} /> {profile.businessName || 'Ziya Women’s Hair Studio'}
+            <Scissors size={13} /> {salonName}
           </span>
           <h2 className="text-2xl font-bold text-[#261c18] mt-1">
-            Promotions, Ziya Style Rewards &amp; Haircut Enquiries
+            Promotions, {settingsDraft.programName || defaultProgramName} &amp; Customer Enquiries
           </h2>
           <p className="text-sm text-[#6b5750] mt-1">
-            Manage verified Supabase haircut coupon codes, automatic loyalty points, and customer haircut consultation requests.
+            Manage offers, coupon codes, loyalty points and customer enquiries for {salonName}.
           </p>
         </div>
         <button
@@ -425,7 +462,7 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
           }`}
         >
           <Gift size={15} />
-          Ziya Style Rewards ({data?.loyaltyRewards?.length ?? 0} tiers)
+          {settingsDraft.programName || defaultProgramName} ({data?.loyaltyRewards?.length ?? 0} tiers)
         </button>
         <button
           type="button"
@@ -568,7 +605,7 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
                           couponCode: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''),
                         })
                       }
-                      placeholder="e.g. ZIYA15"
+                      placeholder="e.g. WELCOME15"
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm uppercase"
                     />
                   </label>
@@ -976,23 +1013,23 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
               </div>
             ) : (
               <p className="text-xs text-slate-500">
-                No customer coupon redemptions recorded yet. Real customer bookings using Ziya coupons appear here automatically.
+                No customer coupon redemptions recorded yet. Redemptions from eligible salon bookings appear here automatically.
               </p>
             )}
           </div>
         </div>
       )}
 
-      {/* TAB 2: ZIYA STYLE REWARDS MANAGEMENT */}
+      {/* TAB 2: SALON REWARDS MANAGEMENT */}
       {subTab === 'loyalty' && (
         <div className="space-y-6">
           {/* Program Rules Card */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">Ziya Style Rewards Configuration</h3>
+                <h3 className="text-lg font-bold text-slate-900">{settingsDraft.programName || defaultProgramName} Configuration</h3>
                 <p className="text-xs text-slate-600">
-                  Points are automatically calculated and credited by Supabase when a women’s haircut appointment is marked Completed.
+                  Points are credited on eligible completed salon appointments and reversed after qualifying cancellations or refunds.
                 </p>
               </div>
               <div className="flex items-center gap-3">
@@ -1330,7 +1367,7 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
                 </div>
               ) : (
                 <p className="text-xs text-slate-500">
-                  No customer point balances yet. Balances appear automatically once real customers complete women’s haircut appointments.
+                  No customer point balances yet. Balances appear as customers earn or receive salon reward points.
                 </p>
               )}
 
@@ -1419,9 +1456,9 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
       {subTab === 'enquiries' && (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
           <div>
-            <h3 className="font-bold text-base">Customer Haircut Consultation Enquiries</h3>
+            <h3 className="font-bold text-base">Customer Salon Enquiries</h3>
             <p className="text-xs text-slate-600">
-              Messages submitted from the Ziya Women’s Hair Studio website contact form.
+              Messages submitted from the {salonName} website contact form.
             </p>
           </div>
           {data?.enquiries && data.enquiries.length > 0 ? (
@@ -1432,7 +1469,7 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
                     <div className="flex items-center gap-2">
                       <strong className="text-sm text-slate-900">{enq.name}</strong>
                       <span className="rounded-full bg-[#f7efe9] px-2.5 py-0.5 font-semibold text-[#261c18]">
-                        {enq.serviceName || 'Haircut Consultation'}
+                        {enq.serviceName || 'Salon Consultation'}
                       </span>
                       <span className="uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100">
                         {enq.status}
@@ -1463,7 +1500,7 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
             </div>
           ) : (
             <p className="text-xs text-slate-500">
-              No haircut consultation enquiries yet. Customer messages from the website contact form appear here immediately.
+              No customer enquiries yet. Customer messages from the website contact form appear here immediately.
             </p>
           )}
         </div>
