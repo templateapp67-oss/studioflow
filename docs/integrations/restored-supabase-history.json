@@ -2285,6 +2285,61 @@
       "status": "approved_pending_apply",
       "owner_review": "approved",
       "approved_at": "2026-12-18"
+    },
+    {
+      "version": "20261218135545",
+      "file": "20261218135545_customer_profile_contact_conflict_recovery.sql",
+      "name": "customer_profile_contact_conflict_recovery",
+      "sha256": "3c5e077d3a35c133c7f799ec6c91e31ddaf5b2cfd651bd6d12d4a1337ab08074",
+      "purpose": "Keep Customer App profile access available when legacy phone/WhatsApp contacts are ambiguous; separate non-contact profile updates from contact claims; align India contact normalization and limit identity refresh to actual contact edits.",
+      "reason": "Additive profile recovery and contact-normalization correction. not applied to staging or production. Existing Auth UID ownership, strict mobile_profiles_own RLS, verified-phone guards and no-auto-merge policy remain enforced. The shared E.164 normalizer canonicalizes 0091 dialing-prefix values before signup, verified-phone or contact-claim comparisons. Owner approved this exact SQL for the protected Production release on 2026-12-21.",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-21"
+    },
+    {
+      "version": "20261218135546",
+      "file": "20261218135546_reassert_customer_profile_guarded_read_and_split_contact_save.sql",
+      "name": "reassert_customer_profile_guarded_read_and_split_contact_save",
+      "sha256": "b0316c60893937d19ea6718058a9aa44e99750b913eeb67fcc239931745cff8f",
+      "purpose": "Preserve the verified live profile recovery contract after existing pending shared-sync and split-save migrations.",
+      "reason": "replay is idempotent and preserves prior approved SQL bytes; not applied to production. Owner approved this exact SQL for the protected Production release on 2026-12-21.",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-21"
+    },
+    {
+      "version": "20261218135547",
+      "file": "20261218135547_customer_profile_verified_phone_compat.sql",
+      "name": "customer_profile_verified_phone_compat",
+      "sha256": "dfc2a9f6c10cd80717245d49667acb820b5dd62e2b4860649d0c9af3c00b8a3b",
+      "purpose": "Ensure the active Customer App profile has a nullable verified phone field without backfilling or changing identity or access rules.",
+      "reason": "Additive compatibility repair; The earlier customer identity migration also adds this column, so this step is safe after it. Do not treat this as deployment of the identity or profile-save RPCs. Owner approved this exact SQL for the protected Production release on 2026-12-21.",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-21"
+    },
+    {
+      "version": "20261218135548",
+      "file": "20261218135548_global_phone_whatsapp_uniqueness.sql",
+      "name": "global_phone_whatsapp_uniqueness",
+      "sha256": "c9b5d258ff028717ca2054e62ebac477da84e3578c4d67fa07bc534e7eb96749",
+      "purpose": "Guard new or changed Auth phone, phone confirmation and metadata phone/WhatsApp contacts across all account sources with one deterministic advisory-lock order.",
+      "reason": "Original PR migration 20261218120000 was absent from the read-only production ledger; moved after the current pending chain and corrected the Auth lock-order review finding. no database mutation or account merge. Owner approved this exact SQL for the protected Production release on 2026-12-21.",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-21"
+    },
+    {
+      "version": "20261219193000",
+      "file": "20261219193000_marketplace_partner_review_consent.sql",
+      "name": "marketplace_partner_review_consent",
+      "sha256": "17ca584b3f33e2fbfdc5e071011a82c1972b1402c5ee822885434b69f413854f",
+      "purpose": "Record an explicit, versioned Marketplace Partner agreement acceptance and review reference in the commercial audit ledger.",
+      "reason": "Owner-only and repeat-safe. A review request does not enable enrollment, charge a commission or schedule a payout. Owner approved this exact SQL for the protected Production release on 2026-12-21.",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-21"
     }
   ],
   "reviewed_feature_migrations": [

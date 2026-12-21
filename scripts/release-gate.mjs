@@ -497,24 +497,30 @@ function apiBase() {
   return (process.env.GITHUB_API_URL || 'https://api.github.com').replace(/\/+$/, '');
 }
 
-async function api(path, { token, method = 'GET', body } = {}) {
-  const response = await fetch(`${apiBase()}${path}`, {
-    method,
-    headers: {
-      accept: 'application/vnd.github+json',
-      authorization: `Bearer ${token}`,
-      'x-github-api-version': '2022-11-28',
-      'user-agent': 'studioflow-release-gate',
-      ...(body ? { 'content-type': 'application/json' } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(30000),
-  });
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`${method} ${path} -> HTTP ${response.status}: ${text.slice(0, 300)}`);
+async function api(path, { token } = {}) {
+  const requestUrl = `${apiBase()}${path}`;
+  const headers = {
+    accept: 'application/vnd.github+json',
+    authorization: `Bearer ${token}`,
+    'x-github-api-version': '2022-11-28',
+    'user-agent': 'studioflow-release-gate',
+  };
+  for (let attempt = 1; ; attempt += 1) {
+    let response;
+    try {
+      response = await fetch(requestUrl, { headers, signal: AbortSignal.timeout(30000) });
+    } catch (error) {
+      if (attempt === 3) throw new Error(`GET ${path} failed: ${error.message}`, { cause: error });
+      await defaultSleep(attempt * 2000);
+      continue;
+    }
+    if (response.ok) return response.json();
+    const detail = (await response.text()).slice(0, 300);
+    if (attempt === 3 || (response.status !== 429 && response.status < 500)) {
+      throw new Error(`GET ${path} -> HTTP ${response.status}: ${detail}`);
+    }
+    await defaultSleep(attempt * 2000);
   }
-  return response.json();
 }
 
 async function paginate(path, { token }) {
@@ -524,9 +530,9 @@ async function paginate(path, { token }) {
     const data = await api(`${path}${separator}per_page=100&page=${page}`, { token });
     const items = Array.isArray(data) ? data : data.check_runs || [];
     results.push(...items);
-    if (items.length < 100) break;
+    if (items.length < 100) return results;
   }
-  return results;
+  throw new Error(`GitHub API ${path} exceeded the pagination limit; refusing truncated merge evidence.`);
 }
 
 function config_defaultBranch() {
@@ -569,8 +575,8 @@ async function observe({ repo, token, sha, pr }) {
   // request from it so tamper detection and head-staleness still apply.
   if (!pr) {
     try {
-      const pulls = await api(`/repos/${repo}/commits/${sha}/pulls`, { token });
-      const open = (Array.isArray(pulls) ? pulls : []).find((pull) =>
+      const pulls = await paginate(`/repos/${repo}/commits/${sha}/pulls`, { token });
+      const open = pulls.find((pull) =>
         pull.state === 'open' && pull.head?.sha === sha && pull.base?.ref === config_defaultBranch());
       if (open) {
         observations.pullRequest = {
@@ -707,7 +713,7 @@ async function main() {
         sha: value('sha'),
         pr: value('pr') ? Number(value('pr')) : null,
       };
-      let observations;
+      let report;
       if (has('wait-for-evidence')) {
         const waitSeconds = Number(value('wait-seconds') || process.env.RELEASE_GATE_WAIT_SECONDS || 7200);
         const pollSeconds = Number(value('poll-seconds') || process.env.RELEASE_GATE_POLL_SECONDS || 60);
@@ -726,16 +732,15 @@ async function main() {
             console.log(`release-gate: poll ${attempts}; waiting for ${waiting.length} check(s): ${names}; ${Math.ceil(remainingMs / 1000)}s remain`);
           },
         });
-        observations = synchronized.observations;
+        report = synchronized.report;
         if (synchronized.timedOut) {
           console.error('release-gate: evidence wait timed out; unresolved requirements remain BLOCKING.');
         } else if (synchronized.superseded) {
           console.error('release-gate: tested SHA was superseded by a newer PR head; this run remains BLOCKED as stale evidence.');
         }
       } else {
-        observations = await observe(observeArgs);
+        report = evaluateGate(await observe(observeArgs));
       }
-      const report = evaluateGate(observations);
       writeReport(report, jsonPath);
       console.log(`release-gate: ${report.verdict} (mode ${report.mode}) for ${(report.sha || '').slice(0, 12)} (${report.blockers.length} blocker(s))`);
       if (report.verdict === 'NOT_APPLICABLE') {
