@@ -177,18 +177,19 @@ export function HoverCard({
       setPosition({ top, left, side });
     };
 
-    // Tabbing to a below-the-fold trigger causes the browser to scroll it into
-    // view after focus has already opened the card. Keep keyboard focus open
-    // and measure its new position, rather than treating that scroll as a
-    // pointer dismissal. Ordinary hover scrolling still dismisses immediately.
+    // Keyboard navigation can scroll a below-the-fold trigger into view after
+    // focus has opened the card. Keep the card open while focus remains on its
+    // trigger or inside its panel; do not depend on :focus-visible here because
+    // browsers may change that pseudo-class during the automatic scroll.
+    // Ordinary pointer scrolling still dismisses the preview.
     const onScroll = (event: Event) => {
       if (floatingRef.current?.contains(event.target as Node)) return;
       const trigger = triggerNode();
-      const anchor = trigger?.getBoundingClientRect();
-      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
-      if (trigger && document.activeElement === trigger
-        && trigger.matches(':focus-visible') && anchor
-        && anchor.bottom > 0 && anchor.top < viewportHeight) {
+      const activeElement = document.activeElement;
+      const focusRemainsInCard = focusInsideRef.current && (
+        activeElement === trigger || Boolean(activeElement && panelRef.current?.contains(activeElement))
+      );
+      if (focusRemainsInCard) {
         updatePosition();
         return;
       }
