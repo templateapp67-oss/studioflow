@@ -100,6 +100,9 @@ function fakeDb(flow = {}, branches = []) {
       return q;
     },
     async rpc(name,args){
+      if(name==='wa_access')return {data:true};
+      if(name==='wa_reserve')return {data:{ok:true}};
+      if(name==='wa_receipt')return {data:true};
       if(name==='studioflow_claim_webhook_event'){
         if(state.claimNext){const forced=state.claimNext;state.claimNext=null;return {data:forced};}
         return {data:{claimed:true,reason:null}};

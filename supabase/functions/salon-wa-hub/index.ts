@@ -107,6 +107,212 @@ const preferenceStore: Parameters<typeof resolveOwnerBookingAlerts>[0] = {
     }),
   }),
 };
+async function access(owner: string, feature: string) {
+  return get(await db.rpc("wa_access", { o: owner, f: feature })) === true;
+}
+async function reserve(owner: string, id: string, feature: string) {
+  return get(await db.rpc("wa_reserve", { o: owner, k: id, f: feature }));
+}
+function billingAuth() {
+  const id = env("WA_BILLING_RAZORPAY_KEY_ID"),
+    secret = env("WA_BILLING_RAZORPAY_KEY_SECRET");
+  if (
+    !id.startsWith("rzp_live_") ||
+    !secret ||
+    !env("WA_BILLING_WEBHOOK_SECRET")
+  )
+    throw Error("Live billing is not configured");
+  return "Basic " + btoa(id + ":" + secret);
+}
+async function billingWebhook(raw: string, req: Request) {
+  if (
+    !(await signed(
+      raw,
+      req.headers.get("x-razorpay-signature") || "",
+      env("WA_BILLING_WEBHOOK_SECRET"),
+    ))
+  )
+    return response({}, 401);
+  const b = JSON.parse(raw),
+    event = req.headers.get("x-razorpay-event-id");
+  if (b.event !== "payment_link.paid") return response({ ignored: true });
+  const link = b.payload?.payment_link?.entity,
+    pay = b.payload?.payment?.entity;
+  if (
+    !event ||
+    !link ||
+    !pay ||
+    link.status !== "paid" ||
+    pay.status !== "captured" ||
+    link.currency !== "INR" ||
+    pay.currency !== "INR" ||
+    link.amount !== pay.amount ||
+    link.amount_paid !== pay.amount ||
+    !pay.id ||
+    !link.id ||
+    !link.reference_id
+  )
+    return response({}, 409);
+  const row = get(
+    await db
+      .from("wa_topups")
+      .select("*")
+      .eq("id", link.reference_id)
+      .maybeSingle(),
+  );
+  if (!row || row.reference !== link.id || row.amount !== pay.amount)
+    return response({}, 409);
+  // Independently verify the captured payment using the platform billing account.
+  const r = await fetch(
+    "https://api.razorpay.com/v1/payments/" + encodeURIComponent(pay.id),
+    { headers: { Authorization: billingAuth() }, redirect: "error" },
+  );
+  const actual = await r.json();
+  if (
+    !r.ok ||
+    actual.id !== pay.id ||
+    actual.currency !== "INR" ||
+    actual.status !== "captured" ||
+    actual.captured !== true ||
+    actual.amount !== row.amount ||
+    actual.amount_refunded !== 0
+  )
+    return response({}, 409);
+  get(
+    await db.rpc("wa_credit", {
+      i: row.id,
+      ref: link.id,
+      pay: pay.id,
+      evt: event,
+      paise: row.amount,
+    }),
+  );
+  return response({ ok: true });
+}
+async function billingAction(b: any, owner: string, user: any) {
+  const admin = env("WA_BILLING_ADMIN_IDS")
+    .split(",")
+    .map((s) => s.trim())
+    .includes(user.id);
+  if (b.action === "billing_admin_rates") {
+    if (!admin) return response({}, 403);
+    if (
+      !["marketing", "utility", "ai"].includes(b.kind) ||
+      !Number.isFinite(b.base) ||
+      b.base <= 0 ||
+      b.base > 100000 ||
+      !Number.isInteger(b.markup) ||
+      b.markup < 0 ||
+      b.markup > 100000
+    )
+      return response({}, 400);
+    get(
+      await db
+        .from("wa_rates")
+        .update({
+          base_paise: b.base,
+          markup_bps: b.markup,
+          updated_by: user.id,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("kind", b.kind),
+    );
+    return response({ ok: true });
+  }
+  if (user.id !== owner) return response({}, 403);
+  if (b.action === "billing_snapshot") {
+    const data = get(await db.rpc("wa_billing", { o: owner }));
+    return response({ ...data, admin, auto_available: false });
+  }
+  if (!(await access(owner, "link")))
+    return response({ action: "upgrade" }, 409);
+  get(
+    await db
+      .from("whatsapp_wallets")
+      .upsert(
+        { owner_id: owner },
+        { onConflict: "owner_id", ignoreDuplicates: true },
+      ),
+  );
+  if (b.action === "billing_preferences") {
+    if (
+      !Number.isSafeInteger(b.threshold) ||
+      b.threshold < 0 ||
+      b.threshold > 10000000 ||
+      !Number.isSafeInteger(b.amount) ||
+      b.amount < 0 ||
+      b.amount > 10000000
+    )
+      return response({}, 400);
+    if (b.auto)
+      return response(
+        {
+          error: "Auto-top-up needs a verified Razorpay recurring mandate",
+          action: "mandate_required",
+        },
+        409,
+      );
+    get(
+      await db
+        .from("whatsapp_wallets")
+        .update({ threshold: b.threshold, amount: b.amount, auto_topup: false })
+        .eq("owner_id", owner),
+    );
+    return response({ ok: true });
+  }
+  if (b.action === "billing_topup") {
+    const auth = billingAuth();
+    if (
+      !Number.isSafeInteger(b.amount) ||
+      b.amount < 100 ||
+      b.amount > 10000000 ||
+      !/^[0-9a-f-]{36}$/i.test(b.request)
+    )
+      return response({}, 400);
+    const old = get(
+      await db.from("wa_topups").select("*").eq("id", b.request).maybeSingle(),
+    );
+    if (old)
+      return response(
+        { error: "Existing top-up request. Check payment history." },
+        409,
+      );
+    const row = get(
+      await db
+        .from("wa_topups")
+        .insert({ id: b.request, owner_id: owner, amount: b.amount })
+        .select()
+        .single(),
+    );
+    const link = await post(
+      "https://api.razorpay.com/v1/payment_links",
+      {
+        amount: row.amount,
+        currency: "INR",
+        reference_id: row.id,
+        description: "NEXORA WhatsApp credit",
+        accept_partial: false,
+        notify: { sms: false, email: false },
+      },
+      auth,
+    );
+    if (
+      !link.id ||
+      link.reference_id !== row.id ||
+      link.amount !== row.amount ||
+      !/^https:\/\/rzp\.io\//.test(link.short_url)
+    )
+      throw Error("Link mismatch");
+    get(
+      await db
+        .from("wa_topups")
+        .update({ reference: link.id, status: "pending" })
+        .eq("id", row.id),
+    );
+    return response({ url: link.short_url });
+  }
+  return response({}, 400);
+}
 async function dispatch(j: any) {
   const owner = j.owner_id;
   const [s, c, t] = await Promise.all([
@@ -159,6 +365,10 @@ async function dispatch(j: any) {
     customer_wa_id: j.phone,
   });
   if (conversation?.flow_state?.optOut) return { state: "blocked" };
+  if (s.provider === "aisensy" && !provider(owner).aisensy)
+    return { state: "blocked", detail: "Missing API campaign key" };
+  const quota = await reserve(owner, "job:" + j.id, j.event);
+  if (!quota?.ok) return { state: "blocked", detail: JSON.stringify(quota) };
   let result;
   if (s.provider === "aisensy") {
     const apiKey = provider(owner).aisensy;
@@ -194,7 +404,11 @@ async function dispatch(j: any) {
   }
   return {
     state: "accepted",
-    external_id: result.messages?.[0]?.id || result.messageId || null,
+    external_id:
+      result.messages?.[0]?.id ||
+      result.submitted_message_id ||
+      result.messageId ||
+      null,
   };
 }
 async function run() {
@@ -297,6 +511,7 @@ async function handler(req: Request) {
     const raw = await req.text();
     if (raw.length > 65536) return response({}, 413);
     const route = new URL(req.url).pathname.split("/").pop();
+    if (route === "billing-webhook") return await billingWebhook(raw, req);
     if (route === "orders") return await receipt(raw, req);
     if (route === "worker") {
       const secret = env("WA_HUB_WORKER");
@@ -341,13 +556,26 @@ async function handler(req: Request) {
     const user = (await db.auth.getUser(token)).data.user;
     if (!user || user.is_anonymous || typeof owner !== "string")
       return response({}, 403);
+    if (typeof b.action === "string" && b.action.startsWith("billing_"))
+      return await billingAction(b, owner, user);
     const s = await one("wa_settings", owner);
     if (!s) return response({}, 403);
     const phone = String(b.phone || "");
-    if (b.action === "reply" && s.flags.inbox) {
+    if (
+      b.action === "reply" &&
+      s.flags.inbox &&
+      (await access(owner, "inbox"))
+    ) {
       if (
         user.id !== owner &&
-        !(await one("wa_agents", owner, { agent_id: user.id }))
+        !get(
+          await db.rpc("wa_staff_access", {
+            o: owner,
+            a: user.id,
+            p: phone,
+            writing: true,
+          }),
+        )
       )
         return response({}, 403);
       if (
@@ -366,7 +594,7 @@ async function handler(req: Request) {
       return response({ ok: true });
     }
     if (user.id !== owner) return response({}, 403);
-    if (b.action === "ad" && s.flags.ads) {
+    if (b.action === "ad" && s.flags.ads && (await access(owner, "ads"))) {
       const { adToken, account, page, imageHash } = provider(owner);
       if (
         !adToken ||
@@ -471,7 +699,13 @@ async function handler(req: Request) {
       );
       return response({ ok: true });
     }
-    if (b.action === "order" && s.flags.checkout && s.flags.razorpay) {
+    if (
+      b.action === "order" &&
+      s.flags.checkout &&
+      s.flags.razorpay &&
+      (await access(owner, "link")) &&
+      (!b.native || (await access(owner, "checkout")))
+    ) {
       const { razorId, razorSecret, paymentConfiguration, merchant } =
         provider(owner);
       if (

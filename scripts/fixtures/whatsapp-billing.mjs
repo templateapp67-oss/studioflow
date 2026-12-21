@@ -1,0 +1,45 @@
+import {PGlite} from '@electric-sql/pglite'
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+const db=new PGlite(), a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222';
+const sql=async(q)=>db.exec(q), get=async(q)=>(await db.query(q)).rows[0].v
+await sql(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);insert into auth.users values ('${a}'),('${b}');create function auth.uid() returns uuid language sql stable as $$select current_setting('test.uid')::uuid$$;grant usage on schema auth to authenticated;
+create table studioflow_bookings(owner_id uuid,id uuid primary key,status text,payload jsonb);
+create table studioflow_payment_orders(booking_id uuid,status text,amount_paise bigint,payment_id text);
+create table salon_whatsapp_message_log(owner_id uuid,recipient_wa_id text,direction text,message_kind text,metadata jsonb);
+create table public.branches(id uuid,site_id uuid,name text,is_active boolean);
+create table public.studioflow_staff_members(owner_id uuid,user_id uuid,is_active boolean);
+create schema studioflow_commercial;
+create table studioflow_commercial.plan_versions(id uuid primary key,plan_key text,billing_period text,price_paise int);
+create table studioflow_commercial.workspace_terms(id uuid primary key,owner_id uuid,plan_version_id uuid,starts_at timestamptz,ends_at timestamptz);
+create table studioflow_commercial.subscription_payment_events(owner_id uuid,workspace_term_id uuid,entry_kind text,verified_at timestamptz,currency text,provider text,amount_paise int);
+set test.uid='${a}';`)
+for(const file of ['20261221130000_salon_wa_hub.sql','20261221183000_whatsapp_billing.sql'])await sql(readFileSync('supabase/migrations/'+file,'utf8'))
+await sql(`insert into studioflow_commercial.plan_versions values ('${a}','lite','days_30',83229);insert into studioflow_commercial.workspace_terms values ('${a}','${a}','${a}',now()-interval '1 day',now()+interval '29 days');
+insert into studioflow_commercial.subscription_payment_events values ('${a}','${a}','capture',now(),'INR','razorpay',83229);
+insert into wa_settings(owner_id) values('${a}');insert into studioflow_staff_members values('${a}','${b}',true);
+insert into whatsapp_wallets(owner_id,balance) values('${a}',1000);
+update wa_rates set base_paise=109,markup_bps=1000 where kind='marketing';`)
+const reserve=(k,f)=>get(`select wa_reserve('${a}','${k}','${f}') v`)
+assert.equal((await reserve('a','ai')).action,'upgrade')
+assert.equal((await reserve('m','campaign')).ok,true)
+assert.equal(Number((await reserve('m2','campaign')).wallet_debited),119.9)
+assert.equal((await reserve('m2','campaign')).action,'duplicate')
+assert.equal(Number(await get(`select balance v from whatsapp_wallets where owner_id='${a}'`)),760.2)
+await sql(`select wa_receipt('${a}','m2','external','failed');select wa_receipt('${a}','m2','external','failed');`)
+assert.equal(Number(await get(`select balance v from whatsapp_wallets where owner_id='${a}'`)),880.1)
+assert.equal((await reserve('u','confirmed')).included_quota_used,1)
+await assert.rejects(sql(`insert into wa_agents(owner_id,agent_id) values('${a}','${b}')`))
+await sql(`insert into wa_topups(id,owner_id,amount,reference,status) values('${b}','${a}',500,'link','pending');select wa_credit('${b}','link','pay','event',500);select wa_credit('${b}','link','pay','event',500)`)
+assert.equal(Number(await get(`select balance v from whatsapp_wallets where owner_id='${a}'`)),1380.1)
+await assert.rejects(sql(`select wa_credit('${b}','link','pay','event',501)`))
+await sql('set role authenticated')
+await assert.rejects(sql(`select wa_reserve('${a}','evil','confirmed')`))
+await assert.rejects(sql('update whatsapp_wallets set balance=10000'))
+await sql(`set test.uid='${b}'`)
+assert.equal(await get('select count(*)::int v from whatsapp_usage_ledger'),0)
+await sql('reset role')
+const snap=await get(`select wa_billing('${a}') v`)
+assert.equal(snap.subscription.plan_key,'lite');assert.equal(snap.usage.utility,1);assert.equal(snap.agents,1)
+console.log('PASS quota, wallet, duplicate payment, tenant isolation and seat limit')
+await db.close()

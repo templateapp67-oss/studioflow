@@ -412,9 +412,29 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
     }).eq('id', eventRow.id);
     return;
   }
+  const paidAI = await db.rpc('wa_access',{o:connection.owner_id,f:'ai'});
+  if (paidAI.error) throw new Error('Entitlement check failed');
   // Keep the original booking flow for salons that have never enabled the hub.
   const settings = await db.from('wa_settings').select('flags,rules').eq('owner_id', connection.owner_id).maybeSingle();
   if (settings.error) throw new Error('Hub settings unavailable');
+  let quotaReserved=false,replyUsed=false;
+  async function ensureQuota(){
+    if(!paidAI.data)return false;
+    if(quotaReserved)return true;
+    const result=await db.rpc('wa_reserve',{o:connection.owner_id,k:'bot:'+messageId,f:'ai'});
+    if(result.error)throw new Error('Quota check failed');
+    quotaReserved=result.data?.ok===true;return quotaReserved;
+  }
+  async function botSend(...args: Parameters<typeof sendSalonText>) {
+    if (!paidAI.data) return {sent:false,reason:'upgrade'};
+    const requestKey='bot:'+messageId;
+    if(!await ensureQuota())return {sent:false,reason:'top_up'};
+    if(replyUsed)return {sent:false,reason:'duplicate'};replyUsed=true;
+    const result=await sendSalonText(...args);
+    const receipt=await db.rpc('wa_receipt',{o:connection.owner_id,k:requestKey,external:result.messageId||null,stage:result.sent?'accepted':'failed'});
+    if(receipt.error)throw new Error('Usage reconciliation failed');
+    return result;
+  }
   if (settings.data) {
     const { flags, rules } = settings.data;
     const thread = await db.from('wa_threads').select('human').eq('owner_id',connection.owner_id).eq('phone',sender).maybeSingle();
@@ -432,9 +452,10 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
       }
       return;
     }
-    if (flags.extras && rules.balance && upper === 'POINTS') {
+    if (!paidAI.data) return;
+    if (flags.extras && rules.balance && upper === 'POINTS' && paidAI.data) {
       const {data} = await db.from('wa_contacts').select('points').eq('owner_id',connection.owner_id).eq('phone',sender).maybeSingle();
-      await sendSalonText(db,connection,connection.owner_id,sender,data ? 'Last synced loyalty points: '+data.points : 'Please ask the salon to check your points.', 'conversation');
+      await botSend(db,connection,connection.owner_id,sender,data ? 'Last synced loyalty points: '+data.points : 'Please ask the salon to check your points.', 'conversation');
       return;
     }
     if (flags.bot === false) return;
@@ -443,7 +464,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
       const match = (Array.isArray(rules.flows) ? rules.flows : []).find((r:Json) =>
         r.keyword && String(r.keyword).trim().toUpperCase() === upper && r.reply && !['START','MENU','BOOK','STOP'].includes(upper));
       if (match) {
-        await sendSalonText(db,connection,connection.owner_id,sender,safeText(match.reply,1500),'conversation');
+        await botSend(db,connection,connection.owner_id,sender,safeText(match.reply,1500),'conversation');
         return;
       }
       if (['BOOK','AVAILABILITY','PRICES','SERVICES'].includes(upper)) {
@@ -452,27 +473,28 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
       }
     }
   }
+  if (!await ensureQuota()) return;
   if (!website) {
     await saveConversation(db, conversation, { step: 'handoff' }, 'handed_off');
-    await sendSalonText(db, connection, connection.owner_id, sender,
+    await botSend(db, connection, connection.owner_id, sender,
       'The salon website is not published yet. Please contact the salon team directly.', 'conversation');
     return;
   }
   const services = getServices(website.content || {});
   const showMenu = async () => {
     await saveConversation(db, conversation, { step: 'menu', optOut: false });
-    await sendSalonText(db, connection, connection.owner_id, sender, menuText(salonName, services), 'conversation');
+    await botSend(db, connection, connection.owner_id, sender, menuText(salonName, services), 'conversation');
   };
 
   if (!text) {
-    await sendSalonText(db, connection, connection.owner_id, sender,
+    await botSend(db, connection, connection.owner_id, sender,
       'Please send a text reply. Type MENU to see services or 3 to speak to the salon team.', 'conversation');
     return;
   }
   if (upper === 'START') flow = { step: 'menu', optOut: false };
   if ((upper === '3' && (!flow.step || flow.step === 'menu')) || upper === 'HELP') {
     await saveConversation(db, conversation, { step: 'handoff' }, 'handed_off');
-    await sendSalonText(db, connection, connection.owner_id, sender,
+    await botSend(db, connection, connection.owner_id, sender,
       'I have passed your message to ' + salonName + '. The salon team will reply here.', 'human_handoff');
     return;
   }
@@ -484,7 +506,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
         p_phone: '+' + sender,
       });
       if (cancelled.error || cancelled.data?.cancelled !== true) {
-        await sendSalonText(db, connection, connection.owner_id, sender,
+        await botSend(db, connection, connection.owner_id, sender,
           'I could not cancel this booking request: ' +
           (safeText(cancelled.error?.message, 220) || 'Please contact the salon team.'),
           'conversation', flow.bookingId);
@@ -492,7 +514,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
       }
       const link = await cancelWhatsAppPaymentLink(flow.bookingId);
       await saveConversation(db, conversation, { step: 'menu' }, 'active');
-      await sendSalonText(db, connection, connection.owner_id, sender,
+      await botSend(db, connection, connection.owner_id, sender,
         link.ok
           ? 'Your unpaid appointment request has been cancelled and the time has been released. Reply MENU to start again.'
           : 'Your appointment request has been cancelled and the time has been released. The payment link cancellation is still being checked; please do not make another payment. Reply 3 if you need help.',
@@ -500,7 +522,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
       return;
     }
     await saveConversation(db, conversation, { step: 'menu' });
-    await sendSalonText(db, connection, connection.owner_id, sender,
+    await botSend(db, connection, connection.owner_id, sender,
       'Okay, I have not confirmed this appointment. Reply MENU to start again.', 'conversation');
     return;
   }
@@ -509,13 +531,13 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
     return;
   }
   if (flow.step === 'menu' && upper === '1') {
-    await sendSalonText(db, connection, connection.owner_id, sender,
+    await botSend(db, connection, connection.owner_id, sender,
       'Services and prices:\n' + formatServices(services) + '\n\nReply 2 to book or 3 to talk to the salon team.', 'conversation');
     return;
   }
   if ((flow.step === 'menu' || !flow.step) && upper === '2') {
     await saveConversation(db, conversation, { step: 'choose_service' });
-    await sendSalonText(db, connection, connection.owner_id, sender,
+    await botSend(db, connection, connection.owner_id, sender,
       'Which service would you like to book?\n\n' + formatServices(services) + '\n\nReply with the service number.', 'conversation');
     return;
   }
@@ -523,7 +545,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
     const index = /^\d{1,2}$/.test(text.trim()) ? Number(text.trim()) - 1 : -1;
     const service = Number.isInteger(index) ? services[index] : null;
     if (!service) {
-      await sendSalonText(db, connection, connection.owner_id, sender,
+      await botSend(db, connection, connection.owner_id, sender,
         'Please reply with a service number from 1 to ' + services.length + '.', 'conversation');
       return;
     }
@@ -533,7 +555,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
       .eq('is_active', true)
       .order('created_at', { ascending: true });
     if (branchResult.error || !Array.isArray(branchResult.data)) {
-      await sendSalonText(db, connection, connection.owner_id, sender,
+      await botSend(db, connection, connection.owner_id, sender,
         'I could not load the salon locations right now. Please try again or reply 3 for help.', 'conversation');
       return;
     }
@@ -557,7 +579,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
       const options = flow.branches.map((item: Json, position: number) =>
         String(position + 1) + '. ' + item.name + (item.city ? ' – ' + item.city : '')
       ).join('\n');
-      await sendSalonText(db, connection, connection.owner_id, sender,
+      await botSend(db, connection, connection.owner_id, sender,
         'You chose ' + safeText(service.name, 100) + ' (₹' + Number(service.price).toLocaleString('en-IN') +
         ').\n\nWhich salon location would you like to visit?\n' + options + '\n\nReply with the location number.',
         'conversation');
@@ -570,7 +592,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
       branchName: safeText(locations[0]?.name, 100),
     };
     await saveConversation(db, conversation, flow);
-    await sendSalonText(db, connection, connection.owner_id, sender,
+    await botSend(db, connection, connection.owner_id, sender,
       'You chose ' + safeText(service.name, 100) + ' (₹' + Number(service.price).toLocaleString('en-IN') +
       ').\n\nSend the appointment date as YYYY-MM-DD.', 'conversation');
     return;
@@ -580,7 +602,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
     const index = /^\d{1,2}$/.test(text.trim()) ? Number(text.trim()) - 1 : -1;
     const selected = Number.isInteger(index) ? options[index] : null;
     if (!selected) {
-      await sendSalonText(db, connection, connection.owner_id, sender,
+      await botSend(db, connection, connection.owner_id, sender,
         'Please reply with one of the salon location numbers shown above.', 'conversation');
       return;
     }
@@ -592,7 +614,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
       branches: undefined,
     };
     await saveConversation(db, conversation, flow);
-    await sendSalonText(db, connection, connection.owner_id, sender,
+    await botSend(db, connection, connection.owner_id, sender,
       'Location selected: ' + safeText(selected.name, 100) + '.\n\nSend the appointment date as YYYY-MM-DD.',
       'conversation');
     return;
@@ -600,7 +622,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
   if (flow.step === 'choose_date') {
     const date = text.trim();
     if (!validDate(date) || new Date(date + 'T23:59:59+05:30').getTime() <= Date.now()) {
-      await sendSalonText(db, connection, connection.owner_id, sender,
+      await botSend(db, connection, connection.owner_id, sender,
         'Please enter a future date in YYYY-MM-DD format.', 'conversation');
       return;
     }
@@ -622,7 +644,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
       ? slotsResult.data.filter((slot: Json) => slot && slot.available === true && validTime(String(slot.time || '')))
       : [];
     if (slotsResult.error || available.length === 0) {
-      await sendSalonText(db, connection, connection.owner_id, sender,
+      await botSend(db, connection, connection.owner_id, sender,
         'There are no available times for that date. Please send another date as YYYY-MM-DD.', 'conversation');
       return;
     }
@@ -638,7 +660,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
     const options = flow.slots.map((slot: Json, index: number) =>
       String(index + 1) + '. ' + slot.time + (slot.stylistName ? ' – ' + safeText(slot.stylistName, 70) : '')
     ).join('\n');
-    await sendSalonText(db, connection, connection.owner_id, sender,
+    await botSend(db, connection, connection.owner_id, sender,
       'Available times on ' + date + (flow.branchName ? ' at ' + flow.branchName : '') +
       ':\n' + options + '\n\nReply with a number or exact time (HH:MM).', 'conversation');
     return;
@@ -648,7 +670,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
     const index = /^\d{1,2}$/.test(text.trim()) ? Number(text.trim()) - 1 : -1;
     const selected = Number.isInteger(index) && slots[index] ? slots[index] : slots.find((slot) => slot.time === text.trim());
     if (!selected) {
-      await sendSalonText(db, connection, connection.owner_id, sender,
+      await botSend(db, connection, connection.owner_id, sender,
         'Choose one of the listed times, for example 10:30 or reply with its number.', 'conversation');
       return;
     }
@@ -659,19 +681,19 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
       stylistName: selected.stylistName,
     };
     await saveConversation(db, conversation, flow);
-    await sendSalonText(db, connection, connection.owner_id, sender, 'Please send the name for this booking.', 'conversation');
+    await botSend(db, connection, connection.owner_id, sender, 'Please send the name for this booking.', 'conversation');
     return;
   }
   if (flow.step === 'choose_name') {
     const name = safeText(text, 150);
     if (name.length < 2) {
-      await sendSalonText(db, connection, connection.owner_id, sender,
+      await botSend(db, connection, connection.owner_id, sender,
         'Please send your name (at least 2 characters).', 'conversation');
       return;
     }
     flow = { ...flow, step: 'confirm_booking', clientName: name, requestKey: crypto.randomUUID() };
     await saveConversation(db, conversation, flow, 'awaiting_confirmation');
-    await sendSalonText(db, connection, connection.owner_id, sender,
+    await botSend(db, connection, connection.owner_id, sender,
       'Please check your appointment details:\n\n' + safeText(flow.serviceName, 120) +
       '\n' + flow.date + ' at ' + flow.time +
       (flow.branchName ? '\nLocation: ' + safeText(flow.branchName, 100) : '') +
@@ -689,23 +711,23 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
     if (upper === 'PAY' || upper === 'PAYMENT') {
       const payment = flow.bookingId ? await createWhatsAppPaymentLink(flow.bookingId) : { ok: false };
       if (payment.ok) {
-        await sendSalonText(db, connection, connection.owner_id, sender,
+        await botSend(db, connection, connection.owner_id, sender,
           'Complete your secure advance payment here: ' + payment.paymentLinkUrl,
           'payment_link', flow.bookingId);
       } else {
-        await sendSalonText(db, connection, connection.owner_id, sender,
+        await botSend(db, connection, connection.owner_id, sender,
           'The payment link is not available right now. Please contact the salon team before the hold expires.',
           'conversation', flow.bookingId || null);
       }
       return;
     }
-    await sendSalonText(db, connection, connection.owner_id, sender,
+    await botSend(db, connection, connection.owner_id, sender,
       'Your booking request is waiting for the advance payment. Reply PAY to resend the link, or NO to cancel.',
       'conversation', flow.bookingId || null);
     return;
   }
   if (flow.step === 'handoff') {
-    await sendSalonText(db, connection, connection.owner_id, sender,
+    await botSend(db, connection, connection.owner_id, sender,
       'Your message is with ' + salonName + '. Reply MENU to return to booking options.', 'human_handoff');
     return;
   }
@@ -990,6 +1012,12 @@ Deno.serve(async (req: Request) => {
         const messages = Array.isArray(value.messages) ? value.messages as Json[] : [];
         const statuses = Array.isArray(value.statuses) ? value.statuses as Json[] : [];
         await updateStatuses(db, connection, statuses);
+        for(const status of statuses){
+          if(['delivered','read','failed'].includes(status.status) && status.id){
+            const audit=await db.rpc('wa_receipt',{o:connection.owner_id,k:null,external:status.id,stage:status.status});
+            if(audit.error)throw new Error('Billing receipt failed');
+          }
+        }
         for (const item of statuses) {
           if (item.type === 'payment' && /^[a-f0-9]{32}$/.test(item.payment?.reference_id || '')) {
             const ref = item.payment.reference_id;
@@ -1041,4 +1069,3 @@ Deno.serve(async (req: Request) => {
     return json({ error: error instanceof Error ? error.message : 'WhatsApp webhook processing failed.' }, 500);
   }
 });
-

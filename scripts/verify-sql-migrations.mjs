@@ -500,7 +500,8 @@ const rpcs=clientRpc(src);
 const froms=[...src.matchAll(/\.from\(\s*['"`]([A-Za-z0-9_-]+)['"`]/g)].map(m=>m[1]);
 // The hub uses a fixed table map for its read queries. Include every table in the RLS audit.
 await db.exec(readFileSync('supabase/migrations/20261221130000_salon_wa_hub.sql','utf8'));
-const hubTables=['wa_settings','wa_agents','wa_contacts','wa_templates','wa_jobs','wa_campaigns','wa_threads','wa_messages','wa_payments','wa_orders','wa_ads'];
+await db.exec(readFileSync('supabase/migrations/20261221183000_whatsapp_billing.sql','utf8'));
+const hubTables=['salon_plans','whatsapp_feature_flags','whatsapp_wallets','whatsapp_usage_ledger','wa_rates','wa_status_audit','wa_topups','wa_settings','wa_agents','wa_contacts','wa_templates','wa_jobs','wa_campaigns','wa_threads','wa_messages','wa_payments','wa_orders','wa_ads'];
 const tables=[...froms.filter(n=>!n.includes('-')), ...hubTables];
 const hubPrivileges=(await db.query(`
  select has_function_privilege('authenticated','public.wa_claim()','execute') as browser,
