@@ -184,12 +184,11 @@ export function HoverCard({
     // Ordinary pointer scrolling still dismisses the preview.
     const onScroll = (event: Event) => {
       if (floatingRef.current?.contains(event.target as Node)) return;
-      const trigger = triggerNode();
-      const activeElement = document.activeElement;
-      const focusRemainsInCard = focusInsideRef.current && (
-        activeElement === trigger || Boolean(activeElement && panelRef.current?.contains(activeElement))
-      );
-      if (focusRemainsInCard) {
+      // The focus ref is set by the trigger/panel focus handlers and cleared
+      // only when focus leaves the card. Avoid re-checking document.activeElement
+      // during browser-driven scroll, when focus-visible/active-element state can
+      // briefly differ from the focus event lifecycle.
+      if (focusInsideRef.current) {
         updatePosition();
         return;
       }
