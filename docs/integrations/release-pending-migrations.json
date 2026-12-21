@@ -85,7 +85,6 @@
       "reason": "Original PR migration 20261218120000 was absent from the read-only production ledger; moved after the current pending chain and corrected the Auth lock-order review finding. Pending owner review; no database mutation or account merge.",
       "status": "pending_owner_review",
       "owner_review": "pending"
-      "reason": "Original PR migration 20261218120000 was absent from the read-only production ledger; moved after the current pending chain and corrected the Auth lock-order review finding. Pending owner review; no database mutation or account merge."
     },
     {
       "version": "20261219193000",
