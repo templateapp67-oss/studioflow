@@ -1,7 +1,17 @@
 {
-  "status": "no_pending_owner_review",
+  "status": "pending_owner_review",
   "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
-  "migrations": [],
+  "migrations": [
+    {
+      "version": "20261221170000",
+      "name": "owner_promotions_rewards_enquiries",
+      "file": "20261221170000_owner_promotions_rewards_enquiries.sql",
+      "sha256": "52c729fbdb814b6fce291e62595c91d478a897047e12bd29198e99594e843ad9",
+      "purpose": "Restore the multi-tenant salon owner promotions, rewards and enquiries panel with owner-scoped RLS and RPCs, preserving the existing generic loyalty_rewards schema and shared template catalogue.",
+      "reason": "New owner-workspace feature migration. Not applied to staging or production. Requires owner review and protected migration validation before application.",
+      "status": "pending_owner_review"
+    }
+  ],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",
