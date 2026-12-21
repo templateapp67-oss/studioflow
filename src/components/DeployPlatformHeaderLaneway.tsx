@@ -6,7 +6,6 @@
  *
  */
 'use client'
-// @ts-nocheck
 import { gsap } from 'gsap'
 import * as THREE from 'three'
 import { useEffect, useRef, useState } from 'react'
@@ -138,7 +137,7 @@ const CSS = String.raw`
 .hd-laneway .sbtn-ink .chev { color: var(--amber); }
 .hd-laneway .hero { position: relative; z-index: 5; max-width: 1200px; margin: 0 auto; padding: 140px 24px 0; text-align: center; }
 .hd-laneway .title {
-  margin-top: 0;
+  margin-top: 0; color: #fff;
   font: 700 clamp(44px, 5.6vw, 84px)/0.98 var(--display); letter-spacing: -0.042em;
   text-shadow: 0 2px 30px rgba(20, 16, 40, 0.4);
 }
@@ -175,9 +174,9 @@ const CSS = String.raw`
 .hd-laneway .repo:hover { background: #ece6dd; }
 .hd-laneway .repo svg { width: 14px; height: 14px; fill: none; stroke: var(--ink-2); stroke-width: 1.4; }
 .hd-laneway .repo svg circle { fill: var(--paper); }
-.hd-laneway .repo i { font-style: normal; font-size: 10px; color: var(--ink-3); }
+.hd-laneway .repo i { font-style: normal; font-size: 12px; color: var(--ink-3); }
 .hd-laneway .hint { margin-left: auto; font-size: 12.5px; color: var(--ink-3); }
-.hd-laneway .hint kbd { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 5px; border-radius: 5px; background: var(--paper-2); box-shadow: inset 0 -1px 0 var(--line), inset 0 0 0 1px var(--line); font-size: 11px; color: var(--ink-2); margin-right: 3px; }
+.hd-laneway .hint kbd { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 5px; border-radius: 5px; background: var(--paper-2); box-shadow: inset 0 -1px 0 var(--line), inset 0 0 0 1px var(--line); font-size: 12px; color: var(--ink-2); margin-right: 3px; }
 .hd-laneway .go { height: 40px; }
 .hd-laneway .cmd.is-shipping .go { background: linear-gradient(180deg, #5ce8aa, #2fcf88); }
 .hd-laneway .tour { position: relative; z-index: 5; max-width: 1250px; margin: 64px auto 0; padding: 0 24px; }
@@ -207,7 +206,7 @@ const CSS = String.raw`
 .hd-laneway .panel.is-on { display: grid; animation: hd-laneway-panelIn 0.5s var(--ease); }
 @keyframes hd-laneway-panelIn { from { opacity: 0; transform: translateY(8px); } }
 .hd-laneway .p-kicker { display: block; margin-bottom: 14px; font: 600 12px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--amber-deep); }
-.hd-laneway .p-copy h2 { font: 700 32px/1.08 var(--display); letter-spacing: -0.035em; }
+.hd-laneway .p-copy h2 { color: var(--ink); font: 700 32px/1.08 var(--display); letter-spacing: -0.035em; }
 .hd-laneway .p-copy ul { list-style: none; margin-top: 22px; display: grid; gap: 13px; }
 .hd-laneway .p-copy li { position: relative; padding-left: 26px; font-size: 16px; line-height: 1.45; color: var(--ink-2); }
 .hd-laneway .p-copy li::before { content: ''; position: absolute; left: 4px; top: 4px; width: 12px; height: 14px; border-left: 2.5px dashed var(--amber-deep); transform: skewX(-12deg); }
@@ -221,7 +220,7 @@ const CSS = String.raw`
 .hd-laneway .crumb { font: 500 12.5px/1 var(--mono); color: #8b8aa8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hd-laneway .crumb s { text-decoration: none; color: #4d4c6b; margin: 0 3px; }
 .hd-laneway .crumb b { color: #fff; font-weight: 500; }
-.hd-laneway .env { display: inline-flex; align-items: center; gap: 7px; font: 500 11.5px/1 var(--mono); color: #c9c8e0; padding: 6px 9px; border-radius: 7px; background: rgba(255,255,255,0.05); white-space: nowrap; }
+.hd-laneway .env { display: inline-flex; align-items: center; gap: 7px; font: 500 12px/1 var(--mono); color: #c9c8e0; padding: 6px 9px; border-radius: 7px; background: rgba(255,255,255,0.05); white-space: nowrap; }
 .hd-laneway .win-body { padding: 16px; min-height: 452px; }
 .hd-laneway .pv-head { display: flex; align-items: center; gap: 12px; }
 .hd-laneway .av { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none; font: 600 12px/1 var(--sans); color: #fff; background: linear-gradient(140deg, hsl(var(--hue) 80% 62%), hsl(var(--hue) 70% 46%)); }
@@ -229,38 +228,38 @@ const CSS = String.raw`
 .hd-laneway .pv-title { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hd-laneway .pr-num { font: 600 13px var(--mono); color: var(--amber); }
 .hd-laneway .pv-meta { margin-top: 5px; display: flex; align-items: center; gap: 6px; color: #8b8aa8; font-size: 12px; white-space: nowrap; overflow: hidden; }
-.hd-laneway .pv-meta code { padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,0.07); color: #d8d7ee; font-size: 11.5px; }
+.hd-laneway .pv-meta code { padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,0.07); color: #d8d7ee; font-size: 12px; }
 .hd-laneway .pv-meta .sep { color: #4d4c6b; }
-.hd-laneway .pill { font: 600 11.5px/1 var(--mono); padding: 6px 10px; border-radius: 99px; flex: none; }
+.hd-laneway .pill { font: 600 12px/1 var(--mono); padding: 6px 10px; border-radius: 99px; flex: none; }
 .hd-laneway .pill.ok { background: rgba(61,220,151,0.14); color: var(--go); }
 .hd-laneway .pv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 148px; gap: 12px; margin-top: 14px; }
 .hd-laneway .browser { border-radius: 10px; overflow: hidden; background: #f4efe8; box-shadow: 0 0 0 1px rgba(255,255,255,0.08); }
 .hd-laneway .b-bar { height: 32px; display: flex; align-items: center; gap: 7px; padding: 0 5px 0 10px; background: #23244a; }
 .hd-laneway .b-bar svg { width: 11px; height: 11px; flex: none; fill: none; stroke: var(--go); stroke-width: 1.3; }
-.hd-laneway .b-url { flex: 1; font: 500 11.5px/1 var(--mono); color: #e6e5f3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hd-laneway .open { padding: 6px 9px; border-radius: 6px; background: var(--go); color: #0f2a1e; font-weight: 600; font-size: 11.5px; line-height: 1; }
-.hd-laneway .shop { color: #2b2622; padding: 10px 12px 12px; font-size: 10px; }
-.hd-laneway .shop-nav { display: flex; align-items: center; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid #e3dbcf; }
-.hd-laneway .shop-nav b { margin-right: auto; font: 800 10.5px/1 var(--display); letter-spacing: 0.14em; }
+.hd-laneway .b-url { flex: 1; font: 500 12px/1 var(--mono); color: #e6e5f3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hd-laneway .open { padding: 6px 9px; border-radius: 6px; background: var(--go); color: #0f2a1e; font-weight: 600; font-size: 12px; line-height: 1; }
+.hd-laneway .shop { color: #2b2622; padding: 10px 12px 12px; font-size: 12px; }
+.hd-laneway .shop-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid #e3dbcf; }
+.hd-laneway .shop-nav b { margin-right: auto; font: 800 12px/1 var(--display); letter-spacing: 0.14em; }
 .hd-laneway .shop-nav span { color: #7a7066; }
 .hd-laneway .shop-nav .bag { color: #2b2622; font-weight: 600; }
-.hd-laneway .shop-main { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.hd-laneway .shop-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 10px; }
 .hd-laneway .shop-prod { position: relative; overflow: hidden; display: grid; align-content: end; gap: 1px; min-height: 124px; padding: 9px; border-radius: 8px; background: radial-gradient(circle at 50% 38%, #f3e7d6, #dcc6aa 75%); }
-.hd-laneway .shop-prod span { font-weight: 600; font-size: 10.5px; }
+.hd-laneway .shop-prod span { font-weight: 600; font-size: 12px; }
 .hd-laneway .shop-prod em { font-style: normal; color: #7a7066; }
 .hd-laneway .shoe { position: absolute; left: 16%; top: 24%; width: 68%; height: 30%; border-radius: 46% 64% 16% 20% / 70% 78% 24% 24%; background: linear-gradient(170deg, #3a4a60, #263245); box-shadow: 0 6px 0 -1px #f7f2ea, 0 9px 8px -2px rgba(60, 40, 20, 0.35); transform: rotate(-6deg); }
 .hd-laneway .shoe::after { content: ''; position: absolute; left: 38%; top: 18%; width: 30%; height: 24%; border-radius: 3px; background: repeating-linear-gradient(90deg, #ffb547 0 2px, transparent 2px 5px); }
 .hd-laneway .shop-pay { display: grid; gap: 6px; align-content: start; padding: 9px; border-radius: 8px; background: #fff; box-shadow: 0 1px 0 #e3dbcf; }
-.hd-laneway .shop-pay b { font-size: 11px; }
-.hd-laneway .shop-pay label { display: grid; gap: 2px; font-size: 8.5px; letter-spacing: 0.06em; text-transform: uppercase; color: #8a8076; }
-.hd-laneway .shop-pay label span { padding: 4px 6px; border-radius: 5px; box-shadow: inset 0 0 0 1px #e3dbcf; font-size: 10px; letter-spacing: 0; text-transform: none; color: #2b2622; }
-.hd-laneway .shop-pay i { margin-top: 2px; padding: 6px; border-radius: 6px; background: #2b2622; color: #fff; font-style: normal; font-weight: 600; font-size: 10px; text-align: center; }
+.hd-laneway .shop-pay b { font-size: 12px; }
+.hd-laneway .shop-pay label { display: grid; gap: 2px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #8a8076; }
+.hd-laneway .shop-pay label span { min-width: 0; overflow-wrap: anywhere; padding: 4px 6px; border-radius: 5px; box-shadow: inset 0 0 0 1px #e3dbcf; font-size: 12px; letter-spacing: 0; text-transform: none; color: #2b2622; }
+.hd-laneway .shop-pay i { margin-top: 2px; padding: 6px; border-radius: 6px; background: #2b2622; color: #fff; font-style: normal; font-weight: 600; font-size: 12px; text-align: center; }
 .hd-laneway .checks { display: grid; gap: 8px; align-content: start; }
 .hd-laneway .ck { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; gap: 8px; padding: 10px; border-radius: 9px; background: rgba(255,255,255,0.04); font-size: 12.5px; }
 .hd-laneway .ck b { position: relative; width: 16px; height: 16px; border-radius: 50%; background: rgba(61,220,151,0.16); }
 .hd-laneway .ck b::after { content: ''; position: absolute; left: 5.5px; top: 3.5px; width: 3.5px; height: 7px; border: solid var(--go); border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
-.hd-laneway .ck em { font: 400 11.5px var(--mono); font-style: normal; color: #8b8aa8; }
-.hd-laneway .log { list-style: none; margin-top: 12px; padding: 10px 12px; border-radius: 9px; background: rgba(0,0,0,0.25); display: grid; gap: 6px; font: 400 11.5px/1.4 var(--mono); color: #c9c8e0; min-height: 126px; align-content: start; }
+.hd-laneway .ck em { font: 400 12px var(--mono); font-style: normal; color: #8b8aa8; }
+.hd-laneway .log { list-style: none; margin-top: 12px; padding: 10px 12px; border-radius: 9px; background: rgba(0,0,0,0.25); display: grid; gap: 6px; font: 400 12px/1.4 var(--mono); color: #c9c8e0; min-height: 126px; align-content: start; }
 .hd-laneway .log li { display: flex; gap: 10px; align-items: baseline; white-space: nowrap; overflow: hidden; }
 .hd-laneway .log b { color: var(--go); font-weight: 600; width: 12px; flex: none; }
 .hd-laneway .log em { margin-left: auto; font-style: normal; color: #7f7e9e; }
@@ -270,22 +269,22 @@ const CSS = String.raw`
 .hd-laneway .log li.is-run b { color: var(--amber); }
 @keyframes hd-laneway-pulse { 50% { opacity: 0.35; } }
 .hd-laneway .dbv { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 14px; align-items: start; }
-.hd-laneway .db-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 9px; background: rgba(255,255,255,0.04); font: 400 11.5px var(--mono); color: #8b8aa8; }
+.hd-laneway .db-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border-radius: 9px; background: rgba(255,255,255,0.04); font: 400 12px var(--mono); color: #8b8aa8; }
 .hd-laneway .db-foot code { color: var(--amber); }
 .hd-laneway .tn { position: relative; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px; margin-bottom: 6px; border-radius: 8px; background: rgba(255,255,255,0.04); }
 .hd-laneway .tn:not(.main) { margin-left: 20px; }
 .hd-laneway .tn:not(.main)::before { content: ''; position: absolute; left: -13px; top: -25px; width: 10px; height: 44px; border-left: 1.5px solid #3f3f63; border-bottom: 1.5px solid #3f3f63; border-bottom-left-radius: 6px; }
 .hd-laneway .tn.main .dot { background: var(--amber); box-shadow: 0 0 0 3px rgba(255,181,71,0.16); }
-.hd-laneway .tn code { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hd-laneway .tn em { margin-left: auto; font: 400 10.5px var(--mono); font-style: normal; color: #8b8aa8; white-space: nowrap; }
+.hd-laneway .tn code { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hd-laneway .tn em { margin-left: auto; font: 400 12px var(--mono); font-style: normal; color: #8b8aa8; white-space: nowrap; }
 .hd-laneway .tbl { border-radius: 10px; overflow: hidden; background: rgba(255,255,255,0.03); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06); }
-.hd-laneway .tbl-cap { display: flex; justify-content: space-between; gap: 10px; padding: 11px 12px; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 11.5px; color: #8b8aa8; }
+.hd-laneway .tbl-cap { display: flex; justify-content: space-between; gap: 10px; padding: 11px 12px; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 12px; color: #8b8aa8; }
 .hd-laneway .tbl-cap code { color: #fff; }
-.hd-laneway .tr { display: grid; grid-template-columns: 44px minmax(0, 1fr) 52px 50px; gap: 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.05); font: 400 11.5px var(--mono); color: #d8d7ee; }
+.hd-laneway .tr { display: grid; grid-template-columns: 44px minmax(0, 1fr) 52px 50px; gap: 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.05); font: 400 12px var(--mono); color: #d8d7ee; }
 .hd-laneway .tr:last-child { border-bottom: 0; }
 .hd-laneway .tr span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hd-laneway .tr.th { padding: 8px 12px; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: #6f6e8e; }
-.hd-laneway .tag { padding: 2px 6px; border-radius: 5px; font-style: normal; font-size: 10.5px; background: rgba(255,181,71,0.15); color: var(--amber); }
+.hd-laneway .tr.th { padding: 8px 12px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: #6f6e8e; }
+.hd-laneway .tag { padding: 2px 6px; border-radius: 5px; font-style: normal; font-size: 12px; background: rgba(255,181,71,0.15); color: var(--amber); }
 .hd-laneway .tag.free { background: rgba(255,255,255,0.07); color: #aeadc8; }
 .hd-laneway .tag.team { background: rgba(61,220,151,0.14); color: var(--go); }
 .hd-laneway .q { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 9px; background: rgba(255,255,255,0.05); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06); }
@@ -297,27 +296,27 @@ const CSS = String.raw`
 .hd-laneway .hist i.e { background: #ff7a7a; }
 .hd-laneway .ll { display: grid; grid-template-columns: 88px 42px 112px minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px 2px; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 12px; }
 .hd-laneway .ll:last-child { border-bottom: 0; }
-.hd-laneway .ll time { font: 400 11px var(--mono); color: #6f6e8e; }
-.hd-laneway .ll code { font-size: 11.5px; color: #d8d7ee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hd-laneway .ll time { font: 400 12px var(--mono); color: #6f6e8e; }
+.hd-laneway .ll code { font-size: 12px; color: #d8d7ee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hd-laneway .ll > span:last-child { color: #c9c8e0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hd-laneway .lv { font: 600 10.5px/1 var(--mono); padding: 4px 0; border-radius: 5px; text-align: center; }
+.hd-laneway .lv { font: 600 12px/1 var(--mono); padding: 4px 0; border-radius: 5px; text-align: center; }
 .hd-laneway .lv.w { background: rgba(255,181,71,0.16); color: var(--amber); }
 .hd-laneway .lv.e { background: rgba(243,107,107,0.16); color: #ff8f8f; }
 .hd-laneway .lv.i { background: rgba(61,220,151,0.14); color: var(--go); }
 .hd-laneway .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
 .hd-laneway .kpis div { padding: 11px 12px; border-radius: 9px; background: rgba(255,255,255,0.04); }
-.hd-laneway .kpis em { display: block; font: 500 10.5px/1 var(--mono); font-style: normal; letter-spacing: 0.06em; text-transform: uppercase; color: #8b8aa8; }
+.hd-laneway .kpis em { display: block; font: 500 12px/1 var(--mono); font-style: normal; letter-spacing: 0.06em; text-transform: uppercase; color: #8b8aa8; }
 .hd-laneway .kpis b { display: block; margin-top: 7px; font: 600 19px/1 var(--display); letter-spacing: -0.02em; color: #fff; }
 .hd-laneway .er { display: grid; grid-template-columns: 150px minmax(0, 1fr) 54px 54px; align-items: center; gap: 12px; height: 42px; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 12.5px; }
 .hd-laneway .er:last-child { border-bottom: 0; }
-.hd-laneway .er.th { height: 30px; font: 500 10px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: #6f6e8e; }
-.hd-laneway .er span code { margin-right: 8px; font-size: 11px; color: var(--amber); }
+.hd-laneway .er.th { height: 30px; font: 500 12px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: #6f6e8e; }
+.hd-laneway .er span code { margin-right: 8px; font-size: 12px; color: var(--amber); }
 .hd-laneway .er b { position: relative; height: 6px; border-radius: 3px; overflow: hidden; background: rgba(255,255,255,0.06); }
 .hd-laneway .er b::after { content: ''; position: absolute; inset: 0; width: var(--w); border-radius: 3px; background: linear-gradient(90deg, var(--go), #a7f0cf); }
 .hd-laneway .er em { font: 400 12px var(--mono); font-style: normal; text-align: right; color: #c9c8e0; }
 .hd-laneway .job { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; margin-bottom: 8px; border-radius: 9px; background: rgba(255,255,255,0.04); }
 .hd-laneway .job code { font-size: 12.5px; color: #fff; }
-.hd-laneway .job em { display: block; margin-top: 4px; font: 400 11px var(--mono); font-style: normal; color: #8b8aa8; }
+.hd-laneway .job em { display: block; margin-top: 4px; font: 400 12px var(--mono); font-style: normal; color: #8b8aa8; }
 .hd-laneway .runs { display: flex; gap: 3px; flex: none; }
 .hd-laneway .runs i { width: 7px; height: 18px; border-radius: 2px; background: var(--go); opacity: 0.85; }
 .hd-laneway .runs i.bad { background: #ff7a7a; opacity: 1; }
@@ -334,8 +333,8 @@ const CSS = String.raw`
 .hd-laneway .rb.now .node { background: var(--go); box-shadow: 0 0 0 4px rgba(61,220,151,0.18); }
 .hd-laneway .rb code { font-size: 12px; color: #9d9cbc; }
 .hd-laneway .rb-msg { font-weight: 600; font-size: 13.5px; min-width: 0; }
-.hd-laneway .rb-msg small { display: block; margin-top: 3px; font-weight: 400; font-size: 11.5px; color: #8b8aa8; }
-.hd-laneway .rb em { font: 600 11.5px/1 var(--mono); font-style: normal; color: var(--go); padding: 6px 9px; border-radius: 99px; background: rgba(61,220,151,0.14); }
+.hd-laneway .rb-msg small { display: block; margin-top: 3px; font-weight: 400; font-size: 12px; color: #8b8aa8; }
+.hd-laneway .rb em { font: 600 12px/1 var(--mono); font-style: normal; color: var(--go); padding: 6px 9px; border-radius: 99px; background: rgba(61,220,151,0.14); }
 .hd-laneway .rb button { height: 30px; padding: 0 11px; border-radius: 8px; background: rgba(255,255,255,0.08); font-size: 12.5px; font-weight: 600; transition: background 0.3s, color 0.3s; }
 .hd-laneway .rb button:hover { background: var(--amber); color: var(--ink); }
 .hd-laneway.is-loading [data-in], .hd-laneway.is-loading .title .wi { opacity: 0; }
@@ -401,7 +400,7 @@ const MARKUP = String.raw`
   <div class="nav-layer">
     <header class="nav" id="nav">
       <div class="nav-l">
-        <a class="logo" href="#" id="logo" aria-label="Nexora SalonOS, replay intro">
+        <a class="logo" href="#laneway" id="logo" aria-label="Nexora SalonOS, replay intro">
           <svg class="logo-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
             <rect class="lt" width="32" height="32" rx="9" />
             <path class="lr" d="M12.5 27V6.5M12.5 20.5c0-5 7.5-5 7.5-9.5V6.5" />
@@ -687,7 +686,7 @@ function Scene({ onReplay }) {
    ===================================================================== */
 function runHero(rootEl, onReplay) {
   let alive = true
-  const cleanups = [], timers = new Set()
+  const cleanups = [], timers = new Set<ReturnType<typeof globalThis.setTimeout>>()
   const G = globalThis, D = G.document
   const __replay = () => { G.scrollTo(0, 0); onReplay() }
   const addEventListener = (t, f, o) => { G.addEventListener(t, f, o); cleanups.push(() => G.removeEventListener(t, f, o)) }
@@ -849,10 +848,18 @@ function runHero(rootEl, onReplay) {
         }
         `;
 
-        function createCity(canvas, opts = {}) {
+        function createCity(canvas: HTMLCanvasElement, opts: { reduced?: boolean; branches?: string[]; signFont?: string } = {}) {
           const state = { introT: 1, boost: 0, px: 0, py: 0, scroll: 0, reduced: !!opts.reduced };
           let renderer;
           try {
+            // Check the original context attributes before constructing the renderer.
+            // Unsupported devices retain the existing CSS sky.
+            const context = canvas.getContext('webgl2', {
+              alpha: true, depth: true, stencil: false, antialias: true,
+              premultipliedAlpha: true, preserveDrawingBuffer: false,
+              powerPreference: 'high-performance', failIfMajorPerformanceCaveat: false,
+            });
+            if (!context) return null;
             renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
           } catch (e) { return null; }
           if (!renderer.getContext()) return null;
@@ -1518,12 +1525,15 @@ function runHero(rootEl, onReplay) {
         let city = null;
         try { city = createCity(canvas, { reduced }); } catch (e) { console.warn('city failed', e); }
         if (!city) canvas.style.display = 'none';
+        else cleanups.push(() => city.dispose());
         const S = city ? city.state : { introT: 1, boost: 0, px: 0, py: 0, scroll: 0 };
 
         /* run the scene only while the stage is on screen and the tab is visible */
         let onScreen = true;
         function sync() { if (!city) return; (onScreen && !document.hidden) ? city.start() : city.stop(); }
-        new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; sync(); }).observe(stage);
+        const visibilityObserver = new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; sync(); });
+        visibilityObserver.observe(stage);
+        cleanups.push(() => visibilityObserver.disconnect());
         document.addEventListener('visibilitychange', sync);
         sync();
 
@@ -1617,7 +1627,8 @@ function runHero(rootEl, onReplay) {
           'nexora-salonos demo jaipur/c-scheme-studio',
           'Explore Jaipur salon booking reminders',
         ];
-        let typeTimer = 0, phIndex = 0, phText = PH[0];
+        let typeTimer: ReturnType<typeof setTimeout> | number = 0;
+        let phIndex = 0, phText = PH[0];
         function stopTyping() { clearTimeout(typeTimer); }
         function startTyping() {
           stopTyping();
@@ -1680,7 +1691,7 @@ function runHero(rootEl, onReplay) {
         }
 
         /* ---------- Previews deploy log ---------- */
-        const LOG = [
+        const LOG: Array<(branch: string) => [string, string, number]> = [
           (b) => [`Opened demo for ${repos[repoI]} @ <span class="lb">${b}</span>`, '0.6s', 350],
           () => ['Loaded salon theme', '3.1s', 520],
           () => ['Loaded services and staff', '18.4s', 820],
@@ -1749,8 +1760,5 @@ function runHero(rootEl, onReplay) {
     alive = false
     timers.forEach((id) => { G.clearTimeout(id); G.clearInterval(id) })
     cleanups.forEach((f) => f())
-    rootEl.querySelectorAll('canvas').forEach((c) => {
-      try { (c.getContext('webgl2') || c.getContext('webgl'))?.getExtension('WEBGL_lose_context')?.loseContext() } catch (_) {}
-    })
   }
 }
