@@ -238,11 +238,12 @@ check('Regression QA provisions disposable PostgreSQL and fails closed on missin
   const ci = workflowText.get('ci.yml');
   const regression = ci.slice(ci.indexOf('  check:'), ci.indexOf('  qa-full:'));
   for (const token of [
-    'STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55432/postgres',
+    'STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55433/postgres',
     'STUDIOFLOW_DISPOSABLE_POSTGRES: "yes"',
     "QA_STRICT: '1'",
     'docker run --detach --name studioflow-regression-test-pg --network host',
-    '-c listen_addresses=127.0.0.1 -c port=55432',
+    '-c listen_addresses=127.0.0.1 -c port=55433',
+    'docker exec studioflow-regression-test-pg pg_isready -q -U postgres -h 127.0.0.1 -p 55433',
     'docker rm -f studioflow-regression-test-pg',
   ]) assert.ok(regression.includes(token), 'regression QA must include ' + token);
   assert.match(regression, /Remove disposable PostgreSQL for regression QA\s+if: always\(\)/);
