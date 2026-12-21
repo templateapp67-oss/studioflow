@@ -24,6 +24,10 @@ assert.doesNotMatch(previewWorkflow, /https:\/\/nexorasalon\.online/);
 assert.match(previewWorkflow, /name: Build and validate Cloudflare Worker bundle without deployment/);
 assert.match(previewWorkflow, /npm run build:cloudflare/);
 assert.match(previewWorkflow, /wrangler@4\.44\.0 deploy --dry-run --config wrangler\.jsonc/);
+assert.match(previewWorkflow, /name: Start the Cloudflare Worker locally and verify health/);
+assert.match(previewWorkflow, /wrangler@4\\.44\\.0 dev --local/);
+assert.match(previewWorkflow, /Worker health must identify the exact PR commit/);
+assert.match(previewWorkflow, /Worker ASSETS binding/);
 
 assert.match(productionAudit, /^name: Cloudflare Worker Production Audit/m);
 assert.match(productionAudit, /^on:\s*\n\s{2}workflow_run:\s*\n\s{4}workflows: \[Production\]/m);
