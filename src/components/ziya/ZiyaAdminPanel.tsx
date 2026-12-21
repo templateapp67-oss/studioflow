@@ -34,6 +34,8 @@ interface ZiyaAdminPanelProps {
 type SupabaseErrorLike = { code?: string; message?: string; details?: string; hint?: string; status?: number };
 
 function getSupabaseErrorMessage(error: unknown, fallback: string): string {
+  // Keep database diagnostics in development only; do not expose schema details in production UI.
+  if (!import.meta.env.DEV) return fallback;
   const candidate = error && typeof error === 'object' ? (error as SupabaseErrorLike) : undefined;
   const parts = [
     candidate?.message, candidate?.details, candidate?.hint,
