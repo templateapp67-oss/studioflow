@@ -195,7 +195,7 @@ create policy promotion_redemptions_admin_read on public.promotion_redemptions
   using (studioflow_private.can_view_salon_staff(salon_id));
 
 -- ----------------------------------------------------------------------------
--- 3. Loyalty & Rewards tables: loyalty_program_settings, loyalty_rewards, loyalty_points_ledger
+-- 3. Loyalty & Rewards tables: loyalty_program_settings, studioflow_ziya_loyalty_rewards, loyalty_points_ledger
 -- ----------------------------------------------------------------------------
 create table if not exists public.loyalty_program_settings (
   salon_id uuid primary key references public.studioflow_accounts(user_id) on delete cascade,
@@ -440,7 +440,7 @@ begin
     return;
   end if;
 
-  -- 1. Seed Ziya Style Rewards settings (clearly marked is_demo = true until admin approves)
+  -- 1. Seed tenant-named salon rewards settings (marked is_demo until owner approval)
   insert into public.loyalty_program_settings (
     salon_id,
     program_name,
@@ -631,7 +631,7 @@ create trigger studioflow_ziya_account_seed_trg
   after insert or update of draft on public.studioflow_accounts
   for each row execute function studioflow_private.auto_seed_ziya_on_account_save();
 
--- Backfill existing Ziya Women's Hair Studio accounts safely
+-- Backfill existing hair-salon accounts safely
 do $$
 declare
   rec record;
@@ -1300,7 +1300,7 @@ create trigger studioflow_ziya_payment_refund_loyalty
   for each row execute function studioflow_private.ziya_payment_refund_trg_fn();
 
 -- ----------------------------------------------------------------------------
--- 7. Public & Customer RPCs for Ziya Women’s Hair Studio
+-- 7. Public & customer RPCs for salon promotions and rewards
 -- ----------------------------------------------------------------------------
 create or replace function studioflow_private.ziya_public_offers_and_loyalty(p_slug text)
 returns jsonb
@@ -1604,7 +1604,7 @@ begin
     from public.loyalty_program_settings
    where salon_id = w.owner_id;
   if v_settings.salon_id is null or not v_settings.is_enabled then
-    raise exception 'Ziya Style Rewards is currently disabled for this salon';
+    raise exception 'Salon rewards are currently disabled for this salon';
   end if;
 
   select * into v_reward
@@ -1623,7 +1623,7 @@ begin
      and customer_id = v_actor;
 
   if v_balance < v_reward.points_cost then
-    raise exception 'Insufficient Ziya Style Points (you have % pts, need % pts)',
+    raise exception 'Insufficient salon reward points (you have % pts, need % pts)',
       v_balance, v_reward.points_cost;
   end if;
 
