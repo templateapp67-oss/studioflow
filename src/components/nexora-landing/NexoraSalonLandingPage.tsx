@@ -18,10 +18,11 @@ import {
   setCanonicalLink,
   setRobotsMeta,
 } from '../../lib/publicSeo';
-import { nexoraSalonLandingSchema } from '../../lib/nexoraLandingContent';
+import { NEXORA_LANDING_SEO, nexoraSalonLandingSchema } from '../../lib/nexoraLandingContent';
 import { LandingContentProvider, useLandingModel } from './LandingContentProvider';
 import { SiteHeader } from './sections/SiteHeader';
 import { HeroSection } from './sections/HeroSection';
+import { CustomerAppExperienceSection } from './sections/CustomerAppExperienceSection';
 import { ProductProofStrip, BookingWorkflowProof, PricingDecisionProof } from './sections/NexoraDecisionProof';
 import { BusinessTypesSection } from './sections/BusinessTypesSection';
 import { ProblemSolutionSection } from './sections/ProblemSolutionSection';
@@ -48,6 +49,7 @@ import './nexoraLanding.css';
  */
 const SALON_PRICING_OVERRIDES = {
   plans: PRICING_PLANS.map((plan) => ({ ...plan })),
+  seo: NEXORA_LANDING_SEO,
 };
 
 function LandingDocument() {
@@ -231,12 +233,13 @@ function LandingDocument() {
       </a>
       <SiteHeader currentPath="/salon-os" />
       <main id="sl-main">
-        <HeroSection />
+        <HeroSection secondaryAction="demo" secondaryLabel="Request a Product Walkthrough" />
         <ProductProofStrip />
         <BusinessTypesSection aliasId="salon-categories" />
         <ProblemSolutionSection />
         <FeatureSections aliasId="platform" />
         <BookingWorkflowProof />
+        <CustomerAppExperienceSection />
         <HowItWorksSection />
         <PricingDecisionProof />
         <PricingSection
@@ -263,7 +266,7 @@ function LandingDocument() {
 export function NexoraSalonLandingPage() {
   return (
     <LandingContentProvider overrides={SALON_PRICING_OVERRIDES}>
-      <DemoProvider>
+      <DemoProvider appearance="commerce">
         <LandingDocument />
       </DemoProvider>
     </LandingContentProvider>

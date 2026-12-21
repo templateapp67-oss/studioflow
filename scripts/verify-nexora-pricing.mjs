@@ -53,7 +53,7 @@ assert.ok(
   'Only approved add-on bundling is published',
 );
 assert.ok(pricing.PRICING_ADD_ONS.every(addOn => addOn.price === null && addOn.availability === 'unconfigured'));
-assert.equal(pricing.PRICING_FAQS.length, 16);
+assert.equal(pricing.PRICING_FAQS.length, 17);
 
 const storage = new Map();
 globalThis.sessionStorage = {
@@ -121,8 +121,8 @@ assert.ok(page.includes('<DemoProvider>') && page.includes('<DemoSection/>') && 
 const sectionSequence = ['<PriceHeader/>', '<Hero ', '<PricingGrid ', '<FeatureMatrix/>', '<AddOns/>', '<Benefits/>', '<DemoSection/>', '<FAQ/>', '<FinalCTA ', '<PricingFooter/>'];
 const sectionPositions = sectionSequence.map(section => page.indexOf(section));
 assert.ok(sectionPositions.every(position => position >= 0) && sectionPositions.every((position, index) => index === 0 || position > sectionPositions[index - 1]), 'The ten pricing landing-page sections render in the documented order');
-assert.ok(appRouter.includes("publicPath === '/salon-os'") && landingPage.includes('<HeroSection />') && landingPage.includes('<FeatureSections aliasId="platform" />'), 'The SalonOS companion route stays an additive public route');
-const landingSequence = ['<SiteHeader', '<HeroSection />', '<BusinessTypesSection aliasId="salon-categories" />', '<ProblemSolutionSection />', '<FeatureSections aliasId="platform" />', '<HowItWorksSection />', '<PricingDecisionProof />', '<PricingSection\n          interval={interval}', '<PricingDetailPointer />', '<OperationsSection />', '<BenefitsSection />', '<TestimonialSection />', '<FaqSection />', '<FinalCtaSection />', '<SiteFooter />'];
+assert.ok(appRouter.includes("publicPath === '/salon-os'") && /<HeroSection\b[^>]*\/>/.test(landingPage) && landingPage.includes('<FeatureSections aliasId="platform" />'), 'The SalonOS companion route stays an additive public route');
+const landingSequence = ['<SiteHeader', '<HeroSection ', '<BusinessTypesSection aliasId="salon-categories" />', '<ProblemSolutionSection />', '<FeatureSections aliasId="platform" />', '<HowItWorksSection />', '<PricingDecisionProof />', '<PricingSection\n          interval={interval}', '<PricingDetailPointer />', '<OperationsSection />', '<BenefitsSection />', '<TestimonialSection />', '<FaqSection />', '<FinalCtaSection />', '<SiteFooter />'];
 const landingPositions = landingSequence.map(section => landingPage.indexOf(section));
 assert.ok(landingPositions.every(position => position >= 0) && landingPositions.every((position, index) => index === 0 || position > landingPositions[index - 1]), 'The complete landing page composes the documented sections in order');
 assert.ok(landingPage.includes("useState<BillingInterval>('annual')"), 'SalonOS defaults to the same Yearly billing interval as /pricing');

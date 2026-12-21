@@ -3095,6 +3095,15 @@
   margin-block-start: var(--nx-space-5);
 }
 
+.sl-page #marketplace-partner-agreement a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+#marketplace-partner-agreement [role="status"] {
+  overflow-wrap: anywhere;
+}
+
 .sl-entry-pricing__rules div {
   padding-block: .375rem;
 }

@@ -3,6 +3,7 @@ import type { Booking, Salon } from '../components/customer/model';
 import { bookingTotalAmount, bookingPaidAmount, bookingRemainingDue } from './platformPayments';
 import { activeBookingPass, bookingManageUrl, bookingVenue, bookingWindow } from '../components/customer/bookingExports';
 import { supabase } from './supabase';
+import { downloadWithProgress } from './downloads/downloadWithProgress';
 
 const PAGE_WIDTH = 595;
 const PAGE_HEIGHT = 842;
@@ -980,8 +981,8 @@ export async function downloadBookingReceiptPdf(booking: Booking, salon?: Salon)
   const pdf = buildRasterPdf(pages);
   const shortId = cleanText(booking.id.slice(0, 8), 12).toLowerCase().replace(/[^a-z0-9]/g, '') || 'booking';
   const fileName = 'nexora-' + shortId + '-receipt.pdf';
-  downloadBlob(new Blob([pdf], { type: 'application/pdf' }), fileName);
-  return { fileName, byteLength: pdf.length };
+  const downloaded = await downloadWithProgress(new Blob([pdf], { type: 'application/pdf' }), fileName);
+  return { fileName: downloaded.fileName, byteLength: downloaded.byteLength };
 }
 
 export async function downloadAppointmentReceiptPdf(appointment: Appointment): Promise<{ fileName: string; byteLength: number }> {

@@ -14,3 +14,6 @@ d8be31172ead5305bb64f3776a3d8a1b54f66754:scripts/generate-sitemap.mjs:generic-ap
 976f46b58082a07cbc64a724afbeec3ffd920951:scripts/verify-subscription-invoice-context.mjs:generic-api-key:41
 976f46b58082a07cbc64a724afbeec3ffd920951:tests/subscriptionWebhookEndpoint.test.mjs:generic-api-key:281
 976f46b58082a07cbc64a724afbeec3ffd920951:tests/subscriptionWebhookEndpoint.test.mjs:generic-api-key:325
+
+# Public agreement version identifier. This value is stored as a review request key.
+a37805e7c9d3d82561cd5795e2f25a54380ac186:supabase/migrations/20261219193000_marketplace_partner_review_consent.sql:generic-api-key:17

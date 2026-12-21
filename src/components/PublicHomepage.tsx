@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Check, Clock3, MessageCircle, Smartphone, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, Clock3, Globe2, LayoutGrid, MessageCircle, Smartphone } from 'lucide-react';
 import { NEXORA_PUBLIC_TEMPLATES, NEXORA_PUBLIC_TEMPLATES_BY_ID } from '../lib/nexoraPublicTemplates';
 import { applyPublicSeoMetadata, NEXORA_HOME_SEO } from '../lib/publicSeo';
 import { nexoraDisplayName, sortTemplatesByPriority } from '../lib/nexoraTemplateCatalogue';
@@ -10,6 +10,7 @@ import {
   NEXORA_HOME_FEATURES,
   NEXORA_HOME_STEPS,
 } from '../lib/nexoraHomeContent';
+import { NEXORA_PRODUCT_DESCRIPTION } from '../lib/nexoraProductPositioning';
 import type { BusinessTypeId } from '../types';
 import { NexoraTemplateLibrary } from './nexora/NexoraTemplateLibrary';
 import { ExploreNexoraSection } from './nexora/ExploreNexoraSection';
@@ -40,16 +41,18 @@ export function templateSignupPath(templateId?: BusinessTypeId) {
  * that exists on this page.
  */
 const navigation = [
-  { label: 'Categories', href: '#salon-categories' },
+  { label: 'Platform', href: '#features' },
   { label: '16 Templates', href: '#nexora-template-library' },
-  { label: 'How It Works', href: '#how-it-works' },
-  { label: 'FAQ', href: '#home-faq' },
   { label: 'Pricing', href: '/pricing' },
-  { label: 'Salon OS', href: '/salon-os' },
-  { label: 'About', href: '/about' },
+  { label: 'Salon Software', href: '/salon-os' },
 ];
 
 const moreLinks = [
+  { label: 'About', href: '/about' },
+  { label: 'FAQ', href: '#home-faq' },
+  { label: 'How It Works', href: '#how-it-works' },
+  { label: 'Categories', href: '#salon-categories' },
+  { label: 'Request a Demo', href: '/salon-os#product-demo' },
   { label: 'Salon Onboarding', href: '/salon-onboarding' },
   { label: 'Salon Growth', href: '/salon-growth' },
   { label: 'Partner Rewards', href: '/partner-rewards' },
@@ -72,6 +75,30 @@ const homepageWhatsAppAction = {
     compactValue: 'mobile-menu',
   },
 };
+
+const platformLinks = [
+  {
+    icon: Globe2,
+    title: 'Salon Website Builder',
+    description: 'Choose from 16 no-code website templates across 15 beauty and wellness categories. Preview every design free without an account.',
+    href: '#nexora-template-library',
+    action: 'Browse templates',
+  },
+  {
+    icon: LayoutGrid,
+    title: 'Salon Management Software',
+    description: 'Manage appointments, customer records, staff and service prices. Compare plans for POS billing, inventory, WhatsApp and multi-branch features.',
+    href: '/salon-os#platform',
+    action: 'Explore management tools',
+  },
+  {
+    icon: Smartphone,
+    title: 'Customer Booking App',
+    description: 'Customers can find published salons, see services and book available slots in the web app. Branded Android apps are offered separately.',
+    href: '/salon-os#customer-app-experience',
+    action: 'See the app and booking flow',
+  },
+];
 
 const HERO_IMAGE = LUXURY_EDITORIAL_IMAGES.hero;
 const PRIMARY_CTA_LABEL = 'Explore 16 Templates';
@@ -180,17 +207,10 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           <div className="relative mx-auto grid max-w-[1280px] items-center gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12 lg:px-8 lg:py-14">
             <div className="public-hero-copy min-w-0">
               <NexoraBreadcrumbs path="/" />
-              <p className="inline-flex items-center gap-2 rounded-full border nx-border nx-surface px-3 py-1.5 nx-t-caption font-bold nx-accent-strong">
-                <Sparkles size={14} aria-hidden="true" />
-                Built for Indian salons, spas and beauty businesses
-              </p>
               <h1 id="public-home-title" className="mt-4 nx-t-display font-extrabold tracking-[-0.03em] nx-ink" style={{ textWrap: 'balance' }}>
-                Build your salon website and manage appointments, customers, billing and more.
+                All-in-one salon software for India
               </h1>
-              <p className="mt-4 max-w-xl nx-t-lead nx-body-ink">
-                Start from one of 16 salon website templates, add your services, staff and prices, and publish without
-                writing code. The same account manages appointments, customers, staff and billing, with WhatsApp contact or messaging workflows available when the salon's own contact or provider integration is configured.
-              </p>
+              <p className="mt-4 max-w-xl nx-t-lead nx-body-ink">{NEXORA_PRODUCT_DESCRIPTION}</p>
               <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                 {/* The library action keeps its accessible link preview: the
                     trigger stays an ordinary anchor, and the rich card opens on
@@ -301,13 +321,36 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           </div>
         </section>
 
-        <section className="nx-home-proof-band nx-surface-alt" aria-label="NEXORA product facts">
-          <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-4 px-4 py-8 sm:grid-cols-3 sm:px-6 lg:px-8">
-            <article><strong>16</strong><span>salon website templates</span></article>
-            <article><strong>15</strong><span>salon and beauty categories</span></article>
-            <article><strong>79+</strong><span>service options for salon catalogues</span></article>
+        <section id="features" aria-labelledby="features-title" className="nx-section nx-surface">
+          <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+            <SectionHeading id="features-title" eyebrow="NEXORA SalonOS platform" title="Your website, booking app and owner workspace" />
+            <div className="nx-home-platform">
+              {platformLinks.map(({ icon: Icon, title, description, href, action }) => (
+                <article className="nx-home-platform__card" key={title}>
+                  <Icon size={24} aria-hidden="true" />
+                  <h3 className="nx-t-lead font-bold">{title}</h3>
+                  <p className="nx-t-body nx-body-ink">{description}</p>
+                  <a href={href} className="nx-home-platform__link">{action} <ArrowRight size={16} aria-hidden="true" /></a>
+                </article>
+              ))}
+            </div>
+            <details className="nx-home-platform__details">
+              <summary className="nx-t-body font-bold">What can I manage with SalonOS?</summary>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {NEXORA_HOME_FEATURES.map((feature) => (
+                  <article key={feature.title} className="rounded-2xl border nx-border p-4">
+                    <h3 className="nx-t-small font-bold nx-ink">{feature.title}</h3>
+                    <p className="mt-1.5 nx-t-small nx-body-ink">{feature.description}</p>
+                  </article>
+                ))}
+              </div>
+              <p className="mt-4 nx-t-small nx-body-ink">Built for {NEXORA_HOME_AUDIENCE.join(', ').toLowerCase()}.</p>
+            </details>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <a href="/pricing" className="nx-home-btn nx-home-btn--secondary">Compare Plans</a>
+              <a href="/salon-os#product-demo" className="nx-home-btn nx-home-btn--secondary">Request a Demo <ArrowRight size={16} aria-hidden="true" /></a>
+            </div>
           </div>
-          <p className="mx-auto max-w-[1280px] px-4 pb-5 nx-t-caption nx-muted sm:px-6 lg:px-8">Product and catalogue facts only; no customer-count, review or performance claim is implied.</p>
         </section>
 
         {/* 2 · Straight answers — direct, quotable paragraphs for answer engines. */}
@@ -317,7 +360,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               id="straight-answers-title"
               eyebrow="Straight answers"
               title="What NEXORA SalonOS is, what it costs and how fast you can publish"
-              description="Three questions salon owners ask before they choose a website builder, answered directly. Each answer is also published as structured data on this page."
+              description="What is included, how pricing works and how to choose or publish a template."
             />
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
               {NEXORA_HOME_ANSWERS.map((entry) => (
@@ -367,29 +410,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               <a href={PRIMARY_CTA_HREF} onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_how_it_works', destination: PRIMARY_CTA_HREF })} className="nx-home-btn nx-home-btn--primary">{PRIMARY_CTA_LABEL}</a>
               <a href={signupHref} onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'create_salon_website', placement: 'homepage_how_it_works', destination: signupHref })} className="nx-home-btn nx-home-btn--secondary">{signupLabel}</a>
             </div>
-          </div>
-        </section>
-
-        {/* 5 · Capabilities that already exist in the product. */}
-        <section id="features" aria-labelledby="features-title" className="nx-section nx-surface">
-          <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
-            <SectionHeading
-              id="features-title"
-              eyebrow="One connected workspace"
-              title="Everything your salon website needs"
-              description="Practical tools that are already built into NEXORA SalonOS, from the first design to daily appointments."
-            />
-            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {NEXORA_HOME_FEATURES.map((feature) => (
-                <article key={feature.title} className="rounded-2xl border nx-border p-4">
-                  <h3 className="nx-t-small font-bold nx-ink">{feature.title}</h3>
-                  <p className="mt-1.5 nx-t-small nx-body-ink">{feature.description}</p>
-                </article>
-              ))}
-            </div>
-            <p className="mt-5 nx-t-small nx-muted">
-              Built for {NEXORA_HOME_AUDIENCE.join(', ').toLowerCase()}.
-            </p>
           </div>
         </section>
 

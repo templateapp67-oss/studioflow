@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import { safeLogger } from "../_shared/safeLogger.ts";
+import { createSubscriptionActivationAdapter } from "../_shared/subscription-activation.contract.ts";
 import {
   sanitizeRazorpayFailure,
   sanitizeRazorpayPaymentFailure,
@@ -136,6 +137,16 @@ async function signatureMatches(
     : message;
   return verifyHmacSha256Hex(secret, raw, signature);
 }
+
+const subscriptionActivationAdapter = createSubscriptionActivationAdapter<any, { data: any; error: any }>({
+  execute: (client: any, input: { providerOrder: string; providerPayment: string; amountPaise: number; currency: "INR" }) =>
+    client.rpc("studioflow_activate_paid_subscription", {
+      p_provider_order: input.providerOrder,
+      p_provider_payment: input.providerPayment,
+      p_amount_paise: input.amountPaise,
+      p_currency: input.currency,
+    }),
+});
 
 Deno.serve(async (request: Request) => {
   const requestId = crypto.randomUUID();
@@ -1335,15 +1346,12 @@ Deno.serve(async (request: Request) => {
       throw new Error("SUBSCRIPTION_ORDER_RECEIPT_INVALID");
     }
 
-    const { data, error } = await db.rpc(
-      "studioflow_activate_paid_subscription",
-      {
-        p_provider_order: orderId,
-        p_provider_payment: paymentId,
-        p_amount_paise: payment.amount,
-        p_currency: "INR",
-      },
-    );
+    const { data, error } = await subscriptionActivationAdapter.activate(db, {
+      providerOrder: orderId,
+      providerPayment: paymentId,
+      amountPaise: payment.amount,
+      currency: "INR",
+    });
     if (error || data?.success !== true) {
       await queueSubscriptionOperationalAlert("paid_but_not_active");
       throw new Error("SUBSCRIPTION_ACTIVATION_FAILED");

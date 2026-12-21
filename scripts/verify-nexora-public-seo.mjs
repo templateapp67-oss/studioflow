@@ -193,22 +193,13 @@ for (const route of routes) {
 
 assert.equal(faqRoutes, 5, 'FAQPage is published on /, /salon-os, /salon-onboarding, /pricing and /about — every route with visible Q&A');
 
-/* 6. The published site_settings row must carry the same /salon-os head, because
-   the page re-applies it from Supabase after hydration. */
-const migration = readFileSync(
-  'supabase/migrations/20261130120000_nexora_site_settings_seo_sync.sql',
-  'utf8',
-);
-assert.ok(
-  migration.includes(`meta_title = '${NEXORA_LANDING_SEO.title}'`),
-  'site_settings migration carries the reviewed /salon-os title',
-);
-assert.ok(
-  migration.includes(`meta_description = '${NEXORA_LANDING_SEO.description}'`),
-  'site_settings migration carries the reviewed /salon-os description',
-);
-assert.match(migration, /where singleton_id = 1/);
-assert.match(migration, /update public\.site_settings/);
+/* Marketing head tags must stay aligned across prerendering and the client. */
+const landingRoute = readFileSync('src/components/nexora-landing/NexoraSalonLandingPage.tsx', 'utf8');
+assert.match(landingRoute, /seo: NEXORA_LANDING_SEO/, 'SalonOS keeps canonical SEO metadata after site settings load');
+const homeDocument = readFileSync('dist/index.html', 'utf8');
+assert.match(homeDocument, /"applicationSubCategory":"Salon Management Software"/);
+assert.match(homeDocument, /<meta property="og:image" content="https:\/\/nexorasalon\.online\/nexora-salon-software-og\.jpg"/);
+assert.ok(existsSync('dist/nexora-salon-software-og.jpg'), 'the share image is included in the production build');
 
 console.log(
   `PASS: ${routes.length} primary routes have unique 50–60 character titles, 140–155 character descriptions, self-referencing canonicals, matching Open Graph tags, and Organization + SoftwareApplication (INR offers) JSON-LD; FAQPage is limited to the ${faqRoutes} routes with visible Q&A.`,

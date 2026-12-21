@@ -12,7 +12,7 @@
     "lint": "tsc --noEmit",
     "lint:edge": "tsc -p tsconfig.edge.json --noEmit",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.edge.json --noEmit",
-    "test": "npm run lint && npm run lint:edge && npm run build && npm run test:built && npm run test:voice && npm run test:phone-receptionist && npm run test:customer-identity && npm run test:booking-diagnostics",
+    "test": "npm run lint && npm run lint:edge && npm run build && npm run test:built && npm run test:voice && npm run test:phone-receptionist && npm run test:customer-identity && npm run test:booking-diagnostics && npm run test:nexora-contracts",
     "test:voice": "node --import tsx --test tests/voiceSession.test.ts",
     "test:phone-receptionist": "node --import tsx --test tests/phoneReceptionist.test.ts",
     "test:whatsapp-booking-reminder": "node scripts/verify-studioflow-whatsapp-booking-reminder.mjs",
@@ -61,7 +61,8 @@
     "qa:plan": "node scripts/run-qa.mjs --mode=full --list",
     "qa:browser": "node scripts/verify-qa-cross-browser.mjs",
     "qa:webhooks": "node scripts/verify-provider-webhook-concurrency.mjs",
-    "test:booking-diagnostics": "node scripts/verify-booking-diagnostics.mjs && node scripts/verify-booking-email-parity.mjs"
+    "test:booking-diagnostics": "node scripts/verify-booking-diagnostics.mjs && node scripts/verify-booking-email-parity.mjs",
+    "test:nexora-contracts": "node --import tsx --test tests/nexoraContracts.test.ts tests/nexoraLoaders.test.tsx"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

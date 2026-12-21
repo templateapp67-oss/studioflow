@@ -85,6 +85,15 @@
       "reason": "Original PR migration 20261218120000 was absent from the read-only production ledger; moved after the current pending chain and corrected the Auth lock-order review finding. Pending owner review; no database mutation or account merge.",
       "status": "pending_owner_review",
       "owner_review": "pending"
+      "reason": "Original PR migration 20261218120000 was absent from the read-only production ledger; moved after the current pending chain and corrected the Auth lock-order review finding. Pending owner review; no database mutation or account merge."
+    },
+    {
+      "version": "20261219193000",
+      "file": "20261219193000_marketplace_partner_review_consent.sql",
+      "name": "marketplace_partner_review_consent",
+      "sha256": "17ca584b3f33e2fbfdc5e071011a82c1972b1402c5ee822885434b69f413854f",
+      "purpose": "Record an explicit, versioned Marketplace Partner agreement acceptance and review reference in the commercial audit ledger.",
+      "reason": "Pending owner review. Owner-only and repeat-safe. A review request does not enable enrollment, charge a commission or schedule a payout."
     }
   ],
   "deferred_owner_review": [

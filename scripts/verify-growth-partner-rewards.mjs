@@ -43,6 +43,8 @@ async function loadModule(contents) {
 }
 
 const {
+  GROWTH_PARTNER_FAQS,
+  GROWTH_PARTNER_SHARE_RATES,
   REWARD_MILESTONES,
   REWARD_TARGET_UNIT,
   REWARD_IMAGE_BASE,
@@ -54,6 +56,7 @@ const {
   WCAG_AA_NORMAL_TEXT,
 } = await loadModule([
   "export * from './src/components/nexora-landing/growth-rewards/content.ts';",
+  "export * from './src/lib/nexoraGrowthPartnerFaqs.ts';",
   "export { contrastRatio, WCAG_AA_NORMAL_TEXT } from './src/lib/wcagContrast.ts';",
 ].join('\n'));
 
@@ -192,6 +195,24 @@ for (const [name, note] of Object.entries({ REWARD_JOURNEY_NOTE, RECOGNITION_NOT
   assert.ok(page.includes(escapeHtml(note)), `${name} is rendered on the page`);
 }
 assert.equal((page.match(/<h1\b/g) || []).length, 1, 'The page has one top-level heading');
+const earnings = page.match(/<section[^>]+id="partner-earnings"[\s\S]*?<\/section>/)?.[0] ?? '';
+assert.match(earnings, /Registering a salon earns no commission/);
+assert.match(earnings, /₹15,000 eligible collections → ₹1,500 Nexora commission → ₹150 Growth Partner bonus/);
+assert.match(earnings, /Cash Growth Share is not enabled through this website/);
+assert.ok(page.includes('href="#partner-earnings"'));
+for (const [period, rate] of GROWTH_PARTNER_SHARE_RATES) {
+  assert.ok(earnings.includes(`<th scope="row">${period}</th><td>${rate}</td>`));
+}
+const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
+const faq = graph.find(entry => entry['@type'] === 'FAQPage');
+assert.equal(faq.mainEntity.length, GROWTH_PARTNER_FAQS.length);
+for (const [index, { question, answer }] of GROWTH_PARTNER_FAQS.entries()) {
+  assert.ok(earnings.includes(`<summary>${escapeHtml(question)}</summary>`));
+  assert.ok(earnings.includes(`<p>${escapeHtml(answer)}</p>`));
+  assert.equal(faq.mainEntity[index].name, question);
+  assert.equal(faq.mainEntity[index].acceptedAnswer.text, answer);
+}
+
 
 console.log(
   `PASS: Growth Partner Rewards page — ${classes.size} classes styled, ${REWARD_MILESTONES.length} milestones matched to `

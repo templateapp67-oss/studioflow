@@ -523,7 +523,13 @@ const customService:SalonService={clinicServiceApproved:true,clinicPublicationSt
 for(const template of Object.values(CATEGORY_TEMPLATES).filter(t=>t.id!=='mens_hair_studio')){
  const profile={...INITIAL_SALON_PROFILE,businessType:template.id,serviceCatalogueInitialized:true};
  const html=renderToStaticMarkup(<CustomerSalonWebsite profile={profile} services={[customService]} stylists={[]} onAddAppointment={async apt=>apt}/>);
- assert.ok(html.includes(template.id==='skincare_clinic'?'dc-directory-item':template.id==='bridal_lounge'?'sr-service ':template.id==='tattoo_studio'?'ii-category-card':template.id==='lash_brow'?'af-menu-card':template.id==='ayurvedic_spa'?'vd-card':template.id==='unisex_salon'?'au-service-card':template.id==='hair_salon'?'le-feature':template.id==='aurelia_beauty_parlour'?'aurelia-service-card':'sf-service-row'));assert.ok(html.includes(customService.name));assert.ok(html.includes(customService.description));assert.ok(html.includes(customService.category));assert.ok(html.includes('₹1,250.5'));assert.ok(!html.includes('55 min'));
+ assert.ok(html.includes(template.id==='skincare_clinic'?'dc-directory-item':template.id==='bridal_lounge'?'sr-service ':template.id==='tattoo_studio'?'ii-category-card':template.id==='lash_brow'?'af-menu-card':template.id==='ayurvedic_spa'?'vd-card':template.id==='unisex_salon'?'au-service-card':template.id==='hair_salon'?'le-feature':template.id==='aurelia_beauty_parlour'?'aurelia-service-card':'sf-service-row'));assert.ok(html.includes(customService.name));assert.ok(html.includes(customService.description));assert.ok(html.includes(customService.category));assert.ok(html.includes('₹1,250.5'));
+ // Veda's opening-hours indicator can use the same minute count as the hidden service duration.
+ const serviceDuration = `${customService.durationMinutes} min`;
+ const htmlWithoutClosingStatus = template.id === 'ayurvedic_spa'
+  ? html.replaceAll(`Open · closing in ${serviceDuration}`, '')
+  : html;
+ assert.ok(!htmlWithoutClosingStatus.includes(serviceDuration), `${template.id} must hide the custom service duration`);
  const normalized=normalizeWorkspace(JSON.parse(JSON.stringify({profile,services:[customService]})));
  assert.deepEqual(normalized.services,[customService]);
  const switched=servicesForTemplate(normalized.services,normalized.profile,template);assert.deepEqual(switched,[customService]);
@@ -743,7 +749,20 @@ console.log('PASS: ten distinct category-specific testimonials, real reviews pre
 const bookingsOriginal={from:supabase.from,channel:supabase.channel,removeChannel:supabase.removeChannel,rpc:supabase.rpc,getSession:supabase.auth.getSession,onAuthStateChange:supabase.auth.onAuthStateChange};
 const customerSession:any={user:{id:'customer-a',email:'customer-a@example.test'}};
 let authListener:any;const bookingFilters:any[]=[];let bookingsResponse:any={data:[{id:'own-booking',status:'confirmed',payload:{serviceName:'My haircut',date:'2026-10-20',time:'10:00',stylistName:'My stylist',servicePrice:500}}],error:null};
-(supabase as any).from=(table:string)=>({select:()=>({eq:(column:string,id:string)=>{bookingFilters.push({table,column,id});return {order:async()=>bookingsResponse};}})});
+(supabase as any).from=(table:string)=>({
+  select:()=>({
+    eq:(column:string,id:string)=>{
+      bookingFilters.push({table,column,id});
+      const query:any={
+        order:()=>query,
+        limit:()=>query,
+        or:()=>query,
+        then:(resolve:any,reject:any)=>Promise.resolve(bookingsResponse).then(resolve,reject),
+      };
+      return query;
+    },
+  }),
+});
 (supabase as any).channel=()=>({on:()=>({subscribe:()=>({})})});(supabase as any).removeChannel=async()=>{};
 (supabase as any).rpc=async (name:string)=>({data:name==='studioflow_list_reviews'?{reviews:[],canReview:true}:[],error:null});
 (supabase.auth as any).getSession=async()=>({data:{session:customerSession},error:null});

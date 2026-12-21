@@ -1,3 +1,4 @@
+import { NEXORA_PRODUCT_DESCRIPTION } from './nexoraProductPositioning.js';
 import type { NexoraFaqEntry } from './nexoraStructuredData.js';
 
 /**
@@ -14,14 +15,13 @@ export const NEXORA_HOME_ANSWERS: readonly { id: string; question: string; answe
   {
     id: 'what',
     question: 'What is NEXORA SalonOS?',
-    answer:
-      "NEXORA SalonOS is a salon website builder and salon management platform for salons, spas and beauty businesses in India. You start from one of 16 ready-made website templates, add your services, staff and prices, and publish a mobile-friendly salon website. The same account also manages appointments, customer records, staff schedules and billing. Supported WhatsApp workflows depend on your salon's own configured contact or provider integration.",
+    answer: NEXORA_PRODUCT_DESCRIPTION,
   },
   {
     id: 'cost',
     question: 'How much does NEXORA SalonOS cost?',
     answer:
-      'NEXORA SalonOS currently publishes four GST-inclusive annual plans, billed once per year: Lite ₹7,990/year (₹666/month equivalent), Grow ₹14,990/year (₹1,249/month equivalent), Standard ₹24,990/year (₹2,083/month equivalent) and Premium ₹49,990/year (₹4,166/month equivalent). Monthly subscription billing and online subscription checkout are not available on this website. Selecting a plan does not charge or activate a subscription.',
+      'NEXORA SalonOS has a Free Forever option for a basic business profile, marketplace listing and limited booking enquiries. Lite, Grow, Standard and Premium have GST-inclusive monthly and yearly prices. Compare features and confirm the full charge at checkout before paying.',
   },
   {
     id: 'start',
@@ -55,7 +55,7 @@ export const NEXORA_HOME_STEPS: readonly { number: string; title: string; descri
     number: '03',
     title: 'Publish and manage',
     description:
-      'Publish the website on your domain, then manage appointments, customers, billing and reminders from the same workspace.',
+      'Publish your website under the options included in your plan, then manage appointments, customers, billing and reminders from the owner workspace.',
   },
 ];
 
@@ -98,6 +98,10 @@ export const NEXORA_HOME_FEATURES: readonly { title: string; description: string
 /** Questions rendered in the homepage FAQ and mirrored by `FAQPage`. */
 export const NEXORA_HOME_FAQS: readonly NexoraFaqEntry[] = [
   {
+    question: 'What can I use for free?',
+    answer: 'Preview all 16 website templates across 15 business categories without signing in. Free Forever covers the basic business profile, marketplace listing and limited booking enquiries. Check Pricing for the publishing, branded website and management features included in each plan.',
+  },
+  {
     question: 'How many salon website templates does NEXORA include?',
     answer:
       'NEXORA includes 16 salon website templates covering 15 business categories: haircut studio, barber shop, beauty parlour, nail studio, unisex salon, men’s hair studio, hair spa, skin and aesthetic clinic, makeup studio, bridal makeup, hair colour studio, massage and wellness, tattoo and body art, lash and brow, and ayurvedic wellness. Every template can be previewed for free before you sign up.',
@@ -125,12 +129,16 @@ export const NEXORA_HOME_FAQS: readonly NexoraFaqEntry[] = [
   {
     question: 'How is NEXORA SalonOS priced?',
     answer:
-      'There are four yearly plans in Indian rupees: Lite ₹7,990, Grow ₹14,990, Standard ₹24,990 and Premium ₹49,990 per year. Annual prices include GST and are billed once per year. Monthly equivalents are not instalments, monthly subscription billing is not available on this website, and selecting a plan does not charge or activate a subscription. The full feature comparison is on the NEXORA pricing page.',
+      'Compare GST-inclusive monthly and yearly prices on the Pricing page. Yearly plans are billed in one payment. Lite is ₹7,990, Grow ₹14,990, Standard ₹24,990 and Premium ₹49,990 per year. A monthly equivalent shown on a yearly plan is separate from the actual monthly price.',
   },
   {
     question: 'Is there an Android app for salon customers?',
     answer:
-      'NEXORA offers a ready-made Android salon app with service categories, service details, straightforward navigation and an appointment booking interface. Branding, screens and workflows are confirmed during your demo, and the app is a separate offer from the website plans.',
+      'Customers can open the NEXORA Customer App in a browser to find a salon, view services and book available slots. A branded Android app is a separate offer. Confirm custom branding and app scope during a walkthrough.',
+  },
+  {
+    question: 'How does Nexora help my salon get found online?',
+    answer: 'A published salon website gives customers a shareable page with your services, location, hours, reviews and booking options. Keep that information consistent with your Google Business Profile. For local SEO audits, profile updates or marketing consulting, ask Nexora about the service and scope before purchasing.',
   },
   {
     question: 'Can NEXORA SalonOS work for more than one salon branch?',

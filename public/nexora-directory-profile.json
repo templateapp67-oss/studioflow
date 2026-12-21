@@ -4,7 +4,7 @@
   "@id": "https://nexorasalon.online/#organization",
   "name": "NEXORA Salon OS",
   "url": "https://nexorasalon.online/",
-  "description": "A salon website builder and business-management platform for salons, spas and beauty businesses.",
+  "description": "NEXORA SalonOS is an all-in-one salon software platform for salons, spas and beauty studios in India, with a website builder, a customer booking web app and salon management tools.",
   "contactPoint": {
     "@type": "ContactPoint",
     "contactType": "customer support",
