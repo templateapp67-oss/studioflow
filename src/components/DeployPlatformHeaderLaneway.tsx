@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from 'react'
 const FONTS = ["https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;600;700;800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"]
 
 const CSS = String.raw`
-.hd-laneway { position: relative; min-height: 100vh; }
+.hd-laneway { position: relative; isolation: isolate; min-height: 100vh; }
 .hd-laneway {
   --night: #13142b;
   --ink: #181a35;
