@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, CalendarDays, ChartNoAxesCombined, CirclePercent, Globe2, HeartHandshake, LayoutTemplate, ShieldCheck, Users, LockKeyhole, RefreshCw, Layers3 } from 'lucide-react';
 import { SiteHeader } from './sections/SiteHeader';
 import { StarBorderWrap } from '../StarBorderWrap';
+import AnimatedContent from '../AnimatedContent';
 import { usePublicCommercialCatalog } from '../../lib/usePublicCommercialCatalog';
 import { NEXORA_PUBLIC_ORIGIN, setCanonicalLink, setRobotsMeta } from '../../lib/publicSeo';
 import { PRICING_PLANS, type BillingInterval, type PricingPlanId } from '../../lib/nexoraPricing';
@@ -220,6 +221,7 @@ export function NexoraWhyPage() {
     <a className="why-skip" href="#why-main">Skip to main content</a>
     <SiteHeader currentPath={WHY_PATH} links={[{ label: 'Home', href: '/' }, { label: 'SalonOS', href: '/salon-os' }, { label: 'Pricing', href: '/pricing' }]} primaryAction={{ label: 'View Plans', href: '/pricing' }} />
     <main id="why-main">
+      <AnimatedContent trigger="mount" distance={32} duration={0.65} style={{ visibility: 'visible' }}>
       <section className="why-hero" aria-labelledby="why-title"><div className="why-wrap why-hero-grid">
         <div className="why-hero-copy">
           <p className="why-kicker">Nexora SalonOS</p>
@@ -245,6 +247,7 @@ export function NexoraWhyPage() {
           </figcaption>
         </figure>
       </div></section>
+      </AnimatedContent>
 
       <Section id="benefits" title="What Nexora does for your salon">
         <ul className="why-grid why-grid-four">{benefits.map(([Icon, title, detail]) => <li className="why-card" key={title}><Icon size={24} aria-hidden="true" /><h3>{title}</h3><p>{detail}</p></li>)}</ul>
