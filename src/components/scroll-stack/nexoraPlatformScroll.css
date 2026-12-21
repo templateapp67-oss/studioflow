@@ -1,0 +1,22 @@
+.public-homepage .nexora-platform-scroll {
+  margin-top: 24px;
+}
+
+.public-homepage .nexora-platform-scroll .scroll-stack__inner {
+  padding-inline: 0;
+}
+
+.public-homepage .nexora-platform-scroll .scroll-stack-card {
+  height: clamp(18rem, 32vw, 21rem);
+  padding: 0;
+  border: 0;
+  border-radius: var(--nx-radius-lg);
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+
+.public-homepage .nexora-platform-scroll__content {
+  height: 100%;
+  min-height: 0;
+}
