@@ -378,7 +378,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
     conversation.flow_state && typeof conversation.flow_state === 'object' ? conversation.flow_state : {},
     String(conversation.conversation_status || 'active'),
   );
-  const text = extractText(message);
+  let text = extractText(message);
   await logMessage(db, {
     owner_id: connection.owner_id,
     provider_message_id: messageId,
@@ -386,13 +386,13 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
     recipient_wa_id: sender,
     message_kind: 'conversation',
     delivery_status: 'received',
-    metadata: { type: message.type || 'unknown', text: text || null, timestamp: message.timestamp || null },
+    metadata: { type: message.type || 'unknown', ad_id: safeText(message.referral?.source_id, 100) || null, text: text || null, timestamp: message.timestamp || null },
   });
 
   const website = await getWebsite(db, connection.owner_id);
   const salonName = safeText(website?.content?.profile?.businessName, 120) || 'the salon';
   let flow = conversation.flow_state && typeof conversation.flow_state === 'object' ? { ...conversation.flow_state } : {};
-  const upper = text.trim().toUpperCase();
+  let upper = text.trim().toUpperCase();
 
   if (['STOP', 'UNSUBSCRIBE', 'END', 'QUIT'].includes(upper)) {
     flow = { step: 'opted_out', optOut: true };
@@ -411,6 +411,45 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
       processing_status: 'processed', processed_at: new Date().toISOString(),
     }).eq('id', eventRow.id);
     return;
+  }
+  // Keep the original booking flow for salons that have never enabled the hub.
+  const settings = await db.from('wa_settings').select('flags,rules').eq('owner_id', connection.owner_id).maybeSingle();
+  if (settings.error) throw new Error('Hub settings unavailable');
+  if (settings.data) {
+    const { flags, rules } = settings.data;
+    const thread = await db.from('wa_threads').select('human').eq('owner_id',connection.owner_id).eq('phone',sender).maybeSingle();
+    if (thread.error) throw new Error('Inbox state unavailable');
+    if (upper === 'START') {
+      flow = { step: 'menu', optOut: false };
+      await saveConversation(db,conversation,flow,'active');
+    }
+    if (flags.inbox && (thread.data?.human || ['HUMAN','HELP','RESCHEDULE','CANCEL'].includes(upper) || (upper === '3' && (!flow.step || flow.step === 'menu')))) {
+      if (!thread.data?.human || ['HELP','HUMAN'].includes(upper)) {
+        await db.from('wa_threads').update({human:true}).eq('owner_id',connection.owner_id).eq('phone',sender);
+        await saveConversation(db,conversation,{step:'handoff'},'handed_off');
+        await sendSalonText(db,connection,connection.owner_id,sender,
+          'Your request is with the salon team. Your appointment stays unchanged until confirmed.', 'human_handoff');
+      }
+      return;
+    }
+    if (flags.extras && rules.balance && upper === 'POINTS') {
+      const {data} = await db.from('wa_contacts').select('points').eq('owner_id',connection.owner_id).eq('phone',sender).maybeSingle();
+      await sendSalonText(db,connection,connection.owner_id,sender,data ? 'Last synced loyalty points: '+data.points : 'Please ask the salon to check your points.', 'conversation');
+      return;
+    }
+    if (flags.bot === false) return;
+    if (flags.bot) {
+      const match = (Array.isArray(rules.flows) ? rules.flows : []).find((r:Json) =>
+        r.keyword && String(r.keyword).trim().toUpperCase() === upper && r.reply && !['START','MENU','BOOK','STOP'].includes(upper));
+      if (match) {
+        await sendSalonText(db,connection,connection.owner_id,sender,safeText(match.reply,1500),'conversation');
+        return;
+      }
+      if (['BOOK','AVAILABILITY','PRICES','SERVICES'].includes(upper)) {
+        flow = {step:'menu'};
+        upper = text = ['BOOK','AVAILABILITY'].includes(upper) ? '2' : '1';
+      }
+    }
   }
   if (!website) {
     await saveConversation(db, conversation, { step: 'handoff' }, 'handed_off');
@@ -977,3 +1016,4 @@ Deno.serve(async (req: Request) => {
     return json({ error: error instanceof Error ? error.message : 'WhatsApp webhook processing failed.' }, 500);
   }
 });
+

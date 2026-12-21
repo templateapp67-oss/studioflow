@@ -507,7 +507,7 @@ export const NexoraWhatsAppPanel: React.FC<{ portalUrl?: string; onBookingsChang
         )}
       </section>
 
-      <WhatsAppPartnerPortal portalUrl={portalUrl} />
+      {portalUrl && <WhatsAppPartnerPortal portalUrl={portalUrl} />}
 
       <section className="workspace-card">
         <p className="eyebrow">WhatsApp activity</p>
@@ -634,3 +634,4 @@ export const NexoraWhatsAppPanel: React.FC<{ portalUrl?: string; onBookingsChang
     </div>
   );
 };
+
