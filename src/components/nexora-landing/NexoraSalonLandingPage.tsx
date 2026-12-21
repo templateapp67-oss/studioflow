@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import AnimatedContent from '../AnimatedContent';
 import { DemoProvider } from '../nexora-pricing/DemoProvider';
 import { OwnerPlanBilling } from '../OwnerPlanBilling';
 import { supabase } from '../../lib/supabase';
@@ -233,7 +234,9 @@ function LandingDocument() {
       </a>
       <SiteHeader currentPath="/salon-os" />
       <main id="sl-main">
-        <HeroSection secondaryAction="demo" secondaryLabel="Request a Product Walkthrough" />
+        <AnimatedContent trigger="mount" distance={32} duration={0.65} style={{ visibility: 'visible' }}>
+          <HeroSection secondaryAction="demo" secondaryLabel="Request a Product Walkthrough" />
+        </AnimatedContent>
         <ProductProofStrip />
         <BusinessTypesSection aliasId="salon-categories" />
         <ProblemSolutionSection />
