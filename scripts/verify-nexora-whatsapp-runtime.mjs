@@ -65,6 +65,16 @@ function fakeDb(flow = {}, branches = []) {
       };
       async function run(){
         state.calls.push({table,op,filters});
+        if(['wa_settings','wa_threads','wa_contacts','wa_jobs'].includes(table)){
+          assert.ok(filters.some(([k,v])=>k==='owner_id'&&v==='owner-a'),'hub query must be salon scoped');
+          if(table==='wa_settings')return {data:state.hub||null};
+          if(table==='wa_contacts')return {data:{points:42}};
+          if(table==='wa_threads'){
+            if(values)state.human=values.human;
+            return {data:{human:!!state.human}};
+          }
+          return {data:[]};
+        }
         if(table==='studioflow_accounts')return {data:{user_id:'owner-a'}};
         if(table==='salon_whatsapp_webhook_events') {
           if(op==='insert'){
@@ -149,8 +159,10 @@ const key = await webcrypto.subtle.importKey('raw',Buffer.alloc(32),'AES-GCM',fa
 const iv = new Uint8Array(12);
 const cipher = await webcrypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode('test-only-token'));
 const connection={owner_id:'owner-a',phone_number_id:'123456',access_token_ciphertext:Buffer.from(cipher).toString('base64'),access_token_iv:Buffer.from(iv).toString('base64')};
-async function inbound(flow, text, timestamp = String(Math.floor(Date.now()/1000)), branches = []) {
+async function inbound(flow, text, timestamp = String(Math.floor(Date.now()/1000)), branches = [], hub=null, human=false) {
   const db=fakeDb(flow, branches);
+  db.state.hub=hub;
+  db.state.human=human;
   const api=load('supabase/functions/nexora-whatsapp-webhook/index.ts',['handleInbound','notifyPayment'],db,
     async (url,init) => {
       assert.match(url,/123456\/messages$/);
@@ -160,6 +172,15 @@ async function inbound(flow, text, timestamp = String(Math.floor(Date.now()/1000
   await api.handleInbound(db,connection,{from:'919999999999',id:'wamid.inbound',type:'text',timestamp,text:{body:text}},null);
   return db.state;
 }
+const hubSettings={flags:{inbox:true,bot:true,extras:true},rules:{balance:true,flows:[{keyword:'FAQ',reply:'Open on Sunday'}]}};
+const hubMessage=(text,human=false)=>inbound({step:'menu'},text,undefined,[],hubSettings,human);
+assert.equal((await hubMessage('BOOK')).flow.step,'choose_service');
+assert.equal((await hubMessage('RESCHEDULE')).human,true);
+assert.equal((await hubMessage('CANCEL')).flow.step,'handoff');
+assert.equal((await hubMessage('FAQ',true)).logs.filter(row=>row.direction==='outbound').length,0);
+assert.equal((await hubMessage('FAQ')).logs.at(-1).metadata.message,'Open on Sunday');
+assert.match((await hubMessage('POINTS')).logs.at(-1).metadata.message,/42/);
+assert.equal((await hubMessage('STOP',true)).flow.optOut,true);
 assert.equal((await inbound({step:'choose_service'},'3')).flow.serviceId,'svc-3','3 must choose service, not hand off');
 assert.equal((await inbound({step:'choose_service'},'1garbage')).flow.step,'choose_service');
 const branches = [1,2,3].map(n=>({id:'branch-'+n,name:'Branch '+n}));
