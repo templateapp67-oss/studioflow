@@ -1,6 +1,7 @@
 import { CheckCircle2, Crown, LoaderCircle, Scissors, Sparkles, Store } from 'lucide-react';
 import { PLAN_PRICE_PAISE, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
 import { useLandingModel } from '../LandingContentProvider';
+import { StarBorderWrap } from '../../StarBorderWrap';
 
 const icons = { lite: Scissors, grow: Sparkles, standard: Store, premium: Crown };
 const money = (value: number) => new Intl.NumberFormat('en-IN').format(value);
@@ -86,21 +87,27 @@ export function PricingPlansSection({
                 <div className="sl-compact-card__footer">
                   <p className="sl-compact-card__cycle">{yearly ? 'Billed annually · one payment per year' : 'Billed monthly'} · GST inclusive</p>
                   {yearly && <p className="sl-compact-card__total">₹{money(plan.annualMonthlyEquivalent)}/mo equivalent</p>}
-                  <button
-                    type="button"
-                    className={`sl-btn sl-btn--primary sl-compact-card__cta${lockedClass}`}
-                    aria-busy={busyPlanId === plan.id || subscriptionStatusLoading}
-                    aria-label={ctaLabel}
+                  <StarBorderWrap
+                    radius={12}
+                    className="nx-star-border-wrap--block"
                     disabled={busyPlanId !== null || verificationBlocked || subscriptionLocked}
-                    onClick={() => onSelect(plan)}
                   >
-                    {busyPlanId === plan.id
-                      ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                      : isActivePlan
-                        ? <CheckCircle2 size={16} aria-hidden="true" />
-                        : null}
-                    {ctaLabel}
-                  </button>
+                    <button
+                      type="button"
+                      className={`sl-btn sl-btn--primary sl-compact-card__cta${lockedClass}`}
+                      aria-busy={busyPlanId === plan.id || subscriptionStatusLoading}
+                      aria-label={ctaLabel}
+                      disabled={busyPlanId !== null || verificationBlocked || subscriptionLocked}
+                      onClick={() => onSelect(plan)}
+                    >
+                      {busyPlanId === plan.id
+                        ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        : isActivePlan
+                          ? <CheckCircle2 size={16} aria-hidden="true" />
+                          : null}
+                      {ctaLabel}
+                    </button>
+                  </StarBorderWrap>
                 </div>
               </article>
             );

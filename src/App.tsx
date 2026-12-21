@@ -927,13 +927,47 @@ export function Workspace({session,account,templates}:{key?:React.Key;session:Se
   }catch{}
   if(!keepLocalDraft)await clearWorkspaceRecovery(session.user.id,cacheKey);
  };
- const templateSyncProblem=profile.businessType==='tattoo_studio'&&['error','draft'].includes(template12Sync.status);
+ const navigateHome=async()=>{
+   let flushFailed=false;
+   try{
+    await flush();
+   }catch{
+    flushFailed=true;
+    persistLocal(latest.current);
+    await localDraftWrite.current.catch(()=>{});
+   }
+
+   const editorDraftExists=(()=>{
+    try{return Boolean(localStorage.getItem(cacheKey+'_arch_customizer')||localStorage.getItem(cacheKey+'_veda_customizer'));}
+    catch{return false;}
+   })();
+   const indexedRecovery=await readWorkspaceRecovery(session.user.id,cacheKey);
+   const localWorkspaceDraft=(()=>{
+    try{return JSON.parse(localStorage.getItem(cacheKey)||'null')?.draft;}
+    catch{return null;}
+   })();
+   const hasDeviceRecovery=Boolean(
+    isRecord(localWorkspaceDraft)&&sameWorkspace(localWorkspaceDraft,latest.current)
+    || indexedRecovery&&isRecord(indexedRecovery.draft)&&sameWorkspace(indexedRecovery.draft,latest.current)
+   );
+   const hasPendingWork=editorDraftExists||hasDeviceRecovery;
+
+   if(hasPendingWork){
+    const keepRecovery=window.confirm('Some changes are not synced. Go to Nexora Home and keep a recovery draft on this device? Click OK to keep the recovery copy and continue. Click Cancel to stay in the Owner Workspace.');
+    if(!keepRecovery)return;
+   }else if(flushFailed){
+    if(!window.confirm('Your changes could not be synced, and a recovery copy could not be confirmed. Go to Nexora Home anyway?'))return;
+   }
+
+   window.location.assign('/');
+  };
+  const templateSyncProblem=profile.businessType==='tattoo_studio'&&['error','draft'].includes(template12Sync.status);
  const notice=recoveryNotice?'A local draft differs from the latest saved website.':syncError||publishError||bookingError||bookingRefreshError||(templateSyncProblem?'Could not sync the tattoo website.': '');
  const visibleNotice=notice&&!dismissedNotices.includes(notice);
  const offline=typeof navigator!=='undefined'&&navigator.onLine===false;
  const status=sync==='Saving…'?'Saving…':dirty?(offline?(localDraftSaved?'Offline – Saved on this device':'Offline – Recovery save pending'):(sync==='Sync pending'?'Sync failed – Retry':localDraftSaved?'Saved on this device · Sync pending':'Unsaved changes')):recoveryNotice?'Local draft available':'Saved';
  return <div id="owner-workspace" data-testid="owner-workspace-shell" data-workspace-view={currentView} data-website-setup={!published&&(currentView==='wizard'||currentView==='preview')?'in-progress':undefined} data-workspace-sync={!dirty&&!recoveryNotice?'saved':'pending'} className="min-h-screen bg-white text-slate-900">
-  {!clientPreview&&<><Header brandName={extras.whiteLabel.platformName} currentView={currentView} setCurrentView={view=>view==='dashboard'?openDashboard():setCurrentView(view)} salonName={profile.businessName} canCreateWebsite={canCreateWebsite} websiteUrl={published?websiteLink(published.slug):undefined} onOpenWorkspace={()=>navigateOwnerModule(OWNER_OVERVIEW_MODULE)} onBuildWebsiteClick={()=>{if(canCreateWebsite||currentView==='wizard')setCurrentView('wizard');else navigateOwnerModule(2);}} onPreviewWebsite={openClientPreview} onNavigateModule={navigateOwnerModule} onLogout={logout} userLabel={session.user.user_metadata?.full_name||session.user.email||'Owner'} settings={<>
+  {!clientPreview&&<><Header brandName={extras.whiteLabel.platformName} currentView={currentView} setCurrentView={view=>view==='dashboard'?openDashboard():setCurrentView(view)} salonName={profile.businessName} canCreateWebsite={canCreateWebsite} websiteUrl={published?websiteLink(published.slug):undefined} onOpenWorkspace={()=>navigateOwnerModule(OWNER_OVERVIEW_MODULE)} onBuildWebsiteClick={()=>{if(canCreateWebsite||currentView==='wizard')setCurrentView('wizard');else navigateOwnerModule(2);}} onPreviewWebsite={openClientPreview} onNavigateModule={navigateOwnerModule} onNavigateHome={navigateHome} onLogout={logout} userLabel={session.user.user_metadata?.full_name||session.user.email||'Owner'} settings={<>
     <button type="button" className="secondary-action justify-start" onClick={()=>void refreshBookings()}>Refresh bookings</button>
     <div className="px-3 py-1"><BusinessNotificationLink session={session} /></div>
     <a className="secondary-action justify-start" href="/login?security=1">Account security</a>

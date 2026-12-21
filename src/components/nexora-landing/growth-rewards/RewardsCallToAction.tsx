@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react';
 import { REWARDS_PARTNER_HREF } from './content';
 import { GrowthArt } from './RewardsArtwork';
+import { StarBorderWrap } from '../../StarBorderWrap';
 
 export function RewardsCallToAction() {
   return (
@@ -14,9 +15,11 @@ export function RewardsCallToAction() {
           <p className="ngr-cta__lead">
             Start building your salon network and take the next step towards your growth milestones.
           </p>
-          <a href={REWARDS_PARTNER_HREF} className="ngr-btn ngr-btn--gold">
-            Become a Nexora Growth Partner <ArrowRight aria-hidden="true" />
-          </a>
+          <StarBorderWrap radius={14}>
+            <a href={REWARDS_PARTNER_HREF} className="ngr-btn ngr-btn--gold">
+              Become a Nexora Growth Partner <ArrowRight aria-hidden="true" />
+            </a>
+          </StarBorderWrap>
         </div>
         <div className="ngr-cta__art">
           <GrowthArt />

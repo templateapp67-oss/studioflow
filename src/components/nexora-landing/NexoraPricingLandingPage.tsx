@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
+import AnimatedContent from '../AnimatedContent';
 import { supabase } from '../../lib/supabase';
 import { DemoProvider } from '../nexora-pricing/DemoProvider';
 import {
@@ -313,6 +314,7 @@ function PricingLandingDocument({
         currentPath="/pricing"
       />
       <main id="sl-main">
+        <AnimatedContent trigger="mount" distance={32} duration={0.65} style={{ visibility: 'visible' }}>
         <section className="nx-commerce-hero" aria-labelledby="sl-hero-title">
           <div className="sl-container">
             <NexoraBreadcrumbs path="/pricing" />
@@ -334,6 +336,7 @@ function PricingLandingDocument({
             </div>
           </div>
         </section>
+        </AnimatedContent>
         {activeSubscription ? (
           <aside id="active-subscription-summary" className="sl-pricing-subscription-summary sl-container" aria-label="Your active subscription">
             <div className="sl-pricing-subscription-summary__heading">

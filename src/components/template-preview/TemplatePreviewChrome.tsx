@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { StarBorderWrap } from '../StarBorderWrap';
 import { ChevronDown, Maximize2, Minimize2, Monitor, Sliders, Smartphone, Tablet } from 'lucide-react';
 
 /**
@@ -135,18 +136,20 @@ export function UnifiedTemplateActionButton({
       className={`relative inline-flex flex-wrap items-stretch ${className}`}
       onKeyDown={onMenuKeyDown}
     >
-      <button
-        type="button"
-        onClick={() => runAction(primary)}
-        disabled={primary.disabled}
-        className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-xs font-bold text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-60 ${hasMenu ? 'rounded-r-none' : ''}`}
-      >
-        <Sliders size={15} aria-hidden="true" />
-        <span>{label}</span>
-        {badge ? (
-          <span className="rounded-full bg-emerald-400/20 px-2 py-0.5 text-[10px] font-bold text-emerald-200">{badge}</span>
-        ) : null}
-      </button>
+      <StarBorderWrap radius={12} disabled={primary.disabled}>
+        <button
+          type="button"
+          onClick={() => runAction(primary)}
+          disabled={primary.disabled}
+          className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-xs font-bold text-white transition-colors hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-60 ${hasMenu ? 'rounded-r-none' : ''}`}
+        >
+          <Sliders size={15} aria-hidden="true" />
+          <span>{label}</span>
+          {badge ? (
+            <span className="rounded-full bg-emerald-400/20 px-2 py-0.5 text-[10px] font-bold text-emerald-200">{badge}</span>
+          ) : null}
+        </button>
+      </StarBorderWrap>
       {hasMenu && (
         <button
           ref={trigger}

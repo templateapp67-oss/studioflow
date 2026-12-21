@@ -148,7 +148,12 @@ export function HoverCard({
     if (!open) return undefined;
 
     const updatePosition = () => {
-      const anchor = triggerWrapperRef.current?.getBoundingClientRect();
+      // The native button/link is the interactive anchor. Its parent may be a
+      // decorative wrapper (for example StarBorder), which can be positioned
+      // independently by a responsive layout or viewport-edge interaction.
+      // Measure the actual trigger so hover-card flipping follows that element.
+      const trigger = triggerNode();
+      const anchor = trigger?.getBoundingClientRect();
       const panel = panelRef.current;
       if (!anchor || !panel) return;
 
@@ -177,6 +182,8 @@ export function HoverCard({
     window.visualViewport?.addEventListener('resize', updatePosition);
     const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updatePosition);
     if (triggerWrapperRef.current) resizeObserver?.observe(triggerWrapperRef.current);
+    const trigger = triggerNode();
+    if (trigger) resizeObserver?.observe(trigger);
     if (panelRef.current) resizeObserver?.observe(panelRef.current);
     return () => {
       window.cancelAnimationFrame(frame);
@@ -184,7 +191,7 @@ export function HoverCard({
       window.visualViewport?.removeEventListener('resize', updatePosition);
       resizeObserver?.disconnect();
     };
-  }, [align, open]);
+  }, [align, open, triggerNode]);
 
   useEffect(() => {
     if (!open) return undefined;
