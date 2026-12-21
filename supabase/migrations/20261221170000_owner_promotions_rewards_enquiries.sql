@@ -1,6 +1,6 @@
 -- ============================================================================
--- Template 01: Ziya Women’s Hair Studio (formerly Miraki Atelier)
--- Promotions & Offers + Ziya Style Rewards Loyalty System + Contact Enquiry RPC
+-- Multi-tenant salon promotions, rewards and customer enquiry data layer
+-- Owner Workspace feature migration; does not modify shared template metadata
 -- Safe, repeatable, idempotent migration with strict RLS & backend validation.
 -- ============================================================================
 
@@ -43,7 +43,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select coalesce(
     auth.uid() is not null
     and p_salon_id is not null
@@ -54,7 +54,7 @@ as $
     ),
     false
   );
-$;
+$$;
 revoke all on function studioflow_private.can_manage_salon(uuid) from public, anon;
 grant execute on function studioflow_private.can_manage_salon(uuid) to authenticated, service_role;
 
@@ -64,9 +64,9 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select studioflow_private.can_manage_salon(p_salon_id);
-$;
+$$;
 revoke all on function studioflow_private.can_view_salon_staff(uuid) from public, anon;
 grant execute on function studioflow_private.can_view_salon_staff(uuid) to authenticated, service_role;
 
@@ -291,7 +291,7 @@ create policy studioflow_ziya_loyalty_rewards_public_active_read on public.studi
     (
       is_active = true
       and exists (
-        select 1 from public.studioflow_websites w where w.owner_id = loyalty_rewards.salon_id
+        select 1 from public.studioflow_websites w where w.owner_id = studioflow_ziya_loyalty_rewards.salon_id
       )
     )
     or studioflow_private.can_view_salon_staff(salon_id)
@@ -1716,7 +1716,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_site public.studioflow_websites;
   v_ip_bucket text;
@@ -1793,7 +1793,7 @@ begin
 
   return jsonb_build_object('id', v_enquiry_id);
 end;
-$;
+$$;
 revoke all on function public.studioflow_ziya_submit_enquiry(text, text, text, text, text, text, text, date) from public, anon, authenticated;
 grant execute on function public.studioflow_ziya_submit_enquiry(text, text, text, text, text, text, text, date) to anon, authenticated;
 
@@ -2441,7 +2441,7 @@ grant execute on function public.studioflow_ziya_admin_restore_demos(uuid) to au
 notify pgrst, 'reload schema';
 
 -- Enable realtime on new customer-visible promotions & loyalty tables safely
-do $
+do $$
 declare
   v_tbl text;
 begin
