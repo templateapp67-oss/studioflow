@@ -438,6 +438,7 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
       return;
     }
     if (flags.bot === false) return;
+    if (flags.inbox && !thread.data?.human && flow.step === 'handoff') flow = {step:'menu'};
     if (flags.bot) {
       const match = (Array.isArray(rules.flows) ? rules.flows : []).find((r:Json) =>
         r.keyword && String(r.keyword).trim().toUpperCase() === upper && r.reply && !['START','MENU','BOOK','STOP'].includes(upper));

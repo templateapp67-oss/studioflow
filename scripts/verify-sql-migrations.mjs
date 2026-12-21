@@ -498,7 +498,22 @@ console.log('PASS: customer receipt billing profile migration reruns; GSTIN proj
 
 const rpcs=clientRpc(src);
 const froms=[...src.matchAll(/\.from\(\s*['"`]([A-Za-z0-9_-]+)['"`]/g)].map(m=>m[1]);
-const tables=froms.filter(n=>!n.includes('-'));
+// The hub uses a fixed table map for its read queries. Include every table in the RLS audit.
+await db.exec(readFileSync('supabase/migrations/20261221130000_salon_wa_hub.sql','utf8'));
+const hubTables=['wa_settings','wa_agents','wa_contacts','wa_templates','wa_jobs','wa_campaigns','wa_threads','wa_messages','wa_payments','wa_orders','wa_ads'];
+const tables=[...froms.filter(n=>!n.includes('-')), ...hubTables];
+const hubPrivileges=(await db.query(`
+ select has_function_privilege('authenticated','public.wa_claim()','execute') as browser,
+ has_function_privilege('anon','public.wa_claim()','execute') as guest,
+ has_function_privilege('service_role','public.wa_claim()','execute') as worker,
+ has_table_privilege('authenticated','public.wa_payments','update') as forge_payment,
+ has_table_privilege('authenticated','public.wa_templates','update') as approve_template
+`)).rows[0];
+assert.deepEqual(hubPrivileges,{browser:false,guest:false,worker:true,forge_payment:false,approve_template:false});
+for (const table of hubTables) {
+ const rights=await db.query("select has_table_privilege('anon',$1,'select') as guest",[table]);
+ assert.equal(rights.rows[0].guest,false,table+' blocks guests');
+}
 const bucketsUsed=[...new Set(froms.filter(n=>n.includes('-')))];
 const missingRpc=[];
 const independentlyVerifiedCustomerProfileRpcs=new Set([

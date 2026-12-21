@@ -3,6 +3,18 @@ import { supabase } from "../lib/supabase";
 import type { ClientRecord } from "../types";
 import "./salon-hub.css";
 
+const hubTables: Record<string, string> = {
+  settings: "wa_settings",
+  agents: "wa_agents",
+  threads: "wa_threads",
+  messages: "wa_messages",
+  orders: "wa_orders",
+  payments: "wa_payments",
+  ads: "wa_ads",
+  jobs: "wa_jobs",
+  campaigns: "wa_campaigns",
+  templates: "wa_templates",
+};
 const modules = {
   broadcast: "Broadcasts",
   automation: "Booking messages",
@@ -85,7 +97,7 @@ export function SalonWhatsAppHub({
   const flags = data.settings?.[0]?.flags || {},
     rules = data.settings?.[0]?.rules || {},
     provider = data.settings?.[0]?.provider || "cloud";
-  const on = desk || !!flags[tab],
+  const on = desk || (tab === "bot" ? flags.bot !== false : !!flags[tab]),
     flows = form.flows || rules.flows || defaults;
   const update = (v: Row) => change((prev) => ({ ...prev, ...v }));
   const load = useCallback(async () => {
@@ -105,10 +117,7 @@ export function SalonWhatsAppHub({
         ];
     const result = await Promise.all(
       names.map(async (n) => {
-        let q = supabase
-          .from("wa_" + n)
-          .select("*")
-          .eq("owner_id", owner);
+        let q = supabase.from(hubTables[n]).select("*").eq("owner_id", owner);
         const sort: Row = {
           threads: "touched",
           messages: "created_at",
@@ -127,7 +136,16 @@ export function SalonWhatsAppHub({
         return [n, data || []];
       }),
     );
-    set(Object.fromEntries(result));
+    const loaded = Object.fromEntries(result);
+    if (!desk) {
+      const grants = await supabase
+        .from("wa_agents")
+        .select("owner_id")
+        .eq("agent_id", owner)
+        .limit(30);
+      loaded.grants = grants.data || [];
+    }
+    set(loaded);
     mark(true);
   }, [owner, desk, form.phone]);
   useEffect(() => {
@@ -305,7 +323,8 @@ export function SalonWhatsAppHub({
     radius_km: Number(form.radius || 3),
     daily_inr: Number(form.budget || 500),
   };
-  if (desk && ready && !data.threads?.length) return null;
+  if (desk && ready && !data.threads?.length)
+    return <p>No active salon conversations.</p>;
   return (
     <section className="wh-hub" aria-label="WhatsApp marketing hub">
       <header>
@@ -317,6 +336,16 @@ export function SalonWhatsAppHub({
           Refresh
         </button>
       </header>
+      {!desk && (data.grants || []).length > 0 && (
+        <div className="wh-body">
+          {data.grants.map((g: Row) => (
+            <details key={g.owner_id}>
+              <summary>Reception inbox · {g.owner_id.slice(0, 8)}</summary>
+              <SalonWhatsAppHub desk owner={g.owner_id} />
+            </details>
+          ))}
+        </div>
+      )}
       {!desk && (
         <nav>
           {(Object.keys(modules) as Tab[]).map((id, i) => (
@@ -331,7 +360,10 @@ export function SalonWhatsAppHub({
               }}
             >
               <small>
-                0{i + 1} · {flags[id] ? "ON" : "OFF"}
+                0{i + 1} ·{" "}
+                {(id === "bot" ? flags.bot !== false : flags[id])
+                  ? "ON"
+                  : "OFF"}
               </small>
               {modules[id]}
             </button>
@@ -339,6 +371,11 @@ export function SalonWhatsAppHub({
         </nav>
       )}
       <div className="wh-body">
+        {!desk && ready && !data.settings?.length && (
+          <button type="button" disabled={busy} onClick={() => config({})}>
+            Prepare templates for this salon
+          </button>
+        )}
         <div className="wh-line">
           <h3>{modules[tab]}</h3>
           {!desk && (
