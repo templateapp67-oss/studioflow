@@ -31,6 +31,49 @@ jobs:
         run: |
           npm run build:cloudflare
           npx --yes wrangler@4.44.0 deploy --dry-run --config wrangler.jsonc
+
+      - name: Start the Cloudflare Worker locally and verify health
+        env:
+          EXPECTED_WORKER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.44.0 dev --local --ip 127.0.0.1 --port 4180 \
+            --var "STUDIOFLOW_GIT_COMMIT:$EXPECTED_WORKER_SHA" \
+            >/tmp/studioflow-cloudflare-worker.log 2>&1 &
+          worker_pid=$!
+          cleanup() {
+            kill "$worker_pid" 2>/dev/null || true
+            wait "$worker_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:4180/api/health >/tmp/cloudflare-worker-health.json; then
+              break
+            fi
+            if ! kill -0 "$worker_pid" 2>/dev/null; then
+              cat /tmp/studioflow-cloudflare-worker.log
+              echo "::error::The local Cloudflare Worker exited before health became ready."
+              exit 1
+            fi
+            sleep 1
+          done
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const origin = 'http://127.0.0.1:4180';
+          const expected = process.env.EXPECTED_WORKER_SHA;
+          const healthResponse = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(10000) });
+          assert.equal(healthResponse.status, 200);
+          const health = await healthResponse.json();
+          assert.equal(health.status, 'ok');
+          assert.equal(health.commit, expected, 'Worker health must identify the exact PR commit');
+          for (const path of ['/', '/pricing', '/customer-app']) {
+            const response = await fetch(origin + path, { signal: AbortSignal.timeout(15000) });
+            assert.equal(response.status, 200, path + ' should be served by the Worker ASSETS binding');
+          }
+          console.log('PASS: Cloudflare Worker runtime, health SHA, homepage, pricing and customer app assets are served.');
+          NODE
+          cat /tmp/studioflow-cloudflare-worker.log
+
       - run: node scripts/verify-render-auth-alias.mjs
       - name: Verify offline database publish
         run: node scripts/verify-publish-e2e.mjs
