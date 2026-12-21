@@ -66,11 +66,12 @@ jobs:
           const health = await healthResponse.json();
           assert.equal(health.status, 'ok');
           assert.equal(health.commit, expected, 'Worker health must identify the exact PR commit');
-          for (const path of ['/', '/pricing', '/customer-app']) {
-            const response = await fetch(origin + path, { signal: AbortSignal.timeout(15000) });
+          for (const path of ['/', '/pricing', '/customer-app', '/staff/accept?token=worker-smoke-fixture', '/staff/login', '/notifications']) {
+            const response = await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
             assert.equal(response.status, 200, path + ' should be served by the Worker ASSETS binding');
+            assert.equal(response.headers.get('location'), null, path + ' must not be redirected by HTML asset handling');
           }
-          console.log('PASS: Cloudflare Worker runtime, health SHA, homepage, pricing and customer app assets are served.');
+          console.log('PASS: Cloudflare Worker runtime, exact health SHA, public pages, customer app and internal app-shell routes are served without HTML redirects.');
           NODE
           cat /tmp/studioflow-cloudflare-worker.log
 
