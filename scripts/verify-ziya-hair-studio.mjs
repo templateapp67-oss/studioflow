@@ -110,15 +110,18 @@ const legacyRewardsBefore = await readLegacyRewards();
 assert.ok(legacyRewardsBefore.rows.some((r) => r.column_name === 'owner_id'), 'Legacy fixture has owner_id before migration');
 assert.ok(legacyRewardsBefore.rows.some((r) => r.column_name === 'required_points'), 'Legacy fixture has required_points before migration');
 
-// Match timestamp order: shared multibranch support and social videos,
-// then Ziya's migration, followed by the reconciled Template 12 version.
+// Apply this isolated test chain in the same timestamp order as production.
+// Template 12 installs the Ink private schema and enquiry table; the 2026-12-01
+// rate-limit migration then installs the client_address_bucket and atomic claim
+// helpers used by the salon website-enquiry RPC.
 await db.exec(readFileSync('supabase/pending-features/202610300004_multibranch_support.sql', 'utf8'));
 await db.exec(readFileSync('supabase/pending-features/202610300005_iron_ink_social_videos.sql', 'utf8'));
-await db.exec(readFileSync('supabase/migrations/20261221170000_owner_promotions_rewards_enquiries.sql', 'utf8'));
 await db.exec(readFileSync('supabase/migrations/20261113120946_template12_iron_ink.sql', 'utf8'));
 await db.exec(readFileSync('supabase/pending-features/20261113120947_multibranch_template12_support.sql', 'utf8'));
+await db.exec(readFileSync('supabase/migrations/20261201150000_iron_ink_enquiry_rate_limit.sql', 'utf8'));
+await db.exec(readFileSync('supabase/migrations/20261221170000_owner_promotions_rewards_enquiries.sql', 'utf8'));
 
-// 1. Idempotency: re-applying the Ziya migration a second time must succeed cleanly
+// 1. Idempotency: re-applying the salon migration a second time must succeed cleanly.
 await db.exec(readFileSync('supabase/migrations/20261221170000_owner_promotions_rewards_enquiries.sql', 'utf8'));
 
 // 2. Verify RLS is enabled on all 6 salon feature tables
