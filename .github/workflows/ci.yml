@@ -45,12 +45,15 @@ jobs:
       # Install the browser before `npm test`: strict mode requires the
       # formerly optional browser/SEO suites to execute against a local SSR
       # server built from this exact PR commit.
-      - name: Install pinned Chromium for local preview audits
+      - name: Verify staging target safeguards
+        run: node --test tests/stagingGate.test.mjs
+
+      - name: Install pinned Chromium and Firefox for local preview audits
         run: |
           mkdir -p /tmp/pw-customer
           echo '{"private":true}' > /tmp/pw-customer/package.json
           npm install --prefix /tmp/pw-customer --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
-          /tmp/pw-customer/node_modules/.bin/playwright install chromium --with-deps
+          /tmp/pw-customer/node_modules/.bin/playwright install chromium firefox --with-deps
 
       - name: Build production SSR preview for PR verification
         run: npm run build
@@ -69,6 +72,10 @@ jobs:
         env:
           PREVIEW_URL: http://127.0.0.1:4179
           LIVE_SEO_URL: http://127.0.0.1:4179
+          QA_BROWSERS: chromium,firefox
+          QA_REQUIRE_ALL_BROWSERS: '1'
+          NEXORA_BROWSER_E2E: '1'
+          NEXORA_BROWSER_EVIDENCE_PATH: test-results/qa/owner-browser.json
           PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-customer
           BROWSER_TOOLS_ROOT: /tmp/pw-customer
           STUDIOFLOW_REQUIRE_BROWSER_AUDITS: '1'
@@ -89,6 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p test-results
+          export NODE_OPTIONS="--require=$PWD/scripts/offline-browser.cjs"
           nohup env NODE_ENV=production PORT=4179 RENDER_GIT_COMMIT="$GITHUB_SHA" node dist/server.cjs \
             >/tmp/studioflow-ci-preview-server.log 2>&1 </dev/null &
           server_pid=$!
@@ -159,6 +167,8 @@ jobs:
       LIVE_SEO_URL: http://127.0.0.1:4179
       PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-qa
       BROWSER_TOOLS_ROOT: /tmp/pw-qa
+      NEXORA_BROWSER_E2E: '1'
+      NEXORA_BROWSER_EVIDENCE_PATH: test-results/qa/owner-browser.json
       QA_BROWSERS: chromium,firefox,webkit
       QA_REQUIRE_ALL_BROWSERS: '1'
       STUDIOFLOW_REQUIRE_BROWSER_AUDITS: '1'
@@ -215,6 +225,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p test-results/qa
+          export NODE_OPTIONS="--require=$PWD/scripts/offline-browser.cjs"
           nohup env NODE_ENV=production PORT=4179 RENDER_GIT_COMMIT="$GITHUB_SHA" node dist/server.cjs \
             >/tmp/studioflow-qa-preview-server.log 2>&1 </dev/null &
           server_pid=$!
