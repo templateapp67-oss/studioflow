@@ -76,6 +76,8 @@ export function HoverCard({
   const pointerOnPanelRef = useRef(false);
   const focusInsideRef = useRef(false);
   const dismissedUntilLeaveRef = useRef(false);
+  const keyboardNavigationUntilRef = useRef(0);
+  const focusScrollUntilRef = useRef(0);
   const pendingArrowFocusRef = useRef(false);
 
   const clearOpenTimer = useCallback(() => {
@@ -131,6 +133,24 @@ export function HoverCard({
   }, []);
 
   useEffect(() => {
+    const onKeyboardNavigation = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Tab' || event.key.startsWith('Arrow') || event.key === 'Home' || event.key === 'End') {
+        keyboardNavigationUntilRef.current = performance.now() + 1000;
+      }
+    };
+    const onPointerDown = () => {
+      keyboardNavigationUntilRef.current = 0;
+      focusScrollUntilRef.current = 0;
+    };
+    document.addEventListener('keydown', onKeyboardNavigation, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyboardNavigation, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, []);
+
+  useEffect(() => {
     if (appearance !== 'auto') {
       setResolvedAppearance(appearance);
       return;
@@ -178,21 +198,20 @@ export function HoverCard({
       setPosition({ top, left, side });
     };
 
-    // Keyboard navigation can scroll a below-the-fold trigger into view after
-    // focus has opened the card. Keep the card open while focus remains on its
-    // trigger or inside its panel; do not depend on :focus-visible here because
-    // browsers may change that pseudo-class during the automatic scroll.
-    // Ordinary pointer scrolling still dismisses the preview.
+    // Only suppress the short browser-driven scroll that brings a keyboard-
+    // focused trigger into view. Focus must not suppress subsequent user scrolls.
     const onScroll = (event: Event) => {
       if (floatingRef.current?.contains(event.target as Node)) return;
-      // The focus ref is set by the trigger/panel focus handlers and cleared
-      // only when focus leaves the card. Avoid re-checking document.activeElement
-      // during browser-driven scroll, when focus-visible/active-element state can
-      // briefly differ from the focus event lifecycle.
-      if (focusInsideRef.current) {
+      if (focusInsideRef.current && performance.now() <= focusScrollUntilRef.current) {
         updatePosition();
         return;
       }
+      focusScrollUntilRef.current = 0;
+      dismiss(true);
+    };
+    const onUserScrollIntent = (event: Event) => {
+      if (floatingRef.current?.contains(event.target as Node)) return;
+      focusScrollUntilRef.current = 0;
       dismiss(true);
     };
 
@@ -201,6 +220,8 @@ export function HoverCard({
     // with a visibility:hidden, unpositioned card on a busy browser.
     updatePosition();
     window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('wheel', onUserScrollIntent, { capture: true, passive: true });
+    window.addEventListener('touchmove', onUserScrollIntent, { capture: true, passive: true });
     window.addEventListener('resize', updatePosition);
     window.visualViewport?.addEventListener('resize', updatePosition);
     const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updatePosition);
@@ -210,6 +231,8 @@ export function HoverCard({
     if (panelRef.current) resizeObserver?.observe(panelRef.current);
     return () => {
       window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('wheel', onUserScrollIntent, true);
+      window.removeEventListener('touchmove', onUserScrollIntent, true);
       window.removeEventListener('resize', updatePosition);
       window.visualViewport?.removeEventListener('resize', updatePosition);
       resizeObserver?.disconnect();
@@ -264,12 +287,19 @@ export function HoverCard({
   };
   const onTriggerFocus = (event: FocusEvent<HTMLElement>) => {
     focusInsideRef.current = true;
-    if (event.currentTarget.matches(':focus-visible')) openImmediately();
+    const keyboardFocused = performance.now() <= keyboardNavigationUntilRef.current
+      || event.currentTarget.matches(':focus-visible');
+    keyboardNavigationUntilRef.current = 0;
+    if (keyboardFocused) {
+      focusScrollUntilRef.current = performance.now() + 650;
+      openImmediately();
+    }
   };
   const onTriggerBlur = (event: FocusEvent<HTMLElement>) => {
     const related = event.relatedTarget;
     if (related instanceof Node && (triggerWrapperRef.current?.contains(related) || floatingRef.current?.contains(related))) return;
     focusInsideRef.current = false;
+    focusScrollUntilRef.current = 0;
     scheduleClose();
     clearDismissalWhenOutside();
   };
