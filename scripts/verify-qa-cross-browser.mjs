@@ -622,13 +622,17 @@ async function auditRoute(browser, engine, viewportName, viewport, route) {
         const bounds = element.getBoundingClientRect();
         const inView = bounds.top < innerHeight && bounds.bottom > 0 && bounds.left < innerWidth && bounds.right > 0;
         const painted = style.visibility === 'visible' && Number.parseFloat(style.opacity) > 0;
-        const expectedTarget = !expectHomepageSkipLink || element.matches('a[href="#public-main-content"]');
+        const landingSkipLink = document.querySelector('a.sl-skip[href="#sl-main"]');
+        const expectedTarget = expectHomepageSkipLink
+          ? element.matches('a[href="#public-main-content"]')
+          : !landingSkipLink || element === landingSkipLink;
+        const revealed = element !== landingSkipLink || style.clipPath === 'none';
         const outlined = (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0)
           || (style.boxShadow && style.boxShadow !== 'none');
         const label = element.getAttribute('class') || element.tagName.toLowerCase();
         return {
-          ok: Boolean(outlined && inView && painted && expectedTarget),
-          detail: `${label} in viewport=${inView} painted=${painted} expected target=${expectedTarget} outline=${style.outlineStyle} width=${style.outlineWidth} shadow=${style.boxShadow}`,
+          ok: Boolean(outlined && inView && painted && expectedTarget && revealed),
+          detail: `${label} in viewport=${inView} painted=${painted} revealed=${revealed} expected target=${expectedTarget} bounds=${JSON.stringify({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height })} scroll=${scrollX},${scrollY} outline=${style.outlineStyle} width=${style.outlineWidth} shadow=${style.boxShadow}`,
         };
       };
 
@@ -839,9 +843,12 @@ async function auditHomepageHoverCard(browser, engine) {
     await page.mouse.move(2, 2);
     await trigger.evaluate((node) => {
       const wrapper = node.closest('.nx-hover-card');
-      const probe = { entered: null, opened: null };
+      const probe = { entered: null, opened: null, initiallyClosed: false };
       window.__nexoraHoverProbe = probe;
-      wrapper.addEventListener('pointerover', () => { probe.entered = performance.now(); }, { once: true, capture: true });
+      wrapper.addEventListener('pointerover', () => {
+        probe.entered = performance.now();
+        probe.initiallyClosed = node.getAttribute('aria-expanded') === 'false';
+      }, { once: true, capture: true });
       const observer = new MutationObserver(() => {
         if (node.getAttribute('aria-expanded') === 'true') {
           probe.opened = performance.now();
@@ -852,14 +859,15 @@ async function auditHomepageHoverCard(browser, engine) {
     });
     stage = 'mouse pointer enters trigger with hover:none media query';
     await trigger.hover();
-    await page.waitForTimeout(150);
-    assert.equal(await trigger.getAttribute('aria-expanded'), 'false',
-      'pointer hover does not open before the configured delay');
+    // A Node-side sleep may overshoot on a loaded QA runner. The browser's
+    // pointer/MutationObserver timestamps below verify the actual minimum delay
+    // even when the runner cannot sample exactly 150ms after pointer entry.
     stage = 'delayed pointer hover opens the portal panel';
     await panel.waitFor({ state: 'visible', timeout: 1_500 });
     const hoverProbe = await page.evaluate(() => window.__nexoraHoverProbe);
     assert.ok(hoverProbe?.entered !== null && hoverProbe?.opened !== null,
       'pointer entry and delayed opening are both observed');
+    assert.equal(hoverProbe.initiallyClosed, true, 'pointer hover starts with the preview closed');
     assert.ok(hoverProbe.opened - hoverProbe.entered >= 300,
       'pointer hover honors the configured minimum open delay');
 
