@@ -9,6 +9,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import { assertMigrationRollback } from './lib/verify-migration-rollback.mjs';
 import './verify-retired-salon-publication.mjs';
+import './verify-production-customer-identity-upgrade.mjs';
 
 const {db, applied, applyFile, clientRpc, src}=await createOfflineMigratedDb({includeSubscriptions: true});
 await verifyPhase02BookingSlotPass(db);
