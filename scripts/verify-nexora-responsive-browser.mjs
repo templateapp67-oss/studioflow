@@ -818,7 +818,12 @@ try {
     await page.keyboard.press('Tab');
   }
   assert.equal(focusedPreviewTrigger, true, 'the preview link is reachable in the normal tab order');
-  await page.waitForFunction(() => document.querySelector('.public-homepage__template-preview [data-nx-hover-card-trigger]')?.getAttribute('aria-expanded') === 'true');
+  await page.waitForFunction(
+    () => document.querySelector('.public-homepage__template-preview [data-nx-hover-card-trigger]')?.getAttribute('aria-expanded') === 'true',
+    null,
+    { timeout: 4000 },
+  );
+  assert.equal(await hoverTrigger.getAttribute('aria-expanded'), 'true', 'keyboard focus expands the preview trigger');
   await hoverPanel.waitFor({ state: 'visible', timeout: 1500 });
   await hoverTrigger.press('ArrowDown');
   await page.waitForFunction(
@@ -830,6 +835,15 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('.nx-hover-card__panel')?.closest('.nx-hover-card__floating')?.hasAttribute('hidden'));
   assert.equal(await hoverTrigger.evaluate((node) => document.activeElement === node), true, 'Escape returns focus to the trigger after focus entered the card');
+  await page.evaluate(() => {
+    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 420, bubbles: true, cancelable: true }));
+  });
+  await page.waitForFunction(
+    () => document.querySelector('.nx-hover-card__panel')?.closest('.nx-hover-card__floating')?.hasAttribute('hidden'),
+    null,
+    { timeout: 1500 },
+  );
+  assert.equal(await hoverTrigger.getAttribute('aria-expanded'), 'false', 'a subsequent user wheel event dismisses the preview while keyboard focus remains');
 
   // Exercise viewport flipping/shifting at phone, tablet and desktop widths.
   for (const [width, height] of [[320, 740], [768, 900], [1440, 1000]]) {
