@@ -771,15 +771,18 @@ function runHero(rootEl, onReplay) {
   const nav = $('#nav');
   const burger = $('.burger');
   const mobileMenu = $('#mobileMenu');
-  const navViewport = window.matchMedia('(max-width: 900px)');
+  // Use the live viewport width for the same inclusive breakpoint as the CSS.
+  // This avoids a stale MediaQueryList snapshot when the page is resized/reloaded
+  // between responsive browser checks.
+  const isMobileNavigationViewport = () => window.innerWidth <= 900;
   function setMenuOpen(open, focusFirst = false) {
-    const nextOpen = Boolean(open && navViewport.matches);
+    const nextOpen = Boolean(open && isMobileNavigationViewport());
     mobileMenu.hidden = !nextOpen;
     burger.setAttribute('aria-expanded', String(nextOpen));
     burger.setAttribute('aria-label', nextOpen ? 'Close navigation menu' : 'Open navigation menu');
     if (nextOpen && focusFirst) mobileMenu.querySelector('a[href]')?.focus();
   }
-  const onBurgerClick = (event) => setMenuOpen(mobileMenu.hidden, event.detail === 0);
+  const onBurgerClick = (event) => setMenuOpen(burger.getAttribute('aria-expanded') !== 'true', event.detail === 0);
   const onMobileMenuClick = (event) => {
     if (event.target instanceof Element && event.target.closest('a[href]')) setMenuOpen(false);
   };
@@ -793,19 +796,19 @@ function runHero(rootEl, onReplay) {
     burger.focus();
   };
   const onNavViewportChange = () => {
-    if (!navViewport.matches) setMenuOpen(false);
+    if (!isMobileNavigationViewport()) setMenuOpen(false);
   };
   burger.addEventListener('click', onBurgerClick);
   mobileMenu.addEventListener('click', onMobileMenuClick);
   document.addEventListener('pointerdown', onOutsideMenuPointerDown, true);
   document.addEventListener('keydown', onMobileMenuKeyDown, true);
-  navViewport.addEventListener('change', onNavViewportChange);
+  window.addEventListener('resize', onNavViewportChange);
   cleanups.push(() => {
     burger.removeEventListener('click', onBurgerClick);
     mobileMenu.removeEventListener('click', onMobileMenuClick);
     document.removeEventListener('pointerdown', onOutsideMenuPointerDown, true);
     document.removeEventListener('keydown', onMobileMenuKeyDown, true);
-    navViewport.removeEventListener('change', onNavViewportChange);
+    window.removeEventListener('resize', onNavViewportChange);
   });
 
   /* ---------- tabs ---------- */
