@@ -7,7 +7,7 @@
  */
 'use client'
 import { gsap } from 'gsap'
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 
 const FONTS = ["https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;600;700;800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"]
@@ -436,7 +436,7 @@ const MARKUP = String.raw`
       <div class="actions">
         <a class="signin" href="/login">Login</a>
         <a class="sbtn sbtn-amber cta" href="/login?auth=signup"><span>Join Nexora</span><i class="chev"></i></a>
-        <button type="button" class="burger" aria-label="Open navigation menu" aria-controls="mobileMenu" aria-expanded="false"><span></span><span></span></button>
+        <button type="button" class="burger" disabled aria-label="Open navigation menu" aria-controls="mobileMenu" aria-expanded="false"><span></span><span></span></button>
       </div>
       <nav class="mobile-menu" id="mobileMenu" aria-label="Mobile navigation" hidden>
         <a href="/salon-os#platform">Platform</a>
@@ -682,7 +682,7 @@ export default function DeployPlatformHeaderLaneway() {
 
 function Scene({ onReplay }) {
   const ref = useRef(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     FONTS.forEach((href) => {
       if (document.querySelector(`link[href="${href}"]`)) return
       const l = document.createElement('link')
@@ -763,6 +763,110 @@ function runHero(rootEl, onReplay) {
   /* classic (non-module) scripts share this scope, like globals on a page */
 
   ;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- accessible mobile navigation ---------- */
+  const nav = $('#nav');
+  const burger = $('.burger');
+  const mobileMenu = $('#mobileMenu');
+  const navViewport = window.matchMedia('(max-width: 900px)');
+  function setMenuOpen(open, focusFirst = false) {
+    const nextOpen = Boolean(open && navViewport.matches);
+    mobileMenu.hidden = !nextOpen;
+    burger.setAttribute('aria-expanded', String(nextOpen));
+    burger.setAttribute('aria-label', nextOpen ? 'Close navigation menu' : 'Open navigation menu');
+    if (nextOpen && focusFirst) mobileMenu.querySelector('a[href]')?.focus();
+  }
+  const onBurgerClick = (event) => setMenuOpen(mobileMenu.hidden, event.detail === 0);
+  const onMobileMenuClick = (event) => {
+    if (event.target instanceof Element && event.target.closest('a[href]')) setMenuOpen(false);
+  };
+  const onOutsideMenuPointerDown = (event) => {
+    if (event.target instanceof Node && !nav.contains(event.target)) setMenuOpen(false);
+  };
+  const onMobileMenuKeyDown = (event) => {
+    if (event.key !== 'Escape' || mobileMenu.hidden) return;
+    event.preventDefault();
+    setMenuOpen(false);
+    burger.focus();
+  };
+  const onNavViewportChange = () => {
+    if (!navViewport.matches) setMenuOpen(false);
+  };
+  burger.addEventListener('click', onBurgerClick);
+  mobileMenu.addEventListener('click', onMobileMenuClick);
+  document.addEventListener('pointerdown', onOutsideMenuPointerDown, true);
+  document.addEventListener('keydown', onMobileMenuKeyDown, true);
+  navViewport.addEventListener('change', onNavViewportChange);
+  cleanups.push(() => {
+    burger.removeEventListener('click', onBurgerClick);
+    mobileMenu.removeEventListener('click', onMobileMenuClick);
+    document.removeEventListener('pointerdown', onOutsideMenuPointerDown, true);
+    document.removeEventListener('keydown', onMobileMenuKeyDown, true);
+    navViewport.removeEventListener('change', onNavViewportChange);
+  });
+
+  /* ---------- tabs ---------- */
+  const tabs = $$('.tab');
+  const panels = tabs.map((tab) => document.getElementById(tab.getAttribute('aria-controls')));
+  let tabI = 0, tabTween = null, autoplay = true;
+  function selectTab(i, stopAuto = false) {
+    tabI = Math.min(Math.max(Number(i) || 0, 0), tabs.length - 1);
+    tabs.forEach((t, k) => {
+      const active = k === tabI;
+      t.classList.toggle('is-on', active);
+      t.setAttribute('aria-selected', String(active));
+      t.tabIndex = active ? 0 : -1;
+    });
+    panels.forEach((p, k) => {
+      if (!p) return;
+      const active = k === tabI;
+      p.classList.toggle('is-on', active);
+      p.hidden = !active;
+      p.setAttribute('aria-hidden', String(!active));
+    });
+    if (stopAuto) { autoplay = false; tabTween && tabTween.kill(); gsap.set($$('.tab-bar'), { scaleX: 0 }); }
+    else if (autoplay) runBar();
+  }
+  function runBar() {
+    tabTween && tabTween.kill();
+    gsap.set($$('.tab-bar'), { scaleX: 0 });
+    if (reduced) return;
+    tabTween = gsap.to(tabs[tabI].querySelector('.tab-bar'), { scaleX: 1, duration: 6, ease: 'none', onComplete: () => selectTab((tabI + 1) % tabs.length) });
+  }
+  function startTabs() { if (autoplay) runBar(); }
+  tabs.forEach((t, k) => {
+    const onTabClick = () => selectTab(k, true);
+    const onTabKeyDown = (event) => {
+      let next = -1;
+      if (event.key === 'ArrowRight') next = (k + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft') next = (k - 1 + tabs.length) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      if (next < 0) return;
+      event.preventDefault();
+      selectTab(next, true);
+      tabs[next].focus();
+    };
+    t.addEventListener('click', onTabClick);
+    t.addEventListener('keydown', onTabKeyDown);
+    cleanups.push(() => {
+      t.removeEventListener('click', onTabClick);
+      t.removeEventListener('keydown', onTabKeyDown);
+    });
+  });
+  cleanups.push(() => tabTween && tabTween.kill());
+
+  // Controls must be interactive before the dynamically imported WebGL engine resolves.
+  burger.disabled = false;
+  rootEl.setAttribute('data-laneway-controls-ready', '');
+  cleanups.push(() => {
+    burger.disabled = true;
+    rootEl.removeAttribute('data-laneway-controls-ready');
+  });
+
   const modules = [
       async () => {
         // Keep the WebGL engine out of the initial homepage bundle.
@@ -1539,10 +1643,6 @@ function runHero(rootEl, onReplay) {
          */
         const { createCity } = __m_city;
 
-        const $ = (s, r = document) => r.querySelector(s);
-        const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
         const root = $('#laneway');
         const stage = $('#stage');
         const canvas = $('#city');
@@ -1644,46 +1744,6 @@ function runHero(rootEl, onReplay) {
           });
         });
         rail.addEventListener('mouseleave', () => { chip.style.opacity = 0; $$('a', rail).forEach((x) => x.classList.remove('is-hot')); });
-
-        /* ---------- accessible mobile navigation ---------- */
-        const burger = $('.burger');
-        const mobileMenu = $('#mobileMenu');
-        const navViewport = window.matchMedia('(max-width: 900px)');
-        function setMenuOpen(open, focusFirst = false) {
-          const nextOpen = Boolean(open && navViewport.matches);
-          mobileMenu.hidden = !nextOpen;
-          burger.setAttribute('aria-expanded', String(nextOpen));
-          burger.setAttribute('aria-label', nextOpen ? 'Close navigation menu' : 'Open navigation menu');
-          if (nextOpen && focusFirst) mobileMenu.querySelector('a[href]')?.focus();
-        }
-        const onBurgerClick = (event) => setMenuOpen(mobileMenu.hidden, event.detail === 0);
-        const onMobileMenuClick = (event) => {
-          if (event.target instanceof Element && event.target.closest('a[href]')) setMenuOpen(false);
-        };
-        const onOutsideMenuPointerDown = (event) => {
-          if (event.target instanceof Node && !nav.contains(event.target)) setMenuOpen(false);
-        };
-        const onMobileMenuKeyDown = (event) => {
-          if (event.key !== 'Escape' || mobileMenu.hidden) return;
-          event.preventDefault();
-          setMenuOpen(false);
-          burger.focus();
-        };
-        const onNavViewportChange = () => {
-          if (!navViewport.matches) setMenuOpen(false);
-        };
-        burger.addEventListener('click', onBurgerClick);
-        mobileMenu.addEventListener('click', onMobileMenuClick);
-        document.addEventListener('pointerdown', onOutsideMenuPointerDown, true);
-        document.addEventListener('keydown', onMobileMenuKeyDown, true);
-        navViewport.addEventListener('change', onNavViewportChange);
-        cleanups.push(() => {
-          burger.removeEventListener('click', onBurgerClick);
-          mobileMenu.removeEventListener('click', onMobileMenuClick);
-          document.removeEventListener('pointerdown', onOutsideMenuPointerDown, true);
-          document.removeEventListener('keydown', onMobileMenuKeyDown, true);
-          navViewport.removeEventListener('change', onNavViewportChange);
-        });
 
         /* ---------- command box ---------- */
         const cmd = $('#cmd'), input = $('#cmdInput'), ph = $('#ph');
@@ -1788,50 +1848,6 @@ function runHero(rootEl, onReplay) {
             log.appendChild(li);
           }, t));
         }
-
-        /* ---------- tabs ---------- */
-        const tabs = $$('.tab');
-        const panels = tabs.map((tab) => document.getElementById(tab.getAttribute('aria-controls')));
-        let tabI = 0, tabTween = null, autoplay = true;
-        function selectTab(i, stopAuto = false) {
-          tabI = Math.min(Math.max(Number(i) || 0, 0), tabs.length - 1);
-          tabs.forEach((t, k) => {
-            const active = k === tabI;
-            t.classList.toggle('is-on', active);
-            t.setAttribute('aria-selected', String(active));
-            t.tabIndex = active ? 0 : -1;
-          });
-          panels.forEach((p, k) => {
-            if (!p) return;
-            const active = k === tabI;
-            p.classList.toggle('is-on', active);
-            p.hidden = !active;
-            p.setAttribute('aria-hidden', String(!active));
-          });
-          if (stopAuto) { autoplay = false; tabTween && tabTween.kill(); gsap.set($$('.tab-bar'), { scaleX: 0 }); }
-          else if (autoplay) runBar();
-        }
-        function runBar() {
-          tabTween && tabTween.kill();
-          gsap.set($$('.tab-bar'), { scaleX: 0 });
-          if (reduced) return;
-          tabTween = gsap.to(tabs[tabI].querySelector('.tab-bar'), { scaleX: 1, duration: 6, ease: 'none', onComplete: () => selectTab((tabI + 1) % tabs.length) });
-        }
-        function startTabs() { if (autoplay) runBar(); }
-        tabs.forEach((t, k) => {
-          t.addEventListener('click', () => selectTab(k, true));
-          t.addEventListener('keydown', (event) => {
-            let next = -1;
-            if (event.key === 'ArrowRight') next = (k + 1) % tabs.length;
-            else if (event.key === 'ArrowLeft') next = (k - 1 + tabs.length) % tabs.length;
-            else if (event.key === 'Home') next = 0;
-            else if (event.key === 'End') next = tabs.length - 1;
-            if (next < 0) return;
-            event.preventDefault();
-            selectTab(next, true);
-            tabs[next].focus();
-          });
-        });
 
         // rollbacks: clicking a row makes it the live deploy (event delegation, rows get rebuilt)
         $('.demo-rb').addEventListener('click', (e) => {

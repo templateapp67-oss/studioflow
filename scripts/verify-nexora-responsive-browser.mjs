@@ -876,7 +876,7 @@ try {
   await page.setViewportSize({ width: 900, height: 1000 });
   await page.goto(new URL('/', origin).toString(), { waitUntil: 'domcontentloaded' });
   const laneway = page.locator('.hd-laneway');
-  await laneway.waitFor({ state: 'attached', timeout: 10000 });
+  await page.locator('.hd-laneway[data-laneway-controls-ready]').waitFor({ state: 'attached', timeout: 10000 });
   const menuButton = laneway.locator('.burger');
   await menuButton.waitFor({ state: 'visible', timeout: 3000 });
   const mobileMenu = laneway.locator('.mobile-menu');
