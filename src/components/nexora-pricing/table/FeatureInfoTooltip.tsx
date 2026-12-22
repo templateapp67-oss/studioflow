@@ -184,6 +184,7 @@ export function HoverCard({
   useLayoutEffect(() => {
     if (!open || !portalReady) return undefined;
 
+    let lastAnchor: { left: number; top: number; width: number; height: number } | null = null;
     const updatePosition = () => {
       // The native button/link is the interactive anchor. Its parent may be a
       // decorative wrapper (for example StarBorder), which can be positioned
@@ -211,7 +212,9 @@ export function HoverCard({
       const left = Math.max(margin, Math.min(desiredLeft, viewportWidth - panelWidth - margin));
       const desiredTop = side === 'bottom' ? anchor.bottom + gap : anchor.top - panelHeight - gap;
       const top = Math.max(margin, Math.min(desiredTop, viewportHeight - panelHeight - margin));
-      setPosition({ top, left, side });
+      lastAnchor = { left: anchor.left, top: anchor.top, width: anchor.width, height: anchor.height };
+      setPosition((previous) => previous && previous.top === top && previous.left === left && previous.side === side
+        ? previous : { top, left, side });
     };
 
     // Keyboard focus can cause multiple delayed document scroll events
@@ -223,6 +226,17 @@ export function HoverCard({
       if (event.target instanceof Node && floatingRef.current?.contains(event.target)) return;
       if (focusInsideRef.current && keyboardFocusRef.current) {
         updatePosition();
+        return;
+      }
+      // Nested scroll or delayed layout events can leave a fixed anchor
+      // completely unchanged. Preserve the pointer preview in that case.
+      // Wheel/touch intent and scrolling the anchor away still dismiss.
+      const anchor = triggerNode()?.getBoundingClientRect();
+      if ((pointerOnTriggerRef.current || pointerOnPanelRef.current) && anchor && lastAnchor
+        && Math.abs(anchor.left - lastAnchor.left) < 0.5
+        && Math.abs(anchor.top - lastAnchor.top) < 0.5
+        && Math.abs(anchor.width - lastAnchor.width) < 0.5
+        && Math.abs(anchor.height - lastAnchor.height) < 0.5) {
         return;
       }
       clearKeyboardFocus();

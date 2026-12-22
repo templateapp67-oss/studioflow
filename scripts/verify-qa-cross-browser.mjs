@@ -705,6 +705,18 @@ async function auditHomepageHoverCard(browser, engine) {
     const trigger = page.locator(selector);
     const panel = page.locator(panelSelector);
     const floating = page.locator(floatingSelector);
+    // Focus and portal state are DOM conditions, not animation progress.
+    // Poll on a timer so loaded headless renderers need not deliver a new frame.
+    const waitForPositionedPanel = async (panel, timeout) => {
+      const id = await panel.getAttribute('id');
+      await page.waitForFunction((panelId) => {
+        const element = document.getElementById(panelId);
+        const floating = element?.closest('.nx-hover-card__floating');
+        return Boolean(element && floating && !floating.hidden && floating.dataset.positioned === 'true'
+          && element.getClientRects().length && getComputedStyle(element).visibility === 'visible');
+      }, id, { timeout, polling: 50 });
+      assert.equal(await panel.isVisible(), true, 'the positioned preview panel is visible');
+    };
     await floating.waitFor({ state: 'attached', timeout: 10_000 });
 
     await page.mouse.move(2, 2);
@@ -724,9 +736,9 @@ async function auditHomepageHoverCard(browser, engine) {
     await page.waitForFunction(
       (target) => document.querySelector(target)?.getAttribute('aria-expanded') === 'true',
       selector,
-      { timeout: 5_000 },
+      { timeout: 5_000, polling: 50 },
     );
-    await panel.waitFor({ state: 'visible', timeout: 1_500 });
+    await waitForPositionedPanel(panel, 1_500);
 
     const portalGeometry = await floating.evaluate((node) => {
       const rect = node.getBoundingClientRect();
@@ -753,7 +765,7 @@ async function auditHomepageHoverCard(browser, engine) {
     await page.waitForFunction(
       (target) => document.activeElement === document.querySelector(target),
       actionSelector,
-      { timeout: 1_500 },
+      { timeout: 1_500, polling: 50 },
     );
     assert.equal(await page.locator(actionSelector).evaluate((node) => document.activeElement === node), true,
       'ArrowDown moves focus from the trigger to the first interactive portal action');
@@ -766,7 +778,7 @@ async function auditHomepageHoverCard(browser, engine) {
     await page.waitForFunction(
       (target) => document.activeElement === document.querySelector(target),
       actionSelector,
-      { timeout: 1_500 },
+      { timeout: 1_500, polling: 50 },
     );
     await page.keyboard.press('Shift+Tab');
     stage = "Shift+Tab returns focus to the trigger";
@@ -793,7 +805,7 @@ async function auditHomepageHoverCard(browser, engine) {
     await page.waitForFunction(
       (target) => document.activeElement === document.querySelector(target),
       actionSelector,
-      { timeout: 1_500 },
+      { timeout: 1_500, polling: 50 },
     );
     await page.locator('body').evaluate((node) => {
       node.dispatchEvent(new WheelEvent('wheel', { deltaY: 420, bubbles: true, cancelable: true }));
@@ -810,7 +822,7 @@ async function auditHomepageHoverCard(browser, engine) {
     await page.waitForFunction(
       (target) => document.activeElement === document.querySelector(target),
       actionSelector,
-      { timeout: 1_500 },
+      { timeout: 1_500, polling: 50 },
     );
     await page.locator('body').evaluate((node) => {
       node.dispatchEvent(new Event('touchmove', { bubbles: true, cancelable: true }));
@@ -863,7 +875,7 @@ async function auditHomepageHoverCard(browser, engine) {
     // pointer/MutationObserver timestamps below verify the actual minimum delay
     // even when the runner cannot sample exactly 150ms after pointer entry.
     stage = 'delayed pointer hover opens the portal panel';
-    await panel.waitFor({ state: 'visible', timeout: 1_500 });
+    await waitForPositionedPanel(panel, 1_500);
     const hoverProbe = await page.evaluate(() => window.__nexoraHoverProbe);
     assert.ok(hoverProbe?.entered !== null && hoverProbe?.opened !== null,
       'pointer entry and delayed opening are both observed');

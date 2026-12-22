@@ -740,6 +740,18 @@ try {
   await page.goto(new URL('/', origin).toString(), { waitUntil: 'domcontentloaded' });
   const hoverTrigger = page.locator('.public-homepage__template-preview [data-nx-hover-card-trigger]');
   const hoverPanel = page.locator('.nx-hover-card__panel');
+  // Focus and portal state are DOM conditions, not animation progress.
+  // Poll on a timer so loaded headless renderers need not deliver a new frame.
+  const waitForPositionedPanel = async (panel, timeout) => {
+    const id = await panel.getAttribute('id');
+    await page.waitForFunction((panelId) => {
+      const element = document.getElementById(panelId);
+      const floating = element?.closest('.nx-hover-card__floating');
+      return Boolean(element && floating && !floating.hidden && floating.dataset.positioned === 'true'
+        && element.getClientRects().length && getComputedStyle(element).visibility === 'visible');
+    }, id, { timeout, polling: 50 });
+    assert.equal(await panel.isVisible(), true, 'the positioned preview panel is visible');
+  };
   // The portal is created by a React effect, so attachment proves hydration
   // completed before pointer/keyboard interactions against prerendered HTML.
   await hoverPanel.waitFor({ state: 'attached', timeout: 10000 });
@@ -766,7 +778,7 @@ try {
     observer.observe(trigger, { attributes: true, attributeFilter: ['aria-expanded'] });
   });
   await hoverTrigger.hover();
-  await hoverPanel.waitFor({ state: 'visible', timeout: 10000 });
+  await waitForPositionedPanel(hoverPanel, 10000);
   const openProbe = await page.evaluate(() => window.__nexoraOpenProbe);
   assert.ok(openProbe.entered !== null && openProbe.opened !== null, 'pointer and open events were observed');
   assert.ok(openProbe.opened - openProbe.entered >= 300, 'pointer hover observes the configured minimum open delay');
@@ -797,7 +809,7 @@ try {
   assert.ok(closeProbe.closed - closeProbe.left >= 200, 'the card retains its pointer-leave grace period');
   assert.equal(await hoverPanel.isVisible(), false, 'the card closes after the pointer leaves both trigger and card');
   await hoverTrigger.hover();
-  await hoverPanel.waitFor({ state: 'visible', timeout: 1500 });
+  await waitForPositionedPanel(hoverPanel, 1500);
   await hoverPanel.hover();
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('.nx-hover-card__panel')?.closest('.nx-hover-card__floating')?.hasAttribute('hidden'));
@@ -821,10 +833,10 @@ try {
   await page.waitForFunction(
     () => document.querySelector('.public-homepage__template-preview [data-nx-hover-card-trigger]')?.getAttribute('aria-expanded') === 'true',
     null,
-    { timeout: 4000 },
+    { timeout: 4000, polling: 50 },
   );
   assert.equal(await hoverTrigger.getAttribute('aria-expanded'), 'true', 'keyboard focus expands the preview trigger');
-  await hoverPanel.waitFor({ state: 'visible', timeout: 1500 });
+  await waitForPositionedPanel(hoverPanel, 1500);
   // A positioned preview must hand off focus in the key event, even if the
   // next animation frame is delayed by the rest of the homepage.
   await page.evaluate(() => {
@@ -849,7 +861,7 @@ try {
   await page.waitForFunction(
     () => document.activeElement === document.querySelector('.nx-hover-card__panel a[href="#nexora-template-library"]'),
     null,
-    { timeout: 1500 },
+    { timeout: 1500, polling: 50 },
   );
   assert.equal(await hoverPanel.locator('a[href="#nexora-template-library"]').evaluate((node) => document.activeElement === node), true, 'ArrowDown moves keyboard focus into interactive preview content');
   // A late browser/layout scroll must not steal keyboard focus. The existing
@@ -866,7 +878,7 @@ try {
   await page.waitForFunction(
     () => document.activeElement === document.querySelector('.nx-hover-card__panel a[href="#nexora-template-library"]'),
     null,
-    { timeout: 1500 },
+    { timeout: 1500, polling: 50 },
   );
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('.nx-hover-card__panel')?.closest('.nx-hover-card__floating')?.hasAttribute('hidden'));
@@ -877,7 +889,7 @@ try {
   await page.waitForFunction(
     () => document.querySelector('.public-homepage__template-preview [data-nx-hover-card-trigger]')?.getAttribute('aria-expanded') === 'true',
     null,
-    { timeout: 3000 },
+    { timeout: 3000, polling: 50 },
   );
   await page.locator('body').evaluate((node) => {
     node.dispatchEvent(new WheelEvent('wheel', { deltaY: 420, bubbles: true, cancelable: true }));
@@ -885,7 +897,7 @@ try {
   await page.waitForFunction(
     () => document.querySelector('.nx-hover-card__panel')?.closest('.nx-hover-card__floating')?.hasAttribute('hidden'),
     null,
-    { timeout: 1500 },
+    { timeout: 1500, polling: 50 },
   );
   assert.equal(await hoverTrigger.getAttribute('aria-expanded'), 'false', 'a subsequent user wheel event dismisses the preview while keyboard focus remains');
   assert.equal(await hoverTrigger.evaluate((node) => document.activeElement === node), true, 'wheel dismissal keeps focus on the preview trigger');
@@ -896,7 +908,7 @@ try {
   await page.waitForFunction(
     () => document.querySelector('.public-homepage__template-preview [data-nx-hover-card-trigger]')?.getAttribute('aria-expanded') === 'true',
     null,
-    { timeout: 3000 },
+    { timeout: 3000, polling: 50 },
   );
   await page.locator('body').evaluate((node) => {
     node.dispatchEvent(new Event('touchmove', { bubbles: true, cancelable: true }));
@@ -904,7 +916,7 @@ try {
   await page.waitForFunction(
     () => document.querySelector('.nx-hover-card__panel')?.closest('.nx-hover-card__floating')?.hasAttribute('hidden'),
     null,
-    { timeout: 1500 },
+    { timeout: 1500, polling: 50 },
   );
   assert.equal(await hoverTrigger.getAttribute('aria-expanded'), 'false', 'a subsequent touchmove event dismisses the preview');
 
@@ -957,9 +969,18 @@ try {
       });
     });
     const edgeTrigger = page.locator('.public-homepage__template-preview [data-nx-hover-card-trigger]');
+    // Finish fixture positioning and clear pointer state after navigation.
+    await edgeTrigger.scrollIntoViewIfNeeded();
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await edgeTrigger.hover();
     const edgePanel = page.locator('.nx-hover-card__panel');
-    await edgePanel.waitFor({ state: 'visible', timeout: 10000 });
+    await waitForPositionedPanel(edgePanel, 10000);
+    await page.evaluate(async () => {
+      window.dispatchEvent(new Event('scroll'));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    assert.equal(await edgePanel.isVisible(), true, 'unrelated scroll does not dismiss an unchanged fixed anchor');
     const panelBounds = await edgePanel.boundingBox();
     assert.ok(panelBounds, `${width}px preview panel has measurable viewport bounds`);
     assert.ok(panelBounds.x >= 8 && panelBounds.y >= 8, `${width}px preview shifts inside the left/top viewport edges`);
@@ -989,7 +1010,7 @@ try {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await touchTrigger.hover();
   const scrollPanel = page.locator('.nx-hover-card__panel');
-  await scrollPanel.waitFor({ state: 'visible', timeout: 10000 });
+  await waitForPositionedPanel(scrollPanel, 10000);
   await page.evaluate(() => window.scrollBy(0, 400));
   await page.waitForFunction(() => document.querySelector('.nx-hover-card__panel')?.closest('.nx-hover-card__floating')?.hasAttribute('hidden'));
   assert.equal(await scrollPanel.isVisible(), false, 'scrolling away dismisses the hover card');
