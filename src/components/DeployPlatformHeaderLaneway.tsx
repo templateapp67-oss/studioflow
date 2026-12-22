@@ -349,6 +349,23 @@ const CSS = String.raw`
 @media (max-width: 900px) {
 .hd-laneway .rail { display: none; }
 .hd-laneway .nav { grid-template-columns: 1fr auto; }
+.hd-laneway .burger { display: block; }
+.hd-laneway .mobile-menu {
+  position: absolute; top: calc(100% + 10px); right: 0; z-index: 55;
+  width: min(320px, calc(100vw - 48px)); padding: 8px;
+  display: grid; gap: 4px;
+  border: 1px solid rgba(255,255,255,0.14); border-radius: 14px;
+  background: rgba(22,23,48,0.98);
+  box-shadow: 0 18px 44px rgba(0,0,0,0.4);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+}
+.hd-laneway .mobile-menu[hidden] { display: none; }
+.hd-laneway .mobile-menu a {
+  display: flex; align-items: center; min-height: 44px; padding: 0 14px;
+  border-radius: 9px; color: rgba(255,255,255,0.88); font-size: 14.5px;
+}
+.hd-laneway .mobile-menu a:hover,
+.hd-laneway .mobile-menu a:focus-visible { color: #fff; background: rgba(255,255,255,0.1); outline: none; }
 .hd-laneway .panel { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 32px; }
 .hd-laneway .p-btn { margin-top: 22px; }
 .hd-laneway .tabs { display: flex; overflow-x: auto; scrollbar-width: none; }
@@ -420,8 +437,13 @@ const MARKUP = String.raw`
       <div class="actions">
         <a class="signin" href="/login">Login</a>
         <a class="sbtn sbtn-amber cta" href="/login?auth=signup"><span>Join Nexora</span><i class="chev"></i></a>
-        <button class="burger" aria-label="Menu"><span></span><span></span></button>
+        <button type="button" class="burger" aria-label="Open navigation menu" aria-controls="mobileMenu" aria-expanded="false"><span></span><span></span></button>
       </div>
+      <nav class="mobile-menu" id="mobileMenu" aria-label="Mobile navigation" hidden>
+        <a href="/salon-os#platform">Platform</a>
+        <a href="/#nexora-template-library">Templates</a>
+        <a href="/pricing">Pricing</a>
+      </nav>
     </header>
   </div>
   <div class="hero" id="hero">
@@ -449,14 +471,14 @@ const MARKUP = String.raw`
     </form>
   </div>
   <section class="tour" id="tour" data-in>
-    <div class="tabs" id="tabs" role="tablist" style="grid-template-columns: repeat(4, minmax(0, 1fr))">
-      <button class="tab is-on" data-tab="0" role="tab"><b class="tab-bar"></b>Storefronts &amp; Templates</button>
-      <button class="tab" data-tab="1" role="tab"><b class="tab-bar"></b>Appointments &amp; Queue</button>
-      <button class="tab" data-tab="2" role="tab"><b class="tab-bar"></b>Billing &amp; Deposits</button>
-      <button class="tab" data-tab="3" role="tab"><b class="tab-bar"></b>Automations</button>
+    <div class="tabs" id="tabs" role="tablist" aria-label="SalonOS platform features" style="grid-template-columns: repeat(4, minmax(0, 1fr))">
+      <button type="button" class="tab is-on" id="laneway-tab-0" data-tab="0" role="tab" aria-selected="true" aria-controls="laneway-panel-0" tabindex="0"><b class="tab-bar"></b>Storefronts &amp; Templates</button>
+      <button type="button" class="tab" id="laneway-tab-1" data-tab="1" role="tab" aria-selected="false" aria-controls="laneway-panel-1" tabindex="-1"><b class="tab-bar"></b>Appointments &amp; Queue</button>
+      <button type="button" class="tab" id="laneway-tab-2" data-tab="2" role="tab" aria-selected="false" aria-controls="laneway-panel-2" tabindex="-1"><b class="tab-bar"></b>Billing &amp; Deposits</button>
+      <button type="button" class="tab" id="laneway-tab-3" data-tab="3" role="tab" aria-selected="false" aria-controls="laneway-panel-3" tabindex="-1"><b class="tab-bar"></b>Automations</button>
     </div>
     <div class="panels">
-      <article class="panel is-on" data-panel="0">
+      <article class="panel is-on" id="laneway-panel-0" data-panel="0" role="tabpanel" aria-labelledby="laneway-tab-0" aria-hidden="false" tabindex="0">
         <div class="p-copy">
           <span class="p-kicker">01 / Storefronts &amp; Templates</span>
           <h2>16 white-label salon themes</h2>
@@ -516,7 +538,7 @@ const MARKUP = String.raw`
           </div>
         </div>
       </article>
-      <article class="panel" data-panel="1">
+      <article class="panel" id="laneway-panel-1" data-panel="1" role="tabpanel" aria-labelledby="laneway-tab-1" aria-hidden="true" tabindex="0" hidden>
         <div class="p-copy">
           <span class="p-kicker">02 / Appointments &amp; Queue</span>
           <h2>Appointments and walk-in queues</h2>
@@ -550,7 +572,7 @@ const MARKUP = String.raw`
           </div>
         </div>
       </article>
-      <article class="panel" data-panel="2">
+      <article class="panel" id="laneway-panel-2" data-panel="2" role="tabpanel" aria-labelledby="laneway-tab-2" aria-hidden="true" tabindex="0" hidden>
         <div class="p-copy">
           <span class="p-kicker">03 / Billing &amp; Deposits</span>
           <h2>Razorpay deposits and INR billing</h2>
@@ -575,7 +597,7 @@ const MARKUP = String.raw`
           </div>
         </div>
       </article>
-      <article class="panel" data-panel="3">
+      <article class="panel" id="laneway-panel-3" data-panel="3" role="tabpanel" aria-labelledby="laneway-tab-3" aria-hidden="true" tabindex="0" hidden>
         <div class="p-copy">
           <span class="p-kicker">04 / Automations</span>
           <h2>WhatsApp and email booking alerts</h2>
@@ -1546,6 +1568,8 @@ function runHero(rootEl, onReplay) {
         let introTl = null;
         function intro() {
           introTl && introTl.kill();
+          gsap.killTweensOf(S, 'boost');
+          S.boost = 0;
           gsap.killTweensOf(S);
           const ins = $$('[data-in]'), words = $$('.title .wi');
           gsap.set(ins, { opacity: 0, y: 24 });
@@ -1618,6 +1642,46 @@ function runHero(rootEl, onReplay) {
           });
         });
         rail.addEventListener('mouseleave', () => { chip.style.opacity = 0; $$('a', rail).forEach((x) => x.classList.remove('is-hot')); });
+
+        /* ---------- accessible mobile navigation ---------- */
+        const burger = $('.burger');
+        const mobileMenu = $('#mobileMenu');
+        const navViewport = window.matchMedia('(max-width: 900px)');
+        function setMenuOpen(open, focusFirst = false) {
+          const nextOpen = Boolean(open && navViewport.matches);
+          mobileMenu.hidden = !nextOpen;
+          burger.setAttribute('aria-expanded', String(nextOpen));
+          burger.setAttribute('aria-label', nextOpen ? 'Close navigation menu' : 'Open navigation menu');
+          if (nextOpen && focusFirst) mobileMenu.querySelector('a[href]')?.focus();
+        }
+        const onBurgerClick = (event) => setMenuOpen(mobileMenu.hidden, event.detail === 0);
+        const onMobileMenuClick = (event) => {
+          if (event.target instanceof Element && event.target.closest('a[href]')) setMenuOpen(false);
+        };
+        const onOutsideMenuPointerDown = (event) => {
+          if (event.target instanceof Node && !nav.contains(event.target)) setMenuOpen(false);
+        };
+        const onMobileMenuKeyDown = (event) => {
+          if (event.key !== 'Escape' || mobileMenu.hidden) return;
+          event.preventDefault();
+          setMenuOpen(false);
+          burger.focus();
+        };
+        const onNavViewportChange = () => {
+          if (!navViewport.matches) setMenuOpen(false);
+        };
+        burger.addEventListener('click', onBurgerClick);
+        mobileMenu.addEventListener('click', onMobileMenuClick);
+        document.addEventListener('pointerdown', onOutsideMenuPointerDown, true);
+        document.addEventListener('keydown', onMobileMenuKeyDown, true);
+        navViewport.addEventListener('change', onNavViewportChange);
+        cleanups.push(() => {
+          burger.removeEventListener('click', onBurgerClick);
+          mobileMenu.removeEventListener('click', onMobileMenuClick);
+          document.removeEventListener('pointerdown', onOutsideMenuPointerDown, true);
+          document.removeEventListener('keydown', onMobileMenuKeyDown, true);
+          navViewport.removeEventListener('change', onNavViewportChange);
+        });
 
         /* ---------- command box ---------- */
         const cmd = $('#cmd'), input = $('#cmdInput'), ph = $('#ph');
@@ -1724,12 +1788,24 @@ function runHero(rootEl, onReplay) {
         }
 
         /* ---------- tabs ---------- */
-        const tabs = $$('.tab'), panels = $$('.panel');
+        const tabs = $$('.tab');
+        const panels = tabs.map((tab) => document.getElementById(tab.getAttribute('aria-controls')));
         let tabI = 0, tabTween = null, autoplay = true;
         function selectTab(i, stopAuto = false) {
-          tabI = i;
-          tabs.forEach((t, k) => t.classList.toggle('is-on', k === i));
-          panels.forEach((p, k) => p.classList.toggle('is-on', k === i));
+          tabI = Math.min(Math.max(Number(i) || 0, 0), tabs.length - 1);
+          tabs.forEach((t, k) => {
+            const active = k === tabI;
+            t.classList.toggle('is-on', active);
+            t.setAttribute('aria-selected', String(active));
+            t.tabIndex = active ? 0 : -1;
+          });
+          panels.forEach((p, k) => {
+            if (!p) return;
+            const active = k === tabI;
+            p.classList.toggle('is-on', active);
+            p.hidden = !active;
+            p.setAttribute('aria-hidden', String(!active));
+          });
           if (stopAuto) { autoplay = false; tabTween && tabTween.kill(); gsap.set($$('.tab-bar'), { scaleX: 0 }); }
           else if (autoplay) runBar();
         }
@@ -1740,7 +1816,20 @@ function runHero(rootEl, onReplay) {
           tabTween = gsap.to(tabs[tabI].querySelector('.tab-bar'), { scaleX: 1, duration: 6, ease: 'none', onComplete: () => selectTab((tabI + 1) % tabs.length) });
         }
         function startTabs() { if (autoplay) runBar(); }
-        tabs.forEach((t, k) => t.addEventListener('click', () => selectTab(k, true)));
+        tabs.forEach((t, k) => {
+          t.addEventListener('click', () => selectTab(k, true));
+          t.addEventListener('keydown', (event) => {
+            let next = -1;
+            if (event.key === 'ArrowRight') next = (k + 1) % tabs.length;
+            else if (event.key === 'ArrowLeft') next = (k - 1 + tabs.length) % tabs.length;
+            else if (event.key === 'Home') next = 0;
+            else if (event.key === 'End') next = tabs.length - 1;
+            if (next < 0) return;
+            event.preventDefault();
+            selectTab(next, true);
+            tabs[next].focus();
+          });
+        });
 
         // rollbacks: clicking a row makes it the live deploy (event delegation, rows get rebuilt)
         $('.demo-rb').addEventListener('click', (e) => {
