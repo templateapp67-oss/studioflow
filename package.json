@@ -4,8 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
-    "build": "vite build && node --import tsx scripts/prerender-public.tsx && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/server.cjs && node scripts/build-storefront-ssr.mjs",
+    "dev": "tsx server-entry.ts",
+    "build": "vite build && node --import tsx scripts/prerender-public.tsx && esbuild server-entry.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/server.cjs && node scripts/build-storefront-ssr.mjs",
     "start": "node dist/server.cjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
@@ -61,7 +61,8 @@
     "qa:browser": "node scripts/verify-qa-cross-browser.mjs",
     "qa:webhooks": "node scripts/verify-provider-webhook-concurrency.mjs",
     "test:booking-diagnostics": "node scripts/verify-booking-diagnostics.mjs && node scripts/verify-booking-email-parity.mjs",
-    "test:nexora-contracts": "node --import tsx --test tests/nexoraContracts.test.ts tests/nexoraLoaders.test.tsx"
+    "test:nexora-contracts": "node --import tsx --test tests/nexoraContracts.test.ts tests/nexoraLoaders.test.tsx",
+    "build:cloudflare": "npm run build && node scripts/prepare-cloudflare-assets.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

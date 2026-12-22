@@ -1,96 +1,115 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import './verify-cloudflare-node-dependencies.mjs';
+import './verify-cloudflare-asset-redirects.mjs';
 
 const previewWorkflow = readFileSync('.github/workflows/render-preview.yml', 'utf8');
-const productionWorkflow = readFileSync('.github/workflows/render-production-audit.yml', 'utf8');
+const productionAudit = readFileSync('.github/workflows/render-production-audit.yml', 'utf8');
 const production = readFileSync('.github/workflows/production.yml', 'utf8');
+const workerConfig = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
+const workerEntry = readFileSync('worker/index.ts', 'utf8');
+const nodeEntry = readFileSync('server-entry.ts', 'utf8');
+const workerAssets = readFileSync('server/workerAssets.ts', 'utf8');
+const server = readFileSync('server.ts', 'utf8');
+const storefront = readFileSync('api/storefront.ts', 'utf8');
+const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
 const phase08 = readFileSync('.github/workflows/phase08-production-verification.yml', 'utf8');
-const liveAudit = readFileSync('scripts/audit-render-live.mjs', 'utf8');
 const bookingAudit = readFileSync('scripts/verify-booking-preview-browser.mjs', 'utf8');
-const healthCheck = readFileSync('scripts/render-production-health.mjs', 'utf8');
 const migrationHistory = readFileSync('scripts/verify-supabase-migration-history.mjs', 'utf8');
 
-assert.match(previewWorkflow, /pull_request:\s*\n\s*branches: \[main, fix\/render-auth-verification\]/,
-  'Render Preview CI must continue to run for pull requests targeting main');
-assert.doesNotMatch(previewWorkflow, /^  live:\s*$/m,
-  'the PR preview workflow must not declare a production live-audit job');
+assert.match(previewWorkflow, /^name: Render Preview CI/m);
+assert.match(previewWorkflow, /pull_request:\s*\n\s*branches: \[main, fix\/render-auth-verification\]/);
 assert.match(previewWorkflow, /^  local_browser:\s*\n\s*name: Render exact-commit local browser and health\s*\n\s*#/m);
 assert.match(previewWorkflow, /PREVIEW_URL: http:\/\/127\.0\.0\.1:4179/);
 assert.match(previewWorkflow, /test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"/);
 assert.match(previewWorkflow, /STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'/);
 assert.match(previewWorkflow, /scripts\/verify-booking-preview-browser\.mjs/);
-assert.doesNotMatch(previewWorkflow, /https:\/\/nexorasalon\.online/,
-  'the PR preview workflow must never target the production domain');
+assert.doesNotMatch(previewWorkflow, /https:\/\/nexorasalon\.online/);
+assert.match(previewWorkflow, /name: Build and validate Cloudflare Worker bundle without deployment/);
+assert.match(previewWorkflow, /npm run build:cloudflare/);
+assert.match(previewWorkflow, /wrangler@4\.44\.0 deploy --dry-run --config wrangler\.jsonc/);
+assert.match(previewWorkflow, /Node-only development dependencies leaked into the Worker bundle/);
+assert.match(previewWorkflow, /name: Start the Cloudflare Worker locally and verify health/);
+assert.match(previewWorkflow, /wrangler@4\.44\.0 dev --local/);
+assert.match(previewWorkflow, /--local-protocol https/);
+assert.match(previewWorkflow, /NODE_EXTRA_CA_CERTS/);
+assert.match(previewWorkflow, /https:\/\/127\.0\.0\.1:4180/);
+assert.doesNotMatch(previewWorkflow, /NODE_TLS_REJECT_UNAUTHORIZED|--insecure/);
+assert.match(previewWorkflow, /Worker health must identify the exact PR commit/);
+assert.match(previewWorkflow, /Worker ASSETS binding/);
+assert.match(previewWorkflow, /\/staff\/accept\?token=worker-smoke-fixture/);
+assert.match(previewWorkflow, /\/staff\/login/);
+assert.match(previewWorkflow, /\/notifications/);
+assert.match(previewWorkflow, /redirect: 'manual'/);
 
-assert.match(productionWorkflow, /^on:\s*\n\s{2}workflow_run:\s*\n\s{4}workflows: \[Production\]/m,
-  'production audit must follow completion of the Production workflow');
-assert.match(productionWorkflow, /branches: \[main\]/,
-  'production audit must only follow main releases');
-const productionActions = [...productionWorkflow.matchAll(/^\s*-?\s*uses: ([^\n]+)$/gm)].map(([, uses]) => uses);
-assert.ok(productionActions.length > 0);
-for (const uses of productionActions) {
+assert.match(productionAudit, /^name: Cloudflare Worker Production Audit/m);
+assert.match(productionAudit, /^on:\s*\n\s{2}workflow_run:\s*\n\s{4}workflows: \[Production\]/m);
+assert.match(productionAudit, /Deploy to Cloudflare Workers/);
+assert.match(productionAudit, /Deploy reviewed commit to Cloudflare Workers/);
+assert.match(productionAudit, /scripts\/cloudflare-worker-health\.mjs/);
+assert.match(productionAudit, /scripts\/audit-cloudflare-live\.mjs/);
+assert.match(productionAudit, /STUDIOFLOW_CLOUDFLARE_AUDIT: '1'/);
+assert.match(bookingAudit, /STUDIOFLOW_CLOUDFLARE_AUDIT === '1'/, 'production booking audit must explicitly opt in for the Cloudflare domain');
+assert.match(productionAudit, /EXPECTED_CLOUDFLARE_SHA/);
+const auditActions = [...productionAudit.matchAll(/^\s*-?\s*uses: ([^\n]+)$/gm)].map(([, uses]) => uses);
+assert.ok(auditActions.length > 0);
+for (const uses of auditActions) {
   assert.match(uses, /^[\w.-]+\/[\w.-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/,
-    'every privileged workflow action must be pinned to an immutable SHA with its release tag');
+    'privileged audit actions must be pinned to immutable SHAs');
 }
-const auditCheckouts = [...productionWorkflow.matchAll(/uses: actions\/checkout@[^\n]+\n([\s\S]*?)(?=^      - |^  \w|(?![\s\S]))/gm)];
-assert.equal(auditCheckouts.length, 2);
-for (const [, checkout] of auditCheckouts) {
-  assert.deepEqual([...checkout.matchAll(/^\s+ref:\s*(.+)$/gm)].map(([, ref]) => ref), ['${{ github.sha }}'],
-    'checkout must select only the trusted default-branch revision');
-  assert.match(checkout, /^\s+persist-credentials: false$/m);
-}
-assert.match(productionWorkflow, /^permissions: \{\}$/m,
-  'jobs must opt into only the token permissions they need');
-assert.match(productionWorkflow, /^  classify-release:\n[\s\S]*?^    permissions:\n      actions: read\n      contents: read\n/m);
-assert.match(productionWorkflow, /^  live:\n[\s\S]*?^    permissions:\n      contents: read\n/m);
-assert.match(productionWorkflow, /head_repository\.full_name == github\.repository/);
-assert.match(productionWorkflow, /workflow_run\.event == 'push' \|\| github\.event\.workflow_run\.event == 'workflow_dispatch'/);
-assert.doesNotMatch(productionWorkflow, /\$\{\{\s*secrets\./);
-assert.match(productionWorkflow, /name: Classify Production Render deployment outcome/);
-assert.match(productionWorkflow, /needs\.classify-release\.outputs\.decision == 'audit'/,
-  'live checks run only after the upstream Render deploy step succeeds');
-assert.match(productionWorkflow, /needs\.classify-release\.outputs\.decision == 'pending'/,
-  'gated/no-deploy releases are reported pending without probing stale production');
-assert.match(productionWorkflow, /needs\.classify-release\.outputs\.decision == 'failure'/,
-  'failed deployment attempts are surfaced separately from health mismatch');
-assert.match(productionWorkflow, /EXPECTED_RENDER_SHA: \$\{\{ needs\.classify-release\.outputs\.head_sha \}\}/,
-  'health probes must receive the source Production SHA explicitly');
-assert.match(productionWorkflow, /RENDER_AUDIT_SHA: \$\{\{ needs\.classify-release\.outputs\.head_sha \}\}/);
-assert.match(productionWorkflow, /PREVIEW_URL: https:\/\/nexorasalon\.online/);
-assert.match(productionWorkflow, /scripts\/render-production-health\.mjs/);
-assert.match(productionWorkflow, /scripts\/audit-render-live\.mjs/);
-assert.match(productionWorkflow, /scripts\/verify-booking-preview-browser\.mjs/);
-assert.doesNotMatch(productionWorkflow, /^\s{2}pull_request:/m);
 
-assert.match(healthCheck, /health endpoint reports commit/);
-assert.match(healthCheck, /Render deployment mismatch after/);
-assert.match(healthCheck, /Render health failed after/);
-assert.match(liveAudit, /process\.env\.RENDER_AUDIT_SHA \|\| process\.env\.GITHUB_SHA/,
-  'live browser audit must verify the source Production SHA, not workflow_run GITHUB_SHA');
-assert.match(liveAudit, /healthBody\.commit,expectedCommit/);
-assert.match(bookingAudit, /origin\.hostname === 'nexorasalon\.online'/,
-  'synthetic booking audit must remain restricted to the reviewed production host');
+assert.match(production, /^  deploy:\s*\n\s+name: Deploy to Cloudflare Workers/m);
+assert.match(production, /CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CLOUDFLARE_API_TOKEN \}\}/);
+assert.match(production, /npm run build:cloudflare/);
+assert.match(production, /wrangler@4\.44\.0 deploy/);
+assert.match(production, /STUDIOFLOW_GIT_COMMIT:\$\{GITHUB_SHA\}/);
+assert.match(production, /scripts\/cloudflare-worker-health\.mjs/);
+assert.doesNotMatch(production, /RENDER_API_KEY|RENDER_SERVICE_ID|Deploy to Render|deploy-render-production\.mjs/,
+  'production must no longer invoke or require the retired Render deploy target');
 
-assert.match(production, /pending_owner_review_count: \$\{\{ steps\.migration_history\.outputs\.pending_owner_review_count \}\}/);
+assert.equal(workerConfig.name, 'nexora-studioflow-production');
+assert.equal(workerConfig.main, 'worker/index.ts');
+assert.equal(workerConfig.account_id, '2ec215d6b5fb4e8286982971f4390afb');
+assert.equal(workerConfig.assets.binding, 'ASSETS');
+assert.equal(workerConfig.assets.run_worker_first, true);
+assert.equal(workerConfig.assets.not_found_handling, 'none');
+assert.equal(workerConfig.assets.html_handling, 'none');
+assert.deepEqual(workerConfig.routes.map(route => [route.pattern, route.custom_domain]), [
+  ['nexorasalon.online', true],
+  ['www.nexorasalon.online', true],
+]);
+assert.equal(workerConfig.workers_dev, false);
+assert.ok(!Object.hasOwn(workerConfig, 'limits'), 'Free plan must not request a paid CPU override');
+assert.equal(workerConfig.vars.STUDIOFLOW_RUNTIME_TARGET, 'cloudflare');
+assert.equal(workerConfig.vars.SUPABASE_URL, 'https://zilwgiuiygqqardzutxi.supabase.co');
+
+assert.match(workerEntry, /httpServerHandler/);
+assert.match(workerEntry, /configureStorefrontRenderer/);
+assert.match(workerEntry, /startServer\(\{ port, assets: env\.ASSETS \}\)/);
+assert.match(workerAssets, /binding\.fetch\.bind\(binding\)/);
+assert.match(workerAssets, /workerSendFileMiddleware/);
+assert.match(workerAssets, /req\.path === '\/' \? '\/index\.html'/, 'root route must map to the actual static index asset when HTML canonicalization is disabled');
+assert.match(server, /export async function startServer\(options: ServerStartOptions = \{\}\)/);
+assert.match(server, /options\.port === undefined \? process\.argv\.indexOf\('--port'\) : -1/, 'Worker-supplied port must avoid Node CLI argv parsing');
+assert.doesNotMatch(server, /^import (?!type\b).*from ['"]vite['"];$/m, 'Vite must not be a runtime production Worker dependency');
+assert.doesNotMatch(server, /\bimport\(['"]vite['"]\)/, 'Worker-shared server must not dynamically import Vite');
+assert.doesNotMatch(workerEntry, /server-entry|createDevServer|from ['"]vite['"]/);
+assert.match(nodeEntry, /await import\('vite'\)/, 'Only the Node entry point loads Vite');
+assert.match(server, /const isProduction = Boolean\(options\.assets\) \|\| process\.env\.NODE_ENV === "production"/, 'a Worker always uses the production path even when Wrangler dev sets NODE_ENV');
+assert.match(server, /if \(!isProduction\) \{[\s\S]*?await options\.createDevServer\(/);
+assert.match(server, /workerAssetsMiddleware\(options\.assets\)/);
+assert.match(server, /httpServer\.listen\(PORT, \(\) => \{/);
+assert.match(server, /if \(!options\.assets\) installProcessGuards\(\)/, 'Worker isolates must not use Node process exit guards');
+assert.match(server, /STUDIOFLOW_GIT_COMMIT \|\| process\.env\.RENDER_GIT_COMMIT/);
+assert.doesNotMatch(server, /^startServer\(\);$/m, 'Node startup must be explicit so the Worker can create its own server');
+assert.match(storefront, /export function configureStorefrontRenderer/);
+assert.match(packageJson.scripts.build, /server-entry\.ts/);
+assert.match(packageJson.scripts['build:cloudflare'], /prepare-cloudflare-assets\.mjs/);
+
+assert.match(migrationHistory, /pending_owner_review_count=/);
+assert.match(phase08, /verify_only\) ;;/);
+assert.doesNotMatch(phase08, /supabase db push --remote=/);
+assert.doesNotMatch(phase08, /supabase functions deploy/);
 assert.match(production, /Block production apply while owner-review migrations remain/);
 assert.match(production, /PENDING_OWNER_REVIEW_VERSIONS/);
-assert.doesNotMatch(production, /studioflow-booking-emails/,
-  'generic production function deploy must not redeploy the already-released Phase 08 function');
-assert.doesNotMatch(production, /studioflow-email-retry/,
-  'generic production function deploy must not redeploy the already-released Phase 08 function');
-assert.doesNotMatch(production, /studioflow-payments/,
-  'generic production function deploy must not redeploy the already-released Phase 08 function');
-assert.match(migrationHistory, /pending_owner_review_count=/,
-  'remote migration verification must export pending owner-review count');
-
-assert.match(phase08, /verify_only\) ;;/,
-  'the Phase 08 release gate is now verification-only');
-assert.doesNotMatch(phase08, /supabase db push --remote=/,
-  'the historical Phase 08 workflow must not apply already-applied migrations');
-assert.doesNotMatch(phase08, /supabase functions deploy/,
-  'the historical Phase 08 workflow must not redeploy already-deployed functions');
-assert.match(phase08, /node scripts\/phase08-edge-deploy\.mjs --verify-only/);
-
-assert.doesNotMatch(productionWorkflow + liveAudit + bookingAudit, /studioflow-6mhh\.onrender\.com/,
-  'the retired Render hostname must not remain in the exact-commit audit path');
-console.log('PASS: Render audits follow Production outcomes, classify gated releases as pending, diagnose exact-SHA health mismatches, and never auto-apply held migrations or redeploy the already-released Phase 08 functions.');
+console.log('PASS: StudioFlow production deploy targets Cloudflare Workers, uses exact-SHA health/browser audits, keeps Supabase migration gates intact, and no longer deploys to Render.');

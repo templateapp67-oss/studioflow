@@ -67,6 +67,11 @@ async function getSupabaseClient(): Promise<any> {
 
 let renderer: Renderer | null = null;
 
+/** Injects the build-time renderer bundle for Workers, which do not have a local dist filesystem. */
+export function configureStorefrontRenderer(value: Renderer): void {
+  renderer = value;
+}
+
 async function getRenderer(): Promise<Renderer> {
   if (renderer) return renderer;
   // Keep Node-only imports lazy so the Vercel request handler can start and
