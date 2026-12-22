@@ -1,19 +1,7 @@
 {
-  "status": "pending_owner_review",
+  "status": "no_pending_owner_review",
   "purpose": "Candidate migrations listed here require owner review before the protected production release workflow. Applied migration history is recorded in the restored and observed production ledgers. Deferred and test-only migrations remain separate.",
-  "migrations": [
-    {
-      "version": "20261218135529",
-      "file": "20261218135529_customer_unified_identity.sql",
-      "name": "customer_unified_identity",
-      "purpose": "Add verified customer phone identity separate from legacy contact fields; quarantine ambiguous legacy contact collisions; synchronize customer profiles into the shared profiles table by the same Auth user ID; and backfill missing shared customer profile rows without merging or moving bookings, rewards, or referral data.",
-      "reason": "Production run 50964733665 failed before applying this version. Correct predecessor contact guard ordering and refresh the same-account legacy collision inventory. Revised source requires explicit owner review before production apply; prior approval applied to the original digest only.",
-      "sha256": "1c8ca245897b098f03f6c716ab2ec5389a40d5248f1ec07494ce916c25a0820a",
-      "status": "pending_owner_review",
-      "owner_review": "pending",
-      "previous_approved_sha256": "d5d01d2291fd9cb26875f541d4190494051cf599d282c8cd935cba65db7098ab"
-    }
-  ],
+  "migrations": [],
   "deferred_owner_review": [
     {
       "file": "20261205090000_harden_public_trigger_function_acls.sql",
