@@ -411,7 +411,12 @@ begin
   )
   on conflict (id) do update set
     email = coalesce(excluded.email, public.profiles.email),
-    full_name = coalesce(nullif(btrim(excluded.full_name), ''), public.profiles.full_name),
+    -- A customer identity sync does not claim a new name for an existing salon owner.
+    full_name = case
+      when nullif(btrim(to_jsonb(profiles)->>'salon_name'), '') is not null
+        then public.profiles.full_name
+      else coalesce(nullif(btrim(excluded.full_name), ''), public.profiles.full_name)
+    end,
     phone_number = coalesce(
       excluded.verified_phone_e164,
       nullif(btrim(excluded.phone_number), ''),
@@ -750,6 +755,53 @@ end;
 $function$;
 
 revoke all on function studioflow_android_private.guard_shared_profile_contact_identity() from public, anon, authenticated;
+
+-- Keep the predecessor's existing customer-to-shared sync from re-claiming an owner name.
+create or replace function studioflow_android_private.sync_customer_profile_to_shared()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_email text;
+begin
+  select u.email into v_email from auth.users u where u.id = new.customer_id;
+
+  insert into public.profiles (
+    id, email, full_name, phone_number, phone, whatsapp, whatsapp_number,
+    date_of_birth, customer_avatar_path, role, updated_at
+  ) values (
+    new.customer_id, v_email, nullif(btrim(new.full_name), ''),
+    nullif(btrim(new.phone), ''), nullif(btrim(new.phone), ''),
+    nullif(btrim(new.whatsapp_number), ''), nullif(btrim(new.whatsapp_number), ''),
+    new.date_of_birth, new.photo_path, 'customer', now()
+  )
+  on conflict (id) do update set
+    email = coalesce(excluded.email, public.profiles.email),
+    full_name = case when nullif(btrim(to_jsonb(profiles)->>'salon_name'), '') is not null then public.profiles.full_name else coalesce(excluded.full_name, public.profiles.full_name) end,
+    phone_number = coalesce(excluded.phone_number, public.profiles.phone_number),
+    phone = coalesce(excluded.phone, public.profiles.phone),
+    whatsapp = coalesce(excluded.whatsapp, public.profiles.whatsapp),
+    whatsapp_number = coalesce(excluded.whatsapp_number, public.profiles.whatsapp_number),
+    date_of_birth = coalesce(excluded.date_of_birth, public.profiles.date_of_birth),
+    customer_avatar_path = coalesce(excluded.customer_avatar_path, public.profiles.customer_avatar_path),
+    role = coalesce(public.profiles.role, 'customer'),
+    updated_at = now()
+  where public.profiles.email is distinct from coalesce(excluded.email, public.profiles.email)
+     or public.profiles.full_name is distinct from case when nullif(btrim(to_jsonb(profiles)->>'salon_name'), '') is not null then public.profiles.full_name else coalesce(excluded.full_name, public.profiles.full_name) end
+     or public.profiles.phone_number is distinct from coalesce(excluded.phone_number, public.profiles.phone_number)
+     or public.profiles.phone is distinct from coalesce(excluded.phone, public.profiles.phone)
+     or public.profiles.whatsapp is distinct from coalesce(excluded.whatsapp, public.profiles.whatsapp)
+     or public.profiles.whatsapp_number is distinct from coalesce(excluded.whatsapp_number, public.profiles.whatsapp_number)
+     or public.profiles.date_of_birth is distinct from coalesce(excluded.date_of_birth, public.profiles.date_of_birth)
+     or public.profiles.customer_avatar_path is distinct from coalesce(excluded.customer_avatar_path, public.profiles.customer_avatar_path)
+     or public.profiles.role is null;
+  return new;
+end;
+$$;
+revoke all on function studioflow_android_private.sync_customer_profile_to_shared() from public, anon, authenticated;
+
 
 -- Backfill customer identity records only. Existing user IDs, bookings, points,
 -- referral ownership and private photos are not merged, reassigned or deleted.

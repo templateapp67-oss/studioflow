@@ -2106,9 +2106,9 @@
       "version": "20261218135529",
       "file": "20261218135529_customer_unified_identity.sql",
       "name": "customer_unified_identity",
-      "sha256": "1c8ca245897b098f03f6c716ab2ec5389a40d5248f1ec07494ce916c25a0820a",
+      "sha256": "5259ecee78fac283767455e7286df951b058205dad21bafdf9e02466d213872c",
       "purpose": "Add verified customer phone identity separate from legacy contact fields; quarantine ambiguous legacy contact collisions; synchronize customer profiles into the shared profiles table by the same Auth user ID; and backfill missing shared customer profile rows without merging or moving bookings, rewards, or referral data.",
-      "reason": "Corrected the production 23505 failure by ordering the same-account contact guard before the backfill and refreshing the exact legacy collision inventory under a transaction lock. Repository owner approved this exact revised SHA-256 for the protected production release on 2026-12-22; the superseded digest d5d01d2291fd9cb26875f541d4190494051cf599d282c8cd935cba65db7098ab is not covered. No account merge, user deletion, phone transfer, booking reassignment, reward reassignment or referral reassignment.",
+      "reason": "Owner approved revised exact SQL SHA-256 on 2026-12-22 after Production #362 failed with studioflow_owner_signup_full_name_taken (23505). Preserve established salon owner name claims during customer hydration and keep duplicate-name and phone identity guards enabled. Supersedes 1c8ca245897b098f03f6c716ab2ec5389a40d5248f1ec07494ce916c25a0820a; required CI and protected remote dry-run/apply remain required.",
       "status": "approved_pending_apply",
       "owner_review": "approved",
       "approved_at": "2026-12-22"
@@ -2279,12 +2279,12 @@
       "version": "20261218135544",
       "file": "20261218135544_customer_dob_sync_only_changed_contacts.sql",
       "name": "customer_dob_sync_only_changed_contacts",
-      "sha256": "e121340a0bb7235f02bb60e0799aa91acb15766c359e7895bd3cde94c981a04f",
+      "sha256": "fdc29de189e668e333b633894e8e3bbb6d5a18ef0cceb589fb565b4a6dbbb63c",
       "purpose": "Synchronize customer phone/WhatsApp values in either direction only when the matching source field changed, so DOB-only profile updates do not rewrite unrelated legacy contacts.",
-      "reason": "Owner approval recorded on 2026-12-18 for unchanged migration source; protected required CI and remote dry-run remain required before application.",
+      "reason": "Owner approved revised exact SQL SHA-256 on 2026-12-22 after Production #362 failed with studioflow_owner_signup_full_name_taken (23505). Preserve established salon owner name claims during customer hydration and keep duplicate-name and phone identity guards enabled. Supersedes e121340a0bb7235f02bb60e0799aa91acb15766c359e7895bd3cde94c981a04f; required CI and protected remote dry-run/apply remain required.",
       "status": "approved_pending_apply",
       "owner_review": "approved",
-      "approved_at": "2026-12-18"
+      "approved_at": "2026-12-22"
     },
     {
       "version": "20261218135545",
@@ -2301,12 +2301,12 @@
       "version": "20261218135546",
       "file": "20261218135546_reassert_customer_profile_guarded_read_and_split_contact_save.sql",
       "name": "reassert_customer_profile_guarded_read_and_split_contact_save",
-      "sha256": "b0316c60893937d19ea6718058a9aa44e99750b913eeb67fcc239931745cff8f",
+      "sha256": "6781e537e9a42ee9413fd135446e08c7133c68b2ba10a5e5985fae6afd3947b6",
       "purpose": "Preserve the verified live profile recovery contract after existing pending shared-sync and split-save migrations.",
-      "reason": "replay is idempotent and preserves prior approved SQL bytes; not applied to production. Owner approved this exact SQL for the protected Production release on 2026-12-21.",
+      "reason": "Owner approved revised exact SQL SHA-256 on 2026-12-22 after Production #362 failed with studioflow_owner_signup_full_name_taken (23505). Preserve established salon owner name claims during customer hydration and keep duplicate-name and phone identity guards enabled. Supersedes b0316c60893937d19ea6718058a9aa44e99750b913eeb67fcc239931745cff8f; required CI and protected remote dry-run/apply remain required.",
       "status": "approved_pending_apply",
       "owner_review": "approved",
-      "approved_at": "2026-12-21"
+      "approved_at": "2026-12-22"
     },
     {
       "version": "20261218135547",
