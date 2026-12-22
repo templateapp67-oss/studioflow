@@ -1,3 +1,4 @@
+import { LinkReveal } from '../LinkReveal';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SalonProfile, Stylist } from '../../types';
 import {
@@ -94,7 +95,6 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
   const [editRole, setEditRole] = useState<StaffAccessRole>(DEFAULT_ACCESS_ROLE);
   const [editBranchIds, setEditBranchIds] = useState<string[]>([]);
   const [editAllBranches, setEditAllBranches] = useState(false);
-  const [copied, setCopied] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const branches = useMemo(() => (profile.branches || []).filter((branch) => branch.isActive), [profile.branches]);
@@ -240,7 +240,6 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
         role: invite.role, branchIds: invite.branchIds, allBranches: invite.allBranches === true,
         email: invite.email, phone: invite.phone, expiresAt: invite.expiresAt,
       });
-      setCopied(false);
       await reload();
       flash(`Invite ready for ${invite.staffName || 'this team member'}. Send it by email or WhatsApp below.`);
       panelRef.current?.scrollIntoView({ block: 'nearest' });
@@ -261,7 +260,6 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
         role: fresh.role, branchIds: fresh.branchIds, allBranches: fresh.allBranches === true,
         email: fresh.email, phone: fresh.phone, expiresAt: fresh.expiresAt,
       });
-      setCopied(false);
       await reload();
       flash('Fresh invite created. The previous link is now inactive.');
     } catch (caught) {
@@ -311,17 +309,6 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
       setError(caught instanceof Error ? caught.message : 'The email could not be sent.');
     } finally {
       setBusyKey('');
-    }
-  };
-
-  const copyLink = async () => {
-    if (!inviteUrl) return;
-    try {
-      await navigator.clipboard.writeText(inviteUrl);
-      setCopied(true);
-      flash('Invite link copied.');
-    } catch {
-      setError('Copy failed. Select the link below and copy it manually.');
     }
   };
 
@@ -505,13 +492,8 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
           <p className="mt-1 text-xs text-slate-600">
             {ROLE_SHORT_LABELS[normalizeAccessRole(lastInvite.role)]} · {scopeLabel(lastInvite.branchIds, lastInvite.allBranches)} · expires {fmt(lastInvite.expiresAt)} · works once.
           </p>
-          <div className="mt-2 rounded-lg bg-slate-50 p-2">
-            <p className="break-all font-mono text-[11px] text-slate-700">{inviteUrl}</p>
-          </div>
+          <div className="mt-2"><LinkReveal value={inviteUrl} label="Staff invitation link" copyLabel="Copy link" copiedLabel="Invite link copied."/></div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={() => void copyLink()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800">
-              {copied ? 'Copied ✓' : 'Copy link'}
-            </button>
             <button
               type="button"
               onClick={() => void sendEmail()}
