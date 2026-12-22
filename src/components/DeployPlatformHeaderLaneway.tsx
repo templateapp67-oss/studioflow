@@ -793,7 +793,7 @@ function runHero(rootEl, onReplay) {
     if (event.key !== 'Escape' || mobileMenu.hidden) return;
     event.preventDefault();
     setMenuOpen(false);
-    burger.focus();
+    burger.focus({ preventScroll: true });
   };
   const onNavViewportChange = () => {
     if (!isMobileNavigationViewport()) setMenuOpen(false);
@@ -872,8 +872,10 @@ function runHero(rootEl, onReplay) {
 
   const modules = [
       async () => {
-        // Keep the WebGL engine out of the initial homepage bundle.
-        const THREE = await import('three');
+        // The decorative moving city is optional. Reduced-motion visitors
+        // retain the existing CSS sky and interactive demo without a WebGL
+        // render loop, shader compilation or a Three.js download.
+        const THREE = reduced ? null : await import('three').catch(() => null);
         if (!alive) return;
         const __m_city = (() => {
         /* Laneway — city.js
@@ -1650,7 +1652,9 @@ function runHero(rootEl, onReplay) {
         const stage = $('#stage');
         const canvas = $('#city');
         let city = null;
-        try { city = createCity(canvas, { reduced }); } catch (e) { console.warn('city failed', e); }
+        if (THREE) {
+          try { city = createCity(canvas, { reduced }); } catch (e) { console.warn('city failed', e); }
+        }
         if (!city) canvas.style.display = 'none';
         else cleanups.push(() => city.dispose());
         const S = city ? city.state : { introT: 1, boost: 0, px: 0, py: 0, scroll: 0 };
@@ -1677,17 +1681,19 @@ function runHero(rootEl, onReplay) {
           S.boost = 0;
           gsap.killTweensOf(S);
           const ins = $$('[data-in]'), words = $$('.title .wi');
-          gsap.set(ins, { opacity: 0, y: 24 });
-          gsap.set($('#tour'), { y: 70 });
-          gsap.set(words, { opacity: 0, yPercent: 70 });
           document.body.classList.remove('is-loading');
           stopTyping();
 
           if (reduced) {
             S.introT = 1;
-            gsap.to([...ins, ...words], { opacity: 1, y: 0, yPercent: 0, duration: 0.6, stagger: 0.03, onComplete: afterIntro });
+            gsap.set([...ins, ...words], { opacity: 1, y: 0, yPercent: 0 });
+            afterIntro();
             return;
           }
+
+          gsap.set(ins, { opacity: 0, y: 24 });
+          gsap.set($('#tour'), { y: 70 });
+          gsap.set(words, { opacity: 0, yPercent: 70 });
           S.introT = 0;
 
           introTl = gsap.timeline()

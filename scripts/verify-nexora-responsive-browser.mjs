@@ -925,6 +925,11 @@ try {
   await page.goto(new URL('/', origin).toString(), { waitUntil: 'domcontentloaded' });
   const laneway = page.locator('.hd-laneway');
   await page.locator('.hd-laneway[data-laneway-controls-ready]').waitFor({ state: 'attached', timeout: 10000 });
+  // This audit uses a real reduced-motion browser. The decorative city
+  // must not consume graphics resources or start a continuous camera loop.
+  assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true);
+  await laneway.locator('#city').waitFor({ state: 'hidden', timeout: 10000 });
+  assert.equal(await laneway.locator('#city').isVisible(), false, 'reduced motion uses the static sky rather than a moving WebGL canvas');
   const menuButton = laneway.locator('.burger');
   await menuButton.waitFor({ state: 'visible', timeout: 3000 });
   const mobileMenu = laneway.locator('.mobile-menu');
@@ -932,20 +937,22 @@ try {
   assert.equal(await menuButton.isEnabled(), true, 'the menu trigger is enabled after the Laneway controls-ready signal');
   assert.equal(await menuButton.getAttribute('aria-expanded'), 'false', 'the mobile menu starts closed');
   await menuButton.click();
-  await page.waitForFunction(() => document.querySelector('.hd-laneway #mobileMenu')?.hidden === false, null, { timeout: 1500 });
+  await page.waitForFunction(() => document.querySelector('.hd-laneway #mobileMenu')?.hidden === false, null, { timeout: 1500, polling: 50 });
   assert.equal(await menuButton.getAttribute('aria-expanded'), 'true', 'mobile navigation button exposes its expanded state at 900px');
   assert.equal(await mobileMenu.getByRole('link', { name: 'Platform' }).getAttribute('href'), '/salon-os#platform');
   assert.equal(await mobileMenu.getByRole('link', { name: 'Templates' }).getAttribute('href'), '/#nexora-template-library');
   assert.equal(await mobileMenu.getByRole('link', { name: 'Pricing' }).getAttribute('href'), '/pricing');
+  await mobileMenu.getByRole('link', { name: 'Platform' }).focus();
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => document.querySelector('.hd-laneway #mobileMenu')?.hidden === true, null, { timeout: 1500 });
+  await page.waitForFunction(() => document.querySelector('.hd-laneway #mobileMenu')?.hidden === true, null, { timeout: 1500, polling: 50 });
   assert.equal(await menuButton.getAttribute('aria-expanded'), 'false', 'Escape closes the mobile navigation');
+  assert.equal(await menuButton.evaluate((node) => document.activeElement === node), true, 'Escape restores focus from the open menu to its trigger');
 
   const featureTabs = laneway.getByRole('tab');
   assert.equal(await featureTabs.count(), 4, 'the Laneway feature tablist contains four tabs');
   await featureTabs.nth(0).focus();
   await page.keyboard.press('ArrowRight');
-  await page.waitForFunction(() => document.querySelector('#laneway-tab-1')?.getAttribute('aria-selected') === 'true');
+  await page.waitForFunction(() => document.querySelector('#laneway-tab-1')?.getAttribute('aria-selected') === 'true', null, { polling: 50 });
   assert.equal(await featureTabs.nth(1).evaluate((node) => document.activeElement === node), true, 'ArrowRight moves focus to the next tab');
   const activePanelId = await featureTabs.nth(1).getAttribute('aria-controls');
   assert.equal(await laneway.locator(`#${activePanelId}`).getAttribute('role'), 'tabpanel', 'the selected tab controls a tabpanel');
