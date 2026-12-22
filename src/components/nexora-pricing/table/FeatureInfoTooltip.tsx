@@ -77,7 +77,8 @@ export function HoverCard({
   const focusInsideRef = useRef(false);
   const dismissedUntilLeaveRef = useRef(false);
   const keyboardNavigationUntilRef = useRef(0);
-  const focusScrollUntilRef = useRef(0);
+  const focusScrollPendingRef = useRef(false);
+  const focusScrollResetTimerRef = useRef<number | null>(null);
   const pendingArrowFocusRef = useRef(false);
 
   const clearOpenTimer = useCallback(() => {
@@ -87,6 +88,13 @@ export function HoverCard({
   const clearCloseTimer = useCallback(() => {
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
     closeTimerRef.current = null;
+  }, []);
+  const clearFocusScrollGrace = useCallback(() => {
+    focusScrollPendingRef.current = false;
+    if (focusScrollResetTimerRef.current !== null) {
+      window.clearTimeout(focusScrollResetTimerRef.current);
+      focusScrollResetTimerRef.current = null;
+    }
   }, []);
   const setOpenState = useCallback((next: boolean) => {
     if (openRef.current === next) return;
@@ -137,18 +145,25 @@ export function HoverCard({
       if (event.key === 'Tab' || event.key.startsWith('Arrow') || event.key === 'Home' || event.key === 'End') {
         keyboardNavigationUntilRef.current = performance.now() + 1000;
       }
+      const pageScrollKeys = ['PageDown', 'PageUp', 'Home', 'End', ' ', 'ArrowUp'];
+      const focusIsInFloatingCard = event.target instanceof Node && floatingRef.current?.contains(event.target);
+      if (openRef.current && focusInsideRef.current && !focusIsInFloatingCard && pageScrollKeys.includes(event.key)) {
+        clearFocusScrollGrace();
+        dismiss(true);
+      }
     };
     const onPointerDown = () => {
       keyboardNavigationUntilRef.current = 0;
-      focusScrollUntilRef.current = 0;
+      clearFocusScrollGrace();
     };
     document.addEventListener('keydown', onKeyboardNavigation, true);
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => {
       document.removeEventListener('keydown', onKeyboardNavigation, true);
       document.removeEventListener('pointerdown', onPointerDown, true);
+      clearFocusScrollGrace();
     };
-  }, []);
+  }, [clearFocusScrollGrace, dismiss]);
 
   useEffect(() => {
     if (appearance !== 'auto') {
@@ -202,16 +217,27 @@ export function HoverCard({
     // focused trigger into view. Focus must not suppress subsequent user scrolls.
     const onScroll = (event: Event) => {
       if (event.target instanceof Node && floatingRef.current?.contains(event.target)) return;
-      if (focusInsideRef.current && performance.now() <= focusScrollUntilRef.current) {
+      if (focusInsideRef.current && focusScrollPendingRef.current) {
+        // Browsers may smoothly scroll a newly focused link into view over
+        // several frames. Keep the card anchored during that programmatic
+        // scroll, then end the grace period after scrolling settles. Real
+        // wheel/touch/scrollbar/keyboard intent is handled separately below.
         updatePosition();
+        if (focusScrollResetTimerRef.current !== null) {
+          window.clearTimeout(focusScrollResetTimerRef.current);
+        }
+        focusScrollResetTimerRef.current = window.setTimeout(() => {
+          focusScrollPendingRef.current = false;
+          focusScrollResetTimerRef.current = null;
+        }, 180);
         return;
       }
-      focusScrollUntilRef.current = 0;
+      clearFocusScrollGrace();
       dismiss(true);
     };
     const onUserScrollIntent = (event: Event) => {
       if (event.target instanceof Node && floatingRef.current?.contains(event.target)) return;
-      focusScrollUntilRef.current = 0;
+      clearFocusScrollGrace();
       dismiss(true);
     };
 
@@ -236,8 +262,9 @@ export function HoverCard({
       window.removeEventListener('resize', updatePosition);
       window.visualViewport?.removeEventListener('resize', updatePosition);
       resizeObserver?.disconnect();
+      clearFocusScrollGrace();
     };
-  }, [align, dismiss, open, portalReady, triggerNode]);
+  }, [align, clearFocusScrollGrace, dismiss, open, portalReady, triggerNode]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -291,7 +318,7 @@ export function HoverCard({
       || event.currentTarget.matches(':focus-visible');
     keyboardNavigationUntilRef.current = 0;
     if (keyboardFocused) {
-      focusScrollUntilRef.current = performance.now() + 650;
+      focusScrollPendingRef.current = true;
       openImmediately();
     }
   };
@@ -299,7 +326,7 @@ export function HoverCard({
     const related = event.relatedTarget;
     if (related instanceof Node && (triggerWrapperRef.current?.contains(related) || floatingRef.current?.contains(related))) return;
     focusInsideRef.current = false;
-    focusScrollUntilRef.current = 0;
+    clearFocusScrollGrace();
     scheduleClose();
     clearDismissalWhenOutside();
   };
@@ -312,6 +339,7 @@ export function HoverCard({
     const related = event.relatedTarget;
     if (related instanceof Node && (triggerWrapperRef.current?.contains(related) || floatingRef.current?.contains(related))) return;
     focusInsideRef.current = false;
+    clearFocusScrollGrace();
     scheduleClose();
     clearDismissalWhenOutside();
   };
