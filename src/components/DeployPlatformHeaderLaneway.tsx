@@ -7,7 +7,6 @@
  */
 'use client'
 import { gsap } from 'gsap'
-import * as THREE from 'three'
 import { useEffect, useRef, useState } from 'react'
 
 
@@ -766,6 +765,9 @@ function runHero(rootEl, onReplay) {
   ;
   const modules = [
       async () => {
+        // Keep the WebGL engine out of the initial homepage bundle.
+        const THREE = await import('three');
+        if (!alive) return;
         const __m_city = (() => {
         /* Laneway — city.js
          * The code-built background: a dusk avenue the camera drives down forever.
