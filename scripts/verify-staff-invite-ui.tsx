@@ -28,8 +28,9 @@ import { rpcCalls, rpcResponses, state as stubState } from './staff-invite-ui-su
 (globalThis as any).localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 (globalThis as any).sessionStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 // Node 22 defines `navigator` as a getter-only property; override it properly.
+let copiedInvite = '';
 Object.defineProperty(globalThis, 'navigator', {
-  value: { clipboard: { writeText: async () => {} } },
+  value: { clipboard: { writeText: async (value: string) => { copiedInvite = value; } } },
   configurable: true,
   writable: true,
 });
@@ -54,6 +55,7 @@ async function render(element: React.ReactElement) {
 }
 const text = (ui: any): string => JSON.stringify(ui.toJSON() ?? '');
 const hasText = (ui: any, needle: string) => text(ui).includes(needle);
+const buttonText = (node: any): string => typeof node === 'string' ? node : (node?.children || []).map(buttonText).join('');
 
 console.log('\nInvite accept page');
 
@@ -416,11 +418,18 @@ assert.equal(createCall?.args?.p_all_branches, true, 'the all-branches opt-in is
 assert.equal(createCall?.args?.p_branch_ids?.length, 0, 'no branch ids are sent with an all-branches grant');
 assert.ok(hasText(ui, 'All branches'), 'the created invite states its scope');
 
+// The newly created invite stays masked but the complete original URL copies.
+assert.ok(!buttonText(ui.root.findByProps({className:'nx-link-reveal'})).includes('b'.repeat(64)), 'invite token is not visible in the masked control');
+const copyInviteButton = ui.root.findByProps({'aria-label':'Copy link'});
+await act(async () => { await copyInviteButton.props.onClick(); });
+assert.equal(new URL(copiedInvite).searchParams.get('token'), 'b'.repeat(64), 'copy preserves the exact invitation token');
+assert.ok(hasText(ui, 'Invite link copied.'), 'copy success is visible after clipboard confirmation');
+
 // Editing a live login's access calls the owner-only RPC.
-const editButton = ui.root.findAll((node: any) => node.type === 'button' && JSON.stringify(node.children || '').includes('Edit access'))[0];
+const editButton = ui.root.findAll((node: any) => node.type === 'button' && buttonText(node).includes('Edit access'))[0];
 assert.ok(editButton, 'an active login exposes an Edit access action');
 await act(async () => { editButton.props.onClick(); await new Promise((resolve) => setTimeout(resolve, 0)); });
-const saveButton = ui.root.findAll((node: any) => node.type === 'button' && JSON.stringify(node.children || '').includes('Save access'))[0];
+const saveButton = ui.root.findAll((node: any) => node.type === 'button' && buttonText(node).includes('Save access'))[0];
 assert.ok(saveButton, 'the inline access editor can be saved');
 Object.assign(rpcResponses, {
   studioflow_staff_member_update_access: { data: { memberId: 'm-9', role: 'Receptionist (Frontdesk)', branchIds: ['br-1'], allBranches: false, accessVersion: 5 }, error: null },

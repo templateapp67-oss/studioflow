@@ -1,5 +1,6 @@
+import { LinkReveal } from '../LinkReveal';
 import React,{useRef,useState,useEffect} from 'react';
-import {Clock,Coins,Users,Share2,Copy,Check,History,Gift,RefreshCw,X,Ticket,ShieldCheck,Sparkles,Award} from 'lucide-react';
+import {Clock,Coins,Users,Copy,Check,History,Gift,RefreshCw,X,Ticket,ShieldCheck,Sparkles,Award} from 'lucide-react';
 import {ReferralMembers} from './ReferralMembers';
 import {Empty,Notice} from './Parts';
 import {useRewardsDashboard,type RewardVoucher} from './useRewardsDashboard';
@@ -147,14 +148,8 @@ export function CustomerRewards({points=0,rewards=[],referral,signedIn,error,sig
             </button>
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <button
-              disabled={!signedIn||!referral} onClick={()=>void copy(invite,'invite')}
-              className="flex-1 sm:flex-none px-3 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-            >
-              {(copied==='invite') ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5 text-slate-400" />}
-              <span>{(copied==='invite') ? 'Link Copied' : 'Copy Invite Link'}</span>
-            </button>
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
+            <LinkReveal key={uid} value={signedIn&&referral?invite:''} label="Customer referral link" copyLabel="Copy Invite Link" copiedLabel="Link Copied" disabled={!signedIn||!referral}/>
             <button
               onClick={()=>{if(!signedIn){signIn();return;}window.open('https://wa.me/?text='+encodeURIComponent(inviteText),'_blank','noopener,noreferrer')}}
               className="flex-1 sm:flex-none px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
