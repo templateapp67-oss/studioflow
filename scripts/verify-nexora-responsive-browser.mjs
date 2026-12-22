@@ -916,14 +916,17 @@ try {
   const menuButton = laneway.locator('.burger');
   await menuButton.waitFor({ state: 'visible', timeout: 3000 });
   const mobileMenu = laneway.locator('.mobile-menu');
+  assert.equal(await page.evaluate(() => window.innerWidth), 900, 'the menu regression runs at the inclusive 900px CSS breakpoint');
+  assert.equal(await menuButton.isEnabled(), true, 'the menu trigger is enabled after the Laneway controls-ready signal');
+  assert.equal(await menuButton.getAttribute('aria-expanded'), 'false', 'the mobile menu starts closed');
   await menuButton.click();
-  await page.waitForFunction(() => document.querySelector('#mobileMenu')?.hidden === false, null, { timeout: 1500 });
+  await page.waitForFunction(() => document.querySelector('.hd-laneway #mobileMenu')?.hidden === false, null, { timeout: 1500 });
   assert.equal(await menuButton.getAttribute('aria-expanded'), 'true', 'mobile navigation button exposes its expanded state at 900px');
   assert.equal(await mobileMenu.getByRole('link', { name: 'Platform' }).getAttribute('href'), '/salon-os#platform');
   assert.equal(await mobileMenu.getByRole('link', { name: 'Templates' }).getAttribute('href'), '/#nexora-template-library');
   assert.equal(await mobileMenu.getByRole('link', { name: 'Pricing' }).getAttribute('href'), '/pricing');
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => document.querySelector('#mobileMenu')?.hidden === true, null, { timeout: 1500 });
+  await page.waitForFunction(() => document.querySelector('.hd-laneway #mobileMenu')?.hidden === true, null, { timeout: 1500 });
   assert.equal(await menuButton.getAttribute('aria-expanded'), 'false', 'Escape closes the mobile navigation');
 
   const featureTabs = laneway.getByRole('tab');
