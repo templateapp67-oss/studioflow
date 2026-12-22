@@ -835,8 +835,16 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('.nx-hover-card__panel')?.closest('.nx-hover-card__floating')?.hasAttribute('hidden'));
   assert.equal(await hoverTrigger.evaluate((node) => document.activeElement === node), true, 'Escape returns focus to the trigger after focus entered the card');
-  await page.evaluate(() => {
-    window.dispatchEvent(new WheelEvent('wheel', { deltaY: 420, bubbles: true, cancelable: true }));
+  // Leave and re-enter by keyboard so the preview is open with focus on its trigger.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.waitForFunction(
+    () => document.querySelector('.public-homepage__template-preview [data-nx-hover-card-trigger]')?.getAttribute('aria-expanded') === 'true',
+    null,
+    { timeout: 3000 },
+  );
+  await page.locator('body').evaluate((node) => {
+    node.dispatchEvent(new WheelEvent('wheel', { deltaY: 420, bubbles: true, cancelable: true }));
   });
   await page.waitForFunction(
     () => document.querySelector('.nx-hover-card__panel')?.closest('.nx-hover-card__floating')?.hasAttribute('hidden'),
@@ -844,6 +852,7 @@ try {
     { timeout: 1500 },
   );
   assert.equal(await hoverTrigger.getAttribute('aria-expanded'), 'false', 'a subsequent user wheel event dismisses the preview while keyboard focus remains');
+  assert.equal(await hoverTrigger.evaluate((node) => document.activeElement === node), true, 'wheel dismissal keeps focus on the preview trigger');
 
   // Exercise viewport flipping/shifting at phone, tablet and desktop widths.
   for (const [width, height] of [[320, 740], [768, 900], [1440, 1000]]) {
