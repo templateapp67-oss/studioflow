@@ -350,7 +350,7 @@ export function HoverCard({
   // animation frames until React has applied the measured position and the
   // first action is laid out; focusing earlier can leave focus on the trigger.
   const onTriggerKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'ArrowDown' || !openRef.current) return;
+    if (event.defaultPrevented || event.key !== 'ArrowDown' || !openRef.current) return;
     event.preventDefault();
     pendingArrowFocusRef.current = true;
     let attempts = 0;
@@ -412,10 +412,6 @@ export function HoverCard({
       originalTriggerProps.onBlur?.(event);
       if (!event.defaultPrevented) onTriggerBlur(event);
     },
-    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-      originalTriggerProps.onKeyDown?.(event);
-      if (!event.defaultPrevented) onTriggerKeyDown(event);
-    },
     onClick: (event: MouseEvent<HTMLElement>) => {
       originalTriggerProps.onClick?.(event);
       if (!tapToToggle || event.defaultPrevented || event.detail === 0) return;
@@ -434,6 +430,7 @@ export function HoverCard({
         ref={triggerWrapperRef}
         onPointerEnter={onPointerEnter}
         onPointerLeave={onPointerLeave}
+        onKeyDown={onTriggerKeyDown}
       >
         {triggerWithCardState}
       </span>
