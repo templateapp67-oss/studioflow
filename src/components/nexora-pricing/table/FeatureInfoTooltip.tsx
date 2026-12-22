@@ -201,7 +201,7 @@ export function HoverCard({
     // Only suppress the short browser-driven scroll that brings a keyboard-
     // focused trigger into view. Focus must not suppress subsequent user scrolls.
     const onScroll = (event: Event) => {
-      if (floatingRef.current?.contains(event.target as Node)) return;
+      if (event.target instanceof Node && floatingRef.current?.contains(event.target)) return;
       if (focusInsideRef.current && performance.now() <= focusScrollUntilRef.current) {
         updatePosition();
         return;
@@ -210,7 +210,7 @@ export function HoverCard({
       dismiss(true);
     };
     const onUserScrollIntent = (event: Event) => {
-      if (floatingRef.current?.contains(event.target as Node)) return;
+      if (event.target instanceof Node && floatingRef.current?.contains(event.target)) return;
       focusScrollUntilRef.current = 0;
       dismiss(true);
     };
