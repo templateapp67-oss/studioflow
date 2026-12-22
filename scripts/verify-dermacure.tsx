@@ -480,3 +480,58 @@ assert.ok(safetyHtml.includes('₹'+confirmedServices[2].price.toLocaleString('e
 const inquiryProjection=render({profile:{...profile,clinicEnquiryServices:[{...inquiryService,price:undefined as unknown as number}]},services:[confirmedServices[2]]});
 assert.ok(inquiryProjection.includes(inquiryService.name) && inquiryProjection.includes('Contact clinic for pricing'));
 console.log('PASS: unconfirmed service withheld; inquiry fee omitted; separately confirmed fee rendered.');
+
+// Missing live enquiry RPCs/tables must be explicit failures, never fake saves or empty inboxes.
+const { ClinicEnquiryDialog } = await import('../src/components/dermacure/ClinicEnquiryDialog');
+const { ClinicEnquiries } = await import('../src/components/dermacure/ClinicEnquiries');
+const savedRpc = supabase.rpc;
+const savedGetUser = supabase.auth.getUser;
+const savedFrom = supabase.from;
+try {
+  (supabase as any).rpc = async (name: string) => {
+    assert.equal(name, 'studioflow_clinic_enquire');
+    return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.studioflow_clinic_enquire in the schema cache' } };
+  };
+  let enquiryFailure: any;
+  await act(async () => {
+    enquiryFailure = create(
+      <DermacureContext.Provider value={{ ...value, profile, enquiryService: confirmedServices[0], setEnquiryService: () => {}, customerSignedIn: true, onAccount: () => {} } as any}>
+        <ClinicEnquiryDialog />
+      </DermacureContext.Provider>,
+      { createNodeMock: (element: any) => element.type === 'dialog' ? { open: false, showModal() { this.open = true; }, close() { this.open = false; } } : null },
+    );
+  });
+  const dialogInputs = enquiryFailure.root.findAllByType('input');
+  await act(async () => {
+    dialogInputs[0].props.onChange({ target: { value: 'Test Patient' } });
+    dialogInputs[1].props.onChange({ target: { value: '9876543210' } });
+    enquiryFailure.root.findByType('textarea').props.onChange({ target: { value: 'Please contact me.' } });
+  });
+  await act(async () => enquiryFailure.root.findByType('form').props.onSubmit({ preventDefault() {} }));
+  assert.ok(text(enquiryFailure.root).includes('Clinic enquiries are not enabled for this database'));
+  assert.ok(!text(enquiryFailure.root).includes('Your enquiry has been saved'));
+  await act(async () => enquiryFailure.unmount());
+
+  (supabase.auth as any).getUser = async () => ({ data: { user: { id: 'owner-1' } }, error: null });
+  (supabase as any).from = (table: string) => {
+    assert.equal(table, 'studioflow_clinic_enquiries');
+    const query: any = {
+      select() { return query; },
+      eq() { return query; },
+      order() { return query; },
+      limit: async () => ({ data: null, error: { code: 'PGRST205', message: "Could not find the table 'public.studioflow_clinic_enquiries' in the schema cache" } }),
+    };
+    return query;
+  };
+  let inboxFailure: any;
+  await act(async () => { inboxFailure = create(<ClinicEnquiries />); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  assert.ok(text(inboxFailure.root).includes('not enabled on this database'));
+  assert.ok(!text(inboxFailure.root).includes('No enquiries yet.'));
+  await act(async () => inboxFailure.unmount());
+} finally {
+  (supabase as any).rpc = savedRpc;
+  (supabase.auth as any).getUser = savedGetUser;
+  (supabase as any).from = savedFrom;
+}
+console.log('PASS: missing clinic enquiry RPC/table shows explicit failure and never reports a saved enquiry or empty inbox.');

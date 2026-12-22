@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Award, Calendar, CheckCircle2, ChevronDown, ChevronUp, GraduationCap, Lock, Sparkles } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { isMissingRpc } from '../../lib/missingRpc';
 import {
   VOGUE_NOIR_IMAGES,
   VOGUE_NOIR_ACADEMY_CITIES,
@@ -135,7 +136,9 @@ export function AcademySection({
       setSubmittedSummary({ course: selectedCourse, batch: selectedBatch });
       setMessage('');
     } catch (err: any) {
-      setErrorText(err?.message || 'Unable to submit enquiry right now. Please try again.');
+      setErrorText(isMissingRpc(err, 'studioflow_academy_enquire_with_city')
+        ? 'Student enquiries are not enabled for this studio yet. Your enquiry was not saved; contact the academy directly.'
+        : err?.message || 'Unable to submit enquiry right now. Please try again.');
     } finally {
       setSubmitting(false);
     }

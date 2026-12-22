@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
+import { isMissingRelation, isMissingRpc } from './missingRpc';
 import { isPackage } from './packageCatalogue';
 import type { SalonGalleryPhoto, PhotoCategory } from './photoGallery';
 import type {
@@ -336,6 +337,19 @@ export function parsePrismSite(raw: any): PrismSiteData | null {
 }
 
 export function prismErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+  const missingRpc = [
+    'studioflow_prism_site',
+    'studioflow_prism_enquire',
+    'studioflow_prism_moderate_review',
+    'studioflow_prism_newsletter',
+  ].some((name) => isMissingRpc(error, name));
+  const missingRelation = [
+    'studioflow_enquiries',
+    'studioflow_newsletter_subscribers',
+    'studioflow_offers',
+  ].some((name) => isMissingRelation(error, name));
+  if (missingRpc || missingRelation) return fallback;
+
   const message = (error as any)?.message ?? (error as any)?.error_description ?? (typeof error === 'string' ? error : '');
   const clean = String(message || '').trim();
   if (!clean) return fallback;

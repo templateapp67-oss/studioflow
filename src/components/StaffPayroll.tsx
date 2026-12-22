@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { isMissingRpc } from '../lib/missingRpc';
 
 type SalonRow = { id: string; name: string; timezone?: string };
 type StaffRow = {
@@ -100,6 +101,7 @@ export const StaffPayroll: React.FC = () => {
   const [payoutRuns, setPayoutRuns] = useState<PayoutRun[]>([]);
   const [tab, setTab] = useState<Tab>('overview');
   const [month, setMonth] = useState(todayMonth);
+  const [payrollDataReady, setPayrollDataReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -145,6 +147,7 @@ export const StaffPayroll: React.FC = () => {
   const loadSalonData = useCallback(async () => {
     if (!salonId) return;
     setLoading(true);
+    setPayrollDataReady(false);
     setError('');
     try {
       const [
@@ -213,8 +216,12 @@ export const StaffPayroll: React.FC = () => {
           commission_rate: String(member.commission_percent ?? member.commission_rate ?? 0),
         },
       ])));
+      setPayrollDataReady(true);
     } catch (loadError) {
-      setError(messageOf(loadError));
+      setPayrollDataReady(false);
+      setError(isMissingRpc(loadError, 'staff_payroll_owner_staff')
+        ? 'The owner-only payroll projection is not enabled on this database. Payroll and private staff fields are unavailable; direct public.staff access is intentionally disabled.'
+        : messageOf(loadError));
     } finally {
       setLoading(false);
     }
@@ -495,6 +502,17 @@ export const StaffPayroll: React.FC = () => {
   }
   if (!salonId) {
     return <section className={panelClass}><h2 className="text-lg font-bold">Staff Commission & Payroll</h2><p role="alert" className="mt-2 text-sm text-rose-700">{error || 'No salon workspace is connected to this owner account.'}</p></section>;
+  }
+  if (!payrollDataReady) {
+    return (
+      <section className={panelClass}>
+        <h2 className="text-lg font-bold">Staff Commission &amp; Payroll</h2>
+        {loading
+          ? <p role="status" className="mt-2 text-sm text-slate-600">Loading the owner-only payroll projection…</p>
+          : <p role="alert" className="mt-2 text-sm text-rose-700">{error || 'Payroll data is unavailable. Direct public.staff reads are not used as a fallback.'}</p>}
+        <button type="button" className={secondaryButtonClass + ' mt-3'} disabled={loading} onClick={() => void loadSalonData()}>Retry</button>
+      </section>
+    );
   }
 
   return (

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { SalonProfile, SalonService } from '../../types';
 import { supabase } from '../../lib/supabase';
+import { isMissingRelation, isMissingRpc } from '../../lib/missingRpc';
 import {
   ZIYA_OFFER_BANNER_PRESETS,
   formatOfferDiscountBadge,
@@ -66,6 +67,13 @@ const EMPTY_REWARD_DRAFT: ZiyaLoyaltyReward = {
   isActive: true,
   isDemo: false,
 };
+
+function ziyaRpcFailure(error: unknown, rpcName: string, fallback: string): string {
+  if (isMissingRpc(error, rpcName)) {
+    return 'This Ziya backend action is not enabled on this database. No changes were made; loyalty rewards remain quarantined.';
+  }
+  return error instanceof Error ? error.message : fallback;
+}
 
 export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
   profile,
@@ -127,10 +135,12 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
         });
       }
     } catch (err) {
+      setData(null);
       setNotice({
         tone: 'err',
-        text:
-          err instanceof Error
+        text: isMissingRpc(err, 'studioflow_ziya_admin_dashboard')
+          ? 'Ziya promotions, enquiries, and loyalty administration are not enabled on this database. No changes were made; loyalty rewards remain quarantined.'
+          : err instanceof Error
             ? err.message
             : 'Unable to load Ziya Promotions & Style Rewards data from Supabase.',
       });
@@ -183,7 +193,7 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
     } catch (err) {
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Failed to save promotion.',
+        text: ziyaRpcFailure(err, 'studioflow_ziya_admin_save_promotion', 'Failed to save promotion.'),
       });
     } finally {
       setBusy(false);
@@ -203,7 +213,7 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
     } catch (err) {
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Could not delete promotion.',
+        text: ziyaRpcFailure(err, 'studioflow_ziya_admin_delete_promotion', 'Could not delete promotion.'),
       });
     } finally {
       setBusy(false);
@@ -233,7 +243,7 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
     } catch (err) {
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Could not save loyalty settings.',
+        text: ziyaRpcFailure(err, 'studioflow_ziya_admin_save_loyalty_settings', 'Could not save loyalty settings.'),
       });
     } finally {
       setBusy(false);
@@ -269,7 +279,7 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
     } catch (err) {
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Could not save loyalty reward.',
+        text: ziyaRpcFailure(err, 'studioflow_ziya_admin_save_loyalty_reward', 'Could not save loyalty reward.'),
       });
     } finally {
       setBusy(false);
@@ -289,7 +299,7 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
     } catch (err) {
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Could not delete reward tier.',
+        text: ziyaRpcFailure(err, 'studioflow_ziya_admin_delete_loyalty_reward', 'Could not delete reward tier.'),
       });
     } finally {
       setBusy(false);
@@ -336,7 +346,7 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
     } catch (err) {
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Manual point adjustment failed.',
+        text: ziyaRpcFailure(err, 'studioflow_ziya_admin_adjust_points', 'Manual point adjustment failed.'),
       });
     } finally {
       setBusy(false);
@@ -355,7 +365,9 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
     } catch (err) {
       setNotice({
         tone: 'err',
-        text: err instanceof Error ? err.message : 'Could not update enquiry status.',
+        text: isMissingRelation(err, 'studioflow_enquiries')
+          ? 'Ziya enquiries are not enabled on this database. The enquiry status was not changed.'
+          : err instanceof Error ? err.message : 'Could not update enquiry status.',
       });
     } finally {
       setBusy(false);
@@ -370,6 +382,20 @@ export const ZiyaAdminPanel: React.FC<ZiyaAdminPanelProps> = ({
       : [...editingPromo.applicableServiceIds, serviceId];
     setEditingPromo({ ...editingPromo, applicableServiceIds: next });
   };
+
+  // The dashboard RPC is the capability gate for every Ziya admin write. Do
+  // not expose forms against a missing/partial backend or imply empty data.
+  if (!data) {
+    return (
+      <section className="rounded-2xl border border-[#e7d7cc] bg-[#fdf8f4] p-6" aria-label="Ziya administration unavailable">
+        <h2 className="text-xl font-bold text-[#261c18]">Ziya studio tools are not available</h2>
+        {loading
+          ? <p role="status" className="mt-2 text-sm text-[#6b5750]">Checking the Ziya backend contract…</p>
+          : <p role="alert" className="mt-2 text-sm text-rose-800">{notice?.text || 'The Ziya backend did not return an owner dashboard. No changes were made; loyalty rewards remain quarantined.'}</p>}
+        {!loading && <button type="button" onClick={() => void loadDashboard()} className="mt-4 rounded-xl border border-[#dcc8ba] bg-white px-4 py-2 text-sm font-semibold" disabled={busy}>Retry</button>}
+      </section>
+    );
+  }
 
   return (
     <div className="space-y-6 text-slate-900">

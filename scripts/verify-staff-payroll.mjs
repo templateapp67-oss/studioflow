@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 
 const read = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const migration = read('supabase/migrations/20261203184000_staff_commission_payroll.sql');
@@ -96,6 +97,11 @@ assert.match(component, /supabase\.rpc\('staff_payroll_adjustments'/, 'UI does n
 assert.match(component, /supabase\.rpc\('staff_payroll_update_salary'/, 'UI updates salary through its owner-checked RPC');
 assert.doesNotMatch(component, /from\('staff'\)[\s\S]{0,160}\.update\(/, 'UI does not directly update staff salary fields');
 assert.doesNotMatch(component, /from\('staff_payroll_records'\)[\s\S]{0,150}\.update\(/, 'UI avoids direct payroll row updates');
+assert.match(component, /supabase\.rpc\('staff_payroll_owner_staff'/, 'private staff fields are read through the owner-only projection');
+assert.match(component, /isMissingRpc\(loadError, 'staff_payroll_owner_staff'\)/, 'missing projection is identified as deployment debt');
+assert.match(component, /if \(!payrollDataReady\)/, 'payroll controls remain hidden until all owner-only data loads');
+assert.match(component, /direct public\.staff access is intentionally disabled/, 'missing payroll projection never falls back to public.staff');
+assert.doesNotMatch(component, /\.from\(['\"]staff['\"]\)/, 'payroll UI never reads the private staff table directly');
 
 for (const token of [
   'Commission slabs',
@@ -120,3 +126,6 @@ for (const token of [
 }
 
 console.log('PASS staff commission & payroll: navigation, owner-only access, RLS, commission inputs, per-metric incentives, payroll controls and disclosures');
+const payrollUi = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/verify-staff-payroll-ui.tsx'], { stdio: 'inherit' });
+if (payrollUi.error) throw payrollUi.error;
+assert.equal(payrollUi.status, 0, 'missing staff_payroll_owner_staff projection fails closed in the UI');

@@ -8,7 +8,8 @@ import {bookingReceipt} from '../src/lib/platformPayments';
 import {bookingReceipt as exportReceipt} from '../src/components/customer/bookingExports';
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 const rpcCalls:{name:string;args:any}[]=[];
-(supabase as any).rpc=async(name:string,args:any)=>{rpcCalls.push({name,args});if(name==='studioflow_collect_balance')return {data:{id:'b1',amountPaid:1000,paidAmount:1000,remainingAmount:0,paymentStatus:'paid_full'},error:null};return {data:[{time:'11:00',label:'11:00 AM',available:true}],error:null};};
+let missingRpcName='';
+(supabase as any).rpc=async(name:string,args:any)=>{rpcCalls.push({name,args});if(name===missingRpcName)return {data:null,error:{code:'PGRST202',message:`Could not find the function public.${name}() in the schema cache`}};if(name==='studioflow_collect_balance')return {data:{id:'b1',amountPaid:1000,paidAmount:1000,remainingAmount:0,paymentStatus:'paid_full'},error:null};return {data:[{time:'11:00',label:'11:00 AM',available:true}],error:null};};
 assert.equal(depositPaise(1000),25000);
 assert.equal(remainingDue({id:'1',clientName:'A',clientPhone:'9',clientEmail:'',serviceId:'s',serviceName:'Cut',servicePrice:1000,stylistId:'t',stylistName:'T',date:'2026-10-28',time:'11:00',status:'confirmed',paymentStatus:'paid_deposit',amountPaid:250,createdAt:''}),750);
 const calls:string[]=[];
@@ -28,7 +29,40 @@ await act(async()=>markBtn.props.onClick());
 assert.ok(rpcCalls.some(c=>c.name==='studioflow_collect_balance'&&c.args?.p_id==='b1'&&c.args?.p_amount===750),'Mark Balance Paid calls studioflow_collect_balance');
 assert.deepEqual(calls,['changed']);
 await act(async()=>tree.unmount());
-console.log('PASS: owner POS walk-in, partial_paid badge, Mark Balance Paid (₹750) settlement, and 25% paise math.');
+
+// A missing availability RPC clears the selected time and never exposes a reservable slot.
+missingRpcName='studioflow_available_slots';
+let slotFailure:any;
+await act(async()=>{slotFailure=create(<OwnerPosPanel slug="pos-salon" services={services} stylists={stylists} appointments={[]} onChanged={async()=>{calls.push('unexpected-change')}}/>);});
+await act(async()=>{await new Promise(resolve=>setTimeout(resolve,0));});
+assert.ok(text(slotFailure.toJSON()).includes('Live slot availability is not enabled for this location'));
+const unavailableSave=slotFailure.root.findAllByType('button').find((button:any)=>text(button).includes('Save walk-in booking'));
+assert.ok(unavailableSave?.props.disabled,'without verified availability, Save walk-in stays disabled');
+assert.equal(rpcCalls.filter(call=>call.name==='studioflow_owner_walk_in').length,0);
+await act(async()=>slotFailure.unmount());
+
+// A missing walk-in mutation RPC is an explicit no-booking/no-payment result.
+missingRpcName='';
+let walkInFailure:any;
+await act(async()=>{walkInFailure=create(<OwnerPosPanel slug="pos-salon" services={services} stylists={stylists} appointments={[]} onChanged={async()=>{calls.push('unexpected-change')}}/>);});
+await act(async()=>{await new Promise(resolve=>setTimeout(resolve,0));});
+const timeSelect=walkInFailure.root.findAllByType('select').find((select:any)=>select.props.value===''&&select.findAllByType('option').some((option:any)=>option.props.value==='11:00'));
+assert.ok(timeSelect,'verified live slot appears for the walk-in form');
+await act(async()=>timeSelect.props.onChange({target:{value:'11:00'}}));
+const nameInput=walkInFailure.root.findAllByType('input').find((input:any)=>input.props.autoComplete==='name');
+const phoneInput=walkInFailure.root.findAllByType('input').find((input:any)=>input.props.autoComplete==='tel');
+await act(async()=>{nameInput.props.onChange({target:{value:'Guest Test'}});phoneInput.props.onChange({target:{value:'9876543210'}});});
+missingRpcName='studioflow_owner_walk_in';
+const changeCountBeforeFailure=calls.length;
+await act(async()=>walkInFailure.root.findByType('form').props.onSubmit({preventDefault(){}}));
+assert.ok(text(walkInFailure.toJSON()).includes('No booking was created and no payment was recorded'));
+assert.ok(!text(walkInFailure.toJSON()).includes('Walk-in booked'));
+assert.equal(walkInFailure.root.findAllByType('button').find((button:any)=>text(button).includes('Walk-in booking unavailable'))?.props.disabled,true);
+assert.equal(rpcCalls.filter(call=>call.name==='studioflow_owner_walk_in').length,1);
+assert.equal(calls.length,changeCountBeforeFailure,'missing walk-in RPC does not refresh appointments as if saved');
+await act(async()=>walkInFailure.unmount());
+missingRpcName='';
+console.log('PASS: owner POS walk-in, partial_paid badge, Mark Balance Paid (₹750) settlement, 25% paise math, and missing slot/walk-in RPC fail-closed behavior.');
 
 // Refunded receipts must present net paid money, never the gross advance record.
 const refundedApt:any={id:'b-refund',clientName:'A',clientPhone:'9876543210',clientEmail:'',serviceId:'s',serviceName:'Cut',servicePrice:1000,stylistId:'t',stylistName:'T',date:'2026-10-28',time:'11:00',status:'cancelled',paymentStatus:'refunded',amountPaid:0,paidAmount:0,advancePaid:250,refundedAmountPaise:25000,remainingAmount:1000,createdAt:''};

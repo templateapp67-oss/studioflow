@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { GraduationCap, Mail, MessageCircle, Phone, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { isMissingRelation, isMissingRpc } from '../../lib/missingRpc';
 import type { AcademyEnquiryRecord, AcademyEnquiryStatus } from '../../types';
 
 const STATUS_OPTIONS: Array<{ value: AcademyEnquiryStatus; label: string; badgeClass: string }> = [
@@ -40,11 +41,11 @@ export function AcademyEnquiriesPanel() {
         if (active) setItems(((result.data as unknown) as AcademyEnquiryRecord[]) || []);
       } catch (err) {
         if (active) {
-          setError(
-            err && typeof err === 'object' && 'message' in err
+          setError(isMissingRelation(err, 'studioflow_academy_enquiries')
+            ? 'Makeup Academy enquiries are not enabled on this database. The inbox is unavailable; no status changes were made.'
+            : err && typeof err === 'object' && 'message' in err
               ? String((err as { message?: unknown }).message || 'Academy enquiries could not load.')
-              : 'Academy enquiries could not load.',
-          );
+              : 'Academy enquiries could not load.');
         }
       } finally {
         if (active) setLoading(false);
@@ -72,11 +73,11 @@ export function AcademyEnquiriesPanel() {
         ),
       );
     } catch (err) {
-      setStatusError(
-        err && typeof err === 'object' && 'message' in err
+      setStatusError(isMissingRpc(err, 'studioflow_academy_enquiry_set_status')
+        ? 'Academy status updates are not enabled on this database. The enquiry status was not changed.'
+        : err && typeof err === 'object' && 'message' in err
           ? String((err as { message?: unknown }).message || 'Failed to update status.')
-          : 'Failed to update status.',
-      );
+          : 'Failed to update status.');
     } finally {
       setUpdatingId(null);
     }

@@ -1,5 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {supabase} from '../lib/supabase';
+import {isMissingRpc} from '../lib/missingRpc';
 import {bookingAdvanceAmount,bookingRemainingDue,collectBookingBalance,isPartialAdvancePaid,partialAdvanceBadgeText,paymentRequest} from '../lib/platformPayments';
 import type {Appointment,SalonBranch,SalonService,Stylist} from '../types';
 
@@ -24,16 +25,19 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
   const [serviceId,setServiceId]=useState(services[0]?.id||'');
   const [stylistId,setStylistId]=useState('any');
   const activeBranches=branches.filter(branch=>branch.isActive);
+  const activeBranchesKey=activeBranches.map(branch=>branch.id).join('|');
   const [branchId,setBranchId]=useState(activeBranches.length===1?activeBranches[0].id:'');
   const [date,setDate]=useState(istDate());
   const [time,setTime]=useState('');
   const [slots,setSlots]=useState<{time:string;label?:string;available?:boolean}[]>([]);
+  const [slotError,setSlotError]=useState('');
   const [name,setName]=useState('');
   const [phone,setPhone]=useState('');
   const [collectMode,setCollectMode]=useState<'none'|'deposit'|'full'>('deposit');
   const [posMethod,setPosMethod]=useState<'cash'|'upi'|'card'>('cash');
   const [busy,setBusy]=useState('');
   const [error,setError]=useState('');
+  const [walkInUnavailable,setWalkInUnavailable]=useState(false);
   const [notice,setNotice]=useState('');
   const [completeId,setCompleteId]=useState('');
   const [completeMethod,setCompleteMethod]=useState<'cash'|'upi'|'card'>('cash');
@@ -43,14 +47,31 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
   useEffect(()=>{if(!services.some(s=>s.id===serviceId))setServiceId(services[0]?.id||'');},[services,serviceId]);
   useEffect(()=>{if(activeBranches.length===1)setBranchId(activeBranches[0].id);else if(!activeBranches.some(branch=>branch.id===branchId))setBranchId('');},[branches,branchId]);
   useEffect(()=>{
-    if(!slug||!serviceId||!date||(activeBranches.length>1&&!branchId)){setSlots([]);return;}
+    setSlots([]);
+    setTime('');
+    setSlotError('');
+    if(!slug||!serviceId||!date||(activeBranches.length>1&&!branchId))return;
     let active=true;
+    const rpcName=branchId?'studioflow_branch_available_slots':'studioflow_available_slots';
     const request=branchId
       ? supabase.rpc('studioflow_branch_available_slots',{p_slug:slug,p_service_id:serviceId,p_date:date,p_stylist:stylistId||'any',p_branch:branchId})
       : supabase.rpc('studioflow_available_slots',{p_slug:slug,p_service_id:serviceId,p_date:date,p_stylist_id:stylistId||'any'});
-    void request.then(({data,error})=>{if(!active)return;if(error)setError(error.message);else {setSlots((data||[]).filter((s:any)=>s.available));setError('');}});
+    void (async()=>{
+      try{
+        const {data,error}=await request;
+        if(!active)return;
+        if(error)throw error;
+        setSlots((data||[]).filter((slot:any)=>slot.available));
+      }catch(error){
+        if(!active)return;
+        setSlots([]);
+        setSlotError(isMissingRpc(error,rpcName)
+          ? 'Live slot availability is not enabled for this location. No slot can be verified or reserved.'
+          : message(error));
+      }
+    })();
     return()=>{active=false};
-  },[slug,serviceId,date,stylistId,branchId,branches.length]);
+  },[slug,serviceId,date,stylistId,branchId,activeBranchesKey]);
 
   async function bookWalkIn(e:React.FormEvent){
     e.preventDefault();setBusy('walkin');setError('');setNotice('');
@@ -60,7 +81,12 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
       if(error)throw error;
       setName('');setPhone('');setTime('');setNotice(`Walk-in booked${data?.clientName?` for ${data.clientName}`:''}.`);
       await onChanged();
-    }catch(e){setError(message(e));}
+    }catch(e){
+      if(isMissingRpc(e,'studioflow_owner_walk_in')){
+        setWalkInUnavailable(true);
+        setError('Walk-in booking is not enabled on this database. No booking was created and no payment was recorded.');
+      }else setError(message(e));
+    }
     finally{setBusy('');}
   }
 
@@ -116,6 +142,7 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
         <label>Specialist<select className="workspace-input" value={stylistId} onChange={e=>setStylistId(e.target.value)}><option value="any">Any available</option>{published.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label>Date<input className="workspace-input" type="date" min={istDate()} max={istDate(90)} value={date} onChange={e=>setDate(e.target.value)} required/></label>
         <label>Time<select className="workspace-input" value={time} onChange={e=>setTime(e.target.value)} required><option value="">Choose an open slot</option>{slots.map(s=><option key={s.time} value={s.time}>{s.label||s.time}</option>)}</select></label>
+        {slotError&&<p role="alert" className="col-span-full text-sm text-red-700">{slotError}</p>}
         <label>Guest name<input className="workspace-input" required minLength={2} maxLength={150} value={name} onChange={e=>setName(e.target.value)} autoComplete="name"/></label>
         <label>Phone<input className="workspace-input" required inputMode="tel" minLength={10} maxLength={15} value={phone} onChange={e=>setPhone(e.target.value)} autoComplete="tel"/></label>
         <fieldset className="col-span-full"><legend className="field-label">Collect now</legend>
@@ -124,7 +151,7 @@ export function OwnerPosPanel({slug,services,stylists,appointments,branches=[],o
           <label className="workspace-toggle"><input type="radio" name="collect" checked={collectMode==='full'} onChange={()=>setCollectMode('full')}/> Full ticket (₹{(service?.price||0).toLocaleString('en-IN')})</label>
         </fieldset>
         {collectMode!=='none'&&<label>Method<select className="workspace-input" value={posMethod} onChange={e=>setPosMethod(e.target.value as 'cash'|'upi'|'card')}><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select></label>}
-        <button className="primary-action" disabled={!!busy||!slug||!time||(activeBranches.length>1&&!branchId)}>{busy==='walkin'?'Saving walk-in…':'Save walk-in booking'}</button>
+        <button className="primary-action" disabled={!!busy||!slug||!time||walkInUnavailable||(activeBranches.length>1&&!branchId)}>{walkInUnavailable?'Walk-in booking unavailable':busy==='walkin'?'Saving walk-in…':'Save walk-in booking'}</button>
       </form>
     </section>
     {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}

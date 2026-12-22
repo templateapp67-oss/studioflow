@@ -186,11 +186,16 @@ assert.ok(!noAcademyHtml.includes('Academy Work ('), 'Portfolio hides Academy Wo
 
 const origRpc = supabase.rpc;
 let capturedEnquiryArgs: any = null;
+let missingAcademyEnquiryRpc = false;
+let missingAcademyStatusRpc = false;
+let missingAcademyEnquiryTable = false;
 let authModes: string[] = [];
 (supabase as any).rpc = async (fn: string, args: any) => {
   if (fn === 'studioflow_academy_enquire_with_city') {
     capturedEnquiryArgs = args;
-    return { data: { id: 'enq-1', status: 'new' }, error: null };
+    return missingAcademyEnquiryRpc
+      ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.studioflow_academy_enquire_with_city in the schema cache' } }
+      : { data: { id: 'enq-1', status: 'new' }, error: null };
   }
   return { data: [], error: null };
 };
@@ -268,6 +273,33 @@ try {
   )[0];
   await act(async () => bookBtn.props.onClick());
   assert.equal(renderer.root.findByType(BookingModal).props.isOpen, true);
+
+  // A missing submit RPC is a visible non-save; the page must not show success.
+  await act(async () => renderer.unmount());
+  missingAcademyEnquiryRpc = true;
+  capturedEnquiryArgs = null;
+  await act(async () => {
+    renderer = create(
+      <CustomerSalonWebsite
+        profile={profile08}
+        services={template08.services}
+        stylists={template08.stylists}
+        customerSignedIn
+        customerName="Rhea Kapoor"
+        onCustomerAccount={() => {}}
+        onAddAppointment={async (a) => a}
+      />,
+    );
+  });
+  await act(async () => {
+    renderer.root.findByProps({ id: 'vn-aca-city' }).props.onChange({ target: { value: 'Jaipur' } });
+    renderer.root.findByProps({ id: 'vn-aca-phone' }).props.onChange({ target: { value: '9876543210' } });
+    renderer.root.findByProps({ id: 'vn-aca-email' }).props.onChange({ target: { value: 'rhea@example.com' } });
+  });
+  await act(async () => renderer.root.findAll((n: any) => n.type === 'form')[0].props.onSubmit({ preventDefault() {} }));
+  assert.ok(nodeText(renderer.root).includes('Student enquiries are not enabled for this studio yet'));
+  assert.ok(!nodeText(renderer.root).includes('Enquiry Received'), 'missing Academy RPC must never show a saved confirmation');
+  assert.ok(capturedEnquiryArgs?.p_name === 'Rhea Kapoor', 'the failure is returned after the authenticated form attempted its RPC');
 } finally {
   if (renderer) await act(async () => renderer.unmount());
   supabase.rpc = origRpc;
@@ -301,12 +333,16 @@ await act(async () => editorRenderer.unmount());
 const origGetUser = supabase.auth.getUser;
 const origFrom = supabase.from;
 let updatedEnquiryStatus: any = null;
+missingAcademyEnquiryTable = false;
+missingAcademyStatusRpc = false;
 (supabase.auth as any).getUser = async () => ({ data: { user: { id: 'owner-1' } }, error: null });
 (supabase as any).from = () => ({
   select: () => ({
     eq: () => ({
       order: () => ({
-        limit: async () => ({
+        limit: async () => missingAcademyEnquiryTable
+          ? { data: null, error: { code: 'PGRST205', message: "Could not find the table 'public.studioflow_academy_enquiries' in the schema cache" } }
+          : ({
           data: [
             {
               id: 'enq-101',
@@ -333,6 +369,9 @@ let updatedEnquiryStatus: any = null;
 });
 (supabase as any).rpc = async (fn: string, args: any) => {
   if (fn === 'studioflow_academy_enquiry_set_status') {
+    if (missingAcademyStatusRpc) {
+      return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.studioflow_academy_enquiry_set_status in the schema cache' } };
+    }
     updatedEnquiryStatus = args;
     return { data: { id: args.p_enquiry_id, status: args.p_status }, error: null };
   }
@@ -349,13 +388,31 @@ try {
   const statusSelect = panelRenderer.root.findByProps({ 'aria-label': 'Status for Diya Sharma' });
   await act(async () => statusSelect.props.onChange({ target: { value: 'enrolled' } }));
   assert.deepEqual(updatedEnquiryStatus, { p_enquiry_id: 'enq-101', p_status: 'enrolled' });
+
+  // A missing status RPC must not optimistically change the displayed status.
+  missingAcademyStatusRpc = true;
+  await act(async () => panelRenderer.root.findByProps({ 'aria-label': 'Status for Diya Sharma' }).props.onChange({ target: { value: 'contacted' } }));
+  assert.ok(nodeText(panelRenderer.root).includes('The enquiry status was not changed.'));
+  assert.equal(panelRenderer.root.findByProps({ 'aria-label': 'Status for Diya Sharma' }).props.value, 'enrolled');
+  assert.deepEqual(updatedEnquiryStatus, { p_enquiry_id: 'enq-101', p_status: 'enrolled' });
+  await act(async () => panelRenderer.unmount());
+
+  // A missing inbox relation is not rendered as an empty inbox or status form.
+  missingAcademyStatusRpc = false;
+  missingAcademyEnquiryTable = true;
+  await act(async () => { panelRenderer = create(<AcademyEnquiriesPanel />); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  assert.ok(nodeText(panelRenderer.root).includes('inbox is unavailable'));
+  assert.ok(nodeText(panelRenderer.root).includes('no status changes were made'));
+  assert.ok(!nodeText(panelRenderer.root).includes('No academy enquiries received yet'));
+  assert.equal(panelRenderer.root.findAll((node: any) => node.props['aria-label'] === 'Status for Diya Sharma').length, 0);
 } finally {
   if (panelRenderer) await act(async () => panelRenderer.unmount());
   supabase.auth.getUser = origGetUser;
   supabase.from = origFrom;
   supabase.rpc = origRpc;
 }
-console.log('PASS: VogueNoirEditor and AcademyEnquiriesPanel owner status management (new -> contacted -> enrolled) verified.');
+console.log('PASS: VogueNoirEditor and AcademyEnquiriesPanel owner status management plus missing-RPC/table fail-closed behavior verified.');
 
 // 6. PGlite PostgreSQL RLS & tenant isolation test for backend/vogue-noir-template-08.sql
 delete (globalThis as any).window;

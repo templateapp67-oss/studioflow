@@ -142,14 +142,14 @@ assert.ok(headerEl && footerEl, 'Header and footer rendered');
 assert.ok(!textContent(headerEl).toLowerCase().includes('download app'), 'No App Install in header');
 assert.ok(selectAll('[data-app-install-section], .sf-app-install, .le-footer-app-zone', footerEl).length > 0, 'App Install rendered inside footer');
 
-// All 3 seeded offers & Ziya Style Rewards present in SSR
+// A published site without a live Ziya RPC must not expose demo coupons or rewards.
 for (const code of ['ZIYA15', 'NEWLOOK200', 'LAYER10']) {
-  assert.ok(ssrHtml.includes(code), `Offer code ${code} rendered`);
+  assert.ok(!ssrHtml.includes(code), `Sample offer code ${code} is hidden on the published site without live data`);
 }
-assert.ok(ssrHtml.includes('Ziya Style Rewards'), 'Ziya Style Rewards rendered');
-assert.ok(ssrHtml.includes('₹50 Haircut Discount') && ssrHtml.includes('100 points required'));
-assert.ok(ssrHtml.includes('₹120 Haircut Discount') && ssrHtml.includes('200 points required'));
-assert.ok(ssrHtml.includes('₹200 Haircut Discount') && ssrHtml.includes('300 points required'));
+assert.ok(ssrHtml.includes('Ziya Style Rewards'), 'Ziya Style Rewards section renders its name');
+assert.ok(ssrHtml.includes('loyalty_rewards is quarantined'), 'rewards stay quarantined when the live RPC payload is absent');
+assert.ok(!ssrHtml.includes('₹50 Haircut Discount') && !ssrHtml.includes('100 points required'), 'SSR does not synthesize customer rewards without the live backend');
+assert.ok(!ssrHtml.includes('Redeem Reward'), 'SSR does not expose a redemption action without the live backend');
 
 // ---------------------------------------------------------------------------
 // 2. Interactive Customer Storefront E2E Flow (Mocked Supabase RPCs)
@@ -424,6 +424,38 @@ await act(async () => {
   renderer.unmount();
 });
 
+// Missing live Ziya RPC must not synthesize loyalty balances/rewards or call a
+// redemption RPC; absence is a visible quarantine state, not a fake empty ledger.
+const ziyaRpcCallsBeforeMissing = rpcCalls.length;
+(supabase as any).rpc = async (fn: string) => {
+  rpcCalls.push({ fn, args: undefined });
+  if (fn === 'studioflow_ziya_public_offers_and_loyalty') {
+    return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.studioflow_ziya_public_offers_and_loyalty in the schema cache' } };
+  }
+  return { data: null, error: null };
+};
+let quarantinedRenderer!: TestRenderer.ReactTestRenderer;
+await act(async () => {
+  quarantinedRenderer = TestRenderer.create(
+    <CustomerSalonWebsite
+      profile={ziyaProfile}
+      services={ziyaTemplate.services}
+      stylists={ziyaTemplate.stylists}
+      customerSignedIn={true}
+      readOnly
+      onAddAppointment={async (a) => a}
+    />,
+  );
+});
+const quarantinedTree = JSON.stringify(quarantinedRenderer.toJSON());
+assert.ok(quarantinedTree.includes('feature remains quarantined'), 'missing Ziya RPC renders the quarantine notice');
+assert.ok(!quarantinedTree.includes('Redeem Reward'), 'missing Ziya RPC hides the redemption action');
+assert.ok(!quarantinedTree.includes('₹50 Haircut Discount'), 'missing Ziya RPC does not display a fabricated reward');
+assert.ok(!quarantinedTree.includes('ZIYA15'), 'missing Ziya RPC does not publish a sample coupon code');
+assert.equal(rpcCalls.slice(ziyaRpcCallsBeforeMissing).filter((call) => call.fn === 'studioflow_ziya_redeem_loyalty_reward').length, 0,
+  'missing Ziya RPC never calls the loyalty redemption RPC');
+await act(async () => { quarantinedRenderer.unmount(); });
+
 // ---------------------------------------------------------------------------
 // 3. Interactive Salon Admin Panel Flows (<ZiyaAdminPanel>)
 // ---------------------------------------------------------------------------
@@ -546,6 +578,28 @@ await act(async () => {
   adminRenderer.unmount();
 });
 
+// Missing owner dashboard RPC gates every Ziya admin form and write action.
+const writesBeforeMissingDashboard = rpcCalls.filter((call) => call.fn.startsWith('studioflow_ziya_admin_') && call.fn !== 'studioflow_ziya_admin_dashboard').length;
+(supabase as any).rpc = async (fn: string, args?: any) => {
+  rpcCalls.push({ fn, args });
+  if (fn === 'studioflow_ziya_admin_dashboard') {
+    return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.studioflow_ziya_admin_dashboard in the schema cache' } };
+  }
+  return { data: null, error: null };
+};
+let unavailableAdmin!: TestRenderer.ReactTestRenderer;
+await act(async () => {
+  unavailableAdmin = TestRenderer.create(<ZiyaAdminPanel profile={ziyaProfile} services={ziyaTemplate.services} />);
+});
+const unavailableAdminTree = JSON.stringify(unavailableAdmin.toJSON());
+assert.ok(unavailableAdminTree.includes('loyalty rewards remain quarantined'));
+assert.equal(unavailableAdmin.root.findAllByType('form').length, 0, 'missing Ziya dashboard exposes no write forms');
+assert.ok(!unavailableAdminTree.includes('Save &amp; Publish Offer'));
+assert.equal(rpcCalls.filter((call) => call.fn.startsWith('studioflow_ziya_admin_') && call.fn !== 'studioflow_ziya_admin_dashboard').length, writesBeforeMissingDashboard,
+  'missing Ziya dashboard triggers no promotion, loyalty, or point mutation RPCs');
+await act(async () => unavailableAdmin.unmount());
+(supabase as any).rpc = origRpc;
+
 // ---------------------------------------------------------------------------
 // 4. Responsive CSS Audit (Desktop / Tablet 960px / Mobile 640px & 400px)
 // ---------------------------------------------------------------------------
@@ -557,5 +611,5 @@ assert.ok(ziyaCss.includes('.le-ziya-loyalty-overview'), 'Ziya Style Rewards ove
 assert.ok(ziyaCss.includes('.le-ziya-contact-card'), 'Haircut Contact Form styled');
 
 console.log(
-  'PASS: Ziya Women’s Hair Studio UI, branding rename, women’s haircut-only audit, wishlist, promotions, Ziya Style Rewards, contact form, admin CRUD, and responsive CSS verified.',
+  'PASS: Ziya Women’s Hair Studio UI, branding rename, women’s haircut-only audit, wishlist, live-payload gating, promotions, quarantined rewards, contact form, admin CRUD/fail-closed dashboard, and responsive CSS verified.',
 );
