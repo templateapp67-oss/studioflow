@@ -7,6 +7,7 @@ import { registerCustomerPwa } from './lib/customerPwa';
 import { installClientErrorReporting } from './lib/reportError';
 import './index.css';
 import './components/StarBorder.css';
+import './components/PeekRating.css';
 import './components/loaders/NexoraLoaders.css';
 
 const AppUpdateManager = lazy(() =>
