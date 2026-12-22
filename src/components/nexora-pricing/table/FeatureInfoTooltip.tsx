@@ -278,7 +278,12 @@ export function HoverCard({
   }, [clearCloseTimer, clearOpenTimer]);
 
   const canHover = (pointerType: string) => {
+    // The event's pointer type is the source of truth. A real mouse can hover
+    // even when the primary input media query reports hover:none (for example
+    // Chromium CI with an emulated touch-capable primary input). Touch itself
+    // remains excluded from this hover-only interaction.
     if (pointerType === 'touch') return false;
+    if (pointerType === 'mouse' || pointerType === 'pen') return true;
     return typeof window.matchMedia !== 'function' || window.matchMedia('(hover: hover)').matches;
   };
   const onPointerEnter = (event: PointerEvent<HTMLElement>) => {
