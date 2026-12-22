@@ -9,6 +9,7 @@ import './index.css';
 import './components/LinkReveal.css';
 import './components/StarBorder.css';
 import './components/PeekRating.css';
+import './components/FoldSend.css';
 import './components/loaders/NexoraLoaders.css';
 
 const AppUpdateManager = lazy(() =>

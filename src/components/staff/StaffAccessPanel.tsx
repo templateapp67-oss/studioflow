@@ -1,3 +1,4 @@
+import { FoldSend, useFoldSend } from '../FoldSend';
 import { LinkReveal } from '../LinkReveal';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SalonProfile, Stylist } from '../../types';
@@ -72,6 +73,7 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
   const [accounts, setAccounts] = useState<StaffAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState('');
+  const emailSend = useFoldSend();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [emailConfigured, setEmailConfigured] = useState<boolean | null>(null);
@@ -270,15 +272,15 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
   };
 
   const sendEmail = async () => {
-    if (!lastInvite) return;
+    if (!lastInvite) return false;
     setError('');
     if (!lastInvite.inviteId) {
       setError('Recreate the invite, then send the email.');
-      return;
+      return false;
     }
     if (!lastInvite.email) {
       setError('This invite has no email address. Add one, or send the link on WhatsApp.');
-      return;
+      return false;
     }
     setBusyKey('email');
     try {
@@ -301,12 +303,15 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
       });
       if (result.delivered) {
         flash(`Invite email sent to ${lastInvite.email}.`);
-        await reload();
+        try { await reload(); } catch { /* The provider accepted delivery; refresh failure is not a send failure. */ }
+        return true;
       } else {
         setError(result.error || 'The email could not be sent. Use WhatsApp or copy the link.');
+        return false;
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The email could not be sent.');
+      return false;
     } finally {
       setBusyKey('');
     }
@@ -494,14 +499,9 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
           </p>
           <div className="mt-2"><LinkReveal value={inviteUrl} label="Staff invitation link" copyLabel="Copy link" copiedLabel="Invite link copied."/></div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => void sendEmail()}
-              disabled={busyKey === 'email' || emailConfigured === false}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800 disabled:opacity-50"
-            >
-              {busyKey === 'email' ? 'Sending…' : emailConfigured === false ? 'Email not configured' : 'Send by email'}
-            </button>
+            <FoldSend state={emailSend.state} onClick={() => void emailSend.run(sendEmail)}
+              disabled={Boolean(busyKey) || emailConfigured === false}
+              label={emailConfigured === false ? 'Email not configured' : 'Send by email'}/>
             <button type="button" onClick={() => void openWhatsApp()} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white">
               Send on WhatsApp
             </button>
