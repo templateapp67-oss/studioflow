@@ -825,16 +825,52 @@ try {
   );
   assert.equal(await hoverTrigger.getAttribute('aria-expanded'), 'true', 'keyboard focus expands the preview trigger');
   await hoverPanel.waitFor({ state: 'visible', timeout: 1500 });
+  // A positioned preview must hand off focus in the key event, even if the
+  // next animation frame is delayed by the rest of the homepage.
+  await page.evaluate(() => {
+    window.__nexoraArrowFocusInKeyEvent = { positioned: false, focused: false };
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown') {
+        const floating = document.querySelector('.nx-hover-card__floating');
+        window.__nexoraArrowFocusInKeyEvent.positioned = floating?.dataset.positioned === 'true' && !floating.hidden;
+      }
+    }, { once: true, capture: true });
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown') {
+        window.__nexoraArrowFocusInKeyEvent.focused = document.activeElement === document.querySelector('.nx-hover-card__panel a[href="#nexora-template-library"]');
+      }
+    }, { once: true });
+  });
   await hoverTrigger.press('ArrowDown');
+  const arrowFocus = await page.evaluate(() => window.__nexoraArrowFocusInKeyEvent);
+  if (arrowFocus.positioned) {
+    assert.equal(arrowFocus.focused, true, 'ArrowDown transfers focus without waiting for a rendering frame');
+  }
   await page.waitForFunction(
     () => document.activeElement === document.querySelector('.nx-hover-card__panel a[href="#nexora-template-library"]'),
     null,
     { timeout: 1500 },
   );
   assert.equal(await hoverPanel.locator('a[href="#nexora-template-library"]').evaluate((node) => document.activeElement === node), true, 'ArrowDown moves keyboard focus into interactive preview content');
+  // A late browser/layout scroll must not steal keyboard focus. The existing
+  // wheel and touch tests below separately prove intentional scroll dismisses.
+  await page.waitForTimeout(250);
+  await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
+  assert.equal(await hoverPanel.locator('a[href="#nexora-template-library"]').evaluate((node) => document.activeElement === node), true, 'late browser scrolling preserves keyboard focus inside the preview');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('.nx-hover-card__panel')?.closest('.nx-hover-card__floating')?.hasAttribute('hidden'));
   assert.equal(await hoverTrigger.evaluate((node) => document.activeElement === node), true, 'Escape returns focus to the trigger after focus entered the card');
+  // An explicit ArrowDown can also reopen a dismissed preview and must move
+  // focus after the hidden portal has been positioned again.
+  await hoverTrigger.press('ArrowDown');
+  await page.waitForFunction(
+    () => document.activeElement === document.querySelector('.nx-hover-card__panel a[href="#nexora-template-library"]'),
+    null,
+    { timeout: 1500 },
+  );
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelector('.nx-hover-card__panel')?.closest('.nx-hover-card__floating')?.hasAttribute('hidden'));
+  assert.equal(await hoverTrigger.evaluate((node) => document.activeElement === node), true, 'Escape restores focus after explicit keyboard reopening');
   // Leave and re-enter by keyboard so the preview is open with focus on its trigger.
   await page.keyboard.press('Tab');
   await page.keyboard.press('Shift+Tab');
