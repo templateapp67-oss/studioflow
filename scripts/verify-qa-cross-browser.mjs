@@ -805,9 +805,25 @@ async function auditHomepageHoverCard(browser, engine) {
     assert.equal(await trigger.evaluate((node) => document.activeElement === node), true,
       'touch scrolling dismisses the preview and returns focus to its trigger');
 
-    // Reload to isolate pointer behavior from keyboard dismissal state.
+    // Reproduce Chromium environments whose primary-input media query is
+    // hover:none even though Playwright can deliver a real mouse pointer.
+    // Hover must follow PointerEvent.pointerType, not the primary-device hint.
+    await page.addInitScript(() => {
+      const nativeMatchMedia = window.matchMedia.bind(window);
+      window.matchMedia = (query) => {
+        const result = nativeMatchMedia(query);
+        if (String(query).trim() === '(hover: hover)') {
+          Object.defineProperty(result, 'matches', { configurable: true, value: false });
+        }
+        return result;
+      };
+    });
+    // Reload to isolate pointer behavior from keyboard dismissal state and
+    // apply the no-hover primary-input condition before React hydrates.
     await page.reload({ waitUntil: 'domcontentloaded', timeout: 45_000 });
     await floating.waitFor({ state: 'attached', timeout: 10_000 });
+    assert.equal(await page.evaluate(() => window.matchMedia('(hover: hover)').matches), false,
+      'the regression fixture reports no primary-device hover capability');
     await page.mouse.move(2, 2);
     await trigger.evaluate((node) => {
       const wrapper = node.closest('.nx-hover-card');
