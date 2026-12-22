@@ -220,11 +220,11 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 {/* The library action keeps its accessible link preview: the
                     trigger stays an ordinary anchor, and the rich card opens on
                     hover, on focus, and on ArrowDown. */}
-                <HoverCard
-                  label="NEXORA Template Library link preview"
-                  className="public-homepage__template-preview"
-                  trigger={(
-                    <StarBorderWrap radius={14}>
+                <StarBorderWrap radius={14}>
+                  <HoverCard
+                    label="NEXORA Template Library link preview"
+                    className="public-homepage__template-preview"
+                    trigger={(
                       <a
                         href={PRIMARY_CTA_HREF}
                         onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_hero', destination: PRIMARY_CTA_HREF })}
@@ -232,24 +232,24 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                       >
                         {PRIMARY_CTA_LABEL} <ArrowRight size={17} aria-hidden="true" />
                       </a>
-                    </StarBorderWrap>
-                  )}
-                >
-                  <div className="public-homepage__template-preview-card">
-                    <span className="nx-hover-card__eyebrow">This page · section preview</span>
-                    <h2 className="nx-hover-card__title">NEXORA Template Library</h2>
-                    <p className="nx-hover-card__summary">
-                      Browse salon, spa and beauty-business website designs before choosing a template.
-                    </p>
-                    <div className="nx-hover-card__meta" aria-label="Library contents">
-                      <span>16 templates</span>
-                      <span>15 categories</span>
+                    )}
+                  >
+                    <div className="public-homepage__template-preview-card">
+                      <span className="nx-hover-card__eyebrow">This page · section preview</span>
+                      <h2 className="nx-hover-card__title">NEXORA Template Library</h2>
+                      <p className="nx-hover-card__summary">
+                        Browse salon, spa and beauty-business website designs before choosing a template.
+                      </p>
+                      <div className="nx-hover-card__meta" aria-label="Library contents">
+                        <span>16 templates</span>
+                        <span>15 categories</span>
+                      </div>
+                      <a className="nx-hover-card__action" href={PRIMARY_CTA_HREF}>
+                        Browse the library <ArrowRight size={14} aria-hidden="true" />
+                      </a>
                     </div>
-                    <a className="nx-hover-card__action" href={PRIMARY_CTA_HREF}>
-                      Browse the library <ArrowRight size={14} aria-hidden="true" />
-                    </a>
-                  </div>
-                </HoverCard>
+                  </HoverCard>
+                </StarBorderWrap>
                 {authenticated ? (
                   <StarBorderWrap radius={12}>
                     <a href="/login" className="nx-home-btn nx-home-btn--primary">
