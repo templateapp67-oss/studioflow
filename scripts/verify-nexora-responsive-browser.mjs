@@ -854,6 +854,53 @@ try {
   assert.equal(await hoverTrigger.getAttribute('aria-expanded'), 'false', 'a subsequent user wheel event dismisses the preview while keyboard focus remains');
   assert.equal(await hoverTrigger.evaluate((node) => document.activeElement === node), true, 'wheel dismissal keeps focus on the preview trigger');
 
+  // Touch scrolling must dismiss the preview too, after a fresh keyboard focus.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.waitForFunction(
+    () => document.querySelector('.public-homepage__template-preview [data-nx-hover-card-trigger]')?.getAttribute('aria-expanded') === 'true',
+    null,
+    { timeout: 3000 },
+  );
+  await page.locator('body').evaluate((node) => {
+    node.dispatchEvent(new Event('touchmove', { bubbles: true, cancelable: true }));
+  });
+  await page.waitForFunction(
+    () => document.querySelector('.nx-hover-card__panel')?.closest('.nx-hover-card__floating')?.hasAttribute('hidden'),
+    null,
+    { timeout: 1500 },
+  );
+  assert.equal(await hoverTrigger.getAttribute('aria-expanded'), 'false', 'a subsequent touchmove event dismisses the preview');
+
+  // Exercise the Laneway mobile drawer at the tablet breakpoint and verify tab semantics.
+  await page.setViewportSize({ width: 900, height: 1000 });
+  await page.goto(new URL('/', origin).toString(), { waitUntil: 'domcontentloaded' });
+  const laneway = page.locator('.hd-laneway');
+  await laneway.waitFor({ state: 'attached', timeout: 10000 });
+  const menuButton = laneway.locator('.burger');
+  await menuButton.waitFor({ state: 'visible', timeout: 3000 });
+  const mobileMenu = laneway.locator('.mobile-menu');
+  await menuButton.click();
+  await page.waitForFunction(() => document.querySelector('#mobileMenu')?.hidden === false, null, { timeout: 1500 });
+  assert.equal(await menuButton.getAttribute('aria-expanded'), 'true', 'mobile navigation button exposes its expanded state at 900px');
+  assert.equal(await mobileMenu.getByRole('link', { name: 'Platform' }).getAttribute('href'), '/salon-os#platform');
+  assert.equal(await mobileMenu.getByRole('link', { name: 'Templates' }).getAttribute('href'), '/#nexora-template-library');
+  assert.equal(await mobileMenu.getByRole('link', { name: 'Pricing' }).getAttribute('href'), '/pricing');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelector('#mobileMenu')?.hidden === true, null, { timeout: 1500 });
+  assert.equal(await menuButton.getAttribute('aria-expanded'), 'false', 'Escape closes the mobile navigation');
+
+  const featureTabs = laneway.getByRole('tab');
+  assert.equal(await featureTabs.count(), 4, 'the Laneway feature tablist contains four tabs');
+  await featureTabs.nth(0).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(() => document.querySelector('#laneway-tab-1')?.getAttribute('aria-selected') === 'true');
+  assert.equal(await featureTabs.nth(1).evaluate((node) => document.activeElement === node), true, 'ArrowRight moves focus to the next tab');
+  const activePanelId = await featureTabs.nth(1).getAttribute('aria-controls');
+  assert.equal(await laneway.locator(`#${activePanelId}`).getAttribute('role'), 'tabpanel', 'the selected tab controls a tabpanel');
+  assert.equal(await laneway.locator(`#${activePanelId}`).getAttribute('aria-labelledby'), 'laneway-tab-1');
+  assert.equal(await laneway.locator(`#${activePanelId}`).isVisible(), true, 'the selected tabpanel is visible');
+
   // Exercise viewport flipping/shifting at phone, tablet and desktop widths.
   for (const [width, height] of [[320, 740], [768, 900], [1440, 1000]]) {
     await page.setViewportSize({ width, height });
