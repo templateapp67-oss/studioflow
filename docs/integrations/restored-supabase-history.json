@@ -2103,6 +2103,17 @@
   },
   "release_pending_migrations": [
     {
+      "version": "20261218135529",
+      "file": "20261218135529_customer_unified_identity.sql",
+      "name": "customer_unified_identity",
+      "sha256": "1c8ca245897b098f03f6c716ab2ec5389a40d5248f1ec07494ce916c25a0820a",
+      "purpose": "Add verified customer phone identity separate from legacy contact fields; quarantine ambiguous legacy contact collisions; synchronize customer profiles into the shared profiles table by the same Auth user ID; and backfill missing shared customer profile rows without merging or moving bookings, rewards, or referral data.",
+      "reason": "Corrected the production 23505 failure by ordering the same-account contact guard before the backfill and refreshing the exact legacy collision inventory under a transaction lock. Repository owner approved this exact revised SHA-256 for the protected production release on 2026-12-22; the superseded digest d5d01d2291fd9cb26875f541d4190494051cf599d282c8cd935cba65db7098ab is not covered. No account merge, user deletion, phone transfer, booking reassignment, reward reassignment or referral reassignment.",
+      "status": "approved_pending_apply",
+      "owner_review": "approved",
+      "approved_at": "2026-12-22"
+    },
+    {
       "file": "20261218135530_subscription_order_status_lookup.sql",
       "purpose": "Expose a narrow owner-scoped canonical status for an existing live or test subscription order so browser return recovery cannot trust client payment claims or start a duplicate checkout.",
       "git_blob_sha": "f0cd27fd9d7973551698af06559c0b82ef9cfd39",
