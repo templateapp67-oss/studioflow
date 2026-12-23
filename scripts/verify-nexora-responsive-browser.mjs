@@ -318,6 +318,9 @@ try {
   }
 
   await page.setViewportSize({ width: 1440, height: 1000 });
+  // A fragment-only navigation on the existing homepage returns null in Playwright.
+  // Start from a blank document so this verifies a real direct HTTP request and status.
+  await page.goto('about:blank');
   const directHash = await page.goto(new URL('/#nexora-template-library', origin).toString(), { waitUntil: 'domcontentloaded' });
   assert.equal(directHash?.status(), 200, 'a direct homepage section URL remains a public marketing document');
   await page.waitForFunction(() => document.querySelector('.hd-laneway .rail a[href="/#nexora-template-library"]')?.getAttribute('aria-current') === 'location');
