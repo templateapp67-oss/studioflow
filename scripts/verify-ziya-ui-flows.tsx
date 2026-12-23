@@ -468,7 +468,7 @@ await act(async () => { quarantinedRenderer.unmount(); });
         canManage: true,
         promotions: ZIYA_DEMO_PROMOTIONS,
         redemptions: [],
-        loyaltySettings: ZIYA_DEMO_LOYALTY_SETTINGS,
+        loyaltySettings: { ...ZIYA_DEMO_LOYALTY_SETTINGS, programName: 'Ziya Women’s Hair Studio Rewards' },
         loyaltyRewards: ZIYA_DEMO_LOYALTY_REWARDS,
         customerBalances: [
           {
@@ -544,7 +544,7 @@ assert.ok(
 
 // Switch to Ziya Style Rewards tab & save program rules
 const loyaltyTabBtn = adminRoot.find(
-  (el) => el.type === 'button' && el.props.role === 'tab' && nodeText(el).includes('Ziya Style Rewards'),
+  (el) => el.type === 'button' && el.props.role === 'tab' && nodeText(el).includes('Ziya Women’s Hair Studio Rewards'),
 );
 await act(async () => {
   loyaltyTabBtn.props.onClick();
