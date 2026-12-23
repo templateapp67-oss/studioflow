@@ -1787,7 +1787,8 @@ function runHero(rootEl, onReplay) {
 
         /* ---------- nav rail chip + deep-link state ---------- */
         const rail = $('#rail'), chip = $('#railChip');
-        const railLinks = $('a', rail);
+        // Convert the NodeList to an array because the handlers below use forEach.
+        const railLinks = Array.from(rail.querySelectorAll('a'));
         const updateRailCurrent = () => {
           railLinks.forEach((a) => {
             const target = new URL(a.href, location.href);
