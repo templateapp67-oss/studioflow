@@ -200,6 +200,7 @@ try {
       navCount: document.querySelectorAll('.hd-laneway header.nav').length,
       duplicateHeaderCount: document.querySelectorAll('.nexora-site-header').length,
       navPosition: nav ? window.getComputedStyle(nav).position : '',
+      bannerLandmarks: document.querySelectorAll('[role="banner"]').length,
       navTop: navRect?.top ?? -1,
       navLeft: navRect?.left ?? -1,
       navRight: navRect?.right ?? -1,
@@ -222,6 +223,7 @@ try {
   assert.equal(homepageDesktop.navCount, 1, 'homepage renders one floating hero navbar');
   assert.equal(homepageDesktop.duplicateHeaderCount, 0, 'homepage does not render the duplicate light SiteHeader');
   assert.equal(homepageDesktop.navPosition, 'fixed', 'homepage navbar remains fixed to the viewport');
+  assert.equal(homepageDesktop.bannerLandmarks, 1, 'homepage keeps one page banner landmark on its hero navbar');
   assert.ok(homepageDesktop.stageTop >= -1 && homepageDesktop.stageTop <= 1, 'homepage hero begins at the top edge');
   assert.ok(homepageDesktop.skyTop >= -1 && homepageDesktop.skyTop <= 1, 'hero background begins at the top edge with no white gap');
   assert.equal(homepageDesktop.links.join('|'), 'Platform|Templates|Booking & POS|Pricing|Customer App',

@@ -1,8 +1,9 @@
-import { ArrowDown, ArrowRight, CalendarDays, Globe, Layers3, MessageCircle, Package, Smartphone, Users } from 'lucide-react';
+import { ArrowDown, ArrowRight, CalendarDays, Globe, Layers3, MessageCircle, Package, Smartphone, Users, Building2, BrainCircuit, Bot, Code2, ShieldCheck, Target, Lightbulb, TrendingUp } from 'lucide-react';
 import { NEXORA_PUBLIC_TEMPLATES } from '../../lib/nexoraPublicTemplates';
 import { nexoraTemplateMeta, nexoraTemplatePagePath } from '../../lib/nexoraTemplateCatalogue';
 import { buildWhatsAppClickToChatUrl, NEXORA_OFFICIAL_WHATSAPP_NUMBER } from '../../lib/whatsappContact';
 import { NEXORA_ABOUT_FAQS } from '../../lib/nexoraAboutFaqs';
+import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_INTRO, ROGENTARA_COMPANY_NAME, ROGENTARA_FOUNDER_MESSAGE, ROGENTARA_FOUNDER_NAME, ROGENTARA_FOUNDER_TITLE, ROGENTARA_GLOBAL_POSITIONING, ROGENTARA_SHORT_DESCRIPTION } from '../../lib/companyIdentity';
 
 const pageWidth = 'mx-auto max-w-7xl px-5 sm:px-8';
 const primaryButton = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#312347] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#53336d] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6d4590]';
@@ -10,10 +11,22 @@ const subtleButton = 'inline-flex min-h-12 items-center justify-center gap-2 rou
 const appSalesEmail = 'bestsinger11@gmail.com';
 
 const sections = [
-  ['salonos', 'SalonOS platform'],
-  ['free-salon-website-templates', 'Free template demos'],
-  ['android-salon-booking-app', 'Android app and source code'],
-  ['about-faq', 'Common questions'],
+  ['rogentara', 'About Rogentara'], ['who-we-serve', 'Who We Serve'], ['capabilities', 'Our Capabilities'],
+  ['approach', 'Our Approach'], ['mission-vision', 'Mission & Vision'], ['founder-message', 'Founder’s Message'],
+  ['salonos', 'NEXORA SalonOS'], ['free-salon-website-templates', 'Templates'], ['android-salon-booking-app', 'Android App'], ['about-faq', 'FAQs'],
+] as const;
+
+const rogentaraCapabilities = [
+  { icon: Building2, title: 'Enterprise software', text: 'Scalable platforms that unify operations, customers and data.' },
+  { icon: BrainCircuit, title: 'Artificial intelligence', text: 'Applied AI that turns information into insight and supports better decisions.' },
+  { icon: Bot, title: 'AI agents and automation', text: 'Intelligent workflows that reduce repetitive manual effort and operating costs.' },
+  { icon: Code2, title: 'Product engineering', text: 'End-to-end design, development, integration and long-term support.' },
+] as const;
+const rogentaraApproach = [
+  { icon: ShieldCheck, title: 'Technology', text: 'Modern, secure and cloud-ready architecture, with reliability and performance in mind.' },
+  { icon: Target, title: 'Enterprise', text: 'Solutions shaped around real operational needs and measurable outcomes.' },
+  { icon: Lightbulb, title: 'Innovation', text: 'Continuous research and thoughtful iteration as tools and customer needs evolve.' },
+  { icon: TrendingUp, title: 'Growth', text: 'Long-term partnerships focused on sustainable client success.' },
 ] as const;
 
 const capabilities = [
@@ -33,14 +46,14 @@ const appOffers = [
     price: '₹25,000',
     description: 'For salon owners who want a branded app with service categories, service information, and an appointment booking interface.',
     action: 'Enquire about the Android app',
-    message: 'Hi App Creator, I would like a demo and purchase details for the ₹25,000 Android Salon Booking App.',
+    message: 'Hi Rogentara Technologies, I would like a demo and purchase details for the ₹25,000 Android Salon Booking App.',
   },
   {
     title: 'Android Studio source code',
     price: '₹20,000',
     description: 'For developers, freelancers, and agencies who want an Android Studio project to adapt for a client or their own beauty business.',
     action: 'Enquire about source code',
-    message: 'Hi App Creator, I would like the scope and licensing details for the ₹20,000 Android Studio salon app source code.',
+    message: 'Hi Rogentara Technologies, I would like the scope and licensing details for the ₹20,000 Android Studio salon app source code.',
   },
 ];
 
@@ -59,13 +72,38 @@ export function NexoraAboutContent() {
         </ul>
       </nav>
 
+      <section id="rogentara" aria-labelledby="rogentara-about-title" className="scroll-mt-20 bg-white py-14 sm:py-20">
+        <div className={pageWidth}><div className="max-w-4xl">
+          <p className="text-sm font-bold uppercase tracking-[0.16em] text-[#775481]">Parent company · {ROGENTARA_COMPANY_NAME}</p>
+          <h2 id="rogentara-about-title" className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">About Rogentara Technologies</h2>
+          <p className="mt-5 text-lg leading-8 text-[#493d50]">{ROGENTARA_COMPANY_INTRO}</p>
+          <p className="mt-4 leading-7 text-[#665d6c]">{ROGENTARA_GLOBAL_POSITIONING}</p>
+          <p className="mt-5 rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-5 font-semibold leading-7 text-[#473053]">{ROGENTARA_SHORT_DESCRIPTION}</p>
+          <div className="mt-5 rounded-xl border border-[#e9dfea] px-5 py-4"><p className="text-xs font-bold uppercase tracking-[0.14em] text-[#775481]">Product brand</p><p className="mt-1 font-extrabold text-[#312347]">{NEXORA_BRAND_RELATIONSHIP}</p></div>
+        </div></div>
+      </section>
+      <section id="who-we-serve" aria-labelledby="rogentara-audience-title" className="scroll-mt-20 border-y border-[#eadfed] bg-[#fbf7fc] py-14 sm:py-16">
+        <div className={pageWidth}><h2 id="rogentara-audience-title" className="text-3xl font-extrabold tracking-tight">Who We Serve</h2><p className="mt-4 max-w-4xl leading-7 text-[#665d6c]">We support organisations of every size, from fast-growing businesses to established enterprises, in markets ranging from retail and services to hospitality and beauty. Our portfolio includes NEXORA SalonOS, a purpose-built platform for the salon and wellness industry, with further products in development.</p></div>
+      </section>
+      <section id="capabilities" aria-labelledby="rogentara-capabilities-title" className="scroll-mt-20 py-14 sm:py-20">
+        <div className={pageWidth}><div className="max-w-3xl"><p className="text-sm font-bold text-[#775481]">What we build</p><h2 id="rogentara-capabilities-title" className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Our Capabilities</h2></div><div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{rogentaraCapabilities.map(({ icon: Icon, title, text }) => <article key={title} className="rounded-2xl border border-[#eee5ef] bg-white p-5 sm:p-6"><Icon className="mb-4 text-[#714787]" size={25} aria-hidden="true" /><h3 className="text-lg font-extrabold">{title}</h3><p className="mt-2 leading-6 text-[#665d6c]">{text}</p></article>)}</div></div>
+      </section>
+      <section id="approach" aria-labelledby="rogentara-approach-title" className="scroll-mt-20 border-y border-[#eadfed] bg-[#fbf7fc] py-14 sm:py-20">
+        <div className={pageWidth}><h2 id="rogentara-approach-title" className="text-3xl font-extrabold tracking-tight sm:text-4xl">Our Approach</h2><div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{rogentaraApproach.map(({ icon: Icon, title, text }) => <article key={title} className="rounded-2xl border border-[#e9dfea] bg-white p-5 sm:p-6"><Icon className="mb-4 text-[#714787]" size={24} aria-hidden="true" /><h3 className="text-lg font-extrabold">{title}</h3><p className="mt-2 leading-6 text-[#665d6c]">{text}</p></article>)}</div></div>
+      </section>
+      <section id="mission-vision" aria-labelledby="rogentara-mission-title" className="scroll-mt-20 py-14 sm:py-16">
+        <div className={pageWidth}><div className="grid gap-5 md:grid-cols-2"><article className="rounded-2xl bg-[#241a32] p-7 text-white sm:p-8"><p className="text-sm font-bold uppercase tracking-[0.16em] text-[#f4d99d]">Our Mission</p><h2 id="rogentara-mission-title" className="mt-3 text-2xl font-extrabold">Make intelligent technology accessible and dependable.</h2><p className="mt-3 leading-7 text-[#e7dbed]">To empower businesses everywhere with intelligent technology that is accessible, dependable and built for growth.</p></article><article className="rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-7 sm:p-8"><p className="text-sm font-bold uppercase tracking-[0.16em] text-[#775481]">Our Vision</p><h2 className="mt-3 text-2xl font-extrabold text-[#312347]">A trusted global technology partner.</h2><p className="mt-3 leading-7 text-[#665d6c]">To become a trusted global technology partner, known for engineering excellence and products that shape the future of business.</p></article></div></div>
+      </section>
+      <section id="founder-message" aria-labelledby="rogentara-founder-title" className="scroll-mt-20 bg-[#241a32] py-14 text-white sm:py-16">
+        <div className={pageWidth}><p className="text-sm font-bold uppercase tracking-[0.16em] text-[#f4d99d]">Founder’s Message</p><h2 id="rogentara-founder-title" className="mt-2 text-3xl font-extrabold">A commitment to useful, dependable technology.</h2><blockquote className="mt-5 max-w-4xl text-xl leading-9 text-[#f5eef7]">“{ROGENTARA_FOUNDER_MESSAGE}”</blockquote><p className="mt-6 font-extrabold">{ROGENTARA_FOUNDER_NAME}</p><p className="text-sm text-[#e7dbed]">{ROGENTARA_FOUNDER_TITLE}</p></div>
+      </section>
       <section id="salonos" aria-labelledby="about-salonos-title" className="scroll-mt-20 py-14 sm:py-20">
         <div className={pageWidth}>
           <div className="grid items-center gap-7 lg:grid-cols-2">
             <div>
-              <p className="text-sm font-bold text-[#775481]">NEXORA SalonOS</p>
-              <h2 id="about-salonos-title" className="mt-2 max-w-3xl text-3xl font-extrabold tracking-tight sm:text-4xl">Build your salon website and run your business from one platform</h2>
-              <p className="mt-4 max-w-3xl text-base leading-7 text-[#665d6c]">Give customers a place to find your services and request appointments. Give your team a workspace for bookings, customers, billing, staff, inventory and follow-up.</p>
+              <p className="text-sm font-bold text-[#775481]">NEXORA SalonOS · Product brand</p>
+              <h2 id="about-salonos-title" className="mt-2 max-w-3xl text-3xl font-extrabold tracking-tight sm:text-4xl">NEXORA SalonOS: our product for salon and wellness businesses</h2>
+              <p className="mt-4 max-w-3xl text-base leading-7 text-[#665d6c]">NEXORA SalonOS is a purpose-built platform for the salon and wellness industry. It brings customer-facing websites and booking journeys together with tools for customer records, billing, staff, inventory and follow-up.</p>
             </div>
             <figure className="overflow-hidden rounded-2xl border border-[#e9dfea] bg-[#241a32]">
               <img src="/nexora-about/salon-operations.webp" width={605} height={345} className="h-auto w-full" loading="lazy" decoding="async" alt="Illustrated salon workspace with a booking website, customer records, marketing, loyalty and business analytics" />
@@ -120,7 +158,7 @@ export function NexoraAboutContent() {
 
       <section id="android-salon-booking-app" aria-labelledby="about-app-title" className="scroll-mt-20 bg-[#241a32] py-14 text-white sm:py-20">
         <div className={pageWidth}>
-          <p className="inline-flex items-center gap-2 text-sm font-bold text-[#f4d99d]"><Smartphone size={17} aria-hidden="true" /> Android development by App Creator</p>
+          <p className="inline-flex items-center gap-2 text-sm font-bold text-[#f4d99d]"><Smartphone size={17} aria-hidden="true" /> Android development by Rogentara Technologies</p>
           <h2 id="about-app-title" className="mt-3 max-w-3xl text-3xl font-extrabold tracking-tight sm:text-4xl">Android Salon Booking App</h2>
           <p className="mt-4 max-w-3xl leading-7 text-[#e7dbed]">Give customers a branded Android app to explore your salon or beauty parlour services and request appointments. Buy the ready-made app or enquire about the Android Studio source code for a client project.</p>
           <figure className="mt-8 max-w-3xl overflow-hidden rounded-2xl border border-[#674f77]">
@@ -141,11 +179,11 @@ export function NexoraAboutContent() {
           </div>
           <div className="mt-8 grid gap-6 sm:grid-cols-2">
             <div><h3 className="font-extrabold">Make it your own</h3><p className="mt-2 leading-6 text-[#e7dbed]">Discuss the app name, logo, colours, service categories, business contact details, customer screens, and any additional booking workflows.</p></div>
-            <div><h3 className="font-extrabold">App Creator development services</h3><p className="mt-2 leading-6 text-[#e7dbed]">Android apps, Android Studio projects, existing app customisation, websites, admin panels, and ready-made business apps for client projects.</p></div>
+            <div><h3 className="font-extrabold">Rogentara Technologies development services</h3><p className="mt-2 leading-6 text-[#e7dbed]">Android apps, Android Studio projects, existing app customisation, websites, admin panels, and ready-made business apps for client projects.</p></div>
           </div>
           <p className="mt-6 max-w-3xl text-sm leading-6 text-[#e7dbed]">The app and source code are separate offers from SalonOS subscriptions. Confirm licensing, deployment, support and custom development scope before purchase.</p>
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm font-bold">
-            <a className="text-[#f4d99d] underline underline-offset-4" href={appWhatsApp('Hi App Creator, I would like to see a demo of the Android Salon Booking App.')}>Request a demo on WhatsApp · +91 78528 77721</a>
+            <a className="text-[#f4d99d] underline underline-offset-4" href={appWhatsApp('Hi Rogentara Technologies, I would like to see a demo of the Android Salon Booking App.')}>Request a demo on WhatsApp · +91 78528 77721</a>
             <a className="text-white underline underline-offset-4" href={'mailto:' + appSalesEmail}>{appSalesEmail}</a>
           </div>
         </div>

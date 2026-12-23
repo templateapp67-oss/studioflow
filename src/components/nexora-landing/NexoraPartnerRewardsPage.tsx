@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_NAME } from '../../lib/companyIdentity';
 import { ArrowRight, CalendarDays, CheckCircle2, Clock3, ExternalLink, Eye, EyeOff, ShieldCheck, Store, Users } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { NexoraEcosystemSeoHead } from './NexoraEcosystemSeoHead';
@@ -404,6 +405,6 @@ export function NexoraPartnerRewardsPage() {
     </section>
    )}
   </main>
-  <footer className="npa-footer"><div><strong>NEXORA</strong><span>PARTNER REWARDS & RECOGNITION</span></div><p>Real salon growth. Verified competition. Recognition by NEXORA.</p><nav><a href="/">Home</a><a href="/growth-partner-rewards">Growth Partner Rewards</a><a href="/privacy">Privacy notice</a><a href="/login">Owner Workspace</a></nav></footer>
+  <footer className="npa-footer"><div><strong>NEXORA</strong><span>PARTNER REWARDS & RECOGNITION</span></div><p>Real salon growth. Verified competition. Recognition by NEXORA.</p><p>{ROGENTARA_COMPANY_NAME}. {NEXORA_BRAND_RELATIONSHIP}</p><nav><a href="/">Home</a><a href="/growth-partner-rewards">Growth Partner Rewards</a><a href="/privacy">Privacy notice</a><a href="/login">Owner Workspace</a></nav></footer>
  </div>;
 }

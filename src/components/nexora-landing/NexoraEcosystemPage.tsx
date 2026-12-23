@@ -9,12 +9,13 @@ import { NexoraAboutContent } from './NexoraAboutContent';
 import { StarBorderWrap } from '../StarBorderWrap';
 import { NexoraGrowthPartnerRewardsPage } from './NexoraGrowthPartnerRewardsPage';
 import AnimatedContent from '../AnimatedContent';
+import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_NAME } from '../../lib/companyIdentity';
 
 const pageData = {
   '/about': {
-    title: 'About NEXORA SalonOS',
-    heading: 'Salon management software for salons and spas',
-    intro: 'Manage online appointments, POS billing, customer records and staff with NEXORA SalonOS. Preview 16 salon website templates for free or explore the ready-made Android salon booking app.',
+    title: 'About Rogentara Technologies',
+    heading: 'Engineering intelligent technology for enterprises worldwide.',
+    intro: 'Rogentara Technologies Private Limited is a technology company that designs and builds software, artificial intelligence and automation solutions for organisations across industries and geographies. NEXORA SalonOS is our product brand for the salon and wellness industry.',
   },
   '/salon-onboarding': {
     title: 'Build a Salon Brand Customers Remember',
@@ -80,7 +81,7 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
         <footer className="border-t border-[#eee] px-5 py-8">
           <div className="mx-auto flex max-w-7xl flex-wrap gap-5 text-sm">
             <a href="/">Home</a>
-            <a href="/about">About NEXORA</a>
+            <a href="/about">About Rogentara</a>
             <a href="/salon-onboarding">Salon Onboarding</a>
             <a href="/salon-growth">Salon Growth</a>
             <a href="/growth-partner-rewards">Growth Partner Rewards</a>
@@ -90,6 +91,7 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
             <a href={NEXORA_KNOWLEDGE_BASE_URL} target="_blank" rel="noopener noreferrer">Help Centre</a>
             <a href={NEXORA_OFFICIAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">WhatsApp Support</a>
           </div>
+          <p className="mx-auto mt-4 max-w-7xl text-sm text-[#665d6c]">{NEXORA_BRAND_RELATIONSHIP}</p>
         </footer>
       </div>
     );
@@ -105,9 +107,9 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
         path={path}
         heading={page.heading}
         intro={page.intro}
-        primaryLabel={isAbout ? 'Preview Free Salon Website Templates' : 'Explore Salon Growth'}
-        primaryHref={isAbout ? '#free-salon-website-templates' : '#growth'}
-        tagNumber={isAbout ? '04' : '02'}
+        primaryLabel={isAbout ? 'Explore NEXORA SalonOS' : 'Explore Salon Growth'}
+        primaryHref={isAbout ? '/salon-os' : '#growth'}
+        tagNumber={isAbout ? '01' : '02'}
       />
       </AnimatedContent>
       <main id={isAbout ? 'about-nexora' : undefined}>
@@ -117,19 +119,20 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
             <section id="editorial-team" className="border-t border-[#eee] bg-[#fcfafc] px-5 py-12">
               <div className="mx-auto max-w-6xl">
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#84617a]">Editorial profile</p>
-                <h2 className="mt-2 text-3xl font-extrabold">NEXORA Editorial Team</h2>
-                <p className="mt-4 max-w-3xl leading-7 text-[#665d6c]">The NEXORA team reviews product information, salon setup guidance and platform documentation published on this website. Content is based on documented product capabilities and current workflows. Where a feature depends on plan, setup, a third-party provider or customer consent, the page states that limitation rather than promising an outcome. This is a team profile, not an individual author biography or a claim of professional accreditation.</p>
+                <h2 className="mt-2 text-3xl font-extrabold">Rogentara Editorial Team</h2>
+                <p className="mt-4 max-w-3xl leading-7 text-[#665d6c]">The Rogentara team reviews company information, product capabilities, engineering content and published platform documentation. Content is based on documented services and current product workflows. Where a feature depends on plan, setup, a third-party provider or customer consent, the page states that limitation rather than promising an outcome. This is a team profile, not an individual author biography or a claim of professional accreditation.</p>
               </div>
             </section>
             <section className="mx-auto max-w-6xl px-5 py-12">
-              <h2 className="text-3xl font-extrabold">Official NEXORA profile</h2>
+              <h2 className="text-3xl font-extrabold">Company and product identity</h2>
               <dl className="mt-6 grid gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-[#ece7ed] p-5"><dt className="text-sm text-[#665d6c]">Public name</dt><dd className="mt-1 font-bold">NEXORA Salon OS</dd></div>
-                <div className="rounded-xl border border-[#ece7ed] p-5"><dt className="text-sm text-[#665d6c]">Website</dt><dd className="mt-1 font-bold"><a href="https://nexorasalon.online/">nexorasalon.online</a></dd></div>
+                <div className="rounded-xl border border-[#ece7ed] p-5"><dt className="text-sm text-[#665d6c]">Parent company</dt><dd className="mt-1 font-bold">{ROGENTARA_COMPANY_NAME}</dd></div>
+                <div className="rounded-xl border border-[#ece7ed] p-5"><dt className="text-sm text-[#665d6c]">Product brand</dt><dd className="mt-1 font-bold">NEXORA SalonOS</dd></div>
+                <div className="rounded-xl border border-[#ece7ed] p-5"><dt className="text-sm text-[#665d6c]">Product website</dt><dd className="mt-1 font-bold"><a href="https://nexorasalon.online/">nexorasalon.online</a></dd></div>
                 <div className="rounded-xl border border-[#ece7ed] p-5"><dt className="text-sm text-[#665d6c]">Customer support</dt><dd className="mt-1 font-bold"><a href={NEXORA_OFFICIAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">WhatsApp · +91 7852877721</a></dd></div>
                 <div className="rounded-xl border border-[#ece7ed] p-5"><dt className="text-sm text-[#665d6c]">Help centre</dt><dd className="mt-1 font-bold"><a href={NEXORA_KNOWLEDGE_BASE_URL} target="_blank" rel="noopener noreferrer">NEXORA Help Centre</a></dd></div>
               </dl>
-              <p className="mt-5 text-sm leading-6 text-[#665d6c]">NEXORA publishes its software and support profile here. No physical office address or social profile is listed because verified public details for those fields have not been supplied.</p>
+              <p className="mt-5 text-sm leading-6 text-[#665d6c]">{NEXORA_BRAND_RELATIONSHIP} No physical office address or social profile is listed because verified public details for those fields have not been supplied.</p>
               <a className="mt-4 inline-block font-semibold text-[#65466a] underline" href="/nexora-directory-profile.json">View machine-readable directory profile</a>
             </section>
           </>
@@ -151,7 +154,7 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
       <footer className="border-t border-[#eee] px-5 py-8">
         <div className="mx-auto flex max-w-7xl flex-wrap gap-5 text-sm">
           <a href="/">Home</a>
-          <a href="/about">About NEXORA</a>
+          <a href="/about">About Rogentara</a>
           <a href="/salon-onboarding">Salon Onboarding</a>
           <a href="/salon-growth">Salon Growth</a>
           <a href="/growth-partner-rewards">Growth Partner Rewards</a>
@@ -161,6 +164,7 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
           <a href={NEXORA_KNOWLEDGE_BASE_URL} target="_blank" rel="noopener noreferrer">Help Centre</a>
           <a href={NEXORA_OFFICIAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">WhatsApp Support</a>
         </div>
+        <p className="mx-auto mt-4 max-w-7xl px-5 text-sm text-[#665d6c]">{NEXORA_BRAND_RELATIONSHIP}</p>
       </footer>
     </div>
   );

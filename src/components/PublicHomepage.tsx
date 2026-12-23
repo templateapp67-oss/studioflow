@@ -26,6 +26,7 @@ import { NEXORA_KNOWLEDGE_BASE_URL } from '../lib/nexoraSupport';
 import { LUXURY_EDITORIAL_IMAGES } from '../lib/luxuryEditorial';
 import { trackNexoraFunnel } from '../lib/nexoraFunnelTracking';
 import { CUSTOMER_APP_PUBLIC_PATH } from '../lib/customerApp';
+import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_NAME, ROGENTARA_SHORT_DESCRIPTION } from '../lib/companyIdentity';
 import './publicHomepage.css';
 
 const TemplatePreviewModal = lazy(() => import('./TemplatePreviewModal').then((module) => ({ default: module.TemplatePreviewModal })));
@@ -504,12 +505,16 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               Salon websites and salon management software for Indian beauty and wellness businesses.
             </p>
             <p className="mt-3 nx-t-small nx-gold-on-dark">16 templates · 15 salon categories</p>
+            <p className="mt-4 nx-t-small font-bold">{ROGENTARA_COMPANY_NAME}</p>
+            <p className="mt-1 nx-t-small">{ROGENTARA_SHORT_DESCRIPTION}</p>
+            <p className="mt-2 nx-t-caption">{NEXORA_BRAND_RELATIONSHIP}</p>
           </div>
           <nav aria-label="Footer product navigation">
             <h2 className="nx-t-small font-bold nx-on-dark">Product</h2>
             <ul className="mt-3 grid gap-2 nx-t-small">
               {navigation.map((item) => <li key={item.href}><a href={item.href} className="hover:underline">{item.label}</a></li>)}
               <li><a href={CUSTOMER_APP_PUBLIC_PATH} className="hover:underline">Customer App</a></li>
+              <li><a href="/about" className="hover:underline">About Rogentara</a></li>
               <li><a href="/why-nexora" className="hover:underline">Compare Nexora</a></li>
               <li><a href="/privacy" className="hover:underline">Privacy</a></li>
             </ul>
@@ -545,7 +550,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
           </div>
         </div>
         <div className="mx-auto flex max-w-[1280px] flex-col gap-2 border-t border-white/10 px-4 py-5 nx-t-caption sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <p>© 2026 NEXORA Salon OS. Your brand, your business.</p>
+          <p>© 2026 Rogentara Technologies Private Limited. All rights reserved.</p>
           <p>Made in Jaipur for salons, spas and beauty professionals.</p>
         </div>
       </footer>
