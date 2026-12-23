@@ -355,7 +355,7 @@ const CSS = String.raw`
 @media (max-width: 1080px) {
 .hd-laneway .rail a { padding: 0 10px; }
 }
-@media (max-width: 900px) {
+@media (max-width: 1080px) {
 .hd-laneway .rail { display: none; }
 .hd-laneway .nav { width: calc(100% - 24px); grid-template-columns: minmax(0, 1fr) auto; }
 .hd-laneway .signin, .hd-laneway .cta { display: none; }
