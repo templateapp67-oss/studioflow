@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import storefrontHandler, { configureStorefrontRendererLoader } from '../api/storefront.ts';
+import { tsImport } from 'tsx/esm/api';
+
+// The offline verification runner executes .mjs files with plain Node, so
+// load the TypeScript dependency graph with the project's installed TS loader.
+const { default: storefrontHandler, configureStorefrontRendererLoader } =
+  await tsImport('../api/storefront.ts', import.meta.url);
 
 // The worker entry must never evaluate the full SSR bundle during startup.
 const entry = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8');
