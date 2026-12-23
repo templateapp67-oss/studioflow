@@ -291,7 +291,8 @@ try {
       height: link.getBoundingClientRect().height,
       right: link.getBoundingClientRect().right,
     })));
-    assert.ok(actionBoxes.every((box) => box.height >= 44 && box.right <= window.innerWidth + 1),
+    const menuViewportWidth = await page.evaluate(() => window.innerWidth);
+    assert.ok(actionBoxes.every((box) => box.height >= 44 && box.right <= menuViewportWidth + 1),
       width + 'px mobile menu keeps every link reachable inside the viewport');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.querySelector('.hd-laneway #mobileMenu')?.hidden === true);
