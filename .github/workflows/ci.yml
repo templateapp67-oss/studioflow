@@ -154,7 +154,7 @@ jobs:
           set -euo pipefail
           node scripts/prepare-cloudflare-assets.mjs
           diagnostics="$(mktemp -d)"
-          npx --yes wrangler@4.44.0 dev --local --config wrangler.jsonc --ip 127.0.0.1 --port 8792 --local-protocol https --var STUDIOFLOW_LOCAL_AUDIT:1 >"$diagnostics/workerd.log" 2>&1 </dev/null &
+          npx --yes wrangler@4.153.0 dev --local --config wrangler.jsonc --ip 127.0.0.1 --port 8792 --local-protocol https --infer-origin-from-routes=false --var STUDIOFLOW_LOCAL_AUDIT:1 >"$diagnostics/workerd.log" 2>&1 </dev/null &
           worker_pid=$!
           cleanup() {
             status=$?
