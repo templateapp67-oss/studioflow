@@ -128,9 +128,8 @@ assert.match(
   'Worker health must positively identify isolated local-audit mode before storefront probes',
 );
 const workerSmokeSource = readFileSync('scripts/cloudflare-worker-smoke.mjs', 'utf8');
-assert.match(
-  workerSmokeSource,
-  /wrangler@4\\.153\\.0/,
+assert(
+  workerSmokeSource.includes("WRANGLER_VERSION = '4.153.0'"),
   'the QA-owned local Worker smoke uses a Wrangler version supporting route-origin opt-out',
 );
 assert.match(
