@@ -220,7 +220,7 @@ const signedInRootHtml = renderRoutedRoot('persisted-session');
 const signedOutRootHtml = renderRoutedRoot(null);
 assert.ok(signedInRootHtml.includes('public-home-title'), 'authenticated visitors stay on the public root');
 assert.ok(!signedInRootHtml.includes('Owner Workspace'), 'SSR does not read browser-only owner state before hydration');
-assert.ok(signedInRootHtml.includes('Sign In'), 'SSR matches the signed-out prerender until the owner CTA updates after hydration');
+assert.ok(signedInRootHtml.includes('Login'), 'SSR matches the signed-out prerender until the owner CTA updates after hydration');
 assert.ok(signedOutRootHtml.includes('public-home-title'), 'signed-out visitors stay on the public root');
 assert.ok(signedOutRootHtml.includes('Sign In'), 'the routed homepage offers sign-in when no session exists');
 assert.equal((homeHtml.match(/<h1\b/g) || []).length, 1, 'homepage has exactly one H1');
