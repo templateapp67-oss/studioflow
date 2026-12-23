@@ -38,11 +38,16 @@ function collectCss(key, seen = new Set(), css = new Set()) {
 }
 const templateCss = Object.fromEntries(Object.entries(templates).map(([type, key]) => [type, [...collectCss(key)]]));
 
-await build({
+const rendererBuild = await build({
+  metafile: true,
   entryPoints: ['server/storefrontRenderer.tsx'],
   outfile: 'dist/storefront-renderer.cjs',
   bundle: true,
   platform: 'node',
+  // Prefer tree-shakeable ESM dependencies when available. The Node default
+  // prefers CommonJS, which includes the full icon library and repeatedly
+  // wraps its exported namespace during Cloudflare Worker startup.
+  mainFields: ['module', 'main'],
   format: 'cjs',
   target: 'node22',
   // Bundle the React/template runtime into the included CJS file. The
@@ -77,4 +82,8 @@ await build({
     '__NEXORA_STOREFRONT_TEMPLATE_CSS__': JSON.stringify(templateCss),
   },
 });
+// Keep the expensive CommonJS icon namespace out of the startup graph.
+if (Object.keys(rendererBuild.metafile.inputs).some(file => /lucide-react[\\/]dist[\\/]cjs[\\/]/.test(file))) {
+  throw new Error('The SSR renderer must use tree-shakeable Lucide ESM modules.');
+}
 console.log('Built the server-side published salon renderer.');
