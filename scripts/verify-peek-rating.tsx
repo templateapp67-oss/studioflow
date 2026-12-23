@@ -1,10 +1,21 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {act, create} from 'react-test-renderer';
 import PeekRating, {REVIEW_RATING_LABELS} from '../src/components/PeekRating';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+const sharedEntry = readFileSync('src/main.tsx', 'utf8');
+assert.ok(sharedEntry.includes("import './components/PeekRating.css';"), 'PeekRating CSS is loaded by the shared client entry');
+assert.ok(sharedEntry.includes("import './components/RubberSegment.css';"), 'RubberSegment CSS is loaded by the shared client entry');
+const peekCss = readFileSync('src/components/PeekRating.css', 'utf8');
+const rubberCss = readFileSync('src/components/RubberSegment.css', 'utf8');
+assert.match(peekCss, /^\\.peek-rating\\s*\\{/m);
+assert.match(rubberCss, /^\\.nx-rubber-segment\\s*\\{/m);
+assert.doesNotMatch(peekCss, /(^|})\\s*(?:button|svg|body|html|:root|\\*)\\s*\\{/m, 'PeekRating styles must remain scoped');
+assert.doesNotMatch(rubberCss, /(^|})\\s*(?:button|svg|body|html|:root|\\*)\\s*\\{/m, 'RubberSegment styles must remain scoped');
 
 const html = renderToStaticMarkup(<PeekRating value={3} readOnly ariaLabel="Salon rating"/>);
 assert.match(html, /role="img"/);
