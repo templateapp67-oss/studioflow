@@ -1,8 +1,9 @@
+import { LinkReveal } from './LinkReveal';
 import React, { useState } from 'react';
 import type { SalonProfile } from '../types';
 import { websiteLink } from '../lib/supabase';
 import { generateSeoDefaults } from '../lib/useSeoMetadata';
-import { Globe, Search, Check, Sparkles, Image as ImageIcon, Share2, Code, Copy, ExternalLink, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Globe, Search, Check, Sparkles, Image as ImageIcon, Share2, Code, ExternalLink, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { BrandImageField } from './BrandImageField';
 
 export function SeoSettingsManager({
@@ -16,7 +17,6 @@ export function SeoSettingsManager({
 }) {
   const seo = profile.seo || {};
   const [notice, setNotice] = useState('');
-  const [copiedUrl, setCopiedUrl] = useState(false);
   const [activeTab, setActiveTab] = useState<'meta' | 'social' | 'schema'>('meta');
   const [previewPlatform, setPreviewPlatform] = useState<'google' | 'facebook' | 'twitter' | 'jsonld'>('google');
 
@@ -64,12 +64,6 @@ export function SeoSettingsManager({
   const flash = (msg: string) => {
     setNotice(msg);
     setTimeout(() => setNotice(''), 3000);
-  };
-
-  const copyUrl = () => {
-    navigator.clipboard.writeText(fullUrl).catch(() => {});
-    setCopiedUrl(true);
-    setTimeout(() => setCopiedUrl(false), 2000);
   };
 
   // SEO Score calculation
@@ -180,11 +174,9 @@ export function SeoSettingsManager({
               {totalScore}% Complete
             </span>
           </div>
-          {fullUrl && <button type="button" onClick={copyUrl} className="text-xs font-mono text-purple-700 hover:underline flex items-center gap-1">
-            <Copy className="w-3 h-3" />
-            {copiedUrl ? 'Copied URL!' : fullUrl}
-          </button>}
         </div>
+
+        {fullUrl && <LinkReveal value={fullUrl} label="Published website URL" copyLabel="Copy URL" copiedLabel="Copied URL!"/>}
 
         {/* Progress Bar */}
         <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">

@@ -1,0 +1,32 @@
+.nx-link-reveal {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  min-width: 0;
+  border: 1px solid #574779;
+  border-radius: 16px;
+  background: #18142d;
+  color: #fff;
+  padding: 8px;
+  font-family: inherit;
+  font-size: 13px;
+}
+.nx-link-reveal[data-disabled=true] { opacity: .65; }
+.nx-link-reveal__row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.nx-link-reveal__row > svg { flex: none; margin-inline: 4px; color: #cbb7ff; }
+.nx-link-reveal__value { flex: 1 1 88px; min-width: 0; overflow-wrap: anywhere; font: 13px/1.4 ui-monospace, monospace; }
+.nx-link-reveal .nx-link-reveal__eye,
+.nx-link-reveal .nx-link-reveal__copy {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; min-width: 44px; flex: none;
+  border: 1px solid #736295; border-radius: 10px;
+  background: #302548; color: #fff; padding: 8px 12px;
+  font: 700 12px/1.3 system-ui, sans-serif; cursor: pointer;
+}
+.nx-link-reveal .nx-link-reveal__copy { background: #6940b8; }
+.nx-link-reveal .nx-link-reveal__eye:hover, .nx-link-reveal .nx-link-reveal__copy:hover { background: #52357d; }
+.nx-link-reveal button:focus-visible { outline: 2px solid #e1d1ff; outline-offset: 2px; }
+.nx-link-reveal button:disabled { cursor: not-allowed; opacity: .65; }
+.nx-link-reveal__notice { color: #fff; margin: 6px 4px 0; font: 12px/1.4 system-ui, sans-serif; }
+.nx-link-reveal__manual { box-sizing: border-box; width: 100%; margin-top: 6px; padding: 8px; color: #18142d; background: #fff; border-radius: 8px; font: 12px/1.4 monospace; }
+.nx-link-reveal__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

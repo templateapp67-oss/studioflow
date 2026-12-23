@@ -12,7 +12,7 @@
     "lint": "tsc --noEmit",
     "lint:edge": "tsc -p tsconfig.edge.json --noEmit",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.edge.json --noEmit",
-    "test": "npm run lint && npm run lint:edge && npm run build && npm run test:built && npm run test:voice && npm run test:phone-receptionist && npm run test:customer-identity && npm run test:booking-diagnostics && npm run test:nexora-contracts",
+    "test": "npm run lint && npm run lint:edge && npm run build && npm run test:built && npm run test:voice && npm run test:phone-receptionist && npm run test:customer-identity && npm run test:booking-diagnostics && npm run test:nexora-contracts && npm run test:link-reveal",
     "test:voice": "node --import tsx --test tests/voiceSession.test.ts",
     "test:phone-receptionist": "node --import tsx --test tests/phoneReceptionist.test.ts",
     "test:customer-identity": "node scripts/verify-unified-customer-identity.mjs && node scripts/verify-customer-unified-identity.mjs && node scripts/verify-customer-profile-conflict-recovery.mjs && node scripts/verify-customer-contact-recovery-db.mjs && node scripts/verify-live-customer-contact-recovery.mjs",
@@ -61,6 +61,7 @@
     "qa:browser": "node scripts/verify-qa-cross-browser.mjs",
     "qa:webhooks": "node scripts/verify-provider-webhook-concurrency.mjs",
     "test:booking-diagnostics": "node scripts/verify-booking-diagnostics.mjs && node scripts/verify-booking-email-parity.mjs",
+    "test:link-reveal": "node --import tsx --test tests/linkReveal.test.tsx",
     "test:nexora-contracts": "node --import tsx --test tests/nexoraContracts.test.ts tests/nexoraLoaders.test.tsx",
     "build:cloudflare": "npm run build && node scripts/prepare-cloudflare-assets.mjs"
   },

@@ -25,7 +25,7 @@ await act(async()=>release());assert.equal(success,1);
 await act(async()=>root.update(<WebsitePublishPanel published={{slug:'my-salon',published_at:'2026-10-11'}}/>));
 assert.ok(root.root.findByType('h2').children.includes('Your Website Is Ready!'));
 assert.equal(root.root.findAllByType('a')[1].props.href,'https://studioflow.example/?site=my-salon');
-await act(async()=>root.root.findByType('button').props.onClick());assert.equal(copied,'https://studioflow.example/?site=my-salon');
+await act(async()=>root.root.findByProps({'aria-label':'Copy live link'}).props.onClick());assert.equal(copied,'https://studioflow.example/?site=my-salon');
 await act(async()=>root.unmount());
 const successBeforeFailure=success;
 await act(async()=>{root=create(<WebsitePublishPanel published={null} profile={profile} services={services} onPublish={async()=>{throw {message:'duplicate key value violates unique constraint',code:'23505',details:'Key (slug) already exists',hint:'Choose another website address'};}} onPublished={()=>success++}/>);});
