@@ -15,7 +15,9 @@ import type { BusinessTypeId } from '../types';
 import { NexoraTemplateLibrary } from './nexora/NexoraTemplateLibrary';
 import { ExploreNexoraSection } from './nexora/ExploreNexoraSection';
 import { NexoraBrandMark } from './nexora/NexoraBrand';
-import AnimatedContent from './AnimatedContent';
+import DeployPlatformHeaderLaneway from './DeployPlatformHeaderLaneway';
+import ScrollStack, { ScrollStackItem } from './scroll-stack/ScrollStack';
+import './scroll-stack/nexoraPlatformScroll.css';
 import { StarBorderWrap } from './StarBorderWrap';
 import { SiteHeader } from './nexora-landing/sections/SiteHeader';
 import { NexoraBreadcrumbs } from './nexora-landing/sections/NexoraBreadcrumbs';
@@ -204,6 +206,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
       />
 
       <main id="public-main-content">
+        <DeployPlatformHeaderLaneway />
         {/* 1 · Hero — one H1, one primary action, the LCP image. */}
         <section aria-labelledby="public-home-title" className="relative isolate overflow-hidden border-b nx-border nx-surface-alt">
           <div className="relative mx-auto grid max-w-[1280px] items-center gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12 lg:px-8 lg:py-14">
@@ -217,11 +220,11 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                 {/* The library action keeps its accessible link preview: the
                     trigger stays an ordinary anchor, and the rich card opens on
                     hover, on focus, and on ArrowDown. */}
-                <HoverCard
-                  label="NEXORA Template Library link preview"
-                  className="public-homepage__template-preview"
-                  trigger={(
-                    <StarBorderWrap radius={14}>
+                <StarBorderWrap radius={14}>
+                  <HoverCard
+                    label="NEXORA Template Library link preview"
+                    className="public-homepage__template-preview"
+                    trigger={(
                       <a
                         href={PRIMARY_CTA_HREF}
                         onClick={() => trackNexoraFunnel('cta_click', { cta_id: 'explore_16_templates', placement: 'homepage_hero', destination: PRIMARY_CTA_HREF })}
@@ -229,24 +232,24 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
                       >
                         {PRIMARY_CTA_LABEL} <ArrowRight size={17} aria-hidden="true" />
                       </a>
-                    </StarBorderWrap>
-                  )}
-                >
-                  <div className="public-homepage__template-preview-card">
-                    <span className="nx-hover-card__eyebrow">This page · section preview</span>
-                    <h2 className="nx-hover-card__title">NEXORA Template Library</h2>
-                    <p className="nx-hover-card__summary">
-                      Browse salon, spa and beauty-business website designs before choosing a template.
-                    </p>
-                    <div className="nx-hover-card__meta" aria-label="Library contents">
-                      <span>16 templates</span>
-                      <span>15 categories</span>
+                    )}
+                  >
+                    <div className="public-homepage__template-preview-card">
+                      <span className="nx-hover-card__eyebrow">This page · section preview</span>
+                      <h2 className="nx-hover-card__title">NEXORA Template Library</h2>
+                      <p className="nx-hover-card__summary">
+                        Browse salon, spa and beauty-business website designs before choosing a template.
+                      </p>
+                      <div className="nx-hover-card__meta" aria-label="Library contents">
+                        <span>16 templates</span>
+                        <span>15 categories</span>
+                      </div>
+                      <a className="nx-hover-card__action" href={PRIMARY_CTA_HREF}>
+                        Browse the library <ArrowRight size={14} aria-hidden="true" />
+                      </a>
                     </div>
-                    <a className="nx-hover-card__action" href={PRIMARY_CTA_HREF}>
-                      Browse the library <ArrowRight size={14} aria-hidden="true" />
-                    </a>
-                  </div>
-                </HoverCard>
+                  </HoverCard>
+                </StarBorderWrap>
                 {authenticated ? (
                   <StarBorderWrap radius={12}>
                     <a href="/login" className="nx-home-btn nx-home-btn--primary">
@@ -332,25 +335,32 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
         <section id="features" aria-labelledby="features-title" className="nx-section nx-surface">
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <SectionHeading id="features-title" eyebrow="NEXORA SalonOS platform" title="Your website, booking app and owner workspace" />
-            <AnimatedContent
-              className="nx-home-platform"
-              distance={100}
-              direction="vertical"
-              duration={0.8}
-              ease="power3.out"
-              blur={0}
-              stagger={0.08}
-              threshold={0.1}
+            <ScrollStack
+              className="nexora-platform-scroll"
+              itemDistance={110}
+              itemStackDistance={24}
+              stackPosition="15%"
+              itemScale={0.04}
+              baseScale={0.9}
+              dimAmount={0.14}
+              blurAmount={0}
+              holdDistance={160}
+              smoothScroll={false}
+              useWindowScroll
             >
               {platformLinks.map(({ icon: Icon, title, description, href, action }) => (
-                <article className="nx-home-platform__card" key={title}>
-                  <Icon size={24} aria-hidden="true" />
-                  <h3 className="nx-t-lead font-bold">{title}</h3>
-                  <p className="nx-t-body nx-body-ink">{description}</p>
-                  <a href={href} className="nx-home-platform__link">{action} <ArrowRight size={16} aria-hidden="true" /></a>
-                </article>
+                <ScrollStackItem key={title} itemClassName="nexora-platform-scroll__item">
+                  <article className="nx-home-platform__card nexora-platform-scroll__content">
+                    <Icon size={24} aria-hidden="true" />
+                    <h3 className="nx-t-lead font-bold">{title}</h3>
+                    <p className="nx-t-body nx-body-ink">{description}</p>
+                    <a href={href} className="nx-home-platform__link">
+                      {action} <ArrowRight size={16} aria-hidden="true" />
+                    </a>
+                  </article>
+                </ScrollStackItem>
               ))}
-            </AnimatedContent>
+            </ScrollStack>
             <details className="nx-home-platform__details">
               <summary className="nx-t-body font-bold">What can I manage with SalonOS?</summary>
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
