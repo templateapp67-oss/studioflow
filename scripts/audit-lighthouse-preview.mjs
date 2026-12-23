@@ -270,7 +270,7 @@ for (const route of routes) {
       assert.match(fixtureHtml, /Offline Signature Haircut/,
         'The query-param route must contain its service content in SSR HTML.');
 
-      const desktopResult = await lighthouse(url, {
+      const runDesktopLighthouse = () => lighthouse(url, {
         port: chrome.port,
         output: 'json',
         logLevel: 'error',
@@ -283,7 +283,18 @@ for (const route of routes) {
         extends: 'lighthouse:default',
         settings: { skipAudits: ['is-crawlable', 'robots-txt'] },
       });
-      page.desktop = rawMetrics(desktopResult.lhr);
+      // Use the same fixed three-run sampling policy as the mobile fixture.
+      // Keep all samples and apply exactly the existing strict budgets.
+      page.desktopSamples = [];
+      for (let sample = 0; sample < 3; sample++) {
+        page.desktopSamples.push(rawMetrics((await runDesktopLighthouse()).lhr));
+      }
+      page.desktop = Object.fromEntries(
+        Object.keys(page.desktopSamples[0]).map(key =>
+          [key, median(page.desktopSamples.map(sample => sample[key]))]),
+      );
+      console.log('Storefront desktop samples (FCP/LCP ms): ' +
+        JSON.stringify(page.desktopSamples.map(({ fcpMs, lcpMs }) => ({ fcpMs, lcpMs }))));
       page.desktopFailures = [];
       if (page.desktop.fcpMs === null || page.desktop.fcpMs >= report.budgets.desktopFcpMs) {
         page.desktopFailures.push('desktop FCP is not under 3 seconds');

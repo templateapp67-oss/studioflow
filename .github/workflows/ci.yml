@@ -176,7 +176,7 @@ jobs:
           # Limit this exception to the fixed loopback URL; never follow redirects.
           ready=0
           for i in $(seq 1 90); do
-            if status=$(curl --noproxy '*' --proto '=https' --insecure --http1.1 --silent --max-time 2 --output /dev/null --write-out '%{http_code}' "$base/api/health") && [ "$status" = 200 ]; then
+            if status=$(curl --noproxy '*' --proto '=https' --insecure --http1.1 --silent --max-time 2 --dump-header "$diagnostics/health.headers" --output /dev/null --write-out '%{http_code}' "$base/api/health") && [ "$status" = 200 ]; then
               ready=1
               break
             fi
@@ -186,6 +186,8 @@ jobs:
             sleep 1
           done
           [ "$ready" = 1 ]
+          # Do not send a storefront request unless the real Worker confirms isolation.
+          tr -d '\r' <"$diagnostics/health.headers" | grep -Fxi 'x-nexora-worker-audit: local'
           probe() {
             name=$1
             expected=$2

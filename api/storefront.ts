@@ -77,8 +77,11 @@ export function configureStorefrontRenderer(value: Renderer): void {
 type PublicLookup = { data: any; error: any };
 let workerPublicLookup: ((slug: string) => Promise<PublicLookup>) | null = null;
 
-export function configureWorkerPublicStorefrontLookup(fetcher: typeof fetch = fetch): void {
+let workerLocalAudit = false;
+export function configureWorkerPublicStorefrontLookup(fetcher: typeof fetch = fetch, localAudit = false): void {
+  workerLocalAudit = localAudit;
   workerPublicLookup = async (slug) => {
+    if (workerLocalAudit) throw new Error('Live database requests are disabled during Worker local audit.');
     const origin = assertSafeOutboundUrl(SUPABASE_URL);
     if (origin.hostname !== EXPECTED_SUPABASE_HOST ||
         !SUPABASE_PUBLISHABLE_KEY || SUPABASE_PUBLISHABLE_KEY.startsWith('sb_secret_')) {
@@ -385,8 +388,11 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
       return method === 'HEAD' ? res.end() : res.send('<!doctype html><html><head><meta name="robots" content="noindex"><title>NEXORA temporarily unavailable</title></head><body><h1>NEXORA is temporarily unavailable.</h1></body></html>');
     }
   }
-  const localAuditRequest = process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
-    && (hostname === 'localhost' || hostname === '127.0.0.1');
+  // The Worker entry enforces the actual loopback URL before delegating to
+  // Node HTTP; do not infer Worker audit mode from bridged process.env/Host.
+  const localAuditRequest = workerLocalAudit || (!workerPublicLookup
+    && process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
+    && (hostname === 'localhost' || hostname === '127.0.0.1'));
   const scopedPreviewHost = /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\.vercel\.app$/i.test(hostname);
   const previewAuditRequest = process.env.VERCEL === '1'
     && process.env.VERCEL_ENV === 'preview'

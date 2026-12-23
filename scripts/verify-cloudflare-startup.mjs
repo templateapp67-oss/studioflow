@@ -9,6 +9,9 @@ const entry = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8
 assert.match(entry, /^import storefrontRenderer from '\.\.\/dist\/storefront-renderer\.cjs';/m);
 assert.match(entry, /configureStorefrontRenderer\(/);
 assert.doesNotMatch(entry, /configureStorefrontRendererLoader/);
+assert.match(entry, /configureWorkerPublicStorefrontLookup\(fetch, localAudit\)/);
+assert.match(entry, /localAudit && url\.hostname !== '127\.0\.0\.1' && url\.hostname !== 'localhost'/);
+assert.match(entry, /X-NEXORA-Worker-Audit/);
 const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
 assert.equal(config.minify, true);
 
@@ -18,7 +21,10 @@ const site = { profile, services: [], branding: {} };
 configureStorefrontRenderer({
   getStorefrontShellHtml: () => shell,
   getStorefrontAssetTags: () => '<script type="module" src="/assets/fixture.js"></script>',
-  renderPublishedSalonHtml: () => ({ html: '<h1>Fixture Salon</h1>', preloadTags: [], profile, normalizedContent: {}, site }),
+  renderPublishedSalonHtml: (content) => ({
+    html: '<h1>' + (content?.profile?.businessName || profile.businessName) + '</h1>',
+    preloadTags: [], profile: content?.profile || profile, normalizedContent: {}, site,
+  }),
 });
 
 let calls = 0;
@@ -76,4 +82,18 @@ for (const slug of ['outage', 'redirect', 'duplicate']) {
 assert.equal((await request('/?site=fixture')).code, 200, 'failed request does not poison later requests');
 releaseAbandoned(Response.json([]));
 assert.equal((await abandoned).code, 404);
-console.log('PASS: Cloudflare synchronous renderer, request-local public lookup, SEO and retry isolation.');
+// Explicit Worker fixture binding works even without the bridged Node env
+// or loopback Host header, while the entry itself rejects non-loopback URLs.
+const beforeAudit = calls;
+configureWorkerPublicStorefrontLookup(async () => {
+  calls += 1;
+  throw new Error('Offline Worker audit must never call the production endpoint.');
+}, true);
+const audit = await request('/?site=nexora-ssr-preview-published-fixture');
+assert.equal(audit.code, 200);
+assert.equal(audit.headers['X-NEXORA-SSR-Lookup'], 'local-fixture');
+assert.match(audit.body, /NEXORA Offline SSR Fixture Salon/);
+assert.equal((await request('/?site=nexora-ssr-preview-published-fixture', 'HEAD')).code, 200);
+assert.equal((await request('/?site=nexora-ssr-missing-fixture')).code, 404);
+assert.equal(calls, beforeAudit);
+console.log('PASS: Cloudflare synchronous renderer, request-local public lookup, SEO, retry isolation and offline Worker fixture.');
