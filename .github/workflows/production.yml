@@ -457,7 +457,7 @@ jobs:
         run: >-
           supabase functions deploy
           submit-landing-lead
-          nexora-whatsapp-connect nexora-whatsapp-webhook
+          nexora-whatsapp-connect nexora-whatsapp-webhook salon-wa-hub
           studioflow-whatsapp-booking studioflow-booking-invoices
           resend-webhook studioflow-auth-email-hook
           nexora-mobile-qr studioflow-service-ai-images studioflow-campaign-whatsapp studioflow-customer-retention
