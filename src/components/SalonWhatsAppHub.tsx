@@ -113,7 +113,6 @@ export function SalonWhatsAppHub({
   const on =
       entitled &&
       (desk || (tab === "bot" ? flags.bot !== false : !!flags[tab])),
-  const on = desk || (tab === "bot" ? flags.bot !== false : !!flags[tab]),
     flows = form.flows || rules.flows || defaults;
   const update = (v: Row) => change((prev) => ({ ...prev, ...v }));
   const load = useCallback(async () => {
@@ -405,7 +404,6 @@ export function SalonWhatsAppHub({
               role="switch"
               aria-checked={on}
               disabled={!ready || busy || !entitled}
-              disabled={!ready || busy}
               onClick={() => config({ flags: { ...flags, [tab]: !on } })}
             >
               {on ? "● On" : "○ Off"}
@@ -711,7 +709,6 @@ export function SalonWhatsAppHub({
                                 ? form.agentReply !== false
                                 : true,
                             }),
-                            .insert({ owner_id: owner, agent_id: form.agent }),
                       )
                     }
                   >
@@ -849,7 +846,6 @@ export function SalonWhatsAppHub({
                 ...(billing?.features.includes("checkout")
                   ? ["WhatsApp Review and Pay"]
                   : []),
-                "WhatsApp Review and Pay",
               ])}
               {field("customer", "Customer WhatsApp number", "tel")}
               {field("description", "Bill details")}

@@ -100,9 +100,15 @@ function fakeDb(flow = {}, branches = []) {
       return q;
     },
     async rpc(name,args){
-      if(name==='wa_access')return {data:true};
-      if(name==='wa_reserve')return {data:{ok:true}};
-      if(name==='wa_receipt')return {data:true};
+      if(name==='wa_access')return {data:state.aiEntitled !== false};
+      if(name==='wa_reserve'){
+        state.reservations = [...(state.reservations || []), args];
+        return {data:state.quotaAvailable === false ? {ok:false,action:'top_up'} : {ok:true}};
+      }
+      if(name==='wa_receipt'){
+        state.receipts = [...(state.receipts || []), args];
+        return {data:true};
+      }
       if(name==='studioflow_claim_webhook_event'){
         if(state.claimNext){const forced=state.claimNext;state.claimNext=null;return {data:forced};}
         return {data:{claimed:true,reason:null}};
@@ -162,10 +168,11 @@ const key = await webcrypto.subtle.importKey('raw',Buffer.alloc(32),'AES-GCM',fa
 const iv = new Uint8Array(12);
 const cipher = await webcrypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode('test-only-token'));
 const connection={owner_id:'owner-a',phone_number_id:'123456',access_token_ciphertext:Buffer.from(cipher).toString('base64'),access_token_iv:Buffer.from(iv).toString('base64')};
-async function inbound(flow, text, timestamp = String(Math.floor(Date.now()/1000)), branches = [], hub=null, human=false) {
+async function inbound(flow, text, timestamp = String(Math.floor(Date.now()/1000)), branches = [], hub=null, human=false, billing={}) {
   const db=fakeDb(flow, branches);
   db.state.hub=hub;
   db.state.human=human;
+  Object.assign(db.state,billing);
   const api=load('supabase/functions/nexora-whatsapp-webhook/index.ts',['handleInbound','notifyPayment'],db,
     async (url,init) => {
       assert.match(url,/123456\/messages$/);
@@ -183,6 +190,22 @@ assert.equal((await hubMessage('CANCEL')).flow.step,'handoff');
 assert.equal((await hubMessage('FAQ',true)).logs.filter(row=>row.direction==='outbound').length,0);
 assert.equal((await hubMessage('FAQ')).logs.at(-1).metadata.message,'Open on Sunday');
 assert.match((await hubMessage('POINTS')).logs.at(-1).metadata.message,/42/);
+// Catch merge regressions that add an unrestricted provider send beside the
+// metered reply. Exercise actual handler behaviour rather than matching text.
+for (const keyword of ['FAQ','POINTS','BOOK']) {
+  const allowed=await hubMessage(keyword);
+  assert.equal(allowed.logs.filter(row=>row.direction==='outbound').length,1,keyword+' sends exactly once');
+  assert.equal(allowed.reservations.length,1,keyword+' reserves exactly one AI credit');
+  assert.equal(allowed.receipts.length,1,keyword+' reconciles exactly once');
+  assert.equal(allowed.receipts[0].stage,'accepted');
+  for (const state of [{aiEntitled:false},{quotaAvailable:false}]) {
+    const denied=await inbound({step:'menu'},keyword,undefined,[],hubSettings,false,state);
+    assert.equal(denied.logs.filter(row=>row.direction==='outbound').length,0,keyword+' must not send without entitlement and quota');
+    assert.equal((denied.receipts||[]).length,0);
+    if (state.aiEntitled===false) assert.equal((denied.reservations||[]).length,0);
+  }
+}
+
 assert.equal((await hubMessage('STOP',true)).flow.optOut,true);
 assert.equal((await inbound({step:'choose_service'},'3')).flow.serviceId,'svc-3','3 must choose service, not hand off');
 assert.equal((await inbound({step:'choose_service'},'1garbage')).flow.step,'choose_service');

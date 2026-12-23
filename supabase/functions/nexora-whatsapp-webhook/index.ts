@@ -435,9 +435,6 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
     if(receipt.error)throw new Error('Usage reconciliation failed');
     return result;
   }
-  // Keep the original booking flow for salons that have never enabled the hub.
-  const settings = await db.from('wa_settings').select('flags,rules').eq('owner_id', connection.owner_id).maybeSingle();
-  if (settings.error) throw new Error('Hub settings unavailable');
   if (settings.data) {
     const { flags, rules } = settings.data;
     const thread = await db.from('wa_threads').select('human').eq('owner_id',connection.owner_id).eq('phone',sender).maybeSingle();
@@ -459,9 +456,6 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
     if (flags.extras && rules.balance && upper === 'POINTS' && paidAI.data) {
       const {data} = await db.from('wa_contacts').select('points').eq('owner_id',connection.owner_id).eq('phone',sender).maybeSingle();
       await botSend(db,connection,connection.owner_id,sender,data ? 'Last synced loyalty points: '+data.points : 'Please ask the salon to check your points.', 'conversation');
-    if (flags.extras && rules.balance && upper === 'POINTS') {
-      const {data} = await db.from('wa_contacts').select('points').eq('owner_id',connection.owner_id).eq('phone',sender).maybeSingle();
-      await sendSalonText(db,connection,connection.owner_id,sender,data ? 'Last synced loyalty points: '+data.points : 'Please ask the salon to check your points.', 'conversation');
       return;
     }
     if (flags.bot === false) return;
@@ -471,7 +465,6 @@ async function handleInbound(db: any, connection: Json, message: Json, contact: 
         r.keyword && String(r.keyword).trim().toUpperCase() === upper && r.reply && !['START','MENU','BOOK','STOP'].includes(upper));
       if (match) {
         await botSend(db,connection,connection.owner_id,sender,safeText(match.reply,1500),'conversation');
-        await sendSalonText(db,connection,connection.owner_id,sender,safeText(match.reply,1500),'conversation');
         return;
       }
       if (['BOOK','AVAILABILITY','PRICES','SERVICES'].includes(upper)) {
@@ -1076,4 +1069,3 @@ Deno.serve(async (req: Request) => {
     return json({ error: error instanceof Error ? error.message : 'WhatsApp webhook processing failed.' }, 500);
   }
 });
-

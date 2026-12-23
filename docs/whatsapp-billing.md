@@ -1,6 +1,6 @@
 # WhatsApp plans and credit billing
 
-This change depends on the WhatsApp Hub migration in PR #374. No production deployment or paid provider operation has been performed.
+PR #374 has merged; production history records the WhatsApp Hub migration 20261221130000 as applied. The billing migration 20261221183000 remains pending owner review. No production deployment or paid provider operation has been performed.
 
 The plan matrix is seeded in integer paise. The existing StudioFlow commercial workspace term and verified live Razorpay INR capture form the subscription source of truth. The entitlement view requires the active monthly plan version to have the exact listed price. Review the existing Razorpay catalog and tax treatment before activation; do not alter a paid term or silently change its price. Annual/trial terms are excluded from this monthly matrix. The owner counts as one agent seat. Seat limits cannot be bypassed with wallet credit. Premium staff branch access is scoped to ads mapped to that active branch; unassigned chats require an unscoped team agent. Staff must first be active salon team members.
 
@@ -23,4 +23,4 @@ Run node scripts/fixtures/whatsapp-billing.mjs for local SQL checks.
 - A top-up is credited only after a signed event, independently retrieved paid link, membership of the captured payment in that exact link, matching amount/currency, and zero refund. SQL makes duplicate credit impossible. The UI retains the same request key across retries, shows recent top-up status, and never automatically retries an uncertain creation.
 - Delivery updates are recorded even if a signed callback arrives before the worker saves the provider message ID. Unknown acceptance is marked for reconciliation, not replayed.
 - Run `node scripts/verify-whatsapp-billing-runtime.mjs` for mocked actual-handler checks and `node scripts/fixtures/whatsapp-billing.mjs` for database checks. Both are offline and do not establish provider readiness.
-- Release remains blocked pending review of the two exact pending migration checksums, independent staging/provider validation, partner pricing, approved templates/callback contract and any separately approved AutoPay mandate. Actual refunds and chargebacks still require manual reconciliation and wallet freeze. Do not send a live WhatsApp message or charge any customer for validation.
+- Release remains blocked pending review of the exact pending billing migration checksum, independent staging/provider validation, partner pricing, approved templates/callback contract and any separately approved AutoPay mandate. Actual refunds and chargebacks still require manual reconciliation and wallet freeze. Do not send a live WhatsApp message or charge any customer for validation.
