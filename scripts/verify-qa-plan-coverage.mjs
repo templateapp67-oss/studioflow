@@ -146,6 +146,27 @@ check('local Cloudflare Worker SSR smoke is part of regression and full QA', () 
   assert.match(smoke, /x-nexora-worker-audit/, 'the smoke verifies Worker audit mode before storefront probes');
 });
 
+check('read-only pricing preview stubs app-version polling and marks subscription conflict fixtures', () => {
+  const preview = readFileSync(`${root}scripts/verify-preview-browser-e2e.mjs`, 'utf8');
+  const diagnostics = readFileSync(`${root}scripts/browser-failure-details.mjs`, 'utf8');
+  for (const token of [
+    "requestUrl.pathname === '/app-version.json'",
+    'report.stubbedAppVersionRequests.push',
+    "'x-studioflow-preview-fixture': 'app-version'",
+    'report.abortedAppVersionRequests',
+    "'x-studioflow-preview-fixture': 'subscription-order-conflict'",
+    "assert.deepEqual(report.unexpectedSupabaseRequests, []",
+    "assert.deepEqual(report.failedRequests, []",
+  ]) assert.ok(preview.includes(token), `pricing preview E2E includes ${token}`);
+  assert.ok(!preview.includes('report.expectedNavigationCancellations'),
+    'app-version request aborts must fail the preview smoke instead of being waived');
+  for (const token of [
+    "res.headers()['x-studioflow-preview-fixture'] === 'subscription-order-conflict'",
+    "record('fixture-response'",
+    "record('fixture-console'",
+  ]) assert.ok(diagnostics.includes(token), `browser diagnostics handles only marked fixture conflicts: ${token}`);
+});
+
 check('every step command target exists', () => {
   for (const step of Object.values(QA_STEPS)) {
     const [command, ...rest] = step.run;

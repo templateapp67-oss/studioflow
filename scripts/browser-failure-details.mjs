@@ -19,12 +19,42 @@ export function collectBrowserDiagnostics(page) {
     try { frame = url(req.frame().url()); } catch {}
     return {method: req.method(), url: url(req.url()), resourceType: req.resourceType(), frame};
   };
+  const subscriptionEndpoint = 'https://zilwgiuiygqqardzutxi.supabase.co/functions/v1/studioflow-subscriptions';
+  const fixtureConflictConsoleCounts = new Map();
+  const endpointKey = raw => {
+    try { const source = new URL(raw); return source.origin + source.pathname; }
+    catch { return ''; }
+  };
   page.on('requestfailed', req => record('requestfailed', {...requestDetails(req), error: redact(req.failure()?.errorText)}));
-  page.on('response', res => { if (res.status() >= 400) record('http-error', {...requestDetails(res.request()), status: res.status()}); });
+  page.on('response', res => {
+    if (res.status() < 400) return;
+    const req = res.request();
+    const details = requestDetails(req);
+    const expectedSubscriptionConflict = res.status() === 409
+      && req.method().toUpperCase() === 'POST'
+      && endpointKey(req.url()) === subscriptionEndpoint
+      && res.headers()['x-studioflow-preview-fixture'] === 'subscription-order-conflict';
+    if (expectedSubscriptionConflict) {
+      const key = endpointKey(req.url());
+      fixtureConflictConsoleCounts.set(key, (fixtureConflictConsoleCounts.get(key) || 0) + 1);
+      record('fixture-response', {...details, status: 409, fixture: 'subscription-order-conflict'});
+      return;
+    }
+    record('http-error', {...details, status: res.status()});
+  });
   page.on('console', msg => {
     if (msg.type() !== 'error') return;
     const loc = msg.location();
-    record('console', {text: redact(msg.text()), source: url(loc.url), line: loc.lineNumber, column: loc.columnNumber, page: url(page.url())});
+    const source = url(loc.url);
+    const fixtureConflictCount = fixtureConflictConsoleCounts.get(source) || 0;
+    if (source === subscriptionEndpoint
+      && fixtureConflictCount > 0
+      && /409 \\(Conflict\\)/.test(msg.text())) {
+      fixtureConflictConsoleCounts.set(source, fixtureConflictCount - 1);
+      record('fixture-console', {text: redact(msg.text()), source, line: loc.lineNumber, column: loc.columnNumber, page: url(page.url())});
+      return;
+    }
+    record('console', {text: redact(msg.text()), source, line: loc.lineNumber, column: loc.columnNumber, page: url(page.url())});
   });
   page.on('pageerror', err => record('pageerror', {text: redact(err.message), stack: redact(err.stack), page: url(page.url())}));
   return events;

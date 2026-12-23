@@ -32,6 +32,8 @@ const report = {
   stubbedExternalRequests: [],
   stubbedAuraRpcRequests: [],
   stubbedCheckoutRequests: [],
+  stubbedAppVersionRequests: [],
+  abortedAppVersionRequests: [],
   unexpectedCheckoutStatusRequests: [],
   checkoutLaunches: [],
   checkoutLifecycleChecks: [],
@@ -47,7 +49,6 @@ const report = {
   unexpectedSupabaseRequests: [],
   stubbedAuthUserRequests: [],
   failedRequests: [],
-  expectedNavigationCancellations: [],
   consoleErrors: [],
   pageErrors: [],
   viewports: [],
@@ -69,7 +70,8 @@ function saveReport() {
     `- Preview URL: ${report.previewUrl || 'missing'}`,
     `- Blocked backend write requests: ${report.blockedWriteRequests.length}`,
     `- Failed requests: ${report.failedRequests.length}`,
-    `- Expected navigation cancellations: ${report.expectedNavigationCancellations.length}`,
+    `- App-version fixture requests: ${report.stubbedAppVersionRequests.length}`,
+    `- Aborted app-version requests: ${report.abortedAppVersionRequests.length}`,
     `- Unexpected Supabase requests: ${report.unexpectedSupabaseRequests.length}`,
     `- Synthetic Auth user fixtures: ${report.stubbedAuthUserRequests.length}`,
     `- Anonymous public table reads: ${report.publicTableReadRequests.length}`,
@@ -206,6 +208,20 @@ try {
     // Start checkout coverage without an active term, then switch to an active fixture for lock assertions.
     let ownerBillingSnapshotMode = 'none';
     let checkoutCreateOrderResponseMode = 'success';
+    const expectedFixtureConflictConsoleCounts = new Map();
+    page.on('response', (response) => {
+      if (response.status() !== 409 || response.request().method().toUpperCase() !== 'POST') return;
+      try {
+        const source = new URL(response.url());
+        if (source.origin !== 'https://zilwgiuiygqqardzutxi.supabase.co'
+          || source.pathname !== '/functions/v1/studioflow-subscriptions'
+          || response.headers()['x-studioflow-preview-fixture'] !== 'subscription-order-conflict') return;
+        const key = source.origin + source.pathname;
+        expectedFixtureConflictConsoleCounts.set(key, (expectedFixtureConflictConsoleCounts.get(key) || 0) + 1);
+      } catch {
+        // Malformed or non-fixture responses are never treated as expected.
+      }
+    });
     page.on('console', (msg) => {
       if (msg.type() !== 'error') return;
       const location = msg.location();
@@ -219,9 +235,15 @@ try {
       }
       // The duplicate-order path deliberately returns HTTP 409. That is a
       // handled business response, not an unhandled browser console failure.
+      const fixtureConflictKey = location.url
+        ? (() => { try { const source = new URL(location.url); return source.origin + source.pathname; } catch { return ''; } })()
+        : '';
+      const fixtureConflictCount = expectedFixtureConflictConsoleCounts.get(fixtureConflictKey) || 0;
       if (checkoutCreateOrderResponseMode === 'processed'
         && isSubscriptionEndpoint
-        && /409 \(Conflict\)/.test(msg.text())) {
+        && fixtureConflictCount > 0
+        && /409 \\(Conflict\\)/.test(msg.text())) {
+        expectedFixtureConflictConsoleCounts.set(fixtureConflictKey, fixtureConflictCount - 1);
         report.expectedHandledCheckoutConflicts.push({ width: viewport.width, status: 409 });
         return;
       }
@@ -236,18 +258,13 @@ try {
       const failure = req.failure()?.errorText || 'request failed';
       let requestUrl = null;
       try { requestUrl = new URL(req.url()); } catch { /* malformed URLs remain failures below */ }
-      // The global version poll is deliberately fire-and-forget. Navigating away
-      // from a route can cancel that same-origin GET before it completes; this is
-      // a normal navigation cancellation, not a failed API/data request.
       if (req.method().toUpperCase() === 'GET'
-        && requestUrl?.origin === new URL(previewUrl).origin
-        && requestUrl.pathname === '/app-version.json'
-        && failure === 'net::ERR_ABORTED') {
-        report.expectedNavigationCancellations.push({
+        && requestUrl?.origin === previewOrigin
+        && requestUrl.pathname === '/app-version.json') {
+        report.abortedAppVersionRequests.push({
           endpoint: safeEndpoint(req.url()),
           error: failure,
         });
-        return;
       }
       report.failedRequests.push({ endpoint: safeEndpoint(req.url()), error: failure });
     });
@@ -255,6 +272,23 @@ try {
       const req = route.request();
       const method = req.method().toUpperCase();
       const requestUrl = new URL(req.url());
+      if (method === 'GET'
+        && requestUrl.origin === previewOrigin
+        && requestUrl.pathname === '/app-version.json') {
+        const previewCommit = String(process.env.GITHUB_SHA || process.env.RENDER_GIT_COMMIT || '').trim();
+        const version = `local-${previewCommit ? previewCommit.slice(0, 16) : 'preview-fixture'}`;
+        report.stubbedAppVersionRequests.push({ endpoint: safeEndpoint(req.url()), version, width: viewport.width });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json; charset=utf-8',
+          headers: {
+            'cache-control': 'no-store',
+            'x-studioflow-preview-fixture': 'app-version',
+          },
+          body: JSON.stringify({ version }),
+        });
+        return;
+      }
       const isClarityTelemetry = method === 'POST'
         && (requestUrl.hostname === 'clarity.ms' || requestUrl.hostname.endsWith('.clarity.ms'))
         && requestUrl.pathname === '/collect';
@@ -343,7 +377,10 @@ try {
               await route.fulfill({
                 status: 409,
                 contentType: 'application/json',
-                headers: { 'access-control-allow-origin': previewOrigin },
+                headers: {
+                  'access-control-allow-origin': previewOrigin,
+                  'x-studioflow-preview-fixture': 'subscription-order-conflict',
+                },
                 body: JSON.stringify({
                   error: 'ORDER_ALREADY_PROCESSED',
                   message: 'This subscription order is already processed or is no longer open. Please do not pay again using this same order. Check your active plan and billing history first. This is different from choosing a new plan while your current subscription is active.',
@@ -1400,6 +1437,10 @@ try {
     await context.close();
   }
   assert.deepEqual(report.blockedWriteRequests, [], `Preview attempted ${report.blockedWriteRequests.length} backend write request(s)`);
+  assert.ok(report.stubbedAppVersionRequests.length >= 2,
+    'Both desktop and mobile pricing sessions must resolve app-version.json from the local read-only fixture');
+  assert.deepEqual(report.abortedAppVersionRequests, [],
+    'The local app-version fixture must complete before route navigation; aborts are not waived');
   assert.ok(
     report.allowedReadOnlyRpcRequests.every((item) =>
       item.method === 'POST' && (
