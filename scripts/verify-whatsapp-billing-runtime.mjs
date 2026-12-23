@@ -2,14 +2,15 @@
 // provider requests, messages, wallet charges or database operations.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createHmac, webcrypto } from 'node:crypto';
+import { createHmac, randomBytes, webcrypto } from 'node:crypto';
 import vm from 'node:vm';
 import ts from 'typescript';
 
 const owner='11111111-1111-4111-8111-111111111111';
 const request='22222222-2222-4222-8222-222222222222';
 const row={id:request,owner_id:owner,amount:500,reference:'plink_fixture',status:'pending',checkout_url:'https://rzp.io/i/fixture'};
-const secret='fixture-only-secret';
+// Generate an ephemeral test-only HMAC key; never keep a literal signing key in source.
+const secret=randomBytes(32).toString('hex');
 const link={id:row.reference,reference_id:row.id,status:'paid',currency:'INR',amount:500,amount_paid:500};
 const pay={id:'pay_fixture',status:'captured',currency:'INR',amount:500,captured:true,amount_refunded:0};
 const state={credits:0,fetches:[],receipts:[],member:true,refund:0,authorized:true};
