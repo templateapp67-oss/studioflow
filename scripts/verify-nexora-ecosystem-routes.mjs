@@ -297,7 +297,7 @@ const aboutCatalog = aboutDocument.match(/<section id="free-salon-website-templa
 const aboutTemplateUrls = new Set(Array.from(aboutCatalog.matchAll(/href="(\/template-pages\/[^"]+\.html)"/g), (match) => match[1]));
 assert.equal(aboutTemplateUrls.size, 16, 'About links directly to all public template demos');
 for (const url of aboutTemplateUrls) assert.ok(existsSync('dist' + url), `Template demo exists at ${url}`);
-const portfolio = aboutDocument.match(/<section id="product-portfolio"[\\s\\S]*?<\\/section>/)?.[0] ?? '';
+const portfolio = aboutDocument.match(/<section id="product-portfolio"[\s\S]*?<\/section>/)?.[0] ?? '';
 assert.equal((portfolio.match(/Coming Soon/g) ?? []).length, 14, 'About renders all 14 Rogentara products with a Coming Soon label');
 for (const id of ['rogentara', 'who-we-serve', 'product-portfolio', 'capabilities', 'approach', 'mission-vision', 'founder-message', 'salonos', 'free-salon-website-templates', 'android-salon-booking-app', 'about-faq']) {
   assert.ok(aboutDocument.includes(`href="#${id}"`) && aboutDocument.includes(`id="${id}"`), `About section navigation resolves to ${id}`);
