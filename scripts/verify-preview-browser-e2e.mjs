@@ -242,7 +242,7 @@ try {
       if (checkoutCreateOrderResponseMode === 'processed'
         && isSubscriptionEndpoint
         && fixtureConflictCount > 0
-        && /409 \\(Conflict\\)/.test(msg.text())) {
+        && msg.text().includes('409 (Conflict)')) {
         expectedFixtureConflictConsoleCounts.set(fixtureConflictKey, fixtureConflictCount - 1);
         report.expectedHandledCheckoutConflicts.push({ width: viewport.width, status: 409 });
         return;

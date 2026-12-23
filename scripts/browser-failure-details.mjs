@@ -49,7 +49,7 @@ export function collectBrowserDiagnostics(page) {
     const fixtureConflictCount = fixtureConflictConsoleCounts.get(source) || 0;
     if (source === subscriptionEndpoint
       && fixtureConflictCount > 0
-      && /409 \\(Conflict\\)/.test(msg.text())) {
+      && msg.text().includes('409 (Conflict)')) {
       fixtureConflictConsoleCounts.set(source, fixtureConflictCount - 1);
       record('fixture-console', {text: redact(msg.text()), source, line: loc.lineNumber, column: loc.columnNumber, page: url(page.url())});
       return;

@@ -162,9 +162,12 @@ check('read-only pricing preview stubs app-version polling and marks subscriptio
     'app-version request aborts must fail the preview smoke instead of being waived');
   for (const token of [
     "res.headers()['x-studioflow-preview-fixture'] === 'subscription-order-conflict'",
+    "msg.text().includes('409 (Conflict)')",
     "record('fixture-response'",
     "record('fixture-console'",
   ]) assert.ok(diagnostics.includes(token), `browser diagnostics handles only marked fixture conflicts: ${token}`);
+  assert.ok(preview.includes("msg.text().includes('409 (Conflict)')"),
+    'the pricing smoke must correlate the 409 console line with a marked fixture response');
 });
 
 check('every step command target exists', () => {
