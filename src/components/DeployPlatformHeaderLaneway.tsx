@@ -821,10 +821,37 @@ function runHero(rootEl, onReplay) {
     if (nextOpen && focusFirst) mobileMenu.querySelector('a[href]')?.focus();
   }
   const onBurgerClick = (event) => setMenuOpen(burger.getAttribute('aria-expanded') !== 'true', event.detail === 0);
+  let pendingMenuHash = null;
+  let menuFocusFrame = 0;
+  const restoreMenuFocus = () => {
+    if (menuFocusFrame) cancelAnimationFrame(menuFocusFrame);
+    menuFocusFrame = requestAnimationFrame(() => {
+      menuFocusFrame = 0;
+      if (burger.isConnected && mobileMenu.hidden && isMobileNavigationViewport()) {
+        burger.focus({ preventScroll: true });
+      }
+    });
+  };
+  const onMenuHashChange = () => {
+    if (pendingMenuHash && window.location.hash === pendingMenuHash) {
+      pendingMenuHash = null;
+      restoreMenuFocus();
+    }
+  };
   const onMobileMenuClick = (event) => {
-    if (event.target instanceof Element && event.target.closest('a[href]')) {
-      setMenuOpen(false);
-      burger.focus({ preventScroll: true });
+    if (!(event.target instanceof Element)) return;
+    const link = event.target.closest('a[href]');
+    if (!(link instanceof HTMLAnchorElement)) return;
+    const destination = new URL(link.href, window.location.href);
+    const samePageHash = destination.origin === window.location.origin
+      && destination.pathname === window.location.pathname
+      && destination.search === window.location.search && Boolean(destination.hash);
+    pendingMenuHash = samePageHash ? destination.hash : null;
+    setMenuOpen(false);
+    burger.focus({ preventScroll: true });
+    if (samePageHash && destination.hash === window.location.hash) {
+      pendingMenuHash = null;
+      restoreMenuFocus();
     }
   };
   const onOutsideMenuPointerDown = (event) => {
@@ -844,12 +871,15 @@ function runHero(rootEl, onReplay) {
   document.addEventListener('pointerdown', onOutsideMenuPointerDown, true);
   document.addEventListener('keydown', onMobileMenuKeyDown, true);
   window.addEventListener('resize', onNavViewportChange);
+  window.addEventListener('hashchange', onMenuHashChange);
   cleanups.push(() => {
     burger.removeEventListener('click', onBurgerClick);
     mobileMenu.removeEventListener('click', onMobileMenuClick);
     document.removeEventListener('pointerdown', onOutsideMenuPointerDown, true);
     document.removeEventListener('keydown', onMobileMenuKeyDown, true);
     window.removeEventListener('resize', onNavViewportChange);
+    window.removeEventListener('hashchange', onMenuHashChange);
+    if (menuFocusFrame) cancelAnimationFrame(menuFocusFrame);
   });
 
   /* ---------- tabs ---------- */
