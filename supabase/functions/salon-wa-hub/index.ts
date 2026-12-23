@@ -423,6 +423,10 @@ async function dispatch(j: any) {
   if (typeof externalId !== "string" || !externalId)
     return { state: "check", detail: "Provider response missing message ID; reconcile before retrying" };
   return { state: "accepted", external_id: externalId };
+  return {
+    state: "accepted",
+    external_id: result.messages?.[0]?.id || result.messageId || null,
+  };
 }
 async function run() {
   const jobs = get(await db.rpc("wa_claim"));
@@ -591,6 +595,13 @@ async function handler(req: Request) {
             writing: true,
           }),
         )
+    const s = await one("wa_settings", owner);
+    if (!s) return response({}, 403);
+    const phone = String(b.phone || "");
+    if (b.action === "reply" && s.flags.inbox) {
+      if (
+        user.id !== owner &&
+        !(await one("wa_agents", owner, { agent_id: user.id }))
       )
         return response({}, 403);
       if (
@@ -610,6 +621,7 @@ async function handler(req: Request) {
     }
     if (user.id !== owner) return response({}, 403);
     if (b.action === "ad" && s.flags.ads && (await access(owner, "ads"))) {
+    if (b.action === "ad" && s.flags.ads) {
       const { adToken, account, page, imageHash } = provider(owner);
       if (
         !adToken ||
@@ -721,6 +733,7 @@ async function handler(req: Request) {
       (await access(owner, "link")) &&
       (!b.native || (await access(owner, "checkout")))
     ) {
+    if (b.action === "order" && s.flags.checkout && s.flags.razorpay) {
       const { razorId, razorSecret, paymentConfiguration, merchant } =
         provider(owner);
       if (

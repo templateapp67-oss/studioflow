@@ -3323,6 +3323,17 @@
       "observed_at": "2026-12-14",
       "evidence": "Read-only Supabase connector query on supabase_migrations.schema_migrations for reviewed project zilwgiuiygqqardzutxi on 2026-12-14 confirmed this version is recorded as applied (statement_count=27, statements_md5=fc391a93828c4d97fdb93141d207a8b4), matching local source blob 1769a66b9f369a744b4752bd9ed180fe8f316e42. Records remote ledger presence only.",
       "purpose": "Queue captured WhatsApp payment receipts, record provider statuses, and guard welcome activation and eligible receipt retries."
+    },
+    {
+      "file": "20261221130000_salon_wa_hub.sql",
+      "version": "20261221130000",
+      "name": "salon_wa_hub",
+      "git_blob_sha": "7cd71a974b6b80f3f7149a71db3589f41ec20cf8",
+      "sha256": "6599818a41cebee13ab4b825b23c46da20f4a1170b5921f21524b2de9d6c27ec",
+      "observed_at": "2026-12-23",
+      "evidence": "Production #376 at 2026-12-23T15:11:55Z listed 20261221130000 in both Local and Remote. https://github.com/templateapp67-oss/studioflow/actions/runs/51361914585/job/158695586465 . History presence only. Source hashes describe Git, not database contents or owner approval.",
+      "purpose": "Isolated salon campaign queue, inbox, order tracking and per-owner automation controls.",
+      "prior_review_note": "New tenant data and triggers require separate owner review before staging or production."
     }
   ],
   "retimestamped_applied_migrations": [
