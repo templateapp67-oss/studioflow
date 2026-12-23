@@ -222,7 +222,7 @@ assert.ok(signedInRootHtml.includes('public-home-title'), 'authenticated visitor
 assert.ok(!signedInRootHtml.includes('Owner Workspace'), 'SSR does not read browser-only owner state before hydration');
 assert.ok(signedInRootHtml.includes('Login'), 'SSR matches the signed-out prerender until the owner CTA updates after hydration');
 assert.ok(signedOutRootHtml.includes('public-home-title'), 'signed-out visitors stay on the public root');
-assert.ok(signedOutRootHtml.includes('Sign In'), 'the routed homepage offers sign-in when no session exists');
+assert.ok(signedOutRootHtml.includes('Login'), 'the routed homepage offers sign-in when no session exists');
 assert.equal((homeHtml.match(/<h1\b/g) || []).length, 1, 'homepage has exactly one H1');
 assert.ok(homeHtml.includes('<h1 id="public-home-title"'), 'homepage H1 is the marketing headline');
 assert.match(homeHtml, /<nav class="nx-breadcrumbs" aria-label="Breadcrumb">[\s\S]*?aria-current="page"[\s\S]*?<\/nav>/, 'homepage exposes its current breadcrumb as a labeled navigation landmark');
