@@ -44,7 +44,7 @@ let requestNumber = 0;
 
 function headerValue(rawHeaders, name) {
   const prefix = `${name.toLowerCase()}:`;
-  const line = rawHeaders.split(/\\r?\\n/).find((entry) => entry.toLowerCase().startsWith(prefix));
+  const line = rawHeaders.split(/\r?\n/).find((entry) => entry.toLowerCase().startsWith(prefix));
   return line ? line.slice(line.indexOf(':') + 1).trim() : '';
 }
 
