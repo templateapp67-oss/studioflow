@@ -154,8 +154,10 @@ check instead. This avoids the classic aggregate-gate deadlock.
    (`github.event.pull_request.base.sha` or the default branch), never the pull request head, and
    reads evidence from the API only. No comment, artifact or summary written by a PR is read.
 5. **Tamper guard** — a PR that modifies `.github/workflows/**`, the gate, the manifest or the
-   protection scripts blocks with `GATE_FILES_MODIFIED` until a reviewer applies the
-   `release-gate-reviewed` label (and the label is then reported as an acknowledged change).
+   protection scripts blocks with `GATE_FILES_MODIFIED` until a non-author owner (templateapp67-oss or
+   promptaivideo4-coder) approves the current head or the `release-gate-reviewed` fallback label is present.
+   Review dismissal and changes requested invalidate that reviewer’s approval. A push requires fresh
+   approval unless the fallback label remains. Neither path waives CI or GitHub branch protection.
 6. **Path filters are modelled, not ignored** — a path-filtered workflow is required when the
    changed files match its filter and `NOT_TRIGGERED_BY_PATHS` otherwise; if it ran and failed,
    it blocks regardless.
