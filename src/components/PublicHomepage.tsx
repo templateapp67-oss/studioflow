@@ -411,7 +411,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
             <div>
               <SectionHeading
                 id="home-faq-title"
-                eyebrow="Questions salon owners ask"
+                eyebrow="FAQ · Questions salon owners ask"
                 title="Frequently asked questions"
                 description="Answers about templates, pricing, customisation and what you can manage after publishing."
               />
