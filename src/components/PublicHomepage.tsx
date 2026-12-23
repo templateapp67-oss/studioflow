@@ -19,7 +19,6 @@ import DeployPlatformHeaderLaneway from './DeployPlatformHeaderLaneway';
 import ScrollStack, { ScrollStackItem } from './scroll-stack/ScrollStack';
 import './scroll-stack/nexoraPlatformScroll.css';
 import { StarBorderWrap } from './StarBorderWrap';
-import { SiteHeader } from './nexora-landing/sections/SiteHeader';
 import { NexoraBreadcrumbs } from './nexora-landing/sections/NexoraBreadcrumbs';
 import { HoverCard } from './nexora-pricing/table/FeatureInfoTooltip';
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../lib/whatsappContact';
@@ -108,18 +107,6 @@ const HERO_IMAGE = LUXURY_EDITORIAL_IMAGES.hero;
 const PRIMARY_CTA_LABEL = 'Explore 16 Templates';
 const PRIMARY_CTA_HREF = '#nexora-template-library';
 
-function PublicBrand() {
-  return (
-    <span className="inline-flex items-center gap-2.5">
-      <NexoraBrandMark size="md" />
-      <span className="flex flex-col leading-none">
-        <span className="nx-t-lead font-black uppercase tracking-[0.18em] nx-ink">NEXORA</span>
-        <span className="mt-1 nx-t-caption font-bold uppercase tracking-[0.18em] nx-accent">Salon OS</span>
-      </span>
-    </span>
-  );
-}
-
 function SectionHeading({
   id,
   eyebrow,
@@ -158,7 +145,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
   const templates = sortTemplatesByPriority(NEXORA_PUBLIC_TEMPLATES);
   const [activeCategory, setActiveCategory] = useState('all');
   const [previewId, setPreviewId] = useState<BusinessTypeId | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const closePreview = useCallback(() => setPreviewId(null), []);
 
   useEffect(() => {
@@ -172,7 +158,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
 
   const previewTemplate = useCallback((templateId: BusinessTypeId) => {
     trackNexoraFunnel('cta_click', { cta_id: 'preview_salon_template', placement: 'template_library', template_id: templateId });
-    setMenuOpen(false);
     setPreviewId(templateId);
   }, []);
 
@@ -183,28 +168,6 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
   return (
     <div className="public-homepage min-h-screen antialiased nx-surface">
       <a className="public-skip-link" href="#public-main-content">Skip to main content</a>
-      <SiteHeader
-        appearance="homepage"
-        brand={<PublicBrand />}
-        links={navigation}
-        mobileLinks={navigation}
-        overflowLinks={moreLinks}
-        overflowLabel="More"
-        secondaryAction={homepageWhatsAppAction}
-        currentPath="/"
-        /* A signed-in owner gets the workspace action in the header; the hero
-           keeps the library action underneath it. */
-        primaryAction={authenticated
-          ? { label: 'Open Workspace', href: '/login' }
-          : { label: PRIMARY_CTA_LABEL, href: PRIMARY_CTA_HREF }}
-        showLogin
-        loginHref="/login"
-        loginLabel={authenticated ? 'Owner Workspace' : 'Sign In'}
-        authenticated={authenticated}
-        menuOpen={menuOpen}
-        onMenuOpenChange={setMenuOpen}
-      />
-
       <main id="public-main-content">
         <DeployPlatformHeaderLaneway />
         {/* 1 · Hero — one H1, one primary action, the LCP image. */}
