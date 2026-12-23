@@ -162,10 +162,25 @@ async function billingWebhook(raw: string, req: Request) {
   );
   if (!row || row.reference !== link.id || row.amount !== pay.amount)
     return response({}, 409);
-  // Independently verify the captured payment using the platform billing account.
+  // Independently verify BOTH the payment and its membership in this exact link.
+  // A same-amount captured payment from another link must never fund this wallet.
+  const auth = billingAuth();
+  const lookup = await fetch(
+    "https://api.razorpay.com/v1/payment_links/" + encodeURIComponent(link.id),
+    { headers: { Authorization: auth }, redirect: "error", signal: AbortSignal.timeout(12000) },
+  );
+  const verifiedLink = await lookup.json();
+  if (!lookup.ok || verifiedLink.id !== row.reference ||
+      verifiedLink.reference_id !== row.id || verifiedLink.currency !== "INR" ||
+      verifiedLink.status !== "paid" || verifiedLink.amount !== row.amount ||
+      verifiedLink.amount_paid !== row.amount ||
+      !Array.isArray(verifiedLink.payments) ||
+      !verifiedLink.payments.some((p: any) => p.payment_id === pay.id &&
+        p.status === "captured" && p.amount === row.amount))
+    return response({}, 409);
   const r = await fetch(
     "https://api.razorpay.com/v1/payments/" + encodeURIComponent(pay.id),
-    { headers: { Authorization: billingAuth() }, redirect: "error" },
+    { headers: { Authorization: auth }, redirect: "error", signal: AbortSignal.timeout(12000) },
   );
   const actual = await r.json();
   if (
@@ -266,17 +281,18 @@ async function billingAction(b: any, owner: string, user: any) {
       !Number.isSafeInteger(b.amount) ||
       b.amount < 100 ||
       b.amount > 10000000 ||
-      !/^[0-9a-f-]{36}$/i.test(b.request)
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.request)
     )
       return response({}, 400);
     const old = get(
-      await db.from("wa_topups").select("*").eq("id", b.request).maybeSingle(),
+      await db.from("wa_topups").select("*").eq("id", b.request).eq("owner_id", owner).maybeSingle(),
     );
-    if (old)
-      return response(
-        { error: "Existing top-up request. Check payment history." },
-        409,
-      );
+    if (old) {
+      if (old.amount === b.amount && old.status === "pending" &&
+          /^https:\/\/rzp\.io\//.test(old.checkout_url || ""))
+        return response({ url: old.checkout_url });
+      return response({ error: "Existing top-up request. Check payment history." }, 409);
+    }
     const row = get(
       await db
         .from("wa_topups")
@@ -306,7 +322,7 @@ async function billingAction(b: any, owner: string, user: any) {
     get(
       await db
         .from("wa_topups")
-        .update({ reference: link.id, status: "pending" })
+        .update({ reference: link.id, checkout_url: link.short_url, status: "pending" })
         .eq("id", row.id),
     );
     return response({ url: link.short_url });
@@ -402,14 +418,11 @@ async function dispatch(j: any) {
       },
     });
   }
-  return {
-    state: "accepted",
-    external_id:
-      result.messages?.[0]?.id ||
-      result.submitted_message_id ||
-      result.messageId ||
-      null,
-  };
+  const externalId = result.messages?.[0]?.id ||
+      result.submitted_message_id || result.messageId;
+  if (typeof externalId !== "string" || !externalId)
+    return { state: "check", detail: "Provider response missing message ID; reconcile before retrying" };
+  return { state: "accepted", external_id: externalId };
 }
 async function run() {
   const jobs = get(await db.rpc("wa_claim"));
@@ -538,6 +551,8 @@ async function handler(req: Request) {
         return response({}, 401);
       if (!b.id || !["delivered", "read", "failed"].includes(b.status))
         return response({}, 400);
+      // Record early receipts even before the worker attaches the provider ID.
+      get(await db.rpc("wa_receipt", { o: owner, k: null, external: b.id, stage: b.status }));
       get(
         await db
           .from("wa_jobs")

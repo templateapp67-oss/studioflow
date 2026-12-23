@@ -1,3 +1,4 @@
+import { LinkReveal } from './LinkReveal';
 import './appInstallSection.css';
 /**
  * AppInstallSection — the shared app-install banner used by salon website
@@ -154,15 +155,6 @@ export function AppInstallSection({
     }
   }
 
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(customerAppCaption(location.origin));
-      setNotice('App message and link copied');
-    } catch {
-      setNotice('Open the app link and copy it from your browser address bar.');
-    }
-  }
-
   return (
     <section
       className={`app-install${className ? ` ${className}` : ''}`}
@@ -232,9 +224,9 @@ export function AppInstallSection({
                     <Share2 size={14} aria-hidden="true" />
                     Share App &amp; Poster
                   </button>
-                  <button type="button" onClick={() => void copy()}>
-                    Copy app link
-                  </button>
+                  <LinkReveal value={(typeof location === 'undefined' ? '' : location.origin)+CUSTOMER_APP_INSTALL_ROUTE}
+                    copyText={customerAppCaption(typeof location === 'undefined' ? '' : location.origin)}
+                    label="Customer app link" copyLabel="Copy app link" copiedLabel="App message and link copied"/>
                   <a href={CUSTOMER_APP_POSTER} download="nexora-customer-app-ad.png">
                     Download ad image
                   </a>

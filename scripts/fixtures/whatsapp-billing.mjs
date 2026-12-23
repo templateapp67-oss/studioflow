@@ -52,5 +52,42 @@ assert.equal((await reserve('expired','confirmed')).action,'upgrade')
 await sql(`insert into studioflow_commercial.workspace_terms values('${b}','${a}','${a}',now()-interval '1 second',now()+interval '30 days');insert into studioflow_commercial.subscription_payment_events values('${a}','${b}','capture',now(),'INR','razorpay',83229)`)
 assert.equal((await reserve('renewed','confirmed')).included_quota_used,1)
 assert.equal((await get(`select wa_billing('${a}') v`)).usage.utility,1)
-console.log('PASS quota, wallet, duplicate payment, tenant isolation and seat limit')
+// Early receipt links to an accepted job even when its callback arrived first.
+const jobId='33333333-3333-4333-8333-333333333333';
+await sql(`insert into wa_jobs(owner_id,id,dedupe,phone,module,event,run_at,state) values
+ ('${a}','${jobId}','early','919000000000','automation','confirmed',now(),'sending')`)
+assert.equal((await reserve('job:'+jobId,'confirmed')).ok,true)
+await sql(`select wa_receipt('${a}',null,'early-job','read');update wa_jobs set state='accepted',external_id='early-job' where id='${jobId}'`)
+assert.equal(await get(`select state v from wa_jobs where id='${jobId}'`),'read')
+assert.equal(await get(`select status v from whatsapp_usage_ledger where request_key='job:${jobId}'`),'read')
+assert.equal((await get(`select wa_billing('${a}') v`)).topups[0].status,'paid')
+// A replacement term that's unpaid must not reactivate an older paid term.
+const replacement='44444444-4444-4444-8444-444444444444'
+await sql(`insert into studioflow_commercial.workspace_terms values('${replacement}','${a}','${a}',now()-interval '0.1 seconds',now()+interval '30 days')`)
+assert.equal((await reserve('unpaid-replacement','confirmed')).action,'upgrade')
+await sql(`insert into studioflow_commercial.subscription_payment_events values ('${a}','${replacement}','capture',now(),'INR','razorpay',83229),('${a}','${replacement}','refund',now(),'INR','razorpay',83229)`)
+assert.equal((await reserve('refunded-replacement','confirmed')).action,'upgrade')
+await sql(`update studioflow_commercial.workspace_terms set starts_at=now()-interval '0.5 seconds', ends_at=now()-interval '0.1 seconds' where id='${replacement}'`)
+assert.equal((await reserve('expired-replacement','confirmed')).action,'upgrade')
+// Verify every advertised plan and missing capture/price gate, not only Lite.
+const matrix=await db.query('select plan_key,price_paise,seats,marketing,utility,ai from salon_plans order by price_paise')
+assert.deepEqual(matrix.rows.map(p=>[p.plan_key,p.price_paise,p.seats,p.marketing,p.utility,p.ai]),[
+ ['lite',83229,1,0,250,0],['grow',166556,2,500,1000,500],['standard',297500,5,2000,3000,2000],['premium',694306,15,6000,10000,7500]
+])
+for(const [i,p] of matrix.rows.entries()){
+ const id='55555555-5555-4555-8555-55555555555'+i;
+ await sql(`insert into studioflow_commercial.plan_versions values('${id}','${p.plan_key}','days_30',${p.price_paise});
+ insert into studioflow_commercial.workspace_terms values('${id}','${b}','${id}',now()-interval '${10-i} days',now()+interval '20 days')`)
+ assert.equal(await get(`select wa_access('${b}','campaign') v`),false,'unverified term blocked')
+ await sql(`insert into studioflow_commercial.subscription_payment_events values('${b}','${id}','capture',now(),'INR','razorpay',${p.price_paise})`)
+ assert.equal(await get(`select wa_access('${b}','campaign') v`),true)
+ assert.equal(await get(`select wa_access('${b}','ai') v`),i>0)
+ assert.equal(await get(`select wa_access('${b}','ads') v`),i>=2)
+ assert.equal(await get(`select wa_access('${b}','branches') v`),i===3)
+ if(i>0){
+   assert.equal((await get(`select wa_reserve('${b}','matrix-ai-${i}','ai') v`)).included_quota_used,1)
+   assert.equal((await get(`select wa_reserve('${b}','matrix-marketing-${i}','campaign') v`)).included_quota_used,1)
+ }
+}
+console.log('PASS quota, wallet, duplicate payment, tenant isolation, seat limit, early receipt, top-up history and superseding term denial')
 await db.close()

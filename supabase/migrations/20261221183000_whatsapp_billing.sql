@@ -19,8 +19,11 @@ union all select 'premium',unnest(array['branches','permissions','custom']);
 
 -- One canonical, verified Razorpay term. Renewal/webhook retries never create another quota.
 create view public.salon_subscriptions with (security_invoker=true) as
- select distinct on(t.owner_id) t.owner_id,t.id term_id,p.plan_key::text plan_key,t.starts_at,t.ends_at
- from studioflow_commercial.workspace_terms t
+ select t.owner_id,t.id term_id,p.plan_key::text plan_key,t.starts_at,t.ends_at
+ -- Pick the latest effective term BEFORE testing payment, price and expiry.
+ -- A superseding unpaid/expired/refunded term must never reactivate an older quota.
+ from (select distinct on(owner_id) * from studioflow_commercial.workspace_terms
+       where starts_at<=now() order by owner_id,starts_at desc,id) t
  join studioflow_commercial.plan_versions p on p.id=t.plan_version_id
  join public.salon_plans s on s.plan_key=p.plan_key::text
  where p.billing_period::text='days_30' and t.starts_at<=now() and now()<t.ends_at
@@ -29,7 +32,7 @@ create view public.salon_subscriptions with (security_invoker=true) as
    and e.verified_at is not null and e.currency='INR' and e.provider='razorpay' and e.amount_paise=p.price_paise and p.price_paise=s.price_paise)
  and not exists(select 1 from studioflow_commercial.subscription_payment_events e
    where e.workspace_term_id=t.id and e.entry_kind::text in ('refund','chargeback','reversal'))
- order by t.owner_id,t.starts_at desc,t.id;
+;
 revoke all on public.salon_subscriptions from public,authenticated,anon;
 create table public.whatsapp_wallets(
  owner_id uuid primary key references auth.users, balance numeric(20,4) not null default 0 check(balance>=0),
@@ -60,7 +63,7 @@ create table public.wa_status_audit(
 create table public.wa_topups(
  id uuid primary key default gen_random_uuid(),owner_id uuid not null references public.whatsapp_wallets,
  amount integer not null check(amount between 100 and 10000000),automatic boolean not null default false,
- reference text unique,payment_id text unique,event_id text unique,
+ reference text unique,checkout_url text,payment_id text unique,event_id text unique,
  status text not null default 'creating',created_at timestamptz default now(),credited_at timestamptz
 );
 create unique index wa_one_auto on public.wa_topups(owner_id) where automatic and status in ('creating','pending','check');
@@ -94,7 +97,9 @@ begin
  insert into public.whatsapp_wallets(owner_id) values(o) on conflict do nothing;
  select * into strict w from public.whatsapp_wallets where owner_id=o for update;
  select * into sub from public.salon_subscriptions where owner_id=o;
- if not found then return jsonb_build_object('ok',false,'action','upgrade');end if;
+ if not found or not exists(select 1 from public.whatsapp_feature_flags
+   where plan_key=sub.plan_key and feature=f) then
+   return jsonb_build_object('ok',false,'action','upgrade');end if;
  if exists(select 1 from public.whatsapp_usage_ledger where owner_id=o and request_key=k) then
  return jsonb_build_object('ok',false,'action','duplicate');end if;
  select * into strict plan from public.salon_plans where plan_key=sub.plan_key;
@@ -144,10 +149,16 @@ create function public.wa_track_job() returns trigger language plpgsql security 
 begin
  if new.state in ('accepted','delivered','read','failed','check') then
  perform public.wa_receipt(new.owner_id,'job:'||new.id,new.external_id,new.state);
+ -- A callback may arrive before the worker saves the provider ID.
+ if new.state='accepted' then
+   select status into new.state from public.whatsapp_usage_ledger
+   where owner_id=new.owner_id and request_key='job:'||new.id;
+   if not found then new.state:='check';end if;
+ end if;
  end if;
  return new;
 end $$;
-create trigger wa_track_job after update of state on public.wa_jobs for each row execute function public.wa_track_job();
+create trigger wa_track_job before update of state on public.wa_jobs for each row execute function public.wa_track_job();
 
 create function public.wa_credit(i uuid,ref text,pay text,evt text,paise int) returns boolean language plpgsql security definer set search_path='' as $$
 declare t public.wa_topups;
@@ -224,6 +235,8 @@ create function public.wa_billing(o uuid) returns jsonb language sql stable secu
  'spent',(select coalesce(sum(wallet_debited),0) from public.whatsapp_usage_ledger l join public.salon_subscriptions s using(owner_id,term_id)
  where owner_id=o and l.released_at is null),
  'agents',1+(select count(*) from public.wa_agents where owner_id=o),
+ 'topups',coalesce((select jsonb_agg(to_jsonb(t) order by t.created_at desc) from (
+ select id,amount,status,created_at,credited_at from public.wa_topups where owner_id=o order by created_at desc limit 20) t),'[]'),
  'rates',(select jsonb_agg(to_jsonb(r)-'updated_by' order by kind) from public.wa_rates r),
  'wallet',coalesce((select to_jsonb(w)-'mandate_ref' from public.whatsapp_wallets w where owner_id=o),'{}'),
  'branches',coalesce((select jsonb_agg(jsonb_build_object('id',id,'name',name)) from public.branches where site_id=o and is_active and public.wa_access(o,'branches')),'[]'))

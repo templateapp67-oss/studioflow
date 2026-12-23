@@ -14,7 +14,7 @@
       "version": "20261221183000",
       "file": "20261221183000_whatsapp_billing.sql",
       "name": "whatsapp_billing",
-      "sha256": "63ba3dd7ac7afbe3896ca870535c59d2037f9c49ad3c3ff3b0c5f33ae6b6d456",
+      "sha256": "aba1dadf601f40aeb9af3038e250517ab32d38ca21df5876cde451b2aca2bd1b",
       "purpose": "Tenant WhatsApp quotas, wallet and provider reconciliation",
       "reason": "Requires owner review and staging validation before release."
     }

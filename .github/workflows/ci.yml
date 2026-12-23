@@ -42,15 +42,23 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      # Resolve the exact local Worker CLI while setup still has registry access.
+      # QA deliberately blocks external TCP, so it must never fetch tools at runtime.
+      - name: Precache pinned Wrangler for isolated Worker smoke
+        run: npx --yes wrangler@4.153.0 --version
+
       # Install the browser before `npm test`: strict mode requires the
       # formerly optional browser/SEO suites to execute against a local SSR
       # server built from this exact PR commit.
-      - name: Install pinned Chromium for local preview audits
+      - name: Verify staging target safeguards
+        run: node --test tests/stagingGate.test.mjs
+
+      - name: Install pinned Chromium and Firefox for local preview audits
         run: |
           mkdir -p /tmp/pw-customer
           echo '{"private":true}' > /tmp/pw-customer/package.json
           npm install --prefix /tmp/pw-customer --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
-          /tmp/pw-customer/node_modules/.bin/playwright install chromium --with-deps
+          /tmp/pw-customer/node_modules/.bin/playwright install chromium firefox --with-deps
 
       - name: Build production SSR preview for PR verification
         run: npm run build
@@ -88,6 +96,10 @@ jobs:
         env:
           PREVIEW_URL: http://127.0.0.1:4179
           LIVE_SEO_URL: http://127.0.0.1:4179
+          QA_BROWSERS: chromium,firefox
+          QA_REQUIRE_ALL_BROWSERS: '1'
+          NEXORA_BROWSER_E2E: '1'
+          NEXORA_BROWSER_EVIDENCE_PATH: test-results/qa/owner-browser.json
           PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-customer
           BROWSER_TOOLS_ROOT: /tmp/pw-customer
           STUDIOFLOW_REQUIRE_BROWSER_AUDITS: '1'
@@ -108,6 +120,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p test-results
+          export npm_config_offline=true
+          export NODE_OPTIONS="--require=$PWD/scripts/offline-browser.cjs"
+          # Fail early if the exact cached CLI cannot start without network access.
+          npx --yes wrangler@4.153.0 --version
           nohup env NODE_ENV=production PORT=4179 RENDER_GIT_COMMIT="$GITHUB_SHA" node dist/server.cjs \
             >/tmp/studioflow-ci-preview-server.log 2>&1 </dev/null &
           server_pid=$!
@@ -178,6 +194,8 @@ jobs:
       LIVE_SEO_URL: http://127.0.0.1:4179
       PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-qa
       BROWSER_TOOLS_ROOT: /tmp/pw-qa
+      NEXORA_BROWSER_E2E: '1'
+      NEXORA_BROWSER_EVIDENCE_PATH: test-results/qa/owner-browser.json
       QA_BROWSERS: chromium,firefox,webkit
       QA_REQUIRE_ALL_BROWSERS: '1'
       STUDIOFLOW_REQUIRE_BROWSER_AUDITS: '1'
@@ -208,6 +226,11 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      # Resolve the exact local Worker CLI while setup still has registry access.
+      # QA deliberately blocks external TCP, so it must never fetch tools at runtime.
+      - name: Precache pinned Wrangler for isolated Worker smoke
+        run: npx --yes wrangler@4.153.0 --version
+
       # The real PostgreSQL concurrency suites create/drop unique databases and
       # synthetic roles. Host networking keeps the server-side address loopback,
       # which the destructive harness explicitly requires.
@@ -234,6 +257,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p test-results/qa
+          export npm_config_offline=true
+          export NODE_OPTIONS="--require=$PWD/scripts/offline-browser.cjs"
+          # Fail early if the exact cached CLI cannot start without network access.
+          npx --yes wrangler@4.153.0 --version
           nohup env NODE_ENV=production PORT=4179 RENDER_GIT_COMMIT="$GITHUB_SHA" node dist/server.cjs \
             >/tmp/studioflow-qa-preview-server.log 2>&1 </dev/null &
           server_pid=$!

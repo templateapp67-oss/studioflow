@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 const format = (p: number) =>
   "₹" +
@@ -21,6 +21,7 @@ export type BillingSnapshot = {
   features: string[];
   usage: Record<string, number>;
   spent: number;
+  topups: {id: string; amount: number; status: string; created_at: string; credited_at?: string}[];
   agents: number;
   wallet: {
     balance?: number;
@@ -49,6 +50,9 @@ export function WhatsAppBilling({
     [auto, setAuto] = useState(false),
     [rate, rateSet] = useState({ kind: "marketing", base: "", markup: "0" }),
     [link, setLink] = useState("");
+  // Retain the same request on a timeout so an uncertain response never creates
+  // a second payment link automatically. OwnerWorkspace remounts on owner change.
+  const pendingTopup = useRef<{amount: number; request: string} | undefined>(undefined);
   const call = async (action: string, fields: object = {}) => {
     const r = await supabase.functions.invoke("salon-wa-hub", {
       body: { owner, action, ...fields },
@@ -67,6 +71,11 @@ export function WhatsAppBilling({
     const data = await call("billing_snapshot");
     set(data);
     onData(data);
+    const recent = data.topups?.find((t: BillingSnapshot["topups"][number]) => t.id === pendingTopup.current?.request);
+    if (recent && ["paid", "failed", "cancelled", "expired"].includes(recent.status)) {
+      pendingTopup.current = undefined;
+      setLink("");
+    }
     return data;
   }, [owner, onData]);
   useEffect(() => {
@@ -89,7 +98,10 @@ export function WhatsAppBilling({
         () => void load().catch((e) => notice(e.message)),
       );
     channel.subscribe();
+    const refresh = () => void load().catch((e) => notice(e.message));
+    window.addEventListener("focus", refresh);
     return () => {
+      window.removeEventListener("focus", refresh);
       void supabase.removeChannel(channel);
     };
   }, [load, owner]);
@@ -112,6 +124,7 @@ export function WhatsAppBilling({
     <details open className="wh-billing">
       <summary>Plan & WhatsApp credits</summary>
       {error && <p role="alert">{error}</p>}
+      <button type="button" disabled={busy} onClick={() => void run(async () => {})}>Refresh billing</button>
       {!state ? (
         <p>Loading billing details…</p>
       ) : (
@@ -194,17 +207,19 @@ export function WhatsAppBilling({
               min="1"
               step=".01"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => { setAmount(e.target.value); setLink(""); }}
             />
           </label>
           <button
-            disabled={busy || !selected}
+            disabled={busy || !selected || !!link}
             onClick={() =>
               run(async () => {
-                const r = await call("billing_topup", {
-                  amount: Math.round(Number(amount) * 100),
-                  request: crypto.randomUUID(),
-                });
+                const paise = Math.round(Number(amount) * 100);
+                if (!Number.isSafeInteger(paise) || paise < 100 || paise > 10000000)
+                  throw Error("Enter a top-up between ₹1 and ₹1,00,000.");
+                if (pendingTopup.current?.amount !== paise)
+                  pendingTopup.current = { amount: paise, request: crypto.randomUUID() };
+                const r = await call("billing_topup", pendingTopup.current);
                 setLink(r.url);
               })
             }
@@ -216,6 +231,13 @@ export function WhatsAppBilling({
               Open Razorpay checkout
             </a>
           )}
+          <h4>Top-up history</h4>
+          {state.topups?.length ? (
+            <ul>{state.topups.map((t) => (
+              <li key={t.id}>{format(t.amount)} · {t.status === "creating" ? "Needs reconciliation" : t.status} · {new Date(t.created_at).toLocaleString("en-IN")}</li>
+            ))}</ul>
+          ) : <p>No top-ups yet.</p>}
+          {state.wallet.frozen && <p role="alert">Wallet is frozen. Contact support for reconciliation.</p>}
           <label>
             Low balance alert (₹)
             <input

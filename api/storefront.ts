@@ -66,17 +66,44 @@ async function getSupabaseClient(): Promise<any> {
 }
 
 let renderer: Renderer | null = null;
-let rendererPromise: Promise<Renderer> | null = null;
-let rendererLoader: (() => Promise<Renderer>) | null = null;
 
-/** Inject a renderer directly (for Node callers and tests). */
+/** Inject the fully initialized renderer during Worker module startup. */
 export function configureStorefrontRenderer(value: Renderer): void {
   renderer = value;
 }
 
-/** Register the bundled Worker renderer without evaluating it at startup. */
-export function configureStorefrontRendererLoader(loader: () => Promise<Renderer>): void {
-  rendererLoader = loader;
+// Use only a request-local public REST lookup on Workers: a cancelled request
+// must never poison subsequent requests through an isolate-global promise.
+type PublicLookup = { data: any; error: any };
+let workerPublicLookup: ((slug: string) => Promise<PublicLookup>) | null = null;
+
+let workerLocalAudit = false;
+export function configureWorkerPublicStorefrontLookup(fetcher: typeof fetch = fetch, localAudit = false): void {
+  workerLocalAudit = localAudit;
+  workerPublicLookup = async (slug) => {
+    if (workerLocalAudit) throw new Error('Live database requests are disabled during Worker local audit.');
+    const origin = assertSafeOutboundUrl(SUPABASE_URL);
+    if (origin.hostname !== EXPECTED_SUPABASE_HOST ||
+        !SUPABASE_PUBLISHABLE_KEY || SUPABASE_PUBLISHABLE_KEY.startsWith('sb_secret_')) {
+      throw new Error('Published salon SSR requires the reviewed public Supabase endpoint and key.');
+    }
+    const url = new URL('/rest/v1/public_salon_websites', origin);
+    url.searchParams.set('select', 'slug,content,published_at');
+    url.searchParams.set('slug', 'eq.' + slug);
+    url.searchParams.set('limit', '2');
+    const response = await fetcher(url, {
+      headers: { apikey: SUPABASE_PUBLISHABLE_KEY, accept: 'application/json' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error('Public salon lookup HTTP ' + response.status);
+    const rows = await response.json();
+    if (!Array.isArray(rows) || rows.length > 1 ||
+        rows.some(row => !row || row.slug !== slug)) {
+      throw new Error('Invalid or non-unique published salon lookup response.');
+    }
+    return { data: rows[0] ?? null, error: null };
+  };
 }
 
 async function loadNodeRenderer(): Promise<Renderer> {
@@ -93,19 +120,10 @@ async function loadNodeRenderer(): Promise<Renderer> {
 
 async function getRenderer(): Promise<Renderer> {
   if (renderer) return renderer;
-  if (!rendererPromise) {
-    rendererPromise = Promise.resolve()
-      .then(rendererLoader ?? loadNodeRenderer)
-      .then((value) => {
-        renderer = value;
-        return value;
-      })
-      .catch((error) => {
-        rendererPromise = null;
-        throw error;
-      });
-  }
-  return rendererPromise;
+  // Only Node/Vercel imports here. Cache resolved values, not request promises.
+  const loaded = await loadNodeRenderer();
+  renderer = loaded;
+  return loaded;
 }
 
 const RESERVED_PATHS = new Set([
@@ -370,8 +388,11 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
       return method === 'HEAD' ? res.end() : res.send('<!doctype html><html><head><meta name="robots" content="noindex"><title>NEXORA temporarily unavailable</title></head><body><h1>NEXORA is temporarily unavailable.</h1></body></html>');
     }
   }
-  const localAuditRequest = process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
-    && (hostname === 'localhost' || hostname === '127.0.0.1');
+  // The Worker entry enforces the actual loopback URL before delegating to
+  // Node HTTP; do not infer Worker audit mode from bridged process.env/Host.
+  const localAuditRequest = workerLocalAudit || (!workerPublicLookup
+    && process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
+    && (hostname === 'localhost' || hostname === '127.0.0.1'));
   const scopedPreviewHost = /^studioflow-[a-z0-9-]+-templateapp67-oss-projects\.vercel\.app$/i.test(hostname);
   const previewAuditRequest = process.env.VERCEL === '1'
     && process.env.VERCEL_ENV === 'preview'
@@ -421,7 +442,7 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
     res.setHeader('X-NEXORA-SSR-Stage', 'public-database-lookup');
     let supabase: any;
     try {
-      supabase = await getSupabaseClient();
+      if (!workerPublicLookup) supabase = await getSupabaseClient();
     } catch (initializationError) {
       res.setHeader('X-NEXORA-SSR-Stage', 'database-initialization-error');
       safeLogger.error('[storefront-ssr] Supabase client initialization failed', initializationError);
@@ -434,7 +455,7 @@ export default async function storefrontHandler(req: RequestLike, res: ResponseL
 
     let lookup: { data: any; error: any };
     try {
-      lookup = await supabase
+      lookup = workerPublicLookup ? await workerPublicLookup(slug) : await supabase
         .from('public_salon_websites')
         .select('slug,content,published_at')
         .eq('slug', slug)

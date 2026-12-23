@@ -2,31 +2,52 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { tsImport } from 'tsx/esm/api';
 
-// The offline verification runner executes .mjs files with plain Node, so
-// load the TypeScript dependency graph with the project's installed TS loader.
-const { default: storefrontHandler, configureStorefrontRendererLoader } =
+const { default: storefrontHandler, configureStorefrontRenderer, configureWorkerPublicStorefrontLookup } =
   await tsImport('../api/storefront.ts', import.meta.url);
 
-// The worker entry must never evaluate the full SSR bundle during startup.
 const entry = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8');
-assert.doesNotMatch(entry, /^import\s+.*storefront-renderer\.cjs/m);
-assert.match(entry, /await import\(['"]\.\.\/dist\/storefront-renderer\.cjs['"]\)/);
+assert.match(entry, /^import storefrontRenderer from '\.\.\/dist\/storefront-renderer\.cjs';/m);
+assert.match(entry, /configureStorefrontRenderer\(/);
+assert.doesNotMatch(entry, /configureStorefrontRendererLoader/);
+assert.match(entry, /configureWorkerPublicStorefrontLookup\(fetch, localAudit\)/);
+assert.match(entry, /localAudit && url\.hostname !== '127\.0\.0\.1' && url\.hostname !== 'localhost'/);
+assert.match(entry, /X-NEXORA-Worker-Audit/);
 const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
 assert.equal(config.minify, true);
 
-let loads = 0;
 const shell = '<!doctype html><html><body>NEXORA test shell</body></html>';
-configureStorefrontRendererLoader(async () => {
-  loads += 1;
-  if (loads === 1) throw new Error('synthetic renderer initialization failure');
-  return {
-    getStorefrontShellHtml: () => shell,
-    getStorefrontAssetTags: () => '',
-    renderPublishedSalonHtml: () => { throw new Error('not used'); },
-  };
+const profile = { businessName: 'Fixture Salon', businessType: 'hair_salon', city: 'Jaipur' };
+const site = { profile, services: [], branding: {} };
+configureStorefrontRenderer({
+  getStorefrontShellHtml: () => shell,
+  getStorefrontAssetTags: () => '<script type="module" src="/assets/fixture.js"></script>',
+  renderPublishedSalonHtml: (content) => ({
+    html: '<h1>' + (content?.profile?.businessName || profile.businessName) + '</h1>',
+    preloadTags: [], profile: content?.profile || profile, normalizedContent: {}, site,
+  }),
 });
 
-async function request(method = 'GET') {
+let calls = 0;
+let releaseAbandoned;
+configureWorkerPublicStorefrontLookup(async (url, options) => {
+  calls += 1;
+  assert.equal(url.hostname, 'zilwgiuiygqqardzutxi.supabase.co');
+  assert.equal(url.pathname, '/rest/v1/public_salon_websites');
+  assert.equal(url.searchParams.get('select'), 'slug,content,published_at');
+  assert.equal(url.searchParams.get('limit'), '2');
+  assert.equal(options.redirect, 'manual');
+  assert.match(new Headers(options.headers).get('apikey'), /^sb_publishable_/);
+  assert.equal(new Headers(options.headers).has('authorization'), false);
+  const slug = url.searchParams.get('slug').slice(3);
+  if (slug === 'abandoned') return new Promise(resolve => { releaseAbandoned = resolve; });
+  if (slug === 'outage') return new Response(null, { status: 503 });
+  if (slug === 'redirect') return new Response(null, { status: 302, headers: { location: 'https://example.com/' } });
+  if (slug === 'missing') return Response.json([]);
+  const row = { slug, content: site, published_at: '2026-01-01' };
+  return Response.json(slug === 'duplicate' ? [row, row] : [row]);
+});
+
+async function request(url = '/?app=1', method = 'GET') {
   const response = {
     code: 0, headers: {}, body: '',
     status(code) { this.code = code; return this; },
@@ -34,22 +55,45 @@ async function request(method = 'GET') {
     send(body) { this.body = body; },
     end() {},
   };
-  await storefrontHandler({ method, url: '/?app=1', headers: { host: 'nexorasalon.online' } }, response);
+  await storefrontHandler({ method, url, headers: { host: 'nexorasalon.online' } }, response);
   return response;
 }
-assert.equal(loads, 0);
-assert.equal((await request('POST')).code, 405);
-assert.equal(loads, 0);
-const failed = await request();
-assert.equal(failed.code, 503);
-assert.equal(failed.headers['Cache-Control'], 'no-store');
-assert.equal(loads, 1);
-const results = await Promise.all([request(), request(), request('HEAD')]);
-assert.deepEqual(results.map(r => r.code), [200, 200, 200]);
-assert.equal(results[0].body, shell);
-assert.equal(results[1].body, shell);
-assert.equal(results[2].body, '');
-assert.equal(loads, 2, 'concurrent and subsequent requests reuse the initialized renderer');
+assert.equal((await request('/?site=fixture', 'POST')).code, 405);
+assert.equal(calls, 0);
 assert.equal((await request()).body, shell);
-assert.equal(loads, 2);
-console.log('Cloudflare lazy storefront startup regression passed.');
+assert.equal((await request('/?app=1', 'HEAD')).body, '');
+assert.equal(calls, 0, 'app shell does not need database');
+const abandoned = request('/?site=abandoned');
+assert.equal(typeof releaseAbandoned, 'function');
+const good = await request('/?site=fixture');
+assert.equal(good.code, 200);
+assert.match(good.body, /<h1>Fixture Salon<\/h1>/);
+assert.match(good.body, /nexora-published-site-data/);
+assert.match(good.body, /studioflow-seo-jsonld/);
+assert.equal((await request('/?site=fixture', 'HEAD')).code, 200);
+const missing = await request('/?site=missing');
+assert.equal(missing.code, 404);
+assert.equal(missing.headers['X-Robots-Tag'], 'noindex');
+for (const slug of ['outage', 'redirect', 'duplicate']) {
+  const failed = await request('/?site=' + slug);
+  assert.equal(failed.code, 503);
+  assert.equal(failed.headers['Cache-Control'], 'no-store');
+}
+assert.equal((await request('/?site=fixture')).code, 200, 'failed request does not poison later requests');
+releaseAbandoned(Response.json([]));
+assert.equal((await abandoned).code, 404);
+// Explicit Worker fixture binding works even without the bridged Node env
+// or loopback Host header, while the entry itself rejects non-loopback URLs.
+const beforeAudit = calls;
+configureWorkerPublicStorefrontLookup(async () => {
+  calls += 1;
+  throw new Error('Offline Worker audit must never call the production endpoint.');
+}, true);
+const audit = await request('/?site=nexora-ssr-preview-published-fixture');
+assert.equal(audit.code, 200);
+assert.equal(audit.headers['X-NEXORA-SSR-Lookup'], 'local-fixture');
+assert.match(audit.body, /NEXORA Offline SSR Fixture Salon/);
+assert.equal((await request('/?site=nexora-ssr-preview-published-fixture', 'HEAD')).code, 200);
+assert.equal((await request('/?site=nexora-ssr-missing-fixture')).code, 404);
+assert.equal(calls, beforeAudit);
+console.log('PASS: Cloudflare synchronous renderer, request-local public lookup, SEO, retry isolation and offline Worker fixture.');

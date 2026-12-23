@@ -16,3 +16,11 @@ The database serializes wallet and quota reservations per tenant. Included consu
 - Verify the complete paid-plan flow, a duplicate webhook, wrong amount, paused/suspended provider account, insufficient wallet, quota exhaustion, opt-out and branch-scoped staff in an isolated provider sandbox. No live payment or ad activation should be used for tests.
 
 Run node scripts/fixtures/whatsapp-billing.mjs for local SQL checks.
+
+## End-to-end review evidence and boundaries
+
+- Latest effective workspace term is selected before checking expiry, capture, refund, price or monthly interval; a replacement cannot resurrect any previous quota.
+- A top-up is credited only after a signed event, independently retrieved paid link, membership of the captured payment in that exact link, matching amount/currency, and zero refund. SQL makes duplicate credit impossible. The UI retains the same request key across retries, shows recent top-up status, and never automatically retries an uncertain creation.
+- Delivery updates are recorded even if a signed callback arrives before the worker saves the provider message ID. Unknown acceptance is marked for reconciliation, not replayed.
+- Run `node scripts/verify-whatsapp-billing-runtime.mjs` for mocked actual-handler checks and `node scripts/fixtures/whatsapp-billing.mjs` for database checks. Both are offline and do not establish provider readiness.
+- Release remains blocked pending review of the two exact pending migration checksums, independent staging/provider validation, partner pricing, approved templates/callback contract and any separately approved AutoPay mandate. Actual refunds and chargebacks still require manual reconciliation and wallet freeze. Do not send a live WhatsApp message or charge any customer for validation.

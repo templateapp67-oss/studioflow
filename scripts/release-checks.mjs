@@ -382,6 +382,7 @@ export const REQUIRED_CHECKS = [
     classification: 'disabled',
     evidence: 'hosted',
     timeoutMinutes: 20,
+    notes: 'Vercel account access is unavailable; deployment availability has never been merge evidence. Workflow safety checks guard against duplicate YAML keys (P05-03 resolved).',
     notes: 'The Vercel Preview workflow is disabled. Required preview build and browser validation run in Render Preview CI.',
   },
   {
