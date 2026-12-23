@@ -316,6 +316,9 @@ for (const name of workflowFiles) {
 }
 
 check('every manifest entry matches a real workflow, job id and job name', () => {
+  const preview = REQUIRED_CHECKS.find(entry => entry.workflowFile === ".github/workflows/preview.yml" && entry.job === "preview");
+  assert.equal(preview?.classification, "disabled");
+  assert.doesNotMatch(preview.notes, /carries a duplicate|YAML duplicate-key defect/i);
   for (const entry of REQUIRED_CHECKS) {
     const file = entry.workflowFile.replace('.github/workflows/', '');
     assert.ok(existsSync(join(workflowDir, file)), `${entry.name}: ${file} exists`);
