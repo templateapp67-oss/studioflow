@@ -125,6 +125,21 @@ check('Phase 03 suites exist and are wired into a mode', () => {
   assert.ok(webhookSteps.length >= 2, 'webhook concurrency runs offline and against real PostgreSQL');
 });
 
+check('local Cloudflare Worker SSR smoke is part of regression and full QA', () => {
+  const id = 'cloudflare-worker-smoke';
+  assert.ok(QA_STEPS[id], 'the local Worker smoke step is declared');
+  for (const mode of ['regression', 'full']) assert.ok(QA_PLANS[mode].includes(id), `${mode} runs the local Worker smoke`);
+  assert.ok(!QA_PLANS.targeted.includes(id), 'the fast targeted mode remains independent of the Worker build');
+  const step = QA_STEPS[id];
+  assert.ok(step.run.join(' ').includes('scripts/cloudflare-worker-smoke.mjs'));
+  assert.ok(step.requires.includes('dist'), 'the smoke runs against the production Worker bundle');
+  const smoke = readFileSync(`${root}scripts/cloudflare-worker-smoke.mjs`, 'utf8');
+  assert.match(smoke, /wrangler@4\\.153\\.0/, 'the local smoke pins a Wrangler version with route-origin opt-out');
+  assert.match(smoke, /--infer-origin-from-routes=false/, 'the smoke preserves the real loopback request origin');
+  assert.match(smoke, /--ip', HOST/, 'the Worker listener is bound only to loopback');
+  assert.match(smoke, /x-nexora-worker-audit/, 'the smoke verifies Worker audit mode before storefront probes');
+});
+
 check('every step command target exists', () => {
   for (const step of Object.values(QA_STEPS)) {
     const [command, ...rest] = step.run;

@@ -127,14 +127,21 @@ assert.match(
   /headers\.set\('X-NEXORA-Worker-Audit', 'local'\);/,
   'Worker health must positively identify isolated local-audit mode before storefront probes',
 );
-const workerSmokeStep = workflows.ci
-  .split('- name: Smoke-test Cloudflare SSR in local workerd (no production traffic)\n')[1]
-  ?.split('\n      - name:')[0] || '';
-assert(
-  workerSmokeStep.includes('wrangler@4.153.0 dev')
-    && workerSmokeStep.includes('--infer-origin-from-routes=false')
-    && workerSmokeStep.includes('--ip 127.0.0.1'),
-  'local Worker smoke test must disable production-route origin inference while binding only to loopback',
+const workerSmokeSource = readFileSync('scripts/cloudflare-worker-smoke.mjs', 'utf8');
+assert.match(
+  workerSmokeSource,
+  /wrangler@4\\.153\\.0/,
+  'the QA-owned local Worker smoke uses a Wrangler version supporting route-origin opt-out',
+);
+assert.match(
+  workerSmokeSource,
+  /--infer-origin-from-routes=false/,
+  'local Worker smoke disables production-route origin inference',
+);
+assert.match(
+  workerSmokeSource,
+  /--ip', HOST/,
+  'local Worker smoke binds only to loopback',
 );
 const previewHostGuard = storefrontSource.match(/const scopedPreviewHost = ([^;]+);/)?.[1] || '';
 assert(
