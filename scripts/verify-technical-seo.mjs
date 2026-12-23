@@ -160,7 +160,7 @@ const llms = readFileSync('public/llms.txt', 'utf8');
 const llmsFull = readFileSync('public/llms-full.txt', 'utf8');
 assert.ok(llms.includes('https://nexorasalon.online/about'), 'llms.txt includes the About page');
 assert.ok(llmsFull.includes('https://nexorasalon.online/template-pages/aurelia-beauty-parlour.html'), 'full AI reference lists the sixteenth template');
-assert.ok(llmsFull.includes('NEXORA Editorial Team'), 'full AI reference identifies the editorial organisation');
+assert.ok(llmsFull.includes('Rogentara Editorial Team'), 'full AI reference identifies the editorial organisation');
 
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
 assert.ok(vercel.rewrites.some((entry) => entry.source === '/about' && entry.destination === '/about/index.html'), '/about rewrites to its prerendered document');
