@@ -20,6 +20,7 @@ import ScrollStack, { ScrollStackItem } from './scroll-stack/ScrollStack';
 import './scroll-stack/nexoraPlatformScroll.css';
 import { StarBorderWrap } from './StarBorderWrap';
 import { NexoraBreadcrumbs } from './nexora-landing/sections/NexoraBreadcrumbs';
+import { RogentaraSocialLinks } from './nexora-landing/sections/RogentaraSocialLinks';
 import { HoverCard } from './nexora-pricing/table/FeatureInfoTooltip';
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../lib/whatsappContact';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../lib/nexoraSupport';
@@ -547,6 +548,7 @@ export function PublicHomepage({ authenticated = false }: { authenticated?: bool
               </a>
               <a href={signupHref} className="nx-home-btn nx-home-btn--secondary">{signupLabel} <ArrowRight size={15} aria-hidden="true" /></a>
             </div>
+            <RogentaraSocialLinks className="mt-4" />
           </div>
         </div>
         <div className="mx-auto flex max-w-[1280px] flex-col gap-2 border-t border-white/10 px-4 py-5 nx-t-caption sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">

@@ -1,4 +1,5 @@
 import { ArrowRight } from 'lucide-react';
+import { RogentaraSocialLinks } from './RogentaraSocialLinks';
 import { NexoraMark } from '../ui';
 import { useDemoDialog } from '../../nexora-pricing/DemoProvider';
 import { useLandingModel } from '../LandingContentProvider';
@@ -71,7 +72,8 @@ export function SiteFooter() {
           </div>
           <div>
             <h2>Social</h2>
-            <p>Official Nexora social destinations are not configured for this page, so no follow links are shown.</p>
+            <p>Follow Rogentara and NEXORA for product updates and announcements.</p>
+            <RogentaraSocialLinks className="mt-3" />
           </div>
           <div>
             <h2>Support</h2>

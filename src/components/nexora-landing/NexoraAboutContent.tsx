@@ -3,7 +3,8 @@ import { NEXORA_PUBLIC_TEMPLATES } from '../../lib/nexoraPublicTemplates';
 import { nexoraTemplateMeta, nexoraTemplatePagePath } from '../../lib/nexoraTemplateCatalogue';
 import { buildWhatsAppClickToChatUrl, NEXORA_OFFICIAL_WHATSAPP_NUMBER } from '../../lib/whatsappContact';
 import { NEXORA_ABOUT_FAQS } from '../../lib/nexoraAboutFaqs';
-import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_INTRO, ROGENTARA_COMPANY_NAME, ROGENTARA_FOUNDER_MESSAGE, ROGENTARA_FOUNDER_NAME, ROGENTARA_FOUNDER_TITLE, ROGENTARA_GLOBAL_POSITIONING, ROGENTARA_SHORT_DESCRIPTION } from '../../lib/companyIdentity';
+import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_INTRO, ROGENTARA_COMPANY_NAME, ROGENTARA_FOUNDER_MESSAGE, ROGENTARA_FOUNDER_NAME, ROGENTARA_FOUNDER_TITLE, ROGENTARA_GLOBAL_POSITIONING, ROGENTARA_PRODUCTS, ROGENTARA_SHORT_DESCRIPTION } from '../../lib/companyIdentity';
+import { RogentaraSocialLinks } from './sections/RogentaraSocialLinks';
 
 const pageWidth = 'mx-auto max-w-7xl px-5 sm:px-8';
 const primaryButton = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#312347] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#53336d] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6d4590]';
@@ -11,7 +12,7 @@ const subtleButton = 'inline-flex min-h-12 items-center justify-center gap-2 rou
 const appSalesEmail = 'bestsinger11@gmail.com';
 
 const sections = [
-  ['rogentara', 'About Rogentara'], ['who-we-serve', 'Who We Serve'], ['capabilities', 'Our Capabilities'],
+  ['rogentara', 'About Rogentara'], ['who-we-serve', 'Who We Serve'], ['product-portfolio', 'Our Products'], ['capabilities', 'Our Capabilities'],
   ['approach', 'Our Approach'], ['mission-vision', 'Mission & Vision'], ['founder-message', 'Founder’s Message'],
   ['salonos', 'NEXORA SalonOS'], ['free-salon-website-templates', 'Templates'], ['android-salon-booking-app', 'Android App'], ['about-faq', 'FAQs'],
 ] as const;
@@ -79,11 +80,33 @@ export function NexoraAboutContent() {
           <p className="mt-5 text-lg leading-8 text-[#493d50]">{ROGENTARA_COMPANY_INTRO}</p>
           <p className="mt-4 leading-7 text-[#665d6c]">{ROGENTARA_GLOBAL_POSITIONING}</p>
           <p className="mt-5 rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-5 font-semibold leading-7 text-[#473053]">{ROGENTARA_SHORT_DESCRIPTION}</p>
+          <p className="mt-5 text-sm font-bold text-[#473053]">Connect with Rogentara</p><RogentaraSocialLinks className="mt-2" />
           <div className="mt-5 rounded-xl border border-[#e9dfea] px-5 py-4"><p className="text-xs font-bold uppercase tracking-[0.14em] text-[#775481]">Product brand</p><p className="mt-1 font-extrabold text-[#312347]">{NEXORA_BRAND_RELATIONSHIP}</p></div>
         </div></div>
       </section>
       <section id="who-we-serve" aria-labelledby="rogentara-audience-title" className="scroll-mt-20 border-y border-[#eadfed] bg-[#fbf7fc] py-14 sm:py-16">
         <div className={pageWidth}><h2 id="rogentara-audience-title" className="text-3xl font-extrabold tracking-tight">Who We Serve</h2><p className="mt-4 max-w-4xl leading-7 text-[#665d6c]">We support organisations of every size, from fast-growing businesses to established enterprises, in markets ranging from retail and services to hospitality and beauty. Our portfolio includes NEXORA SalonOS, a purpose-built platform for the salon and wellness industry, with further products in development.</p></div>
+      </section>
+            <section id="product-portfolio" aria-labelledby="rogentara-products-title" className="scroll-mt-20 bg-white py-14 sm:py-20">
+        <div className={pageWidth}>
+          <div className="max-w-3xl">
+            <p className="text-sm font-bold uppercase tracking-[0.16em] text-[#775481]">Products from Rogentara</p>
+            <h2 id="rogentara-products-title" className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Our Product Portfolio</h2>
+            <p className="mt-4 leading-7 text-[#665d6c]">Rogentara is building products across business software, marketplaces, mobility and digital services. The products below are presented as upcoming portfolio launches. Use each preview link to open the supplied product destination.</p>
+          </div>
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {ROGENTARA_PRODUCTS.map((product) => (
+              <article key={product.name} className="flex h-full flex-col rounded-2xl border border-[#e9dfea] bg-[#fbf7fc] p-5 sm:p-6">
+                <span className="inline-flex w-fit rounded-full bg-[#f3e7c9] px-3 py-1 text-xs font-extrabold uppercase tracking-[0.12em] text-[#654a20]">Coming Soon</span>
+                <h3 className="mt-4 text-lg font-extrabold text-[#312347]">{product.name}</h3>
+                <p className="mt-2 flex-1 text-sm leading-6 text-[#665d6c]">{product.category}</p>
+                <a href={product.href} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#65466a] underline-offset-4 hover:underline">
+                  Open product preview <ArrowRight size={15} aria-hidden="true" />
+                </a>
+              </article>
+            ))}
+          </div>
+        </div>
       </section>
       <section id="capabilities" aria-labelledby="rogentara-capabilities-title" className="scroll-mt-20 py-14 sm:py-20">
         <div className={pageWidth}><div className="max-w-3xl"><p className="text-sm font-bold text-[#775481]">What we build</p><h2 id="rogentara-capabilities-title" className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">Our Capabilities</h2></div><div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{rogentaraCapabilities.map(({ icon: Icon, title, text }) => <article key={title} className="rounded-2xl border border-[#eee5ef] bg-white p-5 sm:p-6"><Icon className="mb-4 text-[#714787]" size={25} aria-hidden="true" /><h3 className="text-lg font-extrabold">{title}</h3><p className="mt-2 leading-6 text-[#665d6c]">{text}</p></article>)}</div></div>

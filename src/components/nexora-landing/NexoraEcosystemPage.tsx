@@ -10,6 +10,7 @@ import { StarBorderWrap } from '../StarBorderWrap';
 import { NexoraGrowthPartnerRewardsPage } from './NexoraGrowthPartnerRewardsPage';
 import AnimatedContent from '../AnimatedContent';
 import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_NAME } from '../../lib/companyIdentity';
+import { RogentaraSocialLinks } from './sections/RogentaraSocialLinks';
 
 const pageData = {
   '/about': {
@@ -92,6 +93,7 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
             <a href={NEXORA_OFFICIAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">WhatsApp Support</a>
           </div>
           <p className="mx-auto mt-4 max-w-7xl text-sm text-[#665d6c]">{NEXORA_BRAND_RELATIONSHIP}</p>
+          <RogentaraSocialLinks className="mx-auto mt-4 max-w-7xl" />
         </footer>
       </div>
     );
@@ -165,6 +167,7 @@ export function NexoraEcosystemPage({ path }: { path: keyof typeof pageData }) {
           <a href={NEXORA_OFFICIAL_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">WhatsApp Support</a>
         </div>
         <p className="mx-auto mt-4 max-w-7xl px-5 text-sm text-[#665d6c]">{NEXORA_BRAND_RELATIONSHIP}</p>
+        <RogentaraSocialLinks className="mx-auto mt-4 max-w-7xl px-5" />
       </footer>
     </div>
   );
