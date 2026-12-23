@@ -104,6 +104,9 @@ const CSS = String.raw`
 }
 @keyframes hd-laneway-laneRun { to { background-position: 12px 0; } }
 .hd-laneway .actions { justify-self: end; display: flex; align-items: center; gap: 8px; }
+.hd-laneway .header-whatsapp { height: 36px; padding: 0 9px; display: inline-flex; align-items: center; border-radius: 9px; color: rgba(255,255,255,0.84); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.hd-laneway .header-whatsapp:hover { color: #fff; background: rgba(255,255,255,0.1); }
+.hd-laneway .header-whatsapp:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
 .hd-laneway .signin { height: 40px; padding: 0 12px; display: inline-flex; align-items: center; font-size: 14.5px; font-weight: 500; color: rgba(255,255,255,0.82); transition: color 0.25s; }
 .hd-laneway .signin:hover { color: #fff; }
 .hd-laneway .burger { display: none; width: 44px; height: 44px; border-radius: 10px; background: rgba(255,255,255,0.1); position: relative; }
@@ -429,7 +432,7 @@ const MARKUP = String.raw`
     <div class="focus"></div>
   </div>
   <div class="nav-layer">
-    <header class="nav" id="nav">
+    <header class="nav" id="nav" role="banner">
       <div class="nav-l">
         <a class="logo" href="#laneway" id="logo" aria-label="Nexora SalonOS, replay intro">
           <svg class="logo-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -449,6 +452,7 @@ const MARKUP = String.raw`
         <a href="/customer-app">Customer App</a>
       </nav>
       <div class="actions">
+        <a class="header-whatsapp" href="https://wa.me/917852877721?text=Hi%2C%20I%20found%20your%20website%20and%20I%27d%20like%20more%20information%20about%20NEXORA%20Salon%20OS." target="_blank" rel="noopener noreferrer" data-nexora-whatsapp-cta="desktop-header" aria-label="Chat with NEXORA on WhatsApp" title="WhatsApp Support">WhatsApp</a>
         <a class="signin" href="/login">Login</a>
         <a class="sbtn sbtn-amber cta" href="/login?auth=signup"><span>Join Nexora</span><i class="chev" aria-hidden="true"></i></a>
         <button type="button" id="burger" class="burger" aria-label="Open navigation menu" aria-controls="mobileMenu" aria-expanded="false"><span></span><span></span><span></span></button>
