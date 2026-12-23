@@ -17,3 +17,8 @@ d8be31172ead5305bb64f3776a3d8a1b54f66754:scripts/generate-sitemap.mjs:generic-ap
 
 # Public agreement version identifier. This value is stored as a review request key.
 a37805e7c9d3d82561cd5795e2f25a54380ac186:supabase/migrations/20261219193000_marketplace_partner_review_consent.sql:generic-api-key:17
+
+# Historical Cloudflare configuration contained only a browser-safe Supabase publishable key
+# in both public client/anon variables. These exact findings are not privileged secrets.
+5a4b62bd41d78a71bab89d00b2f3a54a43521ea0:wrangler.jsonc:generic-api-key:33
+5a4b62bd41d78a71bab89d00b2f3a54a43521ea0:wrangler.jsonc:generic-api-key:34

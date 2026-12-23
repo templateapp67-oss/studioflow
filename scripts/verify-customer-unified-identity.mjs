@@ -270,3 +270,6 @@ const authPage = read('src/components/AuthPage.tsx');
 assert.match(authPage, /customer_phone_already_associated/);
 assert.match(authPage, /No second account was created/);
 console.log('PASS: email/phone sign-in, no accidental phone signup, session-first OTP guard, verified phone linking and Customer App MFA route coverage.');
+
+// Reproduce the populated-production owner-name collision before releasing migrations.
+await import('./verify-owner-name-customer-hydration.mjs');

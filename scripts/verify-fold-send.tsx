@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import React from 'react';
+import { act, create } from 'react-test-renderer';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { FoldSend, useFoldSend } from '../src/components/FoldSend';
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+const html = renderToStaticMarkup(<FoldSend type="submit" label="Send enquiry" state="ready"/>);
+assert.match(html, /type="submit"/);
+assert.match(html, /aria-label="Send enquiry"/);
+assert.doesNotMatch(html, /aria-label="Sent"/);
+let calls = 0;
+let resolve!: (ok: boolean) => void;
+const operation = () => { calls++; return new Promise<boolean>(r => { resolve = r; }); };
+function Harness({send = operation}: {send?: () => Promise<boolean>}) {
+  const action = useFoldSend(2000);
+  return <FoldSend state={action.state} label="Send" onClick={() => void action.run(send)}/>;
+}
+let tree!: ReturnType<typeof create>;
+await act(async () => { tree = create(<Harness/>); });
+const button = () => tree.root.findByType('button');
+await act(async () => { button().props.onClick(); button().props.onClick(); });
+assert.equal(calls,1,'rapid duplicate send is prevented');
+assert.equal(button().props['data-state'],'pending');
+assert.equal(button().props.disabled,true);
+assert.equal(button().props['aria-busy'],true);
+await act(async () => { resolve(false); });
+assert.equal(button().props['data-state'],'error');
+assert.equal(button().props.disabled,false);
+await act(async () => { button().props.onClick(); });
+assert.equal(calls,2,'explicit retry invokes the operation once');
+await act(async () => { resolve(true); });
+assert.equal(button().props['data-state'],'sent');
+assert.equal(button().props.disabled,true);
+await act(async () => { await new Promise(r => setTimeout(r,2100)); });
+assert.equal(button().props['data-state'],'ready');
+await act(async () => { tree.update(<Harness send={async () => { throw new Error('network failed'); }}/>); });
+await act(async () => { button().props.onClick(); });
+assert.equal(button().props['data-state'],'error','rejected request must not appear sent');
+await act(async () => { tree.update(<Harness/>); });
+await act(async () => { button().props.onClick(); });
+assert.equal(button().props['data-state'],'pending');
+await act(async () => { tree.unmount(); });
+await act(async () => { resolve(true); });
+console.log('PASS: FoldSend native submit semantics, SSR, pending, duplicate lock, explicit retry, confirmed success, reset and rejection.');

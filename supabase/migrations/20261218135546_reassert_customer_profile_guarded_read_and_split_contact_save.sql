@@ -193,7 +193,7 @@ begin
   end if;
   select email into v_email from auth.users where id=new.customer_id;
   update public.profiles p set
-    email=coalesce(v_email,p.email), full_name=coalesce(nullif(btrim(new.full_name),''),p.full_name),
+    email=coalesce(v_email,p.email), full_name=case when nullif(btrim(to_jsonb(p)->>'salon_name'), '') is not null then p.full_name else coalesce(nullif(btrim(new.full_name),''),p.full_name) end,
     phone=case when v_phone_changed then nullif(btrim(new.phone),'') else p.phone end,
     phone_number=case when v_phone_changed then nullif(btrim(new.phone),'') else p.phone_number end,
     whatsapp=case when v_whatsapp_changed then nullif(btrim(new.whatsapp_number),'') else p.whatsapp end,
@@ -202,7 +202,7 @@ begin
     customer_avatar_path=coalesce(new.photo_path,p.customer_avatar_path),
     role=coalesce(p.role,'customer'), updated_at=now()
   where p.id=new.customer_id and (p.email is distinct from coalesce(v_email,p.email)
-    or p.full_name is distinct from coalesce(nullif(btrim(new.full_name),''),p.full_name)
+    or p.full_name is distinct from case when nullif(btrim(to_jsonb(p)->>'salon_name'), '') is not null then p.full_name else coalesce(nullif(btrim(new.full_name),''),p.full_name) end
     or (v_phone_changed and (p.phone is distinct from nullif(btrim(new.phone),'') or p.phone_number is distinct from nullif(btrim(new.phone),'')))
     or (v_whatsapp_changed and (p.whatsapp is distinct from nullif(btrim(new.whatsapp_number),'') or p.whatsapp_number is distinct from nullif(btrim(new.whatsapp_number),'')))
     or p.date_of_birth is distinct from coalesce(new.date_of_birth,p.date_of_birth)

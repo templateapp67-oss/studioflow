@@ -761,7 +761,7 @@ exec "$STUDIOFLOW_NODE_BIN" "$@"
     assert.deepEqual(calls[4].argv,[
       'functions','deploy',
       'submit-landing-lead',
-      'nexora-whatsapp-connect','nexora-whatsapp-webhook',
+      'nexora-whatsapp-connect','nexora-whatsapp-webhook','salon-wa-hub',
       'studioflow-whatsapp-booking','studioflow-booking-invoices',
       'resend-webhook','studioflow-auth-email-hook',
       'nexora-mobile-qr','studioflow-service-ai-images','studioflow-campaign-whatsapp','studioflow-customer-retention',
@@ -1046,7 +1046,7 @@ assert(!/[^#]\n\[functions\./.test(supabaseConfig.slice(0, supabaseConfig.indexO
   'config.toml must start function blocks at column 0');
 
 // These routes authenticate in their handlers or provide public, scoped access.
-for (const name of ['nexora-whatsapp-webhook', 'studioflow-whatsapp-booking', 'submit-landing-lead', 'studioflow-map-locations', 'studioflow-customer-retention', 'iron-ink-public', 'snapshot-accounts']) {
+for (const name of ['salon-wa-hub', 'nexora-whatsapp-webhook', 'studioflow-whatsapp-booking', 'submit-landing-lead', 'studioflow-map-locations', 'studioflow-customer-retention', 'iron-ink-public', 'snapshot-accounts']) {
   const block = supabaseConfig.split(`[functions.${name}]`)[1].split('[')[0];
   assert(block.includes('verify_jwt = false'), `${name} must keep verify_jwt = false (the handler owns the access check)`);
 }

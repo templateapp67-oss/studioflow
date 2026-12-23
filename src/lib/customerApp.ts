@@ -1,3 +1,4 @@
+import { copyShareValue } from './linkClipboard';
 /**
  * Customer-app install & deep-link plumbing shared by every template.
  *
@@ -60,6 +61,6 @@ export async function shareCustomerApp(includePoster = false): Promise<string> {
     await navigator.share({ title: 'Nexora Customer App', text, url });
     return 'App link shared';
   }
-  await navigator.clipboard.writeText(customerAppCaption(location.origin));
+  await copyShareValue(customerAppCaption(location.origin));
   return 'App message and link copied. Download the poster below to share it too.';
 }

@@ -1,4 +1,6 @@
 name: Render Bun verification
+# Legacy check identity required by the reviewed base release gate during cutover.
+# This is a Cloudflare build, not a Render deployment.
 on:
   pull_request:
     branches: [main]
@@ -15,15 +17,15 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '24.22.1'
-      - name: Install Render Bun version
+      - name: Install pinned Bun version
         run: npm install --global bun@1.4.5
       - name: Verify frozen installation
         run: |
           bun install --frozen-lockfile
           git diff --exit-code -- bun.lock
-      - name: Verify Render build
+      - name: Verify Cloudflare application build
         run: |
-          bun run build
+          bun run build:cloudflare
           test -s dist/index.html
           git diff --exit-code -- bun.lock
         env:

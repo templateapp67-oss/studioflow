@@ -71,9 +71,9 @@ job appears.
 ### 2.3 Post-merge only — explicitly excluded from the pre-merge gate (8)
 
 `Required CI` (production.yml), `Detect Supabase migration changes`, `Supabase v3 migration
-dry-run / approved apply`, `Check studioflow-subscriptions Edge Function release`, `Deploy to Render`,
+dry-run / approved apply`, `Check studioflow-subscriptions Edge Function release`, `Deploy to Cloudflare Workers`,
 `Required CI` (phase08-production-verification.yml), `Reviewed Phase 08 production gate`,
-`Render exact-commit live browser and health`
+`Cloudflare Worker exact-commit live browser and health`
 ([render-production-audit.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/render-production-audit.yml)).
 
 These open only on `push`/`workflow_dispatch` to main. Requiring them pre-merge would deadlock
@@ -87,6 +87,7 @@ The suite asserts that no post-merge entry is triggerable by `pull_request`.
 | Check | Workflow file | Finding |
 | --- | --- | --- |
 | `Convert remaining template heroes and verify PR` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Workflow state `disabled_manually`; the job is a leftover template-conversion task. Dead configuration to delete or revive. |
+| `Deploy preview` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Vercel access unavailable; never merge evidence. P05-03 resolved. Workflow safety checks guard against duplicate YAML keys. |
 | `Deploy preview` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Vercel Preview is disabled. Render Preview CI supplies required build and browser coverage. |
 | `Preview Browser E2E (Playwright)` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Disabled with its workflow; equivalent coverage is required through `Render exact-commit local browser and health` and CI `qa:regression`. |
 
@@ -154,8 +155,10 @@ check instead. This avoids the classic aggregate-gate deadlock.
    (`github.event.pull_request.base.sha` or the default branch), never the pull request head, and
    reads evidence from the API only. No comment, artifact or summary written by a PR is read.
 5. **Tamper guard** — a PR that modifies `.github/workflows/**`, the gate, the manifest or the
-   protection scripts blocks with `GATE_FILES_MODIFIED` until a reviewer applies the
-   `release-gate-reviewed` label (and the label is then reported as an acknowledged change).
+   protection scripts blocks with `GATE_FILES_MODIFIED` until a non-author owner (templateapp67-oss or
+   promptaivideo4-coder) approves the current head or the `release-gate-reviewed` fallback label is present.
+   Review dismissal and changes requested invalidate that reviewer’s approval. A push requires fresh
+   approval unless the fallback label remains. Neither path waives CI or GitHub branch protection.
 6. **Path filters are modelled, not ignored** — a path-filtered workflow is required when the
    changed files match its filter and `NOT_TRIGGERED_BY_PATHS` otherwise; if it ran and failed,
    it blocks regardless.

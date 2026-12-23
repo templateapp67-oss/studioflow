@@ -1,4 +1,6 @@
 name: Render Preview CI
+# Transitional check identity required by the trusted base release gate.
+# All build and smoke validation below runs locally or in Cloudflare Workers.
 on:
   push:
     branches: [main, fix/render-auth-verification]
@@ -24,6 +26,78 @@ jobs:
       - run: npm install --global bun@1.4.5
       - run: bun install --frozen-lockfile && git diff --exit-code -- bun.lock
       - run: npm test
+      - name: Build and validate Cloudflare Worker bundle without deployment
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          npm run build:cloudflare
+          npx --yes wrangler@4.44.0 deploy --dry-run --config wrangler.jsonc --outdir /tmp/studioflow-worker-bundle
+          if grep -r -q -E --include='*.js' 'node_modules/(vite/|rollup/dist/native|lightningcss/)' /tmp/studioflow-worker-bundle; then
+            echo "::error::Node-only development dependencies leaked into the Worker bundle."
+            exit 1
+          fi
+
+      - name: Start the Cloudflare Worker locally and verify health
+        env:
+          EXPECTED_WORKER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # Wrangler infers the production route's hostname and rewrites it to
+          # loopback in responses. HTTP correctly triggers the app's canonical
+          # HTTPS redirect; test the actual HTTPS site with a one-run local CA.
+          tls_dir="$(mktemp -d)"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' \
+            -keyout "$tls_dir/key.pem" -out "$tls_dir/cert.pem"
+          export NODE_EXTRA_CA_CERTS="$tls_dir/cert.pem"
+          npx --yes wrangler@4.44.0 dev --local --ip 127.0.0.1 --port 4180 \
+            --local-protocol https --https-key-path "$tls_dir/key.pem" --https-cert-path "$tls_dir/cert.pem" \
+            --var "STUDIOFLOW_GIT_COMMIT:$EXPECTED_WORKER_SHA" \
+            >/tmp/studioflow-cloudflare-worker.log 2>&1 &
+          worker_pid=$!
+          cleanup() {
+            cat /tmp/studioflow-cloudflare-worker.log || true
+            kill "$worker_pid" 2>/dev/null || true
+            wait "$worker_pid" 2>/dev/null || true
+            rm -rf "$tls_dir"
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent --cacert "$tls_dir/cert.pem" https://127.0.0.1:4180/api/health >/tmp/cloudflare-worker-health.json; then
+              break
+            fi
+            if ! kill -0 "$worker_pid" 2>/dev/null; then
+              cat /tmp/studioflow-cloudflare-worker.log
+              echo "::error::The local Cloudflare Worker exited before health became ready."
+              exit 1
+            fi
+            sleep 1
+          done
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const origin = 'https://127.0.0.1:4180';
+          const expected = process.env.EXPECTED_WORKER_SHA;
+          const healthResponse = await fetch(origin + '/api/health', { signal: AbortSignal.timeout(10000) });
+          assert.equal(healthResponse.status, 200);
+          const health = await healthResponse.json();
+          assert.equal(health.status, 'ok');
+          assert.equal(health.commit, expected, 'Worker health must identify the exact PR commit');
+          for (const path of ['/', '/pricing', '/about', '/salon-os', '/customer-app', '/login', '/staff/accept?token=worker-smoke-fixture', '/staff/login', '/notifications']) {
+            const response = await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
+            assert.equal(response.status, 200, path + ' should be served by the Worker ASSETS binding; location=' + response.headers.get('location'));
+            assert.equal(response.headers.get('location'), null, path + ' must not be redirected by HTML asset handling');
+            assert.match(response.headers.get('content-type') || '', /text\/html/i, path + ' must serve HTML');
+            assert.match(await response.text(), /<html[\s>]/i, path + ' must serve a complete HTML document');
+          }
+          for (const path of ['/server.cjs', '/storefront-renderer.cjs', '/.env']) {
+            const response = await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(10000) });
+            assert.equal(response.status, 404, path + ' must stay private');
+          }
+          console.log('PASS: Cloudflare Worker runtime, exact health SHA, public pages, customer app and internal app-shell routes are served without HTML redirects.');
+          NODE
+          cat /tmp/studioflow-cloudflare-worker.log
+
       - run: node scripts/verify-render-auth-alias.mjs
       - name: Verify offline database publish
         run: node scripts/verify-publish-e2e.mjs
@@ -79,7 +153,7 @@ jobs:
           # must never query the production published-site catalogue.
           STUDIOFLOW_LOCAL_AUDIT: '1'
         run: |
-          RENDER_GIT_COMMIT="$GITHUB_SHA" NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
+          STUDIOFLOW_GIT_COMMIT="$GITHUB_SHA" NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
           server_pid=$!
           echo "$server_pid" > /tmp/render-pr-server.pid
           for i in $(seq 1 60); do
@@ -93,7 +167,7 @@ jobs:
           const health = await response.json();
           assert.equal(health.status, 'ok');
           assert.equal(health.commit, process.env.GITHUB_SHA,
-            'local Render preview health must identify the exact checked-out PR commit');
+            'local Node preview health must identify the exact checked-out PR commit');
           console.log('Verified local PR build health for exact checked-out commit ' + health.commit);
           NODE
 
