@@ -15,7 +15,7 @@
 }
 
 .public-skip-link:is(:focus, :focus-visible) {
-  transform: translateY(0);
+  clip-path: none;
   outline: 3px solid var(--nx-border-strong);
   outline-offset: 3px;
 }
