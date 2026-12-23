@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { build } from 'esbuild';
 
@@ -113,7 +114,20 @@ const restoredHistory = JSON.parse(readFileSync('docs/integrations/restored-supa
 assert.equal(releasePending.status, 'pending_owner_review');
 assert.equal(releasePending.migrations.some(record => record.version === '20261217100500'), false,
   'the archived pre-hotfix hydration filename must not re-enter the executable pending ledger');
-const hydrationSource = restoredHistory.release_pending_migrations.find(record => record.version === '20261218135542');
+const observedHistory = JSON.parse(readFileSync('docs/integrations/observed-production-migration-applications.json', 'utf8'));
+assert.equal(observedHistory.status, 'observed_applied_in_production');
+function observedApprovedSource(version, file) {
+  const records = observedHistory.migrations.filter(record => record.version === version);
+  assert.equal(records.length, 1);
+  const [record] = records;
+  assert.equal(record.file, file);
+  assert.equal(record.owner_review, 'approved');
+  assert.equal(record.approved_source_sha256, createHash('sha256').update(readFileSync('supabase/migrations/' + file, 'utf8').replace(/\r\n?/g, '\n')).digest('hex'));
+  assert.ok(!restoredHistory.release_pending_migrations.some(entry => entry.version === version));
+  assert.ok(!releasePending.migrations.some(entry => entry.version === version));
+  return record;
+}
+const hydrationSource = observedApprovedSource('20261218135542', '20261218135542_allow_legacy_customer_contact_profile_hydration.sql');
 assert.ok(hydrationSource && hydrationSource.file === '20261218135542_allow_legacy_customer_contact_profile_hydration.sql',
   'hydration coverage must follow its recorded post-hotfix source version');
 const hydrationRetimestamp = restoredHistory.retimestamped_applied_migrations.find(record =>
@@ -130,13 +144,10 @@ assert.equal(unifiedIdentityGate.current_release_gate, 'owner_review_required');
 assert.equal(unifiedIdentityGate.reconciliation_status, 'pending_owner_review');
 assert.equal(unifiedIdentityGate.previous_reconciliation_status, 'approved_pending_apply');
 assert.match(unifiedIdentityGate.reason, /normalization-parity/i, 'normalization differences stay in the owner-review gate');
-const unifiedIdentityHistoryGate = restoredHistory.release_pending_migrations.find(record => record.version === '20261218135529');
-assert.ok(unifiedIdentityHistoryGate, 'the customer identity release gate must use the post-hotfix migration version');
-assert.equal(unifiedIdentityHistoryGate.file, '20261218135529_customer_unified_identity.sql');
-assert.equal(unifiedIdentityHistoryGate.status, 'pending_owner_review', 'prior approval cannot clear the current release gate');
-assert.equal(unifiedIdentityHistoryGate.owner_review, 'pending');
-assert.equal(unifiedIdentityHistoryGate.previous_owner_approval.status, 'approved_pending_apply');
-assert.equal(unifiedIdentityHistoryGate.previous_owner_approval.approved_at, '2026-12-16');
+// Preserve the historical pre-hotfix review hold above; the actual post-hotfix
+// source has since been approved and observed in protected production history.
+const unifiedIdentityHistoryGate = observedApprovedSource('20261218135529', '20261218135529_customer_unified_identity.sql');
+assert.ok(unifiedIdentityHistoryGate.approved_at, 'the applied source requires recorded owner approval');
 console.log('PASS: phone normalization and auth/profile/MFA wiring contracts.');
 
 // A lightweight Postgres simulation proves the migration's backfill, conflict
