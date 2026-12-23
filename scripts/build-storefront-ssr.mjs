@@ -49,6 +49,7 @@ await build({
   // storefront function loads this file dynamically at runtime, so leaving
   // npm packages external can make Vercel's file tracer omit those modules.
   treeShaking: true,
+  minify: true,
   legalComments: 'none',
   // Server bundle source maps are intentionally not emitted: dist/ is a
   // public artifact directory and the SSR bundle is loaded dynamically at
@@ -70,6 +71,7 @@ await build({
     '.webm': 'file',
   },
   define: {
+    'process.env.NODE_ENV': JSON.stringify('production'),
     'import.meta.env': JSON.stringify({ DEV: false, PROD: true, MODE: 'production' }),
     '__NEXORA_STOREFRONT_ASSET_HTML__': JSON.stringify(builtStorefrontShellHtml),
     '__NEXORA_STOREFRONT_TEMPLATE_CSS__': JSON.stringify(templateCss),

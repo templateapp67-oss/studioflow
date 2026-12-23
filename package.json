@@ -53,7 +53,7 @@
     "brand:template15": "python3 scripts/brand-template15-media.py",
     "verify:security": "node scripts/master-security-check.mjs",
     "test:aarti": "node --import tsx --test tests/aartiSarvam.test.ts",
-    "test:built": "node scripts/run-all-verifications.mjs && node scripts/verify-subscription-operational-alerts.mjs && node --import tsx scripts/verify-subscription-email-outage.mjs && node --import tsx --test tests/bookingReceipts.test.ts tests/bookingReceiptPdf.test.ts tests/subscriptionWebhookQueue.test.mjs tests/subscriptionWebhookEndpoint.test.mjs tests/ownerExpenses.test.ts && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti && npm run test:recurring-subscriptions && node --import tsx scripts/verify-owner-expenses-ui.tsx",
+    "test:built": "node --import tsx scripts/verify-cloudflare-startup.mjs && node scripts/run-all-verifications.mjs && node scripts/verify-subscription-operational-alerts.mjs && node --import tsx scripts/verify-subscription-email-outage.mjs && node --import tsx --test tests/bookingReceipts.test.ts tests/bookingReceiptPdf.test.ts tests/subscriptionWebhookQueue.test.mjs tests/subscriptionWebhookEndpoint.test.mjs tests/ownerExpenses.test.ts && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti && npm run test:recurring-subscriptions && node --import tsx scripts/verify-owner-expenses-ui.tsx",
     "qa:full": "node scripts/run-qa.mjs --mode=full",
     "qa:targeted": "node scripts/run-qa.mjs --mode=targeted",
     "qa:regression": "node scripts/run-qa.mjs --mode=regression",

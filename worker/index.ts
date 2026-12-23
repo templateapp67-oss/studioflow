@@ -1,16 +1,17 @@
 import { httpServerHandler } from 'cloudflare:node';
 import { env } from 'cloudflare:workers';
-import storefrontRenderer from '../dist/storefront-renderer.cjs';
-import { configureStorefrontRenderer } from '../api/storefront';
+import { configureStorefrontRendererLoader } from '../api/storefront';
 import { startServer } from '../server';
 
 const port = 8787;
 
-// The SSR renderer is bundled into the Worker version at deploy time. The
-// Node/Vercel path continues loading the generated CJS file from dist/.
-configureStorefrontRenderer(
-  ((storefrontRenderer as { default?: unknown }).default ?? storefrontRenderer) as never,
-);
+// Bundle the renderer but defer its evaluation until an SSR request. Loading
+// every salon template during Worker startup exceeds Cloudflare's CPU budget.
+configureStorefrontRendererLoader(async () => {
+  const loaded = await import('../dist/storefront-renderer.cjs');
+  const value = loaded.default ?? loaded;
+  return ((value as { default?: unknown }).default ?? value) as never;
+});
 
 await startServer({ port, assets: env.ASSETS });
 const nodeHandler = httpServerHandler({ port });

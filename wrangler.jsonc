@@ -8,6 +8,7 @@
     "nodejs_compat"
   ],
   "workers_dev": false,
+  "minify": true,
   "routes": [
     {
       "pattern": "nexorasalon.online",
