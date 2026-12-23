@@ -60,10 +60,29 @@ jobs:
 
       - name: Start disposable PostgreSQL 17 for regression QA
         run: |
-          docker run --detach --name studioflow-regression-test-pg --network host \
-            -e POSTGRES_PASSWORD=disposable-test-only postgres:17 \
-            -c listen_addresses=127.0.0.1 -c port=55432
-          timeout 90s bash -c 'until docker exec studioflow-regression-test-pg pg_isready -q -U postgres -h 127.0.0.1 -p 55432; do sleep 1; done'
+          set -euo pipefail
+          # Dedicated port avoids collisions with the other disposable QA jobs
+          # on a shared runner; retain actual loopback server address checks.
+          for attempt in 1 2; do
+            docker run --detach --name studioflow-regression-test-pg --network host \
+              -e POSTGRES_PASSWORD=disposable-test-only postgres:17 \
+              -c listen_addresses=127.0.0.1 -c port=55433
+            for second in $(seq 1 90); do
+              if docker exec studioflow-regression-test-pg pg_isready -q -U postgres -h 127.0.0.1 -p 55433; then
+                exit 0
+              fi
+              if [ "$(docker inspect -f '{{.State.Running}}' studioflow-regression-test-pg)" != true ]; then
+                break
+              fi
+              sleep 1
+            done
+            docker logs studioflow-regression-test-pg || true
+            docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}}' studioflow-regression-test-pg || true
+            docker rm -f studioflow-regression-test-pg
+            sleep 2
+          done
+          echo "::error::Disposable PostgreSQL did not become healthy; regression must not skip database tests."
+          exit 1
 
       - name: Run required tests, type checks and browser/SEO audits against local SSR preview
         env:
@@ -78,7 +97,7 @@ jobs:
           QA_REPORT_PATH: test-results/qa-verifications.json
           QA_AGGREGATE_REPORT_PATH: test-results/qa/regression.json
           QA_STRICT: '1'
-          STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55432/postgres
+          STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55433/postgres
           STUDIOFLOW_DISPOSABLE_POSTGRES: "yes"
           QA_CROSS_BROWSER_REPORT_PATH: test-results/qa/cross-browser.json
           SEO_REPORT_PATH: test-results/local-preview-seo.json

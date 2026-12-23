@@ -66,9 +66,20 @@ async function getSupabaseClient(): Promise<any> {
 }
 
 let renderer: Renderer | null = null;
+let rendererPromise: Promise<Renderer> | null = null;
+let rendererLoader: (() => Promise<Renderer>) | null = null;
 
-async function getRenderer(): Promise<Renderer> {
-  if (renderer) return renderer;
+/** Inject a renderer directly (for Node callers and tests). */
+export function configureStorefrontRenderer(value: Renderer): void {
+  renderer = value;
+}
+
+/** Register the bundled Worker renderer without evaluating it at startup. */
+export function configureStorefrontRendererLoader(loader: () => Promise<Renderer>): void {
+  rendererLoader = loader;
+}
+
+async function loadNodeRenderer(): Promise<Renderer> {
   // Keep Node-only imports lazy so the Vercel request handler can start and
   // report a controlled error if an optional SSR asset is unavailable.
   const [{ resolve }, { pathToFileURL }] = await Promise.all([
@@ -77,8 +88,24 @@ async function getRenderer(): Promise<Renderer> {
   ]);
   const rendererUrl = pathToFileURL(resolve(process.cwd(), 'dist/storefront-renderer.cjs')).href;
   const loaded = await import(rendererUrl);
-  renderer = (loaded.default || loaded) as Renderer;
-  return renderer;
+  return (loaded.default || loaded) as Renderer;
+}
+
+async function getRenderer(): Promise<Renderer> {
+  if (renderer) return renderer;
+  if (!rendererPromise) {
+    rendererPromise = Promise.resolve()
+      .then(rendererLoader ?? loadNodeRenderer)
+      .then((value) => {
+        renderer = value;
+        return value;
+      })
+      .catch((error) => {
+        rendererPromise = null;
+        throw error;
+      });
+  }
+  return rendererPromise;
 }
 
 const RESERVED_PATHS = new Set([

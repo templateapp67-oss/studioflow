@@ -4,8 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
-    "build": "vite build && node --import tsx scripts/prerender-public.tsx && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/server.cjs && node scripts/build-storefront-ssr.mjs",
+    "dev": "tsx server-entry.ts",
+    "build": "vite build && node --import tsx scripts/prerender-public.tsx && esbuild server-entry.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/server.cjs && node scripts/build-storefront-ssr.mjs",
     "start": "node dist/server.cjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
@@ -53,7 +53,7 @@
     "brand:template15": "python3 scripts/brand-template15-media.py",
     "verify:security": "node scripts/master-security-check.mjs",
     "test:aarti": "node --import tsx --test tests/aartiSarvam.test.ts",
-    "test:built": "node scripts/run-all-verifications.mjs && node scripts/verify-subscription-operational-alerts.mjs && node --import tsx scripts/verify-subscription-email-outage.mjs && node --import tsx --test tests/bookingReceipts.test.ts tests/bookingReceiptPdf.test.ts tests/subscriptionWebhookQueue.test.mjs tests/subscriptionWebhookEndpoint.test.mjs tests/ownerExpenses.test.ts && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti && npm run test:recurring-subscriptions && node --import tsx scripts/verify-owner-expenses-ui.tsx",
+    "test:built": "node --import tsx scripts/verify-cloudflare-startup.mjs && node scripts/run-all-verifications.mjs && node scripts/verify-subscription-operational-alerts.mjs && node --import tsx scripts/verify-subscription-email-outage.mjs && node --import tsx --test tests/bookingReceipts.test.ts tests/bookingReceiptPdf.test.ts tests/subscriptionWebhookQueue.test.mjs tests/subscriptionWebhookEndpoint.test.mjs tests/ownerExpenses.test.ts && node --test tests/securityCenter.test.mjs tests/dnsWatch.test.mjs tests/reportPdf.test.mjs tests/database.test.mjs tests/subscriptionEnvironment.test.mjs && npm run test:aarti && npm run test:recurring-subscriptions && node --import tsx scripts/verify-owner-expenses-ui.tsx",
     "qa:full": "node scripts/run-qa.mjs --mode=full",
     "qa:targeted": "node scripts/run-qa.mjs --mode=targeted",
     "qa:regression": "node scripts/run-qa.mjs --mode=regression",
@@ -61,7 +61,8 @@
     "qa:browser": "node scripts/verify-qa-cross-browser.mjs",
     "qa:webhooks": "node scripts/verify-provider-webhook-concurrency.mjs",
     "test:booking-diagnostics": "node scripts/verify-booking-diagnostics.mjs && node scripts/verify-booking-email-parity.mjs",
-    "test:nexora-contracts": "node --import tsx --test tests/nexoraContracts.test.ts tests/nexoraLoaders.test.tsx"
+    "test:nexora-contracts": "node --import tsx --test tests/nexoraContracts.test.ts tests/nexoraLoaders.test.tsx",
+    "build:cloudflare": "npm run build && node scripts/prepare-cloudflare-assets.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

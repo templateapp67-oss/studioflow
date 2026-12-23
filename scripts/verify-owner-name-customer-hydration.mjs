@@ -1,0 +1,82 @@
+// Production #362 regression: preserve established owner name claims during customer hydration.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+const read = name => readFileSync('supabase/migrations/' + name, 'utf8');
+const db = new PGlite();
+const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
+await db.exec(`
+  create role service_role;
+  create role anon;
+  create role authenticated;
+  create schema auth;
+  create function auth.uid() returns uuid
+    language sql stable
+    as 'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
+  create schema studioflow_android_private;
+  create schema studioflow_private;
+  create table auth.users (
+    id uuid primary key,
+    email text,
+    phone text,
+    phone_confirmed_at timestamptz,
+    raw_user_meta_data jsonb not null default '{}'::jsonb
+  );
+  create table public.profiles (
+    id uuid primary key,
+    email text,
+    full_name text,
+    salon_name text,
+    phone_number text,
+    phone text,
+    whatsapp text,
+    whatsapp_number text,
+    date_of_birth date,
+    customer_avatar_path text,
+    role text check(role is null or role in ('customer','owner')),
+    updated_at timestamptz not null default now()
+  );
+  create table public.studioflow_android_profiles (
+    customer_id uuid primary key,
+    full_name text not null default '',
+    phone text not null default '',
+    whatsapp_number text,
+    date_of_birth date,
+    photo_path text,
+    updated_at timestamptz not null default now()
+  );
+  insert into auth.users(id,email,raw_user_meta_data) values
+    ('${id(1)}','first@example.invalid','{"full_name":"First Customer","role":"customer"}'),
+    ('${id(2)}','second@example.invalid','{"full_name":"Second Customer","role":"customer"}'),
+    ('${id(8)}','metadata-only@example.invalid','{"whatsapp_number":"+919876543219"}');
+  insert into public.studioflow_android_profiles(customer_id,full_name,phone,whatsapp_number) values
+    ('${id(1)}','Second Customer','+919876543210','+919876543210'),
+    ('${id(2)}','Second Customer','9876543210','+919876543210');
+`);
+
+
+await db.exec(`insert into public.profiles(id,email,full_name,salon_name,role) values
+  ('00000000-0000-0000-0000-000000000001','first@example.invalid','Original Owner','Salon One','owner'),
+  ('00000000-0000-0000-0000-000000000002','second@example.invalid','Second Customer','Salon Two','owner');`);
+await db.exec("insert into auth.users(id,email,raw_user_meta_data) values('00000000-0000-0000-0000-000000000003','third@example.invalid','{}'); insert into public.studioflow_android_profiles(customer_id,full_name,phone) values('00000000-0000-0000-0000-000000000003','Normal Customer','9876543213');");
+await db.exec(read('20261201120000_studioflow_owner_signup_name_uniqueness.sql'));
+await db.exec(read('20261214090000_unified_customer_auth_identity.sql'));
+// Reproduce a production upgrade, not an empty database.
+await db.exec("alter table public.profiles add column mobile text");
+try {
+  await db.exec(read('20261218135529_customer_unified_identity.sql'));
+  const name=async()=> (await db.query('select full_name from public.profiles where id=$1',[id(1)])).rows[0].full_name;
+  assert.equal(await name(),'Original Owner');
+  await assert.rejects(db.query('update public.profiles set full_name=$1 where id=$2',['Second Customer',id(1)]), e=>e.code==='23505');
+  console.log('PASS: owner name and duplicate claims preserved');
+  {
+    for (const file of ['20261218135542_allow_legacy_customer_contact_profile_hydration.sql','20261218135543_harden_customer_phone_conflict_inventory.sql','20261218135544_customer_dob_sync_only_changed_contacts.sql','20261218135545_customer_profile_contact_conflict_recovery.sql','20261218135546_reassert_customer_profile_guarded_read_and_split_contact_save.sql','20261218135547_customer_profile_verified_phone_compat.sql','20261218135548_global_phone_whatsapp_uniqueness.sql']) await db.exec(read(file));
+    await db.query('update public.studioflow_android_profiles set full_name=$1 where customer_id=$2',['Second Customer',id(1)]);
+    assert.equal(await name(),'Original Owner');
+    await db.query('update public.studioflow_android_profiles set full_name=$1 where customer_id=$2',['Updated Customer',id(3)]);
+    assert.equal((await db.query('select full_name from public.profiles where id=$1',[id(3)])).rows[0].full_name,'Updated Customer');
+    await assert.rejects(db.query('update public.profiles set full_name=$1 where id=$2',['Second Customer',id(1)]), e=>e.code==='23505');
+    console.log('PASS: later identity migrations, customer renames and owner claim protection');
+  }
+} finally { await db.close(); }
+

@@ -36,7 +36,7 @@ begin
   )
   on conflict (id) do update set
     email = coalesce(excluded.email, public.profiles.email),
-    full_name = coalesce(excluded.full_name, public.profiles.full_name),
+    full_name = case when nullif(btrim(to_jsonb(profiles)->>'salon_name'), '') is not null then public.profiles.full_name else coalesce(excluded.full_name, public.profiles.full_name) end,
     phone_number = case
       when v_phone_changed then coalesce(excluded.phone_number, public.profiles.phone_number)
       else public.profiles.phone_number
@@ -58,7 +58,7 @@ begin
     role = coalesce(public.profiles.role, 'customer'),
     updated_at = now()
   where public.profiles.email is distinct from coalesce(excluded.email, public.profiles.email)
-     or public.profiles.full_name is distinct from coalesce(excluded.full_name, public.profiles.full_name)
+     or public.profiles.full_name is distinct from case when nullif(btrim(to_jsonb(profiles)->>'salon_name'), '') is not null then public.profiles.full_name else coalesce(excluded.full_name, public.profiles.full_name) end
      or public.profiles.phone_number is distinct from case
        when v_phone_changed then coalesce(excluded.phone_number, public.profiles.phone_number)
        else public.profiles.phone_number

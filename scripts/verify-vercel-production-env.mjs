@@ -19,62 +19,26 @@ const RESEND_SENTINEL = 're_secret_resend_sentinel_do_not_leak_776655';
 const MALFORMED_47_CHAR_URL = 'https://zilwgiuiygqqardzutxi.supabase.co broken';
 assert.equal(MALFORMED_47_CHAR_URL.length, 47, 'test fixture reproduces exact 47-char production diagnostic');
 
-// 1. Render is the active production target; retain offline Vercel recovery-tool tests.
+// 1. Cloudflare Workers is the active production target; retain offline Vercel recovery-tool tests.
 const workflow = readFileSync('.github/workflows/production.yml', 'utf8').replace(/\r\n?/g, '\n');
 const deploySection = workflow.split('\n  deploy:\n')[1];
 assert(deploySection, 'Missing production deploy job');
-assert(deploySection.includes('name: Deploy to Render'));
+assert(deploySection.includes('name: Deploy to Cloudflare Workers'));
 assert(deploySection.includes('runs-on: ubuntu-latest'));
-assert(deploySection.includes('node scripts/deploy-render-production.mjs'));
-assert(deploySection.includes('RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}'));
+assert(deploySection.includes('CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}'));
+assert(deploySection.includes('npm run build:cloudflare'));
+assert(deploySection.includes('wrangler@4.44.0 deploy --config wrangler.jsonc'));
+assert(deploySection.includes('node scripts/cloudflare-worker-health.mjs'));
+assert(deploySection.includes('EXPECTED_CLOUDFLARE_SHA: ${{ github.sha }}'));
 assert(deploySection.includes("needs.migrate.outputs.supabase_configured == 'true'"));
-assert(!/VERCEL_TOKEN|vercel@|deploy-production\.ps1/.test(deploySection),
-  'Active production workflow must not call Vercel');
+assert(!/RENDER_API_KEY|RENDER_SERVICE_ID|deploy-render-production\.mjs|VERCEL_TOKEN|vercel@|deploy-production\.ps1/.test(deploySection),
+  'Active production workflow must not call retired Render or Vercel deployment targets');
 assert(deploySection.includes('node scripts/verify-live-seo-http.mjs'));
-const renderDeploy = readFileSync('scripts/deploy-render-production.mjs', 'utf8');
-assert(renderDeploy.includes("assert.equal(service.branch, 'main'"));
-assert(renderDeploy.includes("assert.equal(service.autoDeployTrigger, 'off'"));
-assert(renderDeploy.includes('assert.equal(body.commit, sha'));
-
-// Archived PowerShell tooling remains independently tested for recovery.
-const powershellDeploy = readFileSync('scripts/deploy-production.ps1', 'utf8').replace(/\r\n?/g, '\n');
-assert(powershellDeploy.includes(`$expectedSupabaseUrl = '${EXPECTED_PRODUCTION_SUPABASE_URL}'`),
-  'PowerShell deployment must pin the canonical NEXORA Production Supabase URL.');
-assert(powershellDeploy.includes("Join-Path $root 'scripts/prepare-vercel-production-env.mjs'"),
-  'PowerShell deployment must run the strict local Production env normalizer.');
-assert(powershellDeploy.includes("Join-Path $root 'scripts/verify-live-seo-http.mjs'"),
-  'PowerShell deployment must run live Production SEO verification.');
-assert(powershellDeploy.includes("'--archive=tgz'") &&
-  powershellDeploy.includes("'--prebuilt'") &&
-  powershellDeploy.includes("'--prod'"),
-  'PowerShell production deploy must use prebuilt tgz archive upload to Production.');
-assert(powershellDeploy.includes("'icacls.exe'") &&
-  powershellDeploy.includes("'/inheritance:r'"),
-  'PowerShell deployment must restrict Windows ACLs on the pulled production env file.');
-assert(powershellDeploy.includes("$env:VITE_SUPABASE_URL = $expectedSupabaseUrl"),
-  'PowerShell build must explicitly pin VITE_SUPABASE_URL.');
-assert(!powershellDeploy.includes('api.vercel.com/v10/projects/'),
-  'PowerShell deployment must not call the separately permissioned Vercel Project Environment API.');
-assert(
-  !deploySection.includes('Persist reviewed Production Supabase URL in Vercel project settings') &&
-    !deploySection.includes('api.vercel.com/v10/projects/') &&
-    !deploySection.includes('Warn when saved Vercel URL could not be verified'),
-  'Production workflow must not make an unnecessary Vercel Environment API write or warn after a known 403.',
-);
-assert(
-  !powershellDeploy.includes('ATTEMPT_VERCEL_REMOTE_ENV_REPAIR=1') &&
-    !deploySection.includes('decrypt=true'),
-  'Production PowerShell deployment must not require Vercel environment decrypt permissions.',
-);
-const helperCodeLines = readFileSync('scripts/prepare-vercel-production-env.mjs', 'utf8')
-  .split(/\r?\n/)
-  .filter((line) => !line.trimStart().startsWith('//'))
-  .join('\n');
-assert(
-  !helperCodeLines.includes('decrypt=true'),
-  'prepare-vercel-production-env.mjs must not request decrypt=true from Vercel API',
-);
-
+const workerConfig = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
+assert.equal(workerConfig.name, 'nexora-studioflow-production');
+assert.equal(workerConfig.vars.SUPABASE_URL, EXPECTED_PRODUCTION_SUPABASE_URL);
+assert.equal(workerConfig.vars.STUDIOFLOW_RUNTIME_TARGET, 'cloudflare');
+assert.deepEqual(workerConfig.routes.map(route => route.pattern), ['nexorasalon.online','www.nexorasalon.online']);
 // 2. Lossless parser & rewriter unit invariants.
 {
   const multilineCrLf = [
