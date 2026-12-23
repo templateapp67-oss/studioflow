@@ -88,7 +88,7 @@ for (const file of PUBLIC_DOCUMENTS) {
   assert.match(noScriptFallback, /position:\s*static\s*!important;/, file + ' keeps the no-JavaScript menu in normal document flow');
   assert.match(noScriptFallback, /nexora-site-header__toggle[\s\S]*?display:\s*none\s*!important;/, file + ' does not expose an inert hamburger when JavaScript is disabled');
 }
-assert.ok(aboutHtml.includes('NEXORA Editorial Team'), 'the public About page identifies the editorial organisation');
+assert.ok(aboutHtml.includes('Rogentara Editorial Team'), 'the public About page identifies the editorial organisation');
 assert.ok(aboutHtml.includes('#editorial-team'), 'the About page has a stable editorial profile anchor');
 const templateHtml = templateFiles.map((file) => readFileSync(file, 'utf8'));
 assert.ok(templateHtml.every((html) => html.includes('/about#editorial-team')), 'all template pages reference the declared editorial publisher/author profile');
