@@ -73,7 +73,7 @@ const checkAsync = async (label, fn) => {
 // ---------------------------------------------------------------------------
 check('all fixture scenarios decide as specified', () => {
   const passed = runSelfTest();
-  assert.equal(passed, 28, `expected 28 fixture scenarios, ran ${passed}`);
+  assert.equal(passed, 30, `expected 30 fixture scenarios, ran ${passed}`);
   assert.equal(assertPathMatcher(), 14, 'the path-filter matcher matches GitHub semantics');
   const substitution = offlineSubstitutionScenario();
   assert.equal(substitution.verdict, 'BLOCK');
@@ -246,7 +246,7 @@ check('the gate CLI fails closed when it cannot evaluate', () => {
 // ---------------------------------------------------------------------------
 /**
  * Minimal, strict workflow inspector (no YAML dependency: adding one would
- * change the frozen `bun.lock` that the `render-bun` required check verifies).
+ * change the frozen `bun.lock` that the `Cloudflare Bun Verification` required check verifies).
  * It understands exactly the subset the inventory needs and throws on anything
  * it cannot decide, so a new exotic workflow fails the suite instead of being
  * silently unclassified.
@@ -362,7 +362,9 @@ check('required checks are unique, non-empty and include every mandatory workflo
     'Semgrep SAST',
     'Gitleaks secret detection',
     'High and critical dependency audit',
-    'Render required build and regression',
+    'Cloudflare Bun Verification',
+    'Cloudflare required build and regression',
+    'Cloudflare exact-commit local browser and health',
   ]) {
     assert.ok(REQUIRED_CHECK_NAMES.includes(required), `${required} is required`);
   }
@@ -654,10 +656,10 @@ check('tamper-guard paths all exist in the repository', () => {
 
 check('Render exact-commit browser evidence starts for every PR independently of regression', () => {
   const renderWorkflow = parsed.get('render-preview.yml');
-  assert.ok(renderWorkflow.triggers.includes('pull_request'), 'Render Preview CI runs for PRs targeting main');
-  assert.equal(renderWorkflow.jobs.local_browser?.name, 'Render exact-commit local browser and health',
+  assert.ok(renderWorkflow.triggers.includes('pull_request'), 'Cloudflare Preview CI runs for PRs targeting main');
+  assert.equal(renderWorkflow.jobs.local_browser?.name, 'Cloudflare exact-commit local browser and health',
     'the local-browser job name exactly matches the required check');
-  assert.ok(renderWorkflow.triggers.includes('push'), 'Render Preview CI also runs on pushes');
+  assert.ok(renderWorkflow.triggers.includes('push'), 'Cloudflare Preview CI also runs on pushes');
   assert.equal(renderWorkflow.jobs.local_browser?.if, null,
     'the local-browser job runs unconditionally for both PR and push triggers');
   const renderSource = read('.github/workflows/render-preview.yml');
@@ -666,13 +668,29 @@ check('Render exact-commit browser evidence starts for every PR independently of
   assert.doesNotMatch(localBrowserBlock, /^\s+needs:/m,
     'the exact-commit browser check is not hidden behind the regression job');
 
-  const entry = REQUIRED_CHECKS.find((item) => item.name === 'Render exact-commit local browser and health');
+  const entry = REQUIRED_CHECKS.find((item) => item.name === 'Cloudflare exact-commit local browser and health');
   assert.ok(entry, 'the local-browser check is present in the required manifest');
-  assert.equal(entry.workflow, 'Render Preview CI');
+  assert.equal(entry.workflow, 'Cloudflare Preview CI');
   assert.equal(entry.workflowFile, '.github/workflows/render-preview.yml');
   assert.equal(entry.job, 'local_browser');
   assert.equal(entry.classification, 'required');
   assert.deepEqual(entry.events, ['pull_request']);
+});
+
+check('legacy check aliases cannot pass without their primary Cloudflare job', () => {
+  for (const [file, alias, primary, oldName] of [
+    ['render-bun.yml', 'legacy_bun_check', 'render-bun', 'render-bun'],
+    ['render-preview.yml', 'legacy_regression_check', 'regression', 'Render required build and regression'],
+    ['render-preview.yml', 'legacy_local_browser_check', 'local_browser', 'Render exact-commit local browser and health'],
+  ]) {
+    const block = read('.github/workflows/' + file).split('\n  ' + alias + ':\n')[1]?.split(/\n  [A-Za-z0-9_-]+:\n/)[0];
+    assert.ok(block, alias);
+    assert.ok(block.includes('needs: ' + primary), alias);
+    assert.ok(block.includes('if: ${{ always()'), alias);
+    assert.ok(block.includes('RESULT: ${{ needs.' + primary + '.result }}'), alias);
+    assert.ok(block.includes('run: test "$RESULT" = success'), alias);
+    assert.ok(!REQUIRED_CHECK_NAMES.includes(oldName), oldName + ' is not a new required ruleset name');
+  }
 });
 
 check('the gate workflow keeps the trusted-definition properties it claims', () => {
