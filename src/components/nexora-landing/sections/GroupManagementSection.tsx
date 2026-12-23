@@ -1,4 +1,5 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useState } from 'react';
+import { RubberSegment } from '../../RubberSegment';
 import { CalendarDays, Check, ClipboardCheck, Clock3, Users, UserRound } from 'lucide-react';
 import { SectionHeading } from '../ui';
 import './groupManagementSection.css';
@@ -38,21 +39,6 @@ const GROUP_CAPABILITIES = [
 /** Local-only demonstration of a planned group-session workflow; it never saves. */
 export function GroupManagementSection() {
   const [activeTab, setActiveTab] = useState<GroupTab>('overview');
-  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
-    let nextIndex = currentIndex;
-    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % GROUP_TABS.length;
-    else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + GROUP_TABS.length) % GROUP_TABS.length;
-    else if (event.key === 'Home') nextIndex = 0;
-    else if (event.key === 'End') nextIndex = GROUP_TABS.length - 1;
-    else return;
-
-    event.preventDefault();
-    setActiveTab(GROUP_TABS[nextIndex].id);
-    tabRefs.current[nextIndex]?.focus();
-  };
-
   return (
     <section
       className="sl-section sl-section--soft sl-group-management"
@@ -89,24 +75,9 @@ export function GroupManagementSection() {
               <span className="sl-group-management__sample-tag">DEMO DATA</span>
             </div>
 
-            <div className="sl-group-management__tabs" role="tablist" aria-label="Group management demo views">
-              {GROUP_TABS.map(({ id, label }, index) => (
-                <button
-                  aria-controls="sl-group-management-panel"
-                  aria-selected={activeTab === id}
-                  id={`sl-group-management-tab-${id}`}
-                  key={id}
-                  onClick={() => setActiveTab(id)}
-                  onKeyDown={(event) => handleTabKeyDown(event, index)}
-                  ref={(element) => { tabRefs.current[index] = element; }}
-                  role="tab"
-                  tabIndex={activeTab === id ? 0 : -1}
-                  type="button"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <RubberSegment<GroupTab> className="nx-group-segment" role="tablist" aria-label="Group management demo views"
+              items={GROUP_TABS.map(({id,label})=>({value:id,label}))} value={activeTab} onChange={setActiveTab}
+              tabIdPrefix="sl-group-management-tab-" ariaControls="sl-group-management-panel" minSlotWidth={85}/>
 
             <div
               aria-labelledby={`sl-group-management-tab-${activeTab}`}

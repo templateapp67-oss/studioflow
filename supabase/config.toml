@@ -110,3 +110,7 @@ verify_enabled = true
 [auth.rate_limit]
 sign_in_sign_ups = 25
 token_verifications = 20
+
+# The handler verifies the user JWT, worker bearer or webhook signature per route.
+[functions.salon-wa-hub]
+verify_jwt = false

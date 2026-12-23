@@ -1,3 +1,4 @@
+import { LinkReveal } from './LinkReveal';
 import React, { useRef, useState } from 'react';
 import { websiteLink } from '../lib/supabase';
 import { publishingUserMessage, isPublishingReady, hasRealPublishingStaff } from '../lib/publishing';
@@ -39,10 +40,6 @@ export function WebsitePublishPanel({ published, onPublish, onPublished, onPubli
       busy.current = false; setPublishing(false);
     }
   }
-  async function copy() {
-    try { await navigator.clipboard.writeText(url); setStatus('Live website link copied.'); }
-    catch { setStatus('Copy the live website address shown above.'); }
-  }
   return <section className="workspace-card sf-owner-editor" aria-label="Publish and share website">
     {!published && profile && services && <PublishingStatusIndicator profile={profile} services={services} stylists={stylists} />}
     <h2>{published ? 'Your Website Is Ready!' : 'Publish your salon website'}</h2>
@@ -56,7 +53,7 @@ export function WebsitePublishPanel({ published, onPublish, onPublished, onPubli
     {published && <details className="mt-3 text-sm">
       <summary className="min-h-11 cursor-pointer py-3 font-medium">Website options</summary>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="secondary-action" onClick={()=>void copy()}>Copy live link</button>
+        <LinkReveal value={url} label="Live website link" copyLabel="Copy live link" copiedLabel="Live website link copied."/>
         {onPublish && <button type="button" data-testid="publish-panel-btn" className="secondary-action" disabled={publishing || !isReady} onClick={()=>void publish()}>{publishing ? 'Publishing…' : 'Publish latest changes'}</button>}
       </div>
     </details>}

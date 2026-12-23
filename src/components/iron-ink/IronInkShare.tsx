@@ -1,3 +1,4 @@
+import { LinkReveal } from '../LinkReveal';
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Link2, Settings2, Share2 } from "lucide-react";
 import type { SalonProfile } from "../../types";
@@ -20,34 +21,6 @@ function WhatsAppIcon({ size = 18 }: { size?: number }) {
       <path d="M12.04 2C6.6 2 2.17 6.42 2.17 11.86c0 1.74.46 3.44 1.32 4.94L2 22l5.35-1.4a9.86 9.86 0 0 0 4.68 1.19h.01c5.44 0 9.87-4.42 9.87-9.86 0-2.64-1.03-5.12-2.9-6.98A9.8 9.8 0 0 0 12.04 2Zm0 17.97h-.01a8.2 8.2 0 0 1-4.17-1.14l-.3-.18-3.1.81.83-3.02-.2-.31a8.16 8.16 0 0 1-1.25-4.36 8.2 8.2 0 0 1 8.2-8.19c2.19 0 4.25.85 5.8 2.4a8.15 8.15 0 0 1 2.4 5.8c0 4.52-3.68 8.19-8.2 8.19Z" />
     </svg>
   );
-}
-
-async function copyToClipboard(value: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(value);
-      return true;
-    }
-  } catch {
-    // Fall through to the selection-based copy below.
-  }
-  if (typeof document === "undefined") return false;
-  try {
-    const area = document.createElement("textarea");
-    area.value = value;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.top = "-1000px";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.select();
-    area.setSelectionRange(0, value.length);
-    const done = document.execCommand("copy");
-    document.body.removeChild(area);
-    return done;
-  } catch {
-    return false;
-  }
 }
 
 type Toast = { message: string; tone: "success" | "error" } | null;
@@ -74,11 +47,9 @@ export function IronInkShare({
   const shareMessage = `Check out ${salonName} — tattoo & body art studio. Book here: ${shareUrl}`;
   const whatsappHref = `https://wa.me/?text=${encodeURIComponent(shareMessage)}`;
   const [toast, setToast] = useState<Toast>(null);
-  const [copied, setCopied] = useState(false);
   const [manualCopy, setManualCopy] = useState(false);
   const [canNativeShare, setCanNativeShare] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setCanNativeShare(
@@ -99,28 +70,12 @@ export function IronInkShare({
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
-      if (copyTimer.current) clearTimeout(copyTimer.current);
     },
     [],
   );
 
   const showToast = (message: string, tone: "success" | "error" = "success") => {
     setToast({ message, tone });
-  };
-
-  const copyLink = async () => {
-    const ok = await copyToClipboard(shareUrl);
-    if (!ok) {
-      setManualCopy(true);
-      setCopied(false);
-      showToast("Copying was blocked. Select the link below and copy it.", "error");
-      return;
-    }
-    setManualCopy(false);
-    setCopied(true);
-    showToast("Salon link copied. Thank you!");
-    if (copyTimer.current) clearTimeout(copyTimer.current);
-    copyTimer.current = setTimeout(() => setCopied(false), TOAST_MS);
   };
 
   const nativeShare = async () => {
@@ -163,7 +118,7 @@ export function IronInkShare({
       <div className="ii-share-card">
         <div className="ii-share-link">
           <span className="ii-kicker">STUDIO LINK</span>
-          <p title={shareUrl}>{shareUrl || "Studio link will be available after publishing."}</p>
+          <LinkReveal value={shareUrl} label={salonName + " salon link"} copyLabel="Copy salon link" externalFeedback onCopy={()=>{setManualCopy(false);showToast("Salon link copied. Thank you!");}} onCopyError={()=>{setManualCopy(true);showToast("Copying was blocked. Select the link below and copy it.","error");}}/>
         </div>
         <div className="ii-share-actions">
           <a
@@ -179,15 +134,7 @@ export function IronInkShare({
             <WhatsAppIcon size={18} />
             Share on WhatsApp
           </a>
-          <button
-            type="button"
-            className="ii-share-btn ii-share-copy"
-            onClick={() => void copyLink()}
-            aria-label={`Copy ${salonName}'s salon link`}
-          >
-            {copied ? <Check size={17} aria-hidden="true" /> : <Link2 size={17} aria-hidden="true" />}
-            {copied ? "Link copied" : "Copy salon link"}
-          </button>
+
           {canNativeShare && (
             <button
               type="button"

@@ -1,3 +1,5 @@
+import { FoldSend, useFoldSend } from '../FoldSend';
+import { LinkReveal } from '../LinkReveal';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SalonProfile, Stylist } from '../../types';
 import {
@@ -71,6 +73,7 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
   const [accounts, setAccounts] = useState<StaffAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState('');
+  const emailSend = useFoldSend();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [emailConfigured, setEmailConfigured] = useState<boolean | null>(null);
@@ -94,7 +97,6 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
   const [editRole, setEditRole] = useState<StaffAccessRole>(DEFAULT_ACCESS_ROLE);
   const [editBranchIds, setEditBranchIds] = useState<string[]>([]);
   const [editAllBranches, setEditAllBranches] = useState(false);
-  const [copied, setCopied] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const branches = useMemo(() => (profile.branches || []).filter((branch) => branch.isActive), [profile.branches]);
@@ -240,7 +242,6 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
         role: invite.role, branchIds: invite.branchIds, allBranches: invite.allBranches === true,
         email: invite.email, phone: invite.phone, expiresAt: invite.expiresAt,
       });
-      setCopied(false);
       await reload();
       flash(`Invite ready for ${invite.staffName || 'this team member'}. Send it by email or WhatsApp below.`);
       panelRef.current?.scrollIntoView({ block: 'nearest' });
@@ -261,7 +262,6 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
         role: fresh.role, branchIds: fresh.branchIds, allBranches: fresh.allBranches === true,
         email: fresh.email, phone: fresh.phone, expiresAt: fresh.expiresAt,
       });
-      setCopied(false);
       await reload();
       flash('Fresh invite created. The previous link is now inactive.');
     } catch (caught) {
@@ -272,15 +272,15 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
   };
 
   const sendEmail = async () => {
-    if (!lastInvite) return;
+    if (!lastInvite) return false;
     setError('');
     if (!lastInvite.inviteId) {
       setError('Recreate the invite, then send the email.');
-      return;
+      return false;
     }
     if (!lastInvite.email) {
       setError('This invite has no email address. Add one, or send the link on WhatsApp.');
-      return;
+      return false;
     }
     setBusyKey('email');
     try {
@@ -303,25 +303,17 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
       });
       if (result.delivered) {
         flash(`Invite email sent to ${lastInvite.email}.`);
-        await reload();
+        try { await reload(); } catch { /* The provider accepted delivery; refresh failure is not a send failure. */ }
+        return true;
       } else {
         setError(result.error || 'The email could not be sent. Use WhatsApp or copy the link.');
+        return false;
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The email could not be sent.');
+      return false;
     } finally {
       setBusyKey('');
-    }
-  };
-
-  const copyLink = async () => {
-    if (!inviteUrl) return;
-    try {
-      await navigator.clipboard.writeText(inviteUrl);
-      setCopied(true);
-      flash('Invite link copied.');
-    } catch {
-      setError('Copy failed. Select the link below and copy it manually.');
     }
   };
 
@@ -505,21 +497,11 @@ export function StaffAccessPanel({ stylists, profile, ownerEmail = '' }: Props) 
           <p className="mt-1 text-xs text-slate-600">
             {ROLE_SHORT_LABELS[normalizeAccessRole(lastInvite.role)]} · {scopeLabel(lastInvite.branchIds, lastInvite.allBranches)} · expires {fmt(lastInvite.expiresAt)} · works once.
           </p>
-          <div className="mt-2 rounded-lg bg-slate-50 p-2">
-            <p className="break-all font-mono text-[11px] text-slate-700">{inviteUrl}</p>
-          </div>
+          <div className="mt-2"><LinkReveal value={inviteUrl} label="Staff invitation link" copyLabel="Copy link" copiedLabel="Invite link copied."/></div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={() => void copyLink()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800">
-              {copied ? 'Copied ✓' : 'Copy link'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void sendEmail()}
-              disabled={busyKey === 'email' || emailConfigured === false}
-              className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800 disabled:opacity-50"
-            >
-              {busyKey === 'email' ? 'Sending…' : emailConfigured === false ? 'Email not configured' : 'Send by email'}
-            </button>
+            <FoldSend state={emailSend.state} onClick={() => void emailSend.run(sendEmail)}
+              disabled={Boolean(busyKey) || emailConfigured === false}
+              label={emailConfigured === false ? 'Email not configured' : 'Send by email'}/>
             <button type="button" onClick={() => void openWhatsApp()} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white">
               Send on WhatsApp
             </button>

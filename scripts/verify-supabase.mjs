@@ -1,7 +1,8 @@
 import {createClient} from '@supabase/supabase-js';
 import {randomUUID} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
-const url=process.env.SUPABASE_URL||process.env.VITE_SUPABASE_URL||'https://zilwgiuiygqqardzutxi.supabase.co';const key=process.env.SUPABASE_PUBLISHABLE_KEY||process.env.VITE_SUPABASE_ANON_KEY||'sb_publishable_Xck8H8PcTCCnEwkvBfiSLw_c973vJkH';
+import { stagingTarget } from './staging-target.mjs';
+const { url, key } = stagingTarget();
 const client=()=>createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
 const a=client(),b=client();const ids=[];const run=randomUUID().slice(0,8);const password=`Qa!${randomUUID()}9`;const results=[];let photoPath;
 const assert=(condition,label)=>{if(!condition)throw new Error(label);results.push(label);};

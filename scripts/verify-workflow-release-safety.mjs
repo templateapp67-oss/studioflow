@@ -87,10 +87,60 @@ assert.deepEqual(
   'the same key in two list items is not a duplicate',
 );
 const storefrontSource = readFileSync('api/storefront.ts', 'utf8').replace(/\r\n?/g, '\n');
+const workerEntrySource = readFileSync('worker/index.ts', 'utf8').replace(/\r\n?/g, '\n');
+
+// Node SSR retains its process-env + loopback fallback. Cloudflare Worker SSR
+// uses its explicit Worker binding instead, because process.env and the bridged
+// Host header are not trusted inputs for selecting synthetic storefront data.
 assert.match(
   storefrontSource,
-  /const localAuditRequest = process\.env\.STUDIOFLOW_LOCAL_AUDIT === '1'\s*&& \(hostname === 'localhost' \|\| hostname === '127\.0\.0\.1'\);/,
-  'local SSR fixtures require both the explicit local-audit flag and a loopback host',
+  /const localAuditRequest = workerLocalAudit \|\| \(!workerPublicLookup\s*&& process\.env\.STUDIOFLOW_LOCAL_AUDIT === '1'\s*&& \(hostname === 'localhost' \|\| hostname === '127\.0\.0\.1'\)\);/,
+  'local SSR fixtures require the explicit Worker binding or a Node-only local-audit flag with a loopback host',
+);
+assert.match(
+  storefrontSource,
+  /if \(workerLocalAudit\) throw new Error\('Live database requests are disabled during Worker local audit\.'\);/,
+  'Worker local-audit mode must refuse live public-storefront database requests',
+);
+assert.match(
+  workerEntrySource,
+  /const localAudit = String\(\(env as typeof env & \{ STUDIOFLOW_LOCAL_AUDIT\?: string \| number \}\)\.STUDIOFLOW_LOCAL_AUDIT \?\? ''\) === '1';/,
+  'Worker local-audit mode must come from its explicit binding, not process.env',
+);
+assert.match(
+  workerEntrySource,
+  /configureWorkerPublicStorefrontLookup\(fetch, localAudit\);/,
+  'Worker startup must pass its explicit local-audit binding to the storefront lookup guard',
+);
+assert.match(
+  workerEntrySource,
+  /if \(localAudit && url\.hostname !== '127\.0\.0\.1' && url\.hostname !== 'localhost'\)/,
+  'Worker synthetic SSR is restricted to loopback request URLs',
+);
+assert.match(
+  workerEntrySource,
+  /if \(!localAudit \|\| url\.pathname !== '\/api\/health'\) return response;/,
+  'Worker audit confirmation is limited to the health endpoint',
+);
+assert.match(
+  workerEntrySource,
+  /headers\.set\('X-NEXORA-Worker-Audit', 'local'\);/,
+  'Worker health must positively identify isolated local-audit mode before storefront probes',
+);
+const workerSmokeSource = readFileSync('scripts/cloudflare-worker-smoke.mjs', 'utf8');
+assert(
+  workerSmokeSource.includes("WRANGLER_VERSION = '4.153.0'"),
+  'the QA-owned local Worker smoke uses a Wrangler version supporting route-origin opt-out',
+);
+assert.match(
+  workerSmokeSource,
+  /--infer-origin-from-routes=false/,
+  'local Worker smoke disables production-route origin inference',
+);
+assert.match(
+  workerSmokeSource,
+  /--ip', HOST/,
+  'local Worker smoke binds only to loopback',
 );
 const previewHostGuard = storefrontSource.match(/const scopedPreviewHost = ([^;]+);/)?.[1] || '';
 assert(

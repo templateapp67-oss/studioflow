@@ -6,7 +6,6 @@ import compression from "compression";
 import { createServer } from "node:http";
 import type { InlineConfig, ViteDevServer } from "vite";
 import path from "path";
-import { GoogleGenAI } from "@google/genai";
 import {
   VEDA_AI_MODE_IDS,
   VEDA_AI_SYSTEM_PROMPT,
@@ -332,6 +331,7 @@ export async function startServer(options: ServerStartOptions = {}) {
         });
       }
 
+      const { GoogleGenAI } = await import('@google/genai');
       const ai = new GoogleGenAI({
         apiKey,
         httpOptions: {
@@ -398,6 +398,7 @@ Return strictly valid JSON in this format:
         });
       }
 
+      const { GoogleGenAI } = await import('@google/genai');
       const ai = new GoogleGenAI({
         apiKey,
         httpOptions: {
@@ -480,6 +481,7 @@ Return strictly valid JSON in this format:
         });
       }
 
+      const { GoogleGenAI } = await import('@google/genai');
       const ai = new GoogleGenAI({
         apiKey,
         httpOptions: {
@@ -556,6 +558,7 @@ Return strictly JSON with the following keys:
     if (!apiKey) return fallback();
 
     try {
+      const { GoogleGenAI } = await import('@google/genai');
       const ai = new GoogleGenAI({ apiKey, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
       const response = await withTimeout(
         ai.models.generateContent({
@@ -617,6 +620,7 @@ Return strictly JSON with the following keys:
     }
 
     try {
+      const { GoogleGenAI } = await import('@google/genai');
       const ai = new GoogleGenAI({
         apiKey,
         httpOptions: {

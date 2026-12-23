@@ -457,7 +457,7 @@ jobs:
         run: >-
           supabase functions deploy
           submit-landing-lead
-          nexora-whatsapp-connect nexora-whatsapp-webhook
+          nexora-whatsapp-connect nexora-whatsapp-webhook salon-wa-hub
           studioflow-whatsapp-booking studioflow-booking-invoices
           resend-webhook studioflow-auth-email-hook
           nexora-mobile-qr studioflow-service-ai-images studioflow-campaign-whatsapp studioflow-customer-retention
@@ -585,6 +585,15 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx --yes wrangler@4.44.0 deploy --config wrangler.jsonc --var "STUDIOFLOW_GIT_COMMIT:${GITHUB_SHA}"
+      - name: Preserve Cloudflare startup CPU profile on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloudflare-startup-profile
+          path: .wrangler/tmp/startup-profile-*/worker.cpuprofile
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 7
       - name: Verify exact production Worker commit and health
         env:
           PREVIEW_URL: https://nexorasalon.online
