@@ -137,6 +137,12 @@ check('local Cloudflare Worker SSR smoke is part of regression and full QA', () 
   assert.match(smoke, /wrangler@4\\.153\\.0/, 'the local smoke pins a Wrangler version with route-origin opt-out');
   assert.match(smoke, /--infer-origin-from-routes=false/, 'the smoke preserves the real loopback request origin');
   assert.match(smoke, /--ip', HOST/, 'the Worker listener is bound only to loopback');
+  assert.match(smoke, /const HOST = '127\\.0\\.0\\.1'/, 'the HTTPS exception is restricted to the IPv4 loopback address');
+  assert.match(smoke, /'--noproxy', '\\*'/, 'local curl requests never use an external HTTP proxy');
+  assert.match(smoke, /'--proto', '=https'/, 'the local probe accepts HTTPS only');
+  assert.match(smoke, /'--insecure'/, 'the self-signed certificate exception is in the loopback-only curl helper');
+  assert.match(smoke, /--dump-header/);
+  assert.doesNotMatch(smoke, /rejectUnauthorized:\\s*false|NODE_TLS_REJECT_UNAUTHORIZED/, 'Node TLS verification is never globally or per-request disabled');
   assert.match(smoke, /x-nexora-worker-audit/, 'the smoke verifies Worker audit mode before storefront probes');
 });
 

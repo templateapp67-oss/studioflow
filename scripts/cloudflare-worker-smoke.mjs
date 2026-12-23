@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import https from 'node:https';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 
 const ROOT = process.cwd();
 const HOST = '127.0.0.1';
@@ -38,31 +38,55 @@ function npxInvocation() {
   return { file: 'npx', args: ['--yes', `wrangler@${WRANGLER_VERSION}`] };
 }
 
+const ORIGIN = `https://${HOST}:${PORT}`;
+const diagnosticsDir = mkdtempSync(join(tmpdir(), 'studioflow-worker-smoke-'));
+let requestNumber = 0;
+
+function headerValue(rawHeaders, name) {
+  const prefix = `${name.toLowerCase()}:`;
+  const line = rawHeaders.split(/\\r?\\n/).find((entry) => entry.toLowerCase().startsWith(prefix));
+  return line ? line.slice(line.indexOf(':') + 1).trim() : '';
+}
+
 function request(path, method = 'GET') {
-  return new Promise((resolvePromise, rejectPromise) => {
-    // TLS verification is bypassed only for the fixed loopback HTTPS listener;
-    // no redirect is followed and no request can be sent to a public host.
-    const req = https.request({
-      hostname: HOST,
-      port: PORT,
-      path,
-      method,
-      agent: false,
-      rejectUnauthorized: false,
-      timeout: 8000,
-    }, (response) => {
-      const chunks = [];
-      response.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
-      response.on('end', () => resolvePromise({
-        status: response.statusCode,
-        headers: response.headers,
-        body: Buffer.concat(chunks).toString('utf8'),
-      }));
-    });
-    req.on('timeout', () => req.destroy(new Error(`Loopback Worker ${method} ${path} timed out`)));
-    req.on('error', rejectPromise);
-    req.end();
+  assert.ok(path.startsWith('/') && !path.startsWith('//'), 'Worker smoke paths must be relative to the loopback origin');
+  const headersPath = join(diagnosticsDir, `request-${++requestNumber}.headers`);
+  const bodyPath = join(diagnosticsDir, `request-${requestNumber}.body`);
+  const args = [
+    '--noproxy', '*',
+    '--proto', '=https',
+    // Wrangler uses a self-signed certificate for its local HTTPS listener.
+    // This exception is fixed to 127.0.0.1, never follows redirects, and cannot
+    // send a request to a public host.
+    '--insecure',
+    '--http1.1',
+    '--silent',
+    '--show-error',
+    '--connect-timeout', '3',
+    '--max-time', '20',
+    '--dump-header', headersPath,
+    '--output', bodyPath,
+    '--write-out', '%{http_code}',
+  ];
+  if (method === 'HEAD') args.push('--head');
+  args.push(`${ORIGIN}${path}`);
+
+  const result = spawnSync('curl', args, {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 25_000,
+    shell: false,
+    windowsHide: true,
   });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(`Loopback curl ${method} ${path} failed (exit ${result.status}): ${(result.stderr || '').trim()}`);
+  }
+  const status = Number((result.stdout || '').trim());
+  assert.ok(Number.isInteger(status) && status >= 100 && status <= 599, `curl returned an invalid HTTP status for ${method} ${path}`);
+  const rawHeaders = readFileSync(headersPath, 'utf8');
+  const body = method === 'HEAD' ? '' : readFileSync(bodyPath, 'utf8');
+  return { status, headers: rawHeaders, body };
 }
 
 const pause = (ms) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
@@ -138,7 +162,7 @@ async function main() {
     }
     assert.ok(health && health.status === 200, `Local Worker did not become healthy within 90 seconds: ${lastError?.message || 'no health response'}`);
     assert.equal(
-      String(health.headers['x-nexora-worker-audit'] || '').toLowerCase(),
+      headerValue(health.headers, 'x-nexora-worker-audit').toLowerCase(),
       'local',
       'Do not send storefront probes until the Worker confirms isolated local-audit mode',
     );
@@ -147,22 +171,23 @@ async function main() {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       const published = await request(publishedPath);
       assert.equal(published.status, 200, `Published SSR fixture GET attempt ${attempt}`);
-      assert.equal(String(published.headers['x-nexora-ssr-lookup'] || '').toLowerCase(), 'local-fixture');
+      assert.equal(headerValue(published.headers, 'x-nexora-ssr-lookup').toLowerCase(), 'local-fixture');
       assert.ok(published.body.includes('NEXORA Offline SSR Fixture Salon'));
       assert.ok(published.body.includes('nexora-published-site-data'));
     }
 
     const head = await request(publishedPath, 'HEAD');
     assert.equal(head.status, 200, 'Published SSR fixture HEAD');
-    assert.equal(String(head.headers['x-nexora-ssr-lookup'] || '').toLowerCase(), 'local-fixture');
+    assert.equal(headerValue(head.headers, 'x-nexora-ssr-lookup').toLowerCase(), 'local-fixture');
 
     const missing = await request('/?site=nexora-ssr-missing-fixture');
     assert.equal(missing.status, 404, 'Missing published salon fixture');
-    assert.equal(String(missing.headers['x-robots-tag'] || '').toLowerCase(), 'noindex');
+    assert.equal(headerValue(missing.headers, 'x-robots-tag').toLowerCase(), 'noindex');
 
     console.log('PASS: local Cloudflare Worker SSR GET, HEAD, real renderer and 404; loopback audit mode confirmed.');
   } finally {
     await stopWorker(child);
+    rmSync(diagnosticsDir, { recursive: true, force: true });
   }
 }
 
