@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 const customerAppSource = readFileSync('src/lib/customerApp.ts', 'utf8');
-const customerAppPublicPath = /export const CUSTOMER_APP_PUBLIC_PATH\\s*=\\s*(['"])([^'"]+)\\1/.exec(customerAppSource)?.[2];
+const customerAppPublicPath = /export const CUSTOMER_APP_PUBLIC_PATH\s*=\s*(['"])([^'"]+)\1/.exec(customerAppSource)?.[2];
 assert.ok(customerAppPublicPath, 'Customer App public route must be declared in customerApp.ts');
 const CUSTOMER_APP_PUBLIC_PATH = customerAppPublicPath;
 

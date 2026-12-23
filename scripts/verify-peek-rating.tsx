@@ -12,10 +12,10 @@ assert.ok(sharedEntry.includes("import './components/PeekRating.css';"), 'PeekRa
 assert.ok(sharedEntry.includes("import './components/RubberSegment.css';"), 'RubberSegment CSS is loaded by the shared client entry');
 const peekCss = readFileSync('src/components/PeekRating.css', 'utf8');
 const rubberCss = readFileSync('src/components/RubberSegment.css', 'utf8');
-assert.match(peekCss, /^\\.peek-rating\\s*\\{/m);
-assert.match(rubberCss, /^\\.nx-rubber-segment\\s*\\{/m);
-assert.doesNotMatch(peekCss, /(^|})\\s*(?:button|svg|body|html|:root|\\*)\\s*\\{/m, 'PeekRating styles must remain scoped');
-assert.doesNotMatch(rubberCss, /(^|})\\s*(?:button|svg|body|html|:root|\\*)\\s*\\{/m, 'RubberSegment styles must remain scoped');
+assert.match(peekCss, /^\.peek-rating\s*\{/m);
+assert.match(rubberCss, /^\.nx-rubber-segment\s*\{/m);
+assert.doesNotMatch(peekCss, /(^|})\s*(?:button|svg|body|html|:root|\*)\s*\{/m, 'PeekRating styles must remain scoped');
+assert.doesNotMatch(rubberCss, /(^|})\s*(?:button|svg|body|html|:root|\*)\s*\{/m, 'RubberSegment styles must remain scoped');
 
 const html = renderToStaticMarkup(<PeekRating value={3} readOnly ariaLabel="Salon rating"/>);
 assert.match(html, /role="img"/);
