@@ -303,7 +303,11 @@ try {
       await menuButton.click();
       await menu.getByRole('link', { name: 'Templates', exact: true }).click();
       await page.waitForURL((url) => url.hash === '#nexora-template-library');
-      await page.waitForFunction(() => document.querySelector('.hd-laneway #mobileMenu')?.hidden === true);
+      await page.waitForFunction(() => {
+        const menu = document.querySelector('.hd-laneway #mobileMenu');
+        const button = document.querySelector('.hd-laneway #burger');
+        return menu?.hidden === true && document.activeElement === button;
+      });
       assert.ok(await menuButton.evaluate((node) => document.activeElement === node),
         'following a mobile hash link restores focus to the menu button');
     }
