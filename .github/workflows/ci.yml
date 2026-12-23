@@ -153,44 +153,61 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/prepare-cloudflare-assets.mjs
-          npx --yes wrangler@4.44.0 dev --local --config wrangler.jsonc --ip 127.0.0.1 --port 8792 --var STUDIOFLOW_LOCAL_AUDIT:1 >/tmp/studioflow-workerd.log 2>&1 &
+          diagnostics="$(mktemp -d)"
+          npx --yes wrangler@4.44.0 dev --local --config wrangler.jsonc --ip 127.0.0.1 --port 8792 --var STUDIOFLOW_LOCAL_AUDIT:1 >"$diagnostics/workerd.log" 2>&1 </dev/null &
           worker_pid=$!
-          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
+          cleanup() {
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              echo "::group::Local workerd diagnostics"
+              cat "$diagnostics/workerd.log"
+              for headers in "$diagnostics"/*.headers; do
+                [ ! -f "$headers" ] || cat "$headers"
+              done
+              echo "::endgroup::"
+            fi
+            kill "$worker_pid" 2>/dev/null || true
+            rm -rf "$diagnostics"
+            exit "$status"
+          }
+          trap cleanup EXIT
+          base=http://127.0.0.1:8792
           ready=0
           for i in $(seq 1 90); do
-            if curl --silent --fail --max-time 2 http://127.0.0.1:8792/api/health >/dev/null; then
+            if status=$(curl --noproxy '*' --http1.1 --silent --max-time 2 --output /dev/null --write-out '%{http_code}' "$base/api/health") && [ "$status" = 200 ]; then
               ready=1
               break
             fi
             if ! kill -0 "$worker_pid" 2>/dev/null; then
-              cat /tmp/studioflow-workerd.log
               exit 1
             fi
             sleep 1
           done
-          if [ "$ready" -ne 1 ]; then
-            cat /tmp/studioflow-workerd.log
-            exit 1
-          fi
-          node --input-type=module <<'NODE'
-          import assert from 'node:assert/strict';
-          const base = 'http://127.0.0.1:8792';
-          const route = '/?site=nexora-ssr-preview-published-fixture';
-          for (let i = 0; i < 3; i++) {
-            const res = await fetch(base + route);
-            assert.equal(res.status, 200);
-            assert.equal(res.headers.get('x-nexora-ssr-lookup'), 'local-fixture');
-            const html = await res.text();
-            assert.match(html, /NEXORA Offline SSR Fixture Salon/);
-            assert.match(html, /nexora-published-site-data/);
+          [ "$ready" = 1 ]
+          probe() {
+            name=$1
+            expected=$2
+            route=$3
+            shift 3
+            echo "Testing $name: $route (expected HTTP $expected)"
+            status=$(curl --noproxy '*' --http1.1 --silent --show-error --connect-timeout 5 --max-time 30 --dump-header "$diagnostics/$name.headers" --output "$diagnostics/$name.body" --write-out '%{http_code}' "$@" "$base$route")
+            if [ "$status" != "$expected" ]; then
+              echo "::error::$name returned HTTP $status, expected $expected"
+              exit 1
+            fi
           }
-          const head = await fetch(base + route, { method: 'HEAD' });
-          assert.equal(head.status, 200);
-          const missing = await fetch(base + '/?site=nexora-ssr-missing-fixture');
-          assert.equal(missing.status, 404);
-          assert.equal(missing.headers.get('x-robots-tag'), 'noindex');
-          console.log('PASS: local Cloudflare Worker SSR GET, HEAD, real renderer, and 404.');
-          NODE
+          route='/?site=nexora-ssr-preview-published-fixture'
+          for i in 1 2 3; do
+            probe "published-$i" 200 "$route"
+            tr -d '\r' <"$diagnostics/published-$i.headers" | grep -Fxi 'x-nexora-ssr-lookup: local-fixture'
+            grep -Fq 'NEXORA Offline SSR Fixture Salon' "$diagnostics/published-$i.body"
+            grep -Fq 'nexora-published-site-data' "$diagnostics/published-$i.body"
+          done
+          probe published-head 200 "$route" --head
+          tr -d '\r' <"$diagnostics/published-head.headers" | grep -Fxi 'x-nexora-ssr-lookup: local-fixture'
+          probe missing 404 '/?site=nexora-ssr-missing-fixture'
+          tr -d '\r' <"$diagnostics/missing.headers" | grep -Fxi 'x-robots-tag: noindex'
+          echo 'PASS: local Cloudflare Worker SSR GET, HEAD, real renderer, and 404.'
 
       - name: Upload quality suite results
         if: always()
