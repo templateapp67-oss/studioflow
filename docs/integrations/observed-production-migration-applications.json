@@ -4,6 +4,7 @@
   "observed_at": "2026-12-23",
   "status": "observed_applied_in_production",
   "provenance": "Read-only production checks confirm the 40 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. The 21 versions 20261218135529-20261218135548 and 20261219193000 were reconciled on 2026-12-23 after Production run #362 applied the pending chain (run #363/#364 then failed the history check because the ledger still listed them pending): a read-only Supabase query returned exactly one schema_migrations row per version with its stored statement count, the remote version set equals the 323 local files, both private schemas exist, and pg_proc/pg_get_functiondef confirmed the revised 4156b7f owner-name guard for 20261218135529, 20261218135544 and 20261218135546. These observations establish migration history and recorded source identity only; they do not establish full live schema parity.",
+  "provenance": "Read-only production checks confirm the 19 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. These observations establish migration history and recorded source identity only; they do not establish full live schema parity or authorize any of the remaining pending releases. On 2026-12-23, the owner provided a read-only migration-table query with version, name and statement count for 21 further versions. Protected runs #363 and #364 independently listed all 323 migration versions as present remotely. The 21 counts agree with the reviewed Git sources; the stored SQL text and full live schema were not independently compared. Prior approvals are preserved in the individual records.",
   "migrations": [
     {
       "version": "20261210120300",
@@ -217,6 +218,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query on 2026-12-23 returned exactly one schema_migrations row for version 20261218135529 (cardinality(statements)=52) and pg_proc showed sync_customer_identity() and sync_customer_profile_to_shared() carrying the revised 4156b7f salon_name owner-name guard matching the current Git source. History presence and function identity only; no production write made in this reconciliation."
+      "local_statement_count": 52,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-22",
+      "approved_source_sha256": "5259ecee78fac283767455e7286df951b058205dad21bafdf9e02466d213872c",
+      "prior_approval_reason": "Owner approved revised exact SQL SHA-256 on 2026-12-22 after Production #362 failed with studioflow_owner_signup_full_name_taken (23505). Preserve established salon owner name claims during customer hydration and keep duplicate-name and phone identity guards enabled. Supersedes 1c8ca245897b098f03f6c716ab2ec5389a40d5248f1ec07494ce916c25a0820a; required CI and protected remote dry-run/apply remain required.",
+      "purpose": "Add verified customer phone identity separate from legacy contact fields; quarantine ambiguous legacy contact collisions; synchronize customer profiles into the shared profiles table by the same Auth user ID; and backfill missing shared customer profile rows without merging or moving bookings, rewards, or referral data."
     },
     {
       "version": "20261218135530",
@@ -228,6 +240,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135530, name subscription_order_status_lookup, cardinality(statements)=9. Git blob matches the current local source for 20261218135530_subscription_order_status_lookup.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 9,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "approved_source_sha256": "a7976938343176b9226b5899955e415fa753e1b2979850ef1a11cecbc6ab3f29",
+      "prior_approval_reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run.",
+      "purpose": "Expose a narrow owner-scoped canonical status for an existing live or test subscription order so browser return recovery cannot trust client payment claims or start a duplicate checkout."
     },
     {
       "version": "20261218135531",
@@ -239,6 +262,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135531, name customer_receipt_billing_profile, cardinality(statements)=10. Git blob matches the current local source for 20261218135531_customer_receipt_billing_profile.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 10,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-16",
+      "approved_source_sha256": "b9fc14bc6ae80b8859191299ef17a25c92783021d64329b4567c8d51f9a6f3f8",
+      "prior_approval_reason": "Owner approval recorded for unchanged migration; protected CI and remote dry-run remain required.",
+      "purpose": "Create the private service-role-only issuer billing profile used by booking tax-invoice settings and the customer receipt GSTIN projection."
     },
     {
       "version": "20261218135532",
@@ -250,6 +284,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135532, name customer_receipt_gstin_projection, cardinality(statements)=5. Git blob matches the current local source for 20261218135532_customer_receipt_gstin_projection.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 5,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-16",
+      "approved_source_sha256": "ab796f739079eddd2e64eac2ab76dafcda954d0e574c814844e096641062612c",
+      "prior_approval_reason": "Owner approval recorded for unchanged migration; protected CI and remote dry-run remain required.",
+      "purpose": "Expose only a syntactically valid salon issuer GSTIN through the public customer catalogue while keeping legal name, billing address, state and PIN private."
     },
     {
       "version": "20261218135533",
@@ -261,6 +306,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135533, name subscription_activation_contract, cardinality(statements)=11. Git blob matches the current local source for 20261218135533_subscription_activation_contract.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 11,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "approved_source_sha256": "23b7ec8fa9c6ceac5c01e3ab0f85063b48e1482196b000913d92a5799def4a02",
+      "prior_approval_reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run.",
+      "purpose": "Return canonical purchased plan/version/entitlements and server-derived renewal mode from owner billing and payment receipts; keep verified recurring-debit display tied to a live charge mapping."
     },
     {
       "version": "20261218135534",
@@ -272,6 +328,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135534, name subscription_invoice_context_snapshot, cardinality(statements)=21. Git blob matches the current local source for 20261218135534_subscription_invoice_context_snapshot.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 21,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "approved_source_sha256": "67d1a1a15e325b0da1a7c0529b571892034dfd778e601c0161c13b6b96429cac",
+      "prior_approval_reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run.",
+      "purpose": "Expose capture-, order-, recurring-charge-, term- and plan-matched context; freeze recurring recipient/tax snapshots and keep checkout-profile and invoice RPCs service-role-only."
     },
     {
       "version": "20261218135535",
@@ -283,6 +350,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135535, name studioflow_subscription_payment_in_app_notification, cardinality(statements)=8. Git blob matches the current local source for 20261218135535_studioflow_subscription_payment_in_app_notification.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 8,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "approved_source_sha256": "a3b0b2d592cb94ad8cda8f9eb9af3e9b66a37fb20e3bc437b37f3ebd3b4b222c",
+      "prior_approval_reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run.",
+      "purpose": "Create one owner-scoped, deduplicated in-app inbox notification for each verified Razorpay subscription capture; separate transactional payment notification from lifecycle reminders."
     },
     {
       "version": "20261218135536",
@@ -294,6 +372,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135536, name studioflow_subscription_renewal_reminders, cardinality(statements)=35. Git blob matches the current local source for 20261218135536_studioflow_subscription_renewal_reminders.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 35,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "approved_source_sha256": "467a1e0ab86e5b8c4778fe37b5cecbb6573b77ef2672dc565c62f69eb84b5661",
+      "prior_approval_reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run.",
+      "purpose": "Add explicit opt-in renewal reminder settings and five deduplicated in-app term offsets; re-check consent and current term before dispatch, suppress obsolete work, and never create payment or mandate state."
     },
     {
       "version": "20261218135537",
@@ -305,6 +394,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135537, name subscription_operational_alerts, cardinality(statements)=5. Git blob matches the current local source for 20261218135537_subscription_operational_alerts.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 5,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "approved_source_sha256": "87a63009eb2f63d8053b11c5305c543e9304a9fb45c80ae2551a78f4c0ccddfc",
+      "prior_approval_reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run.",
+      "purpose": "Rate-limit and deduplicate PII-free alerts for invalid live webhook signatures and captured-but-not-active subscription payments using the existing transactional email outbox."
     },
     {
       "version": "20261218135538",
@@ -316,6 +416,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135538, name studioflow_owner_expense_records, cardinality(statements)=17. Git blob matches the current local source for 20261218135538_studioflow_owner_expense_records.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 17,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "approved_source_sha256": "bc772140597789a7dd183bd773037155e20f836130270f97fd600ee9a2518d25",
+      "prior_approval_reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run.",
+      "purpose": "Add an owner-scoped INR expense log with authenticated RLS, owner-only writes, and server-side enforcement of the approved Grow-and-higher expenses entitlement. No receipt, GST, tax-deductibility, or accounting workflow is included."
     },
     {
       "version": "20261218135539",
@@ -327,6 +438,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135539, name nexora_active_subscription_checkout_lock, cardinality(statements)=15. Git blob matches the current local source for 20261218135539_nexora_active_subscription_checkout_lock.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 15,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-17",
+      "approved_source_sha256": "2018d0d2a273e8b32868c48dffd06d74b05d4c67381c10abf5ba0fa3d9a92e14",
+      "prior_approval_reason": "Owner authorized this exact SQL source on 2026-12-17; application remains conditional on protected CI and remote dry-run.",
+      "purpose": "Reject live and isolated Razorpay Test Mode subscription orders while an active trial, monthly, or annual term exists; resolve request-key idempotency and processed-order state before the active-term lock, and check before inserting new orders."
     },
     {
       "version": "20261218135540",
@@ -338,6 +460,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135540, name studioflow_subscription_test_receipt_history, cardinality(statements)=5. Git blob matches the current local source for 20261218135540_studioflow_subscription_test_receipt_history.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 5,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-16",
+      "approved_source_sha256": "81bc64039d0d8e60127d621085fe5db8dc1f4d3db51dab1bfd126424b5455a22",
+      "prior_approval_reason": "Owner approval recorded for unchanged migration; protected CI and remote dry-run remain required.",
+      "purpose": "Let authenticated salon owners recover their own verified sandbox payment receipts from the existing isolated test ledger."
     },
     {
       "version": "20261218135541",
@@ -349,6 +482,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135541, name preserve_existing_workspace_name_claims, cardinality(statements)=3. Git blob matches the current local source for 20261218135541_preserve_existing_workspace_name_claims.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 3,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-18",
+      "approved_source_sha256": "5413963b2589675476e09940698059820503e96291dd3b7d355990e29da5617c",
+      "prior_approval_reason": "Owner approval recorded on 2026-12-18 for unchanged migration source; protected required CI and remote dry-run remain required before application.",
+      "purpose": "Preserve existing website display names and account name claims during workspace saves."
     },
     {
       "version": "20261218135542",
@@ -360,6 +504,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135542, name allow_legacy_customer_contact_profile_hydration, cardinality(statements)=7. Git blob matches the current local source for 20261218135542_allow_legacy_customer_contact_profile_hydration.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 7,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-18",
+      "approved_source_sha256": "27e7cd02291c23eeaaef9d5c93c11d5456fe87c0f959c890cac8526e00196555",
+      "prior_approval_reason": "Owner approval recorded on 2026-12-18 for unchanged migration source; protected required CI and remote dry-run remain required before application.",
+      "purpose": "Allow Customer App profile hydration to retain a phone/WhatsApp conflict already inventoried for that exact Auth user ID, while preserving strict verified-phone ownership and blocking new duplicate claims."
     },
     {
       "version": "20261218135543",
@@ -371,6 +526,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135543, name harden_customer_phone_conflict_inventory, cardinality(statements)=5. Git blob matches the current local source for 20261218135543_harden_customer_phone_conflict_inventory.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 5,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-18",
+      "approved_source_sha256": "549bf4ee134fe142aefd4dd8c8c8db2c689eea61c83d5124b1bc0ca10215a89a",
+      "prior_approval_reason": "Owner approval recorded on 2026-12-18 for unchanged migration source; protected required CI and remote dry-run remain required before application.",
+      "purpose": "Enable RLS and revoke client-role access on the private phone/WhatsApp legacy conflict inventory while preserving service-role-only read access."
     },
     {
       "version": "20261218135544",
@@ -382,6 +548,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query on 2026-12-23 returned exactly one schema_migrations row for version 20261218135544 (cardinality(statements)=7) and pg_proc showed the final sync_customer_profile_to_shared() carrying the revised salon_name owner-name guard from the later 20261218135546 reassertion, matching the current Git source. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 7,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-22",
+      "approved_source_sha256": "fdc29de189e668e333b633894e8e3bbb6d5a18ef0cceb589fb565b4a6dbbb63c",
+      "prior_approval_reason": "Owner approved revised exact SQL SHA-256 on 2026-12-22 after Production #362 failed with studioflow_owner_signup_full_name_taken (23505). Preserve established salon owner name claims during customer hydration and keep duplicate-name and phone identity guards enabled. Supersedes e121340a0bb7235f02bb60e0799aa91acb15766c359e7895bd3cde94c981a04f; required CI and protected remote dry-run/apply remain required.",
+      "purpose": "Synchronize customer phone/WhatsApp values in either direction only when the matching source field changed, so DOB-only profile updates do not rewrite unrelated legacy contacts."
     },
     {
       "version": "20261218135545",
@@ -393,6 +570,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135545, name customer_profile_contact_conflict_recovery, cardinality(statements)=28. Git blob matches the current local source for 20261218135545_customer_profile_contact_conflict_recovery.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 28,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-21",
+      "approved_source_sha256": "3c5e077d3a35c133c7f799ec6c91e31ddaf5b2cfd651bd6d12d4a1337ab08074",
+      "prior_approval_reason": "Additive profile recovery and contact-normalization correction. not applied to staging or production. Existing Auth UID ownership, strict mobile_profiles_own RLS, verified-phone guards and no-auto-merge policy remain enforced. The shared E.164 normalizer canonicalizes 0091 dialing-prefix values before signup, verified-phone or contact-claim comparisons. Owner approved this exact SQL for the protected Production release on 2026-12-21.",
+      "purpose": "Keep Customer App profile access available when legacy phone/WhatsApp contacts are ambiguous; separate non-contact profile updates from contact claims; align India contact normalization and limit identity refresh to actual contact edits."
     },
     {
       "version": "20261218135546",
@@ -404,6 +592,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query on 2026-12-23 returned exactly one schema_migrations row for version 20261218135546 (cardinality(statements)=32) and pg_get_functiondef for sync_customer_profile_to_shared() matched the current Git source byte-for-byte in body, including the revised salon_name owner-name guard. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 32,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-22",
+      "approved_source_sha256": "6781e537e9a42ee9413fd135446e08c7133c68b2ba10a5e5985fae6afd3947b6",
+      "prior_approval_reason": "Owner approved revised exact SQL SHA-256 on 2026-12-22 after Production #362 failed with studioflow_owner_signup_full_name_taken (23505). Preserve established salon owner name claims during customer hydration and keep duplicate-name and phone identity guards enabled. Supersedes b0316c60893937d19ea6718058a9aa44e99750b913eeb67fcc239931745cff8f; required CI and protected remote dry-run/apply remain required.",
+      "purpose": "Preserve the verified live profile recovery contract after existing pending shared-sync and split-save migrations."
     },
     {
       "version": "20261218135547",
@@ -415,6 +614,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135547, name customer_profile_verified_phone_compat, cardinality(statements)=2. Git blob matches the current local source for 20261218135547_customer_profile_verified_phone_compat.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 2,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-21",
+      "approved_source_sha256": "dfc2a9f6c10cd80717245d49667acb820b5dd62e2b4860649d0c9af3c00b8a3b",
+      "prior_approval_reason": "Additive compatibility repair; The earlier customer identity migration also adds this column, so this step is safe after it. Do not treat this as deployment of the identity or profile-save RPCs. Owner approved this exact SQL for the protected Production release on 2026-12-21.",
+      "purpose": "Ensure the active Customer App profile has a nullable verified phone field without backfilling or changing identity or access rules."
     },
     {
       "version": "20261218135548",
@@ -426,6 +636,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135548, name global_phone_whatsapp_uniqueness, cardinality(statements)=8. Git blob matches the current local source for 20261218135548_global_phone_whatsapp_uniqueness.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 8,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-21",
+      "approved_source_sha256": "c9b5d258ff028717ca2054e62ebac477da84e3578c4d67fa07bc534e7eb96749",
+      "prior_approval_reason": "Original PR migration 20261218120000 was absent from the read-only production ledger; moved after the current pending chain and corrected the Auth lock-order review finding. no database mutation or account merge. Owner approved this exact SQL for the protected Production release on 2026-12-21.",
+      "purpose": "Guard new or changed Auth phone, phone confirmation and metadata phone/WhatsApp contacts across all account sources with one deterministic advisory-lock order."
     },
     {
       "version": "20261219193000",
@@ -437,6 +658,17 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
       "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261219193000, name marketplace_partner_review_consent, cardinality(statements)=5. Git blob matches the current local source for 20261219193000_marketplace_partner_review_consent.sql. History presence only; no production write made in this reconciliation."
+      "local_statement_count": 5,
+      "evidence_kind": "owner_supplied_read_only_migration_table_and_protected_cli_history",
+      "direct_sql_verification": "Owner supplied version, name and cardinality(statements) from a read-only query; full stored SQL text and live schema were not independently compared.",
+      "observed_at": "2026-12-23",
+      "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
+      "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
+      "owner_review": "approved",
+      "approved_at": "2026-12-21",
+      "approved_source_sha256": "17ca584b3f33e2fbfdc5e071011a82c1972b1402c5ee822885434b69f413854f",
+      "prior_approval_reason": "Owner-only and repeat-safe. A review request does not enable enrollment, charge a commission or schedule a payout. Owner approved this exact SQL for the protected Production release on 2026-12-21.",
+      "purpose": "Record an explicit, versioned Marketplace Partner agreement acceptance and review reference in the commercial audit ledger."
     }
   ]
 }
