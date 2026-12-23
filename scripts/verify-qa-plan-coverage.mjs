@@ -125,6 +125,27 @@ check('Phase 03 suites exist and are wired into a mode', () => {
   assert.ok(webhookSteps.length >= 2, 'webhook concurrency runs offline and against real PostgreSQL');
 });
 
+check('local Cloudflare Worker SSR smoke is part of regression and full QA', () => {
+  const id = 'cloudflare-worker-smoke';
+  assert.ok(QA_STEPS[id], 'the local Worker smoke step is declared');
+  for (const mode of ['regression', 'full']) assert.ok(QA_PLANS[mode].includes(id), `${mode} runs the local Worker smoke`);
+  assert.ok(!QA_PLANS.targeted.includes(id), 'the fast targeted mode remains independent of the Worker build');
+  const step = QA_STEPS[id];
+  assert.ok(step.run.join(' ').includes('scripts/cloudflare-worker-smoke.mjs'));
+  assert.ok(step.requires.includes('dist'), 'the smoke runs against the production Worker bundle');
+  const smoke = readFileSync(`${root}scripts/cloudflare-worker-smoke.mjs`, 'utf8');
+  assert.ok(smoke.includes("WRANGLER_VERSION = '4.153.0'"), 'the local smoke pins a Wrangler version with route-origin opt-out');
+  assert.ok(smoke.includes('--infer-origin-from-routes=false'), 'the smoke preserves the real loopback request origin');
+  assert.ok(smoke.includes("'--ip', HOST"), 'the Worker listener is bound only to loopback');
+  assert.ok(smoke.includes("const HOST = '127.0.0.1'"), 'the HTTPS exception is restricted to the IPv4 loopback address');
+  assert.ok(smoke.includes("'--noproxy', '*'"), 'local curl requests never use an external HTTP proxy');
+  assert.ok(smoke.includes("'--proto', '=https'"), 'the local probe accepts HTTPS only');
+  assert.ok(smoke.includes("'--insecure'"), 'the self-signed certificate exception is in the loopback-only curl helper');
+  assert.ok(smoke.includes('--dump-header'));
+  assert.doesNotMatch(smoke, /rejectUnauthorized:\\s*false|NODE_TLS_REJECT_UNAUTHORIZED/, 'Node TLS verification is never globally or per-request disabled');
+  assert.match(smoke, /x-nexora-worker-audit/, 'the smoke verifies Worker audit mode before storefront probes');
+});
+
 check('every step command target exists', () => {
   for (const step of Object.values(QA_STEPS)) {
     const [command, ...rest] = step.run;
@@ -238,11 +259,12 @@ check('Regression QA provisions disposable PostgreSQL and fails closed on missin
   const ci = workflowText.get('ci.yml');
   const regression = ci.slice(ci.indexOf('  check:'), ci.indexOf('  qa-full:'));
   for (const token of [
-    'STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55432/postgres',
+    'STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55433/postgres',
     'STUDIOFLOW_DISPOSABLE_POSTGRES: "yes"',
     "QA_STRICT: '1'",
     'docker run --detach --name studioflow-regression-test-pg --network host',
-    '-c listen_addresses=127.0.0.1 -c port=55432',
+    '-c listen_addresses=127.0.0.1 -c port=55433',
+    'docker exec studioflow-regression-test-pg pg_isready -q -U postgres -h 127.0.0.1 -p 55433',
     'docker rm -f studioflow-regression-test-pg',
   ]) assert.ok(regression.includes(token), 'regression QA must include ' + token);
   assert.match(regression, /Remove disposable PostgreSQL for regression QA\s+if: always\(\)/);

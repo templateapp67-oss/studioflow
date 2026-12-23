@@ -42,15 +42,23 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      # Resolve the exact local Worker CLI while setup still has registry access.
+      # QA deliberately blocks external TCP, so it must never fetch tools at runtime.
+      - name: Precache pinned Wrangler for isolated Worker smoke
+        run: npx --yes wrangler@4.153.0 --version
+
       # Install the browser before `npm test`: strict mode requires the
       # formerly optional browser/SEO suites to execute against a local SSR
       # server built from this exact PR commit.
-      - name: Install pinned Chromium for local preview audits
+      - name: Verify staging target safeguards
+        run: node --test tests/stagingGate.test.mjs
+
+      - name: Install pinned Chromium and Firefox for local preview audits
         run: |
           mkdir -p /tmp/pw-customer
           echo '{"private":true}' > /tmp/pw-customer/package.json
           npm install --prefix /tmp/pw-customer --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
-          /tmp/pw-customer/node_modules/.bin/playwright install chromium --with-deps
+          /tmp/pw-customer/node_modules/.bin/playwright install chromium firefox --with-deps
 
       - name: Build production SSR preview for PR verification
         run: npm run build
@@ -60,15 +68,38 @@ jobs:
 
       - name: Start disposable PostgreSQL 17 for regression QA
         run: |
-          docker run --detach --name studioflow-regression-test-pg --network host \
-            -e POSTGRES_PASSWORD=disposable-test-only postgres:17 \
-            -c listen_addresses=127.0.0.1 -c port=55432
-          timeout 90s bash -c 'until docker exec studioflow-regression-test-pg pg_isready -q -U postgres -h 127.0.0.1 -p 55432; do sleep 1; done'
+          set -euo pipefail
+          # Dedicated port avoids collisions with the other disposable QA jobs
+          # on a shared runner; retain actual loopback server address checks.
+          for attempt in 1 2; do
+            docker run --detach --name studioflow-regression-test-pg --network host \
+              -e POSTGRES_PASSWORD=disposable-test-only postgres:17 \
+              -c listen_addresses=127.0.0.1 -c port=55433
+            for second in $(seq 1 90); do
+              if docker exec studioflow-regression-test-pg pg_isready -q -U postgres -h 127.0.0.1 -p 55433; then
+                exit 0
+              fi
+              if [ "$(docker inspect -f '{{.State.Running}}' studioflow-regression-test-pg)" != true ]; then
+                break
+              fi
+              sleep 1
+            done
+            docker logs studioflow-regression-test-pg || true
+            docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}}' studioflow-regression-test-pg || true
+            docker rm -f studioflow-regression-test-pg
+            sleep 2
+          done
+          echo "::error::Disposable PostgreSQL did not become healthy; regression must not skip database tests."
+          exit 1
 
       - name: Run required tests, type checks and browser/SEO audits against local SSR preview
         env:
           PREVIEW_URL: http://127.0.0.1:4179
           LIVE_SEO_URL: http://127.0.0.1:4179
+          QA_BROWSERS: chromium,firefox
+          QA_REQUIRE_ALL_BROWSERS: '1'
+          NEXORA_BROWSER_E2E: '1'
+          NEXORA_BROWSER_EVIDENCE_PATH: test-results/qa/owner-browser.json
           PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-customer
           BROWSER_TOOLS_ROOT: /tmp/pw-customer
           STUDIOFLOW_REQUIRE_BROWSER_AUDITS: '1'
@@ -78,7 +109,7 @@ jobs:
           QA_REPORT_PATH: test-results/qa-verifications.json
           QA_AGGREGATE_REPORT_PATH: test-results/qa/regression.json
           QA_STRICT: '1'
-          STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55432/postgres
+          STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55433/postgres
           STUDIOFLOW_DISPOSABLE_POSTGRES: "yes"
           QA_CROSS_BROWSER_REPORT_PATH: test-results/qa/cross-browser.json
           SEO_REPORT_PATH: test-results/local-preview-seo.json
@@ -89,6 +120,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p test-results
+          export npm_config_offline=true
+          export NODE_OPTIONS="--require=$PWD/scripts/offline-browser.cjs"
+          # Fail early if the exact cached CLI cannot start without network access.
+          npx --yes wrangler@4.153.0 --version
           nohup env NODE_ENV=production PORT=4179 RENDER_GIT_COMMIT="$GITHUB_SHA" node dist/server.cjs \
             >/tmp/studioflow-ci-preview-server.log 2>&1 </dev/null &
           server_pid=$!
@@ -159,6 +194,8 @@ jobs:
       LIVE_SEO_URL: http://127.0.0.1:4179
       PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-qa
       BROWSER_TOOLS_ROOT: /tmp/pw-qa
+      NEXORA_BROWSER_E2E: '1'
+      NEXORA_BROWSER_EVIDENCE_PATH: test-results/qa/owner-browser.json
       QA_BROWSERS: chromium,firefox,webkit
       QA_REQUIRE_ALL_BROWSERS: '1'
       STUDIOFLOW_REQUIRE_BROWSER_AUDITS: '1'
@@ -189,6 +226,11 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      # Resolve the exact local Worker CLI while setup still has registry access.
+      # QA deliberately blocks external TCP, so it must never fetch tools at runtime.
+      - name: Precache pinned Wrangler for isolated Worker smoke
+        run: npx --yes wrangler@4.153.0 --version
+
       # The real PostgreSQL concurrency suites create/drop unique databases and
       # synthetic roles. Host networking keeps the server-side address loopback,
       # which the destructive harness explicitly requires.
@@ -215,6 +257,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p test-results/qa
+          export npm_config_offline=true
+          export NODE_OPTIONS="--require=$PWD/scripts/offline-browser.cjs"
+          # Fail early if the exact cached CLI cannot start without network access.
+          npx --yes wrangler@4.153.0 --version
           nohup env NODE_ENV=production PORT=4179 RENDER_GIT_COMMIT="$GITHUB_SHA" node dist/server.cjs \
             >/tmp/studioflow-qa-preview-server.log 2>&1 </dev/null &
           server_pid=$!

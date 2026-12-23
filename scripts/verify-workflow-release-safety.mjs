@@ -87,10 +87,60 @@ assert.deepEqual(
   'the same key in two list items is not a duplicate',
 );
 const storefrontSource = readFileSync('api/storefront.ts', 'utf8').replace(/\r\n?/g, '\n');
+const workerEntrySource = readFileSync('worker/index.ts', 'utf8').replace(/\r\n?/g, '\n');
+
+// Node SSR retains its process-env + loopback fallback. Cloudflare Worker SSR
+// uses its explicit Worker binding instead, because process.env and the bridged
+// Host header are not trusted inputs for selecting synthetic storefront data.
 assert.match(
   storefrontSource,
-  /const localAuditRequest = process\.env\.STUDIOFLOW_LOCAL_AUDIT === '1'\s*&& \(hostname === 'localhost' \|\| hostname === '127\.0\.0\.1'\);/,
-  'local SSR fixtures require both the explicit local-audit flag and a loopback host',
+  /const localAuditRequest = workerLocalAudit \|\| \(!workerPublicLookup\s*&& process\.env\.STUDIOFLOW_LOCAL_AUDIT === '1'\s*&& \(hostname === 'localhost' \|\| hostname === '127\.0\.0\.1'\)\);/,
+  'local SSR fixtures require the explicit Worker binding or a Node-only local-audit flag with a loopback host',
+);
+assert.match(
+  storefrontSource,
+  /if \(workerLocalAudit\) throw new Error\('Live database requests are disabled during Worker local audit\.'\);/,
+  'Worker local-audit mode must refuse live public-storefront database requests',
+);
+assert.match(
+  workerEntrySource,
+  /const localAudit = String\(\(env as typeof env & \{ STUDIOFLOW_LOCAL_AUDIT\?: string \| number \}\)\.STUDIOFLOW_LOCAL_AUDIT \?\? ''\) === '1';/,
+  'Worker local-audit mode must come from its explicit binding, not process.env',
+);
+assert.match(
+  workerEntrySource,
+  /configureWorkerPublicStorefrontLookup\(fetch, localAudit\);/,
+  'Worker startup must pass its explicit local-audit binding to the storefront lookup guard',
+);
+assert.match(
+  workerEntrySource,
+  /if \(localAudit && url\.hostname !== '127\.0\.0\.1' && url\.hostname !== 'localhost'\)/,
+  'Worker synthetic SSR is restricted to loopback request URLs',
+);
+assert.match(
+  workerEntrySource,
+  /if \(!localAudit \|\| url\.pathname !== '\/api\/health'\) return response;/,
+  'Worker audit confirmation is limited to the health endpoint',
+);
+assert.match(
+  workerEntrySource,
+  /headers\.set\('X-NEXORA-Worker-Audit', 'local'\);/,
+  'Worker health must positively identify isolated local-audit mode before storefront probes',
+);
+const workerSmokeSource = readFileSync('scripts/cloudflare-worker-smoke.mjs', 'utf8');
+assert(
+  workerSmokeSource.includes("WRANGLER_VERSION = '4.153.0'"),
+  'the QA-owned local Worker smoke uses a Wrangler version supporting route-origin opt-out',
+);
+assert.match(
+  workerSmokeSource,
+  /--infer-origin-from-routes=false/,
+  'local Worker smoke disables production-route origin inference',
+);
+assert.match(
+  workerSmokeSource,
+  /--ip', HOST/,
+  'local Worker smoke binds only to loopback',
 );
 const previewHostGuard = storefrontSource.match(/const scopedPreviewHost = ([^;]+);/)?.[1] || '';
 assert(
@@ -234,17 +284,23 @@ assert.equal(countRuntimeLogRecords(''), 0);
 const production = workflows.production;
 const deploy = production.split('\n  deploy:\n')[1];
 assert(deploy, 'production deploy job exists');
-// Render production deploy must fail closed and retain live SEO verification.
-assert(deploy.includes('name: Deploy to Render'));
-assert(!/VERCEL_TOKEN|vercel@|deploy-production\.ps1/.test(deploy), 'Production must not invoke Vercel');
-const deployStep = deploy.split('- name: Deploy reviewed commit to Render')[1]?.split('\n      - ')[0];
-assert(deployStep?.includes('node scripts/deploy-render-production.mjs'));
-assert(deployStep.includes('RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}'));
-assert(!deployStep.includes('continue-on-error: true'));
-const renderScript = readFileSync('scripts/deploy-render-production.mjs', 'utf8');
-for (const gate of ["assert.equal(service.branch, 'main'", "assert.equal(service.autoDeployTrigger, 'off'", "assert.equal(service.serviceDetails?.healthCheckPath, '/api/health'", "commitId: sha", "assert.equal(current.commit?.id, sha", "assert.equal(body.commit, sha", "assert.ok(live"]) {
-  assert(renderScript.includes(gate), 'Missing Render release safety gate: ' + gate);
-}
+// Cloudflare production deploy must fail closed, verify the exact SHA and retain live SEO checks.
+assert(deploy.includes('name: Deploy to Cloudflare Workers'));
+assert(!/RENDER_API_KEY|RENDER_SERVICE_ID|deploy-render-production\.mjs|VERCEL_TOKEN|vercel@|deploy-production\.ps1/.test(deploy),
+  'Production must not invoke retired Render or Vercel deployment targets');
+const tokenGate = deploy.split('- name: Validate Cloudflare deployment credential')[1]?.split('\n      - ')[0];
+assert(tokenGate?.includes('CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}'));
+assert(tokenGate.includes('The Worker was not deployed.'));
+assert(!tokenGate.includes('continue-on-error: true'));
+const cloudflareBuild = deploy.split('- name: Build Cloudflare Worker and static assets')[1]?.split('\n      - ')[0];
+assert(cloudflareBuild?.includes('npm run build:cloudflare'));
+const cloudflareDeploy = deploy.split('- name: Deploy reviewed commit to Cloudflare Workers')[1]?.split('\n      - ')[0];
+assert(cloudflareDeploy?.includes('wrangler@4.44.0 deploy --config wrangler.jsonc'));
+assert(cloudflareDeploy.includes('CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}'));
+assert(cloudflareDeploy.includes('STUDIOFLOW_GIT_COMMIT'));
+assert(!cloudflareDeploy.includes('continue-on-error: true'));
+assert(deploy.includes('node scripts/cloudflare-worker-health.mjs'));
+assert(deploy.includes('EXPECTED_CLOUDFLARE_SHA: ${{ github.sha }}'));
 const seo = deploy.split('- name: Verify production live SEO and HTTP redirects')[1]?.split('\n      - ')[0];
 assert(seo?.includes('node scripts/verify-live-seo-http.mjs'));
 assert(!seo.includes('continue-on-error: true'));

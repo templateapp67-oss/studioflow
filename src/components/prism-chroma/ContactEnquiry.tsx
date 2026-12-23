@@ -1,5 +1,6 @@
+import { FoldSend, useFoldSend } from '../FoldSend';
 import React, { useMemo, useState } from 'react';
-import { ArrowUpRight, Calendar, CheckCircle2, Clock3, Facebook, Instagram, Mail, MapPin, MessageCircle, Phone, Send, Youtube } from 'lucide-react';
+import { ArrowUpRight, Calendar, CheckCircle2, Clock3, Facebook, Instagram, Mail, MapPin, MessageCircle, Phone, Youtube } from 'lucide-react';
 import type { SalonService } from '../../types';
 import {
   submitPrismEnquiry,
@@ -43,7 +44,8 @@ export function PrismContactEnquiry({
 }) {
   const [fields, setFields] = useState<EnquiryFields>(EMPTY);
   const [errors, setErrors] = useState<PrismEnquiryErrors>({});
-  const [busy, setBusy] = useState(false);
+  const enquirySend = useFoldSend();
+  const busy = enquirySend.state === 'pending';
   const [sentId, setSentId] = useState('');
   const [formError, setFormError] = useState('');
 
@@ -65,7 +67,7 @@ export function PrismContactEnquiry({
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (busy) return;
+    if (enquirySend.locked) return;
     setFormError('');
     if (!live || !slug) {
       setFormError('This enquiry form goes live once the salon publishes its website.');
@@ -87,16 +89,17 @@ export function PrismContactEnquiry({
       setErrors(found);
       return;
     }
-    setBusy(true);
-    try {
-      const result = await submitPrismEnquiry(payload);
-      setSentId(result.id);
-      setFields(EMPTY);
-    } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Your enquiry could not be sent. Please call the salon.');
-    } finally {
-      setBusy(false);
-    }
+    await enquirySend.run(async () => {
+      try {
+        const result = await submitPrismEnquiry(payload);
+        setSentId(result.id);
+        setFields(EMPTY);
+        return true;
+      } catch (error) {
+        setFormError(error instanceof Error ? error.message : 'Your enquiry could not be sent. Please call the salon.');
+        return false;
+      }
+    });
   };
 
   return (
@@ -210,9 +213,7 @@ export function PrismContactEnquiry({
                   <small>{fields.message.length} / 1000</small>
                 </label>
                 {formError && <p role="alert" className="pc-form-error">{formError}</p>}
-                <button type="submit" className="pc-btn pc-btn-gradient px-5 py-3 text-sm" disabled={busy}>
-                  {busy ? 'Sending…' : <>Send enquiry <Send size={15} aria-hidden="true" /></>}
-                </button>
+                <FoldSend type="submit" label="Send enquiry" state={enquirySend.state} disabled={busy}/>
                 <p className="pc-muted flex items-center gap-1.5 text-[11px]">
                   <CheckCircle2 size={12} aria-hidden="true" /> Your name and phone are shared only with this salon.
                 </p>

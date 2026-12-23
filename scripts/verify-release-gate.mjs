@@ -40,6 +40,28 @@ const check = (label, fn) => {
   console.log(`PASS: ${label}`);
 };
 
+check('protected-file approvals are head-specific and never waive CI', () => {
+  const base = makeGateFixture({ changedFiles: ['.github/workflows/ci.yml'] });
+  const review = (login, state = 'APPROVED', commit_id = base.sha) =>
+    ({ user: { login }, state, commit_id });
+  const gate = (reviews, author = 'contributor', conclusions = {}, labels = []) =>
+    evaluateGate(makeGateFixture({ changedFiles: base.changedFiles, pr: { author, reviews, labels }, conclusions }));
+  for (const owner of ['templateapp67-oss', 'promptaivideo4-coder']) {
+    const approved = review(owner);
+    assert.equal(gate([approved]).verdict, 'PASS');
+    assert.equal(gate([approved, review(owner, 'COMMENTED')]).tamperGuard.approvedBy, owner);
+    assert.equal(gate([approved], owner).verdict, 'BLOCK');
+    assert.equal(gate([review(owner, 'APPROVED', 'old')]).verdict, 'BLOCK');
+    for (const state of ['DISMISSED', 'CHANGES_REQUESTED']) {
+      assert.equal(gate([approved, review(owner, state)]).verdict, 'BLOCK');
+    }
+    const failure = { 'Lint, typecheck, test and build': 'failure' };
+    assert.equal(gate([approved], 'contributor', failure).verdict, 'BLOCK');
+    assert.equal(gate([], 'contributor', failure, [GATE_CONFIG.overrideLabel]).verdict, 'BLOCK');
+  }
+  assert.equal(gate([review('unlisted')]).verdict, 'BLOCK');
+});
+
 const checkAsync = async (label, fn) => {
   await fn();
   checks += 1;
@@ -294,6 +316,9 @@ for (const name of workflowFiles) {
 }
 
 check('every manifest entry matches a real workflow, job id and job name', () => {
+  const preview = REQUIRED_CHECKS.find(entry => entry.workflowFile === ".github/workflows/preview.yml" && entry.job === "preview");
+  assert.equal(preview?.classification, "disabled");
+  assert.doesNotMatch(preview.notes, /carries a duplicate|YAML duplicate-key defect/i);
   for (const entry of REQUIRED_CHECKS) {
     const file = entry.workflowFile.replace('.github/workflows/', '');
     assert.ok(existsSync(join(workflowDir, file)), `${entry.name}: ${file} exists`);
@@ -348,7 +373,7 @@ check('required checks are unique, non-empty and include every mandatory workflo
 
 check('post-merge checks are excluded so the gate cannot deadlock', () => {
   const postMerge = REQUIRED_CHECKS.filter((entry) => entry.classification === 'post-merge').map((entry) => entry.name);
-  for (const name of ['Deploy to Render', 'Render exact-commit live browser and health', 'Required CI']) {
+  for (const name of ['Deploy to Cloudflare Workers', 'Cloudflare Worker exact-commit live browser and health', 'Required CI']) {
     assert.ok(postMerge.includes(name), `${name} is classified post-merge`);
   }
   for (const entry of REQUIRED_CHECKS) {
@@ -670,9 +695,11 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.ok(gate.jobs['release-gate'].name === 'Release gate', 'the check is named "Release gate"');
   assert.equal(
     gate.jobs['release-gate'].if,
-    null,
+    "github.event_name != 'pull_request_review' || github.event.pull_request.base.ref == 'main'",
     'draft and ready PRs both execute the fail-closed gate',
   );
+  assert.ok(triggers.includes('pull_request_review'));
+  assert.match(text, /pull_request_review:\s+types: \[submitted, edited, dismissed\]/);
   assert.match(text, /ready_for_review/, 'converting a draft to Ready for review triggers full gate enforcement');
 
   assert.equal(gate.jobs['protection-status'], undefined, 'PR checks do not include the standalone enforcement probe');

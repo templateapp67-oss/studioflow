@@ -38,17 +38,23 @@ function collectCss(key, seen = new Set(), css = new Set()) {
 }
 const templateCss = Object.fromEntries(Object.entries(templates).map(([type, key]) => [type, [...collectCss(key)]]));
 
-await build({
+const rendererBuild = await build({
+  metafile: true,
   entryPoints: ['server/storefrontRenderer.tsx'],
   outfile: 'dist/storefront-renderer.cjs',
   bundle: true,
   platform: 'node',
+  // Prefer tree-shakeable ESM dependencies when available. The Node default
+  // prefers CommonJS, which includes the full icon library and repeatedly
+  // wraps its exported namespace during Cloudflare Worker startup.
+  mainFields: ['module', 'main'],
   format: 'cjs',
   target: 'node22',
   // Bundle the React/template runtime into the included CJS file. The
   // storefront function loads this file dynamically at runtime, so leaving
   // npm packages external can make Vercel's file tracer omit those modules.
   treeShaking: true,
+  minify: true,
   legalComments: 'none',
   // Server bundle source maps are intentionally not emitted: dist/ is a
   // public artifact directory and the SSR bundle is loaded dynamically at
@@ -70,9 +76,14 @@ await build({
     '.webm': 'file',
   },
   define: {
+    'process.env.NODE_ENV': JSON.stringify('production'),
     'import.meta.env': JSON.stringify({ DEV: false, PROD: true, MODE: 'production' }),
     '__NEXORA_STOREFRONT_ASSET_HTML__': JSON.stringify(builtStorefrontShellHtml),
     '__NEXORA_STOREFRONT_TEMPLATE_CSS__': JSON.stringify(templateCss),
   },
 });
+// Keep the expensive CommonJS icon namespace out of the startup graph.
+if (Object.keys(rendererBuild.metafile.inputs).some(file => /lucide-react[\\/]dist[\\/]cjs[\\/]/.test(file))) {
+  throw new Error('The SSR renderer must use tree-shakeable Lucide ESM modules.');
+}
 console.log('Built the server-side published salon renderer.');

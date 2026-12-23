@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type FocusEvent,
@@ -44,7 +45,7 @@ type HoverCardProps = {
  *
  * The card is portalled to the document body so page overflow and stacking
  * contexts cannot clip it. Hover is ignored for touch pointers; keyboard focus
- * opens immediately. Escape and page scrolling dismiss it, and ArrowDown moves
+ * opens immediately. Escape and scrolling away dismiss it, and ArrowDown moves
  * focus into the card when it contains interactive content.
  */
 export function HoverCard({
@@ -75,6 +76,8 @@ export function HoverCard({
   const pointerOnPanelRef = useRef(false);
   const focusInsideRef = useRef(false);
   const dismissedUntilLeaveRef = useRef(false);
+  const keyboardNavigationUntilRef = useRef(0);
+  const keyboardFocusRef = useRef(false);
   const pendingArrowFocusRef = useRef(false);
 
   const clearOpenTimer = useCallback(() => {
@@ -84,6 +87,9 @@ export function HoverCard({
   const clearCloseTimer = useCallback(() => {
     if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current);
     closeTimerRef.current = null;
+  }, []);
+  const clearKeyboardFocus = useCallback(() => {
+    keyboardFocusRef.current = false;
   }, []);
   const setOpenState = useCallback((next: boolean) => {
     if (openRef.current === next) return;
@@ -118,16 +124,47 @@ export function HoverCard({
     clearCloseTimer();
     dismissedUntilLeaveRef.current = true;
     pointerOnPanelRef.current = false;
+    pendingArrowFocusRef.current = false;
     if (restoreFocusFromPanel && panelRef.current?.contains(document.activeElement)) {
-      triggerNode()?.focus();
+      triggerNode()?.focus({ preventScroll: true });
     }
+    clearKeyboardFocus();
     setOpenState(false);
     clearDismissalWhenOutside();
-  }, [clearCloseTimer, clearDismissalWhenOutside, clearOpenTimer, setOpenState, triggerNode]);
+  }, [clearCloseTimer, clearDismissalWhenOutside, clearKeyboardFocus, clearOpenTimer, setOpenState, triggerNode]);
 
   useEffect(() => {
     setPortalReady(true);
   }, []);
+
+  useEffect(() => {
+    const onKeyboardNavigation = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Tab' || event.key.startsWith('Arrow') || event.key === 'Home' || event.key === 'End') {
+        keyboardNavigationUntilRef.current = performance.now() + 1000;
+      }
+      const pageScrollKeys = ['PageDown', 'PageUp', 'Home', 'End', ' ', 'ArrowUp'];
+      const focusIsInFloatingCard = event.target instanceof Node && floatingRef.current?.contains(event.target);
+      if (openRef.current && focusInsideRef.current && pageScrollKeys.includes(event.key)) {
+        clearKeyboardFocus();
+        // Let keys scroll interactive card contents; a resulting document
+        // scroll dismisses via onScroll instead of interrupting internal scroll.
+        if (!focusIsInFloatingCard) dismiss(true);
+      } else if (focusIsInFloatingCard && event.key === 'ArrowDown') {
+        clearKeyboardFocus();
+      }
+    };
+    const onPointerDown = () => {
+      keyboardNavigationUntilRef.current = 0;
+      clearKeyboardFocus();
+    };
+    document.addEventListener('keydown', onKeyboardNavigation, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyboardNavigation, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      clearKeyboardFocus();
+    };
+  }, [clearKeyboardFocus, dismiss]);
 
   useEffect(() => {
     if (appearance !== 'auto') {
@@ -144,9 +181,10 @@ export function HoverCard({
     );
   }, [appearance, open, portalReady]);
 
-  useEffect(() => {
-    if (!open) return undefined;
+  useLayoutEffect(() => {
+    if (!open || !portalReady) return undefined;
 
+    let lastAnchor: { left: number; top: number; width: number; height: number } | null = null;
     const updatePosition = () => {
       // The native button/link is the interactive anchor. Its parent may be a
       // decorative wrapper (for example StarBorder), which can be positioned
@@ -174,10 +212,49 @@ export function HoverCard({
       const left = Math.max(margin, Math.min(desiredLeft, viewportWidth - panelWidth - margin));
       const desiredTop = side === 'bottom' ? anchor.bottom + gap : anchor.top - panelHeight - gap;
       const top = Math.max(margin, Math.min(desiredTop, viewportHeight - panelHeight - margin));
-      setPosition({ top, left, side });
+      lastAnchor = { left: anchor.left, top: anchor.top, width: anchor.width, height: anchor.height };
+      setPosition((previous) => previous && previous.top === top && previous.left === left && previous.side === side
+        ? previous : { top, left, side });
     };
 
-    const frame = window.requestAnimationFrame(updatePosition);
+    // Keyboard focus can cause multiple delayed document scroll events
+    // (including layout shifts on the homepage). Preserve the anchored preview
+    // for that focus session rather than guessing when those events finish.
+    // Real user scroll intent (wheel, touch, scrollbar and scroll keys)
+    // explicitly ends keyboard ownership and still dismisses the preview.
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && floatingRef.current?.contains(event.target)) return;
+      if (focusInsideRef.current && keyboardFocusRef.current) {
+        updatePosition();
+        return;
+      }
+      // Nested scroll or delayed layout events can leave a fixed anchor
+      // completely unchanged. Preserve the pointer preview in that case.
+      // Wheel/touch intent and scrolling the anchor away still dismiss.
+      const anchor = triggerNode()?.getBoundingClientRect();
+      if ((pointerOnTriggerRef.current || pointerOnPanelRef.current) && anchor && lastAnchor
+        && Math.abs(anchor.left - lastAnchor.left) < 0.5
+        && Math.abs(anchor.top - lastAnchor.top) < 0.5
+        && Math.abs(anchor.width - lastAnchor.width) < 0.5
+        && Math.abs(anchor.height - lastAnchor.height) < 0.5) {
+        return;
+      }
+      clearKeyboardFocus();
+      dismiss(true);
+    };
+    const onUserScrollIntent = (event: Event) => {
+      if (event.target instanceof Node && floatingRef.current?.contains(event.target)) return;
+      clearKeyboardFocus();
+      dismiss(true);
+    };
+
+    // Measure in the same commit as opening the portal, before paint. A
+    // deferred animation frame can leave an expanded keyboard trigger paired
+    // with a visibility:hidden, unpositioned card on a busy browser.
+    updatePosition();
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('wheel', onUserScrollIntent, { capture: true, passive: true });
+    window.addEventListener('touchmove', onUserScrollIntent, { capture: true, passive: true });
     window.addEventListener('resize', updatePosition);
     window.visualViewport?.addEventListener('resize', updatePosition);
     const resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updatePosition);
@@ -186,12 +263,15 @@ export function HoverCard({
     if (trigger) resizeObserver?.observe(trigger);
     if (panelRef.current) resizeObserver?.observe(panelRef.current);
     return () => {
-      window.cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('wheel', onUserScrollIntent, true);
+      window.removeEventListener('touchmove', onUserScrollIntent, true);
       window.removeEventListener('resize', updatePosition);
       window.visualViewport?.removeEventListener('resize', updatePosition);
       resizeObserver?.disconnect();
+      clearKeyboardFocus();
     };
-  }, [align, open, triggerNode]);
+  }, [align, clearKeyboardFocus, dismiss, open, portalReady, triggerNode]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -200,15 +280,9 @@ export function HoverCard({
       event.preventDefault();
       dismiss(true);
     };
-    const onScroll = (event: Event) => {
-      if (floatingRef.current?.contains(event.target as Node)) return;
-      dismiss(true);
-    };
     document.addEventListener('keydown', onKeyDown);
-    window.addEventListener('scroll', onScroll, true);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('scroll', onScroll, true);
     };
   }, [dismiss, open]);
 
@@ -218,7 +292,12 @@ export function HoverCard({
   }, [clearCloseTimer, clearOpenTimer]);
 
   const canHover = (pointerType: string) => {
+    // The event's pointer type is the source of truth. A real mouse can hover
+    // even when the primary input media query reports hover:none (for example
+    // Chromium CI with an emulated touch-capable primary input). Touch itself
+    // remains excluded from this hover-only interaction.
     if (pointerType === 'touch') return false;
+    if (pointerType === 'mouse' || pointerType === 'pen') return true;
     return typeof window.matchMedia !== 'function' || window.matchMedia('(hover: hover)').matches;
   };
   const onPointerEnter = (event: PointerEvent<HTMLElement>) => {
@@ -247,12 +326,20 @@ export function HoverCard({
   };
   const onTriggerFocus = (event: FocusEvent<HTMLElement>) => {
     focusInsideRef.current = true;
-    if (event.currentTarget.matches(':focus-visible')) openImmediately();
+    const keyboardFocused = performance.now() <= keyboardNavigationUntilRef.current
+      || event.currentTarget.matches(':focus-visible');
+    keyboardNavigationUntilRef.current = 0;
+    if (keyboardFocused) {
+      keyboardFocusRef.current = true;
+      openImmediately();
+    }
   };
   const onTriggerBlur = (event: FocusEvent<HTMLElement>) => {
     const related = event.relatedTarget;
     if (related instanceof Node && (triggerWrapperRef.current?.contains(related) || floatingRef.current?.contains(related))) return;
     focusInsideRef.current = false;
+    pendingArrowFocusRef.current = false;
+    clearKeyboardFocus();
     scheduleClose();
     clearDismissalWhenOutside();
   };
@@ -265,40 +352,43 @@ export function HoverCard({
     const related = event.relatedTarget;
     if (related instanceof Node && (triggerWrapperRef.current?.contains(related) || floatingRef.current?.contains(related))) return;
     focusInsideRef.current = false;
+    pendingArrowFocusRef.current = false;
+    clearKeyboardFocus();
     scheduleClose();
     clearDismissalWhenOutside();
   };
-  const getFocusableElements = () => [...(panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])]
-    .filter((element) => element.getClientRects().length > 0 && !element.hasAttribute('disabled'));
+  const getFocusableElements = useCallback(() => [...(panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ?? [])]
+    .filter((element) => element.getClientRects().length > 0 && !element.hasAttribute('disabled')), []);
 
-  // The portal is rendered before its position is measured. Keep trying on
-  // animation frames until React has applied the measured position and the
-  // first action is laid out; focusing earlier can leave focus on the trigger.
+  // Transfer focus in the key event when the card is positioned. If the portal
+  // is still opening, its layout commit completes the same request. Neither
+  // path depends on animation frames or a retry deadline.
+  const focusPreviewAction = useCallback(() => {
+    if (!pendingArrowFocusRef.current || !openRef.current) return;
+    if (floatingRef.current?.dataset.positioned !== 'true' || floatingRef.current.hidden) return;
+    if (document.activeElement !== triggerNode()) {
+      pendingArrowFocusRef.current = false;
+      return;
+    }
+    const target = getFocusableElements()[0] ?? panelRef.current;
+    if (!target) return;
+    pendingArrowFocusRef.current = false;
+    keyboardFocusRef.current = true;
+    target.focus({ preventScroll: true });
+  }, [getFocusableElements, triggerNode]);
+
+  useLayoutEffect(() => {
+    if (open && portalReady && position) focusPreviewAction();
+  }, [focusPreviewAction, open, portalReady, position]);
+
   const onTriggerKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'ArrowDown' || !openRef.current) return;
+    if (event.defaultPrevented || event.key !== 'ArrowDown') return;
     event.preventDefault();
+    dismissedUntilLeaveRef.current = false;
     pendingArrowFocusRef.current = true;
-    let attempts = 0;
-    const focusWhenReady = () => {
-      if (!pendingArrowFocusRef.current || !openRef.current) return;
-      const floating = floatingRef.current;
-      const firstFocusable = getFocusableElements()[0];
-      if (floating?.dataset.positioned === 'true' && firstFocusable) {
-        pendingArrowFocusRef.current = false;
-        // Keep keyboard focus inside the floating card without scrolling the page;
-        // the scroll-dismiss handler would otherwise close the card and steal focus.
-        firstFocusable.focus({ preventScroll: true });
-        return;
-      }
-      attempts += 1;
-      if (attempts < 30) {
-        window.requestAnimationFrame(focusWhenReady);
-      } else {
-        pendingArrowFocusRef.current = false;
-        panelRef.current?.focus();
-      }
-    };
-    window.requestAnimationFrame(focusWhenReady);
+    keyboardFocusRef.current = true;
+    openImmediately();
+    focusPreviewAction();
   };
   const onPanelKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Tab') return;
@@ -337,10 +427,6 @@ export function HoverCard({
       originalTriggerProps.onBlur?.(event);
       if (!event.defaultPrevented) onTriggerBlur(event);
     },
-    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-      originalTriggerProps.onKeyDown?.(event);
-      if (!event.defaultPrevented) onTriggerKeyDown(event);
-    },
     onClick: (event: MouseEvent<HTMLElement>) => {
       originalTriggerProps.onClick?.(event);
       if (!tapToToggle || event.defaultPrevented || event.detail === 0) return;
@@ -359,6 +445,7 @@ export function HoverCard({
         ref={triggerWrapperRef}
         onPointerEnter={onPointerEnter}
         onPointerLeave={onPointerLeave}
+        onKeyDown={onTriggerKeyDown}
       >
         {triggerWithCardState}
       </span>

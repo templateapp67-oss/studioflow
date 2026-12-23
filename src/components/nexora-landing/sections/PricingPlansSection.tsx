@@ -1,3 +1,4 @@
+import { RubberSegment } from '../../RubberSegment';
 import { CheckCircle2, Crown, LoaderCircle, Scissors, Sparkles, Store } from 'lucide-react';
 import { PLAN_PRICE_PAISE, type BillingInterval, type PricingPlan } from '../../../lib/nexoraPricing';
 import { useLandingModel } from '../LandingContentProvider';
@@ -38,10 +39,9 @@ export function PricingPlansSection({
       <span id="plans" className="sl-anchor-target" aria-hidden="true" />
       <div className="sl-container">
         <p className="sl-compact-pricing__intro">Monthly and yearly prices include GST. Yearly plans are billed in one payment. Subscription plans have 0% Nexora booking commission.</p>
-        <div className="sl-compact-pricing__toggle" role="group" aria-label="Billing interval">
-          <button type="button" aria-pressed={!yearly} disabled={subscriptionLocked || verificationBlocked} onClick={() => onIntervalChange('monthly')}>Monthly</button>
-          <button type="button" aria-pressed={yearly} disabled={subscriptionLocked || verificationBlocked} onClick={() => onIntervalChange('annual')}>Yearly</button>
-        </div>
+        <RubberSegment<BillingInterval> className="nx-pricing-segment" role="group" aria-label="Billing interval"
+          items={[{value:'monthly',label:'Monthly'},{value:'annual',label:'Yearly'}]}
+          value={interval} onChange={onIntervalChange} disabled={subscriptionLocked || verificationBlocked} minSlotWidth={100}/>
         <div className="sl-compact-pricing__grid">
           {plans.map((plan) => {
             const Icon = icons[plan.id];

@@ -2346,6 +2346,7 @@
       "approved_at": "2026-12-21"
     }
   ],
+  "release_pending_migrations": [],
   "reviewed_feature_migrations": [
     {
       "file": "20261117130000_reconcile_template15_multiservice_booking.sql",

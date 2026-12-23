@@ -546,7 +546,7 @@ jobs:
 
 
   deploy:
-    name: Deploy to Render
+    name: Deploy to Cloudflare Workers
     needs: [ci, changes, migrate, deploy_subscription_function]
     if: >-
       always() &&
@@ -586,11 +586,39 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
-      - name: Deploy reviewed commit to Render
+      - name: Validate Cloudflare deployment credential
         env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_SERVICE_ID: srv-dca65kmk1f9s738tlij0
-        run: node scripts/deploy-render-production.mjs
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+            echo "::error::Set CLOUDFLARE_API_TOKEN in the protected GitHub production environment. The Worker was not deployed."
+            exit 1
+          fi
+      - name: Build Cloudflare Worker and static assets
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: npm run build:cloudflare
+      - name: Deploy reviewed commit to Cloudflare Workers
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4.44.0 deploy --config wrangler.jsonc --var "STUDIOFLOW_GIT_COMMIT:${GITHUB_SHA}"
+      - name: Preserve Cloudflare startup CPU profile on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloudflare-startup-profile
+          path: .wrangler/tmp/startup-profile-*/worker.cpuprofile
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 7
+      - name: Verify exact production Worker commit and health
+        env:
+          PREVIEW_URL: https://nexorasalon.online
+          EXPECTED_CLOUDFLARE_SHA: ${{ github.sha }}
+        run: node scripts/cloudflare-worker-health.mjs
       - name: Verify production live SEO and HTTP redirects
         env:
           LIVE_SEO_URL: https://nexorasalon.online

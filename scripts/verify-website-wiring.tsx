@@ -498,10 +498,12 @@ try{
  await act(async()=>reviewForm.root.findAll((n:any)=>n.type==='button'&&demoText(n).includes('Write a review'))[0].props.onClick());
  await act(async()=>reviewForm.root.findAll((n:any)=>n.type==='input'&&n.props.maxLength===100)[0].props.onChange({target:{value:'Customer Name'}}));
  await act(async()=>reviewForm.root.findByType('textarea').props.onChange({target:{value:'A lovely salon visit with careful service.'}}));
- await act(async()=>reviewForm.root.findByProps({'aria-label':'4 stars'}).props.onClick());
+ await act(async()=>reviewForm.root.findByProps({'aria-label':'4 of 5, Great'}).props.onClick({detail:0}));
+ await act(async()=>reviewForm.root.findByProps({'aria-label':'4 of 5, Great'}).props.onClick({detail:0}));
+ assert.equal(reviewForm.root.findByProps({'aria-label':'4 of 5, Great'}).props['aria-checked'],true,'Required review rating cannot toggle back to zero');
  await act(async()=>reviewForm.root.findByProps({'aria-label':'Review service (optional)'}).props.onChange({target:{value:'Haircut'}}));
  const draftList=reviewForm.root.findByProps({className:'sf-review-template-list'});assert.equal(draftList.findAllByType('button').length,5);
- await act(async()=>draftList.findAllByType('button')[0].props.onClick());assert.ok(reviewForm.root.findByType('textarea').props.value.includes('Haircut'));assert.equal(reviewForm.root.findByProps({'aria-label':'4 stars'}).props['aria-pressed'],true);
+ await act(async()=>draftList.findAllByType('button')[0].props.onClick());assert.ok(reviewForm.root.findByType('textarea').props.value.includes('Haircut'));assert.equal(reviewForm.root.findByProps({'aria-label':'4 of 5, Great'}).props['aria-checked'],true);
  await act(async()=>reviewForm.root.findByProps({'aria-label':'Review service (optional)'}).props.onChange({target:{value:'Beard trim'}}));assert.ok(reviewForm.root.findByType('textarea').props.value.includes('Beard trim'));assert.ok(!reviewForm.root.findByType('textarea').props.value.includes('Haircut'));
  await act(async()=>reviewForm.root.findAll((n:any)=>n.type==='button'&&demoText(n)==='Write my own review')[0].props.onClick());assert.equal(reviewForm.root.findByType('textarea').props.value,'');
  await act(async()=>reviewForm.root.findByType('textarea').props.onChange({target:{value:'A lovely salon visit with careful service.'}}));

@@ -62,9 +62,15 @@
 }
 
 .sl-skip {
-  position: absolute;
-  left: -9999px;
-  top: 0;
+  /* Keep the keyboard target in the viewport even before it receives focus.
+     Off-canvas positioning can make WebKit scroll to the old coordinates
+     while applying :focus, leaving the visible skip link off screen. */
+  position: fixed;
+  left: var(--nx-space-4);
+  top: var(--nx-space-4);
+  max-width: calc(100% - 2 * var(--nx-space-4));
+  clip-path: inset(50%);
+  pointer-events: none;
   z-index: var(--nx-z-toast);
   padding: var(--nx-space-3) var(--nx-space-4);
   background: var(--nx-color-surface);
@@ -74,8 +80,10 @@
 }
 
 .sl-skip:focus {
-  left: var(--nx-space-4);
-  top: var(--nx-space-4);
+  clip-path: none;
+  pointer-events: auto;
+  outline: 3px solid var(--nx-color-primary-dark);
+  outline-offset: 2px;
 }
 
 /* ---- Buttons ------------------------------------------------------------ */
