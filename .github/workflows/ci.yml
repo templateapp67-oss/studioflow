@@ -148,6 +148,50 @@ jobs:
         if: always()
         run: docker rm -f studioflow-regression-test-pg || true
 
+      - name: Smoke-test Cloudflare SSR in local workerd (no production traffic)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/prepare-cloudflare-assets.mjs
+          npx --yes wrangler@4.44.0 dev --local --config wrangler.jsonc --ip 127.0.0.1 --port 8792 --var STUDIOFLOW_LOCAL_AUDIT:1 >/tmp/studioflow-workerd.log 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for i in $(seq 1 90); do
+            if curl --silent --fail --max-time 2 http://127.0.0.1:8792/api/health >/dev/null; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$worker_pid" 2>/dev/null; then
+              cat /tmp/studioflow-workerd.log
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/studioflow-workerd.log
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const base = 'http://127.0.0.1:8792';
+          const route = '/?site=nexora-ssr-preview-published-fixture';
+          for (let i = 0; i < 3; i++) {
+            const res = await fetch(base + route);
+            assert.equal(res.status, 200);
+            assert.equal(res.headers.get('x-nexora-ssr-lookup'), 'local-fixture');
+            const html = await res.text();
+            assert.match(html, /NEXORA Offline SSR Fixture Salon/);
+            assert.match(html, /nexora-published-site-data/);
+          }
+          const head = await fetch(base + route, { method: 'HEAD' });
+          assert.equal(head.status, 200);
+          const missing = await fetch(base + '/?site=nexora-ssr-missing-fixture');
+          assert.equal(missing.status, 404);
+          assert.equal(missing.headers.get('x-robots-tag'), 'noindex');
+          console.log('PASS: local Cloudflare Worker SSR GET, HEAD, real renderer, and 404.');
+          NODE
+
       - name: Upload quality suite results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
