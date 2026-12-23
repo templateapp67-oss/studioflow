@@ -154,7 +154,7 @@ jobs:
           set -euo pipefail
           node scripts/prepare-cloudflare-assets.mjs
           diagnostics="$(mktemp -d)"
-          npx --yes wrangler@4.44.0 dev --local --config wrangler.jsonc --ip 127.0.0.1 --port 8792 --var STUDIOFLOW_LOCAL_AUDIT:1 >"$diagnostics/workerd.log" 2>&1 </dev/null &
+          npx --yes wrangler@4.44.0 dev --local --config wrangler.jsonc --ip 127.0.0.1 --port 8792 --local-protocol https --var STUDIOFLOW_LOCAL_AUDIT:1 >"$diagnostics/workerd.log" 2>&1 </dev/null &
           worker_pid=$!
           cleanup() {
             status=$?
@@ -171,10 +171,12 @@ jobs:
             exit "$status"
           }
           trap cleanup EXIT
-          base=http://127.0.0.1:8792
+          base=https://127.0.0.1:8792
+          # Wrangler's local HTTPS listener uses a self-signed certificate.
+          # Limit this exception to the fixed loopback URL; never follow redirects.
           ready=0
           for i in $(seq 1 90); do
-            if status=$(curl --noproxy '*' --http1.1 --silent --max-time 2 --output /dev/null --write-out '%{http_code}' "$base/api/health") && [ "$status" = 200 ]; then
+            if status=$(curl --noproxy '*' --proto '=https' --insecure --http1.1 --silent --max-time 2 --output /dev/null --write-out '%{http_code}' "$base/api/health") && [ "$status" = 200 ]; then
               ready=1
               break
             fi
@@ -190,7 +192,7 @@ jobs:
             route=$3
             shift 3
             echo "Testing $name: $route (expected HTTP $expected)"
-            status=$(curl --noproxy '*' --http1.1 --silent --show-error --connect-timeout 5 --max-time 30 --dump-header "$diagnostics/$name.headers" --output "$diagnostics/$name.body" --write-out '%{http_code}' "$@" "$base$route")
+            status=$(curl --noproxy '*' --proto '=https' --insecure --http1.1 --silent --show-error --connect-timeout 5 --max-time 30 --dump-header "$diagnostics/$name.headers" --output "$diagnostics/$name.body" --write-out '%{http_code}' "$@" "$base$route")
             if [ "$status" != "$expected" ]; then
               echo "::error::$name returned HTTP $status, expected $expected"
               exit 1
