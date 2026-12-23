@@ -128,8 +128,8 @@ assert.match(
   'Worker health must positively identify isolated local-audit mode before storefront probes',
 );
 const workerSmokeStep = workflows.ci
-  .split('- name: Smoke-test Cloudflare SSR in local workerd (no production traffic)\\n')[1]
-  ?.split('\\n      - name:')[0] || '';
+  .split('- name: Smoke-test Cloudflare SSR in local workerd (no production traffic)\n')[1]
+  ?.split('\n      - name:')[0] || '';
 assert(
   workerSmokeStep.includes('wrangler@4.153.0 dev')
     && workerSmokeStep.includes('--infer-origin-from-routes=false')
