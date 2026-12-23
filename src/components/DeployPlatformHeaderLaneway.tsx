@@ -70,7 +70,7 @@ const CSS = String.raw`
   position: fixed; top: 14px; left: 50%; width: min(1192px, calc(100% - 48px)); max-width: 1192px;
   margin: 0; transform: translateX(-50%); pointer-events: auto;
   height: 60px; padding: 0 9px 0 18px;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px;
+  display: grid; grid-template-columns: max-content max-content max-content; justify-content: space-between; align-items: center; gap: 16px;
   border-radius: 16px;
   background: linear-gradient(180deg, rgba(34, 35, 64, 0.58), rgba(18, 19, 40, 0.58));
   backdrop-filter: blur(16px) saturate(1.15); -webkit-backdrop-filter: blur(16px) saturate(1.15);
