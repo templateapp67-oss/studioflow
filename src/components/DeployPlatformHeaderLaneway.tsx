@@ -115,6 +115,7 @@ const CSS = String.raw`
 .hd-laneway .burger[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
 .hd-laneway .burger[aria-expanded="true"] span:nth-child(3) { top: 21px; transform: rotate(-45deg); }
 .hd-laneway .burger:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+.hd-laneway .mobile-menu--noscript { display: none; }
 .hd-laneway .sbtn {
   --tip: 13px;
   position: relative; display: inline-flex; align-items: center; gap: 10px;
@@ -356,7 +357,8 @@ const CSS = String.raw`
 .hd-laneway .nav { width: calc(100% - 24px); grid-template-columns: minmax(0, 1fr) auto; }
 .hd-laneway .signin, .hd-laneway .cta { display: none; }
 .hd-laneway .burger { display: block; }
-.hd-laneway .mobile-menu {
+.hd-laneway .mobile-menu,
+.hd-laneway .mobile-menu--noscript {
   position: absolute; top: calc(100% + 10px); right: 0; z-index: 55;
   width: min(320px, calc(100vw - 48px)); padding: 8px;
   display: grid; gap: 4px;
@@ -366,6 +368,7 @@ const CSS = String.raw`
   backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
 }
 .hd-laneway .mobile-menu[hidden] { display: none; }
+.hd-laneway .mobile-menu--noscript { display: grid; }
 .hd-laneway .mobile-menu a {
   display: flex; align-items: center; min-height: 44px; padding: 0 14px;
   border-radius: 9px; color: rgba(255,255,255,0.88); font-size: 14.5px;
@@ -439,7 +442,7 @@ const MARKUP = String.raw`
       </div>
       <nav class="rail" id="rail" aria-label="Primary navigation">
         <span class="rail-chip" id="railChip"></span>
-        <a href="/#features">Platform</a>
+        <a href="/salon-os#platform">Platform</a>
         <a href="/#nexora-template-library">Templates</a>
         <a href="/salon-os#platform">Booking &amp; POS</a>
         <a href="/pricing">Pricing</a>
@@ -451,7 +454,7 @@ const MARKUP = String.raw`
         <button type="button" id="burger" class="burger" aria-label="Open navigation menu" aria-controls="mobileMenu" aria-expanded="false"><span></span><span></span><span></span></button>
       </div>
       <nav class="mobile-menu" id="mobileMenu" aria-label="Mobile navigation" hidden>
-        <a href="/#features">Platform</a>
+        <a href="/salon-os#platform">Platform</a>
         <a href="/#nexora-template-library">Templates</a>
         <a href="/salon-os#platform">Booking &amp; POS</a>
         <a href="/pricing">Pricing</a>
@@ -461,6 +464,19 @@ const MARKUP = String.raw`
           <a class="mobile-join" href="/login?auth=signup">Join Nexora <span aria-hidden="true">»</span></a>
         </div>
       </nav>
+      <noscript>
+        <nav class="mobile-menu mobile-menu--noscript" aria-label="Mobile navigation">
+          <a href="/salon-os#platform">Platform</a>
+          <a href="/#nexora-template-library">Templates</a>
+          <a href="/salon-os#platform">Booking &amp; POS</a>
+          <a href="/pricing">Pricing</a>
+          <a href="/customer-app">Customer App</a>
+          <div class="mobile-menu-actions">
+            <a class="mobile-login" href="/login">Login</a>
+            <a class="mobile-join" href="/login?auth=signup">Join Nexora <span aria-hidden="true">»</span></a>
+          </div>
+        </nav>
+      </noscript>
     </header>
   </div>
   <div class="hero" id="hero">
@@ -802,7 +818,10 @@ function runHero(rootEl, onReplay) {
   }
   const onBurgerClick = (event) => setMenuOpen(burger.getAttribute('aria-expanded') !== 'true', event.detail === 0);
   const onMobileMenuClick = (event) => {
-    if (event.target instanceof Element && event.target.closest('a[href]')) setMenuOpen(false);
+    if (event.target instanceof Element && event.target.closest('a[href]')) {
+      setMenuOpen(false);
+      burger.focus({ preventScroll: true });
+    }
   };
   const onOutsideMenuPointerDown = (event) => {
     if (event.target instanceof Node && !nav.contains(event.target)) setMenuOpen(false);
@@ -1762,15 +1781,31 @@ function runHero(rootEl, onReplay) {
           $$('.runs').forEach((r) => { r.innerHTML = [...r.dataset.runs].map((c) => `<i class="${c === '1' ? 'ok' : 'bad'}"></i>`).join(''); });
         })();
 
-        /* ---------- nav rail chip ---------- */
+        /* ---------- nav rail chip + deep-link state ---------- */
         const rail = $('#rail'), chip = $('#railChip');
-        $$('a', rail).forEach((a) => {
+        const railLinks = $('a', rail);
+        const updateRailCurrent = () => {
+          railLinks.forEach((a) => {
+            const target = new URL(a.href, location.href);
+            const current = target.pathname === location.pathname && target.hash === location.hash && Boolean(target.hash);
+            if (current) a.setAttribute('aria-current', 'location');
+            else a.removeAttribute('aria-current');
+          });
+        };
+        railLinks.forEach((a) => {
           a.addEventListener('mouseenter', () => {
-            $$('a', rail).forEach((x) => x.classList.toggle('is-hot', x === a));
+            railLinks.forEach((x) => x.classList.toggle('is-hot', x === a));
             chip.style.left = a.offsetLeft + 'px'; chip.style.width = a.offsetWidth + 'px'; chip.style.opacity = 1;
           });
         });
-        rail.addEventListener('mouseleave', () => { chip.style.opacity = 0; $$('a', rail).forEach((x) => x.classList.remove('is-hot')); });
+        rail.addEventListener('mouseleave', () => { chip.style.opacity = 0; railLinks.forEach((x) => x.classList.remove('is-hot')); });
+        window.addEventListener('hashchange', updateRailCurrent);
+        window.addEventListener('popstate', updateRailCurrent);
+        updateRailCurrent();
+        cleanups.push(() => {
+          window.removeEventListener('hashchange', updateRailCurrent);
+          window.removeEventListener('popstate', updateRailCurrent);
+        });
 
         /* ---------- command box ---------- */
         const cmd = $('#cmd'), input = $('#cmdInput'), ph = $('#ph');
