@@ -402,7 +402,7 @@ for (const meta of NEXORA_TEMPLATE_META) {
   assert.ok(homeHtml.includes(esc(meta.categoryName)), `${meta.templateId} keeps its existing category`);
   assert.ok(homeHtml.includes(esc(nexoraPreviewImage(CATEGORY_TEMPLATES[meta.templateId]))), `${meta.templateId} has reliable preview artwork`);
 }
-for (const text of ['Categories', '16 Templates', 'How It Works', 'FAQ', 'Pricing', 'Login', 'Create My Salon Website', 'Explore 16 Templates', 'Choose a template', 'Add your salon details', 'Publish and manage']) {
+for (const text of ['Categories', '16 Templates', 'How it works', 'FAQ', 'Pricing', 'Login', 'Create My Salon Website', 'Explore 16 Templates', 'Choose a template', 'Add your salon details', 'Publish and manage']) {
   assert.ok(homeHtml.includes(text), `homepage includes ${text}`);
 }
 for (const feature of ['16 salon website templates', 'No-code customisation', 'Services and INR pricing', 'Staff profiles', 'Online appointment booking', 'Customers and recall', 'Billing and inventory', 'WhatsApp updates']) {
