@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "project_ref": "zilwgiuiygqqardzutxi",
-  "observed_at": "2026-12-18",
+  "observed_at": "2026-12-23",
   "status": "observed_applied_in_production",
-  "provenance": "Read-only production checks confirm the 19 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. These observations establish migration history and recorded source identity only; they do not establish full live schema parity or authorize any of the remaining pending releases.",
+  "provenance": "Read-only production checks confirm the 40 migration versions below. The receipt-recovery version 20261214050000 was additionally verified on 2026-12-15 by an exact-version query of supabase_migrations.schema_migrations, including its stored statement count. The 21 versions 20261218135529-20261218135548 and 20261219193000 were reconciled on 2026-12-23 after Production run #362 applied the pending chain (run #363/#364 then failed the history check because the ledger still listed them pending): a read-only Supabase query returned exactly one schema_migrations row per version with its stored statement count, the remote version set equals the 323 local files, both private schemas exist, and pg_proc/pg_get_functiondef confirmed the revised 4156b7f owner-name guard for 20261218135529, 20261218135544 and 20261218135546. These observations establish migration history and recorded source identity only; they do not establish full live schema parity.",
   "migrations": [
     {
       "version": "20261210120300",
@@ -206,6 +206,237 @@
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-18",
       "validation": "Owner-approved production fix; exact stored SQL matches Git source. All 20 existing Auth-UID-scoped profiles read successfully; 13 have actual contact overlap. RLS and anonymous RPC denial verified. Both split profile-save RPCs installed. Guarded test on disposable PostgreSQL verifies name/DOB, formatting-only edit, unique contact recovery, collision denial, shared row preservation and private helper ACL. No real profile values mutated by migration."
+    },
+    {
+      "version": "20261218135529",
+      "name": "customer_unified_identity",
+      "file": "20261218135529_customer_unified_identity.sql",
+      "git_blob_sha": "e5c1592621c7c6b312c649eeb541aded00dcfc8b",
+      "database_statement_count": 52,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query on 2026-12-23 returned exactly one schema_migrations row for version 20261218135529 (cardinality(statements)=52) and pg_proc showed sync_customer_identity() and sync_customer_profile_to_shared() carrying the revised 4156b7f salon_name owner-name guard matching the current Git source. History presence and function identity only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135530",
+      "name": "subscription_order_status_lookup",
+      "file": "20261218135530_subscription_order_status_lookup.sql",
+      "git_blob_sha": "f0cd27fd9d7973551698af06559c0b82ef9cfd39",
+      "database_statement_count": 9,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135530, name subscription_order_status_lookup, cardinality(statements)=9. Git blob matches the current local source for 20261218135530_subscription_order_status_lookup.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135531",
+      "name": "customer_receipt_billing_profile",
+      "file": "20261218135531_customer_receipt_billing_profile.sql",
+      "git_blob_sha": "acf4339cfa0cca8527e2fac788822d82a25a37f8",
+      "database_statement_count": 10,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135531, name customer_receipt_billing_profile, cardinality(statements)=10. Git blob matches the current local source for 20261218135531_customer_receipt_billing_profile.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135532",
+      "name": "customer_receipt_gstin_projection",
+      "file": "20261218135532_customer_receipt_gstin_projection.sql",
+      "git_blob_sha": "4743956ebff6f76ab6d691ee80b52c779659c902",
+      "database_statement_count": 5,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135532, name customer_receipt_gstin_projection, cardinality(statements)=5. Git blob matches the current local source for 20261218135532_customer_receipt_gstin_projection.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135533",
+      "name": "subscription_activation_contract",
+      "file": "20261218135533_subscription_activation_contract.sql",
+      "git_blob_sha": "e7c25d80253814bd6fb03c03068a00b6e345dbf4",
+      "database_statement_count": 11,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135533, name subscription_activation_contract, cardinality(statements)=11. Git blob matches the current local source for 20261218135533_subscription_activation_contract.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135534",
+      "name": "subscription_invoice_context_snapshot",
+      "file": "20261218135534_subscription_invoice_context_snapshot.sql",
+      "git_blob_sha": "9e3e0d99154d115dfbec232fe7c0be4afb0b9ab8",
+      "database_statement_count": 21,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135534, name subscription_invoice_context_snapshot, cardinality(statements)=21. Git blob matches the current local source for 20261218135534_subscription_invoice_context_snapshot.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135535",
+      "name": "studioflow_subscription_payment_in_app_notification",
+      "file": "20261218135535_studioflow_subscription_payment_in_app_notification.sql",
+      "git_blob_sha": "9b9af49e22f5fe8dcac1dabbbbabb8ebaac8276b",
+      "database_statement_count": 8,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135535, name studioflow_subscription_payment_in_app_notification, cardinality(statements)=8. Git blob matches the current local source for 20261218135535_studioflow_subscription_payment_in_app_notification.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135536",
+      "name": "studioflow_subscription_renewal_reminders",
+      "file": "20261218135536_studioflow_subscription_renewal_reminders.sql",
+      "git_blob_sha": "9bfc441bd0989e6e89e8bcd3585bcad5ba6bf646",
+      "database_statement_count": 35,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135536, name studioflow_subscription_renewal_reminders, cardinality(statements)=35. Git blob matches the current local source for 20261218135536_studioflow_subscription_renewal_reminders.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135537",
+      "name": "subscription_operational_alerts",
+      "file": "20261218135537_subscription_operational_alerts.sql",
+      "git_blob_sha": "7eb219b702cf1bcdddb78816725e9db65a7adaa2",
+      "database_statement_count": 5,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135537, name subscription_operational_alerts, cardinality(statements)=5. Git blob matches the current local source for 20261218135537_subscription_operational_alerts.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135538",
+      "name": "studioflow_owner_expense_records",
+      "file": "20261218135538_studioflow_owner_expense_records.sql",
+      "git_blob_sha": "c2afab7d6b5ad3e9993fb580d2034db7e541e956",
+      "database_statement_count": 17,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135538, name studioflow_owner_expense_records, cardinality(statements)=17. Git blob matches the current local source for 20261218135538_studioflow_owner_expense_records.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135539",
+      "name": "nexora_active_subscription_checkout_lock",
+      "file": "20261218135539_nexora_active_subscription_checkout_lock.sql",
+      "git_blob_sha": "165c2b935ee6557a4003ac386b42f5f0b8b79323",
+      "database_statement_count": 15,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135539, name nexora_active_subscription_checkout_lock, cardinality(statements)=15. Git blob matches the current local source for 20261218135539_nexora_active_subscription_checkout_lock.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135540",
+      "name": "studioflow_subscription_test_receipt_history",
+      "file": "20261218135540_studioflow_subscription_test_receipt_history.sql",
+      "git_blob_sha": "b828306f7d299cff485e23858b9263c27ce95b7b",
+      "database_statement_count": 5,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135540, name studioflow_subscription_test_receipt_history, cardinality(statements)=5. Git blob matches the current local source for 20261218135540_studioflow_subscription_test_receipt_history.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135541",
+      "name": "preserve_existing_workspace_name_claims",
+      "file": "20261218135541_preserve_existing_workspace_name_claims.sql",
+      "git_blob_sha": "d5a5259bf8ac9ef8e515269c8d3ad6e3fc9bebcc",
+      "database_statement_count": 3,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135541, name preserve_existing_workspace_name_claims, cardinality(statements)=3. Git blob matches the current local source for 20261218135541_preserve_existing_workspace_name_claims.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135542",
+      "name": "allow_legacy_customer_contact_profile_hydration",
+      "file": "20261218135542_allow_legacy_customer_contact_profile_hydration.sql",
+      "git_blob_sha": "319d9d35b1fd197df52b553a70ccf2cc4edfbc3d",
+      "database_statement_count": 7,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135542, name allow_legacy_customer_contact_profile_hydration, cardinality(statements)=7. Git blob matches the current local source for 20261218135542_allow_legacy_customer_contact_profile_hydration.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135543",
+      "name": "harden_customer_phone_conflict_inventory",
+      "file": "20261218135543_harden_customer_phone_conflict_inventory.sql",
+      "git_blob_sha": "199066fc0b95d2c27cb216c687a324c1362aa1fb",
+      "database_statement_count": 5,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135543, name harden_customer_phone_conflict_inventory, cardinality(statements)=5. Git blob matches the current local source for 20261218135543_harden_customer_phone_conflict_inventory.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135544",
+      "name": "customer_dob_sync_only_changed_contacts",
+      "file": "20261218135544_customer_dob_sync_only_changed_contacts.sql",
+      "git_blob_sha": "17cba43780fda3a2dffbd80dedcf908786a6164c",
+      "database_statement_count": 7,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query on 2026-12-23 returned exactly one schema_migrations row for version 20261218135544 (cardinality(statements)=7) and pg_proc showed the final sync_customer_profile_to_shared() carrying the revised salon_name owner-name guard from the later 20261218135546 reassertion, matching the current Git source. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135545",
+      "name": "customer_profile_contact_conflict_recovery",
+      "file": "20261218135545_customer_profile_contact_conflict_recovery.sql",
+      "git_blob_sha": "6c8d89d57e8b9bb5f4f88ab34d352f258c048425",
+      "database_statement_count": 28,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135545, name customer_profile_contact_conflict_recovery, cardinality(statements)=28. Git blob matches the current local source for 20261218135545_customer_profile_contact_conflict_recovery.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135546",
+      "name": "reassert_customer_profile_guarded_read_and_split_contact_save",
+      "file": "20261218135546_reassert_customer_profile_guarded_read_and_split_contact_save.sql",
+      "git_blob_sha": "a3dc12f268278c95e640db375ddc7526f05b9b23",
+      "database_statement_count": 32,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query on 2026-12-23 returned exactly one schema_migrations row for version 20261218135546 (cardinality(statements)=32) and pg_get_functiondef for sync_customer_profile_to_shared() matched the current Git source byte-for-byte in body, including the revised salon_name owner-name guard. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135547",
+      "name": "customer_profile_verified_phone_compat",
+      "file": "20261218135547_customer_profile_verified_phone_compat.sql",
+      "git_blob_sha": "82568017b93a1b760bb9787be2bf9bce509b58ea",
+      "database_statement_count": 2,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135547, name customer_profile_verified_phone_compat, cardinality(statements)=2. Git blob matches the current local source for 20261218135547_customer_profile_verified_phone_compat.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261218135548",
+      "name": "global_phone_whatsapp_uniqueness",
+      "file": "20261218135548_global_phone_whatsapp_uniqueness.sql",
+      "git_blob_sha": "fdf1e0b3f985a54dedcc26ae0340a331f6accf16",
+      "database_statement_count": 8,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261218135548, name global_phone_whatsapp_uniqueness, cardinality(statements)=8. Git blob matches the current local source for 20261218135548_global_phone_whatsapp_uniqueness.sql. History presence only; no production write made in this reconciliation."
+    },
+    {
+      "version": "20261219193000",
+      "name": "marketplace_partner_review_consent",
+      "file": "20261219193000_marketplace_partner_review_consent.sql",
+      "git_blob_sha": "d6122184ee76b1ebdf362690268f88870b2f1e22",
+      "database_statement_count": 5,
+      "evidence_kind": "direct_supabase_read_only_migration_table",
+      "direct_sql_verification": "verified_read_only",
+      "observed_at": "2026-12-23",
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261219193000, name marketplace_partner_review_consent, cardinality(statements)=5. Git blob matches the current local source for 20261219193000_marketplace_partner_review_consent.sql. History presence only; no production write made in this reconciliation."
     }
   ]
 }
