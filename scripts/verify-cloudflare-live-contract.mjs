@@ -18,7 +18,7 @@ const bookingAudit = readFileSync('scripts/verify-booking-preview-browser.mjs', 
 const migrationHistory = readFileSync('scripts/verify-supabase-migration-history.mjs', 'utf8');
 
 assert.match(previewWorkflow, /^name: Cloudflare Preview CI/m);
-assert.match(previewWorkflow, /pull_request:\s*\n\s*branches: \[main, fix\/render-auth-verification\]/);
+assert.match(previewWorkflow, /pull_request:\s*\n\s*branches: \[main\]/);
 assert.match(previewWorkflow, /^  local_browser:\s*\n\s*name: Cloudflare exact-commit local browser and health\s*\n\s*#/m);
 assert.match(previewWorkflow, /PREVIEW_URL: http:\/\/127\.0\.0\.1:4179/);
 assert.match(previewWorkflow, /test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"/);
