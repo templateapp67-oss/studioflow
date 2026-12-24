@@ -216,8 +216,9 @@ jobs:
       E2E_ARTIFACTS_DIR: test-results/qa/preview-browser
       STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55432/postgres
       STUDIOFLOW_DISPOSABLE_POSTGRES: "yes"
-      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_SUPABASE_URL: https://studioflow-preview.invalid
+      VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
+      SUPABASE_URL: https://studioflow-preview.invalid
     steps:
       - uses: actions/checkout@v5
         with:
