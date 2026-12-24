@@ -3,6 +3,8 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: ['stabilization/**']
   # Pull requests, manual runs and the schedule execute the full QA matrix
   # in addition to the required per-PR CI gate; see the qa-full job below.
   workflow_dispatch:
@@ -38,6 +40,8 @@ jobs:
       # handling, the check inventory and the workflow's trust boundaries.
       - name: Verify Release gate implementation and workflow inventory
         run: node scripts/verify-release-gate.mjs
+      - name: Verify Cloudflare deployment classifier fail-closed contract
+        run: node scripts/verify-cloudflare-deployment-gate.mjs
 
       - name: Install locked dependencies
         run: npm ci
@@ -63,8 +67,10 @@ jobs:
       - name: Build production SSR preview for PR verification
         run: npm run build
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: https://studioflow-preview.invalid
+          VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          NODE_OPTIONS: --require=./scripts/offline-browser.cjs
 
       - name: Start disposable PostgreSQL 17 for regression QA
         run: |
@@ -115,13 +121,14 @@ jobs:
           SEO_REPORT_PATH: test-results/local-preview-seo.json
           RESPONSIVE_REPORT_PATH: test-results/local-preview-responsive.json
           E2E_ARTIFACTS_DIR: test-results/local-preview-browser
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: https://studioflow-preview.invalid
+          VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
         run: |
           set -euo pipefail
           mkdir -p test-results
           export npm_config_offline=true
           export NODE_OPTIONS="--require=$PWD/scripts/offline-browser.cjs"
+          node scripts/verify-preview-supabase-isolation.mjs
           # Fail early if the exact cached CLI cannot start without network access.
           npx --yes wrangler@4.153.0 --version
           nohup env NODE_ENV=production PORT=4179 RENDER_GIT_COMMIT="$GITHUB_SHA" node dist/server.cjs \
@@ -200,6 +207,7 @@ jobs:
       QA_REQUIRE_ALL_BROWSERS: '1'
       STUDIOFLOW_REQUIRE_BROWSER_AUDITS: '1'
       STUDIOFLOW_LOCAL_AUDIT: '1'
+      STUDIOFLOW_PREVIEW_ISOLATION: '1'
       STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
       E2E_OFFLINE_ORIGIN_ONLY: '1'
       QA_REPORT_PATH: test-results/qa-verifications.json
@@ -211,8 +219,8 @@ jobs:
       E2E_ARTIFACTS_DIR: test-results/qa/preview-browser
       STUDIOFLOW_TEST_POSTGRES_URL: postgresql://postgres:disposable-test-only@127.0.0.1:55432/postgres
       STUDIOFLOW_DISPOSABLE_POSTGRES: "yes"
-      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_SUPABASE_URL: https://studioflow-preview.invalid
+      VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
     steps:
       - uses: actions/checkout@v5
         with:
@@ -259,6 +267,7 @@ jobs:
           mkdir -p test-results/qa
           export npm_config_offline=true
           export NODE_OPTIONS="--require=$PWD/scripts/offline-browser.cjs"
+          node scripts/verify-preview-supabase-isolation.mjs
           # Fail early if the exact cached CLI cannot start without network access.
           npx --yes wrangler@4.153.0 --version
           nohup env NODE_ENV=production PORT=4179 RENDER_GIT_COMMIT="$GITHUB_SHA" node dist/server.cjs \
@@ -394,8 +403,10 @@ jobs:
       - name: Build application with Windows toolchain
         shell: pwsh
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: https://studioflow-preview.invalid
+          VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          NODE_OPTIONS: --require=./scripts/offline-browser.cjs
         run: npm.cmd run build
 
   supabase-free-plan:

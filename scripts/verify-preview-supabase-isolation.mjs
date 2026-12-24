@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const ci = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8');
+const render = readFileSync(resolve(root, '.github/workflows/render-preview.yml'), 'utf8');
+const guard = readFileSync(resolve(root, 'scripts/offline-browser.cjs'), 'utf8');
+
+for (const [name, workflow] of [['CI', ci], ['Render Preview', render]]) {
+  assert.doesNotMatch(workflow, /\$\{\{\s*vars\.VITE_SUPABASE_(?:URL|ANON_KEY|PUBLISHABLE_KEY)\s*\}\}/,
+    name + ' must not inject production Supabase build variables');
+  assert.match(workflow, /https:\/\/studioflow-preview\.invalid/,
+    name + ' must use the non-routable preview fixture URL');
+  assert.match(workflow, /studioflow-offline-preview-fixture-key/,
+    name + ' must use a non-production fixture key');
+  assert.match(workflow, /STUDIOFLOW_PREVIEW_ISOLATION: '1'/,
+    name + ' must enable the preview network tripwire');
+}
+assert.match(render, /--var "SUPABASE_URL:https:\/\/studioflow-preview\.invalid"/);
+assert.match(guard, /PRODUCTION_SUPABASE_HOST = 'zilwgiuiygqqardzutxi\.supabase\.co'/);
+assert.match(guard, /guardedPreviewFetch/);
+assert.match(guard, /playwright-route/);
+assert.match(guard, /process\.exit\(1\)/);
+
+const preload = resolve(root, 'scripts/offline-browser.cjs');
+const child = spawnSync(process.execPath, [
+  '--eval',
+  `void fetch('https://zilwgiuiygqqardzutxi.supabase.co/rest/v1/').catch(() => {}); setTimeout(() => process.exit(0), 300);`,
+], {
+  cwd: root,
+  encoding: 'utf8',
+  timeout: 10_000,
+  env: {
+    ...process.env,
+    STUDIOFLOW_PREVIEW_ISOLATION: '1',
+    NODE_OPTIONS: `--require=${preload}`,
+  },
+});
+assert.equal(child.status, 1, 'production Supabase access must terminate the preview test process immediately');
+assert.match((child.stderr || '') + (child.stdout || ''), /PREVIEW_PRODUCTION_SUPABASE_BLOCKED/);
+console.log('PASS: fixture config is active and a production Supabase request fails before network transport.');

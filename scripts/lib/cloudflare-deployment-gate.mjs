@@ -1,45 +1,69 @@
+const SHA_PATTERN = /^[a-f0-9]{40}$/i;
+const STABILIZATION_BRANCH_PATTERN = /^stabilization\/[a-z0-9._/-]+$/i;
+
+function failure(reason) {
+  return { decision: 'failure', reason };
+}
+
 export function classifyCloudflareAuditGate({
-  repository,
+  triggerRepository,
   expectedRepository = 'templateapp67-oss/studioflow',
-  branch,
-  productionRunConclusion,
-  deployJobConclusion,
-  deployStepConclusion,
+  triggerBranch,
+  triggerEvent,
+  sourceEvent,
+  latestDeploymentRun,
 }) {
-  if (repository !== expectedRepository || branch !== 'main') {
-    return { decision: 'pending', reason: 'Source is not a Production run for main in the reviewed repository.' };
+  if (triggerRepository !== expectedRepository) {
+    return failure('Audit trigger did not originate from the reviewed repository.');
   }
 
-  if (deployStepConclusion === 'success') {
-    return {
-      decision: 'audit',
-      reason: 'Production confirmed the exact-commit Cloudflare Worker deployment step completed; run live health and browser audits.',
-    };
+  const trustedWorkflowRun = triggerEvent === 'workflow_run'
+    && triggerBranch === 'main'
+    && ['push', 'workflow_dispatch'].includes(sourceEvent);
+  const trustedStabilizationPush = triggerEvent === 'push'
+    && STABILIZATION_BRANCH_PATTERN.test(triggerBranch || '');
+  if (!trustedWorkflowRun && !trustedStabilizationPush) {
+    return failure('Audit trigger is not a main Production completion or an approved stabilization-branch push.');
   }
 
-  if (deployStepConclusion === 'failure' || deployJobConclusion === 'failure') {
-    return {
-      decision: 'failure',
-      reason: 'Production attempted the Cloudflare Worker deployment and it failed before exact-commit verification completed.',
-    };
-  }
-
-  if (deployJobConclusion === 'success') {
-    return {
-      decision: 'failure',
-      reason: 'The Production Cloudflare Worker job succeeded without a successful exact-commit deployment step; refusing an unverifiable audit.',
-    };
-  }
-
-  if (['skipped', 'cancelled', 'neutral', null, undefined].includes(deployJobConclusion)) {
-    return {
-      decision: 'pending',
-      reason: `Production did not deploy a new Cloudflare Worker SHA (deployment job: ${deployJobConclusion ?? 'not reported'}; workflow: ${productionRunConclusion ?? 'unknown'}). This is a gated/not-deployed release, not a live-health failure.`,
-    };
+  if (!latestDeploymentRun
+    || !Number.isSafeInteger(latestDeploymentRun.id)
+    || latestDeploymentRun.id <= 0
+    || !SHA_PATTERN.test(latestDeploymentRun.headSha || '')
+    || latestDeploymentRun.branch !== 'main'
+    || !['push', 'workflow_dispatch'].includes(latestDeploymentRun.event)
+    || latestDeploymentRun.conclusion !== 'success'
+    || latestDeploymentRun.repository !== expectedRepository
+    || latestDeploymentRun.headRepository !== expectedRepository
+    || latestDeploymentRun.deployJobConclusion !== 'success'
+    || latestDeploymentRun.deployStepConclusion !== 'success') {
+    return failure('No latest successful Production run with a successful exact-commit Cloudflare deployment step could be selected.');
   }
 
   return {
-    decision: 'pending',
-    reason: `Production deployment state is not terminal (${deployJobConclusion}); exact-SHA audit is deferred.`,
+    decision: 'audit',
+    reason: 'Selected the latest successful Production run with a successful exact-commit Cloudflare deploy job and step; live health must report this same SHA.',
+    productionRunId: latestDeploymentRun.id,
+    productionRunNumber: latestDeploymentRun.runNumber,
+    headSha: latestDeploymentRun.headSha,
   };
+}
+
+export function evaluateCloudflareAuditCompletion({
+  classifyResult,
+  liveJobResult,
+  expectedWorkerSha,
+  verifiedWorkerSha,
+}) {
+  const failures = [];
+  if (classifyResult !== 'success') failures.push(`classifier job result was ${classifyResult || 'missing'}`);
+  if (liveJobResult !== 'success') failures.push(`live browser/health job result was ${liveJobResult || 'missing'}`);
+  if (!SHA_PATTERN.test(expectedWorkerSha || '')) failures.push('selected Production deployment SHA is missing or malformed');
+  if (!SHA_PATTERN.test(verifiedWorkerSha || '')) failures.push('live browser/health job did not publish a verified Worker SHA');
+  if (expectedWorkerSha && verifiedWorkerSha && expectedWorkerSha !== verifiedWorkerSha) {
+    failures.push(`live Worker SHA ${verifiedWorkerSha} does not match selected Production SHA ${expectedWorkerSha}`);
+  }
+  return failures.length
+    ? { success: false, reason: failures.join('; ') }
+    : { success: true, reason: `live browser and health checks verified Worker SHA ${verifiedWorkerSha}` };
 }

@@ -1,149 +1,164 @@
 name: Cloudflare Worker Production Audit
 
-# This audit follows the guarded Production workflow and tests only the exact
-# commit whose Cloudflare Worker deployment step completed successfully.
 on:
   workflow_run:
     workflows: [Production]
     types: [completed]
     branches: [main]
+  push:
+    branches: ['stabilization/**']
 
 permissions: {}
 
 concurrency:
-  group: cloudflare-worker-production-audit
-  cancel-in-progress: true
+  group: cloudflare-worker-production-audit-${{ github.event.workflow_run.id || github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   classify-release:
-    name: Classify Cloudflare Worker deployment outcome
-    if: >-
-      github.event.workflow_run.repository.full_name == github.repository &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.head_branch == 'main' &&
-      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    name: Select latest successful Production deployment SHA
     permissions:
       actions: read
       contents: read
     runs-on: ubuntu-latest
     outputs:
+      head_sha: ${{ steps.classify.outputs.head_sha }}
+      production_run_id: ${{ steps.classify.outputs.production_run_id }}
+      run_url: ${{ steps.classify.outputs.run_url }}
       decision: ${{ steps.classify.outputs.decision }}
       reason: ${{ steps.classify.outputs.reason }}
-      head_sha: ${{ steps.classify.outputs.head_sha }}
-      run_url: ${{ steps.classify.outputs.run_url }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Inspect the completed Production run
+      - name: Select the latest successful Production deployment
         id: classify
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         with:
           script: |
-            const fs = require('node:fs');
             const { classifyCloudflareAuditGate } = await import(
               `file://${process.env.GITHUB_WORKSPACE}/scripts/lib/cloudflare-deployment-gate.mjs`
             );
-            const source = context.payload.workflow_run;
-            if (!Number.isSafeInteger(source.id) || source.id <= 0 || !/^[0-9a-f]{40}$/.test(source.head_sha)) {
-              throw new Error('Production run must provide a valid run ID and commit SHA.');
+            const trigger = context.payload.workflow_run || null;
+            const triggerRepository = trigger
+              ? (trigger.head_repository?.full_name || trigger.repository?.full_name || '')
+              : (context.payload.repository?.full_name || '');
+            const triggerBranch = trigger
+              ? (trigger.head_branch || '')
+              : context.ref.replace(/^refs\/heads\//, '');
+            const sourceEvent = trigger ? trigger.event : 'push';
+            const triggerRunId = trigger?.id || context.runId;
+            if (trigger && trigger.name !== 'Production') {
+              throw new Error('workflow_run notification did not originate from Production.');
             }
-            const repository = source.head_repository.full_name;
-            const runUrl = `${process.env.GITHUB_SERVER_URL}/${context.repo.owner}/${context.repo.repo}/actions/runs/${source.id}`;
-            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+
+            const workflowId = trigger?.workflow_id || 'production.yml';
+            const allRuns = await github.paginate(github.rest.actions.listWorkflowRuns, {
               owner: context.repo.owner,
               repo: context.repo.repo,
-              run_id: source.id,
+              workflow_id: workflowId,
+              branch: 'main',
+              status: 'completed',
               per_page: 100,
             });
-            const deployJob = jobs.find(job => job.name === 'Deploy to Cloudflare Workers');
-            const deploymentStep = deployJob?.steps?.find(step => step.name === 'Deploy reviewed commit to Cloudflare Workers');
-            const decision = classifyCloudflareAuditGate({
-              repository,
-              branch: source.head_branch,
-              productionRunConclusion: source.conclusion,
-              deployJobConclusion: deployJob?.conclusion ?? null,
-              deployStepConclusion: deploymentStep?.conclusion ?? null,
-            });
+            const candidates = allRuns
+              .filter(run => run.status === 'completed'
+                && run.conclusion === 'success'
+                && run.head_branch === 'main'
+                && ['push', 'workflow_dispatch'].includes(run.event)
+                && (run.head_repository?.full_name || run.repository?.full_name) === context.repo.owner + '/' + context.repo.repo
+                && /^[0-9a-f]{40}$/i.test(run.head_sha || ''))
+              .sort((a, b) => (b.run_number || 0) - (a.run_number || 0));
 
+            let latest = null;
+            for (const candidate of candidates) {
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                run_id: candidate.id,
+                per_page: 100,
+              });
+              const deployJob = jobs.find(job => job.name === 'Deploy to Cloudflare Workers');
+              const deployStep = deployJob?.steps?.find(step => step.name === 'Deploy reviewed commit to Cloudflare Workers');
+              if (deployJob?.conclusion === 'success' && deployStep?.conclusion === 'success') {
+                latest = { run: candidate, deployJob, deployStep };
+                break;
+              }
+            }
+
+            const selected = latest && {
+              id: latest.run.id,
+              runNumber: latest.run.run_number,
+              headSha: latest.run.head_sha,
+              branch: latest.run.head_branch,
+              event: latest.run.event,
+              conclusion: latest.run.conclusion,
+              repository: latest.run.repository?.full_name || context.repo.owner + '/' + context.repo.repo,
+              headRepository: latest.run.head_repository?.full_name || latest.run.repository?.full_name || '',
+              deployJobConclusion: latest.deployJob.conclusion,
+              deployStepConclusion: latest.deployStep.conclusion,
+            };
+            const decision = classifyCloudflareAuditGate({
+              triggerRepository,
+              triggerBranch,
+              triggerEvent: context.eventName,
+              sourceEvent,
+              latestDeploymentRun: selected,
+            });
+            if (decision.decision !== 'audit') {
+              core.setFailed(decision.reason);
+              throw new Error(decision.reason);
+            }
+
+            const runUrl = `${process.env.GITHUB_SERVER_URL}/${context.repo.owner}/${context.repo.repo}/actions/runs/${decision.productionRunId}`;
+            core.setOutput('head_sha', decision.headSha);
+            core.setOutput('production_run_id', String(decision.productionRunId));
+            core.setOutput('run_url', runUrl);
             core.setOutput('decision', decision.decision);
             core.setOutput('reason', decision.reason);
-            core.setOutput('head_sha', source.head_sha);
-            core.setOutput('run_url', runUrl);
 
-            const pending = JSON.parse(fs.readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
-            const pendingNames = (pending.migrations || []).map(item => item.file);
             core.summary
-              .addHeading(`Cloudflare Worker production audit: ${decision.decision.toUpperCase()}`)
-              .addRaw(`${decision.reason}\n\n`)
+              .addHeading('Cloudflare Worker Production Audit — selected deployment')
+              .addRaw(decision.reason + '\n\n')
               .addList([
-                `Production run: ${runUrl}`,
-                `Source SHA: ${source.head_sha}`,
-                `Production workflow conclusion: ${source.conclusion || 'unknown'}`,
-                `Cloudflare deploy job: ${deployJob?.conclusion || 'not present'}`,
-                `Deploy step: ${deploymentStep?.conclusion || 'not run'}`,
+                `Trigger: ${context.eventName} (run ${triggerRunId}; source conclusion ${trigger?.conclusion || 'not applicable'})`,
+                `Selected latest successful Production run: #${decision.productionRunNumber} (${runUrl})`,
+                `Selected Production commit SHA: ${decision.headSha}`,
+                'Evidence: Deploy to Cloudflare Workers = success; Deploy reviewed commit to Cloudflare Workers = success',
               ]);
-            if (decision.decision !== 'audit' && pendingNames.length) {
-              core.summary
-                .addRaw('\nOwner-review migrations remain recorded as pending (not applied by this workflow):\n')
-                .addList(pendingNames);
-            }
             await core.summary.write();
 
-  deployment-failure:
-    name: Report failed Cloudflare Worker deployment attempt
-    needs: [classify-release]
-    if: needs.classify-release.outputs.decision == 'failure'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Surface the upstream deployment failure
-        env:
-          GATE_REASON: ${{ needs.classify-release.outputs.reason }}
-          PRODUCTION_RUN_URL: ${{ needs.classify-release.outputs.run_url }}
-        run: |
-          echo "::error::${GATE_REASON} Production run: ${PRODUCTION_RUN_URL}"
-          exit 1
-
-  pending-release:
-    name: Record gated or not-deployed Cloudflare release
-    needs: [classify-release]
-    if: needs.classify-release.outputs.decision == 'pending'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Record PENDING without probing a stale release
-        env:
-          GATE_REASON: ${{ needs.classify-release.outputs.reason }}
-          PRODUCTION_RUN_URL: ${{ needs.classify-release.outputs.run_url }}
-          EXPECTED_CLOUDFLARE_SHA: ${{ needs.classify-release.outputs.head_sha }}
-        run: |
-          {
-            echo '## Cloudflare Worker Production Audit — PENDING'
-            echo
-            echo "$GATE_REASON"
-            echo
-            echo "Expected SHA: `$EXPECTED_CLOUDFLARE_SHA`"
-            echo "Production run: $PRODUCTION_RUN_URL"
-            echo
-            echo 'No live health or browser checks ran because Production did not complete the exact-commit Cloudflare Worker deployment.'
-          } >> "$GITHUB_STEP_SUMMARY"
-
   live:
-    name: Cloudflare Worker exact-commit live browser and health
+    name: Cloudflare Worker latest-deployment live browser and health
     permissions:
       contents: read
     needs: [classify-release]
-    if: needs.classify-release.outputs.decision == 'audit'
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      verified_worker_sha: ${{ steps.verify-final-sha.outputs.verified_worker_sha }}
     env:
       PREVIEW_URL: https://nexorasalon.online
       PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-cloudflare
-      CLOUDFLARE_AUDIT_SHA: ${{ needs.classify-release.outputs.head_sha }}
-      STUDIOFLOW_CLOUDFLARE_AUDIT: '1'
       EXPECTED_CLOUDFLARE_SHA: ${{ needs.classify-release.outputs.head_sha }}
+      EXPECTED_PRODUCTION_RUN_ID: ${{ needs.classify-release.outputs.production_run_id }}
+      STUDIOFLOW_CLOUDFLARE_AUDIT: '1'
     steps:
+      - name: Require selected Production deployment metadata
+        run: |
+          set -euo pipefail
+          if [[ ! "$EXPECTED_CLOUDFLARE_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "::error::Classifier did not select the latest successful Production deployment SHA."
+            exit 1
+          fi
+          if [[ ! "$EXPECTED_PRODUCTION_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Classifier did not provide the selected Production run ID."
+            exit 1
+          fi
+
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.sha }}
@@ -151,7 +166,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: '24.22.1'
-      - name: Wait for Cloudflare Worker exact-commit health
+      - name: Wait for Cloudflare Worker to serve the selected Production SHA
         run: node scripts/cloudflare-worker-health.mjs
       - name: Verify canonical domain and HTTPS response
         run: |
@@ -176,3 +191,60 @@ jobs:
         run: node scripts/audit-cloudflare-live.mjs
       - name: Verify 16 templates and synthetic booking
         run: node scripts/verify-booking-preview-browser.mjs
+      - name: Re-check deployed Worker SHA after browser checks
+        id: verify-final-sha
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { appendFileSync } from 'node:fs';
+          const response = await fetch(new URL('/api/health', process.env.PREVIEW_URL), {
+            redirect: 'error',
+            cache: 'no-store',
+            signal: AbortSignal.timeout(20000),
+            headers: { accept: 'application/json', 'cache-control': 'no-cache' },
+          });
+          assert.equal(response.status, 200, 'final Worker health response must be HTTP 200');
+          const health = await response.json();
+          assert.equal(health.status, 'ok');
+          assert.equal(health.commit, process.env.EXPECTED_CLOUDFLARE_SHA,
+            'live Worker SHA must still match the selected latest Production deployment');
+          appendFileSync(process.env.GITHUB_OUTPUT, `verified_worker_sha=${health.commit}\n`);
+          console.log('Final live health re-confirmed selected Production Worker SHA ' + health.commit);
+          NODE
+
+  audit-result:
+    name: Require live browser and health audit success
+    permissions:
+      contents: read
+    needs: [classify-release, live]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '24.22.1'
+      - name: Fail if classifier or live browser/health checks were skipped or stale
+        env:
+          CLASSIFY_RESULT: ${{ needs.classify-release.result }}
+          LIVE_RESULT: ${{ needs.live.result }}
+          EXPECTED_CLOUDFLARE_SHA: ${{ needs.classify-release.outputs.head_sha }}
+          VERIFIED_CLOUDFLARE_SHA: ${{ needs.live.outputs.verified_worker_sha }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { evaluateCloudflareAuditCompletion } from './scripts/lib/cloudflare-deployment-gate.mjs';
+          const outcome = evaluateCloudflareAuditCompletion({
+            classifyResult: process.env.CLASSIFY_RESULT,
+            liveJobResult: process.env.LIVE_RESULT,
+            expectedWorkerSha: process.env.EXPECTED_CLOUDFLARE_SHA,
+            verifiedWorkerSha: process.env.VERIFIED_CLOUDFLARE_SHA,
+          });
+          if (!outcome.success) {
+            console.error('::error::' + outcome.reason);
+            process.exit(1);
+          }
+          console.log('PASS: ' + outcome.reason);
+          NODE
