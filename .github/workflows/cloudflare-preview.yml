@@ -152,6 +152,11 @@ jobs:
           STUDIOFLOW_SKIP_HOSTED_BROWSER_AUDITS: '1'
           STUDIOFLOW_LOCAL_AUDIT: '1'
           STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          PREVIEW_URL: ''
+          LIVE_SEO_URL: ''
+          PLAYWRIGHT_PACKAGE_ROOT: ''
+          BROWSER_TOOLS_ROOT: ''
+          NEXORA_BROWSER_E2E: ''
           VITE_SUPABASE_URL: https://studioflow-preview.invalid
           VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
           SUPABASE_URL: https://studioflow-preview.invalid
