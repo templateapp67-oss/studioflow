@@ -8,6 +8,22 @@ const workflows = Object.fromEntries(['production', 'preview', 'ci', 'cloudflare
 ]));
 const allWorkflowFiles = readdirSync('.github/workflows')
   .filter((file) => /\.ya?ml$/i.test(file));
+
+const retiredRenderWorkflowPaths = [
+  '.github/workflows/render-preview.yml',
+  '.github/workflows/render-bun.yml',
+  '.github/workflows/render-production-audit.yml',
+];
+const verificationScripts = readdirSync('scripts')
+  .filter((file) => file.endsWith('.mjs'));
+const staleWorkflowReferences = verificationScripts.flatMap((file) => {
+  const source = readFileSync(`scripts/${file}`, 'utf8');
+  return retiredRenderWorkflowPaths
+    .filter((retiredPath) => source.includes(retiredPath))
+    .map((retiredPath) => `${file}: ${retiredPath}`);
+});
+assert.deepEqual(staleWorkflowReferences, [],
+  'verification scripts must not reference retired Render workflow paths');
 /**
  * Duplicate mapping keys inside one YAML mapping. YAML silently keeps the last
  * one, which is how `.github/workflows/preview.yml` carried two
