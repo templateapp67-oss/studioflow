@@ -436,7 +436,7 @@
       "evidence_kind": "direct_supabase_read_only_migration_table",
       "direct_sql_verification": "verified_read_only",
       "observed_at": "2026-12-23",
-      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261219193000, name marketplace_partner_review_consent, cardinality(statements)=5. Git blob matches the current local source for 20261219193000_marketplace_partner_review_consent.sql. History presence only; no production write made in this reconciliation."
+      "validation": "Read-only production query of supabase_migrations.schema_migrations on 2026-12-23 returned exactly one row for version 20261219193000, name marketplace_partner_review_consent, cardinality(statements)=5. Git blob matches the current local source for 20261219193000_marketplace_partner_review_consent.sql. History presence only; no production write made in this reconciliation. Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration\u0027s statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
       "evidence_url": "https://github.com/templateapp67-oss/studioflow/actions/runs/51089397180/job/157782863838",
       "validation": "Protected production CLI history lists the exact version as applied in runs #363 and #364. Owner-provided SQL-editor statement count agrees with the reviewed Git migration's statement count. This records history presence, not a byte-for-byte database source audit or health verification.",
       "owner_review": "approved",
