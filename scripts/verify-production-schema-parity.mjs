@@ -88,11 +88,19 @@ if (typeof injected === 'function') {
   const ssl = /sslmode=(disable|no-verify)|[?&]ssl=false/.test(url) ? false : {
     rejectUnauthorized: true,
   };
-  client = new pg.Client({ connectionString: url, ssl });
+  client = new pg.Client({
+    connectionString: url,
+    ssl,
+    connectionTimeoutMillis: 15_000,
+    statement_timeout: 30_000,
+    // Enforce read-only transactions in Postgres itself, not only by convention
+    // in this verifier's current SQL text.
+    options: '-c default_transaction_read_only=on',
+  });
   try {
     await client.connect();
   } catch (error) {
-    console.error(`FAIL: cannot connect to production: ${error.message}`);
+    console.error(`FAIL: cannot connect to the reviewed database endpoint: ${String(error?.code || 'connection error')}`);
     if (/certificate|self.signed|SSL|TLS/i.test(String(error.message))) {
       console.error(
         'The server certificate did not validate. Use a connection string whose host '
