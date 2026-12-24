@@ -40,22 +40,8 @@
   <body class="bg-[#f9f9ff] nx-ink-body antialiased min-h-screen selection:bg-[#d81b60] selection:text-white">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-      <!-- Dograh voice widget: Nexora Salon AI Receptionist -->
-    <script>
-      (function(d, s, id) {
-        var js, fjs = d.getElementsByTagName(s)[0];
-        if (d.getElementById(id)) return;
-        js = d.createElement(s);
-        js.id = id;
-        js.src = 'https://app.dograh.com/embed/dograh-widget.js?token=emb_TdCPjUtp0YNpfRwoOmrFEE_0FY-uDnr6GQ4QBWOOsbU&environment=production&apiEndpoint=https://api.dograh.com';
-        js.setAttribute('data-dograh-context', JSON.stringify({
-          page_url: window.location.href,
-          today: new Date().toISOString().slice(0, 10)
-        }));
-        js.async = true;
-        fjs.parentNode.insertBefore(js, fjs);
-      }(document, 'script', 'dograh-widget'));
-    </script>
+    <!-- Dograh floating voice widget; bootstrap stays same-origin for CSP. -->
+    <script src="/dograh-widget-loader.js" defer></script>
   </body>
 </html>
 
