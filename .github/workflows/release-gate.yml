@@ -243,7 +243,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GATE_PR: ${{ github.event.pull_request.number || inputs.pr }}
           GATE_SHA: ${{ github.event.pull_request.head.sha || inputs.sha }}
-          GATE_SOURCE_EVENT: ${{ github.event_name }}
+          GATE_SOURCE_EVENT: ${{ github.event_name == 'pull_request_review' && 'pull_request' || github.event_name }}
           GATE_WAIT_FOR_EVIDENCE: ${{ steps.bootstrap.outputs.supports_evidence_wait == 'true' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_review' || (github.event_name == 'workflow_dispatch' && inputs.pr != '' && inputs.sha != '')) }}
         run: |
           set -euo pipefail
