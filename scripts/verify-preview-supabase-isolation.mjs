@@ -8,7 +8,7 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const read = (path) => readFileSync(resolve(root, path), 'utf8');
 const ci = read('.github/workflows/ci.yml');
 const preview = read('.github/workflows/cloudflare-preview.yml');
-const bun = read('.github/workflows/render-bun.yml');
+const bun = read('.github/workflows/cloudflare-bun.yml');
 const guard = read('scripts/offline-browser.cjs');
 
 for (const [name, workflow] of [['CI', ci], ['Cloudflare Preview CI', preview], ['Cloudflare Bun Verification', bun]]) {
