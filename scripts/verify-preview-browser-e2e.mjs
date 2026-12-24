@@ -852,6 +852,50 @@ try {
       }
       await route.continue({ headers });
     });
+
+    const isAppVersionRequest = (request) => {
+      try {
+        const requestUrl = new URL(request.url());
+        return request.method().toUpperCase() === 'GET'
+          && requestUrl.origin === previewOrigin
+          && requestUrl.pathname === '/app-version.json';
+      } catch {
+        return false;
+      }
+    };
+    const pendingAppVersionRequests = new Map();
+    page.on('request', (request) => {
+      if (!isAppVersionRequest(request)) return;
+      let resolveSettled;
+      const settled = new Promise((resolve) => { resolveSettled = resolve; });
+      pendingAppVersionRequests.set(request, { settled, resolveSettled });
+    });
+    const settleAppVersionRequest = (request) => {
+      const pending = pendingAppVersionRequests.get(request);
+      if (!pending) return;
+      pendingAppVersionRequests.delete(request);
+      pending.resolveSettled();
+    };
+    page.on('requestfinished', settleAppVersionRequest);
+    page.on('requestfailed', settleAppVersionRequest);
+    const drainAppVersionRequests = async () => {
+      while (pendingAppVersionRequests.size) {
+        await Promise.all([...pendingAppVersionRequests.values()].map((item) => item.settled));
+      }
+    };
+    const gotoPricingWithVersionFixture = async (url, options) => {
+      await drainAppVersionRequests();
+      const before = report.stubbedAppVersionRequests.length;
+      const versionRequestFinished = page.waitForEvent('requestfinished', isAppVersionRequest, { timeout: 15000 });
+      const navigationResponse = await page.goto(url, options);
+      await versionRequestFinished;
+      await drainAppVersionRequests();
+      assert.ok(
+        report.stubbedAppVersionRequests.length > before,
+        'Each pricing document must complete its local read-only app-version fixture before another navigation',
+      );
+      return navigationResponse;
+    };
     const smokeUrl = new URL('/sign-in', previewUrl).toString();
     activeStage = 'sign-in-document';
     const response = await page.goto(smokeUrl, { waitUntil: 'networkidle', timeout: 60000 });
@@ -1072,7 +1116,7 @@ try {
     }, previewOwnerId);
 
     activeStage = 'pricing-document-hydration';
-    const pricingResponse = await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
+    const pricingResponse = await gotoPricingWithVersionFixture('/pricing#pricing', { waitUntil: 'domcontentloaded' });
     assert.ok(pricingResponse?.ok(), 'Pricing preview must load');
     assert.equal(new URL(page.url()).origin, previewOrigin, 'Pricing must stay on the preview origin');
     const pricing = page.getByRole('region', { name: 'Pricing plans' });
@@ -1204,7 +1248,7 @@ try {
         if (key.startsWith('nexora:subscription-order:')) sessionStorage.removeItem(key);
       }
     });
-    await page.goto('/pricing', { waitUntil: 'domcontentloaded' });
+    await gotoPricingWithVersionFixture('/pricing', { waitUntil: 'domcontentloaded' });
     await planGrid.waitFor({ state: 'visible' });
 
     const retryOrderRequest = page.waitForRequest(request => {
@@ -1286,6 +1330,7 @@ try {
       && response.status() === 200,
     );
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await drainAppVersionRequests();
     const activeBillingResult = await activeBillingResponse;
     assert.ok(activeBillingResult.ok(), 'Active subscription refresh RPC must return HTTP 200');
     assert.ok(
@@ -1341,7 +1386,7 @@ try {
     });
     // Use a relative path so browser navigation cannot be redirected to an
     // arbitrary origin through PREVIEW_URL or test data.
-    await page.goto(
+    await gotoPricingWithVersionFixture(
       '/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual&subscription_payment_id=pay_PreviewLive01',
       { waitUntil: 'domcontentloaded' },
     );
@@ -1391,7 +1436,7 @@ try {
     // do-not-pay-again warning, copyable Order ID and a working support action.
     ownerBillingSnapshotMode = 'none';
     checkoutCreateOrderResponseMode = 'processed';
-    await page.goto('/pricing#pricing', { waitUntil: 'domcontentloaded' });
+    await gotoPricingWithVersionFixture('/pricing#pricing', { waitUntil: 'domcontentloaded' });
     const duplicatePlanCard = page.locator('article.sl-compact-card').nth(2);
     const duplicateOrderCta = duplicatePlanCard.getByRole('button', { name: /^Pay ₹[\d,]+ with Razorpay$/ });
     await duplicateOrderCta.waitFor({ state: 'visible' });
