@@ -219,7 +219,7 @@ function healthyProduction() {
     `postgresql://postgres:${password}@attacker.example:5432/postgres`,
   );
   assert.equal(result.code, 2, 'a wrong-project URL must fail as unverified input');
-  assert.match(result.out, /must be the direct Postgres URI/);
+  assert.match(result.out, /host\/user pair does not identify the reviewed project/);
   assert.doesNotMatch(result.out, new RegExp(password),
     'connection credentials must never be echoed in the error output');
   ok('a DB URL for a different host is rejected before any network connection');
