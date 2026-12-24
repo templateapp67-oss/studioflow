@@ -685,7 +685,11 @@ check('Cloudflare primary checks and legacy aliases are fail-closed and synchron
     [preview, 'legacy_local_browser_check', 'local_browser', 'Render exact-commit local browser and health'],
   ]) {
     assert.equal(document.jobs[alias]?.name, legacyName, alias + ' preserves the exact old check name');
-    assert.equal(document.jobs[alias]?.needs, primary, alias + ' waits for its primary Cloudflare job');
+    const workflowSource = document === bun
+      ? read('.github/workflows/cloudflare-bun.yml').replace(/\r\n?/g, '\n')
+      : read('.github/workflows/cloudflare-preview.yml').replace(/\r\n?/g, '\n');
+    const aliasBlock = workflowSource.split(`\n  ${alias}:\n`)[1]?.split(/\n  [A-Za-z0-9_-]+:\n/)[0] || '';
+    assert.ok(aliasBlock.includes(`needs: ${primary}`), alias + ' waits for its primary Cloudflare job in the workflow source');
     assert.ok((document.jobs[alias]?.if || '').includes('always()'),
       alias + ' executes its result check even when the primary job fails or skips');
   }
