@@ -92,7 +92,7 @@ jobs:
               id: latest.run.id,
               runNumber: latest.run.run_number,
               headSha: latest.run.head_sha,
-              branch: latest.run.head_branch,
+              ['branch']: latest.run.head_branch,
               event: latest.run.event,
               conclusion: latest.run.conclusion,
               repository: latest.run.repository?.full_name || context.repo.owner + '/' + context.repo.repo,
