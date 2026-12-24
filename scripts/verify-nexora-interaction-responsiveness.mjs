@@ -5,8 +5,9 @@ import { resolve } from 'node:path';
 const toolsRoot = process.env.PLAYWRIGHT_PACKAGE_ROOT;
 const previewUrl = (process.env.PREVIEW_URL || '').trim();
 if (!toolsRoot) throw new Error('PLAYWRIGHT_PACKAGE_ROOT must point to the pinned Playwright installation.');
-if (!previewUrl) throw new Error('PREVIEW_URL is required; this audit must run against a Vercel Preview deployment.');
+if (!previewUrl) throw new Error('PREVIEW_URL is required; this audit must run against a local SSR preview.');
 const origin = new URL(previewUrl);
+const supabaseHost = new URL(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://zilwgiuiygqqardzutxi.supabase.co').hostname.toLowerCase();
 const localAudit = process.env.STUDIOFLOW_LOCAL_AUDIT === '1';
 if (localAudit) {
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname),
@@ -92,7 +93,7 @@ const previewCorsHeaders = {
 await page.route('**/functions/v1/studioflow-payments', async (route) => {
   const request = route.request();
   const requestUrl = new URL(request.url());
-  if (!requestUrl.hostname.toLowerCase().endsWith('.supabase.co')
+  if (requestUrl.hostname.toLowerCase() !== supabaseHost
     || requestUrl.pathname !== '/functions/v1/studioflow-payments') {
     return route.continue();
   }
@@ -112,7 +113,7 @@ await page.route('**/functions/v1/studioflow-payments', async (route) => {
 await page.route('**/rest/v1/rpc/studioflow_booking_specialists', async (route) => {
   const request = route.request();
   const requestUrl = new URL(request.url());
-  if (!requestUrl.hostname.toLowerCase().endsWith('.supabase.co')
+  if (requestUrl.hostname.toLowerCase() !== supabaseHost
     || requestUrl.pathname !== '/rest/v1/rpc/studioflow_booking_specialists') {
     return route.continue();
   }
@@ -154,7 +155,7 @@ await page.route('**/rest/v1/rpc/studioflow_booking_specialists', async (route) 
 await page.route('**/rest/v1/rpc/studioflow_available_slots', async (route) => {
   const request = route.request();
   const requestUrl = new URL(request.url());
-  if (!requestUrl.hostname.toLowerCase().endsWith('.supabase.co')
+  if (requestUrl.hostname.toLowerCase() !== supabaseHost
     || requestUrl.pathname !== '/rest/v1/rpc/studioflow_available_slots') {
     return route.continue();
   }
@@ -197,7 +198,7 @@ await page.route('**/rest/v1/rpc/studioflow_available_slots', async (route) => {
 await page.route('**/*', async (route) => {
   const request = route.request();
   const requestUrl = new URL(request.url());
-  if (!/\.supabase\.co$/i.test(requestUrl.hostname)) return route.fallback();
+  if (requestUrl.hostname.toLowerCase() !== supabaseHost) return route.fallback();
 
   const method = request.method().toUpperCase();
   if (method === 'OPTIONS') {
@@ -392,7 +393,7 @@ await page.route('**/*', async (route) => {
 
   const isPreviewApiMutation = requestUrl.origin === origin.origin
     && /^\/api(?:\/|$)/i.test(requestUrl.pathname);
-  const isSupabaseMutation = /\.supabase\.co$/i.test(requestUrl.hostname)
+  const isSupabaseMutation = requestUrl.hostname.toLowerCase() === supabaseHost
     && /^\/(?:rest\/v1|functions\/v1|storage\/v1|auth\/v1)(?:\/|$)/i.test(requestUrl.pathname);
   if (!isPreviewApiMutation && !isSupabaseMutation) return route.fallback();
   if (isSupabaseMutation && readOnlyRequestReason(request, requestUrl)) return route.fallback();
@@ -464,7 +465,7 @@ page.on('request', (request) => {
     // never capture query strings, tokens, or request bodies.
     const isPreviewApiMutation = requestUrl.origin === origin.origin
       && (requestUrl.pathname === '/api' || requestUrl.pathname.startsWith('/api/'));
-    const isSupabaseMutation = /\.supabase\.co$/i.test(requestUrl.hostname)
+    const isSupabaseMutation = requestUrl.hostname.toLowerCase() === supabaseHost
       && /^\/(?:rest\/v1|functions\/v1|storage\/v1|auth\/v1)(?:\/|$)/i.test(requestUrl.pathname);
     if (isPreviewApiMutation || isSupabaseMutation) {
       const readOnlyReason = isSupabaseMutation ? readOnlyRequestReason(request, requestUrl) : '';
@@ -658,7 +659,7 @@ try {
   const templateBookingRequests = [];
   const observeTemplateBookingRequest = (request) => {
     const url = new URL(request.url());
-    if (/\.supabase\.co$/i.test(url.hostname) && [
+    if (url.hostname.toLowerCase() === supabaseHost && [
       '/functions/v1/studioflow-payments',
       '/rest/v1/rpc/studioflow_booking_specialists',
       '/rest/v1/rpc/studioflow_available_slots',
@@ -769,7 +770,7 @@ try {
   const ownerNameAvailabilityResponse = page.waitForResponse(response => {
     const request = response.request();
     const url = new URL(request.url());
-    if (!/\.supabase\.co$/i.test(url.hostname)
+    if (!url.hostname.toLowerCase() === supabaseHost
       || url.pathname !== '/rest/v1/rpc/studioflow_owner_signup_name_availability'
       || request.method() !== 'POST') return false;
     try {
