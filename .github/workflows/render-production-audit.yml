@@ -131,7 +131,7 @@ jobs:
             await core.summary.write();
 
   live:
-    name: Cloudflare Worker latest-deployment live browser and health
+    name: Cloudflare Worker exact-commit live browser and health
     permissions:
       contents: read
     needs: [classify-release]
