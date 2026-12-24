@@ -115,11 +115,11 @@ check('typed verification suites are invoked by a discovered wrapper or package 
   // verification wrapper references the exact file, or a documented npm
   // script invokes it directly.
   const typedSuites = readdirSync(`${root}scripts`)
-    .filter((name) => /^verify-.+\\.(?:tsx|ts)$/.test(name))
+    .filter((name) => /^verify-.+\.(?:tsx|ts)$/.test(name))
     .sort();
   const verificationSources = verificationSuites.map((name) =>
     readFileSync(`${root}scripts/${name}`, 'utf8'));
-  const packageCommands = Object.values(packageJson.scripts || {}).join('\\n');
+  const packageCommands = Object.values(packageJson.scripts || {}).join(' ');
   const orphaned = typedSuites.filter((name) => {
     const exactPath = `scripts/${name}`;
     return !packageCommands.includes(exactPath)
