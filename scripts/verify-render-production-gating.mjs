@@ -13,14 +13,37 @@ const observedVersions = new Set(observations.migrations.map(item => item.versio
 const ownerReviewVersions = pending.migrations.map(item => item.file.slice(0, 14))
   .filter(version => !observedVersions.has(version)).sort();
 
+const latestSuccessfulDeployment = {
+  id: 51498178191,
+  runNumber: 381,
+  headSha: expectedSha,
+  branch: 'main',
+  event: 'push',
+  conclusion: 'success',
+  repository: 'templateapp67-oss/studioflow',
+  headRepository: 'templateapp67-oss/studioflow',
+  deployJobConclusion: 'success',
+  deployStepConclusion: 'success',
+};
+const trigger = {
+  triggerRepository: 'templateapp67-oss/studioflow',
+  triggerBranch: 'main',
+  triggerEvent: 'workflow_run',
+  sourceEvent: 'push',
+  latestDeploymentRun: latestSuccessfulDeployment,
+};
 const scenarios = [
-  [{ repository: 'templateapp67-oss/studioflow', branch: 'main', productionRunConclusion: 'success', deployJobConclusion: 'skipped' }, 'pending'],
-  [{ repository: 'templateapp67-oss/studioflow', branch: 'main', productionRunConclusion: 'failure', deployJobConclusion: 'skipped' }, 'pending'],
-  [{ repository: 'templateapp67-oss/studioflow', branch: 'main', productionRunConclusion: 'failure', deployJobConclusion: 'failure', deployStepConclusion: 'failure' }, 'failure'],
-  [{ repository: 'templateapp67-oss/studioflow', branch: 'main', productionRunConclusion: 'success', deployJobConclusion: 'success', deployStepConclusion: 'success' }, 'audit'],
-  // Cloudflare Worker deployment completed but a later SEO step failed: still audit the live SHA.
-  [{ repository: 'templateapp67-oss/studioflow', branch: 'main', productionRunConclusion: 'failure', deployJobConclusion: 'failure', deployStepConclusion: 'success' }, 'audit'],
-  [{ repository: 'elsewhere/fork', branch: 'main', deployJobConclusion: 'success', deployStepConclusion: 'success' }, 'pending'],
+  // A stale/failed workflow_run notification must still audit the newest successful deployed run.
+  [trigger, 'audit'],
+  [{ ...trigger, latestDeploymentRun: { ...latestSuccessfulDeployment, deployJobConclusion: 'skipped' } }, 'failure'],
+  [{ ...trigger, latestDeploymentRun: null }, 'failure'],
+  [{ ...trigger, triggerRepository: 'elsewhere/fork' }, 'failure'],
+  [{ ...trigger, sourceEvent: 'pull_request' }, 'failure'],
+  [{
+    ...trigger,
+    triggerEvent: 'push',
+    triggerBranch: 'stabilization/preview-isolation-cloudflare-audit',
+  }, 'audit'],
 ];
 for (const [input, expected] of scenarios) {
   assert.equal(classifyCloudflareAuditGate(input).decision, expected);
@@ -122,4 +145,4 @@ assert.match(productionWorkflow, /Block production apply while owner-review migr
 assert.match(productionWorkflow, /PENDING_OWNER_REVIEW_COUNT > 0/);
 assert.match(productionWorkflow, /No migration or Edge Function deployment will run/);
 assert.doesNotMatch(productionWorkflow, /studioflow-booking-emails|studioflow-email-retry|studioflow-payments/);
-console.log('PASS: gated releases are PENDING; Cloudflare Worker deployment failures and stale-SHA health failures are distinct; the current owner-review migrations are surfaced and block apply; Phase 08 Edge Functions remain excluded from redeploy.');
+console.log('PASS: Cloudflare audits select the latest successful deployed Worker run, reject missing/skipped deployment evidence and untrusted triggers, and reject stale-SHA health results; the current owner-review migrations are surfaced and block apply; Phase 08 Edge Functions remain excluded from redeploy.');
