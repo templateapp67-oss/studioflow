@@ -79,6 +79,14 @@ assert.deepEqual(workerConfig.routes.map(route => [route.pattern, route.custom_d
   ['www.nexorasalon.online', true],
 ]);
 assert.equal(workerConfig.workers_dev, false);
+assert.match(workerConfig.compatibility_date || '', /^\\d{4}-\\d{2}-\\d{2}$/,
+  'Cloudflare compatibility date must be an explicit ISO date');
+assert.ok(workerConfig.compatibility_date >= '2025-09-01',
+  'Cloudflare Node HTTP server compatibility must be available');
+assert.ok(workerConfig.compatibility_flags?.includes('nodejs_compat'),
+  'Cloudflare Worker uses the Node compatibility APIs required by httpServerHandler');
+assert.match(workerEntry, /import \\{ httpServerHandler \\} from 'cloudflare:node'/,
+  'Worker entry uses the supported Cloudflare Node HTTP server adapter');
 assert.ok(!Object.hasOwn(workerConfig, 'limits'), 'Free plan must not request a paid CPU override');
 assert.equal(workerConfig.vars.STUDIOFLOW_RUNTIME_TARGET, 'cloudflare');
 assert.equal(workerConfig.vars.SUPABASE_URL, 'https://zilwgiuiygqqardzutxi.supabase.co');
