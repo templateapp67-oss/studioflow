@@ -1,0 +1,178 @@
+name: Cloudflare Worker Production Audit
+
+# This audit follows the guarded Production workflow and tests only the exact
+# commit whose Cloudflare Worker deployment step completed successfully.
+on:
+  workflow_run:
+    workflows: [Production]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: cloudflare-worker-production-audit
+  cancel-in-progress: true
+
+jobs:
+  classify-release:
+    name: Classify Cloudflare Worker deployment outcome
+    if: >-
+      github.event.workflow_run.repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
+    outputs:
+      decision: ${{ steps.classify.outputs.decision }}
+      reason: ${{ steps.classify.outputs.reason }}
+      head_sha: ${{ steps.classify.outputs.head_sha }}
+      run_url: ${{ steps.classify.outputs.run_url }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Inspect the completed Production run
+        id: classify
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            const fs = require('node:fs');
+            const { classifyCloudflareAuditGate } = await import(
+              `file://${process.env.GITHUB_WORKSPACE}/scripts/lib/cloudflare-deployment-gate.mjs`
+            );
+            const source = context.payload.workflow_run;
+            if (!Number.isSafeInteger(source.id) || source.id <= 0 || !/^[0-9a-f]{40}$/.test(source.head_sha)) {
+              throw new Error('Production run must provide a valid run ID and commit SHA.');
+            }
+            const repository = source.head_repository.full_name;
+            const runUrl = `${process.env.GITHUB_SERVER_URL}/${context.repo.owner}/${context.repo.repo}/actions/runs/${source.id}`;
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: source.id,
+              per_page: 100,
+            });
+            const deployJob = jobs.find(job => job.name === 'Deploy to Cloudflare Workers');
+            const deploymentStep = deployJob?.steps?.find(step => step.name === 'Deploy reviewed commit to Cloudflare Workers');
+            const decision = classifyCloudflareAuditGate({
+              repository,
+              branch: source.head_branch,
+              productionRunConclusion: source.conclusion,
+              deployJobConclusion: deployJob?.conclusion ?? null,
+              deployStepConclusion: deploymentStep?.conclusion ?? null,
+            });
+
+            core.setOutput('decision', decision.decision);
+            core.setOutput('reason', decision.reason);
+            core.setOutput('head_sha', source.head_sha);
+            core.setOutput('run_url', runUrl);
+
+            const pending = JSON.parse(fs.readFileSync('docs/integrations/release-pending-migrations.json', 'utf8'));
+            const pendingNames = (pending.migrations || []).map(item => item.file);
+            core.summary
+              .addHeading(`Cloudflare Worker production audit: ${decision.decision.toUpperCase()}`)
+              .addRaw(`${decision.reason}\n\n`)
+              .addList([
+                `Production run: ${runUrl}`,
+                `Source SHA: ${source.head_sha}`,
+                `Production workflow conclusion: ${source.conclusion || 'unknown'}`,
+                `Cloudflare deploy job: ${deployJob?.conclusion || 'not present'}`,
+                `Deploy step: ${deploymentStep?.conclusion || 'not run'}`,
+              ]);
+            if (decision.decision !== 'audit' && pendingNames.length) {
+              core.summary
+                .addRaw('\nOwner-review migrations remain recorded as pending (not applied by this workflow):\n')
+                .addList(pendingNames);
+            }
+            await core.summary.write();
+
+  deployment-failure:
+    name: Report failed Cloudflare Worker deployment attempt
+    needs: [classify-release]
+    if: needs.classify-release.outputs.decision == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Surface the upstream deployment failure
+        env:
+          GATE_REASON: ${{ needs.classify-release.outputs.reason }}
+          PRODUCTION_RUN_URL: ${{ needs.classify-release.outputs.run_url }}
+        run: |
+          echo "::error::${GATE_REASON} Production run: ${PRODUCTION_RUN_URL}"
+          exit 1
+
+  pending-release:
+    name: Record gated or not-deployed Cloudflare release
+    needs: [classify-release]
+    if: needs.classify-release.outputs.decision == 'pending'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record PENDING without probing a stale release
+        env:
+          GATE_REASON: ${{ needs.classify-release.outputs.reason }}
+          PRODUCTION_RUN_URL: ${{ needs.classify-release.outputs.run_url }}
+          EXPECTED_CLOUDFLARE_SHA: ${{ needs.classify-release.outputs.head_sha }}
+        run: |
+          {
+            echo '## Cloudflare Worker Production Audit — PENDING'
+            echo
+            echo "$GATE_REASON"
+            echo
+            echo "Expected SHA: `$EXPECTED_CLOUDFLARE_SHA`"
+            echo "Production run: $PRODUCTION_RUN_URL"
+            echo
+            echo 'No live health or browser checks ran because Production did not complete the exact-commit Cloudflare Worker deployment.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  live:
+    name: Cloudflare Worker exact-commit live browser and health
+    permissions:
+      contents: read
+    needs: [classify-release]
+    if: needs.classify-release.outputs.decision == 'audit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PREVIEW_URL: https://nexorasalon.online
+      PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-cloudflare
+      CLOUDFLARE_AUDIT_SHA: ${{ needs.classify-release.outputs.head_sha }}
+      STUDIOFLOW_CLOUDFLARE_AUDIT: '1'
+      EXPECTED_CLOUDFLARE_SHA: ${{ needs.classify-release.outputs.head_sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '24.22.1'
+      - name: Wait for Cloudflare Worker exact-commit health
+        run: node scripts/cloudflare-worker-health.mjs
+      - name: Verify canonical domain and HTTPS response
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const origin = 'https://nexorasalon.online';
+          const www = await fetch('https://www.nexorasalon.online/', {redirect:'manual',signal:AbortSignal.timeout(60000)});
+          assert.ok([301,302,307,308].includes(www.status), `WWW returned HTTP ${www.status}, expected redirect`);
+          assert.equal(new URL(www.headers.get('location'),'https://www.nexorasalon.online').origin,origin);
+          const home = await fetch(origin + '/', {redirect:'error',signal:AbortSignal.timeout(60000)});
+          assert.equal(home.status,200,`Homepage returned HTTP ${home.status}`);
+          assert.match(await home.text(),/nexora/i);
+          console.log('Cloudflare Worker canonical origin and HTTPS homepage verified.');
+          NODE
+      - name: Install pinned browser
+        run: |
+          mkdir -p /tmp/pw-cloudflare
+          echo '{"private":true}' > /tmp/pw-cloudflare/package.json
+          npm install --prefix /tmp/pw-cloudflare --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
+          /tmp/pw-cloudflare/node_modules/.bin/playwright install chromium --with-deps
+      - name: Audit live public and auth routes
+        run: node scripts/audit-cloudflare-live.mjs
+      - name: Verify 16 templates and synthetic booking
+        run: node scripts/verify-booking-preview-browser.mjs
