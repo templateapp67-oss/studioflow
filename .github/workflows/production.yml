@@ -147,6 +147,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24.22.1'
+          cache: npm
+
+      - name: Install read-only production parity dependencies
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
       - name: Install Supabase CLI v3.0.0
         uses: supabase/setup-cli@v3
         with:
@@ -158,6 +166,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_PROJECT_REF_VAR: ${{ vars.SUPABASE_PROJECT_REF }}
           SUPABASE_PROJECT_REF_SECRET: ${{ secrets.SUPABASE_PROJECT_REF }}
         run: |
@@ -184,11 +193,11 @@ jobs:
                 echo ""
                 echo "$reason"
                 echo ""
-                echo "Set **SUPABASE_ACCESS_TOKEN** and **SUPABASE_DB_PASSWORD**"
+                echo "Set **SUPABASE_ACCESS_TOKEN**, **SUPABASE_DB_PASSWORD** and **SUPABASE_DB_URL**"
                 echo "(plus optionally **SUPABASE_PROJECT_REF**) as environment"
                 echo "secrets on Settings -> Environments -> \`production-db\` to"
-                echo "enable the remote migration history check, the private-schema"
-                echo "preflight, the migration dry-run, the approved apply and the"
+                echo "SUPABASE_DB_URL must be the direct `postgres` connection for the reviewed project (`db.[project-ref].supabase.co`, database `postgres`, port `5432`, no query overrides)."
+                echo "enable the read-only schema/RLS/RPC parity check, migration-history check, private-schema preflight, dry-run, approved apply and"
                 echo "Edge Function deployment."
                 echo ""
                 echo "Until then the website deploy stays blocked: the \`migrate\`"
@@ -200,7 +209,7 @@ jobs:
           }
 
           missing_list=""
-          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD; do
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_DB_URL; do
             if [[ -z "${!name:-}" ]]; then
               if [[ -n "$missing_list" ]]; then missing_list+=", "; fi
               missing_list+="$name"
@@ -391,6 +400,13 @@ jobs:
             echo "::error::Required private schemas are missing; refusing migration dry-run."
             exit 1
           fi
+
+      - name: Verify production schema, RLS, RPC and relation parity (read-only)
+        if: steps.supabase_credentials.outputs.configured == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_EXPECTED_PROJECT_REF: ${{ env.REVIEWED_SUPABASE_PROJECT_REF }}
+        run: node scripts/verify-production-schema-parity.mjs
 
       - name: Migration dry-run (remote production database)
         if: steps.supabase_credentials.outputs.configured == 'true'
