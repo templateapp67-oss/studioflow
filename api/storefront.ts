@@ -133,10 +133,12 @@ const RESERVED_PATHS = new Set([
   'templates',
 ]);
 const PLATFORM_HOSTS = new Set([
-  'nexorasalon.online', 'www.nexorasalon.online', 'nexora.app', 'www.nexora.app',
-  'localhost', '127.0.0.1', 'nexora-studioflow-preview.onrender.com',
-  'nexorasalon.online', 'www.nexorasalon.online', 'nexora-studioflow-preview.onrender.com', 'studioflow-6mhh.onrender.com', 'nexora.app', 'www.nexora.app',
-  'localhost', '127.0.0.1',
+  'nexorasalon.online',
+  'www.nexorasalon.online',
+  'nexora.app',
+  'www.nexora.app',
+  'localhost',
+  '127.0.0.1',
 ]);
 
 function firstHeader(value: string | string[] | undefined): string {
@@ -144,16 +146,15 @@ function firstHeader(value: string | string[] | undefined): string {
 }
 
 function getRequestOrigin(req: RequestLike): { origin: string; hostname: string } {
-  // Vercel supplies the Host header for the domain the request actually hit.
-  // Do not let a caller-controlled forwarded-host value redirect the server's
-  // asset fetch or influence canonical URLs.
+  // Use the request's actual Host header. Do not let a caller-controlled
+  // forwarded-host value redirect the server's asset fetch or canonical URLs.
   const rawHost = firstHeader(req.headers.host) || 'nexorasalon.online';
   const host = rawHost.toLowerCase().replace(/\.$/, '');
   if (!/^[a-z0-9.-]+(?::[0-9]{1,5})?$/.test(host)) {
     return { origin: 'https://nexorasalon.online', hostname: 'nexorasalon.online' };
   }
   const hostname = host.replace(/:[0-9]+$/, '');
-  // Vercel custom domains are served over HTTPS; retain HTTP only for local dev.
+  // Public custom domains are served over HTTPS; retain HTTP only for local dev.
   const protocol = hostname === 'localhost' || hostname === '127.0.0.1' ? 'http' : 'https';
   return { origin: protocol + '://' + host, hostname };
 }
@@ -171,6 +172,8 @@ export function resolveStorefrontSlug(url: URL, hostname: string): string | null
   const explicit = url.searchParams.get('site') || url.searchParams.get('s') || url.searchParams.get('subdomain');
   if (explicit) return validSlug(explicit);
 
+  // Retired Render platform domains remain reserved so old URLs fail closed
+  // instead of being reinterpreted as a tenant's first DNS label.
   if (!PLATFORM_HOSTS.has(hostname) && !hostname.endsWith('.vercel.app') &&
       !hostname.endsWith('.e2b.app') && !hostname.endsWith('.chatgpt.site') &&
       !hostname.endsWith('.onrender.com')) {
