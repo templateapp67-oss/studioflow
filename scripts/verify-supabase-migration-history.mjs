@@ -186,12 +186,27 @@ const remoteSet=new Set(cliRemote);
 const remoteOnly=cliRemote.filter(version=>!localSet.has(version));
 const localOnly=uniqueSorted(localVersions.filter(version=>!remoteSet.has(version)));
 
-assert.deepEqual(localOnly,listedPending,
-  [
-    'Local/remote migration history is not aligned with the reviewed release plan.',
-    'Local-only (pending) versions: '+(localOnly.join(', ')||'(none)'),
-    'Listed pending versions (not evidence of production approval): '+(listedPending.join(', ')||'(none)')
-  ].join('\n'));
+// Keep the release-plan comparison independently testable. In particular, a
+// stale pending ledger must fail when production already contains the version.
+function assertReleasePlan(localOnlyVersions, pendingVersions){
+  assert.deepEqual(localOnlyVersions,pendingVersions,
+    [
+      'Local/remote migration history is not aligned with the reviewed release plan.',
+      'Local-only (pending) versions: '+(localOnlyVersions.join(', ')||'(none)'),
+      'Listed pending versions (not evidence of production approval): '+(pendingVersions.join(', ')||'(none)')
+    ].join('\n'));
+}
+// Regression for Production runs #378, #379 and #380: the migration is
+// already remote, but stale metadata still lists it as pending.
+const regressionVersion='20261221170000';
+assert.throws(()=>assertReleasePlan([],[regressionVersion]),{
+  code:'ERR_ASSERTION',
+  message:/Local\/remote migration history is not aligned/
+});
+assert.doesNotThrow(()=>assertReleasePlan([],[]));
+assert.doesNotThrow(()=>assertReleasePlan([regressionVersion],[regressionVersion]));
+assert.throws(()=>assertReleasePlan([regressionVersion],[]),{code:'ERR_ASSERTION'});
+assertReleasePlan(localOnly,listedPending);
 
 assert.deepEqual(remoteOnly,[],
   [
