@@ -171,9 +171,11 @@ export async function startServer(options: ServerStartOptions = {}) {
       && isVoiceSalonAllowed(storefrontSlug),
     );
     const allowSameOriginFraming = isFrameableRootRequest(req.originalUrl, req.method);
+    const allowDograhWidget = hostname === 'nexorasalon.online';
     const headerOptions = {
       allowSameOriginFraming,
-      allowMicrophone: allowlistedTestStorefront,
+      allowMicrophone: allowlistedTestStorefront || allowDograhWidget,
+      allowDograhWidget,
       allowOpenAIRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('openai'),
       allowSarvamRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('sarvam') && isSarvamBrowserSdkReady(),
     };
