@@ -362,7 +362,7 @@ check('required checks are unique, non-empty and include every mandatory workflo
     'Semgrep SAST',
     'Gitleaks secret detection',
     'High and critical dependency audit',
-    'Render required build and regression',
+    'Cloudflare required build and regression',
   ]) {
     assert.ok(REQUIRED_CHECK_NAMES.includes(required), `${required} is required`);
   }
@@ -652,27 +652,59 @@ check('tamper-guard paths all exist in the repository', () => {
   assert.ok(GATE_CONFIG.overrideLabel.length > 0, 'an override label is documented');
 });
 
-check('Render exact-commit browser evidence starts for every PR independently of regression', () => {
-  const renderWorkflow = parsed.get('render-preview.yml');
-  assert.ok(renderWorkflow.triggers.includes('pull_request'), 'Render Preview CI runs for PRs targeting main');
-  assert.equal(renderWorkflow.jobs.local_browser?.name, 'Render exact-commit local browser and health',
-    'the local-browser job name exactly matches the required check');
-  assert.ok(renderWorkflow.triggers.includes('push'), 'Render Preview CI also runs on pushes');
-  assert.equal(renderWorkflow.jobs.local_browser?.if, null,
+check('Cloudflare exact-commit browser evidence starts independently of regression', () => {
+  const workflow = parsed.get('render-preview.yml');
+  assert.ok(workflow.triggers.includes('pull_request'), 'Cloudflare Preview CI runs for PRs targeting main');
+  assert.equal(workflow.jobs.local_browser?.name, 'Cloudflare exact-commit local browser and health',
+    'the primary local-browser check uses its Cloudflare name');
+  assert.ok(workflow.triggers.includes('push'), 'Cloudflare Preview CI also runs on pushes');
+  assert.equal(workflow.jobs.local_browser?.if, null,
     'the local-browser job runs unconditionally for both PR and push triggers');
-  const renderSource = read('.github/workflows/render-preview.yml');
-  const localBrowserBlock = renderSource.match(/(?:^|\n)  local_browser:\n([\s\S]*?)(?=\n  [A-Za-z0-9_-]+:\n|$)/)?.[1];
+  const source = read('.github/workflows/render-preview.yml');
+  const localBrowserBlock = source.match(/(?:^|\\n)  local_browser:\\n([\\s\\S]*?)(?=\\n  [A-Za-z0-9_-]+:\\n|$)/)?.[1];
   assert.ok(localBrowserBlock, 'the local_browser job block exists');
-  assert.doesNotMatch(localBrowserBlock, /^\s+needs:/m,
+  assert.doesNotMatch(localBrowserBlock, /^\\s+needs:/m,
     'the exact-commit browser check is not hidden behind the regression job');
 
-  const entry = REQUIRED_CHECKS.find((item) => item.name === 'Render exact-commit local browser and health');
-  assert.ok(entry, 'the local-browser check is present in the required manifest');
-  assert.equal(entry.workflow, 'Render Preview CI');
+  const entry = REQUIRED_CHECKS.find((item) => item.name === 'Cloudflare exact-commit local browser and health');
+  assert.ok(entry, 'the primary local-browser check is present in the required manifest');
+  assert.equal(entry.workflow, 'Cloudflare Preview CI');
   assert.equal(entry.workflowFile, '.github/workflows/render-preview.yml');
   assert.equal(entry.job, 'local_browser');
   assert.equal(entry.classification, 'required');
   assert.deepEqual(entry.events, ['pull_request']);
+});
+
+check('Cloudflare primary checks and legacy aliases are fail-closed and synchronized', () => {
+  const bun = parsed.get('render-bun.yml');
+  const preview = parsed.get('render-preview.yml');
+  assert.equal(bun.jobs['render-bun']?.name, 'Cloudflare Bun Verification');
+  assert.equal(preview.jobs.regression?.name, 'Cloudflare required build and regression');
+  for (const [document, alias, primary, legacyName] of [
+    [bun, 'legacy_bun_check', 'render-bun', 'render-bun'],
+    [preview, 'legacy_regression_check', 'regression', 'Render required build and regression'],
+    [preview, 'legacy_local_browser_check', 'local_browser', 'Render exact-commit local browser and health'],
+  ]) {
+    assert.equal(document.jobs[alias]?.name, legacyName, alias + ' preserves the exact old check name');
+    assert.equal(document.jobs[alias]?.needs, primary, alias + ' waits for its primary Cloudflare job');
+    assert.match(document.jobs[alias]?.if || '', /always\\(\\)/,
+      alias + ' executes its result check even when the primary job fails or skips');
+  }
+  for (const primaryName of [
+    'Cloudflare Bun Verification',
+    'Cloudflare required build and regression',
+    'Cloudflare exact-commit local browser and health',
+  ]) assert.ok(REQUIRED_CHECK_NAMES.includes(primaryName), primaryName + ' is required');
+  for (const legacyName of [
+    'render-bun',
+    'Render required build and regression',
+    'Render exact-commit local browser and health',
+  ]) {
+    assert.ok(!REQUIRED_CHECK_NAMES.includes(legacyName), legacyName + ' is only a compatibility alias');
+    const entry = REQUIRED_CHECKS.find((item) => item.name === legacyName);
+    assert.ok(entry && entry.classification === 'conditional' && entry.events?.includes('pull_request'),
+      legacyName + ' remains a PR-only compatibility requirement for the trusted base transition');
+  }
 });
 
 check('the gate workflow keeps the trusted-definition properties it claims', () => {
