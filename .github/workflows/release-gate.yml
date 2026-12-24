@@ -183,7 +183,7 @@ jobs:
               console.log('Associated pull request is closed or its head changed; the trusted evaluator will handle branch/stale semantics.');
             }
           } else {
-            console.log('No open main-targeting PR is associated with this workflow_run SHA; continue in branch mode.');
+            console.log('No open main-targeting PR is associated with this exact SHA; continue in branch mode.');
           }
 
           if (shouldWaitForPullChecks) {
