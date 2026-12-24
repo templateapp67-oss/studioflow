@@ -22,6 +22,54 @@ if (googleApiKey.length < 20) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function verifyGoogleModelAccess() {
+  const headers = { "x-goog-api-key": googleApiKey };
+  let realtimeModelResponse;
+  try {
+    realtimeModelResponse = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-live",
+      { headers },
+    );
+  } catch {
+    throw new Error("Could not reach Google AI Studio to verify Gemini 3.8 Live access. No key or request details were logged.");
+  }
+  if (!realtimeModelResponse.ok) {
+    throw new Error(`Google AI Studio did not confirm Gemini 3.8 Live access (HTTP ${realtimeModelResponse.status}). Check the key, project access and model availability; response body omitted.`);
+  }
+  const realtimeModel = await realtimeModelResponse.json();
+  must(
+    String(realtimeModel.name || "").endsWith("gemini-3.8-live"),
+    "Google AI Studio returned unexpected metadata for the Gemini Realtime model.",
+  );
+
+  let textModelResponse;
+  try {
+    textModelResponse = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent",
+      {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: "Reply with exactly READY." }] }],
+          generationConfig: { temperature: 0, maxOutputTokens: 8 },
+        }),
+      },
+    );
+  } catch {
+    throw new Error("Could not reach Google AI Studio to verify the Gemini text model. No key or request details were logged.");
+  }
+  if (!textModelResponse.ok) {
+    throw new Error(`Google AI Studio rejected the Gemini Flash test request (HTTP ${textModelResponse.status}). Response body omitted.`);
+  }
+  const generated = await textModelResponse.json();
+  const reply = (generated.candidates?.[0]?.content?.parts || [])
+    .map((part) => part.text || "")
+    .join("")
+    .trim();
+  must(reply.length > 0, "Gemini Flash test call returned no text.");
+  console.log("PASS: Google AI Studio accepted the key and returned a Gemini Flash response; Gemini 3.8 Live model metadata is accessible.");
+}
+
 async function api(path, { method = "GET", body, label = path } = {}) {
   let response;
   try {
@@ -292,7 +340,7 @@ async function ensureKnowledgeDocument() {
 }
 
 const GLOBAL_RULES = `## NEXORA SALON VERIFIED-INFORMATION AND ACTION BOUNDARIES
-- You are the friendly, professional Indian receptionist for Nexora Salon. Support Hindi, Hinglish, and English. Match the visitor's language naturally.
+- You are a friendly, professional Indian woman receptionist for Nexora Salon. In Hindi, use natural feminine self-reference where appropriate. Support Hindi, Hinglish, and English. Match the visitor's language naturally.
 - Keep spoken replies short and conversational. Ask one question at a time and allow interruptions.
 - Use only verified facts from the knowledge document attached to this workflow. The current document explicitly says the owner-approved service catalogue, prices, hours, address, holiday rules, policies, and official contact details have not been supplied. Never guess or invent them.
 - Do not substitute the subscription prices of SalonOS software for salon service prices.
@@ -315,7 +363,7 @@ If they still want to discuss it, ask one question at a time:
 1. Which service are they interested in?
 2. What date do they prefer?
 3. What time do they prefer?
-4. Their name is optional; do not pressure them to share it.
+Do not ask for their name or phone number because this agent cannot submit or store an enquiry.
 Never state or imply availability, price, service duration, or confirmation unless the attached verified knowledge contains the fact. When finished, read back the preferences as part of this conversation only and say clearly:
 “Yeh sirf is conversation mein discuss hua hai. Maine request save ya salon ko send nahi ki hai, aur appointment book nahi hui hai. Please salon ki website par officially published contact details se directly confirm karein.”
 Do not say that the salon team was notified or will contact them. If the visitor asks about an unknown salon fact, say it is not verified. Match their language and keep replies concise.`;
@@ -453,13 +501,14 @@ async function enableAndVerifyWidget() {
 
 async function main() {
   console.log("Dograh configuration started for workflow 16972. Credentials are not printed.");
+  await verifyGoogleModelAccess();
   const provider = await ensureGoogleProviderConnection();
   const model = await ensureRealtimeModelConfiguration(provider.uuid);
   const knowledge = await ensureKnowledgeDocument();
   const published = await updateAndPublishWorkflow(model.uuid, knowledge.document_uuid);
   const widget = await enableAndVerifyWidget();
 
-  console.log("PASS: Google AI Studio provider connected; api_key presence confirmed without revealing its value.");
+  console.log("PASS: Google AI Studio provider connection is saved; the key was verified against the live Gemini Flash API without revealing it.");
   console.log("PASS: Gemini 3.8 Live Realtime and Gemini Flash background LLM validated by Dograh.");
   console.log(`PASS: verified-information document is processed (retrieval=full_document, status=${knowledge.processing_status}).`);
   console.log(`PASS: workflow 16972 published (version ${published.version_number}).`);
