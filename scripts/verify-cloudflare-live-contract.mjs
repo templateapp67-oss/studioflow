@@ -136,10 +136,10 @@ assert.ok(production.includes('name: Verify production schema, RLS, RPC and rela
 assert.ok(production.includes('node scripts/verify-production-schema-parity.mjs'));
 assert.match(productionParity, /SUPABASE_EXPECTED_PROJECT_REF/);
 assert.match(productionParity, /validateSupabaseDatabaseTarget/);
-assert.match(databaseTarget, /pooler\\.supabase\\.com/);
-assert.match(databaseTarget, /postgres\\.\\$\\{expectedProjectRef\\}/);
+assert.ok(databaseTarget.includes('pooler\\\\.supabase\\\\.com'));
+assert.ok(databaseTarget.includes('postgres.\\\\${expectedProjectRef}'));
 assert.match(databaseTarget, /5432/);
-assert.match(databaseTarget, /target\\.port && target\\.port !== '5432'/);
+assert.ok(databaseTarget.includes("target.port && target.port !== '5432'"));
 assert.match(productionParity, /rejectUnauthorized: true/);
 assert.match(productionParity, /\^\[a-z0-9\]\{20\}\$/);
 assert.doesNotMatch(productionParity, /sslmode=\(disable\|no-verify\)|ssl=false/);
