@@ -45,7 +45,7 @@ assert.ok(!config.includes("/api/booking"), "No unapproved booking endpoint may 
 // Visitor context must not forward query strings, fragments, or private identifiers.
 has(loader, "window.location.origin + window.location.pathname", "Only the public page origin/path may be sent.");
 assert.ok(!loader.includes("window.location.href"), "The full visitor URL must never be sent.");
-has(guide, "no owner-approved salon service catalogue", "The PR documentation must disclose the missing approved service catalogue.");
-has(guide, "no verified booking API", "The PR documentation must disclose the absent booking integration.");
+has(guide, "no verified salon information", "The PR documentation must disclose the missing approved salon information.");
+has(guide, "No verified booking API", "The PR documentation must disclose the absent booking integration.");
 
 console.log("PASS: Dograh agent configuration is secret-safe, pinned to workflow 16972, avoids invented salon facts, and makes no unsupported booking or notification claims.");
