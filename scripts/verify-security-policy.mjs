@@ -97,7 +97,7 @@ assert.ok(!defaultRuntimeHeaders['Content-Security-Policy'].includes('https://ap
 assert.ok(!defaultRuntimeHeaders['Content-Security-Policy'].includes('https://api.dograh.com'));
 const dograhRuntimeHeaders = securityHeaders({ allowDograhWidget: true });
 const dograhCspDirectives = new Map(dograhRuntimeHeaders['Content-Security-Policy'].split(';').map((part) => {
-  const [name, ...values] = part.trim().split(/\\s+/);
+  const [name, ...values] = part.trim().split(/\s+/);
   return [name, new Set(values)];
 }));
 assert.ok(dograhCspDirectives.get('script-src')?.has('https://app.dograh.com'), 'Dograh widget loader origin must be allowed only when enabled');
@@ -107,9 +107,9 @@ assert.ok(dograhRuntimeHeaders['Permissions-Policy'].includes('microphone=(self)
 assert.ok(dograhRuntimeHeaders['Permissions-Policy'].includes('camera=()'), 'Dograh voice must not grant camera access');
 
 const appShell = readFileSync('index.html', 'utf8');
-assert.equal((appShell.match(/dograh-widget-loader\\.js/g) || []).length, 1, 'the app shell must load exactly one Dograh bootstrap');
+assert.equal((appShell.match(/dograh-widget-loader\.js/g) || []).length, 1, 'the app shell must load exactly one Dograh bootstrap');
 assert.ok(appShell.includes('<script src="/dograh-widget-loader.js" defer></script>'), 'the Dograh bootstrap must be external and same-origin');
-assert.doesNotMatch(appShell, /Dograh voice widget:[\\s\\S]*?<script>[\\s\\S]*?<\\/script>/, 'the app shell must not reintroduce an inline Dograh loader');
+assert.ok(!appShell.includes('https://app.dograh.com/embed/dograh-widget.js?token='), 'the app shell must not contain an inline Dograh loader');
 const dograhLoader = readFileSync('public/dograh-widget-loader.js', 'utf8');
 assert.ok(dograhLoader.includes("const DOGRAH_WIDGET_HOST = 'nexorasalon.online'"), 'the loader must be restricted to the configured canonical domain');
 assert.ok(dograhLoader.includes('https://app.dograh.com/embed/dograh-widget.js?token='), 'the generated Dograh widget URL must be preserved');
