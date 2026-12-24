@@ -133,6 +133,8 @@ assert.ok(production.includes('node scripts/verify-production-schema-parity.mjs'
 assert.match(productionParity, /SUPABASE_EXPECTED_PROJECT_REF/);
 assert.match(productionParity, /direct Postgres URI/);
 assert.match(productionParity, /rejectUnauthorized: true/);
+assert.match(productionParity, /\^\[a-z0-9\]\{20\}\$/);
+assert.doesNotMatch(productionParity, /sslmode=\(disable\|no-verify\)|ssl=false/);
 assert.match(productionParity, /default_transaction_read_only=on/);
 assert.match(productionParity, /connectionTimeoutMillis: 15_000/);
 assert.match(productionParity, /statement_timeout: 30_000/);
