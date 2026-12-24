@@ -113,7 +113,9 @@ jobs:
     timeout-minutes: 60
     env:
       PREVIEW_URL: http://127.0.0.1:4179
+      LIVE_SEO_URL: http://127.0.0.1:4179
       PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-render
+      BROWSER_TOOLS_ROOT: /tmp/pw-render
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -181,6 +183,26 @@ jobs:
           # Chromium alone can launch on a bare runner; WebKit requires GTK,
           # GStreamer and other shared libraries. Fail if provisioning fails.
           /tmp/pw-render/node_modules/.bin/playwright install --with-deps chromium firefox webkit
+
+      - name: Verify Nexora responsive layout and hydration
+        if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
+        env:
+          STUDIOFLOW_LOCAL_AUDIT: '1'
+          RESPONSIVE_REPORT_PATH: test-results/qa/responsive.json
+        run: node scripts/verify-nexora-responsive-browser.mjs
+
+      - name: Verify Nexora interaction responsiveness
+        if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
+        env:
+          STUDIOFLOW_LOCAL_AUDIT: '1'
+        run: node scripts/verify-nexora-interaction-responsiveness.mjs
+
+      - name: Verify local SSR SEO, sitemap and canonical routes
+        if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
+        env:
+          STUDIOFLOW_LOCAL_AUDIT: '1'
+          SEO_REPORT_PATH: test-results/qa/local-seo.json
+        run: node scripts/verify-live-seo-http.mjs
 
       # One step per engine: the same coverage as a loop, but a failure names the
       # engine in the checks UI. Run the remaining audits even if an engine fails.
