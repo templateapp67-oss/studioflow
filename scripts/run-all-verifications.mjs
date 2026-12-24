@@ -165,6 +165,14 @@ function runSuite(suite) {
     }
     if (suite !== 'verify-production-schema-parity.mjs') delete env.SUPABASE_DB_URL;
     if (process.env.STUDIOFLOW_LOCAL_AUDIT === '1' && !['verify-supabase.mjs','verify-production-schema-parity.mjs'].includes(suite)) {
+      // The general offline socket guard applies to all local verifiers. The
+      // fatal production-Supabase tripwire is narrower: enable it only for the
+      // actual hosted/browser preview audits, not source-contract/unit suites
+      // that deliberately construct Supabase clients under mocked transports.
+      env.STUDIOFLOW_NODE_TEST_FIXTURE = '1';
+      if (!HOSTED_BROWSER_AUDITS.has(suite)) {
+        delete env.STUDIOFLOW_PREVIEW_ISOLATION;
+      }
       env.NODE_OPTIONS = ((env.NODE_OPTIONS || '') + ' --require=' + JSON.stringify(process.cwd() + '/scripts/offline-browser.cjs')).trim();
     }
     const child = spawn(process.execPath, ['scripts/' + suite], {
