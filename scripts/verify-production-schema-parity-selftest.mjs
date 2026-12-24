@@ -84,6 +84,23 @@ function requiredRelationNames() {
   return [...names];
 }
 
+function runParityWithUrl(connectionString, expectedProjectRef = 'zilwgiuiygqqardzutxi') {
+  try {
+    const out = execFileSync(process.execPath, [PARITY], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        SUPABASE_DB_URL: connectionString,
+        SUPABASE_EXPECTED_PROJECT_REF: expectedProjectRef,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return { code: 0, out };
+  } catch (error) {
+    return { code: error.status ?? 1, out: `${error.stdout ?? ''}${error.stderr ?? ''}` };
+  }
+}
+
 function runParity(production) {
   // Drive the real script with an injected query runner. The script reads the
   // live catalog through this function and nothing else.
@@ -154,6 +171,19 @@ function healthyProduction() {
   // The view must keep its true kind.
   p.relations.public_salon_websites = 'v';
   return p;
+}
+
+/* --- wrong project and unsafe URL overrides fail before a socket opens --- */
+{
+  const password = 'must-never-appear-in-logs';
+  const result = runParityWithUrl(
+    `postgresql://postgres:${password}@attacker.example:5432/postgres`,
+  );
+  assert.equal(result.code, 2, 'a wrong-project URL must fail as unverified input');
+  assert.match(result.out, /must be the direct Postgres URI/);
+  assert.doesNotMatch(result.out, new RegExp(password),
+    'connection credentials must never be echoed in the error output');
+  ok('a DB URL for a different host is rejected before any network connection');
 }
 
 /* --- healthy production must pass ---------------------------------------- */
