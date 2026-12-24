@@ -12,6 +12,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
+import { validateSupabaseDatabaseTarget } from './lib/supabaseDatabaseTarget.mjs';
 
 let checks = 0;
 const ok = (label) => { checks += 1; console.log(`PASS: ${label}`); };
@@ -22,6 +23,39 @@ assert.match(paritySource, /\^\[a-z0-9\]\{20\}\$/,
   'alphanumeric 20-character Supabase project refs are valid');
 assert.doesNotMatch(paritySource, /sslmode=\(disable\|no-verify\)|ssl=false/,
   'the live schema parity verifier never accepts a TLS opt-out');
+const projectRef = 'zilwgiuiygqqardzutxi';
+const direct = validateSupabaseDatabaseTarget(
+  `postgresql://postgres:fixture-password@db.${projectRef}.supabase.co:5432/postgres`,
+  projectRef,
+);
+assert.deepEqual(direct, {
+  ok: true,
+  mode: 'direct',
+  hostname: `db.${projectRef}.supabase.co`,
+});
+const sessionPooler = validateSupabaseDatabaseTarget(
+  `postgresql://postgres.${projectRef}:fixture-password@aws-0-us-east-1.pooler.supabase.com:5432/postgres`,
+  projectRef,
+);
+assert.deepEqual(sessionPooler, {
+  ok: true,
+  mode: 'session-pooler',
+  hostname: 'aws-0-us-east-1.pooler.supabase.com',
+});
+assert.equal(validateSupabaseDatabaseTarget(
+  `postgresql://postgres.${projectRef}:fixture-password@aws-0-us-east-1.pooler.supabase.com:6543/postgres`,
+  projectRef,
+).ok, false, 'transaction pooler mode cannot preserve the read-only session setting');
+assert.equal(validateSupabaseDatabaseTarget(
+  `postgresql://postgres.wrongproject00000000:fixture-password@aws-0-us-east-1.pooler.supabase.com:5432/postgres`,
+  projectRef,
+).ok, false, 'a session-pooler username for another project is rejected');
+assert.equal(validateSupabaseDatabaseTarget(
+  `postgresql://postgres:fixture-password@db.${projectRef}.supabase.co:5432/postgres?sslmode=disable`,
+  projectRef,
+).ok, false, 'TLS opt-out query parameters are rejected');
+ok('direct and IPv4 session-pooler targets are pinned to the expected project; transaction mode and TLS opt-outs are rejected');
+
 
 // A simulated production, described as literal answers to the queries the
 // parity check issues. `overrides` flips individual answers.
