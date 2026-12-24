@@ -1,4 +1,6 @@
 import { REWARDS_FOOTER_LINKS } from './content';
+import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_NAME } from '../../../lib/companyIdentity';
+import { RogentaraSocialLinks } from '../sections/RogentaraSocialLinks';
 
 export function RewardsFooter() {
   return (
@@ -20,6 +22,8 @@ export function RewardsFooter() {
           </ul>
         </nav>
       </div>
+      <p className="ngr-container py-3 text-center text-xs">{ROGENTARA_COMPANY_NAME}. {NEXORA_BRAND_RELATIONSHIP}</p>
+      <RogentaraSocialLinks className="ngr-container pb-4" />
     </footer>
   );
 }
