@@ -58,7 +58,7 @@ assert.match(productionAudit, /scripts\/audit-cloudflare-live\.mjs/);
 assert.match(productionAudit, /STUDIOFLOW_CLOUDFLARE_AUDIT: '1'/);
 assert.match(bookingAudit, /STUDIOFLOW_CLOUDFLARE_AUDIT === '1'/, 'production booking audit must explicitly opt in for the Cloudflare domain');
 assert.match(productionAudit, /EXPECTED_CLOUDFLARE_SHA/);
-assert.match(productionAudit, /CLOUDFLARE_AUDIT_SHA: \\$\{\{ needs\.classify-release\.outputs\.head_sha \}\}/);
+assert.ok(productionAudit.includes("CLOUDFLARE_AUDIT_SHA: ${{ needs.classify-release.outputs.head_sha }}"));
 assert.match(productionAudit, /listWorkflowRuns/);
 assert.match(productionAudit, /latest successful Production deployment/);
 assert.match(productionAudit, /if: \$\{\{ always\(\) \}\}/);
