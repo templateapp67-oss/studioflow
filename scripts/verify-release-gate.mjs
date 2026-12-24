@@ -246,7 +246,7 @@ check('the gate CLI fails closed when it cannot evaluate', () => {
 // ---------------------------------------------------------------------------
 /**
  * Minimal, strict workflow inspector (no YAML dependency: adding one would
- * change the frozen `bun.lock` that the `render-bun` required check verifies).
+ * change the frozen `bun.lock` that Cloudflare Bun Verification checks).
  * It understands exactly the subset the inventory needs and throws on anything
  * it cannot decide, so a new exotic workflow fails the suite instead of being
  * silently unclassified.
