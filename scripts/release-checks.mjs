@@ -167,7 +167,7 @@ export const REQUIRED_CHECKS = [
     name: 'Cloudflare Bun Verification',
     workflow: 'Cloudflare Bun Verification',
     workflowFile: '.github/workflows/cloudflare-bun.yml',
-    job: 'render-bun',
+    job: 'cloudflare-bun',
     classification: 'required',
     evidence: 'offline',
     timeoutMinutes: 30,
