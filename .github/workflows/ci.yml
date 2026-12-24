@@ -67,8 +67,8 @@ jobs:
       - name: Build production SSR preview for PR verification
         run: npm run build
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: https://studioflow-preview.invalid
+          VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
 
       - name: Start disposable PostgreSQL 17 for regression QA
         run: |
@@ -108,6 +108,7 @@ jobs:
           BROWSER_TOOLS_ROOT: /tmp/pw-customer
           STUDIOFLOW_REQUIRE_BROWSER_AUDITS: '1'
           STUDIOFLOW_LOCAL_AUDIT: '1'
+          SUPABASE_URL: https://studioflow-preview.invalid
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
           E2E_OFFLINE_ORIGIN_ONLY: '1'
           QA_REPORT_PATH: test-results/qa-verifications.json
@@ -119,8 +120,8 @@ jobs:
           SEO_REPORT_PATH: test-results/local-preview-seo.json
           RESPONSIVE_REPORT_PATH: test-results/local-preview-responsive.json
           E2E_ARTIFACTS_DIR: test-results/local-preview-browser
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: https://studioflow-preview.invalid
+          VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
         run: |
           set -euo pipefail
           mkdir -p test-results
@@ -410,8 +411,8 @@ jobs:
       - name: Build application with Windows toolchain
         shell: pwsh
         env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: https://studioflow-preview.invalid
+          VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
         run: npm.cmd run build
 
   supabase-free-plan:
