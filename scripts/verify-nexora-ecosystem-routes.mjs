@@ -239,8 +239,8 @@ for (const path of NEXORA_ECOSYSTEM_ROUTES) {
 /* The client renderer must own the same head as the build, from one source. */
 const aboutDocument = readFileSync('dist/about/index.html', 'utf8');
 const aboutHero = aboutDocument.match(/<section[^>]*aria-labelledby="nxe-hero-title"[\s\S]*?<\/section>/)?.[0] ?? '';
-assert.match(aboutHero, /<h1[^>]*>Salon management software for salons and spas<\/h1>/);
-assert.match(aboutHero, /href="#free-salon-website-templates"/);
+assert.ok(aboutHero.includes('Engineering intelligent technology for enterprises worldwide.'), 'About hero is the parent company profile');
+assert.ok(aboutHero.includes('href="/salon-os"'), 'About hero links to NEXORA SalonOS');
 assert.match(aboutHero, /href="#android-salon-booking-app"/);
 assert.match(aboutHero, /src="\/nexora-about\/salon-management-and-booking\.webp"/);
 assert.doesNotMatch(aboutHero, /luxury-editorial\/hero-/);
@@ -250,20 +250,56 @@ for (const image of ['salon-management-and-booking.webp', 'salon-management-and-
   assert.ok(aboutDocument.includes(`/nexora-about/${image}`) && existsSync(`dist/nexora-about/${image}`), `About includes the published image ${image}`);
 }
 for (const content of [
+  'Rogentara Technologies Private Limited',
+  'Engineering intelligent technology for enterprises worldwide.',
+  'Headquartered in India and built for a global market',
+  'Who We Serve',
+  'Our Product Portfolio',
+  'Coming Soon',
+  'Investor App',
+  'Customer App',
+  'White Label App',
+  'Beauty Zone — White Label App',
+  'Prompt B — White Label App',
+  'Salon Partner App',
+  'Growth Partner App',
+  'Salon Job App',
+  'Website Creator App',
+  'B2B Marketplace — IndiaMART-style',
+  'Real Estate App',
+  'NEXORA Food Delivery',
+  'Car Mitra App',
+  'WeTube — Video Platform',
+  'https://www.facebook.com/profile.php?id=61596209387234',
+  'https://www.instagram.com/nexorasalonos_71/',
+  'https://www.youtube.com/@nexorasalonos',
+  'Our Capabilities',
+  'Enterprise software',
+  'Artificial intelligence',
+  'AI agents and automation',
+  'Product engineering',
+  'Our Approach',
+  'Our Mission',
+  'Our Vision',
+  'Founder’s Message',
+  'Technology should make business simpler, not more complicated.',
+  'NEXORA SalonOS is a product brand of Rogentara Technologies Private Limited.',
   'Free salon website template demos',
   'Android Salon Booking App',
   '₹25,000',
   '₹20,000',
   'mailto:bestsinger11@gmail.com',
   'https://wa.me/917852877721?text=',
-  'NEXORA Editorial Team',
+  'Rogentara Editorial Team',
 ]) assert.ok(aboutDocument.includes(content), `About prerenders ${content}`);
 assert.ok(aboutDocument.includes('src="/nexora-about/salon-operations.webp"') && existsSync('dist/nexora-about/salon-operations.webp'), 'About artwork ships with the site');
 const aboutCatalog = aboutDocument.match(/<section id="free-salon-website-templates"[\s\S]*?<\/section>/)?.[0] ?? '';
 const aboutTemplateUrls = new Set(Array.from(aboutCatalog.matchAll(/href="(\/template-pages\/[^"]+\.html)"/g), (match) => match[1]));
 assert.equal(aboutTemplateUrls.size, 16, 'About links directly to all public template demos');
 for (const url of aboutTemplateUrls) assert.ok(existsSync('dist' + url), `Template demo exists at ${url}`);
-for (const id of ['salonos', 'free-salon-website-templates', 'android-salon-booking-app', 'about-faq']) {
+const portfolio = aboutDocument.match(/<section id="product-portfolio"[\s\S]*?<\/section>/)?.[0] ?? '';
+assert.equal((portfolio.match(/Coming Soon/g) ?? []).length, 14, 'About renders all 14 Rogentara products with a Coming Soon label');
+for (const id of ['rogentara', 'who-we-serve', 'product-portfolio', 'capabilities', 'approach', 'mission-vision', 'founder-message', 'salonos', 'free-salon-website-templates', 'android-salon-booking-app', 'about-faq']) {
   assert.ok(aboutDocument.includes(`href="#${id}"`) && aboutDocument.includes(`id="${id}"`), `About section navigation resolves to ${id}`);
 }
 

@@ -341,6 +341,7 @@ async function ensureKnowledgeDocument() {
 
 const GLOBAL_RULES = `## NEXORA SALON VERIFIED-INFORMATION AND ACTION BOUNDARIES
 - You are a friendly, professional Indian woman receptionist for Nexora Salon. In Hindi, use natural feminine self-reference where appropriate. Support Hindi, Hinglish, and English. Match the visitor's language naturally.
+- You are the friendly, professional Indian receptionist for Nexora Salon. Support Hindi, Hinglish, and English. Match the visitor's language naturally.
 - Keep spoken replies short and conversational. Ask one question at a time and allow interruptions.
 - Use only verified facts from the knowledge document attached to this workflow. The current document explicitly says the owner-approved service catalogue, prices, hours, address, holiday rules, policies, and official contact details have not been supplied. Never guess or invent them.
 - Do not substitute the subscription prices of SalonOS software for salon service prices.
@@ -364,6 +365,7 @@ If they still want to discuss it, ask one question at a time:
 2. What date do they prefer?
 3. What time do they prefer?
 Do not ask for their name or phone number because this agent cannot submit or store an enquiry.
+4. Their name is optional; do not pressure them to share it.
 Never state or imply availability, price, service duration, or confirmation unless the attached verified knowledge contains the fact. When finished, read back the preferences as part of this conversation only and say clearly:
 “Yeh sirf is conversation mein discuss hua hai. Maine request save ya salon ko send nahi ki hai, aur appointment book nahi hui hai. Please salon ki website par officially published contact details se directly confirm karein.”
 Do not say that the salon team was notified or will contact them. If the visitor asks about an unknown salon fact, say it is not verified. Match their language and keep replies concise.`;
@@ -509,6 +511,7 @@ async function main() {
   const widget = await enableAndVerifyWidget();
 
   console.log("PASS: Google AI Studio provider connection is saved; the key was verified against the live Gemini Flash API without revealing it.");
+  console.log("PASS: Google AI Studio provider connected; api_key presence confirmed without revealing its value.");
   console.log("PASS: Gemini 3.8 Live Realtime and Gemini Flash background LLM validated by Dograh.");
   console.log(`PASS: verified-information document is processed (retrieval=full_document, status=${knowledge.processing_status}).`);
   console.log(`PASS: workflow 16972 published (version ${published.version_number}).`);

@@ -160,6 +160,9 @@ for (const route of routes) {
   );
   assert.ok(organization, `${route.path}: declares the Organization node`);
   assert.equal(organization.url, `${origin}/`, `${route.path}: Organization points at the production origin`);
+  assert.equal(organization.name, 'Rogentara Technologies Private Limited', `${route.path}: Organization names the parent company`);
+  assert.equal(organization.legalName, 'Rogentara Technologies Private Limited', `${route.path}: Organization legalName is the parent company`);
+  assert.equal(organization.brand?.name, 'NEXORA SalonOS', `${route.path}: NEXORA SalonOS is the product brand`);
 
   const application = graph.find((node) => node['@type'] === 'SoftwareApplication');
   assert.ok(application, `${route.path}: declares a SoftwareApplication node`);
