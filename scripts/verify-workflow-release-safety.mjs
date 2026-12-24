@@ -300,6 +300,19 @@ assert.equal(countRuntimeLogRecords(''), 0);
 const production = workflows.production;
 const deploy = production.split('\n  deploy:\n')[1];
 assert(deploy, 'production deploy job exists');
+const migration = production.split('\\n  migrate:\\n')[1]?.split('\\n  deploy_subscription_function:\\n')[0];
+assert(migration, 'protected production database validation job exists');
+assert(migration.includes('npm ci --omit=dev --ignore-scripts'),
+  'production schema parity dependencies are installed without running package scripts');
+assert(migration.includes('for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_DB_URL; do'),
+  'production release requires the separate direct database URL secret');
+const parityStep = migration.split('- name: Verify production schema, RLS, RPC and relation parity (read-only)')[1]?.split('\\n      - ')[0];
+assert(parityStep?.includes('SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}'));
+assert(parityStep?.includes('SUPABASE_EXPECTED_PROJECT_REF: ${{ env.REVIEWED_SUPABASE_PROJECT_REF }}'));
+assert(parityStep?.includes('node scripts/verify-production-schema-parity.mjs'));
+assert(migration.indexOf('Verify production schema, RLS, RPC and relation parity (read-only)')
+  < migration.indexOf('Migration dry-run (remote production database)'),
+  'live read-only schema parity must pass before the migration dry-run');
 // Cloudflare production deploy must fail closed, verify the exact SHA and retain live SEO checks.
 assert(deploy.includes('name: Deploy to Cloudflare Workers'));
 assert(!/RENDER_API_KEY|RENDER_SERVICE_ID|deploy-render-production\.mjs|VERCEL_TOKEN|vercel@|deploy-production\.ps1/.test(deploy),
