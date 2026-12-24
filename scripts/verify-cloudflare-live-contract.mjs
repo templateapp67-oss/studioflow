@@ -39,6 +39,9 @@ assert.match(previewWorkflow, /Node-only development dependencies leaked into th
 assert.match(previewWorkflow, /name: Start the Cloudflare Worker locally and verify health/);
 assert.ok(previewWorkflow.includes('wrangler@' + wranglerVersion + ' dev --local'),
   'Cloudflare preview Worker runtime must use the exact Wrangler release validated by the local Worker smoke');
+assert.ok(previewWorkflow.includes('name: Verify subscription receipt, checkout and cancellation browser journey'));
+assert.ok(previewWorkflow.includes('node scripts/verify-nexora-subscription-browser-e2e.mjs'));
+assert.ok(previewWorkflow.includes('NEXORA_BROWSER_EVIDENCE_PATH: test-results/qa/nexora-subscription-browser-e2e.json'));
 assert.match(previewWorkflow, /--local-protocol https/);
 assert.match(previewWorkflow, /NODE_EXTRA_CA_CERTS/);
 assert.match(previewWorkflow, /https:\/\/127\.0\.0\.1:4180/);
