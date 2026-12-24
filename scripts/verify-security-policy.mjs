@@ -36,7 +36,7 @@ const defaultRuntimeCsp = contentSecurityPolicy();
 assert.ok(!defaultRuntimeCsp.includes('studioflow-preview.invalid'), 'the default runtime CSP must not allow the offline preview fixture host');
 const isolatedPreviewCsp = contentSecurityPolicy({ allowOfflineSupabasePreview: true });
 const isolatedPreviewConnect = isolatedPreviewCsp.split(';').map((part) => part.trim()).find((part) => part.startsWith('connect-src '));
-assert.ok(isolatedPreviewConnect?.split(/\\s+/).includes('https://studioflow-preview.invalid'), 'isolated preview mode must allow only the reserved fixture origin through connect-src');
+assert.ok(isolatedPreviewConnect?.split(/\s+/).includes('https://studioflow-preview.invalid'), 'isolated preview mode must allow only the reserved fixture origin through connect-src');
 assert.ok(csp, 'CSP must be enforcing, not report-only');
 assert.equal(header('Content-Security-Policy-Report-Only'), undefined);
 const directives = new Map(csp.split(';').map((part) => part.trim()).filter(Boolean).map((part) => {
