@@ -30,14 +30,14 @@ assert.match(render, /NODE_OPTIONS: --require=\$\{\{ github\.workspace \}\}\/scr
 assert.match(guard, /PRODUCTION_SUPABASE_HOST = 'zilwgiuiygqqardzutxi\.supabase\.co'/);
 assert.match(guard, /guardedPreviewFetch/);
 assert.match(guard, /playwright-route/);
-assert.ok(guard.includes("if (previewIsolation) {\\n  const connect = net.Socket.prototype.connect;"),
-  'Node TCP interception must be installed only in strict preview processes');
-assert.ok(guard.includes("if (host && !local.has(normalizedHost))"),
-  'strict preview processes must deny outbound TCP while allowing normalized loopback hosts');
+assert.ok(guard.includes("const enforceSupabaseIsolation = previewIsolation || nodeTestFixture;"),
+  'production Supabase host interception must cover both strict previews and Node test fixtures');
+assert.ok(guard.includes("if (previewIsolation && host && !local.has(normalizedHost))"),
+  'only strict browser preview processes deny non-loopback TCP destinations');
 const socketHook = guard.indexOf('const connect = net.Socket.prototype.connect;');
-const strictMode = guard.indexOf('if (previewIsolation) {');
-assert.ok(strictMode >= 0 && socketHook > strictMode && socketHook - strictMode < 120,
-  'Node TCP interception must be installed only in strict preview processes');
+const enforcementMode = guard.indexOf('if (enforceSupabaseIsolation) {');
+assert.ok(enforcementMode >= 0 && socketHook > enforcementMode && socketHook - enforcementMode < 160,
+  'Node TCP interception must be installed only when Supabase isolation is enabled');
 assert.match(guard, /process\.exit\(1\)/);
 
 assert.match(supabaseClient, /STUDIOFLOW_NODE_TEST_FIXTURE/);
