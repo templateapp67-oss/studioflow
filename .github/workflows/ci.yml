@@ -108,6 +108,7 @@ jobs:
           BROWSER_TOOLS_ROOT: /tmp/pw-customer
           STUDIOFLOW_REQUIRE_BROWSER_AUDITS: '1'
           STUDIOFLOW_LOCAL_AUDIT: '1'
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
           SUPABASE_URL: https://studioflow-preview.invalid
           STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
           E2E_OFFLINE_ORIGIN_ONLY: '1'
@@ -205,6 +206,7 @@ jobs:
       QA_REQUIRE_ALL_BROWSERS: '1'
       STUDIOFLOW_REQUIRE_BROWSER_AUDITS: '1'
       STUDIOFLOW_LOCAL_AUDIT: '1'
+      STUDIOFLOW_PREVIEW_ISOLATION: '1'
       STUDIOFLOW_BOOKING_BROWSER_LOCAL: '1'
       E2E_OFFLINE_ORIGIN_ONLY: '1'
       QA_REPORT_PATH: test-results/qa-verifications.json
