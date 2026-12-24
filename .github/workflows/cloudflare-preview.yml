@@ -3,9 +3,9 @@ name: Cloudflare Preview CI
 # below preserve the exact check names emitted by the trusted base branch.
 on:
   push:
-    branches: [main, fix/render-auth-verification]
+    branches: [main]
   pull_request:
-    branches: [main, fix/render-auth-verification]
+    branches: [main]
 permissions:
   contents: read
 concurrency:
@@ -108,11 +108,11 @@ jobs:
           NODE
           cat /tmp/studioflow-cloudflare-worker.log
 
-      - run: node scripts/verify-render-auth-alias.mjs
+      - run: node scripts/verify-auth-route-alias.mjs
       - name: Verify offline database publish
         run: node scripts/verify-publish-e2e.mjs
       - name: Verify production live audit is main-only and exact-commit
-        run: node scripts/verify-render-live-contract.mjs
+        run: node scripts/verify-cloudflare-live-contract.mjs
 
   local_browser:
     name: Cloudflare exact-commit local browser and health
@@ -127,8 +127,8 @@ jobs:
       VITE_SUPABASE_URL: https://studioflow-preview.invalid
       VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
       SUPABASE_URL: https://studioflow-preview.invalid
-      PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-render
-      BROWSER_TOOLS_ROOT: /tmp/pw-render
+      PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-cloudflare
+      BROWSER_TOOLS_ROOT: /tmp/pw-cloudflare
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -145,7 +145,7 @@ jobs:
           mkdir -p test-results/qa
           printf 'commit_sha=%s\nworkflow_run_id=%s\nevent=%s\n' \
             "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_EVENT_NAME" \
-            > test-results/qa/render-preview-context.txt
+            > test-results/qa/cloudflare-preview-context.txt
 
       - name: Install dependencies and build exact PR commit
         env:
@@ -172,9 +172,9 @@ jobs:
           SUPABASE_URL: https://studioflow-preview.invalid
           NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
         run: |
-          STUDIOFLOW_GIT_COMMIT="$GITHUB_SHA" NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/render-pr-server.log 2>&1 &
+          STUDIOFLOW_GIT_COMMIT="$GITHUB_SHA" NODE_ENV=production PORT=4179 node dist/server.cjs >/tmp/cloudflare-pr-server.log 2>&1 &
           server_pid=$!
-          echo "$server_pid" > /tmp/render-pr-server.pid
+          echo "$server_pid" > /tmp/cloudflare-pr-server.pid
           for i in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:4179/api/health >/dev/null; then break; fi
             sleep 1
@@ -193,13 +193,13 @@ jobs:
       - name: Install pinned browsers
         id: browsers
         run: |
-          mkdir -p /tmp/pw-render
-          echo '{"private":true}' > /tmp/pw-render/package.json
-          npm install --prefix /tmp/pw-render --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
+          mkdir -p /tmp/pw-cloudflare
+          echo '{"private":true}' > /tmp/pw-cloudflare/package.json
+          npm install --prefix /tmp/pw-cloudflare --no-save --no-package-lock --no-audit --no-fund playwright@1.65.1
           # Install the OS libraries as well as the pinned browser binaries.
           # Chromium alone can launch on a bare runner; WebKit requires GTK,
           # GStreamer and other shared libraries. Fail if provisioning fails.
-          /tmp/pw-render/node_modules/.bin/playwright install --with-deps chromium firefox webkit
+          /tmp/pw-cloudflare/node_modules/.bin/playwright install --with-deps chromium firefox webkit
 
       - name: Verify Nexora responsive layout and hydration
         if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
@@ -282,7 +282,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: render-preview-qa-evidence
+          name: cloudflare-preview-qa-evidence
           path: test-results/qa/
           retention-days: 14
           if-no-files-found: warn
@@ -290,7 +290,7 @@ jobs:
       - name: Stop local PR app
         if: always()
         run: |
-          if [ -f /tmp/render-pr-server.pid ]; then kill "$(cat /tmp/render-pr-server.pid)" 2>/dev/null || true; fi
+          if [ -f /tmp/cloudflare-pr-server.pid ]; then kill "$(cat /tmp/cloudflare-pr-server.pid)" 2>/dev/null || true; fi
 
   legacy_regression_check:
     name: Render required build and regression
