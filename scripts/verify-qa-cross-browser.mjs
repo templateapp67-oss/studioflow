@@ -541,7 +541,7 @@ async function auditRoute(browser, engine, viewportName, viewport, route) {
         return routeHandler.fulfill(fixture);
       }
       const url = new URL(request.url());
-      if (url.hostname === fixtureHost) {
+      if (url.hostname.toLowerCase().endsWith('.supabase.co')) {
         unexpectedSupabaseRequests.push(request.method() + ' ' + url.pathname);
       }
       blockedExternal.push(url.origin);
