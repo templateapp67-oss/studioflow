@@ -309,7 +309,7 @@ assert(migration, 'protected production database validation job exists');
 assert(migration.includes('npm ci --omit=dev --ignore-scripts'),
   'production schema parity dependencies are installed without running package scripts');
 assert(migration.includes('for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_DB_URL; do'),
-  'production release requires the separate direct database URL secret');
+  'production release requires the separate protected Supabase database URL secret');
 
 const parityStepStart = migration.indexOf('- name: Verify production schema, RLS, RPC and relation parity (read-only)');
 const parityStepEnd = migration.indexOf('\n      - name:', parityStepStart + 1);
