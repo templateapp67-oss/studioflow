@@ -1453,7 +1453,7 @@ try {
     // do-not-pay-again warning, copyable Order ID and a working support action.
     ownerBillingSnapshotMode = 'none';
     checkoutCreateOrderResponseMode = 'processed';
-    await gotoPricingWithVersionFixture('/pricing#pricing', { waitUntil: 'domcontentloaded' });
+    await gotoPricingWithVersionFixture('processed-order', { waitUntil: 'domcontentloaded' });
     const duplicatePlanCard = page.locator('article.sl-compact-card').nth(2);
     const duplicateOrderCta = duplicatePlanCard.getByRole('button', { name: /^Pay ₹[\d,]+ with Razorpay$/ });
     await duplicateOrderCta.waitFor({ state: 'visible' });
