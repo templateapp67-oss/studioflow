@@ -133,7 +133,7 @@ assert.ok(production.includes('node scripts/verify-production-schema-parity.mjs'
 assert.match(productionParity, /SUPABASE_EXPECTED_PROJECT_REF/);
 assert.match(productionParity, /direct Postgres URI/);
 assert.match(productionParity, /rejectUnauthorized: true/);
-assert.match(productionParitySelftest, /attacker\\.example/);
+assert.ok(productionParitySelftest.includes('attacker.example'));
 assert.match(productionParitySelftest, /must-never-appear-in-logs/);
 
 assert.match(phase08, /verify_only\) ;;/);
