@@ -30,8 +30,10 @@ assert.match(render, /NODE_OPTIONS: --require=\$\{\{ github\.workspace \}\}\/scr
 assert.match(guard, /PRODUCTION_SUPABASE_HOST = 'zilwgiuiygqqardzutxi\.supabase\.co'/);
 assert.match(guard, /guardedPreviewFetch/);
 assert.match(guard, /playwright-route/);
-assert.match(guard, /if \(previewIsolation && host && !local\.has\(normalizedHost\)\)/,
-  'only strict preview processes deny outbound TCP; ordinary unit verifiers may use their mocked transports');
+assert.ok(guard.includes("if (previewIsolation) {\\n  const connect = net.Socket.prototype.connect;"),
+  'Node TCP interception must be installed only in strict preview processes');
+assert.ok(guard.includes("if (host && !local.has(normalizedHost))"),
+  'strict preview processes must deny outbound TCP while allowing normalized loopback hosts');
 assert.match(guard, /if \(previewIsolation\) \{\\s+const connect = net\.Socket\.prototype\.connect;/,
   'Node TCP interception must not be installed in non-preview verifier processes');
 assert.match(guard, /process\.exit\(1\)/);
