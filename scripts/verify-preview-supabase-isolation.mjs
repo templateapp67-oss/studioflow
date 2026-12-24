@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const read = (path) => readFileSync(resolve(root, path), 'utf8');
 const ci = read('.github/workflows/ci.yml');
-const preview = read('.github/workflows/render-preview.yml');
+const preview = read('.github/workflows/cloudflare-preview.yml');
 const bun = read('.github/workflows/render-bun.yml');
 const guard = read('scripts/offline-browser.cjs');
 
