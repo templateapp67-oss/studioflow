@@ -17,11 +17,31 @@ import { createUploadAdapter, type TransferProgress } from '../contracts/upload.
 const PROJECT_URL = 'https://zilwgiuiygqqardzutxi.supabase.co';
 const PUBLISHABLE_KEY = 'sb_publishable_Xck8H8PcTCCnEwkvBfiSLw_c973vJkH';
 
-const env = (import.meta as any).env || {};
+const viteEnv = (import.meta as any).env || {};
+// Node-run preview/QA verifiers import this module outside Vite, where
+// import.meta.env is empty and the production fallback would otherwise win.
+// Keep those processes on a deliberately non-routable fixture even when a
+// caller forgot to supply build variables. Real browser builds still receive
+// the fixture through VITE_SUPABASE_* in their workflow environment.
+const runtimeProcess = (globalThis as any).process;
+const nodeTestFixture = runtimeProcess?.env?.STUDIOFLOW_NODE_TEST_FIXTURE === '1'
+  || runtimeProcess?.env?.STUDIOFLOW_PREVIEW_ISOLATION === '1';
+const env = nodeTestFixture
+  ? {
+      ...viteEnv,
+      VITE_SUPABASE_URL: 'https://studioflow-preview.invalid',
+      VITE_SUPABASE_PUBLISHABLE_KEY: 'studioflow-offline-preview-fixture-key',
+      VITE_SUPABASE_ANON_KEY: undefined,
+    }
+  : viteEnv;
 // The configuration is validated before the client is created: a malformed URL
 // or a privileged key in a browser variable fails fast instead of silently
 // pointing the application at the wrong project.
-const resolved = resolveSupabaseConfig(env, PROJECT_URL, PUBLISHABLE_KEY);
+const resolved = resolveSupabaseConfig(
+  env,
+  nodeTestFixture ? 'https://studioflow-preview.invalid' : PROJECT_URL,
+  nodeTestFixture ? 'studioflow-offline-preview-fixture-key' : PUBLISHABLE_KEY,
+);
 const supabaseUrl: string = resolved.url;
 const supabasePublishableKey: string = resolved.publishableKey;
 
