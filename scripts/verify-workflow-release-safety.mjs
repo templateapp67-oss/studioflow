@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { classifyPreviewDeployError } from './classify-preview-deploy-error.mjs';
 import { countRuntimeLogRecords } from './summarize-preview-runtime-logs.mjs';
 
-const workflows = Object.fromEntries(['production', 'preview', 'ci', 'render-production-audit'].map((name) => [
+const workflows = Object.fromEntries(['production', 'preview', 'ci', 'cloudflare-production-audit'].map((name) => [
   name, readFileSync(`.github/workflows/${name}.yml`, 'utf8').replace(/\r\n?/g, '\n'),
 ]));
 const allWorkflowFiles = readdirSync('.github/workflows')
@@ -177,12 +177,12 @@ assert(sitemapHandlerSource.includes('sitemapXml(canonicalOrigin(NEXORA_PUBLIC_O
   'local SEO audits produce the canonical marketing/template sitemap fixture');
 assert(sitemapHandlerSource.includes(': await generateSitemap()'),
   'non-local sitemap requests retain the production published-site catalogue behavior');
-const renderPreviewWorkflow = readFileSync('.github/workflows/render-preview.yml', 'utf8').replace(/\r\n?/g, '\n');
-const renderLocalServerStart = renderPreviewWorkflow
+const cloudflarePreviewWorkflow = readFileSync('.github/workflows/cloudflare-preview.yml', 'utf8').replace(/\r\n?/g, '\n');
+const cloudflareLocalServerStart = cloudflarePreviewWorkflow
   .split('- name: Start exact-commit local app and verify health\n')[1]
   ?.split('\n      - name:')[0] || '';
-assert(renderLocalServerStart.includes("STUDIOFLOW_LOCAL_AUDIT: '1'"),
-  'Render local loopback server must use synthetic SSR fixtures rather than the production published-site catalogue');
+assert(cloudflareLocalServerStart.includes("STUDIOFLOW_LOCAL_AUDIT: '1'"),
+  'Cloudflare local loopback server must use synthetic SSR fixtures rather than the production published-site catalogue');
 const interactionAuditSource = readFileSync('scripts/verify-nexora-interaction-responsiveness.mjs', 'utf8');
 assert(interactionAuditSource.includes("const syntheticSupabaseReads = [];")
   && interactionAuditSource.includes("const unexpectedSupabaseRequests = [];"),
@@ -227,8 +227,8 @@ for (const [name, workflow] of Object.entries(workflows)) {
     `${name}: github-script must use the approved v8 reference or immutable v8.0.0 commit`);
   if (name !== 'ci') assert(refs.length > 0, `${name} must retain its github-script reporting steps`);
 }
-assert.match(workflows['render-production-audit'], /actions\/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8\.0\.0/,
-  'privileged workflow_run audit must pin github-script to an immutable SHA');
+assert.match(workflows['cloudflare-production-audit'], /actions\/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8\.0\.0/,
+  'Cloudflare production audit must pin github-script to an immutable SHA');
 
 assert.equal(classifyPreviewDeployError('Error 429: private token'), 'quota-or-rate-limit');
 assert.equal(classifyPreviewDeployError('The maximum number of functions exceeded'), 'function-limit-or-size');
