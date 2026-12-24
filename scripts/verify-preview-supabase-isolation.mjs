@@ -34,7 +34,7 @@ assert.ok(guard.includes("if (previewIsolation) {\\n  const connect = net.Socket
   'Node TCP interception must be installed only in strict preview processes');
 assert.ok(guard.includes("if (host && !local.has(normalizedHost))"),
   'strict preview processes must deny outbound TCP while allowing normalized loopback hosts');
-assert.match(guard, /if \(previewIsolation\) \{\\s+const connect = net\.Socket\.prototype\.connect;/,
+assert.ok(guard.includes("if (previewIsolation) {\\n  const connect = net.Socket.prototype.connect;"),
   'Node TCP interception must not be installed in non-preview verifier processes');
 assert.match(guard, /process\.exit\(1\)/);
 
