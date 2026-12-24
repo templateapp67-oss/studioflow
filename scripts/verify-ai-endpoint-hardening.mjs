@@ -276,9 +276,13 @@ const reservePort = () => new Promise((resolve, reject) => {
     probe.close(() => resolve(free));
   });
 });
-let port = await reservePort();
+let port;
 
 async function startServer(extraEnv = {}, mockAuth = false) {
+  // Use a distinct loopback origin for each server instance. Undici pools
+  // keep-alive sockets by origin; reusing a stopped server's port can make
+  // the next instance inherit a stale socket and fail with UND_ERR_SOCKET.
+  port = await reservePort();
   const mockModule = `const realFetch = globalThis.fetch;
     globalThis.fetch = (input, init) => String(input).endsWith('/auth/v1/user')
       ? Promise.resolve(Response.json({ id: 'example-owner', role: 'authenticated' }))
