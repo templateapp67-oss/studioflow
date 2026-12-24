@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import './verify-cloudflare-node-dependencies.mjs';
 import './verify-cloudflare-asset-redirects.mjs';
 
-const previewWorkflow = readFileSync('.github/workflows/render-preview.yml', 'utf8');
-const productionAudit = readFileSync('.github/workflows/render-production-audit.yml', 'utf8');
+const previewWorkflow = readFileSync('.github/workflows/cloudflare-preview.yml', 'utf8');
+const productionAudit = readFileSync('.github/workflows/cloudflare-production-audit.yml', 'utf8');
 const production = readFileSync('.github/workflows/production.yml', 'utf8');
 const workerConfig = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
 const workerEntry = readFileSync('worker/index.ts', 'utf8');
