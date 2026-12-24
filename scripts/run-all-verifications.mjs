@@ -164,12 +164,16 @@ function runSuite(suite) {
       for (const name of Object.keys(env)) if (name.startsWith('STUDIOFLOW_STAGING_')) delete env[name];
     }
     if (suite !== 'verify-production-schema-parity.mjs') delete env.SUPABASE_DB_URL;
-    if (process.env.STUDIOFLOW_LOCAL_AUDIT === '1' && !['verify-supabase.mjs','verify-production-schema-parity.mjs'].includes(suite)) {
-      // The general offline socket guard applies to all local verifiers. The
-      // fatal production-Supabase tripwire is narrower: enable it only for the
-      // actual hosted/browser preview audits, not source-contract/unit suites
-      // that deliberately construct Supabase clients under mocked transports.
+    const previewVerification = process.env.STUDIOFLOW_LOCAL_AUDIT === '1'
+      || process.env.STUDIOFLOW_PREVIEW_ISOLATION === '1';
+    if (previewVerification && !['verify-supabase.mjs','verify-production-schema-parity.mjs'].includes(suite)) {
+      // Every Node verifier in a preview run must resolve server-side Supabase
+      // to the offline fixture too; VITE_* alone does not override the server's
+      // bundled default. The preload blocks the production host in both fixture
+      // and strict preview modes, while only browser suites keep the broader
+      // external-network firewall.
       env.STUDIOFLOW_NODE_TEST_FIXTURE = '1';
+      env.SUPABASE_URL = 'https://studioflow-preview.invalid';
       if (!HOSTED_BROWSER_AUDITS.has(suite)) {
         delete env.STUDIOFLOW_PREVIEW_ISOLATION;
       }
