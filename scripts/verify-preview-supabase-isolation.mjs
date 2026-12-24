@@ -34,14 +34,18 @@ assert.ok(guard.includes("if (previewIsolation) {\\n  const connect = net.Socket
   'Node TCP interception must be installed only in strict preview processes');
 assert.ok(guard.includes("if (host && !local.has(normalizedHost))"),
   'strict preview processes must deny outbound TCP while allowing normalized loopback hosts');
-assert.ok(guard.includes("if (previewIsolation) {\\n  const connect = net.Socket.prototype.connect;"),
-  'Node TCP interception must not be installed in non-preview verifier processes');
+const socketHook = guard.indexOf('const connect = net.Socket.prototype.connect;');
+const strictMode = guard.indexOf('if (previewIsolation) {');
+assert.ok(strictMode >= 0 && socketHook > strictMode && socketHook - strictMode < 120,
+  'Node TCP interception must be installed only in strict preview processes');
 assert.match(guard, /process\.exit\(1\)/);
 
 assert.match(supabaseClient, /STUDIOFLOW_NODE_TEST_FIXTURE/);
 assert.match(supabaseClient, /STUDIOFLOW_PREVIEW_ISOLATION/);
 assert.match(supabaseClient, /https:\/\/studioflow-preview\.invalid/);
 assert.match(runner, /STUDIOFLOW_NODE_TEST_FIXTURE = '1'/);
+assert.match(runner, /STUDIOFLOW_PREVIEW_ISOLATION === '1'/);
+assert.match(runner, /env\.SUPABASE_URL = 'https:\/\/studioflow-preview\.invalid'/);
 assert.match(runner, /HOSTED_BROWSER_AUDITS\.has\(suite\)/);
 
 const preload = resolve(root, 'scripts/offline-browser.cjs');
@@ -60,6 +64,24 @@ const child = spawnSync(process.execPath, [
 });
 assert.equal(child.status, 1, 'production Supabase access must terminate the preview test process immediately');
 assert.match((child.stderr || '') + (child.stdout || ''), /PREVIEW_PRODUCTION_SUPABASE_BLOCKED/);
+
+// Non-browser Node verifiers also fail immediately on the production project.
+const nodeFixtureChild = spawnSync(process.execPath, [
+  '--eval',
+  `void fetch('https://zilwgiuiygqqardzutxi.supabase.co/rest/v1/').catch(() => {}); setTimeout(() => process.exit(0), 300);`,
+], {
+  cwd: root,
+  encoding: 'utf8',
+  timeout: 10_000,
+  env: {
+    ...process.env,
+    STUDIOFLOW_NODE_TEST_FIXTURE: '1',
+    NODE_OPTIONS: `--require=${preload}`,
+  },
+});
+assert.equal(nodeFixtureChild.status, 1,
+  'production Supabase access must terminate Node fixture verifiers immediately');
+assert.match((nodeFixtureChild.stderr || '') + (nodeFixtureChild.stdout || ''), /PREVIEW_PRODUCTION_SUPABASE_BLOCKED/);
 
 // The strict offline guard must still permit local preview HTTP traffic even
 // when Node supplies host as "127.0.0.1:PORT" rather than host/port separately.
@@ -93,4 +115,34 @@ const loopback = spawnSync(process.execPath, [
 assert.equal(loopback.status, 0,
   `loopback preview HTTP must remain reachable under the offline guard: ${loopback.stderr || loopback.stdout}`);
 
-console.log('PASS: production Supabase requests fail before transport while local preview HTTP remains reachable.');
+const nodeFixtureLoopback = spawnSync(process.execPath, [
+  '--eval',
+  `const http = require('node:http');
+   const server = http.createServer((_req, res) => { res.writeHead(200); res.end('node-fixture-loopback-ok'); });
+   server.listen(0, '127.0.0.1', async () => {
+     try {
+       const { port } = server.address();
+       const response = await fetch('http://127.0.0.1:' + port + '/health');
+       const body = await response.text();
+       if (response.status !== 200 || body !== 'node-fixture-loopback-ok') process.exitCode = 1;
+     } catch (error) {
+       console.error(error);
+       process.exitCode = 1;
+     } finally {
+       server.close(() => process.exit(process.exitCode || 0));
+     }
+   });`,
+], {
+  cwd: root,
+  encoding: 'utf8',
+  timeout: 10_000,
+  env: {
+    ...process.env,
+    STUDIOFLOW_NODE_TEST_FIXTURE: '1',
+    NODE_OPTIONS: `--require=${preload}`,
+  },
+});
+assert.equal(nodeFixtureLoopback.status, 0,
+  `Node fixture verifiers must keep loopback HTTP reachable: ${nodeFixtureLoopback.stderr || nodeFixtureLoopback.stdout}`);
+
+console.log('PASS: production Supabase requests fail before transport in strict and Node fixture preview modes; loopback HTTP remains reachable in both modes.');
