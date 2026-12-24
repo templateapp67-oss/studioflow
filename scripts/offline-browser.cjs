@@ -67,7 +67,7 @@ net.Socket.prototype.connect = function (...args) {
   if (previewIsolation && normalizedHost === PRODUCTION_SUPABASE_HOST) {
     failProductionSupabaseAccess('net.connect');
   }
-  if (host && !local.has(host)) {
+  if (host && !local.has(normalizedHost)) {
     process.nextTick(() => this.destroy(Object.assign(
       new Error('Offline preview: external TCP denied'),
       { code: 'ENETUNREACH' },
