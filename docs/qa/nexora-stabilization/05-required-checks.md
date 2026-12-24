@@ -81,13 +81,22 @@ The three legacy Render-named check runs are temporary compatibility aliases for
 dry-run / approved apply`, `Check studioflow-subscriptions Edge Function release`, `Deploy to Cloudflare Workers`,
 `Required CI` (phase08-production-verification.yml), `Reviewed Phase 08 production gate`,
 `Cloudflare Worker exact-commit live browser and health`
-([cloudflare-production-audit.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/cloudflare-production-audit.yml)).
+([cloudflare-production-audit.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/cloudflare-production-audit.yml)).
 
 These open only on `push`/`workflow_dispatch` to main. Requiring them pre-merge would deadlock
 the gate forever; they stay the property of post-deployment verification
-([production.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/production.yml),
-[phase08-production-verification.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/phase08-production-verification.yml)).
+([production.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/production.yml),
+[phase08-production-verification.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/phase08-production-verification.yml)).
 The suite asserts that no post-merge entry is triggerable by `pull_request`.
+
+The Production `migrate` job also runs a **read-only** schema/RLS/RPC/relation parity
+step before the remote migration dry-run. It is a step inside that existing post-merge job,
+not an independent required check. The protected `production-db` GitHub Environment must
+provide `SUPABASE_DB_URL` (direct Postgres URI for the reviewed project) plus the existing
+Supabase access token and database password. If it is missing or points at another project,
+the job reports the target unconfigured and `Deploy to Cloudflare Workers` stays blocked.
+This parity step does not apply migrations or write production data.
+
 
 ### 2.4 Declared but disabled — reported, never merge evidence (3)
 
@@ -96,7 +105,7 @@ The suite asserts that no post-merge entry is triggerable by `pull_request`.
 | `Convert remaining template heroes and verify PR` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Workflow state `disabled_manually`; the job is a leftover template-conversion task. Dead configuration to delete or revive. |
 | `Deploy preview` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Vercel access unavailable; never merge evidence. P05-03 resolved. Workflow safety checks guard against duplicate YAML keys. |
 | `Deploy preview` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Vercel Preview is disabled. Cloudflare Preview CI supplies required build and browser coverage. |
-| `Preview Browser E2E (Playwright)` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Disabled with its workflow; equivalent coverage is required through `Render exact-commit local browser and health` and CI `qa:regression`. |
+| `Preview Browser E2E (Playwright)` | [preview.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/preview.yml) | Disabled with its workflow; equivalent coverage is required through `Cloudflare exact-commit local browser and health` and CI `qa:regression`. |
 
 ### 2.5 Third-party observed (1)
 
