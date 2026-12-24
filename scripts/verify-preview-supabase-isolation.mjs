@@ -22,6 +22,11 @@ for (const [name, workflow] of [['CI', ci], ['Render Preview', render]]) {
     name + ' must enable the preview network tripwire');
 }
 assert.match(render, /--var "SUPABASE_URL:https:\/\/studioflow-preview\.invalid"/);
+assert.doesNotMatch(render, /NODE_OPTIONS: --require=\.\//,
+  'preview subprocess preload must not be relative to a child working directory');
+assert.match(render, /NODE_OPTIONS: --require=\$\{\{ github\.workspace \}\}\/scripts\/offline-browser\.cjs/,
+  'preview subprocesses must use an absolute workspace path for the network guard');
+
 assert.match(guard, /PRODUCTION_SUPABASE_HOST = 'zilwgiuiygqqardzutxi\.supabase\.co'/);
 assert.match(guard, /guardedPreviewFetch/);
 assert.match(guard, /playwright-route/);
