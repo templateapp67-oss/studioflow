@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { contentSecurityPolicy } from '../server/httpSecurityHeadersShared.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const ci = readFileSync(resolve(root, '.github/workflows/ci.yml'), 'utf8');
@@ -10,6 +11,15 @@ const render = readFileSync(resolve(root, '.github/workflows/render-preview.yml'
 const guard = readFileSync(resolve(root, 'scripts/offline-browser.cjs'), 'utf8');
 const supabaseClient = readFileSync(resolve(root, 'src/lib/supabase.ts'), 'utf8');
 const runner = readFileSync(resolve(root, 'scripts/run-all-verifications.mjs'), 'utf8');
+
+const defaultCsp = contentSecurityPolicy();
+assert.doesNotMatch(defaultCsp, /studioflow-preview\\.invalid/,
+  'default/production CSP must not allow the offline fixture host');
+const previewCsp = contentSecurityPolicy({ allowPreviewSupabaseFixture: true });
+assert.match(previewCsp, /connect-src[^;]*https:\\/\\/studioflow-preview\\.invalid/,
+  'strict preview CSP must allow only the explicit offline fixture origin');
+assert.doesNotMatch(previewCsp, /zilwgiuiygqqardzutxi\\.supabase\\.co/,
+  'preview CSP must never point the browser at the production project');
 
 for (const [name, workflow] of [['CI', ci], ['Render Preview', render]]) {
   assert.doesNotMatch(workflow, /\$\{\{\s*vars\.VITE_SUPABASE_(?:URL|ANON_KEY|PUBLISHABLE_KEY)\s*\}\}/,
