@@ -39,6 +39,9 @@ has(config, "The preferences are not stored or sent to the salon.", "The knowled
 has(config, "No appointment or slot is reserved.", "The agent must not claim a reservation.");
 has(config, "No staff member is notified.", "The agent must not claim notification.");
 has(config, "Maine request save ya salon ko send nahi ki hai", "The spoken appointment response must disclose no save/send.");
+has(config, "async function preflightDograhState()", "Workflow and embed-token checks must run before configuration writes.");
+has(config, "const preflight = await preflightDograhState();", "Configuration must stop before writes when the existing target does not match.");
+assert.ok(!config.includes("Their name is optional"), "The no-persistence agent must not ask for optional identity details.");
 assert.ok(!config.includes("service_role"), "No service-role credential belongs in this website voice agent.");
 assert.ok(!config.includes("/api/booking"), "No unapproved booking endpoint may be wired by this release.");
 
