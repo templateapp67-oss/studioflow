@@ -2,6 +2,7 @@
 // survive alongside it. This does not claim to replace browser smoke tests.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { securityHeaders } from '../server/httpSecurityHeadersShared.js';
 
 const config = JSON.parse(readFileSync('vercel.json', 'utf8'));
 const globalHeaders = config.headers.find((entry) => entry.source === '/:path(.+)');
@@ -87,6 +88,35 @@ requires('frame-src', [
 ]);
 requires('worker-src', ["'self'", 'blob:']);
 requires('manifest-src', ["'self'"]);
+
+// Dograh is enabled only by the Cloudflare-hosted canonical Nexora request.
+// The default policy remains microphone-deny and does not trust Dograh origins.
+const defaultRuntimeHeaders = securityHeaders();
+assert.ok(defaultRuntimeHeaders['Permissions-Policy'].includes('microphone=()'));
+assert.ok(!defaultRuntimeHeaders['Content-Security-Policy'].includes('https://app.dograh.com'));
+assert.ok(!defaultRuntimeHeaders['Content-Security-Policy'].includes('https://api.dograh.com'));
+const dograhRuntimeHeaders = securityHeaders({ allowDograhWidget: true });
+const dograhCspDirectives = new Map(dograhRuntimeHeaders['Content-Security-Policy'].split(';').map((part) => {
+  const [name, ...values] = part.trim().split(/\\s+/);
+  return [name, new Set(values)];
+}));
+assert.ok(dograhCspDirectives.get('script-src')?.has('https://app.dograh.com'), 'Dograh widget loader origin must be allowed only when enabled');
+assert.ok(dograhCspDirectives.get('connect-src')?.has('https://api.dograh.com'), 'Dograh session API must be allowed only when enabled');
+assert.ok(dograhCspDirectives.get('connect-src')?.has('wss://api.dograh.com'), 'Dograh WebRTC signalling must be allowed only when enabled');
+assert.ok(dograhRuntimeHeaders['Permissions-Policy'].includes('microphone=(self)'), 'Dograh voice must be allowed to request microphone access from the host page');
+assert.ok(dograhRuntimeHeaders['Permissions-Policy'].includes('camera=()'), 'Dograh voice must not grant camera access');
+
+const appShell = readFileSync('index.html', 'utf8');
+assert.equal((appShell.match(/dograh-widget-loader\\.js/g) || []).length, 1, 'the app shell must load exactly one Dograh bootstrap');
+assert.ok(appShell.includes('<script src="/dograh-widget-loader.js" defer></script>'), 'the Dograh bootstrap must be external and same-origin');
+assert.doesNotMatch(appShell, /Dograh voice widget:[\\s\\S]*?<script>[\\s\\S]*?<\\/script>/, 'the app shell must not reintroduce an inline Dograh loader');
+const dograhLoader = readFileSync('public/dograh-widget-loader.js', 'utf8');
+assert.ok(dograhLoader.includes("const DOGRAH_WIDGET_HOST = 'nexorasalon.online'"), 'the loader must be restricted to the configured canonical domain');
+assert.ok(dograhLoader.includes('https://app.dograh.com/embed/dograh-widget.js?token='), 'the generated Dograh widget URL must be preserved');
+assert.ok(dograhLoader.includes('data-dograh-context'), 'the loader must pass page context to Dograh');
+const serverSecuritySource = readFileSync('server.ts', 'utf8');
+assert.ok(serverSecuritySource.includes("const allowDograhWidget = hostname === 'nexorasalon.online';"), 'Dograh CSP and microphone permission must be enabled only for the canonical host');
+assert.ok(serverSecuritySource.includes('allowMicrophone: allowlistedTestStorefront || allowDograhWidget'), 'microphone access must remain scoped to the existing test surface or canonical Dograh host');
 assert.ok(csp.includes('upgrade-insecure-requests'), 'CSP must upgrade insecure requests behind Vercel TLS');
 
 // The policy must match the actual runtime loaders, not just a wishlist.
