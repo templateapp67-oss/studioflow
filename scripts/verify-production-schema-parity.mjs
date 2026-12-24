@@ -27,7 +27,7 @@ if (!url) {
   );
   process.exit(2);
 }
-if (!/^[a-z]{20}$/.test(expectedProjectRef)) {
+if (!/^[a-z0-9]{20}$/.test(expectedProjectRef)) {
   console.error('FAIL: SUPABASE_EXPECTED_PROJECT_REF must be a 20-character project reference.');
   process.exit(2);
 }
@@ -85,9 +85,7 @@ if (typeof injected === 'function') {
   // bill of health, which is precisely the failure mode it exists to catch.
   // Supabase's certificate chains to a public CA, so verification just works; a
   // self-signed endpoint is an operator problem to fix, not to switch off here.
-  const ssl = /sslmode=(disable|no-verify)|[?&]ssl=false/.test(url) ? false : {
-    rejectUnauthorized: true,
-  };
+  const ssl = { rejectUnauthorized: true };
   client = new pg.Client({
     connectionString: url,
     ssl,
