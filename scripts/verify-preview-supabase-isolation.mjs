@@ -54,4 +54,37 @@ const child = spawnSync(process.execPath, [
 });
 assert.equal(child.status, 1, 'production Supabase access must terminate the preview test process immediately');
 assert.match((child.stderr || '') + (child.stdout || ''), /PREVIEW_PRODUCTION_SUPABASE_BLOCKED/);
-console.log('PASS: fixture config is active and a production Supabase request fails before network transport.');
+
+// The strict offline guard must still permit local preview HTTP traffic even
+// when Node supplies host as "127.0.0.1:PORT" rather than host/port separately.
+const loopback = spawnSync(process.execPath, [
+  '--eval',
+  `const http = require('node:http');
+   const server = http.createServer((_req, res) => { res.writeHead(200); res.end('loopback-ok'); });
+   server.listen(0, '127.0.0.1', async () => {
+     try {
+       const { port } = server.address();
+       const response = await fetch('http://127.0.0.1:' + port + '/health');
+       const body = await response.text();
+       if (response.status !== 200 || body !== 'loopback-ok') process.exitCode = 1;
+     } catch (error) {
+       console.error(error);
+       process.exitCode = 1;
+     } finally {
+       server.close(() => process.exit(process.exitCode || 0));
+     }
+   });`,
+], {
+  cwd: root,
+  encoding: 'utf8',
+  timeout: 10_000,
+  env: {
+    ...process.env,
+    STUDIOFLOW_PREVIEW_ISOLATION: '1',
+    NODE_OPTIONS: `--require=${preload}`,
+  },
+});
+assert.equal(loopback.status, 0,
+  `loopback preview HTTP must remain reachable under the offline guard: ${loopback.stderr || loopback.stdout}`);
+
+console.log('PASS: production Supabase requests fail before transport while local preview HTTP remains reachable.');
