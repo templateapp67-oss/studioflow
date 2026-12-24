@@ -32,6 +32,9 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Validate JSON and dependency lockfiles before installation
+        run: node scripts/verify-ci-inputs.mjs
+
       # This contract test runs on the PR head (unlike the trusted aggregate
       # gate, which intentionally executes the base-branch implementation).
       # It covers synchronization, timeout fail-closed behavior, source-event
@@ -40,6 +43,7 @@ jobs:
         run: node scripts/verify-release-gate.mjs
 
       - name: Install locked dependencies
+        id: install
         run: npm ci
 
       # Resolve the exact local Worker CLI while setup still has registry access.
@@ -165,7 +169,7 @@ jobs:
         run: docker rm -f studioflow-regression-test-pg || true
 
       - name: Upload quality suite results
-        if: always()
+        if: always() && steps.install.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-quality-verifications
@@ -223,7 +227,11 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Validate JSON and dependency lockfiles before installation
+        run: node scripts/verify-ci-inputs.mjs
+
       - name: Install locked dependencies
+        id: install
         run: npm ci
 
       # Resolve the exact local Worker CLI while setup still has registry access.
@@ -332,7 +340,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Validate JSON and dependency lockfiles before installation
+        run: node scripts/verify-ci-inputs.mjs
       - name: Install locked dependencies
+        id: install
         run: npm ci
       # Host networking keeps the actual PostgreSQL server address loopback,
       # which the destructive disposable-server harness requires. A bridged
@@ -380,7 +392,11 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Validate JSON and dependency lockfiles before installation
+        run: node scripts/verify-ci-inputs.mjs
+
       - name: Install locked dependencies for Windows build
+        id: install
         shell: pwsh
         run: npm.cmd ci
 
@@ -412,7 +428,11 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Validate JSON and dependency lockfiles before installation
+        run: node scripts/verify-ci-inputs.mjs
+
       - name: Install locked dependencies
+        id: install
         run: npm ci
 
       # Free Plan has no GitHub PR preview database. Validate the same
