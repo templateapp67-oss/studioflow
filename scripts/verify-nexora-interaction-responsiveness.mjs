@@ -198,8 +198,11 @@ await page.route('**/rest/v1/rpc/studioflow_available_slots', async (route) => {
 await page.route('**/*', async (route) => {
   const request = route.request();
   const requestUrl = new URL(request.url());
-  if (!/\.supabase\.co$/i.test(requestUrl.hostname)) return route.fallback();
-  if (requestUrl.hostname.toLowerCase() !== supabaseHost) {
+  const requestHost = requestUrl.hostname.toLowerCase();
+  const isSupabaseDomain = /\.supabase\.co$/i.test(requestHost);
+  const isFixtureHost = requestHost === supabaseHost;
+  if (!isFixtureHost && !isSupabaseDomain) return route.fallback();
+  if (isSupabaseDomain && !isFixtureHost) {
     unexpectedSupabaseRequests.push(request.method().toUpperCase() + ' ' + requestUrl.hostname + requestUrl.pathname);
     return route.fulfill({ status: 403, headers: previewCorsHeaders, contentType: 'application/json', body: JSON.stringify({ error: 'Unexpected Supabase host blocked by preview audit' }) });
   }
@@ -288,7 +291,7 @@ function isVersionRead(request) {
 }
 // Do not tear down a document while its release-check GET is still in flight.
 // All request failures (including release checks) remain blocking assertions.
-page.on('request', request => { if (isVersionRead(request) || (/\.supabase\.co$/i.test(new URL(request.url()).hostname) && readOnlyRequestReason(request, new URL(request.url())))) pendingVersionReads.add(request); });
+page.on('request', request => { const source = new URL(request.url()); if (isVersionRead(request) || ((source.hostname.toLowerCase() === supabaseHost || /\\.supabase\\.co$/i.test(source.hostname)) && readOnlyRequestReason(request, source))) pendingVersionReads.add(request); });
 page.on('requestfinished', request => pendingVersionReads.delete(request));
 page.on('requestfailed', request => pendingVersionReads.delete(request));
 async function drainVersionReads() {
@@ -397,7 +400,8 @@ await page.route('**/*', async (route) => {
 
   const isPreviewApiMutation = requestUrl.origin === origin.origin
     && /^\/api(?:\/|$)/i.test(requestUrl.pathname);
-  const isSupabaseMutation = /\.supabase\.co$/i.test(requestUrl.hostname)
+  const isSupabaseMutation = (requestUrl.hostname.toLowerCase() === supabaseHost
+    || /\.supabase\.co$/i.test(requestUrl.hostname))
     && /^\/(?:rest\/v1|functions\/v1|storage\/v1|auth\/v1)(?:\/|$)/i.test(requestUrl.pathname);
   if (!isPreviewApiMutation && !isSupabaseMutation) return route.fallback();
   if (isSupabaseMutation && requestUrl.hostname.toLowerCase() === supabaseHost && readOnlyRequestReason(request, requestUrl)) return route.fallback();
@@ -469,7 +473,8 @@ page.on('request', (request) => {
     // never capture query strings, tokens, or request bodies.
     const isPreviewApiMutation = requestUrl.origin === origin.origin
       && (requestUrl.pathname === '/api' || requestUrl.pathname.startsWith('/api/'));
-    const isSupabaseMutation = /\.supabase\.co$/i.test(requestUrl.hostname)
+    const isSupabaseMutation = (requestUrl.hostname.toLowerCase() === supabaseHost
+    || /\.supabase\.co$/i.test(requestUrl.hostname))
       && /^\/(?:rest\/v1|functions\/v1|storage\/v1|auth\/v1)(?:\/|$)/i.test(requestUrl.pathname);
     if (isPreviewApiMutation || isSupabaseMutation) {
       const readOnlyReason = isSupabaseMutation && requestUrl.hostname.toLowerCase() === supabaseHost ? readOnlyRequestReason(request, requestUrl) : '';
@@ -663,7 +668,7 @@ try {
   const templateBookingRequests = [];
   const observeTemplateBookingRequest = (request) => {
     const url = new URL(request.url());
-    if (/\.supabase\.co$/i.test(url.hostname) && [
+    if ((url.hostname.toLowerCase() === supabaseHost || /\.supabase\.co$/i.test(url.hostname)) && [
       '/functions/v1/studioflow-payments',
       '/rest/v1/rpc/studioflow_booking_specialists',
       '/rest/v1/rpc/studioflow_available_slots',
