@@ -291,7 +291,7 @@ function isVersionRead(request) {
 }
 // Do not tear down a document while its release-check GET is still in flight.
 // All request failures (including release checks) remain blocking assertions.
-page.on('request', request => { const source = new URL(request.url()); if (isVersionRead(request) || ((source.hostname.toLowerCase() === supabaseHost || /\\.supabase\\.co$/i.test(source.hostname)) && readOnlyRequestReason(request, source))) pendingVersionReads.add(request); });
+page.on('request', request => { const source = new URL(request.url()); if (isVersionRead(request) || ((source.hostname.toLowerCase() === supabaseHost || /\.supabase\.co$/i.test(source.hostname)) && readOnlyRequestReason(request, source))) pendingVersionReads.add(request); });
 page.on('requestfinished', request => pendingVersionReads.delete(request));
 page.on('requestfailed', request => pendingVersionReads.delete(request));
 async function drainVersionReads() {
