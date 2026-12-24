@@ -681,7 +681,8 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   const triggers = gate.triggers;
   assert.ok(triggers.includes('pull_request'), 'runs on pull_request so the check attaches to the head SHA');
   assert.ok(!triggers.includes('pull_request_target'), 'does not use pull_request_target');
-  assert.ok(triggers.includes('workflow_run'), 're-evaluates after supported upstream workflows complete');
+  assert.ok(!triggers.includes('workflow_run'),
+    'does not create redundant gate executions after each upstream job; the PR gate owns exact-SHA polling');
   assert.ok(triggers.includes('workflow_dispatch'), 'can be verified manually');
   const permissionText = read('.github/workflows/release-gate.yml').split(/\r?\n/)
     .filter((line) => /^\s{2}[a-z-]+:\s*write\s*$/.test(line));
@@ -709,18 +710,19 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   const enforcementText = read('.github/workflows/release-gate-enforcement.yml');
   assert.match(enforcementText, /node scripts\/check-branch-protection\.mjs/, 'probes real enforcement');
   assert.match(enforcementText, /GATE_ENFORCEMENT_REQUIRED/, 'the enforcement probe retains its strict mode');
-  // The pull_request check is authoritative on the PR head. workflow_run is
-  // secondary and must resolve and poll the same exact PR-head SHA.
+
+  // PR-head and review-triggered runs share one concurrency lane for the same
+  // PR revision. This coalesces pending duplicate events; the active gate is
+  // never cancelled, and its replacement must still complete all exact-SHA checks.
   const concurrencyBlock = text.slice(text.indexOf('concurrency:'), text.indexOf('jobs:'));
-  assert.ok(concurrencyBlock.includes('github.run_id'), 'each authoritative PR evaluation keeps its own lane');
-  assert.ok(concurrencyBlock.includes('workflow_run.head_sha'), 'workflow_run events are keyed by their tested SHA when PR metadata is absent');
-  assert.match(concurrencyBlock, /group:.*github\.event\.workflow_run\.head_sha.*\$\{\{ github\.run_id \}\}.*\$\{\{ github\.run_attempt \}\}/, 'every notifier and retry has a distinct lane; a shared SHA cannot evict a pending evaluation');
-  assert.ok(concurrencyBlock.includes('$' + '{{ github.event_name }}'), 'PR, manual and scheduled runs use distinct concurrency keys');
+  assert.match(concurrencyBlock,
+    /group:.*github\.event\.pull_request\.number \|\| inputs\.pr.*github\.event\.pull_request\.head\.sha \|\| inputs\.sha \|\| github\.sha/,
+    'PR and manual evaluations are keyed by PR identity and exact revision');
   assert.match(concurrencyBlock, /cancel-in-progress: false/, 'active gate evaluations are never cancelled');
   assert.doesNotMatch(concurrencyBlock, /cancel-in-progress: true/, 'no evaluation may cancel an active PR gate');
+  assert.doesNotMatch(text, /github\.event\.workflow_run|workflow_run:/,
+    'the workflow has no upstream-completion trigger or stale workflow_run payload dependency');
   assert.match(text, /timeout-minutes: 130/, 'the gate job deadline exceeds the bounded evidence wait');
-  assert.match(text, /github\.event\.workflow_run\.pull_requests\[0\]\.number/,
-    'workflow_run uses PR metadata when GitHub includes it');
   assert.match(text, /Wait for all applicable exact-SHA check runs to finish/,
     'the trusted-base workflow has a preflight barrier even when the base evaluator predates polling support');
   assert.match(text, /import \{ REQUIRED_CHECKS, TRUSTED_PRODUCERS \}/,
@@ -731,16 +733,18 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
     'the preflight honours manifest path filters instead of waiting for unrelated jobs');
   assert.match(text, /RELEASE_GATE_WAIT_SECONDS/,
     'the preflight has a bounded wait');
-  assert.match(text, /github\.event\.workflow_run\.head_sha/,
-    'workflow_run uses its exact source commit rather than the default branch tip');
-  assert.match(text, /GATE_SOURCE_EVENT: \$\{\{ github\.event\.workflow_run\.event \|\| github\.event_name \}\}/,
-    'conditional requirements are evaluated against the upstream workflow source event');
+  assert.match(text, /GATE_PR: \$\{\{ github\.event\.pull_request\.number \|\| inputs\.pr \}\}/,
+    'the preflight uses the PR event or an explicit manual PR input');
+  assert.match(text, /GATE_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| inputs\.sha \}\}/,
+    'the preflight is pinned to the exact PR head or explicitly supplied SHA');
+  assert.match(text, /GATE_SOURCE_EVENT: \$\{\{ github\.event_name \}\}/,
+    'conditional requirements are evaluated against the event that actually triggered the gate');
   assert.match(text, /if \(!repo \|\| !sha \|\| !token\)/,
-    'workflow_run does not require pull_requests metadata to be present in the webhook payload');
+    'the preflight fails closed without repository, exact SHA or API credentials');
   assert.match(text, /associatedPulls\.find/,
-    'workflow_run resolves an empty pull_requests array by exact commit SHA');
+    'manual SHA-only checks can associate an open PR by exact commit SHA');
   assert.doesNotMatch(text, /currentPr\.draft/,
-    'workflow_run evidence collection must not skip draft PRs');
+    'draft PRs are not skipped by the preflight');
   assert.doesNotMatch(text, /steps\.preflight\.outputs\.skip/,
     'draft PRs must reach the trusted evaluator');
   assert.match(text, /grep -Fq "has\('wait-for-evidence'\)" scripts\/release-gate\.mjs/,
