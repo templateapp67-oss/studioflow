@@ -15,7 +15,7 @@ const retiredRenderWorkflowPaths = [
   '.github/workflows/render-production-audit.yml',
 ];
 const verificationScripts = readdirSync('scripts')
-  .filter((file) => file.endsWith('.mjs'));
+  .filter((file) => file.endsWith('.mjs') && file !== 'verify-workflow-release-safety.mjs');
 const staleWorkflowReferences = verificationScripts.flatMap((file) => {
   const source = readFileSync(`scripts/${file}`, 'utf8');
   return retiredRenderWorkflowPaths
