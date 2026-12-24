@@ -100,7 +100,8 @@ assert.match(server, /if \(!isProduction\) \{[\s\S]*?await options\.createDevSer
 assert.match(server, /workerAssetsMiddleware\(options\.assets\)/);
 assert.match(server, /httpServer\.listen\(PORT, \(\) => \{/);
 assert.match(server, /if \(!options\.assets\) installProcessGuards\(\)/, 'Worker isolates must not use Node process exit guards');
-assert.match(server, /STUDIOFLOW_GIT_COMMIT \|\| process\.env\.RENDER_GIT_COMMIT/);
+assert.match(server, /process\.env\.STUDIOFLOW_GIT_COMMIT/);
+assert.doesNotMatch(server, /STUDIOFLOW_RENDER_PREVIEW|RENDER_GIT_COMMIT/);
 assert.doesNotMatch(server, /^startServer\(\);$/m, 'Node startup must be explicit so the Worker can create its own server');
 assert.match(storefront, /export function configureStorefrontRenderer/);
 assert.match(packageJson.scripts.build, /server-entry\.ts/);
