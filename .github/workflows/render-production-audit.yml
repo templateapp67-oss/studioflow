@@ -118,6 +118,7 @@ jobs:
             core.setOutput('run_url', runUrl);
             core.setOutput('decision', decision.decision);
             core.setOutput('reason', decision.reason);
+            console.log(`Selected Production run #${decision.productionRunNumber} (ID ${decision.productionRunId}) with deployed Worker SHA ${decision.headSha}`);
 
             core.summary
               .addHeading('Cloudflare Worker Production Audit — selected deployment')
@@ -144,6 +145,7 @@ jobs:
       PREVIEW_URL: https://nexorasalon.online
       PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-cloudflare
       EXPECTED_CLOUDFLARE_SHA: ${{ needs.classify-release.outputs.head_sha }}
+      CLOUDFLARE_AUDIT_SHA: ${{ needs.classify-release.outputs.head_sha }}
       EXPECTED_PRODUCTION_RUN_ID: ${{ needs.classify-release.outputs.production_run_id }}
       STUDIOFLOW_CLOUDFLARE_AUDIT: '1'
     steps:
