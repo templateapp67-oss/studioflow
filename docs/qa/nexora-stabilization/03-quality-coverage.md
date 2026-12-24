@@ -118,6 +118,16 @@ explicit manual release gate; no mode pretends to cover it.
 
 No secret value is ever written to a report; only the prerequisite token name.
 
+The protected post-merge Production workflow has one additional database prerequisite that is
+outside PR QA modes: the `production-db` GitHub Environment must provide
+`SUPABASE_DB_URL` alongside `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`.
+The URL must be the direct Postgres URI for the reviewed project
+(`db.<project-ref>.supabase.co:5432/postgres`, user `postgres`, no query overrides).
+The workflow runs `verify-production-schema-parity.mjs` as a read-only schema/RLS/RPC
+catalog check before the Supabase migration dry-run. A missing or mismatched connection
+does not pass: the migration job marks the target unconfigured and the production Worker
+deploy remains blocked. No SQL is applied by this parity step.
+
 ---
 
 ## 5. Reports
