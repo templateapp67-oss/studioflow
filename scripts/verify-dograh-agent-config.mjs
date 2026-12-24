@@ -26,7 +26,7 @@ has(config, 'model: "gemini-3.5-flash"', "The Realtime configuration must retain
 has(config, 'voice: "Kore"', "The selected realtime voice must be in Dograh's supported list.");
 has(config, 'language: "hi"', "The realtime language default must be Hindi.");
 has(config, '"/model-connections/resolve"', "Dograh must validate the named model configuration before publish.");
-has(config, '"/workflow/${WORKFLOW_ID}/publish"', "The existing workflow must publish only after its draft is saved and validated.");
+has(config, '/workflow/${WORKFLOW_ID}/publish', "The existing workflow must publish only after its draft is saved and validated.");
 
 // Salon-specific facts remain absent until the owner supplies an approved source.
 has(config, "no owner-approved salon service catalogue", "Missing salon facts must remain explicit.");
