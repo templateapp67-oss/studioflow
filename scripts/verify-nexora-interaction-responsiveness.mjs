@@ -770,7 +770,7 @@ try {
   const ownerNameAvailabilityResponse = page.waitForResponse(response => {
     const request = response.request();
     const url = new URL(request.url());
-    if (!url.hostname.toLowerCase() === supabaseHost
+    if (url.hostname.toLowerCase() !== supabaseHost
       || url.pathname !== '/rest/v1/rpc/studioflow_owner_signup_name_availability'
       || request.method() !== 'POST') return false;
     try {
