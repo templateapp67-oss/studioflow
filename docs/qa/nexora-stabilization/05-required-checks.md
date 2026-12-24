@@ -92,9 +92,13 @@ The suite asserts that no post-merge entry is triggerable by `pull_request`.
 The Production `migrate` job also runs a **read-only** schema/RLS/RPC/relation parity
 step before the remote migration dry-run. It is a step inside that existing post-merge job,
 not an independent required check. The protected `production-db` GitHub Environment must
-provide `SUPABASE_DB_URL` (direct Postgres URI for the reviewed project) plus the existing
-Supabase access token and database password. If it is missing or points at another project,
-the job reports the target unconfigured and `Deploy to Cloudflare Workers` stays blocked.
+provide `SUPABASE_DB_URL` (prefer the Supabase shared Session pooler URI from
+Dashboard → Connect for GitHub Actions IPv4; username `postgres.<project-ref>`, database
+`postgres`, port `5432`, and the exact pooler hostname provided by Supabase) plus the existing
+Supabase access token and database password. Do not use transaction pooler mode (`6543`);
+a direct endpoint requires IPv6 or the project's IPv4 add-on. If the URL is missing or points
+at another project, the job reports the target unconfigured and
+`Deploy to Cloudflare Workers` stays blocked.
 This parity step does not apply migrations or write production data.
 
 
