@@ -313,7 +313,7 @@ check('Regression QA provisions disposable PostgreSQL and fails closed on missin
     'docker rm -f studioflow-regression-test-pg',
   ]) assert.ok(regression.includes(token), 'regression QA must include ' + token);
   assert.match(regression, /Remove disposable PostgreSQL for regression QA\s+if: always\(\)/);
-  for (const name of ['ci.yml', 'render-preview.yml', 'supabase-preview.yml', 'security-scans.yml', 'nexora-jaipur-competition.yml']) {
+  for (const name of ['ci.yml', 'cloudflare-preview.yml', 'supabase-preview.yml', 'security-scans.yml', 'nexora-jaipur-competition.yml']) {
     const workflow = workflowText.get(name);
     assert.match(workflow, /cancel-in-progress: false/, name + ' must not cancel active verification');
     assert.ok(workflow.split('\n').some(line => line.startsWith('  group:') && line.includes('github.sha') && line.includes('github.event_name')), name + ' must isolate revisions and events');
