@@ -883,11 +883,28 @@ try {
         await Promise.all([...pendingAppVersionRequests.values()].map((item) => item.settled));
       }
     };
-    const gotoPricingWithVersionFixture = async (url, options) => {
+    const gotoPricingWithVersionFixture = async (destination, options) => {
       await drainAppVersionRequests();
       const before = report.stubbedAppVersionRequests.length;
       const versionRequestFinished = page.waitForEvent('requestfinished', isAppVersionRequest, { timeout: 15000 });
-      const navigationResponse = await page.goto(url, options);
+      let navigation;
+      switch (destination) {
+        case 'initial-pricing':
+          navigation = page.goto('/pricing#pricing', options);
+          break;
+        case 'cancelled-order-retry':
+          navigation = page.goto('/pricing', options);
+          break;
+        case 'subscription-confirmation':
+          navigation = page.goto('/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual&subscription_payment_id=pay_PreviewLive01', options);
+          break;
+        case 'processed-order':
+          navigation = page.goto('/pricing#pricing', options);
+          break;
+        default:
+          throw new Error('Unknown fixed pricing navigation in the preview browser audit');
+      }
+      const navigationResponse = await navigation;
       await versionRequestFinished;
       await drainAppVersionRequests();
       assert.ok(
@@ -1116,7 +1133,7 @@ try {
     }, previewOwnerId);
 
     activeStage = 'pricing-document-hydration';
-    const pricingResponse = await gotoPricingWithVersionFixture('/pricing#pricing', { waitUntil: 'domcontentloaded' });
+    const pricingResponse = await gotoPricingWithVersionFixture('initial-pricing', { waitUntil: 'domcontentloaded' });
     assert.ok(pricingResponse?.ok(), 'Pricing preview must load');
     assert.equal(new URL(page.url()).origin, previewOrigin, 'Pricing must stay on the preview origin');
     const pricing = page.getByRole('region', { name: 'Pricing plans' });
@@ -1248,7 +1265,7 @@ try {
         if (key.startsWith('nexora:subscription-order:')) sessionStorage.removeItem(key);
       }
     });
-    await gotoPricingWithVersionFixture('/pricing', { waitUntil: 'domcontentloaded' });
+    await gotoPricingWithVersionFixture('cancelled-order-retry', { waitUntil: 'domcontentloaded' });
     await planGrid.waitFor({ state: 'visible' });
 
     const retryOrderRequest = page.waitForRequest(request => {
@@ -1387,7 +1404,7 @@ try {
     // Use a relative path so browser navigation cannot be redirected to an
     // arbitrary origin through PREVIEW_URL or test data.
     await gotoPricingWithVersionFixture(
-      '/pricing?subscription_confirmed=1&confirmed_plan=standard&billing_interval=annual&subscription_payment_id=pay_PreviewLive01',
+      'subscription-confirmation',
       { waitUntil: 'domcontentloaded' },
     );
     await page.getByRole('heading', { name: 'Welcome to NEXORA SalonOS!', exact: true }).waitFor();
