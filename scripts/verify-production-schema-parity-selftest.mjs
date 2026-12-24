@@ -19,7 +19,8 @@ const ok = (label) => { checks += 1; console.log(`PASS: ${label}`); };
 
 const PARITY = 'scripts/verify-production-schema-parity.mjs';
 const paritySource = readFileSync(PARITY, 'utf8');
-assert.match(paritySource, /\^\[a-z0-9\]\{20\}\$/,
+const targetSource = readFileSync('scripts/lib/supabaseDatabaseTarget.mjs', 'utf8');
+assert.match(targetSource, /\/\^\[a-z0-9\]\{20\}\$\/\.test/,
   'alphanumeric 20-character Supabase project refs are valid');
 assert.doesNotMatch(paritySource, /sslmode=\(disable\|no-verify\)|ssl=false/,
   'the live schema parity verifier never accepts a TLS opt-out');
