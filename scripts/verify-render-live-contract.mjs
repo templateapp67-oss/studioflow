@@ -38,6 +38,15 @@ assert.match(previewWorkflow, /wrangler@4\.44\.0 deploy --dry-run --config wrang
 assert.match(previewWorkflow, /Node-only development dependencies leaked into the Worker bundle/);
 assert.match(previewWorkflow, /name: Start the Cloudflare Worker locally and verify health/);
 assert.match(previewWorkflow, /wrangler@4\.44\.0 dev --local/);
+assert.match(previewWorkflow, /--config wrangler\\.local-audit\\.jsonc/);
+const localAuditWorkerConfig = JSON.parse(readFileSync('wrangler.local-audit.jsonc', 'utf8'));
+assert.equal(localAuditWorkerConfig.name, 'nexora-studioflow-local-audit');
+assert.equal(localAuditWorkerConfig.workers_dev, true);
+assert.equal(localAuditWorkerConfig.routes, undefined, 'local Worker smoke must not infer a production route origin');
+assert.equal(localAuditWorkerConfig.vars.SUPABASE_URL, 'https://studioflow-preview.invalid');
+assert.equal(localAuditWorkerConfig.vars.VITE_SUPABASE_URL, 'https://studioflow-preview.invalid');
+assert.equal(workerConfig.vars.SUPABASE_URL, 'https://zilwgiuiygqqardzutxi.supabase.co',
+  'production Worker config must remain unchanged by the local audit fixture');
 assert.match(previewWorkflow, /--local-protocol https/);
 assert.match(previewWorkflow, /NODE_EXTRA_CA_CERTS/);
 assert.match(previewWorkflow, /https:\/\/127\.0\.0\.1:4180/);
