@@ -661,12 +661,7 @@ check('Cloudflare exact-commit browser evidence starts independently of regressi
   assert.equal(workflow.jobs.local_browser?.if, null,
     'the local-browser job runs unconditionally for both PR and push triggers');
   const source = read('.github/workflows/cloudflare-preview.yml');
-  const localBrowserStart = source.indexOf('  local_browser:');
-  const nextJobStart = source.indexOf('\n  ', localBrowserStart + 1);
-  assert.ok(localBrowserStart >= 0 && nextJobStart > localBrowserStart, 'the local_browser job block exists');
-  const localBrowserBlock = source.slice(localBrowserStart, nextJobStart);
-  assert.ok(localBrowserBlock, 'the local_browser job block exists');
-  assert.ok(!localBrowserBlock.includes('needs:'),
+  assert.ok(!workflow.jobs.local_browser?.needs,
     'the exact-commit browser check is not hidden behind the regression job');
 
   const entry = REQUIRED_CHECKS.find((item) => item.name === 'Cloudflare exact-commit local browser and health');
@@ -681,10 +676,10 @@ check('Cloudflare exact-commit browser evidence starts independently of regressi
 check('Cloudflare primary checks and legacy aliases are fail-closed and synchronized', () => {
   const bun = parsed.get('cloudflare-bun.yml');
   const preview = parsed.get('cloudflare-preview.yml');
-  assert.equal(bun.jobs['render-bun']?.name, 'Cloudflare Bun Verification');
+  assert.equal(bun.jobs['cloudflare-bun']?.name, 'Cloudflare Bun Verification');
   assert.equal(preview.jobs.regression?.name, 'Cloudflare required build and regression');
   for (const [document, alias, primary, legacyName] of [
-    [bun, 'legacy_bun_check', 'render-bun', 'render-bun'],
+    [bun, 'legacy_bun_check', 'cloudflare-bun', 'render-bun'],
     [preview, 'legacy_regression_check', 'regression', 'Render required build and regression'],
     [preview, 'legacy_local_browser_check', 'local_browser', 'Render exact-commit local browser and health'],
   ]) {
