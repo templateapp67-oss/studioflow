@@ -100,6 +100,11 @@ export function contentSecurityPolicy(options = {}) {
   ];
   if (allowOpenAIRealtime) connectSrc.push('https://api.openai.com');
   if (allowSarvamRealtime) connectSrc.push('wss://apps.sarvam.ai');
+  // A non-routable Supabase origin is used only by isolated preview tests.
+  // This flag is never enabled for normal/production requests.
+  if (options.allowPreviewSupabaseFixture === true) {
+    connectSrc.push('https://studioflow-preview.invalid');
+  }
   const frameSrcIndex = directives.findIndex((directive) => directive.startsWith('frame-src '));
   if (frameSrcIndex >= 0) directives.splice(frameSrcIndex, 0, connectSrc.join(' '));
   else directives.push(connectSrc.join(' '));
