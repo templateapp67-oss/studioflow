@@ -22,6 +22,7 @@ const bookingAudit = readFileSync('scripts/verify-booking-preview-browser.mjs', 
 const migrationHistory = readFileSync('scripts/verify-supabase-migration-history.mjs', 'utf8');
 const productionParity = readFileSync('scripts/verify-production-schema-parity.mjs', 'utf8');
 const productionParitySelftest = readFileSync('scripts/verify-production-schema-parity-selftest.mjs', 'utf8');
+const databaseTarget = readFileSync('scripts/lib/supabaseDatabaseTarget.mjs', 'utf8');
 
 assert.match(previewWorkflow, /^name: Cloudflare Preview CI/m);
 assert.match(previewWorkflow, /pull_request:\s*\n\s*branches: \[main\]/);
@@ -134,7 +135,11 @@ assert.ok(production.includes('SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}')
 assert.ok(production.includes('name: Verify production schema, RLS, RPC and relation parity (read-only)'));
 assert.ok(production.includes('node scripts/verify-production-schema-parity.mjs'));
 assert.match(productionParity, /SUPABASE_EXPECTED_PROJECT_REF/);
-assert.match(productionParity, /direct Postgres URI/);
+assert.match(productionParity, /validateSupabaseDatabaseTarget/);
+assert.match(databaseTarget, /pooler\\.supabase\\.com/);
+assert.match(databaseTarget, /postgres\\.\\$\\{expectedProjectRef\\}/);
+assert.match(databaseTarget, /5432/);
+assert.match(databaseTarget, /target\\.port && target\\.port !== '5432'/);
 assert.match(productionParity, /rejectUnauthorized: true/);
 assert.match(productionParity, /\^\[a-z0-9\]\{20\}\$/);
 assert.doesNotMatch(productionParity, /sslmode=\(disable\|no-verify\)|ssl=false/);
@@ -142,6 +147,8 @@ assert.match(productionParity, /default_transaction_read_only=on/);
 assert.match(productionParity, /connectionTimeoutMillis: 15_000/);
 assert.match(productionParity, /statement_timeout: 30_000/);
 assert.ok(productionParitySelftest.includes('attacker.example'));
+assert.match(productionParitySelftest, /sessionPooler/);
+assert.match(productionParitySelftest, /6543/);
 assert.match(productionParitySelftest, /must-never-appear-in-logs/);
 
 assert.match(phase08, /verify_only\) ;;/);
