@@ -15,6 +15,8 @@ must not be described as active until `node scripts/check-branch-protection.mjs`
 Status legend used throughout — **PASS**, **FAIL**, **SKIPPED (reason)**, **BLOCKED**,
 **NOT RUN**. Every row of §11 carries one of these; nothing is left implicit.
 
+**Current execution model (2026-12-24):** The authoritative `Release gate` runs on the PR head through `pull_request`, and re-evaluates review/label state through `pull_request_review`. It polls every applicable required and PR-conditional check run for that exact SHA until terminal, using the evaluator's `--wait-for-evidence` support or the bounded compatibility preflight. The `workflow_run` trigger has been removed because each upstream completion used to launch a redundant second gate run; this does **not** remove or weaken any upstream check requirement. Manual PR re-evaluations must provide an explicit PR number and SHA. Older sections below that describe `workflow_run` behavior refer to historical runs and earlier gate designs, not the current workflow trigger.
+
 ---
 
 ## 1. What was actually built
@@ -27,7 +29,7 @@ Status legend used throughout — **PASS**, **FAIL**, **SKIPPED (reason)**, **BL
 | `scripts/verify-release-gate.mjs` | Suite: fixtures, CLI fail-closed behaviour, inventory integrity, workflow invites, documentation | PASS — 9 checks (part of `verify-*` discovery, so `npm test` and CI run it) |
 | `scripts/check-branch-protection.mjs` | Reads real rulesets/branch protection and reports ENFORCED / PARTIAL / NOT_ENFORCED / BLOCKED | PASS — real repository read, status NOT_ENFORCED |
 | `scripts/apply-main-protection.mjs` | Generates and (with admin rights) applies the exact ruleset from the manifest | PASS — `--print` and `--diff` verified; `--apply` BLOCKED (no admin scope) |
-| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `workflow_run` + `workflow_dispatch` + daily `schedule` (branch-mode evaluation of `main`) | PASS — see §8, §10 |
+| `.github/workflows/release-gate.yml` | `Release gate` workflow: `pull_request` + `pull_request_review` + `workflow_dispatch` + daily `schedule` (branch-mode evaluation of `main`) | PASS — exact-SHA upstream-check polling; no `workflow_run` duplicate evaluations |
 | `docs/qa/nexora-stabilization/05-required-checks.md` | This document | PASS |
 
 No existing workflow was deleted, renamed or weakened. No merge, no production deployment, no
