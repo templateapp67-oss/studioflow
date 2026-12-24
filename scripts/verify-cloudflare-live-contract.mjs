@@ -136,8 +136,11 @@ assert.ok(production.includes('name: Verify production schema, RLS, RPC and rela
 assert.ok(production.includes('node scripts/verify-production-schema-parity.mjs'));
 assert.match(productionParity, /SUPABASE_EXPECTED_PROJECT_REF/);
 assert.match(productionParity, /validateSupabaseDatabaseTarget/);
-assert.ok(databaseTarget.includes('pooler\\\\.supabase\\\\.com'));
-assert.ok(databaseTarget.includes('postgres.${expectedProjectRef}'));
+assert.ok(databaseTarget.includes('.pooler'));
+assert.ok(databaseTarget.includes('.supabase.com'));
+assert.ok(databaseTarget.includes('target.username === `postgres.${expectedProjectRef}`'));
+const stagingTarget = readFileSync('scripts/staging-target.mjs', 'utf8');
+assert.match(stagingTarget, /validateSupabaseDatabaseTarget/);
 assert.match(databaseTarget, /5432/);
 assert.ok(databaseTarget.includes("target.port && target.port !== '5432'"));
 assert.match(productionParity, /rejectUnauthorized: true/);
