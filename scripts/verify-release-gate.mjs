@@ -682,7 +682,7 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
   assert.ok(triggers.includes('pull_request'), 'runs on pull_request so the check attaches to the head SHA');
   assert.ok(!triggers.includes('pull_request_target'), 'does not use pull_request_target');
   assert.ok(!triggers.includes('workflow_run'), 'upstream workflow completions cannot fan out duplicate gate runs');
-  assert.doesNotMatch(read('.github/workflows/release-gate.yml'), /^\\s*workflow_run:/m,
+  assert.doesNotMatch(read('.github/workflows/release-gate.yml'), /^\s*workflow_run:/m,
     'the trusted gate has no workflow_run trigger');
   assert.ok(triggers.includes('workflow_dispatch'), 'can be verified manually');
   const permissionText = read('.github/workflows/release-gate.yml').split(/\r?\n/)

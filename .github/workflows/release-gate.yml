@@ -48,7 +48,7 @@ permissions: {}
 concurrency:
   group: release-gate-${{ github.event_name }}-${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
   # GitHub replaces an existing pending run in a shared concurrency group even
-  # when cancel-in-progress is false. Isolate every notification and attempt;
+  # when cancel-in-progress is false. Isolate every PR/review event and attempt;
   # the evaluator still requires terminal evidence for the exact SHA.
   cancel-in-progress: false
 jobs:
