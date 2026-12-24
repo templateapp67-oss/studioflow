@@ -10,9 +10,13 @@
   const widgetScript = document.createElement('script');
   widgetScript.id = 'dograh-widget';
   widgetScript.src = 'https://app.dograh.com/embed/dograh-widget.js?token=emb_TdCPjUtp0YNpfRwoOmrFEE_0FY-uDnr6GQ4QBWOOsbU&environment=production&apiEndpoint=https://api.dograh.com';
+  // Context is visitor-controlled in Dograh. Never forward URL query strings
+  // or fragments, which may contain booking identifiers or temporary tokens.
+  const publicPageUrl = window.location.origin + window.location.pathname;
+  const todayInIndia = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   widgetScript.setAttribute('data-dograh-context', JSON.stringify({
-    page_url: window.location.href,
-    today: new Date().toISOString().slice(0, 10)
+    page_url: publicPageUrl,
+    today: todayInIndia
   }));
   widgetScript.async = true;
   (document.head || document.body || document.documentElement).appendChild(widgetScript);
