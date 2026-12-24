@@ -1337,7 +1337,7 @@ try {
         created_at: new Date().toISOString(),
       },
     }));
-  });
+  }, `${supabaseOrigin}/auth/v1`);
 
   const signedInHomeResponse = await page.goto(new URL('/', origin).toString(), { waitUntil: 'domcontentloaded' });
   assert.equal(signedInHomeResponse?.status(), 200, 'an authenticated owner can open the platform root');
