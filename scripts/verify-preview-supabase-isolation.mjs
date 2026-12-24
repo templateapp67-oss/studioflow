@@ -36,8 +36,9 @@ assert.ok(guard.includes("if (previewIsolation && host && !local.has(normalizedH
   'only strict browser preview processes deny non-loopback TCP destinations');
 const socketHook = guard.indexOf('const connect = net.Socket.prototype.connect;');
 const enforcementMode = guard.indexOf('if (enforceSupabaseIsolation) {');
-assert.ok(enforcementMode >= 0 && socketHook > enforcementMode && socketHook - enforcementMode < 160,
-  'Node TCP interception must be installed only when Supabase isolation is enabled');
+const enforcementEnd = guard.indexOf('\n}\n\nconst root', enforcementMode);
+assert.ok(enforcementMode >= 0 && socketHook > enforcementMode && enforcementEnd > socketHook,
+  'Node TCP interception must be installed inside the Supabase isolation guard');
 assert.match(guard, /process\.exit\(1\)/);
 
 assert.match(supabaseClient, /STUDIOFLOW_NODE_TEST_FIXTURE/);
