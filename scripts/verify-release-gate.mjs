@@ -653,14 +653,14 @@ check('tamper-guard paths all exist in the repository', () => {
 });
 
 check('Cloudflare exact-commit browser evidence starts independently of regression', () => {
-  const workflow = parsed.get('render-preview.yml');
+  const workflow = parsed.get('cloudflare-preview.yml');
   assert.ok(workflow.triggers.includes('pull_request'), 'Cloudflare Preview CI runs for PRs targeting main');
   assert.equal(workflow.jobs.local_browser?.name, 'Cloudflare exact-commit local browser and health',
     'the primary local-browser check uses its Cloudflare name');
   assert.ok(workflow.triggers.includes('push'), 'Cloudflare Preview CI also runs on pushes');
   assert.equal(workflow.jobs.local_browser?.if, null,
     'the local-browser job runs unconditionally for both PR and push triggers');
-  const source = read('.github/workflows/render-preview.yml');
+  const source = read('.github/workflows/cloudflare-preview.yml');
   const localBrowserStart = source.indexOf('  local_browser:');
   const nextJobStart = source.indexOf('\n  ', localBrowserStart + 1);
   assert.ok(localBrowserStart >= 0 && nextJobStart > localBrowserStart, 'the local_browser job block exists');
@@ -679,8 +679,8 @@ check('Cloudflare exact-commit browser evidence starts independently of regressi
 });
 
 check('Cloudflare primary checks and legacy aliases are fail-closed and synchronized', () => {
-  const bun = parsed.get('render-bun.yml');
-  const preview = parsed.get('render-preview.yml');
+  const bun = parsed.get('cloudflare-bun.yml');
+  const preview = parsed.get('cloudflare-preview.yml');
   assert.equal(bun.jobs['render-bun']?.name, 'Cloudflare Bun Verification');
   assert.equal(preview.jobs.regression?.name, 'Cloudflare required build and regression');
   for (const [document, alias, primary, legacyName] of [
