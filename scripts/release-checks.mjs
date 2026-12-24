@@ -166,7 +166,7 @@ export const REQUIRED_CHECKS = [
   {
     name: 'Cloudflare Bun Verification',
     workflow: 'Cloudflare Bun Verification',
-    workflowFile: '.github/workflows/render-bun.yml',
+    workflowFile: '.github/workflows/cloudflare-bun.yml',
     job: 'render-bun',
     classification: 'required',
     evidence: 'offline',
@@ -176,7 +176,7 @@ export const REQUIRED_CHECKS = [
   {
     name: 'Cloudflare required build and regression',
     workflow: 'Cloudflare Preview CI',
-    workflowFile: '.github/workflows/render-preview.yml',
+    workflowFile: '.github/workflows/cloudflare-preview.yml',
     job: 'regression',
     classification: 'required',
     evidence: 'offline',
@@ -186,7 +186,7 @@ export const REQUIRED_CHECKS = [
   {
     name: 'Cloudflare exact-commit local browser and health',
     workflow: 'Cloudflare Preview CI',
-    workflowFile: '.github/workflows/render-preview.yml',
+    workflowFile: '.github/workflows/cloudflare-preview.yml',
     job: 'local_browser',
     classification: 'required',
     evidence: 'local-preview',
@@ -199,7 +199,7 @@ export const REQUIRED_CHECKS = [
   {
     name: 'render-bun',
     workflow: 'Cloudflare Bun Verification',
-    workflowFile: '.github/workflows/render-bun.yml',
+    workflowFile: '.github/workflows/cloudflare-bun.yml',
     job: 'legacy_bun_check',
     classification: 'conditional',
     evidence: 'offline',
@@ -210,7 +210,7 @@ export const REQUIRED_CHECKS = [
   {
     name: 'Render required build and regression',
     workflow: 'Cloudflare Preview CI',
-    workflowFile: '.github/workflows/render-preview.yml',
+    workflowFile: '.github/workflows/cloudflare-preview.yml',
     job: 'legacy_regression_check',
     classification: 'conditional',
     evidence: 'offline',
@@ -221,7 +221,7 @@ export const REQUIRED_CHECKS = [
   {
     name: 'Render exact-commit local browser and health',
     workflow: 'Cloudflare Preview CI',
-    workflowFile: '.github/workflows/render-preview.yml',
+    workflowFile: '.github/workflows/cloudflare-preview.yml',
     job: 'legacy_local_browser_check',
     classification: 'conditional',
     evidence: 'local-preview',
@@ -324,7 +324,7 @@ export const REQUIRED_CHECKS = [
   {
     name: 'Cloudflare Worker exact-commit live browser and health',
     workflow: 'Cloudflare Worker Production Audit',
-    workflowFile: '.github/workflows/render-production-audit.yml',
+    workflowFile: '.github/workflows/cloudflare-production-audit.yml',
     job: 'live',
     classification: 'post-merge',
     evidence: 'hosted',
