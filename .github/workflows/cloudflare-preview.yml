@@ -201,6 +201,16 @@ jobs:
           # GStreamer and other shared libraries. Fail if provisioning fails.
           /tmp/pw-cloudflare/node_modules/.bin/playwright install --with-deps chromium firefox webkit
 
+      - name: Verify subscription receipt, checkout and cancellation browser journey
+        if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
+        env:
+          NEXORA_BROWSER_E2E: '1'
+          NEXORA_BROWSER_EVIDENCE_PATH: test-results/qa/nexora-subscription-browser-e2e.json
+          STUDIOFLOW_LOCAL_AUDIT: '1'
+          STUDIOFLOW_PREVIEW_ISOLATION: '1'
+          NODE_OPTIONS: --require=${{ github.workspace }}/scripts/offline-browser.cjs
+        run: node scripts/verify-nexora-subscription-browser-e2e.mjs
+
       - name: Verify Nexora responsive layout and hydration
         if: ${{ !cancelled() && steps.local_health.outcome == 'success' && steps.browsers.outcome == 'success' }}
         env:
