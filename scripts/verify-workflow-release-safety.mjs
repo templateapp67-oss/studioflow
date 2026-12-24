@@ -334,7 +334,6 @@ assert(!tokenGate.includes('continue-on-error: true'));
 const cloudflareBuild = deploy.split('- name: Build Cloudflare Worker and static assets')[1]?.split('\n      - ')[0];
 assert(cloudflareBuild?.includes('npm run build:cloudflare'));
 const cloudflareDeploy = deploy.split('- name: Deploy reviewed commit to Cloudflare Workers')[1]?.split('\n      - ')[0];
-const workerSmokeSource = readFileSync('scripts/cloudflare-worker-smoke.mjs', 'utf8');
 const pinnedWrangler = workerSmokeSource.match(/const WRANGLER_VERSION = '([^']+)'/)?.[1];
 assert(pinnedWrangler, 'Cloudflare Worker smoke must pin Wrangler');
 assert(cloudflareDeploy?.includes(`wrangler@${pinnedWrangler} deploy --config wrangler.jsonc`),
