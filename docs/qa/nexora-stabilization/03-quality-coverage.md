@@ -121,12 +121,18 @@ No secret value is ever written to a report; only the prerequisite token name.
 The protected post-merge Production workflow has one additional database prerequisite that is
 outside PR QA modes: the `production-db` GitHub Environment must provide
 `SUPABASE_DB_URL` alongside `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD`.
-The URL must be the direct Postgres URI for the reviewed project
-(`db.<project-ref>.supabase.co:5432/postgres`, user `postgres`, no query overrides).
-The workflow runs `verify-production-schema-parity.mjs` as a read-only schema/RLS/RPC
-catalog check before the Supabase migration dry-run. A missing or mismatched connection
-does not pass: the migration job marks the target unconfigured and the production Worker
-deploy remains blocked. No SQL is applied by this parity step.
+For GitHub Actions on the Supabase Free plan, use the shared **Session pooler** URI
+copied from Supabase Dashboard → Connect → Session pooler. The username must be
+`postgres.<project-ref>`, the host must be the exact pooler hostname supplied by Supabase,
+and the database/port must be `postgres:5432`. Do not use transaction-pooler mode
+(port `6543`). The direct `db.<project-ref>.supabase.co` endpoint is also accepted only
+where IPv6 or the project's IPv4 add-on is available. No query/SSL overrides are accepted.
+
+The workflow runs `verify-production-schema-parity.mjs` as a read-only migration-ledger,
+application RPC/relation, notification RLS/grant and preference-contract check before the
+Supabase migration dry-run. A missing or mismatched connection does not pass: the migration
+job marks the target unconfigured and the production Worker deploy remains blocked. No SQL
+is applied by this parity step.
 
 ---
 
