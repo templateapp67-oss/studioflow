@@ -28,15 +28,17 @@ The widget embed token is intentionally browser-visible. Its effective boundary 
 
 ## Model configuration for Hindi, Hinglish, and English
 
-Use a **standard LLM + STT + TTS** configuration for the first multilingual release:
+Use **Google Gemini 3.8 Live in Dograh Realtime mode** as the primary browser voice pipeline:
 
-- **LLM:** Google AI Studio / Gemini, using a stable, low-latency Flash model actually offered in the connected Dograh workspace. Add the Google AI Studio API key only in Dograh's model configuration.
-- **STT:** choose a Dograh-supported transcriber whose current model explicitly supports both Hindi and English. Configure Hindi/English or the provider's multilingual auto-detect mode. Test code-switching in the same utterance; do not assume a single-language setting understands Hinglish.
-- **TTS:** choose a Dograh-supported voice that has been auditioned for clear Hindi and English pronunciation. Verify the chosen voice in the Dograh dashboard; the TTS provider/model and voice selection are account/model dependent.
+- **Realtime provider:** Add a Google AI Studio provider connection in Dograh and enter the Google API key only in that private provider form. Never put the key in StudioFlow, a browser script, the workflow prompt, a GitHub file, or chat.
+- **Realtime model:** Create a named **Realtime** model configuration and select `gemini-3.8-live` (not the retired/older `gemini-3.1-flash-live-preview`). Dograh's current setup guide identifies Gemini 3.8 Live as its Realtime model; Google's current Live API docs list Hindi (`hi-IN`) and English (India) and say the model can switch languages naturally. Explicitly instruct it to converse in Hindi, Hinglish, and English, then prove code-switching with real calls.
+- **Voice:** audition the available Gemini voices in Dograh with both Hindi and English sample phrases. Select only after checking pronunciation, tone, and intelligibility; do not choose a voice by name alone.
+- **Separate LLM:** Realtime mode still needs a normal text LLM in the LLM tab for out-of-band work such as extraction and post-call QA. Select a stable Gemini Flash text model offered by the workspace and keep its temperature and output length conservative. The realtime model handles speech input/output; do not add separate STT/TTS services to this Realtime configuration.
+- **Agent assignment:** select the saved Realtime configuration in the existing workflow's Settings → Model Configuration, save, validate and publish the workflow version after the prompt and knowledge base are ready.
 
-Do **not** select Gemini 3.1 Live (`google_realtime`) for the Hindi/Hinglish launch without re-verifying language support. The current Dograh Model Configurations documentation lists the Gemini 3.1 Live language as English only. It can be reconsidered for an English-only configuration, or after Dograh documents and the workspace exposes Hindi support. A free Gemini text-model tier does not make the whole voice pipeline free: transcription, speech generation, Dograh credits, and any future telephony may have separate limits or charges.
+Google documents Hindi and English support in Gemini Live, but this is not proof of perfect Hinglish code-switching for NEXORA product names, Indian accents, or noisy microphones. Those must pass the acceptance tests below. Keep a cascade fallback (separate STT/LLM/TTS) out of the first release unless Gemini 3.8 fails a measured language or reliability test; Dograh lists Sarvam and other transcriber/voice providers, and Sarvam's codemix mode may be evaluated as an alternative.
 
-Keep the model temperature conservative and response length short. Do not configure a fallback provider until its language, latency, cost, and data-processing settings have been checked.
+The Google AI Studio free tier is rate-limited and must not be treated as an unlimited production budget. Google model usage and any Dograh Cloud platform/usage charges are separate; check the current account pricing before enabling public traffic.
 
 ## Start Call greeting
 
