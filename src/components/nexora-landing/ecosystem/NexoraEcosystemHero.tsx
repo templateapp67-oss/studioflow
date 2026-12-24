@@ -24,7 +24,7 @@ import './nexoraEcosystemHero.css';
  */
 
 const NAV_LINKS = [
-  { label: 'About NEXORA', href: '/about' },
+  { label: 'About Rogentara', href: '/about' },
   { label: 'Salon Onboarding', href: '/salon-onboarding' },
   { label: 'Salon Growth', href: '/salon-growth' },
   { label: 'Growth Partner Rewards', href: '/growth-partner-rewards' },
@@ -138,7 +138,7 @@ export function NexoraEcosystemHero({
           <NexoraBreadcrumbs path={path} />
           <p className="nxh-hero__eyebrow">
             <span className="nxh-hero__eyebrow-dot" aria-hidden="true" />
-            Nexora SalonOS
+            {isAbout ? 'Rogentara Technologies Private Limited' : 'Nexora SalonOS'}
             <span className="nxh-hero__eyebrow-sep" aria-hidden="true">
               /
             </span>

@@ -1,9 +1,11 @@
 import { ArrowRight } from 'lucide-react';
+import { RogentaraSocialLinks } from './RogentaraSocialLinks';
 import { NexoraMark } from '../ui';
 import { useDemoDialog } from '../../nexora-pricing/DemoProvider';
 import { useLandingModel } from '../LandingContentProvider';
 import { NEXORA_KNOWLEDGE_BASE_URL } from '../../../lib/nexoraSupport';
 import { NEXORA_OFFICIAL_WHATSAPP_URL } from '../../../lib/whatsappContact';
+import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_NAME, ROGENTARA_SHORT_DESCRIPTION } from '../../../lib/companyIdentity';
 
 /**
  * Legal documents NEXORA has not published yet. The published privacy notice
@@ -14,11 +16,9 @@ const UNPUBLISHED_LEGAL_DOCUMENTS = ['Terms and Conditions', 'Refund Policy'];
 
 export function SiteFooter() {
   const { openDemo } = useDemoDialog();
-  const { footerNav, footerDescription, footerCopyright, cta } = useLandingModel();
+  const { footerNav, footerDescription, cta } = useLandingModel();
   const year = new Date().getFullYear();
-  const copyright = footerCopyright.includes(String(year))
-    ? footerCopyright
-    : `© ${year} ${footerCopyright.replace(/^©\s*/, '')}`;
+  const copyright = '© ' + year + ' ' + ROGENTARA_COMPANY_NAME + '. All rights reserved.';
 
   return (
     <footer className="sl-footer">
@@ -29,6 +29,10 @@ export function SiteFooter() {
               <NexoraMark tone="dark" />
             </a>
             <p>{footerDescription}</p>
+            <p className="mt-3 text-sm font-bold">{ROGENTARA_COMPANY_NAME}</p>
+            <p className="mt-1 text-sm">{ROGENTARA_SHORT_DESCRIPTION}</p>
+            <p className="mt-2 text-xs">{NEXORA_BRAND_RELATIONSHIP}</p>
+            <a className="mt-3 inline-block" href="/about">About Rogentara</a>
             <a href="/why-nexora">Compare Nexora</a>
             <div className="sl-footer__actions">
               <a className="sl-btn sl-btn--accent" href={cta.signup}>
@@ -68,7 +72,8 @@ export function SiteFooter() {
           </div>
           <div>
             <h2>Social</h2>
-            <p>Official Nexora social destinations are not configured for this page, so no follow links are shown.</p>
+            <p>Follow Rogentara and NEXORA for product updates and announcements.</p>
+            <RogentaraSocialLinks className="mt-3" />
           </div>
           <div>
             <h2>Support</h2>

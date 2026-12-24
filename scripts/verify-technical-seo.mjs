@@ -88,7 +88,7 @@ for (const file of PUBLIC_DOCUMENTS) {
   assert.match(noScriptFallback, /position:\s*static\s*!important;/, file + ' keeps the no-JavaScript menu in normal document flow');
   assert.match(noScriptFallback, /nexora-site-header__toggle[\s\S]*?display:\s*none\s*!important;/, file + ' does not expose an inert hamburger when JavaScript is disabled');
 }
-assert.ok(aboutHtml.includes('NEXORA Editorial Team'), 'the public About page identifies the editorial organisation');
+assert.ok(aboutHtml.includes('Rogentara Editorial Team'), 'the public About page identifies the editorial organisation');
 assert.ok(aboutHtml.includes('#editorial-team'), 'the About page has a stable editorial profile anchor');
 const templateHtml = templateFiles.map((file) => readFileSync(file, 'utf8'));
 assert.ok(templateHtml.every((html) => html.includes('/about#editorial-team')), 'all template pages reference the declared editorial publisher/author profile');
@@ -160,7 +160,7 @@ const llms = readFileSync('public/llms.txt', 'utf8');
 const llmsFull = readFileSync('public/llms-full.txt', 'utf8');
 assert.ok(llms.includes('https://nexorasalon.online/about'), 'llms.txt includes the About page');
 assert.ok(llmsFull.includes('https://nexorasalon.online/template-pages/aurelia-beauty-parlour.html'), 'full AI reference lists the sixteenth template');
-assert.ok(llmsFull.includes('NEXORA Editorial Team'), 'full AI reference identifies the editorial organisation');
+assert.ok(llmsFull.includes('Rogentara Editorial Team'), 'full AI reference identifies the editorial organisation');
 
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8'));
 assert.ok(vercel.rewrites.some((entry) => entry.source === '/about' && entry.destination === '/about/index.html'), '/about rewrites to its prerendered document');

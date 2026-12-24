@@ -175,7 +175,7 @@ assert.ok(homeHtml.includes('WhatsApp Support'), 'homepage footer provides a Wha
 assert.ok(homeHtml.includes('Help Centre'), 'homepage nav links to the public knowledge base');
 assert.ok(homeHtml.includes('aria-label="Chat with NEXORA on WhatsApp"'), 'icon-only WhatsApp shortcut has an accessible name');
 const homepageSource = readFileSync('src/components/PublicHomepage.tsx', 'utf8');
-const siteHeaderSource = readFileSync('src/components/nexora-landing/sections/SiteHeader.tsx', 'utf8');
+const lanewayHeaderSource = readFileSync('src/components/DeployPlatformHeaderLaneway.tsx', 'utf8');
 const mainSource = readFileSync('src/main.tsx', 'utf8');
 assert.ok(mainSource.includes('<AppUpdateManagerAfterHydration />') && mainSource.includes('useEffect(() => setReady(true), [])'), 'app-update polling mounts after the hydration-safe first commit, including public pages');
 const supportWidgetSource = readFileSync('src/components/NexoraTawkWidget.tsx', 'utf8');
@@ -193,8 +193,8 @@ const routerSource = readFileSync('src/AppRouter.tsx', 'utf8');
 assert.ok(routerSource.includes('withNexoraPublicSupport(<NexoraPricingLandingPage />)'), 'pricing page gets Tawk chat');
 assert.ok(routerSource.includes('withNexoraPublicSupport(<PublicHomepage authenticated={authenticated} />)'), 'homepage gets Tawk chat');
 assert.ok(!routerSource.includes('withNexoraPublicSupport(<FullApplication />)'), 'owner app is excluded from the public Tawk widget');
-assert.ok(homepageSource.includes("name: 'data-nexora-whatsapp-cta'") && homepageSource.includes("compactValue: 'mobile-menu'"), 'homepage configures a tracked WhatsApp action for the compact navigation');
-assert.ok(siteHeaderSource.includes('secondaryAction.dataAttribute.compactValue') && siteHeaderSource.includes('{...secondaryActionAttributes}'), 'shared header applies the compact tracking value to its action link');
+assert.ok(lanewayHeaderSource.includes('data-nexora-whatsapp-cta="desktop-header"'), 'the consolidated Laneway header preserves its tracked WhatsApp action');
+assert.ok(lanewayHeaderSource.includes('role="banner"'), 'the consolidated homepage header preserves the page banner landmark');
 assert.ok(!homepageSource.includes('footerVisible') && !homepageSource.includes('nexora-whatsapp-fab'), 'homepage no longer mounts a competing floating WhatsApp shortcut');
 assert.ok(!homeHtml.includes('nexora-whatsapp-fab'), 'server-rendered homepage excludes the removed floating WhatsApp shortcut');
 assert.ok(!homepageCss.includes('nexora-whatsapp-fab'), 'obsolete floating WhatsApp shortcut styles are removed');
@@ -220,14 +220,14 @@ const signedInRootHtml = renderRoutedRoot('persisted-session');
 const signedOutRootHtml = renderRoutedRoot(null);
 assert.ok(signedInRootHtml.includes('public-home-title'), 'authenticated visitors stay on the public root');
 assert.ok(!signedInRootHtml.includes('Owner Workspace'), 'SSR does not read browser-only owner state before hydration');
-assert.ok(signedInRootHtml.includes('Sign In'), 'SSR matches the signed-out prerender until the owner CTA updates after hydration');
+assert.ok(signedInRootHtml.includes('Login'), 'SSR matches the signed-out prerender until the owner CTA updates after hydration');
 assert.ok(signedOutRootHtml.includes('public-home-title'), 'signed-out visitors stay on the public root');
-assert.ok(signedOutRootHtml.includes('Sign In'), 'the routed homepage offers sign-in when no session exists');
+assert.ok(signedOutRootHtml.includes('Login'), 'the routed homepage offers sign-in when no session exists');
 assert.equal((homeHtml.match(/<h1\b/g) || []).length, 1, 'homepage has exactly one H1');
 assert.ok(homeHtml.includes('<h1 id="public-home-title"'), 'homepage H1 is the marketing headline');
 assert.match(homeHtml, /<nav class="nx-breadcrumbs" aria-label="Breadcrumb">[\s\S]*?aria-current="page"[\s\S]*?<\/nav>/, 'homepage exposes its current breadcrumb as a labeled navigation landmark');
 assert.ok(homeHtml.includes('All-in-one salon software for India'), 'homepage renders the approved website-builder and salon-management headline');
-assert.ok(authenticatedHomeHtml.includes('Owner Workspace'), 'signed-in owners receive a workspace action');
+assert.ok(authenticatedHomeHtml.includes('Open Workspace'), 'signed-in owners receive the current workspace action');
 assert.ok(authenticatedHomeHtml.includes('Open Workspace'), 'signed-in owners can open the full workspace');
 assert.ok(!authenticatedHomeHtml.includes('Create My Salon Website'), 'signed-in owners do not see the signup CTA');
 
@@ -402,7 +402,7 @@ for (const meta of NEXORA_TEMPLATE_META) {
   assert.ok(homeHtml.includes(esc(meta.categoryName)), `${meta.templateId} keeps its existing category`);
   assert.ok(homeHtml.includes(esc(nexoraPreviewImage(CATEGORY_TEMPLATES[meta.templateId]))), `${meta.templateId} has reliable preview artwork`);
 }
-for (const text of ['Categories', '16 Templates', 'How It Works', 'FAQ', 'Pricing', 'Sign In', 'Create My Salon Website', 'Explore 16 Templates', 'Choose a template', 'Add your salon details', 'Publish and manage']) {
+for (const text of ['Categories', '16 Templates', 'How it works', 'FAQ', 'Pricing', 'Login', 'Create My Salon Website', 'Explore 16 Templates', 'Choose a template', 'Add your salon details', 'Publish and manage']) {
   assert.ok(homeHtml.includes(text), `homepage includes ${text}`);
 }
 for (const feature of ['16 salon website templates', 'No-code customisation', 'Services and INR pricing', 'Staff profiles', 'Online appointment booking', 'Customers and recall', 'Billing and inventory', 'WhatsApp updates']) {

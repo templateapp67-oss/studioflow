@@ -1,4 +1,5 @@
 import { NEXORA_OFFICIAL_WHATSAPP_URL, NEXORA_OFFICIAL_WHATSAPP_NUMBER } from './whatsappContact.js';
+import { NEXORA_BRAND_RELATIONSHIP, ROGENTARA_COMPANY_NAME, ROGENTARA_SHORT_DESCRIPTION } from './companyIdentity.js';
 
 /** Verified public identity details only; no unverified address or social profiles.
  *
@@ -11,9 +12,16 @@ export function nexoraOrganizationSchema(origin: string) {
   return {
     '@type': 'Organization',
     '@id': `${origin}/#organization`,
-    name: 'NEXORA Salon OS',
+    name: ROGENTARA_COMPANY_NAME,
+    legalName: ROGENTARA_COMPANY_NAME,
     url: `${origin}/`,
-    description: 'A salon website builder and business-management platform for salons, spas and beauty businesses.',
+    description: ROGENTARA_SHORT_DESCRIPTION,
+    brand: {
+      '@type': 'Brand',
+      name: 'NEXORA SalonOS',
+      description: NEXORA_BRAND_RELATIONSHIP,
+      url: `${origin}/`,
+    },
     contactPoint: {
       '@type': 'ContactPoint',
       contactType: 'customer support',
@@ -28,8 +36,8 @@ export function nexoraEditorialTeamSchema(origin: string) {
   return {
     '@type': 'Organization',
     '@id': `${origin}/about#editorial-team`,
-    name: 'NEXORA Editorial Team',
+    name: 'Rogentara Editorial Team',
     url: `${origin}/about`,
-    description: 'The NEXORA team responsible for reviewing product information, salon setup guidance and published platform documentation.',
+    description: 'The Rogentara team responsible for reviewing company information, product capabilities and published platform documentation.',
   };
 }
