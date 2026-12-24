@@ -1163,7 +1163,7 @@ try {
   await page.evaluate(() => {
     const wrapper = document.querySelector('.public-homepage__template-preview');
     wrapper?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'touch' }));
-  }, `${supabaseOrigin}/auth/v1`);
+  });
   await page.waitForTimeout(400);
   assert.equal(await touchTrigger.getAttribute('aria-expanded'), 'false', 'touch pointers do not open a hover-only card');
 
