@@ -660,7 +660,6 @@ check('Cloudflare exact-commit browser evidence starts independently of regressi
   assert.ok(workflow.triggers.includes('push'), 'Cloudflare Preview CI also runs on pushes');
   assert.equal(workflow.jobs.local_browser?.if, null,
     'the local-browser job runs unconditionally for both PR and push triggers');
-  const source = read('.github/workflows/cloudflare-preview.yml');
   assert.ok(!workflow.jobs.local_browser?.needs,
     'the exact-commit browser check is not hidden behind the regression job');
 
