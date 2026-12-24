@@ -14,6 +14,10 @@ const server = readFileSync('server.ts', 'utf8');
 const storefront = readFileSync('api/storefront.ts', 'utf8');
 const packageJson = JSON.parse(readFileSync('package.json', 'utf8'));
 const phase08 = readFileSync('.github/workflows/phase08-production-verification.yml', 'utf8');
+const ciWorkflow = readFileSync('.github/workflows/ci.yml', 'utf8');
+const workerSmoke = readFileSync('scripts/cloudflare-worker-smoke.mjs', 'utf8');
+const wranglerVersion = workerSmoke.match(/const WRANGLER_VERSION = '([^']+)'/)?.[1];
+assert.ok(wranglerVersion, 'local Worker smoke must pin an explicit Wrangler version');
 const bookingAudit = readFileSync('scripts/verify-booking-preview-browser.mjs', 'utf8');
 const migrationHistory = readFileSync('scripts/verify-supabase-migration-history.mjs', 'utf8');
 
@@ -27,10 +31,12 @@ assert.match(previewWorkflow, /scripts\/verify-booking-preview-browser\.mjs/);
 assert.doesNotMatch(previewWorkflow, /https:\/\/nexorasalon\.online/);
 assert.match(previewWorkflow, /name: Build and validate Cloudflare Worker bundle without deployment/);
 assert.match(previewWorkflow, /npm run build:cloudflare/);
-assert.match(previewWorkflow, /wrangler@4\.44\.0 deploy --dry-run --config wrangler\.jsonc/);
+assert.ok(previewWorkflow.includes('wrangler@' + wranglerVersion + ' deploy --dry-run --config wrangler.jsonc'),
+  'Cloudflare preview dry-run must use the exact Wrangler release validated by the local Worker smoke');
 assert.match(previewWorkflow, /Node-only development dependencies leaked into the Worker bundle/);
 assert.match(previewWorkflow, /name: Start the Cloudflare Worker locally and verify health/);
-assert.match(previewWorkflow, /wrangler@4\.44\.0 dev --local/);
+assert.ok(previewWorkflow.includes('wrangler@' + wranglerVersion + ' dev --local'),
+  'Cloudflare preview Worker runtime must use the exact Wrangler release validated by the local Worker smoke');
 assert.match(previewWorkflow, /--local-protocol https/);
 assert.match(previewWorkflow, /NODE_EXTRA_CA_CERTS/);
 assert.match(previewWorkflow, /https:\/\/127\.0\.0\.1:4180/);
@@ -61,7 +67,10 @@ for (const uses of auditActions) {
 assert.match(production, /^  deploy:\s*\n\s+name: Deploy to Cloudflare Workers/m);
 assert.match(production, /CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CLOUDFLARE_API_TOKEN \}\}/);
 assert.match(production, /npm run build:cloudflare/);
-assert.match(production, /wrangler@4\.44\.0 deploy/);
+assert.ok(production.includes('wrangler@' + wranglerVersion + ' deploy --config wrangler.jsonc'),
+  'production deployment must use the exact Wrangler release validated by the local Worker smoke');
+assert.ok(ciWorkflow.includes('wrangler@' + wranglerVersion + ' --version'),
+  'CI must precache the same Wrangler release before its offline Worker smoke');
 assert.match(production, /STUDIOFLOW_GIT_COMMIT:\$\{GITHUB_SHA\}/);
 assert.match(production, /scripts\/cloudflare-worker-health\.mjs/);
 assert.doesNotMatch(production, /RENDER_API_KEY|RENDER_SERVICE_ID|Deploy to Render|deploy-render-production\.mjs/,
