@@ -32,6 +32,8 @@ assert.match(guard, /guardedPreviewFetch/);
 assert.match(guard, /playwright-route/);
 assert.match(guard, /if \(previewIsolation && host && !local\.has\(normalizedHost\)\)/,
   'only strict preview processes deny outbound TCP; ordinary unit verifiers may use their mocked transports');
+assert.match(guard, /if \(previewIsolation\) \{\\s+const connect = net\.Socket\.prototype\.connect;/,
+  'Node TCP interception must not be installed in non-preview verifier processes');
 assert.match(guard, /process\.exit\(1\)/);
 
 assert.match(supabaseClient, /STUDIOFLOW_NODE_TEST_FIXTURE/);
