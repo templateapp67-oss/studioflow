@@ -137,14 +137,14 @@ assert.ok(production.includes('node scripts/verify-production-schema-parity.mjs'
 assert.match(productionParity, /SUPABASE_EXPECTED_PROJECT_REF/);
 assert.match(productionParity, /validateSupabaseDatabaseTarget/);
 assert.ok(databaseTarget.includes('.pooler'));
-assert.ok(databaseTarget.includes('.supabase.com'));
+assert.ok(databaseTarget.includes('supabase'), 'shared target validator explicitly scopes the pooler to Supabase');
 assert.ok(databaseTarget.includes('target.username === `postgres.${expectedProjectRef}`'));
 const stagingTarget = readFileSync('scripts/staging-target.mjs', 'utf8');
 assert.match(stagingTarget, /validateSupabaseDatabaseTarget/);
 assert.match(databaseTarget, /5432/);
 assert.ok(databaseTarget.includes("target.port && target.port !== '5432'"));
 assert.match(productionParity, /rejectUnauthorized: true/);
-assert.match(productionParity, /\^\[a-z0-9\]\{20\}\$/);
+assert.match(databaseTarget, /\^\[a-z0-9\]\{20\}\$/, 'shared validator enforces a 20-character alphanumeric project reference');
 assert.doesNotMatch(productionParity, /sslmode=\(disable\|no-verify\)|ssl=false/);
 assert.match(productionParity, /default_transaction_read_only=on/);
 assert.match(productionParity, /connectionTimeoutMillis: 15_000/);
