@@ -661,7 +661,10 @@ check('Cloudflare exact-commit browser evidence starts independently of regressi
   assert.equal(workflow.jobs.local_browser?.if, null,
     'the local-browser job runs unconditionally for both PR and push triggers');
   const source = read('.github/workflows/render-preview.yml');
-  const localBrowserBlock = source.match(/(?:^|\\n)  local_browser:\\n([\\s\\S]*?)(?=\\n  [A-Za-z0-9_-]+:\\n|$)/)?.[1];
+  const localBrowserStart = source.indexOf('  local_browser:');
+  const nextJobStart = source.indexOf('\n  ', localBrowserStart + 1);
+  assert.ok(localBrowserStart >= 0 && nextJobStart > localBrowserStart, 'the local_browser job block exists');
+  const localBrowserBlock = source.slice(localBrowserStart, nextJobStart);
   assert.ok(localBrowserBlock, 'the local_browser job block exists');
   assert.doesNotMatch(localBrowserBlock, /^\\s+needs:/m,
     'the exact-commit browser check is not hidden behind the regression job');
@@ -687,7 +690,7 @@ check('Cloudflare primary checks and legacy aliases are fail-closed and synchron
   ]) {
     assert.equal(document.jobs[alias]?.name, legacyName, alias + ' preserves the exact old check name');
     assert.equal(document.jobs[alias]?.needs, primary, alias + ' waits for its primary Cloudflare job');
-    assert.match(document.jobs[alias]?.if || '', /always\\(\\)/,
+    assert.ok((document.jobs[alias]?.if || '').includes('always()'),
       alias + ' executes its result check even when the primary job fails or skips');
   }
   for (const primaryName of [
