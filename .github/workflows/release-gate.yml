@@ -25,16 +25,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   pull_request_review:
     types: [submitted, edited, dismissed]
-  workflow_run:
-    workflows:
-      - CI
-      - NEXORA Jaipur Competition CI
-      - Render Bun verification
-      - Render Preview CI
-      - Security scans
-      - StudioFlow dependency audit
-      - Supabase Preview
-    types: [completed]
   workflow_dispatch:
     inputs:
       pr:
@@ -56,10 +46,9 @@ permissions: {}
 # workflow_run runs are secondary diagnostics/re-evaluations and must pass the
 # same exact-SHA barrier before evaluating a PR.
 concurrency:
-  group: release-gate-${{ github.event_name }}-${{ github.event.workflow_run.head_sha || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-  # GitHub replaces an existing pending run in a shared concurrency group even
-  # when cancel-in-progress is false. Isolate every notification and attempt;
-  # the evaluator still requires terminal evidence for the exact SHA.
+  group: release-gate-${{ github.event.pull_request.number || 'branch' }}-${{ github.event.pull_request.head.sha || github.sha }}
+  # A new PR-head revision supersedes an older gate run; evidence remains pinned
+  # to the exact current head SHA.
   cancel-in-progress: false
 jobs:
   release-gate:
