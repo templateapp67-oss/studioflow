@@ -148,7 +148,7 @@ export async function startServer(options: ServerStartOptions = {}) {
   // path, matching the `redirects` rule in vercel.json. Preview/ephemeral hosts
   // (`.vercel.app`, `.e2b.app`, localhost, IPs) are never redirected.
   app.use(canonicalHostRedirect());
-  if (process.env.STUDIOFLOW_RENDER_PREVIEW === '1') {
+  if (process.env.STUDIOFLOW_LOCAL_AUDIT === '1' || process.env.STUDIOFLOW_PREVIEW_MODE === '1') {
     app.use((_req, res, next) => {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       next();
@@ -260,7 +260,7 @@ export async function startServer(options: ServerStartOptions = {}) {
   // API Routes
   app.get("/api/health", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    const revision = process.env.STUDIOFLOW_GIT_COMMIT || process.env.RENDER_GIT_COMMIT || "";
+    const revision = process.env.STUDIOFLOW_GIT_COMMIT || "";
     res.json({ status: "ok", app: "StudioFlow White-label Salon OS", commit: /^[a-f0-9]{40}$/i.test(revision) ? revision : null });
   });
 
