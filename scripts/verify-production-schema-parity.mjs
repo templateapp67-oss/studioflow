@@ -18,12 +18,17 @@ import { readdirSync, readFileSync } from 'node:fs';
 import pg from 'pg';
 
 const url = (process.env.SUPABASE_DB_URL || '').trim();
+const expectedProjectRef = (process.env.SUPABASE_EXPECTED_PROJECT_REF || 'zilwgiuiygqqardzutxi').trim();
 if (!url) {
   console.error(
-    'FAIL: SUPABASE_DB_URL is not set.\n'
-    + 'This check compares the repository against live production; it cannot run offline.\n'
-    + 'Set SUPABASE_DB_URL to the project connection string to verify parity.',
+    'FAIL: SUPABASE_DB_URL is not set.\\n'
+    + 'This check compares the repository against a live Supabase project; it cannot run offline.\\n'
+    + 'Set the protected direct Postgres connection string for the expected project.',
   );
+  process.exit(2);
+}
+if (!/^[a-z]{20}$/.test(expectedProjectRef)) {
+  console.error('FAIL: SUPABASE_EXPECTED_PROJECT_REF must be a 20-character project reference.');
   process.exit(2);
 }
 
@@ -47,6 +52,33 @@ let client = null;
 if (typeof injected === 'function') {
   query = injected;
 } else {
+  // The production audit must never be pointed at a different Supabase project.
+  // Use the direct database endpoint so the project ref is verified before a socket
+  // opens. The staging gate supplies its own disposable project ref.
+  let target;
+  try {
+    target = new URL(url);
+  } catch {
+    console.error('FAIL: SUPABASE_DB_URL is not a valid Postgres URL.');
+    process.exit(2);
+  }
+  const expectedHost = `db.${expectedProjectRef}.supabase.co`;
+  if (!['postgres:', 'postgresql:'].includes(target.protocol)
+    || target.hostname.toLowerCase() !== expectedHost
+    || target.pathname !== '/postgres'
+    || target.search
+    || target.hash
+    || target.username !== 'postgres'
+    || !target.password
+    || (target.port && target.port !== '5432')) {
+    console.error(
+      'FAIL: SUPABASE_DB_URL must be the direct Postgres URI for '
+      + expectedHost
+      + ' (user postgres, database postgres, port 5432, no query overrides).',
+    );
+    process.exit(2);
+  }
+
   // TLS is verified against the system trust store. An audit tool that reads the
   // production catalog must not be the one thing willing to talk to an impostor:
   // disabling certificate verification would let a MITM feed this check a clean
