@@ -53,9 +53,9 @@ job appears.
 | `PostgreSQL booking concurrency` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `postgres-booking-concurrency` | disposable PostgreSQL 17 |
 | `Production release-mode and deploy contract (Windows PowerShell)` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `windows-powershell-release-mode` | Windows runner |
 | `Supabase Free Plan migration validation` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/ci.yml) | `supabase-free-plan` | offline PGlite |
-| `Cloudflare Bun Verification` | [render-bun.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/render-bun.yml) | `render-bun` | isolated Cloudflare Worker build with frozen Bun lockfile |
-| `Cloudflare required build and regression` | [render-preview.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/render-preview.yml) | `regression` | Cloudflare Worker bundle, runtime smoke and offline database publish |
-| `Cloudflare exact-commit local browser and health` | [render-preview.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/render-preview.yml) | `local_browser` | exact-commit loopback SSR, responsive/SEO and 16-template/booking browser journeys |
+| `Cloudflare Bun Verification` | [cloudflare-bun.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/cloudflare-bun.yml) | `render-bun` | isolated Cloudflare Worker build with frozen Bun lockfile |
+| `Cloudflare required build and regression` | [cloudflare-preview.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/cloudflare-preview.yml) | `regression` | Cloudflare Worker bundle, runtime smoke and offline database publish |
+| `Cloudflare exact-commit local browser and health` | [cloudflare-preview.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/cloudflare-preview.yml) | `local_browser` | exact-commit loopback SSR, responsive/SEO and 16-template/booking browser journeys |
 | `Semgrep SAST` | [security-scans.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/security-scans.yml) | `semgrep` | static analysis |
 | `Gitleaks secret detection` | [security-scans.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/security-scans.yml) | `gitleaks` | secret scanning |
 | `High and critical dependency audit` | [studioflow-production-quality.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/studioflow-production-quality.yml) | `dependency-audit` | advisory gate |
@@ -65,9 +65,9 @@ job appears.
 
 | Check | Workflow file | Condition | Why it is not unconditional |
 |---|---|---|---|
-| `render-bun` | [render-bun.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/render-bun.yml) | `pull_request` compatibility alias | Fail-closed alias for the trusted base branch's old required check; it succeeds only when `Cloudflare Bun Verification` succeeds. |
-| `Render required build and regression` | [render-preview.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/render-preview.yml) | `pull_request` compatibility alias | Fails unless the primary `Cloudflare required build and regression` job succeeds. |
-| `Render exact-commit local browser and health` | [render-preview.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/render-preview.yml) | `pull_request` compatibility alias | Fails unless the primary `Cloudflare exact-commit local browser and health` job succeeds. |
+| `render-bun` | [cloudflare-bun.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/cloudflare-bun.yml) | `pull_request` compatibility alias | Fail-closed alias for the trusted base branch's old required check; it succeeds only when `Cloudflare Bun Verification` succeeds. |
+| `Render required build and regression` | [cloudflare-preview.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/cloudflare-preview.yml) | `pull_request` compatibility alias | Fails unless the primary `Cloudflare required build and regression` job succeeds. |
+| `Render exact-commit local browser and health` | [cloudflare-preview.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/cloudflare-preview.yml) | `pull_request` compatibility alias | Fails unless the primary `Cloudflare exact-commit local browser and health` job succeeds. |
 | `TypeScript, build and offline verification suite` | [nexora-jaipur-competition.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/nexora-jaipur-competition.yml) | `paths:` filter (13 paths) | Required exactly when the changed files match the workflow's path filter; otherwise reports `NOT_TRIGGERED_BY_PATHS`. |
 | `Full QA matrix (PR, scheduled or manual)` | [ci.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/ci.yml) | `pull_request`, `schedule`, `workflow_dispatch` | Runs the strict multi-browser + Lighthouse matrix on PRs and the nightly/manual schedule; on PRs it is required evidence. |
 | `android` | [nexora-android-qa.yml](https://github.com/templateapp67-oss/studioflow/blob/main/.github/workflows/nexora-android-qa.yml) | `push`, `workflow_dispatch` | Android verification runs on main and on demand, not per PR. |
@@ -81,7 +81,7 @@ The three legacy Render-named check runs are temporary compatibility aliases for
 dry-run / approved apply`, `Check studioflow-subscriptions Edge Function release`, `Deploy to Cloudflare Workers`,
 `Required CI` (phase08-production-verification.yml), `Reviewed Phase 08 production gate`,
 `Cloudflare Worker exact-commit live browser and health`
-([render-production-audit.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/render-production-audit.yml)).
+([cloudflare-production-audit.yml](https://github.com/templateapp67-oss/studioflow/blob/chore/nexora-platform-stabilization/.github/workflows/cloudflare-production-audit.yml)).
 
 These open only on `push`/`workflow_dispatch` to main. Requiring them pre-merge would deadlock
 the gate forever; they stay the property of post-deployment verification
@@ -245,7 +245,7 @@ path-filtered check still blocking.
 
 | Target | Verdict (exit) | Evidence |
 | --- | --- | --- |
-| PR #308 head `c6030e5b` | **BLOCK** (1) | `FAILED Render exact-commit local browser and health` (real run 48559408660, failing step "Verify 16 templates and synthetic booking") + `GATE_FILES_MODIFIED` (the PR changes `ci.yml` and `render-preview.yml`) |
+| PR #308 head `c6030e5b` | **BLOCK** (1) | `FAILED Render exact-commit local browser and health` (real run 48559408660, failing step "Verify 16 templates and synthetic booking") + `GATE_FILES_MODIFIED` (the PR changes `ci.yml` and `cloudflare-preview.yml`) |
 | PR #312 head `72ed3e44` | **PASS** (0) | 11 required checks pass, `NOT_TRIGGERED_BY_PATHS` for the Jaipur workflow, third-party Supabase check skipped and ignored |
 | PR #310 head `99911e7d` | **BLOCK** (1) → later **PASS** (0) | First evaluated while its checks were still running: `PENDING Lint, typecheck, test and build`, `PENDING Render required build and regression`, `MISSING` Jaipur + Render browser checks — a mid-flight revision cannot pass. Re-evaluated after they finished: `PASS`, with the warning "pull request is closed; evidence is historical" |
 | `main` `bdf57261` | **NOT_APPLICABLE** (0) | no pull request proposes the revision; required pre-merge checks reported `NOT_APPLICABLE_WITHOUT_MERGE` |
@@ -713,7 +713,7 @@ Evaluating that head with the evaluator the workflow runs:
 ```
 release-gate: BLOCK (mode pull-request) for ad7b645bfb0d (1 blocker(s))
 BLOCK GATE_FILES_MODIFIED — pull request modifies merge-evidence definitions (.github/workflows/ci.yml,
-      .github/workflows/release-gate.yml, .github/workflows/render-preview.yml,
+      .github/workflows/release-gate.yml, .github/workflows/cloudflare-preview.yml,
       scripts/check-branch-protection.mjs, scripts/release-checks.mjs, scripts/release-gate.mjs,
       scripts/verify-release-gate.mjs); a reviewer must apply the "release-gate-reviewed" label after review
 WARN declared-disabled Convert remaining template heroes and verify PR — …
@@ -748,7 +748,7 @@ the gate is currently advisory:
 | Merged by / review | `promptaivideo4-coder`; `reviewDecision: ""` — **no approving review** |
 | Labels at merge | **none**; the `release-gate-reviewed` label did not exist yet at that moment (§7.4 — it exists now, after the merge) |
 | Required check at merge | `Render exact-commit local browser and health` = **FAIL** (last run on that head, `2026-12-10T13:54:14Z`) |
-| Tamper-guarded files in the merge | `.github/workflows/ci.yml`, `.github/workflows/render-preview.yml` — merged with no acknowledgement |
+| Tamper-guarded files in the merge | `.github/workflows/ci.yml`, `.github/workflows/cloudflare-preview.yml` — merged with no acknowledgement |
 | `main` afterwards | `e276ca42` — **50 commits ahead** of `c6030e5b`, i.e. all of #308 plus the Phase 05 gate work (#313) |
 | Browser defect on the merged tree | **fixed and green**: PR #314 head `dd2fb19a` → `Render exact-commit local browser and health` **success** at `17:59:12Z` (run [48607113799](https://github.com/templateapp67-oss/studioflow/actions/runs/48607113799)) |
 
@@ -772,7 +772,7 @@ administrator does. The mitigated part is the product defect — the browser che
 | P05-05 | The gate trusts the `github-actions` app broadly; a compromised maintainer could edit a workflow and also apply the override label | release owner | keep the `release-gate-reviewed` label limited to code owners; the tamper warning is visible in every report |
 | P05-06 | The Jaipur workflow's `paths:` list is duplicated in `scripts/release-checks.mjs` | QA owner | if that workflow's paths change, update both; `verify-release-gate.mjs` fails when the job no longer exists, and reviewers see `pathFilterMatched` in the report |
 | P05-09 | *(resolved)* the `release-gate-reviewed` label now exists (`B60205`, "Approved gate/workflow modification"); gate-file pull requests can be acknowledged | repository administrator | none for creation; keep the label restricted to code owners (P05-05) |
-| P05-10 | **Materialised:** #308 merged with a red required check, no review and unacknowledged edits to `ci.yml`/`render-preview.yml` | repository administrator + release owner | apply §7.2; until then treat every merge to `main` as unreviewed by the gate |
+| P05-10 | **Materialised:** #308 merged with a red required check, no review and unacknowledged edits to `ci.yml`/`cloudflare-preview.yml` | repository administrator + release owner | apply §7.2; until then treat every merge to `main` as unreviewed by the gate |
 | P05-11 | *(resolved)* `main` itself was never evaluated; the gate job now also runs on the daily schedule/dispatch in branch mode | gate owner | none |
 | P05-12 | The scheduled gate run and the enforcement probe are **red by design** until P05-01 is done; a team that silences them loses the only automatic warning | release owner | keep them visible and link them in the release checklist |
 
@@ -841,7 +841,7 @@ release-gate: NOT_APPLICABLE (mode branch) for e276ca429a10 (0 blocker(s))      
 $ node scripts/release-gate.mjs --pr 308 --annotate                                   exit 1
 ::notice title=Release gate target::Evaluated PR #308 at c6030e5bed1b in pull-request mode on event pull_request — BLOCK, 2 blocker(s), 4 warning(s).
 ::error title=Release gate blocker (FAILED) — Render exact-commit local browser and health::conclusion failure
-::error title=Release gate blocker (GATE_FILES_MODIFIED)::pull request modifies merge-evidence definitions (.github/workflows/ci.yml, .github/workflows/render-preview.yml); …
+::error title=Release gate blocker (GATE_FILES_MODIFIED)::pull request modifies merge-evidence definitions (.github/workflows/ci.yml, .github/workflows/cloudflare-preview.yml); …
 
 $ node scripts/release-gate.mjs --pr 314 --annotate                                   exit 0
 ::notice title=Release gate target::Evaluated PR #314 at dd2fb19afd91 in pull-request mode on event pull_request — PASS, 0 blocker(s), 3 warning(s).
