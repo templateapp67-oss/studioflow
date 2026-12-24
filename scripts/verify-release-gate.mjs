@@ -737,8 +737,8 @@ check('the gate workflow keeps the trusted-definition properties it claims', () 
     'the preflight uses the PR event or an explicit manual PR input');
   assert.match(text, /GATE_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \|\| inputs\.sha \}\}/,
     'the preflight is pinned to the exact PR head or explicitly supplied SHA');
-  assert.match(text, /GATE_SOURCE_EVENT: \$\{\{ github\.event_name \}\}/,
-    'conditional requirements are evaluated against the event that actually triggered the gate');
+  assert.match(text, /GATE_SOURCE_EVENT: \$\{\{ github\.event_name == 'pull_request_review' && 'pull_request' \|\| github\.event_name \}\}/,
+    'review events retain pull_request conditional-check applicability');
   assert.match(text, /if \(!repo \|\| !sha \|\| !token\)/,
     'the preflight fails closed without repository, exact SHA or API credentials');
   assert.match(text, /associatedPulls\.find/,
