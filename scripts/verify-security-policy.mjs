@@ -2,6 +2,7 @@
 // survive alongside it. This does not claim to replace browser smoke tests.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { contentSecurityPolicy } from '../server/httpSecurityHeadersShared.js';
 
 const config = JSON.parse(readFileSync('vercel.json', 'utf8'));
 const globalHeaders = config.headers.find((entry) => entry.source === '/:path(.+)');
@@ -30,6 +31,12 @@ assert.doesNotMatch(permissionsPolicy, /(?:^|[,( ]+)https:\/\//, 'external origi
 assert.doesNotMatch(permissionsPolicy, /\bbrowsing-topics=/, 'omit the retired Chromium directive');
 
 const csp = header('Content-Security-Policy');
+assert.ok(!csp.includes('studioflow-preview.invalid'), 'the static production CSP must never include the offline preview fixture host');
+const defaultRuntimeCsp = contentSecurityPolicy();
+assert.ok(!defaultRuntimeCsp.includes('studioflow-preview.invalid'), 'the default runtime CSP must not allow the offline preview fixture host');
+const isolatedPreviewCsp = contentSecurityPolicy({ allowOfflineSupabasePreview: true });
+const isolatedPreviewConnect = isolatedPreviewCsp.split(';').map((part) => part.trim()).find((part) => part.startsWith('connect-src '));
+assert.ok(isolatedPreviewConnect?.split(/\\s+/).includes('https://studioflow-preview.invalid'), 'isolated preview mode must allow only the reserved fixture origin through connect-src');
 assert.ok(csp, 'CSP must be enforcing, not report-only');
 assert.equal(header('Content-Security-Policy-Report-Only'), undefined);
 const directives = new Map(csp.split(';').map((part) => part.trim()).filter(Boolean).map((part) => {
@@ -356,6 +363,7 @@ for (const route of ['/salon-os', '/pricing', '/privacy', '/salon-onboarding', '
   );
 }
 const server = readFileSync('server.ts', 'utf8');
+assert.ok(server.includes("allowOfflineSupabasePreview: process.env.STUDIOFLOW_PREVIEW_ISOLATION === '1'"), 'the fixture origin is enabled only by the explicit preview-isolation flag');
 for (const route of [
   '/api/health', '/api/generate-bio', '/api/generate-promo-image', '/api/generate-promo-copy',
   '/api/veda-website-content', '/api/ai-recommendations', '/api/email-service-status', '/api/send-booking-email',

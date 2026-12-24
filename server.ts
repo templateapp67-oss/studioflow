@@ -176,6 +176,7 @@ export async function startServer(options: ServerStartOptions = {}) {
       allowMicrophone: allowlistedTestStorefront,
       allowOpenAIRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('openai'),
       allowSarvamRealtime: allowlistedTestStorefront && isVoiceProviderEnabled('sarvam') && isSarvamBrowserSdkReady(),
+      allowOfflineSupabasePreview: process.env.STUDIOFLOW_PREVIEW_ISOLATION === '1',
     };
     for (const [name, value] of Object.entries(securityHeaders(headerOptions))) {
       res.setHeader(name, value);

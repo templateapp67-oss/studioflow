@@ -962,7 +962,7 @@ try{
   }));
   const staleResult=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
     cwd:historyFixtureDirectory,
-    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList}),
+    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList,NODE_OPTIONS:''}),
     encoding:'utf8',
     windowsHide:true,
   });
@@ -992,7 +992,7 @@ try{
   writeFileSync(observationPath,JSON.stringify(observedHistory));
   const reconciledResult=spawnSync(process.execPath,['scripts/verify-supabase-migration-history.mjs'],{
     cwd:historyFixtureDirectory,
-    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList,GITHUB_OUTPUT:join(historyFixtureDirectory,'output')}),
+    env:buildCleanEnv({SUPABASE_MIGRATION_LIST_OUTPUT:baseMigrationList,GITHUB_OUTPUT:join(historyFixtureDirectory,'output'),NODE_OPTIONS:''}),
     encoding:'utf8',
     windowsHide:true,
   });

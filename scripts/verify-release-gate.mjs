@@ -598,7 +598,9 @@ check('the scheduled enforcement probe is report-only unless armed, and strict w
     );
     const summary = join(workspace, 'summary.md');
     writeFileSync(summary, '');
-    const env = { ...process.env, GITHUB_STEP_SUMMARY: summary, GITHUB_REPOSITORY: 'owner/repo' };
+    // This shell fixture changes cwd to a temporary workspace that does not
+    // contain the repository-relative offline-browser preload.
+    const env = { ...process.env, NODE_OPTIONS: '', GITHUB_STEP_SUMMARY: summary, GITHUB_REPOSITORY: 'owner/repo' };
     if (required === undefined) delete env.GATE_ENFORCEMENT_REQUIRED;
     else env.GATE_ENFORCEMENT_REQUIRED = required;
     const result = spawnSync('bash', ['-c', script], { cwd: workspace, env, encoding: 'utf8' });
