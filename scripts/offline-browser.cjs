@@ -10,6 +10,8 @@ const { existsSync } = require('node:fs');
 const local = new Set(['127.0.0.1', '::1', '[::1]', 'localhost']);
 const PRODUCTION_SUPABASE_HOST = 'zilwgiuiygqqardzutxi.supabase.co';
 const previewIsolation = process.env.STUDIOFLOW_PREVIEW_ISOLATION === '1';
+const nodeTestFixture = process.env.STUDIOFLOW_NODE_TEST_FIXTURE === '1';
+const enforceSupabaseIsolation = previewIsolation || nodeTestFixture;
 
 function failProductionSupabaseAccess(surface) {
   process.stderr.write(
@@ -34,7 +36,10 @@ function hostFromRequest(input, options) {
   return '';
 }
 
-if (previewIsolation) {
+// The exact production Supabase hostname is forbidden in every preview
+// verifier, including Node-side unit suites. Those suites receive a distinct
+// invalid fixture URL, so a missed default must fail before a network request.
+if (enforceSupabaseIsolation) {
   const nativeFetch = globalThis.fetch;
   if (typeof nativeFetch === 'function') {
     globalThis.fetch = function guardedPreviewFetch(input, init) {
@@ -44,7 +49,7 @@ if (previewIsolation) {
       return nativeFetch.call(this, input, init);
     };
   }
-  for (const [client, label] of [[http, 'http.request'], [https, 'https.request']]) {
+  for (const [client, label] of [[http, 'node:http.request'], [https, 'node:https.request']]) {
     const request = client.request;
     client.request = function guardedPreviewRequest(...args) {
       if (hostFromRequest(args[0], args[1]) === PRODUCTION_SUPABASE_HOST) {
@@ -53,11 +58,10 @@ if (previewIsolation) {
       return request.apply(this, args);
     };
   }
-}
 
-// Do not patch Node's TCP implementation in ordinary unit verifiers.
-// Only strict preview/browser processes need the outbound socket firewall.
-if (previewIsolation) {
+  // Patch TCP only for preview verifiers. All fixture-mode verifiers block the
+  // production Supabase host, while strict browser previews also deny every
+  // other external TCP destination.
   const connect = net.Socket.prototype.connect;
   net.Socket.prototype.connect = function (...args) {
     const options = Array.isArray(args[0]) ? args[0][0] : args[0];
@@ -70,7 +74,7 @@ if (previewIsolation) {
     if (normalizedHost === PRODUCTION_SUPABASE_HOST) {
       failProductionSupabaseAccess('net.connect');
     }
-    if (host && !local.has(normalizedHost)) {
+    if (previewIsolation && host && !local.has(normalizedHost)) {
       process.nextTick(() => this.destroy(Object.assign(
         new Error('Offline preview: external TCP denied'),
         { code: 'ENETUNREACH' },
