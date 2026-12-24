@@ -1,6 +1,10 @@
 export interface SecurityHeaderOptions {
   upgradeInsecureRequests?: boolean;
   allowSameOriginFraming?: boolean;
+  allowDograhWidget?: boolean;
+  allowMicrophone?: boolean;
+  allowOpenAIRealtime?: boolean;
+  allowSarvamRealtime?: boolean;
 }
 
 export function isFrameableRootRequest(rawUrl: string | URL, method?: string): boolean;
