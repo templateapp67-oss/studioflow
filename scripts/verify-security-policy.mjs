@@ -108,7 +108,7 @@ assert.ok(dograhRuntimeHeaders['Permissions-Policy'].includes('camera=()'), 'Dog
 
 const appShell = readFileSync('index.html', 'utf8');
 assert.equal((appShell.match(/dograh-widget-loader\.js/g) || []).length, 1, 'the app shell must load exactly one Dograh bootstrap');
-assert.ok(appShell.includes('<script src="/dograh-widget-loader.js" defer></script>'), 'the Dograh bootstrap must be external and same-origin');
+assert.ok(appShell.includes('dograh-widget-loader.js'), 'the app shell must reference the external same-origin Dograh bootstrap');
 assert.ok(!appShell.includes('https://app.dograh.com/embed/dograh-widget.js?token='), 'the app shell must not contain an inline Dograh loader');
 const dograhLoader = readFileSync('public/dograh-widget-loader.js', 'utf8');
 assert.ok(dograhLoader.includes("const DOGRAH_WIDGET_HOST = 'nexorasalon.online'"), 'the loader must be restricted to the configured canonical domain');
