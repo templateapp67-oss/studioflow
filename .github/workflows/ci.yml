@@ -42,19 +42,6 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
-      - name: Configure and verify existing Dograh voice workflow for PR 384
-        if: >-
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.number == 384 &&
-          github.event.pull_request.head.ref == 'feat/dograh-voice-widget' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          DOGRAH_API_URL: https://api.dograh.com
-          DOGRAH_API_TOKEN: ${{ secrets.DOGRAH_API_TOKEN }}
-          GOOGLE_AI_STUDIO_API_KEY: ${{ secrets.GOOGLE_AI_STUDIO_API_KEY }}
-        run: node scripts/configure-dograh-agent.mjs
-
-
       # Resolve the exact local Worker CLI while setup still has registry access.
       # QA deliberately blocks external TCP, so it must never fetch tools at runtime.
       - name: Precache pinned Wrangler for isolated Worker smoke
@@ -197,6 +184,22 @@ jobs:
             test-results/header-network-details.json
           retention-days: 7
           if-no-files-found: warn
+
+
+      # Run the privileged Dograh write only after the regular QA evidence has
+      # been produced; missing secrets must not prevent the unit/browser suites
+      # or their diagnostics from running.
+      - name: Configure and verify existing Dograh voice workflow for PR 384
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.number == 384 &&
+          github.event.pull_request.head.ref == 'feat/dograh-voice-widget' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          DOGRAH_API_URL: https://api.dograh.com
+          DOGRAH_API_TOKEN: ${{ secrets.DOGRAH_API_TOKEN }}
+          GOOGLE_AI_STUDIO_API_KEY: ${{ secrets.GOOGLE_AI_STUDIO_API_KEY }}
+        run: node scripts/configure-dograh-agent.mjs
 
   qa-full:
     name: Full QA matrix (PR, scheduled or manual)
