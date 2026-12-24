@@ -13,12 +13,13 @@ const supabaseClient = readFileSync(resolve(root, 'src/lib/supabase.ts'), 'utf8'
 const runner = readFileSync(resolve(root, 'scripts/run-all-verifications.mjs'), 'utf8');
 
 const defaultCsp = contentSecurityPolicy();
-assert.doesNotMatch(defaultCsp, /studioflow-preview\\.invalid/,
+assert.equal(defaultCsp.includes('https://studioflow-preview.invalid'), false,
   'default/production CSP must not allow the offline fixture host');
 const previewCsp = contentSecurityPolicy({ allowPreviewSupabaseFixture: true });
-assert.match(previewCsp, /connect-src[^;]*https:\\/\\/studioflow-preview\\.invalid/,
+const previewConnectSrc = previewCsp.split(';').find(directive => directive.trimStart().startsWith('connect-src ')) || '';
+assert.ok(previewConnectSrc.includes('https://studioflow-preview.invalid'),
   'strict preview CSP must allow only the explicit offline fixture origin');
-assert.doesNotMatch(previewCsp, /zilwgiuiygqqardzutxi\\.supabase\\.co/,
+assert.equal(previewConnectSrc.includes('zilwgiuiygqqardzutxi.supabase.co'), false,
   'preview CSP must never point the browser at the production project');
 
 for (const [name, workflow] of [['CI', ci], ['Render Preview', render]]) {
