@@ -7,7 +7,8 @@
 // pass 249/249 suites while production diverged by 30 migrations, five tables
 // and 22 RPCs. This file is the check that looks at production itself.
 //
-// Run: SUPABASE_DB_URL='postgres://...' node scripts/verify-production-schema-parity.mjs
+// Run with a Supabase direct URI (IPv6) or shared session-pooler URI (IPv4):
+// SUPABASE_DB_URL='postgres://...' node scripts/verify-production-schema-parity.mjs
 //
 // Exit codes: 0 parity holds, 1 drift found, 2 cannot verify.
 //
@@ -24,7 +25,7 @@ if (!url) {
   console.error(
     'FAIL: SUPABASE_DB_URL is not set.\n'
     + 'This check compares the repository against a live Supabase project; it cannot run offline.\n'
-    + 'Set the protected direct Postgres connection string for the expected project.',
+    + 'Set the protected Supabase direct or shared session-pooler URI for the expected project.',
   );
   process.exit(2);
 }
