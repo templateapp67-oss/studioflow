@@ -127,9 +127,9 @@ assert.match(packageJson.scripts.build, /server-entry\.ts/);
 assert.match(packageJson.scripts['build:cloudflare'], /prepare-cloudflare-assets\.mjs/);
 
 assert.match(migrationHistory, /pending_owner_review_count=/);
-assert.match(production, /SUPABASE_DB_URL: \\$\\{\\{ secrets\\.SUPABASE_DB_URL \\}\\}/);
-assert.match(production, /name: Verify production schema, RLS, RPC and relation parity \\(read-only\\)/);
-assert.match(production, /node scripts\\/verify-production-schema-parity\\.mjs/);
+assert.ok(production.includes('SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}'));
+assert.ok(production.includes('name: Verify production schema, RLS, RPC and relation parity (read-only)'));
+assert.ok(production.includes('node scripts/verify-production-schema-parity.mjs'));
 assert.match(productionParity, /SUPABASE_EXPECTED_PROJECT_REF/);
 assert.match(productionParity, /direct Postgres URI/);
 assert.match(productionParity, /rejectUnauthorized: true/);
