@@ -124,6 +124,9 @@ jobs:
     env:
       PREVIEW_URL: http://127.0.0.1:4179
       LIVE_SEO_URL: http://127.0.0.1:4179
+      VITE_SUPABASE_URL: https://studioflow-preview.invalid
+      VITE_SUPABASE_ANON_KEY: studioflow-offline-preview-fixture-key
+      SUPABASE_URL: https://studioflow-preview.invalid
       PLAYWRIGHT_PACKAGE_ROOT: /tmp/pw-render
       BROWSER_TOOLS_ROOT: /tmp/pw-render
     steps:
