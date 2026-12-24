@@ -24,12 +24,12 @@ const expectedProjectRef = (process.env.SUPABASE_EXPECTED_PROJECT_REF || 'zilwgi
 
 let failures = 0;
 let checks = 0;
-const ok = (label) => { checks += 1; console.log(\`PASS: \${label}\`); };
+const ok = (label) => { checks += 1; console.log('PASS: ' + label); };
 const drift = (label, detail) => {
   checks += 1;
   failures += 1;
-  console.error(\`DRIFT: \${label}\`);
-  for (const line of [].concat(detail).slice(0, 40)) console.error(\`       \${line}\`);
+  console.error('DRIFT: ' + label);
+  for (const line of [].concat(detail).slice(0, 40)) console.error('       ' + line);
 };
 
 // The self-test injects deterministic catalog-query responses so the audit can
@@ -76,7 +76,7 @@ if (typeof injected === 'function') {
   try {
     await client.connect();
   } catch (error) {
-    console.error(\`FAIL: cannot connect to the reviewed database endpoint: \${String(error?.code || 'connection error')}\`);
+    console.error('FAIL: cannot connect to the reviewed database endpoint: ' + String(error && error.code || 'connection error'));
     if (/certificate|self.signed|SSL|TLS/i.test(String(error?.message || ''))) {
       console.error(
         'The server certificate did not validate. Use a connection string whose host '
