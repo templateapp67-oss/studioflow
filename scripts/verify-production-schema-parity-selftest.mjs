@@ -17,6 +17,11 @@ let checks = 0;
 const ok = (label) => { checks += 1; console.log(`PASS: ${label}`); };
 
 const PARITY = 'scripts/verify-production-schema-parity.mjs';
+const paritySource = readFileSync(PARITY, 'utf8');
+assert.match(paritySource, /\^\[a-z0-9\]\{20\}\$/,
+  'alphanumeric 20-character Supabase project refs are valid');
+assert.doesNotMatch(paritySource, /sslmode=\(disable\|no-verify\)|ssl=false/,
+  'the live schema parity verifier never accepts a TLS opt-out');
 
 // A simulated production, described as literal answers to the queries the
 // parity check issues. `overrides` flips individual answers.
