@@ -57,7 +57,7 @@ jobs:
             -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' \
             -keyout "$tls_dir/key.pem" -out "$tls_dir/cert.pem"
           export NODE_EXTRA_CA_CERTS="$tls_dir/cert.pem"
-          npx --yes wrangler@4.44.0 dev --local --ip 127.0.0.1 --port 4180 \
+          npx --yes wrangler@4.44.0 dev --config wrangler.local-audit.jsonc --local --ip 127.0.0.1 --port 4180 \
             --local-protocol https --https-key-path "$tls_dir/key.pem" --https-cert-path "$tls_dir/cert.pem" \
             --var "STUDIOFLOW_GIT_COMMIT:$EXPECTED_WORKER_SHA" \
             --var "SUPABASE_URL:https://studioflow-preview.invalid" \
