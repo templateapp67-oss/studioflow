@@ -139,7 +139,11 @@ try {
       deniedWrites.push(`${method} ${url.pathname}`);
       return route.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"blocked by browser audit"}' });
     }
-    if (/\.supabase\.co$/i.test(url.hostname)) {
+    if (url.hostname.toLowerCase() === 'zilwgiuiygqqardzutxi.supabase.co') {
+      console.error('::error::PREVIEW_PRODUCTION_SUPABASE_BLOCKED surface=playwright-route host=zilwgiuiygqqardzutxi.supabase.co');
+      process.exit(1);
+    }
+    if (url.hostname.toLowerCase() === 'studioflow-preview.invalid' || /\.supabase\.co$/i.test(url.hostname)) {
       supabaseCalls.push(`${method} ${url.pathname}`);
       if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: cors, body: '' });
       if (directoryPhase && method === 'GET' && url.pathname === '/functions/v1/studioflow-payments') {
