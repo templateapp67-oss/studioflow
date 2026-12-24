@@ -201,18 +201,18 @@ await checkAsync('release gate waits for complete evidence despite failures and 
   assert.equal(staleResult.report.verdict, 'BLOCK');
   assert.ok(staleResult.report.blockers.some((item) => item.status === 'STALE_PULL_REQUEST_HEAD'));
 
-  const workflowRunObservation = makeGateFixture({
+  const reviewObservation = makeGateFixture({
     omit: ['Full QA matrix (PR, scheduled or manual)'],
   });
-  workflowRunObservation.event = 'pull_request';
-  workflowRunObservation.triggerEvent = 'workflow_run';
-  const workflowRunReport = evaluateGate(workflowRunObservation);
-  assert.equal(workflowRunReport.event, 'workflow_run', 'report records the notifier event');
-  assert.equal(workflowRunReport.sourceEvent, 'pull_request', 'conditional requirements use the originating event');
+  reviewObservation.event = 'pull_request';
+  reviewObservation.triggerEvent = 'pull_request_review';
+  const reviewReport = evaluateGate(reviewObservation);
+  assert.equal(reviewReport.event, 'pull_request_review', 'report records the review notification event');
+  assert.equal(reviewReport.sourceEvent, 'pull_request', 'review events retain pull-request requirement applicability');
   assert.equal(
-    workflowRunReport.checks.find((item) => item.name === 'Full QA matrix (PR, scheduled or manual)')?.status,
+    reviewReport.checks.find((item) => item.name === 'Full QA matrix (PR, scheduled or manual)')?.status,
     'MISSING',
-    'workflow_run re-evaluation preserves the PR-required Full QA matrix',
+    'review-triggered evaluation preserves the PR-required Full QA matrix',
   );
 });
 
