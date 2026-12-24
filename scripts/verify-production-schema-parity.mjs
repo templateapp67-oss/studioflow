@@ -16,6 +16,7 @@
 // exists to close.
 import { readdirSync, readFileSync } from 'node:fs';
 import pg from 'pg';
+import { validateSupabaseDatabaseTarget } from './lib/supabaseDatabaseTarget.mjs';
 
 const url = (process.env.SUPABASE_DB_URL || '').trim();
 const expectedProjectRef = (process.env.SUPABASE_EXPECTED_PROJECT_REF || 'zilwgiuiygqqardzutxi').trim();
@@ -27,57 +28,12 @@ if (!url) {
   );
   process.exit(2);
 }
-if (!/^[a-z0-9]{20}$/.test(expectedProjectRef)) {
-  console.error('FAIL: SUPABASE_EXPECTED_PROJECT_REF must be a 20-character project reference.');
+const target = validateSupabaseDatabaseTarget(url, expectedProjectRef);
+if (!target.ok) {
+  console.error('FAIL: SUPABASE_DB_URL is not valid for the reviewed project: ' + target.reason);
   process.exit(2);
 }
-
-let failures = 0;
-let checks = 0;
-const ok = (label) => { checks += 1; console.log(`PASS: ${label}`); };
-const drift = (label, detail) => {
-  checks += 1;
-  failures += 1;
-  console.error(`DRIFT: ${label}`);
-  for (const line of [].concat(detail).slice(0, 40)) console.error(`       ${line}`);
-};
-
-// `__PARITY_QUERY__` lets the test harness (scripts/verify-production-schema-parity
-// -selftest.mjs) inject a query runner so every assertion below can be exercised
-// against a simulated production without a live TCP Postgres. Production runs
-// never set it.
-const injected = globalThis.__PARITY_QUERY__;
-let query;
-let client = null;
-if (typeof injected === 'function') {
-  query = injected;
-} else {
-  // The production audit must never be pointed at a different Supabase project.
-  // Use the direct database endpoint so the project ref is verified before a socket
-  // opens. The staging gate supplies its own disposable project ref.
-  let target;
-  try {
-    target = new URL(url);
-  } catch {
-    console.error('FAIL: SUPABASE_DB_URL is not a valid Postgres URL.');
-    process.exit(2);
-  }
-  const expectedHost = `db.${expectedProjectRef}.supabase.co`;
-  if (!['postgres:', 'postgresql:'].includes(target.protocol)
-    || target.hostname.toLowerCase() !== expectedHost
-    || target.pathname !== '/postgres'
-    || target.search
-    || target.hash
-    || target.username !== 'postgres'
-    || !target.password
-    || (target.port && target.port !== '5432')) {
-    console.error(
-      'FAIL: SUPABASE_DB_URL must be the direct Postgres URI for '
-      + expectedHost
-      + ' (user postgres, database postgres, port 5432, no query overrides).',
-    );
-    process.exit(2);
-  }
+console.log('Validated Supabase database target mode: ' + target.mode);
 
   // TLS is verified against the system trust store. An audit tool that reads the
   // production catalog must not be the one thing willing to talk to an impostor:
