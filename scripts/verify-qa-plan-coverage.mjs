@@ -108,6 +108,27 @@ check('every verification suite is reachable from a QA mode', () => {
   assert.match(EXCLUDED_SUITE_POLICY, /manual release gate/i, 'the excluded-suite policy is documented');
 });
 
+check('typed verification suites are invoked by a discovered wrapper or package script', () => {
+  // The discovery runner intentionally executes JavaScript entrypoints only,
+  // but a number of UI regressions live in TS/TSX files bundled by .mjs
+  // wrappers. Keep those typed suites reachable too: either a discovered
+  // verification wrapper references the exact file, or a documented npm
+  // script invokes it directly.
+  const typedSuites = readdirSync(`${root}scripts`)
+    .filter((name) => /^verify-.+\\.(?:tsx|ts)$/.test(name))
+    .sort();
+  const verificationSources = verificationSuites.map((name) =>
+    readFileSync(`${root}scripts/${name}`, 'utf8'));
+  const packageCommands = Object.values(packageJson.scripts || {}).join('\\n');
+  const orphaned = typedSuites.filter((name) => {
+    const exactPath = `scripts/${name}`;
+    return !packageCommands.includes(exactPath)
+      && !verificationSources.some((source) => source.includes(exactPath));
+  });
+  assert.deepEqual(orphaned, [],
+    'typed verification suites must be run by a discovered .mjs wrapper or package script');
+});
+
 check('Phase 03 suites exist and are wired into a mode', () => {
   const declared = new Set(
     Object.values(QA_STEPS).flatMap((step) => (step.scripts || []).map((path) => path.split('/').pop())),
